@@ -175,3 +175,18 @@ sub-iterated coupling (F-1067), whose trials the recorder counts. The history of
 under an oscillation, and an oscillation of fewer than two periods in the last half. A table between two motions gives no
 range to the runaway rule (its argument is a difference of speeds). The history is written with the other results at the
 end of a run; a run that is killed leaves none. The Studio shows nothing new.
+
+## Amendment 1 (2026-12-21): a check of the first row under a load
+
+Written after the registered run and after the mutations, before any code or run of the row below. Mutation MU5 (the first
+row is not evaluated under the first load) was **not caught**: T1 passed with it. The cause is the set-up of T1. R5 and RG
+start from a fluid at rest with the rotor at rest, so the fluid torque of their first row is 0 and evaluating the state
+under it changes nothing. D1 compares the rows from the first step on, and so leaves the first row out. The first row's
+acceleration under a load therefore had no check. No registered row or limit is changed; one row is added:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| T1b the equation of motion as T1 on RD (sector, `I = 20`, 5 steps), the start included, where the fluid torque of the first row is not 0 (asserted) | `<= 1e-12` | tolerances row 2, as T1 | `1e-15` | 1000 | code verification |
+
+MU5 is run again after T1b has passed on the unmutated code: T1b is expected to fail. If it does not, the decision is
+partial. T1b is a new test in `crates/rcfd-api/tests/motion_history_f1072.rs`; the tests there are not changed.
