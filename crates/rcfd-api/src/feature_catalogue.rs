@@ -1,10 +1,12 @@
-//! The catalogue of the features that attach to named regions, read by the MCP tool `list_features` (F-1026, ADR 0989).
+//! The catalogue of every feature of the registry (ADR 1055, F-1114), read by the MCP tool `list_features` (F-1026,
+//! ADR 0989).
 //!
 //! Built from the feature registry of F-1108 ([`crate::features`], read, never changed), the flow schema
 //! ([`crate::schema::case_schema`]) and the solid schemas ([`crate::solid_case::schema`], `intermediate_schema`,
 //! `nonlinear_schema`), and one table, [`MESH_NEEDS`]: the mesh needs that the registry does not hold yet (ADR 0989 D3,
 //! question 2). An entry gives the feature's case path, switch, attachments with their region kinds, mesh needs, valid
-//! variants (the enumerations of its switch and settings tables, ADR 0989 D5) and validation status with its roadmap items.
+//! variants (the enumerations of its switch and settings tables, ADR 0989 D5), validation status with its roadmap items,
+//! and the switch's default and the registry's conflicts (ADR 1055 D2, D3).
 //! Nothing is read from or written to a project or a case.
 
 use crate::features::{FeatureRegistry, Off, BUILTIN_REGISTRY};
@@ -186,22 +188,29 @@ fn off_value(off: &Off) -> Value {
     }
 }
 
-/// Every entry of the catalogue, in registry order (ADR 0989 D2, D4).
+/// The default of a feature's switch (ADR 1055 D2): the schema's default of the switch key for a switch off at a value,
+/// `"absent"` or `"empty"` otherwise.
+fn default_of(roots: &[Schema], sw: &crate::features::Switch) -> Value {
+    match &sw.off {
+        Off::Value(_) => node(roots, &sw.path).map_or(Value::Null, Schema::default_value),
+        off => off_value(off),
+    }
+}
+
+/// Every entry of the catalogue, one per registry feature, in registry order (ADR 0989 D4, ADR 1055 D1 to D4).
 pub fn catalogue() -> Vec<Value> {
     let reg = FeatureRegistry::builtin();
     let flow = roots("flow");
     let solid = roots("solid");
+    let none: Vec<Schema> = Vec::new();
     let mut out = Vec::new();
     for f in &reg.features {
         let roots = match f.case.as_str() {
             "flow" => &flow,
             "solid" => &solid,
-            _ => continue,
+            _ => &none,
         };
         let needs: Vec<&MeshNeed> = MESH_NEEDS.iter().filter(|m| m.feature == f.name).collect();
-        if f.attachments.is_empty() && needs.is_empty() {
-            continue;
-        }
         let sw = &f.switch;
         let case_path = if sw.off == Off::Empty {
             format!("{}.{{name}}", sw.path)
@@ -230,6 +239,12 @@ pub fn catalogue() -> Vec<Value> {
         if f.name == "boundary_conditions" {
             e["patch_kinds"] = json!({"needs_entry": PATCH_KINDS_NEED_ENTRY, "no_entry": PATCH_KINDS_NO_ENTRY});
         }
+        e["default"] = default_of(roots, sw);
+        e["conflicts"] = f
+            .conflicts
+            .iter()
+            .map(|c| json!({"id": c.id, "when": c.when, "enforced_by": c.enforced_by}))
+            .collect();
         out.push(e);
     }
     out
