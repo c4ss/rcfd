@@ -194,3 +194,33 @@ point. No clause claims agreement with a measured case, so no validation row is 
 
 Three-dimensional modes, turbulence, a mean flow, compressible flow, the map from a structural mode to the wall (the
 next item of ADR 0933), a case key or command for the method, large amplitudes.
+
+## Amendment 1 (2026-12-21): two misses of the rotation, written after the registered runs and before the added run
+
+Every registered row was run once on 2ff2cd978 (logs `run1_fast.log`, `run2_*.log`, `run_sa.log` in the scratch folder). All rows met
+their limits except two, both of the rotation and neither the comparison with the closed form:
+
+- **F, rotation**: `5.046e-2` (real) and `7.774e-2` (imaginary) against `5e-2`. The transverse part met.
+- **L, record R1** (rotation, `S = 10`), imaginary part: `3.075e-2` at `N = 50` and `3.008e-2` at `N = 100` against `3e-2` (`2.978e-2` at
+  `N = 200`). R1 itself, the extrapolated torque against the closed form, met: `2.19e-2` and `2.89e-2`.
+
+**Diagnosis** (no solver run: `diag_radial.py`, the rotating flow on the same radial cells as a one-dimensional finite-volume
+model with the inscribed polygon). The wall stress that `patch_face_forces` integrates contains the transposed velocity gradient,
+whose tangential part along a curved wall is `v/r`. The code takes it from the owner cell's gradient, not from the wall
+velocity, so it is `v/r` half a cell inside the fluid: an error of first order in the wall cell. The model with that choice gives
+`-5.047e-2; -7.773e-2` for F and `-2.292e-2; -3.074e-2`, `-2.268e-2; -3.007e-2`, `-2.255e-2; -2.977e-2` for the three levels of R1,
+every measured number to four or five units of its last digit. With `v/r` of the wall it gives `-1.2e-2; -4.0e-2` and `-2.9e-3; -1.0e-2`. D6's
+space estimate missed this term. It is a property of the shared force evaluation (defaults keep their bits, so it is not
+changed here), and it vanishes for a translating wall, which is why T1 and T2 do not show it.
+
+**The records.** `f_fast_cylinder_...` is split by motion: the transverse part keeps its name with `_transverse` and stays active; the
+rotation part becomes the ignored `f_fast_rotation_known_miss`; `r1_rotation_stokes_10_record` becomes
+`r1_rotation_stokes_10_known_miss`. Limits and set-ups are unchanged.
+
+**Added check, not run before this was written** (a fast active test of the rotation, and a prediction of the diagnosis):
+
+| id | check | limit | source of the limit | estimate | margin | kind |
+|---|---|---|---|---|---|---|
+| Fc | the rotation of F with the radial cells doubled (32 x 56, `grading = 72`), against `Z_dt`, each part | `<= 5e-2` | ADR 0451, row QFo, as F | `2.99e-2; 3.94e-2` (the model) | 1.3 | code verification |
+
+F counts as missed whatever Fc gives, and by the registered rule the item is then partial.
