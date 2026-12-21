@@ -465,6 +465,8 @@ pub struct SlidingJoin {
     walls_at_rest: bool,
     /// Stator walls at rest whose surface turns in itself: patch, origin, axis, rate (F-1199, ADR 1154 K).
     turning_walls: Vec<(String, Vec3, Vec3, f64)>,
+    /// Walls at rest in space on the motion's shaft, whose surface turns at the pose's speed (F-1224, ADR 1263).
+    shaft_walls: Vec<String>,
     /// The radial inlet of the annulus: patch, velocity (F-1203, ADR 1155 D2).
     radial_inlet: Option<(String, f64)>,
     /// The patches `load` sums in place of `walls` (F-1069, ADR 1241).
@@ -480,6 +482,35 @@ fn zoned(mesh: &mut Mesh, n: usize) -> Result<(), String> {
     mesh.add_cell_zone("rotor", (0..n).collect()).map_err(|e| e.to_string())
 }
 
+/// The faces of the patches `names` take the velocity `speed(f) a x (x_f - o)` of a wall turning about `(o, a)`, `a` a unit
+/// vector, its part tangential to the facet.
+fn turn_walls(
+    u: &mut VectorField,
+    g: &FvGeometry,
+    names: &[String],
+    (origin, axis): (Vec3, Vec3),
+    speed: &dyn Fn(usize) -> f64,
+) -> Result<(), String> {
+    let (sf, cf) = (g.mesh.face_area_vectors(), g.mesh.face_centres());
+    for name in names {
+        let patch = g
+            .mesh
+            .patch(name)
+            .ok_or_else(|| format!("the sliding join: no patch '{name}'"))?;
+        let v = patch
+            .faces()
+            .map(|f| {
+                let nrm = vec3::unit(sf[f]);
+                let rigid = vec3::scale(vec3::cross(axis, vec3::sub(cf[f], origin)), speed(f));
+                vec3::sub(rigid, vec3::scale(nrm, vec3::dot(rigid, nrm)))
+            })
+            .collect();
+        u.set_bc(g, name, Box::new(FixedValue(Profile::PerFace(v))))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 impl SlidingJoin {
     /// The join of `pair` (its current mesh zoned); `walls` are the rotor's wall patches, turning at the pose's speed or at
     /// rest; `rho` and `nu` give the load.
@@ -489,6 +520,7 @@ impl SlidingJoin {
             walls,
             walls_at_rest,
             turning_walls: Vec::new(),
+            shaft_walls: Vec::new(),
             radial_inlet: None,
             load_patches: None,
             rho,
@@ -502,6 +534,15 @@ impl SlidingJoin {
     /// `turning_surface_gradients` on the step's new geometry, after the rotor walls' conditions.
     pub fn with_turning_walls(mut self, turning_walls: Vec<(String, Vec3, Vec3, f64)>) -> SlidingJoin {
         self.turning_walls = turning_walls;
+        self
+    }
+
+    /// The annulus join with walls on the motion's shaft (F-1224, ADR 1263): patches at rest in space, without rotor
+    /// faces, whose surface turns in itself about the pair's axis at the pose's speed (the end of the step), in their
+    /// velocity and in their pressure gradient. Name them in [`SlidingJoin::with_load_patches`] for their torque to load
+    /// the motion. A sector join refuses its steps with them.
+    pub fn with_shaft_walls(mut self, shaft_walls: Vec<String>) -> SlidingJoin {
+        self.shaft_walls = shaft_walls;
         self
     }
 
@@ -557,13 +598,14 @@ impl SlidingJoin {
     }
 
     /// The rotor faces of the wall patches take the velocity of a wall turning at `omega` about the pair's axis on the
-    /// current mesh, which `s` must hold (nothing for walls at rest). For a motion that starts at a speed other than zero,
-    /// once before its first step: the load of the start of that step is read from these values (F-1066, ADR 1233).
+    /// current mesh, which `s` must hold (nothing for walls at rest), and so do the shaft walls. For a motion that starts at
+    /// a speed other than zero, once before its first step: the load of the start of that step is read from these values
+    /// (F-1066, ADR 1233).
     pub fn set_wall_speed(&self, s: &mut PimpleSolver, omega: f64) -> Result<(), String> {
-        if self.walls_at_rest {
+        if self.walls_at_rest && self.shaft_walls.is_empty() {
             return Ok(());
         }
-        let (origin, axis) = match &self.pair {
+        let frame = match &self.pair {
             SlidingPair::Annulus { iface, .. } => (iface.origin(), iface.axis()),
             SlidingPair::Sector { cur, .. } => match cur.periodicity() {
                 Periodicity::Rotation { origin, axis, .. } => (origin, vec3::unit(axis)),
@@ -576,31 +618,20 @@ impl SlidingJoin {
         if g.mesh.n_faces() != self.mesh().n_faces() {
             return Err("set_wall_speed: the solver does not hold the join's current mesh".into());
         }
-        let (sf, cf) = (g.mesh.face_area_vectors(), g.mesh.face_centres());
-        for name in &self.walls {
-            let patch = g
-                .mesh
-                .patch(name)
-                .ok_or_else(|| format!("set_wall_speed: no patch '{name}'"))?;
-            let v = patch
-                .faces()
-                .map(|f| {
-                    let rotor = match &self.pair {
-                        SlidingPair::Annulus { cur, .. } => cur.is_rotor_face(f),
-                        SlidingPair::Sector { cur, .. } => cur.is_rotor_face(f),
-                    };
-                    let nrm = vec3::unit(sf[f]);
-                    let rigid = vec3::scale(
-                        vec3::cross(axis, vec3::sub(cf[f], origin)),
-                        if rotor { omega } else { 0.0 },
-                    );
-                    vec3::sub(rigid, vec3::scale(nrm, vec3::dot(rigid, nrm)))
-                })
-                .collect();
-            s.u.set_bc(&g, name, Box::new(FixedValue(Profile::PerFace(v))))
-                .map_err(|e| e.to_string())?;
+        if !self.walls_at_rest {
+            turn_walls(&mut s.u, &g, &self.walls, frame, &|f| {
+                let rotor = match &self.pair {
+                    SlidingPair::Annulus { cur, .. } => cur.is_rotor_face(f),
+                    SlidingPair::Sector { cur, .. } => cur.is_rotor_face(f),
+                };
+                if rotor {
+                    omega
+                } else {
+                    0.0
+                }
+            })?;
         }
-        Ok(())
+        turn_walls(&mut s.u, &g, &self.shaft_walls, frame, &|_| omega)
     }
 }
 
@@ -644,6 +675,12 @@ impl MeshTechnique for SlidingJoin {
                 for (name, origin, axis, rate) in &self.turning_walls {
                     turning_surface_gradients(&mut dpdn, &st.geom, std::slice::from_ref(name), *origin, *axis, *rate)?;
                 }
+                // ADR 1263: the walls on the shaft, at the speed of the end of the step
+                if !self.shaft_walls.is_empty() {
+                    let (o, a) = (iface.origin(), iface.axis());
+                    turn_walls(&mut s.u, &st.geom, &self.shaft_walls, (o, a), &|_| turn.speed)?;
+                    turning_surface_gradients(&mut dpdn, &st.geom, &self.shaft_walls, o, a, turn.speed)?;
+                }
                 self.record = Some(JoinRecord {
                     angle: theta,
                     gcl,
@@ -654,6 +691,9 @@ impl MeshTechnique for SlidingJoin {
                 Ok(StepData::Sliding(st, dpdn))
             }
             SlidingPair::Sector { iface, cur, coupled } => {
+                if !self.shaft_walls.is_empty() {
+                    return Err("the sliding join: walls on the shaft are for the full annulus (ADR 1263)".into());
+                }
                 let turned = turn.angle;
                 let mut new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
                 let n = new.n_rotor_cells();

@@ -619,7 +619,11 @@ empty) lists stator walls at rest whose surface turns in itself (`velocity = "mo
 "tangential"`): their pressure gradient is that of the wall's centripetal acceleration (ADR 1122 D2) in place of a zero
 normal gradient. A name that is not a patch, a patch with rotor faces or another velocity condition is a located error.
 On a named interface pair (`mesh.sliding.interface`, F-1031), which runs as the full annulus, the table is accepted and
-acts in the same way (ADR 1154 addendum 4). Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
+acts in the same way (ADR 1154 addendum 4). Beside a solved motion (`mesh.sliding.motion`) a turning wall keeps its constant
+rate, unless the motion's `force_patches` names it (F-1224, ADR 1263): it is then on the shaft, takes the motion's speed of
+the end of each step for its velocity and its pressure gradient, and loads the motion with its fluid torque, as
+`force_patches = ["inner", "outer"]` does with the hub and the outer wall. Its `wall_rotation_rate` must then be 0 and its
+wall axis the pair's. Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
 
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,
@@ -2807,7 +2811,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
 | `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
-| `force_patches` | solved: the rotor walls whose fluid torque loads the motion; empty: all of them (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
+| `force_patches` | solved: the walls whose fluid torque loads the motion: rotor walls, and turning walls of `[mesh.sliding.pressure]`, which then turn at the motion's speed (F-1224); empty: all the rotor walls (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and

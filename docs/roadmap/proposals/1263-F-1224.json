@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1263",
+  "item": "F-1224",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1263, 2026-12-21, done: a turning wall of [mesh.sliding.pressure] that the solved motion of [mesh.sliding] names in its force_patches is on the shaft: it takes the motion's speed of the end of each step for its velocity and its pressure gradient, and its fluid torque loads the motion (SlidingJoin::with_shaft_walls; no key is added); on the annulus pair of ADR 1233 two cylinders turning together under a constant torque with a damper on the shaft reach the balance speed within 1.7e-4 (limit 1e-3; without a load of its own the shaft has no steady speed, and its acceleration is Q/(I + I_f) within 6.5e-3, limit 1.65e-2), the outer cylinder alone reaches its Couette balance within 3.4e-3 (limit 5.7e-3), a rate of its own or another axis on such a wall is refused at load with the key and the line, and a turning wall that is not assigned and cases without a solved motion keep their bits.",
+  "follow_ups": []
+}
