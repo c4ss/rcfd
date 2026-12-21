@@ -491,6 +491,7 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "priority": {"type": "integer"},
                         "threads": {"type": "integer", "minimum": 1, "maximum": 256},
                         "mem_mb": {"type": "integer", "minimum": 1},
+                        "validation": {"type": "boolean", "description": "true: the reply gains validation {revision, errors, warnings}, the check of the case revision started (the check itself always runs: a revision with an error-level diagnostic is refused with 1003 and nothing is queued)"},
                         "run_time": run_time_schema(),
                         "dry_run": {"type": "boolean", "description": "return what the call would do (case, set, store and run-time plans, the check, memory, whether a runner would start) and write nothing (ADR 0737)"},
                         "continue_from": {"type": "string", "description": "a run id of this project: the run starts from that ended run's output/restart.rcfd"},
@@ -710,9 +711,12 @@ impl ProjectTools {
     }
 
     /// `validate_case {case, offset?, limit?}` (ADR 1007 D10): the case file read through the project's path rule, its mesh
-    /// and data files confined to the project; nothing is written.
-    fn validate_case(&self, args: &Value) -> Result<Value, RpcError> {
+    /// and data files confined to the project; the case is not written. With `store`, the result is stored beside the
+    /// case's revision when one is kept (ADR 1250 D3').
+    fn validate_case(&self, args: &Value, store: bool) -> Result<Value, RpcError> {
         use rcfd_api::service::code::VALIDATION;
+        use rcfd_project::records::hash_bytes;
+        use rcfd_workspace::revisions;
         let err = |message: String| RpcError {
             code: VALIDATION,
             message,
@@ -752,21 +756,11 @@ impl ProjectTools {
             data: None,
         })?;
         let text = std::str::from_utf8(&bytes).map_err(|e| err(format!("{rel} is not UTF-8 text ({e})")))?;
-        let base = path.parent().unwrap_or(root).to_path_buf();
-        let confine = |key: &str, file: &str| {
-            rcfd_workspace::meshes::resolve_mesh_file(root, &base, file)
-                .map(|_| ())
-                .map_err(|m| format!("{key}: {m}"))
-        };
-        let input = rcfd_api::validate_case::Input {
-            text,
-            is_json,
-            solid: !is_json && rcfd_runner::mesh::solid_case(&bytes, &path),
-            base_dir: &base,
-            root,
-            confine: &confine,
-        };
-        let report = rcfd_api::validate_case::validate(&input);
+        let report = revisions::check(root, &path, &bytes, text, is_json);
+        // ADR 1250 (F-1034) D3': the result is stored with the revision, when these bytes are one
+        if store && revisions::is_kept(root, &bytes) {
+            revisions::record(root, &rel, &hash_bytes(&bytes), &report).map_err(rcfd_workspace::project_error)?;
+        }
         let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
         let limit = args
             .get("limit")
@@ -782,8 +776,9 @@ impl ProjectTools {
         ))
     }
 
-    /// Execute project tool `name`; `None` if it is not one.
-    pub(crate) fn call(&self, name: &str, args: &Value) -> Option<Result<Value, RpcError>> {
+    /// Execute project tool `name`; `None` if it is not one. `store` false (a read-only server): a read tool stores
+    /// nothing either.
+    pub(crate) fn call(&self, name: &str, args: &Value, store: bool) -> Option<Result<Value, RpcError>> {
         // ADR 0823 (F-980) D1: answered by the workspace's method, not one of its COMMANDS
         if name == "export_view" {
             return Some(self.ws.export_view(args).map(ok_result));
@@ -810,7 +805,7 @@ impl ProjectTools {
         }
         // ADR 1007 (F-1032) D10: read-only, answered by rcfd-api's validate_case over the project's file
         if name == "validate_case" {
-            return Some(self.validate_case(args).map(ok_result));
+            return Some(self.validate_case(args, store).map(ok_result));
         }
         // ADR 0988 (F-1088) D9: answered by the workspace's build method, not one of its COMMANDS
         if name == "build_mesh" {
