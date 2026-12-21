@@ -186,3 +186,21 @@ are not run (no file of it is touched). The gate builds the case's mesh, so `sta
 3. **The description of `validate_case`** says "without running it or writing anything", which D3' makes inexact: it may
    write its result under `.rcfd/revisions/`. (a) approve the changed sentence in `project.rs` and in
    `golden/tools_list_project_f270.json` (a changed golden entry, not an additive one); (b) leave it. Recommended: (a).
+
+## Addendum 1: amendment, two defective test set-ups (2026-12-21)
+
+Written after the first run of R1 to R7 at d5f8cc359 and before any corrected run. Nothing above is changed, no limit is
+changed and no library code is changed. Two registered runs missed:
+
+- **R6**: `emptied` false, every other part as stated. The test trashes the case with `trash_case` first and at the end
+  requires `.rcfd/trash` to hold no file at all; `empty_trash` was asked for the revision's token only, so the case's own
+  item was rightly still there (the folder listing of the run shows that one token, `a.toml`, and not the revision's).
+- **R5**: `validate_case` replies equal 27 of 28; the 11 cases, the replies of `start_run`, the records and sod's results
+  equal. The one reply is b03's (a mesh file that does not exist), whose message holds the absolute path of the project
+  folder, and the two projects lie in two folders. Asked with one project (`diff28.py` in the scratch folder), the base
+  program against itself on the two folders differs in the same one reply, and base and head on one folder in none.
+
+Both are defects of the set-up. Corrected tests, limits as registered: `r6a_a_revision_leaves_only_through_the_trash`
+requires that after `empty_trash` no file of the revision's token is left and that the case's item is;
+`r5a_clean_cases_start_with_the_same_bytes_as_the_base` asks the base program's `validate_case` about the head's project.
+`r6_...` and `r5_...` stay as ignored records of these runs. MU6 is caught by R6a. Each corrected test is run once.
