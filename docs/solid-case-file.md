@@ -33,7 +33,7 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `campbell` (`"split"`, on a cyclic case; [below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
-| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
+| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
@@ -382,6 +382,10 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
   `supernodal` (the supernodal `L D L^T` after nested dissection).
 - `indefinite_tangent`: `true` accepts a regular tangent that is not positive definite (ADR 0694 D2); default `false`, where
   a negative pivot refuses the attempt.
+- `indefinite_retry` (F-842, [ADR 1270](adr/1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md)): `true`
+  repeats an attempt that a negative pivot refused once more with the indefinite tangent (ADR 0719), and reports the
+  inertia of every accepted increment (below); default `false`. Refused with `indefinite_tangent = true` and with
+  `study = "transient"`. The key is read beside `nonlinear_schema()`, which does not list it.
 - `formulation`: `full` (default) or `incompatible`, the incompatible-mode Hex8 on every block of the mesh (each must be
   Hex8, and no material may set `formulation = "bbar"`).
 - `stabilisation`: with `formulation = "incompatible"`, the rule of the stabilisation of the modes: `off` (default),
@@ -394,6 +398,11 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
 The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report, `cauchy_stress`,
 `solver` (`name` = `newton` and the keys of the table) and `increments`: one object per converged increment, `step`,
 `load_factor`, `halvings`, `iterations`, `residuals` and `energies`.
+
+With `indefinite_retry = true` each increment also has `inertia`, the number `nu` of negative eigenvalues of the tangent at
+the accepted state (`null` if its factor refuses a pivot), and `retried`, whether the retry accepted it; `solver` has
+`indefinite_retry`. An accepted state with `nu > 0` is an equilibrium that is not shown to be stable: the report then has
+the list `warnings`, one text for each such increment and for each whose inertia is `null`. `rcfd solid` prints the same.
 
 `cauchy_stress` (F-1011, [ADR 1011](adr/1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md),
 [ADR 1256](adr/1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md)) is the stress in the

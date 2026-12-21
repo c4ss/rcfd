@@ -98,6 +98,8 @@ mod speed_history;
 pub use speed_history::{speed_history_loads, SpeedHistory};
 mod mass_props;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
+mod nl_retry;
+pub use nl_retry::increment_warnings;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -800,6 +802,8 @@ impl SolidCase {
         // F-1068 (ADR 1028 D2): `[mass_properties]` likewise, before the others.
         let (without_mp, mp) = mass_props::split(&raw);
         let (without_nl, nl) = split_nonlinear(without_mp.as_ref().unwrap_or(&raw));
+        // F-842 (ADR 1270 D1): `nonlinear.indefinite_retry` is read from the raw file by its own reader, outside the schema.
+        let nl = nl.map(nl_retry::without_retry);
         let base = without_nl.as_ref().unwrap_or(without_mp.as_ref().unwrap_or(&raw));
         let (main, ext) = split_intermediate(base);
         // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
@@ -3143,6 +3147,7 @@ impl SolidCase {
             }
         }
         out.extend(self.nl_transient_errors(&n));
+        out.extend(self.retry_errors(&n));
         out
     }
 
@@ -3193,6 +3198,7 @@ impl SolidCase {
         let int = |k: &str, d: i64| n[k].as_i64().unwrap_or(d).max(0) as usize;
         let factor = str_at(&n, "factor").to_string();
         let mut options = NewtonOptions::new(int("steps", 1))
+            .indefinite_retry(self.indefinite_retry())
             .max_iterations(int("max_iterations", 20))
             .factor(if factor == "supernodal" {
                 DirectFactor::SupernodalNestedDissection
@@ -3518,6 +3524,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
         })
         .collect();
     r.insert("increments".into(), Value::Array(increments));
+    nl_retry::add_to_report(&mut r, o, &run.steps);
     Ok(Value::Object(r))
 }
 
