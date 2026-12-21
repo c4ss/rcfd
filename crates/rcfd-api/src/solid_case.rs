@@ -426,6 +426,13 @@ pub fn schema() -> Schema {
         .field(
             "residual_test",
             Schema::enumeration("relative", &["relative", "backward"]).doc("modal: the residual measure (ADR 0354)"),
+        )
+        .field(
+            "free_free",
+            Schema::boolean(false).doc(
+                "modal: the case declares a free-free analysis (its free rigid-body modes are meant; validate_case raises \
+                 no SD101)",
+            ),
         );
     let solver = Schema::object()
         .doc("The linear solver of the static solve")
@@ -1118,7 +1125,7 @@ impl SolidCase {
         }
         let modal = str_at(&d["analysis"], "type") == "modal";
         if !modal {
-            for k in ["modes", "tolerance", "residual_test"] {
+            for k in ["modes", "tolerance", "residual_test", "free_free"] {
                 if self.given(&format!("analysis.{k}")) {
                     out.push(diag(t, &format!("analysis.{k}"), "applies to type = modal"));
                 }

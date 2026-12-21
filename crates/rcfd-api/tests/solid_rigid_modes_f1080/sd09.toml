@@ -1,0 +1,35 @@
+# F-1080 (ADRs 1084 and 1252): seed sd09 of solid_rigid_modes_f1080.rs. sd02 with free_free on a static analysis: VS100 at the key.
+
+[mesh]
+source = "generator"
+generator = "box"
+element = "hex8"
+lengths = [1.0, 0.1, 0.1]
+divisions = [10, 1, 1]
+
+[node_sets.pin]
+box_min = [-1e-9, -1e-9, -1e-9]
+box_max = [1e-9, 1e-9, 1e-9]
+
+[materials.steel]
+element_set = "all"
+youngs_modulus = 2.0e11
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.pin]
+set = "pin"
+components = ["x", "y", "z"]
+
+[loads.tip]
+kind = "traction"
+set = "xmax"
+traction = [0.0, 0.0, -1.0e5]
+
+[analysis]
+type = "static"
+free_free = true
+
+[output]
+vtu = ""
+report = ""
