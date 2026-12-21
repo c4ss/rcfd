@@ -229,6 +229,18 @@ fn pair_frame(case: &Case, named: Option<&String>) -> ([f64; 3], [f64; 3]) {
     }
 }
 
+/// Whether the uniform velocity `value` is off the direction `axis` (ADR 0646 D4s, ADR 1262 D2): exactly for an axis along
+/// z, else by the relative tolerance 1e-6 of the off-axis rule RP104 (ADR 1083 D5), for an axis written in decimals.
+fn off_axis(value: [f64; 3], axis: [f64; 3]) -> bool {
+    use rcfd_core::vec3;
+    if axis[0] == 0.0 && axis[1] == 0.0 {
+        return value[0] != 0.0 || value[1] != 0.0;
+    }
+    let a = vec3::unit(axis);
+    let normal = vec3::sub(value, vec3::scale(a, vec3::dot(value, a)));
+    vec3::norm(normal) > 1e-6 * vec3::norm(value)
+}
+
 /// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
 fn planar_present(case: &Case) -> bool {
     case.tree
@@ -819,6 +831,8 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if !bad.is_empty() {
         return Err(bad);
     }
+    // the pair's axis (F-1065, ADR 1232: a named pair's entry, else +z through the origin; ADR 1262 D2)
+    let (origin, axis) = pair_frame(case, named.as_ref());
     // D4: the patches with rotor faces (ADR 0646 D4s: a cyclic seam is no wall; on a sector a non-zero fixed value must be
     // axial, the only uniform vector periodic under the pitch rotation)
     let mut walls = Vec::new();
@@ -847,10 +861,17 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         }
         match kind.as_str() {
             "fixed" if value == [0.0; 3] => walls.push(patch.name.clone()),
-            "fixed" if sector && (value[0] != 0.0 || value[1] != 0.0) => errs.push(at(
-                &format!("{b}.velocity_value"),
-                format!("velocity_value = {value:?} on patch '{}', which holds rotor faces of a sector, is not axial: a uniform value is periodic under the pitch rotation only along the axis (ADR 0646 D4s); use [0, 0, w] or a wall", patch.name),
-            )),
+            "fixed" if sector && off_axis(value, axis) => {
+                let axial = if axis[0] == 0.0 && axis[1] == 0.0 {
+                    "[0, 0, w]".to_string()
+                } else {
+                    format!("a multiple of the pair's axis {axis:?}")
+                };
+                errs.push(at(
+                    &format!("{b}.velocity_value"),
+                    format!("velocity_value = {value:?} on patch '{}', which holds rotor faces of a sector, is not axial: a uniform value is periodic under the pitch rotation only along the axis (ADR 0646 D4s); use {axial} or a wall", patch.name),
+                ));
+            }
             "fixed" | "symmetry" | "zero_gradient" => {}
             other => errs.push(at(
                 &format!("{b}.velocity"),
@@ -881,8 +902,6 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         s.reinitialise(u, p, None, 0.0)
             .map_err(|e| diag(RADIAL_INLET, e.to_string()))?;
     }
-    // F-1065, ADR 1232: the constant speed about the pair's axis (a named pair's entry, else +z through the origin)
-    let (origin, axis) = pair_frame(case, named.as_ref());
     // F-1199, ADR 1154 K: the conservative flux and the turning walls at rest of [mesh.sliding.pressure]
     let turning_walls = pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?;
     let at_rest = get_s(case, "mesh.sliding.rotor_walls") == "rest";
@@ -1159,5 +1178,24 @@ impl SlidingRun {
             SlidingRun::Turning { join, .. } => join.wrap_pairs(),
             SlidingRun::Planar { cur, .. } => Some(&cur.report.wrap_pairs),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::off_axis;
+
+    /// ADR 1262 U1: the axial test of a sector's fixed velocity, exact about z and by 1e-6 about another axis.
+    #[test]
+    fn u1_axial_velocity_about_the_pair_axis() {
+        let (s, c) = 30f64.to_radians().sin_cos();
+        let a = [0.0, -s, c];
+        for z in [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
+            assert!(!off_axis([0.0, 0.0, 5.0], z));
+            assert!(off_axis([1e-12, 0.0, 5.0], z));
+        }
+        assert!(!off_axis(a.map(|x| 2.0 * x), a));
+        assert!(!off_axis(a.map(|x| (2e7 * x).round() / 1e7), a));
+        assert!(off_axis([0.0, 0.0, 2.0], a));
     }
 }

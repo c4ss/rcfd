@@ -151,6 +151,26 @@ fn zone_cells(src: &Value, mesh: &Mesh) -> Option<Vec<usize>> {
     }
 }
 
+/// The cell zone, the origin and the unit axis of the sliding rotor: the entry of `mesh.interfaces` that
+/// `mesh.sliding.interface` names on a mesh file (ADR 1262 D1), else the generator's zone `rotor` about +z through the
+/// origin (ADR 1083 D4). `None` for an entry without a usable axis.
+fn sliding_frame(settings: &Value) -> Option<(String, [f64; 3], [f64; 3])> {
+    let name = text_of(walk(settings, "mesh.sliding.interface"));
+    if text_of(walk(settings, "mesh.source")) != "file" || name.is_empty() {
+        return Some(("rotor".into(), [0.0; 3], [0.0, 0.0, 1.0]));
+    }
+    let e = walk(settings, "mesh.interfaces")?.get(&name)?;
+    let ax = vec3(e.get("axis"))?;
+    let n = norm(ax);
+    (n > 0.0).then(|| {
+        (
+            text_of(e.get("rotor_zone")),
+            vec3(e.get("origin")).unwrap_or([0.0; 3]),
+            ax.map(|x| x / n),
+        )
+    })
+}
+
 fn rotors(settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> Map<String, Value> {
     let mut out = Map::new();
     if let Some(srcs) = walk(settings, "sources").and_then(Value::as_object) {
@@ -178,7 +198,10 @@ fn rotors(settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> Map<String, Val
         let omega = walk(settings, "mesh.sliding.angular_velocity")
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
-        let r = mesh.and_then(|m| radius(m, &m.cell_zone("rotor")?.ids, [0.0; 3], [0.0, 0.0, 1.0]));
+        let r = mesh.zip(sliding_frame(settings)).and_then(|(m, (zone, o, a))| {
+            let z = m.cell_zone(&zone)?;
+            radius(m, &z.ids, o, a)
+        });
         let alg = text_of(walk(settings, "solver.algorithm"));
         let dt = walk(settings, "solver.dt").and_then(Value::as_f64);
         let transient = if matches!(alg.as_str(), "piso" | "pimple") {
@@ -187,7 +210,7 @@ fn rotors(settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> Map<String, Val
             None
         };
         let raw_omega = walk(raw, "mesh.sliding.angular_velocity");
-        // the sliding rotor's axis is +z through the origin, fixed by its generator (ADR 1083 D3)
+        // the sliding rotor's axis is fixed by its generator (ADR 1083 D3) or a required key of its pair's entry (ADR 1262)
         out.insert("mesh.sliding".into(), rotor(omega, raw_omega, true, r, transient));
     }
     out
