@@ -148,3 +148,64 @@ Fatigue on `[harmonic]` or `[direct_harmonic]` tables of the file (they stay one
 one frequency; the power and table curves and the compressive credit of the library; counted and spectral fatigue; fields at
 the integration points; the numbers of all nodes in the JSON report; the key in the schema listing, the Studio inventory and the
 feature registry's conditions (D2).
+
+## Addendum 1: results (2026-12-21)
+
+Commits: 5e0bb6419 (this registration alone), 5df6668bd (code, page, test, patch), then this addendum with the proposal
+file. Release profile; every registered test run once, on the text of 5df6668bd; no amendment.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| A0 | the three arrays after the three old ones, one component, 4275 nodes | 3 of 3 | yes |
+| A1 | 0, bits equal at 4275 of 4275 nodes | 1e-12 | yes |
+| A2 | 0, bits equal | 1e-12 | yes |
+| A3 | 0, bits equal | 1e-12 | yes |
+| K1 | 0.755316 (life 7.558685e4, at the node (0, r, t) of largest damage) | [0.513314, 1.948124] | yes |
+| K2 | 0.987530 (factor 0.885603) | [0.970874, 1.030928] | yes |
+| E1 | 0 in the three fields, bits equal; 1498 of 4275 lives infinite | 1e-12; some of each | yes |
+| E2 | five arrays, no `safety_factor`; the numbers of A1 and A2 | as stated | yes |
+| R1 | `fatigue`, line 34: "point 450: mean stress 6.103209665195289e8 at or above the strength 6e8 (Goodman)"; first node 450; 0 files | as stated | yes |
+| R2 | `fatigue`, line 34: "point 475: mean stress 2.6169732640566283e8 at or above the strength 2.5e8 (Soderberg)"; first node 475; 0 files | as stated | yes |
+| R3 | 4 of 4, each at its key and line 42 | 4 of 4 | yes |
+| D1 | passed: `solid_case_nl_transient_f1142` 7, `solid_case_part2_default_bits_f435` 1, `solid_case_advanced_default_bits_f435` 1, `si_solid_case_default_bits` 1, `solid_case_nonlinear_default_bits_f973` 2, `solid_case_hyperelastic_default_bits_f621` 1, `solid_nl_transient_f1144` 4 | pass | yes |
+| D2 | bytes equal in both comparisons; three reports equal | equal | yes |
+| D3 | passed: `solid_node_set_selectors_f1028` 9 (2 ignored), `solid_rigid_modes_f1080` 12 | pass | yes |
+| X1 | passed: `solid_case_part2_f435` 6 (1 ignored), `feature_registry_f1112` 6, `feature_registry_f1113` 7, `baseline_hashes` 3 (1 ignored), `rcfd-api --lib` 161 (5 ignored), `solid_cli_f405` 5, `solid_tools_f405` 5 (2 ignored), `f1191_solid_run_text` 1, `docs_site` 2 (deviation 1) | pass | yes |
+| N1 | 0.99961 | > 1e-3 | yes |
+
+**Mutations** (`git archive` copy of 5df6668bd, each run once; each log shows `rcfd-api` compiled again):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | A2 (0.937), E1 | yes |
+| MU2 | A1, A3 (1.0 each), A0, K1, K2, E1 | yes |
+| MU3 | D2 | yes |
+| MU4 | A1 (0.99961), R1, and A2, A3, K1, K2, E1, N1, R2 | yes |
+| MU5 | R3 | yes |
+| MU6 | A1 (1.0), K1, E1 | yes |
+
+**Rule 7.** `rustfmt --check` on the 498 tracked `.rs` files of `rcfd-api`: exit 0. `cargo clippy -p rcfd-api --release
+--all-targets -- -D warnings`: exit 0. `git apply --check`: 360 of 360 patches. `scripts/roadmap_proposals.py check` passes.
+`scripts/process_report.py --check`: one failure, `docs/adr/index.md` is not current (rule 9, the lead's file).
+
+**Deviations.** (1) `docs_site` was run after the others, on the text with this addendum. (2) The test also prints and
+requires that the node of largest damage lies at (0, r), a condition of K1 and K2 that the table does not list.
+
+**Not run**: the ignored heavy records of the existing files; a reader of the `.vtu` on an `inf` (D4). The hosted gate is
+started after this addendum is committed; its result is the lead's to read.
+
+**Decision by the registered rule: done.** Every row met in the one run, no amendment, every mutation caught by what it names.
+
+Size (actual): done; 0; 0; 0; about 330000
+
+## Open questions for the maintainer
+
+None that hold the item. For information: `fatigue.fields` is outside the schema (D2). A schema row would show it in the
+listings and change one pinned digest in each of four existing tests; the recommendation is to leave it, as for
+`rotating.campbell`, until those keys are moved together.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1271, 2026-12-21, done: fatigue.fields = true in the [fatigue] block of the solid case file (ADR 0872) writes the point arrays life, damage_rate and, with design_life, safety_factor into the .vtu, copied from the library's FatigueField; on the plate with a hole of ADR 0449 (4275 nodes, Goodman, a mean added) every written number has the bits of the library's (limit 1e-12), the life at the hole edge 0.755 and the safety factor 0.988 of the hand values from 3 sigma; a mean at or above the strength is refused at fatigue with the point and the line; cases without the key keep their bytes; 6 of 6 mutations caught.

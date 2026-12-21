@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1271",
+  "item": "F-533",
+  "base": "0cf0230e6850b28cf7696a456eb378308973f460",
+  "status": "done",
+  "note": "ADR 1271, 2026-12-21, done: fatigue.fields = true in the [fatigue] block of the solid case file (ADR 0872) writes the point arrays life, damage_rate and, with design_life, safety_factor into the .vtu, copied from the library's FatigueField; on the plate with a hole of ADR 0449 (4275 nodes, Goodman, a mean added) every written number has the bits of the library's (limit 1e-12), the life at the hole edge 0.755 and the safety factor 0.988 of the hand values from 3 sigma; a mean at or above the strength is refused at fatigue with the point and the line; cases without the key keep their bytes; 6 of 6 mutations caught.",
+  "gap": "",
+  "follow_ups": []
+}
