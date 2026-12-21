@@ -215,3 +215,36 @@ Validation against a measured rotor (ADR 0941's later items).
 
 The case keys need two edits in `crates/rcfd-api/tests/motions_connectors_f1069.rs`: the refusal row "implicit coupling" goes, and
 `ROWS` gains the keys. It goes to the maintainer in the results.
+
+## Amendment 1 (2026-12-21): four tests of the registered run failed; three set-ups corrected, one miss diagnosed
+
+The registered run was made once, at b5fff1256: 18 of 22 tests passed. Written after it and after the probes below, before any
+run of the corrected tests. No limit changes, no library code changes. The failed tests stay as ignored records.
+
+**DL on the sector, `I = 0.01`: a miss, `4.85e-2` against `2.15e-2`** (the annulus: `4.90e-3`). `I = 0.1` on the sector was not
+reached, because the test stopped at the first inertia. Probes (`probe_f1067.rs`, `probe1.log`, `probe_rpi.log` in the scratch
+folder) with the wall speed *prescribed* as `exp(-5.0784941 t)`, so with no coupling at all: the sector's torque over the speed
+is 1.0 percent below the annulus's after 2 steps, 4.6 percent after 10 and 53 percent after 60 (`0.1407` against `0.2988`). The
+sub-iteration is therefore not the cause. The cause is the momentum predictor's lagged partner across a rotationally periodic
+pair, known from ADR 0664 (F-743): with one outer iteration the seam cells see the partner's velocity of the old time level,
+which acts as a source in a flow that slows down and vanishes in a steady one (why T0 and the balance speeds hold). Three
+probes agree: with 2 and 3 outer iterations the asymptotic rate at `I = 0.01` goes from 4.58 to 4.80 and 4.90 against the
+annulus's 5.02; with F-743's opt-in `PimpleSettings::rotational_periodic_implicit` it is 5.021, and the prescribed torque
+equals the annulus's within `1e-3` at step 60; coupling at node coincidences (F-730) changes nothing.
+
+The corrected check, DL on the sector with `rotational_periodic_implicit = true`, same limit. **It is not blind**: the probe has
+shown the rates 5.021 and 4.264. The setting has no case key (ADR 0664 Q2), so a sector *case* keeps the miss.
+
+**S3 at `I = 0.01`: the table's range.** Both pairs stopped in step 1: the second trial's speed was -0.50 (-0.56), outside the
+table `[0, 4]` with `refuse`. Least squares starts from the factor 0.5, which overshoots at this inertia (registered as a factor with
+which the fixed iteration diverges), and I gave the table no room for a trial speed. The corrected set-up is the same line
+over `[-4, 4]`: the points `[-4, 6c]` and `[4, -2c]`. The sector's `I = 0.1`, not reached, runs as registered.
+What this shows of the method: a trial outside a table's range stops the step though the converged speed is inside. The added
+inertia's factor as the start avoids the overshoot. It goes into the documentation of `step_implicit`.
+
+**H2: the pair.** On the sector the diverging iteration asks for a negative angle in its third iteration, which a sector refuses,
+so the run stopped at step 1 with that error in place of the cap's. The row asks for the cap. The corrected test runs on the
+annulus.
+
+**The other runs** keep the registered set-up. The sector's S1 and O passed with the lag in them (S1h `5.46e-3` against the
+annulus's `4.91e-3`, Oh `2.9e-4` against `3.1e-5`).
