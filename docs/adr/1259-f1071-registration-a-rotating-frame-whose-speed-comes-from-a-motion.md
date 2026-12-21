@@ -322,3 +322,10 @@ registration.
 > ADR 1259, 2026-12-21, done: sources.<n>.motion = <name> gives a rotating_frame source on pimple its speed at every step from a prescribed or solved motion, with -dOmega/dt x r in the time scheme's own difference, and sources.<n>.laboratory_walls names the walls that stay at rest in the laboratory; fluid at rest in a closed annular cylinder spun up to 1 rad/s stays at rest within 4.4e-5 (euler) and 4.8e-5 (bdf2) of Omega R (limit 1e-3) and in the full cylinder within 1.47e-2 (limit 2.24e-2, the mesh's interpolation error), a constant prescribed speed gives the bits of angular_velocity, the free rotor of D10 decays within 1.1e-4 (annulus) and 8.7e-4 (sector) of the sliding run (limit 1e-3), and mrf with a motion is refused with MO006; the Studio inventory gains two case_key rows and loses or changes none.
 
 No follow-up. The same entries are in `docs/roadmap/proposals/1259-F-1071.json`.
+
+## Addendum 2: two refusals that M2 had left out (2026-12-21)
+
+M2 registers every refusal that the case alone gives; the test of addendum 1 held 16 and missed two: a solved motion that
+`mesh.sliding.motion` names too, and a temperature-dependent viscosity (`properties.viscosity.law`) under a solved motion.
+Both are now in `m2_a_motion_that_the_sliding_join_turns_and_a_viscosity_law_are_refused`; on their first run both are
+refused with the key and the line. M2 is met with 18 refusals. No engine code changed; the decision stays **done**.

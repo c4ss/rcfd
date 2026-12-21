@@ -632,6 +632,27 @@ fn m2_the_other_refusals_name_the_key_and_the_line() {
     }
 }
 
+#[test]
+fn m2_a_motion_that_the_sliding_join_turns_and_a_viscosity_law_are_refused() {
+    let sliding = swap(&sliding_case(false), "\"piso\"", "\"pimple\"");
+    parse(&sliding);
+    let both = format!("{sliding}\n[sources.frame]\ntype = \"rotating_frame\"\nmotion = \"rotor\"\n");
+    let line = both.trim_end().lines().count();
+    refused(
+        "M2 the sliding join's motion",
+        &both,
+        "sources.frame.motion",
+        line,
+        "only solved motion",
+    );
+    let law = format!(
+        "{}\n[properties.viscosity]\nlaw = \"sutherland\"\n",
+        frame_case(false, 20.0)
+    );
+    let (path, line) = ("properties.viscosity.law", line_of(&law, "law = "));
+    refused("M2 a viscosity law", &law, path, line, "laminar");
+}
+
 fn build_refusal(what: &str, text: &str, path: &str) {
     let errs = Simulation::new(&parse(text))
         .err()
