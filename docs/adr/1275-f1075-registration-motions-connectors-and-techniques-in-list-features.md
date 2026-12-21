@@ -158,3 +158,74 @@ The gate runs clippy with `-D warnings`, so it is corrected in the commit after 
 `fn list(v: &Value) -> &[Value]`, the same function. No check, limit, library line or other test line changes. Clippy and
 the new test file are then run once on the corrected head and reported beside the miss, as a record of the corrected code.
 The mutations are run on a copy of the first code commit, whose library code is the same.
+
+## Addendum 1 (2026-12-21): results
+
+Commits: d6130cbbb (this registration alone), c83c59bf0 (the code), 7661df0eb (amendment 1), 296650bde (its correction and
+the committed mutation), then this addendum with the proposal. The registered runs are on c83c59bf0.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| E1 | 0 problems | 0: 62 paths, 39 parameters, 8 enumerations, 3 kinds, 7 types | met |
+| E2 | 0 missing, 0 twice | 0 and 0 of 38 fields | met |
+| N1 | every change named | 62 of 62 wrong paths, 18 of 18 wrong enumerations, 0 problems unchanged | met |
+| K1 | 18 of 18, and the third name | 18 of 18; `sway` refused at `motions.m.dofs` | met |
+| K2 | every pair | 187 of 187, 133 of them foreign | met |
+| K3 | 5 of 5 | 5 of 5 at the stated paths (the second at `mesh.generator`) | met |
+| V1 | 0 problems | 0 | met |
+| V2 | equal, each | 15 of 15 rows of D6; F-1070 and F-1071 by their proposals 1258 and 1259 | met |
+| P1 | as stated on every page | 156 of 156 pages | met |
+| P2 | under 36 000 bytes | largest 35 868; first page 35 734, at limit 1 13 138 | met |
+| S1 | equal bytes | 73, 45 and 28 entries equal, with `features_total` and `registry`; 5, 4 and 1 pages (4, 3 and 1 on BASE) | met |
+| W1 | 0 files changed | L5 of `list_features_f1026` passed | met |
+| T1 | pass; files unchanged | list_features_f1026 5 (4 ignored records), list_features_f1114 5, tool_list_f275 8, project_list_f270 1, golden_every_tool_f1001 1, doc_counts_f1021 4 passed; no golden changed | met |
+| X1 | pass | rcfd-mcp: overset_features_f312 1, setup_graph_f1076 11, validate_case_feature_rules_f1116 7, `--lib` 18; rcfd-api: motions_connectors_f1069 25, region_motion_f1070 14, frame_motion_f1071 15, frame_motion_beside_region_motion 1, feature_registry_f1111 9, planar_pair_tools_f1147 cab_ 1, `--lib` 162; `docs_site` 2 passed; 0 failed | met |
+| Q1 | exit 0; 0 that do not apply | rustfmt 388 and 81 target files, no difference; **clippy exit 101** (one lint, amendment 1); 0 of 372 patches do not apply; the proposal check exit 0 | **missed** |
+
+On the corrected head 296650bde, as a record: clippy exit 0, rustfmt no difference, the new test file 8 of 8 passed.
+
+| Mutation | Named check | What it printed |
+| --- | --- | --- |
+| MU1 | E1 | 1 problem, MISSED (N1 and K1 fail too) |
+| MU2 | E1 | 8 problems, MISSED (N1 too) |
+| MU3 | E1 | 1 problem, MISSED (E2 and N1 too) |
+| MU4 | K1 | 1 problem of 18 cases, MISSED |
+| MU5 | K2 | 1 problem of 187, MISSED |
+| MU6 | P1 | 129 problems, MISSED |
+| MU7 | P2 | a first page of 47 236 bytes, twice, MISSED |
+
+**Seen.** `features` of the first page now ends after 19 entries where it ended after 26, so a reader of all features makes
+five calls where it made four.
+
+**Deviations.** (1) The clippy miss of amendment 1. (2) Before the registered run, BASE's `rcfd validate` read the three
+seed cases of K1 (they load) and one connector with a foreign key, to see that the set-up is not defective. (3) V2 covers
+the statuses that D6 states; the `validation` that a technique takes from the registry is one status over its items
+(`sliding`: partial, F-303 partial and F-711 done), as the registry holds it, and V1 compares it with the registry's.
+
+**Not run.** `baseline_hashes` and `npm test` (no shared solver file, no Studio source, no key, no tool). The hosted gate
+was started once at the end; its result is the lead's to read.
+
+**Decision by the registered rule: partial**, by Q1 alone. Every clause c1 to c7 of the acceptance is met by its checks. The
+rule asks for every row in its registered run and without an amendment, and Q1 missed.
+
+Size (actual): partial; 1; 2; 1; 420000
+
+## Open questions for the maintainer
+
+1. May the description of the tool `list_features` name the new keys? It changes one existing text of
+   `tools_list_project_f270.json`, which rule 3 does not approve in advance; a client that reads only the tool list learns
+   of the keys from the first reply. (a) Yes, and the lead re-records that entry with this sentence before "Filter by
+   case": "The first page (offset 0, unless case is solid) also gives motions (kinds and DOFs), connectors (types with
+   their parameters) and techniques (the motions each takes and the regions it needs), each with its validation." (b) No:
+   the keys stay described in `docs/mcp-tools.md` alone. Recommended: (a), as for the same question of ADR 1261.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1275, 2026-12-21, partial: list_features gives on its first page the motion kinds and DOFs, the seven connector types with every parameter of the case schema, and the techniques sliding, dynamic_mesh and rotating_frame with the motions they take and the regions they need, each with status and items; 62 paths and 8 enumerations equal the schema, a wrong path or enumeration is named (80 of 80), the listed motions and parameters are those the load checks accept (18 of 18 and 187 of 187), the 73 features keep their bytes, pages stay under 36 000 bytes, nothing is written and the tools-list golden is unchanged; partial because the registered clippy run stopped on a lint in the new test file, corrected since.
+
+> gap: No clause of the acceptance is missing. The registered clippy run (row Q1 of ADR 1275) stopped on one lint in the new test file and stays missed; it is corrected and clippy is clean on the corrected head. One unamended run of the same checks gives done.
+
+No new item. Under rule 13 the remedy is a registration under F-1075 that runs the table above again, unamended, on the
+corrected head; the runs take a few minutes beside the builds.
