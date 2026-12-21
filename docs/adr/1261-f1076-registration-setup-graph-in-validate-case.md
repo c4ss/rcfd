@@ -218,3 +218,26 @@ The corrected run: the whole new test file, unedited, once, with every limit as 
 kept: the test and the limit are the same ones, and an ignored copy would pass. The decision rule applies to the corrected
 run, and the first run's miss is reported beside it. U1, T1, X and the mutations had not been run at this point and are
 run on the corrected code only.
+
+## Addendum 2: the corrected run missed P2; its diagnosis and the second corrected run (2026-12-21)
+
+Written after the corrected run of addendum 1 at 304d5d3df, and before any further change of the code.
+
+At 304d5d3df the test file gave 9 passed, 0 failed (G2 with its case `ring` included), U1 gave 0 differences over 356 pages
+of 53 cases, and T1 and X passed. **P2 was missed all the same.** Its limit is "under 36 000 bytes" on every page of U1's
+head replies. A script over the recorded replies finds 3 of the 356 pages at exactly 36 000 bytes, all at `limit` 500:
+`b09`, `g09` and `g13`. The largest page of the base is 35 965 bytes.
+
+Neither test said so. `p2_every_page_is_under_the_budget` reads the pages at the default limit only (the largest 20 683
+bytes), which is less than the row registers, and the recorder of U1 asserts at most 36 000 and not under.
+
+Diagnosis: `setup_graph::attach` lets the graph fill the reply up to and including the budget. ADR 1007 D10 and row P1 allow
+that; row P2 does not.
+
+Correction: a graph fits when it is smaller than what the budget has left, so that a page with a graph has at most 35 999
+bytes. The limit stays as registered. A test is added, `p2_every_page_at_the_largest_limit_is_under_the_budget`: the
+pages of every seeded case at `limit` 500, each under 36 000 bytes. The existing tests of the file are not edited.
+Mutation MU8, added: the graph may fill the budget to the last byte again; the added test is expected to fail.
+
+The second corrected run: the whole test file, U1's head recording and comparison, the byte count over all 356 pages, T1
+and X, each once, on the corrected code. The decision rule applies to that run; both misses are reported beside it.
