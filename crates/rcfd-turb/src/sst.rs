@@ -523,11 +523,11 @@ impl KOmegaSst {
             None => mk.relax(self.relax_turb, &kv),
         }
         let mut knew = kv.clone();
-        self.solve_moving(mk, &mut knew, phi, &gk_f);
+        let links = self.solve_moving(mk, &mut knew, phi, &gk_f);
         knew.iter_mut().for_each(|x| *x = x.max(1e-12));
         if self.moving.is_some() {
             let start = self.k.clone();
-            self.record_k_balance(&start, &knew, phi, &gk_f);
+            self.record_k_balance(&start, &knew, phi, &gk_f, &links);
         }
         self.k.values = knew;
 

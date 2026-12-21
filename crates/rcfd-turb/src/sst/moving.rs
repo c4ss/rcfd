@@ -38,7 +38,7 @@ pub(super) struct SstMoving {
 }
 
 /// A link of a wrap pair: row, column, coefficient.
-type Link = (usize, usize, f64);
+pub(super) type Link = (usize, usize, f64);
 
 impl SstMoving {
     /// The volumes of the source terms.
@@ -166,15 +166,15 @@ impl KOmegaSst {
     }
 
     /// Solve `m x = b`, in a sliding step with the partners of the wrap pairs at the new level; `x` enters with the values of
-    /// the start of the sweep.
-    pub(super) fn solve_moving(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) {
+    /// the start of the sweep. Returns the couplings it solved with.
+    pub(super) fn solve_moving(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
         let links = match &self.moving {
             Some(v) => self.wrap_links(&v.wrap, phi, gamma),
             None => Vec::new(),
         };
         if links.is_empty() {
             m.solve(x, &self.solver);
-            return;
+            return links;
         }
         let csr = m.a.to_csr();
         let mut t: Vec<Link> = (0..csr.n)
@@ -188,10 +188,19 @@ impl KOmegaSst {
         let a = CsrMatrix::from_triplets(csr.n, t);
         let ctl: &SolveControl = &self.solver;
         bicgstab(&a, &m.b, x, &Ilu0::new(&a), ctl);
+        links
     }
 
-    /// Record the k flux balance over the interface of the sweep that took `fld` (its start values) to `new`.
-    pub(super) fn record_k_balance(&mut self, fld: &ScalarField, new: &[f64], phi: &[f64], gamma: &[f64]) {
+    /// Record the k flux balance over the interface of the sweep that took `fld` (its start values) to `new` with the wrap
+    /// couplings `links` of its solve.
+    pub(super) fn record_k_balance(
+        &mut self,
+        fld: &ScalarField,
+        new: &[f64],
+        phi: &[f64],
+        gamma: &[f64],
+        links: &[Link],
+    ) {
         let Some(mv) = &self.moving else { return };
         let only = |v: &[f64]| -> Vec<f64> {
             v.iter()
@@ -207,7 +216,7 @@ impl KOmegaSst {
             .iter()
             .map(|r| -r)
             .collect();
-        for (r, c, a) in self.wrap_links(&mv.wrap, &phi, &gamma) {
+        for &(r, c, a) in links {
             out[r] += a * (new[c] - fld.values[c]);
         }
         let side = |rotor: bool| -> f64 { out.iter().zip(&mv.rotor).filter(|x| *x.1 == rotor).map(|x| x.0).sum() };
