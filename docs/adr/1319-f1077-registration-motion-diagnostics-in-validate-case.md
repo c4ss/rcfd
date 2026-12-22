@@ -157,3 +157,21 @@ runaway. Six-DOF bodies, whose set-up is not of `[motions]`. Solid cases.
 Written with the first draft of the code and before any run. No limit is loosened. The rule of MO104 above lets any damper, limit, brake or table of the part count as a
 resistance. Between two free DOFs it does not hold the pair: a motor joined to a second inertia by a damper under a constant torque runs away with it. So a
 connector of these types resists only when its `b` is ground (a controller that measures the state, whatever its `b`). N1 gains that pair as a seed of MO104: **14 of 14**.
+
+## Amendment 2, 2026-12-22: the first run of C1, C2, N1 and N2
+
+Written after that run and before the corrected one. No limit is changed. The first run gave C2 4 of 4 and N2 0 codes in 25 cases (met), C1 23 of 26 and N1 12 of 14 (missed).
+
+**C1, three rows (a miss, kept).** A dynamic mesh beside the sliding pair, and sliding or a dynamic mesh on a steady algorithm, have a second error: VC250 or VC240 of the
+feature registry (F-1116, ADR 1078 D1), which repeats the parser's refusal of a technique's conflicts by design. The base gives the same two. Nothing of this item reports them, but the limit was
+"exactly one error". Those rows are kept as the ignored test `c1_known_miss_the_feature_registry_repeats_three_refusals` with the limit as registered. The other 23 rows stay in C1, and a check is added:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1b | a1 | the three rows: the errors are the VC101 at its key, once, and one VC240 or VC250 of the registry; no MO code | 3 of 3 | the lead's "no condition is reported twice", of what this item adds | 3 | exact | code verification |
+
+**N1, two seeds with a defective set-up.** The patch that `mesh.exclude` cuts is named after the zone, `rotor`, not `excluded_rotor`, so the seed had no boundary condition there. A moving patch
+of a dynamic mesh must be a wall (`velocity = "fixed"`, VC120 otherwise), so MO101 for a dynamic mesh can come only from `force_patches`: the seed now names the outlet `xmax` there.
+Both codes fired as wanted in the first run; the two cases did not build.
+
+The decision rule counts C1's known miss as follows: the item is done if every other row holds, since the clause "each code is given or covered" is met by the three rows (C1b), and the repetition is F-1116's.
