@@ -312,3 +312,45 @@ default output. A failed test is named with its cause; none is run again to turn
 
 **Decision rule**, as registered: done if every check holds in this one run, with no amendment after it, and MU1 to MU9 are
 caught; partial otherwise.
+
+## Addendum 3: results on the merged code (2026-12-22)
+
+The run of addendum 2, each check once, on 0c905fa8b (the commit of that addendum); N1 and T1 on 050094d8b, which adds the
+proposal and changes nothing under `crates`. Limits as registered.
+
+| Check | Measured | Met |
+|---|---|---|
+| F1, F2, F3, F4 | 2 of 2; 7 of 7 with 0 bytes changed; 12 of 12, none missing; 4 of 4 | met |
+| E1, E2 | 12 cases, 0 differences, 0 refusals, none missing; 0 differing values | met |
+| E3 | 12 of 12 pairs equal, none missing (`--ignored`, 124 s) | met |
+| E3f, TM | 3 of 3 equal; its runs 24.5 s; the file without `--ignored` 79 s | met |
+| NC1, T1 | the comparisons see the other mesh; no line at eda3ebdc3 or 050094d8b | met |
+| RW | 8 passed, 1 ignored (its own), the file unedited; 180 case texts, SV101 on the C-grid example and `rotating_foundation.rs#60`, SV103 on two others | met |
+| DE | 0 failed: `rcfd-workspace` `--lib` 33, `build_mesh_registry_f1098` 5, `build_mesh_solid_f1097` 5; `rcfd-mcp` `build_mesh_f1088` 9, `build_mesh_same_transform_f1088` 1, `build_mesh_annulus_pipe_f1091` 9, `build_mesh_2d_blocks_f1090` 9, `inspect_mesh_f1023` 9, `inspect_mesh_list_f1023` 1, `inspect_mesh_recipe_f1089` 8, `list_features_f1026` 5; `rcfd-api` `native_mesh_f1087` 8, `case_hashes_w48u` 1, `errors_catalogue_adr0730` 5; `w48v_case_hashes` runs nothing (its one test is ignored) | met |
+| K0 | `inspect_mesh_families_f1158` 9 passed, 1 ignored (its own): K0 19 names; F1 18 builds with 0 differing items, F-1090's `b1` to `b5` and the fan's `a1` among them; F3 22 of 22 origins | met |
+| G1, B1 | 1, 8, 1, 4 and 2 passed, the golden unedited; `baseline_hashes` 3 passed, 1 ignored (its own), the file unedited | met |
+| N1 | the eleven files named; `build.rs` 5 hunks, 9 lines added, 0 removed; `fan.rs` and the patch equal 8743bf1ae; 403 of 403 patches apply | met |
+| MU1 to MU9 | 9 of 9 fail in the test registered for each | met |
+| HG | not run when this was written: it is dispatched on the commit of this addendum | open |
+
+The hashes of E1 and E3 are those of addendum 1 in all 12 cases, so main's changes to the mesh, the file and the runner
+between the two runs did not move them. Format and clippy (`-D warnings`) of `rcfd-workspace` and `rcfd-mcp` pass;
+`process_report.py --check` names only the generated `docs/adr/index.md` (rule 9).
+
+**Deviations.** None from the checks.
+
+**Decision by the registered rule: done if HG has 0 failed tests**, every other check being met with no amendment after the
+run and 9 of 9 mutations caught; partial if HG has one that this work causes or that is not explained. The proposal says
+done on that condition, and the lead applies it after reading the gate.
+
+### For the lead: roadmap entries (they replace those of addendum 1)
+
+> Status: done.
+
+> Note: ADR 1253, 2026-12-22, done: build_mesh takes the family axial_fan_sector (ADR 1029: the 50 keys of mesh.fan, h_slit and c_grid, today's refusal texts, provided/fan_sector) on main with F-1090's families; on 12 cases (both shipped examples, fan01, R1 to R9) E1 and E2 give 0 differences and E3 12 equal runs of 60 iterations; rules_w19c passes unedited, defaults keep their bits, 9 of 9 mutations caught; E3 on 12 cases is opt-in with a fast E3 on the three files; inspect_mesh_families_f1158 builds the 19th family by the maintainer's approval of 2026-12-22.
+
+> Follow-up: Quality of the default h_slit axial fan mesh: skewness 7.57 against the limit of 4. Deps: F-1096. Acceptance: The axial_fan_sector passage with every key of mesh.fan at its default (h_slit, 138192 cells; skewness 7.57 and non-orthogonality 73.4 degrees by check-mesh in ADR 1253) is brought by an opt-in key to a maximum skewness of at most 4 and a maximum non-orthogonality of at most 70 degrees (the limits of rules SV102 and SV101), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run.
+
+> Follow-up: Quality of the axial fan C-grid mesh: non-orthogonality 79.7 degrees against the limit of 70. Deps: F-1096. Acceptance: The shipped example cases/axial_fan_cgrid (79.7 degrees by check-mesh in ADR 1253) and the c_grid passage with every other key at its default (79.6 degrees) are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees with the skewness still at most 4 (the limits of rules SV101 and SV102), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run.
+
+The same entries are in `docs/roadmap/proposals/1253-F-1096.json`; that of ADR 1029 is not to be applied.
