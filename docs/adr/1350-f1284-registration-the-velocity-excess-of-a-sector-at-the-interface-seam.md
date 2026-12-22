@@ -94,3 +94,9 @@ If two candidates are each a cause, or none is while A and B together bring `E` 
 ## Not covered
 
 One mesh, one Reynolds number, one set of steps. A case key. The k and omega equations on the coupled faces. The lagged partner. The Euler step with the new setting is run only as the first step of a BDF2 run. The planar slider with the new setting. Whether the defaults should change.
+
+## Note 1 (2026-12-22, before any code and any run)
+
+A correction of the text above: the wrap pairs are five sixths of the interface at the start (200.25 q of a pitch of 240 q) and grow to nearly all of it before the re-imaging, not "up to five sixths". No check changes.
+
+`crates/rcfd-turb/tests/seam_excess_f1284.rs` is written after this registration and names `PimpleSettings::sliding_seam_ddt`, which does not exist yet: the file does not compile until that setting is written.
