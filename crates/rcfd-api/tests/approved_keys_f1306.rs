@@ -447,7 +447,7 @@ inertia = 2.0
 fn c4_the_refusals_of_the_coupling_keys() {
     let c = |k: &str| format!("motions.rotor.coupling.{k}");
     let bad = |line: &str| rotor(false, &keys(line));
-    let implicit = "coupling = { scheme = \"implicit\" }\n";
+    let implicit = |n: &str| format!("[motions.{n}.coupling]\nscheme = \"implicit\"\n");
     // the clean texts load, so that each refusal is of its own fault
     for text in [bad(""), FRAME.to_string(), motion_text(0.2, "mass = 0.2\n", "")] {
         Case::parse_toml(&text).unwrap_or_else(|d| panic!("{d:#?}"));
@@ -490,24 +490,27 @@ fn c4_the_refusals_of_the_coupling_keys() {
         ),
         (
             "a dynamic mesh",
-            motion_text(0.2, &format!("mass = 0.2\n{implicit}"), ""),
+            motion_text(0.2, &format!("mass = 0.2\n{}", implicit("piston")), ""),
             "motions.piston.coupling.scheme".into(),
-            "coupling =",
+            "scheme =",
         ),
         (
             "a rotating frame",
-            format!("{FRAME}{implicit}"),
+            format!("{FRAME}{}", implicit("m")),
             "motions.m.coupling.scheme".into(),
-            "coupling =",
+            "scheme =",
         ),
         (
             "a motion nothing names",
             rotor(
                 false,
-                &format!("[motions.wheel]\nkind = \"solved\"\naxis = [1.0, 0.0, 0.0]\ninertia = 2.0\n{implicit}"),
+                &format!(
+                    "[motions.wheel]\nkind = \"solved\"\naxis = [1.0, 0.0, 0.0]\ninertia = 2.0\n{}",
+                    implicit("wheel")
+                ),
             ),
             "motions.wheel.coupling.scheme".into(),
-            "coupling =",
+            "scheme =",
         ),
     ];
     assert_eq!(rows.len(), 9);
