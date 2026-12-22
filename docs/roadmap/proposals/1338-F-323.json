@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1338",
+  "item": "F-323",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "done",
+  "note": "ADR 1338, 2026-12-22, done: Tracker::return_breakup_momentum(true) gives the momentum of each TAB breakup to the gas of its cell; in the spray of ADR 0224 (160 parcels, 80 breakups, evaporation) liquid and gas conserve momentum to 2.7e-15 without a residual term, mass to 8.8e-16. Off by default, results unchanged; library only, no case key, so the F-326 case path keeps the residual (1.45e-3 of the largest momentum term in that spray). The kinetic energy of a breakup comes from the drop's oscillation and stays in breakup_energy.",
+  "follow_ups": []
+}

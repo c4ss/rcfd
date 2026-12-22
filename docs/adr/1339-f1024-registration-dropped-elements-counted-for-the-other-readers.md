@@ -58,3 +58,38 @@ New test files `crates/rcfd-workspace/tests/dropped_elements_f1024.rs` and, for 
 
 **Not covered**: elements in a file that a CalculiX deck names with `*INCLUDE` (the reader notes the keyword and does not open the file, so it has no count); `inspect_mesh` and `rcfd convert`,
 which give no warnings; zones and sets that could not be read.
+
+## Addendum 1: results (2026-12-22)
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| D-F | 2 and 3, 5 in all | `face_on_no_cell` 2, `cell_without_faces` 3, 5; result and sidecar equal | yes |
+| D-C | 2 | `QUAD_4` 1, `TRI_3` 1; the quadrilateral on the cell is not counted | yes |
+| D-E | 3 and 2, 5 in all | `edge_block` 3, `face_block` 2, 5 | yes |
+| K | no warning, same mesh | so for the three formats | yes |
+| R | 15 of 15 | 15 of 15, each names the element or its type, nothing written | yes |
+| U | byte for byte | 92 samples: 64 imported, 28 refused; results, sidecars and errors equal on the base and on this code (156 files) | yes |
+| G | none edited, pass | below | yes |
+| X | pass | `import_units_f1024` 8, `calculix_import_f1037`, `exodus_import_f1036`, `cgns_import_f1232`, all of `rcfd-io` 240 (12 ignored) | yes |
+| M1 | D-F fails | fails | yes |
+| M2 | D-C fails | fails | yes |
+| Q | clean | rustfmt, clippy and `docs_site` clean; `process_report.py --check` names only `docs/adr/index.md` (generated) | yes |
+
+**Goldens (row G).** One golden names the tool, `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`, and holds its description, not a result; it is unchanged. None holds an import warning.
+`import_mesh_units_f1024`, `project_list_f270`, `tool_list_f275`, `golden_every_tool_f1001`, `doc_counts_f1021`, the three `inspect_mesh` tests and `mesh_setup_f272` of `rcfd-mcp` pass. The first run of
+`mesh_setup_f272` failed because `rcfd-runner` was not built in the scratch folder; with it built it passes.
+
+**Deviations.** The Exodus sample and its script lie in `crates/rcfd-workspace/tests/data`, not beside the others: tests list that folder. SPHERE and BAR2 are the SHELL4 sample with its type name
+replaced, so they keep 4 nodes per element. Row U was run by a test outside the repository; it is not kept. The type word for a CGNS face comes from its number of nodes, so a 3-node NGON_n is named TRI_3.
+
+`docs/mcp-tools.md` names the new counts in one clause.
+
+Size (agent), actual: done; 1; 0; 0; about 80000
+
+**Decision by the rule: done.** Every row holds.
+
+## For the lead: roadmap entries
+
+Status proposed: F-1024 done, gap removed. The proposal is `docs/roadmap/proposals/1339-F-1024.json`.
+
+> ADR 1339, 2026-12-22, done: import_mesh gives the counted warning dropped_elements for Fluent (faces on no cell, declared cells without faces), CGNS (face elements on no cell and in no BC_t) and Exodus II (edge and face blocks), by kind, in the result and the sidecar. CalculiX and OpenFOAM files, and every other element these readers cannot use, are refused with the element or type named (15 of 15 cases). Additive: result, sidecar and error of all 92 sample files are byte for byte as before; no golden or existing test edited. Not covered: elements in a CalculiX *INCLUDE file, inspect_mesh and rcfd convert.

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1339",
+  "item": "F-1024",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "done",
+  "note": "ADR 1339, 2026-12-22, done: import_mesh gives the counted warning dropped_elements for Fluent (faces on no cell, declared cells without faces), CGNS (face elements on no cell and in no BC_t) and Exodus II (edge and face blocks), by kind, in the result and the sidecar. CalculiX and OpenFOAM files, and every other element these readers cannot use, are refused with the element or type named (15 of 15 cases). Additive: result, sidecar and error of all 92 sample files are byte for byte as before; no golden or existing test edited. Not covered: elements in a CalculiX *INCLUDE file, inspect_mesh and rcfd convert.",
+  "follow_ups": []
+}

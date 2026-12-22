@@ -56,3 +56,32 @@ New test file `crates/rcfd-particles/tests/breakup_momentum_f323.rs`. The spray 
 **Decision rule.** F-323 is done if R1 to R7, N1, DF and M1 hold; partial otherwise.
 
 **Not covered**: a flow solver that uses the setting; a case key; the energy (D3); whether the random side force does harm in a spray with few parcels.
+
+## Addendum 1: results (2026-12-22)
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | 1e-10 | worst of 300 steps 2.69e-15 | yes |
+| R2 | 1e-10 each | mass 8.8e-16, energy 9.8e-16 | yes |
+| R3 | >= 80; zero | 80 breakups; `breakup_impulse` zero bit for bit | yes |
+| R4 | 1e-12 | impulse 0, source 7.4e-17 | yes |
+| R5 | bit for bit | the cell of the breakup holds it, the other seven are zero | yes |
+| R6 | equal | equal | yes |
+| R7 | 1e-10 | 3.3e-17 | yes |
+| N1 | >= 1e-5 | 1.451e-3 without the setting | yes |
+| DF | pass | every test of `rcfd-particles` that is not ignored passes, `droplet_feedback_f326` 6 of 6 (5 ignored, as before) | yes |
+| M1 | R1 fails | 0.23 | yes |
+| Q | clean | rustfmt, clippy and `docs_site` clean; `process_report.py --check` names only `docs/adr/index.md` (generated) | yes |
+
+`docs/particles.md` describes the setting. No existing test was edited; the default booking is the old code path.
+
+Size (agent), actual: done; 0; 0; 0; about 40000
+
+**Decision by the rule: done.** R1 to R7, N1, DF and M1 hold.
+
+## For the lead: roadmap entries
+
+Status proposed: F-323 done, gap removed. The proposal is `docs/roadmap/proposals/1338-F-323.json`. The maintainer's earlier answer to ADR 0230 Q2, option (a), stays the default; whether an opt-in is enough for
+"returned to the gas" is the lead's reading to confirm.
+
+> ADR 1338, 2026-12-22, done: Tracker::return_breakup_momentum(true) gives the momentum of each TAB breakup to the gas of its cell; in the spray of ADR 0224 (160 parcels, 80 breakups, evaporation) liquid and gas conserve momentum to 2.7e-15 without a residual term, mass to 8.8e-16. Off by default, results unchanged; library only, no case key, so the F-326 case path keeps the residual (1.45e-3 of the largest momentum term in that spray). The kinetic energy of a breakup comes from the drop's oscillation and stays in breakup_energy.

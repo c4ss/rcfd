@@ -6,7 +6,6 @@
 #[allow(dead_code)]
 mod cgns_support;
 #[path = "../../rcfd-io/tests/hdf5_support/mod.rs"]
-#[allow(dead_code)]
 mod hdf5_support;
 
 use cgns_support::{base, bc, file, n, section, D};
@@ -289,7 +288,10 @@ fn elements_that_are_not_counted_are_refused() {
     let last = &mesh.patches().last().unwrap().name;
     let (head, cut) = (mesh.patches().len(), text.find(&format!("    {last}\n")).unwrap());
     let short = text[..cut].replacen(&format!("\n{head}\n("), &format!("\n{}\n(", head - 1), 1) + ")\n";
-    assert!(short.contains(&format!("\n{}\n(", head - 1)), "the count was not replaced");
+    assert!(
+        short.contains(&format!("\n{}\n(", head - 1)),
+        "the count was not replaced"
+    );
     std::fs::write(dir.join("boundary"), short).unwrap();
     check("of", &["face", "patch"]);
     let _ = std::fs::remove_dir_all(&b.root);
