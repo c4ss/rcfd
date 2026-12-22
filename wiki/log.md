@@ -395,6 +395,6 @@ Append-only. Newest at the bottom. Entry header: `## [YYYY-MM-DD] <op> | <title>
 - Contradictions recorded: the count of missed points in ADR 1182 against its gap text ([[adr-thread-validation-turbulence-december]]); the roadmap gap of F-1164 against ADR 1289 ([[adr-thread-studio-reliability]]); the copy that ADR 0796 removes is still in `raw/` ([[adr-thread-vof-multiphase-particles]]).
 - Not ingested: the backlog in [[ingest-plan]].
 
-## [2026-12-22] maintenance | copy of Folden and Aschmoneit (2023) removed
+## [2026-12-22] lint | copy of Folden and Aschmoneit (2023) removed
 
 - `raw/` file removed by the maintainer's answer of 2026-11-25 (ADR 0796, answer 3): the arXiv page and the PDF's first page do not agree on the licence. The citation stays on [[ref-folden-aschmoneit-2023-cavitation-models]].
