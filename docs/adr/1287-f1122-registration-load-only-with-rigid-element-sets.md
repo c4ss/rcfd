@@ -93,3 +93,13 @@ a faulty test set-up only is reported beside the result and leaves the decision 
 
 The three keys together; Tet10 (ADR 1280 has it for the rigid key, ADR 1282 for the load-only one); the other analyses. Regions of different names that share elements get no
 `VC260` (a role is by name); the build refuses them.
+
+## Addendum 1: B and R were not measured in the first run; the corrected test (2026-12-22)
+
+Written after the one run of every registered test (code of 84b1b5133) and before the corrected run and any mutation. C1, C2, Y, N, V and X were met. The
+test of **B and R stopped before its first case**: its own helper calls `set_mass_properties` on the whole mesh with a material on `bar` alone, and the library
+asks for a material on every element (`MaterialUnassigned`, element 40, in the block). No case was run, so nothing of B and R is measured.
+
+Correction, in the test alone: the helper gives the block its material too, which the centre of the stub does not depend on. No limit and no library code
+changes. `b_r_a_rigid_region_beside_the_block` stays as an ignored record; `b_r_a_rigid_region_beside_the_block_corrected` has every member of both rows
+and is run once.
