@@ -98,6 +98,7 @@ pub(super) fn lend<T>(
 
 /// Whether the case may run `piso` with SST: on the sliding mesh (ADR 1273 D5) and on a dynamic mesh (ADR 1309 D2).
 pub(crate) fn piso_allowed(case: &Case) -> bool {
-    turb::is_sst(case) && get_s(case, "solver.algorithm") == "piso"
+    turb::is_sst(case)
+        && get_s(case, "solver.algorithm") == "piso"
         && (super::sliding::present(case) || crate::dynmesh::takes_sst(case))
 }
