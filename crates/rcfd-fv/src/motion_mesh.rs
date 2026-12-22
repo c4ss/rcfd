@@ -34,6 +34,9 @@ use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh,
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
+mod deforming;
+pub use deforming::{DeformingRotorJoin, WallDisplacement};
+
 /// The force of the fluid on a motion's wall patches and its moment about the source's [`MotionSource::moment_point`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FluidLoad {
