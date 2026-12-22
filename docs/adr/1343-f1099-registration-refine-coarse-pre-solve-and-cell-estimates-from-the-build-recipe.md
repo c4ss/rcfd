@@ -174,3 +174,15 @@ The lead decided this; it is not an answer of the maintainer. The pipe clause of
 | C3 | c5 | `annulus_3d_sector` and `annulus_3d_stage`: both paths refuse at `initial.method`; the cavity with a count the factor does not divide: both at `initial.coarse_factor` | as stated | `COARSENABLE`; c6 | as stated | 1 | code verification |
 
 F-1099 then has no check of the coarse method on a pipe; the refusal of the 5, 3, 4 pipe at `initial.coarse_factor` is in row A4 of ADR 1344. The test is changed in the next commit. From F-1099's first run on, it counts as an existing test.
+
+## Amendment 3 (2026-12-22, after the registered run on dbe29cd98, before the corrected runs): two defective set-ups
+
+The registered run was made once: T 10 of 11, D1 0 failed, D2 one failed. Both failures are kept; the full results go in the addendum. No limit and no library code changes. By rule 2:
+
+- **R5, the test.** The call with factor 3 was refused with -32602 and no file changed, which is the registered limit. The test also asked for the words "only 2" in the message, which row R5 does not register and which was a wrong guess: the argument check of the server refuses the value
+  before the tool sees it, with `'factor' must be one of [Number(2)]`. The other four refusals passed. Corrected test: `r5_corrected_refusals_write_nothing`, the same five calls with the same codes, and `'factor' must be one of` as the expected words of that one. The old
+  test keeps its body and its expectation and becomes an ignored record.
+- **D2, the build.** `c2_dry_run_writes_nothing_and_its_set_is_the_runs` of `crates/rcfd-mcp/tests/case_facts_adr0737.rs` stopped in its first lines, before any call: it needs `rcfd` and `rcfd-runner` beside `rcfd-mcp`, and the run did not build them. Corrected:
+  `cargo build --release -p rcfd-cli -p rcfd-runner` first, then that test file once. Its limit stays 0 failed, file unedited.
+
+The corrected runs are the whole of T once (the ignored record stays out) and `case_facts_adr0737` once. The mutations run against the corrected T; MU5 is to be caught by the corrected R5.
