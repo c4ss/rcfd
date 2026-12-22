@@ -702,8 +702,8 @@ fn r2_sets_that_lose_members_tables_and_a_line_of_nodes() {
     c.finish();
 }
 
-#[test]
-fn r3_the_key_itself() {
+/// R3; `thickness`: the shell block has one, which a native mesh file does not store (addendum 1).
+fn key_refusals(thickness: bool) {
     let mut c = Checks(Vec::new());
     let mesh = whole();
     let key = "load_only.tip.element_set";
@@ -760,9 +760,10 @@ fn r3_the_key_itself() {
     let mut with_shell = mesh.clone();
     let ids = mesh.face_nodes(mesh.surface_set("xmax").unwrap()[0]);
     let b = with_shell.add_block(ElementKind::Shell4, ids).unwrap();
-    with_shell
-        .set_block_property(b, BlockProperty::shell(0.001).unwrap())
-        .unwrap();
+    if thickness {
+        let property = BlockProperty::shell(0.001).unwrap();
+        with_shell.set_block_property(b, property).unwrap();
+    }
     with_shell.add_element_set("skin", vec![mesh.n_elements()]).unwrap();
     let t = entry("element_set = \"skin\"")
         + "\n[materials.skin]\nelement_set = \"skin\" # m\nyoungs_modulus = 1.0e9\npoisson_ratio = 0.0\n";
@@ -777,10 +778,21 @@ fn r3_the_key_itself() {
     c.finish();
 }
 
-// -------------------------------------------------------------------------------------------------------- the report
+#[test]
+#[ignore = "ADR 1282 addendum 1: record of a defective set-up, the mesh file stores no shell thickness"]
+fn r3_the_key_itself() {
+    key_refusals(true);
+}
 
 #[test]
-fn w1_the_report_of_every_analysis() {
+fn r3_the_key_itself_corrected() {
+    key_refusals(false);
+}
+
+// -------------------------------------------------------------------------------------------------------- the report
+
+/// W1; `plain`: the tables of the case without the key.
+fn reports(plain: &str) {
     let mut c = Checks(Vec::new());
     for (name, extra) in [
         ("static", ""),
@@ -805,8 +817,19 @@ fn w1_the_report_of_every_analysis() {
             && r["mesh"]["elements"] == 240;
         c.holds(&format!("W1 {name}"), ok, &format!("{}", r["load_only"]["sets"]));
     }
-    let run = run_ok("W1_without", &text(&[CLAMPED, PULL]));
+    let run = run_ok("W1_without", &text(&[CLAMPED, PULL, plain]));
     let none = report(&run).get("load_only").is_none() && report(&run)["mesh"]["elements"] == 288;
     c.holds("W1 without the key", none, &format!("no load_only: {none}"));
     c.finish();
+}
+
+#[test]
+#[ignore = "ADR 1282 addendum 1: record of a defective set-up, the static report refuses nodes of two materials"]
+fn w1_the_report_of_every_analysis() {
+    reports("");
+}
+
+#[test]
+fn w1_the_report_of_every_analysis_corrected() {
+    reports(MODAL);
 }
