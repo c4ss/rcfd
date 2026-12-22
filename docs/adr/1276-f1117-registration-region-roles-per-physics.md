@@ -214,3 +214,73 @@ a few lines later, before the page is cut. No reply is meant to change, and no c
 `inspect_mesh` is run again on this code (R1 to R3, P1, W1, NC, U1 to U3 with addendum 1's comparison, T1, X1, the
 rcfd-workspace files of X2), and the mutations MU6 and MU7, which are in this file. The rows of rcfd-api alone (E1, E2, the rest
 of X2, BH) and MU1 to MU5 do not depend on it and are not repeated.
+
+## Addendum 3: results (2026-12-21)
+
+Library code as of e689d73d7, release profile. rcfd-api did not change after 124814b6e.
+
+| check | limit | measured | met |
+|---|---|---|---|
+| R1 | 0 differences | 0 on 20 cases, 209 regions | yes |
+| R2 | 0 differences | 0 on 18 cases; r12 and s08 refused as the table says | yes |
+| R3 | as the tables | one VC260 on r05 and on r11 with every path, none elsewhere; `role_error` equal | yes |
+| E1, E2 | as stated | pass | yes |
+| U1 | equal | first comparison: **6 of 488 pages differ** (r05 and r11 at 500); by addendum 1: joined spec of 1067 and 1096 entries equal, 0 pages differ | missed as registered, met as amended |
+| U2 | equal bytes | 78 replies, 0 differ | yes |
+| U3 | equal; W joined | 168 pages, 0 differ; W joined equal, 34 pages and not 33 at both limits | yes |
+| P1 | 36 000; under 36 000 | `inspect_mesh` 35 971; `validate_case` 35 996 on W, 35 998 over all recorded pages; 400 zones, two porous | yes |
+| W1 | 0 files | 0, 0, 0 | yes |
+| T1 | pass; no difference | pass; the goldens' diff is empty | yes |
+| X1, X2 | pass | pass | yes |
+| BH | pass | 3 passed, unedited | yes |
+| NC | a difference each | 1, 1, 1 | yes |
+
+**Graphs that are cut.** U1 compares a graph only where neither side is cut; 72 of the recorded graph pages were left out for that
+reason. The roles take bytes from what the graph has left, so a cut graph can hold fewer nodes than before. In F-1076's own
+356 pages every other field is equal and 8 pages hold one node fewer: the seeds b04, b05, b06 and g16, whose graphs were cut
+before, and the first page at `limit` 500 of the four `wind-tunnel-naca0012` cases, **whose graph was whole before (3
+nodes) and is now cut to 2 with `omitted` 1**. In this item's recording the same happens on the second page at 500 of r05, r06,
+r07 and r11 (11, 12, 11 and 11 nodes, now 6, 10, 8 and 6). At the default limit no graph that was whole is cut. The
+registration allows it (D4); a reader who needs every role takes `inspect_mesh`.
+
+**New replies of `inspect_mesh`.** Thirteen solid cases (26 replies) that it refused are taken now (D7). s08 stays refused, with the
+solid reader's diagnostic in place of "unknown setting 'constraints'".
+
+**Mutations**, each on the worktree with the file restored: MU1 r06 (R1, R2); MU2 s02, s03, s05, s06 (R1, R2); MU3 s05 (R1,
+R2); MU4 r05, r11 (R1, R2, R3); MU5 r07 (R1, R2); MU6 P1 (a page of 36 141 bytes); MU7 U2's test. 7 of 7 caught where
+expected. MU6 and MU7 were run again on the code of addendum 2: caught the same. MU1 is the committed patch.
+
+**Other checks.** `fmt_check.py` and clippy with `-D warnings` for the three crates: clean. All 372 tracked mutation patches
+apply; F-1158's was applied and its test failed as it must. `process_report.py --check`: one failure, `docs/adr/index.md` is
+not current, which is the lead's file.
+
+**Deviations.**
+
+- The base was recorded twice before any library edit: the text of r02, r04, r05 and r11 lacked `density` and
+  `specific_heat` of the solid, so `inspect_mesh` refused them. No check had been run.
+- R1 to R3, P1, W1, NC and the recording ran on 124814b6e first and again for addenda 1 and 2. No limit changed.
+- Clippy failed once, on a needless `&` in the new test file.
+
+**Not run.** The hosted gate's result (started once, the lead reads it). The ignored records of F-1089 and F-1158 that compare
+`inspect_mesh` of a case with hand-made base records; `roles` would make them differ. They are not part of the suite and are
+not edited.
+
+Size (agent), actual: done; 0; 0; 1; 700000 (the bytes read are an estimate, not a count).
+
+**Decision: done**, by the registered rule as amended by addendum 1. Every row is met; U1's miss came from its comparison,
+the correction was committed before the corrected run and no limit moved. The roles `excluded` and `load_only` are **held with
+F-1119, F-1120, F-1121 and F-1122**: no key for them exists, and E1 shows that each key will be one row of the table.
+
+## Open questions for the maintainer
+
+1. The descriptions of `validate_case` and `inspect_mesh` in the tools list do not mention `roles`, VC260 or that a solid case is
+   taken. Saying so changes an entry of the golden, which is not an additive edit. (a) One sentence in each description,
+   recorded together with the same question of F-1076; (b) leave it to `docs/mcp-tools.md`, which says it. Recommended: (a).
+
+## For the lead: roadmap entries
+
+Status: done.
+
+> ADR 1276, 2026-12-21, done: one function (rcfd-api validate_case/participation.rs) derives each region's role per physics from the feature registry's attachments; validate_case gives it on the region nodes of setup_graph and inspect_mesh on every region, and inspect_mesh now takes solid cases; 0 differences on 20 seeded cases (209 regions); two roles in one physics are the error VC260 with every path; nothing is written; baseline_hashes and the tools-list golden unedited; 7 of 7 mutations caught. U1 missed once on 6 of 488 pages because its comparison did not allow for pages that end earlier with one more diagnostic, met by the amended comparison (addendum 1). The roles excluded and load-only are held with F-1119 to F-1122, whose keys do not exist yet; a graph already near the page budget can hold one node fewer.
+
+Follow-ups: none.
