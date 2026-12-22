@@ -183,3 +183,13 @@ The form that the existing tests hold for a plain list is an optional table:
   kind: code verification.
 
 All of X1, X2, X3, BH and the new tests are run again with the corrected entry.
+
+## Amendment 3 (2026-12-22): a mesh on which a shared cell has cut faces, written before its run
+
+MU1 (a shared cell belongs to the last zone) survived all tests. On mesh B every neighbour of the shared column 7 x 0..3 lies in `a` or `b`,
+so no cut face depends on the owner of a shared cell, and D3's rule was not tested. Mesh B and its checks stay. Added:
+
+- **Mesh F**, 10 x 6 x 1 on 1.0 x 0.6: `a` 3..6 x 2..4, `b` 5..8 x 2..4, inside the box. The shared cells 5 x 2..4 have one cut face
+  below and one above. By D3 the patch `a` has 6 + 2 = 8 faces (three below, three above, two at its left) and `b` 4 + 2 = 6.
+- **T1f, T2f**: T1 and T2 on F with the same limits, and the two patch sizes; with the list turned round (`b`, `a`) the sizes are `b` 8 and `a` 6.
+- MU1 is run again; T1f is expected to catch it, and the committed patch names that test.
