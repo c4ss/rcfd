@@ -5,7 +5,10 @@ use rcfd_api::solid_case::{dynamic_vtu_string, run_dynamic, DynamicOutcome, Soli
 use std::path::Path;
 
 /// Recorded from the base commit: the state bits, the report and the `.vtu` of the two cases.
-const RECORDED: [[u64; 3]; 2] = [[0; 3], [0; 3]];
+const RECORDED: [[u64; 3]; 2] = [
+    [0x8cb3_bf99_dbde_2e9b, 0x52e7_9a90_bb00_44cb, 0x796c_ce9f_1e32_ec51],
+    [0xd3c2_8819_74c2_28c1, 0x9a39_7e2a_dd0a_51b9, 0x6ec6_f711_fbfd_4592],
+];
 
 fn fnv(bytes: impl IntoIterator<Item = u8>) -> u64 {
     let step = |h: u64, b: u8| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);

@@ -3,7 +3,9 @@
 //! about an oblique axis against an integration written here (T1, N3); the refusals (E1); the cost record (K1, ignored).
 
 use rcfd_api::case::Diagnostic;
-use rcfd_api::solid_case::{run_dynamic, speed_history_loads, DynamicOutcome, DynamicRun, SolidCase};
+use rcfd_api::solid_case::{
+    dynamic_vtu_string, run_dynamic, speed_history_loads, DynamicOutcome, DynamicRun, SolidCase,
+};
 use rcfd_core::vec3::{cross, norm, sub, Vec3};
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::loads::nodal_load_vector;
@@ -365,6 +367,26 @@ fn e1_what_the_key_does_not_take_is_refused_at_the_key() {
         }
     }
     assert!(missed.is_empty(), "E1 {missed:?}");
+}
+
+#[test]
+fn b1_false_gives_the_bytes_of_a_case_without_the_key() {
+    for older in ["", "coriolis = true\nspin_softening = true\n"] {
+        let bytes = |key: &str| {
+            let history = format!("times = [0.0, 0.5]\nspeeds = [0.0, 300.0]\naxis = [0.0, 0.0, 1.0]\n{older}{key}");
+            let tables = format!("{CLAMP}{TIP}");
+            let r = run(&rod(
+                [20, 1, 1],
+                &tables,
+                "time_step = 0.01\nsteps = 50\nrho_inf = 0.5\n",
+                &history,
+            ));
+            (r.report.to_string(), dynamic_vtu_string(&r).unwrap().unwrap())
+        };
+        let (without, off, on) = (bytes(""), bytes("prestress = false\n"), bytes("prestress = true\n"));
+        println!("B1 false: equal {}, true: equal {}", without == off, without == on);
+        assert!(without == off && without != on, "B1");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------- the cost
