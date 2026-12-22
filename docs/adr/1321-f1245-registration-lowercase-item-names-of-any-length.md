@@ -50,3 +50,38 @@ Done if every row is met. Any row missed makes the item partial. The refresh of 
 ## Not covered
 
 ADR numbers of more than four digits, as in ADR 1249.
+
+## Addendum 1: results (2026-12-22)
+
+Commits: the self-test (f39803f26, the code still the base's), the fix (020b79771), the refreshed patch alone (55672dfe7), the committed mutation (6733950e6).
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1 | 3 places at the base; 0 at the fix | 3; 0 | yes |
+| T1 | each of the three tests fails at the item set | 3 of 3 fail there | yes |
+| T2 | 3 of 3 pass | 3 of 3 | yes |
+| N1 | the same items, name for name | equal | yes |
+| U1 | no test fails that passes at the base | base: 525 run, 2 errors; head: 533 run, the same 2 errors and 1 failure, from the brief | no in the one run; corrected |
+| M0 | the refreshed patch applies and fails `test_push_main.py` | applies; 3 tests fail | yes |
+| M1 (committed), M2, M3 | caught | all three by `test_item_names_f1245.py` | yes |
+| L | the patches that apply at the base apply | all of 398 at the head | yes |
+
+Deviations: my first command for S1 at the base piped the list through a filter of my own that hid one of the three lines; it was given again without the filter. The brief was filed by the agent, since the
+lead's message named no file. **U1 failed once at the head**: `test_apply_proposals.Real.test_real_repository`, which passes at the base, runs the process check on a clone, and the check refused that brief for its missing `Size (lead)` line. No code of the branch was at fault. The line was added and that
+file run again: OK. The whole set was not run again here; the hosted job runs it. Decided on U1 with this correction. The two errors of U1 are at the base as well: this machine's Python has no `yaml`; the hosted job has it.
+
+For the maintainer: the refresh of `scripts/test_push_main.items.mutation.patch`, commit 55672dfe7, which holds nothing else. The patch makes the same mutation as before against the new line.
+
+Size (actual): done; 0; 0; 1; 60000
+
+Decision by the registered rule: **done**.
+
+Open questions for the maintainer: the refresh above. Recommendation: accept it; the acceptance of F-1245 asks for it, and without it the patch does not apply.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1321, 2026-12-22, done: the three lowercase f<digits> patterns (adr_test_index.py, and branch_items and adrs_in_files of push_main.py) read item numbers of any length; the self-test with f10021 fails at the base in each of its three tests and passes 3 of 3; every stem, ADR file name and branch name of today gives the same items; test_push_main.items.mutation.patch is refreshed in a commit of its own, for the maintainer, and still fails its test; three of three mutations caught.
+
+The same entries are in `docs/roadmap/proposals/1321-F-1245.json`.

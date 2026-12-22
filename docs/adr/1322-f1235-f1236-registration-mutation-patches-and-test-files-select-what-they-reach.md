@@ -94,3 +94,83 @@ F-1235 is **done** if T1, T5, U1, R1, R2, C1 to C3 for patches, E1 and L are met
 ## Not covered
 
 A test that reads another test's source by a path the scan cannot see and without the literal `"rs"`. A module declared by a macro. A file that a test writes and compiles. Doc-tests. The full gate, which selects nothing, stays the backstop.
+
+## Addendum 1: results (2026-12-22)
+
+Code: e7b48500b (with `scripts/test_select_tests_f1235.py`); the committed mutation: 039e4a77a. The replays read 1981 first-parent commits, one process at low priority, about 14 minutes for the comparison.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 to T5 | pass | 5 of 5, first run; `test_select_tests.py` (9) and `test_select_tests_f1219.py` (7) pass unedited | yes |
+| U1 | no test fails that passes at the base | base: 525 run, 2 errors; head: 533 run, the same 2 errors and 1 failure, from the brief | no in the one run; corrected |
+| R1 | 14 of 14 tests | 14 of 14 (13 of 13 binaries) | yes |
+| R2 | V1 equal; R3 met; median at most 10.1 % | equal (19 crates, 1515 targets); met (leaf 100, root 1505, data 18 of 1513); 0.631 % | yes |
+| C1 | 0 unexplained | 216 commits select fewer binaries; 4435 suspects, all explained (below) | yes |
+| C2 | each by D4 or a cross-crate edge | all by D4 (below) | yes |
+| C3 | no recorded failure left out | 170 failures of 38 tests in 43 gate folders and 20 `escaped` entries: no loss; two cases stated below | yes |
+| C4 | 0 pairs missing | 59407 `.d` files of 297 target folders, all 1493 test roots of the head: 237 joins, 0 missing | yes |
+| E1 | reported; the fourteen tests selected | table below; 14 of 14 in all three, by both selectors | yes |
+| L | as at the base | all 398 patches apply; proposals valid; `process_report.py --check`: only `docs/adr/index.md` not current | yes |
+
+Share of the test time selected:
+
+| | base | patches only (D1) | head |
+| --- | --- | --- | --- |
+| 1981 commits, median; mean | 0.637 %; 22.14 % | not run | 0.631 %; 17.83 % |
+| commits above 10.1 % | 767 | not run | 571 |
+| ADR 1157's 40 merges, this selector, median; mean | 37.1 %; 44.7 % | 37.1 %; 44.7 % | 36.4 %; 37.9 % |
+| the same, symbol graph, median; mean | 36.4 %; 41.0 % | 36.4 %; 28.3 % | 36.4 %; 28.3 % |
+
+**C1, why nothing is lost.** The cruder reading marks 4435 (commit, binary, file) entries, of 114 binaries. Each class was looked at:
+
+- 4275 "patch literal", 77 binaries: the pattern `patch"` met a string that ends in the word patch, a boundary patch of a case or report (`reports.lid_drag.patch`). `mutation.patch` stands in no string of any Rust source in the history; one comment holds it. By crate: rcfd-api `analysis_setup_f1123`, `bc_catalogue`,
+  `case_schema_page`, `cosim_case_f444`, `cosim_case_f481`, `dispersion_f255`, `droplet_feedback_f326`, `exp_rot_pc`, `feature_registry_f1140`, `heat_exchanger`, `inflate_report`, `lumped`, `mesh_interfaces_f1030`, `mixing_plane_run`, `mixture_cavitation_tree`, `mode_wall_f1051`, `mode_wall_f1194`,
+  `naca0012_sst_f043`, `native_mesh_f1087`, `particle_run`, `particles_case`, `particles_two_way`, `periodic_pairs_f1029`, `physics_schema`, `postprocessing`, `sgs_tree`, `sliding_named_interface_f1031`, `sst_schema`, `tables`, `vof_wiring_tree`, `w26c_reports`, `wall_interaction_f254`; rcfd-cli `cosim_serve_f444`,
+  `formats`, `particle_run`, `rcfd`, `wiring`; rcfd-fem `rcfd_fem`, `sa_beam_warping_hb_f850`, `sa_corot_shell`, `sa_shell_follower`, `sa_thin_plate_sequence`, `sb_convert`, `si_cyclic`, `si_eas_hg`, `si_eas_hg13`, `si_eas_hg2`, `si_eas_hg3`, `si_fbar`; rcfd-fv `acoustic_wave_f333`, `cht`,
+  `consistent_correctors_f301`, `consistent_extensions_f322`, `consistent_periodic_defaults_f367`, `consistent_periodic_f367`, `mrf_cyclic_seams_w44c`, `piso_thin_gap_f299`, `rcfd_fv`, `sixdof_flow_f244`; rcfd-io `f1022_region_role_eval`, `gmsh_periodic_geometric_f1060`, `rcfd_io`; rcfd-mcp `define_region_f1027`,
+  `inspect_mesh_f1023`, `inspect_mesh_families_f1158`, `inspect_mesh_recipe_f1089`, `rcfd_mcp`, `validate_case_corrected_f1032`, `validate_case_f1032`, `validate_case_feature_rules_f1116`; rcfd-post `rcfd_post`, `si_fsi_piston`; rcfd-workspace `calculix_import_f1037`, `exodus_import_f1036`, `import_units_f1024`,
+  `rcfd_solid_run`, `rcfd_workspace`.
+- 88 "rs literal", all rcfd-mcp `adopt_f288`: a comment holds the word `rs` in back quotes; the test walks no sources.
+- 53 "names it": a comment names another test file. rcfd-api `exp_rot_pc`, `mrf_cyclic_seams_w44c`, `rotating_foundation`, `validation_bfs_step`, `w36b_limiter`; rcfd-fem `sa_beam_opt_ins_default_f672`, `sa_estimate`, `sa_fatigue`, `sa_ortho`, `sa_whirl_stability_wheel_sector_f975`, `si_eas_hg16`; rcfd-fv `fractional_step`;
+  rcfd-mcp `case_facts_adr0737`, `create_project_f835`, `golden_every_tool_f1001`, `inspect_mesh_f1023`, `inspect_mesh_list_f1023`, `run_records_adr0734`, `runner_config_adr0733`, `start_run_golden_f1002`, `start_run_store_description_f862`, `tool_list_adr0730`, `tool_list_f275`, `trash_adr0736`. In rcfd-mcp `tutorials` it is
+  the `mod.rs` of a path attribute that leads to rcfd-cli's `tutorial/mod.rs`, not to the changed `mod.rs`.
+- 19 "compiled": a stem met as a word on a line with mod, path or include that joins no test file (`d.path == ...`, the text of an ignore, a `pub mod` of the crate's own `src/`, a doc comment). rcfd-api `actuator_disk`, `adapt_case_f342`, `coupled_cht`, `droplet_feedback_f326`, `mrf_cyclic_seams_w44c`, `registry_setups_w39a`,
+  `revolved_sector_w45b`, `transient_energy`; rcfd-fv `adapt_cavity_f102`, `adapt_criteria_f343`, `adapt_directional_coarsen_f441`, `adapt_directional_f348`, `rcfd_fv`, `sliding_interface_f250`, `step_consistent_paths_f443`; rcfd-io `rcfd_io`; rcfd-post `rcfd_post`; rcfd-reactor `rcfd_reactor`.
+
+One line per commit, with what is dropped by crate and the files that cause it: S/compare.tsv; the suspects: S/compare_suspects.json.
+
+**C2, selected now and not before**, in commits: the readers with the literal `"rs"`: `policy` 530, `native_start_w48i` 539, `no_window_scan` 539, `start_f997` 122, `case_schema_page` 23, `errors_catalogue_adr0730` 1; a read of the changed file: rcfd-fem `si_shell` 1, rcfd-linalg `si_buckling_eigen` 1.
+
+**C3, the cases stated.** (a) `monitors_filtered_f456::f456_i2` failed in run 44801883205. The window holds one commit, 6cc7127c9, which changes a test file of rcfd-fv and a patch; the base would have selected this rcfd-post test, the head does not. The test was red at the gate before (46cea4f857, run 44756958425) with no change
+between that touches it, and ADR 1133 lists it as timing, a wall-clock limit missed under load. The commit did not cause it, so by the registered exception it is no loss; it is a recorded failure that the selection at that commit would not have shown. (b) Ten `escaped` entries are `sa_beam_opt_ins_default_f672_bits` at commits
+after the one that broke it; the head no longer selects it there, and still selects it at the culprit 33fbf2c9d. One failing run (43919555816, 2 failures) has no first-parent commit and could not be compared; ADR 1133 classes both as environment and flaky.
+
+**Mutations.** M1 caught by T1, M2 (committed) by T2 and T3, M3 by T2, M4 by T3, M5 by T4, M6 by T5.
+
+**Found on the way, not corrected here.** `policy` of rcfd-gpu, the scan for unsafe code, reads the sources of every crate. A change under `src/` of a crate that rcfd-gpu does not depend on does not select it, at the base or now. The full gate still runs it. Proposed as a follow-up.
+
+Not covered, beside the list above: `rcfd-gpu/tests/common/mod.rs` and `bench.rs` are in no `.d` file on this machine; D2 reaches both, from the text only.
+
+Deviations: none in the rule or the limits. U1: the corrected brief and one more run of the file that failed are told in [ADR 1321](1321-f1245-registration-lowercase-item-names-of-any-length.md). For the maintainer: nothing in this ADR.
+
+Size (actual): done; 0; 0; 0; 300000
+
+Decision by the registered rule: F-1235 **done**, F-1236 **done**.
+
+### For the lead: roadmap entries
+
+F-1235:
+
+> status: done
+
+> ADR 1322, 2026-12-22, done: a changed *.mutation.patch under a crate selects no Rust binary beside the readers the scan finds; over the 1981 first-parent commits since 2026-11-12 the fourteen tests of ADR 1133 are still selected and every binary no longer selected is explained; over ADR 1157's 40 merges the patches alone leave median and mean at 37.1 % and 44.7 % (ADR 1236: 37.1 % and 44.7 %), and for the symbol graph give 36.4 % and 28.3 % (36.4 % and 41.0 %).
+
+F-1236:
+
+> status: done
+
+> ADR 1322, 2026-12-22, done: a changed test file selects the binaries it is compiled into (mod, path attributes and include, followed to the root from any crate) and the tests that walk Rust sources, in place of its crate; the crate rule stays where no root is found, a src/ source reaches the file, or the file is deleted. Every join in the compiler's own dependency files is found (237, 0 missing); fourteen of fourteen tests selected over 1981 commits, no recorded failure lost; with F-1235 the 40 merges of ADR 1157 give median 36.4 % and mean 37.9 % (ADR 1236: 37.1 % and 44.7 %). Six of six mutations of the two items caught.
+
+> Follow-up: "A changed src/ file selects the scan of every crate's Rust files for unsafe code", deps F-1236, acceptance: Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py selects rcfd-gpu's test policy, which reads the .rs files of every crate by a path the scan cannot see, for a changed .rs file under src/ of a crate that rcfd-gpu does not depend on, as ADR 1322 D4 does for a changed test file; the readers that ADR 1322 D4 finds by the literal "rs" are selected with it or left out with a reason stated for each; a replay over every first-parent commit since 2026-11-12 drops no binary and still selects ADR 1133's fourteen tests; the median and mean share are reported beside those of ADR 1322.
+
+The same entries are in `docs/roadmap/proposals/1322-F-1235.json` and `docs/roadmap/proposals/1322-F-1236.json`.
