@@ -16,7 +16,12 @@ use std::collections::BTreeSet;
 
 /// The features that give a region a role, by their names in the registry (ADR 1276 D1). Every other region has the
 /// default of its physics.
-pub const ROLE_FEATURES: [(&str, &str); 3] = [("cht_solids", "solid"), ("porous", "porous"), ("rigid_sets", "rigid")];
+pub const ROLE_FEATURES: [(&str, &str); 4] = [
+    ("cht_solids", "solid"),
+    ("excluded_zones", "excluded"),
+    ("porous", "porous"),
+    ("rigid_sets", "rigid"),
+];
 
 /// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
 /// role, path and region kind (ADR 1279 D5; the rigid element set of F-1121, ADR 1284 D7; the load-only one of F-1122, ADR 1285).
@@ -423,6 +428,6 @@ mod tests {
             println!("E2 {role}: {name} ({}), {:?}", f.case, f.attachments);
             assert!(!f.attachments.is_empty(), "{name} names no region");
         }
-        assert_eq!((rules("flow").len(), rules("solid").len()), (2, 1));
+        assert_eq!((rules("flow").len(), rules("solid").len()), (3, 1));
     }
 }
