@@ -220,3 +220,12 @@ ADR 1290's registered run. Whether an amendment that corrects a set-up alone sto
 > gap: The interface mass row of the stop-and-start run with turning walls (ADR 1291 Q3) missed in the registered run by its set-up (two non-orthogonal correctors) and holds only after amendment 1. Refused with deforming rotor walls: sector and planar pairs, BDF2, turbulence models, solved rotation, fractional step, turning and shaft walls, radial inlet. The first turning step after a rest has a pressure pulse that grows as 1/dt.
 
 The same entries are in `docs/roadmap/proposals/1291-F-1043.json`.
+
+## Amendment 2 (2026-12-22, form only)
+
+The first row of the table of checks gives its kind as "as there". Every row of ADR 1290 but X0, which is listed apart here, is of one
+kind:
+
+| Id | Kind |
+| --- | --- |
+| A every row of ADR 1290 (G1, G2, U1, U2, Z1, Z2, T1 as `t1c_...`, T2, B1 to B5, W1, W2, S1, R1 to R3), file unchanged | code verification |
