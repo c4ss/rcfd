@@ -146,3 +146,14 @@ that misses is recorded with its limit and becomes an ignored `*_known_miss` tes
 
 The case key (D6); the fluid load of a moving wall with SST; other models; BDF2; restart; roughness and laminar zones on a deforming
 mesh; accuracy against a measured moving-wall flow; the wall value of omega while a wall cell's height changes fast, which is quasi-steady.
+
+## Amendment 1 (2026-12-22, after the registered run, before the corrected run of the api file)
+
+In the registered run on 8d384361b every row of `sst_deforming_f1048.rs` was met. **AG, AS and the api half of E did not start**: all three
+tests stopped while reading the laminar case, which kept the turbulence role of its patches, and a laminar case may not have one.
+No step was taken, so no number of these rows was seen.
+
+Two corrections. The laminar cases of the tests leave out the turbulence settings of the patches. And the comparison of the two cases
+(D6) now also leaves out `k_value`, `epsilon_value`, `omega_value` and `nutilde_value`: D6 says "the patches' turbulence keys", and the code only
+left out those whose names start with `turbulence`, so it would have refused such a laminar case. The set-ups of AG and AS, the limits and
+the solver code are unchanged.
