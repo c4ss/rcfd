@@ -145,3 +145,48 @@ The row's pair was put into the compressible piston case, so it could not reach 
 
 The pair is therefore made in a case whose solver takes periodic patches: the file of P4 (20 x 2 x 2, section rectangles) with the `piso` channel, without its tables for `ymin` and `ymax`, and `offset` [0, 0.2, 0]. The limit stays: the four cases refused at `mesh.source` by `Simulation::new` with the text of the comparison, the fifth the same outcome on both paths.
 The test `corrected_l3_...` becomes an ignored record, and `corrected2_l3_a_mesh_that_the_recipe_does_not_build_is_refused` is run once, alone. No library code changes.
+
+## Addendum 1 (2026-12-22): results
+
+Registered run on 1316770ad, the corrected run of E and L on eea22d90d (amendment 2), the run of L3's correction on d34af3ad0 (amendment 3); release, `CARGO_BUILD_JOBS=2`, at most two test threads, in a target folder of this worktree alone. The build log names `rcfd-io`, `rcfd-api`, `rcfd-workspace` and `rcfd-mcp`, compiled from this worktree without a warning.
+The library code is the same in all three.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| B1 | 5 of 5 | 5 of 5; M5 (one layer) has no record | yes |
+| B2 | 3 of 3 | 3 of 3 | yes |
+| B3 | 5 of 5, and unequal | 5 of 5 equal, unequal with another section | yes |
+| E1 | no difference, 13 of 13 | no difference, 13 of 13; `baseline_hashes.rs` has no `box_3d` case | yes (amendment 2) |
+| E2 | 0 differing bits, 13 of 13 | 0, 13 of 13 | yes (amendment 2) |
+| E3 | equal, 6 of 6 | equal, 6 of 6 | yes (amendment 2) |
+| E4 | equal, 7 of 7 | equal, 7 of 7; 852, 852, 1217 and four times 120 steps; P1 to P3 remove 6 layers and add 6, P4 and P5 remove 7, P6 and P7 add 7 | yes (amendment 2) |
+| L1 | 6 of 6 | 6 of 6 (the sixth file by amendment 1) | yes (amendment 2) |
+| L2 | 8 of 8 | 8 of 8, and the untouched file is taken | yes (amendment 2) |
+| L3 | four refused, the fifth the same on both paths | 4 of 4; the fifth taken on both paths | yes (amendment 3; 3 of 4 before it) |
+| L4 | 4 of 4 | 4 of 4 | yes (amendment 2) |
+| L5 | the text of B | the text of B | yes (amendment 2) |
+| V1 | as stated | P1 and P4 without error; without the record an error at `mesh.source` | yes |
+| R1 | no difference; as stated | no difference, 40 layers, layering starts | yes |
+| D1 | 0 failed, files unedited | 11 programs, 0 failed; `baseline_hashes` 3 passed. `w48v_case_hashes` holds one ignored printing tool, so it checked nothing | yes |
+| D2 | 0 failed but for K0 | 10 programs; K0 failed, nothing else | yes |
+
+**Mutations**, on a scratch copy with a target folder of its own; each log names `rcfd-api` as compiled there:
+MU1 by L2 (3 of 8 left); MU2 by L3 (0 of 4); MU3 by B1, and by L2 and R1; MU4 by E4 (1 of 7) and R1, and by V1 and L3; MU5 by V1 (0 of 2 taken). 5 of 5 caught, each by the rows named before the run. The restored copy passes 12 of 12.
+
+**The edit of `inspect_mesh_families_f1158.rs`** was made in the scratch copy only, exactly the five changes of "Existing tests" (`rustfmt` puts the new row on five lines): 9 passed, 0 failed, the one ignored record as before. The file of this branch is unedited and its K0 fails until the maintainer approves the edit.
+
+**Beside it**: clippy of `rcfd-io`, `rcfd-api`, `rcfd-workspace` and `rcfd-mcp`, all targets, `-D warnings`: clean after one needless borrow in T was removed (after the runs; T then passed again, 12 of 12); `rcfd-api --lib` 169 passed and `rcfd-io --lib` 40 passed, 0 failed; `rustfmt --check` of the changed files: clean; every `*.mutation.patch` of the repository applies; `docs_site`: 2 of 2 passed, with this addendum in the page.
+
+**Deviations**: two defective set-ups of the test (amendments 2 and 3), each corrected before its run, the eight old tests kept as ignored records; the scratch copy's first build, the one of the edit's proof, ran without the limit of two jobs.
+
+**Not run**: the hosted full gate.
+
+Actual size: partial; 0 further registrations; 0 heavy runs; 1 question for the maintainer; the bytes read were not measured.
+
+**Decision by the rule: partial.** Every row is met and every mutation is caught, but the edit of the existing test is open. With the edit approved and made as proven, the item is done.
+
+### For the lead: roadmap entries
+
+Proposed status: partial (done once the edit is approved and made).
+
+> ADR 1361, 2026-12-22, partial: build_mesh takes box_3d with section = box, rectangles or triangles and records its layer stack (layers, axis x, piston patch xmax) in the mesh file; dynamic_mesh.deformation = layering takes a built box when the stack rebuilt from the recipe fits the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without the record, 8 of 8 planted, 4 of 4 changed meshes); 13 built meshes equal the generator's, 6 steady runs and 7 layering runs give the generator path's bits, defaults keep theirs, 5 of 5 mutations caught. Open: the maintainer's word on five additions to inspect_mesh_families_f1158.rs, proven in a scratch copy (9 passed); with them the item is done.
