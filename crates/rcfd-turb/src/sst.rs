@@ -202,6 +202,9 @@ pub struct KOmegaSst {
     time: Option<SstTime>,
     /// The periodic pairs when every pair takes one diffusivity (F-295, ADR 0205); `None`: each face its owner's value.
     seam_pairs: Option<Vec<PeriodicPair>>,
+    /// The periodic pairs when k and omega take the partner's value at the new level (F-1252, ADR 1302); `None`: the value of
+    /// the last sweep.
+    implicit_pairs: Option<Vec<PeriodicPair>>,
     /// The sliding step in progress (F-1046, ADR 1273); `None` on every mesh at rest.
     moving: Option<moving::SstMoving>,
 }
@@ -272,6 +275,7 @@ impl KOmegaSst {
             started: false,
             time: None,
             seam_pairs: None,
+            implicit_pairs: None,
             moving: None,
         })
     }
@@ -525,11 +529,11 @@ impl KOmegaSst {
             None => mk.relax(self.relax_turb, &kv),
         }
         let mut knew = kv.clone();
-        let links = self.solve_moving(mk, &mut knew, phi, &gk_f);
+        self.solve_paired(mk, &mut knew, phi, &gk_f);
         knew.iter_mut().for_each(|x| *x = x.max(1e-12));
         if self.moving.is_some() {
             let start = self.k.clone();
-            self.record_k_balance(&start, &knew, phi, &gk_f, &links);
+            self.record_k_balance(&start, &knew, phi, &gk_f);
         }
         self.k.values = knew;
 
@@ -563,7 +567,7 @@ impl KOmegaSst {
             }
         }
         let mut wnew = wv.clone();
-        self.solve_moving(mw, &mut wnew, phi, &gw_f);
+        self.solve_paired(mw, &mut wnew, phi, &gw_f);
         wnew.iter_mut().for_each(|x| *x = x.max(1e-10));
         self.omega.values = wnew;
 
