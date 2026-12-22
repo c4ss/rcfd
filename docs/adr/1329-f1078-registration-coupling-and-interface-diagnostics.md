@@ -185,3 +185,9 @@ The test file was run once on the base (4032e551b), which has none of the codes,
   19 seeds, no CP code in the library file). After `cargo clean -p rcfd-api` the run was made on the code of 767ee36d5. No code, seed or limit changed in between.
 - **E2, class C4.** The checks return at once for a case without an entry of `mesh.interfaces`, without `mesh.sliding.motion` and without a solved motion with `inertia_from`. The sweep therefore runs the test programs of the four
   crates whose files name `mesh.interfaces`, `mesh.sliding` or `inertia_from`, and the lib tests of `rcfd-api`, not all 549. The hook in `Simulation::new` validates every case that builds there and writes its CP codes.
+
+## Amendment 4 (2026-12-22, after the first runs, before the run of its two rows)
+
+- **F1, MU2 was not caught.** V3's rotor outside its stator stays clean when the rotor is always taken to be inside: all its cells then count as beyond the interface, but they touch nothing, and the contact rule drops them. The
+  control cannot see the fault. Row **A6** is added: the third ring of cells reaching into the stator, with the rotor inside and outside; the count of CP003 is exactly the 192 cells of that ring. MU2 must fail it.
+- **F2.** Row **A5** is added for amendment 1's A5: a set-up of a sliding named sector that runs 3 steps has no diagnostic.

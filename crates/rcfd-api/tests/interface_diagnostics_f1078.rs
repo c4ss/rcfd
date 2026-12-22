@@ -1004,6 +1004,57 @@ fn v3_the_controls_and_the_clean_cases() {
     report("V3", &rows);
 }
 
+/// Amendment 1, A5: the set-up of a sliding named sector, which the check refused with SU120 before (the base's answer).
+#[test]
+fn a5_a_set_up_of_a_sliding_named_sector() {
+    let p = Project::new("a5");
+    p.mesh("sector", sector_stage());
+    p.part("hub1", solid_ring(72, 0.5, 1.0, 1, 1.0));
+    let tables = stage() + &seam() + &spun(Z, O);
+    let text = flow("sector", &tables, &["inner", "outer"], &["zmin", "zmax"]);
+    let ds = p.wet(["sector", "hub1"], [&text, &solid("hub1", "")], "inner", "wet");
+    let all: Vec<String> = ds
+        .iter()
+        .map(|d| format!("{}: {}", str_of(d, "code"), str_of(d, "message")))
+        .collect();
+    let runs = three_steps(&p, &text);
+    report(
+        "A5",
+        &[(
+            format!("{all:?} (limit none); 3 steps {runs:?}"),
+            all.is_empty() && runs.is_ok(),
+        )],
+    );
+}
+
+/// Amendment 4, A6: the count of the cells on the wrong side, with the rotor inside and outside its stator. In both cases it is
+/// the third ring alone, 48 by 4 cells.
+#[test]
+fn a6_the_cells_on_the_wrong_side() {
+    let p = Project::new("a6");
+    p.mesh("reach", with_third(1.6, 1.7));
+    let (a, b, c) = (ring(48, 1.0, 1.5, 1), ring(40, 1.5, 2.0, 1), ring(48, 1.2, 1.3, 1));
+    let stator = |n: &str, _: Vec3| if n == "outer" { "stator_side" } else { n }.to_string();
+    let rotor = |n: &str, _: Vec3| if n == "inner" { "rotor_side" } else { n }.to_string();
+    let third = |n: &str, _: Vec3| if n.starts_with('z') { n } else { "cup" }.to_string();
+    let blocks: [Block; 3] = [(&a, &stator, false), (&b, &rotor, true), (&c, &third, true)];
+    p.mesh("reach_in", assemble(&blocks, &apart));
+    let mut rows = Vec::new();
+    for mesh in ["reach", "reach_in"] {
+        let ds = p.check(&sliding(mesh));
+        let cells: Vec<&Value> = ds
+            .iter()
+            .filter(|d| d["code"] == "CP003")
+            .map(|d| &d["cells"])
+            .collect();
+        rows.push((
+            format!("{mesh}: CP003 with {cells:?} cells (limit [192])"),
+            cells == [&json!(192)],
+        ));
+    }
+    report("A6", &rows);
+}
+
 #[test]
 fn v4_the_pairs_from_other_files() {
     let p = Project::new("v4");

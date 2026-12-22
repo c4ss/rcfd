@@ -716,7 +716,7 @@ fn power_of_ten(a: (Vec3, Vec3), b: (Vec3, Vec3)) -> Option<f64> {
         .fold((f64::INFINITY, 0.0f64), |(l, h), &r| (l.min(r), h.max(r)));
     let factor = most(la) / most(lb);
     let power = factor.log10().round();
-    let near = |x: f64| x <= NEAR_POWER && x >= 1.0 / NEAR_POWER;
+    let near = |x: f64| (1.0 / NEAR_POWER..=NEAR_POWER).contains(&x);
     (!ratios.is_empty() && power != 0.0 && near(factor / 10f64.powf(power)) && near(hi / lo)).then_some(factor)
 }
 
