@@ -6778,7 +6778,8 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
                                "zero_crossing_rate": m.zero_crossing_rate().ok()})
                     })
                     .collect();
-                r.insert("outputs".into(), json!(per));
+                // ADR 1306: not `outputs`, which `write_report_any` sets to the map of the written files
+                r.insert("response".into(), json!(per));
             }
             if let Some(s) = &response.stress {
                 let (mut best, mut point) = (0.0f64, 0usize);
