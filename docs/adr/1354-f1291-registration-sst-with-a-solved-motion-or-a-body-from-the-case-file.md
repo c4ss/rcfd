@@ -76,3 +76,9 @@ What ADR 1351 lists but for the case file; a solved rotating frame with a turbul
 ## Open question for the maintainer
 
 May the three edits under "Held" be made? Recommended: yes.
+
+## Amendment 1 (2026-12-22, before any run): one run with F-1260
+
+The rows of [ADR 1351](1351-f1260-registration-the-load-of-a-moving-wall-with-the-turbulent-wall-shear.md) and of this ADR run in one go on this branch. No row, limit or mutation changes. The expected failures without the held edits, by name: `e_refusals_of_the_call` of
+`sst_dynamic_mesh_f1048` in the rows "six-DOF" and "a solved motion", and `p3_p4_everything_else_stays_refused` of `sst_dynamic_mesh_case_f1259` in the rows "a six-DOF body" and "a solved region motion". The scratch copy with the
+three edits also serves the mutations, with a target folder of its own.

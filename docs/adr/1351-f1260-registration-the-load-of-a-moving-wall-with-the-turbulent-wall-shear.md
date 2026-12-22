@@ -129,3 +129,9 @@ May the rows "six-DOF" and "a solved motion" leave `e_refusals_of_the_call`? Rec
 The lead accepted the split into this branch and the held one, D2, and D4. The table "Which existing results change" and the sentence of D4 that no run that exists
 today changes are **by reading** the sources and tests, not by measurement. They count as shown only when the suites of row X have run unedited; the addendum of the
 registered run will say so, or name what changed.
+
+## Amendment 1 (2026-12-22, before any run): one run with F-1291
+
+The lead asks for one build of F-1260 and [F-1291](1354-f1291-registration-sst-with-a-solved-motion-or-a-body-from-the-case-file.md), on the branch `f1291-sst-solved-motion-case`, which contains this branch and the held one. Rows, limits and mutations are
+unchanged. Row X gets one more expected failure there, because F-1291 lifts the refusal of the case file: `p3_p4_everything_else_stays_refused` of `sst_dynamic_mesh_case_f1259`, in the rows "a six-DOF body" and "a solved region
+motion" and nowhere else. In a scratch copy with the three edits of ADR 1354 both files must pass.
