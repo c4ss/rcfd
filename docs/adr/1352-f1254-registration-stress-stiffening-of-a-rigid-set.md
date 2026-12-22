@@ -192,3 +192,18 @@ The registered run of the main rows was made once. K3 and one part of L1 were mi
 - **L1.** `sa_free_sector_prestress_solids_shells_f683.mutation.patch` no longer applied: the refusal on a sector stood inside the lines the patch needs. It moves above the check of the material axes, so a sector with the option is refused before anything else is read. The patch is not edited.
 
 The corrected run is the whole of the main rows, once, on the commit with both corrections; then the held rows and the mutations. By the decision rule, a row met only after an amendment makes the outcome partial at best; the lead judges that.
+
+## Amendment 4 (2026-12-22, after the corrected run on 5c2b71c5e, before the run of the rows below): the set-up of K3
+
+The corrected run met every main row except K3 (values in the addendum); L1's patch applies again. K3 went past the test of symmetry and was then refused: "the iterated subspace lost rank at iteration 1". Amendment 3 was wrong to call the miss a defect of the code only: the registered set-up cannot be solved by this solver.
+`lowest_buckling_factors` iterates `K^{-1} K_sigma` on a subspace of `q` columns, more than the number of factors asked, and needs `q` independent images. The box has 6 unknowns and a `K_sigma` of rank 2 (the rotations about y and z), so `q <= 2`, while two factors need `q >= 3` and the default takes 6.
+This holds for any `K_sigma` of so low a rank and is not a property of the new term. The solver is not changed here; that a model with a `K_sigma` of rank below `q` is refused is named in the gap. Limits do not change.
+
+| Id | Replaces | Row | Limit | Expected | Kind |
+|---|---|---|---|---|---|
+| K3a | K3 | the box of K3, one factor, `subspace_size` 2: 76/6 = 12.6667 (about z) | `<= 1e-6` | 1e-12 | code verification |
+| K3b | K3 | the box of K3 with the springs 1e6, 3e6, 2e6 N/m along x, y, z: rotation stiffness 106e6 about z and 66e6 about y, so the lowest factor is 66/6 = 11 (about y) | `<= 1e-6` | 1e-12 | code verification |
+| S1a (held) | the buckling part of S1 | the case tables have no subspace size, so the key is tested on a bar 1 m x 0.25 m x 0.3 m of 4 x 1 x 1 `hex8`, E = 2e9 Pa, clamped at x = 0, its nodes from x = 0.5 on in a rigid set, pressed by 1e6 Pa at its end: the two factors of the run with the key against those of the library's opt-in on the same case | `<= 1e-8` relative ("same discrete problem by two routes") | 0 | code verification |
+| S1b (held) | - | negative control of S1a: the same without the key, first factor | differs `>= 1e-2` | 1 | code verification (negative control) |
+
+The registered K3 stays in both test files as an ignored record of a defective set-up. The library is that of the corrected run, so only the file with K3a and K3b is run again on the main branch, with `rustfmt` and clippy. K3 as registered counts as missed.
