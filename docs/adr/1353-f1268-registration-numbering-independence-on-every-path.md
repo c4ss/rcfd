@@ -161,3 +161,18 @@ area of a symmetry face changes with it, and without the call its coefficient is
 | K2b | K2 of the hinged body with `at_cap = "continue"` in both runs without the call: velocity | `>= 1e-9` |
 
 No library line and no limit changes. K1, K2 of the other three runs, K3 and K4 run again with it, since their test file changes.
+
+## Amendment 4 (2026-12-22, after MU8, before the run of K5): K1 is blind to the smoothing
+
+The corrected run of amendment 3 met K1, K2 of three runs, K2b, K3, K4, D1 and D2, and MU1 was caught. **MU8 was not caught by K1**, the row named for it: with the switch of the smoothing taken out of the case's run, K1 of the smoothed run is met all the same.
+
+**Cause**, from a diagnostic on a temporary test file that is not committed: starting a hexahedron from another corner of its lower face changes the first corner of the loops on `zmin` and `zmax` only. Of all the plane patches the coefficient of zero changes on `zmax` alone, on 0 to 2 of 48 faces for the seeds 1 to 5, and there it belongs to the z
+part of the displacement, which is zero for a rotation about z. The planes that the smoothing reads (`xmin`, `xmax`, `ymax`) have the same coefficients in both files. So the renumbered file does not test the smoothing; the library row M1 with its control X3 does, by loops that start at any corner. The library is not at fault.
+
+What remains open is only whether the call reaches the smoothing of a case. **New row**, one run, then MU8 against it:
+
+| Id | Check | Limit | Source | Estimate |
+| --- | --- | --- | --- | --- |
+| K5 | the smoothed run of K on the first file with the call against without it: the points of the last mesh, over the largest coordinate | `>= 1e-9` | as K3 for the layered step; the points follow from the prescribed motion and the smoothing alone, so without the reach they are equal bits | 1e-7, from X3 |
+
+No library line and no limit changes. The first line of the committed patch of MU8 names K5 from now on.
