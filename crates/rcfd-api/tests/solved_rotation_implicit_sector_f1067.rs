@@ -1,8 +1,8 @@
-//! F-1067 (ADR 1283): the sector rows of ADR 1274's table run again with the implicit rotationally periodic partner of ADR 0664
-//! (`PimpleSettings::rotational_periodic_implicit`), and the decay of a light rotor at an inertia that no earlier run used, on
-//! both pairs; T5 (a turbulence closure whose install fails is rewound). The set-ups are those ADR 1274's amendments ended with, the limits are unchanged; the annulus rows are the
-//! tests of `solved_rotation_implicit_f1067.rs`, whose helpers this file repeats. Each test prints every measured number and
-//! then asserts.
+//! F-1067 (ADR 1283): the sector rows of ADR 1274's table run again with the implicit rotationally periodic partner of ADR
+//! 0664 (`PimpleSettings::rotational_periodic_implicit`), the decay of a light rotor at an inertia that no earlier run used,
+//! on both pairs, and T5 (a turbulence closure whose install fails is rewound). The set-ups are those ADR 1274's amendments
+//! ended with, the limits are unchanged; the annulus rows are the tests of `solved_rotation_implicit_f1067.rs`, whose helpers
+//! this file repeats. Each test prints every measured number and then asserts.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;

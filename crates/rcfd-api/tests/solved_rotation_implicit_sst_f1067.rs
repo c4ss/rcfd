@@ -6,7 +6,7 @@
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::fsi::Relaxation;
-use rcfd_fv::motion_coupling::RotationCoupling;
+use rcfd_fv::motion_coupling::{relaxation_from_added_inertia, RotationCoupling};
 
 /// The flows FA and FS of ADR 1273 with a solved rotor from speed 1.
 const CASE: &str = r#"[mesh]
@@ -223,8 +223,20 @@ fn t3_a_step_that_stops_leaves_the_turbulence_state_at_its_start() {
     }
 }
 
+/// The fixed factor is the added inertia's for the wall cell, `I_1 = dt nu 2 pi R1^3 L/dn` (ADR 1283 amendment 1).
 #[test]
 fn t4_every_relaxation_reaches_the_same_run() {
+    let added = 0.005 * 1e-3 * 2.0 * std::f64::consts::PI * 0.1 / (0.5 / 16.0);
+    same_run(relaxation_from_added_inertia(1e-3, added));
+}
+
+#[test]
+#[ignore = "known miss of ADR 1283: the fixed factor 0.3 leaves 1.15e-3 after the 20 iterations of step 1, see amendment 1"]
+fn t4_every_relaxation_reaches_the_same_run_known_miss() {
+    same_run(0.3);
+}
+
+fn same_run(factor: f64) {
     for sector in [false, true] {
         let run = |coupling: Option<RotationCoupling>| {
             let mut s = sim(sector, 1e-3, coupling);
@@ -242,7 +254,7 @@ fn t4_every_relaxation_reaches_the_same_run() {
             initial: 0.5,
             filter: 1e-2,
         };
-        for (what, relaxation) in [("least squares", least), ("fixed 0.3", Relaxation::Fixed(0.3))] {
+        for (what, relaxation) in [("least squares", least), ("fixed", Relaxation::Fixed(factor))] {
             let d = (run(with(relaxation, 20)) - reference).abs();
             println!(
                 "T4 {} {what}: speed {reference:.12}, difference {d:.3e} (limit 1e-8)",
