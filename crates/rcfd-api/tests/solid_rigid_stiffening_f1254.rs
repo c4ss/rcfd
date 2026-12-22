@@ -67,6 +67,7 @@ fn eigenvalues(text: &str, dir: &Path, on: bool) -> Vec<f64> {
         IntermediateAnalysis::Buckling {
             static_options,
             options,
+            ..
         } => {
             factors(model, &prestress(model, static_options), options)
                 .unwrap()
@@ -75,6 +76,7 @@ fn eigenvalues(text: &str, dir: &Path, on: bool) -> Vec<f64> {
         IntermediateAnalysis::PrestressedModal {
             static_options,
             options,
+            ..
         } => {
             prestressed_modes(model, &prestress(model, static_options), options)
                 .unwrap()
