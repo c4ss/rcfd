@@ -203,3 +203,23 @@ correction is already approved but not in this base. The work is **done** by the
    `edit_lock_f755.rs` (S1 and its helpers)? Each applies alone. (a) all four; (b) only S9 and S1; (c) none. Recommended: (a).
 2. S1 of `runner_w47b` can fail at "the queue never filled both slots". (a) a small further patch that takes that number from the event log as P1
    does, registered on its own; (b) leave it. Recommended: (a).
+
+## Addendum 2 (2026-12-22): registration of a fifth patch, S1 of `runner_w47b`, before its code and its runs
+
+The lead took question 2 as (a) and passes the four patches to the maintainer. This registers the change of S1; as before it is a patch, proved in a copy, applied nowhere.
+
+**Cause proposed.** S1 failed twice in the runs after K at `assert_eq!(st, 2)`, "the queue never filled both slots", left 1. As in S9 the number is a sample, and the sampler is blind while it waits for the process
+list: two runs that overlapped only in that time are not seen together.
+
+**P5.** The number that must be 2 is `max_launched_together` of the five runs, from the event log. It is exact for both sides, so it also must not exceed 2. The sampled maxima stay as upper limits (`<= 2`), and the negative control with three runs, which shows
+that the sampler sees an over-subscription, stays as ADR 1234 left it. P5 needs P1's helper: the patch is made on P1 and applies after it.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| R8 | a | the unchanged S1 with its first OS look held until four of the five runs have ended, 5 runs | 5 of 5 fail with left 1 | the lead's word (question 2); C1 | 5 | 1 | code verification |
+| A8 | c, d | P5 in the condition of R8 (5 runs) and in L (12 runs) | 0 failures | the task | 0 | 1 | code verification |
+| R9 | b | the unchanged S1 in L, 12 runs | a count | the task | some | 1 | code verification |
+| M8 | c | P5 on a product that allows one run more than `max_runs`, and on one that allows one less, 1 run each | each fails, with 3 and 1 | the task | fail | 1 | code verification |
+| G8 | c | the patch applies after P1's, and after all four; rustfmt and clippy clean | holds | rule 16 | holds | 1 | code verification |
+
+Decision: offered when R8, A8, M8 and G8 are met.
