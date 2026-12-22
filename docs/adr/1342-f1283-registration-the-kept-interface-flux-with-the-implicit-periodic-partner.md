@@ -98,3 +98,7 @@ rotational seam and are refused with the kept flux; the order in time of a run t
 > Phase 9. Deps: F-1257, F-1279.
 
 > Acceptance: Every limit not stated here is registered in the ADR before the run. A sliding sector with solver.periodic_partner = "implicit" and mesh.sliding.keep_interface_flux = true in the case file gives the bits of the library run with the same settings, with euler and bdf2, laminar and k_omega_sst. A rotor at rest equals the same sector without [mesh.sliding] within 1e-12, also held at an angle where the seam cuts the interface. A sector whose rotor turns, rests and turns again equals the full annulus within a registered limit, with the settings of ADR 1332 for that comparison. For each of the two keys a run without it misses the limits. If the combination has a fault, its cause is recorded and it is fixed or refused by name at the key.
+
+## Amendment 1 (2026-12-22, before any build or run)
+
+Row Q: at the base 744161af5 `process_report.py --check` names `docs/reference-data.md` as not current beside `docs/adr/index.md`. Both are generated and the lead's to renew. This branch adds no reference data, so the check may name these two and no other.
