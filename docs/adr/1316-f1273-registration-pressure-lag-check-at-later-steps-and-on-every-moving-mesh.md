@@ -123,8 +123,8 @@ The one registered run is on e642139d3, release profile, Windows, the shared mac
 **Mutations**, five of five caught: MU1 W2, W3 (no warning); MU2 G, W1; MU3 K (1000 estimates); MU4 R (0.615 against 1.220); MU5 O. MU1 is committed as a patch. The first mutation run was void: its copy was
 taken before the tests were committed, so every command failed for want of the test file; it was repeated on the right tree.
 
-One thing was settled while the code was written and is not in the design above: an overset estimate that cannot be evaluated counts as growth without bound instead of ending the step, so that `warn` cannot stop a run that
-`off` lets through. No check reaches that branch.
+**A decision taken after registration**, while the code was written and before the registered run; it is not in the design above: an overset estimate that cannot be evaluated counts as growth without bound instead of ending the step, so that `warn` cannot stop a run that
+`off` lets through. No check reaches it.
 
 Size (actual): partial; 0; 0; 0; 200000
 
@@ -134,7 +134,7 @@ Decision: **waiting on T**, which the roadmap writes as partial. With T met it i
 
 > status: partial
 
-> ADR 1316, 2026-12-22, partial until its timing is run: a run with one pressure corrector makes the pressure-lag estimate again when the lag number of a cell (dt times its viscous and outflow coefficients) has grown enough to carry it past 1, on a mesh at rest and on [dynamic_mesh], [mesh.sliding] and [mesh.overset] runs, and is warned of by name once. In four library runs whose viscosity grows by a tenth per step the warning comes before the velocity error has grown at all (limit a factor of 1000), and none comes below the limit; the same with a k-omega SST eddy viscosity that enters a channel at rest or translating with its mesh. The estimate on the overset rows is within 3 percent of the measured growth of the error. An overset case with one corrector was refused with a message that named no key; it now runs with the check. Fields are bit-identical with warn and off. The work is bounded: at most 5 repeated estimates and one more per 500 steps, 56 applications of the step map in 1000 steps. No tracked case file sets one corrector. Five of five mutations caught.
+> ADR 1316, 2026-12-22, partial until its timing is run: a run with one pressure corrector makes the pressure-lag estimate again when the lag number of a cell (dt times its viscous and outflow coefficients) has grown enough to carry it past 1, on a mesh at rest and on [dynamic_mesh], [mesh.sliding] and [mesh.overset] runs, and is warned of by name once. In four library runs whose viscosity grows by a tenth per step the warning comes before the velocity error has grown at all (limit a factor of 1000), and none comes below the limit; the same with a k-omega SST eddy viscosity that enters a channel at rest or translating with its mesh. The estimate on the overset rows is within 3 percent of the measured growth of the error. An overset case with one corrector was refused with a message that named no key; it now runs with the check. Fields are bit-identical with warn and off. The work is bounded: at most 5 repeated estimates and one more per 500 steps, 56 applications of the step map in 1000 steps. No tracked case file sets one corrector. Five of five mutations caught. One decision was taken after registration: an overset estimate that cannot be evaluated counts as growth without bound and does not end the step; no check reaches it.
 
 > gap: Row T, the time of a 1000-step run with and without the estimates (limit 5 percent, median of 3), is written as an ignored test and not run: it needs a quiet machine.
 
