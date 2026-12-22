@@ -118,7 +118,7 @@ struct Run {
 fn run() -> &'static Run {
     static RUN: OnceLock<Run> = OnceLock::new();
     RUN.get_or_init(|| {
-        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("f1082").join("proj");
+        let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("f1082_{}", std::process::id())).join("proj");
         let _ = std::fs::remove_dir_all(&dir);
         let src = here().join("tests/validate_case_mesh_topology_f1079");
         copy_dir(&src.join("cases"), &dir.join("cases"));
