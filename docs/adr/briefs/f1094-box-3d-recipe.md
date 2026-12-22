@@ -6,7 +6,7 @@ ADR: 1361
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-22
-Size (lead): done; 0; 0; 0; 282071
+Size (lead): done; 0; 0; 0; 189686
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. The lead gave no size: the Size (lead) line is the agent's, and its last value is the sum of the reading list.
 
@@ -19,13 +19,10 @@ The lead gave this work in a message; the agent filed it here, because no brief 
 - AGENTS.md 1698
 - docs/process/agent-rules.md 14341
 - docs/adr/0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md 38780
-- docs/adr/1257-f1090-registration-landing-of-the-2d-block-families-on-main.md 25919
 - docs/adr/1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md 23902
 - crates/rcfd-api/src/dynmesh.rs 82709
 - crates/rcfd-api/src/built.rs 3811
-- crates/rcfd-io/src/native_mesh.rs 35126
 - crates/rcfd-workspace/src/build.rs 24445
-- crates/rcfd-mesh/src/layering.rs 31340
 
 ## Task (the lead's message)
 
