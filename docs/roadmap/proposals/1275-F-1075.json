@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1275",
+  "item": "F-1075",
+  "base": "6079d6da64cb4bb90ad5e843ac7b9a5025a47156",
+  "status": "partial",
+  "note": "ADR 1275, 2026-12-21, partial: list_features gives on its first page the motion kinds and DOFs, the seven connector types with every parameter of the case schema, and the techniques sliding, dynamic_mesh and rotating_frame with the motions they take and the regions they need, each with status and items; 62 paths and 8 enumerations equal the schema, a wrong path or enumeration is named (80 of 80), the listed motions and parameters are those the load checks accept (18 of 18 and 187 of 187), the 73 features keep their bytes, pages stay under 36 000 bytes, nothing is written and the tools-list golden is unchanged; partial because the registered clippy run stopped on a lint in the new test file, corrected since.",
+  "gap": "No clause of the acceptance is missing. The registered clippy run (row Q1 of ADR 1275) stopped on one lint in the new test file and stays missed; it is corrected and clippy is clean on the corrected head. One unamended run of the same checks gives done.",
+  "follow_ups": []
+}

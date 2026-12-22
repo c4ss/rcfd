@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test list_features_f1075 e1_paths_and_enumerations_equal_the_schema
+diff --git a/crates/rcfd-api/src/motion_catalogue.rs b/crates/rcfd-api/src/motion_catalogue.rs
+index 5aaaffa26..7bf34cbd4 100644
+--- a/crates/rcfd-api/src/motion_catalogue.rs
++++ b/crates/rcfd-api/src/motion_catalogue.rs
+@@ -55,7 +55,7 @@ const TECHNIQUES: &[Technique] = &[
+     },
+     Technique {
+         feature: "dynamic_mesh",
+-        motion_path: "dynamic_mesh.region_motion",
++        motion_path: "dynamic_mesh.motion_name",
+         motions: &[("prescribed", &[DOF]), ("solved", &[DOF, TRANSLATION])],
+         regions: &[
+             Region {
