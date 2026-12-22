@@ -10620,8 +10620,9 @@
     "deps": [
       "F-973"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The report and the .vtu of the nonlinear static analysis carry the Cauchy stress and its von Mises value at the nodes and the elements, from the second Piola-Kirchhoff stress of the driver; on the uniaxial neo-Hookean box of ADR 0867 C1 the Cauchy stress is within 1e-8 of the closed form tau_11/J; a case without [nonlinear] gives every result bit-identical."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The report and the .vtu of the nonlinear static analysis carry the Cauchy stress and its von Mises value at the nodes and the elements, from the second Piola-Kirchhoff stress of the driver; on the uniaxial neo-Hookean box of ADR 0867 C1 the Cauchy stress is within 1e-8 of the closed form tau_11/J; a case without [nonlinear] gives every result bit-identical.",
+    "note": "ADR 1256, 2026-12-21, partial: the report and the .vtu of the solid case file's nonlinear static analysis carry the Cauchy stress J^-1 F S F^T and its von Mises value at the elements and the nodes (key and arrays cauchy_stress), within 4.5e-13 of tau_11/J on the uniaxial box of ADR 0867 C1 (limit 1e-8), wedges at the elements only, and cases without [nonlinear] keep their bits; ten digests of nonlinear_block8 and nonlinear_tolerances were re-recorded on the maintainer's answer of 2026-12-05; partial because the registered run let the mutation F for F_bar in a B-bar block survive (a uniform field) and the row that catches it, P7, came by amendment 1. The lead, 2026-12-22: done, on main with 2dadeeb4e. Every clause and every limit of the acceptance was met in the first run; amendment 1 added a stronger check (P7) to the set-up, moved no limit and changed no library line, and the check passed."
   },
   {
     "id": "F-1012",
@@ -11008,13 +11009,13 @@
   {
     "id": "F-1157",
     "title": "Gmsh solid reader: the wedge (type 13) refusal text without its run of spaces",
-    "status": "todo",
+    "status": "done",
     "deps": [
       "F-1042"
     ],
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The refusal text of an element of Gmsh type 13 read without the wedge opt-in has no run of two or more spaces and still names the element type and the opt-in; a test asserts the exact text; every other refusal text and every read without the opt-in gives the bytes it gave before.",
-    "note": "Lead (2026-12-05): entered from ADR 1000's results (the agent's note: the type-13 refusal text in gmsh_solid.rs holds a run of spaces).",
-    "phase": 9
+    "phase": 9,
+    "note": "Lead (2026-12-05): entered from ADR 1000's results (the agent's note: the type-13 refusal text in gmsh_solid.rs holds a run of spaces). ADR 1255, 2026-12-21, done: the type-13 refusal text of ADR 1073 landed on today's main unchanged: one line with no run of spaces naming read_bytes_with_prisms and read_file_with_prisms, asserted exactly for 1 and 2 elements; reads without the opt-in keep rcfd-fem's prism refusal byte for byte; ADR 1073's checks, the mesh.prisms test (F-1160) and baseline_hashes pass on the merged head, M1 to M3 caught."
   },
   {
     "id": "F-1043",
@@ -11517,9 +11518,9 @@
       "F-1032",
       "F-1023"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports MG002 to MG005 (errors), MG006 (warning) and the full count for MG007 of ADR 0941's catalogue (MG001, MG007's first fault and the quality limits are F-1032's and F-240's): a named region or patch with no cells or faces; a face-connected cell component not joined by an interface or periodic pair and with no pressure reference of its own; inconsistent normals on a shell element set or coupling surface; a non-manifold or open surface where a closed one is needed (the counts of rcfd-mesh's surface diagnostics); points within a registered fraction of the local edge length that are not one node; every faulty cell of Mesh::validate counted, not the first only. Checks: each code fires on a seeded mesh at the expected region and on none of the evaluation set's clean meshes (F-1022) or the generator meshes; Mesh::validate and the quality report keep their results; nothing is written.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-mesh-topology) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-mesh-topology) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1251, 2026-12-21, done: ADR 1082's checks met again on main at 9a7278cef (MG002, MG003, MG005 and MG006 fire on their seeds; none on the 16 generator meshes or the 13 examples), a well-posed cad_export case and one joined by mesh.interfaces give no MG code, MG005 corrected for 15-node prisms, the codes named in the tool description (golden edit on the maintainer's answer of 2026-12-05), 9 of 9 mutations caught."
   },
   {
     "id": "F-1080",
@@ -11529,9 +11530,9 @@
       "F-1032",
       "F-386"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case on a solid case runs rcfd_fem::constraint::check_rigid_body_motions before any solve and reports SD001 (error) for a static, transient or harmonic model with a free rigid-body motion of a connected part, naming the part by a node and its node count and the free motions, SD101 (warning) for a modal analysis with free rigid modes that the case does not declare free-free, and SD102 (warning) for a part touched by no support, constraint, load or coupling surface; a solid case may declare free-free on its modal analysis by an optional key. Checks: a bar with no support, a bar with one pinned node (rotation about it free), a two-part mesh with one part supported and the cantilever of F-386 give SD001 with the expected count, SD001 on the free part only, and nothing respectively; the message equals the solver's RigidBodyMotionFree count on the same model; solid_check and solid_run keep their results. The schema golden gains only the new keys; that golden edit is additive and needs the maintainer's approval.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-solid-rigid-modes) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-solid-rigid-modes) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1252, 2026-12-21, done (design and checks of ADR 1084): validate_case checks a solid model for free rigid-body motions before any solve with the solver's own check and reports SD001 (static, transient, harmonic), SD101 (modal, not declared analysis.free_free) and SD102 (a part no constraint or load touches); the four models of the acceptance give 6, 3, 6 on the free part only, and nothing, 7 of 7 messages equal the solver's, defaults keep their bits, and the solid schema gains one key with eight pinned digests re-recorded on the maintainer's answers of 2026-12-05 and 2026-12-07."
   },
   {
     "id": "F-1081",
@@ -11987,9 +11988,9 @@
       "F-1026",
       "F-1108"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. list_features (F-1026) returns the registry's features, each with every field F-1026 states and the registry's switch, default and conflicts; each entry F-1026 returned before is returned with the same path, kinds and variants; a test fails when a feature of the registry is missing from the reply. The reply golden of list_features, if one exists gains only the new fields; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key list-features-reads-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-12-05): ADR 1055 registered and merged at ced9eb453; stopped under rule 2 (list_features_f1026 L2 and L3 would fail); stays todo until the maintainer answers ADR 1055's question 1 (recommended (a)) and question 2 (recommended (b))."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key list-features-reads-registry) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. Lead (2026-12-05): ADR 1055 registered and merged at ced9eb453; stopped under rule 2 (list_features_f1026 L2 and L3 would fail); stays todo until the maintainer answers ADR 1055's question 1 (recommended (a)) and question 2 (recommended (b)). ADR 1254, 2026-12-21, done: the work of ADRs 1055 and 1059 landed on today's main and every check run again: list_features returns all 70 registry features (42 flow, 28 solid, in registry order) with the fields of F-1026, the schema's default of the switch and the registry's conflicts (42 with conflicts); the 37 entries returned before keep their bytes, a missing feature is named (70 of 70), baseline_hashes and the case hashes are unchanged, 4 of 4 mutations caught."
   },
   {
     "id": "F-1115",
@@ -13134,5 +13135,25 @@
     ],
     "status": "todo",
     "acceptance": "The three patterns listed in ADR 1249 (adr_test_index.py:46 f(\\d{2,4}), push_main.py:160 f\\d{1,4}-, push_main.py:193 f(\\d{1,4})) match item numbers of any length; a self-test with f10021 asserts the exact item set, fails on the base and passes 3 of 3; scripts/test_push_main.items.mutation.patch is refreshed in its own commit listed for the maintainer and still fails its test; every other limit is registered in the ADR before the run."
+  },
+  {
+    "id": "F-1247",
+    "title": "validate_case MG004: inconsistent normals on shell element sets and coupling surfaces",
+    "phase": 8,
+    "deps": [
+      "F-1079"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Once a solid case reads shell groups or a case names a coupling surface, validate_case reports MG004 (error) with the misoriented_edges count of rcfd_mesh::surface::diagnose for each shell element set and coupling surface; it fires on a seeded set with one flipped element at that set and on none of the evaluation set's meshes, the generator meshes or the shipped examples; defaults bit-identical; nothing is written."
+  },
+  {
+    "id": "F-1248",
+    "title": "validate_case MG007: every faulty cell of Mesh::validate counted",
+    "phase": 8,
+    "deps": [
+      "F-1079"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Where a mesh read fails Mesh::validate, the readers give the topology read before the build, rcfd-mesh gives the fault of every cell by validate's own checks, and validate_case reports MG007 with the count and the first cells; on seeded meshes with a registered number of faulty cells the count equals it; Mesh::validate's result and message and the quality report are unchanged; defaults bit-identical; nothing is written."
   }
 ]

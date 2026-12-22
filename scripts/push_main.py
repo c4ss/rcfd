@@ -677,13 +677,15 @@ def merge_info(root, rev, base=None):
     subjects = [git(root, "log", "-1", "--format=%s", m).strip() for m in merges]
     files = [f for f in git(root, "diff", "--name-only", first, sha).splitlines() if f]
     added = [f for f in git(root, "diff", "--name-only", "--diff-filter=A", first, sha).splitlines() if f]
+    deleted = [f for f in git(root, "diff", "--name-only", "--diff-filter=D", first, sha).splitlines() if f]
     branches = list(dict.fromkeys(b for s in subjects for b in subject_branches(s)))
     adrs = {a for s in subjects for a in parse_subject(s)[2]} | set(adrs_in_files(added)[0])
 
     def brief_text(branch):
         code, text = git_try(root, "show", f"{sha}:{brief_path(branch)}")
         return None if code else text
-    return {"sha": sha, "first": first, "second": second, "subject": subjects[-1], "files": files, "branch": ",".join(branches),
+    return {"sha": sha, "first": first, "second": second, "subject": subjects[-1], "files": files, "deleted": deleted,
+            "branch": ",".join(branches),
             "branches": branches, "merges": merges, "items": merge_items(branches, brief_text), "adrs": sorted(adrs)}
 
 
@@ -973,7 +975,9 @@ def make_plan(root, info, idx, times, rows, budget_min, default_s, build_s=BUILD
     named_cut = [u for u in units1 if (u["crate"], u["target"]) in named and u["cmd"] not in always]
     left_cmds = {u["cmd"] for u in left}
     adr_tests = sorted({t["file"] for t in idx["tests"] if set(t["adrs"]) & set(info["adrs"]) and t["kind"] == "test"})
-    patches = patch_paths(info["files"], adr_tests, lambda p: os.path.isfile(os.path.join(root, p)))
+    # a patch that the merge deletes is in its file list, and there is nothing to verify
+    kept = [f for f in info["files"] if f not in info.get("deleted", [])]
+    patches = patch_paths(kept, adr_tests, lambda p: os.path.isfile(os.path.join(root, p)))
     studio = any(f.startswith("apps/studio-web/") for f in info["files"]) or reader_studio
     more = {"docs_pages": pages, "docs_readers": readers} if pages else {}
     if named_crates:
