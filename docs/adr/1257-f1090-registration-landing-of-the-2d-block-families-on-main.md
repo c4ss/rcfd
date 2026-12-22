@@ -240,3 +240,35 @@ N1f: **met**. `git diff --name-only` from B names the 8 registered files and no 
 apply (353 at B, and the new one). `rcfd-cli` `docs_site` passes (0 failed). `roadmap_proposals.py check` accepts the
 proposal. `process_report.py --check` names one failure, the generated `docs/adr/index.md` that is not current, which rule
 9 leaves to the lead. The decision of addendum 1 stands: partial, on DK alone.
+
+## Addendum 3: the approved edit and the checks to run again on the merged code (2026-12-22, written before any of them)
+
+**The maintainer's answer to question 1.** On 2026-12-22 the maintainer approved the lead's 22 listed decisions ("i approve
+all 22 decisions"); by the lead's word, decision 1 is this one, option (a): `inspect_mesh_families_f1158.rs` builds each new
+mesh family and its counts go up. It is used no further than that: eda3ebdc3, a commit of its own, holds the edit K1
+measured (five builds; 13 to 18, 12 to 17, 16 to 21) and nothing else.
+
+**The merged code.** 90c3033bf merges 5c9d1859b75d6a5a2773bd6206312fc4a9718231 (the lead's eighth batch with main), the new
+base B2. One file conflicted, `docs/mcp-tools.md`: the `build_mesh` row is this branch's, the `list_features` row main's.
+The results of addenda 1 and 2 are not results of this code. What main changed that these checks reach: the optional table
+`[mesh.exclude]` in `build_mesh` of `sim.rs` (F-1119), the readers that keep a refused mesh in `native_mesh.rs` and
+`mesh.rs` (F-1248), and the `list_features` entry of the golden list. `build.rs`, the generators, the inventory's cases,
+`baseline_hashes.rs` and `case_hashes_w48u.rs` are as before.
+
+**Lists compared with today's code:** the 16 names of `mesh.generator`, the 18 build families, the five families' keys and
+the refusals of `check_mesh_options`, and the 17 inventory cases (searched again) are those of the registration. T holds
+no list of tools; G0 reads the `build_mesh` entry alone, which main did not change.
+
+**Run again, each once, limits unchanged:** P1, P2, P3, V1, E1, E2, E3, E3h, DC, G0, G1, DE, DK (the file with the approved
+edit), B1 as in the table of checks; MV1 to MV7 on a new copy with a target folder of its own; N1f with B2 for B, its list
+being the registered 8 files and `inspect_mesh_families_f1158.rs`; and the rustfmt, clippy, `docs_site`, proposal and
+process checks. K1 is spent: DK now measures the edit itself. Two rows are added at the lead's word:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| MP | b8 | the committed patches of the three edited existing tests (`build_mesh_f1088`, `build_mesh_solid_f1097`, `inspect_mesh_families_f1158`) on the copy, each with its `# expect-fail:` command | each command fails at the test it names | rule 16 | 3 of 3 | 1 | code verification |
+| HG | b8 | one hosted full gate of the branch's head, `gate/f1090-land`, windows-latest, 4 shards | 0 failed | rule 3; the lead's word of 2026-12-22 | 0 | 1 | unchanged default output |
+
+**Decision.** The registered rule, on these runs: done if every row is met and each mutation is caught, partial otherwise.
+No limit and no check is amended; the one change is the existing test the maintainer approved. While HG is not read the
+verdict is open.
