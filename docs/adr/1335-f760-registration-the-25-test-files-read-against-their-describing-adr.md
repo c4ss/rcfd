@@ -51,3 +51,57 @@ before this text, and the three weak ones ADR 0685 expected (`datapack`, `workfl
 to make a mapping agree after the reading.
 
 **Not covered**: whether the limits in the files hold; the primary ADR (F-793); files added after ADR 0679.
+
+## Addendum 1: results (2026-12-22)
+
+Registration: 534863f34. The index was run once on it. The crate `rcfd-assistant` was removed at f59030480 (F-838), so six of the 25 files no longer
+exist; they were read at the commit before it.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | 25 of 25 | **25 of 25**, four of them weak (below) | yes |
+| A2 | 0 | 0; 19 files are in the index, each of their 78 tests with the ADR below among its ADRs | yes |
+| A3 | <= 5 | **0** with tests (2 of 1505 integration binaries are unmapped, both without tests) | yes |
+| A4 | 0 | 0 in the 6 commits that touch ADRs 0685 and 0705 to 0710, and in this ADR's | yes |
+| R | none | the describing ADR is the primary of 14 files; `rcfd-api/workflow` has 0123 and `channel_wall_function`, `physics_cases`, `mesh_params`, `table_expr` have 0685; six files are gone | reported |
+
+**A1, the reading.** Every ADR names its file by path (checked by script).
+
+| File | ADR | Passage outside the note of ADR 0685 | A test it covers |
+|---|---|---|---|
+| assistant/full_loop | 0004 | "Tools run in-process ... the gate is enforced below the UI" | `the_gate_is_enforced_below_the_ui` |
+| assistant/keychain | 0004 | keys: environment, keychain, `keys.json`; "Writes are read back"; in-memory backend | `a_backend_that_forgets_writes_is_detected` |
+| api/sources | 0008 | the `BodyForce` path and the Coriolis term of `rotating_frame` | `rotating_channel_has_a_parabolic_profile_and_geostrophic_pressure` |
+| io/interchange | 0011 | the acceptance criteria for F-119 | `stl_ascii_round_trip_of_box_boundary` |
+| post/gltf | 0011 | GLB structural validation (F-117) | `corrupted_files_are_rejected_by_the_check` |
+| api/non_conformal_case | 0024 | C2, `channel_2d_interface` through the settings tree | `non_conformal_channel_runs_and_conserves_mass` |
+| fv/non_conformal | 0024 | section C, C1, `join_non_conformal` of two blocks | `linear_temperature_field_is_reproduced_across_the_interface` |
+| assistant/eval | 0025 | **weak**: one line, "F-094: eval harness C1-C8 all pass (its note)" | `eval_suite_meets_the_registered_criteria` |
+| api/scalars, fv/species | 0027 | **weak**, both: "the species transport of the constant-density incompressible flow solver (F-053)", as context for the chemistry | `species_mixing_layer_...`, `mixing_layer_conserves_...` |
+| api/runctl | 0031 | D5 and the contract of `supports_checkpoint` | `restored_checkpoint_reproduces_...` |
+| post/interpolate, cli/interpolate | 0031 | the modes `gradient` and `conservative`; the `--interpolate-*` flags | `linear_field_is_reproduced_inside_the_hull`, `interpolated_start_...` |
+| api/properties | 0036 | P1, "the F-053 test (`tests/properties.rs`, k = k0(1 + beta (T-300)))" | `conduction_with_temperature_dependent_conductivity_...` |
+| cli/data | 0060 | section "Data pack", `cargo test -p rcfd-cli --test data` | `data_list_verify_and_provenance_work_offline` |
+| io/datapack | 0060 | **weak**: the same section, "five datasets were added to `validation-data/manifest.json`" | `manifest_is_valid_and_covers_the_roadmap_datasets` |
+| api/udf | 0088 | F-122's module mechanism, hooks and limit 1e-9; "the F-122 tests `tests/udf.rs`" | `constant_momentum_source_equals_body_force` |
+| assistant/physics_workflow, assistant/workflow_engine, assistant/workflow, api/workflow | 0706 | "The feature" and a limits table per file | every test is a row |
+| turb/channel_wall_function | 0707 | "The feature", "The channel" | both tests are rows |
+| cli/physics_cases | 0708 | "The feature", C1 to C7 | every test is a row |
+| api/mesh_params | 0709 | "The feature", M1 to M4 | every test is a row |
+| core/table_expr | 0710 | "The feature", limits table | both tests are rows |
+
+Criterion (3): lower ADRs that name the same items were looked at (F-031 in 0005, F-114 in 0008, F-125 in 0013 and 0020); each only uses or
+names the item. The weak ones state the feature in a line or two and none of the file's limits. A reader who asks for a description of the
+checks would refuse them; the criterion did not ask that.
+
+**Not covered**: one reader, who also wrote the criterion; no test of the 25 files was run.
+
+Size (agent), actual: done; 0; 0; 0; about 110000
+
+**Decision by the rule: done.** A1 to A4 hold.
+
+## For the lead: roadmap entries
+
+Status proposed: F-760 done, gap removed. F-793 (the primary ADR) stays as it is. The proposal is `docs/roadmap/proposals/1335-F-760.json`.
+
+> ADR 1335, 2026-12-22, done: all 25 files read against the ADR that describes them, 17 as ADR 0685 mapped them and 8 with ADRs 0706 to 0710: 25 of 25 agree by a criterion registered before the reading, four of them weakly (eval, scalars, species, datapack: the ADR states the feature in a line). The index shows 0 unmapped integration binaries with tests; no Rust file was edited. Six of the files left with rcfd-assistant (F-838) and were read from the history. The primary ADR of five files is still not the describing one (F-793); the acceptance does not ask it.

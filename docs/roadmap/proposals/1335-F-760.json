@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1335",
+  "item": "F-760",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "done",
+  "note": "ADR 1335, 2026-12-22, done: all 25 files read against the ADR that describes them, 17 as ADR 0685 mapped them and 8 with ADRs 0706 to 0710: 25 of 25 agree by a criterion registered before the reading, four of them weakly (eval, scalars, species, datapack: the ADR states the feature in a line). The index shows 0 unmapped integration binaries with tests; no Rust file was edited. Six of the files left with rcfd-assistant (F-838) and were read from the history. The primary ADR of five files is still not the describing one (F-793); the acceptance does not ask it.",
+  "follow_ups": []
+}
