@@ -240,14 +240,15 @@ not `V1`, keeps a uniform decaying k and omega uniform and equal to the mesh at 
 The two faces of a wrap pair take one diffusivity and each other's new value. The wall distance is exact and renewed every
 step (cells times wall faces, on a sector three times the faces), which is a visible cost on large meshes.
 
-### The true seams of a sector at the new level (F-1252, ADR 1302; library only)
+### The true seams of a sector at the new level (F-1252, ADR 1302; F-1253, ADR 1318)
 
 The true seams of a sector (its periodic patches, not the wrap pairs) take the partner's k and omega of the last sweep. With few outer
 iterations a uniform k and omega then become non-uniform by about 1e-4, on a frozen sector too. The model option
 `set_option("periodic_partner", "new_level")` of `k_omega_sst` solves for the partner's value on every periodic pair, sliding or frozen,
 with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option acts on k and omega only: the momentum equation has
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
-`turbulence.periodic_seam.diffusivity`.
+`turbulence.periodic_seam.diffusivity`. The case key
+`solver.periodic_partner = "implicit"` sets both opt-ins of the seams.
 
 ### One pressure corrector at a large eddy viscosity (F-1269, ADR 1311)
 
