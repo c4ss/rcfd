@@ -140,3 +140,9 @@ Size (agent), actual: done; 0; 0; 0; about 200000
 Status proposed: done.
 
 > ADR 1324, 2026-12-22, done: .github/workflows/python-wheel.yml, started by hand only, builds the rcfd_py wheel with maturin 1.16.0 on Windows and Linux, installs it in a fresh Python 3.14.11 environment and runs test_cavity.py with a release rcfd; in the dispatched run 51078653608 C1 holds bit for bit and C2 is 0.00316 (limit 0.02) on both platforms, the committed mutation is caught on both, nothing is uploaded, and a run takes 13.5 minutes (about 19 runner minutes); the stale python/rcfd-py/Cargo.lock it found (miniz_oxide of rcfd-io) is corrected.
+
+## Addendum 4 (2026-12-22): the brief
+
+`scripts/process_report.py --check` asks a registration for its brief. The lead's message is now recorded as
+`docs/adr/briefs/f1215-python-wheel-ci.md` ([the brief](briefs/f1215-python-wheel-ci.md)), written after the runs. No check, limit or
+result changes.
