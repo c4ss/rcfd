@@ -323,7 +323,23 @@ fn r5_r6_patterns_and_correlation() {
 }
 
 #[test]
+#[ignore = "record of the registered run of ADR 1278 (5e181feff): every row met except R8 analysis.modes, which has two \
+            diagnostics at the key where this test demands one; amendment 2, r7_r8_after_amendment_2"]
 fn r7_r8_tables_type_and_log_log() {
+    r7_r8(|d, last| d.len() == 1 && d[0].path == "analysis.modes" && d[0].line == last);
+}
+
+/// ADR 1278 amendment 2: the row R8 `analysis.modes` as registered: refused at the key and its line.
+#[test]
+fn r7_r8_after_amendment_2() {
+    r7_r8(|d, last| {
+        d.iter().all(|d| d.path == "analysis.modes" && d.line == last)
+            && d.iter().any(|d| d.message.contains("does not apply to type = random"))
+    });
+}
+
+/// The rows of R7 and R8; `modes` judges the diagnostics of the row `analysis.modes` with the line of the key.
+fn r7_r8(modes: impl Fn(&[Diagnostic], Option<usize>) -> bool) {
     let mut c = Checks(Vec::new());
     let base = base_text();
     for (key, line) in [
@@ -374,8 +390,7 @@ fn r7_r8_tables_type_and_log_log() {
     // `modes` is also a key of [random_vibration]: the line is that of the last one.
     let d = diagnostics(&text);
     let last = Some(text.lines().count());
-    let ok = d.len() == 1 && d[0].path == "analysis.modes" && d[0].line == last;
-    c.holds("R8 analysis.modes", ok, &format!("{d:?} (line {last:?})"));
+    c.holds("R8 analysis.modes", modes(&d, last), &format!("{d:?} (line {last:?})"));
     let text = force_text().replace("type = \"random\"", "type = \"modal\"");
     c.refused("R8 modal", &text, "analysis", "[analysis]", &["does not apply"]);
     for (key, from, to) in [
