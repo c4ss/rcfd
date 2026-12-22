@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -54,3 +54,4 @@ The immersed DFG 2D-2 run on the mesh T stopped at step 2951 inside the AMG-prec
 
 - [[amg]], [[rcfd-linalg]], [[bit-identical]], [[adr-thread-immersed-solid]], [[adr-thread-overset]]
 - [[roadmap-numerics-and-solvers]]
+- [[adr-thread-speed]] (the kept AMG hierarchy, ADR 1098)

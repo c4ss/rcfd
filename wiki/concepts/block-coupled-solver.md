@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, pressure-velocity, linear-solver]
-sources: [ref-klaij-vuik-2013-simple-preconditioners, ref-jasak-1996-phd-thesis, ref-mit-ocw-2-29-numerics, ref-venkatakrishnan-1995-icase-95-3]
+sources: [ref-klaij-vuik-2013-simple-preconditioners, ref-jasak-1996-phd-thesis, ref-mit-ocw-2-29-numerics, ref-venkatakrishnan-1995-icase-95-3, adr-thread-speed]
 builds_on: [pressure-velocity-coupling, krylov-methods, preconditioning]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -39,3 +39,4 @@ Instead of alternating between a momentum solve and a pressure solve, assemble m
 - `solver.algorithm = "coupled"` (F-032) is rcfd's steady block-coupled solver: $(u, v[, w], p)$ in one linear system per Picard iteration, right-preconditioned GMRES with ILU(0) on the momentum blocks and "one aggregation-AMG V-cycle on the approximate pressure Schur complement" ([[doc-case-schema-coupled]]; [[amg]]).
 - Implicit momentum relaxation `solver.alpha_u` 0.95 to 0.98 works on the cavity; no pressure relaxation; known limits include steady only and a decaying odd-even pressure mode next to a prescribed-flux inlet ([[doc-case-schema-coupled]]).
 - The component-diagonal choice does not affect the coupled solver ([[component-diagonal]]).
+- **The coupled matrix as a segregated fixed point** (`Simulation::set_coupled_segregated_fixed_point`, F-1130 partial, ADR 1097): the same answer to 4.71e-11, slower than its reference on one case and divergent on another as written ([[adr-thread-speed]]).

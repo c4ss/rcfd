@@ -80,3 +80,4 @@ The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner
 
 - [[rcfd-fem]], [[rcfd-dist]], [[rcfd-gpu]], [[rcfd-linalg]], [[structural-solver]], [[roadmap-structural-solver]]
 - [[adr-thread-structural-case-file-and-fan-blade]] (the solid case file maps its `[solver]` keys onto these preconditioners)
+- [[adr-thread-speed]] (where the time of the structural cases goes, ADR 0943)

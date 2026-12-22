@@ -119,3 +119,4 @@ The other second-half nonlinear ADRs have their own pages: [[adr-thread-structur
 - [[rcfd-fem]], [[structural-solver]], [[roadmap-structural-solver]]
 - [[adr-thread-structural-contact]] (contact uses the Newton driver), [[adr-thread-structural-beams-shells]]
 - [[known-miss]], [[mutation-testing]]
+- [[adr-thread-speed]] (F-1134, ADR 1100: modified Newton as a speed-up)
