@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (three registrations with result addenda, one retrospective test record), 4 ADRs, 2026-11-06 to 2026-11-17.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Before F-286 the RANS transport models were steady only. ADR 0199 put k-omega SST on the outer iterations of `pimple`: at the start of each outer iteration the model makes one sweep of its steady update, with the implicit under-relaxation replaced by the time derivative of the momentum's time scheme (Euler, BDF2, or bounded BDF2) and no `relax_nut`. ADR 0210 did the same for k-epsilon and Spalart-Allmaras without DES (F-294); ADR 0225 (F-300) followed up the time-order misses and made `rcfd_turb::supports_transient` answer true for the transported models. ADR 0707 records, after the fact, the limits of the F-040 wall-function channel test. See [[k-omega-sst]], [[k-epsilon]], [[spalart-allmaras]].
 

@@ -74,6 +74,7 @@ Three items that changed how the [[lead]] merges and records: the push script af
 
 ## Related
 
+- [[adr-thread-merge-scripts-and-pull-request-check]]: the scripts of the merge since December 2026. [[adr-thread-gate-selection-and-run-time]]: how tests are chosen.
 - [[lead]], [[push-main]], [[process-ledger]], [[process-report]], [[roadmap-proposal]], [[roadmap]], [[maintainer-questions]], [[test-to-adr-index]]
 - [[adr-thread-daily-gate-and-edit-lock]] (ADR 0773, a failure first seen in a left-out run), [[adr-thread-simulation-milestones-validation]]
 - [[roadmap-quality-docs-and-validation]]

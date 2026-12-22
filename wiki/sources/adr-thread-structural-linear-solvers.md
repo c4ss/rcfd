@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 7 ADRs in this half (2026-11-12 to 2026-11-14); later ADRs of the same subject (coordinate nested dissection, supernodal factor in contact and Newton drivers, six-unknown smoothed aggregation, thin-plate smoothers) are in the other half of the category and may be added here.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner of the CG route (F-381 follow-ups), the elasticity multigrid on quadratic elements, the elasticity solve on the ranks of [[rcfd-dist]] and on the CUDA device, and the sparse direct $L D L^T$ (minimum degree, then nested dissection and supernodes) used by the static, modal, buckling and harmonic solves.
 
@@ -80,3 +81,4 @@ The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner
 
 - [[rcfd-fem]], [[rcfd-dist]], [[rcfd-gpu]], [[rcfd-linalg]], [[structural-solver]], [[roadmap-structural-solver]]
 - [[adr-thread-structural-case-file-and-fan-blade]] (the solid case file maps its `[solver]` keys onto these preconditioners)
+- [[adr-thread-speed]] (where the time of the structural cases goes, ADR 0943)

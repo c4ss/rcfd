@@ -3,7 +3,7 @@ type: entity
 tags: [rcfd-project, concurrency, testing, gate]
 sources: [adr-thread-daily-gate-and-edit-lock]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -25,5 +25,5 @@ status: draft
 
 ## Open questions
 
-- F-858 (the gate runs the controls of ADR 0751 and keeps the project folder of a failed edit-lock test) and F-859 (a forced control of the second resolve, so that M2 and M6 of ADR 0669 are caught again) are todo ([[adr-thread-daily-gate-and-edit-lock]]).
+- ~~F-858 is todo.~~ F-858 is partial (ADR 1161): the gate runs `edit_lock_f855` and keeps the project folders of a failed edit-lock test; its trial on GitHub was not made ([[adr-thread-gate-selection-and-run-time]]). F-859 (a forced control of the second resolve, so that M2 and M6 of ADR 0669 are caught again) is todo ([[adr-thread-daily-gate-and-edit-lock]]).
 - No hosted runner has run the amended F2 yet ([[adr-thread-daily-gate-and-edit-lock]]).

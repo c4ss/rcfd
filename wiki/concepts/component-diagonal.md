@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [numerics, simple, piso, symmetry, default]
-sources: [doc-component-diagonal-default, doc-dynamic-mesh, adr-thread-piso-stability-consistent-correctors]
+sources: [doc-component-diagonal-default, doc-dynamic-mesh, adr-thread-piso-stability-consistent-correctors, adr-thread-bubble-column-and-venturi]
 created: 2026-11-22
 builds_on: [momentum-matrix-and-h-operator, boundary-conditions]
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -21,6 +21,7 @@ The choice of momentum-matrix diagonal used for $\mathrm{HbyA} = H/a_P$ and the 
 - **Cost of flipping the default:** exactly one registered baseline hash moves, `packed_bed` (60, 19e53df373637262) -> (16, fb46cdfee5d0d781); 11 `rcfd-api` tests change outcome (ADR 0650) ([[doc-component-diagonal-default]]). See [[bit-identical]].
 - The dynamic-mesh page lists "`Symmetry` boundaries with the averaged diagonal produce a spurious tangential force (use `zero_gradient` sides)" as a known limitation ([[doc-dynamic-mesh]]).
 - **Transient evidence (F-531, F-538):** next to `Symmetry` planes the averaged diagonal gives an O(1) error in the tangential viscous flux that grows under refinement, and in the relaxed PIMPLE loop its error "can have either sign and depends on $\alpha_u$, the time step and the flow-direction spacing"; `corrected` as the transient default with `packed_bed` re-registered was "Held" by the maintainer on 2026-11-18 ([[adr-thread-piso-stability-consistent-correctors]]).
+- **On a thin wedge the averaged diagonal is wrong by orders of magnitude:** 1149 times the $x$ entry at 2 degrees (ADR 1195). The opt-in `per_component_rau` of the VOF host keeps one diagonal per component (ADR 1196) ([[adr-thread-bubble-column-and-venturi]]).
 
 ## Builds on
 

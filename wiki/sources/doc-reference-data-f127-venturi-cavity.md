@@ -45,3 +45,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 - [[cavitation-and-mass-transfer-models]]
 - [[doc-reference-data-f127-airlift-column]], [[doc-reference-data-wave29b-cavitation]], [[adr-thread-vof-multiphase-particles]]
 - [[doc-case-schema-multiphase-mixture-cavitation]]
+- [[adr-thread-bubble-column-and-venturi]]

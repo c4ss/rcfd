@@ -79,6 +79,7 @@ The rule every row keeps: an MCP tool list is a golden that is never re-recorded
 
 ## Related
 
+- [[adr-thread-flaky-tests-and-red-gates]]: the tests that pin the tool list read it from the golden file (F-1021, F-1143).
 - [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[mcp]], [[rcfd-mcp]], [[mcp-access-class]], [[claude-plugin]], [[rcfd-workspace]], [[project-journal]], [[studio]]
 - Areas: [[roadmap-claude-and-the-mcp-server]], [[roadmap-studio-desktop-app]]

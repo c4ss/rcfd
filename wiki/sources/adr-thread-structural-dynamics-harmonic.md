@@ -13,7 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 14 ADRs, 2026-11-13 to 2026-11-14. Later follow-ups (F-528, F-553, F-603, F-619, the viscoelastic damped modes F-586, F-609) are in the other half of the category.
-**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
+**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded. Of ADR 0798, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only.
 
 Linear dynamics of [[rcfd-fem]]: Newmark and generalised-alpha time integration with Rayleigh damping and load tables (F-398), harmonic response by mode superposition (F-399) and by a direct complex solve (F-412), damped and complex modes from a dense general eigensolver (F-414), random vibration by modal superposition (F-417) with cross-spectra (F-567), and substructuring by static condensation and Craig-Bampton component mode synthesis (F-430, F-552, F-559).
 
@@ -96,9 +96,11 @@ The mutual radiation impedance (F-579, ADR 0538) is added to [[adr-thread-struct
 | [0915](../../docs/adr/0915-f1015-registration-adr-0913-checks-with-mu7-equivalent-on-the-orthotropic-row.md) | 2026-11-30 | registration, repeat | F-1015 | The same rows with that mutation declared equivalent beforehand | done |  |
 | [0917](../../docs/adr/0917-f1018-registration-elastic-beside-visco-harmonic.md) | 2026-11-30 | registration | F-1018 | A direct harmonic solve with an elastic B-bar or incompatible block beside a viscoelastic one | partial: met only after an amendment of its set-up | 0918 |
 | [0918](../../docs/adr/0918-f1018-registration-adr-0917-checks-run-from-the-start.md) | 2026-11-30 | registration, repeat | F-1018 | The amended test from the start | done: agrees with the modal route on every mode |  |
+| [0798](../../docs/adr/0798-f630-registration-shells-on-the-linear-dynamic-paths.md) | 2026-11-25 | registration | F-630 | Shells on the linear dynamic paths | done, opt-in for each path |  |
 
 - None of the four changed the library. A Beam2 block, an orthotropic and a tabulated material beside a viscoelastic one are each refused by their key.
 - The harmonic, transient and random analyses can now be asked for in a case file: [[adr-thread-solid-case-analyses-and-materials]].
+- **Shells on the linear dynamic paths** (ADR 0798): check H1 7.88e-5 (limit 1e-3), G1 2.15e-11. Making it the default is F-982 (todo); the random response of shells is F-983 (partial).
 
 ## Related
 

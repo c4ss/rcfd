@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 3 ADRs in this half, all 2026-11-14. The contact follow-ups (F-600 Newton order on short solves, F-601 bucket search and rigid targets, F-608 lifted contactor and line search, F-615, F-618 the supernodal factor in the contact drivers, F-623 mortar contactor, F-638 pressure recovery, F-639, F-684) are in the other half of the category and belong on this page.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Frictionless contact in [[rcfd-fem]]: node-to-surface contact with an augmented Lagrangian on rigid and deformable targets and interference (press) fits (F-427), with two re-registrations of the interference-fit clauses (F-599, F-604).
 

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 7 ADRs, 2026-11-12 to 2026-11-13.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The lattice `rcfd_mesh::adapt` (`AmrMesh`, ADR 0054) had refinement and criteria but no solver loop. F-102 (ADR 0242) added a solver-loop adaptation hook and the adapted lid-driven cavity; F-343 (ADR 0247) added target-count, edge-length-weighted and register-based criteria and a suction-layer case where adaptation pays; F-342 (ADR 0262) gave the loop the case key `[mesh.adapt]`; F-348 (ADR 0267) a second lattice type with per-axis levels for directional refinement; F-439 (ADR 0341) a box merge for directional coarsening in 3-D; F-441 (ADR 0343) coarsening inside the directional loop; F-476 (ADR 0373) made the field store of an adaptive run write the adapted mesh. See [[mesh-adaptation]].
 

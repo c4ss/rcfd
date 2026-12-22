@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations drafted on 2026-11-15, maintainer decisions of 2026-11-15, result addenda, follow-ups), 13 ADRs, 2026-11-15 to 2026-11-17.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Parts H1, H3 and H7 of `docs/fan-project-breakdown.md`: a fan objective over impedance points and tolerances (F-697, ADR 0620), a Gaussian-process surrogate with expected improvement (F-698, ADR 0621) with its stall pre-check (F-716) and its basin restart for multimodal functions (F-715, F-733, F-758, F-766, F-770), and a fidelity driver that screens with the reduced-order fan and corrects the screening from a higher tier (F-699, ADR 0622) with its uncertainty guard (F-717) and a Gaussian-process discrepancy rung R3 (F-718, F-734, F-735). All are library only and opt-in, and "every number ranks variants of the model, not real fans". See [[gaussian-process-surrogate]] and [[fidelity-management]].
 

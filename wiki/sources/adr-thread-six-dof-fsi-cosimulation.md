@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 14 ADRs, 2026-11-07 to 2026-11-13.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The flow side of fluid-structure coupling: a rigid body on a moving mesh validated against closed forms (F-244), strong (implicit) coupling with added-mass stabilisation (F-251) and its case key (F-350, F-437), the wall pressure of the body force (F-351, F-358) and of the force reports (F-440), then the co-simulation participant interface (F-139), its quasi-Newton update (F-361), interface mapping (F-362), its transport over the solver service (F-360), participants from a case (F-444, F-481), and the one-way heat-rate load export (F-237). The structural side (a dynamic solid as participant, the flow-coupled bar F-401) is [[adr-thread-structural-fsi-coupling]]. See [[strong-fsi-coupling]] and [[cosimulation-protocol]].
 

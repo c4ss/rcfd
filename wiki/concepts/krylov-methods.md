@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, linear-solvers, krylov]
-sources: [ref-shewchuk-1994-painless-cg, ref-barrett-1994-templates-linear-systems, ref-mit-ocw-2-29-linear-systems]
+sources: [ref-shewchuk-1994-painless-cg, ref-barrett-1994-templates-linear-systems, ref-mit-ocw-2-29-linear-systems, adr-thread-speed]
 builds_on: [sparse-linear-systems]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -40,6 +40,7 @@ Krylov methods build the solution out of the vectors $r_0, A r_0, A^2 r_0, \ldot
 - **GPU:** CG and BiCGStab run entirely on the device for `simple`, `piso`, `pimple`; GMRES is not on the device ([[doc-gpu]]). `linear_solver.device = "cuda"` runs preconditioned CG on an NVIDIA device ([[doc-case-schema-linear-solver]]).
 - **Structural solver:** CG with incomplete Cholesky, block Jacobi or AMG preconditioners (F-381, F-460, F-470) ([[adr-thread-structural-linear-solvers]]).
 - **An open guard:** an `rz <= 0` guard inside `cg` would change default solves and is the maintainer's decision (ADR 0369 Q4, ADR 0363 Q6) ([[amg]]).
+- **Where the time goes:** in the steady case C2 of ADR 0943 the IC0 preconditioner takes 26.6 % and the matrix-vector product 15.1 % of the samples ([[adr-thread-speed]]).
 
 ## Related
 

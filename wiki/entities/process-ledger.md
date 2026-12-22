@@ -3,7 +3,7 @@ type: entity
 tags: [process, ledger]
 sources: [doc-process-lead-process, doc-process-documentation-review, doc-process-handover-2026-11-19, doc-adr-briefs-readme, adr-thread-process-measures-and-roadmap-form]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -26,6 +26,8 @@ status: draft
 
 ## Related
 
+- [[adr-thread-gate-selection-and-run-time]]: `scripts/gate_ledger.py` writes the line of a finished gate and names the merges that left a newly failing test out (ADR 1136).
+- [[adr-thread-merge-scripts-and-pull-request-check]]: the scripts that read and write the records.
 - [[process-report]]
 - [[gate]]
 - [[brief]]

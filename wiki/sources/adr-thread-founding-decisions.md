@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (short decision records 0001 to 0004 without a date, then the wave ADRs that carried the parallel strategy out), 6 ADRs, plus a table of the crates whose creation an ADR of 0001 to 0129 records.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 ADRs 0001 to 0003 are three short decision records with no checks: the settings tree, the field layout and the parallel strategy. They are the conventions every later wave builds on: typed settings validated on `set`, flat structure-of-arrays fields with boundary faces at the tail of the face range, and deterministic chunked reductions so that a result is bit-reproducible for a given thread count. ADR 0003 also names the two later steps, distributed memory (F-100, on top of F-016) and GPU (F-101, "only linear solves and flux assembly behind a trait"); waves 22 (ADR 0038) and 29D (ADR 0058) are those steps. ADR 0004 records the desktop app and assistant crates and their compiler floor. See [[crate-graph]], [[bit-identical]].
 

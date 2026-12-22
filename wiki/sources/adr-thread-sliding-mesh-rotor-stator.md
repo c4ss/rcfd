@@ -13,7 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a (the first 12 were read at 2e94e5ef and have not changed since).
 **Kind:** ADR thread (registrations with result addenda), 21 ADRs, 2026-11-07 to 2026-12-22.
-**How read:** the 9 ADRs added on 2026-12-22 (1035, 1111, 1114, 1122, 1123, 1154, 1155, 1231, 1262) were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the first 12 were read at 2e94e5ef is not recorded.
+**How read:** the 9 ADRs added on 2026-12-22 (1035, 1111, 1114, 1122, 1123, 1154, 1155, 1231, 1262) were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the first 12 were read at 2e94e5ef is not recorded. Of ADRs 1048 and 1050, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only.
 
 The transient rotor-stator path of rcfd: a rotor block turned against a stator block across a cylinder, the non-conformal interface rebuilt every step (F-250), its periodic sector and planar forms (F-304, F-704), the case-tree wiring of the full annulus (F-303) and the sector (F-711), and the defects found on the way (node coincidences F-710, F-720, F-721, F-724, F-730; symmetry planes F-712; sector against full annulus F-725). The follow-up on the solver's coupled periodic faces is [[adr-thread-coupled-periodic-faces]]. See [[sliding-mesh]].
 
@@ -52,6 +52,8 @@ The transient rotor-stator path of rcfd: a rotor block turned against a stator b
 | [0659](../../docs/adr/0659-f724-registration-threshold-scale-of-the-coupled-interface-solves.md) | 2026-11-16 | registration (2 addenda) | F-724 | Threshold scale of the coupled interface solves | partial; opt-in `FluxScale`; Q4 (periodic default) and Q5 (`sliding_step` default) need the maintainer, held 2026-11-18 | |
 | [0661](../../docs/adr/0661-f725-registration-sector-against-full-annulus-with-a-non-axisymmetric-inlet.md) | 2026-11-16 | registration (diagnosis) | F-725 | Sector against full annulus with a non-axisymmetric inlet | partial; G1 `1.981e-2 U_in` met (limit `3e-2`); c3 undecided ($q = 0.302$, lag $l = 1.017$) | 0664, 0667 |
 | [1035](../../docs/adr/1035-f729-registration-planar-periodic-sliding-in-the-case-tree.md) | 2026-12-05 | registration | F-729 | The planar slider in the case tree | done | |
+| [1048](../../docs/adr/1048-f1147-registration-planar-pair-in-the-mesh-tools.md) | 2026-12-05 | registration | F-1147 | The planar pair in preview, refinement, mesh facts and the catalogue | partial: D2 met only after amendment 1 (a missing `rcfd-runner` program) | 1050 |
+| [1050](../../docs/adr/1050-f1147-registration-adr-1048-checks-run-again-unamended.md) | 2026-12-05 | registration (re-run) | F-1147 | ADR 1048 without an amendment | done |  |
 | [1111](../../docs/adr/1111-f1030-registration-mesh-interfaces-frozen-join-by-case-key.md) | 2026-12-16 | registration | F-1030 | Declared rotor-stator interfaces on a mesh file, frozen join | done; 70 degree refusal | |
 | [1114](../../docs/adr/1114-f1031-registration-sliding-on-a-named-interface-pair.md) | 2026-12-16 | registration | F-1031 | `[mesh.sliding]` on a declared interface | partial; R1 missed by a defective matcher | 1231, 1262 |
 | [1122](../../docs/adr/1122-f250-registration-sliding-known-misses-two-correctors-and-the-static-wall.md) | 2026-12-16 | registration | F-250 | Conservative non-orthogonal flux on the sliding interface | partial; mass `3.5e-15` met, R1b `5.03e-4` against `2.15e-5` | 1154 (tree) |
@@ -81,6 +83,7 @@ The transient rotor-stator path of rcfd: a rotor block turned against a stator b
 - ~~ADR 0646 Q4: planar sliding in the tree (F-729, todo).~~ Done by ADR 1035.
 - F-250's R1b (ADR 1122) and F-1203's control W2 (ADR 1155) are still missed; ADR 1114's R1 needs a run with a corrected matcher.
 - ADR 0661 question 1: c3's reading (accept the decomposition and record done, or keep partial).
+- ADR 1050 question 1: F-729 in the `sliding` entry of the [[adr-thread-feature-registry]].
 
 ## Related
 

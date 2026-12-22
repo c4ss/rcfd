@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (diagnoses with opt-ins, one decision record of the maintainer), 4 ADRs, 2026-11-12.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The BDF2 step of the overset path missed its second-order ratio (F-338, ADR 0241: D2 `2.46` against 4), and the remainder was located in the library BDF2 step even at rest. F-344 (ADR 0245) named the term: the Rhie-Chow face flux depends on the step size. It built an opt-in step-consistent face coefficient for internal faces (`PimpleSettings::rhie_chow_step_consistent`), which the maintainer merged as an opt-in in person despite ADR 0076's earlier removal of a face-flux variant (F-G). F-443 (ADR 0352) carried it to the remaining transient paths and a case key; F-454 (ADR 0356) built the analogue for the fractional step; F-442 (ADR 0359) traced the remainder that stays on a moving overset mesh to two events of the coupling. See [[piso]], [[adr-thread-overset]].
 

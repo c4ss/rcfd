@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with results, partials close-outs, one default evaluation), 10 ADRs, ADR 0011 to wave 42C.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Library meshing grew in vertical slices, each with closed-form expected numbers: interchange formats and cell registers (ADR 0011), six quality measures and repair (ADR 0018), partitioning, reordering, inflation and derived fields (ADR 0020), surface repair, remeshing and a Delaunay tetrahedral mesher (ADR 0030), sweep / multizone hex meshing and a Cartesian-core fill (ADR 0047), adaptation and turbomachinery post (ADR 0054). Waves 39 to 42 closed partials: the tet mesher's sliver problem was traced to the remesher's dependence on vertex numbering and an opt-in quality pass (`quality_sweeps`) was added (ADR 0104); making it the default failed the registered rule (ADR 0107). The fan-passage meshes are on [[adr-thread-fan01-rotating-solve]] and [[adr-thread-rom-reference-fan-and-c-grid]]. See [[mesh-quality]], [[mesh-generators]], [[interchange-formats]].
 

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 20 ADRs, 2026-11-13 to 2026-11-14. Later shell and beam whirl ADRs (F-647, F-654, F-657, F-675, F-679) and the split-mode Schur follow-ups (F-584, F-612) are in the other half of the category.
+**How read:** of ADR 0799, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only. How fully the earlier ADRs were read is not recorded.
 
 Modes of a rotating part in [[rcfd-fem]]: stress stiffening by the centrifugal pre-stress and spin softening (F-396), then the Coriolis (gyroscopic) coupling, whirl modes and their stability, the [[campbell-diagram]] by harmonic family on a [[cyclic-symmetry]] sector, sparse whirl solvers for large parts, and a flexible rotor of Beam2 shafts on bearings in the stationary frame (F-416).
 
@@ -78,7 +79,7 @@ The cyclic constraint with shells and beams, `full_rotor` and the free-sector ce
 - **Split-mode Schur error.** Opt-in `RotatingOptions::corrected_frequency` and `SplitSchur::Perturbation` (one complement solve per split mode, second-order Rayleigh-Schroedinger sum) (F-584, ADR 0527, partial: G1, G2, G4 missed, a3 `0.38` against `0.01`); `SplitSchur::PerturbationChecked` with the series ratio $\lvert \delta_2/\delta_1 \rvert$ and a dense fallback above `0.08` (F-612, ADR 0535, partial: the cost clause b4 `0.83` against `0.5`).
 - **Shell whirl.** With `CyclicOptions::shells` the rotating sector's modes, pre-stressed and spin-softened modes and Campbell table take Shell4 and Shell3; the whirl paths take them through a new Coriolis matrix of the shell director (`coriolis_matrix_with_shells`, `RotatingOptions::shells`) (F-647, ADR 0561, partial: CO1 missed in run 1, a library defect). Independent references: the free thin ring as a cylindrical band against the closed form of the extensible thin ring in the rotating frame (F-654, ADR 0569, partial: a sign in the reference and a negative control's rounding limit); the spinning annular disc of shells, the first independent reference of the rotary block $m_2 W^T [a \times] W$ (F-657, ADR 0573, done).
 - **Beam whirl.** A Coriolis matrix of the Beam2 section kinematics $u + \theta \times s$ for the whirl paths on a cyclic beam sector (F-675, ADR 0598, partial by an amended check); an independent reference, the free spinning Beam2 ring at nodal diameters 2 and 3 against the exact rotating-frame solution (F-679, ADR 0602, done).
-- **Latest decision:** the whirl paths and `full_rotor` take a beam sector without `CyclicOptions::beams` and `full_rotor_beams`; approved by the maintainer on 2026-11-21 ("Yes, both", ADR 0744 answers), to be made "in one further registration under F-672"; not made at the snapshot.
+- **Latest decision:** the whirl paths and `full_rotor` take a beam sector without `CyclicOptions::beams` and `full_rotor_beams`; approved by the maintainer on 2026-11-21 ("Yes, both", ADR 0744 answers), to be made "in one further registration under F-672"; ~~not made at the snapshot~~ made by ADR 0799 (F-672 done in the roadmap; the ADR is partial by its rule, because check E-W is a known miss: the QR iteration of `whirl_stability` does not converge on part P7, as it did not before the change).
 
 ### ADRs (second half)
 
@@ -91,6 +92,7 @@ The cyclic constraint with shells and beams, `full_rotor` and the free-sector ce
 | [ADR 0573](../../docs/adr/0573-f657-registration-whirl-of-a-spinning-annular-disc-of-shells.md) | 2026-11-15 | registration | F-657 (done) | Whirl of a spinning annular disc of shells (rotary block of shell Coriolis) | done | — |
 | [ADR 0598](../../docs/adr/0598-f675-registration-rotating-paths-on-a-cyclic-sector-of-beams.md) | 2026-11-15 | registration | F-675 (~~partial~~ done by [0858](../../docs/adr/0858-f675-registration-adr-0598-checks-run-unamended.md)) | Rotating paths on a cyclic sector of beams (Beam2 Coriolis) | partial | ADR 0602 |
 | [ADR 0602](../../docs/adr/0602-f679-registration-an-independent-whirl-reference-for-spinning-beams.md) | 2026-11-15 | registration | F-679 (done) | Independent whirl reference for spinning beams (free Beam2 ring) | done | ADR 0606 |
+| [0799](../../docs/adr/0799-f672-registration-whirl-and-full-rotor-of-a-beam-sector-by-default.md) | 2026-11-25 | registration (default change) | F-672 | Beam sectors on the whirl paths and the full rotor by default | ADR partial (E-W, a known miss that was there before); the item is done |  |
 
 ### Key numbers and limits (second half)
 

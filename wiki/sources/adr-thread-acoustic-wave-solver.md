@@ -5,7 +5,7 @@ sources: [doc-acoustics, doc-roadmap-json]
 origin: docs/adr/ (ADR list below)
 origin_commit: 709e302e
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 709e302e (first written at 2e94e5ef; ADR 0783 added at 709e302e, the five earlier ADRs unchanged since).
 **Kind:** ADR thread (six registrations with result addenda), 6 ADRs: five of 2026-11-12 and ADR 0783 of 2026-11-23.
+**How read:** of ADR 1033, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only. How fully the earlier ADRs were read is not recorded.
 
 F-333 (ADR 0351) built `AcousticWaveSolver` in `rcfd-fv/src/acoustic_wave.rs`: the linear acoustic equations about a uniform medium at rest, first order in `p` and `u`, on the polyhedral finite-volume mesh, with an exact linear Riemann flux and the existing `sponge::SpongeLayer`; the modal decomposition and export of hard-walled duct fields is in `rcfd-post` (`duct_modes.rs`). It is "the small-amplitude limit of the Euler equations of `CompressibleSolver`" with two unknowns instead of five, so it carries sound over long ducts cheaply. Follow-ups: a circular duct on an O-grid (F-453), conservation with a non-zero boundary mean (F-473), a drive from a sampled CFD surface (F-452) and the split of returning waves at the sampled section (F-478). ~~All are library only.~~ The wave solver and its drive are library only; the modal analysis of saved sections is reachable from the CLI since F-451 (`rcfd duct-modes`, ADR 0783). See [[aeroacoustics]].
 
@@ -21,7 +22,8 @@ F-333 (ADR 0351) built `AcousticWaveSolver` in `rcfd-fv/src/acoustic_wave.rs`: t
 - **`rcfd duct-modes`** (F-451 done, ADR 0783, merged at 01726464 and pushed at 9c1d3817 on 2026-11-24): the command reads one `rcfd-surface-series` file per duct section and writes the `rcfd-duct-modes` export; one file gives the export of kind `section`, two or more the axial split into the waves towards `+x` and `-x` (kind `axial`). "The library needs no change": `crates/rcfd-post/src/duct_modes.rs` is not edited, the command is `crates/rcfd-cli/src/cmd_duct_modes.rs`. On the seven sections of the X1 field of ADR 0351 the export equals the library's text byte for byte (0 of 3337 as a file, 0 of 3338 on standard output, 0 of 3336 with another reference position; one section 0 of 2091). A face outside the duct and a series cut to 127 or 96 of its 128 samples are refused with exit 3, the file, the JSON path and the registered text. 5 of 5 mutations caught. Usage and limits: [[doc-acoustics]]; see [[rcfd-cli]], [[duct-acoustic-modes]].
 - **Done:** F-333, F-473, F-452, F-478 (each "library only"). **Partial:** F-453 ([[roadmap-compressible-flow-and-acoustics]]): the counter-rotating `(-1, 0)` content missed, "1.2e-5 against 1e-6 (start-up ramp of the drive)", and mutation MU3 escaped U8 (closed by F-473).
 - **CFD coupling:** the wave solver can be driven by an `rcfd-surface-series` file, the format of the FW-H chain (F-452), and with two or more sampled sections the entering and returning waves are split before the drive (F-478, separation threshold `0.05`). See [[fw-h]].
-- **Approved follow-ups (2026-11-18, additive golden edits):** ~~the command `rcfd duct-modes` (F-451, ADR 0351 Q1 option (b))~~ (built, the bullet above); an optional axial-velocity series in the `rcfd-surface-series` format (F-480, ADR 0378 Q1 option (b)).
+- **Approved follow-ups (2026-11-18, additive golden edits):** ~~the command `rcfd duct-modes` (F-451, ADR 0351 Q1 option (b))~~ (built, the bullet above); ~~an optional axial-velocity series in the `rcfd-surface-series` format (F-480, ADR 0378 Q1 option (b))~~ (built, the next bullet).
+- **One section with its velocity** (F-480 done, ADR 1033, library only): a surface-series file may carry the normal velocity `un`, and then one section is enough to split the entering and returning waves.
 - **Not wired:** no case section `[acoustics.wave]` (ADR 0351 Q1 (a), "when a fan case needs it"; ADR 0372 Q3).
 - ~~F-451 (`rcfd duct-modes`) was issued on 2026-11-23 by the brief `docs/adr/briefs/f451-duct-modes-command.md` (ADR 0783); its registration is not on main at 09647baa and the item is todo~~ (done at 709e302e, [[doc-roadmap-json]]).
 
@@ -35,6 +37,7 @@ F-333 (ADR 0351) built `AcousticWaveSolver` in `rcfd-fv/src/acoustic_wave.rs`: t
 | [0372](../../docs/adr/0372-f452-registration-wave-solver-driven-by-a-sampled-cfd-surface.md) | 2026-11-12 | registration | F-452 | Drive from a sampled CFD surface | done, library only; entering-wave assumption kept (Q1 (b)) | 0378 |
 | [0378](../../docs/adr/0378-f478-registration-wave-drive-with-returning-waves-at-the-sampled-section.md) | 2026-11-12 | registration | F-478 | Returning waves at the sampled section | done, library only | |
 | [0783](../../docs/adr/0783-f451-registration-the-rcfd-duct-modes-command.md) | 2026-11-23 | registration, addendum 1 results, the lead's reading (2026-11-24) | F-451 | The `rcfd duct-modes` command: arguments, output, the bit-for-bit check against the library, two located errors | done; no differing byte in four comparisons; exit 3 with the registered texts; the capability inventory re-recorded by the lead | |
+| [1033](../../docs/adr/1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | 2026-12-05 | registration | F-480 | The normal velocity in the surface series, and the split from one section | done, library only |  |
 
 ## Key numbers and limits
 
@@ -44,6 +47,7 @@ F-333 (ADR 0351) built `AcousticWaveSolver` in `rcfd-fv/src/acoustic_wave.rs`: t
 - ADR 0366 D1: new generator `rcfd_mesh::gen::circular_duct_ogrid` (Cartesian core $[-a, a]^2$ plus four ring blocks, extruded along `z`; every face planar).
 - ADR 0366 Q1: the SP checks stay a known miss (recommendation (c)); a clean counter-rotating amplitude only "if a later item needs ... a fan's modal content".
 - ADR 0378 Q1: one section of pressure "carries no information on the split", so the residual is measured against a second section (`entering_residual`).
+- ADR 1033: check K1 5.5e-15 and 9.4e-15 (limit 1e-2), K3 1.711e-15; mutations MU1 to MU6 caught.
 
 ## Open questions
 

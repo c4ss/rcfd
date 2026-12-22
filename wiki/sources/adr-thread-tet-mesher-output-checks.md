@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (one fix, two output-check registrations), 3 ADRs, 2026-11-08 to 2026-11-12.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 `tetrahedralize` (`crates/rcfd-mesh/src/tetmesh.rs`) panicked with "neighbour link" on a thin box. F-306 (ADR 0228) traced it to a folded edge removal in `try_edge_removal` and fixed it. F-324 (ADR 0231) added an output validity check inside `tetrahedralize`: every cell positive, and the cell volume equal to the enclosed volume of the output surface; an overlapping output becomes a located error. F-327 (ADR 0236) runs the same check on the outputs of the F-247 remesher, through `TetMesh::check_output`. All three are done. See [[mesh-generators]], [[located-error]].
 

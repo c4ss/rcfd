@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda, two approved default changes), 17 ADRs, 2026-11-15 to 2026-11-19. Job p3-structural-b. Follower pressure with arc length (F-424, ADR 0480) and the Newton driver are on [[adr-thread-structural-materials-nonlinear]]; the energy-momentum step with hyperelastic materials (ADR 0523, ADR 0544) is added there too.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Two chains that meet at "a linear path about a nonlinear state" in [[rcfd-fem]]: (1) compressible neo-Hookean and Mooney-Rivlin materials (F-425) carried from the total Lagrangian driver to every linear path and to the structural elements, ending in an approved default change (F-666); (2) follower loads, from an arc-length trace with a follower-only reference load (F-572) to the unsymmetric pencil eigenproblem of flutter (Beck's column, F-653) and flutter about a nonlinear state (F-676).
 

@@ -46,3 +46,4 @@ The interchange formats rcfd converts, reads and writes, their library entry poi
 ## Pages this source informs
 
 - [[interchange-formats]], [[rcfd-io]], [[rcfd-post]], [[unverified]], [[provenance]]
+- [[adr-thread-cgns-and-hdf5]] (the ADRs of the HDF5 and CGNS sections)

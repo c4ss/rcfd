@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations, diagnoses and measurements with result addenda), 28 ADRs, 2026-11-15 to 2026-11-17. Job p3-structural-b. The small-strain B-bar and incompatible-modes Hex8 (F-390, ADR 0493) are on [[adr-thread-structural-verification-elements]]; the F-bar Hex8 (ADR 0506) on [[adr-thread-structural-materials-nonlinear]].
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The longest single chain of the structural category: the [[incompatible-modes-hex8]] taken to finite strain in the Newton driver of [[rcfd-fem]] (F-596), the discovery that it has a spurious zero (hourglass) eigenvalue in compression, an opt-in stabilisation whose diagnostic coefficient "rule L" became the reference rule, then a confined punch block at $\nu = 0.49$ that rule L could not solve on distorted and refined meshes. The chain diagnoses that failure down to a single element (3720) and a subcritical bifurcation of the global path, and ends with the local mode update (the warm start) measured as a candidate default.
 

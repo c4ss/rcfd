@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 12 ADRs, 2026-11-12 to 2026-11-14.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Follow-ups of the basic tier (plan ADR 0270) and the intermediate tier (plan ADR 0290) of [[rcfd-fem]] that verify the solid elements Tet4, Hex8, Tet10 and Hex20: manufactured solutions on distorted meshes, the Hex8 patch test on moved meshes, the Hex20 face loads and closed-form benchmarks, the solid mesh from the repository's meshes, curved Hex20, locking-free Hex8, the static residual of the direct solve, and a patch-recovery error estimate.
 

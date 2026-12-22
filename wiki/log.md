@@ -398,3 +398,25 @@ Append-only. Newest at the bottom. Entry header: `## [YYYY-MM-DD] <op> | <title>
 ## [2026-12-22] lint | copy of Folden and Aschmoneit (2023) removed
 
 - `raw/` file removed by the maintainer's answer of 2026-11-25 (ADR 0796, answer 3): the arXiv page and the PDF's first page do not agree on the licence. The citation stays on [[ref-folden-aschmoneit-2023-cavitation-models]].
+
+## [2026-12-22] ingest | December slice 4: speed, CGNS and HDF5, new physics records, left-overs, two second readings (d9f1af34a)
+
+- New threads: [[adr-thread-speed]], [[adr-thread-cgns-and-hdf5]], [[adr-thread-bubble-column-and-venturi]], [[adr-thread-combustion-references]], [[adr-thread-engine-milestone]], [[adr-thread-harmonic-balance-and-flutter-plan]], [[adr-thread-python-module-and-fmu]].
+- Threads extended: [[adr-thread-mesh-file-readers]] (eleven earlier runs), and one or two ADRs each on [[adr-thread-workspace-layer]], [[adr-thread-studio-electron]], [[adr-thread-structural-dynamics-harmonic]], [[adr-thread-structural-rotordynamics]], [[adr-thread-structural-modal-buckling-cyclic]], [[adr-thread-coupled-periodic-faces]], [[adr-thread-design-hypothesis-record]], [[adr-thread-immersed-solid]], [[adr-thread-acoustic-wave-solver]], [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-overset]].
+- Read in full and given their numbers: [[adr-thread-structural-partials-rerun]] (66 ADRs, by four reading agents, each number checked against the ADR text by a script) and [[adr-thread-feature-registry]] (11 ADRs).
+- How read: of the other ADRs the result sections, amendments and addenda in full, the designs by digest; the exceptions are on each thread.
+- Contradictions recorded: the numbers F-1209 to F-1211 in the gap of F-054 ([[adr-thread-combustion-references]]); the gap of F-014 against ADRs 1210 and 1239 ([[adr-thread-cgns-and-hdf5]]); roadmap notes of F-555 and F-419 and ten merge notes on mutations against the ADRs ([[adr-thread-structural-partials-rerun]]).
+- Corrected: on [[adr-thread-feature-registry]], `switch_restore` is a function, not a field.
+- Not ingested: the backlog in [[ingest-plan]].
+
+## [2026-12-22] ingest | December slice 5: gate, tests and process; second readings of the two Studio threads (d9f1af34a)
+
+- New threads: [[adr-thread-gate-selection-and-run-time]], [[adr-thread-merge-scripts-and-pull-request-check]], [[adr-thread-linux-against-windows-results]], [[adr-thread-studio-ci-job]], [[adr-thread-flaky-tests-and-red-gates]]. They hold the last 46 ADRs that no page linked to.
+- Read in full and given their numbers: [[adr-thread-studio-canvas]] (48 ADRs) and [[adr-thread-studio-reliability]] (15 ADRs). Both gained a section on what each ADR found.
+- Brought up to date: [[gate]], [[push-main]], [[process-ledger]], [[process-report]], [[edit-lock]], [[mutation-testing]], [[overview]], and [[adr-thread-daily-gate-and-edit-lock]] (F-736, F-764 and F-858 now partial, F-968 done). Links added on five more threads.
+- How read: every ADR of the seven threads in full, by reading agents, with amendments and addenda; a script compared the numbers with the ADR texts. The run logs the ADRs cite were opened only where a page says so.
+- Corrected on [[adr-thread-studio-canvas]]: the retirement of G19 and the new G23 are the lead's decisions in ADR 0803, not answers of the maintainer; two questions are open with the maintainer (ADRs 1056 and 1057), where the page had said none; F-981 is partial because of a failed test, not because of the case editor.
+- Corrected on [[adr-thread-studio-reliability]]: the three popover items have three causes, not one; no measurement shows that the plain write cures the refused replace of F-998; ADRs 0835 and 0853 end as partial, and done is the lead's decision.
+- Contradictions recorded: about 45, most of them a roadmap gap, note or acceptance that is older than the ADR; each stands on its thread as a callout.
+- A "How read" line added to 41 threads of November that had none. It says that the depth of that reading is not recorded.
+- [[ingest-plan]]: nothing is left of the backlog of December.

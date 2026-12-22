@@ -44,7 +44,7 @@ The process is evidence-first and agent-driven, with written roles ([[lead]], [[
 
 ## What changed by 2026-12-22 (d9f1af34a)
 
-This part covers moving meshes, mesh recipes, case checking, the fan, the solid case file, the user documents, the feature registry, the Studio canvas, the structural re-runs, and turbulence and validation. The rest of the page is still the state of 2026-11-25, except where a line says otherwise. What is not ingested is listed in [[ingest-plan]].
+This part covers moving meshes, mesh recipes, case checking, the fan, the solid case file, the user documents, the feature registry, the Studio canvas, the structural re-runs, turbulence and validation, speed, the CGNS and HDF5 reader, and the first records of new physics (bubble column and venturi, flames, engine, harmonic balance and flutter). The rest of the page is still the state of 2026-11-25, except where a line says otherwise. What is not ingested is listed in [[ingest-plan]].
 
 - **Roadmap:** 1075 items, 641 done, 271 partial, 163 todo ([[roadmap]]).
 - **Moving meshes:** a sliding rotor can now carry k-omega SST, walls that deform, a mesh from a file and any axis, and its speed can be solved from the flow torque. BDF2 on the sliding step is a library call. The planar slider, local remeshing and one form of overset run from a case file ([[sliding-mesh]], [[dynamic-mesh]], [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]]).
@@ -54,9 +54,13 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 - **Case checking:** `validate_case` reports located faults by code before a run. A run started by `start_run` has no project sandbox of its own ([[adr-thread-validate-case-diagnostics]]).
 - **Feature registry:** one data file names every feature of a case with its regions, settings and conditions; `validate_case` and `list_features` read it ([[adr-thread-feature-registry]]).
 - **Studio:** since 2026-11-26 Claude drives it as a canvas. A view is a checked specification, panels follow live runs, and a view can be exported as one HTML page. The quiet rule is not yet met by the Studio's own views ([[adr-thread-studio-canvas]], [[adr-thread-studio-reliability]]).
-- **Structural partials:** about fifty items that were partial for a formal reason ran their checks again without an amendment and are done ([[adr-thread-structural-partials-rerun]]).
+- **Structural partials:** about fifty items that were partial for a formal reason ran their checks again without an amendment and are done ([[adr-thread-structural-partials-rerun]]). The merge notes in the roadmap overstate some of them: "every registered mutation was caught" leaves out the mutations declared equivalent.
 - **Turbulence and validation:** the laminar plate, the second-order wall force and SST on the NACA 0012 are measured. F-041, F-043, F-111 and F-207 stay partial, each with its miss named ([[adr-thread-validation-turbulence-december]]).
 - **FAN-01:** the design point is a converged time march. The shaft power is within its band and the pressure rise is 80.31 Pa against 126.46 Pa measured ([[adr-thread-fan01-design-point]]). A public compressor case is chosen for the interfaces and not run ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
+
+- **Speed:** small flow cases run 1.4 to 4.7 times faster on 16 threads with every default bit kept, because the thread pool was the cost. At 160 000 cells and more, 16 threads gain at most a factor of 1.23 over one, and the cause is not known ([[adr-thread-speed]]).
+- **CGNS and HDF5:** the reader is rcfd's own, without the HDF5 library. The two public files tried gave no mesh, and the format registry still says `NotSupported` ([[adr-thread-cgns-and-hdf5]]).
+- **New physics, all at the beginning:** the bubble column has the measured shape and misses the band; the venturi waits for a stable wedge mesh ([[adr-thread-bubble-column-and-venturi]]). No jet flame can be computed until a variable-density solver carries turbulence and species ([[adr-thread-combustion-references]]). An engine is planned in eight stages, and only parts of the first are built ([[adr-thread-engine-milestone]]). Harmonic balance is checked on a model equation, and flutter is a plan with two partial items ([[adr-thread-harmonic-balance-and-flutter-plan]]).
 
 ## Where it stood (origin/main 045708b9, 2026-11-25)
 
@@ -78,7 +82,7 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 3. **Studio:** the Electron rebuild and its engine entry points ([[adr-thread-studio-electron]], [[adr-thread-studio-engine-entry-points]], [[adr-thread-runner-records-and-run-sites]]).
 4. **Structural solver:** user entry points and fan demonstrations ([[roadmap-structural-solver]]).
 5. **Validation milestones:** cylinder, NACA 0012, FAN-01 ([[simulation-milestones]]).
-6. **Process and tests:** the daily gate, test-to-ADR attribution, the edit lock and stop conditions ([[adr-thread-daily-gate-and-edit-lock]], [[adr-thread-test-to-adr-attribution]]).
+6. **Process and tests:** the daily gate, test-to-ADR attribution, the edit lock and stop conditions ([[adr-thread-daily-gate-and-edit-lock]], [[adr-thread-test-to-adr-attribution]]). Since December 2026: tests chosen by the change ([[adr-thread-gate-selection-and-run-time]]), the pull request check that is to replace the lead's push script ([[adr-thread-merge-scripts-and-pull-request-check]]), the tests that fail at random ([[adr-thread-flaky-tests-and-red-gates]], [[adr-thread-studio-ci-job]]) and the Linux gate ([[adr-thread-linux-against-windows-results]]).
 
 ## Contradictions
 
@@ -102,6 +106,8 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 
 ## Open questions for the maintainer (as recorded)
 
+- ADR 1057 Q1: eleven edits of existing Studio specs, without which F-1152 cannot start; ADR 1056 Q2: the retirement of `word-budget.spec.ts` ([[adr-thread-studio-canvas]]).
+- Test edits and gate questions of ADRs 1102, 1103, 1234 and 1248 ([[adr-thread-flaky-tests-and-red-gates]]); the 115 rows of the Linux list ([[adr-thread-linux-against-windows-results]]).
 - ADR 0645 Q1: reclassify F-716 from todo to partial.
 - ~~ADR 0762 Q4: the compared quantity and convergence rule for FAN-01, deferred until F-878 and F-879 report.~~ Answered 2026-11-22: compared quantities by ADR 0765 Q1 (b); the convergence rule after F-885 reports (ADR 0766 Q2) ([[adr-thread-fan01-design-point]]).
 - F-877: a person must read the FAN-01 measurement's uncertainty and air density.
@@ -112,4 +118,4 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 ## Next for the wiki
 
 - ~~P6, Foundations~~ done: 152 foundation pages under the rcfd concepts, from cited open references ([[ingest-plan]]); ~~P7~~ equations in LaTeX done.
-- ~~Ingest the backlog after the snapshot~~ done (caught up to `5b96a1f8`). Next: work through [[related-candidates]] (lint judgement pass), the page-structure review, the `raw/` size decision, then merge and switch to the steady-state rule in `CLAUDE.md` with `/wiki-ingest` per loop merge.
+- ~~Ingest the backlog after the snapshot~~ done (caught up to `5b96a1f8`). ~~the backlog of December~~ done on 2026-12-22 up to d9f1af34a: every ADR is linked from a thread. Next: work through [[related-candidates]] (lint judgement pass), the page-structure review, the `raw/` size decision, then merge and switch to the steady-state rule in `CLAUDE.md` with `/wiki-ingest` per loop merge.

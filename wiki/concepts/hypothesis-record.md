@@ -4,7 +4,7 @@ tags: [design-loop, hypothesis, statistics, ledger, long-horizon]
 sources: [adr-thread-design-hypothesis-record, doc-design-loop]
 builds_on: [probability-and-statistics-basics, design-of-experiments]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -31,4 +31,4 @@ A hypothesis record applies the registration rule of rcfd's own process to desig
 ## Open questions
 
 - Records are not signed; a forger who can append to the ledger is not covered (ADR 0693) ([[adr-thread-design-hypothesis-record]]).
-- MCP exposure waits for F-702; F-701 and F-776 wait for the maintainer to call them done ([[adr-thread-design-hypothesis-record]]).
+- MCP exposure waits for F-702; F-701 waits for the maintainer to call it done (F-776 is done since ADR 1015) ([[adr-thread-design-hypothesis-record]]).

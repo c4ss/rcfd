@@ -44,3 +44,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 - [[doc-reference-data]] (hub)
 - [[roadmap-multiphase-and-particles]]
 - [[doc-reference-data-f127-venturi-cavity]], [[adr-thread-vof-multiphase-particles]]
+- [[adr-thread-bubble-column-and-venturi]]

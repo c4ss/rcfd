@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 4 ADRs, all dated 2026-11-15 in the ADR index. Job p3-structural-b. High-cycle fatigue (S-N curves, rainflow, Dirlik, Benasciutti-Tovo) is on [[adr-thread-structural-fatigue-and-radiated-sound]].
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 `rcfd_fem::fracture` in [[rcfd-fem]]: the J-integral by the equivalent domain integral on rings of elements about a crack front, the plane-strain stress intensity $K = \sqrt{J E/(1 - \nu^2)}$, the Paris crack-growth life, then the interaction integral that separates $K_{\mathrm{I}}$, $K_{\mathrm{II}}$ and $K_{\mathrm{III}}$ on straight, circular, elliptical and closed fronts (plan ADR 0310, stub ADR 0332).
 

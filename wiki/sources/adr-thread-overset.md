@@ -13,7 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a (the first 21 read at 2e94e5ef and unchanged since; 1163 added on 2026-12-22).
 **Kind:** ADR thread (registrations, diagnoses with result addenda), 22 ADRs, 2026-11-07 to 2026-12-16.
-**How read:** 1163 was read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the first 21 were read at 2e94e5ef is not recorded.
+**How read:** 1163 was read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the first 21 were read at 2e94e5ef is not recorded. Of ADR 1164, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only.
 
 F-134 (ADR 0219) built one rigidly moving component mesh over a static background in the library (`rcfd_mesh::overset`, `rcfd_fv::overset::OversetSolver`). Its acceptance (mass and drag of a moving cylinder) was met, but the Taylor-Green order checks missed. The thread that follows is a chain of diagnoses and opt-ins: the time error (outer iterations F-335, BDF2 F-338, F-345), the spatial order (the first-order term F-314, F-334, F-349; quadratic donors F-336, F-353; prescribed fringe flux F-445, F-450, F-479, F-503; pose-continuous donors F-468), the donor search (F-352, F-356) and warped three-dimensional meshes (F-357, F-359, F-368, F-472, F-487). See [[overset-mesh]].
 
@@ -52,6 +52,7 @@ F-134 (ADR 0219) built one rigidly moving component mesh over a static backgroun
 | [0409](../../docs/adr/0409-f479-registration-overset-second-order-ring-gradient.md) | 2026-11-13 | registration | F-479 | Second-order own-part ring gradient under the prescribed fringe flux | done; F-450's level-1 ratio falls from `1.2636` to `1.0000` | 0418 |
 | [0418](../../docs/adr/0418-f503-registration-ring-gradient-on-re-and-rl.md) | 2026-11-13 | registration | F-503 | The ring gradient on RE and RL | done; rms within `0.25` percent of the default coupling at levels 1 to 3; R_b orders on RE `1.964`, `1.789` | |
 | [1163](../../docs/adr/1163-f312-registration-overset-component-in-the-case-tree.md) | 2026-12-16 | registration | F-312 | Overset in the case tree | partial; E1, E2 only after amendment 1; 20 steps bit for bit the library's | |
+| [1164](../../docs/adr/1164-f369-registration-the-couplings-share-of-the-linear-field-error-on-b3.md) | 2026-12-16 | diagnosis | F-369 | Which part of the coupling adds the error on planar B3? | partial: three suspects tested, the cause not named | F-1214 (todo) |
 
 ## Key numbers and limits
 
@@ -69,7 +70,7 @@ F-134 (ADR 0219) built one rigidly moving component mesh over a static backgroun
 - ADR 0238 Q1, Q5; ADR 0241 Q6; ADR 0367 Q1; ADR 0396 Q4; ADR 0409 Q1 / ADR 0418 Q1: statuses and defaults, the maintainer's.
 - ADR 0253 Q1 / ADR 0260 Q2: the triangulated donor test for every cell (recommendation close as "keep the plane test for convex flat cells").
 - ADR 0260 Q1: refuse what the locator cannot triangulate (recommendation (b), refuse in `Overset::new`).
-- ADR 0264 Q2: the coupling's share of the error on the planar B3 (F-369, todo).
+- ADR 0264 Q2: the coupling's share of the error on the planar B3 (F-369, ~~todo~~ partial, ADR 1164). The fringe pressure and the flux of changed faces carry none of the excess error, and the mass offset cannot be taken out. With translation only, the overset run has 3.0557e-4 where the component alone has 6.77e-15. The cause is not named; F-1214 (todo) continues.
 - ADR 0376 Q1: F-450 done by the alternative clause or partial.
 
 ## Related
