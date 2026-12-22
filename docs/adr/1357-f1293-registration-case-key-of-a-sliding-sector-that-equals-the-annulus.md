@@ -1,0 +1,107 @@
+# ADR 1357: F-1293 registration: `[mesh.sliding] sector_as_annulus`, the case key of a sliding sector that equals the full annulus
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1293 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1293-sector-exact-key.md) (`docs/adr/briefs/f1293-sector-exact-key.md`) and under
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1293-sector-exact-key` at a63f5b0ab, scratch folder `E:/projects/cfd/w49i-work/f1293-scratch`.
+
+Size (agent): done; 0; 1; 0; 300000
+
+## The acceptance, by clause
+
+(a) An optional key of the case file, absent by default, switches on the two opt-ins of [ADR 1350](1350-f1284-registration-the-velocity-excess-of-a-sector-at-the-interface-seam.md) (`coupled_non_orth`, `sliding_seam_ddt`) for a `[mesh.sliding]` sector whose periodic partner is implicit; (b) a case with it equals the full annulus case within
+`1e-8` of the rotor speed on the order case of [ADR 1341](1341-f1282-registration-the-order-in-time-of-bdf2-on-a-sector-against-the-full-annulus.md), laminar and with `k_omega_sst`; (c) the settings that either opt-in refuses give located errors; (d) a case without the key keeps its bits and its schema output apart from the additive row.
+The lead's two clauses: (e) the combination with the carried interface defect (ADR 1340, and its key `carry_interface_defect` of F-1289, on another branch) is measured and either allowed with its number or refused by name; (f) sector against annulus on a second mesh or Reynolds number.
+
+**The default stays** (the lead's decision, on the recommendation of ADR 1350). The evidence so far is one mesh and one Reynolds number.
+
+## What was read
+
+ADRs 1350, 1341, 1327, 0654, 0667; on branch f1289-carry-defect-key at 7e982b32a ADR 1356 and the commit of its key; `sim/sliding.rs`, `sim.rs`, `turb.rs`, `motion_mesh.rs`, `sliding_periodic.rs`, `pimple.rs`, `pimple/moving.rs`; the tests of F-1257, F-1279, F-1284. Nothing was built or run for this item.
+
+**What is not blind.** ADR 1350 measured the library's two opt-ins on the order case: `3.4e-13` and `3.3e-13`. So the rows G repeat a known outcome with the settings that a case makes. With the interface defect carried on both runs and neither opt-in, the difference was `4.3e-4`.
+
+## Design
+
+**D1. The key is the switch.** `sector_as_annulus`, a boolean of `[mesh.sliding]`, default false, left out of the case hash and of the written case at its default (as ADR 1327, amendment 1). With it `new_sliding` sets `coupled_non_orth` and `sliding_seam_ddt` on the built solver. Nothing in rcfd-fv or rcfd-turb changes.
+
+**D2. The static check**, before any mesh, refuses at the key:
+
+| What | Why |
+| --- | --- |
+| a pair that is no sector: the full annulus, generated or named, and the planar slider | the key is for a sector (clause a) |
+| `solver.periodic_partner` other than `"implicit"` | clause a |
+| `solver.gradient_equations.momentum` or `.pressure = true` | ADR 0667 refuses `gradient_momentum`, `gradient_pressure` |
+| the consistent correctors with `non_orthogonal_correctors > 0` | ADR 0667 |
+| `solver.time_advance = "fractional_step"` | ADR 1350 |
+| `keep_interface_flux = true`; `carry_interface_defect = true` | D4 |
+
+Two refusals of the library cannot be reached from a sector case: the conservative flux (`[mesh.sliding.pressure]` is for the full annulus) and an immersed volume source (`[mesh.sliding]` takes no solid and no sink).
+
+**D3. The registry**: one condition `sl_sector_as_annulus` of the feature `sliding`, in a list of its own, `conditions_f1293`. The registry only takes paths of the schema, and `carry_interface_defect` is not in the schema of this branch, so that part is added when the two branches meet; the static check reads the path already
+(an unknown path reads false).
+
+**D4. With the interface's defect kept or carried: refused, and measured.** On the annulus every interface face then has an old defect. On the sector the direct faces have it and the wrap pairs do not (ADR 1340 D3 for the carried one; `kept_flux` returns the defects of internal faces only). The two opt-ins do not
+touch that. So the sector cannot equal the annulus, and the one thing the key promises would not hold. The library's two setters refuse on a run whose case has the key, so that a case with F-1289's key is refused at that key by `Simulation::new` too.
+
+The rule, fixed now: the refusal of either stays if the difference measured (KC, KK) is above `1e-8`. If it is at most `1e-8`, an amendment removes that refusal and states the number. The way to lift it otherwise is to give the wrap pairs the defect; that is a follow-up, not this item.
+
+**D5. What the user must still choose.** With k-omega SST, `turbulence.periodic_seam.diffusivity = "pair"`: the default takes the owner's diffusivity on a seam face, which no internal face does. The key does not set it and does not refuse the default; the page says so, with the number of row U.
+
+## Set-ups
+
+**O**, the order case: ADR 1341's runs (120 degrees against the annulus, 48 and 40 x 8 cells against 144 and 120 x 8, `nu` 0.01, 2 rad/s, first angle 200.25 q, `q = 2 pi/720`, 128 steps of `q`, one re-imaging). A case file cannot start the rotor there with BDF2 (ADR 1332; `bdf2` refuses an `angle_expression`). So both solvers
+take their settings from a built case, the sector's with the key and the annulus's without, and nothing is set by hand after that but the linear solvers' tolerances. The k-omega SST model is that of ADR 1350's test, its partner setting read from the case.
+
+**D**, both runs whole from case files, 60 degrees against the annulus, the start of ADR 1341 with six waves in place of three: rotor 30 (180) x 12 cells, stator 22 (132) x 10, `nu` 0.001 (a tenth), 2 rad/s, BDF2, `pimple` with three outer iterations and the default under-relaxation, central convection, two non-orthogonal correctors, tolerances `1e-13`. The node pattern repeats
+every `p = 2 pi/1980`; the step turns the rotor by `6.382 p`, 60 steps, one re-imaging at step 52, no coincidence after the start (nearest `0.01 p`). This is a second mesh and a second Reynolds number. A case starts at a coincidence; the parts rule acts on the new mesh only (ADR 0641), so the first step is an ordinary one.
+
+**S**, stopping and starting: D's cases with implicit Euler and the angle `2 min(t, 10 h) + 2 max(0, t - 20 h)`, `h` the step: 10 steps turning, 10 at rest, 10 turning.
+
+`G` is the largest difference in velocity between a sector cell and its images on the annulus over the rotor wall's speed 2, in D and S over all steps, in O at the end.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | a | the case with the key against the case without it and the two settings set on its solver, 12 steps: turning, laminar and SST, Euler and BDF2; laminar with `piso`; SST with a solved motion: velocity, pressure, flux, points, face viscosity, k, omega, nu_t, the motion | equal bits after every step | acceptance; tolerances row 1 | equal | exact | code verification |
+| K2 | a | control of K1: against the case without the key, velocity, pressure and flux differ | differ, each | ADR 1350 | differ | exact | code verification (negative control) |
+| G1 | b | O, laminar and SST: `G` | `<= 1e-8` | acceptance | 1e-12 | 1e4 | code verification |
+| G2 | b | O, control: the sector's settings from the case without the key | `> 1e-8` | ADR 1350 (`2.8e-4`) | 3e-4 | 1e4 | code verification (negative control) |
+| D0 | f | D and S: every sector cell matches its images one to one at the start; the starts are equal | `1e-9` in place; `1e-12` in value | ADR 1341 N0 | 1e-15 | 1e3 | code verification |
+| D1 | f | D, laminar and SST: `G`; with SST also k and omega, relative to their largest value | `<= 1e-8` each | tolerances row 2, the same discrete problem by two routes | 1e-11 | 1e3 | code verification |
+| D2 | f | D, control: the sector without the key: `G` | `> 1e-8` | negative control of D1 | 1e-4 | 1e4 | code verification (negative control) |
+| D3 | f | the pressure of D, its mean taken off, over its largest value, with and without the key | recorded | none | 1e-11 | none | solution verification |
+| DS | f | S with the key: `G` | `<= 1e-8` | as D1 | 1e-11 | 1e3 | code verification |
+| KC | e | O with the interface defect carried on both runs (`SlidingJoin::set_carry_interface_defect`), laminar and SST: `G` with the two opt-ins, and without them | decides D4: above `1e-8` the refusal stays; both recorded | the lead's clause; D4 | 3e-4; 4.3e-4 (known) | none | code verification |
+| KK | e | S with the interface flux kept on both runs, the sector with the two settings set on the solver of a case without the key: `G` | decides D4 in the same way; recorded | D4 | 1e-4 | none | code verification |
+| R1 | c, e | every row of D2 that this schema can say, with the key: the static check has one error at the key that names it, and `Simulation::new` fails; the same case without the key has none there | refused | acceptance | refused | exact | code verification |
+| R2 | e | on a run with the key both setters refuse, name the key and leave the run's bits; on the run without it they are accepted | as stated | D4 | as stated | exact | code verification |
+| R3 | c | the registry condition on every case of K1 and R1 fires exactly where the check refuses | agrees | ADR 1327 R4 | agrees | exact | code verification |
+| B1 | d | the key written `false`: bits, case hash, written text and JSON of the case without it; written `true` it reads back | equal | acceptance | equal | exact | unchanged default output |
+| B2 | d | unedited: the files of row B2 of ADR 1327, `sliding_keep_flux_case_f1257`, `sliding_defect_f1258`, `partner_key_combinations_f1279`, `periodic_partner_key_f1253`, `sliding_deforming_case_f1044`, `inertia_inside_project_f1261`; rcfd-turb `seam_excess_f1284` | 0 failed | rule 3 | 0 failed | exact | unchanged default output |
+| S1 | d | the published case schema of base and head, by a script | one property more | acceptance | one | exact | unchanged default output |
+| S2 | d | the search of ADR 1327 S2 repeated: those files, `--lib` of rcfd-api and rcfd-mcp, `docs_site`, the Studio unit tests | 0 failed | rule 7 | 0 failed | exact | unchanged default output |
+| U | f | D for 20 steps with the key and one setting changed in both runs: `linear_upwind` convection; SST with the default seam diffusivity; Euler with the consistent correctors and no non-orthogonal corrector; the step-consistent form with Euler: `G` | recorded, and stated on the user page | none; the settings a user is likely to have | 1e-11; 1e-4; unknown; unknown | none | code verification |
+| Q | | rustfmt, clippy of rcfd-api, `process_report.py --check` | clean; the last may name the generated pages it names at the base | rules 7, 9 | clean | exact | code verification |
+
+K1, K2, R1 to R3 and B1 are in `crates/rcfd-api/tests/sector_as_annulus_case_f1293.rs`, the rest up to KK and U in `crates/rcfd-api/tests/sector_as_annulus_flow_f1293.rs`.
+
+### Mutations
+
+In a copy with a build folder of its own.
+
+- MK1 the key does not set `sliding_seam_ddt`: K1, G1, D1. Committed beside the case test.
+- MK2 the key does not set `coupled_non_orth`: G1, D1. Committed beside the flow test.
+- MK3 the check leaves out the lagged partner: R1, R3.
+- MK4 the condition leaves out the gradient option of the momentum: R3.
+- MK5 the setter of the carried defect does not refuse: R2.
+
+## Decision rule
+
+**done** when every row with a limit is met in its one registered run, KC, KK, D3 and U are recorded, D4 is settled by its rule and every mutation is caught. A row that misses is recorded with its limit, becomes an ignored `*_known_miss` test, and the item is **partial**. If an existing test asks for
+something this design breaks, that step stops and the exact text goes to the lead. No default changes in any case.
+
+## Not covered
+
+Other pitches, a finer mesh, high Reynolds number; a named sector pair of a mesh file, which takes the same path; the order in time on the second set-up; the settings of U beyond their number; the lagged partner; giving the wrap pairs the kept or carried defect. The agreement is with the annulus's discrete solution, not with an exact one.
