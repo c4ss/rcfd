@@ -181,3 +181,14 @@ the tree of be2bcb4f1 without part B. The check of S2 stays the same: the schema
 ## Amendment 2 (2026-12-22, before any build or run): target folders
 
 Every source tree has a `CARGO_TARGET_DIR` of its own: this branch, the held key branch and each copy (one per mutation, and that of the digest proof). The run script refuses a folder that another tree has used. No row changes.
+
+## Amendment 3 (2026-12-22, after the registered run on b3ef2f834, before the corrected run): two defects of the code
+
+The registered run of the main rows was made once. K3 and one part of L1 were missed; every other main row was met. Both misses are defects of the library code of this item, not of a set-up: no limit and no test changes.
+
+- **K3.** `lowest_buckling_factors` refused with "K_sigma is not symmetric at row 1, column 4". A probe (one extra run of that test, printing the reduced matrix; the print is not kept) shows why. The reduced `K_sigma` of the box is right: -6e6 N m on the rotations about y and z, zero elsewhere, up to entries of 1e-11 to 3e-10
+  of rounding. The solver compares `a_rc - a_cr` with 1e-12 times the root of the product of the two diagonals. On a model that is one rigid set the translations have a zero diagonal in `K_sigma`, so any rounding fails the test. An elastic part next to the set gives its unknowns a diagonal, which is why B1 passed.
+  Correction, in `buckling.rs`: where the pre-stress holds the term of a rigid set, the reduced `K_sigma` is replaced by the mean of itself and its transpose. The exact matrix is symmetric (`H` and the element matrices are), so this changes rounding only. Without the opt-in nothing is done, so the defaults keep their bits. The solver's test is not changed.
+- **L1.** `sa_free_sector_prestress_solids_shells_f683.mutation.patch` no longer applied: the refusal on a sector stood inside the lines the patch needs. It moves above the check of the material axes, so a sector with the option is refused before anything else is read. The patch is not edited.
+
+The corrected run is the whole of the main rows, once, on the commit with both corrections; then the held rows and the mutations. By the decision rule, a row met only after an amendment makes the outcome partial at best; the lead judges that.
