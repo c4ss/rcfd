@@ -4,12 +4,13 @@
 //! rest and spinning (K1 to K4, N1); the refusals (R1, V1). Every value is printed.
 
 use rcfd_api::case::Diagnostic;
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome};
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidAnalysis, SolidCase, SolidOutcome};
 use rcfd_api::validate_case::{validate, Input};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mass::set_mass_properties;
+use rcfd_fem::solve::solve_static;
 use rcfd_fem::{Constraint, SolidMesh};
 use rcfd_io::native_mesh::{write_file, NativeMesh};
 use serde_json::Value;
@@ -286,6 +287,7 @@ fn c1_c2_the_rigid_set_of_the_key() {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 1: record of the set-up defect Q1; the corrected check follows below"]
 fn b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
@@ -336,6 +338,7 @@ fn b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand() {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 1: record of the set-up defect Q1 and Q5; the corrected check follows below"]
 fn s1_to_s4_m1_the_stiffened_block_approaches_the_rigid_one() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
@@ -416,6 +419,7 @@ fn bar_exact(m: &SolidMesh, over_f: f64) -> Vec<f64> {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 1: record of the set-up defect Q1; the corrected check follows below"]
 fn s5_s6_the_bar_against_its_closed_form() {
     let mut c = Checks(Vec::new());
     let m = bar_mesh();
@@ -437,6 +441,7 @@ fn s5_s6_the_bar_against_its_closed_form() {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 1: record of the set-up defect Q2; the corrected check follows below"]
 fn k1_k2_n1_the_mass_of_the_region_of_the_bar() {
     let mut c = Checks(Vec::new());
     let m = bar_mesh();
@@ -482,6 +487,7 @@ fn box_on_springs(rigid: &str, analysis: &str) -> String {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 1: record of the set-up defect Q3; the corrected check follows below"]
 fn k3_k4_the_mass_and_inertia_of_the_rigid_box() {
     let mut c = Checks(Vec::new());
     let m = bar_mesh(); // written beside the case, not read
@@ -530,6 +536,7 @@ fn line_of(text: &str, what: &str) -> usize {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 1: record of the set-up defect Q4; the corrected check follows below"]
 fn r1_v1_the_refusals() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
@@ -599,6 +606,350 @@ fn r1_v1_the_refusals() {
     let good = errors("v1_good", &table("element_set = \"region\""));
     c.holds("V1 the block", good.is_empty(), &format!("errors {good:?}"));
     let bad = errors("v1_bad", &table("element_set = \"nowhere\""));
+    let at = bad.iter().any(|d| d["path"] == "rigid_sets.r.element_set");
+    c.holds("V1 an unknown set", at, &format!("errors {bad:?}"));
+    c.finish();
+}
+
+// ------------------------------------------------------------------- the corrected set-ups (ADR 1280, addendum 1)
+
+/// The block with one material (Q1).
+fn block_of_one(rigid: &str, analysis: &str) -> String {
+    format!(
+        "{FILE}{}[constraints.root]\nset = \"xmin\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n{rigid}\n{analysis}",
+        material("all", E0, 0.3, RHO),
+    )
+}
+
+/// The displacement and the compliance of the built case, solved with its own options (Q1).
+fn solved(tag: &str, m: &SolidMesh, text: &str) -> (Vec<f64>, f64) {
+    let dir = dir_of(tag, m);
+    let setup = SolidCase::parse_toml_in(text, &dir).unwrap().build().unwrap();
+    let SolidAnalysis::Static(options) = &setup.analysis else {
+        panic!("{tag}: not static")
+    };
+    let r = solve_static(&setup.model, options).unwrap_or_else(|e| panic!("{tag}: {e}"));
+    let u: Vec<f64> = (0..m.nodes().len()).flat_map(|n| r.displacement(n).to_vec()).collect();
+    let f = nodal_load_vector(&setup.model, &[]).unwrap();
+    let compliance = f.iter().zip(&u).map(|(a, b)| a * b).sum();
+    (u, compliance)
+}
+
+#[test]
+fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected() {
+    let mut c = Checks(Vec::new());
+    let m = block_mesh();
+    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let spin = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 100.0]\nmodes = 3\n";
+    let analyses = [
+        ("modal", "[analysis]\ntype = \"modal\"\nmodes = 3\n".into()),
+        ("prestressed_modal", format!("{PULL}[prestressed_modal]\nmodes = 3\n")),
+        ("rotating", spin.into()),
+        (
+            "harmonic",
+            format!("{PULL}[harmonic]\nmodes = 4\nfrequencies = [100.0, 1000.0]\n"),
+        ),
+        (
+            "transient",
+            format!("{PULL}[transient]\ntime_step = 1.0e-5\nsteps = 5\n"),
+        ),
+    ];
+    for (name, tables) in &analyses {
+        let a = files(&format!("c_b1_{name}_key"), &m, &block(1.0, KEY, tables));
+        let b = files(&format!("c_b1_{name}_hand"), &m, &block(1.0, &hand, tables));
+        same(&mut c, &format!("B1 {name}"), &a, &b);
+    }
+    let a = files("c_b2_key", &m, &block_of_one(&format!("{KEY}{POINT}"), PULL));
+    let point = by_box("zone", 1.07) + &by_hand("r", "zone", [0.25, 0.5, 0.75]);
+    let b = files("c_b2_hand", &m, &block_of_one(&point, PULL));
+    same(&mut c, "B2", &a, &b);
+    let dir = dir_of("centre_one", &m);
+    let one = SolidCase::parse_toml_in(&block_of_one("", PULL), &dir).unwrap();
+    let middle = set_mass_properties(&one.build().unwrap().model, "region")
+        .unwrap()
+        .centre;
+    let a = files("c_b1_static_key", &m, &block_of_one(KEY, PULL));
+    let zone = by_box("zone", 1.07) + &by_hand("r", "zone", middle);
+    let b = files("c_b1_static_hand", &m, &block_of_one(&zone, PULL));
+    same(&mut c, "B1 static", &a, &b);
+    let (a, _) = solved("b4_key", &m, &block(1.0, KEY, PULL));
+    let (b, _) = solved("b4_hand", &m, &block(1.0, &hand, PULL));
+    let equal = a.iter().zip(&b).filter(|(x, y)| x.to_bits() == y.to_bits()).count();
+    c.holds(
+        "B4",
+        equal == a.len(),
+        &format!("{equal} of {} displacements bit-equal", a.len()),
+    );
+    let two = two_mesh();
+    for (end, region) in [("a", "b"), ("b", "a")] {
+        let face = by_hand(end, "xmax", [2.0, 0.5, 0.5]);
+        let key = format!("{face}[rigid_sets.{region}]\nelement_set = \"region\"\n");
+        let hand = format!("{}{face}{}", by_box("zone", 1.07), by_hand(region, "zone", middle));
+        let a = files(&format!("c_b3_{region}_key"), &two, &block_of_one(&key, PULL));
+        let b = files(&format!("c_b3_{region}_hand"), &two, &block_of_one(&hand, PULL));
+        same(&mut c, &format!("B3 the region as '{region}'"), &a, &b);
+    }
+    // N2: the region without its last node, as a node set of the mesh.
+    let mut less = block_mesh();
+    let mut nodes: Vec<usize> = (0..27 + 9).filter(|&i| less.nodes()[i][0] > 0.05).collect();
+    nodes.pop();
+    less.add_node_set("less", nodes).unwrap();
+    let a = files("c_n2_key", &less, &block_of_one(KEY, PULL));
+    let b = files("c_n2_hand", &less, &block_of_one(&by_hand("r", "less", middle), PULL));
+    c.holds("N2", a != b, &format!("bytes differ: {}", a != b));
+    c.finish();
+}
+
+#[test]
+fn s1_to_s4_m1_the_stiffened_block_approaches_the_rigid_one_corrected() {
+    let mut c = Checks(Vec::new());
+    let m = block_mesh();
+    let (rigid, c_rigid) = solved("c_s_rigid", &m, &block(1.0, KEY, PULL));
+    let mut d = Vec::new();
+    let mut delta = Vec::new();
+    for f in [1.0, 1e3, 1e6, 1e9] {
+        let (u, compliance) = solved(&format!("c_s_{f:e}"), &m, &block(f, "", PULL));
+        d.push(far(&u, &rigid));
+        delta.push(compliance / c_rigid - 1.0);
+        println!(
+            "S f = {f:e}: d = {:.6e}, delta = {:.6e}",
+            d[d.len() - 1],
+            delta[delta.len() - 1]
+        );
+    }
+    c.holds(
+        "S1",
+        d[1] > d[2] && d[2] > d[3],
+        &format!("d falls: {:.6e} > {:.6e} > {:.6e}", d[1], d[2], d[3]),
+    );
+    c.at_most("S2 d(1e3)", d[1], 2e-2);
+    c.at_most("S2 d(1e6)", d[2], 2e-5);
+    c.at_most("S2 d(1e9)", d[3], 4e-6);
+    c.within("S3 order", (d[1] / d[2]).log10() / 3.0, 0.9, 1.5);
+    c.holds(
+        "S4",
+        delta[..3].iter().all(|&x| x > 0.0),
+        &format!("delta at 1, 1e3, 1e6: {:?} (limit > 0)", &delta[..3]),
+    );
+    let modal = "[analysis]\ntype = \"modal\"\nmodes = 1\nresidual_test = \"backward\"\ntolerance = 1.0e-12\n";
+    let top = eigenvalues("c_m1_rigid", &m, &block(1.0, KEY, modal))[0];
+    let e: Vec<f64> = [1e2, 1e4]
+        .iter()
+        .map(|&f| 1.0 - eigenvalues(&format!("c_m1_{f:e}"), &m, &block(f, "", modal))[0] / top)
+        .collect();
+    c.holds(
+        "M1 from below",
+        e.iter().all(|&x| x > 0.0),
+        &format!(
+            "e(1e2) = {:.6e}, e(1e4) = {:.6e}, rigid eigenvalue {top:.6e} (limit > 0)",
+            e[0], e[1]
+        ),
+    );
+    c.within("M1 order", (e[0] / e[1]).log10() / 2.0, 0.9, 1.5);
+    c.finish();
+}
+
+#[test]
+fn s5_s6_the_bar_against_its_closed_form_corrected() {
+    let mut c = Checks(Vec::new());
+    let m = bar_mesh();
+    let load = format!("[loads.end]\nkind = \"traction\"\nset = \"xmax\"\ntraction = [{TRACTION:?}, 0.0, 0.0]\n");
+    let (rigid, _) = solved("c_s6", &m, &bar(1.0, RHO, KEY, &load));
+    c.at_most("S6 the rigid bar", far(&rigid, &bar_exact(&m, 0.0)), 1e-9);
+    let mut d = Vec::new();
+    for f in [1.0, 1e3, 1e6, 1e9] {
+        let (u, _) = solved(&format!("c_s5_{f:e}"), &m, &bar(f, RHO, "", &load));
+        c.at_most(&format!("S5 f = {f:e}"), far(&u, &bar_exact(&m, 1.0 / f)), 1e-6);
+        d.push(far(&u, &rigid));
+    }
+    c.holds(
+        "S5 falls",
+        d[1] > d[2] && d[2] > d[3],
+        &format!("distance to the rigid bar {:.6e} > {:.6e} > {:.6e}", d[1], d[2], d[3]),
+    );
+    c.finish();
+}
+
+/// The bar with 0.01 of the region's density elsewhere (Q2).
+fn bar_with_masses(rho: f64, analysis: &str) -> String {
+    let light = format!("density = {:?}\n", 1e-8 * RHO);
+    let text = bar(1.0, rho, KEY, analysis);
+    assert_eq!(text.matches(&light).count(), 2);
+    text.replace(&light, &format!("density = {:?}\n", 0.01 * RHO))
+}
+
+/// The lower root of the 2 x 2 problem of ADR 1280, addendum 1, at the speed `w`.
+fn bar_eigenvalue(w: f64) -> f64 {
+    let k = modulus() / 0.5;
+    let (m, a) = (4.0 * RHO, 0.005 * RHO);
+    let mass = [m + 2.0 * a / 3.0, a / 6.0, a / 3.0];
+    let f2 = a * (5.5 / 6.0 + 2.0);
+    let f1 = 3.5 * m + a * (1.0 / 6.0 + 0.5) + a * (5.5 / 3.0 + 1.0);
+    let w2 = w * w;
+    let stiff = [
+        2.0 * k + w2 * (2.0 * (f1 + 2.0 * f2) - mass[0]),
+        -k + w2 * (-2.0 * f2 - mass[1]),
+        k + w2 * (2.0 * f2 - mass[2]),
+    ];
+    // p l^2 - 2 q l + s = 0, the lower root as s / (q + sqrt(q^2 - p s))
+    let p = mass[0] * mass[2] - mass[1] * mass[1];
+    let q = 0.5 * (stiff[0] * mass[2] + stiff[2] * mass[0]) - stiff[1] * mass[1];
+    let s = stiff[0] * stiff[2] - stiff[1] * stiff[1];
+    s / (q + (q * q - p * s).sqrt())
+}
+
+#[test]
+fn k1_k2_n1_the_mass_of_the_region_of_the_bar_corrected() {
+    let mut c = Checks(Vec::new());
+    let m = bar_mesh();
+    let modal = "[analysis]\ntype = \"modal\"\nmodes = 1\n";
+    let hand = bar_eigenvalue(0.0);
+    let rest = eigenvalues("c_k1", &m, &bar_with_masses(RHO, modal))[0];
+    c.at_most(
+        &format!("K1 {rest:.9e} against {hand:.9e}"),
+        (rest / hand - 1.0).abs(),
+        1e-6,
+    );
+    let w = 100.0;
+    let spin =
+        format!("[rotating]\naxis = [0.0, 0.0, 1.0]\norigin = [-1.0, 0.0, 0.0]\nspeeds = [0.0, {w:?}]\nmodes = 1\n");
+    let got = spinning("c_k2", &m, &bar_with_masses(RHO, &spin), 1)[0];
+    let want = bar_eigenvalue(w);
+    c.at_most(
+        &format!("K2 {got:.9e} against {want:.9e}"),
+        (got / want - 1.0).abs(),
+        1e-6,
+    );
+    let half = eigenvalues("c_n1", &m, &bar_with_masses(0.5 * RHO, modal))[0];
+    c.holds(
+        "N1",
+        half / rest >= 1.9,
+        &format!("half the density: ratio {:.6} (limit >= 1.9)", half / rest),
+    );
+    c.finish();
+}
+
+#[test]
+fn k3_k4_the_mass_and_inertia_of_the_rigid_box_corrected() {
+    let mut c = Checks(Vec::new());
+    let m = bar_mesh(); // written beside the case, not read
+    let mass = RHO * 6.0;
+    let (iy, iz) = (mass * 10.0 / 12.0, mass * 13.0 / 12.0);
+    let (x, y, z) = (24e6 / mass, 48e6 / mass, 72e6 / mass);
+    let (ry, rz) = (96e6 / iy, 76e6 / iz);
+    let w = 10.0;
+    let w2 = w * w;
+    let key = "[rigid_sets.r]\nelement_set = \"all\"\n";
+    let spin = format!("[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, {w:?}]\nmodes = 5\n");
+    let modal = "[analysis]\ntype = \"modal\"\nmodes = 5\n";
+    // Q3: the modulus of the rigid box has no effect on the result
+    let soft = |t: &str| box_on_springs(key, t).replace(&format!("{E0:?}"), "2.0e6");
+    let exact = format!("{spin}residual_test = \"backward\"\ntolerance = 1.0e-12\n");
+    let runs = [
+        (
+            "K3 rest",
+            eigenvalues("c_k3", &m, &soft(modal)),
+            [x, y, rz, z, ry],
+            1e-6,
+        ),
+        (
+            "K3 spinning",
+            spinning("c_k3w", &m, &soft(&spin), 1),
+            [x - w2, y - w2, rz - w2, z, ry - 0.1 * w2],
+            1e-6,
+        ),
+        (
+            "K4 elastic, spinning",
+            spinning("c_k4", &m, &box_on_springs("", &exact), 1),
+            [x - w2, y - w2, rz, z, ry + 0.8 * w2],
+            1e-3,
+        ),
+    ];
+    for (name, got, want, limit) in runs {
+        assert_eq!(got.len(), 5, "{name}");
+        for (g, h) in got.iter().zip(want) {
+            c.at_most(&format!("{name}: {g:.6} against {h:.6}"), (g / h - 1.0).abs(), limit);
+        }
+    }
+    c.finish();
+}
+
+/// The line of a key from the header of the rigid table on (Q4).
+fn line_in_table(text: &str, what: &str) -> usize {
+    let head = line_of(text, "[rigid_sets.r]");
+    head + text.lines().skip(head - 1).position(|l| l.starts_with(what)).unwrap()
+}
+
+#[test]
+fn r1_v1_the_refusals_corrected() {
+    let mut c = Checks(Vec::new());
+    let m = block_mesh();
+    let table = |keys: &str| block(1.0, &format!("[rigid_sets.r]\n{keys}\n"), PULL);
+    let bare = table("element_set = \"region\"").replace("density = 7850.0\n", "");
+    let seeds = [
+        (
+            table("element_set = 3"),
+            "element_set",
+            "element_set",
+            "expected string",
+        ),
+        (table("element_set = \"\""), "element_set", "element_set", "required"),
+        (
+            table("set = \"xmax\"\nelement_set = \"region\""),
+            "element_set",
+            "element_set",
+            "does not apply with set",
+        ),
+        (
+            table("element_set = \"nowhere\""),
+            "element_set",
+            "element_set",
+            "element set 'nowhere' does not exist (element sets: ",
+        ),
+        (
+            table("element_set = \"region\"\nreference = [1.0, 2.0]"),
+            "reference",
+            "reference",
+            "expected 3 values",
+        ),
+        (
+            bare,
+            "reference",
+            "[rigid_sets.r]",
+            "centre of mass of element set 'region'",
+        ),
+        (
+            table("element_sets = \"region\""),
+            "element_sets",
+            "element_sets",
+            "unknown setting",
+        ),
+    ];
+    for (i, (text, key, at, says)) in seeds.iter().enumerate() {
+        let (_, r) = try_run(&format!("c_r1_{i}"), &m, text);
+        let d = r.map(|_| ()).expect_err("refused");
+        let ok = d.len() == 1
+            && d[0].path == format!("rigid_sets.r.{key}")
+            && d[0].line == Some(line_in_table(text, at))
+            && d[0].message.contains(says);
+        c.holds(&format!("R1.{}", i + 1), ok, &format!("{d:?}"));
+    }
+    let errors = |tag: &str, text: &str| -> Vec<Value> {
+        let dir = dir_of(tag, &m);
+        let input = Input {
+            text,
+            is_json: false,
+            solid: true,
+            base_dir: &dir,
+            root: &dir,
+            confine: &|_, _| Ok(()),
+        };
+        let all = validate(&input).diagnostics;
+        all.into_iter().filter(|d| d["severity"] == "error").collect()
+    };
+    let good = errors("c_v1_good", &table("element_set = \"region\""));
+    c.holds("V1 the block", good.is_empty(), &format!("errors {good:?}"));
+    let bad = errors("c_v1_bad", &table("element_set = \"nowhere\""));
     let at = bad.iter().any(|d| d["path"] == "rigid_sets.r.element_set");
     c.holds("V1 an unknown set", at, &format!("errors {bad:?}"));
     c.finish();
