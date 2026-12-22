@@ -692,10 +692,11 @@ fn sliding_sector_pair(
     sector_interface_pair(case, nx, ny, get_f(case, "mesh.grading"))
 }
 
-/// Build the mesh described by the case: the mesh file (scaled by `mesh.scale`) or the generator's mesh, then the
-/// case's `[mesh.transform]` (ADR 0155; without one, or with an angle of 0, the mesh is exactly the one built).
+/// Build the mesh described by the case: the mesh file (scaled by `mesh.scale`) or the generator's mesh, without the cells
+/// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), then the case's `[mesh.transform]` (ADR 0155; without one, or with
+/// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
-    let mesh = build_untransformed_mesh(case)?;
+    let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
     crate::mesh_transform::apply(case, mesh)
 }
 
@@ -1524,6 +1525,11 @@ impl Simulation {
             return sliding::new_sliding(case);
         }
         let mesh = build_mesh(case)?;
+        // F-1119, ADR 1281 D6: the compressible solver would give an unconditioned patch its default
+        let open = crate::mesh_exclude::check_patches(case, &mesh);
+        if !open.is_empty() {
+            return Err(open);
+        }
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?);
         Self::from_geometry(case, geom)
     }

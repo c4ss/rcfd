@@ -579,6 +579,7 @@ impl Case {
         out.extend(crate::mesh_transform::check(self));
         out.extend(crate::periodic_pairs::check(self));
         out.extend(crate::mesh_interfaces::check(self));
+        out.extend(crate::mesh_exclude::check(self));
         out.extend(crate::motions::check(self));
         out
     }
