@@ -1,17 +1,16 @@
 # expect-fail: cd apps/studio-web && npm run build && node scripts/package-dir.mjs && npx playwright test tests/e2e/canvas-f1164.spec.ts --project=electron
 diff --git a/apps/studio-web/src/renderer/canvas/Canvas.tsx b/apps/studio-web/src/renderer/canvas/Canvas.tsx
-index ffb08026b..f35d9ec42 100644
+index a9e90ebbc..dddadfa34 100644
 --- a/apps/studio-web/src/renderer/canvas/Canvas.tsx
 +++ b/apps/studio-web/src/renderer/canvas/Canvas.tsx
-@@ -421,11 +421,11 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
-   // F-1164 (ADR 1289): the two views' sections, and the view shown by the last commit
+@@ -422,10 +422,10 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
    const sectionA = useRef<HTMLElement | null>(null);
    const sectionB = useRef<HTMLElement | null>(null);
--  const pressed = usePressIn(sectionA, sectionB);
-+  usePressIn(sectionA, sectionB);
+   // the end of a press renews the pair, so that the views are ordered and moved on again
+-  const pressed = usePressIn(sectionA, sectionB, useCallback(() => setPair((p) => ({ ...p })), []));
++  usePressIn(sectionA, sectionB, useCallback(() => setPair((p) => ({ ...p })), []));
    const shown = useRef<Slot>(now.front);
-   // Asked in the render that would swap them, which is one task with its commit: no press can come between. (Asked where
-   // the swap is decided, a press that came before the commit was missed.)
+   // Asked in the render that would swap them, which is one task with its commit: no press can come between.
 -  const front: Slot = pressed.current && now[shown.current] !== null ? shown.current : now.front;
 +  const front: Slot = now.front;
    const carried = useRef<number | null>(null);

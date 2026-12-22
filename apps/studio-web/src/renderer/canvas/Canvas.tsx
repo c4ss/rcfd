@@ -79,7 +79,7 @@
 // F-1164 (ADR 1289): a press and the keyboard focus belong to the view shown. The two views are not swapped while a press
 // is down in the panel (a press on one view and its release on the other is no click), and the focus goes with the view
 // shown (the view that leaves goes out of sight, which takes the focus from anything in it).
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
@@ -421,10 +421,10 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
   // F-1164 (ADR 1289): the two views' sections, and the view shown by the last commit
   const sectionA = useRef<HTMLElement | null>(null);
   const sectionB = useRef<HTMLElement | null>(null);
-  const pressed = usePressIn(sectionA, sectionB);
+  // the end of a press renews the pair, so that the views are ordered and moved on again
+  const pressed = usePressIn(sectionA, sectionB, useCallback(() => setPair((p) => ({ ...p })), []));
   const shown = useRef<Slot>(now.front);
-  // Asked in the render that would swap them, which is one task with its commit: no press can come between. (Asked where
-  // the swap is decided, a press that came before the commit was missed.)
+  // Asked in the render that would swap them, which is one task with its commit: no press can come between.
   const front: Slot = pressed.current && now[shown.current] !== null ? shown.current : now.front;
   const carried = useRef<number | null>(null);
   if (front !== shown.current) {
@@ -451,12 +451,12 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
     if (front !== now.front) return;
     const next = nextPair(now, settled.run === run ? settled : { run, a: null, b: null }, n, active);
     if (next !== now) setPair(next);
-  }, [now, front, settled, run, n, active]);
+  }, [now, settled, run, n, active]);
   if (store === null || n === 0) return null;
-  const order: readonly Slot[] = front === 'a' ? ['a', 'b'] : ['b', 'a'];
+  const order: readonly Slot[] = now.front === 'a' ? ['a', 'b'] : ['b', 'a'];
   return (
     <>
-      {order.map((k) => {
+      {(front === now.front ? order : [...order].reverse()).map((k) => {
         const s = now[k];
         if (s === null) return null;
         const onSettled = k === 'a' ? onA : onB;
@@ -475,27 +475,25 @@ const focusStops = (section: HTMLElement): HTMLElement[] => Array.from(section.q
 
 /**
  * F-1164 (ADR 1289): whether a press is down in one of the two sections: a pointer, or Enter or Space on a control.
- * The component is rendered again once a press is over, in a task after its release, so that the click of that release
- * comes first.
+ * `over` is called once a press is over, in a task after its release, so that the click of that release comes first.
  */
-function usePressIn(a: { readonly current: HTMLElement | null }, b: { readonly current: HTMLElement | null }): { readonly current: boolean } {
+function usePressIn(a: { readonly current: HTMLElement | null }, b: { readonly current: HTMLElement | null }, over: () => void): { readonly current: boolean } {
   const pressed = useRef(false);
-  const [, release] = useReducer((k: number) => k + 1, 0);
   useEffect(() => {
-    let over: ReturnType<typeof setTimeout> | undefined;
+    let after: ReturnType<typeof setTimeout> | undefined;
     const down = (e: Event) => {
       if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
       const t = e.target as Node | null;
       if (!t || !(a.current?.contains(t) || b.current?.contains(t))) return;
-      clearTimeout(over);
+      clearTimeout(after);
       pressed.current = true;
     };
     const up = () => {
       if (!pressed.current) return;
-      clearTimeout(over);
-      over = setTimeout(() => {
+      clearTimeout(after);
+      after = setTimeout(() => {
         pressed.current = false;
-        release();
+        over();
       }, 0);
     };
     const starts = ['pointerdown', 'keydown'];
@@ -503,11 +501,11 @@ function usePressIn(a: { readonly current: HTMLElement | null }, b: { readonly c
     for (const t of starts) window.addEventListener(t, down, true);
     for (const t of ends) window.addEventListener(t, up, t !== 'blur');
     return () => {
-      clearTimeout(over);
+      clearTimeout(after);
       for (const t of starts) window.removeEventListener(t, down, true);
       for (const t of ends) window.removeEventListener(t, up, t !== 'blur');
     };
-  }, [a, b]);
+  }, [a, b, over]);
   return pressed;
 }
 
