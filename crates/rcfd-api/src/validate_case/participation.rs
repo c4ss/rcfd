@@ -1,10 +1,10 @@
 //! The role of every region of a case's mesh in each physics (F-1117, ADR 1276; ADR 0942 A6), derived from the features
-//! that attach to it and stored nowhere: a cell zone is `fluid`, `solid` or `porous` in the flow, a set of a solid mesh
-//! `deformable`, `rigid`, `excluded` or `load_only` in the solid.
+//! that attach to it and stored nowhere: a cell zone is `fluid`, `solid`, `porous` or `excluded` in the flow, a set of a
+//! solid mesh `deformable`, `rigid`, `excluded` or `load_only` in the solid.
 //!
 //! One table, [`ROLE_FEATURES`], says which feature of the registry gives which role; the keys that name the regions are
-//! the registry's attachments. A key of a later item (the exclusion key of F-1119, the load-only key of F-1122) is one more
-//! row; a key read beside the schema has its row in `BESIDE_SCHEMA`. Two roles of one region in one physics are the error VC260, with every path.
+//! the registry's attachments. A key of a later item is one more row; a key read beside the schema has its row in
+//! `BESIDE_SCHEMA`. Two roles of one region in one physics are the error VC260, with every path.
 
 use super::{diag, references, setup_graph, walk, Input};
 use crate::case::locate_line;
@@ -16,7 +16,12 @@ use std::collections::BTreeSet;
 
 /// The features that give a region a role, by their names in the registry (ADR 1276 D1). Every other region has the
 /// default of its physics.
-pub const ROLE_FEATURES: [(&str, &str); 3] = [("cht_solids", "solid"), ("porous", "porous"), ("rigid_sets", "rigid")];
+pub const ROLE_FEATURES: [(&str, &str); 4] = [
+    ("cht_solids", "solid"),
+    ("excluded_zones", "excluded"),
+    ("porous", "porous"),
+    ("rigid_sets", "rigid"),
+];
 
 /// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
 /// role, path and region kind (ADR 1279 D5; the rigid element set of F-1121, ADR 1284 D7; the load-only one of F-1122, ADR 1285).
@@ -391,15 +396,7 @@ mod tests {
         use rcfd_mesh::gen::{box_mesh, Grading};
         let mut m = box_mesh([2, 1, 1], [2.0, 1.0, 1.0], [Grading::Uniform; 3]).unwrap();
         m.add_cell_zone("kept", vec![0]).unwrap();
-        let mut with = rules("flow");
-        let registry = FeatureRegistry::builtin();
-        let at = &registry.feature("excluded_zones").unwrap().attachments[0];
-        with.push(Rule {
-            role: "excluded",
-            path: at.path.clone(),
-            kinds: at.kinds.clone(),
-            variant: None,
-        });
+        let with = rules("flow");
         let settings = json!({
             "mesh": {"exclude": {"zones": ["void", "core"]}},
             "solids": {"s": {"zone": "cell_zone", "cell_zone": "core"}},
@@ -423,6 +420,6 @@ mod tests {
             println!("E2 {role}: {name} ({}), {:?}", f.case, f.attachments);
             assert!(!f.attachments.is_empty(), "{name} names no region");
         }
-        assert_eq!((rules("flow").len(), rules("solid").len()), (2, 1));
+        assert_eq!((rules("flow").len(), rules("solid").len()), (3, 1));
     }
 }
