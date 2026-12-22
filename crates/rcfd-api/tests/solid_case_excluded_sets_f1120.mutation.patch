@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test solid_case_excluded_sets_f1120 m1_the_mesh_is_the_one_made_without_the_block
+diff --git a/crates/rcfd-api/src/solid_case/excluded_sets.rs b/crates/rcfd-api/src/solid_case/excluded_sets.rs
+index 9b7320458..005a5b534 100644
+--- a/crates/rcfd-api/src/solid_case/excluded_sets.rs
++++ b/crates/rcfd-api/src/solid_case/excluded_sets.rs
+@@ -95,7 +95,7 @@ fn reduced(mesh: &SolidMesh, excluded: &[bool]) -> rcfd_fem::Result<SolidMesh> {
+         })
+         .collect()
+     };
+-    let node = numbers(&mut (0..n).map(|a| by_kept[a] || !by_excluded[a]));
++    let node = numbers(&mut (0..n).map(|a| by_kept[a] || !by_excluded[a] || by_excluded[a]));
+     let element = numbers(&mut excluded.iter().map(|out| !out));
+ 
+     let kept_nodes = mesh.nodes().iter().zip(&node).filter(|(_, k)| k.is_some());
