@@ -470,7 +470,12 @@ fn check_refs(refs: &[Ref], regions: &Regions, out: &mut Vec<Value>) -> BTreeSet
 
 /// The VC200 or VC220 of `name` at `path`, where the regions of `kinds` are meant, against the mesh's `regions` by kind
 /// (ADR 1360 D5); `None` when the mesh has it.
-pub fn region_fault(path: &str, name: &str, kinds: &[String], regions: &[(&'static str, Vec<String>)]) -> Option<Value> {
+pub fn region_fault(
+    path: &str,
+    name: &str,
+    kinds: &[String],
+    regions: &[(&'static str, Vec<String>)],
+) -> Option<Value> {
     let r = Ref {
         path: path.to_string(),
         pattern: String::new(),
@@ -489,7 +494,10 @@ pub fn attached(feature: &crate::features::Feature, settings: &Value) -> Vec<(St
         .iter()
         .map(|a| (a.path.clone(), a.kinds.clone(), true))
         .collect();
-    references(&atts, settings).into_iter().map(|r| (r.path, r.name)).collect()
+    references(&atts, settings)
+        .into_iter()
+        .map(|r| (r.path, r.name))
+        .collect()
 }
 
 /// VC210 of every region no reference names (ADR 1007 D4).
