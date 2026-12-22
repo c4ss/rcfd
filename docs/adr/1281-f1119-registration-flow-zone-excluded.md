@@ -148,3 +148,19 @@ report says in plain words that it is held. Partial when any other row misses or
 The checks of participation (F-1118). Excluding cells chosen by box or register. The key with sliding, moving, adapted, overset
 or co-simulated meshes: refused. Baffles: a zone without thickness has no cells. Validation against a measured case: the
 item claims none.
+
+## Amendment 1 (2026-12-22): three defective set-ups, written before the corrected runs
+
+The first run of the registered tests (commit be56e75a5) met T1, T2, R1, K1, K2, K3, S1, V2, V3 and NC. D1, Z1 and V1 failed, each
+through its test and not through the code under test. No limit changes; each old test stays as an ignored record.
+
+- **D1.** The test looks for the word `exclude` in the text and JSON of a case without the table. The case names its mesh file
+  under the temporary directory, and that run's temporary directory lies in the scratch folder
+  `f1119-flow-zone-excluded-scratch`. Corrected (`d1_corrected`): the mesh file's path is taken out of the text before the search.
+- **Z1.** Its row on node sets found none. A native mesh file keeps node sets in its own section (`NativeMesh::node_sets`), not
+  in `Mesh`, and the case's reader takes the mesh alone, before and after this item, so the sets never reached the
+  reduction. Corrected (`z1_corrected`): the mesh goes in memory through `mesh_exclude::apply`, the function `build_mesh` calls; every
+  expected list is the same.
+- **V1.** It asks for 500 settings rows a page. The reply then holds 473 rows, and `setup_graph` is `null`, which
+  `docs/mcp-tools.md` states for a page that has used the size budget ("a smaller `limit` gives it more"). Corrected
+  (`v1_corrected`): `limit` 1; the diagnostics are on every page.
