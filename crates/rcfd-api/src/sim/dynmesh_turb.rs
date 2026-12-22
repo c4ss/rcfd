@@ -29,7 +29,10 @@ pub(super) fn moved(sim: &Simulation, moving: &Case) -> Result<(Case, DynMesh), 
         ));
     }
     if !s.history.is_empty() {
-        return Err(diag(ENABLED, "the run has started: set its dynamic mesh before the first step"));
+        return Err(diag(
+            ENABLED,
+            "the run has started: set its dynamic mesh before the first step",
+        ));
     }
     if !dynmesh::enabled(moving) {
         return Err(diag(ENABLED, "the second case has no dynamic mesh"));
@@ -56,7 +59,10 @@ pub(super) fn moved(sim: &Simulation, moving: &Case) -> Result<(Case, DynMesh), 
         return Err(diag(ENABLED, "the second case has no dynamic mesh"));
     };
     if let Some(what) = mesh.refuses_turbulence() {
-        return Err(diag(ENABLED, format!("k_omega_sst is not available with {what} (ADR 1295 D5)")));
+        return Err(diag(
+            ENABLED,
+            format!("k_omega_sst is not available with {what} (ADR 1295 D5)"),
+        ));
     }
     let mut data = own;
     data["dynamic_mesh"] = moving.tree.to_json()["dynamic_mesh"].clone();

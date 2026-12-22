@@ -162,3 +162,70 @@ the solver code are unchanged.
 
 On cb96886b9 AG and AS were met. E stopped at its fourth refusal, before the call under test: the test's helper sets the tolerance option
 of SST on every model, and k-epsilon has no such option. The helper now sets it on SST runs only. The rows and the code are unchanged.
+
+## Addendum 1: results (2026-12-22)
+
+"Registered" is the one run on 8d384361b; the api rows are from the run after amendment 2. AG and AS gave the same digits after amendment 1.
+
+| Check | Limit | Result | Met in the registered run |
+| --- | --- | --- | --- |
+| F1 | `1e-10` | `1.9e-15` | yes |
+| F2 | `1e-12` | `1.7e-15` | yes |
+| F3 | `5e-3` | `6.3e-5` (`piso`), `6.6e-4` (`pimple`) | yes |
+| FC1; FC2 | `1e-10`; `1e-12` | `6.0e-14`; `7.5e-15` | yes |
+| FC3 | `1e-12` | `1.7e-14` | yes |
+| FC4 | `1e-12` m; `>= 0.01` m | 0; `0.102` | yes |
+| C1, CW; CL | `1e-2` | `2.7e-3`; `4.2e-5` | yes |
+| C2, CW; CL | `3e-2` | `9.0e-3`; `2.6e-4` | yes |
+| B1 | `1e-12` | `2.2e-14` | yes |
+| B2 | `1e-10` | `8.0e-16`; k, omega positive | yes |
+| Z | equal bits | equal | yes |
+| K | `1e-12` | 0 | yes |
+| E, library half | refused | 3 of 3, the solver unchanged | yes |
+| AG | `1e-9` | `6.5e-13` (nu_t), at most `1.8e-13` in the others | **did not start**; met after amendment 1 |
+| AS | `1e-12` m; `>= 0.1` m | 0; `0.141` | **did not start**; met after amendment 1 |
+| E, api half | refused | 10 of 10, the run unchanged | **did not start**; met after amendment 2 |
+| X | 0 failed | 0 failed | yes |
+
+Recorded. B3: `9.2e-3` of the reference speed. CW at rest: y+ up to 25, wall-cell heights changed by 1.2 %, drift `1.6e-5`; CL: y+ up to 1.7, heights 0.2 %.
+
+FZ, **the cost of a frozen wall distance**: in AS the distance is then wrong by up to 0.141 m of a channel 1 m high, and yet the wall force of the
+moving wall changes from `2.752696e-2` to `2.752568e-2` N/m (`5e-5`) and the largest nu_t by `8e-4`. After one time unit of an impulsive start with wall
+functions the distance matters little; this is one short run and no licence to freeze it. The renewal takes 16 % of a step in FC (`7e-3` of `4.5e-2` s,
+2112 cells, one outer iteration). It is a search over cells times wall triangles, so the share grows with the mesh.
+
+Mutations, six of six caught: MU1 F2 `3.0e-3` (expansion only, as D2 says); MU2 F2 `1.7e-2`, FC1 `0.15`; MU3 F2 `9.1e-2`; MU4 FC4 `0.10` m, AS `0.14` m; MU5
+AG, all four; MU6 E and `r1_refusals_by_name`. MU1 is committed as a patch beside the turb test.
+
+Corrections and deviations: amendments 1 and 2, both in the reading or preparing of cases by the api tests, before the code under test; amendment 1 also
+corrected which keys the comparison of D6 leaves out. The schema text of `dynamic_mesh` ("no turbulence") is not changed and is still right for
+the case file.
+
+Size (actual): partial; 0; 0; 1; 450000
+
+Decision: **partial** by the registered rule, because AG, AS and half of E were not met in the one registered run. The acceptance's own rows
+(F, FC, C, B1, bits) were met in it. The clause "lifting the refusal" is held, as below.
+
+### Open question for the maintainer
+
+May the case file run `k_omega_sst` with `[dynamic_mesh]`? The test in the way is `crates/rcfd-api/tests/feature_registry_f1111.rs:112-119`, the seed row
+`dm_turbulence`, used by `z2_registry_fires_exactly_where_the_check_refuses` and `z2b_every_condition_on_every_seed_of_its_feature`.
+
+1. *Recommended:* the row's two cases take `k_epsilon` in place of `k_omega_sst`, and the refusal, the registry condition and the schema text
+   except SST. One existing test row changes, and the schema golden changes in one sentence.
+2. Leave the refusal; SST on a dynamic mesh stays a library call.
+3. A new key that opts in, with the refusal kept without it. No test is edited, but the user has to write a key that says nothing new.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1295, 2026-12-22, partial by its own rule: k-omega SST runs in the library on a moving or deforming mesh (step_ale_with_walls with a lent closure; Simulation::set_dynamic_mesh_of moves the mesh of an SST run, piso or pimple, rigid or smoothing) and on the rotor that turns while its walls deform (DeformingRotorJoin::set_turbulence_closure, an opt-in). The free stream of ADR 0931 D7 stays uniform to 1.9e-15 under the four deformations of ADR 0033 G2 and to 6.0e-14 under the composed motion (limit 1e-10), and equals the run at rest to 1.7e-15 and 7.5e-15 (1e-12). A channel whose interior points move keeps its wall force within 2.7e-3 (registered 1e-2) and the shear of every wall face within 9.0e-3 (3e-2). The breathing cylinder keeps the volume balance to 2.2e-14 (1e-12). A channel that translates with its mesh is the channel at rest to 6.5e-13 (1e-9). BDF2, six-DOF, solved motions, layering and other models are refused by name; runs without the model keep their bits. The case file still refuses the combination: lifting it breaks a row of an existing test (feature_registry_f1111.rs, dm_turbulence), which is the maintainer's to edit. The three api tests stopped in the registered run while reading their laminar case, before any step, and are met after amendments 1 and 2. Six of six mutations caught.
+
+> gap: The case file still refuses [dynamic_mesh] with k_omega_sst: the seed row dm_turbulence of feature_registry_f1111.rs asks for the refusal (maintainer). The api rows of ADR 1295 hold only after amendments 1 and 2. Refused with SST: BDF2, six-DOF and solved motions (load without the turbulent shear), layering, remeshing.
+
+> Follow-up `sst-dynamic-mesh-case-file`: Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the seed row dm_turbulence of feature_registry_f1111.rs and the schema text of dynamic_mesh, a case file with [dynamic_mesh] (prescribed motion, rigid or smoothing, piso or pimple) and turbulence.model = k_omega_sst runs and gives the bits of the run made with Simulation::set_dynamic_mesh_of; six-DOF, solved motions, layering and the other turbulence models stay refused at their key; the feature registry fires exactly where the check refuses; a case without the combination keeps its bits.
+
+> Follow-up `moving-wall-load-with-turbulence`: Every limit not stated here is registered in the ADR before the run. MovingMesh::load takes the solver's face viscosity when one is set, as SlidingJoin::load does; the recorded load of a six-DOF body and of a solved motion with k-omega SST equals the moment and force reports of the same patches within 1e-8 relative with explicit and with strong coupling; the refusal of ADR 1295 D5 for both is lifted; laminar runs keep their bits.
+
+The same entries are in `docs/roadmap/proposals/1295-F-1048.json`.

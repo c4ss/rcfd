@@ -69,7 +69,10 @@ fn sst(text: &str, wall: &str) -> String {
 /// The case without the turbulence settings of its patches, which a laminar case may not have (ADR 1295 amendment 1).
 fn laminar(text: &str) -> String {
     let turbulent = |l: &&str| l.starts_with("turbulence") || l.starts_with("k_value") || l.starts_with("omega_value");
-    text.lines().filter(|l| !turbulent(l)).map(|l| format!("{l}\n")).collect()
+    text.lines()
+        .filter(|l| !turbulent(l))
+        .map(|l| format!("{l}\n"))
+        .collect()
 }
 
 /// The whole mesh translates with the walls.
@@ -156,7 +159,8 @@ fn ag_a_channel_that_translates_is_the_channel_at_rest() {
 fn as_a_wall_that_moves_with_smoothing() {
     let mut s = sim(&sst(&channel(0.0, PIMPLE_2), "automatic"));
     let first = s.turbulence_model_mut().unwrap().wall_distance().to_vec();
-    s.set_dynamic_mesh_of(&case(&squeezed(&channel(0.0, PIMPLE_2)))).unwrap();
+    s.set_dynamic_mesh_of(&case(&squeezed(&channel(0.0, PIMPLE_2))))
+        .unwrap();
     let mut sound = true;
     for _ in 0..50 {
         step(&mut s);
@@ -202,11 +206,20 @@ fn e_refusals_of_the_call() {
     let still = laminar(&plain);
     let rigid = |more: &str| format!("{still}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\"]\n{more}");
     let six = case(&rigid(body));
-    refused("six-DOF", run().set_dynamic_mesh_of(&six), "dynamic_mesh.enabled", "six-degree");
+    refused(
+        "six-DOF",
+        run().set_dynamic_mesh_of(&six),
+        "dynamic_mesh.enabled",
+        "six-degree",
+    );
     let solved = "region_motion = \"flap\"\n[motions.flap]\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\norigin = [0.5, 0.1, 0.0]\ninertia = 0.5\n";
     let flap = case(&rigid(solved));
     // the settings outside the dynamic mesh must be equal, so both cases name the motion
-    let named = format!("{}{}", sst(&plain, "automatic"), &solved[solved.find("[motions").unwrap()..]);
+    let named = format!(
+        "{}{}",
+        sst(&plain, "automatic"),
+        &solved[solved.find("[motions").unwrap()..]
+    );
     let mut with_motion = match Case::parse_toml(&named).map(|c| Simulation::new(&c)) {
         Ok(Ok(s)) => s,
         other => panic!("the SST case with a motion: {:?}", other.err()),
@@ -260,7 +273,12 @@ fn e_refusals_of_the_call() {
         "k_omega_sst",
     );
     let nu = case(&moving.replace("nu = 1e-4", "nu = 2e-4"));
-    refused("another viscosity", run().set_dynamic_mesh_of(&nu), "physics.nu", "differ");
+    refused(
+        "another viscosity",
+        run().set_dynamic_mesh_of(&nu),
+        "physics.nu",
+        "differ",
+    );
     let piso = case(&squeezed(&channel(0.0, PISO)));
     refused(
         "piso against two outer iterations",
@@ -295,7 +313,12 @@ fn e_refusals_of_the_call() {
     });
     let bits = |s: &Simulation| -> Vec<u64> {
         let p = s.pimple_solver().unwrap();
-        p.u.values.iter().flatten().chain(&p.p.values).map(|x| x.to_bits()).collect()
+        p.u.values
+            .iter()
+            .flatten()
+            .chain(&p.p.values)
+            .map(|x| x.to_bits())
+            .collect()
     };
     ok &= met("E", bits(&a) == bits(&b), "the run after a refusal".into());
     assert!(ok);
