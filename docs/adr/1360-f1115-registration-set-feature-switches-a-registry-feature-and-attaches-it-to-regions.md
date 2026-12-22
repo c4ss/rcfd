@@ -1,0 +1,99 @@
+# ADR 1360: F-1115 registration: `set_feature` switches a registry feature on or off and attaches it to named regions
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1115 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1115-set-feature.md` ([the brief](briefs/f1115-set-feature.md)) and follows `docs/process/agent-rules.md`
+([the rules](../process/agent-rules.md)), version 7. Branch `f1115-set-feature` on be2bcb4f1 ("the base"). Scratch folder `E:/projects/cfd/w49i-work/f1115-scratch`, one target folder per source tree.
+
+Size (agent): done; 0; 0; 1; 400000
+
+## The acceptance, by clause
+
+- **a.** `set_feature {case, feature, enabled, regions, params}` writes the registry's switch and attachment keys through `edit_case`'s rule: one journal line, one revision of F-1034.
+- **b.** It returns the feature's resolved state and the `validate_case` diagnostics of its requirements and conflicts.
+- **c.** Off writes the registry's off value; a case toggled on and then off without other edits is byte-equal to the case before.
+- **d.** A region of the wrong kind or a missing one is refused with the valid names of that kind and the nearest three, nothing written.
+- **e.** A toggled case runs with the bits of the same case edited by hand.
+- **f.** The tools-list golden gains only this tool.
+- **g.** Defaults keep their bits; `baseline_hashes.rs` and the case and mesh hash tables pass unedited.
+
+The lead adds: the registry is the only source of what is written, with no list of features in the tool's code.
+
+## What was read
+
+ADRs 0942 (A5, A8), 0947, 0956 (D4), 0960, 0965 (D4), 0998, 1007 (D3, D5, D9), 1078 and 1250. Code: `features.rs`, `feature_catalogue.rs`, `case_text.rs`, `validate_case.rs` and `feature_rules.rs`, `solid_case.rs::parse_toml_in`; in
+`rcfd-workspace` `write.rs`, `recipes.rs`, `revisions.rs`, `journal.rs`, `feed.rs`; `atomic.rs::replace_if_hash_with`; `rcfd-mcp`'s `project.rs`; the tool-list tests. The registry holds 70 features: 42 flow, 28 solid. No external source is needed. Nothing was run.
+
+## Design
+
+**D1. The call.** `case`, `feature` and `enabled` are required; `regions`, `params`, `base_hash`, `dry_run` and `reason` are optional. The acceptance's call has no `base_hash`: without one the write is compared with the bytes this call read; with one, a changed file is
+refused with 1200 as in `edit_case`. The tool is of class `write_files`, listed after `define_region`, and answered by a method of the workspace.
+
+**D2. On, from the registry's switch.** The off form decides, and nothing else does:
+
+- off at a value: the switch's `on` value where the registry gives one; `true` where off is `false`; else (an enumeration such as a model) `params` must hold the switch's path with a value other than off, and without it the call is refused with the schema's allowed values;
+- off when `absent`: the table at the path, with the keys given, or its bare header when none is given;
+- off when `empty`: one entry per region, or the entries `params` names; with a `variant`, its key and value in each.
+
+**D3. Regions.** `regions` is a list of names, which goes to the feature's attachment when it has exactly one; or an object from an attachment path of the registry to a name or list. A feature with several attachments needs the object. For a path with `{name}` one entry is made per region: an
+entry of this feature that already names the region is used again, else the entry gets the region's name, else (taken by another feature) `<region>_<feature>`, else the call is refused. The object may also use the path with the entry's name written in. For `boundaries.{name}` the region is the entry. Several `{name}` paths
+are paired by position and need equal lengths. An attachment without `{name}` gets exactly the regions given, in place of what it held. Where the key's own table has a field `zone` whose enumeration holds the key's last part, `zone` is set to it (the convention `validate_case` reads
+by, ADR 1007 D3); this is found in the schema, not by feature.
+
+**D4. `params`** are `{dotted path: value}` as `edit_case`'s `set`. A path must lie in the feature's `settings` tables or be its switch; `{name}` stands for each entry of this call; a literal entry must be of this feature. An attachment key is refused there, so no region passes unchecked.
+
+**D5. Region check (d).** The names come from the case with this feature taken out, so that a feature that changes the mesh (excluded zones, joined pairs) is checked against the mesh it acts on. Flow: patches, cell zones and face zones of the built mesh. Solid: the case's sets. The
+fault is `validate_case`'s own VC220 (another kind) or VC200 (none), with `valid`, `valid_total` and `nearest`: error 1003, `data.diagnostics`. A patch is refused too, where `validate_case` only warns.
+
+**D6. The write.** As `edit_case`: the file must be a valid case before and after (flow: schema and semantic checks; with a `mesh` key changed the mesh must build; solid: `SolidCase::parse_toml_in`, which `edit_case` does not take); the lines are placed by `case_text`; the new text is parsed
+again and must hold exactly the expected document, else 1003 and nothing is written. Then `replace_if_hash_with` with one journal line (`who` `set_feature`, `feature`, `enabled`, `changes`, `undo`) and one revision. A call that changes no byte writes nothing (`written: false`).
+
+**D7. Off and the bytes (c).** The off value alone cannot give the bytes back: when the file did not hold the key, writing `false` adds a line. So the journal line of an "on" holds `undo`: the one byte range where old and new text differ, with the old text (at most 4000 bytes). Off looks for the newest journal line of this case
+and feature whose `new_hash` is the file's hash now, puts the old text back and accepts it only if its hash is the line's `old_hash`. Without a usable `undo` it takes the kept revision `old_hash`. While the feature is still on in that text, the search goes on from there. If no such line is found, the
+off form is written: the off value at the key; the table removed; the feature's entries removed (only those of its variant).
+
+**Where the bytes cannot come back:** the file was edited between on and off (the edit is kept and the off form written); the journal line is gone; or the difference is over 4000 bytes and the old text is no kept revision. The last happens for a `.json` case that is not in the
+writer's own layout, because `edit_case`'s rule writes JSON files anew. The reply says which way was taken: `restored` true or false.
+
+**D8. The reply.** `case`, `feature`, `enabled`, `written`, `restored`, `form`, `old_hash`, `new_hash`; `state` {`on`, `switch` {`path`, `value`, `off`}, `regions` [{`path`, `region`}], `settings` (the resolved spec entries of its tables)}; `diagnostics`: of the check of the new text, the VC240 and VC250 of this feature
+or with it in `with`, and the region diagnostics of its attachments; `counts` of the whole check. The check is stored with the revision, as `validate_case` does.
+
+**D9.** `docs/mcp-tools.md` (row and counts), one Studio inventory row, the golden entry, and the coverage page if it is generated from the inventory.
+
+D1 (optional `base_hash`), D3 (names of entries) and D5 (patches refused) are taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+## Checks
+
+L: `crates/rcfd-api/tests/feature_toggle_f1115.rs`. T: `crates/rcfd-mcp/tests/set_feature_f1115.rs`, through the `rcfd-mcp` server on fresh projects. Source of the limits: the acceptance, or the rule named; all are exact.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| L1 | a, c | every feature of the registry, with arguments made from the registry and the schema only: on, then off by `undo` | on after the first, equal bytes after the second, 70 of 70 | the acceptance | 70 | exact | code verification |
+| L2 | a, c | the same without `undo`: the off form | off, the off value where the switch has one, and every other line kept, 70 of 70 | the acceptance | 70 | exact | code verification |
+| L3 | a | the sources of the tool: a registry feature name as a string | 0 of 70 names | the lead's message | 0 | exact | code verification |
+| T1 | c | at least 12 toggles through the tool, over all switch forms, flow and solid, TOML and JSON, on files without the key, with the key at off and with comments: on, off | equal bytes, all | the acceptance | all | exact | code verification |
+| T2 | c | chains: A on, B on, B off, A off; on for one region, on for a second, off; on, an `edit_case`, off | bytes back; bytes back; feature off, the edit kept and `restored` false | the acceptance; D7 | met | exact | code verification |
+| T3 | a | each accepted write of T1: journal lines gained, revision of `new_hash` with the file's bytes, revisions gained | 1; present; at most 1 | the acceptance | 1; yes; 1 | exact | code verification |
+| T4 | b | the reply's `diagnostics` against `validate_case`'s on the written file, filtered by D8; one VC240 and one VC250 among the cases | equal, all; at least 1 each | the acceptance | equal | exact | code verification |
+| T5 | d | at least 6 wrong regions (wrong kind and missing; cell zone, patch, set; flow and solid) | 1003, all valid names of the kind, the nearest three, and every file of the project as before, all | the acceptance | all | exact | code verification |
+| T6 | a, c | refusals: unknown feature (nearest three names), a feature of the other case kind, a model without its value, a path of another feature, a region in `params`, a value out of range, a stale `base_hash` (1200) | each refused, every file as before | the acceptance; `edit_case`'s rule | all | exact | code verification |
+| T7 | a | `dry_run`, and on again with the same arguments | nothing written | D6 | met | exact | code verification |
+| E1 | e | three flow cases and one solid case, toggled, against the same case written by hand: the resolved settings; the result of the run | equal; equal bits, 4 of 4 | the acceptance | equal | exact | code verification |
+| N1 | e | negative control of E1: the hand case with one parameter changed | bits differ | E1 | differ | exact | code verification (negative control) |
+| N2 | c | negative control of T1: the bytes after on | differ from before, all | T1 | differ | exact | code verification (negative control) |
+| F1 | f | the golden against the base: entries added, removed or changed; `golden_every_tool_f1001`, `project_list_f270`, `tool_list_f275`, `doc_counts_f1021`, unedited | 1; 0; 0; pass | the acceptance | met | exact | unchanged default output |
+| G1 | g | unedited: `baseline_hashes`, `case_hashes_w48u`, the mesh hash tests, `default_f1`, `case_revisions_f1034`, `define_region_f1027`, `list_features_f1114`, `validate_case_f1032` and `validate_case_feature_rules_f1116`, `feed_f273`, `project_w48f`, `feature_registry_f1108` to `f1113`; lib tests of `rcfd-api`, `rcfd-workspace`, `rcfd-mcp` | pass | the acceptance; rule 3 | pass | exact | unchanged default output |
+| Q1 | rule 7 | fmt, clippy `-D warnings` of the three crates, `docs_site`, the Studio's inventory test, every `*.mutation.patch` applies, the proposal check, `process_report.py --check` | as stated | rule 7 | met | exact | code verification |
+
+**Mutations:** M1, `undo` is not recorded (T1; committed as `set_feature_f1115.mutation.patch`); M2, the region check is skipped (T5); M3, `zone` is not set beside the region (E1); M4, the off form ignores the variant (L2); M5, no revision is kept (T3); M6, the check after the edit is skipped (T6); M7, `old_hash` is not compared
+when the bytes are put back (T2, after a journal line with a changed `undo`).
+
+M7 needs a seed: T2 also runs a chain whose `undo` text was altered in the journal; the limit there is `restored` false and the feature off.
+
+## Decision rule
+
+**Done** if every row holds on one commit and the seven mutations are caught. **Partial** otherwise.
+
+## Not covered
+
+Switching off for some regions only (`regions` with `enabled: false` is refused). Keys the raw solid file holds outside its schemas, which the registry does not list. Settings written inline or over several lines, which `edit_case` refuses too. Rewriting JSON in place.
