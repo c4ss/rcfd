@@ -135,3 +135,40 @@ ran as part of the sweep. It gains a `[solver]` table; nothing else of the test 
 digests of the diagnostics of ten sliding cases, and those of the generated sector (`rotating` and `rest`, entries 2 and 7 of `RECORDED`) hold the two
 false MG002. Without them the digest is `0x29408f300d7c78bc`, the value recorded for the annulus. No form of a1 keeps the old digests. The
 test is not edited: its edit needs the maintainer's word (rule 2). It is left red, and named in the results.
+
+## Amendment 2, 2026-12-22: what the sweep found, and two more corrections (D4, D5)
+
+Written after the diagnostics were read and before any code of D4 and D5 or any run of their checks. No limit is changed.
+
+**Class F:** 0 false errors. The 59 flow files that build have no error; every flow file with an error does not build.
+**Class T:** 91 of 2041 cases have an error. The 2042nd record is empty: `case_revisions_f1034` ended an `rcfd-mcp` process while it wrote.
+A second run of that test program gave 8 cases, whose errors are listed in the results. Sorted:
+
+| Cases | Diagnostic | Sort |
+|---|---|---|
+| 69 (and 1 that does not run) | VC240 `particles.enabled`: `pa_evaporation`, `pa_breakup`, `pa_dispersion` | **false**: the case has no `[particles.evaporation]`, `[particles.breakup]` or `[particles.dispersion_from_model]` |
+| 1 | VC240 `turbulence.model`: `tu_plugin` (`rsm_tree`, `c6_plugin_key_equals_model_key`) | **false**: the plugin `rsm` runs with piso and pimple |
+| 3 | SV001 and VC240 `solids` (`coupled_cht`) | **false**: solids in a flow solved with `algorithm = "coupled"` (ADR 0029) |
+| 4 | VC200 `regions.r1.cell_zone` (`rotr`) | seed of F-1032, F-1034 and F-1076 |
+| 9 | VC200, VC220, VC261 (`participation_checks_f1118`) | seeds of F-1118: an interface or pair on an excluded zone |
+| 2 | VC260 (`region_roles_f1117`) | seed of F-1117: two roles of one zone |
+| 2 | MG003 (`validate_case_mesh_topology*_f1079`, T1) | seed of F-1079: a part joined to nothing |
+
+**D4.** These three groups are optional without a default, so a case without them has no `enabled` key, and a condition `enabled = false` does not
+hold on an absent key. In `rules.rs`, `eq false` on an absent `....enabled` key holds: a group that is not there is off. Of the two rule files
+only these three conditions read such a key (the others read keys that every resolved case has). The registry's lines stay, since a mutation patch of F-1109 has one as context.
+
+**D5.** `tu_plugin` also holds for the plugin `rsm` with piso or pimple, as `turb.rs::check` has it.
+
+**Not corrected, a follow-up:** the solids rule. SV001 is wrong for the coupled algorithm, and `feature_registry_f1108.rs` holds the text of the
+registry's line, so a correction needs an edit of an existing test. Until then `start_run` refuses a conjugate case with a solved flow.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| J4 | a3 | a particle case with simple and none of the three groups, run 3 steps and validated: errors; then each group enabled in it: VC240 | 0; then one naming its condition, 3 of 3 | the goal; F-1109 | 0; 3 | exact | code verification |
+| J5 | a3 | the plugin `rsm` with piso, run 3 steps and validated: errors; the plugin `k_omega_sst` with piso: VC240 of `tu_plugin` | 0; 1 | the goal; F-1109 | 0; 1 | exact | code verification |
+| W3 | a3 | the 91 cases of class T validated again on the corrected head | errors on exactly the 20 of the table above that are seeds or the follow-up | the table | 20 | exact | code verification |
+| B2 | rule 7 | unedited: `rules_w19c`, `feature_registry_f1108` to `f1113`, `f1140`, `f1230`, `validate_case_feature_rules_f1116` | 0 failed | rule 7 | 0 | exact | unchanged default output |
+
+Mutations: MU6, the change of `rules.rs` taken out (caught by J4); MU7, an absent key equals `false` for `enabled` conditions of every value (J4
+or B2); MU8, `tu_plugin` holds for every plugin with piso (J5).
