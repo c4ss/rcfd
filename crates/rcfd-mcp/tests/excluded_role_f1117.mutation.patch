@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test excluded_role_f1117 p1_an_excluded_zone_has_its_role_in_both_replies
+diff --git a/crates/rcfd-api/src/validate_case/participation.rs b/crates/rcfd-api/src/validate_case/participation.rs
+index aec6658ee..af8658653 100644
+--- a/crates/rcfd-api/src/validate_case/participation.rs
++++ b/crates/rcfd-api/src/validate_case/participation.rs
+@@ -16,9 +16,8 @@ use std::collections::BTreeSet;
+ 
+ /// The features that give a region a role, by their names in the registry (ADR 1276 D1). Every other region has the
+ /// default of its physics.
+-pub const ROLE_FEATURES: [(&str, &str); 4] = [
++pub const ROLE_FEATURES: [(&str, &str); 3] = [
+     ("cht_solids", "solid"),
+-    ("excluded_zones", "excluded"),
+     ("porous", "porous"),
+     ("rigid_sets", "rigid"),
+ ];
