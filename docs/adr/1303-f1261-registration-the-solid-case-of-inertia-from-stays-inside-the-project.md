@@ -128,3 +128,49 @@ dynamic mesh is not seeded, it takes the inertia through the same `motions::syst
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1: results, 2026-12-22
+
+The one registered run, on f6eea0227. `docs_site` had passed once before it.
+
+| Id | Value | Limit | Verdict |
+|---|---|---|---|
+| C1 | 9 of 9 seeds: one error, VC120 at the key; marker 0 times | 9; 0 | met |
+| C2 | `Simulation::new` 9 of 9, service (1003) 9 of 9; marker 0 times | 9 each; 0 | met |
+| C3 | 6 kinds accepted, 7 refused, the 3 single statements hold | all | met |
+| C4 | VC264: 0 outside, 1 inside | 0; 1 | met |
+| E1 | 3 reports and 3 runs of 2 steps: digests equal to the base; 0 errors | equal | met |
+| E2 | 6 run, 3 refused: digests of the runs and of the texts equal to the base | equal | met |
+| B1 | `baseline_hashes` 3 passed, 1 ignored; rcfd-api lib 167 passed; 5 more rcfd-api and 3 rcfd-mcp test files pass; all unedited | pass | met |
+| Q1 | formatting, clippy, `docs_site`, proposal, every tracked mutation patch applies; the process report fails on `docs/adr/index.md` only | as stated | met |
+
+On the base copy the same test file shows the gap: the six readable seeds S1, S2, S4, S5, S7 and S8 ran with the file from outside, in
+`validate_case` and in a run, and S6 quoted a word of the refused file. Before the digests were recorded, the flow mesh of the test was
+changed (48 and 40 cells around, 3 radially), because the first one was refused by the interface check of ADR 0112; no limit changed. The
+digests of the runs are asserted on Windows, where they were recorded, and only printed elsewhere.
+
+Mutations: MU0 (none) passes; MU1 fails C1, C2 and C3; MU2 C1, C2 and C4; MU3 C1 and C2; MU4 C3; MU5 C3, C4 and E1; MU6 C4. 6 of 6 caught.
+
+**Reported, not changed** (found by reading, not by a run): `solid_run` writes `mass_properties.file`, `random_vibration.table` and
+`.stress_table` without asking the sandbox; a project run has no sandbox for any file key; `restart.*` is not confined in the library.
+
+**Not run**: the integration suites as a whole, which are left to the hosted gate; its result is read by the lead.
+
+Size (agent), actual: done; 0; 0; 0; 300000 (the bytes read are an estimate, not a count).
+
+**Decision by the registered rule**: F-1261 **done**.
+
+## For the lead: roadmap entries
+
+F-1261:
+
+> Status: done
+> Note: ADR 1303, 2026-12-22, done: with Case::sandbox set, the solid case of motions.<n>.inertia_from, its mesh file and its superelement files are refused at inertia_from.solid_case when they lead outside the project, 9 of 9 seeds in validate_case (VC120) and in a run, no content quoted. Paths with .. or links that stay inside keep working; cases inside and cases without a sandbox keep their bytes. 6 of 6 mutations caught. Open: files solid_run writes, and project runs, which have no sandbox.
+
+Follow-up, deps F-1261: solid_run asks the sandbox for every file it writes.
+
+> Every limit not stated here is registered in the ADR before the run. The tool solid_run refuses with 1004 at the key, before anything is written, a mass_properties.file, random_vibration.table or random_vibration.stress_table that leads outside the root, on at least two seeded cases each; the list of output keys comes from one place in rcfd-api, and a test fails when an output key is missing from it; files inside the root keep their bytes.
+
+Follow-up, deps F-1261: A project run keeps the files its case reads inside the project.
+
+> Every limit not stated here is registered in the ADR before the run. A run started through the runner (start_run) has the project as its Case::sandbox: each file key of ADR 1303's table, with restart.from, restart.source_case and the source of a mesh recipe behind a link, is refused at its key when it leads outside the project, on at least two seeded cases per key; `rcfd run` started by hand without the option and cases inside the project keep their bytes.
