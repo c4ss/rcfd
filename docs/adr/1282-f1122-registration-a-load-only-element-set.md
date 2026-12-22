@@ -218,3 +218,87 @@ averages no stress. The limits stay: 7 of 7, and 7 of 7 with 0. The old tests st
 stand beside them with every member of the row. The library code is not changed. The corrected tests are run once.
 
 For the reader of a two-material case: with the key the static report is written, because the block is no longer in the mesh.
+
+## Addendum 2: results (2026-12-22)
+
+Library code of a0430f3f0 throughout. Each registered test was run once in release; R3 and W1 a second time, corrected, by
+addendum 1. "Met" is against the limits of the table above.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| S1 | 2.524e-14 | 1e-9 | yes |
+| S2 | 2.676e-14 | 1e-9 | yes |
+| S3 | 2.528e-14 | 1e-9 | yes |
+| M1 | 5.206e-6 (691.14543 Hz against 691.14183) | 1e-3 | yes |
+| M2 | 6.7e-16 | 1e-6 | yes |
+| H1 | 8.10e-7 | 1e-3 | yes |
+| H2 | 5.00e-6 | 1e-3 | yes |
+| T1 | 9.81e-6 | 1e-3 | yes |
+| B1 | 3.77e-15 | 1e-8 | yes |
+| C1 | all 12 values at most 9.8e-16 | 1e-12 | yes |
+| C2 | force 1.76e-12, moment 9.44e-13 | 1e-8 | yes |
+| P1 | sums 1.44e-15 and 2.22e-15; tributary shares 2.22e-15; the 12 and 35 nodes at x = L and no other | 1e-12; 0 wrong | yes |
+| P2 | gravity 9.05e-18, centrifugal 1.86e-18, Euler 8.2e-19, mass matrix 0 | 1e-12 | yes |
+| E1 | 270952 bytes, equal | equal | yes |
+| R1 | 4 of 4 | 4 of 4 | yes |
+| R2 | 17 of 17 (15 of a case, 2 of the library) | 17 of 17 | yes |
+| R3 | first run 6 of 7, then the test's set-up failed; corrected run 7 of 7 | 7 of 7 | yes, in the corrected run |
+| W1 | first run 7 of 7 reports, then the test's set-up failed; corrected run 7 of 7, and none without the key | 7 of 7; 0 | yes, in the corrected run |
+| D1 | all eight files pass, unedited | pass | yes |
+| D2 | `solid_node_set_selectors_f1028` 9 (2 ignored), `solid_rigid_modes_f1080` 12, `s1_...` pass | pass | yes |
+| D3 | `baseline_hashes` 3 (1 ignored), `case_hashes_w48u` 1; `w48v_case_hashes` 0 run, 1 ignored (deviation 2) | pass | yes |
+| X1 | all pass, unedited; `rcfd-fem --lib` 17 (1 ignored), `rcfd-api --lib` 165 (5 ignored), `docs_site` 2 | pass | yes |
+| N1 | 0.4523 | >= 1e-3 | yes |
+| N2 | 8.18e-2 | >= 1e-12 | yes |
+| H1b | 7 tests in 4 test binaries fail, named below | at least one | yes |
+
+**H1b, the held part** (D8). On a scratch copy with the registry entry `load_only` and its row in `ROLE_FEATURES`, these fail:
+`validate_case::participation::tests::e2_every_role_feature_is_in_the_registry` (`participation.rs` line 368: the solid has 2
+rules, 1 is asserted); in `feature_registry_f1108.rs` `a1_switches_and_attachments_match_the_schemas` and
+`n1_each_wrong_registry_is_refused_naming_its_cause`; in `feature_registry_f1112.rs` and in `feature_registry_f1113.rs`
+`z1_group_entries_and_conditions` and `n1_wrong_inputs_are_refused`. The estimate was 2 files. The run covered
+`rcfd-api` only (`--lib`, the three registry files, `solid_rigid_modes_f1080`, which passes); the tests of `rcfd-mcp` were
+not run with the entry. So the entry is not made, and `validate_case` and `inspect_mesh` still give `deformable`
+for a load-only set. That is no clause of the acceptance.
+
+**Mutations** (scratch copy, each made and run once, each log shows the crate compiled again):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | M1 (0.826), and N1, H1, H2, T1 | yes |
+| MU2 | C1 (the moments, 0.07 to 0.15), and C2 | yes |
+| MU3 | S3 (0.75) | yes |
+| MU4 | S1 (0.060), and S2, S3, M1, M2, H1, H2, T1, B1, P1 | yes |
+| MU5 | R1 | yes |
+| MU6 | R2 (the four sets that lose members) | yes |
+| MU7 | P2 | yes |
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-fem` and `rcfd-api`: exit 0. Clippy of both with
+`--release --all-targets -- -D warnings`: exit 0. `git apply --check`: 373 of 373 patches.
+
+**Deviations.** (1) Addendum 1: the set-up of R3 and W1 was wrong and was corrected before their second run; no limit, no
+library code changed. (2) `w48v_case_hashes` holds one test, an ignored print tool, so it checks nothing; the row D3 rests on the
+other two files. (3) H1b finds more failing tests than D8 found by reading.
+
+**Not run**: the ignored records of the existing files; the `rcfd-mcp` tests with the registry entry. The hosted gate is
+started after this addendum is committed; its result is the lead's to read.
+
+**Decision by the registered rule.** Every row is met and every mutation is caught by what it names. The rule gives "done"
+only without an amendment; addendum 1 corrects a defective set-up and nothing else, so the rule leaves the decision to the
+lead. Proposed: **done**.
+
+Size (actual): done; 0; 0; 1; about 700000 (an estimate, not counted)
+
+## Open questions for the maintainer
+
+1. **The role `load_only` in `validate_case` and `inspect_mesh`.** It needs a schema row, a registry entry and a row in
+   `ROLE_FEATURES`, and with them edits of existing tests: the digest tests of D1 (by reading) and the seven tests of H1b.
+   (a) Allow those edits in one step together with the other keys that are read beside the schema (`fatigue.fields`,
+   `nonlinear.indefinite_retry`); (b) allow them for this key alone; (c) leave the role out. **Recommendation: (a)**, since the same
+   digests change once and not once per key. Not taken here: it edits existing tests.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1282, 2026-12-22, done: [load_only.<name>] with element_set in a solid case takes an element set out of the stiffness, puts its mass as point masses on the nodes it shares with deformable elements and maps its loads there with their force and moment; a bar with a load-only tip block gives the closed-form tip displacement under end load, gravity and rotation within 2.7e-14 (limit 1e-9) and the first frequency 691.145 Hz against 691.142 (5.2e-6, limit 1e-3); a part with no deformable neighbour is refused; defaults keep their bits; 7 of 7 mutations caught; the set-up of two test rows was corrected by an addendum before their second run; the key is read beside the schema, and the role load_only in validate_case and inspect_mesh is held, because its registry entry fails seven existing tests.
