@@ -68,3 +68,12 @@ Two ignored records (`solid_case_excluded_sets_f1120.rs` `u1`, `solid_case_load_
 ## Not covered
 
 Shells (their stresses are per element). `[fatigue]` with two materials (D4). The per-material values as arrays of their own in the `.vtu`. A better stress at an interface than the volume-weighted average.
+
+## Amendment 1, 2026-12-22: the weights with unequal volumes
+
+Written after the first run, in which every row was met, and before the run of this row. All elements of the bars and of B1 have one volume, and the existing test of the weights (`sb_recover` X3) is on `nodal_average` alone,
+so nothing shows that D1 weighs by volume. No limit is changed; a check is added:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B3 | a2 | the body with its inner nodes moved, so that the element volumes differ by more than 10 %, two materials with Poisson ratio 0.3 under a displacement that is not linear: at every node the averages of D1 against `nodal_average` over `left` and over `right` | equal bits | the acceptance ("averaged per material") | equal | exact | code verification |
