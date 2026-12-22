@@ -9,7 +9,7 @@ use crate::case::{Case, Diagnostic};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_fv::overset::{MassMode, OversetCoupling, OversetInfo, OversetSolver};
-use rcfd_fv::pimple::{PimpleSolver, StepInfo};
+use rcfd_fv::pimple::{Divergence, LagAction, PimpleSolver, StepInfo};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::gen::{self, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
@@ -265,6 +265,9 @@ impl OversetRun {
         s.p = ov.p.clone();
         s.phi = ov.phi.clone();
         s.time = ov.time;
+        // F-1273, ADR 1316: the estimates of `solver.pressure_lag_check`, reported as those of the tree solver
+        s.lag_estimates.clone_from(&ov.lag_estimates);
+        s.lag_warnings.clone_from(&ov.lag_warnings);
         let si = StepInfo {
             step: s.history.len() + 1,
             time: info.time,
@@ -276,6 +279,20 @@ impl OversetRun {
             p_iters: info.p_iters,
         };
         s.history.push(si);
+        let raise = (s.settings.pressure_lag_check).is_some_and(|c| c.action == LagAction::Raise);
+        if let (true, Some(w)) = (raise, s.lag_warnings.last()) {
+            s.diverged = Some(Divergence {
+                step: w.step,
+                outer: None,
+                stage: "pressure-lag check",
+                quantity: "lag amplification",
+                cell: Some(w.cell),
+                value: w.rho,
+                limit: s.settings.divergence_courant_limit,
+                diffusion: f64::NAN,
+                info: si,
+            });
+        }
         Ok((si, info))
     }
 }

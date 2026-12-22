@@ -2335,6 +2335,9 @@ impl Simulation {
                     c.start = 2;
                 }
                 s.pressure_lag_check = Some(c);
+                // F-1273, ADR 1316: on every moving mesh, and again when the diffusion or the flow has grown
+                s.moving_mesh_lag = true;
+                s.lag_follow = Some(Default::default());
             }
             s.amg_pressure = geom.n_cells() > 2000;
             // ADR 0183 P-A (opt-in): the Barth-Jespersen-limited linear-upwind extrapolation of the momentum convection

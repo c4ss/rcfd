@@ -37,6 +37,7 @@ use std::sync::Arc;
 pub mod closure;
 pub(crate) mod face_consistent;
 pub mod fractional;
+pub mod lag_follow;
 pub mod moving;
 pub mod sliding_bdf2;
 
@@ -243,6 +244,10 @@ pub struct PimpleSettings {
     /// (`PimpleSolver::max_cell_diffusion`), the estimate and the remedies. Not applied on a moving mesh or to the fractional
     /// step. Default `None` (bit-identical).
     pub lag_onset_refusal: Option<usize>,
+    /// Make the estimate of `pressure_lag_check` again after its `start` step when the lag numbers of the cells have grown
+    /// (F-1273, ADR 1316), until one estimate reaches 1. `None` (default) = only at the steps `pressure_lag_check` names. The
+    /// estimates change no field.
+    pub lag_follow: Option<lag_follow::LagFollow>,
     /// F-743 (ADR 0664): make the rotated partner of the rotationally periodic pairs implicit in the momentum predictor, as
     /// ADR 0046 D1 does for translational pairs. The partner term `coef (R u_partner)_k` of every rotational pair goes into
     /// one block system of the active velocity components (entries `coef R_kj`), its lagged value is removed from the
@@ -1226,6 +1231,7 @@ impl PimpleSettings {
             outer_frozen_laplacian_gradient: false,
             outer_field_record: Vec::new(),
             lag_onset_refusal: None,
+            lag_follow: None,
             rotational_periodic_implicit: false,
             coupled_non_orth: false,
             coupled_non_orth_without_pressure: false,
@@ -1263,8 +1269,9 @@ impl PimpleSettings {
     /// PIMPLE defaults: several outer iterations with under-relaxation.
     ///
     /// One pressure corrector: with `alpha_u = alpha_p = 1` a lagged pressure error grows in every step longer than about
-    /// `c0/lambda_d` (`c0` 1 for Euler and 1.5 for BDF2, `lambda_d` the viscous part of the momentum diagonal per volume), on a
-    /// fixed and on a sliding mesh (ADR 0073, ADR 1311). Then use `n_correctors = 2` or the relaxation set here.
+    /// `c0/lambda_d` (`c0` 1 for Euler and 1.5 for BDF2, `lambda_d` the momentum diagonal per volume without its time term:
+    /// viscous coefficients and outflow), on a fixed and on a sliding mesh (ADR 0073, 1311, 1315). In a nearly inviscid flow that is
+    /// a Courant number of about 1.5. Then use `n_correctors = 2` or the relaxation set here.
     pub fn pimple(nu: f64, n_outer: usize) -> Self {
         PimpleSettings {
             n_outer,
@@ -1460,6 +1467,8 @@ pub struct PimpleSolver {
     pub lag_fluid: Option<LagFluid>,
     /// When `Some`, the check of the step keeps the mode of its last estimate here (ADR 0388 D2, for `lag_trial_mode`).
     lag_mode: Option<Vec<f64>>,
+    /// The last estimate, for `settings.lag_follow` (ADR 1316).
+    lag_follow: lag_follow::FollowState,
     /// Set by [`PimpleSolver::project_immersed_start`] (F-515, ADR 0425 D3): the start was projected onto the fluid region of
     /// the immersed bodies, and the refusal of ADR 0374 D2 is lifted. Cleared by `reinitialise`. `false` from `new`.
     start_projected: bool,
@@ -1561,6 +1570,7 @@ impl PimpleSolver {
             immersed_lag: false,
             lag_fluid: None,
             lag_mode: None,
+            lag_follow: Default::default(),
             start_projected: false,
             outer_record: Vec::new(),
             outer_velocity: Vec::new(),
@@ -1606,6 +1616,7 @@ impl PimpleSolver {
             immersed_lag: self.immersed_lag,
             lag_fluid: self.lag_fluid,
             lag_mode: None,
+            lag_follow: Default::default(),
             start_projected: self.start_projected,
             outer_record: Vec::new(),
             outer_velocity: Vec::new(),
@@ -1974,6 +1985,13 @@ impl PimpleSolver {
             && s.pressure_lag_check
                 .is_some_and(|c| self.step_no == c.start.max(1) || (c.every > 0 && self.step_no % c.every == 0));
         let mut lag_ctx: Option<LagCtx> = None;
+        // ADR 1316: the settings of the repeated estimate where one may follow, the lag numbers of a step that makes an
+        // estimate, and whether that is a repeated one
+        let lag_follow = s.lag_follow.filter(|_| {
+            lag_here && self.lag_warnings.is_empty() && s.pressure_lag_check.is_some_and(|c| self.step_no >= c.start)
+        });
+        let mut lag_number: Option<Vec<f64>> = None;
+        let mut lag_repeated = false;
         // ADR 0156: the adaptive corrector count (on a moving mesh only with `moving_mesh_lag`, ADR 0223 E0)
         let cc = if lag_here { s.corrector_control } else { None };
         let n_lo = s.n_correctors.max(1);
@@ -2523,7 +2541,13 @@ impl PimpleSolver {
                     res,
                 );
             }
-            if lag_due && last {
+            if let (Some(f), true) = (&lag_follow, last) {
+                let dt_c0 = dt / (c1 - c2);
+                let d: Vec<f64> = a_p.iter().zip(&vol[..]).map(|(a, v)| a * dt_c0 / v - 1.0).collect();
+                lag_repeated = !lag_due && self.lag_follow.due(f, self.step_no, &d, outer + 1);
+                lag_number = (lag_due || lag_repeated).then_some(d);
+            }
+            if (lag_due || lag_repeated) && last {
                 lag_ctx = Some(LagCtx {
                     mats: mats.clone(),
                     links: links.clone(),
@@ -3007,7 +3031,26 @@ impl PimpleSolver {
         }
         if let (Some(ctx), Some(chk)) = (&lag_ctx, s.pressure_lag_check) {
             // the count the step used (the configured one unless the adaptive control is on)
-            let (rho, cell, mode) = self.lag_amplification_n(ctx, n_corr_final, chk.iterations.max(2), None);
+            let start = lag_repeated.then(|| self.lag_follow.start(n)).flatten();
+            let (rho, cell, mode) = match (lag_follow, lag_repeated) {
+                (Some(f), true) => {
+                    // ADR 1316: from the last mode, with a loose tolerance of the map's pressure solves
+                    let kept = self.lag_fluid;
+                    self.lag_fluid = Some(LagFluid {
+                        zero_start: kept.is_some_and(|o| o.zero_start),
+                        fluid_norm: kept.is_some_and(|o| o.fluid_norm),
+                        tol_rel: Some(f.tol_rel),
+                    });
+                    let its = if start.is_some() { f.iterations } else { chk.iterations };
+                    let out = self.lag_amplification_n(ctx, n_corr_final, its.max(2), start.as_deref());
+                    self.lag_fluid = kept;
+                    out
+                }
+                _ => self.lag_amplification_n(ctx, n_corr_final, chk.iterations.max(2), None),
+            };
+            if let Some(d) = lag_number.take() {
+                self.lag_follow.keep(self.step_no, d, rho, mode.clone(), lag_repeated);
+            }
             if self.lag_mode.is_some() {
                 // ADR 0388 D2: the mode for `lag_trial_mode`
                 self.lag_mode = Some(mode);

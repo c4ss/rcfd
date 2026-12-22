@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1315",
+  "item": "F-1272",
+  "base": "943176e006627411e9ba1808814f7ce6f69abd39",
+  "status": "done",
+  "note": "ADR 1315, 2026-12-22, done: the sliding order case of ADR 1286 diverges at steps of 8 q720 with Euler (12 q720 with BDF2) through the pressure lag of one pressure corrector without relaxation, the cause found in ADR 1311, and not through the sliding step: the same joined mesh at rest diverges too. ADR 1311 had called it unexplained because it counted only the viscous part of the momentum diagonal; the implicit part of convection counts as well, and ADR 1311 has an addendum that says so. With two correctors, the default of a case, both runs are stable over 100 steps. Since F-1269 a [mesh.sliding] run with one corrector is warned of by name when the ADR 0073 estimate reaches 1; that is now checked for this case from both sides: Euler 5 q720 decays (0.51) and 7 q720 grows (1.34), BDF2 7.5 q720 decays (0.51) and 11 q720 grows (1.51). The closed-form step with both parts, 4.7 q720, is safe; with the viscous part alone it would be 13 q720. No solver line changed. The shipped sliding cases use two correctors and have estimates of 0.002 to 0.07. For a fan the limit of one corrector is a Courant number of about 1.5; a probe with two correctors and nu 1e-5 was stable at 6 and grew at 11, which is not covered by a check. Three of three mutations caught.",
+  "follow_ups": [
+    {
+      "title": "The limit of two pressure correctors at the Courant numbers of a fan",
+      "deps": [
+        "F-1272"
+      ],
+      "key": "two-corrector-courant-limit",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. For the order case of ADR 1286 with nu 1e-5 the largest Courant number at which a run with the default of two pressure correctors stays bounded is found for Euler and BDF2, with piso and with pimple of 3 outer iterations, on the turning pair and on the mesh at rest (the probe of ADR 1315: stable at 6, growing at 11). The pre-run estimate SV301 is compared with it from both sides, also when the estimate rises during the run. Either SV301 or a run-time check warns by name above the limit, or the docs name the Courant number and the settings that raise it."
+    }
+  ]
+}
