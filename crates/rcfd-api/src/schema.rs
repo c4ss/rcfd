@@ -393,7 +393,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "coarse_factor",
-            Schema::int(2).range(2.0, 8.0).doc("method = coarse: the cell counts of the generator are divided by this factor for the pre-solve"),
+            Schema::int(2).range(2.0, 8.0).doc("method = coarse: the cell counts of the generator, or of the recipe of a built mesh file, are divided by this factor for the pre-solve"),
         )
         .field(
             "coarse_iterations",

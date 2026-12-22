@@ -1897,7 +1897,7 @@ Errors name the setting, for example `sources.bed.register: unknown register 'x'
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `initial.method` | `uniform` | `uniform` (the existing start, bit-identical), `potential` or `coarse` |
-| `initial.coarse_factor` | 2 | `coarse`: the cell counts of the generated mesh are divided by this factor (2 to 8) |
+| `initial.coarse_factor` | 2 | `coarse`: the cell counts of the generated mesh, or of the recipe of a built mesh file, are divided by this factor (2 to 8) |
 | `initial.coarse_iterations` | 200 | `coarse`: iteration cap of the coarse pre-solve |
 
 `potential` and `coarse` both apply to the steady `simple` / `simplec` algorithms. The start only changes the initial
@@ -1911,8 +1911,9 @@ or the patch.
 
 `coarse` runs the same case with `initial.method = "uniform"` and `solver.max_iterations = coarse_iterations` on a mesh with
 the cell counts divided by `coarse_factor`, and interpolates the result (non-conservative) to the fine mesh. It works on
-generated meshes only (`box_2d`, `channel_2d`, `cavity_2d`, `wedge_2d`, `nozzle_2d`, `cylinder_ogrid`, `annulus_3d` and the
-two interface variants), and the counts must divide.
+generated meshes (`box_2d`, `channel_2d`, `cavity_2d`, `wedge_2d`, `nozzle_2d`, `cylinder_ogrid`, `annulus_3d`,
+`pipe_sweep` and the two interface variants) and on mesh files that `build_mesh` wrote for one of these families, whose
+recipe gives the counts; the counts must divide.
 
 Not verified: that a potential start reduces the iterations of a recirculating flow (it did not for the backward-facing step,
 ADR 0019 I2).

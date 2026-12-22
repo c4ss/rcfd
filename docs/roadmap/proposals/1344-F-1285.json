@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1344",
+  "item": "F-1285",
+  "base": "d5a35356472e508eda101e91d0d5a600fc07f3d6",
+  "status": "done",
+  "note": "ADR 1344, 2026-12-22, done: initial.method = coarse takes pipe_sweep on the generator path and on a built pipe, dividing mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor; on a periodic and two open pipes the built file gives the generator path's bits at the start and after 5 iterations, and the start equals a transfer done by hand with 0 differing values; the families without the method keep their refusal texts (8 of 8), defaults keep their bits, 3 of 3 mutations caught.",
+  "follow_ups": []
+}
