@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_select_tests_f1235.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index b1d1af646..f7fa24c5f 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -197,7 +197,7 @@ def joins_file(d, path, f):
+     include (ADR 1322 D2). An edge too many only selects more."""
+     here = posixpath.dirname(path)
+     declared, inline, attrs = d[6]
+-    if any(posixpath.normpath(posixpath.join(here, a)) == f for a in d[5] + attrs):
++    if any(posixpath.normpath(posixpath.join(here, a)) == f for a in d[5]):
+         return True
+     if inline and any(f.endswith("/" + re.sub(r"^(?:\.{1,2}/)+", "", a)) for a in attrs):
+         return True
