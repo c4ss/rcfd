@@ -1,0 +1,153 @@
+# ADR 1313: F-1271 registration: the wall-velocity stress in loads, reports and wall files
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1271 was committed and before any registered run.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief
+`docs/adr/briefs/f1271-wall-velocity-consumers.md` ([the brief](briefs/f1271-wall-velocity-consumers.md)) under
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1271-wall-velocity-consumers` at a6b1a193e
+(the lead's ninth batch b601ed074 with F-1246, dfbfaa549, merged). Scratch folder
+`E:/projects/cfd/w49i-work/f1271-wall-velocity-consumers-scratch`.
+
+Size (agent): done; 0; 0; 0; 120000
+
+## Why
+
+[ADR 1305](1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md) (F-1246) gave the wall of a coupling the velocity
+gradient along the wall from the wall's own points. The body motions, the reports and the wall files kept the wall cell, or
+nothing at all.
+
+## Who uses which evaluation today
+
+The viscous load of a wall per area is `-rho nu (s + n (n . s) + q)`, `s = (u_wall - u_c)/dn`, `q` the tangential part of `(grad u)^T n`. For
+a rigid motion of the wall with angular velocity `w`, `q = n x w`.
+
+| output | function | `q` today | with the key |
+|---|---|---|---|
+| `wall_shear`, `wall_y_plus` in `wall_<patch>.vtp` (laminar, constant viscosity) | `rcfd_post::derived::wall_shear` by `postproc::wall_arrays` | **left out** | wall |
+| reports `force`, `moment`, `force_coefficient`, with the `*_effective` and `total_second_order` components | `rcfd_post::integrals::wall_force_and_moment*` by `Simulation::eval_report` | wall cell | wall |
+| load of a solved body (`dynamic_mesh.six_dof`), loose and strong; of a region motion | `MovingMesh::load`, `fsi::strong_step_motion` | wall cell | wall |
+| load of a solved rotation on `[mesh.sliding]` | `SlidingJoin::load` | wall cell | wall |
+| load of a solved rotating frame | `FrameMotion::begin` | wall cell | wall |
+| the wall of `[cosim]` | `cosim::FlowWall` | wall cell | wall, from its points (ADR 1305) |
+| report `y_plus` (turbulent runs) | the turbulence model's own `y_plus_boundary` | not a function of `q` | unchanged |
+| `turbo::torque_on_fluid`, `design/adjoint.rs` (library, no case key) | `wall_force_and_moment` | wall cell | unchanged |
+
+`docs/particles.md` describes the wall shear as a drive of the wall film; no program of the repository reads the arrays back.
+
+## What today's outputs lack: exploratory measurement (disclosed, not a registered run)
+
+The design below was coded on a `git archive` copy with its own target folder and the tests ran there (`p1.log`, `p2.log`, `p3.log`).
+
+**The turning cylinder of the acceptance**: `R1 = 1`, `R2 = 2`, 128 x 32 cells. The shear on the inner wall is `mu (dv/dr - v/r) = -(5/3 + 1) mu
+Omega`; the written one keeps `5/3`, so it lacks 37.5 % of the stress (50 % for `R2 -> oo`), at every mesh.
+
+| | exact | today | with the key |
+|---|---|---|---|
+| torque of the report, wall turning over a fixed mesh | `-1.675516` | `-1.648614` (-1.6 %) | `-1.674505` (-0.06 %) |
+| torque of the written wall shear, the same | `-1.675516` | `-1.046439` (**-37.5 %**) | `-1.674505` (-0.06 %) |
+| the report, wall turning with the mesh | `-1.675516` | `-1.650322` (-1.5 %) | `-1.676241` (+0.04 %) |
+| the written wall shear, the same | `-1.675516` | `-1.048216` (**-37.4 %**) | `-1.676241` (+0.04 %) |
+| `y+` of the first cell | | `0.02027` | `0.02564` (the root of the stress: 21 % low today) |
+
+**The fan passage** `cases/axial_fan_sector/axial_fan_sector.toml` as shipped (laminar, `nu = 0.02`, rotating frame at 20 rad/s; hub and
+blade at rest in the frame, the casing turning backwards in it), converged in 356 iterations:
+
+| torque about the axis | report today | report with the key | written shear today | written shear with the key |
+|---|---|---|---|---|
+| casing | `0.113609` (+0.44 %) | `0.113115` | `0.146755` (**+29.7 %**) | `0.113137` |
+| hub | `-2.7692e-3` (-0.50 %) | `-2.7831e-3` | `-2.7818e-3` | the same bits |
+| blade (pressure included in the report) | `-4.7034e-2` (-1.5 %) | `-4.7756e-2` | `-9.7335e-3` | the same bits |
+
+**What it means for the fan work.** Reports are wrong by the order of a per cent, and by less as the wall cell shrinks. The written wall
+shear on a wall that turns *in the frame of the run* is wrong by a fixed share that no mesh removes: `mu Omega` against the
+stress. The hub and the blades of a rotating-frame run are at rest in the frame, so theirs is right; the casing's is not. That
+share falls with the Reynolds number: for a 120 mm fan at 2000 rpm in air (`Omega = 209 1/s`, `nu = 1.5e-5`, an assumed friction
+velocity of `0.6 m/s`) it is `Omega nu/u_tau^2`, about 0.9 %. So the item matters for laminar shafts, seals and bearings, and little for a
+turbulent fan, whose runs write no `wall_shear` today in any case. The last estimate is arithmetic, not a measurement.
+
+## Design
+
+### D1. The gradient from the wall's faces
+
+`sixdof::wall_tilt(geom, patch, u_boundary) -> q` per wall face: the tangential vector `q` that fits `q . (x_k - x_f) = n_f . (u_k - u_f)`
+over the faces `k` of the patch that share a point with `f`, by least squares with the weight `1/d^2`. For `u = v0 + w x r` the right side is
+`(n_f x w) . (x_k - x_f)`, so the fit is exact for every rigid motion on a wall of any shape, over edges and at the rim of a patch as well; it is
+exactly zero for a wall at rest, in translation, or plane and sliding in itself. If the neighbours lie on one line (a mesh one
+cell deep) the direction they do not see gets zero.
+
+It needs only the face velocities of the boundary condition, so it is the same for a mesh that moves, a `moving_wall`, a velocity
+expression, a sliding rotor and a rotating frame. ADR 1305 evaluated the points of the wall instead, which these consumers do not
+have; its objection to a fit (edges, rims) does not hold for this form, because the normal of the face itself is used, not the
+neighbours'. The wall of `[cosim]` keeps the evaluation of ADR 1305, and row L5 compares the two. Taken on the maintainer's standing instruction of 2026-11-11 (take
+the recommendation).
+
+`moving_wall` with `wall_velocity_projection = "tangential"` turns the velocity of each facet into its plane. On facets that are not
+symmetric about their centre this is no rigid motion, and the fit has an error of first order in the facet: on the casing of the fan passage
+14 % of `Omega` on the worst face, 0.17 % in the mean, 1.5e-4 in the torque (row GT).
+
+### D2. The option
+
+- `sixdof::WallStress { OwnerCell (default), WallVelocity }`, moved from `cosim`, which re-exports it. `PimpleSettings::wall_stress` carries it to the
+  body motions, which all hold the flow solver; no signature of a public function changes. `sixdof::patch_force_moment_with` takes the
+  parts of the load in one struct.
+- `integrals::wall_force_and_moment_wall_velocity`, `wall_force_and_moment_second_order_wall_velocity`, `derived::wall_shear_wall_velocity` beside the existing functions.
+- With a turbulent wall viscosity `q` gets the same effective viscosity that the transposed part has today.
+
+### D3. The case key
+
+The optional table `[solver.wall_loads]` with the key `stress = "owner_cell" | "wall_velocity"`; one key for every output of the table
+above. Refused at the key with the compressible, multiphase and variable-density solvers. Additive: a row of the Studio inventory
+and an entry of `schema_ui.toml`.
+
+The first draft on the scratch copy was a plain key `solver.wall_stress`. `case_hashes_w48u` (row H1) failed with it: a plain key with a default enters the data,
+text and hash of every case, 29 recorded ones among them. The test's list of such keys was not extended; an optional table stays out of a case
+that does not set it, the way `solver.rhie_chow` and `solver.gradient_equations` went. With the table H1, the schema, registry and
+`schema_ui.toml` tests passed on the copy (`q2.log`).
+
+## Checks
+
+Test file `crates/rcfd-api/tests/wall_stress_key_f1271.rs`. Estimates are the values of the exploratory run.
+
+| id | check | limit | source of the limit | estimate | margin | kind |
+|---|---|---|---|---|---|---|
+| S1 | wall turning over a fixed mesh, 128 x 32, steady: torque of the report against the closed form | `<= 1e-2` | acceptance of F-1271 | `6.0e-4` | 16 | code verification |
+| S2 | the same: integral of `wall_shear` read back from the written `wall_cylinder.vtp` | `<= 1e-2` | acceptance of F-1271 | `6.0e-4` | 16 | code verification |
+| M1 | the ring and its mesh turning, outer wall at rest on it, 100 steps to `t = 2`: the report | `<= 1e-2` | acceptance of F-1271 | `4.3e-4` | 23 | code verification |
+| M2 | the same: the written wall shear | `<= 1e-2` | acceptance of F-1271 | `4.3e-4` | 23 | code verification |
+| Q | S and M with the key and without it: velocity at the end | equal bits | tolerance table, bit identity (no load drives these flows) | equal | 1 | code verification |
+| G | `wall_tilt` of an oblique rigid motion on blade, hub and casing of the fan passage against `n x w`, worst face; of a translation; of a plane wall sliding in itself | `<= 1e-10`; exactly 0; exactly 0 | tolerance table, closed form (exact scheme) `1e-9`, tightened | `2.1e-13` | 470 | code verification |
+| GT | the casing with the velocities of `moving_wall`, tangential: the torque of `q` | `<= 1e-2` | acceptance of F-1271, its torque limit | `1.5e-4` | 68 | code verification |
+| H | a flow without symmetry on the ring: reports `force` viscous, `moment` total, `force` `total_second_order`, and every face of the written shear, against the formula written out in the test | `<= 1e-10` | tolerance table, closed form, tightened | `8.5e-13` | 118 | code verification |
+| L1 | free body, loose coupling: `I dw/dt` of a step against the report at its start, key on and off | `<= 1e-8` | tolerance table, two routes, loosened for the difference of two speeds | `2e-15` | 1e6 | code verification |
+| L2 | free body, strong coupling (tolerance `1e-9`): against the report at the end of the step | `<= 1e-7` | 100 times the coupling's own tolerance | `9.7e-11` | 1000 | code verification |
+| L3 | solved rotor on `[mesh.sliding]`: as L1 | `<= 1e-8` | as L1 | `3e-15` | 1e6 | code verification |
+| L4 | solved rotating frame: as L1 | `<= 1e-8` | as L1 | `3.3e-11` | 300 | code verification |
+| L5 | the key reaches the wall of `[cosim]`; its torque (points) against `patch_force_moment_with` (faces) | `<= 1e-10` | tolerance table, closed form, tightened | `2e-16` | 1e6 | code verification |
+| LK | L1 to L5: the load with the key apart from the default's | `>= 1e-3` | a thirtieth of the gap expected from the wall cell (3 %) | `3.2e-2` | 31 | code verification |
+| V | refusal at the key with three solvers and none without it; an unknown value; an unknown patch and a wrong length | each | rule of the sibling keys and functions | refused | 1 | code verification |
+| D | default: torque, velocity, wall shear and y+ of four short runs (fixed, turning, loose body, strong body) against the hash `0x5e5cef0af9391379`, recorded on the unchanged code at a6b1a193e (one machine, ignored test) | equal hash | tolerance table, bit identity | equal | 1 | unchanged default output |
+| F | the fan passage (ignored record, printed): hub shear unchanged; casing torque of the report against the written shear | `0`; `<= 1e-2` | a wall at rest has `q = 0`; acceptance of F-1271 | `0`; `1.9e-4` | 1; 52 | code verification |
+| X0 | `baseline_hashes`, the schema, registry and golden tests, the existing tests of force reports, body motions, sliding, frames and coupling, unit tests of the touched crates, `docs_site`; none edited | pass | tolerance table, bit identity | pass | 1 | unchanged default output |
+
+Negative control NC1: without the key the written wall shear of S and of M misses the closed form by at least `0.3` (`0.375` expected).
+
+| mutation | expected to be caught by |
+|---|---|
+| MU1 the written wall shear ignores the key (**committed** as `wall_stress_key_f1271.mutation.patch`) | S2, M2, H |
+| MU2 the force reports ignore it | S1, M1, H |
+| MU3 the second-order report ignores it | H |
+| MU4 the sign of `wall_tilt` | G, S, H |
+| MU5 five load sites, each on the owner cell: body loose, body strong, sliding, frame, wall of `[cosim]` | L1, L2, L3, L4, L5, one each |
+
+MU5 is one build: its five edits lie in five functions, each reached by one of the tests.
+
+## Decision rule
+
+**Done** if every row meets its limit in the one registered run, NC1 holds and every mutation is caught. **Partial** if a limit is
+missed with a recorded number or met only after an amendment. No clause claims agreement with a measured case.
+
+## Not covered
+
+`turbo::torque_on_fluid` and the adjoint objective; a wall shear array for turbulent or variable-viscosity runs, which is refused today; the first-order
+error of the one-sided normal difference; walls that deform within a facet; the measurement of a turbulent fan.
