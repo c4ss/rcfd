@@ -18,7 +18,7 @@ Euler and BDF2, and not with the rotor at rest. The cause was not looked for.
 ## The cause, isolated on a scratch copy (disclosed)
 
 **It is not the sliding step.** It is the pressure lag of a step with one pressure corrector, described in
-[ADR 0073](0073-wave34b-tg-order-floor-pimple-one-corrector.md) R5. The set-up uses `PimpleSettings::pimple(nu, 3)`, which has **one** corrector, with its relaxation replaced by
+[ADR 0073](0073-wave34b-transient-floor-pimple-lag.md) R5. The set-up uses `PimpleSettings::pimple(nu, 3)`, which has **one** corrector, with its relaxation replaced by
 `alpha_u = alpha_p = 1`. In that model a lagged pressure error is multiplied per outer iteration by `kappa = (lambda - lambda_d)/(c0/dt + lambda)`, with `|kappa| <= D = lambda_d dt/c0`
 for every mode `0 <= lambda <= 2 lambda_d`; without relaxation the step multiplies it by `kappa^n_outer`.
 
@@ -131,3 +131,50 @@ Every row with a limit met in the one registered run and each mutation caught: *
 
 The onset with two or more correctors across thin cells (ADR 0214; SV301 estimates it before the run); an eddy viscosity that grows after the checked step; the check on `[dynamic_mesh]` runs
 (ADR 0223 Q2); the divergence at `8 q720` of ADR 1286; agreement with a measured case.
+
+## Addendum 1: results (2026-12-22)
+
+Rows A, C, R, G, L, S ran on bd631341e, rows W and D on the commit after it, release profile, Windows, the shared machine. No library line and no limit was changed after a run.
+
+| Id | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| A | `1e-10` | steps in turn: Euler `6.26e-15`, BDF2 `7.05e-15`; 0.0075: Euler `1.36e-14`, BDF2 `4.54e-15` | yes |
+| C | passes 1e-2 | at steps 15, 25, 9, 12 in the same order | yes |
+| R | `>= 10`; `<= 1` | rotor at rest 58.2, fixed ring 51.7; ring with two correctors `6.0e-2` | yes |
+| G | 10 % | Euler 5.221 against 5.181; BDF2 5.211 against 5.181 | yes |
+| L- | `< 1`; `<= 1` | Euler 0.0015: 0.725, `3.0e-2`; BDF2 0.00225: 0.725, `3.0e-2` | yes |
+| L+ | `>= 1`; `>= 10` | Euler 0.0020: 1.649, `4.3e6`; BDF2 0.0030: 1.649, `3.8e6` | yes |
+| S | `< 1`; `<= 1` | `dt_s` 1.145e-3: 0.333, `5.0e-2` | yes |
+| W1 | one warning at step 1 | one, 59.98 per step, names both keys | yes |
+| W2 | none | none in the three runs | yes |
+| W3 | stopped at step 1 | `diverged` after 1 step | yes |
+| W4 | one at step 1 | one, 23.9 per step | yes |
+| W5 | one at step 2 | one, 28.4 per step | yes |
+| W6 | `< 1` | 0.015 | yes |
+| D | equal bits | 17160 values equal; one estimate against none | yes |
+| X | 0 failed | 0 failed, after the correction of a link below; `baseline_hashes` unchanged | yes |
+
+The equal estimates of Euler and BDF2 in G and L are expected: the steps are in the ratio 1.5 of `c0`, and the model depends on `dt/c0` alone.
+
+**Mutations**, four of four caught: MU1 W1 (no warning); MU2 W5 (step 1); MU3 G (estimate 1.596 against a growth of 5.22); MU4 A (4.1 to 7.6). MU1 is committed as a patch.
+
+**Deviations.** (1) bd631341e holds a case test that did not compile, because the result of clippy was not read before the commit. The registered run of rows W and D was therefore made on the next
+commit, which changes that one line of the test; none of these rows had run before. (2) `docs_site` failed once on this ADR: the link to ADR 0073 named a file that does not exist. Only the link was corrected.
+
+Size (actual): done; 0; 0; 0; 200000
+
+Decision: **done** by the registered rule.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1311, 2026-12-22, done: the uniform flow that diverged on the turning annulus at k/omega 0.5 does so through the pressure lag of a step with one pressure corrector and no relaxation (ADR 0073), not through the sliding step. It diverges alike without a turbulence model, with the rotor at rest (58 per step) and on a fixed ring without an interface (52 per step) once the pressure is seeded, and the growth per step is that of the ADR 0073 estimate within 1 percent (5.22 and 5.21 against 5.18). The factor per step is the third power, for 3 outer iterations, of a number proportional to nu_eff dt/h^2 (over 1.5 with BDF2); the rotor speed enters weakly. With two correctors, the default of a case, the flow stays uniform to 1.4e-14 (limit 1e-10) over 100 steps at the recorded step sizes with Euler and BDF2. A [mesh.sliding] run with solver.n_correctors = 1 skipped solver.pressure_lag_check without a word; it now makes the check and warns by name (raise stops it) when the estimate reaches 1. The limit is checked from both sides: decay at 0.0015 (Euler) and 0.00225 (BDF2), growth at 0.0020 and 0.0030, for nu 0.501. No default bits change. Four of four mutations caught.
+
+> gap: The check looks once, at step 1 (2 with BDF2): an eddy viscosity that grows later is not seen. [dynamic_mesh] and [mesh.overset] runs with one corrector still skip it. Library callers get no warning unless they set pressure_lag_check and moving_mesh_lag. The divergence at steps of 8 q720 noted in ADR 1286 lies below this limit and is not explained.
+
+> Follow-up `lag-check-later-steps`: The pressure-lag check follows a growing eddy viscosity and covers every moving mesh. Every limit not stated here is registered in the ADR before the run. A run with one pressure corrector whose eddy viscosity carries the ADR 0073 estimate past 1 after its first step is warned of by name before the velocity error has grown by a factor of 1000, on a mesh at rest, a [mesh.sliding], a [dynamic_mesh] and a [mesh.overset] run. A run whose estimate stays below 1 gets no warning, fields are bit-identical with warn and off, and the estimates cost at most 5 percent of the run time of a 1000-step case.
+
+> Follow-up `sliding-large-step-divergence`: The divergence of the sliding order case at steps of 8 q720. Every limit not stated here is registered in the ADR before the run. The divergence noted in ADR 1286 (order case, 2 rad/s, steps of 8 q720 and more, nu_eff about 0.012, below the limit of ADR 1311) is reproduced and its cause isolated by switching one part of the step at a time, with a fixed mesh as control. Either it is removed, behind an opt-in if default bits would change, or the run is warned of by name above a limit checked from both sides.
+
+The same entries are in `docs/roadmap/proposals/1311-F-1269.json`.
