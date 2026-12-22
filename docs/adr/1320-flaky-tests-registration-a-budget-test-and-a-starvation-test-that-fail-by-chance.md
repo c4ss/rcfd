@@ -1,0 +1,120 @@
+# ADR 1320: flaky tests registration: a budget test and a starvation test that fail by chance
+
+Status: **REGISTERED 2026-12-22, written before any code of this work and before any run of its checks.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. The task came as a message of the lead, with no
+brief file of its own; the method is that of [ADR 1234](1234-flaky-tests-registration-three-tests-that-fail-at-random.md) and its
+brief `docs/adr/briefs/flaky-tests-three.md` ([the brief](briefs/flaky-tests-three.md)). It follows `docs/process/agent-rules.md`
+([the rules](../process/agent-rules.md)), version 7. Branch `flaky-tests-1222b`, base d9f1af34a, scratch folder
+`E:/projects/cfd/w49i-work/flaky-1222b-scratch`. Items: none.
+
+Size (agent): done; 0; 0; 1; 300000
+
+## What is asked, by clause
+
+(a) The cause of each failure, reproduced on purpose; (b) the failure rate before; (c) a corrected test that still catches the
+fault it is for, shown by a mutation of the product; (d) the rate after; (e) whether the product can have the fault. No existing
+test file is edited here: the corrections are patch files, proved in copies, for the maintainer.
+
+## What was read
+
+`crates/rcfd-runner/tests/runner_w47b.rs` (S1, S4a, S4c, S6, S9 and the helpers), `crates/rcfd-runner/src/runner.rs` (the loop, `schedule`,
+`launch`, `tick_active`, `finalize`, `set_terminal`, `shutdown`), `client.rs` (`ensure_runner_pid`), `store.rs` (`append_event`),
+`crates/rcfd-project/tests/edit_lock_f755.rs`, `crates/rcfd-project/src/atomic.rs` (`acquire`, the hooks), ADRs 0676, 1234 and 1269, and the
+logs of the failures. No external source.
+
+## What the logs say (read before this was written; no test was run)
+
+**S9** (`b10b-runner.log`): `assert_eq!(max_status, 1)` failed with left 0. All assertions before it held, so all three runs that fit
+(`fits` and the pair) had been run and ended `finished`: the sampler missed all three.
+
+**S6** (`b10-runner.log`): "S6 moved 0 steps in 300 ms running; paused in 0.194 s at step 2349; 0 steps in 1 s paused".
+
+**S1 of the edit lock** (hosted run 51047163314, `test_hooks.log`): the first assertion, `busy >= 9`, failed with 8. The time limits and the
+claim count were not reached; the values printed would have met them. The eight busy trials took 2.001 to 2.064 s. Trials 2 and 3 were
+accepted after 409.2 ms (holder cycles 3) and 1576.9 ms (cycles 16).
+
+## Causes proposed, to be tested
+
+**C1, S9.** The status sample and the OS sample are taken by one thread. The first pass reads the statuses (all queued), then calls
+`tasklist`; while that call lasts nothing is sampled. A run of 60 steps is `running` in `status.json` for about one or two polls of the
+runner (100 ms each). If the call outlasts the three runs, the next pass finds all terminal and the maximum is 0. A second way to the
+same message: `ensure_runner` returns only after all have ended. The lead's guess names the second; R1 is to tell them apart.
+It follows that the number is no measure of the budget when it is 0, and that a sampler that sees only part of the time could report 1
+under a broken budget (R3).
+
+**C2, S6.** The steps are those the runner has copied to `residuals.jsonl`, once in each pass of its loop. A pass that takes over 300 ms, or
+a solver that gets no processor for that long, gives 0. The window is a time, not an event.
+
+**C3, S1 of the edit lock.** The delay before each attempt returns in the first 50 ms of a hold, or *after 150 ms in any case*. The
+holder frees the lock and takes it again; if it is stalled between the two, or its removal of the file is slow, the 150 ms run out
+while the lock is free or about to be, and the attempt takes it. Arithmetic on trial 3: the 16th release is at about 1600 ms after the
+holder's start, the delay that began 50 ms into that hold ends at about 1700 ms, that is 1550 ms after the call began (it began at
+150 ms); 1576.9 ms was measured. Trial 2: the same sum gives 250 ms for the first end of the delay and 400 ms for the second; 409.2 ms
+was measured, so there the lock was still present at the first end. In an undisturbed trial the delay never reaches its end. A second way: the
+waiter itself is stalled between the return of the delay and its attempt.
+
+**C4, S4c.** As decision 9 for S4a: nothing keeps the solver from ending before the test looks for it.
+
+## Corrections (patch files under `docs/investigations/adr-1320/`)
+
+**P1, S9.** The number that must be 1 is taken from the runner's event log: each launched run is the interval from its `launched` event to its
+terminal state event (written in that order by one process, in nanoseconds), and the maximum is the most intervals that hold at the
+start of one. Under a right budget the terminal event of one run is written before the launch of the next. Under a broken one both
+are launched in one call of `schedule`, and an end is seen at the earliest one poll later. The sampler stays, as an upper limit
+(`max_status <= 1`), which it can only break rightly. The assertion and its text stay.
+
+**P2, S6.** The fixed 300 ms become a wait, of at most 10 s, until a further step is recorded.
+
+**P3, S4c.** Decision 9's change: pause before the shutdown, resume after the next runner is up.
+
+**P4, S1 of the edit lock.** The order is forced from both sides. The delay marks an attempt as under way when it returns in a hold's
+first 50 ms, and the holder does not release while one is; the delay has no way out by time except a panic after 30 s that names the stall. So
+every attempt meets a held lock, whatever the machine does. That must not become a lock that is simply held: the test also requires
+at least 7 releases in each busy trial. Derivation: the wait is counted in steps of at most 100 ms and ends at 2 s; within one hold the
+counted steps are at most the first (100), those inside the window (50) and the last (100), so 2 s need at least 8 holds and 7 releases. All
+limits of ADR 0676 stay. S2 uses the same helpers and must still pass.
+
+## Conditions
+
+Scratch copies of the tree with their own target folder. `rcfd.exe`, which is not under test, is copied from the lead's build of the
+same main (`lead-batch10-target`), not built. **L**, the made load: the test processes and 8 busy loops confined to 2 logical processors, four
+tests at once, at most 2 minutes for one row. A stall is made with a sleep in the scratch copy of the test, never in the product.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| R0 | b | the outcomes of the four tests in every hosted gate whose artifact still exists | a count | the task | few | 1 | code verification |
+| R1 | a, b | S9 unchanged but for time marks, 40 runs in L | a count; each failure's marks say which call spanned the runs | the task | some failures | 1 | code verification |
+| R2 | a | S9 with its first OS look held until all runs are terminal, 5 runs | 5 of 5 fail with left 0 | the task (forced order) | 5 | 1 | code verification |
+| R3 | e | product without the memory budget (M1), S9 with the OS look held until two of the three runs are terminal, 5 runs | a count of false passes | the task | unknown | 1 | code verification |
+| A1 | c, d | P1 in the conditions of R1 (40) and R2 (5) | 0 failures | the task | 0 | 1 | code verification |
+| M1 | c | P1 on the product without `used_m + mem > mem_budget_mb`, free (5) and with R3's hold (5) | 10 of 10 fail with left 2 | the task | 10 | 1 | code verification |
+| R4 | a | S6 with the runner's `poll_ms` at 1000, 5 runs | 5 of 5 fail at the negative control | the task (forced) | 5 | 1 | code verification |
+| A4 | c, d | P2 in the condition of R4 (5) and in L (12) | 0 failures | the task | 0 | 1 | code verification |
+| M4 | c | P2 on a product that reports `paused` without telling the solver, 1 run; and P2 with the pause put before the wait for a further step, 1 run | each fails, the second at the negative control | the task | fail | 1 | code verification |
+| R5 | a | S4c with 5 s of sleep after the shutdown, 3 runs | 3 of 3 fail at "shutdown stopped the solver" | the task; ADR 1269 A2 | 3 | 1 | code verification |
+| A5 | c, d | P3 in the condition of R5 (3) and in L (12) | 0 failures | the task | 0 | 1 | code verification |
+| M5 | c | P3 on a product whose shutdown kills its solvers, 1 run | fails at that assertion | the task | fails | 1 | code verification |
+| R6 | a, b | S1 of the edit lock with route marks, 12 runs in L (120 trials) | a count; every accepted trial's marks name its route | the task | some | 1 | code verification |
+| R7 | a | S1 with the holder stalled once for 250 ms between release and take, 1 run | 10 of 10 trials accepted, so the test fails at `busy >= 9` | the task (forced order) | 10 | 1 | code verification |
+| A6 | c, d | P4 in the conditions of R6 (12 runs) and R7 (1), and with a stall of 0 to 200 ms after the delay's return in each attempt (1) | 0 failures; every trial busy | the task | 0 | 1 | code verification |
+| M6 | c | P4 on a product that ignores `claim_off`; on one that never makes or respects a claim; on one that does not call `before_attempt` | S1, S2, S1 fail, in that order | ADR 0676 M5, M1, M6 | fail | 1 | code verification |
+| K | c | all of `runner_w47b` and `edit_lock_f755` once with P1 to P4 | all pass | rule 7 | pass | 1 | code verification |
+| G | c | each patch applies alone to d9f1af34a and all four together; every tracked `*.mutation.patch` applies before and after them; the committed one fails its command | holds | rule 16 | holds | 1 | code verification |
+
+The committed mutation is M1's: `crates/rcfd-runner/tests/runner_w47b.mutation.patch`, which the unedited S9 must fail as well.
+
+## Decision rule
+
+A test has its cause proved when its forced row gives the recorded assertion and, where the loaded row failed too, the marks show the
+same route. If L gives no failure, that is said and the rate before is the hosted and logged count. A correction is offered when its A
+and M rows are met. The work is done when that holds for S9 and S1; S6 and S4c are reported by the same rule. No row is run
+again to better its result.
+
+## Not covered
+
+The other time limits of these files (S3, S4b, the 2 s of S6 and S4c, S2's 1 s). Linux: the runs are on Windows 11; the hosted failure was on
+Windows. No roadmap entry and no proposal file, since the work has no item. No hosted gate (the lead's word).
