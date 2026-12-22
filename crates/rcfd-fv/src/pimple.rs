@@ -274,6 +274,12 @@ pub struct PimpleSettings {
     /// is not read there): the coupled faces then take `Gamma R(p^n) + (Gamma / dt) D` with the pair-harmonic `Gamma` in place
     /// of `dte R(p^n)`. Default `false` (bit-identical).
     pub coupled_ddt_correction: bool,
+    /// F-1284 (ADR 1350): in a sliding step with `ddt_correction`, give the coupled faces that the sliding interface does not make
+    /// (the side seams of a sector) the transient Rhie-Chow term of an internal face: the old defects `phi - (u)_f . S`, taken on
+    /// the old meshes with the partner cell in the place of the neighbour, and the pair mean of `rAU`. The wrap pairs keep none,
+    /// as the direct interface faces. Not read by any other step; refused with the fractional step. Default `false`
+    /// (bit-identical).
+    pub sliding_seam_ddt: bool,
     /// F-757 (ADR 0687): in the fractional step's momentum predictor, make the partner of the translationally periodic faces
     /// implicit as the PISO step does (ADR 0046 D1, `PeriodicLinks`); rotational pairs keep the lagged partner. No-op without
     /// translational pairs and outside the fractional step. Default `false` (bit-identical).
@@ -1220,6 +1226,7 @@ impl PimpleSettings {
             coupled_non_orth: false,
             coupled_non_orth_without_pressure: false,
             coupled_ddt_correction: false,
+            sliding_seam_ddt: false,
             fractional_periodic_implicit: false,
             periodic_partner_extrapolated: false,
             fractional_body_force: false,
@@ -1415,6 +1422,8 @@ pub struct PimpleSolver {
     pub(crate) ale_bdf2_opt_in: bool,
     /// What the next BDF2 moving step needs of the last one (ADR 0379 D5); `None` without the opt-in.
     pub(crate) ale_bdf2: Option<moving::AleHistory>,
+    /// The old Rhie-Chow defects of the side seams of a sliding step (ADR 1350); empty without `sliding_seam_ddt`.
+    seam_ddt: moving::SeamDefect,
     /// The turbulence closure of a sliding step in progress (F-1046, ADR 1273 D1); empty otherwise.
     pub(crate) closure: closure::ClosureSlot,
     /// Pressure increment of the previous fractional step (lagged boundary treatment, ADR 0037).
@@ -1535,6 +1544,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: false,
             ale_bdf2: None,
+            seam_ddt: Default::default(),
             closure: Default::default(),
             fs_q: Vec::new(),
             diverged: None,
@@ -1579,6 +1589,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: self.ale_bdf2_opt_in,
             ale_bdf2: self.ale_bdf2.clone(),
+            seam_ddt: Default::default(),
             closure: Default::default(),
             fs_q: self.fs_q.clone(),
             diverged: None,
@@ -2565,6 +2576,8 @@ impl PimpleSolver {
             // F-754 (ADR 0675): the coupled faces' transient Rhie-Chow term (`None` unless asked for)
             let ddt_cp = (s.ddt_correction && s.coupled_ddt_correction && self.ale.is_none())
                 .then(|| coupled_ddt_term(&g, &pbc, &self.hist_u, &self.phi_hist, &gamma_p, c1, c2));
+            // F-1284 (ADR 1350): the same term of a sliding step's side seams (`None` unless asked for)
+            let ddt_cp = ddt_cp.or_else(|| self.seam_ddt.term(|| coupled_gamma(&g, &pbc, &gamma_p)));
             // ADR 0214 F0: rAtU of the consistent correctors and its face values (`None` = the default correctors)
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(&vol, &a_p, &h1));
             let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(&g, r));
@@ -4004,6 +4017,7 @@ impl PimpleSolver {
         self.ale_bdf2 = None;
         self.start_projected = false;
         self.outer_firsts.clear();
+        self.seam_ddt = Default::default();
         Ok(())
     }
 

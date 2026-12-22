@@ -100,3 +100,8 @@ One mesh, one Reynolds number, one set of steps. A case key. The k and omega equ
 A correction of the text above: the wrap pairs are five sixths of the interface at the start (200.25 q of a pitch of 240 q) and grow to nearly all of it before the re-imaging, not "up to five sixths". No check changes.
 
 `crates/rcfd-turb/tests/seam_excess_f1284.rs` is written after this registration and names `PimpleSettings::sliding_seam_ddt`, which does not exist yet: the file does not compile until that setting is written.
+
+## Note 2 (2026-12-22, the code of B written, before any build and any run)
+
+`sliding_seam_ddt` is written as specified. One thing the text above leaves out: both defects are scaled by the pair's mean of `V_old/V_new`, as the sliding step scales those of an internal face ("as an internal face has"); the cells at the interface change their volume a little when the nodes of the other side pass.
+When the step before was not taken with the setting, `d00` is zero.
