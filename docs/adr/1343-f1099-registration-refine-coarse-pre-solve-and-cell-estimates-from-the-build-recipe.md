@@ -186,3 +186,47 @@ The registered run was made once: T 10 of 11, D1 0 failed, D2 one failed. Both f
   `cargo build --release -p rcfd-cli -p rcfd-runner` first, then that test file once. Its limit stays 0 failed, file unedited.
 
 The corrected runs are the whole of T once (the ignored record stays out) and `case_facts_adr0737` once. The mutations run against the corrected T; MU5 is to be caught by the corrected R5.
+
+## Addendum 2 (2026-12-22): results
+
+Registered run on dbe29cd98 (once); corrected runs of amendment 3 on 8b355d5e0; release, `CARGO_BUILD_JOBS=2`, two test threads. The library code is that of c3031d483 throughout: it compiled at the first try without warnings and was not changed after.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | 0 differences, 13 of 13 | 0 differences and 0 geometry values, 13 of 13 | yes |
+| R2 | equal bytes, 13 of 13 | file and recipe equal, 13 of 13 | yes |
+| R3 | as stated | the `mesh.file` value alone changed; 30 to 120 and 256 to 2048 cells; one mesh line and one edit line | yes |
+| R4 | as stated | `_x4` equal to the generator at 4 times; the second case reused the file, 0 bytes changed | yes |
+| R5 | 5 of 5, 0 files changed | registered run: the five codes and 0 files as registered, but the test failed on words it wrongly asked for; corrected test: 5 of 5 | yes, by the corrected test |
+| C1 | equal hashes, 7 of 7 | 7 of 7, at the start and after 5 iterations | yes |
+| C2 | equal hashes | K8 and K9 equal | yes |
+| C3 (amendment 2) | as stated | 3 of 3 at the same key on both paths | yes |
+| E1 | 13 of 13 | 13 of 13 | yes |
+| E2 | as stated | 4 000 000 from both estimates; preview and facts refuse by it | yes |
+| N1 | 5 of 5 equal texts, 0 files changed | 5 of 5, 0 files | yes |
+| N2 | equal text | equal, library and service | yes |
+| N3 | hash differs | both hashes differ | yes |
+| D1 | 0 failed, files unedited | 11 files, 0 failed (`baseline_hashes` 3 passed) | yes |
+| D2 | 0 failed, files unedited | registered run: one failed for want of `rcfd` and `rcfd-runner` beside `rcfd-mcp`; with them built, `case_facts_adr0737` 3 of 3; everything else 0 failed in the registered run | yes, by the corrected run |
+
+**Mutations**, on a scratch copy of 8b355d5e0, against the corrected T; each failed only the tests named: MU1 by C2 (K8); MU2 by R1, R2 and R4; MU3 by N1 (the file with differing counts); MU4 by E1 (4 of 13); MU5 by the corrected R5 (the inline table). 5 of 5 caught.
+
+**Clippy** of `rcfd-io`, `rcfd-api`, `rcfd-workspace` and `rcfd-mcp`, all targets, `-D warnings`: clean. `cargo fmt -p <crate> --check`: clean for `rcfd-io`, `rcfd-workspace` and `rcfd-mcp`; for `rcfd-api` its command line is too long for Windows, so `rustfmt --check` was run on the crate's root and the changed files: clean. `docs_site`: 2 of 2 passed, with this addendum in the page.
+
+**Deviations**: the two of amendment 3. No timing limit was registered and none was missed.
+
+**Not run**: the coarse method on a pipe, F-1285's by the lead's decision; the hosted full gate.
+
+Actual size: partial; 0 further registrations (F-1285 is an item of its own); 0 heavy runs; 1 question for the maintainer (the two texts of addendum 1); the bytes read were not measured.
+
+**Decision by the rule: partial.** Every row is met and every mutation caught, but the pipe clause of c5 is open and left to F-1285 (addendum 1).
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1343, 2026-12-22, partial: for a case on a mesh that build_mesh wrote, refine_case_mesh builds the mesh again from its recipe at twice the counts (equal to the generator's mesh bit for bit on 13 of 13 set-ups) and edits mesh.file, initial.method = coarse gives the generator path's bits on 7 of 7 cases, and the plan and preview estimates read the recipe (13 of 13); mesh files without a recipe keep today's texts, defaults keep their bits, 5 of 5 mutations caught; the coarse method on a pipe is left to F-1285.
+
+> Gap: The coarse pre-solve of a built pipe has no generator bits to equal, because the generator path refuses initial.method = coarse for pipe_sweep; F-1285 adds it on both paths. The description of refine_case_mesh and the schema doc of initial.coarse_factor do not yet name built meshes; their wording is in ADR 1343, addendum 1, for the maintainer.
+
+> Follow-up F-1285 (number given by the lead): The coarse pre-solve (initial.method = coarse) for pipe_sweep, on the generator path and on a built pipe. Deps: F-1099. Acceptance: Every limit not stated here is registered in the ADR before the run. initial.method = "coarse" with pipe_sweep divides mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor, as for the other families, and starts the run from the interpolated solution on that mesh; a count that the factor does not divide into at least 2 is refused at initial.coarse_factor. On a periodic and an open pipe, a mesh built by build_mesh gives the generator path's bits at the start and after iterations. Every other case keeps its bits and its texts; baseline_hashes.rs and the case hash tables pass unedited.
