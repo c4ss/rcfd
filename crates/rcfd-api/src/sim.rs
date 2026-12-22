@@ -3151,7 +3151,7 @@ impl Simulation {
     /// step after the call is an Euler step. Refused, with the run unchanged, for every other scheme, a run without
     /// `[mesh.sliding]`, and what is not checked with BDF2: the planar slider, turning walls at rest, shaft walls, a radial
     /// inlet, a motion with an `angle_expression`, step doubling, the adaptive corrector count, the consistent correctors and
-    /// the fractional-step advance. No case key selects it.
+    /// the fractional-step advance. A case with `solver.time_scheme = "bdf2"` makes this call when it is built (ADR 1308).
     pub fn set_sliding_time_scheme(&mut self, scheme: TimeScheme) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &mut self.engine) else {
             return Err("sliding time scheme: the case has no [mesh.sliding]".into());

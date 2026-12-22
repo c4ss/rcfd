@@ -580,10 +580,15 @@ sliding interface of F-250, ADR 0216: the rotor faces' swept volumes, an interfa
 conservation law of the interface slivers, the old flux projected onto the new interface faces). On a patch that holds rotor
 faces, `velocity = "fixed"` with value 0 is a rotor wall (its stator faces stay at rest), a non-zero uniform fixed value,
 `symmetry` and `zero_gradient` are kept as written; other conditions there are refused. The run must be transient,
-`piso` / `pimple` with `time_scheme = "euler"`, laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
+`piso` / `pimple` with `time_scheme = "euler"` or, on the annulus and sector pairs, `"bdf2"` (below), laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
 forces, expression boundary values, a dynamic mesh (other than rotor walls that deform by `[dynamic_mesh.wall_displacement]`), a mesh rotation, adaptive step control or restart files; each is a
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
+
+BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308): `solver.time_scheme = "bdf2"` runs with `[mesh.sliding]` on the annulus and
+sector pairs, laminar or with k-omega SST, with a constant speed or a motion of `[motions]`; the first step is an Euler step. A located error
+at `solver.time_scheme`: the planar slider, `[mesh.sliding.radial_inlet]`, `turning_walls`, `[dynamic_mesh.wall_displacement]`, the consistent
+correctors, a named motion while any motion of the case has an `angle_expression`, and `"bdf2_bounded"`.
 
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also

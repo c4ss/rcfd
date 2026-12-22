@@ -51,7 +51,7 @@ const PLANAR: &str = "mesh.sliding.planar";
 pub fn schema() -> Schema {
     Schema::object()
         .optional()
-        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient piso / pimple with time_scheme = euler, laminar or (on the annulus and sector pairs) turbulence.model = k_omega_sst (F-1046, ADR 1273), constant properties, no sources, other models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
+        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient piso / pimple with time_scheme = euler or, on the annulus and sector pairs, bdf2 (F-1047, ADR 1286; not with turning walls, a radial inlet, deforming walls, consistent correctors or a motion given by an angle_expression), laminar or (on the annulus and sector pairs) turbulence.model = k_omega_sst (F-1046, ADR 1273), constant properties, no sources, other models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
         .field(
             "angular_velocity",
             Schema::float(0.0)
@@ -323,7 +323,9 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(refused("solver.algorithm", &format!("solver.algorithm = \"{alg}\"")));
     }
     let ts = get_s(case, "solver.time_scheme");
-    if ts != "euler" {
+    if ts == "bdf2" {
+        out.extend(check_bdf2(case));
+    } else if ts != "euler" {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
@@ -401,6 +403,36 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     out
+}
+
+/// `solver.time_scheme = "bdf2"` with what is not checked with it (F-1047, ADR 1286, ADR 1308 D2); the registry condition
+/// `sl_time_scheme` says the same. The step doubling, the adaptive corrector count and the fractional step are refused at
+/// their own keys with every scheme.
+fn check_bdf2(case: &Case) -> Option<Diagnostic> {
+    // the registry's conditions cannot follow the name of the pair's motion, so any motion's expression counts (D3)
+    let by_expression = !get_s(case, MOTION).is_empty()
+        && crate::motions::names(case, crate::motions::MOTIONS)
+            .iter()
+            .any(|n| !get_s(case, &format!("{}.{n}.angle_expression", crate::motions::MOTIONS)).is_empty());
+    let unchecked = [
+        (is_planar(case), "the planar slider"),
+        (sliding_deforming::present(case), "[dynamic_mesh.wall_displacement]"),
+        (
+            !crate::motions::strings(case, &format!("{PRESSURE}.turning_walls")).is_empty(),
+            "mesh.sliding.pressure.turning_walls",
+        ),
+        (radial_inlet(case).is_some(), "[mesh.sliding.radial_inlet]"),
+        (
+            super::get_b(case, "solver.consistent_correctors.enabled"),
+            "solver.consistent_correctors",
+        ),
+        (by_expression, "a motion with an angle_expression"),
+    ];
+    let (_, what) = unchecked.iter().find(|x| x.0)?;
+    Some(at(
+        "solver.time_scheme",
+        format!("solver.time_scheme = \"bdf2\" together with {what} is not available with [mesh.sliding] (ADR 1286); use time_scheme = \"euler\" or remove that setting"),
+    ))
 }
 
 /// The turning walls that a case assigns to the solved motion `motion` by naming them in its `force_patches` (F-1224, ADR
@@ -1037,6 +1069,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         history,
         coupling: None,
     });
+    // F-1047, ADR 1308 D1: the key is the library's switch
+    if get_s(case, "solver.time_scheme") == "bdf2" {
+        sim.set_sliding_time_scheme(rcfd_fv::ddt::TimeScheme::Bdf2)
+            .map_err(|e| diag("solver.time_scheme", e))?;
+    }
     Ok(sim)
 }
 
