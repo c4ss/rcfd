@@ -97,3 +97,12 @@ How many fine iterations the method saves on a pipe (no number is claimed); the 
 ## Open questions for the maintainer
 
 1. **The one-line test edit above.** (a) Approve it as written (recommended: the refusal it asserts is what this item removes, and the line still checks that both paths refuse at one key). (b) Drop the pipe line from C3; A4 covers it.
+
+## Amendment 1 (2026-12-22, before any compilation and any run): no existing test is affected
+
+The lead decided that `refine_built_mesh_f1099.rs`, unmerged and never run, is not an existing test yet. Amendment 2 of ADR 1343 took its `pipe_sweep` row out of C3, and F-1099's branch with that change is merged here. Therefore:
+
+- **D2** has no exception any more: 0 failed in both files, `c3_both_paths_refuse_at_the_same_key` included.
+- **Existing tests that assert today's refusal**: none. The edit listed above is not needed, and open question 1 is closed.
+- **Decision rule**: done no longer waits for that edit, and an open edit is no longer a reason for partial. The rest stands.
+- **A4** already holds the refusal of the 5, 3, 4 pipe at `initial.coarse_factor`, on both paths; no row is added.
