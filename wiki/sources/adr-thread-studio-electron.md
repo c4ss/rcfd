@@ -1,11 +1,11 @@
 ---
 type: source
 tags: [adr-thread, studio, electron, performance, dependencies, claude-code]
-sources: [doc-studio-guardrails, doc-product, doc-design, doc-ui-restart-plan]
+sources: [doc-studio-guardrails, doc-product, doc-design, doc-ui-restart-plan, adr-thread-studio-canvas]
 origin: docs/adr/ (ADR list below)
-origin_commit: 2514444c
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 709e302e (first written at 2e94e5ef; ADR 0786 added at 930153a4; ADRs 0781, 0787, 0788 and 0789 added at 709e302e, each read with its lead's reading; ADR 0790 added at 2514444c; ADRs 0350, 0353, 0800 and 0801 unchanged since 2e94e5ef).
 **Kind:** ADR thread: one measurement spike with a decision rule (ADR 0350), its follow-up registration (ADR 0353), the roadmap ADR of the Electron Studio (ADR 0800) and the dependencies ADR that carries the per-item addenda (ADR 0801, 25 addenda); 4 ADRs, 2026-11-12 to 2026-11-17. ADRs 0350, 0800 and 0801 are in the list of job p3-records-b, which may add to this page; ADR 0353 is this job's.
+**How read:** the text added on 2026-11-25 to ADR 0786 was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded.
 
 On 2026-11-12 the maintainer asked for "an ADR to test the performance of electron<>rcfd APIs and potentially retiring rcfd-studio", after the lead recommended a web-technology shell for designer freedom. ADR 0350 registered the checks P1 to P12 and a decision rule before any code. On 2026-11-16 ADR 0800 turned the one item F-448 ("Electron Studio to parity") into F-800 to F-832, generated from three authorities (guardrails, `PRODUCT.md`, `DESIGN.md`), and the maintainer gave the go-ahead. ADR 0801 then justified the 14 npm dependencies and the layout of `apps/studio-web/`, and became the place where each Studio item records what it built.
 
 ## Current state
 
+- **ADR 0786 question 1 is overtaken** (2026-11-25): the maintainer decided that the CI job of the Studio builds the engine (F-823, ADR 0802), so the engine tests run on CI. What the Studio became after 2026-11-26 is on [[adr-thread-studio-canvas]].
 - **The spike** (ADR 0350, F-447 partial): both bulk routes are "fast enough and exact": R1 (the opt-in `data.*` methods, `rcfd-data/1`, service protocol 1.2) and R2 (a Node reader of `store.rts`); P3 (`monitors.get` of 4 series of 1e5 samples) missed at 127 ms against 100 ms. The rule "has no outcome for this case; the decision goes to the maintainer"; viability "is the maintainer's call (questions QA1 to QA5 of addendum 1)" per the roadmap gap. P3 was met after F-456 (ADR 0353, median 82.6 ms). Electron was chosen over Tauri (Q5 (a), taken by the lead on the standing instruction of 2026-11-11).
 - **The roadmap** (ADR 0800, accepted 2026-11-16): F-800 to F-832 (later F-833 to F-838, F-848, F-852), each tracing to guardrails and to `PRODUCT.md` / `DESIGN.md`. The maintainer said yes to F-448 (Q1), keep `apps/studio-prototype/` until F-448 passes (Q2), Studio npm tests in CI as a job of `.github/workflows/ci.yml` (Q3). Two changes of 2026-11-16: no WCAG contrast requirement; guardrail G22 "Implicit by default, explicit on exception" with a word budget per surface.
 - **The egui apps are gone** (ADR 0800 §10): the maintainer chose to "kill the old rcfd-studio and clear up some test bandwidth": `crates/rcfd-studio` and `crates/rcfd-gui` deleted on 2026-11-16 (F-449 done ahead of F-448). F-838 (2026-11-17): the local-model assistant `crates/rcfd-assistant` and the wgpu render core `crates/rcfd-render` removed, then `crates/rcfd-claude`; "Cargo.lock: 216 to 83 packages", then "83 to 82 packages".

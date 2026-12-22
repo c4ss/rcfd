@@ -67,7 +67,7 @@ From the three ADRs read in full:
 ## Open questions
 
 - **Keys outside the schema** (ADR 0920 Q1, ADR 1270 Q1): many later keys are read from the raw file and are in no schema listing, because a new schema field changes a recorded digest. ADR 1270 asks to make `indefinite_retry` a field. The list is on [[doc-solid-case-file]].
-- **A lost output list** (ADR 1278): the `random_vibration` report loses its list of outputs, because the map of written files is stored under the same key `outputs`. Recommendation (a): a key of its own, `response`.
+- **A lost output list** (ADR 1278): the `random_vibration` report loses its list of outputs, because the map of written files is stored under the same key `outputs`. Recommendation (a): a key of its own, `response`. Corrected in the batch that lands next (decision 13, ADR 1306, commit f264d550c).
 - F-605, the broadband fatigue life of a stress component, and F-625, the warping unknown of Beam2, have no case key yet.
 
 ## Related
