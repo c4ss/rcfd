@@ -219,3 +219,70 @@ changed condition `sl_dynamic_mesh` asked for a table equal to null, which the r
 registry no longer fired for `[mesh.sliding]` with a plain dynamic mesh (the check itself still refused it, R3). The condition is now
 "not (table other than null)", the form the other conditions use. By the decision rule the whole file of F-1044 and every file of X0 run
 again after the fix. V1 gets one more row: the registry reports no violation for the two cases of the combination. No limit changed.
+
+## Addendum 1 (2026-12-22): results
+
+**Verdict by the decision rule: done.** Every row is met in the clean re-run of the whole file and of X0 after amendment 3. Not at
+the first try: the registered run (c393a8276) missed I1, I2 on P3 and B1 by their set-ups (amendment 2), and X0 found a wrong registry
+condition of this item (amendment 3). The amended I rows hold for a displacement in planes normal to the axis only; with an axial wave the acceptance's
+`1e-12` between generator and import is **not** met (`1.15e-5` in velocity, `2.38e-5` in pressure, the ignored known miss). If the lead reads the acceptance as
+covering that wave, the status is partial.
+
+| Check | Limit | Registered run | Clean re-run |
+| --- | --- | --- | --- |
+| T1 on P3, four runs, velocity, pressure, flux, points | `1e-12` | stopped by the test | 0 in all |
+| T2 on P | `1e-12` | stopped by the test | `2.8e-15`, `1.2e-13`, `2.9e-15`, 0 |
+| I1 on P: centres, velocity, pressure | `1e-12` | `4.7e-16`, `1.0e-14`, `1.4e-13` | the same |
+| I1b on P3 | `1e-12` | **missed** (as I1: `1.15e-5`, `2.38e-5`) | `4.6e-16`, `1.0e-14`, `1.2e-13` |
+| I2b on P3 about x | `1e-12` | **missed** (as I2, the same values) | `4.6e-16`, `1.0e-14`, `1.2e-13` |
+| I3 the imported P3 with the axial wave against the library (amendment 2) | `1e-12` | - | 0 in all |
+| W1 the generator, the shifted file, m | `1e-12` | `4.5e-16`, `5.0e-16` | the same |
+| M1 `sliding_gcl` | `1e-12` | not printed | `1.1e-14` |
+| M2 interface against wall flux | `1e-10` | `1.1e-11` (I1, I2) | `1.5e-11` |
+| M3 two correctors, conservative flux | `1e-10` | `9.9e-16` | the same |
+| B1b speeds 0 and 2 | `2e-2` | **missed** (as B1: `4.38e-2`, `4.07e-2`) | `8.51e-3`, `8.50e-3` |
+| Z1 bits; R1 (75 refusals and 4 rows of the running cases); R2; R3 | exact | met | met |
+| V1 (with the registry row of amendment 3); D1; D2 | exact | met | met |
+| X0 | pass | 2 tests of `feature_registry_f1111` failed | pass |
+
+T1 is zero to the last bit; T2 is not, and I did not look for the reason. Amendment 2 said of both that case and library had equal values: that had been
+seen on P3 only.
+
+**Mutations**, on a copy with a build folder of its own; the unmutated copy passed.
+
+| Mutation | Caught by |
+| --- | --- |
+| MV1 the time fixed at 0 (committed) | T1, T2, I3, W1, M3, B1b, R2 and the I rows |
+| MV2 x and y swapped | T1, T2, W1, I3, B1b, R1, V1 and the I rows |
+| MV3 the start not displaced | T1 (displaced start), V1 |
+| MV4 the end planes held | T1, T2, I3, W1, M3, B1b, V1 and the I rows |
+| MV5b the position from the declared origin | W1 (the shifted file) |
+| MV6, MV7 a refusal left out | R1 |
+| MV8 the refusal of a dynamic mesh lifted | R3 |
+| MV9 walls at rest taken as turning | T1, B1b |
+
+**X0**: at the fixed code the files listed in the registration, `baseline_hashes`, `dynamic_mesh`, the case-text readers named by the lead
+(`case_hashes_w48u`, `rules_w19c`, `w48v_adaptive_correctors`, the three `build_mesh` files of rcfd-mcp) and `docs_site` pass; no existing test, golden or hash
+was edited. Before amendment 3 also eight more files of rcfd-api on dynamic meshes. Studio: the unit project of `npm test` passes (after `npm run build`, which five of
+its tests need); its Electron projects were not run.
+
+**Additive edits**: three `case_key` rows and the counts of `apps/studio-web/capabilities/inventory.json` and `docs/studio-coverage.md`,
+written by `npm run capabilities`; the schema has one optional table more.
+
+**Held for the lead.** The registry has no conditions for the refusals of D4: the numbers of conditions (135), seeds (270) and
+comparisons (7154) stand in `feature_registry_f1111.rs` (lines 1355, 1378, 1411). Options: (a) leave it, the checks refuse everything at its key (recommended); (b) add
+rows, with the maintainer's leave to change those three numbers and add seeds. Taken: (a), on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+**Not covered**: as registered, and the numbering of the points (follow-up below).
+
+Size (agent): done; 0; 3; 0; 700000 (the bytes estimated, not counted)
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1294, 2026-12-22, done: a flow case runs [mesh.sliding] with [dynamic_mesh.wall_displacement], a displacement of rotor walls as an expression of the rotor-frame position and t, on the full annulus generator and on an imported mesh with declared rotor zone, axis and interface pair. The tree run equals the library run of F-1043 (0 on P3, 1.2e-13 on P; limit 1e-12); generator and Gmsh import agree to 1.4e-13 (1e-12), also with the axis along x. Every other combination is refused at its key; case bytes and the schema without the new table are unchanged. The registered run missed the import row on P3 (1.2e-5) and the breathing cylinder (4.4e-2 against 2e-2) by their set-ups; both hold after amendment 2, committed before the corrected run, with no limit changed. A wrong registry condition found by the existing feature_registry_f1111 was fixed and everything run again clean. Limit that remains: when an axial displacement warps the swept edges, their volume depends on the point numbering, which the import changes, so generator and import differ by 1e-5 there (existing swept_volumes_about).
+
+> new: Swept volumes that do not depend on the numbering of the points (swept-volume-point-numbering). Acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in of swept_volumes_about cuts the ribbon swept by an edge so that its volume does not depend on the numbers of the edge's points (for example the mean of the two diagonals), equal on both faces that share the edge. Checks: the volume balance of every cell stays within 1e-12; a mesh with permuted point numbers gives the same swept volumes within 1e-14 where the ribbon is warped; the axial-wave case of ADR 1294 (i1_i2_with_an_axial_wave_known_miss) agrees between generator and import within 1e-12 with the option on; without it every byte is as before.
+
+The same entries are in `docs/roadmap/proposals/1294-F-1044.json`.
