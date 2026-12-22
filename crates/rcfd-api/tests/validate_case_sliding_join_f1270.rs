@@ -1,7 +1,8 @@
 //! F-1270, ADR 1312: `validate_case` gives no MG002 for the two patches a periodic sliding join makes itself, empty at
 //! offset 0, and reads a named sector pair on the mesh its run starts on; every other empty patch keeps MG002. J1 seven
 //! sliding or joined cases that run give no error; J2 the reserved names in a mesh file no join made give MG002. J3, on a
-//! joined mesh with a further empty patch and an empty zone, is a unit test of `validate_case.rs`. Each test prints its
+//! joined mesh with a further empty patch and an empty zone, is a unit test of `validate_case.rs`. J4 and J5 (Amendment
+//! 2): a particle case without the optional groups and the plugin `rsm` with piso give no VC240. Each test prints its
 //! numbers and `met` or `MISSED` before its one assertion. The case texts are templates, so `rules_w19c` does not read them.
 
 use rcfd_api::case::Case;
@@ -235,5 +236,72 @@ fn j2_the_reserved_names_that_no_join_made_keep_mg002() {
     ];
     let ok = got == want.iter().collect::<Vec<_>>();
     println!("J2: errors {e:?}; limit exactly the 2 MG002 {want:?}: {}", verdict(ok));
+    assert!(ok);
+}
+
+/// The box of ADR 0008's particle run, one-way, steady; `more` is put before the injection.
+fn particles(more: &str) -> String {
+    let walls: String = ["xmin", "xmax", "ymin"]
+        .iter()
+        .map(|p| format!("[boundaries.{p}]\nvelocity = \"fixed\"\n"))
+        .collect();
+    format!(
+        "[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 20\nlx = 1.0\nly = 1.0\n[physics]\nnu = 0.01\nrho = 1.0\n{walls}[boundaries.ymax]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n[solver]\nalgorithm = \"simple\"\nmax_iterations = 60\n[particles]\nenabled = true\ndensity = 1000.0\ngravity = false\nend_time = 0.3\ndt = 0.01\n{more}[particles.injection.p]\nkind = \"point\"\nposition = [0.3, 0.7, 0.0]\nrate = 50.0\nend_time = 0.2\nvelocity_mode = \"fluid\"\ndiameter = 1.0e-3\n"
+    )
+}
+
+/// The conditions named by the VC240 diagnostics.
+fn requirements(r: &Report) -> Vec<String> {
+    let hit = r.diagnostics.iter().filter(|d| d["code"] == "VC240");
+    hit.map(|d| d["condition"].as_str().unwrap_or("").to_string()).collect()
+}
+
+/// Does the case run 3 steps?
+fn runs(text: &str) -> bool {
+    let mut sim = Simulation::new(&Case::parse_toml(text).unwrap()).unwrap_or_else(|d| panic!("{d:?}"));
+    sim.run(3) == 3 && sim.failure().is_none()
+}
+
+#[test]
+fn j4_an_optional_group_that_is_not_there_is_off() {
+    let dir = folder("j4");
+    let text = particles("");
+    let (ran, e) = (runs(&text), errors(&report(&dir, &text)));
+    let mut ok = ran && e.is_empty();
+    println!(
+        "J4: none of the groups: 3 steps run: {ran}; errors {e:?}: {}",
+        verdict(ok)
+    );
+    for (group, id) in [
+        ("evaporation", "pa_evaporation"),
+        ("breakup", "pa_breakup"),
+        ("dispersion_from_model", "pa_dispersion"),
+    ] {
+        let got = requirements(&report(
+            &dir,
+            &particles(&format!("[particles.{group}]\nenabled = true\n")),
+        ));
+        let hit = got == [id];
+        println!("J4: {group} enabled: VC240 of {got:?}: {}", verdict(hit));
+        ok &= hit;
+    }
+    assert!(ok);
+}
+
+#[test]
+fn j5_the_plugin_rsm_runs_with_piso() {
+    let dir = folder("j5");
+    let text = |key: &str| {
+        format!(
+            "[mesh]\ngenerator = \"box_2d\"\nnx = 4\nny = 4\nlx = 1.0\nly = 1.0\nperiodic_x = true\nperiodic_y = true\n[physics]\nnu = 0.001\n[solver]\nalgorithm = \"piso\"\nconvection = \"upwind\"\ndt = 0.0001\nend_time = 1.0\n[turbulence]\nmodel = \"plugin\"\nplugin = \"{key}\"\nk_initial = 1.0\nepsilon_initial = 1.0\n"
+        )
+    };
+    let (ran, e) = (runs(&text("rsm")), errors(&report(&dir, &text("rsm"))));
+    let other = requirements(&report(&dir, &text("k_omega_sst")));
+    let ok = ran && e.is_empty() && other == ["tu_plugin"];
+    println!(
+        "J5: rsm: 3 steps run: {ran}; errors {e:?}; k_omega_sst: VC240 of {other:?}: {}",
+        verdict(ok)
+    );
     assert!(ok);
 }

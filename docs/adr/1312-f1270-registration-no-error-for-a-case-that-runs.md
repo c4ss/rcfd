@@ -172,3 +172,6 @@ registry's line, so a correction needs an edit of an existing test. Until then `
 
 Mutations: MU6, the change of `rules.rs` taken out (caught by J4); MU7, an absent key equals `false` for `enabled` conditions of every value (J4
 or B2); MU8, `tu_plugin` holds for every plugin with piso (J5).
+
+J4b, with the code: a unit test of `rules.rs`, that an absent `....enabled` key equals `false` and no other value, and that no other absent key does. It is the
+test for MU7.
