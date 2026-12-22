@@ -107,3 +107,27 @@ Reading the written code showed that two planned mutations do not test what they
 the file is replaced, so a cancel between them leaves the folder whole and M5 is expected to pass; X6 is run as registered and may survive. Added: **X9**, no point of no return at the lock and none at the temp file, so that the first is at the journal, after the file was replaced (M5). The decision rule asks for X1 to X5, X7, X8 and X9 to be caught.
 
 One guard is added to the design: a point or a point of no return that is reached inside a destructor while the thread already unwinds does nothing, because a second unwinding there would end the process.
+
+## Amendment 3, 2026-12-22 (before any build and any run): the transient check, the pairs of P1, the size of M1 and M2, and two lists in the documentation
+
+The lead accepted the branch as written at 82b8232b4 and asked for these additions before the run.
+
+**The transient path.** `rcfd check` of an incompressible transient case with `time_advance = "iterative"`, at least two fixed correctors and `pressure_lag_check` not `off` makes the pressure-lag estimate (SV301): a trial of one or two steps and 60 power iterations on a copy of the solver. The code has points before and after the estimate and none inside it, so a cancel that comes during it
+takes effect at its end. Three rows are added; M9 and G2 call `runctl::check_only`, the function behind `run.check` and `check_case_headless`, in the test's own process.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| M9 | c, d | `piso`, lid-driven cavity of 160 x 160 cells, two correctors. S is the time to build the simulation, E that of the estimate, T that of the whole check. One cancel at 0.3 S, between the phases before the estimate | no answer, and the work ends before S + E/2 after its start | derivation: a check that made the estimate ends after S + E at the earliest, so an end before S + E/2 shows it was not made | S | by E/2 | code verification |
+| G2 | d | the longest gap between two points on that path: 20 cancels at k/20 of T, k = 0 to 19, and the longest `since_cancel` at the end of the work. The true gap is at most T/20 longer than the longest one seen, because some cancel falls within T/20 of its start | recorded, no limit | the lead's message | E, 1 to 3 s | none | code verification |
+| D1 | rule 7 | the list "Cancelled only while they wait" in `docs/mcp-tools.md` against `tools/list` of a server without a project: the tools whose class is not `read` | the same names | the lead's message | equal | exact | code verification |
+
+G2 does not decide, but its meaning is fixed now. E grows with the number of cells and the 1 s of M1 is not claimed for the estimate. The addendum gives the number, says whether it is above 1000 ms, and in that case names clause d as not shown for transient checks; whether the item is then done or partial is put to the lead with that sentence. M9 and D1 join the rows of the decision rule, and X1 must fail M9 too.
+
+**P1.** The 1.05 is a value I chose, not one with a source. P1 is information and decides nothing. It is run as five pairs, base and branch in turn, the order within a pair changing from pair to pair; it reports the five ratios branch over base and their median, and the test asserts only that every call answered. `baseline_hashes` decides about the bits.
+
+**The size of M1 and M2.** Before the registered run the uncancelled calls of M1 and M2 are timed once each, with the programs of the branch, by a script in the scratch folder. The predicted time of a test is the sum over its calls of 1.3 times the uncancelled time plus 1 s. If it is above 120 s, the case is made smaller for the whole file `cancel_f1281.rs`: the first of 1000, 800, 640 cells a side
+(instead of 1225) for which the prediction, with the times scaled by the number of cells, is at most 120 s and every call still takes at least 1.5 s uncancelled. If none does, 1225 stays and the test is ignored as a heavy record, with M4 as the fast test on the same path. The size is committed, with the timings in a further amendment, before the registered run. The same rule holds for S1.
+
+**The F-1034 mutation.** The patch `case_revisions_f1034.mutation.patch` no longer applies, because the code it changes moved into `revisions.rs::pass`. It stays unedited. The same mutation at its new place is run on a scratch copy; `r4_start_run_refuses_a_revision_with_an_error` must fail there. The maintainer is asked with that result, and the item does not land before the answer.
+
+**Documentation.** `docs/mcp-tools.md` and `docs/service-protocol.md` name the readers of mesh files, which have no points, and what a user sees; `docs/mcp-tools.md` lists the tools that can be cancelled only while they wait.
