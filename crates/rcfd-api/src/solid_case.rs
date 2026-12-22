@@ -107,7 +107,9 @@ use std::path::{Path, PathBuf};
 
 mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
+mod motion_reference;
 mod speed_history;
+pub(crate) use motion_reference::CP007;
 pub use speed_history::{speed_history_loads, SpeedHistory};
 mod excluded_sets;
 mod fatigue_fields;
@@ -637,6 +639,8 @@ pub struct SolidSetup {
     pub time_random: Option<Part2Analysis>,
     /// The speed history of `[transient]` (ADR 1121); `None` without `[transient.speed_history]`.
     pub speed_history: Option<SpeedHistory>,
+    /// What the report says of the motion history that `speed_history` was read from (ADR 1300); `None` for a table.
+    pub speed_history_source: Option<Value>,
     /// What the report says of `[load_only]` (ADR 1282); `None` without the table.
     pub load_only: Option<Value>,
     /// What the report says of `[shell_sections]` (ADR 1288); `None` without the table.
@@ -1864,7 +1868,13 @@ impl SolidCase {
         if !errs.is_empty() {
             return Err(errs);
         }
-        let speed_history = self.speed_history()?;
+        let mut speed_history = self.speed_history()?;
+        let mut speed_history_source = None;
+        // F-1074 (ADR 1300 D1): the motion history it names is read here
+        if let Some(h) = speed_history.clone().filter(|_| self.speed_history_is_reference()) {
+            let (h, source) = self.read_reference(h, model.mesh()).map_err(|d| vec![d])?;
+            (speed_history, speed_history_source) = (Some(h), Some(source));
+        }
         let refused = speed_history::prestress_errors(&self.text, &model, speed_history.as_ref());
         if !refused.is_empty() {
             return Err(refused);
@@ -1887,6 +1897,7 @@ impl SolidCase {
             advanced: self.advanced_analysis(),
             time_random,
             speed_history,
+            speed_history_source,
             load_only: load_only.map(|l| l.report),
             shell_sections,
             ply_request: self.ply_request(),
@@ -4969,6 +4980,9 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
             r.insert("time".into(), json!(h.time));
             r.insert("kinetic".into(), json!(h.kinetic));
             r.insert("strain".into(), json!(h.strain));
+            if let Some(s) = &setup.speed_history_source {
+                r.insert("speed_history".into(), s.clone());
+            }
             if !h.q.is_empty() {
                 r.insert("modal_coordinate".into(), json!({"q": h.q, "p": h.p}));
             }
