@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1317",
+  "item": "F-1274",
+  "base": "1da1015d43c06dde6cd304fcde7318bf532f7f17",
+  "status": "done",
+  "note": "ADR 1317, 2026-12-22, done: a solid project run refuses, at the key and before the solve, each output name that leads outside its run's output folder, 18 of 18 seeds; the settings already refuse every such flow name, 8 of 8. validate_case and a run agree on links that stay inside; check --inputs lists the solid case of inertia_from and its files once, so a site run carries them. Names inside and runs by hand keep their bytes. 9 of 9 mutations caught.",
+  "follow_ups": [
+    {
+      "title": "A chain whose last stage is accepted unconverged is recorded as finished",
+      "deps": [
+        "F-1274"
+      ],
+      "key": "chain-accepted-unconverged-stage-is-recorded-finished",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A project run of a chain whose last stage does not converge and is accepted by allow_unconverged ends with one state that its exit code, its status.json and the runner's record agree on, and not as failed; the same stage without allow_unconverged stays failed; chains that converge keep their bytes and their records."
+    }
+  ]
+}

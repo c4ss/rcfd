@@ -172,3 +172,53 @@ The branch takes in f1264-project-run-sandbox at 2748ed072 (ADR 1310 addenda 2 a
 B1 also runs `root_from_subfolder_f1264`, `validate_case_roots_f1264`, `approved_keys_f1306`, `mixing_plane_algorithm_f1306`, `feature_registry_f1230` and `solid_case_nl_transient_f1142`. Three
 tests are expected to fail until the maintainer answers on the patch of ADR 1310 addendum 3: `validate_case_shell_default_bits_f1247` (b1), `validate_case_shell_normals_f1247` (e1),
 `participation_checks_f1118` (e1). The hosted gate is one for F-1264, F-1265 and F-1274.
+
+## Addendum 1: results (2026-12-22)
+
+One registered run at c70e3cda9 (Windows, release, 2 build jobs, 3 test threads); no time limit was missed, nothing repeated.
+
+| Id | Measured | Limit | |
+|---|---|---|---|
+| W1 | 18 of 18 solid seeds `failed` at the key before a launch | 18 of 18 | met |
+| W2 | 5 of 5 with `mem_mb` (four and the patch of amendment 1): `failed` at step 0 | 5 of 5 | met |
+| W3 | 8 of 8 flow seeds, by the settings' "invalid object name" and "no boundary condition for mesh patch" | 8 of 8 | met |
+| W4 | 29 files before, 29 after, the same bytes; no file in the runs by a name of a case | equal | met |
+| L1 | 3 of 3 accepted inside, 3 of 3 refused outside; 2 of 2 runs `finished` | 6 of 6, 2 of 2 | met |
+| I1 | three files, each once, hash and bytes of `filehash`; outside: exit 3 at the key, one entry, not opened | all | met |
+| E1 | 0x71b83afcae392b80, 7 controls | the base's | met |
+| E2 | 0xdcac24429a971620, 4 runs by hand | the base's | met |
+| S1 | site and local run `finished`; `solution.vtu` 102106 bytes and `motions/rotor.csv` 465 bytes equal | equal | met |
+| B1 | 703 passed over the library tests, rcfd-api, rcfd-runner (all), rcfd-cli, rcfd-workspace, rcfd-mcp; 3 failed: the three tests named in amendment 2, not of this item | pass, or known | met but for those three |
+| Q1 | formatting and clippy clean; `docs_site` passes; 408 of 408 mutation patches apply; `process_report.py --check` fails for `docs/adr/index.md` only | as stated | met |
+
+**Mutations**, on a copy with its own target folder; the unchanged copy passes. 9 of 9 caught, each by the test registered for it:
+
+| Id | Caught by |
+|---|---|
+| MU1 | W1 18 of 18, W2, W4 |
+| MU2 | W1, the eleven seeds with `..`, W2, W4 |
+| MU3 | W1, the seven absolute seeds, W4 |
+| MU4 | W3 motions, stages, samples; W2, W4 (files written beside the project) |
+| MU5 | W3 both patches, W2, W4 |
+| MU6 | L1, the three files behind the inside link |
+| MU7 | I1, S1 |
+| MU8 | I1 |
+| MU9 | I1, the solid case outside |
+
+**What this changes for a person.** A solid project run whose `output.vtu` or `output.report` names a place outside its run now fails at once with the key; it wrote there before. By hand nothing
+changes. `validate_case` accepts a mesh behind a link that stays inside. `rcfd check --inputs` lists the solid case of `inertia_from` and its files, and a site run carries them.
+
+**Deviations** from the registration: amendments 1 and 2. The table of the registration is wrong where it says that flow names can leave the folder; amendment 1 has the correction. The hosted gate has not been
+started; the lead says when.
+
+**For the lead: roadmap entries.** F-1274
+
+> Status: done, if the hosted gate shows no failure but the three tests that wait for the maintainer (ADR 1310 addendum 3).
+
+> Note: the proposal's.
+
+At the landing of F-1034, `check` in `rcfd-workspace/src/revisions.rs` must call `meshes::confine_as_run` instead of `resolve_mesh_file`; L1 fails if it does not.
+
+New item, found beside this one: a chain whose last stage is not converged and accepted is recorded as `failed` (proposal, follow-up).
+
+Size (agent), actual: done; 2; 0; 0; 500000 (the bytes read are an estimate, not a count).
