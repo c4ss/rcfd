@@ -81,6 +81,7 @@ use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::mass::consistent;
 use rcfd_fem::material::{HyperelasticEnergy, MaterialAxes, PronyTerm};
 use rcfd_fem::modal::{modal_analysis, ModalOptions, ModalResult};
+use rcfd_fem::mpc::modal_analysis_mpc;
 use rcfd_fem::nl_incompatible::IncompatibleStabilisation;
 use rcfd_fem::nonlinear::{self, solve_in_time, NewtonOptions, NonlinearResult, TimeHistory, TimeSteppingOptions};
 use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, RandomSolver, Spectrum};
@@ -4099,9 +4100,9 @@ pub struct TransientHistory {
     pub q: Vec<f64>,
     /// With `initial = "mode"`: `phi^T M v` of each step.
     pub p: Vec<f64>,
-    /// The displacement of the last step.
+    /// The displacement of the last step, one value per mesh equation.
     pub displacement: Vec<f64>,
-    /// The velocity of the last step.
+    /// The velocity of the last step, one value per mesh equation.
     pub velocity: Vec<f64>,
 }
 
@@ -4854,7 +4855,18 @@ fn run_transient(
     initial: Option<(usize, f64)>,
 ) -> Result<TransientHistory, TransientProblem> {
     let n = model.dof_map().n_equations();
+    // ADR 1334 D2: with a rigid set the mode over all unknowns, the motions of the reference points after the mesh's.
+    let rigid = model
+        .constraints()
+        .iter()
+        .any(|c| matches!(c, Constraint::RigidSet { .. }));
+    let mut whole = Vec::new();
     let result = match modal {
+        Some(o) if rigid => {
+            let m = modal_analysis_mpc(model, &[], o).map_err(Ok)?;
+            whole = m.expanded;
+            Some(m.result)
+        }
         Some(o) => Some(modal_analysis(model, o).map_err(Ok)?),
         None => None,
     };
@@ -4870,14 +4882,15 @@ fn run_transient(
             time_step / w
         }
     };
-    let (mut u0, v0) = (vec![0.0; n], vec![0.0; n]);
+    let mut u0 = vec![0.0; n];
     let mut mphi = None;
     if let Some((m, amplitude)) = initial {
         let missing = (|t: &str| diag(t, "transient.mode", "above the modes found")) as fn(&str) -> Diagnostic;
         let w = eigen(m).ok_or(Err(missing))?;
         omega.get_or_insert(w);
         let phi = result.as_ref().and_then(|r| r.modes.get(m - 1)).ok_or(Err(missing))?;
-        u0 = phi.iter().map(|x| amplitude * x).collect();
+        let start = whole.get(m - 1).unwrap_or(phi);
+        u0 = start.iter().map(|x| amplitude * x).collect();
         mphi = Some(matvec(&consistent(model).map_err(Ok)?, phi));
     }
     let loads = if model.loads().is_empty() {
@@ -4891,7 +4904,9 @@ fn run_transient(
         None => Integrator::new(model, &loads, &options).map_err(Ok)?,
         Some(h) => speed_history::integrator(model, loads, h, dt, steps, &options)?,
     };
-    it.start(0.0, &u0, &v0).map_err(Ok)?;
+    // ADR 1334 D1: one value per unknown of the integrator (no change without a rigid set).
+    u0.resize(it.n_unknowns(), 0.0);
+    it.start(0.0, &u0, &vec![0.0; u0.len()]).map_err(Ok)?;
     let mut h = TransientHistory {
         time_step: dt,
         omega,
@@ -4917,6 +4932,8 @@ fn run_transient(
     }
     h.displacement = it.displacement().map_err(Ok)?;
     h.velocity = it.velocity().map_err(Ok)?;
+    h.displacement.truncate(n);
+    h.velocity.truncate(n);
     Ok(h)
 }
 
