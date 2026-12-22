@@ -325,3 +325,58 @@ spec or edit of the list X1 to X11 changes.
 **The rest of the development runs** before the registered ones, each on ab4768cbc's code with the engine of 5c9d1859b,
 so that nothing here is hidden: E0b, E1w, E1g and E4b once (0 findings, 0 bare numbers), ADR 1058's E2w once (0
 findings), and one run each of 13 specs of B3 and B5. All but the one above are named with their outcome in the results.
+
+## Addendum 2 (2026-12-22): results
+
+Commits: the registration's addendum 503973af3; F-1153's part 8488b6e2b (B1's base); the code ab4768cbc; X1 to X11
+688c1acce; M1's patch 6edb220c6; amendment 1 with its code 1bcdf44d8, the head of the registered runs. Engine: a hosted
+Windows build of the base's crates (run 51084643536; its commit 2ee5ca8bd differs from 39b40d6b8 in `ci.yml` only).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| W1, W2, G1, S1, N1 | as stated | pass; N1 0 files | met |
+| E0b | exactly the registered controls | exactly those 11 findings and 4 bare numbers | met |
+| E1w | 0 findings | 0 over the 14 stops (16 before the change, the same reader) | met |
+| E1g | 0 | 0 bare numbers (311 before) | met |
+| E4b | all hold | 14 stops, 3 of 3 tabs, 14 PNGs | met |
+| B1 | the listed files | only those of D1 to D5, addendum 1, the specs of X1 to X11, the patch and this ADR; nothing under `crates/`, `canvas/`, `field/` | met |
+| B2 | pass | `baseline_hashes` 3 passed, 1 ignored (the hosted job) | met |
+| B3 | pass | 19 unit files, W1 to N1 and U7 among them: 176 passed, 1 skipped; e2e: every file of the list and of addendum 1 passed, once each | met |
+| P1 | applies | all 411 tracked mutation patches apply | met |
+| T1 | exit 0 | typecheck, build, package 0 | met |
+| L3 | pass | `docs_site` 2 passed; the proposal check: todo to partial; `process_report.py --check`: only `docs/adr/index.md` not current | met |
+
+`canvas-f979.spec.ts` (X8, X9) holds only skipped records, so those two edits are type-checked and not run; their like
+in `canvas-f979-a1.spec.ts` (X10, X11) ran and passed. X1 to X11 were made as listed; no other line of an existing spec
+changed. Run besides, not registered, once each: `cancel`, `claude-code`, `close-guard`, `project`, `reason-f273`,
+`reason-f273-a1`, `responsiveness`, `run-control`, `settings-rcfd`, `sites`, `theme`: all passed. The whole `npm test`
+was not run.
+
+Mutations on a `git archive` copy, each type-checked: **M1** caught by W1, **M2** by N1, **M3** by S1, **M4** by E1w
+(the visible `<p class="ws-source">`), **M5** by G1. M4 was built in one copy with ADR 1058's M8.
+
+**Correction.** Addendum 1 gives 14 findings and bare numbers at 11 stops for the unchanged app; its reading holds 16
+findings, and 311 bare numbers at 10 stops.
+
+The development runs of amendment 1: of the 13 specs, `provenance-f828` missed as said there and `canvas-f979` was
+skipped; the other 11 passed. G1's table had one hand-written value wrong (`1e5` for the base's `1.0e5`); it was
+replaced before any registered run by the output of the base's `tickLabel`.
+
+**What a reader of the Studio will notice.** Numbers show at most 4 figures (`-0.004911` is `-0.00491`), a step count
+from 1e4 on is written `1.23e4`, a residual from 1e-3 on without an exponent (`0.0012`), and mesh counts have no
+thousands comma. The exact value is in each number's provenance or `data-value`.
+
+**Decision by the registered rule: partial**, by its words "with no amendment" alone: every check is met and every
+mutation caught, and nothing of F-1152's acceptance is missing.
+
+## Open question for the maintainer (addendum 2)
+
+- **Q4.** F-1152 meets its acceptance, but amendment 1 changed one clause of D4 before the registered runs, to avoid a
+  twelfth edit. (a) Set F-1152 to done on these results (recommended: the amendment loosened no limit); (b) keep it
+  partial until a further registration is run again unamended.
+
+## For the lead: roadmap entries (addendum 2)
+
+> Status of F-1152: partial (done if Q4 (a)).
+
+> Follow-ups: none.

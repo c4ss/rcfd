@@ -432,3 +432,29 @@ E2w is run once, after F-1152's code and edits are committed. Its engine is that
 **Decision.** F-1153 is done if U7, E2w, E2g and B5 are met and M8 is caught; partial otherwise, with the numbers.
 
 Not covered: run ids in panel titles a user writes, and the exported page.
+
+## Addendum 4 (2026-12-22): results of addendum 3
+
+Code 8488b6e2b; run at 1bcdf44d8, which holds F-1152's code and its edits X1 to X11, with the engine named in ADR 1057
+addendum 2.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| U7 | as stated | pass | met |
+| E2w | 0 findings | 0 over the 7 views, whole page, no mask (21 before) | met |
+| E2g | all hold | 7 views, each root found; the list's 6 and the table's 2 run ids exact in the text | met |
+| B5 | pass | the 16 `canvas-*` files, the 7 others and the 2 unit files: all passed, once each; `canvas-f979`, `canvas-f986` and `canvas-f986-a1` hold only skipped records | met |
+
+**M8** is caught by E2w: 11 findings, each a run id.
+
+A development run of E2w before the registered one also gave 0. The held `E2_known_miss` and `E2o_a1_known_miss` of
+`quiet-f1153.spec.ts` stay as they are, skipped; whether they are taken back into the run is an edit of an existing
+test and is left to the maintainer.
+
+**Decision by addendum 3's rule: done.**
+
+## For the lead: roadmap entries (addendum 4)
+
+> Status of F-1153: done.
+
+> Follow-ups: none.
