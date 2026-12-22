@@ -253,7 +253,7 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
-## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; library only)
+## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
 given in the rotor frame: a rotor point is at `O + R(theta) (X - O + d)`. The other points of the rotor block follow by the
@@ -280,7 +280,33 @@ flux, with six by `1e-13`.
 
 Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
 (its wall distance would be stale), the fractional step, a solved rotation, turning walls at rest, shaft walls and a radial
-inlet. There is no case key yet (F-1044).
+inlet.
+
+**In a case (F-1044, ADR 1294)**, on the generator's full annulus or on a mesh file with one declared pair of `mesh.interfaces`:
+
+```toml
+[mesh.sliding]
+angular_velocity = 1.0
+
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["inner"]
+
+[dynamic_mesh.wall_displacement]
+x = "0.1 * sin(4 [1/s] * t) * x"
+y = "0.1 * sin(4 [1/s] * t) * y"
+```
+
+`x`, `y`, `z` of the table are the components of `d(X, t)` in m; the variables `x`, `y`, `z` in them are the position `X` of the wall
+point on the undeformed mesh with the rotor at angle 0, and the axes are those of the mesh at angle 0. The run starts on the mesh
+displaced by `d(X, 0)`, which `inspect_mesh` shows too. `mesh.sliding.rotor_walls`, `dynamic_mesh.fixed_patches` and
+`[dynamic_mesh.smoothing]` keep their meaning. Every combination above is refused at its key, and so are a prescribed motion of
+`[motions]` (use `angular_velocity`) and a moving patch that is no wall of the rotor or also has stator faces. Points on
+the interface must have a displacement of exactly zero. A step that would move one or invert a cell stops the run with the
+fields of the step before. Use `non_orthogonal_correctors = 6`, or two with
+`[mesh.sliding.pressure] conservative_non_orth_flux = true`. Force reports on a deforming wall do not contain the wall's own
+acceleration.
 
 ## Overset meshes (F-134, ADR 0219; library only)
 

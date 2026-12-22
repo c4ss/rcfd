@@ -14,7 +14,7 @@
 //! A case without the table never reaches this module beyond [`present`]: `Simulation::new` builds the frozen join as
 //! before.
 
-use super::{diag, get_f, get_s, get_v, sliding_turb, Engine, Simulation};
+use super::{diag, get_f, get_s, get_v, sliding_deforming, sliding_turb, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
 use crate::motion_history::Recorder;
 use rcfd_core::settings::Schema;
@@ -39,7 +39,7 @@ pub(crate) const TABLE: &str = "mesh.sliding";
 const GENERATOR: &str = "annulus_3d_cylindrical_interface";
 
 /// The sector rotor-stator generator whose rotor sector slides against the stator sector (F-711, ADR 0646 G1).
-const SECTOR_GENERATOR: &str = "annulus_3d_sector_cylindrical_interface";
+pub(super) const SECTOR_GENERATOR: &str = "annulus_3d_sector_cylindrical_interface";
 
 /// The generator whose periodic channel is cut into a slider and a stator (F-729, ADR 1035 G1p).
 const PLANAR_GENERATOR: &str = "box_2d";
@@ -139,13 +139,13 @@ pub fn schema() -> Schema {
 }
 
 /// Path of the radial inlet's table (F-1203, ADR 1155 D2).
-const RADIAL_INLET: &str = "mesh.sliding.radial_inlet";
+pub(super) const RADIAL_INLET: &str = "mesh.sliding.radial_inlet";
 
 /// The patch of the radial inlet: the rotor's inner wall `r = r_in` of the full annulus (ADR 1155 D2).
 const INLET_PATCH: &str = "inner";
 
 /// The radial inlet's velocity when the case writes `[mesh.sliding.radial_inlet]` (an optional table, ADR 1155 D2).
-fn radial_inlet(case: &Case) -> Option<f64> {
+pub(super) fn radial_inlet(case: &Case) -> Option<f64> {
     case.tree
         .get("mesh")
         .ok()
@@ -154,7 +154,7 @@ fn radial_inlet(case: &Case) -> Option<f64> {
 }
 
 /// Path of the pressure table (F-1199, ADR 1154 K).
-const PRESSURE: &str = "mesh.sliding.pressure";
+pub(super) const PRESSURE: &str = "mesh.sliding.pressure";
 
 /// Whether the case writes `[mesh.sliding.pressure]` (an optional table, ADR 1154 K).
 fn pressure_present(case: &Case) -> bool {
@@ -182,12 +182,12 @@ fn provided(case: &Case) -> Option<String> {
 }
 
 /// The name of the named pair of a mesh file that slides (ADR 1114 D2); `None` for a generator case.
-fn named(case: &Case) -> Option<String> {
+pub(super) fn named(case: &Case) -> Option<String> {
     (get_s(case, "mesh.source") == "file").then(|| provided(case)).flatten()
 }
 
 /// Whether a named case declares a sector pair (F-1092, ADR 1231 D2): `mesh.periodic_pairs` holds a rotational entry.
-fn declares_sector(case: &Case) -> bool {
+pub(super) fn declares_sector(case: &Case) -> bool {
     use crate::periodic_pairs as pp;
     pp::names(case)
         .iter()
@@ -216,7 +216,7 @@ fn check_named(case: &Case, name: &str) -> Vec<Diagnostic> {
 }
 
 /// Path of the key naming the motion (F-1069, ADR 1241).
-const MOTION: &str = "mesh.sliding.motion";
+pub(super) const MOTION: &str = "mesh.sliding.motion";
 
 /// The origin and axis a sliding pair turns about (ADR 1232): a named pair's entry, else `+z` through the origin.
 fn pair_frame(case: &Case, named: Option<&String>) -> ([f64; 3], [f64; 3]) {
@@ -268,7 +268,7 @@ pub fn present(case: &Case) -> bool {
     case.tree.get("mesh").ok().is_some_and(|m| m.get("sliding").is_some())
 }
 
-fn at(path: &str, message: impl Into<String>) -> Diagnostic {
+pub(super) fn at(path: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         path: path.into(),
         line: None,
@@ -326,7 +326,8 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if ts != "euler" {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
-    if super::get_b(case, "dynamic_mesh.enabled") {
+    // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
+    if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
     }
     if get_s(case, "solver.time_advance") == "fractional_step" {
@@ -612,10 +613,12 @@ pub(crate) enum SlidingRun {
         wall_speed: f64,
         walls: Vec<String>,
     },
+    /// The annulus whose rotor walls also deform (F-1044, ADR 1294).
+    Deforming(sliding_deforming::DeformingRun),
 }
 
 /// `m` with the cell zone `rotor` of the generator (D2).
-fn with_zone(mut m: SlidingMesh) -> Result<SlidingMesh, String> {
+pub(super) fn with_zone(mut m: SlidingMesh) -> Result<SlidingMesh, String> {
     let n = m.n_rotor_cells();
     m.mesh
         .add_cell_zone("rotor", (0..n).collect())
@@ -819,7 +822,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let named_sector = named.is_some() && declares_sector(case);
     let sector = (named.is_none() && get_s(case, "mesh.generator") == SECTOR_GENERATOR) || named_sector;
     let planar = named.is_none() && get_s(case, "mesh.generator") == PLANAR_GENERATOR;
-    let pair = if let Some(n) = named.as_ref().filter(|_| named_sector) {
+    let mut pair = if let Some(n) = named.as_ref().filter(|_| named_sector) {
         // ADR 1231 D3: F-1030's checks and pre-flight at angle 0 ran in `named_blocks`
         let iface = named_sector_pair(case, n)?;
         let cur = with_zone_sector(iface.mesh_turned(0.0).map_err(me)?).map_err(|e| diag(TABLE, e))?;
@@ -861,6 +864,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
             ));
         }
         Pair::Annulus { iface, cur }
+    };
+    // F-1044, ADR 1294 D3: the run starts on the mesh with the displacement at t = 0
+    let deforming = match &mut pair {
+        Pair::Annulus { iface, cur } => sliding_deforming::start(case, iface, cur)?,
+        _ => None,
     };
     let mesh0 = match &pair {
         Pair::Annulus { cur, .. } => &cur.mesh,
@@ -986,6 +994,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         .with_shaft_walls(shaft.clone())
         // ADR 1155 D2: set again at the turned face centres in the join's step
         .with_radial_inlet(inlet.map(|v| (INLET_PATCH.to_string(), v)));
+    if let Some(d) = deforming {
+        let source = Prescribed::constant_speed(origin, axis, omega);
+        sim.sliding = Some(SlidingRun::Deforming(d.run(join, source)?));
+        return Ok(sim);
+    }
     // F-1069, ADR 1241: the motion's source in place of the constant speed
     let motion = get_s(case, MOTION);
     let mut history = None;
@@ -1182,6 +1195,7 @@ impl SlidingRun {
                 wall_speed,
                 walls,
             } => return Self::step_planar(iface, cur, (*speed, *wall_speed), walls, s, dt),
+            SlidingRun::Deforming(run) => return run.step(s, dt),
         };
         let info = match history {
             None => step_explicit(source.as_mut(), join, s, dt)?,
@@ -1280,7 +1294,10 @@ impl SlidingRun {
             SlidingRun::Planar { .. } if on => {
                 Err("BDF2 on the sliding mesh is not available with the planar slider".into())
             }
-            SlidingRun::Planar { .. } => Ok(()),
+            SlidingRun::Deforming(_) if on => {
+                Err("BDF2 on the sliding mesh is not available with deforming rotor walls".into())
+            }
+            SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => Ok(()),
         }
     }
 
@@ -1288,7 +1305,7 @@ impl SlidingRun {
     pub(crate) fn history(&self) -> Option<&Recorder> {
         match self {
             SlidingRun::Turning { history, .. } => history.as_ref(),
-            SlidingRun::Planar { .. } => None,
+            SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => None,
         }
     }
 
@@ -1297,6 +1314,7 @@ impl SlidingRun {
         match self {
             SlidingRun::Turning { join, .. } => join.interface_faces(),
             SlidingRun::Planar { cur, .. } => &cur.report.join.interface_faces,
+            SlidingRun::Deforming(run) => run.interface_faces(),
         }
     }
 
@@ -1305,6 +1323,7 @@ impl SlidingRun {
         match self {
             SlidingRun::Turning { join, .. } => join.wrap_pairs(),
             SlidingRun::Planar { cur, .. } => Some(&cur.report.wrap_pairs),
+            SlidingRun::Deforming(_) => None,
         }
     }
 }
