@@ -26,6 +26,8 @@ import { CompareControls, CompareFields, CompareMetrics, useComparison, type Com
 import { Provenance, countValue, counterValue, statusValue } from '../provenance/index.js';
 import { READ_RESIDUALS, STORE_READER } from '../provenance/sources.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
+import { fmtGlance } from '../../shared/glance.js';
+import { SlotValue } from '../ui/slots.js';
 import { RunId } from '../ui/RunId.js';
 import { REDUCED_PLAY_MS, usePrefersReducedMotion } from '../ui/motion.js';
 import './workspace.css';
@@ -502,10 +504,10 @@ function RunNumbers({
             <Provenance
               subject={{
                 kind: 'number',
-                source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: String(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }),
+                source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: fmtGlance(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }),
               }}
             >
-              {row.step}
+              <SlotValue value={row.step} />
             </Provenance>
           </dd>
         </div>
@@ -516,10 +518,10 @@ function RunNumbers({
               <Provenance
                 subject={{
                   kind: 'number',
-                  source: countValue({ run: row.id, quantity: 'snapshots stored', shown: String(store.snapshots.length), file: `runs/${row.id}/fields/store.rts`, readBy: STORE_READER, what: 'a count of the store’s snapshots' }),
+                  source: countValue({ run: row.id, quantity: 'snapshots stored', shown: fmtGlance(store.snapshots.length), file: `runs/${row.id}/fields/store.rts`, readBy: STORE_READER, what: 'a count of the store’s snapshots' }),
                 }}
               >
-                {store.snapshots.length}
+                <SlotValue value={store.snapshots.length} />
               </Provenance>
             ) : storeError ? (
               'none'
@@ -535,10 +537,10 @@ function RunNumbers({
               <Provenance
                 subject={{
                   kind: 'number',
-                  source: countValue({ run: row.id, quantity: 'residual lines', shown: String(series.lines), file: `runs/${row.id}/residuals.jsonl`, readBy: READ_RESIDUALS, what: 'a count of residuals.jsonl’s lines' }),
+                  source: countValue({ run: row.id, quantity: 'residual lines', shown: fmtGlance(series.lines), file: `runs/${row.id}/residuals.jsonl`, readBy: READ_RESIDUALS, what: 'a count of residuals.jsonl’s lines' }),
                 }}
               >
-                {series.lines}
+                <SlotValue value={series.lines} />
               </Provenance>
             ) : seriesError ? (
               'not read'
@@ -551,8 +553,8 @@ function RunNumbers({
           <dt data-words="chrome">At the line, step</dt>
           <dd>
             {position ? (
-              <Provenance subject={{ kind: 'number', source: { ...counterValue({ run: row.id, shown: String(position.step), stop: { ...position, of: positionsCount } }), quantity: 'step' } }}>
-                {position.step}
+              <Provenance subject={{ kind: 'number', source: { ...counterValue({ run: row.id, shown: fmtGlance(position.step), stop: { ...position, of: positionsCount } }), quantity: 'step' } }}>
+                <SlotValue value={position.step} />
               </Provenance>
             ) : (
               'none'
@@ -562,7 +564,7 @@ function RunNumbers({
       </dl>
       {/* G22: where the numbers come from is said to readers (and in each number's provenance); a decimation (G3) and a
           unit the engine does not give (G6) stay visible */}
-      <p className="ws-source">
+      <div className="ws-source">
         <Quiet>
           Fields from runs/{row.id}/fields{store ? ` (${store.nCells} cells, index ${store.index ?? 'not said'})` : ''}; residuals and monitors from runs/
           {row.id}/residuals.jsonl, read by the engine’s read_residuals.
@@ -571,7 +573,7 @@ function RunNumbers({
           <span data-words="exception">{`Decimated by the engine to ${series!.maxPoints} samples per series for the lines (the values at the line are the engine’s at that step).`}</span>
         ) : null}
         {series?.unitsNote ? <span data-words="exception">{` Monitor units: ${series.unitsNote}.`}</span> : null}
-      </p>
+      </div>
       {seriesError && (
         <p className="ws-error" role="alert" data-words="exception">
           <StatePictogram state="failed" /> Failed to read the histories: {seriesError}

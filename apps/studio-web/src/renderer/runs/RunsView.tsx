@@ -10,6 +10,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
 import type { ProjectView } from '../../shared/project.js';
 import { Button, Cell, Column, Dash, EmptyMark, IconButton, Quiet, Row, Select, StateMark, StatePictogram, Table, TableBody, TableHeader, TextField, markWord } from '../ui/index.js';
+import { fmtGlance } from '../../shared/glance.js';
+import { SlotGlance, SlotValue } from '../ui/slots.js';
 import type { MarkState } from '../ui/index.js';
 import { dateTime } from '../project/format.js';
 import { projectActions } from '../project/door.js';
@@ -17,7 +19,6 @@ import {
   caseName,
   clock,
   filterRows,
-  plain,
   result,
   runRows,
   shownState,
@@ -66,9 +67,9 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
   const picked = selected === null ? null : (all.find((r) => r.id === selected) ?? null);
   const name = view.info?.name ?? view.folder;
   const options = [
-    { id: 'all', label: `All states, ${all.length}` },
-    ...FILTER_STATES.map((s) => ({ id: s, label: `${markWord(s)}, ${counts.get(s) ?? 0}`, lead: <StatePictogram state={s} /> })),
-    ...(counts.has('other') ? [{ id: 'other', label: `Other, ${counts.get('other')}` }] : []),
+    { id: 'all', label: `All states, ${fmtGlance(all.length)}`, glance: true },
+    ...FILTER_STATES.map((s) => ({ id: s, label: `${markWord(s)}, ${fmtGlance(counts.get(s) ?? 0)}`, glance: true, lead: <StatePictogram state={s} /> })),
+    ...(counts.has('other') ? [{ id: 'other', label: `Other, ${fmtGlance(counts.get('other')!)}`, glance: true }] : []),
   ];
   const filtered = filter.trim() !== '' || stateFilter !== 'all';
   // F-837: the latest residuals of the engine's equations u and p, when some run has them
@@ -89,7 +90,7 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
           <Select aria-label="Run state" options={options} selected={stateFilter} onChange={(k) => setStateFilter(k as StateFilter)} className="rv-state" />
           {/* G22: a filter's count is shown; the time of the reading is said to readers */}
           <span className="rv-read">
-            {filtered ? <span data-words="data">{`${rows.length} of ${all.length} shown`}</span> : ''}
+            {filtered ? <span data-words="data" data-glance="">{`${fmtGlance(rows.length)} of ${fmtGlance(all.length)} shown`}</span> : ''}
             <Quiet>{` · read ${clock(view.readAt)}`}</Quiet>
           </span>
         </div>
@@ -222,7 +223,7 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
               tabStop={false}
               subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: row.detail?.steady === true ? 'iterations' : 'steps', shown: r.head, value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}
             >
-              {r.head}
+              <SlotGlance>{r.head}</SlotGlance>
             </Provenance>
           )}
         </span>
@@ -243,7 +244,10 @@ function RunTableRow({ row, faded, pending, resCols, site }: { row: RunRow; fade
       </Cell>
       {resCols.map((k) => (
         <Cell key={k} className="rv-cell-res">
-          <ResidualValue row={row} equation={k} />
+          {/* the exact value in ResidualValue's data-value */}
+          <SlotGlance>
+            <ResidualValue row={row} equation={k} />
+          </SlotGlance>
         </Cell>
       ))}
     </Row>
@@ -266,11 +270,8 @@ function Num({ caption, children, word, wide, named }: { caption: string; childr
 /** Whether an RFC 3339 time is today, local time (then the clock alone says it). */
 const sameDay = (iso: string): boolean => new Date(iso).toDateString() === new Date().toDateString();
 
-/** Report values: six significant figures on screen, the engine's full value on hover. */
-const report = (v: number): string => {
-  const s = v.toPrecision(6);
-  return s.includes('e') ? s : String(Number(s));
-};
+/** Report values: the glance formatter's text on screen, the engine's full value on hover. */
+const report = fmtGlance;
 
 function SelectedRun({
   row,
@@ -310,6 +311,8 @@ function SelectedRun({
   const steady = d?.steady ?? null;
   const ended = row.state === 'finished' || row.state === 'failed' || row.state === 'cancelled';
   const reports = Object.entries(row.metrics);
+  // the reasons of a run that did not fail are shown with the run's own reason, not at rest
+  const reasons = row.state !== 'failed' && d?.reason ? d.history.filter((h) => h.reason) : [];
   return (
     <aside className="rv-run" aria-labelledby="rv-run-title" data-run={row.id}>
       <header className="rv-run-head">
@@ -342,8 +345,8 @@ function SelectedRun({
       <HowItRanTools row={row} />
       <dl className="rv-grid" aria-label={`Numbers of ${row.id}`}>
         <Num caption={steady === true ? 'Iterations' : 'Steps'}>
-          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: String(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
-            {row.step}
+          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: fmtGlance(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
+            <SlotValue value={row.step} />
           </Provenance>
         </Num>
         {/* ADR 0734 P2: the unit run_status names; the caption kept its s before the engine named one */}
@@ -359,7 +362,7 @@ function SelectedRun({
                 source: statusValue({ run: row.id, quantity: 'time', shown: timeText(row), value: row.time, unit: 'time' }),
               }}
             >
-              {timeText(row)}
+              <SlotValue value={row.time!} />
             </Provenance>
           )}
         </Num>
@@ -371,7 +374,7 @@ function SelectedRun({
                 source: statusValue({
                   run: row.id,
                   quantity: 'solver time',
-                  shown: plain(d.finish.elapsed, 2),
+                  shown: fmtGlance(d.finish.elapsed),
                   value: d.finish.elapsed,
                   unit: { unit: 's', from: 'the key elapsed_s of the solver’s finish event' },
                   file: `runs/${row.id}/events.jsonl`,
@@ -379,7 +382,7 @@ function SelectedRun({
                 }),
               }}
             >
-              {plain(d.finish.elapsed, 2)}
+              <SlotValue value={d.finish.elapsed} />
             </Provenance>
           ) : ended ? (
             <span data-words="exception">not reported</span>
@@ -389,9 +392,12 @@ function SelectedRun({
         </Num>
         <Num caption="Solver process" word={d?.pid == null}>
           {d?.pid != null ? (
-            <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: 'solver process', shown: String(d.pid), value: d.pid, unit: { why: 'a process id, status.json pid' } }) }}>
-              {d.pid}
-            </Provenance>
+            // F-1152 (G22 Layer 1): a process id is audit data: in the provenance and data-pid, the state in its place
+            <span data-pid={d.pid}>
+              <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: 'solver process', shown: String(d.pid), value: d.pid, unit: { why: 'a process id, status.json pid' } }) }}>
+                <StatePictogram state={s ?? 'queued'} />
+              </Provenance>
+            </span>
           ) : d ? (
             <Dash words="none" />
           ) : (
@@ -400,8 +406,8 @@ function SelectedRun({
         </Num>
         <Num caption="Exit code" word={d?.exitCode == null}>
           {d?.exitCode != null ? (
-            <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: 'exit code', shown: String(d.exitCode), value: d.exitCode, unit: { why: 'the solver’s exit code, status.json exit_code' } }) }}>
-              {d.exitCode}
+            <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: 'exit code', shown: fmtGlance(d.exitCode), value: d.exitCode, unit: { why: 'the solver’s exit code, status.json exit_code' } }) }}>
+              <SlotValue value={d.exitCode} />
             </Provenance>
           ) : (
             <Dash words={ended ? 'none' : 'not ended'} />
@@ -413,7 +419,9 @@ function SelectedRun({
         {reports.map(([k, v]) => (
           <Num key={k} caption={k} named>
             <span title={String(v)}>
-              <Provenance subject={{ kind: 'number', source: reportValue({ run: row.id, name: k, shown: report(v), value: v }) }}>{report(v)}</Provenance>
+              <Provenance subject={{ kind: 'number', source: reportValue({ run: row.id, name: k, shown: report(v), value: v }) }}>
+                <SlotValue value={v} />
+              </Provenance>
             </span>
           </Num>
         ))}
@@ -430,10 +438,23 @@ function SelectedRun({
           {ended ? 'Why it ended' : row.state === 'queued' ? 'Why it is waiting' : `Why it is ${s ? markWord(s).toLowerCase() : row.state}`}
         </h3>
         {/* G22: the runner's reason is data and stays; the Studio's own words for a normal state are said to readers */}
-        {d?.reason || row.state === 'failed' ? (
-          <p className={row.state === 'failed' ? 'rv-why rv-why--failed' : 'rv-why'} data-words={row.state === 'failed' ? 'exception' : 'data'}>
+        {row.state === 'failed' ? (
+          <p className="rv-why rv-why--failed" data-words="exception">
             {d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
           </p>
+        ) : d?.reason ? (
+          // F-1152 (G22 Layer 1): the reason of a normal state is audit data, one click away
+          <details className="rv-why-audit">
+            <summary aria-label="Why it ended">ⓘ</summary>
+            <p className="rv-why" data-words="data">
+              {d.reason}
+            </p>
+            {reasons.map((h, i) => (
+              <p key={i} className="rv-why rv-history-why" data-words="data">
+                {`${clock(h.t)} ${h.to}: ${h.reason}`}
+              </p>
+            ))}
+          </details>
         ) : (
           <Quiet>{d ? (row.state === 'running' ? 'Launched by the runner; the solver is working.' : 'The runner recorded no reason.') : 'Reading the run’s status…'}</Quiet>
         )}
@@ -448,7 +469,7 @@ function SelectedRun({
               <li key={`${h.t}-${i}`}>
                 <time dateTime={h.t}>{clock(h.t)}</time>
                 <span className="rv-history-to">{h.from === null ? `created ${h.to}` : `${h.from} to ${h.to}`}</span>
-                {h.reason && <span className="rv-history-why">{h.reason}</span>}
+                {h.reason && !reasons.includes(h) && <span className="rv-history-why">{h.reason}</span>}
               </li>
             ))}
           </ol>

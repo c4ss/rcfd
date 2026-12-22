@@ -18,6 +18,8 @@
 // shutdown); runs active, the close asks (stop them, keep them running, or cancel). A close that cannot ask (the test
 // mode's quit, a page that does not answer) keeps a runner with active runs and shuts down an idle one.
 
+import { fmtGlance } from './glance.js';
+
 /**
  * The variable that tells the engine who starts a runner (Q-RL-2; crates/rcfd-runner/src/started_by.rs): `rcfd-runner
  * serve` writes it to runner.json as `started_by` (and `studio_pid`).
@@ -126,11 +128,9 @@ export function runnerCloseStep(plan: RunnerPlan, choice: RunnerChoice): RunnerS
   return choice === 'stop' ? 'stop-then-shutdown' : 'leave';
 }
 
-const fmt = (x: number): string => (Math.abs(x) >= 1e4 || (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(3) : String(Number(x.toPrecision(4))));
-
 /** One run in the close prompt: id, case, state, and its step or simulated time ("r-…: cases/a.toml, running, step 120"). */
 export function runLine(r: ActiveRun): string {
-  const where = r.state === 'queued' ? 'not started' : r.time !== null && r.time > 0 ? `step ${r.step}, t = ${fmt(r.time)} s` : `step ${r.step}`;
+  const where = r.state === 'queued' ? 'not started' : r.time !== null && r.time > 0 ? `step ${r.step}, t = ${fmtGlance(r.time)} s` : `step ${r.step}`;
   return `${r.id}: ${r.case ?? 'case not known'}, ${r.state}, ${where}`;
 }
 

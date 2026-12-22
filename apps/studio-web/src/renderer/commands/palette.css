@@ -202,7 +202,11 @@
 .cp-detail {
   border-top: var(--line-hair);
   padding: var(--space-md) var(--space-lg);
-  min-height: 56px;
+}
+.cp-detail > summary {
+  width: max-content;
+  cursor: pointer;
+  color: var(--role-text-2);
 }
 
 .cp-detail-text {

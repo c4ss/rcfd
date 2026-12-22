@@ -1,5 +1,6 @@
 // How the project home writes times, sizes, names and run states. Display only: no unit conversion beyond bytes to
 // kilobytes for a file size, and every number keeps the engine's value.
+import { fmtGlance } from '../../shared/glance.js';
 import type { MarkState } from '../ui/index.js';
 
 const two = (n: number): string => String(n).padStart(2, '0');
@@ -18,11 +19,11 @@ export function dateTime(iso: string): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-/** Kilobytes (1000 bytes) with one decimal; the caption carries the unit. */
-export const kilobytes = (bytes: number): string => (bytes / 1000).toFixed(1);
+/** Kilobytes (1000 bytes), by the glance formatter; the caption carries the unit. */
+export const kilobytes = (bytes: number): string => fmtGlance(bytes / 1000);
 
-/** A number as the engine gave it, without grouping, at most four decimals. */
-export const plain = (v: number): string => v.toLocaleString('en', { useGrouping: false, maximumFractionDigits: 4 });
+/** A number as a view shows it: the glance formatter's (src/shared/glance.ts). */
+export const plain = fmtGlance;
 
 /** The last part of a path, `/` or `\` separated. */
 export function baseName(p: string): string {

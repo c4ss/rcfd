@@ -1,16 +1,13 @@
 // ADR 0737 (F-837): the case editor's estimate read from a `case.facts` reply (estimate.tsx shows it). Pure, no JSX:
 // the unit tests read it. Every number is the engine's; nothing here computes a time step or a step count.
+import { fmtGlance } from '../../shared/glance.js';
+
 export const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 export const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 export const obj = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** A number as the engine's facts are read: four significant digits, no exponent below 1e-4. */
-export function short(x: number): string {
-  if (x === 0) return '0';
-  const a = Math.abs(x);
-  if (a >= 1e-4 && a < 1e6) return String(Number(x.toPrecision(4)));
-  return x.toExponential(2);
-}
+/** A number of the engine's facts as a view shows it: the glance formatter's (src/shared/glance.ts). */
+export const short = fmtGlance;
 
 export interface Estimate {
   readonly cells: number | null;
@@ -49,12 +46,12 @@ export function estimateOf(reply: unknown): Estimate {
 /** The line's values, each a number with its unit (G22 data), in the order they are read. */
 export function estimateParts(e: Estimate): string[] {
   const parts: string[] = [];
-  if (e.cells !== null) parts.push(`${e.cells} cells`);
+  if (e.cells !== null) parts.push(`${short(e.cells)} cells`);
   if (e.hMin !== null) parts.push(`h ${short(e.hMin)} m`);
   if (e.dt0 !== null) parts.push(`dt ${short(e.dt0)} s`);
-  if (e.steps !== null) parts.push(`${e.steps} steps`);
+  if (e.steps !== null) parts.push(`${short(e.steps)} steps`);
   if (e.courant !== null) parts.push(`Courant ${short(e.courant)}`);
-  if (e.memoryMb !== null) parts.push(`${e.memoryMb} MB`);
+  if (e.memoryMb !== null) parts.push(`${short(e.memoryMb)} MB`);
   return parts;
 }
 

@@ -20,7 +20,9 @@ import { dispatch } from '../actions/index.js';
 import { loadPatchSurface } from '../data/door.js';
 import { colourOf, lutBytes } from '../field/colormap.js';
 import { EngineRecovery } from '../help/Recovery.js';
+import { fmtGlance } from '../../shared/glance.js';
 import { Button, StatePictogram } from '../ui/index.js';
+import { SlotGlance, SlotValue } from '../ui/slots.js';
 import { abortable, beginWork } from '../work/work.js';
 
 const FieldCanvas = lazy(() => import('../field/FieldCanvas.js').then((m) => ({ default: m.FieldCanvas })));
@@ -42,8 +44,6 @@ interface Failure {
 
 const LUT = lutBytes();
 const hex = (c: readonly number[]) => `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
-
-const number = (n: number) => n.toLocaleString('en-US');
 
 export function MeshPreview({ session, folder, settingsEpoch }: { session: string; folder: string; settingsEpoch: number }) {
   // the last mesh that built stays on screen when a later build fails (marked by the failure below it)
@@ -151,10 +151,10 @@ export function MeshPreview({ session, folder, settingsEpoch }: { session: strin
       )}
       {shown && (
         <>
-          <p className="mp-facts" data-words="data">
-            {number(shown.reply.cells)} cells · {number(shown.reply.points)} points{shown.reply.two_d ? ' · 2D' : ''}
+          <div className="mp-facts" data-words="data">
+            <SlotGlance>{`${fmtGlance(shown.reply.cells)} cells · ${fmtGlance(shown.reply.points)} points${shown.reply.two_d ? ' · 2D' : ''}`}</SlotGlance>
             <span className="sr-only"> · mesh {shown.reply.mesh_hash}</span>
-          </p>
+          </div>
           <ul className="mp-patches" aria-label="Patches shown">
             {shown.reply.patches.map((p, i) => (
               <li key={p.name}>
@@ -170,7 +170,7 @@ export function MeshPreview({ session, folder, settingsEpoch }: { session: strin
                     }}
                   />
                   <span className="mp-swatch" style={{ background: hex(colourOf(LUT, i, range)) }} aria-hidden="true" />
-                  {p.name} <span className="mp-faint">{p.kind} · {number(p.faces)}</span>
+                  {p.name} <span className="mp-faint">{p.kind} · <SlotValue value={p.faces} /></span>
                 </label>
               </li>
             ))}

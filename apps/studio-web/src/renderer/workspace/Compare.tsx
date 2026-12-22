@@ -16,7 +16,7 @@ import { colourRange, lutBytes } from '../field/colormap.js';
 import { FieldViewport, type FieldLoad } from '../field/FieldViewport.js';
 import { Legend, tickKeys, type Tick } from '../field/Legend.js';
 import { legendTick, openMember, type ProvenanceSubject } from '../provenance/index.js';
-import { fmt } from '../plots/parts.js';
+import { SolverValue } from '../plots/parts.js';
 import { caseName, type RunRow } from '../runs/model.js';
 import { Select, StatePictogram, Tooltip } from '../ui/index.js';
 import { runComparison } from './door.js';
@@ -390,9 +390,9 @@ export function CompareMetrics({ a, b, comparison, error }: { a: RunRow; b: RunR
         {comparison.metrics.map((m) => (
           <tr key={m.name} data-metric={m.name} data-a={m.a ?? undefined} data-b={m.b ?? undefined} data-difference={m.difference ?? undefined}>
             <th scope="row">{m.name}</th>
-            <td>{m.a === null ? '–' : fmt(m.a)}</td>
-            <td>{m.b === null ? '–' : fmt(m.b)}</td>
-            <td>{m.difference === null ? '–' : fmt(m.difference)}</td>
+            <td>{m.a === null ? '–' : <SolverValue v={m.a} />}</td>
+            <td>{m.b === null ? '–' : <SolverValue v={m.b} />}</td>
+            <td>{m.difference === null ? '–' : <SolverValue v={m.difference} />}</td>
           </tr>
         ))}
       </tbody>
