@@ -51,6 +51,8 @@
 //! `steady_spin` of ADR 0479 D5 with `spin_speed`, `spin_origin` and `initial_velocity`), by [`run_nl_transient`]. A case
 //! without these keys takes the path it took before.
 //!
+//! F-1121 (ADR 1280): `rigid_sets.<name>.element_set` makes an element set rigid, about `reference` or its centre of mass.
+//!
 //! F-1120 (ADR 1279): `mesh.excluded_sets` lists element sets left out of the model with the nodes only they use.
 //!
 //! F-1122 (ADR 1282): `[load_only.<name>]` with `element_set` makes an element set carry loads and mass but no stiffness
@@ -112,6 +114,7 @@ pub use nl_retry::increment_warnings;
 mod load_only;
 mod random_keys;
 pub use load_only::load_only_schema;
+mod rigid_region;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -829,6 +832,8 @@ impl SolidCase {
         let ext = ext.map(speed_history::without_speed_history);
         // F-533 (ADR 1271 D2): `fatigue.fields` likewise.
         let ext = ext.map(fatigue_fields::without_fields);
+        // F-1121 (ADR 1280 D2): `rigid_sets.<name>.element_set` likewise.
+        let ext = ext.map(rigid_region::without_element_sets);
         // F-565 (ADR 1278 D4): the keys of `random_keys.rs` likewise, with `[analysis] type = "random"`.
         let ext = ext.map(random_keys::without_keys);
         let main = main.as_ref().unwrap_or(base);
@@ -1523,6 +1528,7 @@ impl SolidCase {
         errs.extend(self.formulations(&d, &mut mesh));
         errs.extend(self.nonlinear_formulation(&mut mesh));
         errs.extend(self.properties(&mut mesh));
+        errs.extend(self.rigid_region_sets(&mut mesh));
         let list = |names: Vec<&str>| names.join(", ");
         let mut model = SolidModel::new(mesh);
         self.nonlinear_stabilisation(&mut model);
@@ -4192,6 +4198,10 @@ impl SolidCase {
         }
         for name in sorted_names(&x["rigid_sets"]) {
             let v = &x["rigid_sets"][&name];
+            if let Some(region) = self.rigid_region(&name) {
+                out.extend(self.add_rigid_region(model, &name, region));
+                continue;
+            }
             let path = format!("rigid_sets.{name}");
             let set = str_at(v, "set");
             if let Some(m) = node_set_missing(model, set) {
@@ -4314,6 +4324,10 @@ impl SolidCase {
             }
         }
         for name in sorted_names(&x["rigid_sets"]) {
+            if let Some(region) = self.rigid_region(&name) {
+                out.extend(self.rigid_region_errors(&name, region));
+                continue;
+            }
             let p = format!("rigid_sets.{name}");
             required(&mut out, &format!("{p}.set"), "a node set");
             required(&mut out, &format!("{p}.reference"), "the reference point (3 lengths)");

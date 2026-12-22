@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test rigid_role_f1121 p1_the_role_of_a_rigid_element_set
+diff --git a/crates/rcfd-api/src/validate_case/participation.rs b/crates/rcfd-api/src/validate_case/participation.rs
+index 420bb753a..855330e23 100644
+--- a/crates/rcfd-api/src/validate_case/participation.rs
++++ b/crates/rcfd-api/src/validate_case/participation.rs
+@@ -20,8 +20,7 @@ pub const ROLE_FEATURES: [(&str, &str); 3] = [("cht_solids", "solid"), ("porous"
+ 
+ /// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
+ /// role, path and region kind (ADR 1279 D5; the rigid element set of F-1121, ADR 1284 D7).
+-const BESIDE_SCHEMA: [(&str, &str, &str, &str); 2] = [
+-    ("solid", "rigid", "rigid_sets.{name}.element_set", "element_set"),
++const BESIDE_SCHEMA: [(&str, &str, &str, &str); 1] = [
+     ("solid", "excluded", "mesh.excluded_sets", "element_set"),
+ ];
+ 

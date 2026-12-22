@@ -36,7 +36,7 @@ file together.
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
-| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
+| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set); read outside the schema, as `rotating.campbell` is) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
 | `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
 | `[properties.<name>]` | `element_set` (required), `formulation` = `full` (default) / `bbar` / `incompatible` |
@@ -563,6 +563,39 @@ harmonics = [0, 2, 3]
 ```
 
 This is a twelfth of the thin ring of ADR 0386; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
+
+## A rigid element set
+
+`rigid_sets.<name>.element_set` makes a region of the mesh rigid (infinite stiffness; F-1121,
+[ADR 1280](adr/1280-f1121-registration-a-rigid-element-set-of-the-solid-case.md)):
+
+```text
+[rigid_sets.hub]
+element_set = "hub"
+```
+
+The nodes of the set's elements follow one reference point, as if a node set of them had been written with `set`; the results
+are the same bit for bit. `reference` (3 lengths) names the point; without it the point is the centre of mass of the element
+set, which needs a positive density on its elements and Tet4, Tet10, Hex8 or Hex20 elements. The region keeps its material
+table: its density gives the region's mass and inertia in the modal, rotating and harmonic analyses; its Young's modulus has
+no effect on the result. `set` and `element_set` together are refused.
+
+- The stress in the region is zero in the output and has no meaning.
+- **Rotating and pre-stressed analyses.** Without stress a rigid region has no stress stiffening of its own. Its mass acts in full
+  (in the load, the inertia and the spin softening), but the rotations of the region miss the term by which a very stiff elastic
+  region is stiffened by its own centrifugal load. The two differ there by a share of the square of the speed (ADR 1280,
+  Arithmetic 6); for a region that turns noticeably in its modes, use a stiff material instead.
+- A stiff material in the place of the key: a factor of 1e3 to 1e6 on Young's modulus approaches the rigid result as one over the
+  factor. At 1e9 rounding can exceed what is gained, above all where the region is held by a slender part.
+- Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a plain static run refuses a mesh
+  where elements of two material tables meet (its nodal stress averages over one material), so there the region needs the table
+  of its neighbours; a modal run can refuse a rigid region that is held by springs far softer than its material (`K is not
+  symmetric`): give the region a lower modulus.
+- `validate_case` and `inspect_mesh` give the element set the role `rigid`. The role is by name: another set that lies inside the
+  region is still shown as `deformable`. The key is not in a schema listing or `list_features`.
+- With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is
+  refused at `rigid_sets.<name>.element_set`, and `validate_case` reports its two roles (VC260); a set that loses a part is rigid with
+  the rest, about the centre of mass of the rest when no `reference` is given (ADR 1284).
 
 ## Orthotropic materials, the direct harmonic solve and the radiated sound
 
