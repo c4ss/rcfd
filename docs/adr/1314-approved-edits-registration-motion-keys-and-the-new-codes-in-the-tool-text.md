@@ -56,3 +56,50 @@ a sector without it, and the decay on a sector.
 ## Not covered
 
 What ADR 1306 leaves out under the same heading; the role `excluded` of an excluded zone (decision 15).
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed. One run on the merged head, release profile: 869 tests passed, 0 failed.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | 0 values differ | 0 of 121300, for `mass` and for `position` | yes |
+| A2; A2c | 0; more than 0 | 0 of 242600 (loose) and 0 of 60650 (strong); A2c passes | yes |
+| A3 | 8 of 8 | 8 of 8 | yes |
+| C1 | 0 | 0 of 475517 (annulus) and 0 of 81127 (sector) with each of the three relaxations | yes |
+| C2 | more than 0; more than 1 iteration | 60630 to 60694 (annulus), 10302 to 10319 (sector); 3 to 12 iterations | yes |
+| C3 | 0; stops in step 1 | 0 of 237762; stops in step 1 | yes |
+| C4 | 9 of 9 | 9 of 9 | yes |
+| C5 | none of the 8 keys | none | yes |
+| D1; D3 | `0x880c51064d8a2a52`; 0 | equal; 0 | yes |
+| C6 | pass; 0, 8, 1 | pass; 0 removed, 8 added, 1 changed; the committed inventory is what the built programs write | yes |
+| F | only other merges or this ADR | 6 of 8 files equal 5471a5373; `motions.rs` has F-1074's `axis_and_origin` and F-1261's `resolve_in` besides, `docs/case-schema.md` F-1261's sentence in the row of `inertia` | yes |
+| G1 | `validate_case`, `description` | the same, of 81 tools | yes |
+| R1 | pass | 0 failed | yes |
+| BH | pass, unedited | 3 passed, 1 ignored | yes |
+| Q1 | clean | rustfmt and clippy clean, 410 patches apply, proposals pass, `process_report --check` names `docs/adr/index.md` only | yes |
+
+**Mutations.** 3 of 3 caught: MU1 (324461 values differ in C1), MU2 (201242 in C1), MU3 (165200 in A2).
+
+**The merge.** The merge of the held branch alone brought nothing back, as expected: its commits were in the history with their reverts. The difference between ADR 1306's gate
+head (474e6296d) and 5471a5373 was applied to the merged tree, with one conflict, the row of `inertia` in `docs/case-schema.md`, where both sides are kept.
+
+Size (actual): done; 0; 0; 0; 150000 (the bytes read are an estimate).
+
+### For the lead: roadmap entries
+
+> F-1070, status: done.
+
+> Note: ADR 1314, 2026-12-22, done: a solved translation takes its mass from mass (or inertia, not both) and starts at initial.position with initial.velocity. A run with mass or position equals the older keys' run bit for bit, and one with a velocity equals the six_dof run bit for bit, loose (200 steps) and strong (50 steps); 8 of 8 wrong uses are refused at their key. The keys, their inventory rows and the rows of motions_connectors_f1069.rs are decision 6 of the maintainer's answer of 2026-12-22. The coupling of a dynamic mesh stays in dynamic_mesh.region_coupling.
+
+> F-1067, status: done.
+
+> Note: ADR 1314, 2026-12-22, done: the implicit coupling of a solved rotation is switched on from the case file with motions.<name>.coupling scheme = implicit and relaxation, first_factor, tolerance, torque_scale and max_iterations. Such a case equals the library setting bit for bit on the annulus and the sector with all three relaxations over 10 steps, and 9 of 9 wrong uses are refused at their key (decision 12 of the maintainer's answer of 2026-12-22). On a sector the light rotor's decay still needs the implicit periodic partner, whose case key is F-1253.
+
+For the notes of F-1118 and F-1074 (no proposal, by the decision rule):
+
+> F-1118: ADR 1314, 2026-12-22: VC261 to VC265 are named in the description of the tool validate_case, its golden and docs/mcp-tools.md (second list of 2026-12-22, 2); nothing of the item is held any more.
+
+> F-1074: ADR 1314, 2026-12-22: CP007 is named in the description of the tool validate_case, its golden and docs/mcp-tools.md (second list of 2026-12-22, 2); this part of the gap is closed, and the verdict on the item is ADR 1307's.
+
+F-1253 stays todo: its coupling keys are in the case file now; the solver key of the implicit periodic partner, the warning for a sector without it and the sector check with it are not.
