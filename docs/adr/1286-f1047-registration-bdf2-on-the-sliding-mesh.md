@@ -191,3 +191,65 @@ Run again: `sliding_bdf2_f1047` of rcfd-fv and of rcfd-api whole and F1, once, w
    fresh (ADR 1285, addendum 1). The registered run and the run of amendment 1 came before the first mutation. V1's second case
    did too. All the same the workspace crates were cleaned from that folder, mutations are built in a folder of their own from
    here on, and **all three test files and every mutation are run again**.
+
+## Addendum 1: results (2026-12-22)
+
+"Registered run" is the one run on 5ca49d0d7. "Again" is the run after both amendments, from cleaned crates (559e0ad2d); where one
+value stands the two runs agree in every digit printed. Where a row has several values they are the annulus, the 3-D annulus and
+the 3-D sector, or the annulus and the sector.
+
+| Check | Limit | Registered run | Again | Held |
+| --- | --- | --- | --- | --- |
+| U1 velocity | `1e-10` | `1.46e-14`, `1.45e-14`, sector **not measured** | sector `8.90e-15` | annulus yes; sector after amendment 1 |
+| U2 pressure | `1e-10` | `7.61e-14`, `8.13e-14`, not measured | sector `2.40e-14` | the same |
+| U3 volume balance | `1e-12` | `3.00e-14`, `1.55e-14`, not measured | sector `1.87e-14` | the same |
+| U4 oldest flux | `1e-10` | `3.48e-15`, `2.88e-15`, not measured | sector `1.98e-15` | the same |
+| U5 rotor mesh flux (amendment 2) | `1e-12` | no such row | `2.08e-14`, `1.67e-14`, `1.36e-14` | yes, not registered at first |
+| O1 BDF2 ratio | `>= 3.5` | **3.941** (rms `8.910e-4`, `2.261e-4`) | the same | yes |
+| O2 Euler ratio | recorded | 2.320 (rms `1.546e-2`, `6.662e-3`) | the same | - |
+| O3 BDF2 error over Euler's | `< 1` | 0.058 | the same | yes |
+| S1 with SST: velocity, k, omega | reported | BDF2 3.970, 3.718, 4.263; Euler 2.321, 2.317, 2.331 | the same | - |
+| F1 k, omega | `1e-5` | `1.041e-6`, `7.888e-7` | the same | yes |
+| V1 first step | equal bits | equal | equal, also after three Euler steps and with SST | yes |
+| W1 wall gradient | `1e-9` | `2.48e-12`, `2.14e-12` | the same | yes |
+| I1; I2; I4 | equal; equal, 2; differs | equal; equal, 2; differs | the same | yes |
+| I3 after a stopped step | equal bits | **MISSED** | equal | **no**; after amendment 1 |
+| R1 | refused | refused | refused | yes |
+| R2, B1, X0 | pass | - | 0 failed, no existing test edited | yes |
+
+The largest-norm ratio of O1 is 3.550 (no limit). The reference of the order case is the same scheme at a finer step, so the ratio
+says how the error in time falls, not that the flow is right; the reference's own error raises the ratio of a first-order
+method from 2 to about 2.3, and that of a second-order one from 4 to a little above. BDF2's 3.94 lies below the estimate.
+
+Mutations, all in a build folder of their own (amendment 2): MV1 by U5, **not by U1 or U3 as registered**; MV2 by U3; MV3 by U1, U2
+and U4; MV4 for the flow and for SST by V1's second case; MV5, as rewritten, by I2; MV6 by F1 (`1.4e-4`, `2.0e-4`); MV7 by W1 on the
+sector; MV8, the correction of I3 taken out, by I3. MV1 and MV8 are committed as patches.
+
+Deviations: amendments 1 and 2. I3 has no `*_known_miss` test: the cause was the code, and the corrected code cannot show the
+miss; MV8's patch does. After the "again" run two statements of `motion_mesh.rs` changed places, so that the mutation patch of
+`sliding_swirl_report_f1203` still applies; the three new test files, clippy and every suite of R2, B1 and X0 ran after that. The
+refusal of consistent correctors is met by the case for another reason (ADR 0214), so the switch's own refusal of them is untested.
+
+Not covered, besides the list above: BDF2 on a sector whose mesh turns by an implicit periodic partner.
+
+Size (actual): partial; 2; 1; 1; 900000
+
+Decision: **partial**. By the registered rule the registered run was not clean: I3 missed, the sector of U1 to U4 was not measured and
+MV1 passed its registered rows. Each holds, or is caught, since the amendments, and no limit moved. The case key stays held.
+
+### Open questions for the maintainer
+
+May the one entry of `crates/rcfd-api/tests/sliding_case_f303.rs:672` that expects `time_scheme = "bdf2"` to be refused with
+`[mesh.sliding]` be taken out? (a) Yes, and a follow-up lets the case key call `set_sliding_time_scheme`: recommended, and the only
+way to the acceptance as written. (b) Accept the key with `pimple` only, which that test does not see: a trick, not taken.
+(c) Keep the key refused. Until an answer (c) holds.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1286, 2026-12-22, partial: BDF2 on the sliding annulus and sector in the library (Simulation::set_sliding_time_scheme, no case key), with the three-level mesh flux closed on the rebuilt interface, both old fluxes projected, the three-level rotor walls and k-omega SST. A uniform flow stays uniform to 1.5e-14 in velocity (limit 1e-10) with changing steps and rotor speeds, over a sector's re-imaging too; on a laminar annulus rotor halving the step divides the time error by 3.94 (limit 3.5; reference: the same scheme at a quarter of the finer step), Euler's by 2.32; with SST by 3.97 in velocity. Euler sliding runs keep their bits. In the registered run the sector's uniform flow was not measured (a set-up defect) and the restart after a stopped sub-iterated SST step missed (a code defect, corrected); both hold after amendment 1. Amendment 2 added the check of the mesh flux on the rotor's faces, which no registered row saw. Nine of nine mutations caught.
+
+> gap: The case key solver.time_scheme = bdf2 stays refused with [mesh.sliding]: sliding_case_f303.rs:672 expects the refusal, and its edit is the maintainer's. Two rows (uniform flow on the sector, I3) hold only after amendment 1. Refused with BDF2: planar slider, turning and shaft walls, radial inlet, angle_expression.
+
+The same entries are in `docs/roadmap/proposals/1286-F-1047.json`.
