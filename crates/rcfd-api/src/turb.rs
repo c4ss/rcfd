@@ -1105,6 +1105,22 @@ impl TurbState {
         })
     }
 
+    /// A copy of the state, for a sliding step that is taken more than once (F-1067, ADR 1283 D2); `None` for a model
+    /// without one.
+    pub(crate) fn duplicate(&self) -> Option<TurbState> {
+        Some(TurbState {
+            model: self.model.duplicate()?,
+            change: self.change,
+            walls: self.walls.clone(),
+            wall_faces: self.wall_faces.clone(),
+            inlet_speeds: self.inlet_speeds.clone(),
+            geom: self.geom.clone(),
+            laminar: self.laminar.clone(),
+            seam_pairs: self.seam_pairs.clone(),
+            pair_all: self.pair_all,
+        })
+    }
+
     /// Take the state to the new mesh of a sliding step (F-1046, ADR 1273 D2).
     pub(crate) fn move_to(&mut self, step: &rcfd_fv::pimple::closure::SlidingMove) -> Result<(), String> {
         self.model.move_to(step)?;

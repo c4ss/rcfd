@@ -22,6 +22,7 @@ use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
 use rcfd_mesh::PatchKind;
 
 /// What the sweeps of a sliding step need beside the model's own state.
+#[derive(Clone)]
 pub(super) struct SstMoving {
     /// Cell volumes of the start of the step.
     vol_old: Vec<f64>,

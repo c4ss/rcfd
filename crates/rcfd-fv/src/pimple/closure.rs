@@ -27,6 +27,11 @@ pub trait SlidingClosure: Send {
     fn install(&mut self, step: &SlidingMove) -> Result<Vec<f64>, String>;
     /// One sweep on the velocity and the flux relative to the mesh; the face viscosity of this outer iteration.
     fn sweep(&mut self, u: &VectorField, relative_flux: &[f64]) -> Vec<f64>;
+    /// Keep the state of now for [`SlidingClosure::rewind`]: a sub-iterated step (`crate::motion_coupling`, ADR 1283) takes
+    /// the same step more than once. An error refuses the sub-iteration.
+    fn save(&mut self) -> Result<(), String>;
+    /// Put the state of the last [`SlidingClosure::save`] back; it stays kept.
+    fn rewind(&mut self) -> Result<(), String>;
 }
 
 /// The closure's place in the solver. The mutex only makes the solver shareable between threads as before; it is never
@@ -37,6 +42,14 @@ pub(crate) struct ClosureSlot(Option<Mutex<Box<dyn SlidingClosure>>>);
 impl ClosureSlot {
     pub(crate) fn is_some(&self) -> bool {
         self.0.is_some()
+    }
+
+    /// `f` on the closure, when there is one.
+    pub(crate) fn with(&mut self, f: impl FnOnce(&mut dyn SlidingClosure) -> Result<(), String>) -> Result<(), String> {
+        match &mut self.0 {
+            Some(m) => f(m.get_mut().unwrap_or_else(PoisonError::into_inner).as_mut()),
+            None => Ok(()),
+        }
     }
 
     fn take(&mut self) -> Option<Box<dyn SlidingClosure>> {
@@ -75,7 +88,13 @@ impl PimpleSolver {
                 .find(|z| z.name == "rotor")
                 .map_or(&[], |z| &z.ids),
         };
-        self.nu_face = Some(c.install(&step)?);
+        match c.install(&step) {
+            Ok(nu) => self.nu_face = Some(nu),
+            Err(e) => {
+                self.closure = ClosureSlot(Some(Mutex::new(c)));
+                return Err(e);
+            }
+        }
         let mut hook = |u: &VectorField, phi: &[f64]| {
             let relative: Vec<f64> = phi.iter().zip(&mesh_flux).map(|(p, m)| p - m).collect();
             OuterUpdate {

@@ -141,6 +141,7 @@ pub fn wall_omega(nu: f64, y: f64) -> f64 {
 }
 
 /// Time levels of a transient run (F-286, ADR 0199 D1).
+#[derive(Clone)]
 struct SstTime {
     /// Time scheme of the step in progress.
     scheme: TimeScheme,
@@ -153,6 +154,7 @@ struct SstTime {
 }
 
 /// k-omega SST model state (steady; transient after [`KOmegaSst::begin_step`]).
+#[derive(Clone)]
 pub struct KOmegaSst {
     /// Geometry.
     pub geom: Arc<FvGeometry>,
