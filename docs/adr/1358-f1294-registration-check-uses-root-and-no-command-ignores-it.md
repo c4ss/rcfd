@@ -196,3 +196,24 @@ rest of this item.
 **Mutation:** `root_form_f1294.mutation.patch` (MU4), on a copy with a target folder of its own; it must be caught by P2, and by P1 when that test is run on the same copy.
 
 **Decision rule.** The part may land if P1 to P4 hold in one run and the mutation is caught. Nothing is built before the lead's word.
+
+## Addendum 2: results of the part of amendment 3 (2026-12-22)
+
+`rcfd-mcp` and `rcfd serve` stop at every form of the flag but `--root <dir>`, given once. One run at ec9d95e3a of `f1294-root-equals-refused` (Windows, release, 2 build jobs, 2 test threads); nothing repeated.
+
+| Id | Result | Limit | Verdict |
+|---|---|---|---|
+| P1 | 7 of 7: five forms refused with exit 2, the two controls end with 0 | 7 of 7 | met |
+| P2 | 6 of 6 | 6 of 6 | met |
+| P3 | rcfd-cli 177 passed, rcfd-mcp 403, the library of rcfd-api 169; none failed | pass, or as on 6cd356cb3 | met |
+| P4 | formatting and clippy clean; `docs_site` passes; 442 of 442 mutation patches apply; `process_report.py --check` fails for `docs/adr/index.md` only, a generated page | as stated | met |
+
+**Mutation** MU4, from its committed patch, on a copy: caught by P2 (the 5 forms) and by P1 (the 5 forms); with it both programs start as if nothing were wrong. The unchanged copy passes both.
+
+**The binaries held the code under test.** Two trees, two new target folders; the logs show all 19 `rcfd` crates compiled from the worktree, and all 19 from the copy for the mutation, no other path.
+
+**What this changes for a person.** A start line with `--root=<dir>` that seemed to work now stops with exit code 2: write `--root <dir>`. It was not confined to `<dir>` before.
+
+**Deviations:** none. By the rule of amendment 3 the part may land; F-1294 stays todo until the whole branch does.
+
+Size (agent), actual: part done; 0; 0; 0; 150000 (the bytes read are an estimate, not a count).
