@@ -1,7 +1,8 @@
 //! ADR 1360 (F-1115): the project tool `set_feature` through the `rcfd-mcp` server. T1 on and off gives the file's bytes
 //! back (N2: they differ in between); T2 chains; T3 one journal line and one revision per write; T4 the reply's diagnostics
 //! are `validate_case`'s; T5 wrong regions; T6 refusals; T7 calls that write nothing; E1 a toggled case runs with the bits
-//! of the case written by hand (N1: another value gives other bits).
+//! of the case written by hand (N1: another value gives other bits). R1 (amendment 2) `edit_case`'s refusals are the base's
+//! byte for byte (ignored: it needs the base's `rcfd-mcp` in the folder `F1115_BASE_BIN`).
 
 mod common;
 
@@ -621,4 +622,166 @@ fn e1_a_toggled_case_runs_with_the_bits_of_the_case_written_by_hand() {
         verdict(differ == 4)
     );
     assert!(settings == 4 && bits == 4 && differ == 4);
+}
+
+/// One server of the program `exe` on `dir`: the raw reply line of each call of `edit_case`.
+fn raw_replies(exe: &Path, dir: &Path, calls: &[(&str, Value, i64)]) -> Vec<String> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(exe)
+        .arg("--project")
+        .arg(dir)
+        .arg("--root")
+        .arg(dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("{}: {e}", exe.display()));
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let replies = calls
+        .iter()
+        .enumerate()
+        .map(|(i, (what, args, _))| {
+            // the lock of another writer is held for the call that is about it
+            let _held = (*what == "held edit lock")
+                .then(|| rcfd_project::atomic::lock_edit(dir, "cases/a.toml", "another writer").unwrap());
+            let params = json!({"name": "edit_case", "arguments": args});
+            let req = json!({"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": params});
+            writeln!(stdin, "{req}").unwrap();
+            stdin.flush().unwrap();
+            let mut line = String::new();
+            stdout.read_line(&mut line).unwrap();
+            line
+        })
+        .collect();
+    drop(stdin);
+    let _ = child.wait();
+    replies
+}
+
+/// R1 (ADR 1360 amendment 2): every kind of refusal of `edit_case`, by the base's program and by this one.
+#[test]
+#[ignore = "ADR 1360 amendment 2 (R1): needs the base's rcfd-mcp, folder in F1115_BASE_BIN; run once"]
+fn r1_edit_case_refuses_as_the_base_does() {
+    let name = format!("rcfd-mcp{}", std::env::consts::EXE_SUFFIX);
+    let base = PathBuf::from(std::env::var_os("F1115_BASE_BIN").expect("F1115_BASE_BIN")).join(name);
+    let head = PathBuf::from(env!("CARGO_BIN_EXE_rcfd-mcp"));
+    let b = Bench::new("r1");
+    let dir = b.dir.clone();
+    let inline = flow().replace("[physics]\nnu = 0.01\n", "[physics]\nnu = [\n  0.01,\n][0]\n");
+    assert_ne!(inline, flow());
+    // energy written as an inline table: valid, and its keys have no line of their own
+    let table = format!("energy = {{ enabled = false }}\n{}", flow());
+    b.write("cases/a.toml", &flow());
+    b.write("cases/broken.toml", &inline);
+    b.write("cases/table.toml", &table);
+    b.write("cases/invalid.toml", &flow().replace("nu = 0.01", "nu = \"thick\""));
+    b.write("cases/a.json", "{\"physics\": ");
+    b.write("cases/a.txt", &flow());
+    b.write("cases/plain", &flow());
+    let latin: &[u8] = b"title = \"\xe9\"\n";
+    std::fs::write(dir.join("cases/latin.toml"), latin).unwrap();
+    let hash = |f: &str| hash_bytes(&std::fs::read(dir.join(f)).unwrap());
+    let stale = hash_bytes(b"another text");
+    let nu = json!({"physics.nu": 0.02});
+    let edit = |f: &str, set: Value| json!({"path": f, "base_hash": hash(f), "set": set});
+    let to = |f: &str| json!({"path": f, "base_hash": stale, "set": nu});
+    let with = |mut v: Value, k: &str, x: Value| {
+        v[k] = x;
+        v
+    };
+    let a = "cases/a.toml";
+    let long = "x".repeat(501);
+    let calls: Vec<(&str, Value, i64)> = vec![
+        (
+            "reason too long",
+            with(edit(a, nu.clone()), "reason", json!(long)),
+            -32602,
+        ),
+        ("path outside", to("../a.toml"), 1004),
+        ("absolute path", to("C:/a.toml"), 1004),
+        ("runs/", to("runs/r1/case.toml"), 1004),
+        ("RUNS/", to("RUNS/r1/case.toml"), 1004),
+        (".rcfd/", to(".rcfd/a.toml"), 1004),
+        (".RCFD/", to(".RCFD/a.toml"), 1004),
+        ("the manifest", to("rcfd-project.json"), 1004),
+        ("another extension", to("cases/a.txt"), 1003),
+        ("no extension", to("cases/plain"), 1003),
+        ("empty set", edit(a, json!({})), -32602),
+        ("missing file", to("cases/none.toml"), 1202),
+        ("stale base_hash", to(a), 1200),
+        ("not UTF-8", edit("cases/latin.toml", nu.clone()), 1003),
+        ("does not parse, TOML", edit("cases/broken.toml", nu.clone()), 1003),
+        ("does not parse, JSON", edit("cases/a.json", nu.clone()), 1003),
+        ("not a valid case", edit("cases/invalid.toml", nu.clone()), 1003),
+        ("unknown key", edit(a, json!({"physics.mu": 1.0})), 1003),
+        ("wrong type", edit(a, json!({"physics.nu": "thick"})), 1003),
+        ("out of range", edit(a, json!({"physics.nu": -1.0})), 1003),
+        ("semantic error", edit(a, json!({"electric.enabled": true})), 1003),
+        ("mesh file outside", edit(a, json!({"mesh.file": "../../m.msh"})), 1004),
+        (
+            "mesh does not build",
+            edit(a, json!({"mesh.file": "../meshes/none.msh"})),
+            1003,
+        ),
+        (
+            "no line of its own",
+            edit("cases/table.toml", json!({"energy.enabled": true})),
+            1003,
+        ),
+        ("held edit lock", edit(a, nu.clone()), 1201),
+        (
+            "two faults: manifest, long reason",
+            with(to("rcfd-project.json"), "reason", json!(long)),
+            -32602,
+        ),
+        (
+            "two faults: extension, empty set",
+            with(to("cases/a.txt"), "set", json!({})),
+            1003,
+        ),
+        (
+            "two faults: missing file, empty set",
+            with(to("cases/none.toml"), "set", json!({})),
+            -32602,
+        ),
+        ("two faults: stale hash, not UTF-8", to("cases/latin.toml"), 1200),
+        (
+            "two faults: stale hash, unknown key",
+            with(to(a), "set", json!({"physics.mu": 1.0})),
+            1200,
+        ),
+        (
+            "reason no string",
+            with(edit(a, nu.clone()), "reason", json!(5)),
+            -32602,
+        ),
+    ];
+    let before = b.files();
+    let old = raw_replies(&base, &dir, &calls);
+    let same_files = b.files() == before;
+    let new = raw_replies(&head, &dir, &calls);
+    let same_files = same_files && b.files() == before;
+    let (mut equal, mut coded) = (0, 0);
+    for (i, (what, _, code)) in calls.iter().enumerate() {
+        equal += usize::from(old[i] == new[i] && !new[i].is_empty());
+        let v: Value = serde_json::from_str(&new[i]).unwrap();
+        let tool = &v["result"]["structuredContent"]["error"];
+        let e = if tool.is_null() { &v["error"] } else { tool };
+        coded += usize::from(e["code"] == *code);
+        println!(
+            "R1 {what}: {} (named {code}), equal {}: {}",
+            e["code"],
+            old[i] == new[i],
+            e["message"]
+        );
+    }
+    let n = calls.len();
+    let ok = equal == n && coded == n && same_files;
+    println!(
+        "R1: {equal} of {n} replies byte-equal to the base's, {coded} of {n} with the named code, files unchanged {same_files} (limit all): {}",
+        verdict(ok)
+    );
+    assert!(ok);
 }
