@@ -111,3 +111,16 @@ None for the maintainer. For the lead: D3 counts a pair that the case makes from
 | MU6 (committed) | any mesh file that exists makes the case a rotor's | K1 (the NACA 0012 cases) |
 
 No limit changes.
+
+## Amendment 2 (2026-12-22, before any compilation and any run): the lead's decision on the pair of the case
+
+The lead decided the open question: a rotational pair that the case makes with `mesh.periodic_pairs` counts, because the CGNS, Fluent and Exodus readers set no rotational pair. D3 stays as written. The reason says which of the two the pair came from, so D5's texts end with it:
+
+- a pair of the file: `... with the rotational pair <a> / <b> of the file`;
+- a pair of the case: `... with the rotational pair <a> / <b> of mesh.periodic_pairs.<name>`.
+
+The family's text ends the same way. Where the file has a rotational pair, that one is named. C2, C3, Z1 and V1 look for these texts, Z1's third set-up for `mesh.periodic_pairs.seam`.
+
+Z1 gets a sixth set-up, and its limit becomes 6 of 6: a region recipe over M without its pair, with the pair made by the case. Such a mesh is built with the case's pairs, so the reason must not call that pair the file's. The other limits stay.
+
+The category that can change is to stand in the roadmap note and stands in `docs/mcp-tools.md`: a run of a rotor passage on a mesh file with a free stream, and with no setting that decides earlier, had `external_aerodynamics` and now has `internal_flow_and_turbomachinery`, as its generator original has.

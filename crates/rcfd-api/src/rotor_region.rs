@@ -15,8 +15,7 @@ const FAMILY: &str = "axial_fan_sector";
 /// regions, and for a file that is missing, does not read or lies outside the case's sandbox (D7).
 pub fn of_mesh_file(case: &Case) -> Option<String> {
     let path = file(case)?;
-    let region =
-        region(case, &path).map(|(zone, a, b)| format!("the cell zone {zone} with the rotational pair {a} / {b}"));
+    let region = region(case, &path);
     if records_family(&path) {
         let at = region.map(|r| format!(": {r}")).unwrap_or_default();
         return Some(format!("mesh.file records the family {FAMILY}{at}"));
@@ -56,8 +55,8 @@ fn records_family(path: &Path) -> bool {
         && step["family"] == FAMILY
 }
 
-/// D2, D3: the first rotor zone and the first rotational pair of the case's mesh.
-fn region(case: &Case, path: &Path) -> Option<(String, String, String)> {
+/// D2, D3: the first rotor zone and the first rotational pair of the case's mesh, with where the pair is from.
+fn region(case: &Case, path: &Path) -> Option<String> {
     let named = case_pairs(case);
     let (patches, zones) = if has_magic(path) {
         read_regions(path)?
@@ -72,11 +71,12 @@ fn region(case: &Case, path: &Path) -> Option<(String, String, String)> {
     let (zone, _) = zones
         .into_iter()
         .find(|(name, cells)| *cells > 0 && is_rotor(name) && !excluded.contains(name))?;
-    let (a, b) = of_file(&patches).or_else(|| {
-        let has = |name: &str| patches.iter().any(|p| p.name == name);
-        named.into_iter().find(|(a, b)| has(a) && has(b))
-    })?;
-    Some((zone, a, b))
+    let has = |name: &str| patches.iter().any(|p| p.name == name);
+    let pair = of_file(&patches, &named).or_else(|| named.into_iter().find(|p| has(&p.a) && has(&p.b)))?;
+    Some(format!(
+        "the cell zone {zone} with the rotational pair {} / {} of {}",
+        pair.a, pair.b, pair.from
+    ))
 }
 
 /// The word `rotor` in a zone's name, split where no letter stands.
@@ -85,21 +85,39 @@ fn is_rotor(name: &str) -> bool {
         .any(|word| word.eq_ignore_ascii_case("rotor"))
 }
 
-fn of_file(patches: &[Patch]) -> Option<(String, String)> {
-    patches
-        .iter()
-        .filter(|p| p.rotation.is_some())
-        .find_map(|p| Some((p.name.clone(), p.periodic_with.clone()?)))
+/// A rotational pair: its patches, and the file or the entry of the case that makes it.
+struct Pair {
+    a: String,
+    b: String,
+    from: String,
+}
+
+/// The first pair of the file. A mesh built as the run builds it also has the pairs of the case; those are `named`, and no
+/// patch is in both, because `mesh.periodic_pairs` refuses a patch that the file pairs.
+fn of_file(patches: &[Patch], named: &[Pair]) -> Option<Pair> {
+    let of_case = |name: &String| named.iter().any(|p| p.a == *name || p.b == *name);
+    let mut own = patches.iter().filter(|p| p.rotation.is_some() && !of_case(&p.name));
+    own.find_map(|p| {
+        Some(Pair {
+            a: p.name.clone(),
+            b: p.periodic_with.clone()?,
+            from: "the file".into(),
+        })
+    })
 }
 
 /// The rotational entries of `mesh.periodic_pairs`.
-fn case_pairs(case: &Case) -> Vec<(String, String)> {
+fn case_pairs(case: &Case) -> Vec<Pair> {
     use crate::periodic_pairs::{names, TABLE};
     names(case)
         .iter()
         .map(|n| format!("{TABLE}.{n}"))
         .filter(|at| text(case, &format!("{at}.type")) == "rotational")
-        .map(|at| (text(case, &format!("{at}.a")), text(case, &format!("{at}.b"))))
+        .map(|at| Pair {
+            a: text(case, &format!("{at}.a")),
+            b: text(case, &format!("{at}.b")),
+            from: at,
+        })
         .collect()
 }
 

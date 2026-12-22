@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 const INTERNAL: &str = "internal_flow_and_turbomachinery";
 const FAMILY: &str =
-    "mesh.file records the family axial_fan_sector: the cell zone rotor with the rotational pair seam_lo / seam_hi";
+    "mesh.file records the family axial_fan_sector: the cell zone rotor with the rotational pair seam_lo / seam_hi of the file";
 /// F1 to F3.
 const FANS: [&str; 3] = [
     "cases/axial_fan_sector/axial_fan_sector.toml",
@@ -190,8 +190,8 @@ fn unpaired(t: &mut MeshTopology) {
     }
 }
 
-fn region_text(zone: &str, a: &str, b: &str) -> String {
-    format!("mesh.file provides the cell zone {zone} with the rotational pair {a} / {b}")
+fn region_text(zone: &str, a: &str, b: &str, from: &str) -> String {
+    format!("mesh.file provides the cell zone {zone} with the rotational pair {a} / {b} of {from}")
 }
 
 /// Z1: a rotor zone with a rotational pair, from every place that can hold them.
@@ -203,13 +203,23 @@ fn z1_a_rotor_zone_with_a_rotational_pair_decides() {
     let named = planted(&root, "named", &m, |t| t.cell_zones[0].name = "fan_Rotor-2".into());
     let apart = planted(&root, "apart", &m, unpaired);
     let zoneless = planted(&root, "zoneless", &m, |t| t.cell_zones.clear());
-    let pair =
-        json!({"seam": {"a": "seam_lo", "b": "seam_hi", "type": "rotational", "axis": [0.0, 0.0, 1.0], "angle": 72.0}});
+    let seam = m.mesh.as_ref().unwrap().patch("seam_lo").unwrap();
+    let turn = seam.rotation.expect("the seam's rotation");
+    let pair = json!({"seam": {"a": "seam_lo", "b": "seam_hi", "type": "rotational", "axis": turn.axis, "angle": turn.angle.to_degrees()}});
     let steps = root.join("meshes/steps.recipe.json");
     let step = json!({"kind": "cell_zone", "name": "rotor", "select": {"by": "box", "min": [-1.0, -1.0, 0.0], "max": [1.0, 1.0, 0.35]}});
     let source = json!({"path": "zoneless.rcfdmesh", "hash": recipe::source_hash(&zoneless).unwrap()});
     std::fs::write(
         &steps,
+        json!({"form": 1, "source": source, "steps": [step]}).to_string(),
+    )
+    .unwrap();
+    // a recipe is built with the pairs of the case, which are still the case's
+    let paired = root.join("meshes/paired.recipe.json");
+    let source = json!({"path": "apart.rcfdmesh", "hash": recipe::source_hash(&apart).unwrap()});
+    let step = json!({"kind": "cell_zone", "name": "front", "select": {"by": "box", "min": [-1.0, -1.0, 0.0], "max": [1.0, 1.0, 0.35]}});
+    std::fs::write(
+        &paired,
         json!({"form": 1, "source": source, "steps": [step]}).to_string(),
     )
     .unwrap();
@@ -219,28 +229,37 @@ fn z1_a_rotor_zone_with_a_rotational_pair_decides() {
     std::fs::write(&gmsh, text.replace("\"fluid\"", "\"rotor\"")).unwrap();
     let seams = ["seam_lo", "seam_hi"];
     let rows = [
-        ("the regions of M", plain, vec![], "rotor", seams),
-        ("another name", named, vec![], "fan_Rotor-2", seams),
+        ("the regions of M", plain, vec![], "rotor", seams, "the file"),
+        ("another name", named, vec![], "fan_Rotor-2", seams, "the file"),
         (
             "the pair of the case",
             apart,
+            vec![("mesh.periodic_pairs", pair.clone())],
+            "rotor",
+            seams,
+            "mesh.periodic_pairs.seam",
+        ),
+        (
+            "the pair of the case over a region recipe",
+            paired,
             vec![("mesh.periodic_pairs", pair)],
             "rotor",
             seams,
+            "mesh.periodic_pairs.seam",
         ),
-        ("a region recipe", steps, vec![], "rotor", seams),
-        ("a Gmsh file", gmsh, vec![], "rotor", ["side_a", "side_b"]),
+        ("a region recipe", steps, vec![], "rotor", seams, "the file"),
+        ("a Gmsh file", gmsh, vec![], "rotor", ["side_a", "side_b"], "the file"),
     ];
     let mut n = 0;
-    for (what, file, mut edits, zone, [a, b]) in rows {
+    for (what, file, mut edits, zone, [a, b], from) in rows {
         edits.push(free_stream());
         let c = flow_category(&with(on(fan(0, false), &file), &edits));
-        let good = is(&c, INTERNAL, &region_text(zone, a, b));
+        let good = is(&c, INTERNAL, &region_text(zone, a, b, from));
         n += usize::from(good);
         println!("Z1 {what}: {c:?}: {}", met(good));
     }
-    println!("Z1: {n} of 5: {}", met(n == 5));
-    assert_eq!(n, 5);
+    println!("Z1: {n} of 6: {}", met(n == 6));
+    assert_eq!(n, 6);
 }
 
 /// N1 and N2: what merely looks like a rotor keeps the category and the reason of today.
