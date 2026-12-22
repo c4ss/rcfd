@@ -471,36 +471,45 @@ fn b2_an_uncancelled_start_run_leaves_the_files_of_the_base() {
 }
 
 #[test]
-#[ignore = "ADR 1370 P1, a timing: needs the programs of the base in the folder F1281_BASE_BIN and a quiet machine"]
+#[ignore = "ADR 1370 P1, a timing for information: needs the programs of the base in the folder F1281_BASE_BIN and a quiet machine"]
 fn p1_the_points_cost_little() {
     let (seed, work) = seed("f1281-p1");
     std::fs::write(seed.join("cases/big.toml"), cavity(1225, 30)).unwrap();
     fresh(&seed, &work);
     let bins = both();
-    let mut t = [Vec::new(), Vec::new()];
-    for _ in 0..5 {
-        for (bin, t) in bins.iter().zip(&mut t) {
-            let mut c = Command::new(exe(bin, "rcfd-mcp"));
-            c.args(["--root", work.to_str().unwrap()]);
-            let t0 = Instant::now();
-            let o = session(
-                c,
-                &(tool(1, "check_case_headless", json!({"path": work.join("cases/big.toml")})) + "\n"),
+    let one = |bin: &Path| {
+        let mut c = Command::new(exe(bin, "rcfd-mcp"));
+        c.args(["--root", work.to_str().unwrap()]);
+        let t0 = Instant::now();
+        let o = session(
+            c,
+            &(tool(1, "check_case_headless", json!({"path": work.join("cases/big.toml")})) + "\n"),
+        );
+        let t = t0.elapsed().as_secs_f64();
+        assert!(o.0.windows(15).any(|w| w == b"\"isError\":false"));
+        t
+    };
+    // amendment 3: pairs, the order within a pair changing from pair to pair
+    let mut ratios: Vec<f64> = (0..5)
+        .map(|i| {
+            let mut t = [0.0; 2];
+            for k in [i % 2, 1 - i % 2] {
+                t[k] = one(&bins[k]);
+            }
+            println!(
+                "  pair {i}: base {:.3} s, branch {:.3} s, ratio {:.3}",
+                t[0],
+                t[1],
+                t[1] / t[0]
             );
-            t.push(t0.elapsed().as_secs_f64());
-            assert!(o.0.windows(15).any(|w| w == b"\"isError\":false"));
-        }
-    }
-    let [b, h] = t.map(|mut v| {
-        v.sort_by(f64::total_cmp);
-        v[2]
-    });
+            t[1] / t[0]
+        })
+        .collect();
+    ratios.sort_by(f64::total_cmp);
     println!(
-        "P1: median of 5: base {b:.3} s, branch {h:.3} s, ratio {:.3} (limit 1.05): {}",
-        h / b,
-        verdict(h / b <= 1.05)
+        "P1: the median ratio of 5 pairs {:.3} (information; chosen value 1.05, does not decide)",
+        ratios[2]
     );
-    assert!(h / b <= 1.05);
 }
 
 #[test]

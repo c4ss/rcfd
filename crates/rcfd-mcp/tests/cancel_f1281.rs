@@ -1,7 +1,8 @@
 //! ADR 1370 (F-1281): `notifications/cancelled` in `rcfd-mcp`. M1 reads stop, M2 writes stop with the folder as before,
 //! M3 a cancelled wait leaves its run, M4 cancels that come late, twice, for unknown and for waiting requests, M5 the
 //! instant of the point of no return, M6 a closed stdin, M7 a dead client, M8 the one start that writes before its check;
-//! N1 (in M1 and M2) the same calls uncancelled answer. Needs `rcfd` and `rcfd-runner` next to `rcfd-mcp`.
+//! N1 (in M1 and M2) the same calls uncancelled answer; D1 the list of docs/mcp-tools.md of the tools that can be
+//! cancelled only while they wait. Needs `rcfd` and `rcfd-runner` next to `rcfd-mcp`.
 
 mod common;
 #[path = "common/session.rs"]
@@ -452,4 +453,38 @@ fn m8_a_start_that_writes_first_is_whole_or_absent() {
     }
     println!("M8: {good} of 2: {}", verdict(good == 2));
     assert_eq!(good, 2);
+}
+
+/// Amendment 3, D1: a tool that is not `read` and not of the project counts as writing from its start.
+#[test]
+fn d1_the_page_lists_the_tools_that_are_cancelled_only_while_they_wait() {
+    let dir = scratch("f1281-d1");
+    let mut s = Session::stdio(&mut command(&["--root", &dir.to_string_lossy()]), BY);
+    s.send(&json!(1), "tools/list", json!({}));
+    let v = s.answer(&json!(1), LONG).unwrap().1;
+    let mut writing: Vec<&str> = v["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| t["_meta"]["rcfd/access"] != "read")
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    writing.sort_unstable();
+    let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/mcp-tools.md")).unwrap();
+    let list = page
+        .split("Cancelled only while they\n  wait:")
+        .nth(1)
+        .unwrap()
+        .split('.')
+        .next()
+        .unwrap();
+    let mut listed: Vec<&str> = list.split('`').skip(1).step_by(2).collect();
+    listed.sort_unstable();
+    println!(
+        "D1: {} tools, listed {}: {}",
+        writing.len(),
+        listed.len(),
+        verdict(listed == writing)
+    );
+    assert_eq!(listed, writing);
 }

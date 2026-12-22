@@ -25,9 +25,20 @@ F-147, F-148):
   `--max-design-evaluations` apply to every tool that starts runs.
 * A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
   [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
-  still waits is not started. A `read` tool stops while it runs. A project tool that writes stops until its first write, and
-  leaves the project folder as it was; after that it finishes and answers. Every other tool finishes once it has started. A
-  cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with
+  still waits is not started. A `read` tool stops at the next place in its work that looks for a cancel. A project tool that
+  writes stops in the same way until its first write, and leaves the project folder as it was; after that it finishes and
+  answers.
+* The tools that change the session or files as they go finish and answer once they have started. Cancelled only while they
+  wait: `create_case`, `set_setting`, `load_mesh`, `run`, `export_vtk`, `create_workflow`, `edit_workflow`,
+  `run_workflow_task`, `run_headless`, `design_create_study`, `design_create_variant`, `design_run_operating_map`,
+  `design_run_study`, `design_evaluate`, `design_record`, `design_ledger_append`, `design_ledger_export`, `design_uq`,
+  `design_sobol`, `solid_run`, `create_project`. To end a `run_headless` early, give it a `stop_file` and create that file.
+* Three kinds of work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh `.msh`,
+  OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), the pressure-lag estimate in the
+  check of a transient case (rule SV301), and the build of a solid case (`solid_check`,
+  `validate_case`). A cancel that comes meanwhile takes
+  effect when that work has ended: the call still gets no answer, and the calls behind it wait until then.
+* A cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with
   data files writes the case before it checks it, so it can be cancelled only before that. The server writes one JSON line per
   cancel that took effect to stderr (`event: "request_cancelled"`, with `tool`, `state`, `ran_ms` and `stopped_after_ms`).
 

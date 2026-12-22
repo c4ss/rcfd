@@ -39,6 +39,10 @@ cancelled request gets no response, not even an error.
 
 * A request that still waits for the ones before it is not started, whatever its method.
 * `mesh.check` and `run.check` stop while they run. Every other method finishes once it has started, and answers.
+* Two parts of their work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh
+  `.msh`, OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), and the pressure-lag
+  estimate of a transient case in `run.check` (rule SV301). A cancel that comes meanwhile takes effect when that part has
+  ended: there is still no response, and the requests behind it wait until then.
 * A cancel for an unknown or answered `id`, a second cancel and one without an `id` are ignored. A client must accept a
   response that crossed its cancel.
 * For each cancel that took effect the service writes one JSON line to stderr after the work has ended: `event`
