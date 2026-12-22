@@ -135,3 +135,11 @@ The first run of B1 to B3 failed as a whole: `FeatureRegistry::parse` refuses th
 built-in registry did not load. Ids belong to the top-level lists, which other tests pin. The condition stands in the entry of `mixing_plane` without an
 id, as F-1230's own conflict does; its text is unchanged. B1 selects the one requirement of the feature without an id. No limit changes. B1 to B3 are run
 again on this text; the failed run is kept as the first one.
+
+## Amendment 2: the last three texts of C4 (written before their corrected run)
+
+In the first run C4 held for its first six rows and stopped at the seventh, `implicit` on the motion of a dynamic mesh: the refusal came at
+`motions.piston.coupling.scheme` with its message, but at line 43, the header of the motion, and the test wanted line 48. The test wrote the table inline
+(`coupling = { scheme = "implicit" }`), and the line finder of the loader does not look into an inline table two levels down. That is older behaviour of every
+key and is not changed here. The three texts now write `[motions.<n>.coupling]` as a table, as the documentation does. The paths, the messages and the limit
+(9 of 9) stay. C4 is run again whole; no other row of this file is.
