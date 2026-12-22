@@ -97,3 +97,9 @@ M7 needs a seed: T2 also runs a chain whose `undo` text was altered in the journ
 ## Not covered
 
 Switching off for some regions only (`regions` with `enabled: false` is refused). Keys the raw solid file holds outside its schemas, which the registry does not list. Settings written inline or over several lines, which `edit_case` refuses too. Rewriting JSON in place.
+
+## Amendment 1, 2026-12-22 (before any build and any run): the word `regions` in L3
+
+One feature of the registry is named `regions` (the per-zone materials), and `regions` is also an argument of the tool, named by the acceptance. The sources of the tool hold that word as a string for the argument, so L3's limit "0 of 70 names" cannot hold as
+written, for a reason that has nothing to do with what L3 is for. Corrected check **L3b**: the names of the features other than the tool's own argument names (`case`, `feature`, `enabled`, `regions`, `params`, `base_hash`, `dry_run`, `reason`), of which one, `regions`, is a feature: 0 of
+69 occur as a string in `feature_toggle.rs`, `set_feature.rs` and the tool's entry in `project.rs`. For the word `regions` the limit is 0 uses that compare a feature's name with it (`name == "regions"` or `feature("regions")`). L3 is not run. Nothing else changes.
