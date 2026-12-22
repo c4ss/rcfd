@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [crate]
-sources: [doc-architecture, doc-mesh-quality, doc-mesh-import, doc-acoustics, doc-reactor-and-acoustics, doc-cosimulation-protocol, doc-gpu, doc-run-control, doc-tutorial-quick-start-cli, doc-case-schema-decomposition-postprocessing, doc-service-protocol, doc-interchange-formats, doc-studies, doc-python, adr-thread-acoustic-wave-solver, doc-studio-coverage]
+sources: [doc-architecture, doc-mesh-quality, doc-mesh-import, doc-acoustics, doc-reactor-and-acoustics, doc-cosimulation-protocol, doc-gpu, doc-run-control, doc-tutorial-quick-start-cli, doc-case-schema-decomposition-postprocessing, doc-service-protocol, doc-interchange-formats, doc-studies, doc-python, adr-thread-acoustic-wave-solver, doc-studio-coverage, adr-thread-structural-case-file-and-fan-blade]
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: stub
 ---
 
@@ -21,6 +21,7 @@ status: stub
 
 - Decision records: ADR 0731 ([[doc-architecture]]).
 - Commands named in the P1 interface docs: `run`, `restart`, `check`, `validate`, `schema` (`--ui`), `serve` (`--stdio`, `--addr`, `--ui`, `--journal-dir`, `--cosim`), `call`, `study`, `map`, `workflow run`, `sample`, `post`, `partition`, `inflate`, `convert`, `cases`, `check-mesh`, `reactor`, `acoustics`, `project init` / `hash` / `trash`, `site`, `help glossary` / `help errors` ([[doc-run-control]], [[doc-tutorial-quick-start-cli]], [[doc-case-schema-decomposition-postprocessing]], [[doc-service-protocol]], [[doc-interchange-formats]], [[doc-studies]]).
+- `rcfd solid <file> [--out DIR] [--check] [--json]` runs a [[solid-case-file]]; exit 3 for an invalid case, 1 for a failed run, 2 for wrong usage (F-405, ADR 0873) ([[adr-thread-structural-case-file-and-fan-blade]]).
 - `rcfd run` is the headless contract: [[exit-codes]], [[status-stream]], [[checkpoint]], [[stop-file]] ([[doc-run-control]]).
 - `rcfd serve` hosts the solver service [[rcfd-service-protocol]] on loopback only by default ([[doc-service-protocol]]).
 - `crates/rcfd-cli/tests/tutorials` runs the [[executable-tutorials]]; `python_w20c.rs` runs the [[rcfd-python]] tests ([[doc-tutorial-quick-start-cli]], [[doc-python]]).

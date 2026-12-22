@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 25 ADRs, 2026-11-13 to 2026-11-14. Many later beam and shell ADRs (warping Beam2 F-598, F-626, F-627; Shell3 on the remaining paths F-541; curvature-based shell pressure F-546, F-633, F-656; shells in the cyclic constraint F-628, F-648, F-662; through-thickness gradients F-527, F-687) are in the other half of the category.
+**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
 
 Structural elements of [[rcfd-fem]] with six unknowns per node: the shear-flexible beam Beam2 (F-391), the flat-facet shells Shell4 (MITC4, F-392) and Shell3 (MITC3 with stabilisation, F-419), their loads, output, use on the [[mpc-transformation]], drilling membranes, stress stiffening, follower pressure, corotational nonlinearity, laminated Shell4 (F-428), and ties of non-matching meshes and joints of beams and shells to solids (F-426, F-543).
 
@@ -109,6 +110,22 @@ The warping Beam2 chain (F-598 onward) is on its own page, [[adr-thread-structur
 - Whether F-585 moves to done on the strength of ADR 0716 (ADR 0716 Q2): the lead's call.
 - Shell case-file key for corotated shells (ADR 0522 Q3) and for the Shell3 warp check (ADR 0537 Q1): open, schema golden.
 - The `0.4` degree threshold rests on one geometry; a second family is recommended before wider use (ADR 0537 Q2).
+
+## December 2026 (added 2026-12-22)
+
+| ADR | Date | Kind | Item | Question | Outcome | Superseded by |
+|---|---|---|---|---|---|---|
+| [0847](../../docs/adr/0847-f666-registration-hyperelastic-structures-on-the-open-paths.md) | 2026-11-28 | registration | F-666 | Do hyperelastic structural elements work on every path opened by default? | done: a neo-Hookean Beam2, Shell4 or Shell3 gives its isotropic twin exactly on the whirl, Campbell, full-rotor, substructure and warping paths |  |
+| [0921](../../docs/adr/0921-f1019-registration-shell3-sources-read.md) | 2026-11-30 | source reading | F-1019 | What do the sources of the Shell3 tying and shear stabilisation say? | partial: open copies of later papers read; the 2004 and 1993 originals were not obtained |  |
+| [1117](../../docs/adr/1117-f420-registration-shell3-twisted-strip-and-the-follow-ups-f556-f558.md) | 2026-12-16 | registration | F-420, F-556, F-558 | The Shell3 twisted strip and what the two follow-ups still lacked | done for all three: the twisted strip meets the limit with the opt-in ANDES membrane |  |
+| [1150](../../docs/adr/1150-f983-registration-shell-random-response-and-harmonic-stress.md) | 2026-12-16 | registration | F-983 | The random response and the harmonic stress of shells | partial: the resultant of Shell4 at a time missed its limit of 1e-12 by rounding |  |
+| [1264](../../docs/adr/1264-f1061-registration-shell4-node-order-under-a-non-uniform-temperature.md) | 2026-12-21 | registration | F-1061 | Does Shell4 depend on the node order under a non-uniform temperature? | partial by the mutation rule only | 1268 |
+| [1268](../../docs/adr/1268-f1061-registration-adr-1264-checks-again-with-mu4-named-for-the-warped-facet.md) | 2026-12-21 | registration, repeat | F-1061 | The same checks with the mutation named for the warped facet | done: no term depends on the node order; what is left is rounding amplified by the soft drilling mode |  |
+
+- **Status changes against the text above:** F-420, F-556, F-558 and F-666 are done now.
+- **One disagreement with the source:** the Shell3 shear stabilisation factor is 0.1 on main, which the source gives for quadrilaterals; it gives 0.2 for triangles. The study of it is F-1020 (todo); the default stays 0.1.
+- **Shells in random response:** opt-in through `RandomSolver::with_shells`; `RandomSolver::new` still refuses shells, and the random stress of a shell model is refused (open questions 1 and 2 of ADR 1150).
+- A material orientation reference on shell and layup blocks, and shells in the solid case file, are on [[adr-thread-solid-case-regions-and-shells]].
 
 ## Related
 

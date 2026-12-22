@@ -5,7 +5,7 @@ sources: [doc-structural-solver, adr-thread-structural-basic-tier, adr-thread-st
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -21,6 +21,7 @@ On 2026-11-12 "The maintainer wants a structural solver, planned in three tiers:
 - **The plan was carried out by later registrations, mostly not in the stubs.** The basic tier's numbers 0271 to 0286 (except 0272, 0280, 0285) and four intermediate numbers became registrations in place. Every other package was registered under a new number when it was taken (for example F-371 as ADR 0413, F-390 as ADR 0493, F-394 as ADR 0386), and its stub stayed PLANNED. The table below maps each stub to its item, its registration and the thread that holds it, from the ADR column of [[roadmap-structural-solver]].
 - **Status of the 66 items at 2e94e5ef** ([[roadmap-structural-solver]]): basic tier F-370 to F-387, 13 done and 5 partial (F-378, F-381, F-383, F-384, F-386); intermediate tier F-388 to F-406, 7 done, 8 partial and 4 todo (F-403 the solid case file of the intermediate analyses, F-404 a `[solid]` table in the flow case, F-405 the CLI subcommand and MCP tools, F-406 the fan-rotor demonstration); advanced tier F-408 to F-436, 9 done, 17 partial and 3 todo (F-434 the flag benchmark, F-435 the advanced solid case file, F-436 the 120 mm fan demonstration).
 - **Maintainer decisions:** only ADR 0270 has a decision record. On 2026-11-12, in person: M1 (a), the one line for the new crate in `crates/rcfd-cli/tests/workspace_graph.rs` is approved; M2, "the crate is named `rcfd-fem` (layer 2)" (proposed as `rcfd-solid`; "The plan, its stubs (0271 to 0339) and the roadmap entries were renamed from `rcfd-solid` to `rcfd-fem` in the same commit"). Taken by the lead on the standing instruction of 2026-11-11: M3 (a) "a solid case file run by a library function; no CLI subcommand or MCP tool in this tier", M4 (a), M5 (a), M6 (the category "Structural solver", phase 9). M7: "with M1 and M2 answered the deferral is lifted; `docs/milestone-fan.md` and `docs/roadmap-overview.md` were edited in the same commit". ADRs 0290 (N1 to N9) and 0310 (A1 to A10) carry only a lead's note with the roadmap ids; their status lines say "Not yet accepted by the maintainer".
+- **Update of 2026-12-22:** F-403, F-405 and F-435 are done ([[adr-thread-structural-case-file-and-fan-blade]], [[adr-thread-solid-case-analyses-and-materials]]); F-404 is still todo. As written before:
 - **The entry points are still the gap.** M3 (b) and N2 (the CLI subcommand and MCP tools, which change the CLI help golden and the MCP tool-list golden) stand open as F-405 (todo); the coupled `[solid]` table (N3) is F-404 (todo).
 
 > [!note] Does a structural solver exist? (from the plans)

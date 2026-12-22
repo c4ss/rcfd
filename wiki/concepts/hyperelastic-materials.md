@@ -4,7 +4,7 @@ tags: [structural, fem, material, hyperelastic, finite-strain]
 sources: [adr-thread-structural-hyperelastic-and-follower, adr-thread-structural-materials-nonlinear, adr-thread-structural-incompatible-hex8-rule-l]
 builds_on: [finite-strain-kinematics, element-locking]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -30,5 +30,5 @@ Elastic materials defined by a strain-energy function of the deformation, used f
 
 ## Open questions
 
-- Case-file material kind `hyperelastic` and block key `formulation = "bbar"`: approved 2026-11-18 as F-621, todo at the snapshot ([[adr-thread-structural-hyperelastic-and-follower]]).
+- Case-file material kind `hyperelastic` and block key `formulation = "bbar"`: approved 2026-11-18 as F-621, ~~todo at the snapshot~~ done with ADR 0864 ([[adr-thread-solid-case-analyses-and-materials]]; [[adr-thread-structural-hyperelastic-and-follower]]).
 - The small-strain clause of F-425 remains a known miss (`4.7e-6` and `4.9e-6` against `1e-6`) ([[adr-thread-structural-hyperelastic-and-follower]]).

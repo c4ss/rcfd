@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 12 ADRs, 2026-11-12 to 2026-11-14. Later buckling-eigensolver and shell/beam cyclic ADRs (F-628, F-642, F-650, F-672, F-680) are in the other half of the category.
+**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
 
 Modal analysis and linear buckling of [[rcfd-fem]] beyond the basic tier: the convergence test of the subspace eigensolver, the geometric (initial-stress) stiffness, pre-stressed modes and buckling, everything on the [[mpc-transformation]] $x = T q + g$ (linear constraints, rigid sets, elastic supports, F-393), the refusal of mechanisms, and [[cyclic-symmetry]]: one sector of a rotor for statics and modes by harmonic index.
 
@@ -93,6 +94,16 @@ Shell and beam whirl on a cyclic sector are added to [[adr-thread-structural-rot
 - Supported or constrained sectors with the free-sector opt-in (ADR 0606 Q2): keep the refusal.
 - Non-nested non-matching boundaries (ADR 0583 Q3): follow-up only when one appears; docs keep recommending the finer side as the high side.
 - `mp = 0` in the buckling restart (ADR 0564 Q1): leave refused.
+
+## December 2026 (added 2026-12-22)
+
+| ADR | Date | Kind | Item | Question | Outcome | Superseded by |
+|---|---|---|---|---|---|---|
+| [0914](../../docs/adr/0914-f1017-registration-pair-family-loss-and-rest-shift-checks.md) | 2026-11-30 | registration | F-1017 | Checks that see the loss count of a pair family and the zero-speed shortcut of a rotating sector | done |  |
+| [0916](../../docs/adr/0916-f500-registration-adr-0905-checks-with-f1017-catchers.md) | 2026-11-30 | registration, repeat of ADR 0905 | F-500 | Rotating modes of a cyclic sector against the full rotor, by harmonic index | done: every row held, all seven mutations caught |  |
+
+- F-500, whose first registration (ADR 0407) is on [[adr-thread-structural-rotordynamics]], is done with ADR 0916: the sector's frequencies equal the full rotor's, and the loss of stiffness is counted per index and speed.
+- Buckling, pre-stressed, rotating and cyclic analyses from a case file: [[adr-thread-solid-case-analyses-and-materials]].
 
 ## Related
 

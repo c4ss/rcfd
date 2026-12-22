@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -65,6 +65,7 @@ Modes of a rotating part in [[rcfd-fem]]: stress stiffening by the centrifugal p
 - ADR 0411 Q1 (speeds above the loss of stiffness) was answered by the follow-up F-505.
 - ADR 0419 Q1: aliased lines $\omega + (k + mN) \Omega$ and standing waves, options (a) leave out, (b) per-mode list with energy weights.
 - ADR 0424 Q1: a negative support as a model support (e.g. a magnetic bearing's negative axial stiffness in a case file).
+- F-500 is done since ADR 0916 ([[adr-thread-structural-modal-buckling-cyclic]]).
 - F-500, F-505, F-555: "The maintainer decides done" (roadmap gaps).
 
 ## Second half of the category (ADRs 0527 to 0602, job p3-structural-b)

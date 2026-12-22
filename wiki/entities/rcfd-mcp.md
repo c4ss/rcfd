@@ -1,7 +1,7 @@
 ---
 type: entity
 tags: [crate]
-sources: [doc-architecture, doc-mcp-tools, doc-tutorial-mcp-design-loop, doc-tutorial-desktop-assistant, doc-run-control, adr-thread-workspace-layer, adr-thread-mcp-tools, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-daily-gate-and-edit-lock, adr-thread-validate-case-diagnostics, adr-thread-mesh-recipes-and-build-mesh]
+sources: [doc-architecture, doc-mcp-tools, doc-tutorial-mcp-design-loop, doc-tutorial-desktop-assistant, doc-run-control, adr-thread-workspace-layer, adr-thread-mcp-tools, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-daily-gate-and-edit-lock, adr-thread-validate-case-diagnostics, adr-thread-mesh-recipes-and-build-mesh, adr-thread-structural-case-file-and-fan-blade]
 created: 2026-11-22
 updated: 2026-12-22
 status: stub
@@ -41,6 +41,7 @@ status: stub
 - The allow-list support module `crates/rcfd-mcp/tests/claude_allow/` (moved from `rcfd-claude` on 2026-11-17) was removed with the Studio panel the same day ([[adr-thread-studio-electron]]).
 - **2026-11-23:** the description of `start_run`'s `store` argument now says that `plan` is the default and `none` the way back (F-862, ADR 0774; one string, no golden changed) ([[adr-thread-mcp-tools]]). The test `adopt_f288` A-N, which failed once when the replace of a newly written `run.json` was refused, was diagnosed (a kernel-mode handle of the System process on a new file, held up to 1.84 s) and changed in the test alone; `atomic.rs` and its 12 attempts are unchanged (F-876, ADR 0773) ([[adr-thread-daily-gate-and-edit-lock]]).
 
+- **Solid cases:** `solid_check` (class read) and `solid_run` (class write_files) run a [[solid-case-file]] inside the sandbox root (F-405, ADR 0873) ([[adr-thread-structural-case-file-and-fan-blade]]).
 - **Checking and mesh tools (December 2026):** `validate_case` and `list_features` check a case and say what can be switched on ([[adr-thread-validate-case-diagnostics]]); `build_mesh`, `inspect_mesh` and `define_region` make and read meshes with a recipe ([[adr-thread-mesh-recipes-and-build-mesh]]). A run that `start_run` starts has no project sandbox of its own (ADR 1303, [[adr-thread-validate-case-diagnostics]]).
 
 ## Related

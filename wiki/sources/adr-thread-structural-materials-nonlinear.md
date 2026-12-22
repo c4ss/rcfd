@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 20 ADRs, 2026-11-13 to 2026-11-14. The later hyperelastic, incompatible-mode finite-strain, rule-L punch-path, F-bar creep and Newton-residual ADRs (F-425, F-571, F-596, F-597, F-607, F-620, F-685, F-747 ...) are in the other half of the category and may be added here.
+**How read:** ADR 1100 was read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded. Its CPU time is quoted from the gap in `docs/roadmap.json`.
 
 The nonlinear route of [[rcfd-fem]]: the total Lagrangian Newton driver with load steps (F-397), its roll-back and extension points (the advanced-tier scaffold F-408), orthotropic and temperature-tabulated materials on every path, J2 plasticity, linear viscoelasticity (Prony series), power-law creep, follower loads with arc-length continuation, the nonlinear transient (Newton inside Newmark and generalised-alpha) and the energy-momentum step, and locking-free Hex8 (B-bar / F-bar) in the nonlinear driver.
 
@@ -102,6 +103,15 @@ The other second-half nonlinear ADRs have their own pages: [[adr-thread-structur
 - A rounding bound on the energy-momentum step (ADR 0609 Q2) and `InertiaTerms` as the default (ADR 0609 Q3): open, the maintainer's decision; ADR 0625 Q3 says both are unchanged.
 - Whether F-681 moves to done on the strength of F-691 (ADR 0625 Q2): the maintainer's call.
 - The bitwise chatter at iteration 0 of the active-set record (ADR 0521 Q1): recommendation keep the definition.
+
+## December 2026 (added 2026-12-22)
+
+| ADR | Date | Kind | Item | Question | Outcome | Superseded by |
+|---|---|---|---|---|---|---|
+| [1100](../../docs/adr/1100-f1134-registration-modified-newton-for-the-nonlinear-static-driver.md) | 2026-12-16 | registration | F-1134 | Is a modified Newton method faster on a nonlinear static solve? | partial: it is accurate but slower on the check's model |  |
+
+- **Modified Newton** (`NewtonOptions::modified_newton`, off by default) keeps the tangent for several corrections. On the hardening punch block it took 1.255 times the base's CPU time against a limit of 0.6: more corrections and some halvings, for a small saving of factorisations. The source read (Felippa) predicts this for a hardening body.
+- The nonlinear static analysis, the nonlinear transient study and the stress at finite strain can be asked for in a case file: [[adr-thread-solid-case-analyses-and-materials]].
 
 ## Related
 

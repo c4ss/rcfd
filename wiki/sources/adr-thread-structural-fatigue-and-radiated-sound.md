@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 6 ADRs, all 2026-11-14. Later follow-ups (Benasciutti-Tovo F-590, mutual radiation impedance F-579) are in the other half of the category.
+**How read:** ADR 0919 was read by a script-made digest and by its reference-data section; ADR 1271 is on [[adr-thread-solid-case-analyses-and-materials]]. How fully the earlier ADRs of this page were read is not recorded.
 
 Two post-processing families on top of the dynamic results of [[rcfd-fem]]: `rcfd_fem::fatigue` (stress-life curves, mean-stress corrections, rainflow counting, linear and narrow-band damage, then broadband Dirlik damage from spectral moments), and the radiated sound of a vibrating structural surface (equivalent radiated power and the Rayleigh integral of a baffled plane, then the radiation reactance), which lives in `rcfd_post::solid_acoustic` ([[doc-acoustics]]).
 
@@ -64,6 +65,15 @@ Two post-processing families on top of the dynamic results of [[rcfd-fem]]: `rcf
 ### Open questions (second half)
 
 - The Benasciutti-Tovo citation "from memory" with an unverified fitted weight (ADR 0524 roadmap note): to be checked against the paper.
+
+## December 2026 (added 2026-12-22)
+
+| ADR | Date | Kind | Item | Question | Outcome | Superseded by |
+|---|---|---|---|---|---|---|
+| [0919](../../docs/adr/0919-f1013-registration-dirlik-formula-against-a-read-source.md) | 2026-11-30 | source reading and check | F-1013 | Do the Dirlik coefficients of F-566 agree with a published statement that was read? | done: they agree with two open papers; no defect, no library change |  |
+
+- Dirlik's thesis itself was not read; the lead closed the open question on the secondary statements, by the maintainer's standing instruction of 2026-11-26 ([[doc-reference-data-f1013-dirlik]]). One detail: where $R < 0$ the code uses $|R|^k$, because the printed $R^k$ is not the moment of the density.
+- **Fatigue in the case file:** the table `[fatigue]` with mean and alternating cases came with F-435 (ADR 0872), its output fields with F-533 (ADR 1271). The broadband life of a random stress (F-605) is still todo.
 
 ## Related
 

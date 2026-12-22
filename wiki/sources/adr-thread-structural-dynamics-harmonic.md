@@ -5,7 +5,7 @@ sources: [doc-reference-data-f414-eigensolver]
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 14 ADRs, 2026-11-13 to 2026-11-14. Later follow-ups (F-528, F-553, F-603, F-619, the viscoelastic damped modes F-586, F-609) are in the other half of the category.
+**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
 
 Linear dynamics of [[rcfd-fem]]: Newmark and generalised-alpha time integration with Rayleigh damping and load tables (F-398), harmonic response by mode superposition (F-399) and by a direct complex solve (F-412), damped and complex modes from a dense general eigensolver (F-414), random vibration by modal superposition (F-417) with cross-spectra (F-567), and substructuring by static condensation and Craig-Bampton component mode synthesis (F-430, F-552, F-559).
 
@@ -85,6 +86,18 @@ The mutual radiation impedance (F-579, ADR 0538) is added to [[adr-thread-struct
 - Default number of enrichment blocks (ADR 0532 Q2): recommendation keep 0; large interfaces may need an interface reduction first (Q3).
 - Harmonic damping of superelements beyond loss factors, and a solid part at shell or beam host nodes (ADR 0536 Q2, Q3).
 - Whether F-528 is accepted as done (ADR 0543 remaining question 1); the roadmap lists it partial.
+
+## December 2026 (added 2026-12-22)
+
+| ADR | Date | Kind | Item | Question | Outcome | Superseded by |
+|---|---|---|---|---|---|---|
+| [0913](../../docs/adr/0913-f1015-registration-visco-clone-refusals-beyond-j2.md) | 2026-11-30 | registration | F-1015 | Which models beside a viscoelastic material do the damped modes refuse? | partial: the orthotropic row cannot fail under its mutation | 0915 |
+| [0915](../../docs/adr/0915-f1015-registration-adr-0913-checks-with-mu7-equivalent-on-the-orthotropic-row.md) | 2026-11-30 | registration, repeat | F-1015 | The same rows with that mutation declared equivalent beforehand | done |  |
+| [0917](../../docs/adr/0917-f1018-registration-elastic-beside-visco-harmonic.md) | 2026-11-30 | registration | F-1018 | A direct harmonic solve with an elastic B-bar or incompatible block beside a viscoelastic one | partial: met only after an amendment of its set-up | 0918 |
+| [0918](../../docs/adr/0918-f1018-registration-adr-0917-checks-run-from-the-start.md) | 2026-11-30 | registration, repeat | F-1018 | The amended test from the start | done: agrees with the modal route on every mode |  |
+
+- None of the four changed the library. A Beam2 block, an orthotropic and a tabulated material beside a viscoelastic one are each refused by their key.
+- The harmonic, transient and random analyses can now be asked for in a case file: [[adr-thread-solid-case-analyses-and-materials]].
 
 ## Related
 
