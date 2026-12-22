@@ -594,6 +594,25 @@ fn n1_each_refusal_is_at_its_key() {
     assert_eq!(held, n + 1, "N1");
 }
 
+/// N3 (ADR 1300 amendment 1): with a complete table the reference is the key that is refused.
+#[test]
+fn n3_a_complete_table_and_a_reference() {
+    let table = "times = [0.0, 1.0]\nspeeds = [0.0, 1.0]\naxis = [0.0, 0.0, 1.0]\n";
+    let mut held = 0;
+    for (key, lines) in [
+        ("run", "run = \"r-20200101T000000-0000\"\nmotion = \"rotor\"\n"),
+        ("file", "file = \"speed.csv\"\n"),
+    ] {
+        let text = rod(0.01, 29, &format!("{table}{lines}"));
+        let got = outcome(&text, &std::env::temp_dir());
+        let want = (format!("transient.speed_history.{key}"), Some(line_of(&text, key)));
+        let ok = got.as_ref().is_err_and(|(path, _, line)| (path.clone(), *line) == want);
+        println!("N3 {key}: {got:?} -> {ok}");
+        held += usize::from(ok);
+    }
+    assert_eq!(held, 2, "N3");
+}
+
 #[test]
 fn n2_only_a_run_that_has_ended_without_an_error() {
     let dir = folder("n2");

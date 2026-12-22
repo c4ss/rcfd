@@ -161,8 +161,17 @@ impl SolidCase {
             }
             return out;
         }
+        // a complete table: the reference is the key too many (amendment 1)
+        let complete = has("times") && has("speeds");
+        if complete {
+            let k = if has("run") { "run" } else { "file" };
+            refuse(
+                k,
+                "names a motion history, which has the times and the speeds: not with times and speeds".into(),
+            );
+        }
         for k in ["times", "speeds"] {
-            if has(k) {
+            if has(k) && !complete {
                 refuse(
                     k,
                     "not with run or file, whose history has the times and the speeds".into(),
