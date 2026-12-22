@@ -240,3 +240,21 @@ place **MU6b**: the solid path does not ask for the topology; catcher S5.
 **The second run**, once, on the commit of this change: V1 to V3, S1 to S8, E1 to E3, B1, `fmt_check`, clippy, MU1 to MU5 and
 MU6b, then N1, `docs_site`, the proposal check, `git apply --check` of every tracked patch (limit: all apply) and
 `process_report.py --check`. Decision rule as registered.
+
+## Addendum 3: results of the second run (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed. Commits: ed48d5f5d amendment 1, alone;
+79ddff697 its code; then this results commit. The run was made once, on 79ddff697, with the text of the tests as in the first run.
+
+Every row of the table was met with the numbers of addendum 1: V1 0 different, 13 of 13 texts; V2 0 and 0; V3 8000, 5 kept; S1 5,
+24, 1, 0; S2 8000 twice; S3 3 of 12 in 5 forms; S4 3 of 80; S5 in 5 solid cases; S6 0 MG007 in 10 calls; S7 0 different; S8 0
+files in 27 calls; E1 (167, 40, 18 and 82 passed), E2 (19 files), E3 (17 files) and B1 (3 passed) 0 failed. `fmt_check` and
+clippy clean, made before the run on the same Rust text. Every tracked mutation patch applies on 79ddff697.
+
+Mutations, on a new copy with a target folder of its own: MU1 caught by S1 (and S2 to S5), MU2 and MU3 by V1, MU4 by V3 (and V2), MU5
+by S1, MU6b by S5 (and S2). 6 of 6 caught by their catcher.
+
+Size (actual): done; 0; 0; 0; 350000 (the bytes read are an estimate). What is held is as in addendum 1.
+
+Decision by the registered rule: **done**, given N1, `docs_site`, the proposal check, the patch check and `process_report --check`
+on the results commit. The status and the note under addendum 1 stand; the proposal file holds the same note.
