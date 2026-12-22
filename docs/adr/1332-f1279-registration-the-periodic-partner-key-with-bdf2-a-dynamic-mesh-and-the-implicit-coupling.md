@@ -209,3 +209,8 @@ Size, actual: partial; 0; 0; 1; about 700000.
 > gap: One row is missed: the observed order of omega with the key is 2.034 against 2.159 without it, 0.125 lower where 0.1 is allowed (ignored test o2_the_order_of_omega_known_miss). The full annulus has 2.042 and the lagged run has the larger differences. BDF2 with the lagged partner, the default, keeps the seam error.
 
 > Follow-up proposed (key bdf2-seam-order-against-annulus, phase 9, deps F-1279): The order in time of BDF2 on a sector judged against the full annulus. Acceptance: Every limit not stated here is registered in the ADR before the run. On the order case of ADR 1332 with k_omega_sst the observed orders of velocity, k and omega on the sector with the implicit partner differ from those of the full annulus by at most 0.1, and at each step size the differences of the lagged run that exceed the annulus's are recorded with their place.
+
+## Addendum 2: the lead's choice on question 1 (2026-12-22)
+
+The lead takes option (a), as its own choice and not as an answer of the maintainer: defaults stay bit-identical by the standing rule, so BDF2 with the lagged partner keeps its documented seam error. Option (b) belongs to the open question 1 of
+[ADR 0664](0664-f743-registration-implicit-momentum-coupling-of-periodic-pairs.md) on the default. The lead accepted F-1279 as partial and made the follow-up F-1282 ([ADR 1341](1341-f1282-registration-the-order-in-time-of-bdf2-on-a-sector-against-the-full-annulus.md)).

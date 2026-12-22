@@ -31,6 +31,7 @@ pub mod quality;
 pub mod radial_impeller;
 pub mod remesh;
 pub mod sliding;
+pub mod sliding_overlap;
 pub mod sliding_periodic;
 pub mod stacked_blade;
 pub mod subset;

@@ -696,6 +696,11 @@ fn variants(feature: &str, path: &str) -> Vec<(&'static str, &'static str, Strin
             "rigid_sets.r.set",
             "[rigid_sets.r]\nset = \"{S}\"\nreference = [0.0, 0.0, 0.0]\n".into(),
         )],
+        ("rigid_sets", "rigid_sets.{name}.element_set") => vec![v(
+            "rigid region",
+            "rigid_sets.r.element_set",
+            "[rigid_sets.r]\nelement_set = \"{S}\"\nreference = [0.0, 0.0, 0.0]\n".into(),
+        )],
         ("supports", "supports.{name}.set") => vec![
             v(
                 "spring",
@@ -854,9 +859,9 @@ fn z5_attachments_take_the_set_kind_the_code_looks_up() {
             if r.equal { "equal" } else { "NOT EQUAL" }
         );
     }
-    let ok = stated == 32 && builds == 32 && res.len() == 13 && equal == 13;
+    let ok = stated == 34 && builds == 34 && res.len() == 14 && equal == 14;
     println!(
-        "Z5: {stated} of {builds} builds as stated (limit 32 of 32), {equal} of {} attachments equal (limit 13 of 13): {}",
+        "Z5: {stated} of {builds} builds as stated (limit 34 of 34), {equal} of {} attachments equal (limit 14 of 14): {}",
         res.len(),
         verdict(ok)
     );

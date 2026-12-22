@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1340",
+  "item": "F-1258",
+  "base": "d054fb0e07cc980bfb7fdcb670ac5716c8641c41",
+  "status": "partial",
+  "note": "ADR 1340, 2026-12-22, partial by its own rule: behind an opt-in in the library (SlidingJoin::set_carry_interface_defect, Simulation::set_sliding_carry_interface_defect; no case key, default runs bit for bit as before) a sliding step gives each new interface face the old Rhie-Chow defect per area as the mean over the old faces it overlaps, on the annulus and the sector, with Euler and BDF2. At the start from rest of ADR 1292 the pressure pulse, with keep_interface_flux on too, halves with the step (5.4e-5, 2.7e-5, 1.4e-5 of the largest pressure at dt 0.005, 0.0025, 0.00125) where without the option it doubles. The uniform-flow, GCL, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold at their limits. Missed in the registered run: the growth of the defect over 48 steps on the annulus (1.207 against 1.1; without the option it is 1.340), the pulse at an abrupt start (1.260 against 1.1; it is bounded at 4.1e-3 for small steps, not gone), and a solved against a prescribed rotor (set-up). The growth check over six sector pitches was met but did not catch its mutation; a check against the frozen join, added by amendment 2, is met (1.107 times, limit 2) and catches it. Five of five mutations caught after that, four before.",
+  "gap": "Registered rows G (annulus), PA and S missed, and G on the sector was blind to its mutation MU4; corrected rows hold after amendments 1 and 2. At an abrupt start the pulse is bounded, not gone, and grows from dt 0.005 to 0.000625. Library only, no case key. Refused: planar slider, deforming rotor walls, step-consistent Rhie-Chow, fractional step, coupled_ddt_correction. Accuracy of a turning run with the option not checked.",
+  "follow_ups": [
+    {
+      "title": "[mesh.sliding] carry_interface_defect: the case key of the carried interface defect",
+      "deps": [
+        "F-1258"
+      ],
+      "key": "carry-interface-defect-case-key",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1340; a case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector pair, alone and beside keep_interface_flux; the settings that ADR 1340 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row. An accuracy check comes with the key: on a turning run with a finer or exact reference, the error in velocity and pressure with the option is measured against that without it at three time steps at least, on the annulus and the sector pair, and the user page states the result, also when the option does not help."
+    }
+  ]
+}

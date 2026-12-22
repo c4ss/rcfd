@@ -132,6 +132,12 @@ fn len3() -> Schema {
     Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
 }
 
+/// A scalar or a list that a file without it does not hold: neither its settings text nor its hash gains the default (ADR
+/// 1307 D1).
+fn opt_in(s: Schema) -> Schema {
+    s.hash_omit_default().write_omit_default()
+}
+
 /// The table `mesh.fan` (F-593, ADR 0852 D1): the fields of `rcfd_mesh::fan_design::ComputerFan` as its serde form has
 /// them, plain SI numbers and degrees, with the values of `ComputerFan::default()` shown as defaults. The values used are
 /// those of the fan design's own reader (every field required but `deviation`); this mirror reports unknown keys and wrong
@@ -843,21 +849,10 @@ impl SolidCase {
         let rest = without_lo.as_ref().unwrap_or(rest);
         let (without_mp, mp) = mass_props::split(rest);
         let (without_nl, nl) = split_nonlinear(without_mp.as_ref().unwrap_or(rest));
-        // F-842 (ADR 1270 D1): `nonlinear.indefinite_retry` is read from the raw file by its own reader, outside the schema.
-        let nl = nl.map(nl_retry::without_retry);
         let base = without_nl.as_ref().unwrap_or(without_mp.as_ref().unwrap_or(rest));
         let (main, ext) = split_intermediate(base);
-        // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
-        let ext = ext.map(without_campbell);
-        // F-1073 (ADR 1121 D1): `transient.speed_history` likewise, read from the raw file by its own reader.
-        let ext = ext.map(speed_history::without_speed_history);
-        // F-533 (ADR 1271 D2): `fatigue.fields` likewise.
-        let ext = ext.map(fatigue_fields::without_fields);
-        // F-1121 (ADR 1280 D2): `rigid_sets.<name>.element_set` likewise.
-        let ext = ext.map(rigid_region::without_element_sets);
-        // F-565 (ADR 1278 D4): the keys of `random_keys.rs` likewise, with `[analysis] type = "random"`.
-        let ext = ext.map(random_keys::without_keys);
         let main = main.as_ref().unwrap_or(base);
+        // F-565 (ADR 1278 D3): `[analysis] type = "random"` is read from the raw file.
         let without_random = random_keys::without_analysis(main);
         let main = without_random.as_ref().unwrap_or(main);
         // F-1120 (ADR 1279 D1): `mesh.excluded_sets` likewise.
@@ -890,6 +885,7 @@ impl SolidCase {
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
+            let mut errs = at_the_keys(&raw, errs);
             for e in &mut errs {
                 e.line = line_of(text, &e.path);
             }
@@ -2715,6 +2711,14 @@ pub fn intermediate_schema() -> Schema {
             "table",
             Schema::string("campbell.csv").doc("The CSV file of the Campbell table (empty: none)"),
         )
+        // F-1016 (ADR 0920)
+        .field(
+            "campbell",
+            opt_in(Schema::string("")).doc(
+                "\"split\": the split Campbell table of a cyclic sector, with coriolis = true and [cyclic]; without the \
+                 key the table is that of the analysis",
+            ),
+        )
         .optional();
     let s = Schema::object()
         .doc("The analyses of a solid case file built on a pre-stress (F-403, ADR 0863)")
@@ -2751,12 +2755,40 @@ fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
     (Some(Value::Object(main)), Some(Value::Object(ext)))
 }
 
-/// The tables taken out without `rotating.campbell` (F-1016, ADR 0920 D1); a file without the key is returned as it is.
-fn without_campbell(mut ext: Value) -> Value {
-    if let Some(r) = ext.get_mut("rotating").and_then(Value::as_object_mut) {
-        r.remove("campbell");
+/// The lists whose errors are told at the key and not at the item, which has no line of its own (ADR 1307 D3): the path, `*`
+/// for a name, and what the list holds.
+const TOLD_AT_THE_KEY: [(&str, &str); 6] = [
+    ("random_vibration.correlation", "rows of numbers"),
+    ("random_vibration.patterns", "names of loads"),
+    ("transient.speed_history.axis", "3 numbers"),
+    ("transient.speed_history.origin", "3 lengths"),
+    ("transient.speed_history.speeds", "numbers"),
+    ("transient.speed_history.times", "numbers"),
+];
+
+/// The errors of the schema with those of [`TOLD_AT_THE_KEY`] at their key, one for each key, and the file names of
+/// `[random_vibration]` with the text they had (ADR 1307 D3).
+fn at_the_keys(raw: &Value, errs: Vec<Diagnostic>) -> Vec<Diagnostic> {
+    let mut out: Vec<Diagnostic> = Vec::new();
+    for mut e in errs {
+        let segs: Vec<&str> = e.path.split('.').collect();
+        let list = TOLD_AT_THE_KEY.iter().find_map(|(pattern, what)| {
+            let n = pattern.split('.').count();
+            let same = segs.len() > n && pattern.split('.').zip(&segs).all(|(p, s)| p == "*" || p == *s);
+            same.then(|| (segs[..n].join("."), segs[n..].join(", "), *what))
+        });
+        if let Some((key, at, what)) = list {
+            if out.iter().any(|d| d.path == key) {
+                continue;
+            }
+            e.message = format!("expected a list of {what}: entry ({at}): {}", e.message);
+            e.path = key;
+        } else if let ["random_vibration", key @ ("table" | "stress_table")] = segs[..] {
+            e.message = format!("expected a file name, got {}", raw["random_vibration"][key]);
+        }
+        out.push(e);
     }
-    ext
+    out
 }
 
 /// An analysis of ADR 0863 and its options.
@@ -3216,7 +3248,7 @@ pub fn nonlinear_schema() -> Schema {
             Schema::enumeration("off", &["off", "rest_stress", "deviatoric", "linear_stress"])
                 .doc("formulation = incompatible: the stabilisation rule of the modes (ADR 0614, ADR 0630)"),
         );
-    let nonlinear = nl_transient::fields(nonlinear).optional();
+    let nonlinear = nl_transient::fields(nonlinear.field("indefinite_retry", nl_retry::key())).optional();
     Schema::object()
         .doc("The nonlinear static analysis of a solid case file (F-973, ADR 0867)")
         .field("nonlinear", nonlinear)
@@ -3861,6 +3893,12 @@ fn dynamic_fields(s: Schema) -> Schema {
     let rigid = Schema::object()
         .doc("The nodes of a node set follow a reference point rigidly (ADR 0296)")
         .field("set", set("The node set (required)"))
+        // F-1121 (ADR 1280)
+        .field(
+            "element_set",
+            opt_in(Schema::string(""))
+                .doc("An element set made rigid, in the place of set; reference is then optional"),
+        )
         .field("reference", len3().doc("The reference point (required)"));
     let support = Schema::object()
         .doc("An elastic support to ground (ADR 0296)")
@@ -3997,6 +4035,7 @@ fn dynamic_fields(s: Schema) -> Schema {
         )
         .field("tolerance", tol())
         .field("residual_test", test("relative"))
+        .field("speed_history", speed_history::table())
         .optional();
     s.field("cyclic", cyclic)
         .field("cyclic_modal", cyclic_modal)
@@ -5722,6 +5761,7 @@ fn part2_fields(s: Schema) -> Schema {
             "design_life",
             Schema::float(0.0).doc("A design life in cycles for the safety factor (optional)"),
         )
+        .field("fields", fatigue_fields::key())
         .optional();
     let random = Schema::object()
         .doc("Random vibration by modal superposition (ADR 0477, ADR 0872 D5)")
@@ -5788,8 +5828,8 @@ fn part2_fields(s: Schema) -> Schema {
                 .range(1.0, 1.0e3)
                 .doc("The refinement of the frequency grid"),
         )
-        .field("stress", Schema::boolean(false).doc("The root-mean-square stress"))
-        .optional();
+        .field("stress", Schema::boolean(false).doc("The root-mean-square stress"));
+    let random = random_keys::fields(random).optional();
     s.field(
         "creep_materials",
         Schema::named(creep).doc("Creep materials (ADR 0872)"),

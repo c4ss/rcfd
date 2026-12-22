@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-turb --test sector_keep_flux_partner_f1283 h_a_held_sector_is_the_frozen_join
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1022,13 +1022,13 @@
+                         };
+                         h.sector(s, cur, &new, &mut st, rule, dt)?
+                     }
+                     None => None,
+                 };
+                 if let (true, Some(h), Some(o)) = (self.kept, &self.bdf2, &mut older) {
+-                    h.keep_interface_flux(s, o);
++                    let _ = (h, o);
+                 }
+                 if let (Some((by, d)), Some(h)) = (carried, &mut self.bdf2) {
+                     h.carry_defect(&by, d, self.kept, older.as_mut());
+                 }
+                 let gcl = st.gcl_residual;
+                 let flux_residual = coupled.then_some(st.flux_residual);

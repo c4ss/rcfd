@@ -1,8 +1,9 @@
-//! F-565 (ADR 1278): the keys of the random response that are read from the raw file, outside the schema (D4):
-//! `random_vibration.stress_table` (D1) and `table` (D6), `random_vibration.patterns` with `random_vibration.correlation` (D2) and
-//! `[analysis] type = "random"` (D3). A case without them takes the path it took before.
+//! F-565 (ADR 1278): the keys `random_vibration.stress_table` (D1) and `table` (D6), `random_vibration.patterns` with
+//! `random_vibration.correlation` (D2), in the schema since ADR 1307, and `[analysis] type = "random"` (D3), read from the raw
+//! file. A case without them takes the path it took before.
 
-use super::{diag, str_at, strings, Diagnostic, Part2Analysis, Part2Outcome, Part2Run, SolidCase};
+use super::{diag, opt_in, str_at, strings, Diagnostic, Part2Analysis, Part2Outcome, Part2Run, SolidCase};
+use rcfd_core::settings::Schema;
 use rcfd_fem::error::Result as FemResult;
 use rcfd_fem::loads::nodal_load_vector;
 use rcfd_fem::random::{Excitation, RandomResponse, RandomStress, Spectrum};
@@ -28,14 +29,28 @@ pub(super) fn without_analysis(main: &Value) -> Option<Value> {
     })
 }
 
-/// The tables taken out without the keys of D1, D2 and D6; a file without them is returned as it is.
-pub(super) fn without_keys(mut ext: Value) -> Value {
-    if let Some(o) = ext.get_mut(TABLE).and_then(Value::as_object_mut) {
-        for k in ["table", "stress_table", "patterns", "correlation"] {
-            o.remove(k);
-        }
-    }
-    ext
+/// The table `[random_vibration]` with the keys of D1, D2 and D6.
+pub(super) fn fields(table: Schema) -> Schema {
+    let file = |doc: &str| opt_in(Schema::string("")).doc(doc);
+    table
+        .field(
+            "table",
+            file("A CSV file of the root-mean-square response of every output (ADR 1278)"),
+        )
+        .field(
+            "stress_table",
+            file("stress = true: a CSV file of the root-mean-square stresses (ADR 1278)"),
+        )
+        .field(
+            "patterns",
+            opt_in(Schema::list(Schema::string("")))
+                .doc("excitation = force: the loads that are patterns of their own, by name (ADR 1278)"),
+        )
+        .field(
+            "correlation",
+            opt_in(Schema::list(Schema::list(Schema::float(0.0))))
+                .doc("The correlation matrix of the patterns, row by row; without the key they are independent"),
+        )
 }
 
 /// The matrix of `random_vibration.correlation`; a text for a value that is not a list of lists of numbers.
@@ -73,7 +88,7 @@ impl SolidCase {
         let raw = &self.raw[TABLE];
         let v = raw.get(key)?;
         let message = match v.as_str() {
-            None => format!("expected a file name, got {v}"),
+            None => return None,
             Some("") => "expected a file name, got an empty text".to_string(),
             Some(_) if key == "stress_table" && raw["stress"] != true => "requires stress = true".to_string(),
             Some(name) if name == str_at(&self.data()["output"], "report") => {

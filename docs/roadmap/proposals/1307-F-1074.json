@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1307",
+  "item": "F-1074",
+  "base": "a9c7aedb8d6a9581fc28c5bc23e1b1ee93176f00",
+  "status": "done",
+  "note": "ADR 1307, 2026-12-22, done: [transient.speed_history] with run, motion, file and flow_case, fatigue.fields, nonlinear.indefinite_retry, rotating.campbell, four keys of [random_vibration] and rigid_sets.<name>.element_set are in the schemas of the solid case (the maintainer's answer of 2026-12-22, 14 and second list, 1); every solid case of the tests and the 78 shipped ones keep settings, hash and results. The naming of CP007 in the validate_case description is the work of f1314. The named keys of the main tables (mesh.prisms, mesh.excluded_sets, load_only, shell_sections, strengths, torque_free, rotations) are held on f1307-held-main-keys: five tests that the answer does not name pin them.",
+  "follow_ups": []
+}

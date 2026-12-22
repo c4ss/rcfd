@@ -1450,6 +1450,22 @@ impl SlidingRun {
         Ok(())
     }
 
+    /// Carry the interface defect over the turning steps, or not again (F-1258, ADR 1340).
+    pub(crate) fn set_carry_interface_defect(&mut self, on: bool) -> Result<(), String> {
+        let what = match self {
+            SlidingRun::Turning { join, .. } => {
+                join.set_carry_interface_defect(on);
+                return Ok(());
+            }
+            SlidingRun::Planar { .. } => "the planar slider",
+            SlidingRun::Deforming(_) => "deforming rotor walls",
+        };
+        if on {
+            return Err(format!("carrying the interface defect is not available with {what}"));
+        }
+        Ok(())
+    }
+
     /// The recorder of the run's motions; `None` without a motion.
     pub(crate) fn history(&self) -> Option<&Recorder> {
         match self {
