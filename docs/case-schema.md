@@ -745,7 +745,8 @@ Mesh keys:
 - `include_blade`: false = empty passage
 - `span_grading` (`h_slit` only, ADR 1365): `geometric` (the default) lets the span cells between the wall layers grow by one ratio
   up to mid-span; `capped` stops them at 1.5 times their mean. The default passage then goes from skewness 7.57 and 73.4 degrees
-  to inside the limits of SV102 and SV101 with the same cell count, wall layers and smallest cell (docs/meshing.md). Refused with `c_grid`
+  to inside the limits of SV102 and SV101 with the same cell count, wall layers and smallest cell (docs/meshing.md). Refused with `c_grid`.
+  It does not cure the angle of a strongly staggered blade: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees
 
 Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rotational pair `seam_lo` / `seam_hi` (no boundary
 entry is needed for the pair). Cell zone: `rotor` (all cells).

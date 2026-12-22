@@ -220,6 +220,44 @@ fn s1_the_shipped_passage_with_capped_span_converges_and_conserves_mass() {
     assert!(all <= 1e-8, "S1 mass {all:e}");
 }
 
+/// Amendment 1, information without a limit: the flow of the shipped case on the default passage and on the capped one, 300
+/// iterations each: torque on the blade, pressure rise and residuals side by side. Heavy (two runs on 138192 cells).
+#[test]
+#[ignore = "information without a limit, two runs on 138192 cells (ADR 1365 amendment 1)"]
+fn f1_the_flow_on_the_default_and_the_capped_passage_is_reported() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../cases/axial_fan_sector/axial_fan_sector.toml"
+    );
+    let shipped = std::fs::read_to_string(path).unwrap();
+    // the shipped case without its mesh.fan keys: every one at its default
+    let (head, rest) = shipped.split_once("[mesh.fan]").unwrap();
+    let (_, flow) = rest.split_once("[physics]").unwrap();
+    for grading in ["geometric", "capped"] {
+        let text = format!(
+            "{head}[mesh.fan]\nspan_grading = \"{grading}\"\n[physics]{flow}\n[reports.torque]\ntype = \"moment\"\npatch = \"blade\"\ndirection = [0.0, 0.0, 1.0]\n[reports.p_in]\ntype = \"area_average\"\npatch = \"inlet\"\n[reports.p_out]\ntype = \"area_average\"\npatch = \"outlet\"\n"
+        );
+        let c = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
+        let mut sim = Simulation::new(&c).unwrap_or_else(|e| panic!("{e:?}"));
+        println!("F1 {grading}: {} cells", sim.geom.mesh.n_cells());
+        for _ in 0..6 {
+            sim.run(50);
+            assert!(sim.failure().is_none(), "{:?}", sim.failure());
+            let l = sim.last().unwrap();
+            let m = |k: &str| sim.monitors.last(k).unwrap();
+            println!(
+                "F1 {grading} {:4}: torque {:.6e} N m, pressure rise {:.6e} Pa, residuals u {:.2e} p {:.2e} continuity {:.2e}",
+                l.index,
+                m("torque"),
+                m("p_out") - m("p_in"),
+                l.res_u,
+                l.res_p,
+                l.continuity
+            );
+        }
+    }
+}
+
 /// Reported without a limit: the two 120 mm fans at the h_slit specs of ADR 0118, whose stagger sets the angle.
 #[test]
 fn r_the_computer_fans_are_reported() {
