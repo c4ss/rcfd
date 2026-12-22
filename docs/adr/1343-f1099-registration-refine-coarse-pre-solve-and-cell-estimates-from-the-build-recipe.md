@@ -164,3 +164,13 @@ by option (a). Option (b) becomes the item F-1285, the coarse pre-solve for `pip
    Proposed:
 
    > method = coarse: the cell counts of the generator, or of the recipe of a built mesh file, are divided by this factor for the pre-solve
+
+## Amendment 2 (2026-12-22, before any compilation and any run): the pipe leaves row C3
+
+The lead decided this; it is not an answer of the maintainer. The pipe clause of c5 is left to F-1285 (addendum 1), so the `pipe_sweep` row is taken out of C3. The test file is unmerged and has never been compiled or run. Row C3 now reads:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C3 | c5 | `annulus_3d_sector` and `annulus_3d_stage`: both paths refuse at `initial.method`; the cavity with a count the factor does not divide: both at `initial.coarse_factor` | as stated | `COARSENABLE`; c6 | as stated | 1 | code verification |
+
+F-1099 then has no check of the coarse method on a pipe; the refusal of the 5, 3, 4 pipe at `initial.coarse_factor` is in row A4 of ADR 1344. The test is changed in the next commit. From F-1099's first run on, it counts as an existing test.
