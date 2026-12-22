@@ -194,3 +194,31 @@ The stress stiffening of a rigid region (Arithmetic 6); large rotations (`[nonli
 the reference point; the stress inside the region, which is zero in the output and has no meaning; two regions that share a node
 beyond what the library does with overlapping rigid sets; the centre of mass of beams, shells and wedges (give `reference`);
 the key in the schema listing, the Studio inventory and the registry (D2, D6).
+
+## Addendum 1: amendment, five defects of the set-ups (2026-12-22, written before the corrected run)
+
+The registered run of commit d69715d93 was made once. C1 and C2 are met (reference off by 5.6e-16), V1 is met, and D1, D2 and X1
+passed as far as they had run when this was written. The other rows of the new test gave **no number**: the set-ups were refused
+or, in R1, the test looked for the wrong line. No limit was missed by a measured value. The library code is not changed.
+
+| Defect | What happened | Correction |
+|---|---|---|
+| Q1 | every static row (B1 static, B2, B3, N2, S1 to S6): the plain static run refuses to write its nodal stress where elements of two material tables meet (`nodal average: node 2 joins elements of the material sets 'inner' and 'outer'`), with a rigid set or without | the byte comparisons take one material on `all`; S1 to S6 build the same case text by `SolidCase::build` and solve the built model by `solve_static` with the case's own options, so no stress is averaged; a new row B4 compares the displacements of the block with its three materials bit for bit |
+| Q2 | K1, K2, N1: with 1e-8 of the region's density elsewhere the eigenvalues spread over some ten decades and the subspace iteration loses rank | density `0.01 rho` elsewhere and the exact form of the discrete problem below |
+| Q3 | K3: the reduced stiffness of the wholly rigid box is refused as not symmetric: the region's own stiffness (`E` = 2e11) annihilates rigid motions only to rounding, about 1e-5 N/m, against springs of 2.4e7 N/m and a symmetry tolerance of 1e-12 | the modulus of the *rigid* box, which has no effect on the result, is 2e6; K4 keeps 2e11 and takes `backward`, 1e-12, since the relative residual's floor is near 1e-10 there |
+| Q4 | R1.1 to R1.4: the test took the first line that starts with `element_set`, which is a material's; the diagnostics named the right line | the line is looked for from the header of the rigid table on |
+| Q5 | M1 did not run; by Q2's cause a factor of 1e6 is at the edge of the subspace iteration | factors 1e2 and 1e4; order `log10(e(1e2)/e(1e4))/2` in the same band |
+
+The six tests with these defects stay as ignored records; the corrected ones are new functions of the same file whose names end in
+`_corrected`. Limits, sources and kinds of every row are those registered. B4: equal bits, source acceptance a2, estimate
+equal, margin 1, code verification. The mutations must be caught as registered, B1 and K1 by the corrected tests.
+
+**The bar with masses elsewhere (for K1, K2, N1).** Uniform axial motion of each plane is an invariant subspace of the
+discrete problem, and its unknowns are the region's displacement and the tip's. With `k = M/0.5`, `m = 4 rho`,
+`a = 0.005 rho` (the mass of the root and of the tip element), Hex8 with consistent masses:
+`K = [[2k, -k], [-k, k]]`, `Mm = [[m + 2a/3, a/6], [a/6, a/3]]`. Spinning, with `r = x + 1` and per `W^2`: the tip's end load is
+`F2 = a (5.5/6 + 6/3)`; the load on the region `F1 = 3.5 m + a (1/6 + 1.5/3) + a (5.5/3 + 6/6)`; the stresses of tip and root
+`F2` and `F1 + F2`; so `K + W^2 (2 [[F1 + 2 F2, -F2], [-F2, F2]] - Mm)`. The lower root of the 2 x 2 problem is the reference of
+K1 and K2; N1's expected ratio is 1.997.
+
+By the registered decision rule a row met only after an amendment gives **partial**.
