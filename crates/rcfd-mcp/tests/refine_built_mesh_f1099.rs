@@ -376,6 +376,7 @@ fn crafted(file: &Path, nx: u64, ny: u64, counts: Option<(u64, u64)>, with_recip
 
 /// R5: refusals leave every file as it was.
 #[test]
+#[ignore = "record of the registered run: it expects words that row R5 does not register (ADR 1343 amendment 3); see r5_corrected_refusals_write_nothing"]
 fn r5_refusals_write_nothing() {
     let root = setup("r5");
     let s = server(&root, Policy::default());
@@ -422,6 +423,75 @@ fn r5_refusals_write_nothing() {
             args("cases/a.toml", 3, hash("cases/a.toml")),
             -32602,
             "only 2",
+        ),
+        (
+            "inline table",
+            args("cases/inline.toml", 2, hash("cases/inline.toml")),
+            1003,
+            "edit_case cannot change",
+        ),
+    ];
+    let mut n = 0;
+    for (what, a, code, says) in &cases {
+        let before = snapshot(&root);
+        let (c, msg) = error(&rpc_call(&s, "refine_case_mesh", a.clone()));
+        let diff = changed(&before, &snapshot(&root));
+        let good = c == *code && msg.contains(says) && diff.is_empty();
+        n += usize::from(good);
+        println!("R5 {what}: {c} {msg:?}; files changed {diff:?}: {}", met(good));
+    }
+    println!("R5: {n} of {}: {}", cases.len(), met(n == cases.len()));
+    assert_eq!(n, cases.len());
+}
+
+/// R5 as corrected by amendment 3 of ADR 1343: factor 3 is refused by the server's argument check, in its words.
+#[test]
+fn r5_corrected_refusals_write_nothing() {
+    let root = setup("r5c");
+    let s = server(&root, Policy::default());
+    let (family, params) = m(1);
+    for name in ["a", "taken", "inline"] {
+        build(&s, name, family, &params);
+        write_case(
+            &root,
+            &format!("cases/{name}.toml"),
+            &file_text(&format!("../meshes/{name}.rcfdmesh")),
+        );
+    }
+    build(&s, "taken_x2", family, &params);
+    write_case(
+        &root,
+        "cases/inline.toml",
+        "title = \"i\"\nmesh = {source = \"file\", file = \"../meshes/inline.rcfdmesh\"}\n",
+    );
+    crafted(&root.join("meshes/huge.rcfdmesh"), 60_000, 2, Some((60_000, 2)), true);
+    write_case(&root, "cases/huge.toml", &file_text("../meshes/huge.rcfdmesh"));
+    let hash = |rel: &str| hash_bytes(&std::fs::read(root.join(rel)).unwrap());
+    let args = |rel: &str, f: u64, h: String| json!({"case": rel, "factor": f, "base_hash": h});
+    let cases = [
+        (
+            "stale hash",
+            args("cases/a.toml", 2, hash("cases/taken.toml")),
+            1200,
+            "changed since it was read",
+        ),
+        (
+            "taken name",
+            args("cases/taken.toml", 2, hash("cases/taken.toml")),
+            1004,
+            "meshes/taken_x2.rcfdmesh",
+        ),
+        (
+            "over the maximum",
+            args("cases/huge.toml", 2, hash("cases/huge.toml")),
+            1004,
+            "mesh.nx would be 120000",
+        ),
+        (
+            "factor 3",
+            args("cases/a.toml", 3, hash("cases/a.toml")),
+            -32602,
+            "'factor' must be one of",
         ),
         (
             "inline table",
