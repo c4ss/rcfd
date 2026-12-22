@@ -14,7 +14,7 @@ Size (agent): done; 0; 0; 0; 50000
 
 F-1204: "The comparison of ADR 1119 (Banerjee and Kennedy 2014, Table 1 Case B, modes 1 and 2 at eta = 0, 0.02, 0.05, 0.1, band 5e-4 in sigma lambda) is made again with solids
 whose element length over section thickness is the same at every slenderness, the remainder of the extrapolation in slenderness measured and registered before the run; all eight
-comparisons within the band." [ADR 1119](1119-f971-registration-rotating-modes-against-published-values.md) used 160 elements along the beam at every slenderness and missed one of eight (V6, 5.54e-4).
+comparisons within the band." [ADR 1119](1119-f971-registration-a-published-rotating-cantilever-reproduced-by-the-solid-solver.md) used 160 elements along the beam at every slenderness and missed one of eight (V6, 5.54e-4).
 
 F-875 is partial because the milestone `fan-structure` names no published datum; F-971 and this comparison are one.
 
@@ -54,3 +54,47 @@ New test file `crates/rcfd-fem/tests/si_rotating_beam_fixed_aspect_f1204.rs`.
 
 **Not covered**: out-of-plane modes; Coriolis coupling as such (the table is planar); the known miss V6 of ADR 1119, whose test stays as it is; a measured datum (the table is a computation by a
 dynamic-stiffness method).
+
+## Addendum 1: results (2026-12-22)
+
+One run with all rows (33.5 s), then the test split as below and run again.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V1 to V4 | 5e-4 | 1.2e-5, 2.06e-4, 1.07e-4, 2.7e-5 | yes |
+| V5 | 5e-4 | **5.105e-4** (22.0344895 against 22.035) | **no** |
+| V6 to V8 | 5e-4 | 3.09e-4 (5.54e-4 in ADR 1119), 8.0e-6, 3.17e-4 | yes |
+| P1 to P8 | 5e-5 | 1.8e-6 to 2.52e-5 | yes |
+| B1 to B8 | 5e-5 | 1.9e-6 to 3.2e-6 | yes |
+| M1 | fails | V2 to V4 and V6 to V8 fail, by 0.09 to 6.2 (nothing changes at rest) | yes |
+| Q | clean | rustfmt and clippy of `rcfd-fem` clean, `docs_site` passes after the correction below, `process_report.py --check` names only `docs/adr/index.md` (generated) | yes |
+
+**Cause of the miss: the last printed digit of the table.** Row V5 is the beam at rest. Its value by D3 is 22.0344916, `lambda` = 0.220344916, which rounds to 0.22034 at five decimals; the table prints
+0.22035. The Bernoulli-Euler value itself is 5.084e-4 from the table, so a solver without any error misses this band. The solid is 2.1e-6 from it. In ADR 1119 the row was met because the error
+of the longer elements happened to go towards the table. Rounding twice (0.220345, then 0.22035) would give the printed digit; that is a guess.
+
+I could have seen this before the run: D3 lists 22.03449156 and the table was in the repository, but the two were not compared.
+
+**Correction in the registration.** The file name in its link to ADR 1119 was wrong and is corrected (found by `docs_site`); no other character above this addendum is changed.
+
+**The test.** V5 is an ignored record of the known miss, as V6 is in the test of ADR 1119; the other 23 rows run. No existing test was edited.
+
+Size (agent), actual: partial; 0; 0; 0; about 45000
+
+**Decision by the rule: F-1204 partial, F-875 partial.** V5 missed. The band was not widened.
+
+## For the lead
+
+**A question for the maintainer.** The acceptance of F-1204 cannot be met by a correct solver. Either (a, recommended) it is amended so that a row also counts as met when the solid is within 5e-5 of the exact
+beam value and that value is within one unit of the table's fifth decimal (1e-3 in `sigma lambda`): all eight rows then hold on the numbers above; or (b) it stays, and the item with it. With (a) the
+gap of F-971 (mode 2 at nu = 2) also closes but for the run of its fetch script, and the milestone can name the reference.
+
+**Text for `docs/milestones.json`, `fan-structure`, if (a) is taken.** Add `F-971` to `headline`, `crates/rcfd-fem/tests/si_rotating_beam_fixed_aspect_f1204.rs` to `cases`, and begin `reference` with:
+
+> a published benchmark solution, not a measurement: the in-plane frequencies of a rotating cantilever, J. R. Banerjee and D. Kennedy, J. Sound Vib. 333 (2014) 7299-7312, Table 1 Case B, recorded in docs/reference-data.md, section "F-971 A rotating cantilever: Banerjee and Kennedy (2014), Table 1 (ADR 1119)", and compared at rest and at three speeds in ADR 1337;
+
+and go on with the present text.
+
+> ADR 1337, 2026-12-22, partial: the comparison of ADR 1119 with elements of one length over thickness (0.36) at every slenderness: remainder of the extrapolation at most 2.5e-5, seven of eight rows within 5e-4, among them mode 2 at nu = 2 (3.1e-4, missed in ADR 1119). Mode 2 at rest missed, 5.105e-4: the exact Bernoulli-Euler value is itself 5.084e-4 from the printed 0.22035. The solid is within 3.2e-6 of independent Rayleigh-Ritz values in all eight rows.
+
+> ADR 1337, 2026-12-22, partial: F-1204 met seven of eight comparisons with the published rotating cantilever (Banerjee and Kennedy 2014); the eighth misses by the last printed digit of the table. The milestone text that names this reference is ready in the ADR; it waits for the maintainer's answer on the acceptance of F-1204.

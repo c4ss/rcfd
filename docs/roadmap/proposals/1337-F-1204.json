@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1337",
+  "item": "F-1204",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "partial",
+  "note": "ADR 1337, 2026-12-22, partial: the comparison of ADR 1119 with elements of one length over thickness (0.36) at every slenderness: remainder of the extrapolation at most 2.5e-5, seven of eight rows within 5e-4, among them mode 2 at nu = 2 (3.1e-4, missed in ADR 1119). Mode 2 at rest missed, 5.105e-4: the exact Bernoulli-Euler value is itself 5.084e-4 from the printed 0.22035. The solid is within 3.2e-6 of independent Rayleigh-Ritz values in all eight rows.",
+  "gap": "Seven of eight rows are within the band. Missing: mode 2 at rest, 5.105e-4 against 5e-4. The exact Bernoulli-Euler value (22.0344916) is itself 5.084e-4 from the printed value (22.035), so no correct solver meets it. Closes with the maintainer's word on the acceptance (ADR 1337, For the lead: a row also counts when the solid is within 5e-5 of the exact value and that is within one unit of the table's last digit).",
+  "follow_ups": []
+}
