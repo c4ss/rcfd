@@ -137,3 +137,11 @@ By rule 2 the set-up is corrected and the old tests stay as ignored records:
 - The committed mutation patch names `corrected_l2_a_planted_record_is_refused_not_believed`.
 
 No library code, row or limit changes.
+
+## Amendment 3 (2026-12-22, after the corrected run on eea22d90d, before the run of its correction): the periodic pair of L3
+
+In the corrected run E1 to E4, L1, L2, L4 and L5 met their limits. L3 gave 3 of 4: the case with `mesh.periodic_pairs` was refused, but at `mesh` with "patch 'ymin' is periodic; the compressible solver has no periodic boundaries". That is an older refusal of the compressible solver, which comes before the motion is built.
+The row's pair was put into the compressible piston case, so it could not reach this item's comparison: a defective set-up, not a finding about it. (The diagnosis printed the case's refusals once in the scratch copy.) The three other meshes and the turned one did as registered.
+
+The pair is therefore made in a case whose solver takes periodic patches: the file of P4 (20 x 2 x 2, section rectangles) with the `piso` channel, without its tables for `ymin` and `ymax`, and `offset` [0, 0.2, 0]. The limit stays: the four cases refused at `mesh.source` by `Simulation::new` with the text of the comparison, the fifth the same outcome on both paths.
+The test `corrected_l3_...` becomes an ignored record, and `corrected2_l3_a_mesh_that_the_recipe_does_not_build_is_refused` is run once, alone. No library code changes.
