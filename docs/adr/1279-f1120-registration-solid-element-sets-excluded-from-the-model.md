@@ -182,3 +182,35 @@ The key in the schema listing, the Studio inventory and `list_features` (held). 
 name (it stays `deformable`: a role is by name, ADR 1276). Parts that the exclusion leaves loose are found by the
 rigid-motion check as today. Node and element numbers in reports are those of the reduced mesh. Superelements and reductions on a
 reduced mesh are only checked for their refusals.
+
+## Amendment 1 (2026-12-22), after the first run and before any corrected run
+
+The registered run was made once on the commit after the registration. The 35 unedited test binaries passed. Of the new tests M1, M2, A1, O1, R1, R2, R3, N1,
+V1 and V2 met their limits. Three tests failed. The limits below are the registered ones; no library code changes.
+
+**S1, defect of the set-up (stress).** The test read `StaticResult::stress()`, which a run of the case file leaves empty: 0
+of 0 values were compared. The test's own guard (a list must not be empty) reported it. The stress at the integration points
+comes from `rcfd_fem::recover::IntegrationPointField` instead, the field the report and the `.vtu` are made from.
+
+**U1, defect of the set-up.** The case kept the block with its own material, and a static report of two touching materials is
+refused by the nodal average (`output.report`), with or without the key. The corrected case has one material on `all`.
+
+**S1 and F1 on GM, a miss.** 324 of 351 displacement values, 27 of 351 reactions, 6 of 6 frequencies and 1932 of 2106 mode values differ, and the files differ. H8, T4,
+H20 and B2 gave 0 differences in every list that was not empty, and equal files. *Diagnosis, from the two `.vtu` files:* the
+points are equal; 44 of the 48 cells are equal; the 4 cells at the plane x = 3 have the same 8 nodes in another local order.
+The `.msh` file is read into the face-based mesh, and `rcfd_fem::convert::from_mesh` starts each hexahedron from the first face of its
+list (`hex_nodes`, ADR 0413 D2). The plane x = 3 is an inner face in the full file and a boundary face in the other, so
+the first face of these cells is another one. The element is the same, summed in another order. The difference arises before the exclusion, in
+the reader, and D2 does not claim it away: `M'` is not the image of the full mesh in the local node order. Changing `from_mesh`
+would change default bits, so the miss stays.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| S1c S1 with the stress of `IntegrationPointField`, H8, T4, H20, B2 | 0 differing values on 4 meshes | S1 | 0 | exact | code verification |
+| F1c F1 on H8, T4, H20, B2 | 0 differing values on 4 meshes | F1 | 0 (seen in the first run) | exact | code verification |
+| S1g, F1g S1 and F1 on GM, kept as ignored `*_known_miss` tests | 0 differing values | S1, F1 | missed | none | code verification |
+| G1 the diagnosis on GM: points and sets equal, the cells equal as sets of nodes, a cell with another local order only at x = 3, at least one such cell; displacement, stress at the nodes (the report's largest von Mises stress) and frequencies, relative | as stated; `<= 1e-8` | tolerances row 2, as O1 | 1e-13 | 1e5 | code verification |
+| U1c U1 with one material on `all` | equal | U1 | equal | exact | unchanged default output |
+
+The tests `s1_static_bits`, `f1_modal_bits` and `u1_an_empty_list_is_no_key` stay as ignored records. By the registered rule the item
+is **partial** if S1g and F1g stay missed, whatever the other rows give.
