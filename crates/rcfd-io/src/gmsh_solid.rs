@@ -30,6 +30,7 @@ use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
+use rcfd_mesh::mesh::MeshTopology;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
@@ -64,13 +65,29 @@ pub struct SolidImportReport {
 
 /// Reads a `.msh` file into a solid mesh (ADR 0991).
 pub fn read_file(path: impl AsRef<Path>, options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
+    read_file_keeping(path, options, false, &mut None)
+}
+
+/// [`read_file`], or with `prisms` [`read_file_with_prisms`], keeping a flow mesh of the file that `Mesh::validate` refuses
+/// in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_file_keeping(
+    path: impl AsRef<Path>,
+    options: &SolidImportOptions,
+    prisms: bool,
+    failed: &mut Option<MeshTopology>,
+) -> Result<(SolidMesh, SolidImportReport)> {
     let data = std::fs::read(path)?;
-    read_bytes(&data, options)
+    let convert = if prisms {
+        ConvertOptions::with_prisms()
+    } else {
+        ConvertOptions::default()
+    };
+    read(&data, options, &convert, failed)
 }
 
 /// Reads a `.msh` file held in memory into a solid mesh (ADR 0991).
 pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::default())
+    read(data, options, &ConvertOptions::default(), &mut None)
 }
 
 /// [`read_file`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
@@ -78,16 +95,20 @@ pub fn read_file_with_prisms(
     path: impl AsRef<Path>,
     options: &SolidImportOptions,
 ) -> Result<(SolidMesh, SolidImportReport)> {
-    let data = std::fs::read(path)?;
-    read_bytes_with_prisms(&data, options)
+    read_file_keeping(path, options, true, &mut None)
 }
 
 /// [`read_bytes`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
 pub fn read_bytes_with_prisms(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::with_prisms())
+    read(data, options, &ConvertOptions::with_prisms(), &mut None)
 }
 
-fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> Result<(SolidMesh, SolidImportReport)> {
+fn read(
+    data: &[u8],
+    options: &SolidImportOptions,
+    convert: &ConvertOptions,
+    failed: &mut Option<MeshTopology>,
+) -> Result<(SolidMesh, SolidImportReport)> {
     let raw = gmsh::parse(data)?;
     let shells: Vec<&str> = options.shell_groups.iter().map(String::as_str).collect();
     if !shells.is_empty() {
@@ -109,7 +130,7 @@ fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> 
         } else {
             strip(&raw, &shell_tags)
         };
-        let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
+        let (flow, _, point_tag) = gmsh::assemble_tagged(copy, failed)?;
         let mesh = from_mesh_with(&flow, convert).map_err(fem)?;
         for (i, &t) in point_tag.iter().enumerate() {
             tag_node.insert(t, i);

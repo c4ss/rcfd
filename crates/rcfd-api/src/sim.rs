@@ -39,6 +39,7 @@ use rcfd_fv::simple::{
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{self, Grading};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_post::convergence::{self, Combine, Condition, ConditionKind};
 use rcfd_post::integrals as ig;
@@ -698,7 +699,16 @@ fn sliding_sector_pair(
 /// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), then the case's `[mesh.transform]` (ADR 0155; without one, or with
 /// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
-    let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
+    build_mesh_keeping(case, &mut None)
+}
+
+/// [`build_mesh`], keeping the topology of a mesh file that `Mesh::validate` refuses in `failed`
+/// (`Mesh::from_topology_keeping`; F-1248, ADR 1298 D4, D5). A mesh that a later step spoils is not kept.
+pub(crate) fn build_mesh_keeping(
+    case: &Case,
+    failed: &mut Option<MeshTopology>,
+) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh_keeping(case, failed)?)?;
     crate::mesh_transform::apply(case, mesh)
 }
 
@@ -749,16 +759,24 @@ fn is_hdf5_exodus(path: &Path) -> bool {
 
 /// F-1232 (ADR 1242 D2): a `.cgns` file with the HDF5 signature goes to the CGNS reader; the Fluent and Gmsh readers,
 /// which take every other file as before, refuse each such file.
-fn read_cgns_or_msh(path: &Path) -> rcfd_core::Result<Mesh> {
+fn read_cgns_or_msh(path: &Path, failed: &mut Option<MeshTopology>) -> rcfd_core::Result<Mesh> {
     if rcfd_io::cgns::claims_file(path) {
-        rcfd_io::cgns::read_file(path)
+        rcfd_io::cgns::read_file_keeping(path, failed)
     } else {
-        rcfd_io::read_msh_file(path)
+        rcfd_io::read_msh_keeping(path, failed).map(|(m, _)| m)
     }
 }
 
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    build_untransformed_mesh_keeping(case, &mut None)
+}
+
+/// [`build_untransformed_mesh`], with `failed` as [`build_mesh_keeping`] gives it.
+fn build_untransformed_mesh_keeping(
+    case: &Case,
+    failed: &mut Option<MeshTopology>,
+) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
     if get_s(case, "mesh.source") == "file" {
         let file = get_s(case, "mesh.file");
@@ -768,16 +786,16 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
             case.base_dir.join(&file)
         };
         let mesh = if path.is_dir() {
-            rcfd_io::openfoam::read_dir(&path)
+            rcfd_io::openfoam::read_dir_keeping(&path, failed)
         } else if rcfd_io::recipe::is_recipe(&path) {
             // F-1027 (ADR 0946 D5): a mesh recipe, recognised by its name `*.recipe.json`; its source is read and its
             // steps applied. Any other file takes the readers below unchanged. The message names the recipe and the place.
-            Ok(rcfd_io::recipe::build_file(&path).map_err(|e| diag("mesh.file", e.to_string()))?)
+            Ok(rcfd_io::recipe::build_file_keeping(&path, failed).map_err(|e| diag("mesh.file", e.to_string()))?)
         } else if rcfd_io::native_mesh::has_magic(&path) {
             // F-1087 (ADR 0944 D6): a native mesh file, recognised by the container magic before the Fluent and Gmsh
             // dispatch; any other file takes the reader below unchanged.
             // The reader's messages already name the file.
-            Ok(rcfd_io::native_mesh::read_file(&path)
+            Ok(rcfd_io::native_mesh::read_file_keeping(&path, failed)
                 .and_then(|nm| {
                     nm.mesh.ok_or_else(|| {
                         Error::Io(format!(
@@ -790,16 +808,16 @@ fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagno
         } else if starts_with_netcdf_magic(&path) {
             // F-1127 (ADR 0958 D3): an Exodus II file, recognised by the netCDF magic `CDF` before the Fluent and Gmsh
             // dispatch, which refuse every such file; any other file takes the reader below unchanged.
-            rcfd_io::exodus::read_file(&path)
+            rcfd_io::exodus::read_file_keeping(&path, failed)
         } else if is_calculix_deck(&path) {
             // F-1137 (ADR 0962 D3): a CalculiX deck, in the dispatch F-1127 adds for Exodus; any other file takes the
             // reader below unchanged.
-            rcfd_io::calculix::read_file(&path)
+            rcfd_io::calculix::read_file_keeping(&path, failed).map(|(m, _)| m)
         } else if is_hdf5_exodus(&path) {
             // F-1139 (ADR 0964 D3): a netCDF-4 Exodus file goes to the Exodus reader, whose refusal names ADR 0048 D7.
             rcfd_io::exodus::read_file(&path)
         } else {
-            read_cgns_or_msh(&path)
+            read_cgns_or_msh(&path, failed)
         }
         .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
         let s = get_f(case, "mesh.scale");

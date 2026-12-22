@@ -13,6 +13,9 @@
 //! no members, MG003 a face-connected component with no pressure reference of its own, MG005 an element set whose skin
 //! is not a closed manifold, MG006 duplicated points (a warning).
 //!
+//! F-1248 (ADR 1298) adds MG007 where the read of a mesh fails `Mesh::validate`: the number of faulty cells and the first of
+//! them, by validate's own checks. The VC110 or VS110 before it names the first fault only.
+//!
 //! F-1117 (ADR 1276) adds the role of every region per physics ([`participation`]) to the region nodes of the set-up graph,
 //! and VC260, a region with two roles in one physics.
 
@@ -21,7 +24,7 @@ use crate::features::FeatureRegistry;
 use crate::rules;
 use crate::solid_case::SolidCase;
 use rcfd_core::settings::SettingsTree;
-use rcfd_mesh::mesh::{Mesh, PatchKind};
+use rcfd_mesh::mesh::{Mesh, MeshTopology, PatchKind};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -721,6 +724,7 @@ fn flow(input: &Input) -> Report {
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
     let mut mesh: Option<Mesh> = None;
+    let mut failed = None;
     let refused = if get("mesh.source") == "file" {
         (input.confine)("mesh.file", &get("mesh.file")).err()
     } else {
@@ -740,7 +744,7 @@ fn flow(input: &Input) -> Report {
             &settings,
         ));
     } else {
-        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
+        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh_keeping(&case, &mut failed))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
                 for d in ds {
@@ -760,6 +764,9 @@ fn flow(input: &Input) -> Report {
                 &settings,
             )),
         }
+    }
+    if let Some(topo) = failed {
+        mg007(topo, input, &mut out);
     }
     let mut ctx = None;
     if let Some(m) = &mesh {
@@ -931,6 +938,9 @@ fn solid(input: &Input) -> Report {
             for d in ds {
                 out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
             }
+            if let Ok(Some(topo)) = catch_unwind(AssertUnwindSafe(|| case.failed_topology())) {
+                mg007(topo, input, &mut out);
+            }
         }
         Err(e) => out.push(coded(
             "VS110",
@@ -983,6 +993,8 @@ fn solid(input: &Input) -> Report {
 
 /// The registered fraction of the local edge length under which two points are duplicates (MG006, ADR 1077 D5).
 const DUP_FRACTION: f64 = 1e-6;
+/// The most faulty cells an MG007 diagnostic lists (`count` gives the number; ADR 1298 D3).
+const MAX_FAULTY: usize = 5;
 /// The most duplicate pairs an MG006 diagnostic lists (`count` gives the number).
 const MAX_PAIRS: usize = 5;
 
@@ -1073,6 +1085,38 @@ fn mg006(pairs: &[(usize, usize, f64)], region: Option<String>, what: &str, out:
         .take(MAX_PAIRS)
         .map(|&(a, b, d)| json!([a, b, d]))
         .collect::<Vec<_>>());
+    out.push(v);
+}
+
+/// MG007 of a mesh whose read `Mesh::validate` refuses, from its topology (ADR 1298 D6).
+fn mg007(topo: MeshTopology, input: &Input, out: &mut Vec<Value>) {
+    let Some(f) = Mesh::faults(topo, MAX_FAULTY) else {
+        return;
+    };
+    let (message, fix) = match f.first.first() {
+        Some(first) => (
+            format!("{} of the {} cells of the mesh are faulty; the first: {first}", f.count, f.n_cells),
+            "repair the faulty cells (open, tangled or inverted; numbered from 0 as the reader orders them) in the mesh generator and export the mesh again",
+        ),
+        None => (
+            format!(
+                "none of the {} cells of the mesh is faulty in itself; the mesh is refused for: {}",
+                f.n_cells, f.message
+            ),
+            "correct the faces, patches or zones the message names and export the mesh again",
+        ),
+    };
+    let mut v = diag("MG007", "error", "topology", "mesh.file", None, message, fix.into());
+    v["count"] = json!(f.count);
+    v["cells_total"] = json!(f.n_cells);
+    v["first_cells"] = json!(f
+        .first
+        .iter()
+        .map(|c| json!({"cell": c.cell, "fault": c.to_string()}))
+        .collect::<Vec<_>>());
+    if let Some(l) = (!input.is_json).then(|| locate_line(input.text, "mesh.file")).flatten() {
+        v["line"] = json!(l);
+    }
     out.push(v);
 }
 

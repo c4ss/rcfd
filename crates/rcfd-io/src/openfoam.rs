@@ -8,6 +8,7 @@
 use crate::common::guess_kind;
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{Mesh, PatchKind};
 use std::fmt::Write as _;
 use std::path::Path;
@@ -243,6 +244,11 @@ fn labels_in(v: &[String]) -> Vec<usize> {
 
 /// Read a `polyMesh` directory.
 pub fn read_dir(dir: impl AsRef<Path>) -> Result<Mesh> {
+    read_dir_keeping(dir, &mut None)
+}
+
+/// [`read_dir`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_dir_keeping(dir: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
     let dir = dir.as_ref();
     let points = read_points(&dir.join("points"))?;
     let faces = read_faces(&dir.join("faces"))?;
@@ -293,7 +299,7 @@ pub fn read_dir(dir: impl AsRef<Path>) -> Result<Mesh> {
         }
         patches.push((name.clone(), kind, size));
     }
-    let mut mesh = Mesh::from_face_lists(points, faces, owner, neighbour, patches)?;
+    let mut mesh = Mesh::from_face_lists_keeping(points, faces, owner, neighbour, patches, failed)?;
     for (a, b) in partners {
         mesh.set_periodic(&a, &b)?;
     }

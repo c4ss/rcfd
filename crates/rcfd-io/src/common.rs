@@ -4,6 +4,7 @@
 use rcfd_core::units::{Dimension, Unit};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -201,6 +202,17 @@ pub fn build_mesh(
     surfaces: Vec<SurfaceGroup>,
     cell_groups: Vec<(String, Vec<usize>)>,
 ) -> Result<Mesh> {
+    build_mesh_keeping(points, cells, surfaces, cell_groups, &mut None)
+}
+
+/// [`build_mesh`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn build_mesh_keeping(
+    points: Vec<Vec3>,
+    cells: Vec<Vec<Vec<usize>>>,
+    surfaces: Vec<SurfaceGroup>,
+    cell_groups: Vec<(String, Vec<usize>)>,
+    failed: &mut Option<MeshTopology>,
+) -> Result<Mesh> {
     fn key(f: &[usize]) -> Vec<usize> {
         let mut k = f.to_vec();
         k.sort_unstable();
@@ -246,7 +258,7 @@ pub fn build_mesh(
             interior_groups.push((g.name, int));
         }
     }
-    let mut mesh = Mesh::from_cell_faces(points, &cells, &specs)?;
+    let mut mesh = Mesh::from_cell_faces_keeping(points, &cells, &specs, failed)?;
     if !interior_groups.is_empty() {
         let mut lookup: HashMap<Vec<usize>, usize> = HashMap::new();
         for f in 0..mesh.n_internal_faces() {

@@ -100,6 +100,7 @@ use rcfd_linalg::eigen::ResidualTest;
 use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan_design::ComputerFan;
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_post::solid_acoustic::{equivalent_radiated_power, ErpReport, VibratingSurface};
 use rcfd_post::solid_output::{solid_fields, vtk_from_fem};
 use serde_json::{json, Map, Value};
@@ -1380,6 +1381,18 @@ impl SolidCase {
     }
 
     fn mesh(&self, d: &Value) -> Result<SolidMesh, Diagnostic> {
+        self.mesh_keeping(d, &mut None)
+    }
+
+    /// The topology of the case's mesh file where its read fails `Mesh::validate`, read once more (F-1248, ADR 1298 D6).
+    pub(crate) fn failed_topology(&self) -> Option<MeshTopology> {
+        let mut failed = None;
+        // the refusal itself is the build's to report
+        let _ = self.mesh_keeping(&self.data(), &mut failed);
+        failed
+    }
+
+    fn mesh_keeping(&self, d: &Value, failed: &mut Option<MeshTopology>) -> Result<SolidMesh, Diagnostic> {
         let t = &self.text;
         let m = &d["mesh"];
         if str_at(m, "source") == "file" {
@@ -1391,7 +1404,7 @@ impl SolidCase {
                 .is_some_and(|e| e.eq_ignore_ascii_case(rcfd_io::native_mesh::EXTENSION));
             if is_native {
                 // F-1087 (ADR 0944 D6): the solid mesh of a native mesh file; `mesh.quadratic` as for a .msh file.
-                let mesh = rcfd_io::native_mesh::read_file(&path)
+                let mesh = rcfd_io::native_mesh::read_file_keeping(&path, failed)
                     .map_err(|e| diag(t, "mesh.file", e.to_string()))?
                     .solid
                     .ok_or_else(|| {
@@ -1424,7 +1437,7 @@ impl SolidCase {
             let is_inp = rcfd_io::calculix::claims(&path);
             // F-1040 (ADR 1288 D2): with sections a .msh file is read with their sets as shells.
             if is_msh && self.has_shell_sections() {
-                let mesh = self.read_with_shells(&path)?;
+                let mesh = self.read_with_shells(&path, failed)?;
                 if m["quadratic"].as_bool().unwrap_or(false) {
                     return upgrade_to_tet10(&mesh)
                         .map(|(m, _)| m)
@@ -1437,16 +1450,17 @@ impl SolidCase {
             }
             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
             let mesh = if is_msh && self.prisms() {
-                rcfd_io::gmsh_solid::read_file_with_prisms(&path, &rcfd_io::gmsh_solid::SolidImportOptions::default())
+                let options = rcfd_io::gmsh_solid::SolidImportOptions::default();
+                rcfd_io::gmsh_solid::read_file_keeping(&path, &options, true, failed)
                     .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
                     .0
             } else {
                 let fv = if is_inp {
-                    rcfd_io::calculix::read_file(&path)
+                    rcfd_io::calculix::read_file_keeping(&path, failed).map(|(m, _)| m)
                 } else if is_exodus {
-                    rcfd_io::exodus::read_file(&path)
+                    rcfd_io::exodus::read_file_keeping(&path, failed)
                 } else {
-                    rcfd_io::gmsh::read_file(&path)
+                    rcfd_io::gmsh::read_file_keeping(&path, failed).map(|(m, _)| m)
                 }
                 .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
                 rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?
