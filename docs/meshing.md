@@ -273,6 +273,13 @@ and aspect ratio 405 (gate 300 missed); more cells across the blunt faces make t
 the pitchwise line displacement, opening of the band toward the inlet and outlet) reduced aspect from 2 562 and
 non-orthogonality from 88 deg but not below the gates.
 
+**Capped span cells (`mesh.fan.span_grading = "capped"`, [ADR 1365](adr/1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md)).**
+The skewness has one cause: the two span cells at mid-span are 37 mm long, and the centre of a band cell whose height `h`
+changes along the span lies `L^2 h' / (12 h)` off its middle, 0.56 mm for cells that are 0.058 mm apart. The key caps the span
+cells between the wall layers at 1.5 times their mean (14.8 mm here), as the C-grid does. The first ratio beside the wall
+layers rises from 1.60 to 2.25; cell count, wall layers and smallest cell stay. It does not lower the angle that a strongly
+staggered blade gives an h_slit mesh: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees.
+
 **Solver use.** `FvGeometry::new` accepts the sector (the existing rotational periodicity). The absolute-formulation `mrf`
 source is refused on it (the blade and seam faces are not surfaces of revolution; located diagnostic on `sources.<name>.zone`),
 so smoke solves use the relative-frame `rotating_frame` source (cases/axial_fan_sector). Measured: an empty passage with walls

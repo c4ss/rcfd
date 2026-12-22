@@ -17,7 +17,7 @@ use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_mesh::fan::{AxialFan, SectionFamily, Station};
 use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
-use rcfd_mesh::fan_mesh::{build_sector_mesh, FirstCell, SectorSpec};
+use rcfd_mesh::fan_mesh::{build_sector_mesh_with, FirstCell, SectorOptions, SectorSpec};
 use rcfd_mesh::Mesh;
 
 /// Schema of the `mesh.fan` section.
@@ -85,6 +85,13 @@ pub fn schema() -> Schema {
             Schema::enumeration("capped", &["capped", "radial_geometric", "wake_geometric", "radial_wake_geometric"])
                 .doc("c_grid only, experimental (ADR 0181, not accepted): capped (the default, the construction above) or one geometric ratio solved to fill the length instead of the capped growth, for the span layers (radial_geometric: h1 at hub and tip, no stack-to-middle jump), the wake axial cells (wake_geometric), or both")
                 .hash_omit_default(),
+        )
+        .field(
+            "span_grading",
+            Schema::enumeration("geometric", &["geometric", "capped"])
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("h_slit only (F-1266, ADR 1365): how the span cells between the wall layers of hub and tip grow. geometric (the default): by one ratio up to mid-span, where they can be long and skew the thin cells behind the blunt trailing edge. capped: they stop at 1.5 times their mean, as the c_grid's do; same cell count, wall layers and smallest cell"),
         )
         .field("station_radius", flist("Optional radial stations [m] of the blade (ADR 0075): when this list is not empty, the station_* lists (all of the same length, first radius r_hub, last radius r_tip, strictly increasing) replace the hub_* / tip_* values and the blade varies linearly between neighbouring stations"))
         .field("station_chord", flist("Chord [m] at each station_radius"))
@@ -276,6 +283,11 @@ pub fn cgrid_spec_of(case: &Case) -> CGridSpec {
     }
 }
 
+/// Whether the case asks for capped span cells (F-1266, ADR 1365).
+fn span_capped(case: &Case) -> bool {
+    get_s(case, "mesh.fan.span_grading") == "capped"
+}
+
 /// Build the sector mesh of the case; problems are reported with their `mesh.fan.*` path where the library names one.
 pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let problems = station_problems(case);
@@ -294,6 +306,13 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
             .collect()
     };
     if get_s(case, "mesh.fan.topology") == "c_grid" {
+        if span_capped(case) {
+            return Err(vec![Diagnostic {
+                path: "mesh.fan.span_grading".into(),
+                line: None,
+                message: "capped is an option of topology = \"h_slit\"; the span cells of the c_grid are capped already (see c_grid_grading)".into(),
+            }]);
+        }
         let mut opts = match get_s(case, "mesh.fan.c_grid_construction").as_str() {
             "smoothed" => CGridOptions {
                 radial_remap: true,
@@ -312,6 +331,10 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
             .map(|s| s.mesh)
             .map_err(to_diag);
     }
-    let spec = spec_of(case);
-    build_sector_mesh(&fan, &spec).map(|s| s.mesh).map_err(to_diag)
+    let opts = SectorOptions {
+        span_capped: span_capped(case),
+    };
+    build_sector_mesh_with(&fan, &spec_of(case), &opts)
+        .map(|s| s.mesh)
+        .map_err(to_diag)
 }
