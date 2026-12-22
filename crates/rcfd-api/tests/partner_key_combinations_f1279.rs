@@ -101,10 +101,15 @@ fn step(s: &mut Simulation) {
     assert!(s.failure().is_none(), "{:?}", s.failure());
 }
 
-/// The flow, the turbulence state and the motion of 10 steps; `coupled` asks for a step with sub-iterations.
-fn followed(mut s: Simulation, coupled: bool) -> Vec<f64> {
+/// [`first`] with 10 steps.
+fn followed(s: Simulation, coupled: bool) -> Vec<f64> {
+    first(10, s, coupled)
+}
+
+/// The flow, the turbulence state and the motion of `steps` steps; `coupled` asks for a step with sub-iterations.
+fn first(steps: usize, mut s: Simulation, coupled: bool) -> Vec<f64> {
     let mut v = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..steps {
         step(&mut s);
         let f = s.pimple_solver().unwrap();
         v.extend(f.u.values.iter().flatten());
@@ -379,6 +384,18 @@ fn couplings(sst: bool) -> (String, RotationCoupling) {
 
 #[test]
 fn c_bdf2_and_the_implicit_coupling_are_the_library_run() {
+    combined(2);
+}
+
+/// With the explicit coupling the light laminar rotor on the sector turns backwards in step 3, which the pair refuses.
+#[test]
+#[ignore = "record of ADR 1332 amendment 1: defective set-up of the control C2"]
+fn c_first_setup() {
+    combined(10);
+}
+
+/// C1, and C2 with `steps` steps of the run with the explicit coupling.
+fn combined(steps: usize) {
     for sector in [false, true] {
         for sst in [false, true] {
             let (table, coupling) = couplings(sst);
@@ -397,7 +414,8 @@ fn c_bdf2_and_the_implicit_coupling_are_the_library_run() {
             let euler = followed(simulation(&c.text(seam)), true);
             assert!(differing(&what("C2 Euler (> 0)"), &by_keys, &euler) > 0, "C2");
             let explicit = solved(sector, sst, "[motions.rotor.coupling]\nscheme = \"explicit\"\n");
-            let explicit = followed(simulation(&explicit.text(&format!("{BDF2}{seam}"))), false);
+            let explicit = first(steps, simulation(&explicit.text(&format!("{BDF2}{seam}"))), false);
+            let by_keys = first(steps, simulation(&c.text(&format!("{BDF2}{seam}"))), true);
             // the columns of the coupling are missing there: the flow and the motion alone are compared
             let n = explicit.len();
             assert!(

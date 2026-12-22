@@ -286,6 +286,9 @@ solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple
   uniform with any step sizes and rotor speeds;
 - the face fluxes of both old levels are projected onto the new interface faces;
 - the walls of the rotor take the three-level mesh flux and pressure gradient;
+- on a sector with `solver.periodic_partner = "implicit"` the seam faces take the partner of the velocity extrapolated in time, as an internal
+  face does, so the sector is the full annulus to rounding with one outer iteration (ADR 1332; with the seams' non-orthogonal correction and
+  without `ddt_correction`). With the lagged partner their central part is of first order in time on the first outer iteration;
 - the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes, and each cell gets
   `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt`. That volume alone is exact only for a q that is linear in time; with the term, which is
   of second order, a uniform decaying k and omega stay uniform to rounding (F-1262, ADR 1304).

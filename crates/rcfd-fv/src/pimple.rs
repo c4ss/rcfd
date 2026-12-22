@@ -281,7 +281,7 @@ pub struct PimpleSettings {
     /// flux and the deferred-correction state are extrapolated in time), give the translationally periodic faces the partner
     /// value of the extrapolated field in the velocity's boundary coefficients, as the fractional step does (ADR 0043 D1), so
     /// that the coupled face's deferred central part is the internal face's; the implicit links remove that value. Rotational
-    /// pairs keep the lagged partner. Not read without the extrapolation (implicit Euler, later outer iterations, the first
+    /// pairs take it with `rotational_periodic_implicit` (F-1279, ADR 1332), else they keep the lagged partner. Not read without the extrapolation (implicit Euler, later outer iterations, the first
     /// step of BDF2) or by the fractional step. Default `false` (bit-identical).
     pub periodic_partner_extrapolated: bool,
     /// F-771 (ADR 0691): the fractional step reads `PimpleSolver::body_force` (not the hook's `source_force`; the fractional
@@ -2202,9 +2202,13 @@ impl PimpleSolver {
                 _ => None,
             };
             let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
-            // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field
+            // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field;
+            // F-1279 (ADR 1332 amendment 1): the rotational ones where their partner is implicit
+            let mut u_partner: Option<Vec<Vec3>> = None;
             let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
-                Some(r) if s.periodic_partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
+                Some(r)
+                    if (s.periodic_partner_extrapolated || !rot.is_empty()) && g.coupled_face.iter().any(|&c| c) =>
+                {
                     let mut ue = self.u.clone();
                     for c in 0..n {
                         for j in 0..3 {
@@ -2212,7 +2216,9 @@ impl PimpleSolver {
                             ue.values[c][j] = (1.0 + r) * self.hist_u[j].old[c] - r * older;
                         }
                     }
-                    (0..3).map(|k| ue.boundary_coeffs(&g, k)).collect()
+                    let bc = (0..3).map(|k| ue.boundary_coeffs(&g, k)).collect();
+                    u_partner = Some(ue.values);
+                    bc
                 }
                 _ => Vec::new(),
             };
@@ -2246,7 +2252,12 @@ impl PimpleSolver {
                 }
                 if !bc_extrapolated.is_empty() {
                     for (pi, p) in mesh.patches().iter().enumerate() {
-                        if g.periodic_partner[pi].is_none() || g.periodic_rot[pi].is_some() {
+                        let on = if g.periodic_rot[pi].is_some() {
+                            !rot.is_empty()
+                        } else {
+                            s.periodic_partner_extrapolated
+                        };
+                        if g.periodic_partner[pi].is_none() || !on {
                             continue;
                         }
                         for f in p.faces() {
@@ -2349,14 +2360,14 @@ impl PimpleSolver {
                 }
                 // periodic partner values implicit (ADR 0046): move the lagged partner term back into the matrix
                 let lk = PeriodicLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &bc);
-                let q_lag: Vec<f64> = if bc_extrapolated.is_empty() {
+                let q_lag: Vec<f64> = if bc_extrapolated.is_empty() || !s.periodic_partner_extrapolated {
                     u_iter.iter().map(|v| v[k]).collect()
                 } else {
                     conv_cells.clone()
                 };
                 lk.fix_rhs(&mut m, &q_lag);
                 if !rot.is_empty() {
-                    rot.fix_rhs(&mut m, k, &u_iter);
+                    rot.fix_rhs(&mut m, k, u_partner.as_ref().unwrap_or(&u_iter));
                 }
                 if let Some(sink) = &self.sink {
                     for c in 0..n {
