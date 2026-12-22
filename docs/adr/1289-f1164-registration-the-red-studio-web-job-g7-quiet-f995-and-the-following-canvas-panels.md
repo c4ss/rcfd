@@ -250,3 +250,18 @@ The recommendation of (a) in question 1 of Addendum 1 was wrong; its 20 of 20 wa
 (b) Replace it by edit (b) of question 1, the window in time (`RUN_POLL_MS` + `FEED_POLL_MS`), which does not depend on the step
 rate: 20 of 20 hosted in G3, and the oldest step shown in G2 was 1308 ms old against 1400. Recommendation: (b), with 40 hosted
 repeats on each system before it counts. It is not applied: it is not what decision 18 approved.
+
+## Addendum 4: question 4 answered (b), and its check (2026-12-22, written before the edit and before its runs)
+
+The maintainer approved option (b) of question 4 on 2026-12-22 (second list, 3). The edit of decision 18 in `runs.spec.ts` (looks
+every 20 ms) is taken out and G7's window becomes one in time: the step shown is not behind the step the runner had
+`RUN_POLL_MS` + `FEED_POLL_MS` before the look, and not ahead of the runner. The timeout and the default poll intervals stay.
+
+| # | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| R4 | `runs.spec.ts` whole, alone, retries 0, 40 repeats on hosted ubuntu and 40 on hosted windows | 40 of 40 on each | question 4 and the lead's order; edit (a) failed 1 of 40 | 40 and 40 | at the limit | code verification |
+
+Recorded with every repeat, without a limit: the solver's steps a second while G7's window is looked at, and the number
+of looks. For this the hosted copy of the spec has one more line, a `console.log` in the `finally` of that poll; it is on the
+throwaway branch only, and nothing else in the copy differs. The run is made once; a job that breaks before a test
+starts is repeated and said so. G4 stays as registered, on the spec as edited here, and waits for the lead's word.
