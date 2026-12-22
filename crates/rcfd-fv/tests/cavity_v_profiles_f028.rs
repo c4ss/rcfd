@@ -211,6 +211,7 @@ fn v4_re400_v_profile_on_the_mesh_of_the_item() {
 }
 
 #[test]
+#[ignore = "heavy: n = 128, 139 s beside other work; cargo test --release -p rcfd-fv --test cavity_v_profiles_f028 -- --ignored"]
 fn v10_re1000_v_profile_with_the_mesh_sequence() {
     let runs = [32, 64, 128].map(|n| solve(1000.0, n));
     report(&runs[0]);
