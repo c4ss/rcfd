@@ -267,3 +267,47 @@ Questions 1, 2 and 3 of the section above, unchanged, each with (a) recommended.
 > Note: ADR 1250, 2026-12-21, partial: accepted edit_case, new_case and start_run {new_case} writes keep immutable revisions in .rcfd/revisions with the result of validate_case; start_run refuses a revision with an error-level diagnostic (1003, nothing queued; 13 of 13 seeded cases) and gives validation {revision, errors, warnings} on request; the 11 clean cases start with the base's bytes; a revision goes only through the trash; two clauses wait for the maintainer's word on two existing tests.
 
 > Gap: define_region writes keep no revision (define_region_f1027 C4 lets no other project file change) and start_run {store: none} still queues a text that is no TOML or JSON (the last control of start_run_default_plan_adr0741 requires it): each needs one edit of an existing test, ADR 1250 questions 1 and 2; question 3: validate_case's pinned description says it writes nothing.
+
+## Addendum 3: amendment, the merged head and the maintainer's three answers (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`) before any run of a check on the merged code. Nothing above is changed and
+no limit is changed. **The maintainer's answers**, given on 2026-12-22 to the lead's list of decisions ("i approve all 22
+decisions"), as the lead passed them on: decision 3 is question 1 (a), decision 4 is question 2 (a), decision 5 is question 3 (a).
+
+Commits after Addendum 2: e428291ef the merge of 5c9d1859b (the lead's eighth batch with that day's main; one conflict, the
+`validate_case` row of `docs/mcp-tools.md`, both sides kept); d162049ed decision 3, one filter in `define_region_f1027.rs`;
+15f1d4d48 decision 4, the last control of `start_run_default_plan_adr0741.rs`; 17182e14e decision 5, one sentence in
+`project.rs`, the golden and the documentation's row; a12f6033e the code they allow. **The new base is 5c9d1859b.**
+
+**Code**, as Addendum 2 announced it: `define_region` calls `revisions::keep` after its accepted write (D2' is again D2); the
+gate's argument `unplanned` and its exception for a text that is no document go (D4'' has no remainder). R1b and R4b lose
+`#[ignore]` and the ending `_known_miss`; their bodies are unchanged. The committed mutation MU2 is the same with its context renewed.
+
+**Lists compared with the merged code**, before this text. The diagnostic codes new since the old base (MG002 to MG007,
+SD001, SD101, SD102, VC260 to VC265 among them): the survey (`survey.py`, asked of the programs of the **new base**,
+no check of the item) gives the same split as the one under "What was read": 13 of the 17 seeded cases with errors, b08, b09, c01 and s00
+without, the 11 clean cases with 0 errors (b11 has gained MG003 beside its VC120). The shipped examples are the same 10. The seeded cases are the same 17. No test
+of this item lists tools or codes; MU2 names VC100 only. The existing test files that name one of the seven commands or list
+the tools have grown: E1 below is E1 above and 24 files more.
+
+**Checks run again, each once, on the head of this addendum's commit, limits as registered above:** R1 (9 of 9), R1b (2 of 2;
+with R1 11 of 11), R2, R3, R4 (13 seeded cases and the text that is no document), R4b, R5a (against the programs of the new
+base), R6a, R7, G1 (the golden against 5c9d1859b), E1, DE, N1 (`git diff --name-only` against 5c9d1859b), MU1 to MU8 in
+a new copy with a target folder of its own, `fmt_check`, clippy, `git apply --check` of every tracked `*.mutation.patch`,
+`docs_site`, the proposal check, `process_report.py --check`. R5 and R6, the ignored records, are not run again.
+
+E1 adds, in `rcfd-mcp`: `canvas_follow_f986`, `canvas_layout_f977`, `canvas_picture_f984`, `canvas_view_f976`, `default_f1`,
+`design_journal_f274`, `excluded_role_f1120`, `excluded_zone_f1119`, `export_view_f980`, `load_only_role_f1122`,
+`motion_metrics_f1072`, `region_roles_f1117`, `rigid_role_f1121`, `setup_graph_f1076`, `show_view_case_forms_f1009`,
+`show_view_description_f1005`, `show_view_description_f987`, `show_view_section_f1007`, `solid_tools_f405`,
+`tool_list_adr0730`; in `rcfd-workspace`: `plans_record_f834`, `series_plan_f834b`, `shipped_store_f834`, `store_plan_f834`.
+
+Owned files, beside those above: `crates/rcfd-workspace/src/recipes.rs`; and by the three answers `define_region_f1027.rs`,
+`start_run_default_plan_adr0741.rs` and `golden/tools_list_project_f270.json`, each in a commit of its own. N1 names them too.
+ADR 1081 and its proposal came with the older branch and differ from the new base as well.
+
+**One hosted gate** at the end, asked for by the lead: `gate/f1034-land`, windows-latest, 4 shards, read by the lead.
+
+**Decision rule for this run:** done if every clause holds in this run with no further amendment, the defaults are
+bit-identical and every mutation is caught; partial otherwise. The rule above says "with no amendment", and Addendum 1 was one
+(two test set-ups, no limit); this run is a whole new one with the corrected tests, and the lead decides whether it is enough.
