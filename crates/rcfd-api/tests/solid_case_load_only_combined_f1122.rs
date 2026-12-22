@@ -1,5 +1,5 @@
 //! F-1122 (ADR 1285): `[load_only.<name>]` together with `mesh.excluded_sets` and with a rigid set over a node set of the
-//! case. The combined cases against the same case on a mesh made by hand without the excluded part (K, KT, L2), against the
+//! case. The combined cases against the same case on a mesh made by hand without the excluded part (K, KT, KR, L2), against the
 //! closed form of a bar with a tip mass (C1, C2, N1) and against a model made by library calls (G1, G2, N2), and the
 //! refusals (Y, L1). Every value is printed.
 
@@ -254,9 +254,8 @@ fn same(c: &mut Checks, id: &str, tets: bool, excluded: &str, materials: [&[&str
     c.holds(&format!("KT {id}"), says(&na) && !says(&nb), &na);
 }
 
-#[test]
-fn k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand() {
-    let mut c = Checks(Vec::new());
+/// K and KT; `tet10_modal`: what the modal cases on Tet10 add to `[analysis]`.
+fn combinations(c: &mut Checks, tet10_modal: &str) {
     let far_held = CLAMPED.replace("xmin", "xmax");
     let kinds = [("hex8", false), ("tet10", true)];
     for (id, set, excluded, by_hand, held) in [
@@ -270,9 +269,13 @@ fn k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand() {
         for (kind, tets) in kinds {
             let key = load_only(set);
             for (name, loads) in [("static", [SIDE, WEIGHT]), ("modal", [MODAL, ""])] {
-                let parts = [key.as_str(), held, loads[0], loads[1]];
+                let mut first = loads[0].to_string();
+                if tets && name == "modal" {
+                    first += tet10_modal;
+                }
+                let parts = [key.as_str(), held, &first, loads[1]];
                 same(
-                    &mut c,
+                    c,
                     &format!("{id} {kind} {name}"),
                     tets,
                     excluded,
@@ -282,6 +285,31 @@ fn k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "ADR 1285 addendum 1: record of a set-up whose Tet10 modes miss the eigensolver's relative tolerance"]
+fn k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand() {
+    let mut c = Checks(Vec::new());
+    combinations(&mut c, "");
+    c.finish();
+}
+
+#[test]
+fn k_kt_kr_the_exclusion_corrected() {
+    let mut c = Checks(Vec::new());
+    combinations(&mut c, "residual_test = \"backward\"\n");
+    let key = load_only("near");
+    let parts = [key.as_str(), CLAMPED, MODAL];
+    let refusal = |tag: &str, without: Option<&str>, excluded: Option<&str>| {
+        let r = run(tag, &mesh_without(true, without), &text(excluded, &BOTH, &parts)).1;
+        r.expect_err("refused by the eigensolver").remove(0).message
+    };
+    let (a, b) = (
+        refusal("KR_key", None, Some("far")),
+        refusal("KR_hand", Some("far"), None),
+    );
+    c.holds("KR", a == b, &format!("{a} | {b}"));
     c.finish();
 }
 
