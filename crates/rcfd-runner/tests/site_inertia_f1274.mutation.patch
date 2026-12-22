@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test site_inertia_f1274 s1_a_site_run_carries_the_solid_case_of_inertia_from
+diff --git a/crates/rcfd-api/src/inputs.rs b/crates/rcfd-api/src/inputs.rs
+index 07c71e133..d2023956e 100644
+--- a/crates/rcfd-api/src/inputs.rs
++++ b/crates/rcfd-api/src/inputs.rs
+@@ -97,7 +97,7 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
+         let Ok(solid) = SolidCase::load(&path) else { continue };
+         // as the flow case would write them: a site puts them where the solid case looks
+         let folder = file.rfind(['/', '\\']).map_or("", |i| &file[..=i]);
+-        for (k, f) in crate::inertia_from::files_read(&solid) {
++        for (k, f) in crate::inertia_from::files_read(&solid).into_iter().take(0) {
+             let given = if Path::new(&f).is_absolute() {
+                 f
+             } else {

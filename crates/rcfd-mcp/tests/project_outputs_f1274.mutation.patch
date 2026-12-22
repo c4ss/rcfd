@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test project_outputs_f1274 w1_to_w4_a_project_run_refuses_each_name_that_leads_outside
+diff --git a/crates/rcfd-workspace/src/solid_run.rs b/crates/rcfd-workspace/src/solid_run.rs
+index 21a30b2b8..49eb73866 100644
+--- a/crates/rcfd-workspace/src/solid_run.rs
++++ b/crates/rcfd-workspace/src/solid_run.rs
+@@ -128,7 +128,6 @@ fn load(a: &Args) -> Result<SolidCase, Vec<Diagnostic>> {
+         .as_ref()
+         .map(|root| {
+             let mut d = rcfd_api::inertia_from::files_outside(&parsed, root);
+-            d.extend(parsed.outputs_outside());
+             d
+         })
+         .unwrap_or_default();
