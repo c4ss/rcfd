@@ -138,3 +138,10 @@ they say. The goal of the brief, every named key in the schema, is not met on th
 
 The four places that are not named. Refusals of `load_only` and `shell_sections` as conflicts in the registry: they stay in the readers, named by
 `checked_by`. Forms of the Studio for the new keys.
+
+## Amendment 1 (2026-12-22, before the registered run)
+
+**G1, the source of the third digest.** The row names `R0_SCHEMAS`. Its third number, `0x8deda5eb44dc1225`, is the digest of
+`nonlinear_schema()` less the keys of F-1142, not of the base's whole schema, which is `0x36e93dbbbab4ed76`, printed by the test on the
+unchanged base copy. G1 takes the base's own number. The limit, 3 of 3 against the base, stays. The first two numbers of the base
+are those of `R0_SCHEMAS`.
