@@ -111,3 +111,7 @@ No limit changes.
 - The references run without under-relaxation (`alpha_u = alpha_p = 1`): the `pimple` of the library takes 0.8 and 0.5, with which two outer iterations are not converged and would add an error of their own.
 - Every run of A solves its linear systems to `1e-10` relative.
 - Velocities are compared by their radial, circumferential and axial parts, so a sector cell that has turned past the stator's sector is compared at its own angle with the ring, and with the frozen sector at the angle one period back.
+
+## Amendment 2 (2026-12-22, before any build or run): the lead's word on A0
+
+If A0 misses, the reference is not good enough to judge by: the user page then says "not known" and no verdict is drawn from A1. The registration already gave no word in that case, nor when AN misses; the page's text is now fixed as "not known", and the test prints it in place of the verdict in both cases. No limit changes.

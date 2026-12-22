@@ -263,11 +263,20 @@ const ALL: [usize; TURNS] = [0, 1, 2, 3, 4, 5];
 /// The times at which the rotor of the pair with half the cells has turned by whole cells.
 const EVEN: [usize; 3] = [1, 3, 5];
 
+/// The word, or none when the reference cannot judge: A0 or AN missed (ADR 1356, amendment 2).
+fn verdict(judged: bool, ratios: &[f64]) -> &'static str {
+    if judged {
+        word(ratios)
+    } else {
+        "not known"
+    }
+}
+
 /// Prints every number of A on one pair and tells whether A0, AN and AT are met.
 fn accuracy(sector: bool) -> bool {
     let name = if sector { "sector" } else { "annulus" };
     let (fine, near) = (reference(sector, 64, 16), reference(sector, 32, 8));
-    let mut ok = true;
+    let (mut ok, mut judged) = (true, true);
     let mut smallest = [f64::INFINITY; 2];
     // the ratios against the reference and against the frozen join, by field
     let mut ratios: [[Vec<f64>; 2]; 2] = Default::default();
@@ -305,7 +314,7 @@ fn accuracy(sector: bool) -> bool {
                 let half = pair(sector, 2, Some(false), scheme, steps);
                 let e0 = measure(&without, &EVEN, |t| averaged(&fine[t], &without[t], 1))[0];
                 let r = measure(&half, &EVEN, |t| averaged(&fine[t], &half[t], 2))[0] / e0;
-                ok &= met(
+                judged &= met(
                     "AN",
                     r >= 2.0,
                     format!("{name}, {scheme}: half the cells, {r:.2} times the error (at least 2)"),
@@ -321,7 +330,7 @@ fn accuracy(sector: bool) -> bool {
     let own = measure(&coarse_reference, &ALL, |t| fine_reference[t].clone());
     for (i, field) in FIELDS.iter().enumerate() {
         let share = own[i] / 3.0 / smallest[i];
-        ok &= met(
+        judged &= met(
             "A0",
             share <= 0.1,
             format!(
@@ -329,17 +338,19 @@ fn accuracy(sector: bool) -> bool {
                 own[i] / 3.0
             ),
         );
+    }
+    for (i, field) in FIELDS.iter().enumerate() {
         for (against, r) in ["the reference", "the frozen join"].iter().zip(&ratios) {
             let (low, high) = r[i]
                 .iter()
                 .fold((f64::INFINITY, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
             println!(
                 "A1 {name}, {field}, against {against}: {low:.4} to {high:.4}, {}",
-                word(&r[i])
+                verdict(judged, &r[i])
             );
         }
     }
-    ok
+    ok && judged
 }
 
 #[test]
