@@ -182,6 +182,18 @@ pub trait TurbulenceModel: Send {
     fn set_option(&mut self, name: &str, _value: &str) -> std::result::Result<(), String> {
         Err(format!("the model '{}' has no option '{name}'", self.key()))
     }
+    /// Take the model to the new mesh of a sliding step (F-1046, ADR 1273 D2), after [`TurbulenceModel::begin_time_step`]; the
+    /// updates of the step then get the flux relative to the mesh. The default refuses: the model has no moving-mesh form.
+    fn move_to(&mut self, _step: &rcfd_fv::pimple::closure::SlidingMove) -> std::result::Result<(), String> {
+        Err(format!(
+            "the turbulence model '{}' has no sliding-mesh form",
+            self.key()
+        ))
+    }
+    /// The balance of the k flux over the sliding interface in the last update of a sliding step (ADR 1273 D8).
+    fn interface_k_balance(&self) -> Option<f64> {
+        None
+    }
     /// Explicit momentum source (acceleration per cell, ADR 0032) that a closure adds beyond the eddy viscosity, for
     /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
     fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
@@ -553,8 +565,20 @@ impl TurbulenceModel for SstModel {
     fn updates_in_outer_iterations(&self) -> bool {
         true
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-295, ADR 0205 D3); any other option is refused as by every model.
+    fn move_to(&mut self, step: &rcfd_fv::pimple::closure::SlidingMove) -> std::result::Result<(), String> {
+        self.m.move_to(step).map_err(|e| e.to_string())?;
+        self.wall_faces = self.m.wall_faces().to_vec();
+        Ok(())
+    }
+    fn interface_k_balance(&self) -> Option<f64> {
+        self.m.interface_k_balance()
+    }
+    /// `periodic_diffusivity` = `owner` | `pair` (F-295, ADR 0205 D3) and `linear_tolerance`, the relative tolerance of the k
+    /// and omega solves (ADR 1273 D9); any other option is refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "linear_tolerance" {
+            return self.m.set_linear_tolerance(value);
+        }
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));
         }

@@ -20,7 +20,7 @@ file together.
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -50,7 +50,7 @@ file together.
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
 | `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`; read outside the schema, as `rotating.campbell` is) |
-| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
+| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix; the last four are read outside the schema, as `rotating.campbell` is) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
@@ -188,6 +188,32 @@ r_max = 0.027203125
 by = "surface"
 surface = "pressure"
 ```
+
+## Element sets excluded from the model
+
+`mesh.excluded_sets` lists element sets that are not part of the model (F-1120,
+[ADR 1279](adr/1279-f1120-registration-solid-element-sets-excluded-from-the-model.md)). The mesh file stays as it is.
+
+```text
+[mesh]
+source = "file"
+file = "part.msh"
+excluded_sets = ["tip"]
+```
+
+- The elements of the sets and the nodes only they use are dropped. What is kept keeps its order and is numbered from 0, so
+  the result has the bits of the model meshed without the region, if that mesh has its nodes and elements in the same
+  order. A `.msh` file of hexahedra differs by rounding (about 1e-13 relative): the reader starts the cells at the cut from another
+  corner when the cut is a boundary, and its patch `defaultFaces` does not hold the cut.
+  Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
+- Every node, element and surface set is restricted to what is kept. A nodal force or a traction on a set that loses a part
+  acts on the rest: the total load is smaller. A face between the excluded and the kept region stays in a surface set only as a
+  face of a kept element.
+- A material or a `[properties.<name>]` entry on an element set that is excluded whole is left out; it need not be deleted.
+- A constraint, load, support or any other key that names a set of which nothing is left is refused with its key and line. So are
+  an unknown name, a name given twice and an exclusion of every element, at `mesh.excluded_sets`.
+- The key is read outside the schema, so a schema listing and `list_features` do not show it. `validate_case` and `inspect_mesh`
+  still list the regions of the whole mesh and give an excluded element set the role `excluded`.
 
 ## The fan blade and the centrifugal load
 
@@ -680,8 +706,22 @@ modal `damping_ratio`, under a one-sided spectrum (`spectrum_frequencies` in Hz,
 `spectrum_values`, at least 0) of the force pattern of the case's loads (`excitation = "force"`) or of a base acceleration
 along `direction` (`excitation = "base"`, no loads). The outputs are the `components` of the nodes of `set` as `quantity`
 (displacement, velocity or acceleration; under base excitation the acceleration is absolute). The report has `analysis` =
-`random_vibration`, the basis `frequencies` and per output `node`, `component`, `m0`, `rms` and `zero_crossing_rate`;
-with `stress = true` the largest root-mean-square von Mises stress. No `.vtu` is written.
+`random_vibration` and the basis `frequencies`, and with `stress = true` the largest root-mean-square von Mises stress; the
+numbers per output are in the file of `table`. No `.vtu` is written. A zero on a `log_log` table is refused at its list with
+the index.
+
+The rest is F-565 ([ADR 1278](adr/1278-f565-registration-random-response-in-the-case-file.md)). `table = "random.csv"`
+writes one row per output with the columns `node,component,m0,rms,zero_crossing_rate` (the component 0, 1 or 2; the mean square,
+the root-mean-square and the zero-crossing rate in Hz of the library's `Moments`). `stress_table = "stress.csv"` with
+`stress = true` writes one row per integration point with the columns `point,x,y,z,rms_xx,rms_yy,rms_zz,rms_xy,rms_yz,rms_zx,`
+`rms_von_mises,von_mises_rate` (m, Pa, Hz): the root-mean-square stresses and the zero-crossing rate of the von Mises form of the
+library's `RandomStress`, each number in a form that reads back to the same bits; the rate is empty at a point without stress.
+`patterns = ["a", "b"]` (with `excitation = "force"`) makes each named load a force pattern of its own, every one under the
+spectrum of the table, and `correlation = [[1.0, 0.5], [0.5, 1.0]]` gives their constant real correlation in the order of
+`patterns`; without `correlation` they are uncorrelated, and without `patterns` the loads act as one pattern. Every load of the case
+is in the list once. A matrix of another size, with a diagonal entry other than 1, not symmetric or not positive semi-definite is
+refused at `random_vibration.correlation` with the entry (for the last, the index of the pattern at which its Cholesky factor
+fails). `[analysis]` with `type = "random"` alone may stand beside the table; the table selects the analysis with or without it.
 
 ```text
 [random_vibration]
@@ -697,7 +737,7 @@ components = ["x"]
 This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
-shift of the Prony material, counted and spectral fatigue, and cross-spectra.
+shift of the Prony material, counted and spectral fatigue, complex cross-spectra and a spectrum of its own per pattern.
 
 ## Mass, centre of mass and inertia of element sets
 

@@ -16,7 +16,8 @@ use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, StepInfo};
 use crate::region_dof::DofSystem;
 use crate::sixdof::{
-    patch_force_moment, patch_force_moment_wall_gradient, Body, BodyState, Integrator, Placement, QUAT_IDENTITY,
+    patch_force_moment, patch_force_moment_face_viscosity, patch_force_moment_wall_gradient, Body, BodyState,
+    Integrator, Placement, QUAT_IDENTITY,
 };
 use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, SlidingStep};
 use crate::sliding_periodic::{
@@ -122,6 +123,11 @@ pub trait MotionSource {
     /// source without one.
     fn system(&self) -> Option<&DofSystem> {
         None
+    }
+    /// The number of equal sectors of the rotor of which the mesh technique carries one: the torque on the whole rotor is
+    /// that many times the one on the technique's walls (F-1067, ADR 1274).
+    fn sectors(&self) -> f64 {
+        1.0
     }
 }
 
@@ -362,6 +368,10 @@ impl MotionSource for SolvedRotation {
 
     fn system(&self) -> Option<&DofSystem> {
         Some(&self.accepted)
+    }
+
+    fn sectors(&self) -> f64 {
+        self.sectors
     }
 }
 
@@ -884,7 +894,11 @@ impl MeshTechnique for SlidingJoin {
 
     fn load(&self, s: &PimpleSolver, about: Vec3) -> Result<FluidLoad, String> {
         let patches = self.load_patches.as_ref().unwrap_or(&self.walls);
-        let (force, moment) = patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, patches, about)?;
+        let (force, moment) = match &s.nu_face {
+            // ADR 1273 D7: the face viscosity of the momentum equation under a turbulence model
+            Some(nu) => patch_force_moment_face_viscosity(&s.geom, &s.u, &s.p, self.rho, nu, patches, about)?,
+            None => patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, patches, about)?,
+        };
         Ok(FluidLoad { force, moment })
     }
 

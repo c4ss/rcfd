@@ -14,12 +14,13 @@
 //! A case without the table never reaches this module beyond [`present`]: `Simulation::new` builds the frozen join as
 //! before.
 
-use super::{diag, get_f, get_s, get_v, Engine, Simulation};
+use super::{diag, get_f, get_s, get_v, sliding_turb, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
 use crate::motion_history::Recorder;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3;
+use rcfd_fv::motion_coupling::{step_implicit, RotationCoupling};
 use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
@@ -50,7 +51,7 @@ const PLANAR: &str = "mesh.sliding.planar";
 pub fn schema() -> Schema {
     Schema::object()
         .optional()
-        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient laminar piso / pimple with time_scheme = euler, constant properties, no sources, models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
+        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient piso / pimple with time_scheme = euler, laminar or (on the annulus and sector pairs) turbulence.model = k_omega_sst (F-1046, ADR 1273), constant properties, no sources, other models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
         .field(
             "angular_velocity",
             Schema::float(0.0)
@@ -108,7 +109,7 @@ pub fn schema() -> Schema {
             "interface",
             Schema::string("")
                 .hash_omit_default()
-                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (laminar, as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
+                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
         )
         .field(
             "motion",
@@ -275,7 +276,7 @@ fn at(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn refused(path: &str, what: &str) -> Diagnostic {
+pub(super) fn refused(path: &str, what: &str) -> Diagnostic {
     at(
         path,
         format!("{what} is not available with [mesh.sliding] (the sliding interface runs transient laminar constant-property piso / pimple with time_scheme = euler, ADR 0637); remove the table [mesh.sliding] or this setting"),
@@ -600,6 +601,8 @@ pub(crate) enum SlidingRun {
         source: Box<dyn MotionSource + Send + Sync>,
         /// The recorder of the run's motions (F-1072, ADR 1260); `None` without `motion`.
         history: Option<Recorder>,
+        /// The sub-iteration of a solved motion's step (F-1067, ADR 1274); `None`: explicit.
+        coupling: Option<RotationCoupling>,
     },
     /// The planar slider (F-729, ADR 1035): its pair, the current joined mesh, the slide and wall speeds and the walls.
     Planar {
@@ -871,10 +874,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
-    let bad: Vec<Diagnostic> = models_on(case, &sim)
+    let sst = sliding_turb::accepts(case, &sim, planar);
+    let mut bad: Vec<Diagnostic> = models_on(case, &sim)
         .into_iter()
+        // F-1046, ADR 1273 D6: k-omega SST runs on the annulus and sector pairs
+        .filter(|(path, _)| !(sst && *path == "turbulence.model"))
         .map(|(path, what)| refused(path, what))
         .collect();
+    bad.extend(sliding_turb::check(case, radial_inlet(case).map(|_| INLET_PATCH)));
     if !bad.is_empty() {
         return Err(bad);
     }
@@ -1011,7 +1018,12 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         history = Some(drive.history);
         drive.source
     };
-    sim.sliding = Some(SlidingRun::Turning { join, source, history });
+    sim.sliding = Some(SlidingRun::Turning {
+        join,
+        source,
+        history,
+        coupling: None,
+    });
     Ok(sim)
 }
 
@@ -1149,7 +1161,20 @@ impl SlidingRun {
     /// `step_sliding` or `step_sliding_periodic`; for the planar slider its own loop.
     pub(crate) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, SlidingRecord), String> {
         let (join, source, history) = match self {
-            SlidingRun::Turning { join, source, history } => (join, source, history),
+            SlidingRun::Turning {
+                join,
+                source,
+                history,
+                coupling,
+            } => {
+                if let (Some(c), Some(h)) = (coupling, history.as_mut()) {
+                    let info = h.step_by(source.as_mut(), join, s, dt, |source, join, s, dt| {
+                        step_implicit(source, join, s, dt, c).map(|r| r.flow)
+                    })?;
+                    return Self::turned(join, s, info);
+                }
+                (join, source, history)
+            }
             SlidingRun::Planar {
                 iface,
                 cur,
@@ -1162,6 +1187,11 @@ impl SlidingRun {
             None => step_explicit(source.as_mut(), join, s, dt)?,
             Some(h) => h.step(source.as_mut(), join, s, dt)?,
         };
+        Self::turned(join, s, info)
+    }
+
+    /// The record of a step of the turning join.
+    fn turned(join: &SlidingJoin, s: &PimpleSolver, info: StepInfo) -> Result<(StepInfo, SlidingRecord), String> {
         let rec = *join.record().ok_or("[mesh.sliding]: no step was built")?;
         let direct: f64 = join.interface_faces().iter().map(|&f| s.phi[f]).sum();
         let interface_flux = match join.wrap_pairs() {
@@ -1222,6 +1252,20 @@ impl SlidingRun {
                 planar: true,
             },
         ))
+    }
+
+    /// Sub-iterate the steps of a solved motion (F-1067, ADR 1274), or step explicitly again with `None`.
+    pub(crate) fn set_coupling(&mut self, new: Option<RotationCoupling>) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { source, coupling, .. } if source.system().is_some() => {
+                if let Some(c) = &new {
+                    c.validate()?;
+                }
+                *coupling = new;
+                Ok(())
+            }
+            _ => Err("rotation coupling: [mesh.sliding] has no solved motion to couple".into()),
+        }
     }
 
     /// The recorder of the run's motions; `None` without a motion.

@@ -36,6 +36,7 @@ pub mod mesh_preview;
 pub mod mesh_transform;
 pub mod mixing_run;
 pub mod mode_wall;
+mod motion_catalogue;
 pub mod motion_history;
 pub mod motion_outcomes;
 pub mod motions;

@@ -332,7 +332,8 @@ pub fn catalogue() -> Vec<Value> {
 }
 
 /// One page of the catalogue (ADR 0989 D6): `args` {`case`: `flow` or `solid`, `offset`, `limit` (1 to 100, default 100)}.
-/// A page also stops before an entry that would take its text over [`PAGE_BUDGET`] bytes, with at least one entry.
+/// The first page also holds the motions, connectors and techniques of the flow case (F-1075, ADR 1275), unless `case` is
+/// `solid`. A page also stops before an entry that would take its text over [`PAGE_BUDGET`] bytes, with at least one entry.
 pub fn list(args: &Value) -> Result<Value, String> {
     let case = match args.get("case") {
         None | Some(Value::Null) => None,
@@ -356,6 +357,10 @@ pub fn list(args: &Value) -> Result<Value, String> {
         "next_offset": Value::Null,
         "features": [],
     });
+    // F-1075, ADR 1275 D1: on the first page, counted before the entries that fill it
+    if offset == 0 && case != Some("solid") {
+        crate::motion_catalogue::add(&mut page, &all);
+    }
     let mut size = page.to_string().len() + 40;
     let mut taken = Vec::new();
     for e in all.iter().skip(offset).take(limit) {

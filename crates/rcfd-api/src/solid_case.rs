@@ -39,7 +39,8 @@
 //! F-435 part 2 (ADR 0872): `[viscoelastic_materials.<name>]` and `[creep_materials.<name>]` on `[time_stepping]` (the
 //! quasi-static time-stepping driver, ADR 0489), `[fatigue]` (a mean and an alternating case, ADR 0449), the option
 //! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477). F-533 (ADR 1271):
-//! `fatigue.fields` writes the life, damage rate and safety factor at the nodes into the `.vtu`.
+//! `fatigue.fields` writes the life, damage rate and safety factor at the nodes into the `.vtu`. F-565 (ADR 1278): the
+//! tables and the correlated patterns of `[random_vibration]`, and `[analysis] type = "random"` beside it.
 //!
 //! F-1028 (ADR 0949): `node_sets.<name>.by` selects a node set by `box` (the default, `box_min` and `box_max`),
 //! `cylinder` (`origin`, `axis`, `radius`, `axial`), `radius_band` (`origin`, `axis`, `r_min`, `r_max`) or `surface` (the
@@ -51,6 +52,7 @@
 //! without these keys takes the path it took before.
 //!
 //! F-1121 (ADR 1280): `rigid_sets.<name>.element_set` makes an element set rigid, about `reference` or its centre of mass.
+//! F-1120 (ADR 1279): `mesh.excluded_sets` lists element sets left out of the model with the nodes only they use.
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -99,11 +101,13 @@ mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
 mod speed_history;
 pub use speed_history::{speed_history_loads, SpeedHistory};
+mod excluded_sets;
 mod fatigue_fields;
 mod mass_props;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
 mod nl_retry;
 pub use nl_retry::increment_warnings;
+mod random_keys;
 mod rigid_region;
 
 /// Format name written into the report.
@@ -819,7 +823,14 @@ impl SolidCase {
         let ext = ext.map(fatigue_fields::without_fields);
         // F-1121 (ADR 1280 D2): `rigid_sets.<name>.element_set` likewise.
         let ext = ext.map(rigid_region::without_element_sets);
+        // F-565 (ADR 1278 D4): the keys of `random_keys.rs` likewise, with `[analysis] type = "random"`.
+        let ext = ext.map(random_keys::without_keys);
         let main = main.as_ref().unwrap_or(base);
+        let without_random = random_keys::without_analysis(main);
+        let main = without_random.as_ref().unwrap_or(main);
+        // F-1120 (ADR 1279 D1): `mesh.excluded_sets` likewise.
+        let without_excluded = excluded_sets::without_key(main);
+        let main = without_excluded.as_ref().unwrap_or(main);
         // F-1160 (ADR 1153 D1): `mesh.prisms` is read from the raw file, outside the schema.
         let without_prisms = main["mesh"].get("prisms").map(|_| {
             let mut v = main.clone();
@@ -869,6 +880,7 @@ impl SolidCase {
             mass_properties,
         };
         let mut errs = case.semantic_errors();
+        errs.extend(case.excluded_sets_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -876,6 +888,7 @@ impl SolidCase {
             errs.extend(case.part2_errors());
             errs.extend(case.fatigue_fields_errors());
         }
+        errs.extend(case.random_key_errors());
         if case.nonlinear.is_some() {
             errs.extend(case.nonlinear_errors());
         }
@@ -1488,9 +1501,14 @@ impl SolidCase {
     /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
     /// diagnostic with the key and the line.
     pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
+        let mesh = self.mesh_with_sets()?;
+        self.build_excluding(&mesh).unwrap_or_else(|| self.build_on(mesh))
+    }
+
+    /// [`SolidCase::build`] on the mesh of the model (F-1120, ADR 1279 D2).
+    fn build_on(&self, mut mesh: SolidMesh) -> Result<SolidSetup, Vec<Diagnostic>> {
         let t = &self.text;
         let d = self.data();
-        let mut mesh = self.mesh_with_sets()?;
         let mut errs = Vec::new();
         errs.extend(self.formulations(&d, &mut mesh));
         errs.extend(self.nonlinear_formulation(&mut mesh));
@@ -1573,7 +1591,8 @@ impl SolidCase {
         errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
-        let unloaded = (!patterns.is_empty() || self.given("fatigue")).then(|| model.clone());
+        let by_name = self.given("fatigue") || self.given("random_vibration.patterns");
+        let unloaded = (!patterns.is_empty() || by_name).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
         let before_loads = errs.len();
         for name in sorted_names(&d["loads"]) {
@@ -5676,6 +5695,10 @@ pub enum Part2Analysis {
         request: RandomRequest,
         /// `(node, component)` of each output.
         outputs: Vec<(usize, usize)>,
+        /// `random_vibration.table`: the file of the outputs (F-565, ADR 1278 D6).
+        table: Option<String>,
+        /// `random_vibration.stress_table`: the file of the stresses at the integration points (F-565, ADR 1278 D1).
+        stress_table: Option<String>,
     },
 }
 
@@ -5992,7 +6015,7 @@ impl SolidCase {
             }
         }
         if table != "rotating" {
-            if self.given("analysis") {
+            if self.given("analysis") && !(table == "random_vibration" && self.random_type()) {
                 out.push(diag(
                     t,
                     "analysis",
@@ -6178,7 +6201,7 @@ impl SolidCase {
                 }),
                 _ => None,
             },
-            _ => self.random_setup(model, errs),
+            _ => self.random_setup(model, unloaded, named_loads, errs),
         }
     }
 
@@ -6285,7 +6308,13 @@ impl SolidCase {
     }
 
     /// ADR 0872 D5.
-    fn random_setup(&self, model: &SolidModel, errs: &mut Vec<Diagnostic>) -> Option<Part2Analysis> {
+    fn random_setup(
+        &self,
+        model: &SolidModel,
+        unloaded: Option<&SolidModel>,
+        named_loads: &[(String, Load)],
+        errs: &mut Vec<Diagnostic>,
+    ) -> Option<Part2Analysis> {
         let t = &self.text;
         let x = self.ext();
         let v = &x["random_vibration"];
@@ -6333,7 +6362,7 @@ impl SolidCase {
             if str_at(v, "excitation") == "base" {
                 Excitation::base(vec3_of(&floats(v, "direction")), s)
             } else {
-                nodal_load_vector(model, &[]).map(|p| Excitation::force(p, s))
+                self.random_forces(model, unloaded, named_loads, s)
             }
         });
         let excitation = match excitation {
@@ -6368,6 +6397,8 @@ impl SolidCase {
             excitation,
             request,
             outputs,
+            table: self.random_table("table"),
+            stress_table: self.random_table("stress_table"),
         })
     }
 }
@@ -6685,6 +6716,18 @@ fn write_part2(mut run: Part2Run, dir: &Path) -> Result<Part2Run, Vec<Diagnostic
             outputs.insert("table".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
+    }
+    for (key, name, text) in random_keys::tables(&run) {
+        let p = out_path(dir, &name);
+        std::fs::write(&p, text).map_err(|e| {
+            vec![diag(
+                &t,
+                &format!("random_vibration.{key}"),
+                format!("{}: {e}", p.display()),
+            )]
+        })?;
+        outputs.insert(key.into(), json!(p.to_string_lossy()));
+        run.written.push(p);
     }
     let name = run.setup.report.clone();
     write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
