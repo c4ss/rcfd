@@ -8,7 +8,7 @@
 //! JSON pointer in `data.diagnostics`, and nothing is written (D5). `verify = true` rebuilds the file from its recipe and
 //! compares the bytes, writing nothing (D8).
 
-use crate::inventory::layer_stack_json;
+use crate::inventory::{lattice_json, layer_stack_json};
 use crate::journal::{append, reason_arg};
 use crate::meshes::check_mesh_name;
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
 };
 use rcfd_api::case::Case;
 use rcfd_api::layer_record::LayerRecord;
-use rcfd_io::native_mesh::{self, NativeMesh, Provided};
+use rcfd_io::native_mesh::{self, Lattice, NativeMesh, Provided};
 use rcfd_mesh::Mesh;
 use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
@@ -240,14 +240,40 @@ fn nest_section(m: &mut Map<String, Value>) {
     }
 }
 
+/// The generator case of a recorded build of one of [`FAMILIES`].
+fn recipe_case(recipe: &Value) -> Option<Case> {
+    let (name, mut m) = recorded(recipe).ok()?;
+    m.insert("source".into(), json!("generator"));
+    m.insert("generator".into(), json!(family(&name)?.generator));
+    nest_section(&mut m);
+    let nu = m.remove("nu");
+    let mut value = json!({ "mesh": m });
+    if let Some(nu) = nu {
+        value["physics"] = json!({ "nu": nu });
+    }
+    Case::from_json(&value).ok()
+}
+
 /// The layer stack that a recipe's build records (ADR 1361 D2): that of a `box_3d` with at least 2 layers.
 fn layer_record(recipe: &Value) -> Option<LayerRecord> {
-    let (name, mut m) = recorded(recipe).ok().filter(|r| r.0 == "box_3d")?;
-    m.insert("source".into(), json!("generator"));
-    m.insert("generator".into(), json!(name));
-    nest_section(&mut m);
-    let case = Case::from_json(&json!({ "mesh": m })).ok()?;
-    rcfd_api::layer_record::of_generator(&case).ok().flatten()
+    rcfd_api::layer_record::of_generator(&recipe_case(recipe)?)
+        .ok()
+        .flatten()
+}
+
+/// The base lattice that a recipe's build records (ADR 1364 D1): that of a box which `[mesh.adapt]` takes.
+fn lattice(recipe: &Value) -> Option<Lattice> {
+    rcfd_api::lattice_record::of_generator(&recipe_case(recipe)?)
+}
+
+/// The native file `bytes` as a build before F-1095 wrote it, without the lattice (ADR 1364 D6).
+fn without_lattice(bytes: &[u8]) -> Result<Vec<u8>, Vec<Refusal>> {
+    native_mesh::from_bytes(bytes, "the rebuilt mesh")
+        .and_then(|mut nm| {
+            nm.provided.lattice = None;
+            native_mesh::to_bytes(&nm)
+        })
+        .map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
 /// D2 to D4: check the family and the parameters, build the mesh by the generator, materialise the parameters, make
@@ -342,6 +368,7 @@ fn native_bytes(
         recipe: Some(recipe.clone()),
         ..NativeMesh::default()
     };
+    nm.provided.lattice = lattice(recipe);
     if let Some(r) = layer_record(recipe) {
         nm.provided.layer_stack = Some(r.stack);
         nm.other
@@ -557,7 +584,7 @@ impl Workspace {
             "points": mesh.n_points(), "patches_total": patches.len(), "patches": patches,
             "zones_total": zones.len(), "zones": zones, "sets_total": sets.len(), "sets": sets,
             "bounds": bounds(mesh), "content_hash": format!("{:016x}", mesh.content_hash()),
-            "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": layer_stack, "interface_blocks": null},
+            "provided": {"recipe_counts": counts, "lattice": lattice(&built.recipe).map(|l| lattice_json(&l)), "layer_stack": layer_stack, "interface_blocks": null},
             "mesh_file": format!("../{mesh_rel}"),
         });
         if let Some(p) = fan::provided(&built.bytes) {
@@ -654,7 +681,11 @@ impl Workspace {
             .filter(|(k, _)| fam_def.counts.contains(&k.as_str()))
             .filter_map(|(k, v)| v["value"].as_u64().map(|n| (k.clone(), n)))
             .collect();
-        let rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;
+        let mut rebuilt = native_bytes(&built.mesh, counts, &recipe).map_err(|l| refused("verify", l))?;
+        // ADR 1364 D6: a file built before the lattice was recorded is compared as it was built
+        if native_mesh::read_lattice(mesh_path) == Some(None) {
+            rebuilt = without_lattice(&rebuilt).map_err(|l| refused("verify", l))?;
+        }
         let first = file
             .iter()
             .zip(&rebuilt)

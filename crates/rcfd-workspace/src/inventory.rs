@@ -28,7 +28,7 @@ use rcfd_api::case::Case;
 use rcfd_api::solid_case::SolidCase;
 use rcfd_api::validate_case::participation::{derive, Participation, RegionMesh};
 use rcfd_fem::SolidMesh;
-use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh, LAYERING};
+use rcfd_io::native_mesh::{self, Lattice, LayerStackRecord, NativeMesh, LAYERING};
 use rcfd_io::region_roles::guess_kind_assignment;
 use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_project::atomic;
@@ -833,16 +833,19 @@ pub(crate) fn layer_stack_json(stack: &LayerStackRecord, layering: Option<&[u8]>
     v
 }
 
+/// A base lattice as counts and names.
+pub(crate) fn lattice_json(l: &Lattice) -> Value {
+    json!({
+        "cells": l.coords.iter().map(|c| c.len().saturating_sub(1)).collect::<Vec<_>>(),
+        "axes": l.axes, "max_level": l.max_level,
+        "patches": l.patches.iter().map(|(n, k)| json!({"name": n, "kind": kind_name(k.clone())})).collect::<Vec<_>>(),
+    })
+}
+
 /// ADR 1003 D2: the provided structures of a native file, as counts and names.
 pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
     let p = &nm.provided;
-    let lattice = p.lattice.as_ref().map(|l| {
-        json!({
-            "cells": l.coords.iter().map(|c| c.len().saturating_sub(1)).collect::<Vec<_>>(),
-            "axes": l.axes, "max_level": l.max_level,
-            "patches": l.patches.iter().map(|(n, k)| json!({"name": n, "kind": kind_name(k.clone())})).collect::<Vec<_>>(),
-        })
-    });
+    let lattice = p.lattice.as_ref().map(lattice_json);
     let layer_stack = p
         .layer_stack
         .as_ref()

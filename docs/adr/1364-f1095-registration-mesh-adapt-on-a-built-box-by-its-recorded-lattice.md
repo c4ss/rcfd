@@ -122,3 +122,16 @@ The acceptance contradicts what four existing tests assert, that a built cavity 
 ## Open questions for the maintainer
 
 1. **The edits of three existing test files above.** (a) Approve them as written (recommended: each asserts the absence of what the acceptance asks for). (b) Leave the four tests failing; the item stays partial.
+
+## Amendment 1 (2026-12-22, before any compilation and any run): the exact text of C4
+
+"Existing tests", item 2, left the text open until the reply was written. In `build_mesh_f1088.rs`, C4 (line 257), `"lattice": null` becomes
+
+```text
+"lattice": {"cells": [8, 5, 1], "axes": [true, true, false], "max_level": 0, "patches": [
+    {"name": "walls", "kind": "wall"}, {"name": "walls", "kind": "wall"}, {"name": "walls", "kind": "wall"},
+    {"name": "lid", "kind": "wall"}, {"name": "frontAndBack", "kind": "empty"}, {"name": "frontAndBack", "kind": "empty"}
+]}
+```
+
+No row and no limit changes.

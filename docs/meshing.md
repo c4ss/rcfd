@@ -113,8 +113,8 @@ is conforming. Ray-cast parity along three irrational directions (majority vote)
 
 ## Adaptation criteria, conforming refinement and polyhedral dual (F-102, ADRs 0054 and 0242)
 
-`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh
-(F-342, ADR 0262; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
+`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh,
+the generator's or a file of `build_mesh` that records its lattice (F-342, ADR 0262; F-1095, ADR 1364; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
 dual below is library only. `AmrMesh` is a forest of octrees (quadtrees along an unrefined axis)
 over a tensor box with arbitrary monotone base coordinates; children are exact halves on a finest-level integer lattice. A face
 next to finer leaves is replaced by the finer leaves' faces and every face loop includes all existing lattice vertices on its

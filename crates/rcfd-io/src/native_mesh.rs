@@ -678,17 +678,7 @@ pub fn from_bytes_keeping(b: &[u8], origin: &str, failed: &mut Option<MeshTopolo
     }
     if let Some(s) = c.get("provided/lattice") {
         let sec = "provided/lattice";
-        let l: LatticeJson = serde_json::from_slice(s).map_err(|e| at(sec, e.to_string()))?;
-        let patches: [(String, PatchKind); 6] = l
-            .patches
-            .try_into()
-            .map_err(|p: Vec<_>| at(sec, format!("{} patches, not 6", p.len())))?;
-        nm.provided.lattice = Some(Lattice {
-            coords: [floats(&l.coords[0]), floats(&l.coords[1]), floats(&l.coords[2])],
-            axes: l.axes,
-            max_level: l.max_level,
-            patches,
-        });
+        nm.provided.lattice = Some(lattice_from_json(s).map_err(|e| at(sec, e))?);
     }
     if let Some(s) = c.get("provided/layer_stack") {
         let j: StackJson = serde_json::from_slice(s).map_err(|e| at("provided/layer_stack", e.to_string()))?;
@@ -765,6 +755,31 @@ pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMa
         None => BTreeMap::new(),
     };
     Some((serde_json::from_slice(s.get(RECIPE)?).ok()?, counts))
+}
+
+/// The base lattice of a native mesh file, `Some(None)` where the file has none; read like [`read_recipe`], without loading
+/// the mesh (F-1095, ADR 1364 D3).
+pub fn read_lattice(path: impl AsRef<Path>) -> Option<Option<Lattice>> {
+    let s = read_sections(path.as_ref(), &["provided/lattice"], 1 << 30)?;
+    match s.get("provided/lattice") {
+        Some(b) => lattice_from_json(b).ok().map(Some),
+        None => Some(None),
+    }
+}
+
+/// The lattice of the bytes of a section `provided/lattice`.
+fn lattice_from_json(s: &[u8]) -> std::result::Result<Lattice, String> {
+    let l: LatticeJson = serde_json::from_slice(s).map_err(|e| e.to_string())?;
+    let patches: [(String, PatchKind); 6] = l
+        .patches
+        .try_into()
+        .map_err(|p: Vec<_>| format!("{} patches, not 6", p.len()))?;
+    Ok(Lattice {
+        coords: [floats(&l.coords[0]), floats(&l.coords[1]), floats(&l.coords[2])],
+        axes: l.axes,
+        max_level: l.max_level,
+        patches,
+    })
 }
 
 /// The layer stack of a native mesh file and the bytes of its section [`LAYERING`], each `None` where the file has none; read

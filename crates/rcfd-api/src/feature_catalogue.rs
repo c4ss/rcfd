@@ -116,7 +116,8 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
     },
     MeshNeed {
         feature: "adaptation",
-        need: "a base lattice: the uniform box of the generator cavity_2d, box_2d or box_3d",
+        need: "a base lattice: the uniform box of the generator cavity_2d, box_2d or box_3d, or a mesh file that \
+               build_mesh wrote for one of them and that records its lattice",
         property: Some("lattice"),
         limit: None,
         checked_by: "sim/adapt.rs::check",

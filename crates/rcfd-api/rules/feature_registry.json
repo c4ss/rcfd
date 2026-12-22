@@ -291,7 +291,7 @@
     {"id": "pz_generator", "feature": "periodic_z", "kind": "conflicts", "when": {"all": [{"path": "mesh.source", "op": "ne", "value": "file"}, {"path": "mesh.generator", "op": "ne", "value": "pipe_sweep"}]}, "enforced_by": "sim.rs::check_mesh_options"},
     {"id": "pp_file", "feature": "periodic_pairs", "kind": "requires", "when": {"path": "mesh.source", "op": "eq", "value": "file"}, "enforced_by": "periodic_pairs.rs::check"},
     {"id": "ip_file", "feature": "interface_pairs", "kind": "requires", "when": {"path": "mesh.source", "op": "eq", "value": "file"}, "enforced_by": "mesh_interfaces.rs::check"},
-    {"id": "am_file", "feature": "adaptation", "kind": "conflicts", "when": {"path": "mesh.source", "op": "eq", "value": "file"}, "enforced_by": "sim/adapt.rs::check"},
+    {"id": "am_file", "feature": "adaptation", "kind": "conflicts", "when": {"all": [{"path": "mesh.source", "op": "eq", "value": "file"}, {"path": "mesh.file", "op": "is_empty"}]}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_generator", "feature": "adaptation", "kind": "conflicts", "when": {"all": [{"path": "mesh.source", "op": "ne", "value": "file"}, {"path": "mesh.generator", "op": "not_in", "value": ["cavity_2d", "box_2d", "box_3d"]}]}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_grading", "feature": "adaptation", "kind": "conflicts", "when": {"all": [{"path": "mesh.generator", "op": "eq", "value": "box_2d"}, {"path": "mesh.grading", "op": "ne", "value": 1}]}, "enforced_by": "sim/adapt.rs::check"},
     {"id": "am_wall_layers", "feature": "adaptation", "kind": "conflicts", "when": {"all": [{"path": "mesh.generator", "op": "eq", "value": "box_2d"}, {"path": "mesh.wall_layers", "op": "gt", "value": 0}]}, "enforced_by": "sim/adapt.rs::check"},
