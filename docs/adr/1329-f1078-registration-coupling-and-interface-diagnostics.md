@@ -167,3 +167,13 @@ Points found while the code was written. No threshold is relaxed for a seed.
   cell are checked and not run.
 - **A12, D7.** `interface_checks::flow` also runs when the mesh does not build, since the join refuses most of these faults as VC110. It takes the diagnostics and returns them with its own at the end, so that the committed
   mutation patch of F-1118 still applies.
+
+## Amendment 2 (2026-12-22, before the registered run)
+
+The test file was run once on the base (4032e551b), which has none of the codes, to see that the controls are clean cases there. Five of its set-ups were not:
+
+- **B1.** 24 against 20 segments: the join refuses the pair (72.3 degrees non-orthogonal, limit 70). The rings have 48 and 40 segments now; the radial cells, and so the gaps, are the same.
+- **B2.** A steady case of a fluid at rest converges in one step. Every case starts from a velocity of 0.1 m/s.
+- **B3.** `dynamic_mesh.region_motion` refuses a motion with a `region`, so this control of CP004 has the motion without one.
+- **B4, V4.** The CGNS writer keeps no cell zones. The two interface pairs of the CGNS form are read through a mesh recipe (F-1027) that names the zone on the CGNS file.
+- **B5, V5.** Class C1 also takes `bench`, `docs` and the two `example-projects` folders and every `case.json`; only `bench/large` (three generated single-block cases of up to 1e6 cells) is left out.

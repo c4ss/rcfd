@@ -151,19 +151,19 @@ fn moved(m: &Mesh, to: impl Fn(Vec3) -> Vec3) -> Mesh {
 
 /// The rotor ring from the radius 1 to 1.5 and the stator ring from `r` to 2.
 fn stage_mesh(r: f64) -> Mesh {
-    let (a, b) = (ring(24, 1.0, 1.5, 1), ring(20, r, 2.0, 1));
+    let (a, b) = (ring(48, 1.0, 1.5, 1), ring(40, r, 2.0, 1));
     assemble(&[(&a, &inside, true), (&b, &round, false)], &apart)
 }
 
-/// The same two rings of 24 segments and 2 layers, with common points where `weld` holds.
+/// The same two rings of 48 segments and 2 layers, with common points where `weld` holds.
 fn welded(weld: &dyn Fn(Vec3) -> bool) -> Mesh {
-    let (a, b) = (ring(24, 1.0, 1.5, 2), ring(24, 1.5, 2.0, 2));
+    let (a, b) = (ring(48, 1.0, 1.5, 2), ring(48, 1.5, 2.0, 2));
     assemble(&[(&a, &inside, true), (&b, &round, false)], weld)
 }
 
 /// The stage with a third ring from `r0` to `r1` in the zone `rotor`.
 fn with_third(r0: f64, r1: f64) -> Mesh {
-    let (a, b, c) = (ring(24, 1.0, 1.5, 1), ring(20, 1.5, 2.0, 1), ring(24, r0, r1, 1));
+    let (a, b, c) = (ring(48, 1.0, 1.5, 1), ring(40, 1.5, 2.0, 1), ring(48, r0, r1, 1));
     let third = |n: &str, _: Vec3| match n {
         "inner" | "outer" => "cup".to_string(),
         n => n.into(),
@@ -342,7 +342,7 @@ fn flow(mesh: &str, tables: &str, fixed: &[&str], slip: &[&str]) -> String {
         .chain(slip.iter().map(entry("symmetry")))
         .collect();
     format!(
-        "[mesh]\nsource = \"file\"\nfile = \"../meshes/{}\"\n{tables}\n[physics]\nnu = 0.1\n{walls}\n[solver]\nalgorithm = \"piso\"\ndt = {:?}\nend_time = 1.0\n",
+        "[mesh]\nsource = \"file\"\nfile = \"../meshes/{}\"\n{tables}\n[physics]\nnu = 0.1\n\n[initial]\nvelocity = [0.1, 0.0, 0.0]\n{walls}\n[solver]\nalgorithm = \"piso\"\ndt = {:?}\nend_time = 1.0\n",
         file(mesh),
         0.002
     )
@@ -544,11 +544,11 @@ fn meshes(p: &Project) {
     p.mesh("far", stage_mesh(1.515));
     p.mesh("near", stage_mesh(1.5 + 0.005 * 0.125));
     let (a, b) = (
-        moved(&ring(24, 1.0, 1.5, 1), |x| [x[0] + 0.05, x[1], x[2]]),
-        ring(20, 1.5, 2.0, 1),
+        moved(&ring(48, 1.0, 1.5, 1), |x| [x[0] + 0.05, x[1], x[2]]),
+        ring(40, 1.5, 2.0, 1),
     );
     p.mesh("off", assemble(&[(&a, &inside, true), (&b, &round, false)], &apart));
-    let (a, b) = (ring(24, 1.0, 1.5, 1), ring(20, 1.5, 2.0, 1));
+    let (a, b) = (ring(48, 1.0, 1.5, 1), ring(40, 1.5, 2.0, 1));
     // the rotor is the ring outside
     let (inner, outer) = (
         |n: &str, _: Vec3| if n == "outer" { "stator_side" } else { n }.to_string(),
@@ -749,7 +749,7 @@ fn flow_controls(p: &Project) -> Vec<(&'static str, String)> {
         1.0
     );
     let mesh_moves = format!(
-        "\n[dynamic_mesh]\nenabled = true\nmoving_patches = [\"inner\", \"outer\", \"zmin\", \"zmax\"]\ndeformation = \"rigid\"\nregion_motion = \"rotor\"\n\n[motions.rotor]\nregion = \"rotor\"\nkind = \"prescribed\"\naxis = [0.0, 0.0, 1.0]\nangular_velocity = {:?}\n",
+        "\n[dynamic_mesh]\nenabled = true\nmoving_patches = [\"inner\", \"outer\", \"zmin\", \"zmax\"]\ndeformation = \"rigid\"\nregion_motion = \"rotor\"\n\n[motions.rotor]\nkind = \"prescribed\"\naxis = [0.0, 0.0, 1.0]\nangular_velocity = {:?}\n",
         1.0
     );
     let scaled = still("ring4mm").replace(
@@ -807,7 +807,7 @@ const RUN: usize = 12;
 
 /// The sliding and frozen pairs that the generators make.
 fn generated() -> Vec<(&'static str, String)> {
-    let size = "nx = 24\nnx_right = 20\nny = 4\nnz = 1\nny_right = 4\nnz_right = 1\nr_in = 1.0\nr_interface = 1.5\nr_out = 2.0\nlz = 0.1\n";
+    let size = "nx = 48\nnx_right = 40\nny = 4\nnz = 1\nny_right = 4\nnz_right = 1\nr_in = 1.0\nr_interface = 1.5\nr_out = 2.0\nlz = 0.1\n";
     let made = |kind: &str, more: &str, tables: &str, algorithm: &str| {
         let head = format!("generator = \"{kind}\"\n{size}{more}");
         flow("x", tables, &["inner", "outer"], &["zmin", "zmax"])
@@ -1014,11 +1014,18 @@ fn v4_the_pairs_from_other_files() {
         let write = |name: &str, m: Mesh| {
             let file = format!("{name}.{form}");
             let at = p.0.join("meshes").join(&file);
+            let m_has_rotor = m.cell_zone("rotor").is_some();
             match form {
                 "rcfdmesh" => p.mesh(&file, m),
                 "cgns" => rcfd_io::cgns_write::write_file(&at, &m).unwrap(),
                 _ => rcfd_io::openfoam::write_dir(&m, &at).unwrap(),
             }
+            // the CGNS writer keeps no cell zone: a recipe on the file names it again
+            let file = if form == "cgns" && m_has_rotor {
+                recipe(&p, name, &file)
+            } else {
+                file
+            };
             p.unit(&file, "m");
             file
         };
@@ -1047,6 +1054,23 @@ fn v4_the_pairs_from_other_files() {
     report("V4", &rows);
 }
 
+/// The recipe `<name>.recipe.json` that names the cells of `source` inside the radius 1.5 `rotor`.
+fn recipe(p: &Project, name: &str, source: &str) -> String {
+    let bytes = std::fs::read(p.0.join("meshes").join(source)).unwrap();
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let select = json!({"by": "radius_band", "r_min": 0.0, "r_max": 1.5});
+    let text = json!({
+        "form": 1,
+        "source": {"path": source, "hash": format!("fnv64:{hash:016x}")},
+        "steps": [{"kind": "cell_zone", "name": "rotor", "select": select}]
+    });
+    let out = format!("{name}.recipe.json");
+    std::fs::write(p.0.join("meshes").join(&out), text.to_string()).unwrap();
+    out
+}
+
 /// The case and set-up files under `dir`, in order.
 fn case_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut all: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
@@ -1054,10 +1078,11 @@ fn case_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for p in all {
         let name = p.file_name().unwrap().to_string_lossy().to_string();
         if p.is_dir() {
-            if !["target", "node_modules", ".git"].contains(&name.as_str()) {
+            // `large`: three generated benchmarks of up to a million cells
+            if !["target", "node_modules", "large"].contains(&name.as_str()) {
                 case_files(&p, out);
             }
-        } else if name.ends_with(".toml") && name != "Cargo.toml" {
+        } else if (name.ends_with(".toml") && name != "Cargo.toml") || name == "case.json" {
             out.push(p);
         }
     }
@@ -1070,7 +1095,14 @@ fn repository() -> Vec<(String, Vec<Value>, u64)> {
         .canonicalize()
         .unwrap();
     let mut files = Vec::new();
-    for d in ["cases", "crates"] {
+    for d in [
+        "bench",
+        "cases",
+        "crates",
+        "docs",
+        "example-projects",
+        "example-projects-linux",
+    ] {
         case_files(&top.join(d), &mut files);
     }
     let mut out = Vec::new();
@@ -1088,10 +1120,10 @@ fn repository() -> Vec<(String, Vec<Value>, u64)> {
             });
             let all = json!([r.diagnostics, r.regions]).to_string();
             (r.diagnostics, all)
-        } else if text.lines().any(|l| l.trim_start().starts_with("[mesh")) {
+        } else if name.ends_with(".json") || text.lines().any(|l| l.trim_start().starts_with("[mesh")) {
             let r = validate(&Input {
                 text: &text,
-                is_json: false,
+                is_json: name.ends_with(".json"),
                 solid: text.contains("[materials"),
                 base_dir: folder,
                 root: &top,
