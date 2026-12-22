@@ -115,7 +115,7 @@ pub fn schema() -> Schema {
             "motion",
             Schema::string("")
                 .hash_omit_default()
-                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors, explicit coupling, ADR 1233); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
+                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors; its coupling is explicit, ADR 1233, or implicit, ADR 1274); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
         )
         .field(
             "pressure",
