@@ -240,3 +240,12 @@ MO001 to MO007 as errors under these codes. Read by the letter that is not met: 
 Status proposed: done. The same entry is in `docs/roadmap/proposals/1319-F-1077.json`. No follow-up.
 
 > ADR 1319, 2026-12-22, done: validate_case gives MO004 (a region that is not in the mesh), MO005 (an axis that misses its region), MO101, MO102 and MO104 as warnings and MO201 as an info; MO001, MO002, MO003, MO006, MO007 and MO103 and the other cases of MO004 and MO005 keep the code of the check that refuses them (VC101, VC110, VC120, MG002), MO002 with the nearest three names. None of the new codes is an error, because the cases they name run. 14 of 14 seeds, 0 codes on 25 clean cases, 0 new errors on 2283 replayed cases, 12 of 12 mutations caught. Known miss: three refusals of a technique are repeated by the feature registry (F-1116), as before.
+
+## Addendum 2: the status proposed is partial, 2026-12-22
+
+The lead read the acceptance by the letter: it names MO001 to MO007 as errors under those codes. The item is partial until the maintainer accepts the gap below, and becomes done with that answer.
+This replaces the entry of Addendum 1.
+
+> ADR 1319, 2026-12-22, partial: validate_case gives MO004 (a region that is not in the mesh), MO005 (an axis that misses its region), MO101, MO102 and MO104 as warnings and MO201 as an info; MO001, MO002, MO003, MO006, MO007 and MO103 and the other cases of MO004 and MO005 keep the code of the check that refuses them (VC101, VC110, VC120, MG002), MO002 with the nearest three names. None of the new codes is an error, because the cases they name run. 14 of 14 seeds, 0 codes on 25 clean cases, 0 new errors on 2283 replayed cases, 12 of 12 mutations caught. Known miss: three refusals of a technique are repeated by the feature registry (F-1116), as before. It becomes done with the maintainer's answer that accepts this gap.
+
+> Gap: The acceptance names MO001 to MO007 as errors under those codes; open until the maintainer accepts: covered by VC101, VC110, VC120 or MG002; MO004 and MO005 as warnings where the case runs.
