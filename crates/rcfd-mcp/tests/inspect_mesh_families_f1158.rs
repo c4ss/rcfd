@@ -134,12 +134,18 @@ fn flow_builds() -> Vec<(&'static str, &'static str, Value)> {
         ),
         ("b4", "wedge_2d", json!({"nx": 30, "ny": 10})),
         ("b5", "nozzle_2d", json!({"nx": 30, "ny": 8})),
+        // ADR 1253: the axial fan passage of F-1096
+        (
+            "a1",
+            "axial_fan_sector",
+            json!({"n_up": 8, "n_chord": 12, "n_down": 8, "n_side": 10, "n_mid": 1, "n_span": 16, "n_gap": 7, "n_bl": 2, "growth": 1.2, "first_cell_height": 1e-3}),
+        ),
     ]
 }
 
-/// ADR 1088: a build of a registry family, whose file's `recipe_counts` is empty.
-fn is_registry(family: &str) -> bool {
-    family.starts_with("registry_")
+/// ADR 1088, ADR 1253: a build of a registry family or of the fan passage, whose file's `recipe_counts` is empty.
+fn no_counts(family: &str) -> bool {
+    family.starts_with("registry_") || family == "axial_fan_sector"
 }
 
 /// The solid builds of Q: (name, family, params).
@@ -255,7 +261,7 @@ fn k0_the_families_built_are_every_build_family() {
         .chain(solid_builds())
         .map(|(_, f, _)| f.to_string())
         .collect();
-    let all = listed == built && built.len() == 18;
+    let all = listed == built && built.len() == 19;
     println!(
         "K0: listed {listed:?}, built {built:?} ({} names): {}",
         built.len(),
@@ -280,7 +286,7 @@ fn f1_flow_families_report_the_file_own() {
         let pv = &r["provided"];
         let rc = pv["recipe_counts"].as_object().cloned().unwrap_or_default();
         let want_pairs = pairs_of(&m);
-        let iii = nm.provided.recipe_counts.is_empty() == is_registry(family)
+        let iii = nm.provided.recipe_counts.is_empty() == no_counts(family)
             && rc.len() == nm.provided.recipe_counts.len()
             && nm
                 .provided
@@ -334,9 +340,9 @@ fn f1_flow_families_report_the_file_own() {
     println!(
         "F1: {} builds, {bad} differing items: {}",
         flow_builds().len(),
-        met(bad == 0 && flow_builds().len() == 17)
+        met(bad == 0 && flow_builds().len() == 18)
     );
-    assert_eq!(flow_builds().len(), 17, "F1: the registered builds");
+    assert_eq!(flow_builds().len(), 18, "F1: the registered builds");
     assert_eq!(bad, 0, "F1 missed");
 }
 
@@ -469,9 +475,9 @@ fn f3_list_meshes_gives_the_origin_of_every_family() {
     }
     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
-    let all = origins_ok == 21 && want.len() == 21 && others_bad.is_empty() && used;
+    let all = origins_ok == 22 && want.len() == 22 && others_bad.is_empty() && used;
     println!(
-        "F3: {} rows (total {}), {origins_ok} of 21 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+        "F3: {} rows (total {}), {origins_ok} of 22 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
         rows.len(),
         l["total"],
         others_bad,
