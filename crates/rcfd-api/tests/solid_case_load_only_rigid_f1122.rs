@@ -120,18 +120,31 @@ fn results(tag: &str, text: &str) -> (Vec<u8>, Value) {
     (std::fs::read(out.join("result.vtu")).unwrap(), report)
 }
 
-/// The centre of mass of the stub, from the mesh by a library call.
-fn centre() -> Vec3 {
+/// The centre of mass of the stub, from the mesh with materials on the element sets `with` by a library call.
+fn centre(with: &[&str]) -> Vec3 {
     let mut m = SolidModel::new(bar());
-    m.add_material("bar", Material::isotropic_elastic(E, 0.0, RHO, 0.0).unwrap())
-        .unwrap();
+    for name in with {
+        m.add_material(name, Material::isotropic_elastic(E, 0.0, RHO, 0.0).unwrap())
+            .unwrap();
+    }
     set_mass_properties(&m, "stub").unwrap().centre
 }
 
 #[test]
+#[ignore = "ADR 1287 addendum 1: record of a faulty helper, the library asks for a material on every element"]
 fn b_r_a_rigid_region_beside_the_block() {
+    beside(centre(&["bar"]));
+}
+
+#[test]
+fn b_r_a_rigid_region_beside_the_block_corrected() {
+    beside(centre(&["bar", "block"]));
+}
+
+/// B and R; `centre`: the reference written by hand.
+fn beside(centre: Vec3) {
     let mut c = Checks(Vec::new());
-    let left_out = format!("reference = {:?}\n", centre());
+    let left_out = format!("reference = {centre:?}\n");
     let given = "reference = [0.9, 0.0, 0.0]\n";
     for (point, by_key, by_hand) in [("left out", "", left_out.as_str()), ("given", given, given)] {
         let hand = format!(
