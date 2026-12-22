@@ -107,6 +107,23 @@ fn read_case(mesh: Value, rest: &str) -> Case {
     on_mesh(mesh, rest).unwrap_or_else(|d| panic!("the case reads: {d:?}"))
 }
 
+/// How a test reads a case: (its `mesh` table, the rest of it as TOML).
+type Reader = fn(Value, &str) -> Case;
+
+/// [`read_case`] as amendment 2 corrects it: the physics is read on a valid box, and the static checks are not run, so a case
+/// that they refuse can be given to them.
+fn read_unchecked(mesh: Value, rest: &str) -> Case {
+    let valid = format!("[mesh]\ngenerator = \"box_3d\"\nnx = 20\n[mesh.box_3d]\nsection = \"rectangles\"\n{rest}");
+    let mut v = Case::parse_toml(&valid)
+        .expect("the physics read on a valid box")
+        .tree
+        .to_json();
+    v["mesh"] = mesh;
+    let mut c = Case::new();
+    c.tree.set("", v).expect("the settings fit the schema");
+    c
+}
+
 fn generator_mesh(params: &Value) -> Mesh {
     build_mesh(&read_case(generator_table(params), LID)).expect("the generator builds")
 }
@@ -379,7 +396,7 @@ struct Pair {
 }
 
 /// M1 to M5 with the lid, P1 to P7 and I, each built through the tool.
-fn pairs(tag: &str) -> Vec<Pair> {
+fn pairs(tag: &str, reader: Reader) -> Vec<Pair> {
     let root = setup(tag);
     let s = server(&root, Policy::default());
     let mut out = Vec::new();
@@ -389,8 +406,8 @@ fn pairs(tag: &str) -> Vec<Pair> {
     for (name, params, rest) in own {
         let (_, path) = build(&s, &root, &name, "box_3d", &params);
         out.push(Pair {
-            gen: read_case(generator_table(&params), &rest),
-            file: read_case(file_table(&path), &rest),
+            gen: reader(generator_table(&params), &rest),
+            file: reader(file_table(&path), &rest),
             name,
             path,
         });
@@ -437,9 +454,8 @@ fn geometry_diffs(a: &Mesh, b: &Mesh) -> usize {
 }
 
 /// E1, E2: the file holds the generator's mesh and its derived geometry, bit for bit.
-#[test]
-fn e1_e2_the_file_holds_the_generator_mesh() {
-    let all = pairs("e1");
+fn check_e1_e2(reader: Reader) {
+    let all = pairs("e1", reader);
     let (mut n1, mut n2) = (0, 0);
     for x in &all {
         let want = build_mesh(&x.gen).expect("the generator builds");
@@ -490,13 +506,12 @@ fn hash_of(sim: &Simulation, fields: &[&str]) -> u64 {
 }
 
 /// E3: 60 iterations on the built file give the bits of the generator path.
-#[test]
-fn e3_runs_give_the_generator_bits() {
+fn check_e3(reader: Reader) {
     let run = |c: &Case| {
         Simulation::new(c).map(|mut s| (s.run(60), hash_of(&s, &["ux", "uy", "p", "T"]), s.failure().is_none()))
     };
     let (mut n, mut all) = (0, 0);
-    for x in pairs("e3").iter().filter(|x| !x.name.starts_with('P')) {
+    for x in pairs("e3", reader).iter().filter(|x| !x.name.starts_with('P')) {
         let (g, f) = (run(&x.gen), run(&x.file));
         let good = matches!((&g, &f), (Ok(g), Ok(f)) if g == f && g.0 > 0 && g.2);
         all += 1;
@@ -522,10 +537,9 @@ fn layered(c: &Case) -> Result<(Vec<usize>, u64), Vec<Diagnostic>> {
 }
 
 /// E4: layering on the built file gives the bits of the generator path, through every layer change.
-#[test]
-fn e4_layering_on_the_file_gives_the_generator_bits() {
+fn check_e4(reader: Reader) {
     let (mut n, mut all) = (0, 0);
-    for x in pairs("e4").iter().filter(|x| x.name.starts_with('P')) {
+    for x in pairs("e4", reader).iter().filter(|x| x.name.starts_with('P')) {
         let (g, f) = (layered(&x.gen), layered(&x.file));
         let changes = |up: bool| match &g {
             Ok((c, _)) => c
@@ -574,10 +588,10 @@ fn planted(root: &Path, name: &str, nm: &NativeMesh, edit: impl FnOnce(&mut Nati
 }
 
 /// Each file refused at `mesh.source` by both checks with every word of its list: how many are.
-fn refused_naming(id: &str, files: &[(&str, PathBuf, &[&str])]) -> usize {
+fn refused_naming(id: &str, reader: Reader, files: &[(&str, PathBuf, &[&str])]) -> usize {
     let mut n = 0;
     for (what, file, words) in files {
-        let got = refusals(&read_case(file_table(file), PISTON));
+        let got = refusals(&reader(file_table(file), PISTON));
         let good = got.iter().all(|g| {
             g.as_ref().is_some_and(|t| {
                 t.starts_with("layering needs the generated mesh") && words.iter().all(|w| t.contains(w))
@@ -591,8 +605,7 @@ fn refused_naming(id: &str, files: &[(&str, PathBuf, &[&str])]) -> usize {
 }
 
 /// L1: a file without the record, or without the recipe behind it, is refused by name.
-#[test]
-fn l1_a_file_without_the_record_is_refused_by_name() {
+fn check_l1(reader: Reader) {
     let root = setup("l1");
     let s = server(&root, Policy::default());
     let (_, cavity) = build(&s, &root, "cavity", "cavity_2d", &json!({"nx": 4, "ny": 4}));
@@ -616,6 +629,7 @@ fn l1_a_file_without_the_record_is_refused_by_name() {
     let stack = "holds no section 'provided/layer_stack'";
     let n = refused_naming(
         "L1",
+        reader,
         &[
             ("a cavity", cavity, &[stack]),
             ("a box of one layer", one, &[stack]),
@@ -629,15 +643,14 @@ fn l1_a_file_without_the_record_is_refused_by_name() {
 }
 
 /// L2: a record that does not fit the recipe is refused, though the mesh is untouched.
-#[test]
-fn l2_a_planted_record_is_refused_not_believed() {
+fn check_l2(reader: Reader) {
     let root = setup("l2");
     let s = server(&root, Policy::default());
     let (_, m1) = build(&s, &root, "m1", "box_3d", &m(1));
     let (_, m2) = build(&s, &root, "m2", "box_3d", &m(2));
     let (nm, extruded) = (read(&m1), read(&m2).provided.layer_stack);
     // the untouched file is taken, so what refuses the others is what was planted
-    let clean = refusals(&read_case(file_table(&m1), PISTON));
+    let clean = refusals(&reader(file_table(&m1), PISTON));
     let record = |key: &'static str, v: Value| {
         move |f: &mut NativeMesh| {
             let mut r: Value = serde_json::from_slice(&f.other[LAYERING]).unwrap();
@@ -708,15 +721,14 @@ fn l2_a_planted_record_is_refused_not_believed() {
             &["records layers = 5", "builds 4"],
         ),
     ];
-    let n = refused_naming("L2", &files);
+    let n = refused_naming("L2", reader, &files);
     println!("L2: the untouched file {clean:?}: {}", met(clean == [None, None]));
     assert_eq!(n, 8);
     assert_eq!(clean, [None, None]);
 }
 
 /// L3: a record and a recipe that fit each other do not carry a mesh they do not describe.
-#[test]
-fn l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
+fn check_l3(reader: Reader) {
     let root = setup("l3");
     let s = server(&root, Policy::default());
     let (_, m1) = build(&s, &root, "m1", "box_3d", &m(1));
@@ -749,7 +761,7 @@ fn l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
             ),
         ),
     ] {
-        let got = refusals(&read_case(mesh, PISTON))[1].clone();
+        let got = refusals(&reader(mesh, PISTON))[1].clone();
         let good = got
             .as_ref()
             .is_some_and(|t| t.contains("the case's mesh is not the one that the file's recipe builds"));
@@ -758,7 +770,7 @@ fn l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
     }
     let turned = |mut mesh: Value| {
         mesh["transform"] = json!({"rotate_z_deg": 360.0});
-        let c = read_case(mesh, PISTON);
+        let c = reader(mesh, PISTON);
         (rcfd_api::dynmesh::check(&c).is_empty(), Simulation::new(&c).is_ok())
     };
     let (g, f) = (turned(generator_table(&m(1))), turned(file_table(&m1)));
@@ -772,8 +784,7 @@ fn l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
 }
 
 /// L4, L5: the texts of the base, on the generator path and where a file reaches them.
-#[test]
-fn l4_l5_the_other_refusals_keep_their_texts() {
+fn check_l4_l5(reader: Reader) {
     let root = setup("l4");
     let s = server(&root, Policy::default());
     let (_, m1) = build(&s, &root, "m1", "box_3d", &m(1));
@@ -819,7 +830,7 @@ fn l4_l5_the_other_refusals_keep_their_texts() {
         ),
     ];
     for (what, mesh, rest, path, text) in rows {
-        let d = rcfd_api::dynmesh::check(&read_case(mesh, &rest));
+        let d = rcfd_api::dynmesh::check(&reader(mesh, &rest));
         let good = d.len() == 1 && d[0].path == path && d[0].message == text;
         n += usize::from(good);
         println!("{what}: {d:?}: {}", met(good));
@@ -907,4 +918,83 @@ fn r1_a_refined_box_records_its_own_layers() {
         met(good)
     );
     assert!(good);
+}
+
+// The seven tests of the registered run, whose helper could not read a layering case, and the corrected ones.
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_e1_e2_the_file_holds_the_generator_mesh"]
+fn e1_e2_the_file_holds_the_generator_mesh() {
+    check_e1_e2(read_case);
+}
+
+#[test]
+fn corrected_e1_e2_the_file_holds_the_generator_mesh() {
+    check_e1_e2(read_unchecked);
+}
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_e3_runs_give_the_generator_bits"]
+fn e3_runs_give_the_generator_bits() {
+    check_e3(read_case);
+}
+
+#[test]
+fn corrected_e3_runs_give_the_generator_bits() {
+    check_e3(read_unchecked);
+}
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_e4_layering_on_the_file_gives_the_generator_bits"]
+fn e4_layering_on_the_file_gives_the_generator_bits() {
+    check_e4(read_case);
+}
+
+#[test]
+fn corrected_e4_layering_on_the_file_gives_the_generator_bits() {
+    check_e4(read_unchecked);
+}
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_l1_a_file_without_the_record_is_refused_by_name"]
+fn l1_a_file_without_the_record_is_refused_by_name() {
+    check_l1(read_case);
+}
+
+#[test]
+fn corrected_l1_a_file_without_the_record_is_refused_by_name() {
+    check_l1(read_unchecked);
+}
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_l2_a_planted_record_is_refused_not_believed"]
+fn l2_a_planted_record_is_refused_not_believed() {
+    check_l2(read_case);
+}
+
+#[test]
+fn corrected_l2_a_planted_record_is_refused_not_believed() {
+    check_l2(read_unchecked);
+}
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_l3_a_mesh_that_the_recipe_does_not_build_is_refused"]
+fn l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
+    check_l3(read_case);
+}
+
+#[test]
+fn corrected_l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
+    check_l3(read_unchecked);
+}
+
+#[test]
+#[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_l4_l5_the_other_refusals_keep_their_texts"]
+fn l4_l5_the_other_refusals_keep_their_texts() {
+    check_l4_l5(read_case);
+}
+
+#[test]
+fn corrected_l4_l5_the_other_refusals_keep_their_texts() {
+    check_l4_l5(read_unchecked);
 }

@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_box_3d_f1094 l2_a_planted_record_is_refused_not_believed
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_box_3d_f1094 corrected_l2_a_planted_record_is_refused_not_believed
 diff --git a/crates/rcfd-api/src/layer_record.rs b/crates/rcfd-api/src/layer_record.rs
 index 68c8a8467..6347ec01a 100644
 --- a/crates/rcfd-api/src/layer_record.rs
