@@ -494,7 +494,7 @@ const SEEDS: &[Row] = &[
     (
         "sl_time_scheme",
         "sliding",
-        r#"{"solver": {"time_scheme": "bdf2"}}"#,
+        r#"{"solver": {"time_scheme": "bdf2_bounded"}}"#,
         r#"{}"#,
         "solver.time_scheme",
         r#"is not available with [mesh.sliding]"#,
