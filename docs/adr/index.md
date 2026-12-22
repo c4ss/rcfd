@@ -605,7 +605,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | done |
 | [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
 | [1010](1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md) | F-1010 registration: the elastic material of the solid case file takes formulation = "bbar" | REGISTERED | 2026-12-05 | 0 | F-1010 | done |
-| [1011](1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md) | F-1011 registration: the Cauchy stress and its von Mises value at the nodes and the elements in the report and the .vtu of the solid case file's nonlinear static analysis | REGISTERED | 2026-12-05 | 0 | F-1011 | todo |
+| [1011](1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md) | F-1011 registration: the Cauchy stress and its von Mises value at the nodes and the elements in the report and the .vtu of the solid case file's nonlinear static analysis | REGISTERED | 2026-12-05 | 0 | F-1011 | done |
 | [1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md) | F-1097 registration: build_mesh families box and fan_blade, the solid case's meshes as .rcfdmesh files | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | done |
 | [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
@@ -625,7 +625,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1121](1121-f1073-registration-solid-transient-speed-history.md) | F-1073 registration: a speed history on the solid case's transient path, with the centrifugal, angular-acceleration, Coriolis and spin-softening terms | REGISTERED | 2026-12-16 | 2 | F-1073 | partial |
 | [1150](1150-f983-registration-shell-random-response-and-harmonic-stress.md) | F-983 registration: the random response and the harmonic stress of shells | REGISTERED | 2026-12-16 | 3 | F-983 | partial |
 | [1153](1153-f1160-registration-solid-case-key-for-prism-meshes.md) | F-1160 registration: a solid case key that reads prism meshes through the opt-in wedge entries | REGISTERED | 2026-12-16 | 2 | F-1160 | done |
-| [1256](1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md) | F-1011 registration: landing the Cauchy stress and its von Mises value in the report and the .vtu of [nonlinear] | REGISTERED | 2026-12-21 | 1 | F-1011 | todo |
+| [1256](1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md) | F-1011 registration: landing the Cauchy stress and its von Mises value in the report and the .vtu of [nonlinear] | REGISTERED | 2026-12-21 | 1 | F-1011 | done |
 
 ## Parallel and GPU (2)
 
@@ -658,7 +658,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1008](1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md) | F-1091 registration: build recipes of the annulus and pipe family for build_mesh | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1014](1014-f1091-registration-adr-1008-checks-run-again-unamended.md) | F-1091 registration: ADR 1008's checks run again, with A3b in place of A3 from the start, no amendment | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1020](1020-f1098-registration-build-recipes-of-the-benchmark-registry.md) | F-1098 registration: the benchmark registry's mesh recipes as build_mesh families, and a registry case on a built file | REGISTERED | 2026-12-05 | 1 | F-1098 | done |
-| [1073](1073-f1157-registration-type-13-refusal-text-without-a-run-of-spaces.md) | F-1157 registration: the Gmsh type-13 refusal text without its run of spaces | REGISTERED | 2026-12-05 | 1 | F-1157 | todo |
+| [1073](1073-f1157-registration-type-13-refusal-text-without-a-run-of-spaces.md) | F-1157 registration: the Gmsh type-13 refusal text without its run of spaces | REGISTERED | 2026-12-05 | 1 | F-1157 | done |
 | [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1092](1092-f1158-registration-p2-run-again-unamended.md) | F-1158 registration: P2 run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1158 | done |
@@ -674,7 +674,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1237](1237-f1229-registration-inp-suffix-in-help.md) | F-1229 registration: the help of rcfd check-mesh and convert names the CalculiX suffix .inp | REGISTERED | 2026-12-18 | 2 | F-1229 | done |
 | [1239](1239-f1231-registration-hdf5-fill-value-of-unallocated-chunks.md) | F-1231 registration: the HDF5 reader gives the fill value of an unallocated chunk | REGISTERED | 2026-12-18 | 2 | F-1231 | done |
 | [1242](1242-f1232-registration-cgns-import-routes.md) | F-1232 registration: a .cgns mesh in the case tree, the command line and the project's mesh import | REGISTERED | 2026-12-18 | 2 | F-1232 | done |
-| [1255](1255-f1157-registration-landing-the-type-13-refusal-text.md) | F-1157 registration: landing the Gmsh type-13 refusal text of ADR 1073 on today's main | REGISTERED | 2026-12-21 | 1 | F-1157 | todo |
+| [1255](1255-f1157-registration-landing-the-type-13-refusal-text.md) | F-1157 registration: landing the Gmsh type-13 refusal text of ADR 1073 on today's main | REGISTERED | 2026-12-21 | 1 | F-1157 | done |
 
 ## Post-processing and output (3)
 
@@ -796,19 +796,19 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1021](1021-f1029-registration-mesh-periodic-pairs-case-key.md) | F-1029 registration: the case key mesh.periodic_pairs for periodic pairs on mesh files and recipes | REGISTERED | 2026-12-05 | 1 | F-1029 | done |
 | [1025](1025-f1029-registration-adr-1021-checks-run-again-unamended.md) | F-1029 registration: the checks of ADR 1021 run again unamended | REGISTERED | 2026-12-05 | 1 | F-1029 | done |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
-| [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 2 | F-1114 | todo |
-| [1059](1059-f1114-registration-adr-1055-checks-run-again-unamended.md) | F-1114 registration: ADR 1055's checks of list_features run again unamended | REGISTERED | 2026-12-05 | 1 | F-1114 | todo |
+| [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 2 | F-1114 | done |
+| [1059](1059-f1114-registration-adr-1055-checks-run-again-unamended.md) | F-1114 registration: ADR 1055's checks of list_features run again unamended | REGISTERED | 2026-12-05 | 1 | F-1114 | done |
 | [1061](1061-f1060-registration-adr-1009-checks-run-again-unamended.md) | F-1060 registration: ADR 1009's checks run again on the code of 9edcc5d06, with no amendment | REGISTERED | 2026-12-05 | 1 | F-1060 | done |
 | [1065](1065-f1089-registration-adr-1003-checks-run-again-unamended.md) | F-1089 registration: ADR 1003's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1089 | done |
-| [1077](1077-f1079-registration-validate-case-mesh-topology.md) | F-1079 registration: validate_case's mesh-topology diagnostics MG002 to MG006 | REGISTERED | 2026-12-05 | 1 | F-1079 | todo |
+| [1077](1077-f1079-registration-validate-case-mesh-topology.md) | F-1079 registration: validate_case's mesh-topology diagnostics MG002 to MG006 | REGISTERED | 2026-12-05 | 1 | F-1079 | done |
 | [1078](1078-f1116-registration-validate-case-feature-rules.md) | F-1116 registration: validate_case evaluates the feature registry's requirements and conflicts | REGISTERED | 2026-12-05 | 1 | F-1116 | done |
-| [1082](1082-f1079-registration-mesh-topology-checks-with-corrected-expectations.md) | F-1079 registration: the mesh-topology checks of ADR 1077 with corrected expectations | REGISTERED | 2026-12-05 | 1 | F-1079 | todo |
+| [1082](1082-f1079-registration-mesh-topology-checks-with-corrected-expectations.md) | F-1079 registration: the mesh-topology checks of ADR 1077 with corrected expectations | REGISTERED | 2026-12-05 | 1 | F-1079 | done |
 | [1083](1083-f1033-registration-rotor-plausibility-rules.md) | F-1033 registration: plausibility rules for rotor set-ups, reported by validate_case | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
-| [1084](1084-f1080-registration-solid-rigid-modes-diagnostic.md) | F-1080 registration: diagnostic SD, free rigid-body motions of a solid model found before the solve | REGISTERED | 2026-12-05 | 0 | F-1080 | todo |
+| [1084](1084-f1080-registration-solid-rigid-modes-diagnostic.md) | F-1080 registration: diagnostic SD, free rigid-body motions of a solid model found before the solve | REGISTERED | 2026-12-05 | 0 | F-1080 | done |
 | [1089](1089-f1033-registration-mu4-with-a-seed-that-separates-it.md) | F-1033 registration: ADR 1083's mutation MU4 with a seed that separates it | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
-| [1251](1251-f1079-registration-landing-of-the-mesh-topology-diagnostics.md) | F-1079 registration: landing of validate_case's mesh-topology diagnostics | REGISTERED | 2026-12-21 | 2 | F-1079 | todo |
-| [1252](1252-f1080-registration-solid-rigid-modes-diagnostic-on-todays-main.md) | F-1080 registration: diagnostic SD landed on today's main (the design and checks of ADR 1084) | REGISTERED | 2026-12-21 | 3 | F-1080 | todo |
-| [1254](1254-f1114-registration-list-features-landing-on-todays-main.md) | F-1114 registration: the work of ADRs 1055 and 1059 landed on today's main, its checks run again | REGISTERED | 2026-12-21 | 1 | F-1114 | todo |
+| [1251](1251-f1079-registration-landing-of-the-mesh-topology-diagnostics.md) | F-1079 registration: landing of validate_case's mesh-topology diagnostics | REGISTERED | 2026-12-21 | 2 | F-1079 | done |
+| [1252](1252-f1080-registration-solid-rigid-modes-diagnostic-on-todays-main.md) | F-1080 registration: diagnostic SD landed on today's main (the design and checks of ADR 1084) | REGISTERED | 2026-12-21 | 3 | F-1080 | done |
+| [1254](1254-f1114-registration-list-features-landing-on-todays-main.md) | F-1114 registration: the work of ADRs 1055 and 1059 landed on today's main, its checks run again | REGISTERED | 2026-12-21 | 1 | F-1114 | done |
 
 ## Studio desktop app (78)
 
