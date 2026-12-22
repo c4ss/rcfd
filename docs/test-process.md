@@ -687,8 +687,8 @@ machine's name (`test-results-visual/`: `machine.json`, `f832/long-tasks.json`, 
 
 **Traces (F-992, ADR 1373).** The job sets `RCFD_TEST_TRACE=windows`, and each failed test leaves
 `test-results/<test>/trace.zip`: the runner's steps and errors, and the Studio's window (DOM snapshots around each action, console,
-requests; no film). Open it with `npx playwright show-trace <trace.zip>` in `apps/studio-web`. `WINDOW_OFF` in
-`tests/support/trace.ts` lists the spec files whose window is not traced because it would cost their timing limits. Without the
+requests; no film). Open it with `npx playwright show-trace <trace.zip>` in `apps/studio-web`. `TRACE_OFF` in
+`tests/support/trace.ts` lists the spec files without a trace, because it could cost their timing limits. Without the
 variable nothing is traced; `steps`, `windows` and `all` work by hand too.
 
 The artifacts of a public repository are public. `scripts/check_studio_artifacts.py` reads every file before the upload, inside zip

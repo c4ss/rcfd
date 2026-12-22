@@ -199,6 +199,8 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-results.json
           # F-992 (ADR 1373): a Playwright trace of each failed test, in test-results/<test>/trace.zip (open it with
           # npx playwright show-trace): the runner's steps, and the Studio's window (DOM snapshots, console, requests).
+          # Not for responsiveness.spec.ts (TRACE_OFF in tests/support/trace.ts): 20 paired runs on each system could not
+          # show that a trace costs its frame limit less than 5 %. run-control.spec.ts was measured too and keeps its trace.
           RCFD_TEST_TRACE: windows
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
