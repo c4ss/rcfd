@@ -6,9 +6,9 @@ ADR: 1366
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-22
-Size (lead): done; 0; 0; 0; 283000
+Size (lead): done; 0; 0; 0; 98494
 
-The lead gave this work in a message; the agent filed it here, because no brief file was issued. The lead gave no size: the Size (lead) line is the agent's, and its last value is about the sum of the reading list.
+The lead gave this work in a message; the agent filed it here, because no brief file was issued. The lead gave no size: the Size (lead) line is the agent's, and its last value is the sum of the reading list (view.rs was read in parts).
 
 ## Goal
 
@@ -21,7 +21,6 @@ a case that merely looks like a rotor (a zone named rotor without a rotational p
 - docs/process/agent-rules.md 14341
 - docs/adr/0817-f977-registration-layouts-chosen-by-the-case-category.md 35665
 - docs/adr/1253-f1096-registration-axial-fan-passage-recipe-landed-on-main.md 30501
-- crates/rcfd-workspace/src/view.rs 197718
 - crates/rcfd-api/src/periodic_pairs.rs 16289
 
 ## Task (the lead's message)
