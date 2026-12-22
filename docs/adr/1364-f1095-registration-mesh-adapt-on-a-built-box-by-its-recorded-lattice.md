@@ -135,3 +135,29 @@ The acceptance contradicts what four existing tests assert, that a built cavity 
 ```
 
 No row and no limit changes.
+
+## Amendment 2 (2026-12-22, before any compilation and any run): a box built before this item loses nothing
+
+The lead's addition: "a cavity built before this item loses nothing it could do. Show that such an old file (written by the code of d05b59a84) still runs, verifies and inspects as before, and that the refusal of adaptation on it says how to rebuild it."
+
+**D8, the refusal of an old file.** Where the file has no section but its recipe builds a mesh with a lattice, the refusal goes on: `because it was built before build_mesh recorded the lattice; build it again under another name with build_mesh {"family":...,"params":{...}} and give the new file as mesh.file`, with the recipe's family and the parameters that were given.
+Every other file without the section keeps D4's text.
+
+**The old files.** `crates/rcfd-mcp/tests/old_built_box_f1095.rs` (T2) compiles on d05b59a84 too. After the build word it is copied into a `git archive` of d05b59a84 with a target folder of its own, and its ignored test `write_the_old_files` is run there once with `F1095_OLD_OUT` set.
+It writes, for the boxes K1 to K3, the mesh file and its recipe, and in `facts.json` what that code says of them: the reply of `verify`, the whole reply of `inspect_mesh`, and the hashes of `u`, `p` and the face flux after 20 iterations of a lid-driven flow. It does all of it twice in different folders and stops if the facts differ.
+The files are committed under `crates/rcfd-mcp/tests/data/old_built_box_f1095/` before the registered run and not written again. Preparing them is no run of a check. The two other boxes are added because they stand in the same place as the cavity.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| O1 | a6 | K1 to K3 as d05b59a84 wrote them: no lattice in the file; `verify` equal; every value recorded from `verify` (but the running package version), `inspect_mesh` and the run is the same now; the run's bits are the generator's | as stated, 3 of 3 | the lead's words; Bit | equal | 1 | unchanged default output |
+| O2 | a3 | the same with `[mesh.adapt]`: refused at `mesh.source`, naming the section and the `build_mesh` call; that call, sent as it stands with a name, gives a file of the same mesh, which adaptation takes | as stated, 3 of 3 | the lead's words; D8 | as stated | 1 | code verification |
+
+On another platform than 64-bit Windows, O1 compares the run with the generator's only, because the bits of a run belong to the platform. A key that a later item adds to a reply is no difference; a recorded value that changes is one.
+
+| Id | Mutation | Caught by |
+|---|---|---|
+| MU6 (committed) | `verify` compares an old file with the rebuilt bytes that hold the lattice | O1 (and B3) |
+
+T2 belongs to the registered run, after T. No other row and no limit changes.
+
+**The proof of the edits**, in a scratch copy, in this order, because the maintainer may answer the first before the second: F-1094's edit of `inspect_mesh_families_f1158.rs` alone, on d05b59a84, where that file must pass; then both items' edits on this branch, where the three files must pass.

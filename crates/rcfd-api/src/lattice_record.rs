@@ -7,7 +7,7 @@
 
 use crate::case::{Case, Diagnostic};
 use rcfd_io::native_mesh::{mesh_differences, read_lattice, Lattice};
-use serde_json::Value;
+use serde_json::{json, Map, Value};
 
 /// The record of a generator case: the base lattice with `max_level` 0, since how far a run refines is the case's
 /// `mesh.adapt.max_level`. `None` for a mesh that the generator path does not adapt.
@@ -21,7 +21,8 @@ pub(crate) fn of_file(case: &Case) -> Result<Case, String> {
     let file = file.as_ref().and_then(Value::as_str).unwrap_or_default();
     let got = crate::built::file_of(case).and_then(read_lattice).flatten().ok_or_else(|| {
         format!(
-            "mesh.file = \"{file}\" holds no section 'provided/lattice' (build_mesh writes it for cavity_2d, for a uniform box_2d without wall layers or a periodic side, and for box_3d of section box)"
+            "mesh.file = \"{file}\" holds no section 'provided/lattice' {}",
+            again(case).unwrap_or_else(|| "(build_mesh writes it for cavity_2d, for a uniform box_2d without wall layers or a periodic side, and for box_3d of section box)".into())
         )
     })?;
     let no_recipe = || {
@@ -35,6 +36,17 @@ pub(crate) fn of_file(case: &Case) -> Result<Case, String> {
         )),
         None => Ok(recipe),
     }
+}
+
+/// How to build the file again with its lattice: the `build_mesh` call of its recipe, for a file that a build before F-1095
+/// wrote (ADR 1364, amendment 2). `None` where the recipe's mesh has no lattice.
+fn again(case: &Case) -> Option<String> {
+    let built = crate::built::of(case)?;
+    of_generator(&built.case)?;
+    let given = built.params.iter().filter(|(_, v)| v["default"] != true);
+    let params: Map<String, Value> = given.map(|(k, v)| (k.clone(), v["value"].clone())).collect();
+    let call = json!({"family": built.family, "params": params});
+    Some(format!("because it was built before build_mesh recorded the lattice; build it again under another name with build_mesh {call} and give the new file as mesh.file"))
 }
 
 /// The case's mesh, as its run reads the file, against the mesh of `recipe`: the first difference.
