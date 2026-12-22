@@ -171,3 +171,23 @@ Also changed: F1 ran Euler beside BDF2, which no row asks for. Its flow diverged
 the 1.5 times larger diagonal and stayed at 4e-15. The Euler run is taken out of the test.
 
 Run again: `sliding_bdf2_f1047` of rcfd-fv and of rcfd-api whole and F1, once, with every limit as registered.
+
+## Amendment 2 (2026-12-22, after the first mutation runs, before the runs it asks for)
+
+1. **MV1 was not caught.** The flux of a rigid rotation has no net outflow from a rotor cell at any speed, so U1 and U3 cannot see
+   whether the rotor faces carry the speed of the end of the step or the mean speed of the step; at constant speed the two are
+   the same. No registered row covers D1 on the rotor faces. New row, with its limit fixed here before its first run:
+
+   | Check | Limit | Source | Estimate | Margin | Kind |
+   | --- | --- | --- | --- | --- | --- |
+   | U5 in the runs of U1: `m3` on every rotor face that is not an interface face against `m^{n+1} (c0 s1 - (c2/r) s0)/s1`, `s = sin(turn of the step)/dt` (the swept volume of a turning facet is proportional to the sine), over the largest `m^{n+1}` | `<= 1e-12` | tolerances row 2 (rounding) | 1e-14 | 100 | code verification |
+
+2. **MV5 as written was no test of I2**: it overwrote the last level before the step had read it, which made every step an Euler step
+   in both runs. It is written again so that the level becomes current at the trial, after the read.
+3. **V1 gets a second case**, with and without SST: the first BDF2 step after three Euler steps, where the solver and the model hold
+   an older level that must not be used. From a fresh start the code cannot go wrong there, so MV4 needs it. Its limit is V1's.
+   It had been run once, and met, before this text.
+4. **Build folder.** The mutations were first built in the target folder of the worktree. A mutated build may then be taken as
+   fresh (ADR 1285, addendum 1). The registered run and the run of amendment 1 came before the first mutation. V1's second case
+   did too. All the same the workspace crates were cleaned from that folder, mutations are built in a folder of their own from
+   here on, and **all three test files and every mutation are run again**.
