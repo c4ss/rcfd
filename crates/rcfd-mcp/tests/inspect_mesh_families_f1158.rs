@@ -124,6 +124,16 @@ fn flow_builds() -> Vec<(&'static str, &'static str, Value)> {
             "registry_backward_step",
             json!({"l_in": 10.0, "l_out": 40.0, "h_in": 8.0, "step": 1.0, "depth": 0.1, "n": [40, 160, 32, 8]}),
         ),
+        // ADR 1257: the 2-D block families of F-1090
+        ("b1", "box_2d", json!({"nx": 6, "ny": 4, "ly": 0.5, "periodic_y": true})),
+        ("b2", "channel_2d", json!({"nx": 12, "ny": 8, "grading": 3.0})),
+        (
+            "b3",
+            "channel_2d_interface",
+            json!({"nx": 6, "ny": 4, "nx_right": 8, "ny_right": 6}),
+        ),
+        ("b4", "wedge_2d", json!({"nx": 30, "ny": 10})),
+        ("b5", "nozzle_2d", json!({"nx": 30, "ny": 8})),
     ]
 }
 
@@ -245,7 +255,7 @@ fn k0_the_families_built_are_every_build_family() {
         .chain(solid_builds())
         .map(|(_, f, _)| f.to_string())
         .collect();
-    let all = listed == built && built.len() == 13;
+    let all = listed == built && built.len() == 18;
     println!(
         "K0: listed {listed:?}, built {built:?} ({} names): {}",
         built.len(),
@@ -324,9 +334,9 @@ fn f1_flow_families_report_the_file_own() {
     println!(
         "F1: {} builds, {bad} differing items: {}",
         flow_builds().len(),
-        met(bad == 0 && flow_builds().len() == 12)
+        met(bad == 0 && flow_builds().len() == 17)
     );
-    assert_eq!(flow_builds().len(), 12, "F1: the registered builds");
+    assert_eq!(flow_builds().len(), 17, "F1: the registered builds");
     assert_eq!(bad, 0, "F1 missed");
 }
 
@@ -459,9 +469,9 @@ fn f3_list_meshes_gives_the_origin_of_every_family() {
     }
     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
-    let all = origins_ok == 16 && want.len() == 16 && others_bad.is_empty() && used;
+    let all = origins_ok == 21 && want.len() == 21 && others_bad.is_empty() && used;
     println!(
-        "F3: {} rows (total {}), {origins_ok} of 16 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+        "F3: {} rows (total {}), {origins_ok} of 21 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
         rows.len(),
         l["total"],
         others_bad,
