@@ -17,7 +17,7 @@
 //! sector with cyclic seams, one rotor.
 
 use crate::mesh::Mesh;
-use crate::motion::{mat_vec, moved_mesh, rotation_matrix, swept_volumes_about};
+use crate::motion::{mat_vec, moved_mesh, rotation_matrix, swept_volumes_cut, EdgeCut};
 use crate::non_conformal::{join_non_conformal_cylindrical, JoinReport};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -151,6 +151,7 @@ impl SlidingInterface {
             origin: self.origin,
             axis: self.axis,
             interface,
+            edge_cut: EdgeCut::default(),
         })
     }
 }
@@ -168,9 +169,16 @@ pub struct SlidingMesh {
     origin: Vec3,
     axis: Vec3,
     interface: Vec<bool>,
+    edge_cut: EdgeCut,
 }
 
 impl SlidingMesh {
+    /// Cut the quads swept by the rotor's edges on the way to this mesh as `cut` says (F-1044, ADR 1297); by the point
+    /// numbers unless this is called.
+    pub fn set_edge_cut(&mut self, cut: EdgeCut) {
+        self.edge_cut = cut;
+    }
+
     /// Number of rotor cells.
     pub fn n_rotor_cells(&self) -> usize {
         self.n_rotor_cells
@@ -282,7 +290,7 @@ impl SlidingMesh {
             .map(|&p| vec3::add(o, mat_vec(&r, vec3::sub(p, o))))
             .collect();
         let old = moved_mesh(&self.mesh, back)?;
-        let w = swept_volumes_about(&old, self.mesh.points(), None);
+        let w = swept_volumes_cut(&old, self.mesh.points(), None, self.edge_cut);
         Ok(w.into_iter()
             .enumerate()
             .map(|(f, x)| if self.is_rotor_face(f) { x } else { 0.0 })
