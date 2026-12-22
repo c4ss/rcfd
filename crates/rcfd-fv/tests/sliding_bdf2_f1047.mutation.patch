@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test sliding_bdf2_f1047 u_uniform_flow_stays_uniform
+diff --git a/crates/rcfd-fv/src/pimple/sliding_bdf2.rs b/crates/rcfd-fv/src/pimple/sliding_bdf2.rs
+index 432708b97..0ee96333b 100644
+--- a/crates/rcfd-fv/src/pimple/sliding_bdf2.rs
++++ b/crates/rcfd-fv/src/pimple/sliding_bdf2.rs
+@@ -240,7 +240,7 @@ impl SlidingHistory {
+         // D1: the mapped faces, then the closure on the interface
+         for (m, g0) in p.mesh_flux.iter_mut().zip(map) {
+             if let Some(g0) = g0 {
+-                *m = c0 * *m - c2 / r * l.mesh_flux[*g0];
++                let _ = (c0, c2, l.mesh_flux[*g0]);
+             }
+         }
+         let (v1, v0, v00) = (g.mesh.cell_volumes(), p.vol_old, &l.vol);

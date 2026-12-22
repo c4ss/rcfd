@@ -843,16 +843,17 @@ impl MeshTechnique for SlidingJoin {
                         q.message()
                     ));
                 }
-                let mut st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
-                let older = match &mut self.bdf2 {
-                    Some(h) => h.annulus(s, cur, &new, &mut st, PartCoupling::LargestTarget, dt)?,
-                    None => None,
-                };
+                let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
                 // ADR 1155 D2: the radial inlet at the turned face centres, as ADR 1123's SW sets it
                 if let Some((patch, v)) = &self.radial_inlet {
                     set_radial_inlet(&mut s.u, &st.geom, patch, *v)?;
                 }
                 let gcl = st.gcl_residual;
+                let mut st = st;
+                let older = match &mut self.bdf2 {
+                    Some(h) => h.annulus(s, cur, &new, &mut st, PartCoupling::LargestTarget, dt)?,
+                    None => None,
+                };
                 let mut dpdn = if self.walls.is_empty() {
                     Vec::new()
                 } else {
