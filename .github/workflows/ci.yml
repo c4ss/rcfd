@@ -197,6 +197,9 @@ jobs:
         # The json report is read by the next step.
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: playwright-results.json
+          # F-992 (ADR 1373): a Playwright trace of each failed test, in test-results/<test>/trace.zip (open it with
+          # npx playwright show-trace): the runner's steps, and the Studio's window (DOM snapshots, console, requests).
+          RCFD_TEST_TRACE: windows
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             RCFD_TEST_ELECTRON_ARGS="--ignore-gpu-blocklist --enable-unsafe-webgpu" xvfb-run --auto-servernum npx playwright test --reporter=list,html,json
@@ -255,19 +258,49 @@ jobs:
           for (const w of stale) console.log(`listed, but no such ${allowed.has(w) ? "skipped test" : "test"} in the report: ${w}`);
           if (tests === 0 || bad.length > 0 || stale.length > 0) process.exit(1);
           '
-      - name: upload the Playwright report and test results
-        # Also from a job that passed (ADR 1245): the json report of a run with no failure is otherwise never kept, and the
-        # step above can then be checked only against its printed lines.
+      - name: the machine of this job, by name
+        # Beside the times the timing specs wrote (long-tasks.json, p2.json): the hosted machines differ (ADR 1244 addendum 4).
         if: ${{ !cancelled() }}
+        run: |
+          node -e '
+          const os = require("node:os"), fs = require("node:fs");
+          fs.mkdirSync("test-results-visual", { recursive: true });
+          const c = os.cpus();
+          fs.writeFileSync("test-results-visual/machine.json", JSON.stringify({ cpu: c[0]?.model, logical: c.length, totalMemGB: os.totalmem() / 2 ** 30,
+            system: `${os.type()} ${os.release()}`, image: process.env.ImageOS, imageVersion: process.env.ImageVersion }, null, 1) + "\n");
+          '
+          cat test-results-visual/machine.json
+      - name: no token and nothing personal in what is uploaded
+        # The repository is public, and so are its artifacts. A trace holds pages, requests, console lines and paths of the
+        # runner. This reads every file, inside zip files too, and a finding stops the upload (ADR 1373).
+        id: artifacts
+        if: ${{ !cancelled() }}
+        env:
+          CHECKED_TOKEN: ${{ github.token }}
+        run: |
+          files=()
+          for f in playwright-report test-results playwright-results.json test-results-visual/machine.json \
+                   test-results-visual/f832/long-tasks.json test-results-visual/f807/p2.json; do
+            if [ -e "$f" ]; then files+=("$f"); fi
+          done
+          python ../../scripts/check_studio_artifacts.py "${files[@]}"
+      - name: upload the Playwright report, the traces and the test results
+        # Also from a job that passed (ADR 1245): the json report of a run with no failure is otherwise never kept, and the
+        # skip step above can then be checked only against its printed lines.
+        if: ${{ !cancelled() && steps.artifacts.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: studio-web-${{ matrix.os }}-${{ github.sha }}
+          # the same list as the step before
           path: |
             apps/studio-web/playwright-report/
             apps/studio-web/test-results/
             apps/studio-web/playwright-results.json
+            apps/studio-web/test-results-visual/machine.json
+            apps/studio-web/test-results-visual/f832/long-tasks.json
+            apps/studio-web/test-results-visual/f807/p2.json
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7
       # THIRD_PARTY_LICENSES.md lists the npm lock file too (ADR 0801 Q4); the script reads Cargo.lock through
       # `cargo metadata --offline`, so the registry is fetched first (the toolchain is the one installed at the head of the
       # job). Once is enough: the list does not depend on the runner.
