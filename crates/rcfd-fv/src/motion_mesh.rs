@@ -124,6 +124,11 @@ pub trait MotionSource {
     fn system(&self) -> Option<&DofSystem> {
         None
     }
+    /// The number of equal sectors of the rotor of which the mesh technique carries one: the torque on the whole rotor is
+    /// that many times the one on the technique's walls (F-1067, ADR 1274).
+    fn sectors(&self) -> f64 {
+        1.0
+    }
 }
 
 /// A function of time.
@@ -363,6 +368,10 @@ impl MotionSource for SolvedRotation {
 
     fn system(&self) -> Option<&DofSystem> {
         Some(&self.accepted)
+    }
+
+    fn sectors(&self) -> f64 {
+        self.sectors
     }
 }
 

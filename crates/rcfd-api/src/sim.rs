@@ -3100,6 +3100,20 @@ impl Simulation {
         self.motion_recorder().map_or(&[], |r| r.histories())
     }
 
+    /// Sub-iterate every step of the solved motion of a `[mesh.sliding]` run on the torque of the fluid (F-1067, ADR 1274),
+    /// or step it explicitly with `None`, as a new run does. A step that does not converge within its cap stops the run
+    /// with the flow and the motion of its start. Refused for a run without a solved motion on `[mesh.sliding]` and for
+    /// invalid settings.
+    pub fn set_rotation_coupling(
+        &mut self,
+        coupling: Option<rcfd_fv::motion_coupling::RotationCoupling>,
+    ) -> std::result::Result<(), String> {
+        match self.sliding.as_mut() {
+            Some(s) => s.set_coupling(coupling),
+            None => Err("rotation coupling: the case has no [mesh.sliding]".into()),
+        }
+    }
+
     /// The interface faces of the current joined mesh of a `[mesh.sliding]` run (F-303, ADR 0637); `None` without the table.
     pub fn sliding_interface_faces(&self) -> Option<&[usize]> {
         self.sliding.as_ref().map(|s| s.interface_faces())
