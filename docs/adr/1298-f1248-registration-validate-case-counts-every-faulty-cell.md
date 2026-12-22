@@ -166,3 +166,52 @@ step after the read spoils. `analysis_setup` and `rcfd validate`, which report t
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed. Commits: cec89692d this registration,
+alone; a6ee71d8d the code, the tests and the two pages; bd0c0262d the committed mutation MU1; then the results commit. The run was
+made once, on bd0c0262d, in the release profile.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | 0 different; 13 of 13 texts | 0 different on 2000 random meshes (714 valid) and 4 by hand; 13 of 13 | met |
+| V2 | 0 different | 0 counts, 0 names (up to 18 faulty cells) | met |
+| V3 | 8000; 5 kept, 0 to 4 | 8000; 5 kept, 0 to 4 | met |
+| S1 | 5, 24, 1, 0 | 5 (cells 3, 8, 12, 13, 23), 24, 1 (cell 23), 0 | met |
+| S2 | 8000 of 8000, 5 listed, flow and solid | the same, both | met |
+| S3 | 3 of 12, cells 2, 5, 9 | the same in all 5 (Gmsh, CalculiX, Fluent, CGNS, recipe) | met |
+| S4 | 3 of 80, cells 19, 20, 79 | the same | met |
+| S5 | the counts of S3 and S4 | the same in all 5 | met |
+| S6 | 0 MG007; VC110 in the last two | 0 in 10 calls; VC110 in the last two | met |
+| S7 | 0 different | 0, in S1 to S5 | met |
+| S8 | 0 | 0 files in 27 calls | met |
+| E1 | 0 failed | rcfd-api 167 passed, rcfd-io 40, rcfd-mcp 18, rcfd-mesh 82; 0 failed | met |
+| E2 | 0 failed | 0 failed in 19 files | met |
+| E3 | 0 failed | 0 failed in 17 files | met |
+| B1 | 0 failed | 3 passed, 1 ignored | met |
+
+N1, `docs_site`, the proposal check, the patch check and `process_report --check` are made on the results commit; their output
+and the gate's number are in the report to the lead.
+
+**Mutations**, on a `git archive` copy with a target folder of its own, each compiled; the unchanged copy passed both test files
+first. MU1 caught by S1 (and S2 to S5), MU2 by V1 (760 different), MU3 by V1 (12 different), MU4 by V3 (and V2), MU5 by S1,
+MU6 by S5 (prisms and shells). 6 of 6 caught by their catcher.
+
+**Deviations.** `fmt_check` and clippy (`--release`, `-D warnings`, `--all-targets`; clean) were made before the registered run,
+on the same Rust text, not after it. S7 was checked in S5 too.
+
+**Held.** The description of the tool `validate_case` (`crates/rcfd-mcp/src/project.rs`) and its golden
+`tools_list_project_f270.json` do not name MG007, as the brief says. If it should: after "MG006 duplicated nodes (warning; count,
+pairs)" the clause ", MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells)", which
+changes one existing string of the golden.
+
+Size (actual): done; 0; 0; 0; 300000 (the bytes read are an estimate).
+
+Decision by the registered rule: **done**, given N1 on the results commit.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1298, 2026-12-22, done: validate_case reports MG007 where the read of a mesh file fails Mesh::validate, with the number of faulty cells and the first five, found by the one function validate itself uses. The count equals the registered number on every seed: OpenFOAM 5, 24, 1 and 0 of 24, a native file 8000 of 8000, Gmsh, CalculiX, Fluent, CGNS and a recipe 3 of 12, Exodus 3 of 80, and five solid cases; no code on the good meshes or where another step refuses. validate equals a frozen copy of itself on 2000 changed meshes (all 13 messages), defaults and existing tests unchanged, nothing written, 6 of 6 mutations caught. The tool description does not name MG007 yet (golden edit, held).

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1298",
+  "item": "F-1248",
+  "base": "4fda3080fdd94d299f98c0544ecb219c68499bc2",
+  "status": "done",
+  "note": "ADR 1298, 2026-12-22, done: validate_case reports MG007 where the read of a mesh file fails Mesh::validate, with the number of faulty cells and the first five, found by the one function validate itself uses. The count equals the registered number on every seed: OpenFOAM 5, 24, 1 and 0 of 24, a native file 8000 of 8000, Gmsh, CalculiX, Fluent, CGNS and a recipe 3 of 12, Exodus 3 of 80, and five solid cases; no code on the good meshes or where another step refuses. validate equals a frozen copy of itself on 2000 changed meshes (all 13 messages), defaults and existing tests unchanged, nothing written, 6 of 6 mutations caught. The tool description does not name MG007 yet (golden edit, held).",
+  "follow_ups": []
+}
