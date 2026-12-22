@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1273",
+  "item": "F-1046",
+  "base": "6079d6da64cb4bb90ad5e843ac7b9a5025a47156",
+  "status": "partial",
+  "note": "ADR 1273, 2026-12-22, partial: turbulence.model = k_omega_sst runs with [mesh.sliding] on the annulus and sector pairs with piso or pimple; the decaying free stream stays uniform to 5.8e-14 and equals the mesh at rest to 5.3e-15 (the sector with 30 outer iterations; with 2 it is non-uniform by 1.3e-4, as the frozen sector is), the k flux over the interface is conservative to 2.6e-16, both wall treatments use the wall-relative velocity, the torque checks hold (wall functions 5.420e-5 against 5.442e-5 N m, a margin of 1.004; low-Re 2.525e-5 against 5.152e-5), other models stay refused, laminar runs keep their bits, 6 of 6 mutations caught; missed: equality with the frozen join at zero speed.",
+  "gap": "At zero angular velocity the sliding run differs from the frozen join by up to 5.6e-3 in velocity and 6.4e-4 in k (limit 1e-12; Z1 to Z4 of ADR 1273). The sliding step remaps the interface flux even when the rotor does not move, in laminar runs too; with that flux kept the difference is 0. The remedy would change laminar results, so it needs an opt-in or the maintainer's word.",
+  "follow_ups": [
+    {
+      "key": "keep-interface-flux",
+      "title": "Sliding step that keeps the interface flux where the rotor has not moved",
+      "deps": [
+        "F-1046"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), a sliding step keeps the old flux and its defect on interface faces that did not change; at zero angular velocity the runs Z1 to Z4 of ADR 1273 and the same four laminar equal the frozen join within 1e-12 (ADR 1273 measured 5.6e-3 to 1.2e-3 in velocity), and the uniform-flow, GCL and interface-flux checks of ADR 0637 and ADR 0646 hold with the opt-in at their limits."
+    },
+    {
+      "key": "seams-new-level",
+      "title": "k and omega solved with the true seams of a sector at the new level",
+      "deps": [
+        "F-1046"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), k and omega of k_omega_sst take the partner value of every periodic pair at the new level; the run US of ADR 1273 with 2 outer iterations stays uniform within 1e-10 and equals the mesh at rest within 1e-12, on the sliding and on the frozen sector (ADR 1273 measured 1.3e-4), and the sliding sector at zero speed equals the frozen one as closely as without the opt-in."
+    }
+  ]
+}

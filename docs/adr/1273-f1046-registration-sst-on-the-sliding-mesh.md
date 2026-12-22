@@ -246,3 +246,103 @@ ignored `*_known_miss` records with their limit.
 The diagnostic tests already ran forms of the corrected US (3 steps), E1 and L1 set-ups, so those outcomes were partly known when
 this was written. **Consequence for the decision rule:** Z missed for a reason that is not a defective set-up, so the outcome
 is partial whatever the remaining runs give.
+
+## Addendum 1: results (2026-12-22)
+
+Release profile, Windows, the shared machine. Code of the item: commit d544e9dc3; the monitor was changed after the corrected
+runs (f87605937, deviation 3). Corrected tests: 2309873f1.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| U1 | UA 5.781e-14; US (30 outer iterations, amendment 2) 1.158e-14, with a re-imaging step | 1e-10 | yes |
+| U2 | UA k 4.946e-15, omega 5.260e-15; US k 3.593e-15, omega 4.483e-15 | 1e-12 | yes |
+| U3 | k 2.620e-6, omega 2.665e-15 | 1e-3 | yes |
+| C1 | FA 1.540e-16; FS 2.615e-16, up to 43 wrap pairs | 1e-10 | yes |
+| C2 | GCL 1.044e-14 and 1.119e-14; smallest k or omega 7.475e-3 and 1.154e-4 | 1e-12; above 0 | yes |
+| **Z1** | u 5.600e-3, k 1.459e-4, omega 1.137e-5, nu_t 1.018e-4 | 1e-12 | **no** |
+| **Z2** | u 5.197e-3, k 2.189e-4, omega 2.608e-5, nu_t 1.034e-4 | 1e-12 | **no** |
+| **Z3** | u 1.271e-3, k 6.439e-4, omega 3.067e-5, nu_t 2.065e-3 | 1e-12 | **no** |
+| **Z4** | u 1.190e-3, k 2.341e-4, omega 1.781e-5, nu_t 1.749e-3 | 1e-12 | **no** |
+| W1 | 0 with both treatments (amendment 2) | 1e-8 | yes |
+| W2 | 7.216e-16 m at steps 100 and 210; leaving out the images would be wrong by 0.313 m at step 100 | 1e-12 m | yes |
+| T0 | wall functions 2.747e-6 (limit 3.568e-4); low-Re 1.880e-6 (limit 4.671e-6) N m | 1.5 times the conforming difference | yes |
+| T1 | 5.420e-5 N m | 5.442e-5 N m | yes, barely |
+| T2 | 2.525e-5 N m | 5.152e-5 N m | yes |
+| E1 | 12 of 12 (amendment 2) | 12 of 12 | yes |
+| E2 | 3 of 3 | 3 of 3 | yes |
+| L1 | 6.661e-16 (amendment 2); the molecular load would differ by 3.3 percent | 1e-8 | yes |
+| B1 | 0 failed; `baseline_hashes` unchanged | 0 failed | yes |
+| B2 | NA 826892 bytes and FS 126350 bytes, equal to the base program's | equal | yes |
+| B3 | 0 failed | 0 failed | yes |
+
+**T1 is a weak pass.** Its margin is 1.004, not the 15 estimated. The torques (N m, t = 3 s):
+
+| | C1 | C2 | C3 | S |
+|---|---|---|---|---|
+| TW | -2.036019e-3 | -2.088446e-3 | -2.124728e-3 | -2.034246e-3 |
+| TL | -2.223309e-3 | -2.260325e-3 | -2.294673e-3 | -2.285575e-3 |
+
+The sliding torque differs from the conforming one on the same radial cells by 2.6 percent (TW) and 1.1 percent (TL), and the
+conforming differences fall only by factors of 1.45 and 1.08 per refinement of 1.5, so the conforming sequence is not in its
+asymptotic range and the limit is loose. The checks hold as registered; they do not show a converged torque. After 25 steps
+the two differ by about 0.1 percent (T0), so the difference grows with time. Its cause was not looked for.
+
+**Z, diagnosis** (amendment 2): the sliding step remaps the old interface flux at zero speed too, laminar as well. With the
+flux and its defect kept on such a step (scratch copy only) the difference is exactly 0 in u and k on the annulus and the
+sector, low_re, `pimple` with 2 outer iterations, 10 steps, laminar and SST; `piso` and `automatic` were not tried.
+
+**A limitation of the sector.** With few outer iterations the lagged true seams leave the free stream non-uniform by about 1e-4
+(first run of US, 2 outer iterations), on the frozen sector too. The passing US runs use 30.
+
+**Mutations** on a scratch copy:
+
+| Id | Caught by | Measured |
+|---|---|---|
+| MU1 (committed) | U1, U2 | spread 6.005e-7 (UA), 4.179e-7 (US) |
+| MU2 | U1, U2 | spread 8.104e-4 (UA), 1.809e-3 (US) |
+| MU3 | C1 on FS | 3.485e-4 |
+| MU4, dropped from the solve alone and from the couplings themselves | C1 on FS | 9.385e-5 in both forms |
+| MU5 | W2 | 4.520e-4 m |
+| MU6 | W1 | 4.330e-1 (automatic), 4.168e-1 (low_re) |
+
+**Deviations.** (1) The first run missed nine rows; amendment 2 lists them, four set-ups were corrected and the first forms are
+ignored records. (2) Diagnostic tests ran before the corrected runs, as amendment 2 says. (3) The first form of the monitor
+`sliding_k_flux` computed the wrap couplings again in place of taking those of the solve, so it could not have seen a solve
+that lagged them. It was corrected after C1 was measured, and C1 was run again with the same result. (4) The first
+diagnostic build shared the target folder of the worktree; the worktree's sources were then touched and built again before the
+corrected runs.
+
+**Checks of the tree.** `--lib` of rcfd-fv 117, rcfd-turb 25, rcfd-api 162 passed; the feature-registry tests and `docs_site`
+pass; `fmt_check` and clippy with `-D warnings` of the three crates are clean; every tracked mutation patch applies.
+
+**Not run.** The hosted gate is read by the lead.
+
+Size, actual: partial; 1; 1; 1; about 900000 (the bytes read are an estimate, they were not counted).
+
+**Decision by the registered rule: partial.** Clause a7 is missed by Z1 to Z4 for a reason that is not a defective set-up. Every
+other row holds, U1, U2, W1, E1 and L1 after amendment 2.
+
+### Open questions for the maintainer
+
+1. **How should a sliding run at zero speed become equal to the frozen join (a7)?** (a) An opt-in key that keeps the interface flux
+   on faces that did not move, for laminar and SST runs, as an item of its own. (b) The same as the default: it changes the
+   results of laminar sliding runs. (c) Only for SST runs at exactly zero speed: a7 would pass, and nothing changes at any
+   other speed. Recommendation: (a). It is open because (b) changes default results.
+
+### For the lead: roadmap entries
+
+F-1046: partial. Note:
+
+> ADR 1273, 2026-12-22, partial: turbulence.model = k_omega_sst runs with [mesh.sliding] on the annulus and sector pairs with piso or pimple; the decaying free stream stays uniform to 5.8e-14 and equals the mesh at rest to 5.3e-15 (the sector with 30 outer iterations; with 2 it is non-uniform by 1.3e-4, as the frozen sector is), the k flux over the interface is conservative to 2.6e-16, both wall treatments use the wall-relative velocity, the torque checks hold (wall functions 5.420e-5 against 5.442e-5 N m, a margin of 1.004; low-Re 2.525e-5 against 5.152e-5), other models stay refused, laminar runs keep their bits, 6 of 6 mutations caught; missed: equality with the frozen join at zero speed.
+
+Gap:
+
+> At zero angular velocity the sliding run differs from the frozen join by up to 5.6e-3 in velocity and 6.4e-4 in k (limit 1e-12; Z1 to Z4 of ADR 1273). The sliding step remaps the interface flux even when the rotor does not move, in laminar runs too; with that flux kept the difference is 0. The remedy would change laminar results, so it needs an opt-in or the maintainer's word.
+
+Follow-up, deps F-1046: Sliding step that keeps the interface flux where the rotor has not moved.
+
+> Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), a sliding step keeps the old flux and its defect on interface faces that did not change; at zero angular velocity the runs Z1 to Z4 of ADR 1273 and the same four laminar equal the frozen join within 1e-12 (ADR 1273 measured 5.6e-3 to 1.2e-3 in velocity), and the uniform-flow, GCL and interface-flux checks of ADR 0637 and ADR 0646 hold with the opt-in at their limits.
+
+Follow-up, deps F-1046: k and omega solved with the true seams of a sector at the new level.
+
+> Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), k and omega of k_omega_sst take the partner value of every periodic pair at the new level; the run US of ADR 1273 with 2 outer iterations stays uniform within 1e-10 and equals the mesh at rest within 1e-12, on the sliding and on the frozen sector (ADR 1273 measured 1.3e-4), and the sliding sector at zero speed equals the frozen one as closely as without the opt-in.
