@@ -103,3 +103,55 @@ asks for a material on every element (`MaterialUnassigned`, element 40, in the b
 Correction, in the test alone: the helper gives the block its material too, which the centre of the stub does not depend on. No limit and no library code
 changes. `b_r_a_rigid_region_beside_the_block` stays as an ignored record; `b_r_a_rigid_region_beside_the_block_corrected` has every member of both rows
 and is run once.
+
+## Addendum 2: results (2026-12-22)
+
+Library code of 84b1b5133. B and R are from the corrected run (test of bd75b5278), which ran the other rows of the file again with the same numbers.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| B | first run: not reached; corrected run: `.vtu` and report equal, 4 of 4 | 4 of 4 | yes, in the corrected run |
+| R | first run: not reached; corrected run: 6.4e-15 | 1e-12 | yes, in the corrected run |
+| C1 | 6.0e-14 (24 nodes, 5.0371e-6 m) | 1e-9 | yes |
+| C2 | 4.7e-6 (712.2364 Hz against 712.2331) | 1e-3 | yes |
+| Y | 4 of 4 | 4 of 4 | yes |
+| N | 4 of 4 | 4 of 4 | yes |
+| V | as stated | as stated | yes |
+| X | all pass, unedited | pass | yes |
+
+**What was wrong and is corrected.** Before D1 all four cases of Y ran and wrote their files, as MU1 shows: with the region inside the load-only set there was no
+rigid set at all, with shared elements a part of one. No case of the page or of the tests had the two keys on one set.
+
+**What the lead asked of a region beside the block.** Its reference, when left out, is the centre of mass of its own elements. The rigid body has the region's mass and the
+block's, the latter as point masses on the shared nodes. The block's loads act on those nodes with their force and moment, so on the rigid body.
+
+**Mutations** (a copy with a target folder of its own, each made and run once):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | Y (4 of 4), and V | yes |
+| MU2 | Y (`link`, `most`), and V | yes |
+| MU3 | C1 (0.069), and C2 (0.23) | yes |
+| MU4 | R (0.01), and B | yes |
+
+MU4 changes bytes, since the solve is written in the motion of the reference. The place of the reference changes the result by rounding alone: the displacements of the two
+static cases of B by key, reference left out and (0.9, 0, 0), read from their `.vtu` files after the run, differ by 1.5e-12 relative (not a registered row).
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-api`: exit 0. Clippy of `rcfd-api` with `--release --all-targets -- -D warnings`: exit 0. `git apply
+--check`: 384 of 384 patches.
+
+**Deviations.** Addendum 1. **Not run**: the ignored records; the three keys together; the other analyses. No hosted gate was started, as the lead asked.
+
+**Decision by the registered rule.** Every row is met and every mutation caught. A correction of a faulty set-up leaves the decision to the lead. Proposed: **done**.
+
+Size (actual): done; 0; 0; 0; about 120000 (an estimate, not counted)
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1287, 2026-12-22, done: load-only sets together with rigid_sets.<name>.element_set (F-1121). A region with a load-only element is now refused at the key of the rigid set with its line (4 of 4); before, such a case ran without the rigid set or with a part of it. A rigid region beside a load-only block equals the case with the rigid set written by hand, byte for byte (4 of 4, the reference left out or given), its default reference is the centre of its own elements, and it carries the block's mass and loads: static closed form 6.0e-14 (limit 1e-9), first axial mode 4.7e-6 (limit 1e-3); validate_case gives VC260 for one set with both keys; 4 of 4 mutations caught. Earlier miss, which stays on record: the byte comparison was not reached in the first run, because a helper of the test left a set without a material.

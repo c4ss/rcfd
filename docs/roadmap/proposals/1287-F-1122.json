@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1287",
+  "item": "F-1122",
+  "base": "e0839ec62ac29a787a547a81bc22a351c940f8f6",
+  "status": "done",
+  "note": "ADR 1287, 2026-12-22, done: load-only sets together with rigid_sets.<name>.element_set (F-1121). A region with a load-only element is now refused at the key of the rigid set with its line (4 of 4); before, such a case ran without the rigid set or with a part of it. A rigid region beside a load-only block equals the case with the rigid set written by hand, byte for byte (4 of 4, the reference left out or given), its default reference is the centre of its own elements, and it carries the block's mass and loads: static closed form 6.0e-14 (limit 1e-9), first axial mode 4.7e-6 (limit 1e-3); validate_case gives VC260 for one set with both keys; 4 of 4 mutations caught. Earlier miss, which stays on record: the byte comparison was not reached in the first run, because a helper of the test left a set without a material.",
+  "follow_ups": []
+}
