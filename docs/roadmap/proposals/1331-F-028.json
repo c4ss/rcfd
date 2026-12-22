@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1331",
+  "item": "F-028",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "done",
+  "note": "ADR 1331, 2026-12-22, done: v on the horizontal centreline of the cavity against Ghia's Table II, limit 0.02 of the lid speed, on the meshes of the u comparison: Re 400 0.0019 (n = 80) and 0.0052 (n = 160) over 14 points, Re 1000 0.0112 (n = 128) over 15 points. The point Re 400, x = 0.9063 is a misprint of the table (ADR 0064) and was left out before the runs. At Re 1000 Ghia's table is itself up to 0.0185 from the spectral values of Botella and Peyret (secondary copy), and rcfd is within 0.0073 of them, so a finer mesh would come nearer to the limit; n = 256 was not run.",
+  "follow_ups": []
+}
