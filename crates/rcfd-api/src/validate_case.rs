@@ -864,12 +864,12 @@ fn flow(input: &Input) -> Report {
         out.extend(roles.diagnostics(input));
         roles.mark_graph(&mut graph);
     }
+    if let Some(m) = mesh.as_ref().filter(|_| sem_empty) {
+        motion_checks::flow(&settings, m, &graph, input, &mut out);
+    }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     if mesh.is_some() {
         participation_checks::flow(&case, &settings, input, &mut out);
-    }
-    if let Some(m) = mesh.as_ref().filter(|_| sem_empty) {
-        motion_checks::flow(&settings, m, &graph, input, &mut out);
     }
     Report {
         kind: "flow",
