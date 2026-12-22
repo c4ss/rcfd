@@ -19,6 +19,7 @@ use crate::error::{FemError, Result};
 use crate::geometric::{assemble_geometric, Prestress};
 use crate::model::{DofMap, SolidModel};
 use rcfd_linalg::eigen::{lowest_buckling_factors, BucklingEigenOptions, Factorisation, ResidualTest, SturmCheck};
+use rcfd_linalg::CsrMatrix;
 
 /// Options of [`factors`].
 #[derive(Debug, Clone, PartialEq)]
@@ -274,6 +275,26 @@ fn eigen_options(options: &BucklingOptions) -> BucklingEigenOptions {
     }
 }
 
+/// `a`, symmetric up to rounding, as the mean of itself and its transpose. An entry without a stored counterpart is
+/// left as it is.
+fn symmetrised(mut a: CsrMatrix) -> CsrMatrix {
+    for r in 0..a.n {
+        for k in a.row_ptr[r]..a.row_ptr[r + 1] {
+            let c = a.col[k];
+            if c <= r {
+                continue;
+            }
+            let start = a.row_ptr[c];
+            if let Ok(at) = a.col[start..a.row_ptr[c + 1]].binary_search(&r) {
+                let mean = 0.5 * (a.val[k] + a.val[start + at]);
+                a.val[k] = mean;
+                a.val[start + at] = mean;
+            }
+        }
+    }
+    a
+}
+
 /// [`factors`] on the transformation (ADR 0398 D2).
 fn factors_on_transformation(
     model: &SolidModel,
@@ -300,6 +321,13 @@ fn factors_on_transformation(
             ),
         });
     }
+    // ADR 1352: a rigid set alone has no stiffness against its translations in K_sigma, so the rounding of the reduction
+    // stands beside a zero diagonal, by which the eigensolver judges the symmetry.
+    let gr = if prestress.has_rigid_sets() {
+        symmetrised(gr)
+    } else {
+        gr
+    };
     if let Some((row, ratio)) = crate::mpc::zero_shift_failing_pivot(&kr)? {
         let name = crate::mpc::unknown_name(&tr, model, tr.independent()[row]);
         return Err(FemError::Solver {
