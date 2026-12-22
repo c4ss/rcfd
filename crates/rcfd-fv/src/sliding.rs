@@ -487,6 +487,42 @@ pub struct SlidingStep {
     pub flux_residual: f64,
 }
 
+/// The largest turn [rad] of a rotor at rest: rounding (ADR 1292 D1).
+pub(crate) const AT_REST: f64 = 1e-14;
+
+/// The old flux and defect of a step whose two joined meshes have the same faces (ADR 1292 D2): the solver's own flux and,
+/// on the internal faces, what it has beyond the interpolated velocity. `None` when a face joins other cells than before.
+pub(crate) fn kept_flux(
+    new: &FvGeometry,
+    old: &FvGeometry,
+    phi_old: &[f64],
+    u_old: &[Vec3],
+) -> Option<(Vec<f64>, Vec<f64>)> {
+    let (a, b) = (&new.mesh, &old.mesh);
+    if a.owner() != b.owner() || a.neighbour() != b.neighbour() || phi_old.len() != b.n_faces() {
+        return None;
+    }
+    let interp = face_flux(old, u_old, &vec![vec3::ZERO; b.n_boundary_faces()]);
+    let defect = (0..b.n_internal_faces()).map(|f| phi_old[f] - interp[f]).collect();
+    Some((phi_old.to_vec(), defect))
+}
+
+impl SlidingStep {
+    /// Keeps the old flux and its defect on the interface faces when the rotor did not turn in this step (F-1251, ADR 1292):
+    /// the step is then that of the frozen join. The arguments are those the data were built with. Returns whether the faces
+    /// were kept; a step in which the rotor turns is left as it is.
+    pub fn keep_interface_flux(&mut self, old_geom: &FvGeometry, phi_old: &[f64], u_old: &[Vec3]) -> bool {
+        if (self.angle - self.old_angle).abs() > AT_REST {
+            return false;
+        }
+        let Some((phi, defect)) = kept_flux(&self.geom, old_geom, phi_old, u_old) else {
+            return false;
+        };
+        (self.phi_old, self.old_defect) = (phi, defect);
+        true
+    }
+}
+
 /// The step data from the old joined mesh `old` (whose geometry the solver holds, `old_geom`, with the face flux `phi_old`
 /// and the cell velocity `u_old`) to the new joined mesh `new` of the same pair, for a step of size `dt` (ADR 0216 M2 to
 /// M4). Fails when the meshes are not of one pair, the sizes do not fit or the new mesh is not a valid geometry.

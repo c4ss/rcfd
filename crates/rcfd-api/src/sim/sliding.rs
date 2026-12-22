@@ -1284,6 +1284,18 @@ impl SlidingRun {
         }
     }
 
+    /// Keep the interface flux on the steps at rest, or not again (F-1251, ADR 1292).
+    pub(crate) fn set_keep_interface_flux(&mut self, on: bool) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { join, .. } => join.set_keep_interface_flux(on),
+            SlidingRun::Planar { .. } if on => {
+                return Err("keeping the interface flux is not available with the planar slider".into())
+            }
+            SlidingRun::Planar { .. } => {}
+        }
+        Ok(())
+    }
+
     /// The recorder of the run's motions; `None` without a motion.
     pub(crate) fn history(&self) -> Option<&Recorder> {
         match self {

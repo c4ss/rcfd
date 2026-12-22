@@ -1,0 +1,40 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_keep_flux_f1251 zl_laminar_at_rest_is_the_frozen_join
+diff --git a/crates/rcfd-fv/src/sliding.rs b/crates/rcfd-fv/src/sliding.rs
+index e3cfc6049..10786a809 100644
+--- a/crates/rcfd-fv/src/sliding.rs
++++ b/crates/rcfd-fv/src/sliding.rs
+@@ -503,8 +503,8 @@ pub(crate) fn kept_flux(
+         return None;
+     }
+     let interp = face_flux(old, u_old, &vec![vec3::ZERO; b.n_boundary_faces()]);
+-    let defect = (0..b.n_internal_faces()).map(|f| phi_old[f] - interp[f]).collect();
+-    Some((phi_old.to_vec(), defect))
++    let _ = interp;
++    Some((phi_old.to_vec(), Vec::new()))
+ }
+ 
+ impl SlidingStep {
+@@ -518,7 +518,8 @@ impl SlidingStep {
+         let Some((phi, defect)) = kept_flux(&self.geom, old_geom, phi_old, u_old) else {
+             return false;
+         };
+-        (self.phi_old, self.old_defect) = (phi, defect);
++        let _ = defect;
++        self.phi_old = phi;
+         true
+     }
+ }
+diff --git a/crates/rcfd-fv/src/sliding_periodic.rs b/crates/rcfd-fv/src/sliding_periodic.rs
+index 7322a9263..5992d78ce 100644
+--- a/crates/rcfd-fv/src/sliding_periodic.rs
++++ b/crates/rcfd-fv/src/sliding_periodic.rs
+@@ -90,7 +90,8 @@ impl PeriodicSlidingStep {
+         let Some((phi, defect)) = kept_flux(&self.geom, old_geom, phi_old, u_old) else {
+             return false;
+         };
+-        (self.phi_old, self.old_defect) = (phi, defect);
++        let _ = defect;
++        self.phi_old = phi;
+         true
+     }
+ }

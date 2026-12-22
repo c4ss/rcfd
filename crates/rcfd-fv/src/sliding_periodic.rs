@@ -25,7 +25,7 @@ use crate::bc::{FixedValue, Profile};
 use crate::convection::face_flux;
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
-use crate::sliding::{graph_balance, InterfaceSolve, PartCoupling};
+use crate::sliding::{graph_balance, kept_flux, InterfaceSolve, PartCoupling, AT_REST};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::{mat_vec, rotation_matrix};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingMesh, Periodicity, WRAP_A, WRAP_B};
@@ -79,6 +79,19 @@ impl PeriodicSlidingStep {
     /// The names of the two wrap patches, whose sizes change from step to step.
     pub fn wrap_patches() -> [&'static str; 2] {
         [WRAP_A, WRAP_B]
+    }
+
+    /// Keeps the old flux and its defect on the interface and wrap faces when the pair did not move in this step, as
+    /// [`SlidingStep::keep_interface_flux`](crate::sliding::SlidingStep::keep_interface_flux) (F-1251, ADR 1292).
+    pub fn keep_interface_flux(&mut self, old_geom: &FvGeometry, phi_old: &[f64], u_old: &[Vec3]) -> bool {
+        if self.images != 0 || (self.offset - self.old_offset).abs() > AT_REST {
+            return false;
+        }
+        let Some((phi, defect)) = kept_flux(&self.geom, old_geom, phi_old, u_old) else {
+            return false;
+        };
+        (self.phi_old, self.old_defect) = (phi, defect);
+        true
     }
 }
 

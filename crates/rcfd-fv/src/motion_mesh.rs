@@ -14,7 +14,7 @@ use crate::field::VectorField;
 use crate::fsi::WallPressure;
 use crate::geometry::FvGeometry;
 use crate::pimple::sliding_bdf2::{OlderLevel, SlidingHistory};
-use crate::pimple::{PimpleSolver, StepInfo};
+use crate::pimple::{PimpleSettings, PimpleSolver, StepInfo};
 use crate::region_dof::DofSystem;
 use crate::sixdof::{
     patch_force_moment, patch_force_moment_face_viscosity, patch_force_moment_wall_gradient, Body, BodyState,
@@ -645,6 +645,10 @@ pub struct SlidingJoin {
     record: Option<JoinRecord>,
     /// The step before, when the join steps with BDF2 (F-1047, ADR 1286).
     bdf2: Option<SlidingHistory>,
+    /// Keep the interface flux and its defect on a step at rest (F-1251, ADR 1292).
+    keep_flux: bool,
+    /// Whether the last step data kept them.
+    kept: bool,
 }
 
 /// `m` with the cell zone `rotor` of its rotor cells (ADR 0637 D2, ADR 0646 P1).
@@ -681,6 +685,22 @@ fn turn_walls(
     Ok(())
 }
 
+/// Refuses, by name, the settings with which a sliding step at rest is not the frozen step (ADR 1292 D4).
+pub fn keep_interface_flux_available(s: &PimpleSettings) -> Result<(), String> {
+    let what = if s.rhie_chow_step_consistent {
+        "the step-consistent Rhie-Chow form (rhie_chow_step_consistent)"
+    } else if s.fractional.is_some() {
+        "the fractional step"
+    } else if s.coupled_ddt_correction {
+        "coupled_ddt_correction"
+    } else {
+        return Ok(());
+    };
+    Err(format!(
+        "keeping the interface flux is not available with {what}: the sliding step leaves it out"
+    ))
+}
+
 impl SlidingJoin {
     /// The join of `pair` (its current mesh zoned); `walls` are the rotor's wall patches, turning at the pose's speed or at
     /// rest; `rho` and `nu` give the load.
@@ -698,7 +718,24 @@ impl SlidingJoin {
             pending: None,
             record: None,
             bdf2: None,
+            keep_flux: false,
+            kept: false,
         }
+    }
+
+    /// Keep the old flux and its Rhie-Chow defect on the interface faces in every step in which the rotor does not turn
+    /// (F-1251, ADR 1292), so that a rotor at rest is the frozen join; off for a new join. A turning step is unchanged, and so
+    /// the first one after a rest drops the defect that the rest has built up: a pressure pulse that a join without the opt-in
+    /// does not have. The step is refused with the consistent Rhie-Chow form, the fractional step and the coupled ddt
+    /// correction, which the sliding step leaves out.
+    pub fn set_keep_interface_flux(&mut self, on: bool) {
+        self.keep_flux = on;
+        self.kept = false;
+    }
+
+    /// Whether the step data built last kept the interface flux.
+    pub fn kept_interface_flux(&self) -> bool {
+        self.kept
     }
 
     /// Step with BDF2 (F-1047, ADR 1286) or, with `false`, with implicit Euler as a new join does; set
@@ -826,6 +863,9 @@ impl MeshTechnique for SlidingJoin {
         let turn = pose
             .turn
             .ok_or("the sliding join needs a pose with a turn about the pair's axis")?;
+        if self.keep_flux {
+            keep_interface_flux_available(&s.settings)?;
+        }
         let wall_omega = if self.walls_at_rest { 0.0 } else { turn.speed };
         let g = s.geom.clone();
         match &self.pair {
@@ -853,10 +893,14 @@ impl MeshTechnique for SlidingJoin {
                 }
                 let gcl = st.gcl_residual;
                 let mut st = st;
-                let older = match &mut self.bdf2 {
+                self.kept = self.keep_flux && st.keep_interface_flux(&g, &s.phi, &s.u.values);
+                let mut older = match &mut self.bdf2 {
                     Some(h) => h.annulus(s, cur, &new, &mut st, PartCoupling::LargestTarget, dt)?,
                     None => None,
                 };
+                if let (true, Some(h), Some(o)) = (self.kept, &self.bdf2, &mut older) {
+                    h.keep_interface_flux(s, o);
+                }
                 let mut dpdn = if self.walls.is_empty() {
                     Vec::new()
                 } else {
@@ -912,7 +956,8 @@ impl MeshTechnique for SlidingJoin {
                 } else {
                     periodic_sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?
                 };
-                let older = match &mut self.bdf2 {
+                self.kept = self.keep_flux && st.keep_interface_flux(&g, &s.phi, &s.u.values);
+                let mut older = match &mut self.bdf2 {
                     Some(h) => {
                         let rule = if *coupled {
                             PartCoupling::FluxScale
@@ -923,6 +968,9 @@ impl MeshTechnique for SlidingJoin {
                     }
                     None => None,
                 };
+                if let (true, Some(h), Some(o)) = (self.kept, &self.bdf2, &mut older) {
+                    h.keep_interface_flux(s, o);
+                }
                 let gcl = st.gcl_residual;
                 let flux_residual = coupled.then_some(st.flux_residual);
                 let mut dpdn = if self.walls.is_empty() {
