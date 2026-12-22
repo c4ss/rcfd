@@ -145,3 +145,23 @@ The four places that are not named. Refusals of `load_only` and `shell_sections`
 `nonlinear_schema()` less the keys of F-1142, not of the base's whole schema, which is `0x36e93dbbbab4ed76`, printed by the test on the
 unchanged base copy. G1 takes the base's own number. The limit, 3 of 3 against the base, stays. The first two numbers of the base
 are those of `R0_SCHEMAS`.
+
+## Amendment 2 (2026-12-22, after run 1 of part A, before run 2)
+
+Run 1 of part A missed two rows; both are recorded as misses.
+
+- **T1**: Z5 of `feature_registry_f1113.rs` failed: the new attachment `rigid_sets.{name}.element_set` had no variant there. The test is
+  on the maintainer's list and is edited in its own commit (one variant; the counts 32 to 34 and 13 to 14).
+- **W1**: the row `[mesh]` of `docs/solid-case-file.md` still said "read outside the schema, as `rotating.campbell` is". The words on
+  `rotating.campbell` are taken out; those on `mesh.prisms` stay true until part B.
+
+**The comparison program of E1** reported 2 texts with other settings and hash and 1 other report. It is corrected as follows, and no limit changes:
+
+- A test that writes an absolute path of its own folder, or the name of a run (`r-<time>-<hex>`), has another setting on each copy. Paths and
+  run names are now replaced in the settings too, and the hash of such a text is not compared. The report of such a run names the run and
+  is read by hand.
+- `mode_wall_f1051` runs one case in several threads into one folder, so the recorder read a `result.vtu` that another thread had just
+  truncated (the digest is that of an empty file). Its runs are recorded with one test thread.
+
+No source file of the library changes. The whole run of part A is repeated on the corrected commit. The mutations are made once: they change
+the same sources in both runs.
