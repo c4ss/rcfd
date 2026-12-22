@@ -9,7 +9,7 @@ ADR: 1371
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-22
-Size (lead): not given; not given; not given; not given; 200383
+Size (lead): not given; not given; not given; not given; 189695
 
 ## Goal
 
@@ -25,7 +25,6 @@ Size (lead): not given; not given; not given; not given; 200383
 - crates/rcfd-workspace/src/build/variant.rs 6597
 - crates/rcfd-api/src/design/case_eval.rs 13519
 - crates/rcfd-workspace/src/design.rs 53079
-- crates/rcfd-api/src/design/study_ledger.rs 10688
 - crates/rcfd-api/src/design/store.rs 14061
 
 ## The message
