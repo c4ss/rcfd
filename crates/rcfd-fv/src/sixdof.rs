@@ -10,6 +10,7 @@ use crate::field::{ScalarField, VectorField};
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_mesh::Mesh;
 
 /// Unit quaternion `(w, x, y, z)`.
 pub type Quat = [f64; 4];
@@ -673,10 +674,85 @@ pub fn patch_face_forces(
         n += geom.mesh.patch(name).ok_or_else(|| format!("no patch '{name}'"))?.size;
     }
     let mut out = vec![vec3::ZERO; n];
-    face_loads(geom, u, p, rho, &|_| nu, patches, wall_dpdn, &mut |k, _, df| {
+    face_loads(geom, u, p, rho, &|_| nu, patches, wall_dpdn, None, &mut |k, _, df| {
         out[k] = df
     })?;
     Ok(out)
+}
+
+/// [`patch_face_forces`] with the tangential part of the transposed velocity gradient taken from the wall's own velocity
+/// (F-1246, ADR 1305; opt-in, `cosim::WallStress::WallVelocity`). `point_velocity` is the velocity of every point of the
+/// mesh; only the points of `patches` are read. The gradient on a wall face is `G + (du/dn) n`, `G` the
+/// [`surface_gradient`] of the wall velocity instead of the tangential part of the owner cell's gradient; the pressure and
+/// the normal derivative are those of [`patch_face_forces`].
+///
+/// Why: along a wall that moves along itself `n . d_t u` is minus the speed over the radius of curvature. It belongs at the
+/// wall; the owner cell gives it half a cell inside the fluid, an error of first order in the wall cell. On a face of a wall
+/// that is at rest or translates the wall gives exactly zero. Fails for a vector of another length.
+#[allow(clippy::too_many_arguments)]
+pub fn patch_face_forces_wall_velocity(
+    geom: &FvGeometry,
+    u: &VectorField,
+    p: &ScalarField,
+    rho: f64,
+    nu: f64,
+    patches: &[String],
+    wall_dpdn: Option<&[f64]>,
+    point_velocity: &[Vec3],
+) -> Result<Vec<Vec3>, String> {
+    let mesh = &geom.mesh;
+    if point_velocity.len() != mesh.n_points() {
+        return Err(format!(
+            "patch_face_forces_wall_velocity: {} point velocities for {} points",
+            point_velocity.len(),
+            mesh.n_points()
+        ));
+    }
+    if wall_dpdn.is_some_and(|w| w.len() != mesh.n_boundary_faces()) {
+        return Err("patch_face_forces_wall_velocity: one wall gradient per boundary face is needed".into());
+    }
+    let mut out = Vec::new();
+    for name in patches {
+        let n = mesh.patch(name).ok_or_else(|| format!("no patch '{name}'"))?.size;
+        out.resize(out.len() + n, vec3::ZERO);
+    }
+    face_loads(
+        geom,
+        u,
+        p,
+        rho,
+        &|_| nu,
+        patches,
+        wall_dpdn,
+        Some(point_velocity),
+        &mut |k, _, df| out[k] = df,
+    )?;
+    Ok(out)
+}
+
+/// Tangential gradient `G[i][j] = d v_i / d x_j` on face `f` of a velocity given at the points of the mesh, by Gauss's
+/// theorem in the plane of the face: `G = 1/|S| sum_edges v_mid (e x n)`, `e` the edge in the order of the face's points
+/// and `n` the unit normal. `G n = 0`; exact for a velocity linear in the position on a plane face, so for every rigid motion.
+pub fn surface_gradient(mesh: &Mesh, f: usize, point_velocity: &[Vec3]) -> [[f64; 3]; 3] {
+    let s = mesh.face_area_vectors()[f];
+    let area = vec3::norm(s).max(1e-300);
+    let n = vec3::scale(s, 1.0 / area);
+    let ids = mesh.face_points(f);
+    let mut g = [[0.0; 3]; 3];
+    // relative to the first point, so that a translation gives exactly zero
+    let v0 = point_velocity[ids[0]];
+    for (k, &a) in ids.iter().enumerate() {
+        let b = ids[(k + 1) % ids.len()];
+        let out = vec3::cross(vec3::sub(mesh.points()[b], mesh.points()[a]), n);
+        let (va, vb) = (point_velocity[a], point_velocity[b]);
+        for i in 0..3 {
+            let mid = 0.5 * ((va[i] - v0[i]) + (vb[i] - v0[i]));
+            for j in 0..3 {
+                g[i][j] += mid * out[j] / area;
+            }
+        }
+    }
+    g
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -691,7 +767,7 @@ fn force_moment(
     wall_dpdn: Option<&[f64]>,
 ) -> Result<(Vec3, Vec3), String> {
     let (mut force, mut moment) = (vec3::ZERO, vec3::ZERO);
-    face_loads(geom, u, p, rho, nu, patches, wall_dpdn, &mut |_, fc, df| {
+    face_loads(geom, u, p, rho, nu, patches, wall_dpdn, None, &mut |_, fc, df| {
         force = vec3::add(force, df);
         moment = vec3::add(moment, vec3::cross(vec3::sub(fc, x_ref), df));
     })?;
@@ -699,7 +775,8 @@ fn force_moment(
 }
 
 /// The loop of [`force_moment`] over the wall faces: `visit(k, face centre, load)` for every face that is not empty, `k` the
-/// position of the face in the list of all faces of `patches`.
+/// position of the face in the list of all faces of `patches`. With `point_velocity` the tangential part of the velocity
+/// gradient is that of the wall ([`patch_face_forces_wall_velocity`]).
 #[allow(clippy::too_many_arguments)]
 fn face_loads(
     geom: &FvGeometry,
@@ -709,6 +786,7 @@ fn face_loads(
     nu: &dyn Fn(usize) -> f64,
     patches: &[String],
     wall_dpdn: Option<&[f64]>,
+    point_velocity: Option<&[Vec3]>,
     visit: &mut dyn FnMut(usize, Vec3, Vec3),
 ) -> Result<(), String> {
     let mesh = &geom.mesh;
@@ -749,6 +827,15 @@ fn face_loads(
                 let corr = (ub[f - n_int][i] - u.values[c][i]) / dn - vec3::dot(gc, n);
                 for j in 0..3 {
                     g[i][j] = gc[j] + corr * n[j];
+                }
+            }
+            if let Some(v) = point_velocity {
+                g = surface_gradient(mesh, f, v);
+                for i in 0..3 {
+                    let slope = (ub[f - n_int][i] - u.values[c][i]) / dn;
+                    for j in 0..3 {
+                        g[i][j] += slope * n[j];
+                    }
                 }
             }
             let mut df = vec3::scale(s, pf);

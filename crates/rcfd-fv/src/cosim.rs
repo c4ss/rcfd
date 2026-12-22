@@ -30,7 +30,7 @@ use crate::field::VectorField;
 use crate::fsi::{Relaxation, WallPressure};
 use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, PimpleState, StepInfo};
-use crate::sixdof::patch_face_forces;
+use crate::sixdof::{patch_face_forces, patch_face_forces_wall_velocity};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::patch_points;
 use rcfd_mesh::Mesh;
@@ -726,6 +726,19 @@ pub fn coupled_step(
 /// [`Fluid::point_coordinates`]) to the position of every mesh point (the smoothing).
 pub type MeshMotion = Box<dyn FnMut(&[Vec3]) -> Result<Vec<Vec3>, String>>;
 
+/// Where the viscous load of a [`FlowWall`] takes the velocity gradient along the wall from (F-1246, ADR 1305). It enters the
+/// load only; the flow solution is the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WallStress {
+    /// The gradient of the wall cell (`sixdof::patch_face_forces`), the default.
+    #[default]
+    OwnerCell,
+    /// The velocity of the wall points over the last step, `(x_new - x_old)/dt`
+    /// (`sixdof::patch_face_forces_wall_velocity`): for a curved wall that moves along itself, such as a turning cylinder.
+    /// Before the first step the wall has no velocity yet and the load is that of [`WallStress::OwnerCell`].
+    WallVelocity,
+}
+
 struct FlowCheckpoint {
     geom: Arc<FvGeometry>,
     u: VectorField,
@@ -733,6 +746,7 @@ struct FlowCheckpoint {
     history: Vec<StepInfo>,
     lag: (usize, usize),
     wall_dpdn: Vec<f64>,
+    point_velocity: Vec<Vec3>,
     last_step: Option<StepInfo>,
     mesh_flux: Vec<f64>,
     min_volume_ratio: f64,
@@ -750,6 +764,8 @@ pub struct FlowWall {
     pub nu: f64,
     /// How the wall pressure of the force is evaluated (ADR 0252). The constructor sets the prescribed gradient.
     pub wall_pressure: WallPressure,
+    /// Where the wall stress of the force takes the gradient along the wall from (ADR 1305). Set it before the first step.
+    pub wall_stress: WallStress,
     /// The fixed-flux pressure gradient of the walls of the last flow step (empty before the first); part of the state.
     pub wall_dpdn: Vec<f64>,
     /// Diagnostics of the last flow step.
@@ -763,6 +779,8 @@ pub struct FlowWall {
     reference: Vec<Vec3>,
     faces: Vec<Vec<usize>>,
     motion: MeshMotion,
+    /// Velocity of the mesh points over the last step, kept with `WallStress::WallVelocity` only; part of the state.
+    point_velocity: Vec<Vec3>,
     saved: Option<FlowCheckpoint>,
 }
 
@@ -773,6 +791,7 @@ impl std::fmt::Debug for FlowWall {
             .field("patch", &self.patch)
             .field("time", &self.flow.time)
             .field("wall_pressure", &self.wall_pressure)
+            .field("wall_stress", &self.wall_stress)
             .finish_non_exhaustive()
     }
 }
@@ -820,6 +839,7 @@ impl FlowWall {
             rho,
             nu,
             wall_pressure: WallPressure::PrescribedGradient,
+            wall_stress: WallStress::OwnerCell,
             wall_dpdn: Vec::new(),
             last_step: None,
             mesh_flux: Vec::new(),
@@ -829,6 +849,7 @@ impl FlowWall {
             reference: ids.iter().map(|&q| reference.points()[q]).collect(),
             faces,
             motion,
+            point_velocity: Vec::new(),
             saved: None,
         })
     }
@@ -841,6 +862,18 @@ impl FlowWall {
     fn face_forces(&self) -> Result<Vec<Vec3>, String> {
         let gradient = (self.wall_pressure == WallPressure::PrescribedGradient && !self.wall_dpdn.is_empty())
             .then_some(self.wall_dpdn.as_slice());
+        if self.wall_stress == WallStress::WallVelocity && !self.point_velocity.is_empty() {
+            return patch_face_forces_wall_velocity(
+                &self.flow.geom,
+                &self.flow.u,
+                &self.flow.p,
+                self.rho,
+                self.nu,
+                &self.patch,
+                gradient,
+                &self.point_velocity,
+            );
+        }
         patch_face_forces(
             &self.flow.geom,
             &self.flow.u,
@@ -870,6 +903,7 @@ impl Participant for FlowWall {
             history: self.flow.history.clone(),
             lag: (self.flow.lag_estimates.len(), self.flow.lag_warnings.len()),
             wall_dpdn: self.wall_dpdn.clone(),
+            point_velocity: self.point_velocity.clone(),
             last_step: self.last_step,
             mesh_flux: self.mesh_flux.clone(),
             min_volume_ratio: self.min_volume_ratio,
@@ -886,6 +920,7 @@ impl Participant for FlowWall {
         self.flow.lag_estimates.truncate(saved.lag.0);
         self.flow.lag_warnings.truncate(saved.lag.1);
         self.wall_dpdn.clone_from(&saved.wall_dpdn);
+        self.point_velocity.clone_from(&saved.point_velocity);
         self.last_step = saved.last_step;
         self.mesh_flux.clone_from(&saved.mesh_flux);
         self.min_volume_ratio = saved.min_volume_ratio;
@@ -921,6 +956,16 @@ impl Fluid for FlowWall {
         self.min_volume_ratio = step.min_volume_ratio;
         self.mesh_flux.clone_from(&step.mesh_flux);
         self.wall_dpdn.clone_from(&walls);
+        self.point_velocity = match self.wall_stress {
+            WallStress::OwnerCell => Vec::new(),
+            WallStress::WallVelocity => {
+                let (new, old) = (step.geom.mesh.points(), old.mesh.points());
+                new.iter()
+                    .zip(old)
+                    .map(|(a, b)| vec3::scale(vec3::sub(*a, *b), 1.0 / dt))
+                    .collect()
+            }
+        };
         self.last_step = Some(self.flow.step_ale_with_walls(dt, step.geom, step.mesh_flux, walls)?);
         if !self.flow.u.values.iter().flatten().all(|x| x.is_finite()) {
             return Err("flow wall: non-finite velocity".into());
