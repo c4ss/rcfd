@@ -214,3 +214,20 @@ would change default bits, so the miss stays.
 
 The tests `s1_static_bits`, `f1_modal_bits` and `u1_an_empty_list_is_no_key` stay as ignored records. By the registered rule the item
 is **partial** if S1g and F1g stay missed, whatever the other rows give.
+
+## Amendment 2 (2026-12-22), after the run of amendment 1 and before the run of G1c
+
+S1c, F1c and U1c met their limits; S1g and F1g missed as recorded. **G1 missed one clause**, "sets equal"; its other clauses met (4 cells in
+another local order, all at x = 3; displacement 9.6e-14, largest von Mises stress 7.9e-14, frequencies 1.0e-14). A probe on the worktree, not committed, found the
+set: `defaultFaces`, the patch in which the `.msh` reader puts every boundary face without a name. Without the block the
+cut is an unnamed boundary, so its 4 faces and the one node inside it are in the patch (100 faces, 105 nodes); with the key they are not (96, 104), since the
+reader saw the whole part. The case does not name the set, so it has no part in the miss of S1 and F1. It is a second
+difference by the reader that amendment 1 did not see, and the page now says it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| G1c G1 with the sets compared by name, `defaultFaces` apart; that surface set has 4 faces more without the block, its node set the node (3, 0.25, 0.25) more | as stated; `<= 1e-8` | G1 | 1e-13 | 1e5 | code verification |
+
+`g1_the_gmsh_miss_is_the_local_node_order_at_the_cut` stays as an ignored record.
+
+*Correction to amendment 1:* the first run had 36 test binaries, 34 of them unedited files or `--lib`, not 35.
