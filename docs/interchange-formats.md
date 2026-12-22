@@ -84,10 +84,11 @@ the layer the CGNS reader of ADR 1210 builds on; cases, commands and imports use
   versions 1 to 4), chunks with the deflate, shuffle and Fletcher-32 filters (ADR 1212); attribute messages versions 1
   to 3. Checksums of version 2 structures are verified (Jenkins' lookup3, initial value 0). A chunk of a chunked data
   set that was never written reads as the data set's fill value (messages 0x05, then 0x04), or zeros where none is
-  defined; a data set with such chunks above 2^30 bytes is refused (ADR 1239).
+  defined; a data set with such chunks above 2^30 bytes is refused (ADR 1239). A contiguous data set whose storage was
+  never allocated (an undefined address, layout message versions 2 to 4) reads the same way, with the same bound (ADR 1345).
 * **Refused, with the specification section in the message.** Any other filter; filtered fractal heaps; variable-length,
   compound, array, enumerated, reference, opaque, bit field, time and complex types; shared messages; external data
-  files; virtual data sets; unallocated contiguous storage; soft and external links when followed. Every address and
+  files; virtual data sets; an undefined address in a version 1 layout message; soft and external links when followed. Every address and
   length is checked against the file size: truncated and corrupted files give an error, not a panic.
 * **Checks** (`crates/rcfd-io/tests/hdf5_core_f014.rs`): five fixture files written byte by byte by
   `tests/hdf5_support/mod.rs` from the specification, read back exactly; every prefix and every single-byte corruption
