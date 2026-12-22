@@ -261,3 +261,12 @@ Taken by the lead on the maintainer's standing instruction of 2026-11-26 (go wit
 F-1003 is written done, not the proposed partial, as F-979 was: the registered unit run's one miss was its set-up (a stale
 example outside the scratch target), and the same test passed in the whole `npm test` runs of the agent and of the push.
 Merged at 1a80b62c and pushed at 3a9972a6.
+
+## Addendum: the installers workflow's run (2026-12-22)
+
+Written by the lead. Question 2 (a) named the next run of the installers workflow as the check of built installers, and none was on record until now. Run
+51066997203 (`studio-installers.yml`, dispatched on a temporary branch at d1659c0e4 whose only change was that the upload step was left out, so that no
+unsigned installer was offered for download) passed on windows-latest and ubuntu-24.04. The check step found `rcfd-solid-run` in the .deb and
+`rcfd-solid-run.exe` in the unpacked folder the NSIS installer is made from. On Windows the installer was installed silently, installed again over itself,
+started, seen to use its shipped engine and uninstalled. Not covered: the AppImage's contents were not listed, and no solid case was run from the installed
+Studio.
