@@ -126,3 +126,24 @@ agreement with a measured case.
 
 The statement in V that no node comes closer than 1e-4 rad to a coincidence is false at 1 rad/s: the closest approach is 8.6e-6 rad. V therefore turns at 1.15 rad/s, where it is
 5.6e-4 rad (computed from the angles alone, no run). Its steps, limit and comparison are unchanged.
+
+## Amendment 2 (2026-12-22, after the registered run, before the corrected run of V)
+
+In the registered run on 13595a6fb V missed, `6.1e-2` against `1e-12`; every other row was met. **The set-up is defective: its flow diverges.** The eddy viscosity `k0/omega0 = 0.5` with the
+step 0.0075 makes the flow solver unstable on the turning annulus. Velocity error of the uniform flow, largest over the cells, at steps 3, 9, 15 and 24, on a scratch copy **without the term of D1**:
+
+| Steps | Scheme | 3 | 9 | 15 | 24 |
+| --- | --- | --- | --- | --- | --- |
+| 0.005, 0.0025, 0.0075 (V) | BDF2 | 4e-15 | 4e-12 | 2e-7 | 2 |
+| the same | Euler | 1e-14 | 5e-8 | 3 | 2 |
+| the same, rotor at rest | BDF2 | 1e-15 | 2e-15 | 1e-15 | 2e-15 |
+| 0.0075 constant | BDF2; Euler | 3e-14; 8e-13 | 1e-6; 0.1 | 4; 4 | 4; 2 |
+| 0.005 constant | BDF2 | 3e-15 | 4e-15 | 4e-15 | 4e-15 |
+| 0.003, 0.0015, 0.0045 | BDF2 | 5e-15 | 4e-15 | 4e-15 | 5e-15 |
+| the same | Euler | 4e-15 | 4e-15 | 2e-13 | 5e-8 |
+
+Euler and BDF2 both do it, so it is neither the term nor BDF2, and it was there before this item. The cause inside the flow solver was not looked for.
+
+Corrected V: steps 0.003, 0.0015, 0.0045 (the same ratios) and 0.95 rad/s (closest approach to a coincidence 7.7e-4 rad), and the test also asks that the velocity stays uniform within
+1e-10 (ADR 1286 U1), so that a diverging flow cannot pass or fail for the wrong reason. The limit of V is unchanged. k and omega of this set-up were not looked at before the run. The first set-up stays as an ignored
+record. MU1 and MU2 are run again on the corrected V, because a diverged flow catches anything. **For the decision rule V stays missed in the registered run.**
