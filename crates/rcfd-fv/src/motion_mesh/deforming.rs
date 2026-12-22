@@ -59,6 +59,9 @@ impl DeformingRotorJoin {
         if join.bdf2.is_some() {
             return refuse("BDF2");
         }
+        if join.carry_defect {
+            return refuse("the interface defect carried over a turning step (ADR 1340)");
+        }
         if !join.turning_walls.is_empty() {
             return refuse("turning walls at rest");
         }
