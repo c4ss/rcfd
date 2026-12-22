@@ -299,3 +299,11 @@ Size (actual): partial; 0; 0; 1; about 450000
 > ADR 1278, 2026-12-22, partial: the random response of the solid case file (table [random_vibration], ADR 0872) gains table and stress_table (CSV files of the rms response with its zero-crossing rate per output, and of the rms stresses, the rms von Mises stress and its rate per integration point), patterns with correlation, and [analysis] type = "random" beside the table; for a force, a base direction and three correlated patterns every one of 5740 written numbers has the bits of the library call, through the case file and through rcfd solid; a negative spectrum value, a non-increasing frequency and a correlation that is not positive semi-definite are refused at the key, the line and the entry; cases without the keys keep their bits; 8 of 8 mutations caught; one refusal row beyond the acceptance was met only after an amendment made after its run.
 
 > Gap: Every clause of the acceptance was met in the registered run. Partial by the registered rule alone: the test of one refusal row beyond the acceptance (analysis.modes) demanded one diagnostic where two are given, and passed after an amendment made after its run. Open for the maintainer: report.json of [random_vibration] loses its list of outputs, which the map of written files replaces under the same key.
+
+## Lead's note: status done (2026-12-22)
+
+Row R8 was registered as "refused at the key and its line, 6 of 6" (D3 to D5), with no number of diagnostics. In the registered
+run `analysis.modes` was refused at that key and line; the test alone asked for one diagnostic instead of two. Amendment 2
+therefore corrected a defective set-up of the check: no limit moved, no library line changed after the run, and the first run and
+its test stay on record. Under "Status by the registered rule" of [the lead's process](../process/lead-process.md) the item may
+then be done. The lead writes F-565 as done where the report proposed partial.
