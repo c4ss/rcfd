@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1312",
+  "item": "F-1270",
+  "base": "5c9d1859b75d6a5a2773bd6206312fc4a9718231",
+  "status": "done",
+  "note": "ADR 1312, 2026-12-22, done: validate_case gives no MG002 for the two patches a periodic sliding join makes itself (sector generator with or without [mesh.sliding]) and checks a sliding named sector pair on the mesh its run starts on; every other empty patch or zone keeps MG002 (7 of 7 running cases without an error, 3 of 3 seeds). A sweep of 2042 test-written cases and 242 files found two more false refusals, both corrected: VC240 for particles without the optional groups (69 cases) and for the plugin rsm with piso (1); the solids rule SV001 with the coupled algorithm (3 cases) is a follow-up. Reports of the 242 files keep their bytes; 8 of 8 mutations caught. Held for the maintainer: two recorded digests of rotor_walls_f1250.rs hold the false MG002, so that test fails until they are replaced.",
+  "follow_ups": [
+    {
+      "title": "The solids setup rule allows the coupled algorithm's solved flow",
+      "deps": [
+        "F-1270",
+        "F-1108"
+      ],
+      "key": "solids-rule-coupled-algorithm",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives no SV001 and no VC240 on solids for a case with solids and solver.algorithm = coupled whose flow is solved (the 3 cases of coupled_cht that ADR 1312 names), and start_run starts it; solids with a segregated algorithm and an unfrozen flow keep both errors, on at least two seeded cases; the edit of feature_registry_f1108.rs that the changed registry line needs is approved by the maintainer first."
+    }
+  ]
+}

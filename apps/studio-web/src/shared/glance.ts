@@ -33,3 +33,29 @@ export function fmtGlanceUnit(v: number, unit: string | null | undefined): strin
   const n = fmtGlance(v);
   return unit ? `${n} ${unit}` : n;
 }
+
+/** The significant digits of a number's text: its mantissa's, without leading zeros and, with no point, trailing ones. */
+function digitsOf(text: string): number {
+  const m = text.replace(/^-/, '').replace(/e.*$/, '');
+  return (m.includes('.') ? m.replace('.', '') : m.replace(/0+$/, '')).replace(/^0+/, '').length;
+}
+
+/**
+ * F-1152 (ADR 1057 D1): an axis tick as text: the decimals of the axis' `step`, so the ticks of one axis agree, exponent
+ * form outside [1e-3, 1e5); `fmtGlance(v)` where that text would have more than 4 significant digits.
+ */
+export function fmtGlanceTick(v: number, step: number): string {
+  if (v === 0) return '0';
+  const a = Math.abs(v);
+  let text: string;
+  if (a >= 1e5 || a < 1e-3) {
+    const digits = Math.max(0, Math.min(6, Math.floor(Math.log10(a)) - Math.floor(Math.log10(step))));
+    text = v.toExponential(digits).replace('e+', 'e');
+  } else {
+    text = v.toFixed(Math.max(0, Math.min(10, -Math.floor(Math.log10(step)))));
+  }
+  return digitsOf(text) > 4 ? fmtGlance(v) : text;
+}
+
+/** The significant figures `fmtGlance` rounds `v` to: 4 in [1, 1e4), else 3. */
+export const glanceFigures = (v: number): 3 | 4 => (Math.abs(v) >= 1 && Math.abs(v) < 1e4 ? 4 : 3);

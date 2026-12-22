@@ -30,6 +30,8 @@ pub const TRASH_RUN: &str = "trash_run";
 pub const TRASH_RESULTS: &str = "trash_results";
 /// See [`TRASH_RUN`].
 pub const TRASH_CASE: &str = "trash_case";
+/// See [`TRASH_RUN`]; a method of the workspace, no MCP tool.
+pub const TRASH_REVISION: &str = "trash_revision";
 /// See [`TRASH_RUN`].
 pub const LIST_TRASH: &str = "list_trash";
 /// See [`TRASH_RUN`].
@@ -227,6 +229,34 @@ impl Workspace {
             parts: &[],
             base_hash: Some(base),
             who: TRASH_CASE,
+            reason: reason.as_deref(),
+            actor: self.actor().map(|a| a.to_json()),
+        };
+        self.do_trash(&spec, reason.clone(), None)
+    }
+
+    /// Move the case revision `hash` (`fnv64:<16 hex>`) and its validation record to the trash as one item of kind
+    /// `revision` (F-1034, ADR 1250 D5): the only way a revision goes. 1202 when it is not kept.
+    pub fn trash_revision(&self, hash: &str, reason: Option<String>) -> Result<Value, RpcError> {
+        use crate::revisions::{file_name, record_name, DIR};
+        let Some(name) = file_name(hash) else {
+            return Err(err(PARAMS, format!("{hash:?} is not a revision (fnv64:<16 hex>)")));
+        };
+        let dir = self.project.root().join(DIR);
+        if !dir.join(name).is_file() {
+            return Err(err(NOT_FOUND, format!("revision {hash}: not kept in {DIR}")));
+        }
+        let record = record_name(name);
+        let mut parts = vec![name];
+        if dir.join(&record).is_file() {
+            parts.push(&record);
+        }
+        let spec = Spec {
+            kind: "revision",
+            path: DIR,
+            parts: &parts,
+            base_hash: None,
+            who: TRASH_REVISION,
             reason: reason.as_deref(),
             actor: self.actor().map(|a| a.to_json()),
         };

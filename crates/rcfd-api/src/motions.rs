@@ -8,10 +8,12 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::motion_history::Recorder;
-use crate::sim::{get_f, get_s, get_v};
+use crate::sim::{get_f, get_i, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_fv::fsi::Relaxation;
+use rcfd_fv::motion_coupling::RotationCoupling;
 use rcfd_fv::motion_mesh::{MotionSource, Prescribed, SolvedRotation, SolvedSource, SolvedTranslation};
 use rcfd_fv::region_dof::{
     Argument, ConnectorKind, ConnectorSpec, ControlLaw, DofRef, DofSpec, DofSystem, Engage, ExtraConnectorSpec,
@@ -33,20 +35,33 @@ pub(crate) const DOF: &str = "rotation";
 pub(crate) const TRANSLATION: &str = "translation";
 
 /// The keys of a solved motion that a translation refuses.
-pub(crate) const ROTATION_KEYS: [&str; 2] = ["inertia_from", "initial"];
+pub(crate) const ROTATION_KEYS: [&str; 3] = ["inertia_from", "initial.angle", "initial.angular_velocity"];
+
+/// The keys of a solved motion that a rotation refuses (F-1070, ADR 1306).
+pub(crate) const TRANSLATION_KEYS: [&str; 3] = ["mass", "initial.position", "initial.velocity"];
 
 /// A limit's bound at or beyond this size is no bound (ADR 1241 choice 3).
 const NO_BOUND: f64 = 1e300;
 
 /// The keys of a motion that belong to some kinds only (ADR 1241 choice 8).
-pub(crate) const MOTION_KEYS: [(&str, &[&str]); 7] = [
+pub(crate) const MOTION_KEYS: [(&str, &[&str]); 8] = [
     ("angular_velocity", &["prescribed"]),
     ("angle_expression", &["prescribed"]),
     ("inertia", &["solved"]),
+    ("mass", &["solved"]),
     ("inertia_from", &["solved"]),
     ("initial", &["solved"]),
     ("force_patches", &["solved"]),
     ("coupling", &["solved"]),
+];
+
+/// The keys of `[motions.<name>.coupling]` that belong to the implicit scheme (F-1067, ADR 1306).
+const COUPLING_KEYS: [(&str, &[&str]); 5] = [
+    ("relaxation", &["implicit"]),
+    ("first_factor", &["implicit"]),
+    ("tolerance", &["implicit"]),
+    ("torque_scale", &["implicit"]),
+    ("max_iterations", &["implicit"]),
 ];
 
 /// The keys of a connector that belong to some types only.
@@ -76,6 +91,7 @@ pub(crate) const CONNECTOR_KEYS: [(&str, &[&str]); 20] = [
 /// The optional named table `motions` (absent from a case that does not write it).
 pub fn motions_schema() -> Schema {
     let rate = |doc: &str| Schema::float(0.0).dim(Dimension::ANGULAR_VELOCITY).doc(doc);
+    let own = |d: f64, doc: &str| Schema::float(d).hash_omit_default().write_omit_default().doc(doc);
     Schema::named(
         Schema::object()
             .doc("A named motion of a region (F-1069, ADR 1241)")
@@ -95,11 +111,11 @@ pub fn motions_schema() -> Schema {
                 "origin",
                 Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
                     .unit("m")
-                    .doc("A point [x, y, z] of the rotation axis, in m; empty = the origin. For a translation the reference point (the centre of mass) at t = 0: the DOF's position is its coordinate along the unit axis, so it starts at axis . origin"),
+                    .doc("A point [x, y, z] of the rotation axis, in m; empty = the origin. For a translation the reference point (the centre of mass) at t = 0: the DOF's position is its coordinate along the unit axis, so it starts at axis . origin + initial.position"),
             )
             .field(
                 "dofs",
-                Schema::list(Schema::string("")).doc("The degrees of freedom; empty = [\"rotation\"], the rotation about axis; [\"translation\"], solved along axis from rest, for dynamic_mesh.region_motion (F-1070, ADR 1258); a connector names it <motion>.rotation or <motion>.translation"),
+                Schema::list(Schema::string("")).doc("The degrees of freedom; empty = [\"rotation\"], the rotation about axis; [\"translation\"], solved along axis, for dynamic_mesh.region_motion (F-1070, ADR 1258); a connector names it <motion>.rotation or <motion>.translation"),
             )
             .field(
                 "angular_velocity",
@@ -114,7 +130,16 @@ pub fn motions_schema() -> Schema {
                 Schema::float(0.0)
                     .at_least(0.0)
                     .unit("kg m^2")
-                    .doc("solved: the moment of inertia about the axis, kg m^2, of the whole rotor (also on a sector pair); not with inertia_from. For a translation the mass, kg"),
+                    .doc("solved: the moment of inertia about the axis, kg m^2, of the whole rotor (also on a sector pair); not with inertia_from. For a translation the mass, kg (or mass)"),
+            )
+            .field(
+                "mass",
+                Schema::float(0.0)
+                    .at_least(0.0)
+                    .unit("kg")
+                    .hash_omit_default()
+                    .write_omit_default()
+                    .doc("solved translation: the mass, kg (F-1070, ADR 1306); not with inertia"),
             )
             .field(
                 "inertia_from",
@@ -130,7 +155,24 @@ pub fn motions_schema() -> Schema {
                     .optional()
                     .doc("solved: the state at t = 0. Absent = at rest at angle 0")
                     .field("angle", Schema::float(0.0).doc("Angle at t = 0, rad"))
-                    .field("angular_velocity", rate("Angular velocity at t = 0 [rad/s]; the rotor walls start at it")),
+                    .field("angular_velocity", rate("Angular velocity at t = 0 [rad/s]; the rotor walls start at it"))
+                    // F-1070, ADR 1306: left out of the hash and the text while zero
+                    .field(
+                        "position",
+                        Schema::float(0.0)
+                            .dim(Dimension::LENGTH)
+                            .hash_omit_default()
+                            .write_omit_default()
+                            .doc("translation: the distance [m] along the unit axis from origin to the reference point at t = 0, where the mesh as given is (ADR 1306)"),
+                    )
+                    .field(
+                        "velocity",
+                        Schema::float(0.0)
+                            .dim(Dimension::VELOCITY)
+                            .hash_omit_default()
+                            .write_omit_default()
+                            .doc("translation: the velocity [m/s] along the axis at t = 0 (ADR 1306)"),
+                    ),
             )
             .field(
                 "force_patches",
@@ -143,7 +185,35 @@ pub fn motions_schema() -> Schema {
                     .doc("solved: the coupling of the motion with the flow. Absent = explicit")
                     .field(
                         "scheme",
-                        Schema::enumeration("explicit", &["explicit"]).doc("explicit: the fluid load of the start of the step (ADR 1233)"),
+                        Schema::enumeration("explicit", &["explicit", "implicit"]).doc("explicit: the fluid load of the start of the step (ADR 1233), unstable for a rotor lighter than the fluid it drives; implicit: every step iterates motion and flow on the fluid torque until it is converged (F-1067, ADR 1274), for the motion of [mesh.sliding]"),
+                    )
+                    // ADR 1306: left out of the hash and the text while they hold their default
+                    .field(
+                        "relaxation",
+                        Schema::enumeration("aitken", &["aitken", "least_squares", "fixed"])
+                            .hash_omit_default()
+                            .write_omit_default()
+                            .doc("implicit: the update of the torque: Aitken's factor (at most 2), the least-squares update of ADR 0261 or a fixed factor"),
+                    )
+                    .field(
+                        "first_factor",
+                        own(0.5, "implicit: the fixed factor, or the factor of the first update of a step, above 0 and below 2. I/(I + I_1), I_1 the inertia of the fluid that one step moves, does not overshoot (ADR 1274)"),
+                    )
+                    .field(
+                        "tolerance",
+                        own(1e-8, "implicit: converged when |T_new - T| <= tolerance max(|T_new|, torque_scale); positive"),
+                    )
+                    .field(
+                        "torque_scale",
+                        own(0.0, "implicit: the floor of the torque in the convergence test, N m on the whole rotor, not negative").at_least(0.0),
+                    )
+                    .field(
+                        "max_iterations",
+                        Schema::int(20)
+                            .at_least(1.0)
+                            .hash_omit_default()
+                            .write_omit_default()
+                            .doc("implicit: the cap of the flow solves of one step, at least 1; a step that does not converge within it stops the run"),
                     ),
             ),
     )
@@ -366,13 +436,30 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     "a translation is solved; displacement_expression_x, _y, _z of [dynamic_mesh] prescribe one",
                 ));
             }
-            for k in ROTATION_KEYS {
-                if holds(case, &entry, k) {
+            if holds(case, &entry, "inertia_from") {
+                out.push(at(
+                    p("inertia_from"),
+                    "inertia_from is for a rotation: a translation has its mass in mass or inertia",
+                ));
+            }
+            if ["initial.angle", "initial.angular_velocity"]
+                .iter()
+                .any(|k| get_f(case, &p(k)) != 0.0)
+            {
+                out.push(at(
+                    p("initial"),
+                    "angle and angular_velocity are for a rotation: a translation starts at position with velocity",
+                ));
+            }
+            if get_f(case, &p("mass")) != 0.0 && get_f(case, &p("inertia")) != 0.0 {
+                out.push(at(p("mass"), "a translation takes mass or inertia, not both"));
+            }
+        } else if kind == "solved" {
+            for k in TRANSLATION_KEYS {
+                if get_f(case, &p(k)) != 0.0 {
                     out.push(at(
                         p(k),
-                        format!(
-                            "{k} is for a rotation: a translation has its mass in inertia and starts at rest at origin"
-                        ),
+                        format!("{k} is for a translation, dofs = [\"{TRANSLATION}\"]; remove it"),
                     ));
                 }
             }
@@ -405,6 +492,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     .unwrap_or_default(),
             );
         }
+        if kind == "solved" && holds(case, &entry, "coupling") {
+            out.extend(check_coupling(case, n));
+        }
         let region = get_s(case, &p("region"));
         if let Some(first) = motions[..i]
             .iter()
@@ -430,6 +520,51 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         out.extend(system(case, false).err().unwrap_or_default());
     }
     out
+}
+
+/// The checks of `[motions.<n>.coupling]` of a solved motion (F-1067, ADR 1306).
+fn check_coupling(case: &Case, n: &str) -> Vec<Diagnostic> {
+    let entry = format!("{MOTIONS}.{n}.coupling");
+    let p = |k: &str| format!("{entry}.{k}");
+    let scheme = get_s(case, &p("scheme"));
+    let mut out = foreign(case, &entry, "scheme", &scheme, &COUPLING_KEYS);
+    if scheme != "implicit" {
+        return out;
+    }
+    if get_s(case, "mesh.sliding.motion") != n {
+        out.push(at(
+            p("scheme"),
+            "the implicit coupling is that of the motion [mesh.sliding] names; a dynamic mesh has [dynamic_mesh.region_coupling], a rotating frame the explicit step",
+        ));
+    }
+    let (factor, tolerance) = (get_f(case, &p("first_factor")), get_f(case, &p("tolerance")));
+    if !(factor > 0.0 && factor < 2.0) {
+        out.push(at(p("first_factor"), "the factor must be above 0 and below 2"));
+    }
+    if !(tolerance > 0.0 && tolerance.is_finite()) {
+        out.push(at(p("tolerance"), "the tolerance must be positive and finite"));
+    }
+    out
+}
+
+/// The sub-iteration that `[motions.<n>.coupling]` asks for (F-1067, ADR 1306); `None`: the explicit step.
+fn rotation_coupling(case: &Case, n: &str) -> Option<RotationCoupling> {
+    let p = |k: &str| format!("{MOTIONS}.{n}.coupling.{k}");
+    if get_s(case, &p("scheme")) != "implicit" {
+        return None;
+    }
+    let initial = get_f(case, &p("first_factor"));
+    Some(RotationCoupling {
+        relaxation: match get_s(case, &p("relaxation")).as_str() {
+            "fixed" => Relaxation::Fixed(initial),
+            // the cap and the column filter of `rcfd_fv::cosim`
+            "least_squares" => Relaxation::LeastSquares { initial, filter: 1e-2 },
+            _ => Relaxation::Aitken { initial, max: 2.0 },
+        },
+        tolerance: get_f(case, &p("tolerance")),
+        torque_scale: get_f(case, &p("torque_scale")),
+        max_iterations: get_i(case, &p("max_iterations")).max(1) as usize,
+    })
 }
 
 /// The DOF of motion `n`: `rotation`, or `translation` (F-1070, ADR 1258).
@@ -637,7 +772,10 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
             continue;
         }
         let (axis, origin) = (axis(case, &n).unwrap_or([0.0; 3]), get_v(case, &p("origin"), [0.0; 3]));
-        let inertia = if !holds(case, &format!("{MOTIONS}.{n}"), "inertia_from") {
+        let mass = get_f(case, &p("mass"));
+        let inertia = if mass != 0.0 {
+            mass
+        } else if !holds(case, &format!("{MOTIONS}.{n}"), "inertia_from") {
             get_f(case, &p("inertia"))
         } else if resolve {
             let key = p("inertia_from");
@@ -655,8 +793,11 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
             name: n.clone(),
             region: (!region.is_empty()).then_some(region),
             dofs: vec![if translates(case, &n) {
-                // ADR 1258: the coordinate of the reference point along the unit axis, at rest
-                DofSpec::translation(TRANSLATION, axis, inertia).starting(vec3::dot(vec3::unit(axis), origin), 0.0)
+                // ADR 1258: the coordinate of the reference point along the unit axis; ADR 1306: from there
+                DofSpec::translation(TRANSLATION, axis, inertia).starting(
+                    vec3::dot(vec3::unit(axis), origin) + get_f(case, &p("initial.position")),
+                    get_f(case, &p("initial.velocity")),
+                )
             } else {
                 DofSpec::rotation(DOF, axis, origin, inertia).starting(start.0, start.1)
             }],
@@ -759,6 +900,8 @@ pub(crate) struct Drive {
     pub initial_speed: f64,
     /// The recorder of the run's motions (F-1072, ADR 1260).
     pub history: Recorder,
+    /// The sub-iteration of a solved motion's step (F-1067, ADR 1306); `None`: explicit.
+    pub coupling: Option<RotationCoupling>,
 }
 
 /// The `force_patches` of motion `name` (empty: not written, or no such motion).
@@ -829,6 +972,7 @@ pub(crate) fn drive(
             force_patches: Vec::new(),
             initial_speed: 0.0,
             history: whole(period.map_or(1.0, |p| std::f64::consts::TAU / p), start, &[]),
+            coupling: None,
         });
     }
     // ADR 1233: the pair carries one of `sectors` equal sectors of the rotor
@@ -857,5 +1001,6 @@ pub(crate) fn drive(
         force_patches: force_patches(case, name),
         initial_speed: get_f(case, &p("initial.angular_velocity")),
         history: whole(sectors as f64, 0.0, &solved),
+        coupling: rotation_coupling(case, name),
     })
 }

@@ -80,7 +80,7 @@ test.afterAll(async () => {
 test('a case file outside a project opens with no project, and the estimate line is the engine’s', async () => {
   await openFile(file);
   // the case's own dt (it is in the text): Courant 1 m/s * 0.01 s / 0.125 m; memory 64 MB + 64 cells * 4 KB, rounded up
-  const line = page.locator('.ce-estimate p[data-words="data"]');
+  const line = page.locator('.ce-estimate div.st-small[data-words="data"]');
   await expect(line).toHaveText('64 cells · h 0.125 m · dt 0.01 s · 100 steps · Courant 0.08 · 65 MB', { timeout: 20_000 });
   await expect(line).toHaveAttribute('title', /with the runner's default budgets \(no project\)/);
   // a file outside a project has no project-only actions
@@ -93,7 +93,7 @@ test('Refine x2 doubles the counts as unsaved changes; the estimate follows; Sav
   await page.getByRole('button', { name: 'Refine the mesh x2', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Refined x2' })).toContainText('64 → 256 cells');
   await expect(page.getByRole('list', { name: 'Settings a save writes' })).toContainText('mesh.nx');
-  await expect(page.locator('.ce-estimate p[data-words="data"]')).toContainText('256 cells');
+  await expect(page.locator('.ce-estimate div.st-small[data-words="data"]')).toContainText('256 cells');
   await shot('02-refined');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved 2 settings to')).toBeVisible({ timeout: 20_000 });

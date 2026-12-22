@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1325",
+  "item": "F-1119",
+  "base": "39b40d6b884a73a4ee0fd9e364f586612b865b20",
+  "status": "done",
+  "note": "ADR 1325, 2026-12-22, done: the role row that ADR 1281 held is in; h1_the_zone_has_the_role_excluded is no longer ignored and passes (decision 15 of 2026-12-22). A solid or a porous source on an excluded zone now also gives VC260.",
+  "follow_ups": []
+}

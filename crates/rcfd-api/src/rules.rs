@@ -10,7 +10,8 @@
 //! `{"path": P, "op": OP, "value": V}` or `{"count": P, "op": OP, "value": N}` with an optional
 //! `"where": c` that filters the counted items (`@` is bound to each item). `P` may start with `@`
 //! (the item bound by the rule's `each`) or `$mesh.` (the mesh context); `V` may be `{"path": P2}`.
-//! Operators: eq ne gt ge lt le in not_in vec_zero vec_nonzero is_empty non_empty name_in.
+//! Operators: eq ne gt ge lt le in not_in vec_zero vec_nonzero is_empty non_empty name_in. A path the settings lack
+//! makes the condition false, but an absent `...enabled` equals `false` (ADR 1312 D4).
 //!
 //! A rule's `path` and `message` are strings or `{"first_of": [{"when": c, ..}, ..]}`: the first entry whose condition holds
 //! (or that has none) gives the value. A message's last entry has no condition (ADR 0196 C).
@@ -536,7 +537,8 @@ fn eval(c: &Value, ctx: &Ctx) -> bool {
         return false;
     };
     let Some(v) = lookup(ctx, p) else {
-        return false;
+        // an optional group that is not in the case is off (ADR 1312 D4)
+        return op == "eq" && p.ends_with(".enabled") && c.get("value") == Some(&Value::Bool(false));
     };
     match op {
         "eq" => operand(c).is_some_and(|b| equal(v, &b)),
@@ -586,12 +588,31 @@ fn compare_count(n: f64, op: &str, b: &Option<Value>) -> bool {
 pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     let mut out = RuleSet::builtin().evaluate(&case.tree.to_json(), mesh);
     // ADR 0155 D6: MT101, emitted by code (not a data rule), only while the case rotates its mesh
-    let mt = crate::mesh_transform::world_coordinate_warnings(case);
+    let mut mt = crate::mesh_transform::world_coordinate_warnings(case);
+    mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
     }
     out
+}
+
+/// SV303 (F-1253, ADR 1318 D3), emitted by code from the case alone: the implicit coupling of the solved motion `motion` on a
+/// sector pair whose periodic partner is lagged.
+fn lagged_partner_rule(motion: &str) -> RuleDiagnostic {
+    let path = crate::turb::PERIODIC_PARTNER_KEY;
+    RuleDiagnostic {
+        id: "SV303".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: path.into(),
+        message: format!(
+            "the motion '{motion}' has an implicit coupling on a sector pair, but {path} is \"lagged\": the periodic partner is \
+             one iterate behind, which makes the speed of a light rotor less accurate than on the full annulus (its decay \
+             was wrong by 4.85e-2 where 2.15e-2 is allowed, ADR 1283); set {path} = \"implicit\""
+        ),
+        fix: Some(json!({"path": path, "value": "implicit"})),
+    }
 }
 
 /// Level of the computed setup rule SV301 (ADR 0156 D7): a pre-run pressure-lag estimate at or above it warns. It lies between
@@ -833,4 +854,26 @@ pub fn warnings_json(diags: &[RuleDiagnostic]) -> Value {
             .map(|d| json!({"message": d.message, "rule": d.id, "path": d.path, "category": d.category}))
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// J4b of ADR 1312 (D4): an absent `...enabled` equals `false` and nothing else; another absent key equals nothing.
+    #[test]
+    fn an_absent_enabled_key_is_off() {
+        let holds = |c: Value| {
+            let ctx = Ctx {
+                settings: &json!({"a": {}}),
+                mesh: None,
+                item: None,
+            };
+            eval(&c, &ctx)
+        };
+        assert!(holds(json!({"path": "a.b.enabled", "op": "eq", "value": false})));
+        assert!(!holds(json!({"path": "a.b.enabled", "op": "eq", "value": true})));
+        assert!(!holds(json!({"path": "a.b.enabled", "op": "ne", "value": true})));
+        assert!(!holds(json!({"path": "a.b.other", "op": "eq", "value": false})));
+    }
 }

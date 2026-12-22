@@ -315,3 +315,8 @@ Mutations: 4 of 4 caught (Addendum 1). No amendment was made, no limit changed, 
 - **(b):** F-1193 is partial. Clause a6 then also needs the MRF revolution check on hub and shroud, which this mesh does not pass: frame flux 2.66e-4 on `hub` and 1.35e-3 on `shroud`, against 1e-6. That check also refuses every blade wall until the bladed-MRF part of F-126 is in. The gap would read: "The mesh is built and checked (ADR 1158); its hub and shroud faces along the blade are chord faces with frame flux 2.7e-4 / 1.3e-3 of Omega r S, above the 1e-6 of the MRF revolution check, which waits on MRF on a bladed passage (F-126)."
 
 Size (agent), actual: done; 0; 0; 1; 200000
+
+## Answer of the maintainer (2026-12-16)
+
+On question 1, which mesh checks clause a6 means, the maintainer answered on 2026-12-16: reading (a). By the decision of Addendum 2,
+F-1193 is **done**. No result above changes. Entered here on 2026-12-22 on the lead's request, from the lead's record of the answers of that evening.

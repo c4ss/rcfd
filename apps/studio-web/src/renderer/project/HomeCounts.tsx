@@ -4,6 +4,7 @@
 // other counts of the kind; a click opens those that are not in a button.
 import type { ReactNode } from 'react';
 import type { ProjectView } from '../../shared/project.js';
+import { SlotValue } from '../ui/slots.js';
 import { Traced, homeCount } from '../provenance/index.js';
 
 export type CountKind = 'cases' | 'meshes' | 'runs' | 'notes' | 'designs';
@@ -33,7 +34,7 @@ interface Own {
 export function Count({ view, pkey, children, ...facts }: Own) {
   return (
     <Traced pkey={pkey} subject={() => ({ kind: 'project', source: homeCount({ ...facts, folder: view.folder, engine: view.engine, readAt: view.readAt }) })}>
-      {children ?? facts.value}
+      {children ?? <SlotValue value={facts.value} />}
     </Traced>
   );
 }

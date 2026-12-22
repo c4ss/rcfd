@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1326",
+  "item": "F-854",
+  "base": "d1659c0e4aef8b587d275a364ef6a18152b6dffd",
+  "status": "done",
+  "note": "ADR 1326, 2026-12-22, done: the repeated runs are made on windows-latest (run 51086347523, 4 logical processors, the repeats and limits of ADR 0749). A4 as it failed in the gate: 0, 0 and 10 of 10 runs failed without load, under a steady load and under a load that begins during its AMG run; A4 as it is now 0, 0 and 0 (AMG/CG at most 0.58). I2 as it failed: 0, 29 and 30 of 30 failed without load, under a computing load and under a memory load (medians 1.62 to 1.69, 1.99 to 2.14 and 2.28 to 2.64 ms against 2 ms); its replacement of ADR 0750 0, 0 and 0 (at most 0.047 ms). The cause is the load, not the code; no limit and no test changed. The workflow wall-clock-repeats.yml is started by hand only and uploads nothing.",
+  "follow_ups": []
+}

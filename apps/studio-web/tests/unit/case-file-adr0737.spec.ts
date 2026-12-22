@@ -173,7 +173,7 @@ test.describe('the estimate line and Refine x2 (ADR 0737)', () => {
     expect(estimateParts(steady)).toEqual(['400 cells', 'h 0.05 m', '66 MB']);
     expect(estimateWords(steady)).toContain('no time step: a steady run has no time step');
     expect(estimateWords(steady)).toContain("with the project's runner budgets");
-    expect([short(1.23456e-7), short(0.000123456), short(12345.678)]).toEqual(['1.23e-7', '0.0001235', '12350']);
+    expect([short(1.23456e-7), short(0.000123456), short(12345.678)]).toEqual(['1.23e-7', '1.23e-4', '1.23e4']);
   });
 
   test('the Studio holds no copy of the run-time rule: no Courant target, no cell-step seconds, no step count of its own', () => {
