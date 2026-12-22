@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1290",
+  "item": "F-1043",
+  "base": "92c4e030030fe4e15abe7dedab39425c0b906388",
+  "status": "partial",
+  "note": "ADR 1290, 2026-12-22, partial: a sliding annulus rotor whose walls also move by a prescribed displacement in the rotor frame, in the library (motion_mesh::DeformingRotorJoin, no case key). Swept volumes match every cell's volume change to 2.2e-14 (limit 1e-12), a uniform flow stays uniform to 1.0e-14 (1e-10), zero displacement gives step_sliding bit for bit, the breathing cylinder gives a a'/r within 8.6e-3 of the largest wall speed with and without rotation (2e-2), the two runs 1.7e-3 apart (1e-2). At zero turning the step is the deforming-mesh step by choice; that row missed in the registered run (pressure 2.8e-12 against 1e-12) because the test composed its points at n dt and not at the solver's clock, and is met with equal values after amendment 1, the code unchanged. Refused by name: sector and planar pairs, BDF2, turbulence, the fractional step, a solved rotation, turning walls at rest, shaft walls, radial inlet. Eight of eight mutations caught.",
+  "gap": "The zero-turning row (T1) missed in the registered run by a defect of the test's clock and holds only after amendment 1; a clean re-run under a follow-up registration closes it. Refused with deforming rotor walls: sector and planar pairs, BDF2, turbulence models, solved rotation, fractional step, turning and shaft walls, radial inlet.",
+  "follow_ups": []
+}

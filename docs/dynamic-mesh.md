@@ -253,6 +253,22 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
+## A sliding rotor whose walls deform (F-1043, ADR 1290; library only)
+
+`motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
+given in the rotor frame: a rotor point is at `O + R(theta) (X - O + d)`. The other points of the rotor block follow by the
+smoothing of F-063, always from the reference mesh, with the interface held, and the faces sweep the volume between the
+composed positions. While the displacement is zero the step is `step_sliding`, bit for bit; a step in which the rotor does not
+turn is the deforming-mesh step `step_ale_with_walls`. A wall turns with the rotor and its displacement, or is at rest (no
+tangential velocity). A step that would invert a cell is refused, names the cell and leaves the solver as it was.
+
+A uniform flow stays uniform to `1e-14` while a wavy wall moves and the rotor turns. A breathing cylinder gives
+`u_r = a a'/r` within `8.6e-3` of the largest wall speed, with and without rotation; the two runs differ by `1.7e-3`.
+
+Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
+(its wall distance would be stale), the fractional step, a solved rotation, turning walls at rest, shaft walls and a radial
+inlet. There is no case key yet (F-1044).
+
 ## Overset meshes (F-134, ADR 0219; library only)
 
 - **Composite mesh.** `rcfd_mesh::overset::compose` joins a background mesh and a component mesh into one mesh with no

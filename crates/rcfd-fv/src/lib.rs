@@ -52,6 +52,7 @@ pub mod simple;
 pub mod sixdof;
 pub mod sliding;
 pub mod sliding_check;
+pub mod sliding_deforming;
 pub mod sliding_periodic;
 pub mod smoothing;
 pub mod solidification;

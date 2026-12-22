@@ -515,6 +515,22 @@ pub fn sliding_step_with(
     dt: f64,
     coupling: PartCoupling,
 ) -> Result<SlidingStep, String> {
+    let swept = || new.rotor_swept_volumes(old.angle).map_err(|e| e.to_string());
+    sliding_step_swept(old_geom, old, new, phi_old, u_old, dt, coupling, swept)
+}
+
+/// [`sliding_step_with`] with the volumes `swept` of the rotor faces of `new` (zero on every other face).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sliding_step_swept(
+    old_geom: &FvGeometry,
+    old: &SlidingMesh,
+    new: &SlidingMesh,
+    phi_old: &[f64],
+    u_old: &[Vec3],
+    dt: f64,
+    coupling: PartCoupling,
+    swept: impl FnOnce() -> Result<Vec<f64>, String>,
+) -> Result<SlidingStep, String> {
     if !(dt > 0.0 && dt.is_finite()) {
         return Err(format!(
             "sliding_step: the step size must be positive and finite (got {dt})"
@@ -539,7 +555,7 @@ pub fn sliding_step_with(
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let faces = new.report.interface_faces.clone();
     // M3: mesh flux
-    let w = new.rotor_swept_volumes(old.angle).map_err(|e| e.to_string())?;
+    let w = swept()?;
     let mut m: Vec<f64> = w.iter().map(|x| x / dt).collect();
     for (f, x) in m.iter_mut().enumerate() {
         if geom.empty[f] || new.is_interface(f) {
@@ -648,6 +664,28 @@ pub fn rotor_wall_conditions(
     omega_w: f64,
     dt: f64,
 ) -> Result<Vec<f64>, String> {
+    let cf = step.geom.mesh.face_centres();
+    let rigid = |f: usize| {
+        let w = if new.is_rotor_face(f) { omega_w } else { 0.0 };
+        vec3::scale(vec3::cross(step.axis, vec3::sub(cf[f], step.origin)), w)
+    };
+    wall_conditions(u, step, old_geom, new, patches, dt, rigid, |_, v| v)
+}
+
+/// The conditions of walls whose surface has the velocity `surface(f)`, of which the tangential part counts; the normal part
+/// carries the mesh flux. `before(f, v)` is the velocity the fluid at face `f` had at the start of the step, `v` the
+/// condition there. Returns the pressure gradients of [`rotor_wall_conditions`].
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn wall_conditions(
+    u: &mut VectorField,
+    step: &SlidingStep,
+    old_geom: &FvGeometry,
+    new: &SlidingMesh,
+    patches: &[String],
+    dt: f64,
+    surface: impl Fn(usize) -> Vec3,
+    before: impl Fn(usize, Vec3) -> Vec3,
+) -> Result<Vec<f64>, String> {
     let g = &step.geom;
     let (ni, nb) = (g.n_internal, g.mesh.n_boundary_faces());
     if old_geom.mesh.n_boundary_faces() != nb {
@@ -656,9 +694,9 @@ pub fn rotor_wall_conditions(
     if new.mesh.n_faces() != g.mesh.n_faces() || new.mesh.n_cells() != g.mesh.n_cells() {
         return Err("rotor_wall_conditions: the sliding mesh is not the one of the step".into());
     }
-    let before = u.boundary_values(old_geom);
+    let old = u.boundary_values(old_geom);
     let mut dpdn = vec![f64::NAN; nb];
-    let (sf, cf) = (g.mesh.face_area_vectors(), g.mesh.face_centres());
+    let sf = g.mesh.face_area_vectors();
     for name in patches {
         let patch = g
             .mesh
@@ -666,13 +704,12 @@ pub fn rotor_wall_conditions(
             .ok_or_else(|| format!("rotor_wall_conditions: no patch '{name}'"))?;
         let mut v = Vec::with_capacity(patch.size);
         for f in patch.faces() {
-            let w = if new.is_rotor_face(f) { omega_w } else { 0.0 };
             let area = vec3::norm(sf[f]).max(1e-300);
             let nrm = vec3::scale(sf[f], 1.0 / area);
-            let rigid = vec3::scale(vec3::cross(step.axis, vec3::sub(cf[f], step.origin)), w);
-            let tangential = vec3::sub(rigid, vec3::scale(nrm, vec3::dot(rigid, nrm)));
+            let s = surface(f);
+            let tangential = vec3::sub(s, vec3::scale(nrm, vec3::dot(s, nrm)));
             let ub = vec3::add(tangential, vec3::scale(nrm, step.mesh_flux[f] / area));
-            let acc = vec3::scale(vec3::sub(ub, before[f - ni]), 1.0 / dt);
+            let acc = vec3::scale(vec3::sub(ub, before(f, old[f - ni])), 1.0 / dt);
             dpdn[f - ni] = -vec3::dot(nrm, acc);
             v.push(ub);
         }
