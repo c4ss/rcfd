@@ -730,6 +730,54 @@ pub(crate) fn sandbox_contains(root: &Path, base: &Path, file: &str) -> std::res
     Ok(base.join(file).canonicalize().map_or(true, |p| p.starts_with(root)))
 }
 
+/// Why the file `file` (as written in a case, relative to `base`) is refused under the sandbox `root`; `None` when it is
+/// inside (F-1261, ADR 1303 D1, D2). Unlike [`sandbox_contains`] a `..` that stays inside is allowed, and a missing file is
+/// judged by its nearest existing folder. Links count where they lead; a UNC, device or other verbatim prefix is refused by
+/// name, without opening it, unless `root` lies on the same share.
+pub(crate) fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<String> {
+    use std::path::{Component, Prefix};
+    let root = match root.canonicalize() {
+        Ok(r) => r,
+        Err(e) => return Some(format!("the sandbox root {} cannot be resolved: {e}", root.display())),
+    };
+    let refused = || Some(format!("file '{file}' is outside the sandbox"));
+    let share = |p: &Path| match p.components().next() {
+        Some(Component::Prefix(x)) => match x.kind() {
+            Prefix::UNC(s, d) | Prefix::VerbatimUNC(s, d) => Some((s.to_ascii_lowercase(), d.to_ascii_lowercase())),
+            Prefix::DeviceNS(_) | Prefix::Verbatim(_) => Some(Default::default()),
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => None,
+        },
+        _ => None,
+    };
+    let given = share(Path::new(file));
+    if given.is_some() && given != share(&root) {
+        return refused();
+    }
+    let base = if base.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        base
+    };
+    // as the reader opens it; a missing file by name, up to its nearest existing folder
+    let found = base.join(file).canonicalize().ok().or_else(|| {
+        let mut path = std::path::PathBuf::new();
+        for c in base.canonicalize().ok()?.join(file).components() {
+            match c {
+                Component::ParentDir => {
+                    path.pop();
+                }
+                Component::CurDir => {}
+                c => path.push(c),
+            }
+        }
+        path.ancestors().find_map(|p| p.canonicalize().ok())
+    });
+    match found {
+        Some(p) if p.starts_with(&root) => None,
+        _ => refused(),
+    }
+}
+
 /// ADR 0128 finding 16: the sandbox containment of data files (chemistry mechanism, lookup tables, UDF modules).
 #[cfg(test)]
 mod sandbox_tests {
