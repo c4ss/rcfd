@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_deforming_case_f1044 t1_the_case_is_the_library_run_on_p3
+diff --git a/crates/rcfd-api/src/sim/sliding_deforming.rs b/crates/rcfd-api/src/sim/sliding_deforming.rs
+--- a/crates/rcfd-api/src/sim/sliding_deforming.rs
++++ b/crates/rcfd-api/src/sim/sliding_deforming.rs
+@@ -283,7 +283,7 @@
+         let join = DeformingRotorJoin::new(
+             join,
+             self.moving,
+-            Box::new(move |x, t| d.at(x, t)),
++            Box::new(move |x, _| d.at(x, 0.0)),
+             &self.slip,
+             self.method,
+             self.control,

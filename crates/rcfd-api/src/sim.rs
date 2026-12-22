@@ -53,6 +53,7 @@ mod adapt;
 mod overset;
 mod restart;
 mod sliding;
+pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
 mod warm;
 
@@ -5274,7 +5275,8 @@ impl Simulation {
                 r.name
             )));
         }
-        if self.turb.is_some() || self.dynmesh.is_some() || self.momentum_face_viscosity().is_some() {
+        let deforming = matches!(self.sliding, Some(sliding::SlidingRun::Deforming(_)));
+        if self.turb.is_some() || self.dynmesh.is_some() || deforming || self.momentum_face_viscosity().is_some() {
             return Err(Error::Other(format!(
                 "report '{}': component = \"total_second_order\" needs laminar flow with constant viscosity on a static mesh (ADR 1044)",
                 r.name

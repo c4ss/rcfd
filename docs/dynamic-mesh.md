@@ -253,6 +253,7 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
+<<<<<<< HEAD
 ## A sliding rotor at rest (F-1251, ADR 1292; library only)
 
 A sliding step gives every interface face an interpolated old flux and no old Rhie-Chow defect, also when the rotor has not
@@ -270,6 +271,9 @@ It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) an
 slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; library only)
+=======
+## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
+>>>>>>> 6f01dcdd4
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
 given in the rotor frame: a rotor point is at `O + R(theta) (X - O + d)`. The other points of the rotor block follow by the
@@ -296,7 +300,75 @@ flux, with six by `1e-13`.
 
 Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
 (its wall distance would be stale), the fractional step, a solved rotation, turning walls at rest, shaft walls and a radial
-inlet. There is no case key yet (F-1044).
+inlet.
+
+**In a case (F-1044, ADR 1294)**, on the generator's full annulus or on a mesh file with one declared pair of `mesh.interfaces`:
+
+```toml
+[mesh]
+generator = "annulus_3d_cylindrical_interface"
+nx = 48
+ny = 4
+nz = 2
+nx_right = 40
+ny_right = 4
+nz_right = 3
+r_in = 1.0
+r_interface = 1.5
+r_out = 2.0
+lz = 0.4
+
+[mesh.sliding]
+angular_velocity = 1.0
+
+[physics]
+nu = 0.1
+
+[boundaries.inner]
+velocity = "fixed"
+
+[boundaries.outer]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = 0.0
+
+[boundaries.zmin]
+velocity = "symmetry"
+
+[boundaries.zmax]
+velocity = "symmetry"
+
+[solver]
+algorithm = "piso"
+non_orthogonal_correctors = 6
+component_diagonal = "corrected"
+dt = 0.02
+end_time = 0.5
+
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["inner"]
+
+[dynamic_mesh.wall_displacement]
+x = "0.1 * sin(4 [1/s] * t) * x"
+y = "0.1 * sin(4 [1/s] * t) * y"
+```
+
+`x`, `y`, `z` of the table are the components of `d(X, t)` in m; the variables `x`, `y`, `z` in them are the position `X` of the wall
+point on the undeformed mesh with the rotor at angle 0, and the axes are those of the mesh at angle 0. The run starts on the mesh
+displaced by `d(X, 0)`, which `inspect_mesh` shows too. `mesh.sliding.rotor_walls`, `dynamic_mesh.fixed_patches` and
+`[dynamic_mesh.smoothing]` keep their meaning. Every combination above is refused at its key, and so are a prescribed motion of
+`[motions]` (use `angular_velocity`) and a moving patch that is no wall of the rotor or also has stator faces. Points on
+the interface must have a displacement of exactly zero. A step that would move one or invert a cell stops the run with the
+fields of the step before. Use `non_orthogonal_correctors = 6`, or two with
+`[mesh.sliding.pressure] conservative_non_orth_flux = true`. Force reports on a deforming wall do not contain the wall's own
+acceleration.
+
+With thin layers between `symmetry` planes set `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 the default
+is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
+a file agree to `1e-12` while the wall moves in planes normal to the axis. An axial displacement that varies round the wall makes the swept
+edges warp, and their volume then depends on the numbering of the points, which the import changes: `1e-5` on 48 x 4 x 2 cells.
 
 ## Overset meshes (F-134, ADR 0219; library only)
 
