@@ -550,8 +550,8 @@ element_set = "hub"
 The nodes of the set's elements follow one reference point, as if a node set of them had been written with `set`; the results
 are the same bit for bit. `reference` (3 lengths) names the point; without it the point is the centre of mass of the element
 set, which needs a positive density on its elements and Tet4, Tet10, Hex8 or Hex20 elements. The region keeps its material
-table: its density gives the region's mass and inertia in the modal, rotating, harmonic and transient analyses; its Young's
-modulus has no effect on the result. `set` and `element_set` together are refused.
+table: its density gives the region's mass and inertia in the modal, rotating and harmonic analyses; its Young's modulus has
+no effect on the result. `set` and `element_set` together are refused.
 
 - The stress in the region is zero in the output and has no meaning.
 - **Rotating and pre-stressed analyses.** Without stress a rigid region has no stress stiffening of its own. Its mass acts in full
@@ -560,6 +560,10 @@ modulus has no effect on the result. `set` and `element_set` together are refuse
   Arithmetic 6); for a region that turns noticeably in its modes, use a stiff material instead.
 - A stiff material in the place of the key: a factor of 1e3 to 1e6 on Young's modulus approaches the rigid result as one over the
   factor. At 1e9 rounding can exceed what is gained, above all where the region is held by a slender part.
+- Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a plain static run refuses a mesh
+  where elements of two material tables meet (its nodal stress averages over one material), so there the region needs the table
+  of its neighbours; a modal run can refuse a rigid region that is held by springs far softer than its material (`K is not
+  symmetric`): give the region a lower modulus.
 - `validate_case` and `inspect_mesh` still give such a region the role `deformable`.
 
 ## Orthotropic materials, the direct harmonic solve and the radiated sound
