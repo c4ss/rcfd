@@ -269,7 +269,10 @@ test('G7: a run goes on when the Studio is closed and when it is killed; on each
         const after = r.status(longRun!).step;
         return shown > atClose.step && shown >= before - 120 && shown <= after;
       },
-      { timeout: 10_000 },
+      // F-1239 (ADR 1244): looked at every 20 ms. The Studio reads an active run's progress once per RUN_POLL_MS
+      // (src/main/project/session.ts), so the step shown is within 120 steps of the runner's only just after a reading;
+      // the default intervals (100, 250, 500, 1000, 1000, ... ms) looked 13 times in the 10 s and missed all of them in 8 of 50 runs.
+      { timeout: 10_000, intervals: [20] },
     )
     .toBe(true);
   await shot(p2, '05-after-close-restart');

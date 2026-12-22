@@ -195,7 +195,9 @@ async function openOffline(file: string): Promise<Page> {
     const ses = session.fromPartition('f995-export-offline');
     ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !d.url.startsWith('file:') }));
     // shown but transparent, without a taskbar button or the focus, as the Studio's own test window (a hidden window never paints)
-    const w = new BrowserWindow({ show: true, opacity: 0, skipTaskbar: true, focusable: false, width: 1440, height: 900, useContentSize: true, webPreferences: { session: ses, backgroundThrottling: false } });
+    // F-1239 (ADR 1244): not transparent on Linux, as the Studio's own (src/main/index.ts, openWindow): Chromium on X11
+    // takes a fully transparent window for a hidden one and does not paint it, so its screenshot never came
+    const w = new BrowserWindow({ show: true, ...(process.platform === 'linux' ? {} : { opacity: 0 }), skipTaskbar: true, focusable: false, width: 1440, height: 900, useContentSize: true, webPreferences: { session: ses, backgroundThrottling: false } });
     await w.loadFile(f);
   }, file);
   const pg = await pending;
