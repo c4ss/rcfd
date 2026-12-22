@@ -91,5 +91,6 @@ A case used to name a generator (`mesh.generator`) and rcfd built the mesh insid
 
 - [[mesh-generators]], [[fan-passage-mesh]], [[mcp]], [[rcfd-mcp]], [[rcfd-io]], [[rcfd-mesh]]
 - [[adr-thread-mesh-file-readers]], [[adr-thread-validate-case-diagnostics]], [[adr-thread-mcp-tools]]
+- [[adr-thread-early-meshing]] (the generators themselves), [[mesh-quality]], [[adr-thread-mesh-adaptation]]
 - [[doc-mcp-tools]], [[doc-mesh-import]]
 - [[roadmap-meshing-and-mesh-formats]], [[roadmap-claude-and-the-mcp-server]]

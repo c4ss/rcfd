@@ -117,4 +117,5 @@ The setup rules of F-240 keep their own ids (`SV...`, `MT101`). Codes for motion
 
 - [[doc-mcp-tools]], [[adr-thread-mcp-tools]], [[mcp]], [[rcfd-mcp]], [[located-error]], [[rcfd-api]]
 - [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-mesh-file-readers]], [[adr-thread-solved-motion-and-connectors]]
+- [[case-file]], [[doc-case-schema]], [[setup-rules]], [[solid-case-file]], [[adr-thread-structural-case-file-and-fan-blade]], [[adr-thread-studio-engine-entry-points]]
 - [[roadmap-claude-and-the-mcp-server]]

@@ -59,5 +59,6 @@ ADR 0932 scoped a flexible mesh import: which formats rcfd reads, which names it
 ## Related
 
 - [[doc-mesh-import]], [[doc-interchange-formats]], [[rcfd-io]], [[mesh-generators]]
-- [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-validate-case-diagnostics]]
+- [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-validate-case-diagnostics]], [[adr-thread-mcp-tools]]
+- [[adr-thread-early-meshing]] (the first readers), [[adr-thread-tet-mesher-output-checks]]
 - [[roadmap-meshing-and-mesh-formats]]

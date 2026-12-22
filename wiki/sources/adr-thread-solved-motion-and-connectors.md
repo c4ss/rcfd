@@ -84,5 +84,5 @@ A rotor whose speed is an unknown: the fluid torque, an inertia and named connec
 ## Related
 
 - [[sliding-mesh]], [[dynamic-mesh]], [[strong-fsi-coupling]], [[added-mass]], [[rotating-reference-frame]], [[rigid-body-dynamics-six-dof]]
-- [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-six-dof-fsi-cosimulation]], [[adr-thread-structural-rotordynamics]]
+- [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-six-dof-fsi-cosimulation]], [[adr-thread-structural-rotordynamics]], [[adr-thread-moving-wall-loads-and-aerodamping]], [[adr-thread-fan01-rotating-solve]]
 - [[doc-case-schema]], [[doc-dynamic-mesh]], [[roadmap-moving-meshes-rotors-and-coupling]]

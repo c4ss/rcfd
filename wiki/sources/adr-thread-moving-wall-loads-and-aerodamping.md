@@ -49,5 +49,6 @@ The path from a structural mode to its aerodynamic damping: map the mode shape o
 ## Related
 
 - [[added-mass]], [[dynamic-mesh]], [[sliding-mesh]], [[strong-fsi-coupling]]
-- [[adr-thread-structural-fsi-coupling]], [[adr-thread-six-dof-fsi-cosimulation]], [[adr-thread-sliding-sst-bdf2-deforming-walls]]
+- [[adr-thread-structural-fsi-coupling]], [[adr-thread-six-dof-fsi-cosimulation]], [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]]
+- [[adr-thread-structural-modal-buckling-cyclic]] (the mode shapes)
 - [[roadmap-moving-meshes-rotors-and-coupling]]

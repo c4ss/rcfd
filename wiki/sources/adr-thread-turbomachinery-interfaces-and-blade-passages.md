@@ -60,5 +60,6 @@ The fan work since 2026-11-25 apart from the FAN-01 design point itself, which i
 
 - [[fan-01]], [[f-126]], [[fan-passage-mesh]], [[frozen-rotor-and-mixing-plane]], [[mrf]], [[computer-fan-target]]
 - [[adr-thread-fan01-design-point]], [[adr-thread-fan01-rotating-solve]], [[adr-thread-structural-case-file-and-fan-blade]], [[adr-thread-structural-rotordynamics]]
-- [[adr-thread-mesh-recipes-and-build-mesh]] (the `axial_fan_sector` and `fan_blade` families), [[adr-thread-sliding-mesh-rotor-stator]]
+- [[adr-thread-mesh-recipes-and-build-mesh]] (the `axial_fan_sector` and `fan_blade` families), [[adr-thread-sliding-mesh-rotor-stator]], [[sliding-mesh]]
+- [[adr-thread-rom-reference-fan-and-c-grid]] (the earlier fan passage meshes)
 - [[roadmap-moving-meshes-rotors-and-coupling]]
