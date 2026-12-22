@@ -3896,7 +3896,8 @@ fn dynamic_fields(s: Schema) -> Schema {
         // F-1121 (ADR 1280)
         .field(
             "element_set",
-            opt_in(Schema::string("")).doc("An element set made rigid, in the place of set; reference is then optional"),
+            opt_in(Schema::string(""))
+                .doc("An element set made rigid, in the place of set; reference is then optional"),
         )
         .field("reference", len3().doc("The reference point (required)"));
     let support = Schema::object()
