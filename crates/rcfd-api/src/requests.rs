@@ -49,18 +49,11 @@ pub struct Request {
     open: Option<(String, Token)>,
 }
 
-/// The messages of one client in the order they came; ends when the client closes its side.
+/// The messages of one client in the order they came.
 #[derive(Debug)]
 pub struct Requests {
     queue: Receiver<std::io::Result<Request>>,
     open: Open,
-}
-
-impl Iterator for Requests {
-    type Item = std::io::Result<Request>;
-    fn next(&mut self) -> Option<Self::Item> {
-        self.queue.recv().ok()
-    }
 }
 
 impl Requests {
@@ -71,6 +64,11 @@ impl Requests {
         let theirs = open.clone();
         std::thread::spawn(move || read_lines(reader, by, &theirs, &tx));
         Requests { queue, open }
+    }
+
+    /// The next message, waited for; `None` when the client has closed its side and everything it sent was taken.
+    pub fn take(&self) -> Option<std::io::Result<Request>> {
+        self.queue.recv().ok()
     }
 
     /// Do the work of `request`: its result, or `None` when it was cancelled, which is then on record.

@@ -1930,8 +1930,8 @@ impl Service {
         reader: impl std::io::Read + Send + 'static,
         mut writer: impl Write,
     ) -> std::io::Result<()> {
-        let mut requests = Requests::read(reader, requests::SERVE);
-        while let Some(request) = requests.next() {
+        let requests = Requests::read(reader, requests::SERVE);
+        while let Some(request) = requests.take() {
             let request = request?;
             let reply = match &request.message {
                 Ok(req) => requests.work(&request, || {
