@@ -1,7 +1,8 @@
 //! F-1257 (ADR 1327): `[mesh.sliding] keep_interface_flux` in the case file. K1 (the bits of the library run of
 //! `Simulation::set_sliding_keep_interface_flux`), K2 (which differ from a run without the key where the rotor rests, and only
 //! there), Z (a rotor at 0 rad/s is the run without the table, also with BDF2), R1 to R4 (the refusals at the key, the library's,
-//! the schema, the registry condition), B1 (the key written false). Limits as registered in ADR 1327 before this code ran.
+//! the schema, the registry condition), B1 (the key written false), W1
+//! (the written case, amendment 1). Limits as registered in ADR 1327 before this code ran.
 
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::features::{eval, FeatureRegistry};
@@ -437,5 +438,25 @@ fn b1_the_key_written_false_is_the_case_without_it() {
             step(&mut b);
         }
         assert!(differ(&a, &b).is_empty());
+    }
+}
+
+#[test]
+fn w1_the_key_at_its_default_is_not_in_the_written_case() {
+    for sector in [false, true] {
+        let plain = text(sector, &speed(0.0), "");
+        let written = |t: &str| {
+            let c = settings(t);
+            (c.to_toml(), c.tree.to_json().to_string())
+        };
+        let (a, off, on) = (
+            written(&plain),
+            written(&with_key(&plain, false)),
+            written(&with_key(&plain, true)),
+        );
+        assert_eq!(a, off);
+        assert!(!a.0.contains("keep_interface_flux") && !a.1.contains("keep_interface_flux"));
+        assert!(on.0.contains("keep_interface_flux = true") && on.1.contains("\"keep_interface_flux\":true"));
+        assert_eq!(written(&on.0), on);
     }
 }

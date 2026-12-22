@@ -121,6 +121,7 @@ pub fn schema() -> Schema {
             "keep_interface_flux",
             Schema::boolean(false)
                 .hash_omit_default()
+                .write_omit_default()
                 .doc("Keep the old flux and its Rhie-Chow defect on the interface faces in a step in which the rotor does not turn (F-1257, ADR 1327; the opt-in of ADR 1292): a rotor at rest is then the run without [mesh.sliding]. A turning step is the same with and without it; the first turning step after a rest gets a pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst; no effect with [dynamic_mesh.wall_displacement]. Not with the planar slider, solver.rhie_chow.step_consistent or time_advance = fractional_step. false = as before"),
         )
         .field(
