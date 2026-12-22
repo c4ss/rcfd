@@ -229,3 +229,12 @@ kind:
 | Id | Kind |
 | --- | --- |
 | A every row of ADR 1290 (G1, G2, U1, U2, Z1, Z2, T1 as `t1c_...`, T2, B1 to B5, W1, W2, S1, R1 to R3), file unchanged | code verification |
+
+## Note of the lead (2026-12-22): F-1043 done
+
+The proposal says partial by this registration's rule. By `docs/process/lead-process.md`, "Status by the registered rule", F-1043 is
+**done**: every row of ADR 1290 was met here in one run without amendment (T1 = 0); the one miss, Q3 of the turning wavy wall, is
+a row beyond the acceptance, its amendment changed the test's correctors from two to six (the value ADR 0216 had found
+necessary on this pair) and no limit, it was committed before the corrected run, the first set-up stays as an ignored known
+miss, and no library line changed. The jump between the step at rest and the sliding step belongs to the existing
+`step_sliding`; its remedy behind an opt-in is F-1251 (`keep-interface-flux`, proposed by ADR 1273).
