@@ -86,3 +86,52 @@ Agreement with a measurement; flutter and any motion with an unsteady wake; othe
 
 May `runaway` of ADR 1260 stand for "divergence" of the acceptance, with the history made by the test? Recommended: yes, with the recorder on dynamic meshes as a follow-up. The alternative is a rule of its own on the angle, which needs a new
 registration of F-1072's rules.
+
+## Addendum 1: results (2026-12-22)
+
+The registered run was made once, on 710555789, release, 2 test threads, with no exploratory run before it. Build and clippy (`-D warnings`, rcfd-api, all targets) were clean at the first try.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| M0 | `<= 1e-6` | 1.4e-11 | yes |
+| M1, four angles | `<= 1e-4` | 1.4e-5 to 2.0e-5 | yes |
+| M2, `r` = 2, 4 | `<= 1e-3` | 4.5e-6, 2.4e-7 | yes |
+| E1, `r` = 2, 4 | `<= 5e-3` | 2.1e-6 (3.922266 against 3.922258 degrees), 2.5e-7 (2.658586 against 2.658585) | yes |
+| E2, `r` = 2, 4 | `<= 1e-4` | 2.0e-6, 6.8e-7 | yes |
+| EN, `r` = 2, 4 | `>= 1e-2` | moment 5 % smaller 4.6e-2, 1.6e-2; no moment 0.96, 0.33 | yes |
+| D1 | passes 3 degrees; `runaway` | at 16.08 s; `runaway` alone fired | yes |
+| D2 | not `runaway`; `<= 0.2` | 2e-4 of 0.0690 degrees left, 3e-3; `spin_up` fired | yes |
+| DH | `<= 1e-12` | 1.6e-16 | yes |
+| T1 | `<= 5e-3` | 2.3e-3 (3.922266, halved 3.931215 degrees) | yes |
+| G1 | `<= 5e-2` | 1.8e-2 | yes |
+| G2 | larger; ratio recorded | 2.8e-2, then 1.8e-2; ratio 1.48 | yes |
+| Q (coarse mesh) | as above | M1 1.0e-7; E1 8.2e-6; E2 2.6e-9; EN 4.6e-2, 0.96; D1 at 16.08 s; D2 as the base mesh; DH 2.0e-16 | yes |
+| X | 0 failed | 0 failed: 14, 8, 3 and 2 passed | yes |
+
+`dM/dtheta` at zero is 5.9208e-2 N m/rad on the base mesh and 5.7839e-2 on the coarse one.
+
+**What the numbers say.**
+
+- E1 is met with a margin of 2000, not the 10 estimated: the mesh depends on the angle alone, so a flap at rest is the same discrete problem as the fixed one.
+- **The moment is not grid converged.** The change falls by 1.48 per refinement, an observed order near 0.6, where a first-order scheme gives 2. The sharp corners of the plate are the likely cause; that was not examined. Carried on at that rate the moment would rise by about 4 % beyond the fine mesh and 6 % beyond the base mesh. That estimate rests on three meshes outside
+  the range where it is reliable. It touches the curve and the solved flap alike.
+- T1 is within a factor 2.2 of its limit. The angle moves with the step by first order, so the base step's angle is about 0.5 % low.
+- In D2 the rule `spin_up` fires although the flap only comes to rest. It does not bear on the acceptance; the rules are made for rotors.
+
+**Mutations**, on a scratch copy with a target folder of its own, after a clean control, against Q: MU1 caught by E1 (8.5e-2), MU2 by E1 (8.2e-2), MU3 by E1 (1.0) and E2 (1.9e-4), MU4 by D1 (`spin_up` in place of `runaway`).
+
+**`runaway` as the divergence of the acceptance** is the lead's decision of 2026-12-22 under the standing instruction. The recorder on dynamic meshes is F-1298, below.
+
+**Verdict: done** by the decision rule. Every row meets its limit and every mutation is caught.
+
+Size (actual): done; 0; 1; 0; 250000
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1362, 2026-12-22, done: the reference is the flow solver's own moment curve, so this shows that the coupling is consistent, not that the moment agrees with a measurement. The outcome that stands for divergence is called runaway in the rules of F-1072 (lead's decision). A flat plate hinged at mid-chord on a torsional spring at Re 100, on the smoothed dynamic mesh: at 2 and 4 times the slope dM/dtheta of the fixed-angle runs the solved angle equals the root of k (theta - theta0) = M(theta) within 2.2e-6 relative (limit 5e-3), and 8.3e-6 on the coarse mesh. At 0.7 times the slope the flap leaves zero, passes 3 degrees and is classified runaway; at 1.3 times it returns. Halving dt changes the equilibrium angle by 2.3e-3 (limit 5e-3). The moment itself is not grid converged: 1.8 % from 3952 to 15808 cells, falling only by 1.48 per refinement, so an error of several percent remains in it. An error that the fixed and the moving flap share would not show. Four of four mutations caught. Test only, no engine code; the test makes the motion history itself, because a dynamic mesh records none (F-1298).
+
+> Follow-up `motion-history-on-dynamic-mesh` (F-1298), "A run on a dynamic mesh records the history and the outcome of its motions", deps F-1072, F-1084: Every limit not stated here is registered in the ADR before the run. A run with dynamic_mesh.region_motion, prescribed or solved rotation, rigid or smoothed mesh, explicit or strong coupling, writes results/motions/<name>.csv and summary.json with the columns and rules of ADR 1260, and read_metrics returns the summary; coupling_iterations and coupling_residual_nm are those of the run's coupling records. For the sprung flap of ADR 1362 the recorded history equals the one its test makes, row by row to round-off, and the summary has runaway at 0.7 times the slope of the moment and not at 1.3 times. A solved translation is recorded with its own units or refused by name in the registration. Flow, mesh and motion keep their bits; a run without a motion writes exactly the files it wrote before; the files that a dynamic-mesh run with a motion gains are named.
+
+The same entries are in `docs/roadmap/proposals/1362-F-1084.json`.

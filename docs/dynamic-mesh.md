@@ -225,6 +225,12 @@ coupling loop (`rcfd_fv::fsi::strong_step_motion`). A motion has one degree of f
 translation along one. Six free degrees of freedom, a body with two, Newmark and a gravity term need `six_dof`; with a motion
 the weight is a constant connector. The keys are in [case-schema.md](case-schema.md).
 
+The mesh as given is the one at the motion's initial angle: a solved rotation turns it by the angle less the angle at `t = 0`.
+
+A plate hinged at mid-chord on a torsional spring at Re 100 (F-1084, ADR 1362) comes to rest at the root of `k (theta - theta0) = M(theta)`, with `M` the
+solver's own moment at fixed angles, to `2e-6`. Below the stiffness `dM/dtheta` it leaves zero, which the rules of the motion history call `runaway`; above it
+it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. A run on a dynamic mesh does not write a motion history yet.
+
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
 `rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`
