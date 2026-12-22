@@ -113,3 +113,7 @@ changed, beside its right recipe: the recipe inside it reads and agrees, and onl
 ## Amendment 2 (2026-12-22, before any compilation and any run): the fan of S5
 
 Seven blades of the shipped h_slit chords and staggers on its hub radius are closer together than in any case of the repository, and the generator may refuse them. S5 takes `n_blades` 4 and 5 instead; the shipped case has 5. The library code is written and committed (adfdf04f6), not compiled. The limit of V4 does not change.
+
+## Amendment 3 (2026-12-22, before any compilation and any run): the registry family's `n` in S5
+
+The registry's cavity takes `n` as a list, one count per level. S5 builds `registry_cavity_2d` with {n [4], size 1}. Nothing else changes.
