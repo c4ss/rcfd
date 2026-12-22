@@ -20,3 +20,7 @@ Issued: 2026-12-22
 > - Register the rows with ADR 1171's limits first. A negative control: a wheel or test that is wrong on purpose turns the job red.
 >
 > One run on GitHub builds and tests the wheel on Windows and on Linux with both rows of ADR 1171 met, and the job is ready to merge.
+
+## Reading list
+
+- docs/adr/1171-f083-registration-a-pyo3-wheel-and-the-cavity-in-process.md 29882
