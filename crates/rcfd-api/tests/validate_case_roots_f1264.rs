@@ -1,10 +1,15 @@
 //! F-1264 (ADR 1310 addendum 2), rows R1 to R3: two tests of F-1247 (ADR 1299) with the project's folder as the root, in place of a
 //! folder that does not hold the meshes: `b1_reports_of_clean_cases_keep_their_bytes` with its five recorded digests as they are,
-//! and `e1_the_shipped_meshes_have_none`; and what the roots of the two tests give since F-1264.
+//! and `e1_the_shipped_meshes_have_none`; and what the roots of the two tests give since F-1264. Row R6 (amendment 3): the same for
+//! `e1_clean_cases_keep_their_reports` of F-1118 (ADR 1301).
 
 use rcfd_api::validate_case::{validate, Input, Report};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+
+const NEW: [&str; 5] = ["VC261", "VC262", "VC263", "VC264", "VC265"];
+/// Those of `participation_checks_f1118`, recorded there from the base commit dc8c198d6.
+const RECORDED_F1118: [u64; 3] = [0x06c1_c1a0_1c0c_b92f, 0xa517_46cb_442a_0878, 0x365e_9b67_a61b_8194];
 
 /// Those of `validate_case_shell_default_bits_f1247`, recorded there from the base commit 01fda03b0.
 const RECORDED: [u64; 5] = [
@@ -242,4 +247,89 @@ fn r2_r3_the_shipped_meshes_have_none() {
     println!("R3: {rows} refusals");
     assert!(rows > 0, "R3");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn whole_report(text: &str, base: &Path, root: &Path, is_json: bool) -> Report {
+    let v: Option<Value> = if is_json {
+        serde_json::from_str(text).ok()
+    } else {
+        toml::from_str(text).ok()
+    };
+    validate(&Input {
+        text,
+        is_json,
+        solid: v.is_some_and(|v| v.get("materials").is_some()),
+        base_dir: base,
+        root,
+        confine: &|_, _| Ok(()),
+    })
+}
+
+#[test]
+fn r6_clean_cases_keep_their_reports() {
+    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut cases: Vec<PathBuf> = Vec::new();
+    for project in std::fs::read_dir(here.join("../../example-projects"))
+        .unwrap()
+        .flatten()
+    {
+        let Ok(files) = std::fs::read_dir(project.path().join("cases")) else {
+            continue;
+        };
+        let read = |p: &PathBuf| p.extension().is_some_and(|x| x == "toml" || x == "json");
+        cases.extend(files.flatten().map(|e| e.path()).filter(read));
+    }
+    cases.sort();
+    let of = |c: &PathBuf| {
+        let json = c.extension().is_some_and(|x| x == "json");
+        whole_report(
+            &std::fs::read_to_string(c).unwrap(),
+            c.parent().unwrap(),
+            c.parent().unwrap().parent().unwrap(),
+            json,
+        )
+    };
+    let examples: Vec<Report> = cases.iter().map(of).collect();
+    let seeds = here.join("tests/validate_case_mesh_topology_f1079");
+    let data = here.join("../rcfd-io/tests/data/region_roles");
+    let evaluation: Vec<Report> = ["c01", "s00", "e_sector", "e_cad"]
+        .iter()
+        .map(|n| {
+            let text = std::fs::read_to_string(seeds.join(format!("cases/{n}.toml"))).unwrap();
+            whole_report(&text.replace("../meshes/", ""), &data, &data, false)
+        })
+        .collect();
+    let generators: Vec<Report> = GENERATORS
+        .iter()
+        .map(|g| {
+            let plane =
+                "\n[mixing_plane]\nenabled = true\nupstream_patch = \"plane_out\"\ndownstream_patch = \"plane_in\"\n";
+            let more = if *g == "annulus_3d_stage" { plane } else { "" };
+            whole_report(&format!("[mesh]\ngenerator = \"{g}\"\n{more}"), &here, &here, false)
+        })
+        .collect();
+    let mut out = Vec::new();
+    for ((name, reports), recorded) in [
+        ("examples", &examples),
+        ("evaluation set", &evaluation),
+        ("generators", &generators),
+    ]
+    .iter()
+    .zip(RECORDED_F1118)
+    {
+        let new: usize = NEW
+            .iter()
+            .map(|c| reports.iter().map(|r| code(r, c).len()).sum::<usize>())
+            .sum();
+        let unread = reports.iter().filter(|r| r.spec.is_empty()).count();
+        let d = digest(reports);
+        out.push((
+            format!("{name}: {} reports, {unread} unread, {new} new codes (limit 0), digest {d:#018x} (base {recorded:#018x})", reports.len()),
+            !reports.is_empty() && new == 0 && d == recorded,
+        ));
+    }
+    for (t, ok) in &out {
+        println!("R6: {t}: {}", if *ok { "met" } else { "MISSED" });
+    }
+    assert!(out.iter().all(|r| r.1), "R6");
 }

@@ -304,10 +304,10 @@ fn o3_every_write_of_the_solid_case_is_at_a_known_key() {
     report("O3", &out);
 }
 
-/// The same run with the file named through `..` and by its plain name (ADR 1310 amendment 2).
-#[test]
-fn o4_files_inside_the_root_keep_their_bytes() {
-    let dir: PathBuf = common::scratch("f1265-o4");
+/// The same run with the file named through `..` and by its plain name (ADR 1310 amendment 2); `spelled` reads the path that a
+/// report repeats from the case as the plain one (amendment 3).
+fn o4(tag: &str, spelled: bool) {
+    let dir: PathBuf = common::scratch(tag);
     let s = server(&dir);
     let mut out = Vec::new();
     for (i, key) in OUTPUT_KEYS.iter().enumerate() {
@@ -317,7 +317,13 @@ fn o4_files_inside_the_root_keep_their_bytes() {
             std::fs::write(dir.join(format!("c{i}.toml")), case(key, file)).unwrap();
             let args = json!({"path": format!("c{i}.toml"), "out_dir": "o"});
             let r = rpc_call(&s, "solid_run", args)["result"].clone();
-            (ok(&r)["ok"] == true, entries(&dir.join("o")))
+            let mut made = entries(&dir.join("o"));
+            for bytes in made.values_mut().flatten().filter(|_| spelled) {
+                if let Ok(t) = std::str::from_utf8(bytes) {
+                    *bytes = t.replace("../o/named.bin", "named.bin").into_bytes();
+                }
+            }
+            (ok(&r)["ok"] == true, made)
         });
         let [(done, through), (plain_done, plain)] = &made;
         let differ: Vec<&String> = through.keys().filter(|k| through.get(*k) != plain.get(*k)).collect();
@@ -332,4 +338,15 @@ fn o4_files_inside_the_root_keep_their_bytes() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     report("O4", &out);
+}
+
+#[test]
+#[ignore = "ADR 1310 amendment 3: faulty comparison, a report repeats the path as the case wrote it; corrected in o4_corrected"]
+fn o4_files_inside_the_root_keep_their_bytes() {
+    o4("f1265-o4", false);
+}
+
+#[test]
+fn o4_corrected_files_inside_the_root_keep_their_bytes() {
+    o4("f1265-o4c", true);
 }
