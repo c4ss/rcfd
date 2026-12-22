@@ -1,7 +1,7 @@
 ---
 type: overview
 tags: [overview]
-sources: [doc-readme, doc-product, doc-index, doc-roadmap-overview, doc-architecture, doc-glossary, doc-contributing, doc-process-agent-rules, doc-roadmap-json, doc-dynamic-mesh, doc-structural-solver, doc-validation-data, doc-reference-data, doc-milestone-fan, doc-fan-project-breakdown, doc-design-loop, doc-mcp-tools, doc-run-control, doc-service-protocol, doc-studio-guardrails, doc-process-lead-process, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-structural-plan, adr-thread-studio-electron, adr-thread-workspace-layer, adr-thread-simulation-milestones-validation, adr-thread-founding-decisions, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-solved-motion-and-connectors, adr-thread-mesh-recipes-and-build-mesh, adr-thread-mesh-file-readers, adr-thread-validate-case-diagnostics, adr-thread-fan01-design-point, adr-thread-turbomachinery-interfaces-and-blade-passages, doc-studio-coverage, doc-solid-case-file, adr-thread-solid-case-analyses-and-materials, adr-thread-solid-case-regions-and-shells]
+sources: [doc-readme, doc-product, doc-index, doc-roadmap-overview, doc-architecture, doc-glossary, doc-contributing, doc-process-agent-rules, doc-roadmap-json, doc-dynamic-mesh, doc-structural-solver, doc-validation-data, doc-reference-data, doc-milestone-fan, doc-fan-project-breakdown, doc-design-loop, doc-mcp-tools, doc-run-control, doc-service-protocol, doc-studio-guardrails, doc-process-lead-process, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-structural-plan, adr-thread-studio-electron, adr-thread-workspace-layer, adr-thread-simulation-milestones-validation, adr-thread-founding-decisions, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-solved-motion-and-connectors, adr-thread-mesh-recipes-and-build-mesh, adr-thread-mesh-file-readers, adr-thread-validate-case-diagnostics, adr-thread-fan01-design-point, adr-thread-turbomachinery-interfaces-and-blade-passages, doc-studio-coverage, doc-solid-case-file, adr-thread-solid-case-analyses-and-materials, adr-thread-solid-case-regions-and-shells, adr-thread-studio-canvas, adr-thread-structural-partials-rerun, adr-thread-validation-turbulence-december, adr-thread-feature-registry]
 created: 2026-11-22
 updated: 2026-12-22
 status: draft
@@ -44,7 +44,7 @@ The process is evidence-first and agent-driven, with written roles ([[lead]], [[
 
 ## What changed by 2026-12-22 (d9f1af34a)
 
-This part covers moving meshes, mesh recipes, case checking, the fan, the solid case file and the user documents. The rest of the page is still the state of 2026-11-25, except where a line says otherwise. What is not ingested is listed in [[ingest-plan]].
+This part covers moving meshes, mesh recipes, case checking, the fan, the solid case file, the user documents, the feature registry, the Studio canvas, the structural re-runs, and turbulence and validation. The rest of the page is still the state of 2026-11-25, except where a line says otherwise. What is not ingested is listed in [[ingest-plan]].
 
 - **Roadmap:** 1075 items, 641 done, 271 partial, 163 todo ([[roadmap]]).
 - **Moving meshes:** a sliding rotor can now carry k-omega SST, walls that deform, a mesh from a file and any axis, and its speed can be solved from the flow torque. BDF2 on the sliding step is a library call. The planar slider, local remeshing and one form of overset run from a case file ([[sliding-mesh]], [[dynamic-mesh]], [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]]).
@@ -52,6 +52,10 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 - **Solid cases:** a solid case file can ask for nearly every analysis, material and region type of the structural library, and `rcfd solid`, `solid_run` and a project run execute it ([[adr-thread-solid-case-analyses-and-materials]], [[adr-thread-solid-case-regions-and-shells]]). The structural line stands at 259 of 355 items done.
 - **Python:** `rcfd_py` runs a case inside the Python process (F-083 done, ADR 1171) ([[rcfd-python]]).
 - **Case checking:** `validate_case` reports located faults by code before a run. A run started by `start_run` has no project sandbox of its own ([[adr-thread-validate-case-diagnostics]]).
+- **Feature registry:** one data file names every feature of a case with its regions, settings and conditions; `validate_case` and `list_features` read it ([[adr-thread-feature-registry]]).
+- **Studio:** since 2026-11-26 Claude drives it as a canvas. A view is a checked specification, panels follow live runs, and a view can be exported as one HTML page. The quiet rule is not yet met by the Studio's own views ([[adr-thread-studio-canvas]], [[adr-thread-studio-reliability]]).
+- **Structural partials:** about fifty items that were partial for a formal reason ran their checks again without an amendment and are done ([[adr-thread-structural-partials-rerun]]).
+- **Turbulence and validation:** the laminar plate, the second-order wall force and SST on the NACA 0012 are measured. F-041, F-043, F-111 and F-207 stay partial, each with its miss named ([[adr-thread-validation-turbulence-december]]).
 - **FAN-01:** the design point is a converged time march. The shaft power is within its band and the pressure rise is 80.31 Pa against 126.46 Pa measured ([[adr-thread-fan01-design-point]]). A public compressor case is chosen for the interfaces and not run ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
 
 ## Where it stood (origin/main 045708b9, 2026-11-25)

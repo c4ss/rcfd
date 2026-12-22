@@ -52,4 +52,4 @@ The feature registry is one data file that names every feature a case can switch
 
 ## Related
 
-- [[adr-thread-validate-case-diagnostics]], [[setup-rules]], [[rcfd-api]], [[rcfd-mcp]], [[doc-case-schema]], [[adr-thread-solid-case-analyses-and-materials]]
+- [[adr-thread-validate-case-diagnostics]], [[setup-rules]], [[rcfd-api]], [[rcfd-mcp]], [[doc-case-schema]], [[adr-thread-solid-case-analyses-and-materials]], [[adr-thread-structural-case-file-and-fan-blade]], [[roadmap-quality-docs-and-validation]]

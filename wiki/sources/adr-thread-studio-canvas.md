@@ -93,4 +93,4 @@ On 2026-11-26 the maintainer changed what the Studio is for: Claude drives it an
 
 ## Related
 
-- [[adr-thread-studio-reliability]], [[adr-thread-studio-electron]], [[studio]], [[studio-guardrails]], [[doc-studio-guardrails]], [[doc-studio-coverage]], [[doc-mcp-tools]], [[adr-thread-mcp-tools]], [[claude-plugin]], [[rcfd-workspace]], [[roadmap-studio-desktop-app]]
+- [[adr-thread-studio-reliability]], [[adr-thread-studio-electron]], [[studio]], [[studio-guardrails]], [[doc-studio-guardrails]], [[doc-studio-coverage]], [[doc-mcp-tools]], [[adr-thread-mcp-tools]], [[claude-plugin]], [[rcfd-workspace]], [[roadmap-studio-desktop-app]], [[adr-thread-studio-engine-entry-points]], [[roadmap-claude-and-the-mcp-server]], [[adr-thread-studio-foundation-crates]]

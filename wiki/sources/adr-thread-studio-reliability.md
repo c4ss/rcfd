@@ -58,4 +58,4 @@ Each item here began with one test that failed only in a whole run or under load
 
 ## Related
 
-- [[adr-thread-studio-canvas]], [[adr-thread-studio-electron]], [[adr-thread-runner-records-and-run-sites]], [[adr-thread-workspace-layer]], [[adr-thread-daily-gate-and-edit-lock]], [[rcfd-runner]], [[studio]], [[gate]]
+- [[adr-thread-studio-canvas]], [[adr-thread-studio-electron]], [[adr-thread-runner-records-and-run-sites]], [[adr-thread-workspace-layer]], [[adr-thread-daily-gate-and-edit-lock]], [[rcfd-runner]], [[studio]], [[gate]], [[adr-thread-studio-engine-entry-points]], [[roadmap-studio-desktop-app]], [[roadmap-quality-docs-and-validation]]
