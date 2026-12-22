@@ -1,0 +1,118 @@
+# ADR 1312: F-1270 registration: validate_case reports no error for a case that runs
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1270 and before any run of its checks.** Results go in addenda
+at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's message of 2026-12-22, which
+opens the item and gives its goal: "validate_case gives no MG002 for the patches the sliding join makes itself, still gives it
+for every other empty patch or zone, a sweep of all shipped and test-written flow cases finds no other case that runs but is
+refused by the start_run gate (or each one found is named), and E1 of F-1034 passes 62 of 62 on the corrected head". No brief
+file. Rules: `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1034-land`; the base of
+every comparison is 27b54312f ("the base"; its `validate_case` is that of 5c9d1859b). Scratch folder
+`E:/projects/cfd/w49i-work/f1034-land-scratch`, `CARGO_BUILD_JOBS=2`.
+
+Size (agent): done; 1; 1; 0; 400000
+
+## The item
+
+[ADR 1250](1250-f1034-registration-landing-case-revisions-and-the-start-run-gate.md) Addendum 4 found that the gate of
+`start_run` refuses a sliding sector case that runs, through a false MG002 of
+[ADR 1077](1077-f1079-registration-validate-case-mesh-topology.md) D1. Clauses: a1 no MG002 for the patches the join makes
+itself; a2 MG002 for every other empty patch or zone; a3 the sweep; a4 E1 of F-1034 (recorded in ADR 1250).
+The roadmap does not hold F-1270 yet; the lead enters it.
+
+## What was read, and what was run beforehand
+
+The rules; ADRs 1077 and 1250 in full, 1301 in part; `rcfd-mesh` `sliding_periodic.rs` (the join, its constants `WRAP_A` and
+`WRAP_B`); `rcfd-api` `sim.rs` (`build_mesh`, the sector generator), `sim/sliding.rs` (`new_sliding`, the named pairs),
+`mesh_interfaces.rs`, `mesh_preview.rs` (`run_mesh`), `validate_case.rs`; the tests of F-1079 and F-1092. No external source: the
+item compares the checker with what the code's own run does.
+
+Run beforehand on a copy of the base in the scratch folder, no check of the item: the test file of J1 and J2 below. J2 as
+expected. J1: 4 of 7 cases free of errors, all 7 run 3 steps. The three with errors:
+
+1. the generated sector with `[mesh.sliding]`: 2 MG002 (the known fault);
+2. **the same sector without `[mesh.sliding]`**: 2 MG002. The generator `annulus_3d_sector_cylindrical_interface` always calls the
+   periodic sliding join; without the table its pair is frozen. The run ends normally (exit 0 of the base `rcfd run`);
+3. **a sector pair named in a mesh file** (F-1092): VC110 at `mesh.interfaces.stage`. `validate_case` builds the mesh by
+   `build_mesh`, whose frozen join refuses periodic patches; the run starts on a mesh of its own, joined by the sliding join.
+
+Why F-1079's T6 did not find 2: its case of this generator gives no `mesh.sector_angle`, so the mesh is refused with VC110 at
+that key, which the test does not count as "not built".
+
+## Design
+
+**D1, the patches a join made.** One function beside the join's use in `sim/sliding.rs`, `join_patches(case)`, gives `WRAP_A` and
+`WRAP_B` of `rcfd_mesh::sliding_periodic`, by those constants, when the mesh `validate_case` checks was made by the periodic
+sliding join, and nothing otherwise. That is: the generator is `annulus_3d_sector_cylindrical_interface`, or `[mesh.sliding]` names a
+sector pair of a mesh file (D3). MG002 passes over an empty patch with a name of that list. The join refuses a mesh that has a patch with
+one of these names, so in a joined mesh they are its own. No name prefix, no second list.
+
+**Departure from the lead's words**, for the lead to weigh: the message asks for the exemption "only when `[mesh.sliding]` is enabled
+with the kind that makes them". Case 2 shows that the same join makes the patches without the table, and that such a case runs. The goal
+("no MG002 for the patches the sliding join makes itself") and point 2 of the message (a fault of the same kind, small, with a
+seed) cover it, so the condition is the join, not the table. The seed asked for, the same names empty without `[mesh.sliding]`, is J2: a mesh file.
+
+**D2, everything else keeps MG002.** The loop over zones is not touched.
+
+**D3, a named sector pair is checked on the mesh its run starts on.** For `[mesh.sliding]` with `interface` naming a pair declared a sector
+(ADR 1231 D2), and no error of the sliding checks, `validate_case` takes the pair's joined mesh at offset 0 with its zone `rotor`, by the functions
+`new_sliding` calls. Every other case is built by `build_mesh` as before. A refusal is VC110 as before. It is a fault of the same kind
+(a false error on a sliding sector), small, with a seed (J1), so it is corrected here by point 2 of the lead's message.
+
+The gate of `start_run` is not touched. No default, golden or test is changed.
+
+## Checks
+
+`crates/rcfd-api/tests/validate_case_sliding_join_f1270.rs` (J1, J2) and a unit test in `validate_case.rs` (J3).
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| J1 | a1 | seven cases, each run 3 steps without a failure and validated: sector sliding and frozen, annulus sliding and frozen, planar sliding, named sector sliding, named annulus sliding: error-level diagnostics | 0 on 7 of 7 | the goal | 0 | exact | code verification |
+| J2 | a2 | a box mesh file with two empty patches that bear the join's names, no `[mesh.sliding]`: MG002 | exactly 2, at the two names | the goal; the lead's seed | 2 | exact | code verification |
+| J3 | a2 | a mesh of the sector join at offset 0 with a further empty patch `spare` and an empty cell zone `void`, with `[mesh.sliding]`: MG002 | exactly 2: `boundaries.spare`, `mesh` (void) | the goal; the lead's seeds | 2 | exact | code verification |
+| W1 | a3 | the sweep below, class T: every error-level diagnostic on a case that builds | each named with code, case and cause; 0 unnamed | the goal | all named | exact | code verification |
+| W2 | a3 | the sweep, class F: as W1 | as W1 | the goal | all named | exact | code verification |
+| D1 | defaults | the reports (diagnostics, spec, graph) of class F, base against head | equal bytes, less the project folder's path | rule 3 | equal | exact | unchanged default output |
+| B1 | a2, defaults | unedited: the three `validate_case_mesh_topology*` files, `validate_case_faulty_cells_f1248`, `participation_checks_f1118`, `sliding_sector_named_interface_f1092`, `sliding_sector_case_f711`, `baseline_hashes`, the lib tests of `rcfd-api` | 0 failed | rule 7 | 0 | exact | unchanged default output |
+| Q1 | rule 7 | `fmt_check.py`, clippy `-D warnings` of `rcfd-api`, `docs_site`, the proposal check against a scratch copy of the roadmap that holds F-1270, every tracked `*.mutation.patch` applies, `process_report.py --check` (only `docs/adr/index.md` may be not current) | as stated | the rules | met | exact | code verification |
+
+J3 is a unit test because a case cannot make its mesh: the generator has no further patch, and the split of a named pair leaves empty
+patches and zones out before the join.
+
+**The sweep.** Class T, "test-written": the cases for which `Simulation::new` succeeds in the non-ignored tests of `rcfd-api`, `rcfd-mcp`,
+`rcfd-runner` and `rcfd-workspace` (test files and lib tests), also in the programs these start. In a scratch copy of the corrected head, never committed, a
+hook round `Simulation::new` writes each distinct case (its settings as JSON) once per process with its error-level diagnostics from
+`validate_case` on the same settings and folder, and, where there are errors, whether 2 further steps of a fresh simulation run without
+failure. The project's confinement of files is left out: the folder is the drive. A test binary gets at most 15 minutes; one that needs more is named. Class F, "files":
+every tracked `.toml` or `.json` file that has a `mesh` table with `source`, `generator` or `file`, or `materials` with `mesh`, validated in place with
+its project as the root. A file whose mesh is not in the repository cannot be built and is counted apart.
+**The two counts are registered in an amendment before the diagnostics are read.** Estimate: 1500 and 250.
+
+Then each error is sorted: a case that does not run (no fault); a seed written to have that error; or a false error, which is
+corrected here if it is of the kind of D1 or D3, small and seeded, and otherwise named as a follow-up.
+
+## Mutations
+
+Each once, in a `git archive` copy with a target folder of its own.
+
+| Id | Change | Must be caught by |
+|---|---|---|
+| MU1 | the exemption is taken out | J1 (committed as `validate_case_sliding_join_f1270.mutation.patch`) |
+| MU2 | the names are exempt in every mesh | J2 |
+| MU3 | every empty patch of a joined mesh is exempt | J3 |
+| MU4 | the zones of a joined mesh are exempt too | J3 |
+| MU5 | the named sector is built by `build_mesh` | J1 |
+
+## Decision rule
+
+**Done** if every row holds in one run on one commit and every mutation is caught. A false error that the sweep finds and this record does
+not correct leaves the item done if it is named with a follow-up, as the goal allows. **Partial** otherwise.
+
+## Not covered
+
+Solid cases beyond class F; ignored tests; cases of the other crates' tests; a case that builds but fails in a later step.
+
+## Open questions for the maintainer
+
+None.
