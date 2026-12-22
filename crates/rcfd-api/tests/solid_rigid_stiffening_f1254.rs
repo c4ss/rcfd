@@ -69,7 +69,11 @@ fn eigenvalues(text: &str, dir: &Path, on: bool) -> Vec<f64> {
             options,
             ..
         } => {
-            factors(model, &prestress(model, static_options), options)
+            let mut options = options.clone();
+            if options.factors == 1 {
+                options.subspace_size = Some(2); // the rank of K_sigma of the rigid box (ADR 1352, amendment 4)
+            }
+            factors(model, &prestress(model, static_options), &options)
                 .unwrap()
                 .factors
         }
@@ -147,7 +151,7 @@ fn k1_n3_the_rigid_box_spinning() {
 }
 
 #[test]
-fn k2_k3_the_rigid_box_prestressed_and_buckling() {
+fn k2_the_rigid_box_prestressed() {
     let mut c = Checks(Vec::new());
     let here = Path::new(".");
     let text = box_on_springs(&(pull(1e6) + "[prestressed_modal]\nmodes = 5\n"));
@@ -159,8 +163,30 @@ fn k2_k3_the_rigid_box_prestressed_and_buckling() {
         (96e6 + 6e6) / IY,
     ];
     c.near("K2", &eigenvalues(&text, here, true), &want, 1e-6);
+    c.finish();
+}
+
+#[test]
+#[ignore = "record of a defective set-up (ADR 1352 amendment 4): two factors need a subspace of three, and K_sigma of the rigid box has rank 2; superseded by k3_the_rigid_box_buckling_corrected"]
+fn k3_the_rigid_box_buckling() {
+    let mut c = Checks(Vec::new());
+    let here = Path::new(".");
     let text = box_on_springs(&(pull(-1e6) + "[buckling]\nfactors = 2\n"));
     c.near("K3", &eigenvalues(&text, here, true), &[76.0 / 6.0, 96.0 / 6.0], 1e-6);
+    c.finish();
+}
+
+#[test]
+fn k3_the_rigid_box_buckling_corrected() {
+    let mut c = Checks(Vec::new());
+    let here = Path::new(".");
+    let text = box_on_springs(&(pull(-1e6) + "[buckling]\nfactors = 1\n"));
+    c.near("K3a", &eigenvalues(&text, here, true), &[76.0 / 6.0], 1e-6);
+    let swapped = text
+        .replace("stiffness = 2000000.0", "stiffness = 3.0e6")
+        .replace("stiffness = 3000000.0", "stiffness = 2.0e6");
+    assert_ne!(swapped, text);
+    c.near("K3b", &eigenvalues(&swapped, here, true), &[66.0 / 6.0], 1e-6);
     c.finish();
 }
 
