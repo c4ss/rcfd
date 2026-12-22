@@ -14,9 +14,10 @@
 //! empty is paired by matching the two patches' points through the link's affine matrix; the default options read every
 //! file as before.
 
-use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
+use crate::common::{build_mesh_keeping, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{Mesh, PeriodicRotation};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -251,8 +252,13 @@ pub fn read_bytes(data: &[u8]) -> Result<Mesh> {
 
 /// Read a `.msh` file, with the reader's report.
 pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, GmshReport)> {
+    read_file_keeping(path, &mut None)
+}
+
+/// [`read_file_with_report`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<(Mesh, GmshReport)> {
     let data = std::fs::read(path)?;
-    read_bytes_with_report(&data)
+    assemble_with(parse(&data)?, &GmshOptions::default(), failed).map(|(m, r, _)| (m, r))
 }
 
 /// Parse a `.msh` file held in memory, with the reader's report.
@@ -268,7 +274,7 @@ pub fn read_file_with_options(path: impl AsRef<Path>, options: &GmshOptions) -> 
 
 /// Parse a `.msh` file held in memory with the given options, with the reader's report (ADR 1009 D2).
 pub fn read_bytes_with_options(data: &[u8], options: &GmshOptions) -> Result<(Mesh, GmshReport)> {
-    assemble_with(parse(data)?, options).map(|(m, r, _)| (m, r))
+    assemble_with(parse(data)?, options, &mut None).map(|(m, r, _)| (m, r))
 }
 
 /// The parsed sections of a `.msh` file, before the mesh is assembled (ADR 0991 D2: shared with [`crate::gmsh_solid`]).
@@ -620,11 +626,15 @@ fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
 
 /// [`assemble`], also giving the node tag of each point of the mesh (ADR 0991 D2).
 pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)> {
-    assemble_with(raw, &GmshOptions::default())
+    assemble_with(raw, &GmshOptions::default(), &mut None)
 }
 
 /// [`assemble_tagged`] with the reader's options.
-fn assemble_with(raw: Raw, options: &GmshOptions) -> Result<(Mesh, GmshReport, Vec<usize>)> {
+fn assemble_with(
+    raw: Raw,
+    options: &GmshOptions,
+    failed: &mut Option<MeshTopology>,
+) -> Result<(Mesh, GmshReport, Vec<usize>)> {
     let index: HashMap<usize, usize> = raw.nodes.iter().enumerate().map(|(i, (t, _))| (*t, i)).collect();
     if index.len() != raw.nodes.len() {
         return bad("duplicate node tags");
@@ -690,7 +700,7 @@ fn assemble_with(raw: Raw, options: &GmshOptions) -> Result<(Mesh, GmshReport, V
         } else {
             cell_groups.into_iter().collect()
         };
-    let mut mesh = build_mesh(points, cells, surfaces, cell_groups)?;
+    let mut mesh = build_mesh_keeping(points, cells, surfaces, cell_groups, failed)?;
     let mut report = GmshReport::default();
     if let Some(e) = &raw.periodic_error {
         report

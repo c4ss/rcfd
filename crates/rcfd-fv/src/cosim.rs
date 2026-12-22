@@ -388,14 +388,14 @@ pub struct CoupledStep {
 }
 
 /// Aitken's factor for a sequence of residual vectors (ADR 0250 D6), or a fixed one.
-struct SliceRelaxer {
+pub(crate) struct SliceRelaxer {
     relaxation: Relaxation,
     omega: f64,
     previous: Option<Vec<f64>>,
 }
 
 impl SliceRelaxer {
-    fn new(relaxation: Relaxation) -> Self {
+    pub(crate) fn new(relaxation: Relaxation) -> Self {
         let omega = match relaxation {
             Relaxation::Fixed(w) => w,
             Relaxation::Aitken { initial, .. } => initial,
@@ -408,7 +408,7 @@ impl SliceRelaxer {
         }
     }
 
-    fn factor(&mut self, r: &[f64]) -> f64 {
+    pub(crate) fn factor(&mut self, r: &[f64]) -> f64 {
         if let Relaxation::Aitken { max, .. } = self.relaxation {
             if let Some(p) = &self.previous {
                 let (mut pd, mut dd) = (0.0, 0.0);
@@ -433,7 +433,7 @@ impl SliceRelaxer {
 /// The least-squares update of ADR 0261 within one coupling step: the previous residual and output, and the difference
 /// columns `V` (residuals) and `W` (outputs), newest first.
 #[derive(Default)]
-struct LeastSquaresUpdate {
+pub(crate) struct LeastSquaresUpdate {
     previous: Option<(Vec<f64>, Vec<f64>)>,
     v: Vec<Vec<f64>>,
     w: Vec<Vec<f64>>,
@@ -442,7 +442,7 @@ struct LeastSquaresUpdate {
 impl LeastSquaresUpdate {
     /// The next input from the input `f`, the output `ft` and the residual `r = ft - f` of the current iteration, and the
     /// number of columns used (0: the relaxed update `f + initial r`).
-    fn update(&mut self, f: &[f64], ft: &[f64], r: &[f64], initial: f64, filter: f64) -> (Vec<f64>, usize) {
+    pub(crate) fn update(&mut self, f: &[f64], ft: &[f64], r: &[f64], initial: f64, filter: f64) -> (Vec<f64>, usize) {
         let relaxed = || f.iter().zip(r).map(|(a, b)| a + initial * b).collect::<Vec<f64>>();
         let Some((r_prev, ft_prev)) = self.previous.replace((r.to_vec(), ft.to_vec())) else {
             return (relaxed(), 0);

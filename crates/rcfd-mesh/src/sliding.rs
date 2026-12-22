@@ -23,6 +23,8 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::HashMap;
 
+mod deforming;
+
 fn bad<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::Mesh(msg.into()))
 }
@@ -263,6 +265,11 @@ impl SlidingMesh {
     /// swept volume between the face's point loop of this mesh turned back by `angle - old_angle` and the same loop here
     /// (positive out of the owner). Zero on stator and interface faces.
     pub fn rotor_swept_volumes(&self, old_angle: f64) -> Result<Vec<f64>> {
+        self.swept_from_points(self.mesh.points(), old_angle)
+    }
+
+    /// The volumes swept from `points`, in this mesh's numbering, turned back to the rotor angle `old_angle`.
+    fn swept_from_points(&self, points: &[Vec3], old_angle: f64) -> Result<Vec<f64>> {
         if !old_angle.is_finite() {
             return bad(format!(
                 "sliding interface: the old rotor angle must be finite (got {old_angle})"
@@ -270,9 +277,7 @@ impl SlidingMesh {
         }
         let r = rotation_matrix(self.axis, old_angle - self.angle);
         let o = self.origin;
-        let back: Vec<Vec3> = self
-            .mesh
-            .points()
+        let back: Vec<Vec3> = points
             .iter()
             .map(|&p| vec3::add(o, mat_vec(&r, vec3::sub(p, o))))
             .collect();

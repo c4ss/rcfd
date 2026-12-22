@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1270",
+  "item": "F-842",
+  "base": "0cf0230e6850b28cf7696a456eb378308973f460",
+  "status": "done",
+  "note": "ADR 1270, 2026-12-21, done: [nonlinear] indefinite_retry = true in a solid case file writes the inertia and the retry flag of every accepted increment into the report's increments, with a list of warnings when an accepted state has nu > 0; the 16^3 block of ADR 0694 run through the case file reports nu = 1 at full load (0 before it, retried at increments 8 and 10); rcfd solid shows the same; without the key the bytes, the schemas and the hash tables are unchanged, the key being read beside nonlinear_schema(), whose digest an existing test pins (open question 1).",
+  "follow_ups": []
+}

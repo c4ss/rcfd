@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1285",
+  "item": "F-1122",
+  "base": "04de6e47c8b877ef9e1ca863ed25f6c4ec46bc7f",
+  "status": "done",
+  "note": "ADR 1285, 2026-12-22, done: load-only sets together with mesh.excluded_sets and with rigid sets over node sets of the case. The exclusion comes first: in six combinations on Hex8 and Tet10, static and modal, the .vtu bytes and the report equal those of a mesh made by hand without the excluded part (24 of 24); with half the block excluded the first frequency is within 1.3e-5 of the closed form (limit 1e-3); a rigid set on the shared nodes agrees with a model made by library calls to 1.4e-15 (limit 1e-8); 8 of 8 contradictory combinations are refused at key and line; validate_case and inspect_mesh give the role load_only, and VC260 where the set is also excluded or rigid; 7 of 7 mutations caught. Earlier miss, which stays on record: the first run did not reach 20 of the 24 comparisons, because its Tet10 modes missed the eigensolver's relative tolerance; the corrected set-up takes the backward measure.",
+  "follow_ups": []
+}

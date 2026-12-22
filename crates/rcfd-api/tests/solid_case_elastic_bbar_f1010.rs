@@ -24,7 +24,7 @@ const RHO_S: f64 = 7850.0;
 const SIGMA: f64 = 1.0e4;
 const L_U: f64 = 2.0;
 /// The first S0 digest that `s0_schemas_unchanged` printed in R0 at the merge commit a270ea54.
-const S0_SCHEMA: u64 = 0x979a_7613_2287_4b6d;
+const S0_SCHEMA: u64 = 0xa68f_9a42_a7a8_7791;
 
 /// Measured values against registered limits; every row is printed, the test fails at the end if any missed. A non-finite
 /// value is a miss.

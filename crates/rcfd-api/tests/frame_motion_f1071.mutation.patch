@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test frame_motion_f1071 ra1_s_the_frame_spins_up_around_fluid_at_rest_euler
+diff --git a/crates/rcfd-api/src/frame_motion.rs b/crates/rcfd-api/src/frame_motion.rs
+index 238898d71..cbde9ae48 100644
+--- a/crates/rcfd-api/src/frame_motion.rs
++++ b/crates/rcfd-api/src/frame_motion.rs
+@@ -415,9 +415,6 @@ impl FrameMotion {
+         }
+         let mut own = BodyForce::uniform(geom, [0.0; 3]);
+         self.frame.add_force(geom, u, ub, zone, &mut own);
+-        if self.varies() {
+-            self.frame.add_angular_acceleration(geom, self.rate, zone, &mut own);
+-        }
+         // a wall at rest in the laboratory has no absolute acceleration, so the static pressure has no normal gradient there;
+         // without the centrifugal term the solved pressure is p - Omega^2 r^2 / 2
+         let (cf, sf) = (geom.mesh.face_centres(), geom.mesh.face_area_vectors());

@@ -34,9 +34,11 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{LinearOptions, SolveControl};
 use std::sync::Arc;
 
+pub mod closure;
 pub(crate) mod face_consistent;
 pub mod fractional;
 pub mod moving;
+pub mod sliding_bdf2;
 
 /// Settings of the transient solver.
 #[derive(Debug, Clone)]
@@ -1403,6 +1405,8 @@ pub struct PimpleSolver {
     pub(crate) ale_bdf2_opt_in: bool,
     /// What the next BDF2 moving step needs of the last one (ADR 0379 D5); `None` without the opt-in.
     pub(crate) ale_bdf2: Option<moving::AleHistory>,
+    /// The turbulence closure of a sliding step in progress (F-1046, ADR 1273 D1); empty otherwise.
+    pub(crate) closure: closure::ClosureSlot,
     /// Pressure increment of the previous fractional step (lagged boundary treatment, ADR 0037).
     pub(crate) fs_q: Vec<f64>,
     /// Set when the divergence guard stopped the run (ADR 0067); every later `step` returns at once. Cleared by `restore`
@@ -1521,6 +1525,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: false,
             ale_bdf2: None,
+            closure: Default::default(),
             fs_q: Vec::new(),
             diverged: None,
             lag_estimates: Vec::new(),
@@ -1564,6 +1569,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: self.ale_bdf2_opt_in,
             ale_bdf2: self.ale_bdf2.clone(),
+            closure: Default::default(),
             fs_q: self.fs_q.clone(),
             diverged: None,
             lag_estimates: Vec::new(),

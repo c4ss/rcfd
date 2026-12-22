@@ -7,8 +7,8 @@
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::make_event;
-use rcfd_api::solid_case::{modal_vtu_string, run, SolidCase, SolidOutcome, SolidRun};
-use rcfd_post::solid_output::{solid_fields, solid_vtu_string};
+use rcfd_api::solid_case::{modal_vtu_string, run, static_vtu_string, SolidCase, SolidOutcome, SolidRun};
+use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
 use std::io::Write;
@@ -195,11 +195,17 @@ pub fn main_args(args: &[String]) -> i32 {
         Ok(r) => r,
         Err(d) => return s.finish(EXIT_FAIL, &diag_text(&d)),
     };
+    let left_out = shell_warnings(&mut r, a.store_dir.as_deref());
+    for w in &left_out {
+        eprintln!("warning: {w}");
+    }
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
     if let Err(m) = write_outputs(&mut r, &out) {
         return s.finish(EXIT_FAIL, &m);
     }
-    if let (Some(dir), SolidOutcome::Static { .. }) = (&a.store_dir, &r.outcome) {
+    // the store holds cells of volume elements: a case with shell sections has none (F-1040, ADR 1288)
+    let store = a.store_dir.as_ref().filter(|_| r.setup.shell_sections.is_none());
+    if let (Some(dir), SolidOutcome::Static { .. }) = (store, &r.outcome) {
         if let Err(m) = store_fields(&r, dir) {
             return s.finish(EXIT_FAIL, &format!("field store: {m}"));
         }
@@ -218,7 +224,39 @@ pub fn main_args(args: &[String]) -> i32 {
         SolidOutcome::Static { .. } => "static solve",
         SolidOutcome::Modal(_) => "modal analysis",
     };
-    s.finish(0, &format!("{what} of the solid case done"))
+    let mut reason = format!("{what} of the solid case done");
+    for w in &left_out {
+        reason += &format!("; warning: {w}");
+    }
+    s.finish(0, &reason)
+}
+
+/// What this run was asked for and leaves out of a static case with shell sections (F-1040, ADR 1288 addendum 2): the field
+/// store at `store` and the stress monitors. Each is added to the report's `warnings`; none for another case.
+fn shell_warnings(r: &mut SolidRun, store: Option<&Path>) -> Vec<String> {
+    if r.setup.shell_sections.is_none() || !matches!(r.outcome, SolidOutcome::Static { .. }) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if let Some(dir) = store {
+        out.push(format!(
+            "--store-dir {}: no field store is written, it holds cells of volume elements and a case with shell sections has \
+             none for them; the fields are in the .vtu",
+            dir.display()
+        ));
+    }
+    out.push(
+        "the monitors von_mises_max and element_von_mises_max are not sent: the report of a case with shell sections has \
+         shell_resultants in place of stress"
+            .to_string(),
+    );
+    if let Value::Object(m) = &mut r.report {
+        let list = m.entry("warnings").or_insert_with(|| json!([]));
+        if let Some(l) = list.as_array_mut() {
+            l.extend(out.iter().map(|w| json!(w)));
+        }
+    }
+    out
 }
 
 /// The `.vtu` and the report of `r` in `dir`, as `run_solid_case_file` writes them (ADR 0438 D7).
@@ -228,7 +266,7 @@ pub fn write_outputs(r: &mut SolidRun, dir: &Path) -> Result<(), String> {
     if !r.setup.vtu.is_empty() {
         let p = dir.join(&r.setup.vtu);
         let text = match &r.outcome {
-            SolidOutcome::Static { result, .. } => solid_vtu_string(&r.setup.model, result),
+            SolidOutcome::Static { result, .. } => static_vtu_string(&r.setup, result),
             SolidOutcome::Modal(m) => modal_vtu_string(&r.setup.model, m),
         }
         .map_err(|e| format!("output.vtu: {e}"))?;

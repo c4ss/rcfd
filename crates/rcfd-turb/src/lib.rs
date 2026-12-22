@@ -33,5 +33,5 @@ pub use sa::{
     SaCoefficients, SaInnerLaw, SaWallMode, SpalartAllmaras,
 };
 pub use sst::KOmegaSst;
-pub use wall::{wall_distance, wall_y_plus, SpaldingLaw, WallConstants};
+pub use wall::{wall_distance, wall_distance_periodic, wall_y_plus, SpaldingLaw, WallConstants};
 pub use zeroeq::{MixingLengthModel, MixingProfile};

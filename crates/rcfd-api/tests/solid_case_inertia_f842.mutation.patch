@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_inertia_f842 w_warnings_of_records
+diff --git a/crates/rcfd-api/src/solid_case/nl_retry.rs b/crates/rcfd-api/src/solid_case/nl_retry.rs
+index 055ed21..01ac764 100644
+--- a/crates/rcfd-api/src/solid_case/nl_retry.rs
++++ b/crates/rcfd-api/src/solid_case/nl_retry.rs
+@@ -47,7 +47,6 @@ impl SolidCase {
+ pub fn increment_warnings(steps: &[LoadStep]) -> Vec<String> {
+     let text = |(i, s): (usize, &LoadStep)| {
+         let what = match s.inertia {
+-            Some(0) => return None,
+             Some(nu) => format!(
+                 "the accepted state has inertia nu = {nu} > 0, the equilibrium is not shown to be stable (ADR 0719 D2)"
+             ),

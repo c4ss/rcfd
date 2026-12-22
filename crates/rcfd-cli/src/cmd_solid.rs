@@ -237,7 +237,12 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let (report, written) = report_of(&run);
     let (lines, warns) = match increments_of(&run) {
         Some((incs, opt_in)) => (increment_lines(&incs, opt_in), warnings(&incs, opt_in)),
-        None => (Vec::new(), Vec::new()),
+        // F-1040 (ADR 1288 addendum 2): the warnings of a report with shell sections
+        None => {
+            let list = report["warnings"].as_array().into_iter().flatten();
+            let texts = list.filter_map(serde_json::Value::as_str).map(String::from);
+            (Vec::new(), texts.collect())
+        }
     };
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     if as_json {

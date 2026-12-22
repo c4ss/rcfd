@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1055",
+  "item": "F-1114",
+  "base": "53edc37ed18da26c19975ddc4ec7da365bc39e5c",
+  "status": "done",
+  "note": "ADR 1055, 2026-12-05, done: list_features returns all 69 features of the feature registry (41 flow, 28 solid, each case filter equal to the registry in order), each with the fields of F-1026, the schema's default of its switch and the registry's conflicts (41 with conflicts); the 36 entries returned before keep their bytes, a missing feature is named (69 of 69), 4 of 4 mutations caught, baseline_hashes unedited; L2 and L3 of F-1026 became records and the tool's description changed by the maintainer's answers of that day.",
+  "follow_ups": []
+}

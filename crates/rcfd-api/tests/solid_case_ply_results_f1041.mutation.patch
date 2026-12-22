@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_ply_results_f1041 l1_l2_the_panel_against_the_library
+diff --git a/crates/rcfd-api/src/solid_case/shell_sections/ply_results.rs b/crates/rcfd-api/src/solid_case/shell_sections/ply_results.rs
+index cb2016f77..32f5f4377 100644
+--- a/crates/rcfd-api/src/solid_case/shell_sections/ply_results.rs
++++ b/crates/rcfd-api/src/solid_case/shell_sections/ply_results.rs
+@@ -471,7 +471,7 @@ pub(super) fn cell_arrays(setup: &SolidSetup, result: &SolidResult) -> rcfd_fem:
+         if !request.0[p.section].written.contains(&p.ply) {
+             return;
+         }
+-        out[stress[p.face]].2[3 * p.element..3 * p.element + 3].copy_from_slice(&p.stress);
++        out[stress[1 - p.face]].2[3 * p.element..3 * p.element + 3].copy_from_slice(&p.stress);
+         for (slots, f) in failure.iter().zip(&p.failure) {
+             if let (Some([index, reserve]), Some(f)) = (slots, f) {
+                 out[*index].2[2 * p.element + p.face] = f.index;

@@ -274,6 +274,43 @@ pub fn strong_step_with(
     wall_dpdn: &mut Vec<f64>,
     points: &mut dyn FnMut(&Body) -> Result<Vec<Vec3>, String>,
 ) -> Result<CouplingStep, String> {
+    let body0 = body.state;
+    let out = strong_step_motion(
+        flow,
+        body0.x,
+        dt,
+        coupling,
+        strong,
+        wall_pressure,
+        wall_dpdn,
+        &mut |f, m| {
+            body.state = body0;
+            body.advance(dt, coupling.integrator, (f, m))?;
+            Ok((points(body)?, body.state.x))
+        },
+    );
+    if out.is_err() {
+        body.state = body0;
+    }
+    out
+}
+
+/// The sub-iteration of [`strong_step_with`] for any rigid motion (F-1070, ADR 1258). `trial(force, moment)` advances the
+/// motion from its state at `t_n` under a load held over the step and gives the mesh points and the point the moment is
+/// taken about at the new pose; it is called once an iteration and always starts from `t_n`. `about` is that point at
+/// `t_n`. The integrator of `coupling` is not used here. On success the motion's last trial is the step's; on failure the
+/// flow is as it was and the caller drops the trial.
+#[allow(clippy::too_many_arguments)]
+pub fn strong_step_motion(
+    flow: &mut PimpleSolver,
+    about: Vec3,
+    dt: f64,
+    coupling: &BodyCoupling,
+    strong: &StrongCoupling,
+    wall_pressure: WallPressure,
+    wall_dpdn: &mut Vec<f64>,
+    trial: &mut dyn FnMut(Vec3, Vec3) -> Result<(Vec<Vec3>, Vec3), String>,
+) -> Result<CouplingStep, String> {
     strong.validate()?;
     if !wall_dpdn.is_empty() && wall_dpdn.len() != flow.geom.mesh.n_boundary_faces() {
         return Err(format!(
@@ -286,7 +323,6 @@ pub fn strong_step_with(
     if flow.settings.corrector_control.is_some() {
         return Err("strong coupling: the adaptive corrector count (corrector_control) is not supported".into());
     }
-    let body0 = body.state;
     let geom0 = flow.geom.clone();
     let u0 = flow.u.clone();
     let snap = flow.snapshot();
@@ -300,7 +336,7 @@ pub fn strong_step_with(
             coupling.rho,
             coupling.nu,
             &coupling.force_patches,
-            body0.x,
+            about,
             wall_dpdn,
         )?
     } else {
@@ -311,7 +347,7 @@ pub fn strong_step_with(
             coupling.rho,
             coupling.nu,
             &coupling.force_patches,
-            body0.x,
+            about,
         )?
     };
     let mut last_walls: Vec<f64> = Vec::new();
@@ -349,12 +385,10 @@ pub fn strong_step_with(
             flow.history = history0.clone();
             flow.lag_estimates.truncate(lag0.0);
             flow.lag_warnings.truncate(lag0.1);
-            body.state = body0;
         }
         started = true;
         let iterate = (|| -> Result<(Vec3, Vec3), String> {
-            body.advance(dt, coupling.integrator, (f, m))?;
-            let pts = points(body)?;
+            let (pts, about) = trial(f, m)?;
             let st = move_mesh(&flow.geom, pts, dt)?;
             let walls = set_follow_conditions(&mut flow.u, &st, &geom0.mesh, &coupling.follow_patches, dt)?;
             out.min_volume_ratio = st.min_volume_ratio;
@@ -372,7 +406,7 @@ pub fn strong_step_with(
                     coupling.rho,
                     coupling.nu,
                     &coupling.force_patches,
-                    body.state.x,
+                    about,
                     &last_walls,
                 )?
             } else {
@@ -383,7 +417,7 @@ pub fn strong_step_with(
                     coupling.rho,
                     coupling.nu,
                     &coupling.force_patches,
-                    body.state.x,
+                    about,
                 )?
             };
             if !ft.iter().chain(&mt).all(|x| x.is_finite()) {
@@ -425,7 +459,6 @@ pub fn strong_step_with(
         flow.history = history0;
         flow.lag_estimates.truncate(lag0.0);
         flow.lag_warnings.truncate(lag0.1);
-        body.state = body0;
         return Err(e);
     }
     *wall_dpdn = last_walls;

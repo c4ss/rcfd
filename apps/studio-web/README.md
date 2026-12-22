@@ -250,6 +250,8 @@ failed one; Escape clears the selection. Surface brief: `.impeccable/surfaces/we
   2026-11-17, under Run control).
 - Live: state changes come with the feed (400 ms); while a run is queued, running or paused the main process also reads
   the run list every second (`RUN_POLL_MS`), since the feed reports state changes and not progress.
+  So the step shown is at most about `RUN_POLL_MS` + `FEED_POLL_MS` behind the runner, whatever the number of steps a
+  second (`tests/e2e/runs-f1164.spec.ts`, F-1164, ADR 1289).
 - Time: shown only where it is a simulated time. A steady solver writes time 0, and the engine writes NaN as `null`; the
   table says "none, steady", "none yet", "none" or "not known" instead (G3). The home's run list says the same.
 - Tests: `tests/unit/runs.spec.ts` (answers, table model, live reads, pictograms, stylesheet), `tests/e2e/runs.spec.ts`

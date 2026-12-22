@@ -25,7 +25,7 @@ use crate::bc::{FixedValue, Profile};
 use crate::convection::face_flux;
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
-use crate::sliding::{graph_balance, InterfaceSolve, PartCoupling};
+use crate::sliding::{graph_balance, kept_flux, InterfaceSolve, PartCoupling, AT_REST};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::{mat_vec, rotation_matrix};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingMesh, Periodicity, WRAP_A, WRAP_B};
@@ -79,6 +79,19 @@ impl PeriodicSlidingStep {
     /// The names of the two wrap patches, whose sizes change from step to step.
     pub fn wrap_patches() -> [&'static str; 2] {
         [WRAP_A, WRAP_B]
+    }
+
+    /// Keeps the old flux and its defect on the interface and wrap faces when the pair did not move in this step, as
+    /// [`SlidingStep::keep_interface_flux`](crate::sliding::SlidingStep::keep_interface_flux) (F-1251, ADR 1292).
+    pub fn keep_interface_flux(&mut self, old_geom: &FvGeometry, phi_old: &[f64], u_old: &[Vec3]) -> bool {
+        if self.images != 0 || (self.offset - self.old_offset).abs() > AT_REST {
+            return false;
+        }
+        let Some((phi, defect)) = kept_flux(&self.geom, old_geom, phi_old, u_old) else {
+            return false;
+        };
+        (self.phi_old, self.old_defect) = (phi, defect);
+        true
     }
 }
 
@@ -262,6 +275,220 @@ fn add_coupling(x: &mut [f64], cp: &Coupling, vals: &[f64]) {
     }
 }
 
+/// The interface graph of a joined mesh: the direct faces, then the wrap pairs (rotor copy owner to stator copy owner).
+pub(crate) struct Graph {
+    faces: Vec<usize>,
+    pairs: Vec<(usize, usize)>,
+    edges: Vec<(usize, usize)>,
+    /// The face areas.
+    weights: Vec<f64>,
+}
+
+impl Graph {
+    pub(crate) fn of(new: &PeriodicSlidingMesh) -> Graph {
+        let mesh = &new.mesh;
+        let (own, nei) = (mesh.owner(), mesh.neighbour());
+        let faces = new.report.join.interface_faces.clone();
+        let pairs = new.report.wrap_pairs.clone();
+        let mut edges: Vec<(usize, usize)> = faces.iter().map(|&f| (own[f], nei[f])).collect();
+        edges.extend(pairs.iter().map(|&(fa, fb)| (own[fa], own[fb])));
+        let mut weights: Vec<f64> = faces.iter().map(|&f| mesh.face_area(f)).collect();
+        weights.extend(pairs.iter().map(|&(fa, _)| mesh.face_area(fa)));
+        Graph {
+            faces,
+            pairs,
+            edges,
+            weights,
+        }
+    }
+
+    /// The edge values `vals` on the faces of `x`.
+    fn put(&self, x: &mut [f64], vals: &[f64]) {
+        let nd = self.faces.len();
+        for (k, &f) in self.faces.iter().enumerate() {
+            x[f] = vals[k];
+        }
+        for (k, &(fa, fb)) in self.pairs.iter().enumerate() {
+            x[fa] = vals[nd + k];
+            x[fb] = -vals[nd + k];
+        }
+    }
+}
+
+/// `sliding::close_mesh_flux` on the periodic graph (ADR 0629 M5; ADR 1286 D1): the outflow `m` of every interface cell becomes
+/// `rate`, `size` being the sum of the magnitudes in it.
+pub(crate) fn close_mesh_flux(
+    geom: &FvGeometry,
+    new: &PeriodicSlidingMesh,
+    graph: &Graph,
+    m: &mut [f64],
+    rate: Vec<f64>,
+    size: impl Fn(usize) -> f64,
+    coupling: PartCoupling,
+) -> Result<(), String> {
+    let mesh = &geom.mesh;
+    let (n, nf, ni) = (mesh.n_cells(), mesh.n_faces(), mesh.n_internal_faces());
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let is_new = |f: usize| new.is_interface(f) || new.is_wrap(f);
+    let (edges, weights) = (&graph.edges, &graph.weights);
+    let mut t = rate;
+    for f in 0..nf {
+        if !is_new(f) {
+            t[own[f]] -= m[f];
+            if f < ni {
+                t[nei[f]] += m[f];
+            }
+        }
+    }
+    let gcl = graph_balance(edges, weights, &t)?;
+    let mut found: Option<Coupling> = None;
+    let coupled_gcl = match coupling {
+        PartCoupling::Off => None,
+        PartCoupling::LargestTarget => coupled_solve(geom, edges, weights, &t, &gcl, &is_new, &mut found)?,
+        PartCoupling::FluxScale => {
+            // ADR 0659 D1: the term magnitudes of the GCL targets
+            let mut a: Vec<f64> = (0..n).map(size).collect();
+            for f in 0..nf {
+                if !is_new(f) {
+                    a[own[f]] += m[f].abs();
+                    if f < ni {
+                        a[nei[f]] += m[f].abs();
+                    }
+                }
+            }
+            let threshold = PART_MEAN_TOL * largest_on(edges, &a).max(largest_on(edges, &t));
+            coupled_solve_above(geom, edges, weights, &t, &gcl, &is_new, &mut found, threshold)?
+        }
+    };
+    match coupled_gcl {
+        None => graph.put(m, &gcl.values),
+        // ADR 0641 D2: a part with a mean above rounding, coupled through the faces and seam pairs between the parts
+        Some(values) => {
+            graph.put(m, &values[..edges.len()]);
+            let cp = found.as_ref().expect("coupling edges of a coupled solve");
+            add_coupling(m, cp, &values[edges.len()..]);
+        }
+    }
+    Ok(())
+}
+
+/// The flux `phi_old` and the velocity `u_old` of an old level, given on `old_geom`, taken to the faces of the new joined mesh
+/// (ADR 0629 M6): the flux without divergence and the defect of the internal faces. `u_old` is that of the old image.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn remap_flux(
+    geom: &FvGeometry,
+    new: &PeriodicSlidingMesh,
+    graph: &Graph,
+    old_geom: &FvGeometry,
+    map: &[Option<usize>],
+    phi_old: &[f64],
+    u_old: &[Vec3],
+    reimage: Option<&Reimage>,
+    coupling: PartCoupling,
+) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let mesh = &geom.mesh;
+    let (n, nf, ni) = (mesh.n_cells(), mesh.n_faces(), mesh.n_internal_faces());
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let is_new = |f: usize| new.is_interface(f) || new.is_wrap(f);
+    let (edges, weights) = (&graph.edges, &graph.weights);
+    let u_new: Cow<[Vec3]> = match reimage {
+        None => Cow::Borrowed(u_old),
+        Some(ri) => Cow::Owned(
+            u_old
+                .iter()
+                .enumerate()
+                .map(|(c, &v)| {
+                    if c < ri.n_rotor_cells {
+                        mat_vec(&ri.rotation, v)
+                    } else {
+                        v
+                    }
+                })
+                .collect(),
+        ),
+    };
+    let u_new: &[Vec3] = &u_new;
+    let interp_new = face_flux(geom, u_new, &vec![vec3::ZERO; mesh.n_boundary_faces()]);
+    let interp_old = face_flux(old_geom, u_old, &vec![vec3::ZERO; old_geom.mesh.n_boundary_faces()]);
+    let rot = new.wrap_rotation();
+    let sf = mesh.face_area_vectors();
+    let interp_edge: Vec<f64> = graph
+        .faces
+        .iter()
+        .map(|&f| interp_new[f])
+        .chain(graph.pairs.iter().map(|&(fa, fb)| {
+            let (dn_a, dn_b) = (geom.dn[fa - ni], geom.dn[fb - ni]);
+            let wa = dn_b / (dn_a + dn_b);
+            let ub = u_new[own[fb]];
+            let ub = rot.as_ref().map_or(ub, |r| mat_vec(r, ub));
+            let ua = u_new[own[fa]];
+            let uf = [0, 1, 2].map(|k| wa * ua[k] + (1.0 - wa) * ub[k]);
+            vec3::dot(uf, sf[fa])
+        }))
+        .collect();
+    let mut phi = vec![0.0; nf];
+    let mut old_defect = vec![0.0; ni];
+    for f in 0..nf {
+        if let Some(g) = map[f] {
+            phi[f] = phi_old[g];
+            if f < ni {
+                old_defect[f] = phi_old[g] - interp_old[g];
+            }
+        }
+    }
+    let mut e = vec![0.0; n];
+    for f in 0..nf {
+        if !is_new(f) {
+            e[own[f]] -= phi[f];
+            if f < ni {
+                e[nei[f]] += phi[f];
+            }
+        }
+    }
+    for (k, &(a, b)) in edges.iter().enumerate() {
+        e[a] -= interp_edge[k];
+        e[b] += interp_edge[k];
+    }
+    let cor = graph_balance(edges, weights, &e)?;
+    let mut found: Option<Coupling> = None;
+    let coupled_cor = match coupling {
+        PartCoupling::Off => None,
+        PartCoupling::LargestTarget => coupled_solve(geom, edges, weights, &e, &cor, &is_new, &mut found)?,
+        PartCoupling::FluxScale => {
+            // ADR 0659 D1: the term magnitudes of the remap targets (mapped faces, then the new edges at both cells)
+            let mut a = vec![0.0; n];
+            for f in 0..nf {
+                if !is_new(f) {
+                    a[own[f]] += phi[f].abs();
+                    if f < ni {
+                        a[nei[f]] += phi[f].abs();
+                    }
+                }
+            }
+            for (k, &(ca, cb)) in edges.iter().enumerate() {
+                a[ca] += interp_edge[k].abs();
+                a[cb] += interp_edge[k].abs();
+            }
+            let threshold = PART_MEAN_TOL * largest_on(edges, &a).max(largest_on(edges, &e));
+            coupled_solve_above(geom, edges, weights, &e, &cor, &is_new, &mut found, threshold)?
+        }
+    };
+    match coupled_cor {
+        None => {
+            let vals: Vec<f64> = interp_edge.iter().zip(&cor.values).map(|(a, b)| a + b).collect();
+            graph.put(&mut phi, &vals);
+        }
+        // ADR 0641 D2: as for the mesh flux; the defect of a coupling face stays its mapped one
+        Some(values) => {
+            let vals: Vec<f64> = interp_edge.iter().zip(&values).map(|(a, b)| a + b).collect();
+            graph.put(&mut phi, &vals);
+            let cp = found.as_ref().expect("coupling edges of a coupled solve");
+            add_coupling(&mut phi, cp, &values[edges.len()..]);
+        }
+    }
+    Ok((phi, old_defect))
+}
+
 /// The body of [`periodic_sliding_step`] (`Off`: the base, F-304 and F-704), of [`periodic_sliding_step_coupled`]
 /// (`FluxScale`, ADR 0641, ADR 0659) and of [`periodic_sliding_step_with`].
 fn step_impl(
@@ -302,24 +529,8 @@ fn step_impl(
     let mesh = &geom.mesh;
     let (n, nf, ni) = (mesh.n_cells(), mesh.n_faces(), mesh.n_internal_faces());
     let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let faces = new.report.join.interface_faces.clone();
-    let pairs = new.report.wrap_pairs.clone();
+    let graph = Graph::of(new);
     let is_new = |f: usize| new.is_interface(f) || new.is_wrap(f);
-    // the interface graph: direct faces, then wrap pairs (rotor copy owner -> stator copy owner)
-    let mut edges: Vec<(usize, usize)> = faces.iter().map(|&f| (own[f], nei[f])).collect();
-    edges.extend(pairs.iter().map(|&(fa, fb)| (own[fa], own[fb])));
-    let mut weights: Vec<f64> = faces.iter().map(|&f| mesh.face_area(f)).collect();
-    weights.extend(pairs.iter().map(|&(fa, _)| mesh.face_area(fa)));
-    let nd = faces.len();
-    let put = |x: &mut [f64], vals: &[f64]| {
-        for (k, &f) in faces.iter().enumerate() {
-            x[f] = vals[k];
-        }
-        for (k, &(fa, fb)) in pairs.iter().enumerate() {
-            x[fa] = vals[nd + k];
-            x[fb] = -vals[nd + k];
-        }
-    };
     // M5: mesh flux
     let old_offset = if images == 0 {
         old.offset
@@ -335,44 +546,9 @@ fn step_impl(
     }
     let vol_old = old_geom.mesh.cell_volumes().to_vec();
     let vol_new = mesh.cell_volumes();
-    let mut t: Vec<f64> = (0..n).map(|c| (vol_new[c] - vol_old[c]) / dt).collect();
-    for f in 0..nf {
-        if !is_new(f) {
-            t[own[f]] -= m[f];
-            if f < ni {
-                t[nei[f]] += m[f];
-            }
-        }
-    }
-    let gcl = graph_balance(&edges, &weights, &t)?;
-    let mut found: Option<Coupling> = None;
-    let coupled_gcl = match coupling {
-        PartCoupling::Off => None,
-        PartCoupling::LargestTarget => coupled_solve(&geom, &edges, &weights, &t, &gcl, &is_new, &mut found)?,
-        PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the GCL targets
-            let mut a: Vec<f64> = (0..n).map(|c| (vol_new[c].abs() + vol_old[c].abs()) / dt).collect();
-            for f in 0..nf {
-                if !is_new(f) {
-                    a[own[f]] += m[f].abs();
-                    if f < ni {
-                        a[nei[f]] += m[f].abs();
-                    }
-                }
-            }
-            let threshold = PART_MEAN_TOL * largest_on(&edges, &a).max(largest_on(&edges, &t));
-            coupled_solve_above(&geom, &edges, &weights, &t, &gcl, &is_new, &mut found, threshold)?
-        }
-    };
-    match coupled_gcl {
-        None => put(&mut m, &gcl.values),
-        // ADR 0641 D2: a part with a mean above rounding, coupled through the faces and seam pairs between the parts
-        Some(values) => {
-            put(&mut m, &values[..edges.len()]);
-            let cp = found.as_ref().expect("coupling edges of a coupled solve");
-            add_coupling(&mut m, cp, &values[edges.len()..]);
-        }
-    }
+    let rate: Vec<f64> = (0..n).map(|c| (vol_new[c] - vol_old[c]) / dt).collect();
+    let size = |c: usize| (vol_new[c].abs() + vol_old[c].abs()) / dt;
+    close_mesh_flux(&geom, new, &graph, &mut m, rate, size, coupling)?;
     let mut swept = vec![0.0; n];
     for f in 0..nf {
         swept[own[f]] += m[f] * dt;
@@ -390,99 +566,17 @@ fn step_impl(
         }),
         _ => None,
     };
-    let u_new: Cow<[Vec3]> = match &reimage {
-        None => Cow::Borrowed(u_old),
-        Some(ri) => Cow::Owned(
-            u_old
-                .iter()
-                .enumerate()
-                .map(|(c, &v)| {
-                    if c < ri.n_rotor_cells {
-                        mat_vec(&ri.rotation, v)
-                    } else {
-                        v
-                    }
-                })
-                .collect(),
-        ),
-    };
-    let u_new: &[Vec3] = &u_new;
-    let interp_new = face_flux(&geom, u_new, &vec![vec3::ZERO; mesh.n_boundary_faces()]);
-    let interp_old = face_flux(old_geom, u_old, &vec![vec3::ZERO; old.mesh.n_boundary_faces()]);
-    let rot = new.wrap_rotation();
-    let sf = mesh.face_area_vectors();
-    let interp_edge: Vec<f64> = faces
-        .iter()
-        .map(|&f| interp_new[f])
-        .chain(pairs.iter().map(|&(fa, fb)| {
-            let (dn_a, dn_b) = (geom.dn[fa - ni], geom.dn[fb - ni]);
-            let wa = dn_b / (dn_a + dn_b);
-            let ub = u_new[own[fb]];
-            let ub = rot.as_ref().map_or(ub, |r| mat_vec(r, ub));
-            let ua = u_new[own[fa]];
-            let uf = [0, 1, 2].map(|k| wa * ua[k] + (1.0 - wa) * ub[k]);
-            vec3::dot(uf, sf[fa])
-        }))
-        .collect();
-    let mut phi = vec![0.0; nf];
-    let mut old_defect = vec![0.0; ni];
-    for f in 0..nf {
-        if let Some(g) = map[f] {
-            phi[f] = phi_old[g];
-            if f < ni {
-                old_defect[f] = phi_old[g] - interp_old[g];
-            }
-        }
-    }
-    let mut e = vec![0.0; n];
-    for f in 0..nf {
-        if !is_new(f) {
-            e[own[f]] -= phi[f];
-            if f < ni {
-                e[nei[f]] += phi[f];
-            }
-        }
-    }
-    for (k, &(a, b)) in edges.iter().enumerate() {
-        e[a] -= interp_edge[k];
-        e[b] += interp_edge[k];
-    }
-    let cor = graph_balance(&edges, &weights, &e)?;
-    let coupled_cor = match coupling {
-        PartCoupling::Off => None,
-        PartCoupling::LargestTarget => coupled_solve(&geom, &edges, &weights, &e, &cor, &is_new, &mut found)?,
-        PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the remap targets (mapped faces, then the new edges at both cells)
-            let mut a = vec![0.0; n];
-            for f in 0..nf {
-                if !is_new(f) {
-                    a[own[f]] += phi[f].abs();
-                    if f < ni {
-                        a[nei[f]] += phi[f].abs();
-                    }
-                }
-            }
-            for (k, &(ca, cb)) in edges.iter().enumerate() {
-                a[ca] += interp_edge[k].abs();
-                a[cb] += interp_edge[k].abs();
-            }
-            let threshold = PART_MEAN_TOL * largest_on(&edges, &a).max(largest_on(&edges, &e));
-            coupled_solve_above(&geom, &edges, &weights, &e, &cor, &is_new, &mut found, threshold)?
-        }
-    };
-    match coupled_cor {
-        None => {
-            let vals: Vec<f64> = interp_edge.iter().zip(&cor.values).map(|(a, b)| a + b).collect();
-            put(&mut phi, &vals);
-        }
-        // ADR 0641 D2: as for the mesh flux; the defect of a coupling face stays its mapped one
-        Some(values) => {
-            let vals: Vec<f64> = interp_edge.iter().zip(&values).map(|(a, b)| a + b).collect();
-            put(&mut phi, &vals);
-            let cp = found.as_ref().expect("coupling edges of a coupled solve");
-            add_coupling(&mut phi, cp, &values[edges.len()..]);
-        }
-    }
+    let (phi, old_defect) = remap_flux(
+        &geom,
+        new,
+        &graph,
+        old_geom,
+        &map,
+        phi_old,
+        u_old,
+        reimage.as_ref(),
+        coupling,
+    )?;
     let mut div = vec![0.0; n];
     for f in 0..nf {
         div[own[f]] += phi[f];
@@ -490,7 +584,11 @@ fn step_impl(
             div[nei[f]] -= phi[f];
         }
     }
-    let smax = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
+    let smax = mesh
+        .face_area_vectors()
+        .iter()
+        .map(|s| vec3::norm(*s))
+        .fold(0.0, f64::max);
     let flux_residual = div.iter().fold(0.0f64, |a, x| a.max(x.abs())) / smax.max(1e-300);
     Ok(PeriodicSlidingStep {
         geom,
@@ -500,8 +598,8 @@ fn step_impl(
         vol_old,
         phi_old: phi,
         old_defect,
-        interface_faces: faces,
-        wrap_pairs: pairs,
+        interface_faces: graph.faces,
+        wrap_pairs: graph.pairs,
         gcl_residual,
         flux_residual,
         images,

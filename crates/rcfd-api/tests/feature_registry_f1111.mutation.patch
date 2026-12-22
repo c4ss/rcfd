@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test feature_registry_f1111 -- z2_registry_fires_exactly_where_the_check_refuses
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index a3a02337a..14cf4a608 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -248,7 +248,7 @@
+     {"id": "ly_rotation", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "dynamic_mesh.rotation_angle_expression", "op": "non_empty"}]}, "enforced_by": "dynmesh.rs::check_layering"},
+     {"id": "ly_fixed", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "dynamic_mesh.fixed_patches", "op": "non_empty"}]}, "enforced_by": "dynmesh.rs::check_layering"},
+     {"id": "ly_transform", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "mesh.transform.rotate_z_deg", "op": "not_in", "value": [0, 360, -360]}]}, "enforced_by": "dynmesh.rs::check_layering"},
+-    {"id": "ly_layers", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "mesh.nx", "op": "lt", "value": 2}]}, "enforced_by": "dynmesh.rs::check_layering"},
++    {"id": "ly_layers", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "mesh.nx", "op": "lt", "value": 3}]}, "enforced_by": "dynmesh.rs::check_layering"},
+     {"id": "ly_rest", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "dynamic_mesh.rest_patches", "op": "non_empty"}]}, "enforced_by": "dynmesh.rs::check"},
+     {"id": "ly_force_reports", "feature": "layering", "kind": "conflicts", "when": {"all": [{"path": "dynamic_mesh.enabled", "op": "eq", "value": true}, {"path": "dynamic_mesh.force_reports.wall_pressure", "op": "eq", "value": "prescribed_gradient"}]}, "enforced_by": "dynmesh.rs::check_force_reports"},
+     {"id": "rm_table", "feature": "remeshing", "kind": "requires", "when": {"any": [{"not": {"path": "dynamic_mesh.enabled", "op": "eq", "value": true}}, {"path": "dynamic_mesh.remeshing", "op": "ne", "value": null}]}, "enforced_by": "dynmesh.rs::check_remeshing"},

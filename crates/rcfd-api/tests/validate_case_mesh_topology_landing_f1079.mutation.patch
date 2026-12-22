@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test validate_case_mesh_topology_landing_f1079 p1_prism_meshes_are_clean
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index 291a67a26..ca4307a86 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -1244,7 +1244,7 @@ fn topology_solid(m: &rcfd_fem::mesh::SolidMesh, out: &mut Vec<Value>) {
+             let nodes = m.element_nodes(e);
+             for (k, lf) in kind.faces().iter().enumerate() {
+                 // ADR 1251 W: a wedge has faces of 3 and of 4 corners
+-                let nc = kind.corners_of_face(k);
++                let nc = (kind.face_corners(), k).0;
+                 let loop_: Vec<usize> = lf.iter().take(nc).map(|&k| nodes[k]).collect();
+                 let mut key = loop_.clone();
+                 key.sort_unstable();

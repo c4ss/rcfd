@@ -8,6 +8,21 @@
 //! the F-240 rule ids (`SVnnn`, `MT101`), VC200 an unknown region, VC210 a region no feature names, VC220 a region of
 //! another kind, VC230 a pair that does not overlap; VS100 the solid case read, VS110 the solid case build. Nothing is
 //! written; the only files read are the case's own mesh and data files, each through the caller's `confine`.
+//!
+//! F-1079 (ADR 1077) adds the mesh-topology codes of ADR 0941 on the mesh the checks above build: MG002 a region with
+//! no members, MG003 a face-connected component with no pressure reference of its own, MG005 an element set whose skin
+//! is not a closed manifold, MG006 duplicated points (a warning).
+//!
+//! F-1248 (ADR 1298) adds MG007 where the read of a mesh fails `Mesh::validate`: the number of faulty cells and the first of
+//! them, by validate's own checks. The VC110 or VS110 before it names the first fault only.
+//!
+//! F-1117 (ADR 1276) adds the role of every region per physics ([`participation`]) to the region nodes of the set-up graph,
+//! and VC260, a region with two roles in one physics.
+//!
+//! F-1118 (ADR 1301) adds VC261 to VC265, regions that do not take part in what the case uses them for
+//! ([`participation_checks`]).
+//!
+//! F-1247 (ADR 1299) adds MG004, a shell element set whose normals disagree ([`shell_normals`]).
 
 use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
@@ -54,9 +69,15 @@ pub struct Report {
     pub diagnostics: Vec<Value>,
     /// The resolved spec: `{path, value, source}` sorted by path.
     pub spec: Vec<Value>,
+    /// The set-up graph `{nodes, edges}` (ADR 1261), whole.
+    pub setup_graph: Value,
 }
 
 mod feature_rules;
+pub mod participation;
+pub(crate) mod participation_checks;
+pub mod setup_graph;
+mod shell_normals;
 
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
@@ -693,6 +714,7 @@ fn flow(input: &Input) -> Report {
                 kind: "flow",
                 diagnostics: out,
                 spec: Vec::new(),
+                setup_graph: setup_graph::empty(),
             };
         }
     };
@@ -734,6 +756,7 @@ fn flow(input: &Input) -> Report {
                 for d in ds {
                     out.push(coded("VC110", "mesh", d, input, &atts, &settings));
                 }
+                mg007(&settings, input, &mut out);
             }
             Err(e) => out.push(coded(
                 "VC110",
@@ -818,7 +841,9 @@ fn flow(input: &Input) -> Report {
             ("cell_zone", m.cell_zones().iter().map(|z| z.name.clone()).collect()),
             ("face_zone", m.face_zones().iter().map(|z| z.name.clone()).collect()),
         ];
-        let refs = references(&atts, &settings);
+        // the mesh was built without the zones of `mesh.exclude`, which that step has checked (ADR 1281 D8)
+        let mut refs = references(&atts, &settings);
+        refs.retain(|r| r.path != crate::mesh_exclude::ZONES);
         let named = check_refs(&refs, &regions, &mut out);
         let skip: BTreeSet<String> = m
             .patches()
@@ -828,12 +853,23 @@ fn flow(input: &Input) -> Report {
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
+        topology_flow(m, &settings, &mut out);
+    }
+    let mut graph = setup_graph::flow(&settings, mesh.as_ref());
+    if let Some(m) = &mesh {
+        let roles = participation::derive(&settings, participation::RegionMesh::Flow(m));
+        out.extend(roles.diagnostics(input));
+        roles.mark_graph(&mut graph);
     }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
+    if mesh.is_some() {
+        participation_checks::flow(&case, &settings, input, &mut out);
+    }
     Report {
         kind: "flow",
         diagnostics: out,
         spec,
+        setup_graph: graph,
     }
 }
 
@@ -851,6 +887,7 @@ fn solid(input: &Input) -> Report {
                 kind: "solid",
                 diagnostics: out,
                 spec: Vec::new(),
+                setup_graph: setup_graph::empty(),
             };
         }
     };
@@ -898,14 +935,17 @@ fn solid(input: &Input) -> Report {
             kind: "solid",
             diagnostics: out,
             spec,
+            setup_graph: setup_graph::solid(raw.as_ref(), None),
         };
     }
-    match catch_unwind(AssertUnwindSafe(|| case.build().map(|_| ()))) {
-        Ok(Ok(())) => {}
+    let mut built = None;
+    match catch_unwind(AssertUnwindSafe(|| case.build())) {
+        Ok(Ok(s)) => built = Some(s),
         Ok(Err(ds)) => {
             for d in ds {
                 out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
             }
+            mg007(&settings, input, &mut out);
         }
         Err(e) => out.push(coded(
             "VS110",
@@ -920,6 +960,8 @@ fn solid(input: &Input) -> Report {
             &settings,
         )),
     }
+    out.extend(crate::validate_case_sd::diagnostics(&case, input.text));
+    let mut sets = None;
     if let Ok(Ok([nodes, elements, surfaces])) = catch_unwind(AssertUnwindSafe(|| case.set_names())) {
         let regions: Regions = vec![
             ("node_set", nodes),
@@ -927,13 +969,440 @@ fn solid(input: &Input) -> Report {
             ("surface_set", surfaces),
         ];
         let refs = references(&atts, &settings);
-        let named = check_refs(&refs, &regions, &mut out);
+        let mut named = check_refs(&refs, &regions, &mut out);
+        // F-1040 (ADR 1288 D10): the table is outside the schema; a set that does not exist is refused by the build
+        named.extend(case.shell_section_sets().map(|s| ("element_set".to_string(), s)));
         unassigned(&regions, &named, &BTreeSet::new(), &mut out);
+        sets = Some(regions);
+    }
+    if let Some(s) = &built {
+        topology_solid(s.model.mesh(), &mut out);
+        shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
+    }
+    let mut graph = setup_graph::solid(raw.as_ref(), sets);
+    // a case whose node sets cannot be made has VS110 above, and no roles
+    if let Ok(Some(roles)) = catch_unwind(AssertUnwindSafe(|| {
+        let m = case.mesh_with_sets().ok()?;
+        let file = crate::features::solid_settings(input.text).ok()?;
+        Some(participation::derive(&file, participation::RegionMesh::Solid(&m)))
+    })) {
+        out.extend(roles.diagnostics(input));
+        roles.mark_graph(&mut graph);
+    }
+    if built.is_some() {
+        participation_checks::solid(&case, input, &mut out);
     }
     Report {
         kind: "solid",
         diagnostics: out,
         spec,
+        setup_graph: graph,
+    }
+}
+
+/// The registered fraction of the local edge length under which two points are duplicates (MG006, ADR 1077 D5).
+const DUP_FRACTION: f64 = 1e-6;
+/// The most faulty cells an MG007 diagnostic lists (`count` gives the number; ADR 1298 D3).
+const MAX_FAULTY: usize = 5;
+/// The most duplicate pairs an MG006 diagnostic lists (`count` gives the number).
+const MAX_PAIRS: usize = 5;
+
+fn find(p: &mut [usize], x: usize) -> usize {
+    let mut r = x;
+    while p[r] != r {
+        r = p[r];
+    }
+    let mut y = x;
+    while p[y] != r {
+        let n = p[y];
+        p[y] = r;
+        y = n;
+    }
+    r
+}
+
+fn unite(p: &mut [usize], a: usize, b: usize) {
+    let (ra, rb) = (find(p, a), find(p, b));
+    if ra != rb {
+        p[ra.max(rb)] = ra.min(rb);
+    }
+}
+
+/// The pairs of distinct points `i < j` with `|x_i - x_j| <= DUP_FRACTION min(h_i, h_j)` (ADR 1077 D4); points with no
+/// local edge length (`h` infinite) are not taken.
+fn duplicate_pairs(pts: &[[f64; 3]], h: &[f64]) -> Vec<(usize, usize, f64)> {
+    let h_max = h.iter().copied().filter(|x| x.is_finite()).fold(0.0, f64::max);
+    let g = DUP_FRACTION * h_max;
+    let mut out = Vec::new();
+    if g <= 0.0 {
+        return out;
+    }
+    let key = |p: [f64; 3]| p.map(|x| (x / g).floor() as i64);
+    let mut grid: std::collections::HashMap<[i64; 3], Vec<usize>> = std::collections::HashMap::new();
+    for (i, p) in pts.iter().enumerate() {
+        if h[i].is_finite() {
+            grid.entry(key(*p)).or_default().push(i);
+        }
+    }
+    for (i, p) in pts.iter().enumerate() {
+        if !h[i].is_finite() {
+            continue;
+        }
+        let k = key(*p);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    let Some(cell) = grid.get(&[k[0] + dx, k[1] + dy, k[2] + dz]) else {
+                        continue;
+                    };
+                    for &j in cell {
+                        if j <= i {
+                            continue;
+                        }
+                        let d = norm(sub(pts[j], *p));
+                        if d <= DUP_FRACTION * h[i].min(h[j]) {
+                            out.push((i, j, d));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.sort_by_key(|a| (a.0, a.1));
+    out
+}
+
+fn mg006(pairs: &[(usize, usize, f64)], region: Option<String>, what: &str, out: &mut Vec<Value>) {
+    let Some(&(i, j, d)) = pairs.first() else {
+        return;
+    };
+    let mut v = diag(
+        "MG006",
+        "warning",
+        "topology",
+        "mesh",
+        region,
+        format!(
+            "{} pairs of {what} lie within {DUP_FRACTION:e} of their local edge length of each other and are not one node; the first: {i} and {j}, {d:.3e} apart",
+            pairs.len()
+        ),
+        "merge the duplicated nodes (a crack in the mesh, or a part split in two), or declare the pair".into(),
+    );
+    v["count"] = json!(pairs.len());
+    v["pairs"] = json!(pairs
+        .iter()
+        .take(MAX_PAIRS)
+        .map(|&(a, b, d)| json!([a, b, d]))
+        .collect::<Vec<_>>());
+    out.push(v);
+}
+
+/// MG007 of a case whose build failed, where the read of its mesh file fails `Mesh::validate` (ADR 1298 D6, amendment 1). The
+/// caller has confined the file to the project.
+fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
+    if walk(settings, "mesh.source").and_then(Value::as_str) != Some("file") {
+        return;
+    }
+    let path = input
+        .base_dir
+        .join(walk(settings, "mesh.file").map(text_of).unwrap_or_default());
+    let faults = catch_unwind(AssertUnwindSafe(|| {
+        Mesh::faults(crate::sim::failed_topology(&path)?, MAX_FAULTY)
+    }));
+    let Ok(Some(f)) = faults else {
+        return;
+    };
+    let (message, fix) = match f.first.first() {
+        Some(first) => (
+            format!("{} of the {} cells of the mesh are faulty; the first: {first}", f.count, f.n_cells),
+            "repair the faulty cells (open, tangled or inverted; numbered from 0 as the reader orders them) in the mesh generator and export the mesh again",
+        ),
+        None => (
+            format!(
+                "none of the {} cells of the mesh is faulty in itself; the mesh is refused for: {}",
+                f.n_cells, f.message
+            ),
+            "correct the faces, patches or zones the message names and export the mesh again",
+        ),
+    };
+    let mut v = diag("MG007", "error", "topology", "mesh.file", None, message, fix.into());
+    v["count"] = json!(f.count);
+    v["cells_total"] = json!(f.n_cells);
+    v["first_cells"] = json!(f
+        .first
+        .iter()
+        .map(|c| json!({"cell": c.cell, "fault": c.to_string()}))
+        .collect::<Vec<_>>());
+    if let Some(l) = (!input.is_json).then(|| locate_line(input.text, "mesh.file")).flatten() {
+        v["line"] = json!(l);
+    }
+    out.push(v);
+}
+
+/// MG002, MG003 and MG006 of a flow mesh (ADR 1077 D1, D2, D4).
+fn topology_flow(m: &Mesh, settings: &Value, out: &mut Vec<Value>) {
+    // D1: regions with no faces or cells
+    for p in m.patches() {
+        if p.size == 0 {
+            out.push(diag(
+                "MG002",
+                "error",
+                "topology",
+                &format!("boundaries.{}", p.name),
+                Some(p.name.clone()),
+                format!("the patch '{}' of the mesh has no faces", p.name),
+                "remove the patch from the mesh, or reselect it so that it holds faces".into(),
+            ));
+        }
+    }
+    for (kind, zones) in [("cell zone", m.cell_zones()), ("face zone", m.face_zones())] {
+        for z in zones.iter().filter(|z| z.ids.is_empty()) {
+            out.push(diag(
+                "MG002",
+                "error",
+                "topology",
+                "mesh",
+                Some(z.name.clone()),
+                format!(
+                    "the {kind} '{}' of the mesh has no {}",
+                    z.name,
+                    if kind == "cell zone" { "cells" } else { "faces" }
+                ),
+                "remove the zone from the mesh, or reselect it so that it holds members".into(),
+            ));
+        }
+    }
+    // D2: face-connected components with no pressure reference of their own
+    let get = |p: &str| walk(settings, p).map(text_of).unwrap_or_default();
+    let n = m.n_cells();
+    if get("solver.algorithm") != "compressible" && n > 0 {
+        let mut parent: Vec<usize> = (0..n).collect();
+        let (own, nei) = (m.owner(), m.neighbour());
+        for f in 0..m.n_internal_faces() {
+            unite(&mut parent, own[f], nei[f]);
+        }
+        let join = |parent: &mut Vec<usize>, a: &str, b: &str| {
+            let cells: Vec<usize> = [a, b]
+                .iter()
+                .filter_map(|x| m.patch(x))
+                .flat_map(|p| p.faces().map(|f| own[f]))
+                .collect();
+            for w in cells.windows(2) {
+                unite(parent, w[0], w[1]);
+            }
+        };
+        for p in m.patches() {
+            if let (PatchKind::Cyclic, Some(b)) = (&p.kind, p.periodic_with.as_ref()) {
+                join(&mut parent, &p.name, b);
+            }
+        }
+        if walk(settings, "mixing_plane.enabled").and_then(Value::as_bool) == Some(true) {
+            join(
+                &mut parent,
+                &get("mixing_plane.upstream_patch"),
+                &get("mixing_plane.downstream_patch"),
+            );
+        }
+        let roots: BTreeSet<usize> = (0..n).map(|c| find(&mut parent, c)).collect();
+        if roots.len() > 1 {
+            let fixed = |name: &str| get(&format!("boundaries.{name}.pressure")) == "fixed";
+            let mut has_ref: BTreeSet<usize> = BTreeSet::new();
+            let mut any_fixed = false;
+            for p in m.patches().iter().filter(|p| fixed(&p.name)) {
+                for f in p.faces() {
+                    any_fixed = true;
+                    has_ref.insert(find(&mut parent, own[f]));
+                }
+            }
+            if !any_fixed {
+                let pinned = walk(settings, "solver.p_ref_cell").and_then(Value::as_u64).unwrap_or(0) as usize;
+                if pinned < n {
+                    has_ref.insert(find(&mut parent, pinned));
+                }
+            }
+            let cc = m.cell_centres();
+            for r in roots.iter().filter(|r| !has_ref.contains(r)) {
+                let cells: Vec<usize> = (0..n).filter(|&c| find(&mut parent, c) == *r).collect();
+                let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for &c in &cells {
+                    for i in 0..3 {
+                        lo[i] = lo[i].min(cc[c][i]);
+                        hi[i] = hi[i].max(cc[c][i]);
+                    }
+                }
+                let first = cells[0];
+                let zone = m
+                    .cell_zones()
+                    .iter()
+                    .find(|z| z.ids.binary_search(&first).is_ok())
+                    .map(|z| z.name.clone());
+                let mut v = diag(
+                    "MG003",
+                    "error",
+                    "topology",
+                    "mesh",
+                    zone,
+                    format!(
+                        "{} cells from cell {first} form a face-connected component that no interface or periodic pair joins to the rest and that has no pressure reference of its own (cell centres from {lo:?} to {hi:?})",
+                        cells.len()
+                    ),
+                    "join it to the rest by a pair, or give it a patch with pressure = \"fixed\"".into(),
+                );
+                v["cells"] = json!(cells.len());
+                v["bbox"] = json!([lo, hi]);
+                out.push(v);
+            }
+        }
+    }
+    // D4: duplicated points
+    let pts = m.points();
+    let mut h = vec![f64::INFINITY; pts.len()];
+    for f in 0..m.n_faces() {
+        let ids = m.face_points(f);
+        for k in 0..ids.len() {
+            let (a, b) = (ids[k], ids[(k + 1) % ids.len()]);
+            let l = norm(sub(pts[a], pts[b]));
+            h[a] = h[a].min(l);
+            h[b] = h[b].min(l);
+        }
+    }
+    let mut on_patch: Vec<Vec<usize>> = vec![Vec::new(); pts.len()];
+    for (k, p) in m.patches().iter().enumerate() {
+        for f in p.faces() {
+            for &a in m.face_points(f) {
+                if on_patch[a].last() != Some(&k) {
+                    on_patch[a].push(k);
+                }
+            }
+        }
+    }
+    // ADR 1082 R2: the two patches of an enabled mixing plane are a declared pair, as a cyclic pair is
+    let mixing = (walk(settings, "mixing_plane.enabled").and_then(Value::as_bool) == Some(true))
+        .then(|| (get("mixing_plane.upstream_patch"), get("mixing_plane.downstream_patch")));
+    let partner = |a: usize, b: usize| {
+        let (pa, pb) = (&m.patches()[a], &m.patches()[b]);
+        let declared = mixing
+            .as_ref()
+            .is_some_and(|(u, d)| (pa.name == *u && pb.name == *d) || (pa.name == *d && pb.name == *u));
+        declared || (pa.kind == PatchKind::Cyclic && pa.periodic_with.as_deref() == Some(pb.name.as_str()))
+    };
+    let pairs: Vec<(usize, usize, f64)> = duplicate_pairs(pts, &h)
+        .into_iter()
+        .filter(|&(i, j, _)| !on_patch[i].iter().any(|&a| on_patch[j].iter().any(|&b| partner(a, b))))
+        .collect();
+    if let Some(&(i, _, _)) = pairs.first() {
+        let region = m
+            .patches()
+            .iter()
+            .find(|p| p.faces().any(|f| m.face_points(f).contains(&i)))
+            .map(|p| p.name.clone());
+        mg006(&pairs, region, "points", out);
+    }
+}
+
+/// MG002, MG005 and MG006 of a built solid mesh (ADR 1077 D1, D3, D4).
+fn topology_solid(m: &rcfd_fem::mesh::SolidMesh, out: &mut Vec<Value>) {
+    // D1: sets with no member
+    let empty = |kind: &str, name: &str, out: &mut Vec<Value>| {
+        out.push(diag(
+            "MG002",
+            "error",
+            "topology",
+            "mesh",
+            Some(name.to_string()),
+            format!("the {kind} '{name}' of the mesh has no members"),
+            "remove the set, or reselect it so that it holds members".into(),
+        ));
+    };
+    for n in m.node_set_names() {
+        if m.node_set(n).is_some_and(<[usize]>::is_empty) {
+            empty("node set", n, out);
+        }
+    }
+    for n in m.element_set_names() {
+        if m.element_set(n).is_some_and(<[usize]>::is_empty) {
+            empty("element set", n, out);
+        }
+    }
+    for n in m.surface_set_names() {
+        if m.surface_set(n).is_some_and(<[_]>::is_empty) {
+            empty("surface set", n, out);
+        }
+    }
+    // D3: the skin of every element set
+    let pts = m.nodes();
+    for n in m.element_set_names() {
+        let Some(els) = m.element_set(n) else { continue };
+        let mut faces: std::collections::BTreeMap<Vec<usize>, Vec<Vec<usize>>> = std::collections::BTreeMap::new();
+        for &e in els {
+            let kind = m.element_kind(e);
+            if !kind.is_solid() {
+                continue;
+            }
+            let nodes = m.element_nodes(e);
+            for (k, lf) in kind.faces().iter().enumerate() {
+                // ADR 1251 W: a wedge has faces of 3 and of 4 corners
+                let nc = kind.corners_of_face(k);
+                let loop_: Vec<usize> = lf.iter().take(nc).map(|&k| nodes[k]).collect();
+                let mut key = loop_.clone();
+                key.sort_unstable();
+                faces.entry(key).or_default().push(loop_);
+            }
+        }
+        let mut tris: Vec<[usize; 3]> = Vec::new();
+        for loops in faces.values().filter(|l| l.len() == 1) {
+            let l = &loops[0];
+            for k in 1..l.len().saturating_sub(1) {
+                tris.push([l[0], l[k], l[k + 1]]);
+            }
+        }
+        if tris.is_empty() {
+            continue;
+        }
+        let s = rcfd_mesh::surface::TriSurface::new(pts.to_vec(), tris);
+        let d = rcfd_mesh::surface::diagnose(&s, &rcfd_mesh::surface::DiagOptions::default());
+        if d.free_edges > 0 || d.nonmanifold_edges > 0 {
+            let mut v = diag(
+                "MG005",
+                "error",
+                "topology",
+                "mesh",
+                Some(n.to_string()),
+                format!(
+                    "the skin of the element set '{n}' is not a closed manifold: {} free edges ({} closed loops of them) and {} non-manifold edges",
+                    d.free_edges,
+                    d.open_loops.len(),
+                    d.nonmanifold_edges
+                ),
+                "make the parts of the set meet on whole faces, or put parts that only touch in sets of their own".into(),
+            );
+            v["free_edges"] = json!(d.free_edges);
+            v["nonmanifold_edges"] = json!(d.nonmanifold_edges);
+            v["open_loops"] = json!(d.open_loops.len());
+            out.push(v);
+        }
+    }
+    // D4: duplicated nodes
+    let mut h = vec![f64::INFINITY; pts.len()];
+    for e in 0..m.n_elements() {
+        let nodes = m.element_nodes(e);
+        for [a, b] in m.element_kind(e).edges() {
+            let (a, b) = (nodes[*a], nodes[*b]);
+            let l = norm(sub(pts[a], pts[b]));
+            h[a] = h[a].min(l);
+            h[b] = h[b].min(l);
+        }
+    }
+    let pairs = duplicate_pairs(pts, &h);
+    if let Some(&(i, _, _)) = pairs.first() {
+        let region = m
+            .element_set_names()
+            .find(|n| {
+                m.element_set(n)
+                    .is_some_and(|els| els.iter().any(|&e| m.element_nodes(e).contains(&i)))
+            })
+            .map(String::from);
+        mg006(&pairs, region, "nodes", out);
     }
 }
 
@@ -972,6 +1441,7 @@ pub fn page(r: &Report, case: &str, offset: usize, limit: usize, budget: usize) 
     if i < r.spec.len() {
         v["next_offset"] = json!(i);
     }
+    setup_graph::attach(&mut v, &r.setup_graph, budget);
     v
 }
 

@@ -94,6 +94,8 @@ impl Simulation {
             && self.particles.is_none()
             // F-303, ADR 0637 D5: the mesh of a sliding run is not that of the case
             && self.sliding.is_none()
+            // F-1071, ADR 1259: nor does a restart file hold the state of a motion that turns a frame
+            && !self.sources.as_ref().is_some_and(|x| x.has_varying_frame())
             // F-312, ADR 1163 D5: nor is that of an overset run
             && self.overset.is_none()
     }

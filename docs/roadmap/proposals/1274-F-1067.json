@@ -1,0 +1,22 @@
+{
+  "form": 1,
+  "adr": "1274",
+  "item": "F-1067",
+  "base": "6079d6da64cb4bb90ad5e843ac7b9a5025a47156",
+  "status": "partial",
+  "note": "ADR 1274, 2026-12-22, partial: rcfd_fv::motion_coupling::step_implicit sub-iterates the step of a solved rotation on the sliding join to a torque tolerance with a fixed factor, the added-inertia factor I/(I + I_1), Aitken or least squares, and Simulation::set_rotation_coupling runs a case with it, its iterations and residual in the motion history; below the derived explicit bound I > 0.0338 kg m^2 the explicit run grows to 1e9 in 12 steps while the implicit run converges every step (3 to 5 iterations with Aitken or least squares), the balance speeds hold within F-1066's limits, a sprung rotor oscillates within 4.1e-3 of D10's frequency (limit 9.9e-3), a step at its cap stops with flow and motion restored bit for bit, and one sub-iteration equals the explicit run bit for bit; the light rotor's decay holds on the annulus (4.9e-3, limit 2.15e-2) and missed on the sector (4.85e-2) through the lagged periodic partner of ADR 0664, with whose implicit form it is 4.8e-3.",
+  "gap": "The light rotor's decay missed on the sector pair (4.85e-2, limit 2.15e-2): the momentum predictor lags the periodic partner; it holds with rotational_periodic_implicit (ADR 0664). That check and the table torque at the light inertia passed only after ADR 1274's amendments: an unamended re-run is needed. No case key selects the implicit coupling: motions.<n>.coupling waits for the maintainer's word on an edit of motions_connectors_f1069.rs.",
+  "follow_ups": [
+    {
+      "key": "implicit-rotation-coupling-case-keys",
+      "title": "Case keys of the implicit coupling of a solved rotation and of the implicit periodic partner",
+      "deps": [
+        "F-1067",
+        "F-1069",
+        "F-743"
+      ],
+      "phase": 9,
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. motions.<n>.coupling takes scheme = implicit with relaxation, tolerance, max_iterations, the first factor and a torque floor, and a solver key selects the implicit rotational periodic partner of ADR 0664; a case with the keys equals the library run of ADR 1274 bit for bit on the annulus and the sector pair; invalid numbers are refused at their key; a solved motion with the implicit coupling on a sector pair without the implicit partner gives a warning that names the key; cases without the keys keep their bits and hashes."
+    }
+  ]
+}

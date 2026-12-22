@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1077",
+  "item": "F-1079",
+  "base": "e3e65a071e5bf0b114e382fc8f943f71fca8ddf6",
+  "status": "partial",
+  "note": "ADR 1077, 2026-12-05, partial: validate_case reports MG002, MG003, MG005 and MG006 on the mesh it builds (opt-in by nothing, additive: the 13 shipped examples gain none, defaults and existing validate_case tests unchanged, nothing written); T1, T2, T4 met on seeded meshes, T3, T5, T6 missed (the seed's set all, a clean case without a fixed pressure, mixing-plane points counted as duplicates), 3 of 6 mutations caught; MG004 and MG007's full count open.",
+  "gap": "Missing: MG004 (no case reads shells or names a coupling surface), MG007's full count (needs an unvalidated topology read in rcfd-io), and a corrected run of ADR 1077's T3, T5 and T6 (the element set all in T3's expectation, c01's boundaries for e_cad, the mixing-plane pair excluded from MG006) with MU2, MU4 and MU6 re-run.",
+  "follow_ups": []
+}

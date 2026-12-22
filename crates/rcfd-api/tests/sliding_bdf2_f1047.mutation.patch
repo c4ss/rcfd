@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_bdf2_f1047 i3_a_step_that_stops_leaves_the_state_of_its_start
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index fda1c6c82..f19e6892c 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -4694,7 +4694,7 @@ impl Simulation {
+                                 i
+                             }
+                             Err(e) => {
+-                                if turb_start.is_some() {
++                                if turb_start.is_some() && false {
+                                     self.turb = turb_start;
+                                 }
+                                 udf_error = Some(format!(

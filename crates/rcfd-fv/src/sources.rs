@@ -109,6 +109,24 @@ impl RotatingFrame {
             out.face[f] += vec3::dot(self.accel(fc[f], uf), sf[f]);
         }
     }
+
+    /// The acceleration `-dOmega/dt x r` of a frame whose speed changes at `rate` (rad/s^2 about the axis), added to `out` in
+    /// the zone as [`RotatingFrame::add_force`] adds the other terms (F-1071, ADR 1259).
+    pub fn add_angular_acceleration(&self, geom: &FvGeometry, rate: f64, zone: &[bool], out: &mut BodyForce) {
+        let mesh = &geom.mesh;
+        let (cc, fc, sf) = (mesh.cell_centres(), mesh.face_centres(), mesh.face_area_vectors());
+        let accel = |r: Vec3| vec3::cross(vec3::scale(self.axis, -rate), vec3::sub(r, self.origin));
+        for (c, a) in out.cell.iter_mut().enumerate() {
+            if zone[c] {
+                *a = vec3::add(*a, accel(cc[c]));
+            }
+        }
+        for (f, inside) in face_mask(geom, zone).into_iter().enumerate() {
+            if inside && !geom.empty[f] {
+                out.face[f] += vec3::dot(accel(fc[f]), sf[f]);
+            }
+        }
+    }
 }
 
 /// Multiple-reference-frame (frozen rotor) zone in the absolute-velocity formulation (ADR 0008): the zone rotates with

@@ -15,13 +15,18 @@
 //! F-1158 (ADR 1074 D1): a native file holding a solid mesh only is reported, not refused: its counts and blocks under
 //! `solid` and its node, element and surface sets as regions of entity `solid_set` ([`solid_inventory`]), with the keys
 //! of F-1089.
+//!
+//! F-1117 (ADR 1276 D6, D7): with a case, every region also has `roles`, its role in the case's physics derived from the
+//! features that attach to it ([`rcfd_api::validate_case::participation`]), and a solid case is taken too.
 
 use crate::create::invalid;
-use crate::meshes::resolve_mesh_file;
+use crate::meshes::{refused_file, resolve_mesh_file};
 use crate::{
     err, project_error as perr, text_len, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, TEXT_BUDGET, VALIDATION,
 };
 use rcfd_api::case::Case;
+use rcfd_api::solid_case::SolidCase;
+use rcfd_api::validate_case::participation::{derive, Participation, RegionMesh};
 use rcfd_fem::SolidMesh;
 use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh};
 use rcfd_io::region_roles::guess_kind_assignment;
@@ -876,6 +881,12 @@ pub(crate) fn solid_inventory(s: &SolidMesh) -> (Value, Vec<Value>) {
     (whole, regions)
 }
 
+/// ADR 1276 D7: a region of [`solid_inventory`] in a solid case, under the entity the set-up graph gives it.
+fn solid_case_entry(r: &Value) -> Value {
+    let entity = format!("{}_set", r["kind"].as_str().unwrap_or_default());
+    json!({"entity": entity, "name": r["name"], "size": r["size"]})
+}
+
 /// ADR 1003 D2: the keys a native file adds to the mesh-wide part of the reply.
 pub(crate) fn add_native(whole: &mut Value, nm: &NativeMesh) {
     whole["mesh_origin"] = json!(origin_of(nm));
@@ -895,6 +906,20 @@ fn vec3_arg(args: &Value, key: &str, default: V3) -> Result<V3, RpcError> {
     }
 }
 
+/// What `inspect_mesh` found under a case or a path.
+struct Inspected {
+    mesh: Option<Mesh>,
+    source: Value,
+    tags: Tags,
+    native: Option<NativeMesh>,
+    /// The mesh of a solid case with its sets (ADR 1276 D7).
+    solid: Option<SolidMesh>,
+    /// The roles of a case's regions (ADR 1276 D6).
+    roles: Option<Participation>,
+    /// The cell zones a flow case excludes (ADR 1281 D8).
+    excluded: Vec<String>,
+}
+
 impl Workspace {
     /// `inspect_mesh` (ADR 0938 D6): the region inventory of a case's mesh or of a mesh under `meshes/`, paged.
     /// Reads only.
@@ -912,14 +937,34 @@ impl Workspace {
                 _ => return Err(err(PARAMS, format!("limit: an integer from 1 to {MAX_LIMIT}"))),
             },
         };
-        let (mesh, source, tags, native) = match (case, path) {
+        let Inspected {
+            mesh,
+            source,
+            tags,
+            native,
+            solid,
+            roles,
+            excluded,
+        } = match (case, path) {
             (Some(c), None) => self.inspect_case(c)?,
-            (None, Some(p)) => self.inspect_path(p)?,
+            (None, Some(p)) => {
+                let (mesh, source, tags, native) = self.inspect_path(p)?;
+                Inspected {
+                    mesh,
+                    source,
+                    tags,
+                    native,
+                    solid: None,
+                    roles: None,
+                    excluded: Vec::new(),
+                }
+            }
             _ => return Err(err(PARAMS, "inspect_mesh: give exactly one of case and path")),
         };
-        let (mut whole, regions) = match (&mesh, native.as_ref().and_then(|n| n.solid.as_ref())) {
+        let native_solid = native.as_ref().and_then(|n| n.solid.as_ref());
+        let (mut whole, mut regions) = match (&mesh, solid.as_ref().or(native_solid)) {
             (Some(m), _) => inventory(m, &fr, &tags),
-            // ADR 1074 D1: a native file holding a solid mesh only
+            // ADR 1074 D1: a native file holding a solid mesh only; ADR 1276 D7: a solid case
             (None, Some(s)) => solid_inventory(s),
             (None, None) => return Err(err(VALIDATION, "inspect_mesh: no mesh to inventory")),
         };
@@ -927,6 +972,18 @@ impl Workspace {
             add_native(&mut whole, nm);
         }
         whole["source"] = source;
+        if solid.is_some() {
+            regions = regions.iter().map(solid_case_entry).collect();
+        }
+        // ADR 1281 D8: the zones the case excludes, which its mesh no longer has
+        regions.extend(
+            excluded
+                .iter()
+                .map(|z| json!({"entity": "cell_zone", "name": z, "size": 0, "state": "excluded"})),
+        );
+        if let Some(p) = &roles {
+            regions.iter_mut().for_each(|r| p.mark_entry(r));
+        }
         whole["axis"] = json!(fr.axis);
         whole["origin"] = json!(fr.origin);
         whole["regions_total"] = json!(regions.len());
@@ -946,7 +1003,7 @@ impl Workspace {
         Ok(whole)
     }
 
-    fn inspect_case(&self, given: &str) -> Result<(Option<Mesh>, Value, Tags, Option<NativeMesh>), RpcError> {
+    fn inspect_case(&self, given: &str) -> Result<Inspected, RpcError> {
         let p = self.project.resolve(given).map_err(perr)?;
         let rel = self.rel(&p);
         let is_json = match p.extension().and_then(|e| e.to_str()) {
@@ -967,6 +1024,9 @@ impl Workspace {
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
         let root = self.project.root();
         let base = p.parent().unwrap_or(root);
+        if !is_json && rcfd_runner::mesh::solid_case(&bytes, &p) {
+            return self.inspect_solid_case(&rel, text, base);
+        }
         let case = if is_json {
             Case::parse_json_with(text, base, Some(root))
         } else {
@@ -1005,7 +1065,45 @@ impl Workspace {
                 .ok()
                 .and_then(|b| native_mesh::from_bytes(&b, &at).ok())
         });
-        Ok((Some(mesh), source, tags, native))
+        let roles = Some(derive(&case.tree.to_json(), RegionMesh::Flow(&mesh)));
+        Ok(Inspected {
+            mesh: Some(mesh),
+            source,
+            tags,
+            native,
+            solid: None,
+            roles,
+            excluded: rcfd_api::mesh_exclude::zones(&case),
+        })
+    }
+
+    /// The sets of a solid case's mesh, its own node sets with them (ADR 1276 D7); the mesh file confined to the project.
+    fn inspect_solid_case(&self, rel: &str, text: &str, base: &std::path::Path) -> Result<Inspected, RpcError> {
+        let refused = |d| invalid(&format!("{rel}: the solid case is not valid"), d);
+        let case = SolidCase::parse_toml_in(text, base).map_err(refused)?;
+        let get = |k: &str| {
+            let v = case.tree.get(k).ok();
+            v.and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+        };
+        let source = if get("mesh.source") == "file" {
+            let (_, file) =
+                resolve_mesh_file(self.project.root(), base, &get("mesh.file")).map_err(|m| refused_file(rel, m))?;
+            json!({"source": "file", "file": file, "case": rel})
+        } else {
+            json!({"source": "generator", "generator": get("mesh.generator"), "case": rel})
+        };
+        let solid = case.mesh_with_sets().map_err(refused)?;
+        let settings = rcfd_api::features::solid_settings(text).map_err(|e| err(VALIDATION, format!("{rel}: {e}")))?;
+        let roles = Some(derive(&settings, RegionMesh::Solid(&solid)));
+        Ok(Inspected {
+            mesh: None,
+            source,
+            tags: Tags::default(),
+            native: None,
+            solid: Some(solid),
+            roles,
+            excluded: Vec::new(),
+        })
     }
 
     fn inspect_path(&self, given: &str) -> Result<(Option<Mesh>, Value, Tags, Option<NativeMesh>), RpcError> {
