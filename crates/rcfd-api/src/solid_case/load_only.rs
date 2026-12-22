@@ -323,12 +323,16 @@ impl SolidCase {
         }
     }
 
-    /// The entries whose `set` would hold less than the case says.
+    /// The entries whose `set` would hold less than the case says, and the rigid regions with a load-only element (ADR 1287).
     fn load_only_held(&self, mesh: &SolidMesh, gone: &[bool], kept: &[Option<usize>]) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         for table in HOLDING_TABLES {
             for name in sorted_names(&self.raw[table]) {
                 let v = &self.raw[table][&name];
+                if table == "rigid_sets" && self.rigid_region(&name).is_some() {
+                    out.extend(self.load_only_and_rigid(mesh, gone, &name));
+                    continue;
+                }
                 let set = str_at(v, "set");
                 let (lost, what) = if table == "supports" && str_at(v, "kind") == "foundation" {
                     let faces = mesh.surface_set(set).unwrap_or_default();
@@ -347,6 +351,21 @@ impl SolidCase {
             }
         }
         out
+    }
+
+    /// The refusal of `rigid_sets.<name>.element_set` where an element of the region is load-only (ADR 1287 D1).
+    fn load_only_and_rigid(&self, mesh: &SolidMesh, gone: &[bool], name: &str) -> Option<Diagnostic> {
+        let set = str_at(&self.raw["rigid_sets"][name], "element_set");
+        let elements = mesh.element_set(set)?;
+        let both = elements.iter().filter(|&&e| gone[e]).count();
+        (both > 0).then(|| {
+            let m = format!(
+                "{both} of the {} elements of the set '{set}' are load-only: an element is rigid or has no stiffness, not \
+                 both; name a set of the deformable elements",
+                elements.len()
+            );
+            diag(&self.text, &format!("rigid_sets.{name}.element_set"), m)
+        })
     }
 
     /// Replaces `model` (the whole mesh with its materials) by the structure with the point masses (D2 to D5); `None`, and
