@@ -4,6 +4,7 @@
 //! or `MISSED` per row before its one assertion. The case texts are assembled, so `rules_w19c` E2 does not evaluate them.
 
 use rcfd_api::case::{Case, Diagnostic};
+use rcfd_api::features::FeatureRegistry;
 use rcfd_api::sim::Simulation;
 use rcfd_api::validate_case::{validate, Input};
 use rcfd_core::vec3::{self, Vec3};
@@ -1017,6 +1018,10 @@ fn v1_the_case_is_described_as_it_runs() {
             "technique:mesh.sliding cell_zone:rotor",
         ];
         rows.push((format!("{what}: moves {edges:?}"), edges.iter().eq(want.iter())));
+        // ADR 1294 amendment 3: the registry agrees that the case may run
+        let settings = Case::parse_toml(&text).unwrap().tree.to_json();
+        let v = FeatureRegistry::builtin().violations(&settings, None);
+        rows.push((format!("{what}: registry violations {v:?}"), v.is_empty()));
         let mesh = rcfd_api::mesh_preview::run_mesh(&Case::parse_toml(&text).unwrap()).unwrap();
         let hash = |x: &[Vec3]| fnv(&format!("{x:?}"));
         let (a, b) = (hash(mesh.points()), hash(&state(&simulation(&text)).x));

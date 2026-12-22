@@ -210,3 +210,12 @@ The registered run (at c393a8276) missed I1 and I2 on P3 (velocity `1.15e-5`, pr
 These corrected set-ups were tried once on the copy and met their limits; the run that counts is the next one, of the whole file.
 Point 2 limits what the item gives: **an imported mesh and the generator agree to rounding only while the swept edges stay plane**; else they differ
 by the choice of diagonal, `1e-5` on this coarse pair.
+
+## Amendment 3 (2026-12-22, before the clean re-run): a defect found by X0
+
+X0 (its first run, at 32e1d27c4) missed two rows: `z2_registry_fires_exactly_where_the_check_refuses` and
+`z2b_every_condition_on_every_seed_of_its_feature` of `feature_registry_f1111.rs`, 269 of 270 and 7153 of 7154. This is a defect of this item: the
+changed condition `sl_dynamic_mesh` asked for a table equal to null, which the rule engine takes as false for an absent path, so the
+registry no longer fired for `[mesh.sliding]` with a plain dynamic mesh (the check itself still refused it, R3). The condition is now
+"not (table other than null)", the form the other conditions use. By the decision rule the whole file of F-1044 and every file of X0 run
+again after the fix. V1 gets one more row: the registry reports no violation for the two cases of the combination. No limit changed.

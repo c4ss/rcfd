@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1294",
+  "item": "F-1044",
+  "base": "970458bf0401cd052983e73b1b7ed9dc44f9cec1",
+  "status": "done",
+  "note": "ADR 1294, 2026-12-22, done: a flow case runs [mesh.sliding] with [dynamic_mesh.wall_displacement], a displacement of rotor walls as an expression of the rotor-frame position and t, on the full annulus generator and on an imported mesh with declared rotor zone, axis and interface pair. The tree run equals the library run of F-1043 (0 on P3, 1.2e-13 on P; limit 1e-12); generator and Gmsh import agree to 1.4e-13 (1e-12), also with the axis along x. Every other combination is refused at its key; case bytes and the schema without the new table are unchanged. The registered run missed the import row on P3 (1.2e-5) and the breathing cylinder (4.4e-2 against 2e-2) by their set-ups; both hold after amendment 2, committed before the corrected run, with no limit and no code changed. Limit that remains: when an axial displacement warps the swept edges, their volume depends on the point numbering, which the import changes, so generator and import differ by 1e-5 there (existing swept_volumes_about).",
+  "follow_ups": [
+    {
+      "title": "Swept volumes that do not depend on the numbering of the points (swept-volume-point-numbering)",
+      "deps": [
+        "F-1044"
+      ],
+      "phase": 9,
+      "key": "swept-volume-point-numbering",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in of swept_volumes_about cuts the ribbon swept by an edge so that its volume does not depend on the numbers of the edge's points (for example the mean of the two diagonals), equal on both faces that share the edge. Checks: the volume balance of every cell stays within 1e-12; a mesh with permuted point numbers gives the same swept volumes within 1e-14 where the ribbon is warped; the axial-wave case of ADR 1294 (i1_i2_with_an_axial_wave_known_miss) agrees between generator and import within 1e-12 with the option on; without it every byte is as before."
+    }
+  ]
+}
