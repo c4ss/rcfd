@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1036,
+    "case_key": 1040,
     "monitor_format_key": 6,
-    "total": 1472
+    "total": 1476
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -717,6 +717,9 @@
     {"id":"case:dynamic_mesh.smoothing.method","kind":"case_key","source":"settings.schema","type":"string","enum":["laplacian","inverse_distance","inverse_volume"]},
     {"id":"case:dynamic_mesh.smoothing.substeps","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:dynamic_mesh.smoothing.tolerance","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:dynamic_mesh.wall_displacement.x","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:dynamic_mesh.wall_displacement.y","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:dynamic_mesh.wall_displacement.z","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:electric.conductivity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:electric.enabled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:electric.joule_heating","kind":"case_key","source":"settings.schema","type":"boolean"},
@@ -788,6 +791,7 @@
     {"id":"case:mesh.box_3d.section","kind":"case_key","source":"settings.schema","type":"string","enum":["box","rectangles","triangles"]},
     {"id":"case:mesh.core_fraction","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.depth","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.exclude.zones","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.exit_height","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.axial_extent","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.c_grid_construction","kind":"case_key","source":"settings.schema","type":"string","enum":["pursuit","smoothed","camber_seam","camber_seam_h"]},

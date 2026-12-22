@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test sliding_deforming_f1043 u_uniform_flow_and_swept_volumes_of_the_composed_motion
+diff --git a/crates/rcfd-fv/src/sliding_deforming.rs b/crates/rcfd-fv/src/sliding_deforming.rs
+index 78f73ce..dcf3985 100644
+--- a/crates/rcfd-fv/src/sliding_deforming.rs
++++ b/crates/rcfd-fv/src/sliding_deforming.rs
+@@ -113,7 +113,7 @@ pub fn deforming_sliding_step(
+     u_old: &[Vec3],
+     dt: f64,
+ ) -> Result<SlidingStep, String> {
+-    let swept = || new.swept_volumes_from(before, old.angle).map_err(|e| e.to_string());
++    let swept = || new.swept_volumes_from(if before.angle == new.angle { new } else { before }, old.angle).map_err(|e| e.to_string());
+     let rule = PartCoupling::LargestTarget;
+     sliding_step_swept(old_geom, old, new, phi_old, u_old, dt, rule, swept)
+ }

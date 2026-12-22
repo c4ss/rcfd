@@ -19,7 +19,7 @@
 // Timing marks (performance.mark / measure, read by scripts/measure-field.mjs for P7): `rcfd:field:open` when a store is
 // opened, then the measure `rcfd:field:first-picture` when its first field is drawn, finished on the GPU and one
 // animation frame has passed.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { DataOptions, DataReply, FieldInfo, StoreInfo, StoreRef, SurfaceData } from '../../shared/data.js';
 import { cancelLoads, loadField, loadSurface, loadSurfaceField, openStore } from '../data/door.js';
 import { Button, IconButton, NumberField, Quiet, Toggle } from '../ui/index.js';
@@ -118,6 +118,11 @@ export interface FieldViewportProps {
    * choices are the view's own and it finishes as before.
    */
   readonly choices?: SharedChoices | undefined;
+  /**
+   * F-1164 (ADR 1289, first in ADR 1244): given the view's `section` element while it is mounted (null after), so that a panel holding two
+   * views can move the keyboard focus with the one shown (Canvas.tsx's RunFieldPanel); absent, nothing is given.
+   */
+  readonly sectionOut?: { current: HTMLElement | null } | undefined;
 }
 
 /** F-815: values for the viewport instead of a stored field (the difference of two runs, as f32 to draw). */
@@ -206,6 +211,7 @@ export function FieldViewport({
   onSettled,
   camera,
   choices,
+  sectionOut,
 }: FieldViewportProps) {
   const tagBase = useMemo(() => `field-view-${++views}`, []);
   const lut = useMemo(lutBytes, []);
@@ -733,6 +739,13 @@ export function FieldViewport({
   };
   // F-837: Save PNG of the frame with its legend and caption (DESIGN.md: a field is never shown without them)
   const sectionRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!sectionOut) return;
+    sectionOut.current = sectionRef.current;
+    return () => {
+      sectionOut.current = null;
+    };
+  }, [sectionOut]);
   const savePng = async (): Promise<string[]> => {
     const el = sectionRef.current;
     const frame = el?.querySelector('.fv-frame');

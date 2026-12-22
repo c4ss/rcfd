@@ -513,6 +513,8 @@ pub fn schema() -> Schema {
             "region_coupling",
             coupling_schema().doc("Coupling of the solved motion of region_motion with the flow (F-1070, ADR 1258): the keys of [dynamic_mesh.six_dof.coupling], added_mass being the added mass [kg] of a translation or the added inertia [kg m^2] of a rotation. Absent = the loose explicit coupling"),
         )
+        // F-1044, ADR 1294 D1: an optional table, absent from every case that does not write it
+        .field("wall_displacement", crate::sim::sliding_deforming::schema())
         // F-440, ADR 0342 D1: an optional table, absent from every case that does not write it
         .field("force_reports", force_reports_schema())
         // F-305, ADR 1165 D1: an optional table, absent from every case that does not write it
@@ -540,7 +542,7 @@ pub fn enabled(case: &Case) -> bool {
     get_b(case, "dynamic_mesh.enabled")
 }
 
-fn strings(case: &Case, path: &str) -> Vec<String> {
+pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {
     case.tree
         .get(path)
         .ok()
@@ -585,6 +587,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = crate::sim::adapt_check(case);
     // F-303, ADR 0637 D5: the static checks of [mesh.sliding] (empty without the table)
     out.extend(crate::sim::sliding_check(case));
+    // F-1044, ADR 1294 D4: those of [dynamic_mesh.wall_displacement] (empty without the table)
+    out.extend(crate::sim::sliding_deforming::check(case));
     // F-312, ADR 1163 D5: the static checks of [mesh.overset] (empty without the table)
     out.extend(crate::sim::overset_check(case));
     // ADR 0257 D5 N2: the cross-section belongs to the generator box_3d (checked with or without a moving mesh)
@@ -1102,7 +1106,8 @@ pub struct CouplingRecord {
 impl DynMesh {
     /// Build from the case when the section is enabled; located diagnostics otherwise.
     pub fn from_case(case: &Case, geom: &FvGeometry) -> Result<Option<DynMesh>, Vec<Diagnostic>> {
-        if !enabled(case) {
+        // F-1044, ADR 1294 D3: beside [mesh.sliding] the walls deform in the sliding step
+        if !enabled(case) || crate::sim::has_mesh_sliding(case) {
             return Ok(None);
         }
         let mesh = &geom.mesh;
@@ -1693,6 +1698,20 @@ impl DynMesh {
     /// True for `deformation = "layering"`.
     pub(crate) fn layered(&self) -> bool {
         self.layers.is_some()
+    }
+
+    /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
+    pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
+        if self.layers.is_some() || self.remeshing.is_some() {
+            return Some("layering or remeshing (the model's fields are sized to the cells)");
+        }
+        match &self.drive {
+            Drive::Prescribed(_) => None,
+            Drive::Body(_) => {
+                Some("a six-degree-of-freedom body (its fluid load would leave out the turbulent wall shear)")
+            }
+            Drive::Solved(_) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
+        }
     }
 
     /// The body of a six-degree-of-freedom run.

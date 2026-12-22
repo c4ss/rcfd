@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_exclude_f1119 t1f_
+diff --git a/crates/rcfd-mesh/src/subset.rs b/crates/rcfd-mesh/src/subset.rs
+index 1c966f689..b863a6dd5 100644
+--- a/crates/rcfd-mesh/src/subset.rs
++++ b/crates/rcfd-mesh/src/subset.rs
+@@ -33,9 +33,7 @@ pub fn remove_cells(mesh: &Mesh, groups: &[(&str, &[usize])]) -> Result<Mesh> {
+             let at = group
+                 .get_mut(c)
+                 .ok_or_else(|| Error::Mesh(format!("'{name}' has out-of-range cell {c}")))?;
+-            if *at == NONE {
+-                *at = g;
+-            }
++            *at = g;
+         }
+     }
+     let kept = |c: usize| group[c] == NONE;

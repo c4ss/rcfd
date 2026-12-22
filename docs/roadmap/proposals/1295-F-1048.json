@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1295",
+  "item": "F-1048",
+  "base": "8f34c743339fdedeb303e49262cf2718b288a799",
+  "status": "partial",
+  "note": "ADR 1295, 2026-12-22, partial by its own rule: k-omega SST runs in the library on a moving or deforming mesh (step_ale_with_walls with a lent closure; Simulation::set_dynamic_mesh_of moves the mesh of an SST run, piso or pimple, rigid or smoothing) and on the rotor that turns while its walls deform (DeformingRotorJoin::set_turbulence_closure, an opt-in). The free stream of ADR 0931 D7 stays uniform to 1.9e-15 under the four deformations of ADR 0033 G2 and to 6.0e-14 under the composed motion (limit 1e-10), and equals the run at rest to 1.7e-15 and 7.5e-15 (1e-12). A channel whose interior points move keeps its wall force within 2.7e-3 (registered 1e-2) and the shear of every wall face within 9.0e-3 (3e-2). The breathing cylinder keeps the volume balance to 2.2e-14 (1e-12). A channel that translates with its mesh is the channel at rest to 6.5e-13 (1e-9). BDF2, six-DOF, solved motions, layering and other models are refused by name; runs without the model keep their bits. The case file still refuses the combination: lifting it breaks a row of an existing test (feature_registry_f1111.rs, dm_turbulence), which is the maintainer's to edit. The three api tests stopped in the registered run while reading their laminar case, before any step, and are met after amendments 1 and 2. Six of six mutations caught.",
+  "gap": "The case file still refuses [dynamic_mesh] with k_omega_sst: the seed row dm_turbulence of feature_registry_f1111.rs asks for the refusal (maintainer). The api rows of ADR 1295 hold only after amendments 1 and 2. Refused with SST: BDF2, six-DOF and solved motions (load without the turbulent shear), layering, remeshing.",
+  "follow_ups": [
+    {
+      "title": "[dynamic_mesh] with k_omega_sst in the case file",
+      "deps": [
+        "F-1048"
+      ],
+      "key": "sst-dynamic-mesh-case-file",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word on the seed row dm_turbulence of feature_registry_f1111.rs and the schema text of dynamic_mesh, a case file with [dynamic_mesh] (prescribed motion, rigid or smoothing, piso or pimple) and turbulence.model = k_omega_sst runs and gives the bits of the run made with Simulation::set_dynamic_mesh_of; six-DOF, solved motions, layering and the other turbulence models stay refused at their key; the feature registry fires exactly where the check refuses; a case without the combination keeps its bits."
+    },
+    {
+      "title": "The fluid load of a moving wall with the turbulent wall shear",
+      "deps": [
+        "F-1048"
+      ],
+      "key": "moving-wall-load-with-turbulence",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. MovingMesh::load takes the solver's face viscosity when one is set, as SlidingJoin::load does; the recorded load of a six-DOF body and of a solved motion with k-omega SST equals the moment and force reports of the same patches within 1e-8 relative with explicit and with strong coupling; the refusal of ADR 1295 D5 for both is lifted; laminar runs keep their bits."
+    }
+  ]
+}

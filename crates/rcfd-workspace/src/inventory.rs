@@ -916,6 +916,8 @@ struct Inspected {
     solid: Option<SolidMesh>,
     /// The roles of a case's regions (ADR 1276 D6).
     roles: Option<Participation>,
+    /// The cell zones a flow case excludes (ADR 1281 D8).
+    excluded: Vec<String>,
 }
 
 impl Workspace {
@@ -942,6 +944,7 @@ impl Workspace {
             native,
             solid,
             roles,
+            excluded,
         } = match (case, path) {
             (Some(c), None) => self.inspect_case(c)?,
             (None, Some(p)) => {
@@ -953,6 +956,7 @@ impl Workspace {
                     native,
                     solid: None,
                     roles: None,
+                    excluded: Vec::new(),
                 }
             }
             _ => return Err(err(PARAMS, "inspect_mesh: give exactly one of case and path")),
@@ -971,6 +975,12 @@ impl Workspace {
         if solid.is_some() {
             regions = regions.iter().map(solid_case_entry).collect();
         }
+        // ADR 1281 D8: the zones the case excludes, which its mesh no longer has
+        regions.extend(
+            excluded
+                .iter()
+                .map(|z| json!({"entity": "cell_zone", "name": z, "size": 0, "state": "excluded"})),
+        );
         if let Some(p) = &roles {
             regions.iter_mut().for_each(|r| p.mark_entry(r));
         }
@@ -1063,6 +1073,7 @@ impl Workspace {
             native,
             solid: None,
             roles,
+            excluded: rcfd_api::mesh_exclude::zones(&case),
         })
     }
 
@@ -1091,6 +1102,7 @@ impl Workspace {
             native: None,
             solid: Some(solid),
             roles,
+            excluded: Vec::new(),
         })
     }
 

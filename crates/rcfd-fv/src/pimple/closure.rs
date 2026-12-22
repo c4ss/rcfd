@@ -1,4 +1,4 @@
-//! A turbulence closure inside the sliding step (F-1046, ADR 1273 D1).
+//! A turbulence closure inside the sliding step (F-1046, ADR 1273 D1) and the moving-mesh step (F-1048, ADR 1295 D1).
 //!
 //! `step_sliding` and `step_sliding_periodic` build and solve a step in one call, on a mesh the caller has not seen, so a
 //! model that is swept in the outer iterations has to travel with the solver. [`SlidingClosure`] is what the step asks of it:
@@ -9,19 +9,21 @@ use super::{OuterUpdate, PimpleSolver, StepInfo};
 use crate::{FvGeometry, VectorField};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// The new mesh of a sliding step, as a closure sees it.
+/// The new mesh of a sliding or moving-mesh step, as a closure sees it.
 pub struct SlidingMove<'a> {
     /// Geometry of the new joined mesh; the cells keep their numbers.
     pub geom: &'a Arc<FvGeometry>,
     /// Cell volumes of the mesh at the start of the step.
     pub vol_old: &'a [f64],
+    /// The cell volumes one step earlier and the ratio `dt/dt_old` of a BDF2 step (ADR 1286); `None` on an Euler step.
+    pub vol_older: Option<(&'a [f64], f64)>,
     /// Names of the patches that hold the wrap pairs of the step (empty for the full annulus).
     pub wrap_patches: &'a [&'a str],
     /// The cells of the rotor (the cell zone `rotor` that every sliding join carries).
     pub rotor_cells: &'a [usize],
 }
 
-/// A turbulence model lent to the solver for its sliding steps.
+/// A turbulence model lent to the solver for its sliding and moving-mesh steps.
 pub trait SlidingClosure: Send {
     /// Move to the new mesh; the face viscosity on it from the state of the start of the step.
     fn install(&mut self, step: &SlidingMove) -> Result<Vec<f64>, String>;
@@ -60,7 +62,7 @@ impl ClosureSlot {
 }
 
 impl PimpleSolver {
-    /// Advance by `step` (a call of a sliding step) with `closure` in its outer iterations; the face viscosity set on the
+    /// Advance by `step` (a call of a sliding or moving-mesh step) with `closure` in its outer iterations; the face viscosity set on the
     /// solver may then be that of the mesh before the step. The closure is dropped at the end, on an error too.
     pub fn with_sliding_closure<T>(
         &mut self,
@@ -83,6 +85,9 @@ impl PimpleSolver {
         let step = SlidingMove {
             geom: &self.geom,
             vol_old: &ale.vol_old,
+            vol_older: (ale.vol_older.as_deref())
+                .zip(self.hist_u[0].dt_old)
+                .map(|(v, dt_old)| (v, dt / dt_old)),
             wrap_patches,
             rotor_cells: (self.geom.mesh.cell_zones().iter())
                 .find(|z| z.name == "rotor")

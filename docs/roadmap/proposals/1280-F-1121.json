@@ -1,0 +1,36 @@
+{
+  "form": 1,
+  "adr": "1280",
+  "item": "F-1121",
+  "base": "879e61dafa06293bd2eb0809dae8ecd15fb69f12",
+  "status": "partial",
+  "note": "ADR 1280, 2026-12-22, partial by its own rule (three amendments of the test set-ups, no limit missed): rigid_sets.<name>.element_set makes an element set of the solid case rigid about its centre of mass or a given reference; static, modal, pre-stressed, rotating and harmonic files equal those of the hand-written table byte for byte; the region at 1e3, 1e6 and 1e9 times its modulus is 8.3e-3, 8.3e-6 and 7.8e-8 from the rigid result (order 1.000); the region's mass and inertia give the closed-form eigenvalues at rest and spinning within 1e-14; the pinned schemas and default digests are unchanged; 6 of 6 mutations caught.",
+  "gap": "Every clause of the acceptance is met by a measured check, but the checks of a2 to a4 only after three amendments of the test set-ups, so the registered rule gives partial. Missing for done: one registered run of the committed checks with no amendment. Held outside the acceptance: the role 'rigid' of the key in validate_case and inspect_mesh, which breaks existing registry tests.",
+  "follow_ups": [
+    {
+      "title": "Stress stiffening of a rigid region: the geometric stiffness of the loads a rigid set carries",
+      "deps": [
+        "F-1121"
+      ],
+      "key": "rigid-set-geometric-stiffness",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in adds to the pre-stressed, buckling and rotating analyses the second-order term of the loads that act on a rigid set (dead, pressure and centrifugal loads and the forces of its neighbours), which a rigid set without stress lacks; on the rigid box on springs of ADR 1280 spinning at 10 rad/s the eigenvalues of the rotations equal the closed form of the stiff body (1489.466 and 2525.860 1/s^2) within 1e-6, and the block of ADR 1280 with its modulus raised by 1e3 and 1e6 approaches the rigid result in [rotating] at first order; without the opt-in every result keeps its bits."
+    },
+    {
+      "title": "[transient] of the solid case with rigid sets: the start vector of the right length",
+      "deps": [
+        "F-1121",
+        "F-403"
+      ],
+      "key": "transient-rigid-set",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A solid case with [transient] and a rigid set, by set or by element_set, runs from rest and from a mode instead of the refusal 'initial displacement: length 108, expected 114'; from a mode with a rigid region the modal coordinate follows the closed form of ADR 0866's check within that check's limit; cases without a rigid set keep their bits."
+    },
+    {
+      "title": "A plain static solid case whose materials meet: the nodal stress per material",
+      "deps": [
+        "F-1121"
+      ],
+      "key": "static-stress-materials-meet",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A static solid case whose elements of two material tables share nodes writes its report and .vtu instead of the refusal of the nodal average, with the stress averaged per material and the choice at shared nodes documented; on a two-material bar under tension with zero Poisson ratios the stress of each element equals the closed form within 1e-9; cases that run today keep their bytes."
+    }
+  ]
+}

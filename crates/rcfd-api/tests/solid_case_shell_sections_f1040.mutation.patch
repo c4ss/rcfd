@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_shell_sections_f1040 l2_a_layup_with_an_orientation_equals_the_library
+diff --git a/crates/rcfd-api/src/solid_case/shell_sections.rs b/crates/rcfd-api/src/solid_case/shell_sections.rs
+index e87d5d021..79196bafc 100644
+--- a/crates/rcfd-api/src/solid_case/shell_sections.rs
++++ b/crates/rcfd-api/src/solid_case/shell_sections.rs
+@@ -422,7 +422,7 @@ impl SolidCase {
+                 if let Err(e) = mesh.set_block_property(b, property.clone()) {
+                     refuse("element_set", e.to_string());
+                 }
+-                if r.len() == 3 {
++                if r.len() == 30 {
+                     if let Err(e) = mesh.set_shell_orientation(b, vec3_of(&r)) {
+                         refuse("orientation", e.to_string());
+                     }

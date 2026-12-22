@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1288",
+  "item": "F-1040",
+  "base": "3e83c0e953cd0ec71034d105c85405748e5c6c2f",
+  "status": "partial",
+  "gap": "No clause of the acceptance is missing. The registered rule gives partial because mutation MU4 (the case's own check of nodes shared with solids removed) survived: the library refuses the same case at the same key and line. The lead can set done. Held: the schema row and the registry entry of shell_sections, which fail existing tests (ADR 1288 H1).",
+  "note": "ADR 1288, 2026-12-22, partial: [shell_sections.<name>] of a solid case gives an element set of shells a thickness and material or a layup with an optional orientation, and constraints.<name>.rotations holds shell rotations; static, modal, buckling, pre-stressed modal and rotating runs (also with coriolis) from a file have the bits of the library set-up for a thickness and a layup panel (limit 1e-12), F-591's rotating strip as a case file gives its flap frequency within 9.2e-4 and 3.6e-3 of the Southwell form (limit 2e-2), and the listed refusals come with key and line (12 of 12, 20 of 20, 13 of 13); a case without the tables keeps its bytes; partial by the registered rule alone, since mutation MU4 survived (6 of 7 caught): the library refuses shared nodes at the same key; the residual measure of one test was corrected by an amendment; the table is read beside the schema, and its schema row and registry entry are held.",
+  "follow_ups": []
+}

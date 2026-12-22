@@ -304,7 +304,9 @@ pub fn case_schema() -> Schema {
         // F-1029, ADR 1021 D1: an optional named table, absent from every case that does not write it
         .field("periodic_pairs", crate::periodic_pairs::schema())
         // F-1030, ADR 1111 D1: an optional named table, absent from every case that does not write it
-        .field("interfaces", crate::mesh_interfaces::schema());
+        .field("interfaces", crate::mesh_interfaces::schema())
+        // F-1119, ADR 1281 D1: an optional table, absent from every case that does not write it
+        .field("exclude", crate::mesh_exclude::schema());
 
     let physics = Schema::object()
         .doc("Fluid properties")

@@ -75,7 +75,11 @@
 // F-1151 (ADR 1053): they share the user's mesh-grid, derived-picture and colour-range choices too (FieldViewport's
 // `choices`), so a choice made in the shown view is kept when the other is shown in its place; each view is shown only
 // once every engine picture it draws, the panel's or the user's, is drawn for its snapshot.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+//
+// F-1164 (ADR 1289): a press and the keyboard focus belong to the view shown. The two views are not swapped while a press
+// is down in the panel (a press on one view and its release on the other is no click), and the focus goes with the view
+// shown (the view that leaves goes out of sight, which takes the focus from anything in it).
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasPanel, CanvasView, ChangeEntry, ProcessStep, ProjectView } from '../../shared/project.js';
 import type { StoreInfo, StoreRef } from '../../shared/data.js';
 import type { RunSeries } from '../../shared/run.js';
@@ -414,7 +418,37 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
   const fresh = pair.run !== run || (pair.a === null && pair.b === null && n > 0);
   const now: Pair = !fresh ? pair : n > 0 ? { run, front: 'a', a: { snapshot: n - 1, reopen: n }, b: null } : { run, front: 'a', a: null, b: null };
   if (now !== pair) setPair(now);
+  // F-1164 (ADR 1289): the two views' sections, and the view shown by the last commit
+  const sectionA = useRef<HTMLElement | null>(null);
+  const sectionB = useRef<HTMLElement | null>(null);
+  // the end of a press renews the pair, so that the views are ordered and moved on again
+  const pressed = usePressIn(sectionA, sectionB, useCallback(() => setPair((p) => ({ ...p })), []));
+  const shown = useRef<Slot>(now.front);
+  // Asked in the render that would swap them, which is one task with its commit: no press can come between.
+  const front: Slot = pressed.current && now[shown.current] !== null ? shown.current : now.front;
+  const carried = useRef<number | null>(null);
+  if (front !== shown.current) {
+    const old = (shown.current === 'a' ? sectionA : sectionB).current;
+    const at = document.activeElement;
+    carried.current = old && at && old.contains(at) ? focusStops(old).indexOf(at as HTMLElement) : null;
+  }
+  useLayoutEffect(() => {
+    if (front === shown.current) return;
+    const [old, next] = front === 'a' ? [sectionB.current, sectionA.current] : [sectionA.current, sectionB.current];
+    shown.current = front;
+    const i = carried.current;
+    carried.current = null;
+    if (i === null || !next) return;
+    // the same control of the view now shown, or its frame where the two do not have the same controls
+    const was = old ? focusStops(old)[i] : undefined;
+    const twin = focusStops(next)[i];
+    const same = was && twin && twin.tagName === was.tagName && twin.className === was.className;
+    const to = same ? twin : next.querySelector<HTMLElement>('.fv-frame');
+    to?.focus({ preventScroll: true });
+  }, [front]);
   useEffect(() => {
+    // a swap waits for the end of a press: the view still shown is the one that `now` would move
+    if (front !== now.front) return;
     const next = nextPair(now, settled.run === run ? settled : { run, a: null, b: null }, n, active);
     if (next !== now) setPair(next);
   }, [now, settled, run, n, active]);
@@ -422,18 +456,57 @@ function RunFieldPanel({ view, run, field, picture, followed }: { view: ProjectV
   const order: readonly Slot[] = now.front === 'a' ? ['a', 'b'] : ['b', 'a'];
   return (
     <>
-      {order.map((k) => {
+      {(front === now.front ? order : [...order].reverse()).map((k) => {
         const s = now[k];
         if (s === null) return null;
         const onSettled = k === 'a' ? onA : onB;
         return picture ? (
-          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} camera={camera} choices={choices} />
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} picture={picture} onSettled={onSettled} camera={camera} choices={choices} sectionOut={k === 'a' ? sectionA : sectionB} />
         ) : (
-          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} camera={camera} choices={choices} />
+          <FieldViewport key={k} store={store} snapshot={s.snapshot} field={field} reopen={s.reopen} onSettled={onSettled} camera={camera} choices={choices} sectionOut={k === 'a' ? sectionA : sectionB} />
         );
       })}
     </>
   );
+}
+
+/** F-1164 (ADR 1289): what can hold the keyboard focus in a field view, in document order. */
+const focusStops = (section: HTMLElement): HTMLElement[] => Array.from(section.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]'));
+
+/**
+ * F-1164 (ADR 1289): whether a press is down in one of the two sections: a pointer, or Enter or Space on a control.
+ * `over` is called once a press is over, in a task after its release, so that the click of that release comes first.
+ */
+function usePressIn(a: { readonly current: HTMLElement | null }, b: { readonly current: HTMLElement | null }, over: () => void): { readonly current: boolean } {
+  const pressed = useRef(false);
+  useEffect(() => {
+    let after: ReturnType<typeof setTimeout> | undefined;
+    const down = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ') return;
+      const t = e.target as Node | null;
+      if (!t || !(a.current?.contains(t) || b.current?.contains(t))) return;
+      clearTimeout(after);
+      pressed.current = true;
+    };
+    const up = () => {
+      if (!pressed.current) return;
+      clearTimeout(after);
+      after = setTimeout(() => {
+        pressed.current = false;
+        over();
+      }, 0);
+    };
+    const starts = ['pointerdown', 'keydown'];
+    const ends = ['pointerup', 'pointercancel', 'keyup', 'blur'];
+    for (const t of starts) window.addEventListener(t, down, true);
+    for (const t of ends) window.addEventListener(t, up, t !== 'blur');
+    return () => {
+      clearTimeout(after);
+      for (const t of starts) window.removeEventListener(t, down, true);
+      for (const t of ends) window.removeEventListener(t, up, t !== 'blur');
+    };
+  }, [a, b, over]);
+  return pressed;
 }
 
 /** F-1148 (ADR 1049): the two field views of a followed panel, `front` the one shown; each at a snapshot, read with `reopen`. */

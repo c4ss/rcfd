@@ -1,12 +1,12 @@
 //! The role of every region of a case's mesh in each physics (F-1117, ADR 1276; ADR 0942 A6), derived from the features
 //! that attach to it and stored nowhere: a cell zone is `fluid`, `solid` or `porous` in the flow, a set of a solid mesh
-//! `deformable`, `rigid` or `excluded` in the solid.
+//! `deformable`, `rigid`, `excluded` or `load_only` in the solid.
 //!
 //! One table, [`ROLE_FEATURES`], says which feature of the registry gives which role; the keys that name the regions are
 //! the registry's attachments. A key of a later item (the exclusion key of F-1119, the load-only key of F-1122) is one more
 //! row; a key read beside the schema has its row in `BESIDE_SCHEMA`. Two roles of one region in one physics are the error VC260, with every path.
 
-use super::{diag, references, walk, Input};
+use super::{diag, references, setup_graph, walk, Input};
 use crate::case::locate_line;
 use crate::features::FeatureRegistry;
 use rcfd_fem::mesh::SolidMesh;
@@ -19,8 +19,12 @@ use std::collections::BTreeSet;
 pub const ROLE_FEATURES: [(&str, &str); 3] = [("cht_solids", "solid"), ("porous", "porous"), ("rigid_sets", "rigid")];
 
 /// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
-/// role, path and region kind (ADR 1279 D5).
-const BESIDE_SCHEMA: [(&str, &str, &str, &str); 1] = [("solid", "excluded", "mesh.excluded_sets", "element_set")];
+/// role, path and region kind (ADR 1279 D5; the rigid element set of F-1121, ADR 1284 D7; the load-only one of F-1122, ADR 1285).
+const BESIDE_SCHEMA: [(&str, &str, &str, &str); 3] = [
+    ("solid", "rigid", "rigid_sets.{name}.element_set", "element_set"),
+    ("solid", "excluded", "mesh.excluded_sets", "element_set"),
+    ("solid", "load_only", "load_only.{name}.element_set", "element_set"),
+];
 
 /// The role of a region whose features give it more than one.
 pub const CONFLICT: &str = "conflict";
@@ -169,6 +173,20 @@ pub fn derive(settings: &Value, mesh: RegionMesh) -> Participation {
 
 fn derive_by(rules: &[Rule], physics: &'static str, settings: &Value, mesh: RegionMesh) -> Participation {
     let mut regions = regions(mesh);
+    // an excluded zone is no longer in the flow mesh (ADR 1281 D9)
+    for rule in rules.iter().filter(|r| r.role == "excluded" && physics == "flow") {
+        for (_, name) in entries(rule, settings) {
+            if !regions.iter().any(|(r, _)| r.kind == "cell_zone" && r.name == name) {
+                let region = Region {
+                    kind: "cell_zone",
+                    name,
+                    default: Some("fluid"),
+                    claims: Vec::new(),
+                };
+                regions.push((region, BTreeSet::new()));
+            }
+        }
+    }
     for rule in rules {
         let takes = |kind: &str| rule.kinds.iter().any(|k| k == kind);
         for (path, name) in entries(rule, settings) {
@@ -241,10 +259,10 @@ impl Participation {
         self.regions.iter().find(|r| r.kind == kind && r.name == name)
     }
 
-    /// Adds `roles` to the region nodes of a set-up graph that are in the mesh (ADR 1276 D4).
+    /// Adds `roles` to the region nodes of a set-up graph that are in the mesh, or excluded from it (ADR 1276 D4).
     pub(super) fn mark_graph(&self, graph: &mut Value) {
         for n in graph["nodes"].as_array_mut().into_iter().flatten() {
-            if n["type"] != "region" || n["state"] != "mesh" {
+            if n["type"] != "region" || (n["state"] != "mesh" && n["state"] != setup_graph::EXCLUDED) {
                 continue;
             }
             let of = |k: &str| n[k].as_str().unwrap_or_default();
@@ -364,6 +382,34 @@ mod tests {
         println!("E1 solid: {message}");
         assert_eq!(roles, ["rigid", "excluded"]);
         assert_eq!(paths, ["rigid_sets.r.set", "excluded_for_the_test.y.element_set"]);
+    }
+
+    /// ADR 1281 D9: the zones of `mesh.exclude`, which the mesh no longer has, through the registry's attachment and the
+    /// role row that is held.
+    #[test]
+    fn an_excluded_zone_that_the_mesh_lost_has_its_role() {
+        use rcfd_mesh::gen::{box_mesh, Grading};
+        let mut m = box_mesh([2, 1, 1], [2.0, 1.0, 1.0], [Grading::Uniform; 3]).unwrap();
+        m.add_cell_zone("kept", vec![0]).unwrap();
+        let mut with = rules("flow");
+        let registry = FeatureRegistry::builtin();
+        let at = &registry.feature("excluded_zones").unwrap().attachments[0];
+        with.push(Rule {
+            role: "excluded",
+            path: at.path.clone(),
+            kinds: at.kinds.clone(),
+            variant: None,
+        });
+        let settings = json!({
+            "mesh": {"exclude": {"zones": ["void", "core"]}},
+            "solids": {"s": {"zone": "cell_zone", "cell_zone": "core"}},
+        });
+        let p = derive_by(&with, "flow", &settings, RegionMesh::Flow(&m));
+        assert_eq!(role_of(&p, "cell_zone", "void"), Some("excluded"));
+        assert_eq!(role_of(&p, "cell_zone", "core"), Some(CONFLICT));
+        assert_eq!(role_of(&p, "cell_zone", "kept"), Some("fluid"));
+        let (_, paths, _) = p.region("cell_zone", "core").unwrap().error("flow").unwrap();
+        assert_eq!(paths, ["solids.s.cell_zone", "mesh.exclude.zones"]);
     }
 
     /// ADR 1276 E2: every row of the table is a feature of the registry with an attachment.

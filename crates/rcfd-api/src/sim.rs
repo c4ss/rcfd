@@ -50,9 +50,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod adapt;
+mod dynmesh_turb;
 mod overset;
 mod restart;
 mod sliding;
+pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
 mod warm;
 
@@ -693,10 +695,11 @@ fn sliding_sector_pair(
     sector_interface_pair(case, nx, ny, get_f(case, "mesh.grading"))
 }
 
-/// Build the mesh described by the case: the mesh file (scaled by `mesh.scale`) or the generator's mesh, then the
-/// case's `[mesh.transform]` (ADR 0155; without one, or with an angle of 0, the mesh is exactly the one built).
+/// Build the mesh described by the case: the mesh file (scaled by `mesh.scale`) or the generator's mesh, without the cells
+/// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), then the case's `[mesh.transform]` (ADR 0155; without one, or with
+/// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
-    let mesh = build_untransformed_mesh(case)?;
+    let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
     crate::mesh_transform::apply(case, mesh)
 }
 
@@ -1525,6 +1528,11 @@ impl Simulation {
             return sliding::new_sliding(case);
         }
         let mesh = build_mesh(case)?;
+        // F-1119, ADR 1281 D6: the compressible solver would give an unconditioned patch its default
+        let open = crate::mesh_exclude::check_patches(case, &mesh);
+        if !open.is_empty() {
+            return Err(open);
+        }
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?);
         Self::from_geometry(case, geom)
     }
@@ -3114,6 +3122,72 @@ impl Simulation {
         }
     }
 
+    /// Step a `[mesh.sliding]` run with BDF2, or with implicit Euler again (F-1047, ADR 1286); k-omega SST follows. The first
+    /// step after the call is an Euler step. Refused, with the run unchanged, for every other scheme, a run without
+    /// `[mesh.sliding]`, and what is not checked with BDF2: the planar slider, turning walls at rest, shaft walls, a radial
+    /// inlet, a motion with an `angle_expression`, step doubling, the adaptive corrector count, the consistent correctors and
+    /// the fractional-step advance. No case key selects it.
+    pub fn set_sliding_time_scheme(&mut self, scheme: TimeScheme) -> std::result::Result<(), String> {
+        let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &mut self.engine) else {
+            return Err("sliding time scheme: the case has no [mesh.sliding]".into());
+        };
+        let bdf2 = match scheme {
+            TimeScheme::ImplicitEuler => false,
+            TimeScheme::Bdf2 => true,
+            _ => return Err("sliding time scheme: implicit Euler or BDF2 only".into()),
+        };
+        if bdf2 {
+            let motion = get_s(&self.case, "mesh.sliding.motion");
+            let angle = format!("motions.{motion}.angle_expression");
+            let unchecked = [
+                (
+                    !motion.is_empty() && !get_s(&self.case, &angle).is_empty(),
+                    "a motion with an angle_expression",
+                ),
+                (
+                    get_f(&self.case, "solver.error_tolerance") > 0.0,
+                    "solver.error_tolerance",
+                ),
+                (s.settings.corrector_control.is_some(), "the adaptive corrector count"),
+                (s.settings.consistent_correctors, "the consistent correctors"),
+                (s.settings.fractional.is_some(), "the fractional-step advance"),
+            ];
+            if let Some((_, what)) = unchecked.iter().find(|x| x.0) {
+                return Err(format!("sliding time scheme: BDF2 is not available with {what}"));
+            }
+        }
+        run.set_bdf2(bdf2)?;
+        s.settings.time_scheme = scheme;
+        Ok(())
+    }
+
+    /// Keep the old flux and its Rhie-Chow defect on the interface faces of a `[mesh.sliding]` run in every step in which the
+    /// rotor does not turn (F-1251, ADR 1292): a rotor at rest is then the run without the table. A new run does not. A rotor
+    /// that starts after a rest gets a pressure pulse in its first turning step. Refused, with the run unchanged, for a run
+    /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. No case key
+    /// selects it.
+    pub fn set_sliding_keep_interface_flux(&mut self, on: bool) -> std::result::Result<(), String> {
+        let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
+            return Err("keeping the interface flux: the case has no [mesh.sliding]".into());
+        };
+        if on {
+            rcfd_fv::motion_mesh::keep_interface_flux_available(&s.settings)?;
+        }
+        run.set_keep_interface_flux(on)
+    }
+
+    /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
+    /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
+    /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,
+    /// with the run unchanged, for another model, a six-degree-of-freedom body, a solved motion and layering. The case file
+    /// itself still refuses a dynamic mesh with a turbulence model.
+    pub fn set_dynamic_mesh_of(&mut self, moving: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
+        let (case, dynmesh) = dynmesh_turb::moved(self, moving)?;
+        self.case = case;
+        self.dynmesh = Some(dynmesh);
+        Ok(())
+    }
+
     /// The interface faces of the current joined mesh of a `[mesh.sliding]` run (F-303, ADR 0637); `None` without the table.
     pub fn sliding_interface_faces(&self) -> Option<&[usize]> {
         self.sliding.as_ref().map(|s| s.interface_faces())
@@ -4462,6 +4536,12 @@ impl Simulation {
                     .turb
                     .as_ref()
                     .is_some_and(|t| t.model.updates_in_outer_iterations());
+                // ADR 1286: a sub-iterated sliding step that stops leaves the run at its start, both old levels of BDF2 included
+                let turb_start = (outer_turb
+                    && s.settings.time_scheme == TimeScheme::Bdf2
+                    && self.sliding.as_ref().is_some_and(|x| x.is_coupled()))
+                .then(|| self.turb.as_ref().and_then(|t| t.duplicate()))
+                .flatten();
                 if let Some(t) = self.turb.as_mut().filter(|_| outer_turb) {
                     t.model.begin_time_step(dt, s.settings.time_scheme);
                     s.nu_face = Some(t.nu_face());
@@ -4555,7 +4635,8 @@ impl Simulation {
                             p_iters: 0,
                         }
                     }
-                    Some(dm) => match dm.step(s, dt) {
+                    // F-1048, ADR 1295 D6: with the turbulence state of an SST run in the outer iterations
+                    Some(dm) => match sliding_turb::lend(s, &mut self.turb, |s| dm.step(s, dt)) {
                         Ok(i) => {
                             self.geom = s.geom.clone();
                             // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
@@ -4649,6 +4730,9 @@ impl Simulation {
                                 i
                             }
                             Err(e) => {
+                                if turb_start.is_some() {
+                                    self.turb = turb_start;
+                                }
                                 udf_error = Some(format!(
                                     "[mesh.sliding] step {} (t = {}): {e}",
                                     s.history.len() + 1,
@@ -5205,7 +5289,8 @@ impl Simulation {
                 r.name
             )));
         }
-        if self.turb.is_some() || self.dynmesh.is_some() || self.momentum_face_viscosity().is_some() {
+        let deforming = matches!(self.sliding, Some(sliding::SlidingRun::Deforming(_)));
+        if self.turb.is_some() || self.dynmesh.is_some() || deforming || self.momentum_face_viscosity().is_some() {
             return Err(Error::Other(format!(
                 "report '{}': component = \"total_second_order\" needs laminar flow with constant viscosity on a static mesh (ADR 1044)",
                 r.name

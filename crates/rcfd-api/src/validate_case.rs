@@ -830,7 +830,9 @@ fn flow(input: &Input) -> Report {
             ("cell_zone", m.cell_zones().iter().map(|z| z.name.clone()).collect()),
             ("face_zone", m.face_zones().iter().map(|z| z.name.clone()).collect()),
         ];
-        let refs = references(&atts, &settings);
+        // the mesh was built without the zones of `mesh.exclude`, which that step has checked (ADR 1281 D8)
+        let mut refs = references(&atts, &settings);
+        refs.retain(|r| r.path != crate::mesh_exclude::ZONES);
         let named = check_refs(&refs, &regions, &mut out);
         let skip: BTreeSet<String> = m
             .patches()
@@ -952,7 +954,9 @@ fn solid(input: &Input) -> Report {
             ("surface_set", surfaces),
         ];
         let refs = references(&atts, &settings);
-        let named = check_refs(&refs, &regions, &mut out);
+        let mut named = check_refs(&refs, &regions, &mut out);
+        // F-1040 (ADR 1288 D10): the table is outside the schema; a set that does not exist is refused by the build
+        named.extend(case.shell_section_sets().map(|s| ("element_set".to_string(), s)));
         unassigned(&regions, &named, &BTreeSet::new(), &mut out);
         sets = Some(regions);
     }

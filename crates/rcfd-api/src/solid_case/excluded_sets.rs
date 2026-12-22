@@ -223,6 +223,12 @@ impl SolidCase {
             let set = str_at(&d["superelements"][&name], "set");
             refs.push((format!("superelements.{name}.set"), Kind::Node, set.into()));
         }
+        // F-1121 (ADR 1284 D8): the key of a rigid element set
+        for name in sorted_names(&self.raw["rigid_sets"]) {
+            if let Some(set) = self.rigid_region(&name).and_then(Value::as_str) {
+                refs.push((format!("rigid_sets.{name}.element_set"), Kind::Element, set.into()));
+            }
+        }
         for (table, key, kind) in SINGLE {
             if self.given(table) {
                 let v = if d.get(table).is_some() { &d[table] } else { &x[table] };
@@ -255,6 +261,8 @@ impl SolidCase {
                 });
             }
         }
+        // F-1040 (ADR 1288 D6)
+        case.exclude_shell_sections(|set| Kind::Element.holds(full, set) && !Kind::Element.holds(small, set));
         case
     }
 }
