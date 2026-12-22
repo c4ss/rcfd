@@ -49,6 +49,8 @@
 //! step of `step` (`method` or `energy_momentum`, ADR 0514), `time_step` and a start `initial` (`undeformed` or the
 //! `steady_spin` of ADR 0479 D5 with `spin_speed`, `spin_origin` and `initial_velocity`), by [`run_nl_transient`]. A case
 //! without these keys takes the path it took before.
+//!
+//! F-1120 (ADR 1279): `mesh.excluded_sets` lists element sets left out of the model with the nodes only they use.
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -97,6 +99,7 @@ mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
 mod speed_history;
 pub use speed_history::{speed_history_loads, SpeedHistory};
+mod excluded_sets;
 mod fatigue_fields;
 mod mass_props;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
@@ -815,6 +818,9 @@ impl SolidCase {
         // F-533 (ADR 1271 D2): `fatigue.fields` likewise.
         let ext = ext.map(fatigue_fields::without_fields);
         let main = main.as_ref().unwrap_or(base);
+        // F-1120 (ADR 1279 D1): `mesh.excluded_sets` likewise.
+        let without_excluded = excluded_sets::without_key(main);
+        let main = without_excluded.as_ref().unwrap_or(main);
         // F-1160 (ADR 1153 D1): `mesh.prisms` is read from the raw file, outside the schema.
         let without_prisms = main["mesh"].get("prisms").map(|_| {
             let mut v = main.clone();
@@ -864,6 +870,7 @@ impl SolidCase {
             mass_properties,
         };
         let mut errs = case.semantic_errors();
+        errs.extend(case.excluded_sets_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1483,9 +1490,14 @@ impl SolidCase {
     /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
     /// diagnostic with the key and the line.
     pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
+        let mesh = self.mesh_with_sets()?;
+        self.build_excluding(&mesh).unwrap_or_else(|| self.build_on(mesh))
+    }
+
+    /// [`SolidCase::build`] on the mesh of the model (F-1120, ADR 1279 D2).
+    fn build_on(&self, mut mesh: SolidMesh) -> Result<SolidSetup, Vec<Diagnostic>> {
         let t = &self.text;
         let d = self.data();
-        let mut mesh = self.mesh_with_sets()?;
         let mut errs = Vec::new();
         errs.extend(self.formulations(&d, &mut mesh));
         errs.extend(self.nonlinear_formulation(&mut mesh));

@@ -1,10 +1,10 @@
 //! The role of every region of a case's mesh in each physics (F-1117, ADR 1276; ADR 0942 A6), derived from the features
 //! that attach to it and stored nowhere: a cell zone is `fluid`, `solid` or `porous` in the flow, a set of a solid mesh
-//! `deformable` or `rigid` in the solid.
+//! `deformable`, `rigid` or `excluded` in the solid.
 //!
 //! One table, [`ROLE_FEATURES`], says which feature of the registry gives which role; the keys that name the regions are
-//! the registry's attachments. A key of a later item (the exclusion keys of F-1119 and F-1120, the load-only key of
-//! F-1122) is one more row. Two roles of one region in one physics are the error VC260, with every path.
+//! the registry's attachments. A key of a later item (the exclusion key of F-1119, the load-only key of F-1122) is one more
+//! row; a key read beside the schema has its row in `BESIDE_SCHEMA`. Two roles of one region in one physics are the error VC260, with every path.
 
 use super::{diag, references, walk, Input};
 use crate::case::locate_line;
@@ -17,6 +17,10 @@ use std::collections::BTreeSet;
 /// The features that give a region a role, by their names in the registry (ADR 1276 D1). Every other region has the
 /// default of its physics.
 pub const ROLE_FEATURES: [(&str, &str); 3] = [("cht_solids", "solid"), ("porous", "porous"), ("rigid_sets", "rigid")];
+
+/// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
+/// role, path and region kind (ADR 1279 D5).
+const BESIDE_SCHEMA: [(&str, &str, &str, &str); 1] = [("solid", "excluded", "mesh.excluded_sets", "element_set")];
 
 /// The role of a region whose features give it more than one.
 pub const CONFLICT: &str = "conflict";
@@ -152,7 +156,15 @@ pub fn derive(settings: &Value, mesh: RegionMesh) -> Participation {
         RegionMesh::Flow(_) => "flow",
         RegionMesh::Solid(_) => "solid",
     };
-    derive_by(&rules(physics), physics, settings, mesh)
+    let mut rules = rules(physics);
+    let beside = BESIDE_SCHEMA.iter().filter(|(p, ..)| *p == physics);
+    rules.extend(beside.map(|&(_, role, path, kind)| Rule {
+        role,
+        path: path.into(),
+        kinds: vec![kind.into()],
+        variant: None,
+    }));
+    derive_by(&rules, physics, settings, mesh)
 }
 
 fn derive_by(rules: &[Rule], physics: &'static str, settings: &Value, mesh: RegionMesh) -> Participation {

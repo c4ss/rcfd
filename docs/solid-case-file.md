@@ -20,7 +20,7 @@ file together.
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -188,6 +188,30 @@ r_max = 0.027203125
 by = "surface"
 surface = "pressure"
 ```
+
+## Element sets excluded from the model
+
+`mesh.excluded_sets` lists element sets that are not part of the model (F-1120,
+[ADR 1279](adr/1279-f1120-registration-solid-element-sets-excluded-from-the-model.md)). The mesh file stays as it is.
+
+```text
+[mesh]
+source = "file"
+file = "part.msh"
+excluded_sets = ["tip"]
+```
+
+- The elements of the sets and the nodes only they use are dropped. What is kept keeps its order and is numbered from 0, so
+  the result has the bits of the model meshed without the region, if that mesh has its nodes and elements in the same
+  order. Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
+- Every node, element and surface set is restricted to what is kept. A nodal force or a traction on a set that loses a part
+  acts on the rest: the total load is smaller. A face between the excluded and the kept region stays in a surface set only as a
+  face of a kept element.
+- A material or a `[properties.<name>]` entry on an element set that is excluded whole is left out; it need not be deleted.
+- A constraint, load, support or any other key that names a set of which nothing is left is refused with its key and line. So are
+  an unknown name, a name given twice and an exclusion of every element, at `mesh.excluded_sets`.
+- The key is read outside the schema, so a schema listing and `list_features` do not show it. `validate_case` and `inspect_mesh`
+  still list the regions of the whole mesh and give an excluded element set the role `excluded`.
 
 ## The fan blade and the centrifugal load
 
