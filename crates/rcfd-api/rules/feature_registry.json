@@ -605,7 +605,7 @@
      "switch": {"path": "solids", "off": "empty"},
      "attachments": [{"path": "solids.{name}.cell_zone", "kinds": ["cell_zone"]}], "settings": ["solids"], "checked_by": ["cht.rs::check"],
      "requires": [
-       {"when": {"path": "solver.frozen_flow", "op": "eq", "value": true}, "enforced_by": "SV001"},
+       {"when": {"any": [{"path": "solver.algorithm", "op": "eq", "value": "coupled"}, {"path": "solver.frozen_flow", "op": "eq", "value": true}]}, "enforced_by": "SV001"},
        {"when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "SV002"}],
      "conflicts": [],
      "validation": {"status": "done", "items": ["F-051"]}},

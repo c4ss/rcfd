@@ -279,6 +279,21 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
     }
+    // F-126 (ADR 1109) gives the coupled algorithm MRF zones and the mixing plane; neither knows the solid cells (ADR 1348 D3)
+    if !solids.is_empty() && solved_coupled {
+        for n in crate::sources::names(case) {
+            out.push(d(
+                format!("sources.{n}.type"),
+                "a momentum source cannot be combined with solid zones in a flow solved by solver.algorithm = \"coupled\" (ADR 1348)",
+            ));
+        }
+        if crate::mixing_run::enabled(case) {
+            out.push(d(
+                "mixing_plane.enabled",
+                "the mixing plane cannot be combined with solid zones in a flow solved by solver.algorithm = \"coupled\" (ADR 1348)",
+            ));
+        }
+    }
     for n in &solids {
         let p = |f: &str| format!("solids.{n}.{f}");
         match gs(case, &p("zone")).as_str() {
