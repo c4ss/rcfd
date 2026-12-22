@@ -1,8 +1,8 @@
 //! ADR 1353, F-1268: `Simulation::set_independent_of_numbering` on runs from a case file. Rows K1 (a file and the same mesh with
 //! its nodes and the first corners of its hexahedra in a random order give the same steady, transient, smoothed and strongly
-//! coupled run), its control K2, K3 (the call reaches the layered step) and K4 (the coupled solver refuses it), with the limits
-//! registered before this file existed. The library rows are in `numbering_paths_f1268.rs` of rcfd-fv. The case texts are
-//! assembled, so `rules_w19c` E2 does not evaluate them.
+//! coupled run), its control K2 with the corrected row K2b of amendment 3, K3 (the call reaches the layered step) and K4 (the
+//! coupled solver refuses it), with the limits registered before this file existed. The library rows are in
+//! `numbering_paths_f1268.rs` of rcfd-fv. The case texts are assembled, so `rules_w19c` E2 does not evaluate them.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -199,16 +199,21 @@ fn run(text: &str, independent: bool) -> [Vec<Vec3>; 2] {
 
 const SMOOTHED: &str = "\n[dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"ymin\"]\n";
 
-#[test]
-fn k1_k2_a_renumbered_file_gives_the_same_run() {
-    let dir = std::env::temp_dir().join(format!("rcfd_f1268_{}", std::process::id()));
+/// The two files of K, B as it is and renumbered, for as long as `run` takes; `name` tells the tests' folders apart.
+fn with_files(name: &str, run: impl FnOnce(&str, &str)) {
+    let dir = std::env::temp_dir().join(format!("rcfd_f1268_{name}_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = |name: &str, seed: Option<u64>| {
         let path = dir.join(name);
         std::fs::write(&path, gmsh(seed)).unwrap();
         path.to_string_lossy().replace('\\', "/")
     };
-    let [first, other] = [file("first.msh", None), file("other.msh", Some(1))];
+    run(&file("first.msh", None), &file("other.msh", Some(1)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The four runs of K: their name and the tables of the solver and the motion.
+fn kinds() -> [(&'static str, String); 4] {
     let piso = solver("piso", "central", 0.02);
     let turning = "rotation_angle_expression = \"0.1 * sin(4 [1/s] * t)\"\nrotation_origin = [1.0, 0.0, 0.0]\n";
     let body = [
@@ -218,25 +223,58 @@ fn k1_k2_a_renumbered_file_gives_the_same_run() {
         "tolerance = 1e-8\nforce_scale = 1.0\nmoment_scale = 1.0\nmax_iterations = 20\n",
     ]
     .concat();
-    let kinds = [
+    [
         ("steady", solver("simple", "linear_upwind", 0.02)),
         ("transient", piso.clone()),
         ("smoothed", format!("{piso}{SMOOTHED}{turning}")),
         ("hinged body", format!("{piso}{SMOOTHED}{body}")),
-    ];
-    let mut ok = true;
-    for (what, more) in &kinds {
-        let of = |path: &str, on| run(&case(path, more), on);
-        let (a, b) = (of(&other, true), of(&first, true));
-        for (field, (a, b)) in ["velocity", "pressure"].iter().zip(a.iter().zip(&b)) {
-            let d = off(a, b);
-            ok &= met(&format!("K1 {what}: {field}"), d <= SAME, d, SAME);
+    ]
+}
+
+/// K2: without the call the two files give different velocities.
+fn apart_without_the_call(id: &str, what: &str, more: &str, [first, other]: [&str; 2]) -> bool {
+    let of = |path: &str| run(&case(path, more), false);
+    let d = off(&of(other)[0], &of(first)[0]);
+    met(&format!("{id} {what}: without the call"), d >= APART, d, APART)
+}
+
+#[test]
+fn k1_k2_a_renumbered_file_gives_the_same_run() {
+    with_files("k1", |first, other| {
+        let mut ok = true;
+        for (what, more) in &kinds() {
+            let of = |path: &str| run(&case(path, more), true);
+            let (a, b) = (of(other), of(first));
+            for (field, (a, b)) in ["velocity", "pressure"].iter().zip(a.iter().zip(&b)) {
+                let d = off(a, b);
+                ok &= met(&format!("K1 {what}: {field}"), d <= SAME, d, SAME);
+            }
+            // the hinged body: K2b and the known miss below
+            if *what != "hinged body" {
+                ok &= apart_without_the_call("K2", what, more, [first, other]);
+            }
         }
-        let d = off(&of(&other, false)[0], &of(&first, false)[0]);
-        ok &= met(&format!("K2 {what}: without the call"), d >= APART, d, APART);
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-    assert!(ok);
+        assert!(ok);
+    });
+}
+
+/// Without the call the coupling does not converge on either file, so its runs go on at the cap (ADR 1353, amendment 3).
+#[test]
+fn k2b_the_hinged_body_without_the_call() {
+    with_files("k2b", |first, other| {
+        let [.., (what, more)] = kinds();
+        let more = more + "at_cap = \"continue\"\n";
+        assert!(apart_without_the_call("K2b", what, &more, [first, other]));
+    });
+}
+
+#[test]
+#[ignore = "known miss of ADR 1353 K2: without the call the strong coupling stops in step 2, no difference to measure"]
+fn k2_the_hinged_body_known_miss() {
+    with_files("k2", |first, other| {
+        let [.., (what, more)] = kinds();
+        assert!(apart_without_the_call("K2", what, &more, [first, other]));
+    });
 }
 
 #[test]
