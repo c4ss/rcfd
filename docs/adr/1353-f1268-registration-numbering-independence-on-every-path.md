@@ -145,3 +145,19 @@ Found by arithmetic while writing the tests. No limit changes.
 ## Amendment 2 (2026-12-22, before any build or run)
 
 **L runs 22 steps, not 20.** The first layer goes in step 8 (height 0.045 against the threshold 0.05), the merged layer of 0.17 falls to 0.05, the threshold itself, in step 20 and to 0.04 in step 21. With 20 steps the second removal would hang on the last bit of the threshold; with 22 there are two. No limit changes.
+
+## Amendment 3 (2026-12-22, after the registered run of K, before the corrected run): K2 of the hinged body has no value
+
+In the registered run on 861a33550 every row of `numbering_paths_f1268.rs` was met, and K1 (four runs), K3, K4 and K2 of the steady, transient and smoothed runs. **K2 of the hinged body missed**: the run without the call stopped in step 2, because its strong coupling did not converge in 20 iterations (1.97e-6 against the tolerance 1e-8), so there was
+no difference to measure. Its limit stays; the row stays as the ignored `k2_the_hinged_body_known_miss`.
+
+**Cause**, from a diagnostic run outside the registered one, on a temporary test file that is not committed: without the call neither file converges in step 2 (7.8e-7 and 1.97e-6 after 20 iterations), with it both converge in all ten steps. The two runs differ in the call alone. My reading, not separated in a run of its own: the sub-iterations move the mesh a little each time, the last bit of the
+area of a symmetry face changes with it, and without the call its coefficient is then zero in one iterate and 1e-16 in the next. The force the coupling iterates on so jumps by a small amount that does not shrink. That is the fault this item is about, in a stronger form than the numbering: the default run depends on it from iterate to iterate. The default does not change here.
+
+**Corrected row**, one run. Its outcome is known from the diagnostic run (1.4e-4), so it documents the cause and is no blind test:
+
+| Id | Check | Limit |
+| --- | --- | --- |
+| K2b | K2 of the hinged body with `at_cap = "continue"` in both runs without the call: velocity | `>= 1e-9` |
+
+No library line and no limit changes. K1, K2 of the other three runs, K3 and K4 run again with it, since their test file changes.
