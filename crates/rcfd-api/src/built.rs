@@ -9,7 +9,7 @@ use crate::case::{Case, Diagnostic};
 use crate::refine::count_keys;
 use rcfd_mesh::Mesh;
 use serde_json::{json, Map, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The recipe of a case's built mesh.
 #[derive(Debug, Clone)]
@@ -22,10 +22,8 @@ pub struct Built {
     pub case: Case,
 }
 
-/// The recipe of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox, a file without a build
-/// recipe, a family whose cells other settings count, and a recipe whose counts are not the file's `recipe_counts`: such a
-/// case is treated as any mesh file.
-pub fn of(case: &Case) -> Option<Built> {
+/// The mesh file that `case` names, when it is a file inside the case's sandbox and not a mesh recipe.
+pub(crate) fn file_of(case: &Case) -> Option<PathBuf> {
     let text = |p: &str| case.get(p).ok().and_then(|v| v.as_str().map(String::from));
     if text("mesh.source")? != "file" {
         return None;
@@ -41,6 +39,14 @@ pub fn of(case: &Case) -> Option<Built> {
     if rcfd_io::recipe::is_recipe(Path::new(&file)) || !path.is_file() {
         return None;
     }
+    Some(path)
+}
+
+/// The recipe of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox, a file without a build
+/// recipe, a family whose cells other settings count, and a recipe whose counts are not the file's `recipe_counts`: such a
+/// case is treated as any mesh file.
+pub fn of(case: &Case) -> Option<Built> {
+    let path = file_of(case)?;
     let (recipe, counts) = rcfd_io::native_mesh::read_recipe(&path)?;
     let steps = recipe["steps"].as_array().filter(|s| s.len() == 1)?;
     if recipe["form"] != 1 || steps[0]["kind"] != "build" {
@@ -57,6 +63,10 @@ pub fn of(case: &Case) -> Option<Built> {
         let v = v.get("value")?.clone();
         match p.as_str() {
             "nu" => value["physics"] = json!({ "nu": v }),
+            // ADR 1361 D7: the one parameter that is a key of a table of its own
+            "section" => {
+                mesh.insert("box_3d".into(), json!({ "section": v }));
+            }
             _ => {
                 mesh.insert(p.clone(), v);
             }

@@ -8,12 +8,14 @@
 //! JSON pointer in `data.diagnostics`, and nothing is written (D5). `verify = true` rebuilds the file from its recipe and
 //! compares the bytes, writing nothing (D8).
 
+use crate::inventory::layer_stack_json;
 use crate::journal::{append, reason_arg};
 use crate::meshes::check_mesh_name;
 use crate::{
     err, project_error as perr, str_arg, text_len, RpcError, Workspace, INTERNAL, REFUSED, TEXT_BUDGET, VALIDATION,
 };
 use rcfd_api::case::Case;
+use rcfd_api::layer_record::LayerRecord;
 use rcfd_io::native_mesh::{self, NativeMesh, Provided};
 use rcfd_mesh::Mesh;
 use rcfd_project::atomic;
@@ -38,9 +40,10 @@ pub struct Family {
     pub counts: &'static [&'static str],
 }
 
-/// The families of `build_mesh`: `cavity_2d` (F-1088), the 2-D block family (F-1090, ADR 0999 D1) and the annulus and pipe
-/// family (F-1091, ADR 1008 D1); the other generators are their own items (F-1093 to F-1098).
-pub const FAMILIES: [Family; 12] = [
+/// The families of `build_mesh`: `cavity_2d` (F-1088), the 2-D block family (F-1090, ADR 0999 D1), the annulus and pipe
+/// family (F-1091, ADR 1008 D1) and `box_3d` (F-1094, ADR 1361 D1); the other generators are their own items (F-1093 to
+/// F-1098).
+pub const FAMILIES: [Family; 13] = [
     Family {
         name: "cavity_2d",
         params: &["lx", "ly", "nx", "ny"],
@@ -159,6 +162,12 @@ pub const FAMILIES: [Family; 12] = [
         generator: "pipe_sweep",
         counts: &["nx", "ny", "nz"],
     },
+    Family {
+        name: "box_3d",
+        params: &["lx", "ly", "lz", "nx", "ny", "nz", "section"],
+        generator: "box_3d",
+        counts: &["nx", "ny", "nz"],
+    },
 ];
 
 /// The recipe's version field: the workspace package version.
@@ -214,12 +223,31 @@ fn today_says(generator: &str, key: &str, value: &Value) -> Vec<String> {
     }
 }
 
-/// The case key of a parameter: `mesh.<p>`, or `physics.nu` for `nu` (ADR 0999 D2).
+/// The case key of a parameter: `mesh.<p>`, `physics.nu` for `nu` (ADR 0999 D2), or `mesh.box_3d.section` for `section`
+/// (ADR 1361 D1).
 fn case_key(p: &str) -> String {
     match p {
         "nu" => "physics.nu".to_string(),
+        "section" => rcfd_api::dynmesh::SECTION.to_string(),
         _ => format!("mesh.{p}"),
     }
+}
+
+/// `section` in the `mesh` table `m` of a generator case, moved to the table `box_3d` it belongs to.
+fn nest_section(m: &mut Map<String, Value>) {
+    if let Some(section) = m.remove("section") {
+        m.insert("box_3d".into(), json!({ "section": section }));
+    }
+}
+
+/// The layer stack that a recipe's build records (ADR 1361 D2): that of a `box_3d` with at least 2 layers.
+fn layer_record(recipe: &Value) -> Option<LayerRecord> {
+    let (name, mut m) = recorded(recipe).ok().filter(|r| r.0 == "box_3d")?;
+    m.insert("source".into(), json!("generator"));
+    m.insert("generator".into(), json!(name));
+    nest_section(&mut m);
+    let case = Case::from_json(&json!({ "mesh": m })).ok()?;
+    rcfd_api::layer_record::of_generator(&case).ok().flatten()
 }
 
 /// D2 to D4: check the family and the parameters, build the mesh by the generator, materialise the parameters, make
@@ -251,6 +279,7 @@ pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Ve
     let mut m = params.clone();
     m.insert("source".into(), json!("generator"));
     m.insert("generator".into(), json!(fam.generator));
+    nest_section(&mut m);
     let located = |d: Vec<rcfd_api::case::Diagnostic>| -> Vec<Refusal> {
         d.into_iter()
             .map(|d| {
@@ -304,7 +333,7 @@ fn native_bytes(
     recipe_counts: std::collections::BTreeMap<String, u64>,
     recipe: &Value,
 ) -> Result<Vec<u8>, Vec<Refusal>> {
-    let nm = NativeMesh {
+    let mut nm = NativeMesh {
         mesh: Some(mesh.clone()),
         provided: Provided {
             recipe_counts,
@@ -313,6 +342,11 @@ fn native_bytes(
         recipe: Some(recipe.clone()),
         ..NativeMesh::default()
     };
+    if let Some(r) = layer_record(recipe) {
+        nm.provided.layer_stack = Some(r.stack);
+        nm.other
+            .insert(native_mesh::LAYERING.into(), r.layering.to_string().into_bytes());
+    }
     native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
@@ -514,6 +548,8 @@ impl Workspace {
                 f
             })
             .collect();
+        let layer_stack =
+            layer_record(&built.recipe).map(|r| layer_stack_json(&r.stack, Some(r.layering.to_string().as_bytes())));
         let mut v = json!({
             "path": mesh_rel, "recipe": recipe_rel, "family": fam, "params": Value::Object(built.params.clone()),
             "files": files_reply,
@@ -521,7 +557,7 @@ impl Workspace {
             "points": mesh.n_points(), "patches_total": patches.len(), "patches": patches,
             "zones_total": zones.len(), "zones": zones, "sets_total": sets.len(), "sets": sets,
             "bounds": bounds(mesh), "content_hash": format!("{:016x}", mesh.content_hash()),
-            "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": null, "interface_blocks": null},
+            "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": layer_stack, "interface_blocks": null},
             "mesh_file": format!("../{mesh_rel}"),
         });
         if let Some(p) = fan::provided(&built.bytes) {

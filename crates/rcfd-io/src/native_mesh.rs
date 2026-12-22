@@ -9,6 +9,7 @@
 //! solid                         the rcfd_fem SolidMesh (node bits, typed blocks, node, element and surface sets)
 //! provided/lattice              the inputs of AmrMesh::new
 //! provided/layer_stack          a LayerStack or an ExtrudedStack
+//! provided/layering             JSON {"axis", "layers", "piston_patch"} of that stack (F-1094), kept in NativeMesh::other
 //! provided/interface_blocks     JSON with the two patch names; the blocks in .../a and .../b by mesh_to_bytes
 //! provided/recipe_counts        JSON object of name to unsigned integer
 //! recipe                        the recipe as JSON text
@@ -36,6 +37,9 @@ pub const EXTENSION: &str = "rcfdmesh";
 pub const FORMAT: &str = "rcfd-mesh";
 /// Major format version written and read by this build; a file of a larger major version is refused.
 pub const MAJOR: u32 = 1;
+/// The section that names the axis, the number of layers and the piston patch of `provided/layer_stack` (F-1094, ADR 1361
+/// D2). It is kept in [`NativeMesh::other`].
+pub const LAYERING: &str = "provided/layering";
 /// Minor format version written by this build.
 pub const MINOR: u32 = 0;
 
@@ -755,7 +759,29 @@ pub fn has_magic(path: impl AsRef<Path>) -> bool {
 /// so a large mesh is not loaded. `None` for a file that is not a native mesh file of a version this build reads, holds no
 /// recipe, or whose sections do not read; [`read_file`] says why.
 pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMap<String, u64>)> {
-    /// The longest name and the longest section read here.
+    let s = read_sections(path.as_ref(), &["provided/recipe_counts", RECIPE], 1 << 24)?;
+    let counts = match s.get("provided/recipe_counts") {
+        Some(b) => serde_json::from_slice(b).ok()?,
+        None => BTreeMap::new(),
+    };
+    Some((serde_json::from_slice(s.get(RECIPE)?).ok()?, counts))
+}
+
+/// The layer stack of a native mesh file and the bytes of its section [`LAYERING`], each `None` where the file has none; read
+/// like [`read_recipe`], without loading the mesh (F-1094, ADR 1361 D3).
+pub fn read_layer_stack(path: impl AsRef<Path>) -> Option<(Option<LayerStackRecord>, Option<Vec<u8>>)> {
+    let mut s = read_sections(path.as_ref(), &["provided/layer_stack", LAYERING], 1 << 30)?;
+    let stack = match s.get("provided/layer_stack") {
+        Some(b) => Some(stack_from_json(serde_json::from_slice(b).ok()?)),
+        None => None,
+    };
+    Some((stack, s.remove(LAYERING)))
+}
+
+/// The sections `names` that a native mesh file holds, read by seeking over every other one. `None` for a file that is not a
+/// native mesh file of a version this build reads, and for a wanted section that is longer than `most` or damaged.
+fn read_sections(path: &Path, names: &[&str], most: u64) -> Option<BTreeMap<String, Vec<u8>>> {
+    /// The longest name read here.
     const MOST: u64 = 1 << 24;
     let mut f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
     let mut head = [0u8; 16];
@@ -764,7 +790,7 @@ pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMa
     if &head[..8] != MAGIC || version == 0 || version > VERSION {
         return None;
     }
-    let (mut meta, mut counts, mut recipe) = (None, BTreeMap::new(), None);
+    let mut out = BTreeMap::new();
     for _ in 0..u32::from_le_bytes(head[12..].try_into().ok()?) {
         let mut n = [0u8; 4];
         f.read_exact(&mut n).ok()?;
@@ -778,12 +804,14 @@ pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMa
         f.read_exact(&mut len).ok()?;
         f.read_exact(&mut sum).ok()?;
         let len = u64::from_le_bytes(len);
-        let wanted = [b"meta".as_slice(), b"provided/recipe_counts", RECIPE.as_bytes()].contains(&name.as_slice());
-        if !wanted {
+        let wanted = std::str::from_utf8(&name)
+            .ok()
+            .filter(|n| *n == "meta" || names.contains(n));
+        let Some(name) = wanted else {
             f.seek_relative(i64::try_from(len).ok()?).ok()?;
             continue;
-        }
-        if len > MOST {
+        };
+        if len > most {
             return None;
         }
         let mut data = vec![0u8; len as usize];
@@ -791,18 +819,14 @@ pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMa
         if rcfd_core::hash::fnv64(&data) != u64::from_le_bytes(sum) {
             return None;
         }
-        match name.as_slice() {
-            b"meta" => meta = Some(serde_json::from_slice::<serde_json::Value>(&data).ok()?),
-            b"provided/recipe_counts" => counts = serde_json::from_slice(&data).ok()?,
-            _ => recipe = Some(serde_json::from_slice(&data).ok()?),
-        }
+        out.insert(name.to_string(), data);
     }
-    let meta = meta?;
+    let meta: serde_json::Value = serde_json::from_slice(out.get("meta")?).ok()?;
     let major = meta["major"].as_u64()?;
     if meta["format"] != FORMAT || major == 0 || major > u64::from(MAJOR) {
         return None;
     }
-    Some((recipe?, counts))
+    Some(out)
 }
 
 fn first_diff_bits(a: &[f64], b: &[f64]) -> Option<usize> {

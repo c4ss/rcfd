@@ -28,7 +28,7 @@ use rcfd_api::case::Case;
 use rcfd_api::solid_case::SolidCase;
 use rcfd_api::validate_case::participation::{derive, Participation, RegionMesh};
 use rcfd_fem::SolidMesh;
-use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh};
+use rcfd_io::native_mesh::{self, LayerStackRecord, NativeMesh, LAYERING};
 use rcfd_io::region_roles::guess_kind_assignment;
 use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_project::atomic;
@@ -808,17 +808,10 @@ pub(crate) fn origin_of(nm: &NativeMesh) -> &'static str {
     }
 }
 
-/// ADR 1003 D2: the provided structures of a native file, as counts and names.
-pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
-    let p = &nm.provided;
-    let lattice = p.lattice.as_ref().map(|l| {
-        json!({
-            "cells": l.coords.iter().map(|c| c.len().saturating_sub(1)).collect::<Vec<_>>(),
-            "axes": l.axes, "max_level": l.max_level,
-            "patches": l.patches.iter().map(|(n, k)| json!({"name": n, "kind": kind_name(k.clone())})).collect::<Vec<_>>(),
-        })
-    });
-    let layer_stack = p.layer_stack.as_ref().map(|s| match s {
+/// The layer stack of a native file as counts and names, with the axis and the piston patch of its section
+/// `provided/layering` where it has one (ADR 1361 D2).
+pub(crate) fn layer_stack_json(stack: &LayerStackRecord, layering: Option<&[u8]>) -> Value {
+    let mut v = match stack {
         LayerStackRecord::Planar(s) => {
             let n = s.xs.len().saturating_sub(1);
             json!({"form": "planar", "layers": n, "cross": s.cross, "cells": n * s.cross[0] * s.cross[1]})
@@ -831,7 +824,29 @@ pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
                 "section_patches": sec.patches.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>(),
                 "cells": n * sec.cells.len()})
         }
+    };
+    if let Some(Value::Object(l)) = layering.and_then(|b| serde_json::from_slice(b).ok()) {
+        for key in ["axis", "piston_patch"] {
+            v[key] = l.get(key).cloned().unwrap_or(Value::Null);
+        }
+    }
+    v
+}
+
+/// ADR 1003 D2: the provided structures of a native file, as counts and names.
+pub(crate) fn provided_json(nm: &NativeMesh) -> Value {
+    let p = &nm.provided;
+    let lattice = p.lattice.as_ref().map(|l| {
+        json!({
+            "cells": l.coords.iter().map(|c| c.len().saturating_sub(1)).collect::<Vec<_>>(),
+            "axes": l.axes, "max_level": l.max_level,
+            "patches": l.patches.iter().map(|(n, k)| json!({"name": n, "kind": kind_name(k.clone())})).collect::<Vec<_>>(),
+        })
     });
+    let layer_stack = p
+        .layer_stack
+        .as_ref()
+        .map(|s| layer_stack_json(s, nm.other.get(LAYERING).map(Vec::as_slice)));
     let block = |patch: &str, m: &Mesh| json!({"patch": patch, "cells": m.n_cells(), "faces": m.n_faces(), "points": m.n_points()});
     let interface_blocks = p
         .interface_blocks
