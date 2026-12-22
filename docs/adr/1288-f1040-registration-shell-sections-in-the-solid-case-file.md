@@ -371,3 +371,23 @@ A warning goes into `warnings` of the report. `rcfd solid` also prints it on the
 of `axes` (S5); MU12 `rcfd solid` does not pass the warnings on (S3).
 
 **Rule.** The step is done if S1 to S7 hold and MU8 to MU12 are caught. The status of F-1040 is the lead's and does not change.
+
+### Results of addendum 2 (2026-12-22, one run on 9695d6702)
+
+| # | Measured | Met |
+|---|---|---|
+| S1 | 6 of 6 | yes |
+| S2 | 2 of 2 | yes |
+| S3 | 4 of 4 | yes |
+| S4 | "the stress of the 4 elements that are no shells ..."; the plate alone none | yes |
+| S5 | 2 of 2 | yes |
+| S6 | 1 of 1 | yes |
+| S7 | all pass, unedited; `rcfd-api --lib` 167 (5 ignored) | yes |
+
+Mutations: MU8 caught by S1, MU9 and MU12 by S3, MU10 by S4, MU11 by S5: 5 of 5. `rustfmt --check` and clippy (`--all-targets -- -D
+warnings`) of `rcfd-api`, `rcfd-cli` and `rcfd-workspace`: exit 0. `git apply --check`: 389 of 389 patches. By the rule of this
+addendum the step is done. No existing test, golden or hash was edited. The addendum closes the gap that addendum 1 named for the
+changed lines of `solid_run.rs`. The hosted gate is that of the lead's batch.
+
+Not covered: a way to store the fields of a shell case for a project run (it has the `.vtu` only); the Studio does not show the
+warnings of a report in a place of their own as far as this step looked: they stand in the reason of the run's `finish` event.
