@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sprung_flap_f1084 q_the_coarse_flap_rests_at_the_root_and_diverges_below_the_slope
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -340,7 +340,7 @@ impl MotionSource for SolvedRotation {
+     fn trial(&mut self, _t: f64, dt: f64, load: FluidLoad) -> Result<Pose, String> {
+         let mut sys = self.accepted.clone();
+         // the moment is about the origin: `DofSystem::generalized_loads` of a rotation with no arm
+-        self.torque = self.sectors * vec3::dot(self.axis, load.moment);
++        self.torque = 0.9 * self.sectors * vec3::dot(self.axis, load.moment);
+         let mut loads = vec![0.0; sys.n_dofs()];
+         loads[self.dof] = self.torque;
+         sys.advance(dt, self.integrator, &loads)?;
