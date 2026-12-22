@@ -3201,6 +3201,20 @@ impl Simulation {
         run.set_keep_interface_flux(on)
     }
 
+    /// Give the new interface faces of every step of a `[mesh.sliding]` run the old Rhie-Chow defect of the faces they overlap
+    /// (F-1258, ADR 1340); a new run does not. With [`Self::set_sliding_keep_interface_flux`] on too, a rotor that starts after a rest
+    /// has no pressure pulse that grows as the step shrinks. Refused, with the run unchanged, for a run without `[mesh.sliding]`, the
+    /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+    pub fn set_sliding_carry_interface_defect(&mut self, on: bool) -> std::result::Result<(), String> {
+        let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
+            return Err("carrying the interface defect: the case has no [mesh.sliding]".into());
+        };
+        if on {
+            rcfd_fv::motion_mesh::carry_interface_defect_available(&s.settings)?;
+        }
+        run.set_carry_interface_defect(on)
+    }
+
     /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
     /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
     /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,

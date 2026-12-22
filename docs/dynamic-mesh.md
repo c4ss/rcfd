@@ -298,6 +298,19 @@ rest, or to compare with a frozen join.
 It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar
 slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
 
+### The defect carried over a turning step (F-1258, ADR 1340; library only)
+
+`Simulation::set_sliding_carry_interface_defect(true)`, or `SlidingJoin::set_carry_interface_defect(true)`, gives every new interface face the old
+Rhie-Chow defect of the faces it overlaps, per area, in the stator's frame. The old flux and the mesh flux are those of a step without it. It is off by default,
+has no case key, and is independent of `keep_interface_flux`:
+
+- both on: a step at rest is the frozen join, and a rotor that starts after a rest takes the defect with it instead of dropping it. This is the choice for a
+  rotor that rests and turns;
+- carry alone: the defect is carried on every step, also at rest, where the old flux is still remapped, so a rotor at rest is not the frozen join.
+
+With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
+`coupled_ddt_correction`.
+
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
