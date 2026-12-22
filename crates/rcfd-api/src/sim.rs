@@ -37,6 +37,7 @@ use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::simple::{
     BodyForce, Coupling, MeanVelocityDriver, PseudoMode, PseudoTransient, SimpleSettings, SimpleSolver, SimpleState,
 };
+use rcfd_fv::sixdof::WallStress;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{self, Grading};
 use rcfd_mesh::{Mesh, PatchKind};
@@ -1423,6 +1424,8 @@ pub struct Simulation {
     pub geom: Arc<FvGeometry>,
     dynmesh: Option<crate::dynmesh::DynMesh>,
     engine: Engine,
+    /// Where wall loads and the wall shear take the gradient along the wall from (F-1271, ADR 1313).
+    wall_stress: WallStress,
     /// Recorded residuals, courant numbers and report histories.
     pub monitors: MonitorStore,
     reports: Vec<ReportDef>,
@@ -2269,6 +2272,7 @@ impl Simulation {
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
+            s.wall_stress = crate::wall_opts::wall_stress(case); // ADR 1313
             s.ddt_correction = get_b(case, "solver.ddt_correction");
             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
             s.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
@@ -2756,6 +2760,7 @@ impl Simulation {
             geom,
             dynmesh,
             engine,
+            wall_stress: crate::wall_opts::wall_stress(case),
             monitors: MonitorStore::new(if steady { "iteration" } else { "time" }),
             reports,
             expr_bcs,
@@ -3149,6 +3154,30 @@ impl Simulation {
             Some(s) => s.set_coupling(coupling),
             None => Err("rotation coupling: the case has no [mesh.sliding]".into()),
         }
+    }
+
+    /// Take the velocity gradient along the walls from the wall cells (the default) or from the velocity of the walls themselves,
+    /// for curved walls that turn in the frame of the run (F-1271, ADR 1313). It acts on the `force`, `moment` and
+    /// `force_coefficient` reports, the load of a solved motion or body from the next step on, and `wall_shear` and `wall_y_plus`; the
+    /// flow is the same unless a solved motion follows the load. Refused, with the run unchanged, for the compressible,
+    /// multiphase and variable-density solvers. The case key is `solver.wall_loads.stress`, also for the wall of `[cosim]`.
+    pub fn set_wall_stress(&mut self, wall_stress: WallStress) -> std::result::Result<(), String> {
+        match &mut self.engine {
+            Engine::Steady(_) | Engine::Coupled(_) => {}
+            Engine::Transient(s) => s.settings.wall_stress = wall_stress,
+            Engine::Compressible(_) | Engine::VarDensity(_) | Engine::Vof(_) => {
+                return Err(
+                    "wall stress: not available with the compressible, multiphase and variable-density solvers".into(),
+                );
+            }
+        }
+        self.wall_stress = wall_stress;
+        Ok(())
+    }
+
+    /// The choice of [`Simulation::set_wall_stress`].
+    pub fn wall_stress(&self) -> WallStress {
+        self.wall_stress
     }
 
     /// Step a `[mesh.sliding]` run with BDF2, or with implicit Euler again (F-1047, ADR 1286); k-omega SST follows. The first
@@ -5338,6 +5367,22 @@ impl Simulation {
             self.rho,
             r.origin,
         )?;
+        // F-1271, ADR 1313
+        let f = match self.wall_stress {
+            WallStress::OwnerCell => f,
+            WallStress::WallVelocity => {
+                ig::wall_force_and_moment_second_order_wall_velocity(
+                    &self.geom,
+                    &r.patch,
+                    self.velocity(),
+                    &self.pressure().values,
+                    self.nu,
+                    self.rho,
+                    r.origin,
+                )?
+                .0
+            }
+        };
         Ok(match r.kind {
             ReportKind::ForceCoefficient => ig::force_coefficient(f.total(), r.direction, self.rho, r.u_ref, r.a_ref),
             _ => vec3::dot(f.total(), vec3::unit(r.direction)),
@@ -5405,6 +5450,19 @@ impl Simulation {
         };
         // F-440, ADR 0342 D2: `pressure_face_values` itself without `[dynamic_mesh.force_reports]`
         let wall = |origin: Vec3| {
+            // F-1271, ADR 1313: the gradient along the wall from the wall's own velocity
+            if self.wall_stress == WallStress::WallVelocity {
+                return ig::wall_force_and_moment_wall_velocity(
+                    g,
+                    &r.patch,
+                    self.velocity(),
+                    &self.report_pressure_face_values(),
+                    self.nu,
+                    effective.then(|| self.momentum_face_viscosity()).flatten().as_deref(),
+                    self.rho,
+                    origin,
+                );
+            }
             if effective {
                 if let Some(nu_face) = self.momentum_face_viscosity() {
                     return ig::wall_force_and_moment_face_viscosity(

@@ -11,6 +11,7 @@ use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::Mesh;
+use std::collections::HashMap;
 
 /// Unit quaternion `(w, x, y, z)`.
 pub type Quat = [f64; 4];
@@ -573,6 +574,147 @@ impl Body {
     }
 }
 
+/// Where the viscous load of a wall takes the velocity gradient along the wall from (F-1246, ADR 1305; F-1271, ADR 1313).
+/// It enters loads and reports only; the flow equations are the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WallStress {
+    /// The gradient of the wall cell, the default.
+    #[default]
+    OwnerCell,
+    /// The wall's own velocity: [`wall_tilt`] of the wall faces' velocities, or in `cosim::FlowWall` the velocity of the wall
+    /// points over the last step ([`patch_face_forces_wall_velocity`]). For a curved wall that moves along itself.
+    WallVelocity,
+}
+
+/// The part along the wall of `(grad u)^T n` on every face of `patch`, from the velocities of the wall faces alone (F-1271, ADR
+/// 1313 D1). `ub` is the velocity of every boundary face (index `f - n_internal`). For a tangent `e` of the face it is `n . (e .
+/// grad) u`. The vector `q` of a face `f` lies in its plane and is the least-squares solution of
+///
+/// ```text
+/// q . (x_k - x_f) = n_f . (u_k - u_f)
+/// ```
+///
+/// over the faces `k` of the patch that share a point with `f`, with the weights `1/|x_k - x_f|^2`. For a rigid motion `v0 + w x r`
+/// the solution is `n x w` exactly, whatever the shape of the wall; for a wall at rest or in translation, and for a plane wall
+/// that moves along itself, it is zero exactly. In a direction without neighbours (a mesh one cell deep) `q` has no
+/// component.
+pub fn wall_tilt(geom: &FvGeometry, patch: &str, ub: &[Vec3]) -> Result<Vec<Vec3>, String> {
+    let mesh = &geom.mesh;
+    if ub.len() != mesh.n_boundary_faces() {
+        return Err(format!(
+            "wall_tilt: {} velocities for {} boundary faces",
+            ub.len(),
+            mesh.n_boundary_faces()
+        ));
+    }
+    let faces = mesh.patch(patch).ok_or_else(|| format!("no patch '{patch}'"))?.faces();
+    let mut at_point: HashMap<usize, Vec<usize>> = HashMap::new();
+    for f in faces.clone() {
+        for &p in mesh.face_points(f) {
+            at_point.entry(p).or_default().push(f);
+        }
+    }
+    let centres = mesh.face_centres();
+    let mut near = Vec::new();
+    Ok(faces
+        .map(|f| {
+            near.clear();
+            for p in mesh.face_points(f) {
+                near.extend(at_point[p].iter().copied().filter(|k| *k != f));
+            }
+            near.sort_unstable();
+            near.dedup();
+            let n = vec3::unit(mesh.face_area_vectors()[f]);
+            // two tangents
+            let least = (0..3).min_by(|&i, &j| n[i].abs().total_cmp(&n[j].abs())).unwrap_or(0);
+            let mut e = vec3::ZERO;
+            e[least] = 1.0;
+            let t1 = vec3::unit(vec3::cross(n, e));
+            let t2 = vec3::cross(n, t1);
+            let (mut a, mut b, mut c, mut r1, mut r2) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            for &k in &near {
+                let d = vec3::sub(centres[k], centres[f]);
+                let w = 1.0 / vec3::dot(d, d).max(1e-300);
+                let (x, y) = (vec3::dot(d, t1), vec3::dot(d, t2));
+                let g = vec3::dot(n, vec3::sub(ub[k - geom.n_internal], ub[f - geom.n_internal]));
+                a += w * x * x;
+                b += w * x * y;
+                c += w * y * y;
+                r1 += w * x * g;
+                r2 += w * y * g;
+            }
+            let (trace, det) = (a + c, a * c - b * b);
+            let (q1, q2) = if trace <= 0.0 {
+                (0.0, 0.0)
+            } else if det > 1e-10 * trace * trace {
+                ((c * r1 - b * r2) / det, (a * r2 - b * r1) / det)
+            } else {
+                // all neighbours on one line: the least-norm solution
+                (r1 / trace, r2 / trace)
+            };
+            vec3::add(vec3::scale(t1, q1), vec3::scale(t2, q2))
+        })
+        .collect())
+}
+
+/// What [`patch_force_moment_with`] evaluates a wall load with.
+#[derive(Debug, Clone, Copy)]
+pub struct WallLoad<'a> {
+    /// Density.
+    pub rho: f64,
+    /// Kinematic viscosity.
+    pub nu: f64,
+    /// The viscosity of every face of the mesh in place of `nu` ([`patch_force_moment_face_viscosity`]).
+    pub nu_face: Option<&'a [f64]>,
+    /// The prescribed pressure gradients of the wall ([`patch_force_moment_wall_gradient`]).
+    pub wall_dpdn: Option<&'a [f64]>,
+    /// Where the gradient along the wall comes from.
+    pub wall_stress: WallStress,
+}
+
+/// [`patch_force_moment`] with any combination of the choices in `load`. With [`WallStress::OwnerCell`] it is that function, or
+/// [`patch_force_moment_face_viscosity`] or [`patch_force_moment_wall_gradient`], bit for bit.
+pub fn patch_force_moment_with(
+    geom: &FvGeometry,
+    u: &VectorField,
+    p: &ScalarField,
+    load: &WallLoad,
+    patches: &[String],
+    x_ref: Vec3,
+) -> Result<(Vec3, Vec3), String> {
+    let (n_faces, n_boundary) = (geom.mesh.n_faces(), geom.mesh.n_boundary_faces());
+    for (len, want, what) in [
+        (load.nu_face.map(<[f64]>::len), n_faces, "face viscosities for"),
+        (
+            load.wall_dpdn.map(<[f64]>::len),
+            n_boundary,
+            "wall gradients for boundary",
+        ),
+    ] {
+        if let Some(len) = len.filter(|l| *l != want) {
+            return Err(format!("patch_force_moment_with: {len} {what} faces, {want} needed"));
+        }
+    }
+    let nu = |f: usize| load.nu_face.map_or(load.nu, |v| v[f]);
+    let (mut force, mut moment) = (vec3::ZERO, vec3::ZERO);
+    face_loads(
+        geom,
+        load.wall_stress,
+        u,
+        p,
+        load.rho,
+        &nu,
+        patches,
+        load.wall_dpdn,
+        None,
+        &mut |_, fc, df| {
+            force = vec3::add(force, df);
+            moment = vec3::add(moment, vec3::cross(vec3::sub(fc, x_ref), df));
+        },
+    )?;
+    Ok((force, moment))
+}
+
 /// Force and moment of the flow on the body for the wall patches `patches` (ADR 0033 D6):
 /// `F = rho sum_f [p_f S_f - nu ((grad u)_f + (grad u)_f^T) . S_f]`, `M = sum_f (fc_f - x_ref) x dF_f`, where `S_f` are
 /// the outward (from the fluid) area vectors, `p` is the kinematic pressure and `u` the velocity of the fluid. The
@@ -674,9 +816,19 @@ pub fn patch_face_forces(
         n += geom.mesh.patch(name).ok_or_else(|| format!("no patch '{name}'"))?.size;
     }
     let mut out = vec![vec3::ZERO; n];
-    face_loads(geom, u, p, rho, &|_| nu, patches, wall_dpdn, None, &mut |k, _, df| {
-        out[k] = df
-    })?;
+    let cell = WallStress::OwnerCell;
+    face_loads(
+        geom,
+        cell,
+        u,
+        p,
+        rho,
+        &|_| nu,
+        patches,
+        wall_dpdn,
+        None,
+        &mut |k, _, df| out[k] = df,
+    )?;
     Ok(out)
 }
 
@@ -718,6 +870,7 @@ pub fn patch_face_forces_wall_velocity(
     }
     face_loads(
         geom,
+        WallStress::WallVelocity,
         u,
         p,
         rho,
@@ -767,7 +920,8 @@ fn force_moment(
     wall_dpdn: Option<&[f64]>,
 ) -> Result<(Vec3, Vec3), String> {
     let (mut force, mut moment) = (vec3::ZERO, vec3::ZERO);
-    face_loads(geom, u, p, rho, nu, patches, wall_dpdn, None, &mut |_, fc, df| {
+    let cell = WallStress::OwnerCell;
+    face_loads(geom, cell, u, p, rho, nu, patches, wall_dpdn, None, &mut |_, fc, df| {
         force = vec3::add(force, df);
         moment = vec3::add(moment, vec3::cross(vec3::sub(fc, x_ref), df));
     })?;
@@ -776,10 +930,12 @@ fn force_moment(
 
 /// The loop of [`force_moment`] over the wall faces: `visit(k, face centre, load)` for every face that is not empty, `k` the
 /// position of the face in the list of all faces of `patches`. With `point_velocity` the tangential part of the velocity
-/// gradient is that of the wall ([`patch_face_forces_wall_velocity`]).
+/// gradient is that of the wall ([`patch_face_forces_wall_velocity`]), and without it and with `wall_stress` [`WallStress::WallVelocity`]
+/// that of [`wall_tilt`].
 #[allow(clippy::too_many_arguments)]
 fn face_loads(
     geom: &FvGeometry,
+    wall_stress: WallStress,
     u: &VectorField,
     p: &ScalarField,
     rho: f64,
@@ -804,6 +960,10 @@ fn face_loads(
     let mut k = 0;
     for name in patches {
         let patch = mesh.patch(name).ok_or_else(|| format!("no patch '{name}'"))?;
+        let tilt = match (wall_stress, point_velocity) {
+            (WallStress::WallVelocity, None) => Some(wall_tilt(geom, name, &ub)?),
+            _ => None,
+        };
         for f in patch.faces() {
             k += 1;
             if geom.empty[f] {
@@ -835,6 +995,15 @@ fn face_loads(
                     let slope = (ub[f - n_int][i] - u.values[c][i]) / dn;
                     for j in 0..3 {
                         g[i][j] += slope * n[j];
+                    }
+                }
+            }
+            if let Some(tilt) = &tilt {
+                let q = tilt[f - patch.start];
+                for i in 0..3 {
+                    let slope = (ub[f - n_int][i] - u.values[c][i]) / dn;
+                    for j in 0..3 {
+                        g[i][j] = n[i] * q[j] + slope * n[j];
                     }
                 }
             }

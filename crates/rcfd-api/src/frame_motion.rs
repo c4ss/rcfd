@@ -15,7 +15,7 @@ use rcfd_fv::ddt::{self, History};
 use rcfd_fv::motion_mesh::{FluidLoad, MotionSource, TimeFn};
 use rcfd_fv::pimple::PimpleSolver;
 use rcfd_fv::simple::BodyForce;
-use rcfd_fv::sixdof::patch_force_moment;
+use rcfd_fv::sixdof::{patch_force_moment_with, WallLoad};
 use rcfd_fv::sources::{face_mask, RotatingFrame};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::PatchKind;
@@ -388,7 +388,14 @@ impl FrameMotion {
             }
             Spin::Solved(source) => {
                 let about = source.moment_point();
-                let (force, moment) = patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, &self.load, about)?;
+                let load = WallLoad {
+                    rho: self.rho,
+                    nu: self.nu,
+                    nu_face: None,
+                    wall_dpdn: None,
+                    wall_stress: s.settings.wall_stress,
+                };
+                let (force, moment) = patch_force_moment_with(&s.geom, &s.u, &s.p, &load, &self.load, about)?;
                 let pose = source.trial(s.time, dt, FluidLoad { force, moment })?;
                 let turn = pose
                     .turn

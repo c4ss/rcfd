@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1313",
+  "item": "F-1271",
+  "base": "5daf52617fcccf866e9f2783c077cf5bae8da100",
+  "status": "done",
+  "note": "ADR 1313, 2026-12-22, done: solver.wall_loads.stress = \"wall_velocity\" (library: Simulation::set_wall_stress) takes the velocity gradient along a wall from the wall's own velocity in the force and moment reports, the load of solved bodies, sliding rotors and rotating frames, the wall of [cosim], and the written wall_shear and wall_y_plus. Between a turning and a resting cylinder (128 x 32) report and written wall shear are within 6.1e-4 of the closed-form torque over a fixed mesh and 4.4e-4 on a turning one (limit 1e-2). By default the written shear lacks 37.5 % there, the report 1.6 %. On the shipped laminar fan passage the casing's written shear torque is 29.7 % too large by default, the reports are within 1.5 %; for a turbulent 120 mm fan the part is estimated at 0.9 %. Key and setter agree bit for bit; defaults keep bits, hash and text; 6 of 6 mutations caught. The key was taken out once (amendment 1) because the schema digest BASE_SCHEMA of an existing test changed; no limit or clause was missed, the maintainer has since removed that row (second list, S6), and amendment 2 brought the key back.",
+  "follow_ups": []
+}
