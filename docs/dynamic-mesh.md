@@ -249,6 +249,15 @@ with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option 
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
 `turbulence.periodic_seam.diffusivity`.
 
+### One pressure corrector at a large eddy viscosity (F-1269, ADR 1311)
+
+With `solver.n_correctors = 1` and no relaxation (`alpha_u = alpha_p = 1`) an error of the pressure grows in every step longer than about
+`dt* = c0 / lambda_d`, `c0 = 1` for implicit Euler and 1.5 for BDF2, `lambda_d` the sum of `nu_eff |S_f| / (d_f V)` over the faces of a cell. This
+is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test annulus with `nu_eff = 0.5` the limit is 0.0017 with Euler and
+0.0025 with BDF2, and at 0.0075 the error grows 20 to 80 times per step. The default of two correctors keeps a uniform flow uniform there.
+A `[mesh.sliding]` run with one corrector makes the check `solver.pressure_lag_check` at its first step (`warn` by default). It looks once, so an
+eddy viscosity that grows later is not seen.
+
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
 
 `step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,
