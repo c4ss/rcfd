@@ -121,3 +121,10 @@ None needs an edit.
 
 1. **The ledger from the tools.** `design_run_study` writes no ledger entries, with or without build parameters; the record in the store has the recipe and the hash, and the library sink puts them into the ledger. A `ledger` argument of the tool, with a unit for each parameter and metric, would change the pinned tool lists. (a) A new item adds it, since the fan's design record
    should not depend on a library call (recommended); (b) the store and `design_ledger_append` are enough.
+
+## Amendment 1: the commit of the remaining rows (2026-12-22)
+
+T ran once at fac9e5c34. Clippy then named one line of `study_ledger.rs`, a `..Default::default()` in a struct literal that has every field, which
+changes nothing. I had started T before I read clippy's output. The line is removed in the commit of this amendment, and B1, B2, B3 and the
+mutations run on that commit. T is not run again for its own sake; each mutant's run compiles the changed file, and rows its mutation does not touch
+are then T's rows on the new commit. No limit changes.

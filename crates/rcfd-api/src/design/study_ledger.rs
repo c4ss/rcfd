@@ -305,7 +305,6 @@ impl Model for ConditionModel<'_> {
                 metrics,
                 geometry_hash: hash_of(mesh.as_ref()),
                 settings: with_mesh(settings_of(self.def, &c.label), mesh.as_ref()),
-                ..Default::default()
             },
             Err(e) => fail(e),
         }
