@@ -1043,7 +1043,7 @@ fn k1_the_keys_are_optional() {
 }
 
 /// The keys of ADR 1241 as `case_key` rows of the Studio inventory: id and type.
-const ROWS: [&str; 39] = [
+const ROWS: [&str; 42] = [
     "case:connectors.*.a \"string\"",
     "case:connectors.*.action \"string\"",
     "case:connectors.*.against \"string\"",
@@ -1080,7 +1080,10 @@ const ROWS: [&str; 39] = [
     "case:motions.*.inertia_from.solid_case \"string\"",
     "case:motions.*.initial.angle \"number\"",
     "case:motions.*.initial.angular_velocity \"number\"",
+    "case:motions.*.initial.position \"number\"",
+    "case:motions.*.initial.velocity \"number\"",
     "case:motions.*.kind \"string\"",
+    "case:motions.*.mass \"number\"",
     "case:motions.*.origin \"array\"",
     "case:motions.*.region \"string\"",
 ];

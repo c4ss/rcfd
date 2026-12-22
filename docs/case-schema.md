@@ -2856,7 +2856,8 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
-| `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
+| `mass` | solved translation: the mass in kg, in place of `inertia` (F-1070, [ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) |
+| `[motions.<name>.initial]` | solved rotation: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed. Solved translation: `position` (m, along the unit axis from `origin`) and `velocity` (m/s) at `t = 0` (ADR 1306) |
 | `force_patches` | solved: the walls whose fluid torque loads the motion: rotor walls, and turning walls of `[mesh.sliding.pressure]`, which then turn at the motion's speed (F-1224); empty: all the rotor walls (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
 
@@ -2909,8 +2910,9 @@ time constant reads as a runaway.
 rotation, a solved rotation or a solved translation. The motion's `region` stays empty; its `force_patches` are the walls
 whose fluid load drives it (empty: the moving patches).
 
-For a translation `inertia` is the mass in kg and `origin` the reference point (the centre of mass) at `t = 0`, where it
-starts at rest. Its position is the coordinate of that point along the unit axis, so a spring's `rest` is such a
+For a translation `mass` (or `inertia`, not both) is the mass in kg and `origin` the reference point (the centre of mass)
+at `t = 0`, where it starts at rest. `[motions.<name>.initial]` moves that point by `position` along the unit axis, the mesh
+as given being the one at `t = 0`, and gives it the `velocity`. Its position is the coordinate of that point along the unit axis, so a spring's `rest` is such a
 coordinate too, and connector values are in m, N, N/m and N s/m.
 
 ```toml
