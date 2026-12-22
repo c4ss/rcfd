@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1250",
+  "item": "F-1034",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1250, 2026-12-22, done on the merged code (Addendum 6): every accepted edit_case, new_case and define_region write keeps its revision (11 of 11), validate_case stores its result with the revision, and start_run refuses a revision with an error-level diagnostic with 1003, queuing nothing (14 of 14); the 11 clean cases start with the base's bytes, the validation field is opt-in, and 8 of 8 mutations are caught. After MG002 and two setup conditions were corrected (F-1270, ADR 1312) the 62 existing test files of E1 pass, 62 of 62. Known limit: a case with solids in a flow solved by the coupled algorithm is still refused through SV001, a follow-up of F-1270.",
+  "follow_ups": []
+}

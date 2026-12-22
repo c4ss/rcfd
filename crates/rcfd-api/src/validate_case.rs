@@ -751,7 +751,7 @@ fn flow(input: &Input) -> Report {
             &settings,
         ));
     } else {
-        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
+        match catch_unwind(AssertUnwindSafe(|| crate::sim::checked_mesh(&case))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
                 for d in ds {
@@ -854,7 +854,7 @@ fn flow(input: &Input) -> Report {
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
-        topology_flow(m, &settings, &mut out);
+        topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);
     }
     let mut graph = setup_graph::flow(&settings, mesh.as_ref());
     if let Some(m) = &mesh {
@@ -1155,11 +1155,12 @@ fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
     out.push(v);
 }
 
-/// MG002, MG003 and MG006 of a flow mesh (ADR 1077 D1, D2, D4).
-fn topology_flow(m: &Mesh, settings: &Value, out: &mut Vec<Value>) {
+/// MG002, MG003 and MG006 of a flow mesh (ADR 1077 D1, D2, D4). `made`: the patches the mesh's join makes itself, which may be
+/// empty (ADR 1312 D1).
+fn topology_flow(m: &Mesh, settings: &Value, made: &[&str], out: &mut Vec<Value>) {
     // D1: regions with no faces or cells
     for p in m.patches() {
-        if p.size == 0 {
+        if p.size == 0 && !made.contains(&p.name.as_str()) {
             out.push(diag(
                 "MG002",
                 "error",
@@ -1464,6 +1465,45 @@ pub fn page(r: &Report, case: &str, offset: usize, limit: usize, budget: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 1312 J3: in a mesh of the sliding sector join only the join's own empty patches are free of MG002.
+    #[test]
+    fn a_joined_mesh_keeps_mg002_for_other_empty_regions() {
+        use rcfd_mesh::gen::{annulus_3d_sector, Grading};
+        use rcfd_mesh::sliding_periodic::PeriodicSlidingInterface;
+        let case = Case::parse_toml(concat!(
+            "[mesh]\ngenerator = \"annulus_3d_sector_cylindrical_interface\"\nsector_angle = 60.0\n",
+            "[mesh.sliding]\nangular_velocity = 1.0\n",
+            "[solver]\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\ndt = 0.005\n"
+        ));
+        let case = case.unwrap_or_else(|d| panic!("{d:?}"));
+        let angle = 60.0_f64.to_radians();
+        let block = |n, a, b| annulus_3d_sector(n, 8, 1, a, b, 0.1, angle, Grading::Uniform).unwrap();
+        let (a, b) = (block(24, 1.0, 1.5), block(20, 1.5, 2.0));
+        let z = [0.0, 0.0, 1.0];
+        let pair = PeriodicSlidingInterface::sector(a, "outer", b, "inner", [0.0; 3], z, angle, 1e-8).unwrap();
+        let mut topo = pair.mesh_at(0.0).unwrap().mesh.topology().clone();
+        let mut spare = topo.patches[0].clone();
+        (spare.name, spare.start, spare.size) = ("spare".into(), topo.owner.len(), 0);
+        (spare.kind, spare.periodic_with, spare.rotation) = (PatchKind::Wall, None, None);
+        topo.patches.push(spare);
+        let mut mesh = Mesh::from_topology(topo).unwrap();
+        mesh.add_cell_zone("void", Vec::new()).unwrap();
+        let empty = mesh.patches().iter().filter(|p| p.size == 0).count();
+        let mut out = Vec::new();
+        topology_flow(&mesh, &case.tree.to_json(), crate::sim::join_patches(&case), &mut out);
+        let got: Vec<String> = out
+            .iter()
+            .filter(|d| d["code"] == "MG002")
+            .map(|d| format!("{} {}", text_of(&d["path"]), text_of(&d["region"])))
+            .collect();
+        let ok = empty == 3 && got == ["boundaries.spare spare", "mesh void"];
+        println!(
+            "J3: {empty} empty patches and 1 empty zone; MG002 {got:?}; limit exactly spare and void: {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        assert!(ok);
+    }
 
     #[test]
     #[ignore = "ADR 1007 known miss: the expected nearest of hubb was written as hub, inlet, casing; measured hub, inlet, outlet (outlet and casing are both at distance 6 and outlet wins on the tie of the hand count, an error of the hand arithmetic)"]

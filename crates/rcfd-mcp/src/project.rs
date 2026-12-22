@@ -441,7 +441,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         // ADR 1007 (F-1032) D10: read-only, right after case_facts
         Tool {
             name: "validate_case",
-            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or writing anything. Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap; and the topology of the mesh: MG002 a named region or patch with no members, MG003 a face-connected cell component that no pair joins to the rest and that has no pressure reference of its own (cells, bbox), MG004 an element set of shell_sections whose shell normals disagree (misoriented_edges, the first five edges), MG005 an element set whose skin is not a closed manifold (free_edges, nonmanifold_edges, open_loops), MG006 duplicated nodes (warning; count, pairs), MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells); and VC260 a region with two roles in one physics (roles, paths). Every region of the mesh has its roles per physics on its node of setup_graph. On regions that are excluded, load-only or rigid: VC261 a pair or coupling with an excluded side, VC262 a cyclic pair on a part that an exclusion cuts off, VC263 a rigid region with no deformable neighbour that nothing holds, VC264 a motion's inertia from elements that are excluded or load-only (a warning where others are left), VC265 a boundary condition or source on an excluded region; and CP007 a solid case whose axis or origin differs from that of the flow run's motion it takes its speed history from. The region references are the attachment paths of list_features. setup_graph gives the set-up as a graph: nodes (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces, linked solid cases) and edges (moves, drives, loads, joins, couples).",
+            description: "Validate a project case (flow or solid: a file with materials is a solid case) without running it or changing it (the result is kept with the case's revision). Returns kind, ok (no error-level diagnostic), counts {error, warning, info}, diagnostics [{code, severity, check, path, region, message, suggestion, line?}] and the resolved spec [{path, value, source}] with source file (written in the file), default (the schema's default) or derived (computed, such as a unit string converted to SI), paged (offset, limit; next_offset when more). Codes: VC100 the case schema, VC101 the case's semantic checks, VC110 the mesh build, VC120 the simulation set-up (as rcfd validate), the F-240 rule ids (SVnnn, MT101, with fix), VS100 and VS110 the solid case read and build (as solid_check); and the regions against the mesh: VC200 a name the mesh does not have and VC220 a region of another kind (each with valid, valid_total and nearest: the three nearest valid names by edit distance), VC210 a region no feature names (info), VC230 a cyclic (periodic or interface) pair that does not overlap; and the topology of the mesh: MG002 a named region or patch with no members, MG003 a face-connected cell component that no pair joins to the rest and that has no pressure reference of its own (cells, bbox), MG004 an element set of shell_sections whose shell normals disagree (misoriented_edges, the first five edges), MG005 an element set whose skin is not a closed manifold (free_edges, nonmanifold_edges, open_loops), MG006 duplicated nodes (warning; count, pairs), MG007 a mesh read that fails Mesh::validate (count of the faulty cells, cells_total, first_cells); and VC260 a region with two roles in one physics (roles, paths). Every region of the mesh has its roles per physics on its node of setup_graph. On regions that are excluded, load-only or rigid: VC261 a pair or coupling with an excluded side, VC262 a cyclic pair on a part that an exclusion cuts off, VC263 a rigid region with no deformable neighbour that nothing holds, VC264 a motion's inertia from elements that are excluded or load-only (a warning where others are left), VC265 a boundary condition or source on an excluded region; and CP007 a solid case whose axis or origin differs from that of the flow run's motion it takes its speed history from. The region references are the attachment paths of list_features. setup_graph gives the set-up as a graph: nodes (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces, linked solid cases) and edges (moves, drives, loads, joins, couples).",
             access: Access::Read,
             schema: || {
                 obj(
@@ -491,6 +491,7 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "priority": {"type": "integer"},
                         "threads": {"type": "integer", "minimum": 1, "maximum": 256},
                         "mem_mb": {"type": "integer", "minimum": 1},
+                        "validation": {"type": "boolean", "description": "true: the reply gains validation {revision, errors, warnings}, the check of the case revision started (the check itself always runs: a revision with an error-level diagnostic is refused with 1003 and nothing is queued)"},
                         "run_time": run_time_schema(),
                         "dry_run": {"type": "boolean", "description": "return what the call would do (case, set, store and run-time plans, the check, memory, whether a runner would start) and write nothing (ADR 0737)"},
                         "continue_from": {"type": "string", "description": "a run id of this project: the run starts from that ended run's output/restart.rcfd"},
@@ -710,9 +711,12 @@ impl ProjectTools {
     }
 
     /// `validate_case {case, offset?, limit?}` (ADR 1007 D10): the case file read through the project's path rule, its mesh
-    /// and data files confined to the project; nothing is written.
-    fn validate_case(&self, args: &Value) -> Result<Value, RpcError> {
+    /// and data files confined to the project; the case is not written. With `store`, the result is stored beside the
+    /// case's revision when one is kept (ADR 1250 D3').
+    fn validate_case(&self, args: &Value, store: bool) -> Result<Value, RpcError> {
         use rcfd_api::service::code::VALIDATION;
+        use rcfd_project::records::hash_bytes;
+        use rcfd_workspace::revisions;
         let err = |message: String| RpcError {
             code: VALIDATION,
             message,
@@ -752,21 +756,11 @@ impl ProjectTools {
             data: None,
         })?;
         let text = std::str::from_utf8(&bytes).map_err(|e| err(format!("{rel} is not UTF-8 text ({e})")))?;
-        let base = path.parent().unwrap_or(root).to_path_buf();
-        let confine = |key: &str, file: &str| {
-            rcfd_workspace::meshes::resolve_mesh_file(root, &base, file)
-                .map(|_| ())
-                .map_err(|m| format!("{key}: {m}"))
-        };
-        let input = rcfd_api::validate_case::Input {
-            text,
-            is_json,
-            solid: !is_json && rcfd_runner::mesh::solid_case(&bytes, &path),
-            base_dir: &base,
-            root,
-            confine: &confine,
-        };
-        let report = rcfd_api::validate_case::validate(&input);
+        let report = revisions::check(root, &path, &bytes, text, is_json);
+        // ADR 1250 (F-1034) D3': the result is stored with the revision, when these bytes are one
+        if store && revisions::is_kept(root, &bytes) {
+            revisions::record(root, &rel, &hash_bytes(&bytes), &report).map_err(rcfd_workspace::project_error)?;
+        }
         let offset = args.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
         let limit = args
             .get("limit")
@@ -782,8 +776,9 @@ impl ProjectTools {
         ))
     }
 
-    /// Execute project tool `name`; `None` if it is not one.
-    pub(crate) fn call(&self, name: &str, args: &Value) -> Option<Result<Value, RpcError>> {
+    /// Execute project tool `name`; `None` if it is not one. `store` false (a read-only server): a read tool stores
+    /// nothing either.
+    pub(crate) fn call(&self, name: &str, args: &Value, store: bool) -> Option<Result<Value, RpcError>> {
         // ADR 0823 (F-980) D1: answered by the workspace's method, not one of its COMMANDS
         if name == "export_view" {
             return Some(self.ws.export_view(args).map(ok_result));
@@ -810,7 +805,7 @@ impl ProjectTools {
         }
         // ADR 1007 (F-1032) D10: read-only, answered by rcfd-api's validate_case over the project's file
         if name == "validate_case" {
-            return Some(self.validate_case(args).map(ok_result));
+            return Some(self.validate_case(args, store).map(ok_result));
         }
         // ADR 0988 (F-1088) D9: answered by the workspace's build method, not one of its COMMANDS
         if name == "build_mesh" {

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1081",
+  "item": "F-1034",
+  "base": "35db03cbf2eabe58c259b15356eedada4d1d808f",
+  "status": "todo",
+  "note": "ADR 1081, 2026-12-05, todo: registered and stopped before any code, because the reply field the acceptance asks for would change two pinned existing files (golden/project_shapes.json through project_runs_w48f F3, and four key lists of start_run_default_plan_adr0741.rs) while the golden it names, start_run_project_f1002.json, holds start_run's input descriptor; the maintainer's answer to its question 1 is needed.",
+  "follow_ups": []
+}

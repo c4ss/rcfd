@@ -811,7 +811,8 @@ impl McpServer {
     }
 
     fn dispatch(&self, name: &str, args: &Value) -> Result<Value, RpcError> {
-        if let Some(r) = self.project.as_ref().and_then(|p| p.call(name, args)) {
+        let store = !matches!(self.policy.approval, policy::Approval::ReadOnly);
+        if let Some(r) = self.project.as_ref().and_then(|p| p.call(name, args, store)) {
             return r;
         }
         let svc = &self.svc;

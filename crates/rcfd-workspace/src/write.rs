@@ -159,6 +159,8 @@ impl Workspace {
         );
         let r = atomic::replace_if_hash_with(root, &norm, Some(base), new_text.as_bytes(), "edit_case", extra)
             .map_err(perr)?;
+        // F-1034 D2: the write stands without its revision (start_run keeps it again)
+        let _ = crate::revisions::keep(root, new_text.as_bytes());
         Ok(with_mesh(
             json!({"path": r.rel, "written": true, "valid": true, "form": form, "old_hash": r.old_hash,
             "new_hash": r.new_hash, "values": values}),
