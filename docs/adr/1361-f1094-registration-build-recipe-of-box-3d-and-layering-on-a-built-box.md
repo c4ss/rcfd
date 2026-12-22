@@ -124,3 +124,16 @@ Until then K0 fails, because `box_3d` is listed and not built there; the other t
 
 L1 names "a Gmsh name that does not exist". `Simulation::new` reads the mesh before it looks at the motion, so such a case stops at `mesh.file` and cannot test this item's refusal there. The sixth file is instead a Gmsh mesh that exists,
 `cad_export.msh` of the test data that `inspect_mesh_families_f1158.rs` uses. The missing name stays covered on the static path by `layering_ale_f259.rs` and `tree_wiring_f259.rs` (row D1). The limit, 6 of 6, does not change.
+
+## Amendment 2 (2026-12-22, after the registered run on 1316770ad, before the corrected run): the helper that reads a case
+
+The registered run is made. B1, B2, B3, V1, R1 and D1 met their limits, and D2 did as stated (K0 fails, nothing else). E1 to E4 and L1 to L5 stopped in their set-up, all at one line of the test's helper `on_mesh`, before any quantity of theirs was measured: it reads the physics of the case alone, without a mesh section,
+and reading a case runs the static checks, so a layering case was refused there with the generator path's text for `cavity_2d`, the default generator. The same reading would also have stopped the cases of L1, L2 and L4, which the static check has to refuse, before the test could ask it.
+
+By rule 2 the set-up is corrected and the old tests stay as ignored records:
+
+- The physics is read together with a valid box ({nx 20, section rectangles}), whose mesh table is then replaced by the case's own; the settings are put into the case without the static checks (`Case::tree`), which the test calls itself.
+- The seven tests keep their names, now ignored, with the old helper. The corrected tests have the same bodies with the new helper and names that begin with `corrected_`. The registered run of E1 to E4 and L1 to L5 is made once more, with these alone.
+- The committed mutation patch names `corrected_l2_a_planted_record_is_refused_not_believed`.
+
+No library code, row or limit changes.
