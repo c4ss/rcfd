@@ -79,3 +79,72 @@ A workflow that stops before a series starts is corrected and listed; it is not 
 
 **Not covered**: the gate's own load, three test processes at a time; other runners; the reasons of a slow runner beyond the
 loads above. No library file is touched, so `--lib` and `baseline_hashes` are not run.
+
+## Addendum 1: results (2026-12-22)
+
+Run 51086347523 (<https://github.com/c4ss/rcfd/actions/runs/51086347523>), started by `workflow_dispatch` at c88172d01, both jobs on
+`windows-latest` (image `windows-2025-vs2026`, P = 4). It is the only run in which a series was started, and every series was run once. As
+registered, GitHub first refused the dispatch (404, not on the default branch). Commit 911d66497 gave the workflow a skipped push run (51086193234, no
+job ran) and c88172d01 removed the trigger; the file is again that of df2ddd65e.
+
+**A4** (10 runs a series; wall times in s; the late load began at 10.9 s)
+
+| Test | Load | Failed | AMG | CG | AMG/CG |
+|---|---|---|---|---|---|
+| A4-old | L0 | 0 | 5.0 | 10.8 to 11.1 | 0.45 to 0.46 |
+| A4-old | LS | 0 | 8.7 to 11.7 | 15.7 to 20.9 | 0.49 to 0.67 |
+| A4-old | LL | **10** | 15.3 to 16.6 | 10.8 to 12.0 | 1.38 to 1.47 |
+| A4-new | L0 | 0 | 5.0 to 5.1 | 10.6 | 0.47 to 0.48 |
+| A4-new | LS | 0 | 8.6 to 9.0 | 15.3 to 15.7 | 0.55 to 0.58 |
+| A4-new | LL | 0 | 8.2 to 8.6 | 15.5 to 16.0 | 0.52 to 0.55 |
+
+**I2** (30 runs a series; ms; the limit is on the median of 200)
+
+| Test | Load | Failed | Median | Maximum of 200 |
+|---|---|---|---|---|
+| I2-old | L0 | 0 | 1.6194 to 1.6920 | 1.97 to 3.39 |
+| I2-old | LS | **29** | 1.9867 to 2.1372 | 15.7 to 31.2 |
+| I2-old | LM | **30** | 2.2816 to 2.6364 | 16.2 to 80.6 |
+| I2-new | L0 | 0 | 0.0215 to 0.0257 | 0.04 to 0.24 |
+| I2-new | LS | 0 | 0.0393 to 0.0470 | 0.06 to 28.8 |
+| I2-new | LM | 0 | 0.0383 to 0.0394 | 0.06 to 18.0 |
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| B-A4 | none | 0, 0, 10 of 10 failed (L0, LS, LL), each at "A4 wall time" | reported |
+| B-I2 | none | 0, 29, 30 of 30 failed (L0, LS, LM), each at "above 2 ms" | reported |
+| C-A4 | 0 failures in each series | 0, 0, 0 of 10 | yes, smallest margin 1.7 (ratio 0.58) |
+| C-I2 | 0 failures in each series | 0, 0, 0 of 30 | yes, smallest margin 43 (0.0470 ms) |
+| E1 | one text | one text in all 60 runs | yes |
+| N | 60 and 180 runs with their printed line | 60 and 180, none without its line | yes |
+
+**The cause, by the registered rule: the load, for both tests.** Each old test fails in a loaded series and in no run without load, and the new
+one, on the same library code, fails nowhere.
+
+- A4-old fails only when the load begins during its second run. A load that lasts through both runs does not fail it.
+- I2-old has a margin of only 1.2 on this runner without any load (1.8 to 2.2 on the desktop of ADR 0749). Here a load that only computes is enough
+  to fail it, 29 of 30; on the desktop that took a memory load (0 of 30 under LS).
+
+**Estimates that were wrong**: I2-old was expected to fail a few times without load; it did not. It failed under LS, for which only
+the desktop's result (0) was at hand.
+
+**What the runs do not show.** The loads are made on purpose. The runner's own load before the series was 1 to 25 percent, and the
+failures in the gate happened beside other test processes, which were not reproduced here. All runs were made on two machines on
+one day.
+
+**Cost**: 26 min (`a4`) and 17 min (`i2`), side by side. Nothing was uploaded (0 artifacts).
+
+**Before the run** the driver was tried on the desktop with a stand-in program in place of the tests, to check its rows; no test of F-854 was
+run there. **Not run**: any local build, `cargo fmt`, clippy or Rust test (no Rust file is changed), `docs_site`.
+
+**Deviations**: none.
+
+Size (agent), actual: done; 0; 1; 0; about 200000
+
+**Decision by the rule: done.** N, E1, C-A4 and C-I2 hold and the load is the cause for both tests. No limit and no test was changed.
+
+## For the lead: roadmap entries
+
+Status proposed: done; the gap of 2026-12-22 is closed. The proposal is `docs/roadmap/proposals/1326-F-854.json`.
+
+> ADR 1326, 2026-12-22, done: the repeated runs are made on windows-latest (run 51086347523, 4 logical processors, the repeats and limits of ADR 0749). A4 as it failed in the gate: 0, 0 and 10 of 10 runs failed without load, under a steady load and under a load that begins during its AMG run; A4 as it is now 0, 0 and 0 (AMG/CG at most 0.58). I2 as it failed: 0, 29 and 30 of 30 failed without load, under a computing load and under a memory load (medians 1.62 to 1.69, 1.99 to 2.14 and 2.28 to 2.64 ms against 2 ms); its replacement of ADR 0750 0, 0 and 0 (at most 0.047 ms). The cause is the load, not the code; no limit and no test changed. The workflow wall-clock-repeats.yml is started by hand only and uploads nothing.
