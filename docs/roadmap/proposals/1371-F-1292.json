@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1371",
+  "item": "F-1292",
+  "base": "be2bcb4f150e3cdef681e35b8723373865e64d30",
+  "status": "todo",
+  "note": "ADR 1371, 2026-12-22, todo: written, not built or run.",
+  "follow_ups": [
+    {
+      "key": "design-tools-ledger",
+      "title": "The design tools write to the ledger",
+      "phase": 7,
+      "deps": [
+        "F-1292"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. design_run_study, design_evaluate and design_record take one optional argument that names a design ledger file and gives the unit of every parameter and of every metric that is an objective, a constraint or recorded; a missing unit, or a path outside the sandbox, is refused by name before anything is evaluated or written. With the argument, every (record, condition) pair of the study's store has exactly one entry in the ledger, also for records stored before the argument was given and after a repeated call, and each entry equals the one that the library's LedgerSink writes for the same study, but for the time stamp, with geometry_hash and settings.mesh for a study with a build parameter, whose mesh can be built again from the entry alone. Without the argument the three tools give the same results, study.json, evaluations.jsonl, entries of runs and journal lines, byte for byte, as before. The goldens that change are crates/rcfd-mcp/tests/golden/tools_list_default.json and crates/rcfd-mcp/tests/golden/tools_list_project_f270.json, only in the input schema and description of these three tools; the exact text of each edit, and of any other pinned list found to change, is given to the maintainer before it is made."
+    }
+  ]
+}
