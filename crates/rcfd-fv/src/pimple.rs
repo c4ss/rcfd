@@ -38,6 +38,7 @@ pub mod closure;
 pub(crate) mod face_consistent;
 pub mod fractional;
 pub mod moving;
+pub mod sliding_bdf2;
 
 /// Settings of the transient solver.
 #[derive(Debug, Clone)]

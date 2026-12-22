@@ -15,6 +15,8 @@ pub struct SlidingMove<'a> {
     pub geom: &'a Arc<FvGeometry>,
     /// Cell volumes of the mesh at the start of the step.
     pub vol_old: &'a [f64],
+    /// The cell volumes one step earlier and the ratio `dt/dt_old` of a BDF2 step (ADR 1286); `None` on an Euler step.
+    pub vol_older: Option<(&'a [f64], f64)>,
     /// Names of the patches that hold the wrap pairs of the step (empty for the full annulus).
     pub wrap_patches: &'a [&'a str],
     /// The cells of the rotor (the cell zone `rotor` that every sliding join carries).
@@ -83,6 +85,9 @@ impl PimpleSolver {
         let step = SlidingMove {
             geom: &self.geom,
             vol_old: &ale.vol_old,
+            vol_older: (ale.vol_older.as_deref())
+                .zip(self.hist_u[0].dt_old)
+                .map(|(v, dt_old)| (v, dt / dt_old)),
             wrap_patches,
             rotor_cells: (self.geom.mesh.cell_zones().iter())
                 .find(|z| z.name == "rotor")
