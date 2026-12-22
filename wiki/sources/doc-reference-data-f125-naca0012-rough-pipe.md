@@ -22,10 +22,7 @@ NACA 0012 correlations and rough-pipe friction read from open NTRS copies; what 
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-12-16 for ADR 1110. Both sources were fetched from NTRS that day (rights determination
-GOV_PUBLIC_USE_PERMITTED) and read from their text and from page images; nothing here is from memory. Their checksums
-and licence records are in `validation-data/manifest-f125.json`. AGARD AR-138, Armaly's reattachment lengths and the
-tube local-Nusselt table were not obtained (reasons in the same manifest).
+Recorded 2026-12-16 for ADR 1110. Both sources were fetched from NTRS that day (rights determination GOV_PUBLIC_USE_PERMITTED) and read from their text and from page images; nothing here is from memory. Their checksums and licence records are in `validation-data/manifest-f125.json`. AGARD AR-138, Armaly's reattachment lengths and the tube local-Nusselt table were not obtained (reasons in the same manifest).
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -42,3 +39,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[naca0012]], [[validation-data-pack]]
+- [[doc-reference-data-f043-naca0012-sst]], [[doc-reference-data-f868-ladson-naca0012]], [[doc-validation-data]]

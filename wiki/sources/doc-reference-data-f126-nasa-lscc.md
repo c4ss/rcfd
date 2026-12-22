@@ -22,13 +22,7 @@ The NASA Low-Speed Centrifugal Compressor chosen as the public compressor case: 
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-12-16 for [ADR 1106](../../docs/adr/1106-f126-registration-public-compressor-case-nasa-lscc.md). The source was
-fetched that day and the pages named were read as images: M. D. Hathaway, R. M. Chriss, A. J. Strazisar, J. R. Wood,
-"Laser Anemometer Measurements of the Three-Dimensional Rotor Flow Field in the NASA Low-Speed Centrifugal Compressor",
-NASA Technical Paper 3527 (ARL-TR-333), June 1995, NTRS 19950025564 (https://ntrs.nasa.gov/citations/19950025564), a
-public NASA report. Printed page = PDF page less 4. The report is fetched by `validation-data/fetch.py --manifest
-validation-data/f126-lscc-manifest.json` and is not kept in the repository; its tables are under
-`validation-data/reference/f126_lscc_*.csv`. No run of the case exists yet: the limits are registered, not met.
+Recorded 2026-12-16 for [ADR 1106](../../docs/adr/1106-f126-registration-public-compressor-case-nasa-lscc.md). The source was fetched that day and the pages named were read as images: M. D. Hathaway, R. M. Chriss, A. J. Strazisar, J. R. Wood, "Laser Anemometer Measurements of the Three-Dimensional Rotor Flow Field in the NASA Low-Speed Centrifugal Compressor", NASA Technical Paper 3527 (ARL-TR-333), June 1995, NTRS 19950025564 (https://ntrs.nasa.gov/citations/19950025564), a public NASA report. Printed page = PDF page less 4. The report is fetched by `validation-data/fetch.py --manifest validation-data/f126-lscc-manifest.json` and is not kept in the repository; its tables are under `validation-data/reference/f126_lscc_*.csv`. No run of the case exists yet: the limits are registered, not met.
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -52,3 +46,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[validation-data-pack]], [[adr-thread-turbomachinery-interfaces-and-blade-passages]]
+- [[f-126]], [[doc-validation-data]], [[doc-reference-data-wave29a-rotor-interfaces]]

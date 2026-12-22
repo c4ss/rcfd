@@ -22,9 +22,7 @@ The bound on the rise of a fan blade's flap frequency with speed, derived from t
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-12-16 for ADR 1118. Derived from first principles (the Euler-Bernoulli clamped-free modes, `1 + cos(beta)
-cosh(beta) = 0`, Simpson's rule with 4000 intervals). No published source was used. As a check, the same quadrature at
-`e = 0` gives 1.19334, which is ADR 0403's recomputed Rayleigh quotient 1.1933 of the radial beam.
+Recorded 2026-12-16 for ADR 1118. Derived from first principles (the Euler-Bernoulli clamped-free modes, `1 + cos(beta) cosh(beta) = 0`, Simpson's rule with 4000 intervals). No published source was used. As a check, the same quadrature at `e = 0` gives 1.19334, which is ADR 0403's recomputed Rayleigh quotient 1.1933 of the radial beam.
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -39,3 +37,5 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[adr-thread-structural-case-file-and-fan-blade]], [[campbell-diagram]]
+- [[doc-reference-data-f971-rotating-cantilever]], [[doc-reference-data-f420-stress-stiffening]]
+- [[adr-thread-turbomachinery-interfaces-and-blade-passages]]

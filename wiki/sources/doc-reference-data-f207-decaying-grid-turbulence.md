@@ -22,8 +22,7 @@ The decaying grid turbulence of Comte-Bellot and Corrsin (AGARD HOM00).
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Read 2026-12-16 for ADR 1182, from files fetched that day. The three-dimensional spectrum is used by
-`crates/rcfd-turb/tests/f207_decaying_hit.rs` (checks C1 to C4, N1 of ADR 1182).
+Read 2026-12-16 for ADR 1182, from files fetched that day. The three-dimensional spectrum is used by `crates/rcfd-turb/tests/f207_decaying_hit.rs` (checks C1 to C4, N1 of ADR 1182).
 
 | Quantity | Source | Value and use |
 | --- | --- | --- |
@@ -39,3 +38,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[energy-cascade-and-kolmogorov-scales]], [[roadmap-turbulence]]
+- [[doc-reference-data-f207-synthetic-inflow]], [[doc-reference-data-f207-wale-constant]]

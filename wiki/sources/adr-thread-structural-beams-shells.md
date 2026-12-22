@@ -3,7 +3,7 @@ type: source
 tags: [adr-thread, structural, fem, beams, shells, laminate, joints]
 sources: []
 origin: docs/adr/ (ADR list below)
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
 updated: 2026-12-22
 status: draft
@@ -13,7 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 25 ADRs, 2026-11-13 to 2026-11-14. Many later beam and shell ADRs (warping Beam2 F-598, F-626, F-627; Shell3 on the remaining paths F-541; curvature-based shell pressure F-546, F-633, F-656; shells in the cyclic constraint F-628, F-648, F-662; through-thickness gradients F-527, F-687) are in the other half of the category.
-**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
+**How read:** the "Sources read" section added to 0454 on 2026-11-30 was read in full; the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
 
 Structural elements of [[rcfd-fem]] with six unknowns per node: the shear-flexible beam Beam2 (F-391), the flat-facet shells Shell4 (MITC4, F-392) and Shell3 (MITC3 with stabilisation, F-419), their loads, output, use on the [[mpc-transformation]], drilling membranes, stress stiffening, follower pressure, corotational nonlinearity, laminated Shell4 (F-428), and ties of non-matching meshes and joints of beams and shells to solids (F-426, F-543).
 
@@ -123,7 +123,7 @@ The warping Beam2 chain (F-598 onward) is on its own page, [[adr-thread-structur
 | [1268](../../docs/adr/1268-f1061-registration-adr-1264-checks-again-with-mu4-named-for-the-warped-facet.md) | 2026-12-21 | registration, repeat | F-1061 | The same checks with the mutation named for the warped facet | done: no term depends on the node order; what is left is rounding amplified by the soft drilling mode |  |
 
 - **Status changes against the text above:** F-420, F-556, F-558 and F-666 are done now.
-- **One disagreement with the source:** the Shell3 shear stabilisation factor is 0.1 on main, which the source gives for quadrilaterals; it gives 0.2 for triangles. The study of it is F-1020 (todo); the default stays 0.1.
+- **One disagreement with the source:** the Shell3 shear stabilisation factor is 0.1 on main, which the source gives for quadrilaterals; it gives 0.2 for triangles (Lyly and Stenberg, report 4-1999, page 26; ADR 0454, row L8). Every positive factor is stable for linear triangles, so 0.1 is allowed. The study of it is F-1020 (todo); the default stays 0.1.
 - **Shells in random response:** opt-in through `RandomSolver::with_shells`; `RandomSolver::new` still refuses shells, and the random stress of a shell model is refused (open questions 1 and 2 of ADR 1150).
 - A material orientation reference on shell and layup blocks, and shells in the solid case file, are on [[adr-thread-solid-case-regions-and-shells]].
 

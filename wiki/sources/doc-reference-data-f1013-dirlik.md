@@ -22,11 +22,8 @@ Dirlik's broadband fatigue formula read against open sources; his thesis was not
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-11-30 for ADR 0919. Both sources were fetched that day and the equations read from an image of the page;
-nothing here is from memory. Dirlik's thesis (Warwick, 1985) and the review by Dirlik and Benasciutti (Metals 11, 1333,
-2021) were not read (no open copy of the first; the publisher refused the fetch of the second). Spectral moments
-`m_k = int_0^inf f^k G(f) df` of the one-sided spectrum in Hz; source 1 states them in `omega`, which leaves `x_m` and
-`alpha_2` unchanged and gives `nu_p = sqrt(m4/m2)`. No copy of a source is kept.
+Recorded 2026-11-30 for ADR 0919. Both sources were fetched that day and the equations read from an image of the page; nothing here is from memory. Dirlik's thesis (Warwick, 1985) and the review by Dirlik and Benasciutti (Metals 11, 1333,
+2021) were not read (no open copy of the first; the publisher refused the fetch of the second). Spectral moments `m_k = int_0^inf f^k G(f) df` of the one-sided spectrum in Hz; source 1 states them in `omega`, which leaves `x_m` and `alpha_2` unchanged and gives `nu_p = sqrt(m4/m2)`. No copy of a source is kept.
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -45,3 +42,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[fatigue]], [[adr-thread-structural-fatigue-and-radiated-sound]]
+- [[doc-reference-data-f413-fatigue]], [[doc-reference-data-f417-random-vibration]]

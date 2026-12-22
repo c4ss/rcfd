@@ -50,3 +50,4 @@ _None found at ingest._
 
 - [[adr-thread-solved-motion-and-connectors]], [[sliding-mesh]], [[solid-case-file]], [[case-file]]
 - [[doc-case-schema-sources]], [[doc-case-schema-dynamic-mesh]], [[doc-case-schema-mesh-generators]]
+- [[roadmap-moving-meshes-rotors-and-coupling]], [[adr-thread-sliding-mesh-rotor-stator]], [[doc-dynamic-mesh]], [[adr-thread-validate-case-diagnostics]]

@@ -22,12 +22,7 @@ The axisymmetric valve in a sudden expansion of Thobois and Graftieaux, a candid
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Read 2026-12-16 for [ADR 1221](../../docs/adr/1221-engine-e1-valve-flow-reference-record.md), from PDFs fetched that day; nothing
-here is from memory and nothing was digitised. TR is CERFACS TR/CFD/05/92 (Thobois et al., preprint of Int. J. Vehicle
-Design 39(4), 2005; PDF sha256 `5f78cd3d50c875fe0905e4b5634c5ae888ca2055b16160c224e05f0bc931dbfe`; no terms found). AX
-is arXiv:2503.14977v1 (Villanueva et al. 2025; sha256 `a53e4e40019ed35b46d5e2229d4ec3e176f6feaa8fd36fbb4417e7cca88d861f`;
-CC BY 4.0). TH is Theodorakakos, Computation 12:138 (2024), doi:10.3390/computation12070138 (CC BY 4.0). The
-measurements themselves are attributed to Graftieaux et al. 2001 (TR) and Thobois 2006 (AX), neither read.
+Read 2026-12-16 for [ADR 1221](../../docs/adr/1221-engine-e1-valve-flow-reference-record.md), from PDFs fetched that day; nothing here is from memory and nothing was digitised. TR is CERFACS TR/CFD/05/92 (Thobois et al., preprint of Int. J. Vehicle Design 39(4), 2005; PDF sha256 `5f78cd3d50c875fe0905e4b5634c5ae888ca2055b16160c224e05f0bc931dbfe`; no terms found). AX is arXiv:2503.14977v1 (Villanueva et al. 2025; sha256 `a53e4e40019ed35b46d5e2229d4ec3e176f6feaa8fd36fbb4417e7cca88d861f`; CC BY 4.0). TH is Theodorakakos, Computation 12:138 (2024), doi:10.3390/computation12070138 (CC BY 4.0). The measurements themselves are attributed to Graftieaux et al. 2001 (TR) and Thobois 2006 (AX), neither read.
 
 | Quantity | Source | Value and use |
 | --- | --- | --- |
@@ -49,3 +44,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[validation-data-pack]]
+- [[doc-reference-data-f127-venturi-cavity]]

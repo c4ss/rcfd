@@ -22,10 +22,7 @@ Values of the inverse CDF of a normal distribution open on one side, computed fr
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-11-25 for ADR 0792. Nothing here is from memory or from a publication: the values are computed from the
-definition by `crates/rcfd-api/tests/f894_reference.py` (760-digit decimal arithmetic, `erf` from its Maclaurin series,
-Newton's method; residuals below 1e-30) and stand in `crates/rcfd-api/tests/f894_reference.tsv`, 1000 lines, which the test
-`f894_normal_one_open_side.rs` reads.
+Recorded 2026-11-25 for ADR 0792. Nothing here is from memory or from a publication: the values are computed from the definition by `crates/rcfd-api/tests/f894_reference.py` (760-digit decimal arithmetic, `erf` from its Maclaurin series, Newton's method; residuals below 1e-30) and stand in `crates/rcfd-api/tests/f894_reference.tsv`, 1000 lines, which the test `f894_normal_one_open_side.rs` reads.
 
 | Quantity | Source | Value and use |
 |---|---|---|

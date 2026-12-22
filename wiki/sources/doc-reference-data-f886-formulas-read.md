@@ -22,9 +22,7 @@ Three formulas (the Schnerr-Sauer cavitation model, the heat-exchanger effective
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-11-25 for ADR 0796. Every source named "read" was opened that day and the equations read from an image of the page;
-nothing here is from memory. The comparison is by two routes that share no code: the source's equation in 60-digit decimal arithmetic and
-the repository's code, unchanged, at points registered before the reading. No copy of a source is kept.
+Recorded 2026-11-25 for ADR 0796. Every source named "read" was opened that day and the equations read from an image of the page; nothing here is from memory. The comparison is by two routes that share no code: the source's equation in 60-digit decimal arithmetic and the repository's code, unchanged, at points registered before the reading. No copy of a source is kept.
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -44,3 +42,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[cavitation-and-mass-transfer-models]], [[ref-folden-aschmoneit-2023-cavitation-models]]
+- [[doc-reference-data-wave29b-cavitation]], [[doc-reference-data-wave23a-mhd-heat-exchanger]], [[doc-reference-data-lumped-radiation]]

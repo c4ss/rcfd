@@ -22,8 +22,7 @@ NACA 0012 references for the SST and BSL validation: McCroskey's correlations an
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Read 2026-12-16 for ADR 1125, from files fetched that day; nothing here is from memory. The measured lift itself is
-Ladson's 80-grit zone already stored (the row "NACA 0012 force and Cp data" and the fragment of ADR 0760).
+Read 2026-12-16 for ADR 1125, from files fetched that day; nothing here is from memory. The measured lift itself is Ladson's 80-grit zone already stored (the row "NACA 0012 force and Cp data" and the fragment of ADR 0760).
 
 | Quantity | Source | Value and use |
 | --- | --- | --- |
@@ -39,3 +38,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[naca0012]], [[roadmap-turbulence]]
+- [[doc-reference-data-f125-naca0012-rough-pipe]], [[adr-thread-early-turbulence]], [[doc-investigation-job48y-aoa-sweep]], [[doc-reference-data-turbulence-finishing]]

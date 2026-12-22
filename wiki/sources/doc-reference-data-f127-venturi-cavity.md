@@ -22,16 +22,9 @@ Sheet-cavity length of an axisymmetric venturi against the cavitation number (Ja
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Source, read: S. Jahangir, W. Hogendoorn, C. Poelma, "Dynamics of partial cavitation in an axisymmetric
-converging-diverging nozzle", Int. J. Multiphase Flow 106 (2018) 34-45, DOI 10.1016/j.ijmultiphaseflow.2018.04.019 (green
-open-access copy of the TU Delft repository; personal-use terms, so no part of the paper is kept here). Geometry from
-Fig. 1 (p. 36): throat diameter 16.6 mm, inlet and outlet 50 mm, half-angles 18 and 8 degrees, length 17 cm. Cavitation
-number Eq. 3 (p. 36-37) with the downstream pressure and the throat velocity.
+Source, read: S. Jahangir, W. Hogendoorn, C. Poelma, "Dynamics of partial cavitation in an axisymmetric converging-diverging nozzle", Int. J. Multiphase Flow 106 (2018) 34-45, DOI 10.1016/j.ijmultiphaseflow.2018.04.019 (green open-access copy of the TU Delft repository; personal-use terms, so no part of the paper is kept here). Geometry from Fig. 1 (p. 36): throat diameter 16.6 mm, inlet and outlet 50 mm, half-angles 18 and 8 degrees, length 17 cm. Cavitation number Eq. 3 (p. 36-37) with the downstream pressure and the throat velocity.
 
-Values read off Fig. 8 (p. 39), mean cavity length at detachment over the throat diameter, `l/d`, against `sigma`: the
-page rendered at 300 dpi, axes calibrated on the tick marks, markers located as connected components of their colour
-(resolution 0.04 in `l/d`, 0.0009 in `sigma`); only full markers (51 of 99 components) used. Bands of the full markers
-within 0.03 of each `sigma` used by [ADR 1192](../../docs/adr/1192-f127-registration-venturi-sheet-length-trend.md):
+Values read off Fig. 8 (p. 39), mean cavity length at detachment over the throat diameter, `l/d`, against `sigma`: the page rendered at 300 dpi, axes calibrated on the tick marks, markers located as connected components of their colour (resolution 0.04 in `l/d`, 0.0009 in `sigma`); only full markers (51 of 99 components) used. Bands of the full markers within 0.03 of each `sigma` used by [ADR 1192](../../docs/adr/1192-f127-registration-venturi-sheet-length-trend.md):
 
 | sigma | full markers (sigma, l/d) | band of l/d |
 |---|---|---|
@@ -50,3 +43,5 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[cavitation-and-mass-transfer-models]]
+- [[doc-reference-data-f127-airlift-column]], [[doc-reference-data-wave29b-cavitation]], [[adr-thread-vof-multiphase-particles]]
+- [[doc-case-schema-multiphase-mixture-cavitation]]

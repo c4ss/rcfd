@@ -3,7 +3,7 @@ type: source
 tags: [adr-thread, structural, fem, case-file, fan, demonstration]
 sources: [doc-structural-solver, doc-solid-case-file]
 origin: docs/adr/ (ADR list below)
-origin_commit: 045708b9
+origin_commit: d9f1af34a
 created: 2026-11-22
 updated: 2026-12-22
 status: draft
@@ -13,7 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADRs 0780 and 0785 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread (registrations with result addenda and a maintainer-answers section), of 2026-11-14 to 2026-11-29.
-**How read:** 0873 was read in full up to its open questions, not its results addendum. 0840, 0849, 0852, 0868 and 0876, on this page since 2026-12-22, were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the ADRs of the table were read before is not recorded.
+**How read:** 0873 was read in full up to its open questions, not its results addendum. The later additions to 0438, 0780 and 0785 (answers and decisions of 2026-11-25 and 2026-11-28) were read in full. 0840, 0849, 0852, 0868 and 0876, on this page since 2026-12-22, were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the ADRs of the table were read before is not recorded.
 
 How a user reaches [[rcfd-fem]] without writing Rust: the [[solid-case-file]] run by a library function (F-386), its iterative solve to tolerance (F-526), the fan-blade demonstration on one blade of `ComputerFan::default()` (F-387) and the library blade mesher with its proposed case-file keys (F-593).
 

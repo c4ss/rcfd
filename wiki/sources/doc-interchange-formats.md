@@ -38,7 +38,7 @@ The interchange formats rcfd converts, reads and writes, their library entry poi
 ## Contradictions with the wiki
 
 > [!warning] Contradiction (within the repo docs)
-> The HDF5 section says chunked storage and filters (ADR 1212) and dense groups (ADR 1213) are refused "for now", and the CGNS section repeats it. The gap of F-014 in `docs/roadmap.json` lists "compact and dense groups and attributes, contiguous, chunked and filtered data; ADRs 1211 to 1213" as built. The roadmap is the newer text; ADRs 1212 and 1213 are not ingested yet.
+> The HDF5 section says chunked storage and filters (ADR 1212) and dense groups (ADR 1213) are refused "for now", and the CGNS section repeats it. The gap of F-014 in `docs/roadmap.json` lists "compact and dense groups and attributes, contiguous, chunked and filtered data; ADRs 1211 to 1213" as built. The code has them: `crates/rcfd-io/src/hdf5/chunk.rs` reads chunked storage and its filters, `dense.rs` beside it dense groups and attributes, and the same section of the page describes how unwritten chunks read (line 84). So the "refused" sentences (lines 87 and 112) are stale. ADRs 1212 and 1213 are not ingested yet.
 
 > [!warning] Contradiction (within the repo docs)
 > "there is no mesh adaption (refinement) in rcfd yet" (registers section) vs. [[doc-case-schema-mesh-generators]], whose `[mesh.adapt]` table (F-342, ADR 0262) runs a solution-adaptive refinement loop. The registers sentence predates F-342.

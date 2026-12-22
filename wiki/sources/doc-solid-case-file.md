@@ -70,3 +70,4 @@ _None left: this page and [[solid-case-file]] said until 2026-12-22 that no comm
 ## Pages this source informs
 
 - [[solid-case-file]], [[rcfd-fem]], [[rcfd-api]]
+- [[roadmap-structural-solver]], [[doc-structural-solver]], [[case-file]], [[doc-case-schema]]

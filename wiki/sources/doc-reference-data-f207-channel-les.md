@@ -37,3 +37,5 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[roadmap-turbulence]]
+- [[doc-reference-data-f207-synthetic-inflow]], [[doc-reference-data-f207-wale-constant]]
+- [[doc-reference-data-channel-dns]]

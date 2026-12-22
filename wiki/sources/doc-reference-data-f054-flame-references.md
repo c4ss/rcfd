@@ -22,11 +22,7 @@ Published flame references: Sandia flame D, the NIST-JANAF tables, the adiabatic
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-12-16 for ADR 1201 (a record: no check uses these values yet). Every value below was read that day from
-the file named, at the place named; files are fetched and verified by `validation-data/fetch_f054.py` (manifest datasets
-`f054-tnf-sandia-piloted-ch4-air`, `f054-nist-janaf-ch4-air-products`) or by `validation-data/fetch.py` (`gri-mech-30`).
-No copy of a source is kept in the repository: neither the TNF documentation nor NIST-JANAF grants redistribution (ADR
-1201, "Terms"). Measured values are validation references; the adiabatic flame temperatures are computed references.
+Recorded 2026-12-16 for ADR 1201 (a record: no check uses these values yet). Every value below was read that day from the file named, at the place named; files are fetched and verified by `validation-data/fetch_f054.py` (manifest datasets `f054-tnf-sandia-piloted-ch4-air`, `f054-nist-janaf-ch4-air-products`) or by `validation-data/fetch.py` (`gri-mech-30`). No copy of a source is kept in the repository: neither the TNF documentation nor NIST-JANAF grants redistribution (ADR 1201, "Terms"). Measured values are validation references; the adiabatic flame temperatures are computed references.
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -50,3 +46,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[roadmap-heat-materials-and-chemistry]]
+- [[doc-reference-data-wave18b-combustion]], [[doc-reference-data-wave28b-chemistry]], [[doc-reference-data-reactors-fwh]]

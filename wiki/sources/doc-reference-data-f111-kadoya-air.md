@@ -22,8 +22,7 @@ Kadoya, Matsunaga and Nagashima's air viscosity against the Sutherland law.
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Read 2026-12-16 for ADR 1166 from NIST's public reprint `https://srd.nist.gov/jpcrdreprint/1.555744.pdf` (sha256
-`985428589472f6316af725b12d5ce1aaf3fed08cd29ff175ddf13e606da5d46e`); nothing here is from memory.
+Read 2026-12-16 for ADR 1166 from NIST's public reprint `https://srd.nist.gov/jpcrdreprint/1.555744.pdf` (sha256 `985428589472f6316af725b12d5ce1aaf3fed08cd29ff175ddf13e606da5d46e`); nothing here is from memory.
 
 | Quantity | Source | Value and use |
 | --- | --- | --- |
@@ -39,3 +38,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[doc-reference-data]]
+- [[doc-reference-data-viscosity-laws]], [[doc-reference-data-material-library]]

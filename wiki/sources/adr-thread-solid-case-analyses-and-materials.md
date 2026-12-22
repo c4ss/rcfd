@@ -75,4 +75,6 @@ From the three ADRs read in full:
 - [[solid-case-file]], [[doc-solid-case-file]], [[structural-solver]], [[rcfd-fem]], [[roadmap-structural-solver]]
 - [[adr-thread-solid-case-regions-and-shells]], [[adr-thread-structural-case-file-and-fan-blade]]
 - Library side: [[adr-thread-structural-dynamics-harmonic]], [[adr-thread-structural-rotordynamics]], [[adr-thread-structural-materials-nonlinear]], [[adr-thread-structural-hyperelastic-and-follower]], [[adr-thread-structural-incompatible-hex8-rule-l]], [[adr-thread-structural-creep-and-temperature]], [[adr-thread-structural-fatigue-and-radiated-sound]]
+- The first plans and elements: [[adr-thread-structural-plan]], [[adr-thread-structural-basic-tier]], [[adr-thread-structural-verification-elements]]
+- [[adr-thread-validate-case-diagnostics]], [[adr-thread-solved-motion-and-connectors]] (a rotor's inertia taken from a solid case)
 - Concepts: [[harmonic-and-random-response]], [[fatigue]], [[campbell-diagram]], [[hyperelastic-materials]]

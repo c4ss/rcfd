@@ -22,13 +22,7 @@ The published frequencies of a rotating cantilever (Banerjee and Kennedy 2014, T
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Recorded 2026-12-16 for ADR 1119. Source: J. R. Banerjee, D. Kennedy, "Dynamic stiffness method for inplane free vibration
-of rotating beams including Coriolis effects", J. Sound Vib. 333(26) (2014) 7299-7312, doi:10.1016/j.jsv.2014.08.019; the
-accepted version from City Research Online (https://openaccess.city.ac.uk/id/eprint/14355/), fetched that day (500 324
-bytes, SHA-256 `31328abf...d783c6`, script `validation-data/fetch_f971.py`) and read; page numbers are those printed on
-the pages. A benchmark solution (exact dynamic stiffness, Wittrick-Williams algorithm), not a measurement. No copy of the
-source is kept; all 35 values of Table 1 are in `validation-data/reference/f971_banerjee_kennedy_2014_table1.csv`
-(manifest dataset `f971-banerjee-kennedy-2014-rotating-beam`).
+Recorded 2026-12-16 for ADR 1119. Source: J. R. Banerjee, D. Kennedy, "Dynamic stiffness method for inplane free vibration of rotating beams including Coriolis effects", J. Sound Vib. 333(26) (2014) 7299-7312, doi:10.1016/j.jsv.2014.08.019; the accepted version from City Research Online (https://openaccess.city.ac.uk/id/eprint/14355/), fetched that day (500 324 bytes, SHA-256 `31328abf...d783c6`, script `validation-data/fetch_f971.py`) and read; page numbers are those printed on the pages. A benchmark solution (exact dynamic stiffness, Wittrick-Williams algorithm), not a measurement. No copy of the source is kept; all 35 values of Table 1 are in `validation-data/reference/f971_banerjee_kennedy_2014_table1.csv` (manifest dataset `f971-banerjee-kennedy-2014-rotating-beam`).
 
 | Quantity | Source | Value and use |
 |---|---|---|
@@ -48,3 +42,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[campbell-diagram]], [[adr-thread-structural-rotordynamics]]
+- [[doc-reference-data-f415-coriolis-campbell]], [[doc-reference-data-f420-stress-stiffening]], [[doc-reference-data-f406-flap-bound]], [[rotating-reference-frame]]

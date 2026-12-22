@@ -1,7 +1,7 @@
 ---
 type: overview
 tags: [overview]
-sources: [doc-readme, doc-product, doc-index, doc-roadmap-overview, doc-architecture, doc-glossary, doc-contributing, doc-process-agent-rules, doc-roadmap-json, doc-dynamic-mesh, doc-structural-solver, doc-validation-data, doc-reference-data, doc-milestone-fan, doc-fan-project-breakdown, doc-design-loop, doc-mcp-tools, doc-run-control, doc-service-protocol, doc-studio-guardrails, doc-process-lead-process, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-structural-plan, adr-thread-studio-electron, adr-thread-workspace-layer, adr-thread-simulation-milestones-validation, adr-thread-founding-decisions, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-solved-motion-and-connectors, adr-thread-mesh-recipes-and-build-mesh, adr-thread-mesh-file-readers, adr-thread-validate-case-diagnostics, adr-thread-fan01-design-point, adr-thread-turbomachinery-interfaces-and-blade-passages]
+sources: [doc-readme, doc-product, doc-index, doc-roadmap-overview, doc-architecture, doc-glossary, doc-contributing, doc-process-agent-rules, doc-roadmap-json, doc-dynamic-mesh, doc-structural-solver, doc-validation-data, doc-reference-data, doc-milestone-fan, doc-fan-project-breakdown, doc-design-loop, doc-mcp-tools, doc-run-control, doc-service-protocol, doc-studio-guardrails, doc-process-lead-process, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-structural-plan, adr-thread-studio-electron, adr-thread-workspace-layer, adr-thread-simulation-milestones-validation, adr-thread-founding-decisions, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-solved-motion-and-connectors, adr-thread-mesh-recipes-and-build-mesh, adr-thread-mesh-file-readers, adr-thread-validate-case-diagnostics, adr-thread-fan01-design-point, adr-thread-turbomachinery-interfaces-and-blade-passages, doc-studio-coverage, doc-solid-case-file, adr-thread-solid-case-analyses-and-materials, adr-thread-solid-case-regions-and-shells]
 created: 2026-11-22
 updated: 2026-12-22
 status: draft
@@ -20,13 +20,13 @@ A clean-room, open-source (AGPL-3.0 plus a commercial licence) finite-volume CFD
 - **Crates:** 19 Rust crates in a strict layered [[crate-graph]] ([[doc-architecture]]). The founding conventions still shape everything: a validated settings tree with a content hash, flat SoA fields, and bit-reproducible chunked reductions (ADRs 0001-0003). They are the root of the "defaults stay [[bit-identical]]" rule ([[adr-thread-founding-decisions]]).
 - **One run contract** is shared by the CLI, the service, MCP and Python: exit codes 0-8, the status stream, checkpoints, and stop/pause files instead of signals ([[exit-codes]], [[status-stream]], [[checkpoint]], [[stop-file]]). The service [[rcfd-service-protocol]] is loopback-only with no authentication; opt-in layers leave default replies byte-identical.
 - **Project folders:** [[rcfd-project]] (L1), [[rcfd-runner]] (L2), [[rcfd-tsstore]] (L3), tied together by the workspace layer [[rcfd-workspace]] (ADR 0173). The workspace layer is the shared core of the MCP server and the Studio: one hash-checked write rule and a [[project-journal]] ([[adr-thread-workspace-layer]]).
-- **The Studio** is an Electron/TypeScript app (ADR 0800, 0801). It replaced the egui Studio on 2026-11-16 ([[adr-thread-wave48-egui-studio]]). Claude Code is no longer embedded: since ADR 0801 Addendum 23 the Studio registers the project server with Claude Code and follows its changes through the journal feed. The rule is "engine first": every Studio action has a CLI/MCP twin. 22 guardrails govern the Studio, and it reaches 78.5 % of 1363 engine capabilities ([[studio-guardrails]], [[adr-thread-studio-electron]]).
+- **The Studio** is an Electron/TypeScript app (ADR 0800, 0801). It replaced the egui Studio on 2026-11-16 ([[adr-thread-wave48-egui-studio]]). Claude Code is no longer embedded: since ADR 0801 Addendum 23 the Studio registers the project server with Claude Code and follows its changes through the journal feed. The rule is "engine first": every Studio action has a CLI/MCP twin. Since ADR 0803 (2026-11-26) it is Claude's canvas: Claude drives the views and a person looks, pans and picks. ~~22~~ 23 guardrails govern it, two of them retired; the count of capabilities it reaches (~~78.5 % of 1363~~) is no longer kept, and [[doc-studio-coverage]] is a plain inventory of 1476 engine capabilities ([[studio-guardrails]], [[adr-thread-studio-electron]]).
 - **Much of the capability is library-only** and has no case key or CLI/MCP route:
   - ~~overset ([[overset-mesh]])~~ (one form runs from a case since ADR 1163), immersed solids ([[immersed-solid]]) and ~~the planar slider~~ (in the case tree since ADR 1035);
   - the acoustics stack (impedance, sponges, wave solver) ([[aeroacoustics]]);
   - AMR/directional refinement and the tet mesher;
   - the co-simulation coupler;
-  - the structural solver ([[structural-solver]]).
+  - ~~the structural solver~~ (runs from a [[solid-case-file]] with `rcfd solid` and `solid_run` since ADR 0873; the flow case has no route to it).
 
   Users reach rcfd through the [[case-file]] (49 schema sections, [[doc-case-schema]]), [[run]]s and [[field-store]] playback.
 
@@ -39,16 +39,18 @@ The process is evidence-first and agent-driven, with written roles ([[lead]], [[
 - **Misses:** a miss stays a [[known-miss]] and is never tuned away. "Done" follows the registered rule ([[roadmap-status]]). The maintainer approves lines of work, not single results.
 - **Partial by rule:** many items are partial only by that rule (a check met only after an amendment, an equivalent mutant, or the maintainer not yet closing it) rather than by a missed acceptance. That makes a large maintainer queue, mostly in the structural line.
 - **Gate:** the full [[gate]] runs daily in CI and attributes failures to ADRs ([[test-to-adr-index]]). Per-merge checks are reduced and recorded in the ledger.
-- **Stop conditions on new agents (since 2026-11-21):** three unread reports, the escaped-defect rate, a red gate, or more than 4 agents ([[adr-thread-process-measures-and-roadmap-form]]).
+- **Stop conditions on new agents (since 2026-11-21):** three unread reports, the escaped-defect rate, a red gate, or more than ~~4~~ 16 agents (the maintainer, 2026-12-16; [[doc-process-lead-process]]) ([[adr-thread-process-measures-and-roadmap-form]]).
 - **Defaults on hold:** the maintainer's answers of 2026-11-18 hold every result-moving default change in the numerics and moving-mesh areas "until the fan path needs it". New keys are approved as additive golden edits.
 
 ## What changed by 2026-12-22 (d9f1af34a)
 
-This part covers four topics only: moving meshes, mesh recipes, case checking and the fan. The rest of the page is still the state of 2026-11-25. What is not ingested is listed in [[ingest-plan]].
+This part covers moving meshes, mesh recipes, case checking, the fan, the solid case file and the user documents. The rest of the page is still the state of 2026-11-25, except where a line says otherwise. What is not ingested is listed in [[ingest-plan]].
 
 - **Roadmap:** 1075 items, 641 done, 271 partial, 163 todo ([[roadmap]]).
 - **Moving meshes:** a sliding rotor can now carry k-omega SST, walls that deform, a mesh from a file and any axis, and its speed can be solved from the flow torque. BDF2 on the sliding step is a library call. The planar slider, local remeshing and one form of overset run from a case file ([[sliding-mesh]], [[dynamic-mesh]], [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]]).
 - **Meshes as files:** `build_mesh` runs 19 generator families and stores the mesh with its recipe; `mesh.generator` is to be retired from what the tools write ([[adr-thread-mesh-recipes-and-build-mesh]]). Exodus II, CalculiX and CGNS can be read ([[adr-thread-mesh-file-readers]]).
+- **Solid cases:** a solid case file can ask for nearly every analysis, material and region type of the structural library, and `rcfd solid`, `solid_run` and a project run execute it ([[adr-thread-solid-case-analyses-and-materials]], [[adr-thread-solid-case-regions-and-shells]]). The structural line stands at 259 of 355 items done.
+- **Python:** `rcfd_py` runs a case inside the Python process (F-083 done, ADR 1171) ([[rcfd-python]]).
 - **Case checking:** `validate_case` reports located faults by code before a run. A run started by `start_run` has no project sandbox of its own ([[adr-thread-validate-case-diagnostics]]).
 - **FAN-01:** the design point is a converged time march. The shaft power is within its band and the pressure rise is 80.31 Pa against 126.46 Pa measured ([[adr-thread-fan01-design-point]]). A public compressor case is chosen for the interfaces and not run ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
 
@@ -62,7 +64,7 @@ This part covers four topics only: moving meshes, mesh recipes, case checking an
 - **FAN-01 rotating solve** has been the central open problem since ADR 0075 ([[fan-01]], [[f-126]], [[adr-thread-fan01-rotating-solve]]). The deficit is attributed to numerical swirl from momentum convection, and the steady bladed run limit-cycles. MRF is blocked on the bladed passage, and wave 49 located the drivers, but every fix was "not accepted". EXP-ROT and M-FAN-B are proposed next steps ([[doc-milestone-fan]]).
 - **Computer fan (120 mm):** there is no open reference. It needs a fan measured under [[doc-fan-measurement-protocol]]. Until then the [[design-loop]] (optimisers, [[design-ledger]], [[gaussian-process-surrogate]], [[fidelity-management]], [[hypothesis-record]]) ranks variants of the reduced-order model, not real fans ([[computer-fan-target]]).
 - **Sliding mesh** runs from a case file for the full annulus (F-303, ADR 0637) and the sector (F-711, ADR 0646). It is limited to laminar constant-property PISO/PIMPLE with Euler and no restart ([[sliding-mesh]], [[adr-thread-sliding-mesh-rotor-stator]]).
-- **Structural solver:** a broad, verified-only library ([[rcfd-fem]], `rcfd_api::solid_case`): static, modal, buckling, dynamics, rotordynamics, nonlinear, contact, fracture and fatigue. It was planned as 66 packages on 2026-11-12 and mostly built within a week ([[adr-thread-structural-plan]]). It has one published-reference comparison (the hinged roof, ADR 0716) and no measured one. The CLI, MCP, flow case and Studio have no route to it yet (F-404, F-405; approved but unbuilt keys F-593, F-605, F-621, F-625, F-842; ~~F-616~~ done, ADR 0785: superelements and interface enrichment from a case file). The milestone fan-structure (ADR 0779) maps 39 items and reads 72 %, not met.
+- **Structural solver:** a broad, verified-only library ([[rcfd-fem]], `rcfd_api::solid_case`): static, modal, buckling, dynamics, rotordynamics, nonlinear, contact, fracture and fatigue. It was planned as 66 packages on 2026-11-12 and mostly built within a week ([[adr-thread-structural-plan]]). It has one published-reference comparison (the hinged roof, ADR 0716) and no measured one. ~~The CLI, MCP, flow case and Studio have no route to it yet~~ Since December 2026 nearly all of it can be asked for in a [[solid-case-file]], run by `rcfd solid`, by the MCP tool `solid_run` or as a run of a project (F-405, F-990 done) ([[adr-thread-solid-case-analyses-and-materials]], [[adr-thread-solid-case-regions-and-shells]]); the flow case still has no route (F-404), and F-605 and F-625 have no key. The milestone fan-structure (ADR 0779) maps 39 items and reads ~~72 %~~ 86 % at d9f1af34a, not met.
 - **Numerics:** November's work was diagnosis plus opt-ins. The only default change was the coarsest dense LU order of the scalar [[amg]] (F-471), approved hash by hash. Transient RANS on PIMPLE exists for [[k-omega-sst]], [[k-epsilon]] and [[spalart-allmaras]]; k-epsilon's BDF2 order miss has no known cause ([[adr-thread-piso-stability-consistent-correctors]], [[adr-thread-transient-rans]]).
 
 ## Main threads
@@ -80,7 +82,7 @@ This part covers four topics only: moving meshes, mesh recipes, case checking an
 > [[doc-readme]] and [[doc-dynamic-mesh]] say transient sliding-mesh solves run from a case file. The ADRs confirm it: ADR 0637 c1 met, bit for bit against the in-process run; ADR 0646 done. The "not available" line in [[doc-roadmap-overview]], reviewed 2026-11-18 after both ADRs, is stale ([[sliding-mesh]]).
 
 > [!success] Settled — structural solver
-> [[doc-product]] and the Studio plan say a structural solver "does not exist". The library does exist (see above). What is true is that the Studio, CLI and MCP have no route to it and the Studio has no stress/strain colouring. The documentation review of 2026-11-18 (G12) already calls the wording stale ([[structural-solver]], [[roadmap-structural-solver]]).
+> [[doc-product]] and the Studio plan say a structural solver "does not exist". The library does exist (see above). ~~What is true is that the Studio, CLI and MCP have no route to it and the Studio has no stress/strain colouring.~~ Since ADRs 0840 and 0873 the CLI and MCP run it, and the Studio shows a structural layout with displacement and von Mises stress. The documentation review of 2026-11-18 (G12) already calls the wording stale ([[structural-solver]], [[roadmap-structural-solver]]).
 
 > [!warning] Stale roadmap entries and docs (within the repo)
 > The ingest found many places where an ADR's outcome or the maintainer's answer is newer than a roadmap gap, a status or a doc sentence. Examples:
@@ -100,7 +102,7 @@ This part covers four topics only: moving meshes, mesh recipes, case checking an
 - ~~ADR 0762 Q4: the compared quantity and convergence rule for FAN-01, deferred until F-878 and F-879 report.~~ Answered 2026-11-22: compared quantities by ADR 0765 Q1 (b); the convergence rule after F-885 reports (ADR 0766 Q2) ([[adr-thread-fan01-design-point]]).
 - F-877: a person must read the FAN-01 measurement's uncertainty and air density.
 - The default for `solver.component_diagonal` (`averaged` vs `corrected`) ([[component-diagonal]]).
-- The structural defaults pending approval (warm-start local update, contact line search, stagnation held) and the entry points F-404/F-405 ([[roadmap-structural-solver]]).
+- The structural defaults pending approval (warm-start local update, contact line search, stagnation held) and the entry point F-404 (~~F-405~~ done) ([[roadmap-structural-solver]]).
 - Close the FAN-01 diagnosis or choose another reference case for the rotating-machinery path ([[fan-01]]).
 
 ## Next for the wiki

@@ -75,4 +75,5 @@ From the ADRs read in full or nearly so:
 
 - [[solid-case-file]], [[doc-solid-case-file]], [[structural-solver]], [[rcfd-fem]], [[rcfd-io]], [[roadmap-structural-solver]]
 - [[adr-thread-solid-case-analyses-and-materials]], [[adr-thread-structural-case-file-and-fan-blade]], [[adr-thread-structural-beams-shells]]
+- [[adr-thread-structural-basic-tier]], [[adr-thread-structural-verification-elements]], [[adr-thread-structural-plan]]
 - [[adr-thread-mesh-file-readers]], [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-validate-case-diagnostics]]

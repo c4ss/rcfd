@@ -12,19 +12,17 @@ How to compile rcfd's existing docs into this wiki. Follows the ingest loop in `
 
 ## Backlog after the slice of 2026-12-22
 
-The wiki was at 045708b9 (2026-11-25) and the repository at d9f1af34a. The slice took moving meshes, mesh recipes and readers, case checking, and the fan. [[stale-report]] lists every changed file; this is the order to take the rest in. An ADR counts as open here when no source page links to it.
+The wiki was at 045708b9 (2026-11-25) and the repository at d9f1af34a. The first slice took moving meshes, mesh recipes and readers, case checking, and the fan; the second took the user documents that changed most, the solid case file and the structural entry points. [[stale-report]] lists every changed file; this is the order to take the rest in. An ADR counts as open here when no source page links to it.
 
-1. **User documents that changed most:** `README.md`, `docs/roadmap-overview.md`, `docs/case-schema.md` and its section pages, `docs/solid-case-file.md`, `docs/structural-solver.md`, `docs/studio-coverage.md`, then `docs/interchange-formats.md`, `docs/reference-data.md`, `docs/cosimulation-protocol.md`, `docs/python.md`, `docs/mesh-quality.md`, and the process pages `agent-rules.md` and `lead-process.md`.
-2. **Solid case file and structural entry points:** ADRs 0840, 0847, 0849, 0863 to 0873 (the solid ones), 0913 to 0923, 0949, 1001 to 1005, 1010, 1011, 1016, 1066, 1071, 1100, 1150, 1153, 1255, 1256, 1264, 1268, 1270, 1271, 1278 to 1280, 1282, 1284, 1285, 1287, 1288, 1293; shells and wedges 0937, 0940, 0991, 0993, 1000, 1060, 1064, 1117; the analysis set-up file 1079.
-3. **Feature registry:** ADRs 0947, 0955, 0956, 0960, 0963, 0965 to 0969, 1238. The page [[adr-thread-validate-case-diagnostics]] uses the registry and does not describe how it was built.
-4. **Studio canvas and export:** ADRs 0803, 0805, 0807, 0808, 0813, 0817, 0823, 0825, 0826, 0828, 0830, 0832, 0836 to 0839, 0841 to 0845, 0848, 0850, 0851, 0853, 0854, 0859, 0860, 0862, 0871, 0881, 1031, 1032, 1036, 1037, 1040, 1042, 1043, 1046, 1049 to 1054, 1056 to 1058, 1063, 1070, 1075, 1076, 1090, 1094, 1147, 1148, 1289; runner and file writes 0829, 0833 to 0835, 0865, 0868.
-5. **Structural partials run again:** ADRs 0855 to 0858, 0874, 0875, 0877 to 0880, 0882 to 0912, 0924 to 0930, 0970 to 0986, 1115. Mostly status changes on pages that exist.
-6. **Validation and turbulence:** ADRs 1023, 1024, 1027, 1034, 1039, 1044, 1045, 1047, 1110, 1124 to 1126, 1159, 1162, 1166, 1167 and the LES catalogue 1180 to 1184.
-7. **Speed:** ADRs 0943 and 1096 to 1099.
-8. **CGNS and HDF5 below the reader:** ADRs 1210 to 1213, 1217, 1218, 1239; import re-runs 0936, 0954, 0959, 0961, 0964, 0990, 1009, 1061, 1073, 1091, 1237.
-9. **New physics records:** cavitation and bubble column 1190 to 1196, combustion 1200 to 1203, engine 1220 to 1223, harmonic balance 1112, flutter plan 0933, functional mock-up 1160, Python bindings 1170 and 1171.
-10. **Gate, tests and process:** ADRs 0802, 0804, 0806, 0809, 0812, 0814, 0818, 0934, 0998, 1004, 1038, 1069, 1072, 1080, 1101 to 1103, 1113, 1132 to 1145, 1149, 1156, 1157, 1161, 1168, 1234 to 1236, 1240, 1244 to 1249.
-11. **What is left over:** 0794, 0795, 0798, 0799, 0846, 0861, 1013, 1015, 1030, 1033, 1048, 1050, 1164.
+1. **Feature registry:** ADRs 0947, 0955, 0956, 0960, 0963, 0965 to 0969, 1238. The page [[adr-thread-validate-case-diagnostics]] uses the registry and does not describe how it was built.
+2. **Studio canvas and export:** ADRs 0803, 0805, 0807, 0808, 0813, 0817, 0823, 0825, 0826, 0828, 0830, 0832, 0836 to 0839, 0841 to 0845, 0848, 0850, 0851, 0853, 0854, 0859, 0860, 0862, 0871, 0881, 1031, 1032, 1036, 1037, 1040, 1042, 1043, 1046, 1049 to 1054, 1056 to 1058, 1063, 1070, 1075, 1076, 1090, 1094, 1147, 1148, 1289; runner and file writes 0829, 0833 to 0835, 0865.
+3. **Structural partials run again:** ADRs 0855 to 0858, 0874, 0875, 0877 to 0880, 0882 to 0912, 0924 to 0930, 0970 to 0986, 1115. Mostly status changes on pages that exist.
+4. **Validation and turbulence:** ADRs 1023, 1024, 1027, 1034, 1039, 1044, 1045, 1047, 1110, 1124 to 1126, 1159, 1162, 1166, 1167 and the LES catalogue 1180 to 1184.
+5. **Speed:** ADRs 0943 and 1096 to 1099.
+6. **CGNS and HDF5 below the reader:** ADRs 1210 to 1213, 1217, 1218, 1239; import re-runs 0936, 0954, 0959, 0961, 0964, 0990, 1009, 1061, 1073, 1091, 1237.
+7. **New physics records:** cavitation and bubble column 1190 to 1196, combustion 1200 to 1203, engine 1220 to 1223, harmonic balance 1112, flutter plan 0933, functional mock-up 1160, Python bindings 1170 and 1171.
+8. **Gate, tests and process:** ADRs 0802, 0804, 0806, 0809, 0812, 0814, 0818, 0934, 0998, 1004, 1038, 1069, 1072, 1080, 1101 to 1103, 1113, 1132 to 1145, 1149, 1156, 1157, 1161, 1168, 1234 to 1236, 1240, 1244 to 1249.
+9. **What is left over:** 0794, 0795, 0798, 0799, 0846, 0861, 1013, 1015, 1030, 1033, 1048, 1050, 1164.
 
 Not part of any slice so far: a search for missing links between the new pages and the foundation pages, and [[open-gaps]].
 

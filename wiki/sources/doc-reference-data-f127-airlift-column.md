@@ -22,12 +22,7 @@ Measured gas-fraction profiles of an airlift bubble column (CC0 data set).
 
 The section text follows verbatim so that every value, citation and verification label is quoted exactly. Headings are demoted and relative links rebased to the repo.
 
-Read 2026-12-16 for ADR 1191, from files fetched that day by the 4TU API; nothing here is from memory. Source: M. M.
-Mandalahalli, E. C. Wagner, L. M. Portela, R. F. Mudde, "Experimental data: electrolyte effects on hydrodynamics in an
-airlift bubble column", 4TU.ResearchData, version 1, DOI 10.4121/15087255.v1, licence CC0 (its paper: AIChE Journal,
-DOI 10.1002/aic.16696, not read). Files: the ReadMe PDF (sha256 `c3aa4b0f8d08af4d7e2051c49921d8eb40fe75dd8fe759b6954a224e029c9c0c`),
-`Gas fraction profiles.xlsx` (sha256 `a1607b9a740828d51f0d93e48e3a7acce79e32b183a035c71549f68ab1c9c996`),
-`bubble size distribution-data.xlsx` (sha256 `a2468b83f7c6e00b5db4026602c0d5391f4f8e0990844e3f9e44bfbcc6feae38`).
+Read 2026-12-16 for ADR 1191, from files fetched that day by the 4TU API; nothing here is from memory. Source: M. M. Mandalahalli, E. C. Wagner, L. M. Portela, R. F. Mudde, "Experimental data: electrolyte effects on hydrodynamics in an airlift bubble column", 4TU.ResearchData, version 1, DOI 10.4121/15087255.v1, licence CC0 (its paper: AIChE Journal, DOI 10.1002/aic.16696, not read). Files: the ReadMe PDF (sha256 `c3aa4b0f8d08af4d7e2051c49921d8eb40fe75dd8fe759b6954a224e029c9c0c`), `Gas fraction profiles.xlsx` (sha256 `a1607b9a740828d51f0d93e48e3a7acce79e32b183a035c71549f68ab1c9c996`), `bubble size distribution-data.xlsx` (sha256 `a2468b83f7c6e00b5db4026602c0d5391f4f8e0990844e3f9e44bfbcc6feae38`).
 
 | Quantity | Source | Value and use |
 | --- | --- | --- |
@@ -48,3 +43,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 
 - [[doc-reference-data]] (hub)
 - [[roadmap-multiphase-and-particles]]
+- [[doc-reference-data-f127-venturi-cavity]], [[adr-thread-vof-multiphase-particles]]
