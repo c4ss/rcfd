@@ -120,3 +120,13 @@ May these two existing test rows change, so that the key can be accepted as deci
 
 1. `crates/rcfd-api/tests/feature_registry_f1111.rs:494-501`, `sl_time_scheme`: (a) its firing side takes `"bdf2_bounded"`, which stays refused: recommended; (b) not: the key stays refused.
 2. `crates/rcfd-api/tests/sliding_bdf2_f1047.rs`, R1, the row `("the case key", solver("time_scheme = \"bdf2\""))`: (a) remove it: recommended; (b) not: the key stays refused.
+
+## Amendment 1 (2026-12-22, after the re-run on 7a704ce40 and the run of K on the scratch copy, before the code on the branch and the run on it)
+
+1. **The answer has arrived.** The maintainer approved on 2026-12-22 (second list, 5, as the lead relayed it: "i approve all six changes") the edits asked for above: `sl_time_scheme` takes
+   `"bdf2_bounded"`, and the row "the case key" of R1 goes. The key comes onto the branch, with the edit of decision 16; each edit is a commit of its own.
+2. **One more existing test broke on the copy**, which the reading above had not found: the row `BASE_SCHEMA` of D1 in `sliding_deforming_case_f1044.rs`, a digest of the whole schema with its
+   texts. **K6 missed in the run on the copy** for this row alone. The maintainer approved its removal (second list, 6); it came with the merge of `approved-1222b`.
+3. **The runs to come**, once, on the head that holds the merge, the key and the edits: the whole re-run of ADR 1286's table again, since the merge changes the fluid load of moving walls
+   (F-1246, ADR 1305), and K1 to K6. All limits are unchanged. X0 then runs the two test files edited here in their edited form. K's rows K1 to K5 were all met on the copy, so they are not blind. The text of the schema of `mesh.sliding` says
+   what runs.

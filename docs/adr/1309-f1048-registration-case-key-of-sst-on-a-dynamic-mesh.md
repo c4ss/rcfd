@@ -105,3 +105,12 @@ What ADR 1295 lists, without the case key; SST with `[dynamic_mesh.wall_displace
 
 May the block `crates/rcfd-api/tests/sst_dynamic_mesh_f1048.rs:302-306` ("the case file still refuses the combination") be removed? (a) Yes: recommended, and the only way to the acceptance of F-1259. (b) No: the case file
 keeps the refusal.
+
+## Amendment 1 (2026-12-22, after the re-run on 7a704ce40 and the run of P on the scratch copy, before the code on the branch and the run on it)
+
+1. **The answer has arrived.** The maintainer approved on 2026-12-22 (second list, 5, as the lead relayed it: "i approve all six changes") the removal of the block "the case file" of E in
+   `sst_dynamic_mesh_f1048.rs` (lines 303 to 306; "302-306" above is off by one). The key comes onto the branch with it and with the edit of decision 17, each edit a commit of its own.
+2. **P6 missed in the run on the copy** for one row, the digest `BASE_SCHEMA` of `sliding_deforming_case_f1044.rs`, which the changed schema text breaks (ADR 1308, amendment 1). Its removal is approved (second list, 6) and
+   came with the merge of `approved-1222b`.
+3. **The runs to come**, once, on the head that holds the merge, the key and the edits: the whole re-run of ADR 1295's table again (the merge changes the fluid load of moving walls, F-1246) and P1 to P6. All limits are
+   unchanged. P1 to P5 were all met on the copy, so they are not blind.
