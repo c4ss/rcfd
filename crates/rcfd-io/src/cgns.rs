@@ -210,15 +210,21 @@ pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
 
 /// [`read_file`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
 pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
-    read(std::fs::read(path)?, failed)
+    read(std::fs::read(path)?, failed).map(|(m, _)| m)
 }
 
 /// Read the bytes of a CGNS file in HDF5 form into a mesh: one `CGNSBase_t` of 3-D cells, one unstructured `Zone_t`.
 pub fn read_bytes(bytes: Vec<u8>) -> Result<Mesh> {
+    read_bytes_with_dropped(bytes).map(|(m, _)| m)
+}
+
+/// [`read_bytes`], with the elements that are not in the mesh, counted by type (ADR 1339): face elements that are a face of no
+/// cell and that no `BC_t` names.
+pub fn read_bytes_with_dropped(bytes: Vec<u8>) -> Result<(Mesh, Vec<(String, usize)>)> {
     read(bytes, &mut None)
 }
 
-fn read(bytes: Vec<u8>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
+fn read(bytes: Vec<u8>, failed: &mut Option<MeshTopology>) -> Result<(Mesh, Vec<(String, usize)>)> {
     let file = File::from_bytes(bytes)?;
     let root = file.root()?;
     let top = kids(&root)?;
@@ -410,6 +416,7 @@ fn read(bytes: Vec<u8>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
     }
 
     let mut patches = Vec::new();
+    let mut named: HashSet<i64> = HashSet::new();
     if let Some((_, zbc)) = by_label(zone, "ZoneBC_t")?.first() {
         let mut bcs = by_label(zbc, "BC_t")?;
         bcs.sort_by(|a, b| a.0.cmp(&b.0)); // HDF5 keeps no order of children (the file mapping, "The Child Table")
@@ -433,13 +440,15 @@ fn read(bytes: Vec<u8>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
                 }
             };
             let faces = match location.as_str() {
-                "FaceCenter" => ids
-                    .iter()
-                    .map(|i| match elements.get(i) {
-                        Some(Element::Face(f)) => Ok(f.clone()),
-                        _ => err(format!("BC_t {name}: element {i} is not a face element"), "9.3"),
-                    })
-                    .collect::<Result<Vec<_>>>()?,
+                "FaceCenter" => {
+                    named.extend(&ids);
+                    ids.iter()
+                        .map(|i| match elements.get(i) {
+                            Some(Element::Face(f)) => Ok(f.clone()),
+                            _ => err(format!("BC_t {name}: element {i} is not a face element"), "9.3"),
+                        })
+                        .collect::<Result<Vec<_>>>()?
+                }
                 "Vertex" => {
                     let set: HashSet<usize> = ids.iter().map(|&n| node(n)).collect::<Result<_>>()?;
                     boundary_faces(&cells)
@@ -461,7 +470,44 @@ fn read(bytes: Vec<u8>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
             });
         }
     }
-    Mesh::from_cell_faces_keeping(points, &cells, &patches, failed)
+    let dropped = dropped_faces(&elements, &named, &cells);
+    Ok((
+        Mesh::from_cell_faces_keeping(points, &cells, &patches, failed)?,
+        dropped,
+    ))
+}
+
+/// The face elements that no `BC_t` names (`named`) and that are a face of no cell, by type (ADR 1339 D1).
+fn dropped_faces(
+    elements: &BTreeMap<i64, Element>,
+    named: &HashSet<i64>,
+    cells: &[Vec<Vec<usize>>],
+) -> Vec<(String, usize)> {
+    let key = |f: &[usize]| {
+        let mut k = f.to_vec();
+        k.sort_unstable();
+        k
+    };
+    let mut left: Vec<Vec<usize>> = Vec::new();
+    for (id, e) in elements {
+        if let (Element::Face(f), false) = (e, named.contains(id)) {
+            left.push(key(f));
+        }
+    }
+    if left.is_empty() {
+        return Vec::new();
+    }
+    let used: HashSet<Vec<usize>> = cells.iter().flatten().map(|f| key(f)).collect();
+    let mut by: BTreeMap<&str, usize> = BTreeMap::new();
+    for f in left.iter().filter(|f| !used.contains(*f)) {
+        let kind = match f.len() {
+            3 => "TRI_3",
+            4 => "QUAD_4",
+            _ => "NGON_n",
+        };
+        *by.entry(kind).or_default() += 1;
+    }
+    by.into_iter().map(|(k, n)| (k.to_string(), n)).collect()
 }
 
 /// The faces of exactly one cell, in the order the cells first meet them.
