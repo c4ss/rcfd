@@ -300,6 +300,7 @@ impl PimpleSolver {
             wall_dpdn,
             &[],
             None,
+            None,
         )
     }
 
@@ -329,15 +330,17 @@ impl PimpleSolver {
             wall_dpdn,
             &crate::sliding_periodic::PeriodicSlidingStep::wrap_patches(),
             step.reimage.as_ref(),
+            None,
         )
     }
 
     /// The step of [`step_sliding`](Self::step_sliding) and [`step_sliding_periodic`](Self::step_sliding_periodic):
     /// the patches named in `resizable` may change their size (they must be cyclic in both meshes); every other patch must
     /// keep its name, kind and size. `reimage` (ADR 0634 R2) turns the rotor cells' velocity and its history before the
-    /// step; `None` leaves them as they are.
+    /// step; `None` leaves them as they are. `bdf2` is `None` for an Euler step and holds the oldest level, when there is one,
+    /// for a BDF2 step, whose `step_mesh_flux` is then the three-level one (ADR 1286).
     #[allow(clippy::too_many_arguments)]
-    fn sliding_advance(
+    pub(super) fn sliding_advance(
         &mut self,
         who: &str,
         dt: f64,
@@ -349,11 +352,20 @@ impl PimpleSolver {
         wall_dpdn: Vec<f64>,
         resizable: &[&str],
         reimage: Option<&crate::sliding_periodic::Reimage>,
+        bdf2: Option<Option<super::sliding_bdf2::OlderLevel>>,
     ) -> Result<StepInfo, String> {
-        if self.settings.time_scheme != TimeScheme::ImplicitEuler {
-            return Err(format!(
-                "{who}: a moving mesh supports the implicit Euler time scheme only"
-            ));
+        match &bdf2 {
+            None if self.settings.time_scheme != TimeScheme::ImplicitEuler => {
+                return Err(format!(
+                    "{who}: a moving mesh supports the implicit Euler time scheme only"
+                ));
+            }
+            Some(_) if self.settings.time_scheme != TimeScheme::Bdf2 || self.settings.fractional.is_some() => {
+                return Err(format!(
+                    "{who}: set the time scheme BDF2 and no fractional-step advance"
+                ));
+            }
+            _ => {}
         }
         if g.n_cells() != self.geom.n_cells() {
             return Err(format!(
@@ -370,6 +382,12 @@ impl PimpleSolver {
             || !(wall_dpdn.is_empty() || wall_dpdn.len() == nb)
         {
             return Err(format!("{who}: the step's data do not fit its mesh"));
+        }
+        if let Some(Some(o)) = &bdf2 {
+            let two_levels = self.hist_u.iter().all(|h| h.older.is_some());
+            if o.phi.len() != nf || o.vol.len() != g.n_cells() || o.defect.len() != ni || !two_levels {
+                return Err(format!("{who}: the oldest level does not fit the step or the solver"));
+            }
         }
         let same_patches = {
             let (a, b) = (self.geom.mesh.patches(), g.mesh.patches());
@@ -438,7 +456,7 @@ impl PimpleSolver {
             }
         }
         let vol_new = g.mesh.cell_volumes();
-        let defect = if self.settings.ddt_correction {
+        let mut defect = if self.settings.ddt_correction {
             let (own, nei) = (g.mesh.owner(), g.mesh.neighbour());
             (0..ni)
                 .map(|f| {
@@ -452,6 +470,23 @@ impl PimpleSolver {
             vec![0.0; ni]
         };
         self.phi_hist = History::new(step_phi_old.clone());
+        // ADR 1286: the oldest level; without it a BDF2 step is an Euler step
+        let start = matches!(&bdf2, Some(None));
+        let mut vol_older = None;
+        if let Some(o) = bdf2.flatten() {
+            if self.settings.ddt_correction {
+                let (own, nei) = (g.mesh.owner(), g.mesh.neighbour());
+                let (_, c1, c2) = super::sliding_bdf2::weights(dt / o.dt_old);
+                for (f, d) in defect.iter_mut().enumerate() {
+                    let (a, b, w) = (own[f], nei[f], g.weights[f]);
+                    let r00 = w * o.vol[a] / vol_new[a] + (1.0 - w) * o.vol[b] / vol_new[b];
+                    *d = c1 * *d - c2 * r00 * o.defect[f];
+                }
+            }
+            self.phi_hist.older = Some(o.phi);
+            self.phi_hist.dt_old = Some(o.dt_old);
+            vol_older = Some(o.vol);
+        }
         self.phi = step_phi_old;
         self.fs_q = Vec::new();
         self.geom = g;
@@ -460,12 +495,17 @@ impl PimpleSolver {
             vol_old,
             defect,
             wall_dpdn,
-            vol_older: None,
+            vol_older,
         });
         // ADR 0352 D2: the step-consistent face coefficient is not defined across a sliding interface; this step keeps the
         // default one
         let rc = std::mem::replace(&mut self.settings.rhie_chow_step_consistent, false);
+        let scheme = self.settings.time_scheme;
+        if start {
+            self.settings.time_scheme = TimeScheme::ImplicitEuler;
+        }
         let info = self.step_moving(dt, resizable);
+        self.settings.time_scheme = scheme;
         self.settings.rhie_chow_step_consistent = rc;
         self.ale = None;
         info

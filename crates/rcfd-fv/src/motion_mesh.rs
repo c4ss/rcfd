@@ -13,13 +13,14 @@ use crate::bc::{FixedValue, Profile};
 use crate::field::VectorField;
 use crate::fsi::WallPressure;
 use crate::geometry::FvGeometry;
+use crate::pimple::sliding_bdf2::{OlderLevel, SlidingHistory};
 use crate::pimple::{PimpleSolver, StepInfo};
 use crate::region_dof::DofSystem;
 use crate::sixdof::{
     patch_force_moment, patch_force_moment_face_viscosity, patch_force_moment_wall_gradient, Body, BodyState,
     Integrator, Placement, QUAT_IDENTITY,
 };
-use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, SlidingStep};
+use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, PartCoupling, SlidingStep};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
@@ -509,6 +510,10 @@ pub enum StepData {
     Sliding(SlidingStep, Vec<f64>),
     /// The sector join (`PimpleSolver::step_sliding_periodic`).
     PeriodicSliding(PeriodicSlidingStep, Vec<f64>),
+    /// The annulus join with BDF2 (`PimpleSolver::step_sliding_bdf2`).
+    SlidingBdf2(SlidingStep, Option<OlderLevel>, Vec<f64>),
+    /// The sector join with BDF2 (`PimpleSolver::step_sliding_periodic_bdf2`).
+    PeriodicSlidingBdf2(PeriodicSlidingStep, Option<OlderLevel>, Vec<f64>),
     /// A moved mesh (`PimpleSolver::step_ale_with_walls`).
     Moved {
         /// The geometry of the moved mesh.
@@ -526,6 +531,8 @@ impl StepData {
         match self {
             StepData::Sliding(st, dpdn) => s.step_sliding(dt, st, dpdn),
             StepData::PeriodicSliding(st, dpdn) => s.step_sliding_periodic(dt, st, dpdn),
+            StepData::SlidingBdf2(st, older, dpdn) => s.step_sliding_bdf2(dt, st, older, dpdn),
+            StepData::PeriodicSlidingBdf2(st, older, dpdn) => s.step_sliding_periodic_bdf2(dt, st, older, dpdn),
             StepData::Moved { geom, mesh_flux, walls } => s.step_ale_with_walls(dt, geom, mesh_flux, walls),
         }
     }
@@ -633,6 +640,8 @@ pub struct SlidingJoin {
     nu: f64,
     pending: Option<PendingMesh>,
     record: Option<JoinRecord>,
+    /// The step before, when the join steps with BDF2 (F-1047, ADR 1286).
+    bdf2: Option<SlidingHistory>,
 }
 
 /// `m` with the cell zone `rotor` of its rotor cells (ADR 0637 D2, ADR 0646 P1).
@@ -685,7 +694,23 @@ impl SlidingJoin {
             nu,
             pending: None,
             record: None,
+            bdf2: None,
         }
+    }
+
+    /// Step with BDF2 (F-1047, ADR 1286) or, with `false`, with implicit Euler as a new join does; set
+    /// `settings.time_scheme` of the solver to match. The first step after the call is an Euler step. The pose's speed must be
+    /// that of the end of the step: a constant or a solved one, not the mean speed of a varying [`Prescribed`] angle.
+    /// Refused, with the join unchanged: turning walls at rest, shaft walls and a radial inlet, which are not checked with it.
+    pub fn set_bdf2(&mut self, on: bool) -> Result<(), String> {
+        if on && !(self.turning_walls.is_empty() && self.shaft_walls.is_empty() && self.radial_inlet.is_none()) {
+            return Err(
+                "BDF2 on the sliding mesh is not available with turning walls at rest, shaft walls or a radial inlet"
+                    .into(),
+            );
+        }
+        self.bdf2 = on.then(SlidingHistory::new);
+        Ok(())
     }
 
     /// The join with the turning walls at rest of the annulus (F-1199, ADR 1154 K): each one's pressure gradient
@@ -818,7 +843,11 @@ impl MeshTechnique for SlidingJoin {
                         q.message()
                     ));
                 }
-                let st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
+                let mut st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?;
+                let older = match &mut self.bdf2 {
+                    Some(h) => h.annulus(s, cur, &new, &mut st, PartCoupling::LargestTarget, dt)?,
+                    None => None,
+                };
                 // ADR 1155 D2: the radial inlet at the turned face centres, as ADR 1123's SW sets it
                 if let Some((patch, v)) = &self.radial_inlet {
                     set_radial_inlet(&mut s.u, &st.geom, patch, *v)?;
@@ -829,6 +858,9 @@ impl MeshTechnique for SlidingJoin {
                 } else {
                     rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, wall_omega, dt)?
                 };
+                if let Some(o) = &older {
+                    o.wall_gradients(&s.u, &st.geom, &self.walls, &mut dpdn)?;
+                }
                 // ADR 1154 K: the turning walls at rest, on the step's new geometry
                 for (name, origin, axis, rate) in &self.turning_walls {
                     turning_surface_gradients(&mut dpdn, &st.geom, std::slice::from_ref(name), *origin, *axis, *rate)?;
@@ -846,7 +878,10 @@ impl MeshTechnique for SlidingJoin {
                     flux_residual: None,
                 });
                 self.pending = Some(PendingMesh::Annulus(new));
-                Ok(StepData::Sliding(st, dpdn))
+                Ok(match self.bdf2 {
+                    Some(_) => StepData::SlidingBdf2(st, older, dpdn),
+                    None => StepData::Sliding(st, dpdn),
+                })
             }
             SlidingPair::Sector { iface, cur, coupled } => {
                 if !self.shaft_walls.is_empty() {
@@ -868,18 +903,32 @@ impl MeshTechnique for SlidingJoin {
                         q.message()
                     ));
                 }
-                let st = if *coupled {
+                let mut st = if *coupled {
                     periodic_sliding_step_coupled(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?
                 } else {
                     periodic_sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?
                 };
+                let older = match &mut self.bdf2 {
+                    Some(h) => {
+                        let rule = if *coupled {
+                            PartCoupling::FluxScale
+                        } else {
+                            PartCoupling::Off
+                        };
+                        h.sector(s, cur, &new, &mut st, rule, dt)?
+                    }
+                    None => None,
+                };
                 let gcl = st.gcl_residual;
                 let flux_residual = coupled.then_some(st.flux_residual);
-                let dpdn = if self.walls.is_empty() {
+                let mut dpdn = if self.walls.is_empty() {
                     Vec::new()
                 } else {
                     periodic_rotor_wall_conditions(&mut s.u, &st, &g, &new, &self.walls, wall_omega, dt)?
                 };
+                if let Some(o) = &older {
+                    o.wall_gradients(&s.u, &st.geom, &self.walls, &mut dpdn)?;
+                }
                 self.record = Some(JoinRecord {
                     angle: turned,
                     gcl,
@@ -887,7 +936,10 @@ impl MeshTechnique for SlidingJoin {
                     flux_residual,
                 });
                 self.pending = Some(PendingMesh::Sector(new));
-                Ok(StepData::PeriodicSliding(st, dpdn))
+                Ok(match self.bdf2 {
+                    Some(_) => StepData::PeriodicSlidingBdf2(st, older, dpdn),
+                    None => StepData::PeriodicSliding(st, dpdn),
+                })
             }
         }
     }
@@ -907,6 +959,9 @@ impl MeshTechnique for SlidingJoin {
             (Some(PendingMesh::Annulus(new)), SlidingPair::Annulus { cur, .. }) => *cur = new,
             (Some(PendingMesh::Sector(new)), SlidingPair::Sector { cur, .. }) => *cur = new,
             _ => {}
+        }
+        if let Some(h) = &mut self.bdf2 {
+            h.accept();
         }
     }
 }

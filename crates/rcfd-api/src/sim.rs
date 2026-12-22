@@ -3114,6 +3114,45 @@ impl Simulation {
         }
     }
 
+    /// Step a `[mesh.sliding]` run with BDF2, or with implicit Euler again (F-1047, ADR 1286); k-omega SST follows. The first
+    /// step after the call is an Euler step. Refused, with the run unchanged, for every other scheme, a run without
+    /// `[mesh.sliding]`, and what is not checked with BDF2: the planar slider, turning walls at rest, shaft walls, a radial
+    /// inlet, a motion with an `angle_expression`, step doubling, the adaptive corrector count, the consistent correctors and
+    /// the fractional-step advance. No case key selects it.
+    pub fn set_sliding_time_scheme(&mut self, scheme: TimeScheme) -> std::result::Result<(), String> {
+        let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &mut self.engine) else {
+            return Err("sliding time scheme: the case has no [mesh.sliding]".into());
+        };
+        let bdf2 = match scheme {
+            TimeScheme::ImplicitEuler => false,
+            TimeScheme::Bdf2 => true,
+            _ => return Err("sliding time scheme: implicit Euler or BDF2 only".into()),
+        };
+        if bdf2 {
+            let motion = get_s(&self.case, "mesh.sliding.motion");
+            let angle = format!("motions.{motion}.angle_expression");
+            let unchecked = [
+                (
+                    !motion.is_empty() && !get_s(&self.case, &angle).is_empty(),
+                    "a motion with an angle_expression",
+                ),
+                (
+                    get_f(&self.case, "solver.error_tolerance") > 0.0,
+                    "solver.error_tolerance",
+                ),
+                (s.settings.corrector_control.is_some(), "the adaptive corrector count"),
+                (s.settings.consistent_correctors, "the consistent correctors"),
+                (s.settings.fractional.is_some(), "the fractional-step advance"),
+            ];
+            if let Some((_, what)) = unchecked.iter().find(|x| x.0) {
+                return Err(format!("sliding time scheme: BDF2 is not available with {what}"));
+            }
+        }
+        run.set_bdf2(bdf2)?;
+        s.settings.time_scheme = scheme;
+        Ok(())
+    }
+
     /// The interface faces of the current joined mesh of a `[mesh.sliding]` run (F-303, ADR 0637); `None` without the table.
     pub fn sliding_interface_faces(&self) -> Option<&[usize]> {
         self.sliding.as_ref().map(|s| s.interface_faces())

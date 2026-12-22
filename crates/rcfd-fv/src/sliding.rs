@@ -315,6 +315,147 @@ fn coupled_balance_above(
     Ok(Some((coupling, sol.values)))
 }
 
+/// Closes the mesh flux `m` (per second, set on every other face) on the interface faces of `new`: the outflow of every
+/// interface cell becomes `rate`, the rate of its volume. `size` is the sum of the magnitudes in `rate`. (ADR 0216 M3; the
+/// three-level rate of ADR 1286 D1 is closed by the same solve.)
+pub(crate) fn close_mesh_flux(
+    mesh: &Mesh,
+    new: &SlidingMesh,
+    m: &mut [f64],
+    rate: Vec<f64>,
+    size: impl Fn(usize) -> f64,
+    coupling: PartCoupling,
+) -> Result<(), String> {
+    let (n, nf, ni) = (mesh.n_cells(), mesh.n_faces(), mesh.n_internal_faces());
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let faces = &new.report.interface_faces;
+    let mut t = rate;
+    for f in 0..nf {
+        if !new.is_interface(f) {
+            t[own[f]] -= m[f];
+            if f < ni {
+                t[nei[f]] += m[f];
+            }
+        }
+    }
+    let gcl = interface_balance(mesh, faces, &t)?;
+    let coupled_gcl = match coupling {
+        PartCoupling::Off => None,
+        PartCoupling::LargestTarget => coupled_balance(mesh, faces, &t, &gcl)?,
+        PartCoupling::FluxScale => {
+            // ADR 0659 D1: the term magnitudes of the GCL targets
+            let mut a: Vec<f64> = (0..n).map(size).collect();
+            for f in 0..nf {
+                if !new.is_interface(f) {
+                    a[own[f]] += m[f].abs();
+                    if f < ni {
+                        a[nei[f]] += m[f].abs();
+                    }
+                }
+            }
+            let scale = largest_at(mesh, faces, &a).max(largest_at(mesh, faces, &t));
+            coupled_balance_above(mesh, faces, &t, &gcl, PART_MEAN_TOL * scale)?
+        }
+    };
+    match coupled_gcl {
+        None => {
+            for (k, &f) in faces.iter().enumerate() {
+                m[f] = gcl.values[k];
+            }
+        }
+        // ADR 0638 D2: a part of the interface graph with a mean above rounding, coupled through the faces between parts
+        Some((coupling, values)) => {
+            for (k, &f) in faces.iter().enumerate() {
+                m[f] = values[k];
+            }
+            for (k, &f) in coupling.iter().enumerate() {
+                m[f] += values[faces.len() + k];
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The flux `phi_old` and the velocity `u_old` of an old level, given on the faces and cells of `old_geom`, taken to the faces
+/// of the new joined mesh (ADR 0216 M4): the flux without divergence and the defect of the internal faces. `map` gives the old
+/// face of every new one.
+pub(crate) fn remap_flux(
+    geom: &FvGeometry,
+    new: &SlidingMesh,
+    old_geom: &FvGeometry,
+    map: &[Option<usize>],
+    phi_old: &[f64],
+    u_old: &[Vec3],
+    coupling: PartCoupling,
+) -> Result<(Vec<f64>, Vec<f64>), String> {
+    let mesh = &geom.mesh;
+    let (n, nf, ni) = (mesh.n_cells(), mesh.n_faces(), mesh.n_internal_faces());
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let faces = &new.report.interface_faces;
+    let interp_new = face_flux(geom, u_old, &vec![vec3::ZERO; mesh.n_boundary_faces()]);
+    let interp_old = face_flux(old_geom, u_old, &vec![vec3::ZERO; old_geom.mesh.n_boundary_faces()]);
+    let mut phi = vec![0.0; nf];
+    let mut old_defect = vec![0.0; ni];
+    for f in 0..nf {
+        match map[f] {
+            Some(g) => {
+                phi[f] = phi_old[g];
+                if f < ni {
+                    old_defect[f] = phi_old[g] - interp_old[g];
+                }
+            }
+            None => phi[f] = interp_new[f],
+        }
+    }
+    let mut e = vec![0.0; n];
+    for f in 0..nf {
+        let x = if new.is_interface(f) { 0.0 } else { phi[f] };
+        e[own[f]] -= x;
+        if f < ni {
+            e[nei[f]] += x;
+        }
+    }
+    for &f in faces {
+        e[own[f]] -= interp_new[f];
+        e[nei[f]] += interp_new[f];
+    }
+    let cor = interface_balance(mesh, faces, &e)?;
+    let coupled_cor = match coupling {
+        PartCoupling::Off => None,
+        PartCoupling::LargestTarget => coupled_balance(mesh, faces, &e, &cor)?,
+        PartCoupling::FluxScale => {
+            // ADR 0659 D1: the term magnitudes of the remap targets
+            let mut a = vec![0.0; n];
+            for f in 0..nf {
+                let x = if new.is_interface(f) { interp_new[f] } else { phi[f] };
+                a[own[f]] += x.abs();
+                if f < ni {
+                    a[nei[f]] += x.abs();
+                }
+            }
+            let scale = largest_at(mesh, faces, &a).max(largest_at(mesh, faces, &e));
+            coupled_balance_above(mesh, faces, &e, &cor, PART_MEAN_TOL * scale)?
+        }
+    };
+    match coupled_cor {
+        None => {
+            for (k, &f) in faces.iter().enumerate() {
+                phi[f] = interp_new[f] + cor.values[k];
+            }
+        }
+        // ADR 0638 D2: as for the mesh flux; the defect of a coupling face stays its mapped one
+        Some((coupling, values)) => {
+            for (k, &f) in faces.iter().enumerate() {
+                phi[f] = interp_new[f] + values[k];
+            }
+            for (k, &f) in coupling.iter().enumerate() {
+                phi[f] += values[faces.len() + k];
+            }
+        }
+    }
+    Ok((phi, old_defect))
+}
+
 /// What `PimpleSolver::step_sliding` needs for one step from the old to the new joined mesh (ADR 0216 S2). Public so that a
 /// caller can inspect or alter it.
 #[derive(Debug, Clone)]
@@ -407,50 +548,9 @@ pub fn sliding_step_with(
     }
     let vol_old = old_geom.mesh.cell_volumes().to_vec();
     let vol_new = mesh.cell_volumes();
-    let mut t: Vec<f64> = (0..n).map(|c| (vol_new[c] - vol_old[c]) / dt).collect();
-    for f in 0..nf {
-        if !new.is_interface(f) {
-            t[own[f]] -= m[f];
-            if f < ni {
-                t[nei[f]] += m[f];
-            }
-        }
-    }
-    let gcl = interface_balance(mesh, &faces, &t)?;
-    let coupled_gcl = match coupling {
-        PartCoupling::Off => None,
-        PartCoupling::LargestTarget => coupled_balance(mesh, &faces, &t, &gcl)?,
-        PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the GCL targets
-            let mut a: Vec<f64> = (0..n).map(|c| (vol_new[c].abs() + vol_old[c].abs()) / dt).collect();
-            for f in 0..nf {
-                if !new.is_interface(f) {
-                    a[own[f]] += m[f].abs();
-                    if f < ni {
-                        a[nei[f]] += m[f].abs();
-                    }
-                }
-            }
-            let scale = largest_at(mesh, &faces, &a).max(largest_at(mesh, &faces, &t));
-            coupled_balance_above(mesh, &faces, &t, &gcl, PART_MEAN_TOL * scale)?
-        }
-    };
-    match coupled_gcl {
-        None => {
-            for (k, &f) in faces.iter().enumerate() {
-                m[f] = gcl.values[k];
-            }
-        }
-        // ADR 0638 D2: a part of the interface graph with a mean above rounding, coupled through the faces between parts
-        Some((coupling, values)) => {
-            for (k, &f) in faces.iter().enumerate() {
-                m[f] = values[k];
-            }
-            for (k, &f) in coupling.iter().enumerate() {
-                m[f] += values[faces.len() + k];
-            }
-        }
-    }
+    let rate: Vec<f64> = (0..n).map(|c| (vol_new[c] - vol_old[c]) / dt).collect();
+    let size = |c: usize| (vol_new[c].abs() + vol_old[c].abs()) / dt;
+    close_mesh_flux(mesh, new, &mut m, rate, size, coupling)?;
     let mut swept = vec![0.0; n];
     for f in 0..nf {
         swept[own[f]] += m[f] * dt;
@@ -461,67 +561,7 @@ pub fn sliding_step_with(
     let mean_v = vol_new.iter().sum::<f64>() / n as f64;
     let gcl_residual = (0..n).fold(0.0f64, |a, c| a.max((vol_new[c] - vol_old[c] - swept[c]).abs())) / mean_v;
     // M4: old-level flux and defect
-    let interp_new = face_flux(&geom, u_old, &vec![vec3::ZERO; mesh.n_boundary_faces()]);
-    let interp_old = face_flux(old_geom, u_old, &vec![vec3::ZERO; old.mesh.n_boundary_faces()]);
-    let mut phi = vec![0.0; nf];
-    let mut old_defect = vec![0.0; ni];
-    for f in 0..nf {
-        match map[f] {
-            Some(g) => {
-                phi[f] = phi_old[g];
-                if f < ni {
-                    old_defect[f] = phi_old[g] - interp_old[g];
-                }
-            }
-            None => phi[f] = interp_new[f],
-        }
-    }
-    let mut e = vec![0.0; n];
-    for f in 0..nf {
-        let x = if new.is_interface(f) { 0.0 } else { phi[f] };
-        e[own[f]] -= x;
-        if f < ni {
-            e[nei[f]] += x;
-        }
-    }
-    for &f in &faces {
-        e[own[f]] -= interp_new[f];
-        e[nei[f]] += interp_new[f];
-    }
-    let cor = interface_balance(mesh, &faces, &e)?;
-    let coupled_cor = match coupling {
-        PartCoupling::Off => None,
-        PartCoupling::LargestTarget => coupled_balance(mesh, &faces, &e, &cor)?,
-        PartCoupling::FluxScale => {
-            // ADR 0659 D1: the term magnitudes of the remap targets
-            let mut a = vec![0.0; n];
-            for f in 0..nf {
-                let x = if new.is_interface(f) { interp_new[f] } else { phi[f] };
-                a[own[f]] += x.abs();
-                if f < ni {
-                    a[nei[f]] += x.abs();
-                }
-            }
-            let scale = largest_at(mesh, &faces, &a).max(largest_at(mesh, &faces, &e));
-            coupled_balance_above(mesh, &faces, &e, &cor, PART_MEAN_TOL * scale)?
-        }
-    };
-    match coupled_cor {
-        None => {
-            for (k, &f) in faces.iter().enumerate() {
-                phi[f] = interp_new[f] + cor.values[k];
-            }
-        }
-        // ADR 0638 D2: as for the mesh flux; the defect of a coupling face stays its mapped one
-        Some((coupling, values)) => {
-            for (k, &f) in faces.iter().enumerate() {
-                phi[f] = interp_new[f] + values[k];
-            }
-            for (k, &f) in coupling.iter().enumerate() {
-                phi[f] += values[faces.len() + k];
-            }
-        }
-    }
+    let (phi, old_defect) = remap_flux(&geom, new, old_geom, &map, phi_old, u_old, coupling)?;
     let mut div = vec![0.0; n];
     for f in 0..nf {
         div[own[f]] += phi[f];

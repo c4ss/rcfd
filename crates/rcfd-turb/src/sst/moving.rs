@@ -9,13 +9,15 @@
 //!
 //! with the flux relative to the mesh given by the caller. With the geometric conservation law `V1 - V0 = dt sum_f sigma m_f`
 //! the sources over the old volume `V0` are what keeps a uniform k and omega uniform and equal to the mesh at rest, while
-//! every flux stays conservative. The two faces of a wrap pair take one diffusivity and each other's new value.
+//! every flux stays conservative. A BDF2 step (ADR 1286) has the three-level derivative with the volume of each level and the
+//! sources over `(1 + r) V0 - r V00`. The two faces of a wrap pair take one diffusivity and each other's new value.
 
 use super::{wall_omega, KOmegaSst, SstTime};
 use crate::eddy::patch_faces;
 use crate::wall::wall_distance_periodic;
 use rcfd_core::Result;
 use rcfd_fv::bc::{FixedValue, Profile};
+use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::pimple::closure::SlidingMove;
 use rcfd_fv::{FvMatrix, PeriodicPair, ScalarField};
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
@@ -26,6 +28,10 @@ use rcfd_mesh::PatchKind;
 pub(super) struct SstMoving {
     /// Cell volumes of the start of the step.
     vol_old: Vec<f64>,
+    /// Cell volumes of the start of the step before, on a BDF2 step (ADR 1286 D6).
+    vol_older: Option<Vec<f64>>,
+    /// The volumes of the source terms.
+    vol_src: Vec<f64>,
     /// The wrap pairs of the current mesh.
     wrap: Vec<PeriodicPair>,
     /// The pairs that take one diffusivity: the wrap pairs, and the true seams when the model is set to pair them.
@@ -44,13 +50,22 @@ pub(super) type Link = (usize, usize, f64);
 impl SstMoving {
     /// The volumes of the source terms.
     pub(super) fn source_volumes(&self) -> &[f64] {
-        &self.vol_old
+        &self.vol_src
     }
 
-    /// The time derivative added with the new volumes takes the old value with the old volume.
-    pub(super) fn old_volumes(&self, m: &mut FvMatrix, vol: &[f64], t: &SstTime, old: &[f64]) {
+    /// The time derivative added with the new volumes takes each old value with the volume of its level.
+    pub(super) fn old_volumes(&self, m: &mut FvMatrix, vol: &[f64], t: &SstTime, q: &History) {
+        if let (Some(v00), Some(older), Some(dt_old)) = (&self.vol_older, &q.older, q.dt_old) {
+            let r = t.dt / dt_old;
+            let (c1, c2) = (1.0 + r, r * r / (1.0 + r));
+            for c in 0..vol.len() {
+                let (d0, d00) = (self.vol_old[c] - vol[c], v00[c] - vol[c]);
+                m.b[c] += (c1 * d0 * q.old[c] - c2 * d00 * older[c]) / t.dt;
+            }
+            return;
+        }
         for c in 0..vol.len() {
-            m.b[c] += (self.vol_old[c] - vol[c]) / t.dt * old[c];
+            m.b[c] += (self.vol_old[c] - vol[c]) / t.dt * q.old[c];
         }
     }
 }
@@ -115,8 +130,23 @@ impl KOmegaSst {
         self.wall_faces = wall_faces;
         self.cell_wall_face = cell_wall_face;
         self.geom = g;
+        // ADR 1286 D6, D7: three levels when the flow step has them, else the Euler step
+        let older = step
+            .vol_older
+            .filter(|_| self.time.as_ref().is_some_and(|t| t.k.older.is_some()));
+        if let (None, Some(t)) = (older, &mut self.time) {
+            t.scheme = TimeScheme::ImplicitEuler;
+        }
+        let vol_src = match older {
+            None => step.vol_old.to_vec(),
+            Some((v00, r)) => (step.vol_old.iter().zip(v00))
+                .map(|(v0, v00)| (1.0 + r) * v0 - r * v00)
+                .collect(),
+        };
         self.moving = Some(SstMoving {
             vol_old: step.vol_old.to_vec(),
+            vol_older: older.map(|(v, _)| v.to_vec()),
+            vol_src,
             wrap,
             paired,
             rotor,

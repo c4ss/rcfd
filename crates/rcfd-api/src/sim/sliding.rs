@@ -1268,6 +1268,17 @@ impl SlidingRun {
         }
     }
 
+    /// Step the turning join with BDF2, or with implicit Euler again (F-1047, ADR 1286).
+    pub(crate) fn set_bdf2(&mut self, on: bool) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { join, .. } => join.set_bdf2(on),
+            SlidingRun::Planar { .. } if on => {
+                Err("BDF2 on the sliding mesh is not available with the planar slider".into())
+            }
+            SlidingRun::Planar { .. } => Ok(()),
+        }
+    }
+
     /// The recorder of the run's motions; `None` without a motion.
     pub(crate) fn history(&self) -> Option<&Recorder> {
         match self {
