@@ -248,7 +248,8 @@ pub struct PimpleSettings {
     /// one block system of the active velocity components (entries `coef R_kj`), its lagged value is removed from the
     /// right-hand side, and the three components are assembled from the same iterate and solved together (BiCGStab with
     /// ILU(0), `momentum_solver`); the correctors' `H` operator, the relaxation and the consistent correctors' `H1` count the
-    /// links. Acts only where a rotational link exists (no-op otherwise); the pressure-lag estimate and the adaptive corrector
+    /// links. On the first outer iteration of a BDF2 step the faces take the partner of the velocity extrapolated in time, as an
+    /// internal face does (F-1279, ADR 1332). Acts only where a rotational link exists (no-op otherwise); the pressure-lag estimate and the adaptive corrector
     /// count keep the lagged coupling. Default `false` (bit-identical).
     pub rotational_periodic_implicit: bool,
     /// F-744 (ADR 0667): the explicit non-orthogonal correction on the coupled (periodic) faces, in the pressure equation, its
@@ -281,7 +282,7 @@ pub struct PimpleSettings {
     /// flux and the deferred-correction state are extrapolated in time), give the translationally periodic faces the partner
     /// value of the extrapolated field in the velocity's boundary coefficients, as the fractional step does (ADR 0043 D1), so
     /// that the coupled face's deferred central part is the internal face's; the implicit links remove that value. Rotational
-    /// pairs take it with `rotational_periodic_implicit` (F-1279, ADR 1332), else they keep the lagged partner. Not read without the extrapolation (implicit Euler, later outer iterations, the first
+    /// pairs do not read it: they do so with `rotational_periodic_implicit` (ADR 1332). Not read without the extrapolation (implicit Euler, later outer iterations, the first
     /// step of BDF2) or by the fractional step. Default `false` (bit-identical).
     pub periodic_partner_extrapolated: bool,
     /// F-771 (ADR 0691): the fractional step reads `PimpleSolver::body_force` (not the hook's `source_force`; the fractional
@@ -2202,13 +2203,9 @@ impl PimpleSolver {
                 _ => None,
             };
             let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
-            // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field;
-            // F-1279 (ADR 1332 amendment 1): the rotational ones where their partner is implicit
-            let mut u_partner: Option<Vec<Vec3>> = None;
+            // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field
             let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
-                Some(r)
-                    if (s.periodic_partner_extrapolated || !rot.is_empty()) && g.coupled_face.iter().any(|&c| c) =>
-                {
+                Some(r) if s.periodic_partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
                     let mut ue = self.u.clone();
                     for c in 0..n {
                         for j in 0..3 {
@@ -2216,12 +2213,22 @@ impl PimpleSolver {
                             ue.values[c][j] = (1.0 + r) * self.hist_u[j].old[c] - r * older;
                         }
                     }
-                    let bc = (0..3).map(|k| ue.boundary_coeffs(&g, k)).collect();
-                    u_partner = Some(ue.values);
-                    bc
+                    (0..3).map(|k| ue.boundary_coeffs(&g, k)).collect()
                 }
                 _ => Vec::new(),
             };
+            // F-1279 (ADR 1332 amendment 1): the same for the rotational pairs whose partner is implicit, with the partner
+            // velocity that their links remove
+            let rot_extrapolated = extrap.filter(|_| !rot.is_empty()).map(|r| {
+                let mut ue = self.u.clone();
+                for (c, v) in ue.values.iter_mut().enumerate() {
+                    for (x, h) in v.iter_mut().zip(&self.hist_u) {
+                        *x = (1.0 + r) * h.old[c] - r * h.older.as_ref().map_or(h.old[c], |o| o[c]);
+                    }
+                }
+                let bc = [0, 1, 2].map(|k| ue.boundary_coeffs(&g, k));
+                (ue.values, bc)
+            });
             // F-885 (ADR 0824, opt-in): the boundary values of the extrapolated field for the kept convection gradient
             let ub_extrapolated: Option<Vec<Vec3>> = match extrap {
                 Some(r)
@@ -2252,18 +2259,20 @@ impl PimpleSolver {
                 }
                 if !bc_extrapolated.is_empty() {
                     for (pi, p) in mesh.patches().iter().enumerate() {
-                        let on = if g.periodic_rot[pi].is_some() {
-                            !rot.is_empty()
-                        } else {
-                            s.periodic_partner_extrapolated
-                        };
-                        if g.periodic_partner[pi].is_none() || !on {
+                        if g.periodic_partner[pi].is_none() || g.periodic_rot[pi].is_some() {
                             continue;
                         }
                         for f in p.faces() {
                             let i = f - n_int;
                             bc[i].b = bc_extrapolated[k][i].b;
                             bc[i].d = bc_extrapolated[k][i].d;
+                        }
+                    }
+                }
+                if let Some((_, e)) = &rot_extrapolated {
+                    for (p, _) in mesh.patches().iter().zip(&g.periodic_rot).filter(|x| x.1.is_some()) {
+                        for i in p.faces().map(|f| f - n_int) {
+                            (bc[i].b, bc[i].d) = (e[k][i].b, e[k][i].d);
                         }
                     }
                 }
@@ -2360,14 +2369,14 @@ impl PimpleSolver {
                 }
                 // periodic partner values implicit (ADR 0046): move the lagged partner term back into the matrix
                 let lk = PeriodicLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &bc);
-                let q_lag: Vec<f64> = if bc_extrapolated.is_empty() || !s.periodic_partner_extrapolated {
+                let q_lag: Vec<f64> = if bc_extrapolated.is_empty() {
                     u_iter.iter().map(|v| v[k]).collect()
                 } else {
                     conv_cells.clone()
                 };
                 lk.fix_rhs(&mut m, &q_lag);
                 if !rot.is_empty() {
-                    rot.fix_rhs(&mut m, k, u_partner.as_ref().unwrap_or(&u_iter));
+                    rot.fix_rhs(&mut m, k, rot_extrapolated.as_ref().map_or(&u_iter, |x| &x.0));
                 }
                 if let Some(sink) = &self.sink {
                     for c in 0..n {
