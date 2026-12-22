@@ -193,3 +193,71 @@ so no cut face depends on the owner of a shared cell, and D3's rule was not test
   below and one above. By D3 the patch `a` has 6 + 2 = 8 faces (three below, three above, two at its left) and `b` 4 + 2 = 6.
 - **T1f, T2f**: T1 and T2 on F with the same limits, and the two patch sizes; with the list turned round (`b`, `a`) the sizes are `b` 8 and `a` 6.
 - MU1 is run again; T1f is expected to catch it, and the committed patch names that test.
+
+## Addendum 1: results (2026-12-22)
+
+Release profile, on one shared Windows machine. Every row below is of the code at commit e894338b5, except where a row says otherwise.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1, T1f topology of A to F | 0 differences | 0 on each; F: patches of 8 and 6 faces in both orders of the list | yes |
+| T2, T2f geometry | 1e-12 | at most 1.2e-15 (volumes of B) | yes |
+| R1 RA, 60 iterations each | 1e-12; equal | U 9.8e-15, p 7.7e-15, T 8.5e-15; 60 and 60 | yes |
+| R1 RB, 20 steps each | 1e-12; equal | U 1.4e-15, p 3.7e-15, T 1.1e-15; 20 and 20 | yes |
+| Z1 (corrected, amendment 1) | equal | equal: 136 cells, 48 faces of which 4 on the cut patch, two node sets; sets inside the block dropped | yes |
+| K1 refusals | as stated | 16 refused at the path with the zone or table named, 3 accepted | yes |
+| K2, K3 | as stated | `simplec`, `piso`, compressible refused at `boundaries.block`, set up with it; the source refused at `sources.p.cell_zone` | yes |
+| V1 (corrected, amendments 1 and 2), V2, V3 (amendment 2) | as stated | as stated; the porous source gives VC220 | yes |
+| H1, the held row applied for this run only | as stated | role `excluded` in both replies; VC260 with both paths; the `derive_by` unit test passes in the committed code | yes |
+| D1 (corrected, amendment 1), D7e | equal; pass | equal; `case_hashes_w48u`, `w48v_case_hashes` pass; 0 and 1 violations | yes |
+| BH | pass | pass, unedited | yes |
+| S1 | 1 added, 0 removed | 1 added, 0 removed (1036 to 1037 case keys) | yes |
+| X1, 21 files with BH and the hash tables | pass | pass (with the new tests: 146 passed, 0 failed, 15 ignored) | yes |
+| X2, 15 files | pass | pass (with the new tests: 102 passed, 0 failed, 18 ignored) after amendment 2 | yes |
+| X3 | pass | `--lib` 297 passed, 0 failed; `docs_site` 2 passed; Studio unit specs that name the inventory: 107 passed | yes |
+| NC | a difference each | both differ in topology or points and in geometry | yes |
+
+**First runs that did not pass.** D1, Z1 and V1 failed through their set-ups (amendment 1) and are kept ignored. X2 failed in three existing
+tests with the registered switch of the registry entry, which was wrong; the entry was changed, not the tests (amendment 2). MU1
+survived, because no registered mesh tested the owner of a shared cell; mesh F was added (amendment 3).
+
+**Mutations.** MU1 survived the registered tests, caught by T1f. MU2 caught by T1, Z1, R1, NC, K1 and K2; MU3 by K1 (`bar`) and T1; MU4 by K1 (three
+rows); MU5 by K2 (three rows; the compressible one was accepted without a word); MU6 by K1; MU7 by V1. Committed: MU1.
+
+**Additive golden edit.** `apps/studio-web/capabilities/inventory.json` gains `{"id":"case:mesh.exclude.zones","kind":"case_key","source":"settings.schema","type":"array"}`
+and its two counts go up by one; `docs/studio-coverage.md` is generated with it. Commit be56e75a5 holds only these two files.
+
+**Held.** The row of `ROLE_FEATURES` in `crates/rcfd-api/src/validate_case/participation.rs`. Until it is in, both replies show the excluded
+zone with its state `excluded` and without a role, and a solid on the excluded zone gives the error of the missing zone but no VC260. The edit:
+`pub const ROLE_FEATURES: [(&str, &str); 4]` with `("excluded_zones", "excluded")` after `cht_solids`; in `e2_every_role_feature_is_in_the_registry` (line 410)
+`(2, 1)` becomes `(3, 1)`; the `#[ignore]` of `h1_the_zone_has_the_role_excluded` goes.
+
+**Deviations.** Besides the amendments: the Studio specs ran on a copy of commit 3667f6e59 in the scratch folder with its own `npm ci`, and the
+packaged-shell tests (`npm test` whole) were not run; the later commits change no file of the Studio, and the inventory generated from the
+final build equals the committed one. The registry entry says `partial`, as the item was open when it was written; the lead can set
+`done` at the merge. F-1046 and F-1067 work on the sliding files: the key is refused with `[mesh.sliding]` and `dynamic_mesh.enabled` and was
+not tried there.
+
+**Clippy, fmt, patches.** `rustfmt --check` of the four crates: 0 differences. Clippy of the four crates, all targets, `-D warnings`: 0. `git apply
+--check`: 373 of 373.
+
+Size (actual): done; 0; 0; 1; about 1000000
+
+(The bytes read are an estimate. Three amendments, no further registration.)
+
+**Decision: done**, by the registered rule: every row is met, three of them as amended before their corrected runs. The held row is outside the
+acceptance, as registered. The hosted gate is started after this addendum and its result is the lead's to read.
+
+## Open questions for the maintainer
+
+1. The held role row. (a) Apply the edit above, which changes the count `(2, 1)` of one existing unit test to `(3, 1)`; (b) leave the zone with its
+   state `excluded` and without the role. Recommended: (a); the test counts the rows of a table that ADR 1276 made to grow, and H1 has passed
+   with it.
+
+## For the lead: roadmap entries
+
+Status: done.
+
+> ADR 1281, 2026-12-22, done: the optional table [mesh.exclude] zones removes the cells of the named cell zones from the flow mesh before the run and makes the cut faces a wall patch named after the zone, refused at boundaries.<zone> without its condition; on six meshes the reduced box equals the box built without the zone (0 topology differences, geometry within 1.2e-15) and two runs agree within 9.8e-15 (limit 1e-12); a zone that empties, splits or half-removes a periodic pair of the mesh is refused at mesh.exclude.zones, as is the key with mesh.sliding, mesh.overset, mesh.adapt, dynamic_mesh or cosim; baseline_hashes and the hash tables unedited; 7 of 7 mutations caught, one of them only after amendment 3 added a mesh whose shared cells have cut faces. The role row excluded of ROLE_FEATURES is held, because the unit test e2_every_role_feature_is_in_the_registry counts the rows; it was checked once and works.
+
+Follow-ups: none.
