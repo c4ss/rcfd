@@ -1,6 +1,7 @@
 //! F-1256 (ADR 1333): a plain static solid case whose materials meet writes its report and `.vtu`, the nodal stress averaged
 //! per material. A bar of two materials in series and in parallel against Hooke's law (W1, E1 to E3, A1 to A3, N1), and
-//! the average of one material against `nodal_average` (B1). Every value is printed.
+//! the averages against `nodal_average` for one material (B1) and over each set of a distorted mesh (B3). Every value is
+//! printed.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidOutcome, SolidRun};
 use rcfd_fem::builders::hex_box;
@@ -235,5 +236,61 @@ fn b1_one_material_has_the_bits_of_the_plain_average() {
             &format!("{same} of {} nodes", plain.len()),
         );
     }
+    c.finish();
+}
+
+#[test]
+fn b3_each_average_is_the_plain_one_over_its_set_on_a_distorted_mesh() {
+    let mut c = Checks(Vec::new());
+    let flat = body();
+    let moved = |p: &[f64; 3]| {
+        let w = 0.1 * p[0] * (2.0 - p[0]) * (p[1] + 0.5 * p[2]);
+        [p[0] + w, p[1] * (1.0 + 0.2 * p[0]), p[2] * (1.0 + 0.1 * p[1] * p[1])]
+    };
+    let mut mesh = SolidMesh::new(flat.nodes().iter().map(moved).collect()).unwrap();
+    for b in flat.blocks() {
+        mesh.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    for set in ["left", "right"] {
+        mesh.add_element_set(set, flat.element_set(set).unwrap().to_vec())
+            .unwrap();
+    }
+    let mut model = SolidModel::new(mesh);
+    for (set, e) in [("left", E1), ("right", E2)] {
+        let m = Material::isotropic_elastic(e, 0.3, 7850.0, 0.0).unwrap();
+        model.add_material(set, m).unwrap();
+    }
+    let u: Vec<f64> = model
+        .mesh()
+        .nodes()
+        .iter()
+        .flat_map(|p| {
+            [
+                1e-6 * p[1] * p[2] + 3e-7 * p[0],
+                2e-6 * p[0] * p[1],
+                -1e-6 * p[2] * p[0],
+            ]
+        })
+        .collect();
+    let field = IntegrationPointField::compute(&model, &u).unwrap();
+    let volumes: Vec<f64> = (0..field.n_elements()).map(|e| field.element_volume(e)).collect();
+    let (lo, hi) = volumes
+        .iter()
+        .fold((f64::INFINITY, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
+    c.holds(
+        "B3 volumes",
+        hi / lo > 1.1,
+        &format!("largest over smallest {:.3}", hi / lo),
+    );
+    let over = |set| nodal_average(&model, &field, field.stress(), Some(set)).unwrap();
+    let (left, right) = (over("left"), over("right"));
+    let per = nodal_average_per_material(&model, &field, field.stress()).unwrap();
+    let bits = |v: &[f64; 6]| v.map(f64::to_bits);
+    let same = per
+        .iter()
+        .enumerate()
+        .filter(|&(n, at)| at.iter().map(bits).eq([left[n], right[n]].iter().flatten().map(bits)));
+    let same = same.count();
+    c.holds("B3", same == per.len(), &format!("{same} of {} nodes", per.len()));
     c.finish();
 }
