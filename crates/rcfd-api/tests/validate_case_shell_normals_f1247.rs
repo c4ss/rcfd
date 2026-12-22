@@ -166,6 +166,7 @@ fn snapshot(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 // ----------------------------------------------------------------------------------------------------------- the seeds
 
 #[test]
+#[ignore = "ADR 1299 amendment 1: faulty set-up, the unused material goes on the set all (VS110); corrected in validate_case_shell_normals_corrected_f1247"]
 fn s1_w1_seeded_sets_give_the_counts_of_the_hand() {
     let dir = folder("s1");
     let skin = |flip: fn(usize, usize) -> bool| grid(4, 3, |_, _| 0, flip);
@@ -202,6 +203,7 @@ fn s1_w1_seeded_sets_give_the_counts_of_the_hand() {
 }
 
 #[test]
+#[ignore = "ADR 1299 amendment 1: faulty set-up, the unused material goes on the set all (VS110); corrected in validate_case_shell_normals_corrected_f1247"]
 fn s2_random_flips_against_a_count_over_the_flips() {
     let dir = folder("s2");
     let (nx, ny) = (6usize, 5usize);
@@ -250,6 +252,7 @@ fn s2_random_flips_against_a_count_over_the_flips() {
 }
 
 #[test]
+#[ignore = "ADR 1299 amendment 1: faulty set-up, the unused material goes on the set all (VS110); corrected in validate_case_shell_normals_corrected_f1247"]
 fn s3_the_diagnostic_is_at_the_set() {
     let dir = folder("s3");
     let sheet = grid(4, 3, |_, _| 0, |i, j| (i, j) == (1, 1));
@@ -284,6 +287,7 @@ fn s3_the_diagnostic_is_at_the_set() {
 }
 
 #[test]
+#[ignore = "ADR 1299 amendment 1: faulty set-up, the unused material goes on the set all (VS110); corrected in validate_case_shell_normals_corrected_f1247"]
 fn s4_layups_and_native_files_too() {
     let dir = folder("s4");
     let sheet = grid(4, 3, |_, _| 0, |i, j| (i, j) == (1, 1));
@@ -310,6 +314,7 @@ fn s4_layups_and_native_files_too() {
 // ------------------------------------------------------------------------------------------------- the legitimate meshes
 
 #[test]
+#[ignore = "ADR 1299 amendment 1: faulty set-up, the unused material goes on the set all (VS110); corrected in validate_case_shell_normals_corrected_f1247"]
 fn l1_l2_free_edges_junctions_and_parts_are_not_counted() {
     let dir = folder("l1");
     let mut parts = grid(2, 2, |_, _| 0, |_, _| false);

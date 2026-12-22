@@ -139,3 +139,26 @@ Opposite normals between two sections (D1). Which side of a set is the wrong one
 nothing in the file says which way is meant. A surface with one side only (a Moebius strip) always has a misoriented edge and
 cannot be given one normal. The same element twice, which `diagnose` counts where its edges are free. Shell meshes of a case that
 does not build. The code's name in the texts of D5.
+
+## Amendment 1 (2026-12-22, after run 1 on 3aab88664 and before the corrected run)
+
+In run 1 the tests of S1 with W1, S2, S3, S4 and of L1 with L2 failed, all with the same VS110: "elements of the set 'skin' also have the
+material on the element set 'all'". The model was not built, so the check of this item was not reached. S4 was the exception for
+its first half: the layup built and gave MG004 4.
+
+**The fault is in the set-up of the test.** Its `case` always writes a second material, `light`, without an `element_set`. A material
+used by a section needs none, but one that no section uses goes on the default set `all` (`docs/solid-case-file.md`), and the build
+rightly refuses it together with a section. Only the layup names `light`. In the cases of B1 a section uses `light`, and
+that test asserts that they have no error.
+
+**The correction.** `case` writes `light` only where a section's body names it. The meshes, seeds, hand counts, limits and
+assertions are the same, and no library line changes between the runs. The corrected tests are in
+`crates/rcfd-api/tests/validate_case_shell_normals_corrected_f1247.rs`; the five first forms stay in the first file, ignored, as the
+record. C1, C2 and E1 stay there and run as before.
+
+**The mutations are repeated.** The unmutated copy M0 failed too, so the seven failures of run 1 show nothing. They run on the
+corrected file, after M0 has passed on it; a mutation counts as caught only by a failure of the test of the row that the table
+names. The committed patch of MU1 moves to the corrected test's name.
+
+The corrected run makes the two test files, B1, `clippy`, `rustfmt`, the check of the patches, M0 and MU1 to MU7. B2 is not repeated: it
+passed in run 1 and reads nothing that changes. The decision stays as registered: the lead's, with both runs reported.
