@@ -1,0 +1,15 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test project_inputs_f1264 t1_t2_a_project_run_refuses_each_outside_file_at_its_key
+diff --git a/crates/rcfd-runner/src/runner.rs b/crates/rcfd-runner/src/runner.rs
+index dfedbc87b..75cb5287b 100644
+--- a/crates/rcfd-runner/src/runner.rs
++++ b/crates/rcfd-runner/src/runner.rs
+@@ -755,8 +755,7 @@ impl<S: RunStore> Runner<S> {
+             .arg("--case-dir")
+             .arg(self.case_dir(rec))
+             // F-1264 (ADR 1310 D1): the files the case names lie inside the project
+-            .arg("--root")
+-            .arg(crate::project_root(self.store.project()));
++            ;
+         for s in &settings.set {
+             cmd.arg("--set").arg(s);
+         }

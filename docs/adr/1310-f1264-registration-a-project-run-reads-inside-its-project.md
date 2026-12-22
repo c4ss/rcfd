@@ -158,3 +158,17 @@ a site whose own runner is older. The runs on a site are tested through the comm
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-22, before the registered run)
+
+The tests were written and run on a copy of the base commit, for the digests and as their negative control. No limit is changed.
+
+- On the base every seed of T1 and T2 runs to its end or reads the file, T3 and T4 end with exit 2 (an older `rcfd` refuses the unknown
+  `--root`, as D1 says), and the six seeds of the three keys of O1 are run and write outside.
+- V1 on the base: `validate_case` accepts the outside `restart.from`, `restart.source_case` (and its mesh) and recipe sources, and refuses
+  the chemistry, table and udf files named through `..` inside the project, though these cases run. Both sides of D3 are seen.
+- The table of the test is `tables.lid`; `t` is not a table name.
+- The case with a reduced part is not run in a project ([ADR 0840](0840-f990-registration-structural-runs-in-a-project.md)), so there is no control run of it; its two seeds are.
+- Steady cases stop at their iteration limit: exit 5 by hand, state `finished` in the runner.
+- E1 and E2 are over every file of `output/` (E1 with `residuals.jsonl` as it is): all repeated in three runs of the base. Recorded: E1
+  0x277c983ef3ba9467, E2 0x888912d724e3f85b, O4 0x250795d2988dc780.

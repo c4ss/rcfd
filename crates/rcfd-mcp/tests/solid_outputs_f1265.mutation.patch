@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test solid_outputs_f1265 o1_solid_run_refuses_an_outside_output_before_it_writes
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 0656b0cad..195ee68a4 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -2481,7 +2481,7 @@ pub const OUTPUT_KEYS: [&str; 7] = [
+     "output.report",
+     "reduction.file",
+     "rotating.table",
+-    "mass_properties.file",
++    "output.vtu",
+     "random_vibration.table",
+     "random_vibration.stress_table",
+ ];
