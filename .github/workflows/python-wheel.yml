@@ -7,6 +7,8 @@ name: Python wheel
 
 on:
   workflow_dispatch:
+  push: # temporary, F-1215: lists the workflow for dispatch; removed in the next commit
+    branches: [gate/f1215-python-wheel]
 
 permissions:
   contents: read
@@ -21,6 +23,7 @@ env:
 
 jobs:
   wheel:
+    if: github.event_name == 'workflow_dispatch'
     name: rcfd_py wheel and cavity test, ${{ matrix.os }}
     strategy:
       fail-fast: false
