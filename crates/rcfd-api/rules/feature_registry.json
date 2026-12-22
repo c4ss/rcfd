@@ -695,7 +695,7 @@
       {"when": {"all": [{"path": "mesh.exclude.zones", "op": "non_empty"}, {"path": "mesh.adapt", "op": "ne", "value": null}]}, "enforced_by": "mesh_exclude.rs::check"},
       {"when": {"all": [{"path": "mesh.exclude.zones", "op": "non_empty"}, {"path": "dynamic_mesh.enabled", "op": "eq", "value": true}]}, "enforced_by": "mesh_exclude.rs::check"},
       {"when": {"all": [{"path": "mesh.exclude.zones", "op": "non_empty"}, {"path": "cosim", "op": "ne", "value": null}]}, "enforced_by": "mesh_exclude.rs::check"}],
-     "validation": {"status": "partial", "items": ["F-1119"]}},
+     "validation": {"status": "done", "items": ["F-1119"]}},
     {"name": "adaptation", "case": "flow", "group": "F-1111",
      "switch": {"path": "mesh.adapt", "off": "absent"},
      "attachments": [], "settings": ["mesh.adapt"], "checked_by": ["sim/adapt.rs::check"],

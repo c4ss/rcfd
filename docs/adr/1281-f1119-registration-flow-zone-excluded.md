@@ -261,3 +261,11 @@ Status: done.
 > ADR 1281, 2026-12-22, done: the optional table [mesh.exclude] zones removes the cells of the named cell zones from the flow mesh before the run and makes the cut faces a wall patch named after the zone, refused at boundaries.<zone> without its condition; on six meshes the reduced box equals the box built without the zone (0 topology differences, geometry within 1.2e-15) and two runs agree within 9.8e-15 (limit 1e-12); a zone that empties, splits or half-removes a periodic pair of the mesh is refused at mesh.exclude.zones, as is the key with mesh.sliding, mesh.overset, mesh.adapt, dynamic_mesh or cosim; baseline_hashes and the hash tables unedited; 7 of 7 mutations caught, one of them only after amendment 3 added a mesh whose shared cells have cut faces. The role row excluded of ROLE_FEATURES is held, because the unit test e2_every_role_feature_is_in_the_registry counts the rows; it was checked once and works.
 
 Follow-ups: none.
+
+## Note of the lead (2026-12-22): done, the role row held
+
+The item is **done**: no limit moved, amendment 1 corrected three set-ups before their corrected run, amendment 2 changed the
+entry and not the existing tests, amendment 3 added a check that is stricter, and no library line changed after 3ff26d295.
+The registry entry says `done` from this commit. The role row `("excluded_zones", "excluded")` stays out: it needs the assert
+of `e2_every_role_feature_is_in_the_registry` (`participation.rs`, ADR 1276) changed from (2, 1) to (3, 1), which waits for the
+maintainer's word. The key together with `[mesh.sliding]` is refused, so F-1046 and F-1067 are not combined with it.
