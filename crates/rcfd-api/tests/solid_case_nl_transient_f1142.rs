@@ -617,7 +617,7 @@ const R0_FILES: [(&str, &str, [u64; 2]); 34] = [
     (
         "solid_cases_si",
         "random_bar_force",
-        [0x880c51064d8a2a52, 0xcbf29ce484222325],
+        [0xf4c0e69b28005d26, 0xcbf29ce484222325],
     ),
     ("solid_cases_si", "rigid_end", [0x2c02193ad12e0aae, 0x278ad86a46a637a2]),
     (

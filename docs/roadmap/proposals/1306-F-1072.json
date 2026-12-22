@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1306",
+  "item": "F-1072",
+  "base": "f205721b2a8ee423cb2a35a19c48b39ce3f11727",
+  "status": "done",
+  "note": "ADR 1306, 2026-12-22, done: the maintainer approved the four-line edit of s4a in runner_w47b.rs (decision 9 of 2026-12-22); the run is paused until the new runner is up, so that it cannot end before the test looks at it. The edited test passed 50 of 50 runs and 3 of 3 with a 3 s sleep before its assertion, and one run of every row of ADR 1260 was clean, so both conditions of ADR 1269 are met. s4c has the same weakness and was not part of the answer.",
+  "follow_ups": []
+}

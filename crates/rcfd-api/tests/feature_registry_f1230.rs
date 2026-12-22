@@ -89,6 +89,16 @@ fn condition<'a>(reg: &'a FeatureRegistry, id: &str) -> (&'a Feature, &'static s
     panic!("{id}: not in the registry")
 }
 
+/// F-1230's own condition of `mixing_plane`: the conflict that names the key (ADR 1306, decision 8 of 2026-12-22).
+fn mixing_conflict(f: &Feature) -> (&'static str, &Condition) {
+    let names_key = |c: &&Condition| {
+        let mut all = Vec::new();
+        nodes(&c.when, &mut all);
+        all.iter().any(|o| o["path"] == MP_KEY)
+    };
+    ("conflicts", f.conflicts.iter().find(names_key).expect("the conflict"))
+}
+
 /// A registry holding only this feature, with only this condition when one is given.
 fn alone(f: &Feature, one: Option<(&str, &Condition)>) -> FeatureRegistry {
     let mut f = f.clone();
@@ -168,7 +178,9 @@ fn mixing_agreement(reg: &FeatureRegistry) -> (usize, usize, usize, usize) {
     for (_, case) in mixing_cases() {
         let settings = case.tree.to_json();
         on += usize::from(FeatureRegistry::is_on(f, &settings));
-        let fires = !alone(f, None).violations(&settings, None).is_empty();
+        let fires = !alone(f, Some(mixing_conflict(f)))
+            .violations(&settings, None)
+            .is_empty();
         let refuses = rcfd_api::mixing_run::check(&case).iter().any(|d| d.path == MP_KEY);
         fired += usize::from(fires);
         total += 1;
@@ -266,7 +278,9 @@ fn k3_without_the_key_the_three_entries_evaluate_as_at_the_base() {
     for (key, case) in mixing_cases() {
         if !key {
             cases += 1;
-            violations += alone(f, None).violations(&case.tree.to_json(), None).len();
+            violations += alone(f, Some(mixing_conflict(f)))
+                .violations(&case.tree.to_json(), None)
+                .len();
         }
     }
     let ok = equal == 72 && total == 72 && violations == 0 && cases == 24;

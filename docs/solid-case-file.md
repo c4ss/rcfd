@@ -754,7 +754,8 @@ modal `damping_ratio`, under a one-sided spectrum (`spectrum_frequencies` in Hz,
 along `direction` (`excitation = "base"`, no loads). The outputs are the `components` of the nodes of `set` as `quantity`
 (displacement, velocity or acceleration; under base excitation the acceleration is absolute). The report has `analysis` =
 `random_vibration` and the basis `frequencies`, and with `stress = true` the largest root-mean-square von Mises stress; the
-numbers per output are in the file of `table`. No `.vtu` is written. A zero on a `log_log` table is refused at its list with
+numbers per output are the list `response` (`node`, `component`, `m0`, `rms`, `zero_crossing_rate`;
+[ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) and in the file of `table`. No `.vtu` is written. A zero on a `log_log` table is refused at its list with
 the index.
 
 The rest is F-565 ([ADR 1278](adr/1278-f565-registration-random-response-in-the-case-file.md)). `table = "random.csv"`
