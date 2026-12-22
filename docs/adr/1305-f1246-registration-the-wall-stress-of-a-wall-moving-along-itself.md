@@ -128,3 +128,77 @@ missed with a recorded number or met only after an amendment. No clause claims a
 A wall that moves over a fixed mesh (a spinning wall by its boundary condition), body motions, force reports, the `.vtp`
 wall shear (D3); a turbulent wall viscosity, which `patch_face_forces` does not take either; the first-order error of the one-sided
 normal difference, which remains; walls whose faces are not plane.
+
+## Addendum 1 (2026-12-22): results
+
+**Verdict by the decision rule: done.** Every row was met in the one registered run, at d5cdd2e75, with no amendment. Errors are
+damping; added mass, relative to the reference of the row. The last column is the default's value from ADR 1265.
+
+| id | limit | registered run | default |
+|---|---|---|---|
+| R1 `N = 50` | `3e-2` | `3.3e-3; 1.126e-2` | `2.29e-2; 3.075e-2` |
+| R1 `N = 100` | `3e-2` | `3.0e-3; 1.057e-2` | imaginary `3.008e-2` |
+| R1 `N = 200` | `3e-2` | `2.9e-3; 1.026e-2` | imaginary `2.978e-2` |
+| F | `5e-2` | `1.185e-2; 4.024e-2` | `5.046e-2; 7.774e-2` |
+| FT | `5e-2` | `2.10e-2; 2.2e-3` | `4.4e-3; 5.7e-3` |
+| T1, worst level | `3e-2` | `7.2e-3; 1.4e-3` | at most `3.3e-3` |
+| T2, worst level | `3e-2` | `5.3e-3; 5.0e-4` | at most `2.2e-3` |
+| R2, worst level | `3e-2` | `2.3e-3; 9.6e-3` | at most `1.65e-2` |
+| X R1 | `3e-2` | `2.2e-3; 9.3e-3` | `2.19e-2; 2.89e-2` |
+| X R2 | `3e-2` | `9.9e-4; 7.98e-3` | `7.9e-3; 1.49e-2` |
+| X T1 | `3e-2` | `8.1e-3; 2.5e-3` | `1.52e-3; 2.06e-3` |
+| X T2 | `3e-2` | `6.8e-3; 1.6e-3` | `3.32e-3; 8.5e-4` |
+| O R1, R2, T1, T2 | `0.5` to `1.5` | `1.002`, `1.000`, `1.007`, `1.002` | |
+| P | `1e-4` | at most `2.2e-5` | |
+| Q velocity, pressure | equal bits | equal | |
+| G tangents, normal; translation | `1e-12`; 0 | `1.9e-15`, `1.4e-16`; 0 | |
+| H turning, translating, at rest | `1e-12` | `5.2e-16`, `3.4e-16`, `3.1e-16` | |
+| B | `1e-12` | 0 | |
+| K, V | equal bits; each | met | |
+| D | equal hash | equal | |
+| X0 | pass | pass (544 passed, 0 failed, 77 ignored) | |
+| NC1; the option apart from the default in H | at least `5e-2`; `1e-6` | `7.77e-2`; `5.4e-2` to `8.1e-2` | |
+
+**The one-dimensional model of ADR 1265** with `v/r` of the wall had given `3.263e-3; 1.124e-2`, `3.019e-3; 1.056e-2` and `2.894e-3; 1.025e-2` for the three
+levels of R1: the measured errors are those of the one-sided normal difference and of the inscribed polygon, and the
+diagnosis of ADR 1265 is confirmed by the change it asked for.
+
+**A translating curved wall is better served by the default**: on the transverse cylinder the damping error is 2 to 5 times
+larger with the option (the added mass of FT is better, `2.2e-3` against `5.7e-3`). Both evaluations
+are of first order there; the default's error in the transposed part has the opposite sign of the normal difference's.
+The documentation says so.
+
+**Mutations**, on a copy with a target folder of its own; the unmutated copy passed. The four records were not run on them.
+
+| mutation | caught by |
+|---|---|
+| MU1 the owner cell in place of the wall (committed) | F, H, K |
+| MU2 the edge normal reversed | F, G, H |
+| MU3 not divided by `dt` | F |
+| MU4 left out of `restore` | K |
+| MU5 no normal derivative | F, FT, H, B |
+| MU6 the default changed | F, D |
+
+All six were caught, each by the rows the registration named.
+
+**Checks of form.** rustfmt on the tracked files of `rcfd-fv` and `rcfd-api`: clean. Clippy of `rcfd-fv`, `rcfd-post`, `rcfd-api` with all targets and `-D
+warnings`: clean. All 402 mutation patches apply. `process_report.py --check`: only `docs/adr/index.md` is not current, the lead's file.
+
+**Existing tests, goldens, hash tables**: none edited. No case key, reply field or inventory row, so nothing additive to report. **Not covered**: as
+registered; the Studio was not touched, so its tests were not run.
+
+Size (agent): done; 0; 4; 0; 150000 (the bytes estimated, not counted)
+
+### Open questions for the maintainer
+
+None. Whether the follow-up gets a case key is asked in its acceptance.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1305, 2026-12-22, done: the wall load of a coupled moving wall can take the velocity gradient along the wall from the wall's own points instead of the wall cell (cosim::WallStress::WallVelocity on FlowWall, sixdof::patch_face_forces_wall_velocity; library option, default unchanged, no case key). One unamended registered run on the set-ups of ADR 1265: the rotating cylinder at Stokes number 10 (64 x 48) gives both parts of the torque at N = 50, 100 and 200 within 1.13e-2 of the discrete closed form (limit 3e-2; 3.08e-2 without the option), the fast mesh (32 x 28) within 4.03e-2 (limit 5e-2; 7.78e-2 without). The transverse cylinder stays within its limits, 7.2e-3 on the record meshes and 2.1e-2 on the fast one, but is less accurate than with the default (3.3e-3 and 5.7e-3), because there the default's error partly cancels that of the one-sided normal difference; so the option is for curved walls that move along themselves. The flow solution has equal bits with and without it, and the default keeps its bits. Body motions, force reports and the wall shear of the output files do not take it. Six of six mutations caught.
+
+> Follow-up `wall-velocity-stress-consumers`: Every limit not stated here is registered in the ADR before the run. An opt-in takes the velocity gradient along the wall from the wall's own velocity (ADR 1305) in the load of solved body motions, in the force and torque reports and in the wall shear of the output files, on moving meshes and on a wall that spins by its boundary condition over a fixed mesh. The steady flow between a turning inner and a resting outer cylinder gives the closed-form torque on the inner one within 1e-2 on a registered mesh in the report and as the integral of the written wall shear, which today has no transposed part. With the maintainer's word an additive case key selects it, also for the wall of [cosim]; a case without the key keeps its bits.
+
+The same entries are in `docs/roadmap/proposals/1305-F-1246.json`.
