@@ -74,6 +74,7 @@ pub struct Report {
 }
 
 mod feature_rules;
+mod motion_checks;
 pub mod participation;
 pub(crate) mod participation_checks;
 pub mod setup_graph;
@@ -729,6 +730,7 @@ fn flow(input: &Input) -> Report {
     for d in sem {
         out.push(coded("VC101", "semantic", d, input, &atts, &settings));
     }
+    motion_checks::nearest_dofs(&settings, &mut out);
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
     let mut mesh: Option<Mesh> = None;
@@ -865,6 +867,9 @@ fn flow(input: &Input) -> Report {
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     if mesh.is_some() {
         participation_checks::flow(&case, &settings, input, &mut out);
+    }
+    if let Some(m) = mesh.as_ref().filter(|_| sem_empty) {
+        motion_checks::flow(&settings, m, &graph, input, &mut out);
     }
     Report {
         kind: "flow",
