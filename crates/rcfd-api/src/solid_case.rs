@@ -1433,10 +1433,9 @@ impl SolidCase {
         Ok([nodes, elements, surfaces])
     }
 
-    /// Builds the model by the library calls (ADR 0438 D4): mesh, node sets, materials, constraints, loads, each named table
-    /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
-    /// diagnostic with the key and the line.
-    pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
+    /// The mesh of [`SolidCase::build`] with the case's node sets added, before any material, constraint or load (F-1117,
+    /// ADR 1276 D8).
+    pub fn mesh_with_sets(&self) -> Result<SolidMesh, Vec<Diagnostic>> {
         let t = &self.text;
         let d = self.data();
         let mesh = self.mesh(&d).map_err(|e| vec![e])?;
@@ -1477,6 +1476,17 @@ impl SolidCase {
         if !errs.is_empty() {
             return Err(errs);
         }
+        Ok(mesh)
+    }
+
+    /// Builds the model by the library calls (ADR 0438 D4): mesh, node sets, materials, constraints, loads, each named table
+    /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
+    /// diagnostic with the key and the line.
+    pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
+        let t = &self.text;
+        let d = self.data();
+        let mut mesh = self.mesh_with_sets()?;
+        let mut errs = Vec::new();
         errs.extend(self.formulations(&d, &mut mesh));
         errs.extend(self.nonlinear_formulation(&mut mesh));
         errs.extend(self.properties(&mut mesh));
