@@ -1,0 +1,147 @@
+# ADR 1329: F-1078 registration: diagnostics of interface pairs and of fluid-solid coupling pairs (CP002 to CP007, CP101, CP102)
+
+Status: **REGISTERED 2026-12-22, written before any code of the checks and before any run.** Results go in addenda at the end; nothing above
+them is changed after a run. Building waits for the lead's word on the questions below.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's order of 2026-12-22 (there is no brief of its own; the last one of
+this work is [this one](briefs/f1306-approved-edits.md), `docs/adr/briefs/f1306-approved-edits.md`) and under `docs/process/agent-rules.md`
+([the rules](../process/agent-rules.md)), version 7. Branch `f1078-interface-diagnostics` at 5daf52617, scratch folder
+`E:/projects/cfd/w49i-work/f1078-interface-diagnostics-scratch`.
+
+Size (agent): done; 1; 1; 3; 350000
+
+## The item
+
+F-1078: `validate_case` reports CP002 to CP007 (errors) and CP101 and CP102 (warnings) of the catalogue of
+[ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md). Clauses: a1 to a8, one per code in the order of the table below; b1 each code
+fires on a seeded case at the expected path; b2 on none of the clean cases, also with meshes written out and imported; b3 an error blocks
+`start_run`; b4 the F-240 rules keep their results. The goal adds: reports of clean cases keep their bytes.
+
+## What was read
+
+ADRs 0263, 0941, 1079, 1111, 1261, 1272, 1300, 1301 and, on `f1034-land`, 1312. Code: `validate_case.rs` and its modules, `mesh_interfaces.rs`, `sim/sliding.rs`, `motions.rs`,
+`inertia_from.rs`, `analysis_setup.rs`, `cosim_case.rs`, `rotor_rules.rs`, `solid_case/motion_reference.rs`, `mode_wall.rs`, `cosim/mapping.rs`, `non_conformal.rs`. Nothing was
+compiled or run.
+
+- **F-1024 is partial and blocks no clause.** Its gap is the count of the elements a reader drops, for readers other than Gmsh's. CP006 reads `length_unit` of the
+  sidecar, which `import_mesh` writes for every format.
+- **The coupling pair exists only in a set-up file.** `coupling.pairs.<n>` (`flow_patch`, `solid_set`) of `cases/<name>.setup.toml` (F-1123) is the one place that
+  names both surfaces. No key of a flow or solid case does: `cosim.patch` names the fluid side alone, and `motions.<n>.inertia_from` names an element set, not a wetted
+  surface. To guess the pair from `inertia_from` would refuse running cases: the solid has a bore and a root that are not wet, and it is the whole rotor beside a sector of
+  the flow. So the four codes on a surface pair are reported by `analysis_setup::check`, as VC261 and VC262 are (ADR 1301 D6). Question Q1.
+- **The join already refuses a gap**, as VC110: above 1e-5 of the interface's size. CP002 to CP004 say what is wrong and where, beside VC110.
+
+## The codes
+
+"Raw mesh": the case's mesh before `mesh.interfaces` is applied, with the periodic pairs, as the sliding named pair reads it. All rules are coded checks.
+
+| Code | Where reported, path | Rule | Threshold | Reason |
+|---|---|---|---|---|
+| CP002 error | `validate_case`, `mesh.interfaces.<n>` | the largest distance in radius of a node of one patch from the mean radius of the other, about the pair's axis, on the raw mesh; the worst point and its distance are given | above 0.01 of the local cell height (cell volume over face area, the least at that node) **and** above 1e-5 of the interface's size | radii, not distances to faces: a chord of a 10 degree face is 2 % of its length off the circle. The second bound is the join's own, so no accepted pair fires |
+| CP003 error | `validate_case`, `mesh.interfaces.<n>.rotor_zone` | cells whose centre is on the other block's side of the interface, within its axial extent, in a face-connected group of which a cell shares a node with the other block or has its centre in one of the other's cells; the count and the worst cell | 1 cell | the side comes from the normals of the patch, so a rotor outside its stator is clean. Contact or overlap is asked for because a cup-shaped rotor has cells beyond its interface and runs |
+| CP004 error | `validate_case`, `motions.<n>.region` | the motion that `mesh.sliding.motion` names, whose region shares a node with a cell outside it on the raw mesh; the count and the first point | 1 node | only the sliding technique moves a region against its neighbours. A rotating frame, MRF and `dynamic_mesh.region_motion` have conformal boundaries and run |
+| CP005 error | set-up, `coupling.pairs.<n>.solid_set` | the share of the area of the solid set whose nodes lie off the flow patch by F-362's nearest-element map (`interface_rows`, `Unmapped::Nearest`); area and bounding box given | distance above 0.25 of the larger of the two local face sizes; share above 0.05 | 45 degree faces of two circles lie 0.10 of a face apart; 5 % leaves out edge strips |
+| CP006 error | set-up, `coupling.pairs.<n>`; `validate_case`, `motions.<n>.inertia_from.solid_case` | (i) the sidecars state known units and `scale_f / u_f` differs from `scale_s / u_s` (a solid case has no scale: 1); (ii) set-up only: CP005's share is exceeded and all extents of the two surfaces are in one ratio near a power of ten other than 1; then CP005 is not reported | (i) 1e-6 relative; (ii) ratio within 10 % of the power, extents within 10 % of each other | (i) round-off; (ii) a small set on a long wall is ten times smaller and mapped, so the map must fail first |
+| CP007 error | `validate_case`, `motions.<n>.axis` (link `inertia_from`); set-up, the same path in the flow case; the solid case's own path stays (ADR 1300) | the axis line the solid case states (`rotating`, a centrifugal load, `transient.speed_history`) is not the motion's | ADR 1300 D5: sine 1e-6; origin 1e-6 of the largest radius | one value for one fault. The opposite sense is no fault here: the inertia, the centrifugal load and the modes do not depend on it |
+| CP101 warning | set-up, `boundaries.<patch>` of the flow case | a wall of the region of a motion that some pair's `flow_patch` lies on, in no pair | 1 patch | the rule of `setup_graph::rotor_walls` |
+| CP102 warning | set-up, `coupling.pairs.<n>` | the share of the mapped area of the solid set for which no flow face within CP005's distance has a normal against the solid's (both outward) | dot product at least 0; share above 0.05 | "no face", not "the nearest": on a thin edge the nearest wall face may be the other side's |
+
+**D1.** For a flow mesh that is a sector, the patch is repeated about its periodic axis before CP005, CP006 and CP102, so a whole rotor against a sector is clean.
+**D2.** A flow mesh with an `empty` patch (2D) is left out of CP005, CP006 (ii) and CP102. A pair with VC261 or SU150 gets no CP code.
+**D3.** The rows on pairs run in mode `coupled` only; the other modes use no pair.
+**D4.** The CP rows come after those of ADR 1301; `check` is `coupling`. Nothing else in a report changes, so a case without a CP code keeps its bytes.
+**D5.** The linked solid and both sidecars are opened only after `confine` (ADR 1303). Flow faces are searched by boxes, so the map is not quadratic in the faces.
+**D6.** No case key, schema row, inventory row or data rule is added; `rules_w19c.rs` counts the data rules.
+**D7.** Code: a new `validate_case/interface_checks.rs`, called at the end of `flow` and from `analysis_setup::check`.
+
+## Seeds, controls and the clean set
+
+| Code | Seeds (two each) | Control that must not fire |
+|---|---|---|
+| CP002 | stator ring 0.12 of a cell away; rotor off centre by 0.05 | gap of 0.005 of a cell (VC110 alone) |
+| CP003 | a rotor ring reaching into the stator; stator cells named into the rotor zone | rotor outside the stator; cup-shaped rotor |
+| CP004 | a named pair whose blocks share nodes at one end; the sliding region of a conformal file | the same region under MRF, a rotating frame, `region_motion` |
+| CP005 | a quarter of the set without a wall; a pair with the wrong patch | 3 % without a wall; 24 against 17 segments; whole rotor against a sector |
+| CP006 | sidecars mm and m without `mesh.scale` (both links); a solid 1000 times larger without sidecars | mm with `mesh.scale = 0.001`; `unknown`; a set 10 times smaller than its wall |
+| CP007 | axis off by 1e-3; origin off by 1e-3 of the radius (both links) | 1e-8; the opposite sense; a solid case that states no axis |
+| CP101 | two walls of the rotor, one in the pair; three walls, one in the pair | all in pairs; a stator wall left out |
+| CP102 | the inner face of a shell paired with the wall outside it; half of a set turned | a blade 0.1 of a face thick, wet on both sides |
+
+**Clean set C**, none may give a CP code: (C1) every tracked case and set-up file, the class F of ADR 1312 (242 files there), except the seeds of ADR 1300; (C2) sliding annulus, sector and planar
+generator pairs, frozen annulus and sector, named annulus and sector, two frozen pairs of one mesh, a turned axis, a rotor outside, a cup-shaped rotor, `inertia_from` with one axis, the
+controls above; (C3) the named annulus, the named sector and a coupling pair with their meshes written as native, CGNS and OpenFOAM files and brought in by `import_mesh`, so with sidecars; (C4) the
+cases that the tests of `rcfd-api`, `rcfd-mcp`, `rcfd-runner` and `rcfd-workspace` build, by the hook of ADR 1312 (2042 there), in a scratch copy.
+
+## Checks
+
+`crates/rcfd-api/tests/interface_diagnostics_f1078.rs` (V1 to V6) and `crates/rcfd-mcp/tests/interface_diagnostics_start_f1078.rs` (V7), each run once.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V1 | a1 to a8, b1 | the two seeds of each code: code, severity and path | 16 of 16, and no other CP code | acceptance | 16 | exact | code verification |
+| V2 | a1, a4, a5 | the distance of CP002, the unmapped area of CP005 and the factor of CP006 on the seeds against the values they were made with | 1e-6 relative | tolerances, closed form | 1e-12 | 1e6 | code verification |
+| V3 | b2 | the controls and C2 | 0 CP codes; those that run, 3 steps without a failure | acceptance | 0 | exact | code verification |
+| V4 | b2 | C3 | 0 CP codes | acceptance | 0 | exact | code verification |
+| V5 | b2 | C1; and C4 once in the scratch copy | 0 on a case that runs; every other one named with its cause | acceptance | 0 | exact | code verification |
+| V6 | goal | the reports (diagnostics, spec, graph) of C1 and C2, base against head | equal bytes, less the folder's path | rule 3 | equal | exact | unchanged default output |
+| V7 | b3 | `start_run` of a case that runs on the base and has CP007 alone: refused | code 1003 with CP007, nothing queued | acceptance | met | exact | code verification |
+| V8 | b4 | unedited: `rules_w19c`, `rotor_rules_f1033`, `setup_warnings_w49j`, `validate_case_feature_rules_f1116`; `baseline_hashes` | 0 failed | acceptance | 0 | exact | unchanged default output |
+| V9 | rule 7 | the list "Tests to run"; fmt, clippy, `docs_site`, the proposal check, every mutation patch applies | 0 failed | rule 7 | 0 | exact | code verification |
+
+V7 needs the gate of F-1034, which is on `f1034-land` (46ffae5fd) and not in this base: question Q3.
+
+## Mutations
+
+Each once, in a copy; the first is committed.
+
+| Id | Change | Caught by |
+|---|---|---|
+| MU1 | CP003 without the contact or overlap | V3 (cup) |
+| MU2 | CP003 takes the rotor to be inside always | V3 (rotor outside) |
+| MU3 | CP002 against faces, not radii | V3 |
+| MU4 | CP004 for every technique | V3 (MRF) |
+| MU5 | the sector is not repeated | V3 |
+| MU6 | `mesh.scale` is not read | V3 |
+| MU7 | CP006 (ii) without the failed map | V3 (long wall) |
+| MU8 | CP102 looks at the nearest face alone | V3 (thin blade) |
+| MU9 | CP007 is a warning | V1, V7 |
+
+## Tests to run
+
+Tests that hand over a diagnostics list (`validate_case`, `analysis_setup::check`):
+
+- rcfd-api: analysis_setup_f1123, feature_registry_f1111, f1112, f1113, f1230, inertia_inside_project_f1261, participation_checks_f1118, periodic_partner_key_f1253, rotor_walls_f1250,
+  sliding_deforming_case_f1044, sliding_turned_axis_f1209, solid_case_load_only_rigid_f1122, solid_case_rigid_region_f1121, solid_case_shell_sections_f1040, solid_reads_motion_history_f1074,
+  solid_rigid_modes_f1080, validate_case_faulty_cells_f1248, the three validate_case_mesh_topology files, the three validate_case_shell files; on `f1034-land` also validate_case_sliding_join_f1270.
+- rcfd-mcp: excluded_role_f1120, excluded_zone_f1119, load_only_role_f1122, region_roles_f1117, rigid_role_f1121, rotor_rules_f1033, setup_graph_f1076, the three validate_case files; on `f1034-land` also
+  case_revisions_f1034.
+
+Tests that refuse a pair, a gap or a motion through the build: mesh_interfaces_f1030, sliding_named_interface_f1031, sliding_sector_named_interface_f1092, motions_connectors_f1069, set_inertia_f1068.
+Schema, inventory and tool lists: no row changes, and the 53 schema files and the tool-list files (`golden_every_tool_f1001`, `project_list_f270`, `tool_list_f275`, `doc_counts_f1021`, list_features) are run as they are.
+`start_run`: start_run_golden_f1002, project_runs_w48f, project_w48f, structural_run_f990 and every other file that calls it.
+
+## Existing tests that this breaks
+
+`crates/rcfd-api/tests/analysis_setup_f1123.rs`, T2, T6 and T7: its clean set-up `k1` pairs `hub`, a cylinder of radius 0.05 m and height 0.05 m, with `wetted`, the skin of a blade within 0.021 m of the axis. The
+nearest points are 0.029 m apart, so CP005 is right and the set-up is not clean. Proposed edit, one line and a new file: the copy of `solid_blade.msh` into the project's `meshes/` takes
+`tests/analysis_setup_f1123/solid_hub.msh`, a ring that ends on that hub, with the same names `root`, `wetted` and `blade`. No assertion, seed or limit changes. Question Q2.
+
+No other test is expected to break: `participation_checks_f1118` P2 has a pair that does not touch, but counts only the codes of ADR 1301.
+
+## Decision rule
+
+**Done** if every row holds in one run on one commit and every mutation is caught. **Partial** otherwise; also if the maintainer does not take a report in the set-up check (Q1) for "`validate_case` reports", with that as the gap.
+
+## Not covered
+
+A motion whose region no technique moves; interface pairs without a cylinder (the planar slider and the interface generators cannot be made with a gap; a mixing plane's two planes may stand apart); a partner given
+only over the cosimulation protocol; the order of the points of a pair; pairs of 2D meshes.
+
+## Open questions for the maintainer
+
+- **Q1.** CP005, CP101, CP102 and the pair form of CP006 and CP007 are reported by the check of the set-up file, not by the tool `validate_case`, and nothing starts a set-up, so b3 has no meaning for them. Accept this, as for VC261 and
+  VC262 (recommended), or add a key that names the wetted set to `inertia_from`?
+- **Q2.** The edit of `analysis_setup_f1123.rs` above (recommended).
+- **Q3** (the lead). Merge `f1034-land` into this branch before the code, for V7 and for the corrected mesh of a sliding sector (recommended).
+- **Q4.** The description of the tool `validate_case` names CP007 alone. May it name CP002, CP003, CP004 and CP006 too (`crates/rcfd-mcp/src/project.rs`, `tests/golden/tools_list_project_f270.json`, `docs/mcp-tools.md`)?
+  Not edited until answered.
