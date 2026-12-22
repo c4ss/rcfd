@@ -446,3 +446,33 @@ written. `ensure` returns when the runner holds `runner.lock`; `serve` writes `r
 test reads it right after `ensure`. It was not removed: the project is new, and the runner removes the file only at its end.
 Commit efa5a87d0 of `f1239-studio-flaky-tests` makes `ensure` wait for the record, with its test and mutation; it is not on
 main (addendum 1).
+
+## Addendum 5: registration of the proof that `ensure` waits for `runner.json` (2026-12-22, before any run)
+
+**What is proved.** Two commits of the branch `f1239-runner-ready` (from 6cd356cb3): efa5a87d0 as it was, and a second one.
+The second closes what efa5a87d0 left open: a runner that still had no record after 10 s was answered as started, and the
+error of a runner that died after its lock said "before it held the lock". Now both are errors that name `runner.json`,
+and an exit is reported in the first look after it, also when the lock was still held in the look that saw the exit. No
+existing test is edited. A is 6cd356cb3, B is the branch. "Seeded" is either with a delay between the lock and the record,
+read from an environment variable; it exists on the throwaway branch only.
+
+**Repeats of runner-lifetime:259 on windows-latest: 120 of A and 120 of B, alternating, in two jobs of 60 pairs.** At 4
+failures in 16 (25 %), 11 passes in a row would come by chance in under 5 % of cases and 17 in under 1 %. But 4 of 16
+allows a true rate down to about 7 % (its 95 % interval), which needs 60 for 1 %; and the file alone may fail less often
+than in the whole suite. 120 passes exclude a rate of 2.5 % at the 5 % level. A runs beside B because of that last point.
+
+| Check | Systems | It passes when |
+| --- | --- | --- |
+| R1 `:259`, 120 A and 120 B | windows | B: 0 failures with a missing `runner.json`; any other failure is listed. A has at least 1; with 0 in A the repeats prove nothing about the cause and R2 and R3 carry it |
+| R2 `:259` seeded with 300 ms, 5 A and 5 B | windows, ubuntu | A fails 5 of 5 at the read of `runner.json`, B passes 5 of 5 |
+| R3 the new Rust tests and all others of `rcfd-runner`; the two mutation patches | windows, ubuntu | tests pass, each mutation fails its test |
+| R4 cost: 200 pairs of `rcfd-runner ensure --quiet` in a fresh project, A and B alternating, unseeded | windows, ubuntu | reported: medians, the difference with its 95 % interval (10000 resamples, seed 1239), and in how many starts the record was missing at the return. It passes when B has 0 missing and the difference of the medians is at most 25 ms (one step of the 20 ms look, and the write) |
+| R5 the runner killed by its pid while it holds the lock without a record (seeded with 30 s), 10 of B | windows, ubuntu | each `ensure` ends with an error that names the exit, within 2 s of the kill |
+| R6 the runner stays between lock and record (seeded with 60 s), 3 of B | windows, ubuntu | each `ensure` ends with an error that names `runner.json`, after 10 to 13 s |
+| R7 `commands-f1239.spec.ts` (8f614715f, the palette's focus) and `commands.spec.ts`, 3 each; the mutation once | windows, ubuntu | the new spec passes 3 of 3 and fails with the mutation; `commands.spec.ts`'s failures are listed |
+
+Each check is run once. A check whose set-up fails before its first value is repaired and started again, and that is said.
+
+**responsiveness.spec.ts:260: two proposals, open, not worked on.** (1) Print the processor's name in the test's pass line.
+(2) Add a probe of a fixed amount of work beside the probe of a fixed time. Both edit an existing spec and need the
+maintainer's approval.
