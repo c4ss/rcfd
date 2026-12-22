@@ -92,6 +92,12 @@ pub(crate) fn wait_out_shutdown(held: impl Fn() -> bool, asked: impl Fn() -> boo
     }
 }
 
+/// The `pid` of `<dot>/runner.json`, the record the runner that holds the lock wrote; `None` while there is none.
+fn record_pid(dot: &Path) -> Option<u32> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dot.join("runner.json")).ok()?).ok()?;
+    v["pid"].as_u64().and_then(|p| u32::try_from(p).ok())
+}
+
 impl Client {
     /// A client of `project` that starts runners from `runner_exe`.
     pub fn new(project: impl Into<PathBuf>, runner_exe: impl Into<PathBuf>) -> Self {
@@ -146,7 +152,9 @@ impl Client {
         sys::lock_held(&dot_dir(self.project()).join("runner.lock"))
     }
 
-    /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock.
+    /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock and to have
+    /// written `.rcfd/runner.json` (F-1239, ADR 1244), so a caller can read the record of a runner this call started
+    /// as soon as it returns. A runner found alive is answered at once, as before, whether or not its record is there.
     pub fn ensure_runner(&self) -> Result<(), String> {
         self.ensure_runner_pid().map(|_| ())
     }
@@ -193,20 +201,24 @@ impl Client {
         let t0 = Instant::now();
         let mut exited: Option<ExitStatus> = None;
         let held = loop {
-            if self.runner_running() {
+            // F-1239 (ADR 1244): the runner writes runner.json after it takes the lock (`runner::serve`); held means
+            // both, the record being this runner's, or another's when this one lost the start race (exit 3). A record
+            // a killed runner left behind names another pid and is waited out.
+            if self.runner_running() && record_pid(&dot).is_some_and(|p| p == pid || exited.is_some()) {
                 break true;
             }
             if exited.is_none() {
                 if let Ok(Some(status)) = child.try_wait() {
                     exited = Some(status);
-                    // exit 3: another runner holds the lock; it is awaited like this one
-                    if status.code() != Some(EXIT_ALREADY_RUNNING) && !self.runner_running() {
-                        break false;
-                    }
                 }
             }
+            // exit 3: another runner holds the lock; it is awaited like this one. Any other exit ends the wait as soon as
+            // the lock is free, also when the runner had held it and died before its record
+            if exited.is_some_and(|s| s.code() != Some(EXIT_ALREADY_RUNNING)) && !self.runner_running() {
+                break false;
+            }
             if t0.elapsed() >= Duration::from_secs(10) {
-                break self.runner_running();
+                break false;
             }
             std::thread::sleep(Duration::from_millis(20));
         };
@@ -217,6 +229,13 @@ impl Client {
             return Ok(Some(pid));
         }
         let see = log.as_ref().map_or_else(|| dot.join("runner.log"), |(p, _)| p.clone());
+        if self.runner_running() {
+            return Err(format!(
+                "a runner holds the project's lock, but {} was not written in 10 s (see {})",
+                dot.join("runner.json").display(),
+                see.display()
+            ));
+        }
         Err(match exited {
             Some(status) if status.code() == Some(EXIT_ALREADY_RUNNING) => format!(
                 "the runner (pid {pid}) exited with exit code {EXIT_ALREADY_RUNNING} (another runner held the project's \
@@ -255,7 +274,7 @@ impl Client {
         })
     }
 
-    /// The report of a runner that exited (not with exit 3) before the lock was seen held (ADR 0146 decision 2).
+    /// The report of a runner that exited (not with exit 3) before it was ready (ADR 0146 decision 2).
     fn early_exit(&self, pid: u32, status: ExitStatus, log: Option<&(PathBuf, u64)>) -> String {
         let how = status
             .code()
@@ -268,7 +287,9 @@ impl Client {
             (None, RunnerOutput::Caller) => "its output went to this program's standard output and error".into(),
             (None, _) => "its output was discarded".into(),
         };
-        format!("the runner (pid {pid}) exited with {how} before it held the project's lock; {output}")
+        format!(
+            "the runner (pid {pid}) exited with {how} before it was ready (lock held, runner.json written); {output}"
+        )
     }
 
     /// The checks of a run's launch settings (ADR 0200 S2): `continue_from` the id of a run folder of this project,

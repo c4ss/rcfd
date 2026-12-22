@@ -293,3 +293,212 @@ are in `docs/roadmap/proposals/1244-F-1239.json`.
 
 - 2026-12-20: the test edits 83b19957a (quiet-f995.spec.ts) and 33875833b (runs.spec.ts poll interval) are held, not
   merged. Only this ADR and the proposal of 7ea1bcada are on main; the product fixes of the branch are not merged yet.
+
+## Addendum 2: run-control.spec.ts, the cause of :268, :324 and :372 (2026-12-22)
+
+Hosted ubuntu-24.04 only; no limit moved, no spec edited, no product code changed. Every rule was committed in the
+throwaway workflow before its run; the workflows, logs and scripts are in
+`E:/projects/cfd/w49i-work/f1239-stoprun-scratch/` (`workflows/`, `art*/`). Method of all pairs: both sides in one job,
+order alternating, retries 0; difference of the medians with a 95 % bootstrap interval. Slower: the interval above 0 and
+the difference at least 2 ms (received) or 5 ms (shown). Not slower: the interval's upper end below that size.
+
+"Received" starts when the main process has the engine's answer and ends when the page has the state: the engine's own
+time is not in it. "Shown" ends when the run list's note is in the DOM.
+
+### `project.stop_run`, B minus A in ms
+
+| Run | A | B | Pairs | Received | Shown |
+| --- | --- | --- | --- | --- | --- |
+| 51141645561, 51147223199 | 8c35a729f | cdeb0fe57 (batch 11) | 65 | +1.9 [-2.9, +7.5] undecided | +1.1 [-2.1, +4.9] not slower |
+| the same | 8c35a729f | be2bcb4f1 (batch 13) | 62 | +2.8 [-1.8, +7.6] undecided | +6.0 [+1.0, +7.8] slower |
+| 51144740599 | 7e7b98342 | 8c35a729f | 36 | -0.3 [-2.4, +1.3] not slower | +0.3 [-1.7, +3.4] not slower |
+| 51144740599 | 7e7b98342 | cdeb0fe57 | 39 | +3.2 [-0.2, +7.0] undecided | +2.7 [-0.3, +4.8] not slower |
+| 51144740599 | 8c35a729f | cdeb0fe57 | 41 | +3.7 [+0.3, +7.6] slower | +1.4 [-0.9, +5.4] undecided |
+| 51151661261 (bisection) | e35cf29f3 | 12f649693 (F-1152/F-1153) | 59 | +5.8 [+2.1, +9.3] slower | +4.2 [-1.7, +7.3] undecided |
+| 51156400861 (deferral off on both sides) | e35cf29f3 | 12f649693 | 77 | -0.03 [-0.26, +0.33] not slower | +1.1 [-0.3, +2.6] not slower |
+
+### The cause
+
+Chromium's feature `DeferRendererTasksAfterInput` holds the renderer's other tasks after a key press until the next
+frame. The state with the engine's answer is such a task, and on a machine without a GPU the frame waits for the GPU
+process, which draws in software. In the slow traces (run 51151879416: 11.4, 13.0 and 16.3 ms) the page's main thread is
+idle after the answer while the GPU process works, and the state arrives right after the next frame's commit.
+
+Test of the cause, run 51155572771, commit 12f649693 with the feature on (A) and off (B), 40 repeats each: received
+17.1 to 1.6 ms, -15.5 [-19.0, -12.7]; shown 54.3 to 38.2 ms; values over 20 ms 11 of 29 to 0 of 29; failed repeats
+31 of 40 to 2 of 40. With the feature off on both sides (run 51156400861) 0 of 80 and 3 of 80 repeats failed, the three
+by the wait described below.
+
+The merge 12f649693 does raise the received value as CI measures it. No task longer after it was found: in the traces the
+key handlers, layout, paint, raster and GPU work are alike on both commits, and the difference is gone with the deferral
+off. The reading is that it moves the moment of the answer against the next frame; the shift itself was not traced. So
+there was no task to shorten, and no renderer change was made.
+
+Limits of the evidence: most slow repeats have no trace, because the test ends the Studio when it fails; the traces are of
+an unminified build; no machine with a GPU was measured.
+
+### The 10 s wait for `run_case` or `queue_case` to show
+
+41 of 924 repeats, on every commit measured. In the one failing repeat that was traced (B-4 of run 51151879416)
+`start_run` took 76 ms, the run list already held the new run, and so the request was settled in the first state the page
+got. The run list draws its note (`.rc-pending`) only for a request that is not settled, and `measured()` waits for that
+note: it never comes, though the run is in the list. That the other 40 have the same cause is likely, not shown.
+
+### Questions for the maintainer
+
+1. **The deferral.** (a) The Studio turns `DeferRendererTasksAfterInput` off, after a measurement on a machine with a GPU
+   and a check of typing and scrolling; (b) the test's switches (`RCFD_TEST_ELECTRON_ARGS` in `ci.yml`) turn it off for the
+   hosted ubuntu job only, which then no longer measures the Studio as shipped; (c) nothing, and the test stays red often.
+   Recommendation: (a): on a slow display it shows an answer about 16 ms sooner, and the limits stay as they are.
+2. **The wait for the note.** (a) `measured()` also accepts the run's own row where the request is settled at once (an edit
+   of an existing spec); (b) the run list shows the note for at least one frame. Recommendation: (a): the Studio is right
+   not to announce a wait that is over.
+
+Status: F-1239 stays partial. The causes of :268, :324 and :372 are named, the fixes wait for these answers.
+
+## Addendum 3: registration, `DeferRendererTasksAfterInput` on a machine with a GPU (2026-12-22)
+
+**Registered before any counted run.** Question 1 of addendum 2 is decided for now by the lead: the feature is not
+switched off in the product, nor in the hosted job alone. This measurement says whether the idea is worth a question to
+the maintainer. It changes no product code. It runs once, on the lead's machine with its GPU, when the lead says that the
+machine is quiet.
+
+**Script.** `apps/studio-web/scripts/measure-input-defer.mjs --out=<file.json>`, the packaged Studio of one commit, which
+is written into the results. Side A: as shipped. Side B: the same with the feature off. 20 pairs, A B, B A, ... Every value
+comes from a Studio, a project copy and a runner of its own. Per side and pair:
+
+- `project.queue_case` and `project.stop_run` by keyboard: received and shown, as `run-control.spec.ts` measures them;
+- typing: 72 keys, 80 ms apart, in the run filter while a case runs; from the key's own time to the start of the second
+  frame after it;
+- scrolling: 240 wheel steps of 60 px, 16 ms apart, over a list of 301 runs while a case runs; the times between frames.
+
+**Statistics.** B minus A of the statistic over all pairs, and its 95 % interval from 10000 resamples of the pairs (seed
+1239).
+
+**The gain a user must get.** `project.stop_run` shown: the median at least 5 ms lower, with the interval wholly below 0.
+Received alone does not count, because nobody sees it. `project.queue_case` shown must not be slower: the interval's upper
+end below 5 ms.
+
+**The loss that ends the idea.** Each of these must be shown not to be worse; an interval that reaches the size ends it
+too:
+
+| Value | The interval's upper end must be below |
+| --- | --- |
+| typing, median | 2 ms |
+| typing, 95th percentile | 8 ms |
+| scrolling, 95th percentile of the time between frames | 4 ms |
+| scrolling, share of frames over 33.4 ms | 1 percentage point |
+
+**Decision.** Gain and no loss: a proposal goes to the maintainer with the numbers. Anything else: the idea ends, and this
+addendum's result says which line ended it. No second run, no other size, no other quantity afterwards.
+
+**Validity.** Before each side the CPU's use is read for 2 s; over 20 % drops the pair, which is counted. More than 4
+dropped pairs, or an error of the script, makes the run invalid: it is reported, and it is repeated once from the start on
+a quieter machine. A request whose note was never drawn (addendum 2) has no shown value: that pair drops from that line
+and the line gives its number of pairs; fewer than 15 pairs for `stop_run` make the run invalid.
+
+## Addendum 4: the 10 s waits, the proposed edit of `measured()`'s watch, and two windows facts (2026-12-22)
+
+Hosted ubuntu-24.04, product code be2bcb4f1, retries 0, every rule committed in the throwaway workflow before its run. No
+spec is edited by this addendum: the edit is the patch file `f1239-measured.patch` in the scratch folder of addendum 2,
+where the workflows (`cause.yml`, `proof.yml`, `norow.yml`), seeds, logs and scripts are too.
+
+**Cause (run 51161577657, 300 repeats of the first three tests, the spec unedited).** 19 waits failed, 18 for
+`queue_case` and 1 for `run_case`. In all 19 the request was already settled in the first state in which the page got it,
+no note was drawn, and the run's own row had been drawn 0.4 to 1.1 ms before that state. In the 579 waits that passed this
+never happened. The list's read overtakes `start_run`'s answer. This replaces "likely, not shown" of addendum 2. In 14 of
+the 19 the answer also reached the page after more than 20 ms.
+
+**The edit.** Only when a `run_case` or `queue_case` request is accepted and settled in the first state the page gets it in,
+the watch waits for the row of that request's run instead of the note. Every other request takes the old path.
+
+**Proof (run 51165429935).**
+
+| Check | The spec as it is | With the edit |
+| --- | --- | --- |
+| 10 s waits failed, 200 repeats each | 9 | 0 |
+| `queue_case` over a limit | 0 | 9 |
+| failed repeats, all causes | 60 | 58 |
+| seed: the request settled at once, the row right (control), 5 each | 5 in the wait | 0 in the wait |
+| seed `noanswer`: never answered, 5 each | 5 in the wait | 5 in the wait |
+| seed `nonote`: the request waits, its note is never drawn, 5 each | 5 in the wait | 5 in the wait |
+| seed `wrongrow`: rows of other runs only, 5 each | 5 in the wait | 4 in the wait, 1 on the 20 ms limit |
+| seed `norow` (run 51171239164), 10 each | 10 in the wait | 10 in the wait |
+
+- **The edit turns no repeat green.** All nine of its cases then failed the 20 ms limit (21.0 to 32.3 ms), with the reason
+  named at once instead of after 10 s.
+- **`wrongrow` missed its rule** (5 of 5 in the wait), and that result stays. The seed hid the row only once the page had the
+  request, so a list that comes first draws the right row; the repeat's values (received and shown both 28.0 ms) fit that,
+  its log is missing. `norow` was registered after it: the started run never has a row, and six rows of other runs are drawn.
+- **No limit is easier.** 40 repeats with both forms watching the same request: 200 values, new minus old -0.1 to 0.0 ms. Four
+  requests had no old value, all over 20 ms. Over the 200 pairs the medians of `run_case` and `queue_case` are the same by
+  the rule (largest difference -0.44 ms [-0.97, -0.07], `queue_case` shown).
+
+**responsiveness.spec.ts:260 on windows: open.** `workspace.tab`'s longest task falls in two groups, 67 to 98 ms and 129 to
+202 ms, without regard to the commit (the lead's reading of twelve jobs). The processor cannot be read afterwards: the logs
+do not name it, and `long-tasks.json`, which holds it, is not in the uploaded artifact. The jobs' build times and unit-test
+times do not separate the groups, and one Azure region is in both. The probe cannot tell machines apart by its design: it
+is busy until 130 ms have passed, on any machine. To settle it: print the processor in the pass line and add a probe of a
+fixed amount of work beside the fixed time; both edit an existing spec.
+
+**runner-lifetime.spec.ts:259 on windows: the program is at fault, and the fix exists.** The file is read before it is
+written. `ensure` returns when the runner holds `runner.lock`; `serve` writes `runner.json` after taking the lock, and the
+test reads it right after `ensure`. It was not removed: the project is new, and the runner removes the file only at its end.
+Commit efa5a87d0 of `f1239-studio-flaky-tests` makes `ensure` wait for the record, with its test and mutation; it is not on
+main (addendum 1).
+
+## Addendum 5: registration of the proof that `ensure` waits for `runner.json` (2026-12-22, before any run)
+
+**What is proved.** Two commits of the branch `f1239-runner-ready` (from 6cd356cb3): efa5a87d0 as it was, and a second one.
+The second closes what efa5a87d0 left open: a runner that still had no record after 10 s was answered as started, and the
+error of a runner that died after its lock said "before it held the lock". Now both are errors that name `runner.json`,
+and an exit is reported in the first look after it, also when the lock was still held in the look that saw the exit. No
+existing test is edited. A is 6cd356cb3, B is the branch. "Seeded" is either with a delay between the lock and the record,
+read from an environment variable; it exists on the throwaway branch only.
+
+**Repeats of runner-lifetime:259 on windows-latest: 120 of A and 120 of B, alternating, in two jobs of 60 pairs.** At 4
+failures in 16 (25 %), 11 passes in a row would come by chance in under 5 % of cases and 17 in under 1 %. But 4 of 16
+allows a true rate down to about 7 % (its 95 % interval), which needs 60 for 1 %; and the file alone may fail less often
+than in the whole suite. 120 passes exclude a rate of 2.5 % at the 5 % level. A runs beside B because of that last point.
+
+| Check | Systems | It passes when |
+| --- | --- | --- |
+| R1 `:259`, 120 A and 120 B | windows | B: 0 failures with a missing `runner.json`; any other failure is listed. A has at least 1; with 0 in A the repeats prove nothing about the cause and R2 and R3 carry it |
+| R2 `:259` seeded with 300 ms, 5 A and 5 B | windows, ubuntu | A fails 5 of 5 at the read of `runner.json`, B passes 5 of 5 |
+| R3 the new Rust tests and all others of `rcfd-runner`; the two mutation patches | windows, ubuntu | tests pass, each mutation fails its test |
+| R4 cost: 200 pairs of `rcfd-runner ensure --quiet` in a fresh project, A and B alternating, unseeded | windows, ubuntu | reported: medians, the difference with its 95 % interval (10000 resamples, seed 1239), and in how many starts the record was missing at the return. It passes when B has 0 missing and the difference of the medians is at most 25 ms (one step of the 20 ms look, and the write) |
+| R5 the runner killed by its pid while it holds the lock without a record (seeded with 30 s), 10 of B | windows, ubuntu | each `ensure` ends with an error that names the exit, within 2 s of the kill |
+| R6 the runner stays between lock and record (seeded with 60 s), 3 of B | windows, ubuntu | each `ensure` ends with an error that names `runner.json`, after 10 to 13 s |
+| R7 `commands-f1239.spec.ts` (8f614715f, the palette's focus) and `commands.spec.ts`, 3 each; the mutation once | windows, ubuntu | the new spec passes 3 of 3 and fails with the mutation; `commands.spec.ts`'s failures are listed |
+
+Each check is run once. A check whose set-up fails before its first value is repaired and started again, and that is said.
+
+**responsiveness.spec.ts:260: two proposals, open, not worked on.** (1) Print the processor's name in the test's pass line.
+(2) Add a probe of a fixed amount of work beside the probe of a fixed time. Both edit an existing spec and need the
+maintainer's approval.
+
+## Addendum 6: results of addendum 5 (2026-12-22)
+
+Run 51174760479, B = 4209df8d6, each check run once. The workflow is `ready.yml` in the scratch folder of addendum 2.
+
+| Check | windows-latest | ubuntu-24.04 | Rule |
+| --- | --- | --- | --- |
+| R1 `:259`, 120 pairs | A 7 failures, B 0 | not planned | met |
+| R2 seeded 300 ms | A 5 of 5 fail at the read of `runner.json`, B 5 of 5 pass | the same | met |
+| R3 tests of `rcfd-runner` | pass | one failure, `runner_wfix` f04 (below) | **not met on ubuntu** |
+| R3 the two mutations | both fail their test | both fail their test | met |
+| R4 cost, median of `ensure`, 200 pairs | A 28.7, B 28.8 ms; +0.1 [-0.0, +0.2] | A 32.0, B 32.0 ms; +0.0 [-0.0, +0.0] | met |
+| R4 record missing at the return | A 2, B 0 of 200 | A 0, B 0 of 200 | met |
+| R5 killed between lock and record, 10 | error in 12 to 22 ms | error in 31 to 64 ms | met |
+| R6 stays between lock and record, 3 | error after 10.02 to 10.03 s | error after 10.03 to 10.04 s | met |
+| R7 new spec; `commands.spec.ts`; mutation | 3 of 3; 3 of 3; fails | the same | met |
+
+- **R1.** Six failures of A are the missing file. In the seventh the file came between the test's two reads: the pid was read
+  as null and the record then held one. That is the same cause. Alone, A fails in 6 % and not in 25 %, so 120 passes of B by
+  chance have a probability of about 0.1 %, and 0 against 7 of 120 has 0.7 % (Fisher, one-sided).
+- **f04 on ubuntu is not this change.** It starts `serve` directly and never calls `ensure`. Run 51177737472, its rule written
+  before it: f04 alone in release fails 20 of 20 with A and 20 of 20 with B. The solver has done its 40000 steps before the
+  test looks, 3 s after the restart. The test is not edited; it is open.
+- **What `ensure` still does not promise.** A runner found alive at the call is answered at once, also when it is still
+  between its lock and its record, so the second of two simultaneous starts can return before the file is there. A start
+  that lost the race accepts any record, also one a killed runner left behind.
