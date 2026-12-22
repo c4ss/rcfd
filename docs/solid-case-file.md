@@ -842,7 +842,7 @@ rotations = ["x", "y", "z"]                # holds the rotations of shell nodes 
 - **Materials.** `material` and the plies name a `[materials.<name>]` or, in a ply, also an `[orthotropic_materials.<name>]`.
   Such a material needs no `element_set` and is then used by the sections only. The angle turns the ply's first material axis
   about the shell's normal, from the projection of `orientation` on each facet, or from the element's own first axis without
-  it. A layup takes quadrilaterals only.
+  it. A layup takes quadrilaterals only. `axes` is refused on an orthotropic material that only plies name.
 - **Rotations.** `components` holds translations; a clamped shell edge also needs `rotations`. With `rotations`, `components`
   may be left out.
 - **Analyses**: static, modal, `[buckling]`, `[prestressed_modal]` and `[rotating]` (also with `coriolis = true`), with gravity,
@@ -855,6 +855,9 @@ rotations = ["x", "y", "z"]                # holds the rotations of shell nodes 
   `stress` a static report has `shell_resultants`: the largest membrane force, moment and shear force component per length and
   the largest von Mises stress on the two faces, each with its element. For a layup the faces are those of the outer plies;
   the inner plies are not reported (F-1041). The `reactions` are forces, without the moments.
+- **What is left out is named** in the report's `warnings` and on the error stream: an `orientation` of a homogeneous section
+  (it has no effect), the stress of solid elements in the same static case, and in a project run the field store and the
+  stress monitors.
 
 The table has a schema of its own (`shell_sections_schema`), outside the schema of the file, and the feature registry does not
 have it yet.

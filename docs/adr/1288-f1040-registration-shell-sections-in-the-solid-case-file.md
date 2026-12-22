@@ -327,3 +327,75 @@ Size (actual): partial; 0; 0; 2; about 600000 (an estimate, not counted)
 > Gap: No clause of the acceptance is missing. The registered rule gives partial because mutation MU4 (the case's own check of nodes shared with solids removed) survived: the library refuses the same case at the same key and line. The lead can set done. Held: the schema row and the registry entry of shell_sections, which fail existing tests (ADR 1288 H1).
 
 > ADR 1288, 2026-12-22, partial: [shell_sections.<name>] of a solid case gives an element set of shells a thickness and material or a layup with an optional orientation, and constraints.<name>.rotations holds shell rotations; static, modal, buckling, pre-stressed modal and rotating runs (also with coriolis) from a file have the bits of the library set-up for a thickness and a layup panel (limit 1e-12), F-591's rotating strip as a case file gives its flap frequency within 9.2e-4 and 3.6e-3 of the Southwell form (limit 2e-2), and the listed refusals come with key and line (12 of 12, 20 of 20, 13 of 13); a case without the tables keeps its bytes; partial by the registered rule alone, since mutation MU4 survived (6 of 7 caught): the library refuses shared nodes at the same key; the residual measure of one test was corrected by an amendment; the table is read beside the schema, and its schema row and registry entry are held.
+
+## Addendum 2: requests that a shell case drops (registered 2026-12-22, before any run of its checks)
+
+The lead accepted F-1040 as done and asked for this step: a request that a case with shell sections cannot meet must be named,
+not dropped. The branch now holds `lead-batch5-1222`.
+
+**What was found by reading, and what is done.** The code around it knows two forms: a key that does not apply is refused at
+the key, and a run that says something about its result does so in the report's `warnings` and on the error stream (ADR 1270 D3,
+ADR 0873). A key of the file that nothing can use is refused, unless the acceptance allows it; the rest is a warning.
+
+| Request | Before | Now |
+|---|---|---|
+| `--store-dir` of `rcfd-solid-run`, static case | left out silently | warning. The runner gives the option to every run, so a refusal would stop every shell case of a project |
+| the monitors `von_mises_max`, `element_von_mises_max` of `rcfd-solid-run` | not sent, silently | warning |
+| the stress of solid elements beside shells, static report and `.vtu` | missing silently (only this ADR said so) | warning |
+| `orientation` of a homogeneous section | set, without effect | warning; no refusal, since the acceptance allows the key with either form |
+| `axes` of an orthotropic material that only plies name | ignored | refused at the key |
+| `mesh.quadratic` with shells | refused at the key by the library | unchanged, now checked |
+| F-565 (`random_vibration`, its tables, `patterns`), F-842 (`nonlinear.indefinite_retry`), `fatigue.fields` | refused with their tables (R3) | unchanged |
+| `output.vtu` with `[rotating]` | refused, as without shells | unchanged |
+| the field store of a modal run | not written, with or without shells (ADR 0840) | unchanged: no matter of shells |
+| a section whose set `mesh.excluded_sets` takes out | left out, as the materials are (D6) | unchanged: the exclusion asks for it |
+
+A warning goes into `warnings` of the report. `rcfd solid` also prints it on the error stream and gives it in `--json`;
+`rcfd-solid-run` prints its own two and adds them to the reason of its `finish` event. A case without the table has none.
+
+**Checks.** `crates/rcfd-workspace/tests/solid_run_shells_f1040.rs` (S1, S2) and `crates/rcfd-cli/tests/solid_shell_warnings_f1040.rs`
+(S3 to S6). Every limit is a count of the design above; kind: code verification; estimates: all met.
+
+| # | Check | Limit |
+|---|---|---|
+| S1 | the driver on a static shell plate with `--store-dir`: exit 0; the `.vtu` written; no store; `--store-dir` named in the report's `warnings`, on the error stream and in the `finish` reason; the monitors named in all three | 6 of 6 |
+| S2 | the same without the option: the monitors named, `--store-dir` not; the solid cantilever of F-990 with the option: a store, no `warnings` and no warning | 2 of 2 |
+| S3 | `rcfd solid`: `orientation` on a homogeneous section: one warning naming the key, in the report, in `--json` and on the error stream; without it none | 4 of 4 |
+| S4 | `rcfd solid`: the plate with a separate box of 4 Hex8: one warning with "4 elements"; the plate alone none | 2 of 2 |
+| S5 | `axes = "global"` of a material of plies alone: refused at the key and its line; with an `element_set` of its own on the box: taken | 2 of 2 |
+| S6 | `mesh.quadratic = true` with sections: refused at `mesh.quadratic` and its line | 1 of 1 |
+| S7 | unedited: `solid_case_shell_sections_f1040`, `solid_run_f990`, `solid_cli_f405`, `solid_tools_f405`, `shell_sections_roles_f1040`, `solid_case_nl_transient_f1142`, `si_solid_case_default_bits`, `solid_case_part2_default_bits_f435`, `solid_case_advanced_default_bits_f435`, `solid_case_nonlinear_default_bits_f973`, `solid_case_load_only_f1122`, `solid_case_excluded_sets_f1120`, `baseline_hashes`, `docs_site`, `rcfd-api --lib` | pass |
+
+**Mutations**, each in a copy with a target folder of its own: MU8 the store warning is not made (S1; committed as
+`solid_run_shells_f1040.mutation.patch`); MU9 no orientation warning (S3); MU10 no warning of the solids (S4); MU11 no refusal
+of `axes` (S5); MU12 `rcfd solid` does not pass the warnings on (S3).
+
+**Rule.** The step is done if S1 to S7 hold and MU8 to MU12 are caught. The status of F-1040 is the lead's and does not change.
+
+### Results of addendum 2 (2026-12-22, one run on 9695d6702)
+
+| # | Measured | Met |
+|---|---|---|
+| S1 | 6 of 6 | yes |
+| S2 | 2 of 2 | yes |
+| S3 | 4 of 4 | yes |
+| S4 | "the stress of the 4 elements that are no shells ..."; the plate alone none | yes |
+| S5 | 2 of 2 | yes |
+| S6 | 1 of 1 | yes |
+| S7 | all pass, unedited; `rcfd-api --lib` 167 (5 ignored) | yes |
+
+Mutations: MU8 caught by S1, MU9 and MU12 by S3, MU10 by S4, MU11 by S5: 5 of 5. `rustfmt --check` and clippy (`--all-targets -- -D
+warnings`) of `rcfd-api`, `rcfd-cli` and `rcfd-workspace`: exit 0. `git apply --check`: 389 of 389 patches. By the rule of this
+addendum the step is done. No existing test, golden or hash was edited. The addendum closes the gap that addendum 1 named for the
+changed lines of `solid_run.rs`. The hosted gate is that of the lead's batch.
+
+Not covered: a way to store the fields of a shell case for a project run (it has the `.vtu` only); the Studio does not show the
+warnings of a report in a place of their own as far as this step looked: they stand in the reason of the run's `finish` event.
+
+## Note of the lead (2026-12-22): F-1040 done
+
+The proposal says partial by this registration's rule, because MU4 survived. F-1040 is **done** by
+`docs/process/lead-process.md`, "Status by the registered rule": MU4 removes a check that the library repeats at the same key and
+line, and MU4b, both checks removed, is caught by R1; amendments 1 and 2 corrected set-ups and no limit; after amendment 3, the
+last change of the library, every row was run again; every clause of the acceptance is met. Held for the maintainer: the schema
+row and the registry entry of `shell_sections`, with those of the other tables read beside the schema.

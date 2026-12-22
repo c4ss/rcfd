@@ -923,6 +923,10 @@ solid body, a void) that the mesh file fills with cells. `mesh.exclude.zones` li
 solves the whole mesh.
 
 ```toml
+[mesh]
+source = "file"
+file = "meshes/fan.msh"
+
 [mesh.exclude]
 zones = ["hub"]
 

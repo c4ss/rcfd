@@ -248,6 +248,15 @@ impl SolidCase {
                 refuse("orientation", format!("expected 3 numbers, not all zero, got {r:?}"));
             }
         }
+        // a material of plies alone has no axes of its own: the angle turns the ply
+        for name in sorted_names(&self.raw["orthotropic_materials"]) {
+            let path = format!("orthotropic_materials.{name}.axes");
+            if self.given(&path) && self.only_in_sections("orthotropic_materials", &name) {
+                let m = "does not apply to a material of plies alone: the angle of the ply and the orientation of its \
+                         section turn it";
+                out.push(diag(&self.text, &path, m));
+            }
+        }
         if self.has_shell_sections() {
             for (table, why) in REFUSED_TABLES.into_iter().filter(|(k, _)| self.given(k)) {
                 // a table of named entries has no header of its own: the line of its first entry
@@ -587,10 +596,45 @@ fn bare_shells(text: &str, mesh: &SolidMesh) -> Option<Diagnostic> {
     Some(diag(text, "mesh.file", m))
 }
 
-/// What the table adds to a report (D7); nothing without it.
+/// Adds `message` to the `warnings` of a report, where the nonlinear analysis puts its own (ADR 1270 D3).
+fn warn(report: &mut Map<String, Value>, message: String) {
+    let list = report.entry("warnings").or_insert_with(|| json!([]));
+    if let Some(l) = list.as_array_mut() {
+        l.push(json!(message));
+    }
+}
+
+/// What the table adds to a report (D7), with a warning for each `orientation` that nothing uses (addendum 2); nothing
+/// without the table.
 pub(super) fn add_to_report(report: &mut Map<String, Value>, setup: &SolidSetup) {
-    if let Some(v) = &setup.shell_sections {
-        report.insert(TABLE.into(), v.clone());
+    let Some(v) = &setup.shell_sections else {
+        return;
+    };
+    report.insert(TABLE.into(), v.clone());
+    let mesh = setup.model.mesh();
+    for name in sorted_names(v) {
+        let elements = mesh.element_set(str_at(&v[&name], "element_set")).unwrap_or_default();
+        let turned = |e: &usize| mesh.blocks()[mesh.block_of(*e)].shell_orientation().is_some();
+        if v[&name]["plies"] == 0 && elements.iter().any(turned) {
+            let m =
+                format!("{TABLE}.{name}.orientation has no effect: a section of one isotropic material has no angle");
+            warn(report, m);
+        }
+    }
+}
+
+/// The warning of a static result with solid elements beside the shells (addendum 2).
+pub(super) fn warn_of_solids(report: &mut Map<String, Value>, model: &SolidModel) {
+    let mesh = model.mesh();
+    let n = (0..mesh.n_elements())
+        .filter(|&e| !is_shell(mesh.element_kind(e)))
+        .count();
+    if n > 0 {
+        let m = format!(
+            "the stress of the {n} elements that are no shells is not in the report nor in the .vtu: with [{TABLE}] they \
+             hold the resultants of the shells and the displacements"
+        );
+        warn(report, m);
     }
 }
 
