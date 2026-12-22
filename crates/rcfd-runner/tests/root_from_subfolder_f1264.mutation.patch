@@ -1,4 +1,4 @@
-# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test root_from_subfolder_f1264 r4_a_run_started_in_a_subfolder_reads_the_whole_project
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test root_from_subfolder_f1264 r4_corrected_a_run_started_in_a_subfolder_reads_the_whole_project
 diff --git a/crates/rcfd-runner/src/lib.rs b/crates/rcfd-runner/src/lib.rs
 index 22565a8fc..284973f37 100644
 --- a/crates/rcfd-runner/src/lib.rs

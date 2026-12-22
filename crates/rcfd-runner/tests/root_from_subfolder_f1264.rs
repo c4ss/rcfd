@@ -55,11 +55,11 @@ fn run(cases: &Path, case: &str) -> (String, String) {
     }
 }
 
-#[test]
-fn r4_a_run_started_in_a_subfolder_reads_the_whole_project() {
+/// The mesh is given as `mesh` below each folder `meshes`.
+fn r4(tag: &str, mesh: &str) {
     let rcfd = Path::new(RUNNER).with_file_name(format!("rcfd{}", std::env::consts::EXE_SUFFIX));
     assert!(rcfd.is_file(), "{} missing (cargo build -p rcfd-cli)", rcfd.display());
-    let dir: PathBuf = std::env::temp_dir().join(format!("rcfd_root_f1264_{}", std::process::id()));
+    let dir: PathBuf = std::env::temp_dir().join(format!("rcfd_root_f1264_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     for d in [
         "project/cases",
@@ -89,11 +89,11 @@ fn r4_a_run_started_in_a_subfolder_reads_the_whole_project() {
     .unwrap();
     let on = |file: &str| format!("[mesh]\nsource = \"file\"\nfile = \"{file}\"\n{BODY}");
     for (case, file) in [
-        ("project/cases/in.toml", "../meshes/foam"),
-        ("project/cases/out.toml", "../../meshes/foam"),
-        ("plain/cases/up.toml", "../meshes/foam"),
+        ("project/cases/in.toml", format!("../meshes/{mesh}")),
+        ("project/cases/out.toml", format!("../../meshes/{mesh}")),
+        ("plain/cases/up.toml", format!("../meshes/{mesh}")),
     ] {
-        std::fs::write(dir.join(case), on(file)).unwrap();
+        std::fs::write(dir.join(case), on(&file)).unwrap();
     }
     let mut rows = Vec::new();
     for (folder, case, want) in [
@@ -117,4 +117,15 @@ fn r4_a_run_started_in_a_subfolder_reads_the_whole_project() {
     }
     assert!(rows.iter().all(|r| *r), "R4");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[ignore = "ADR 1310 amendment 2: faulty set-up, rcfd convert writes <folder>/polyMesh; corrected in r4_corrected"]
+fn r4_a_run_started_in_a_subfolder_reads_the_whole_project() {
+    r4("first", "foam");
+}
+
+#[test]
+fn r4_corrected_a_run_started_in_a_subfolder_reads_the_whole_project() {
+    r4("corrected", "foam/polyMesh");
 }
