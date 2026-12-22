@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test numbering_case_f1268 k1_k2_a_renumbered_file_gives_the_same_run
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index 419a36a6d..766590dec 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -1720,7 +1720,7 @@ impl DynMesh {
+ 
+     /// The smoothing of the mesh does not depend on how the mesh is numbered (F-1268, ADR 1353 D5).
+     pub(crate) fn set_independent_of_numbering(&mut self, on: bool) {
+-        self.tech.set_independent_of_numbering(on);
++        let _ = on;
+     }
+ 
+     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
