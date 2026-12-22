@@ -132,7 +132,7 @@ fn w3_raise_stops_at_step_1() {
         "pressure_lag_check = \"raise\"",
     )));
     println!("W3: {} after {} steps, {}", out.state, out.iterations, out.reason);
-    assert_eq!((out.state.as_str(), out.iterations), ("diverged", 1));
+    assert_eq!((out.state, out.iterations), ("diverged", 1));
     assert!(out.reason.contains("pressure-lag check"));
 }
 
