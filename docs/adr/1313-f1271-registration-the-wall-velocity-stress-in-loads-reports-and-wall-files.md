@@ -255,3 +255,38 @@ Which of the three options for D1; with 1 or 2 the branch of the key can be merg
 > Follow-up `six-dof-single-axis-initial-speed`: The initial angular velocity of a six-dof body that turns about one axis. Every limit not stated here is registered in the ADR before the run. dynamic_mesh.six_dof.angular_velocity acts for rotation = "about_axis" and "hinge": the body starts at the component along the axis, or a non-zero value there is a located error that says what to write instead. Today the key is accepted and has no effect: the state's rate about the axis starts at zero and overwrites it (found in ADR 1313). Cases without the key keep their bits; an existing case that sets it with such a rotation is listed in the ADR with what changes.
 
 The same entries are in `docs/roadmap/proposals/1313-F-1271.json`.
+
+## Amendment 2 (2026-12-22, before its run): the case key comes back
+
+Written before any build of the merged tree. The maintainer approved on 2026-12-22 (second list, S6) that the row with `BASE_SCHEMA` leaves
+`sliding_deforming_case_f1044.rs`; it is gone in 5daf52617, which is merged here. That edit is not one of this item. The branch `f1271-wall-loads-key`
+(575ac4368) is merged after it (c412bb255), so D3 stands again, for the wall of `[cosim]` too. The setter of amendment 1 stays, and the key gives the run its first value.
+
+Two things differ from 575ac4368:
+
+- The table `[solver.wall_loads]` is also left out of the hash and of the written text while it holds its default (`hash_omit_default`,
+  `write_omit_default`), as `solver.periodic_partner` beside it. Before, a case that wrote the default out had another hash than one without the table.
+- The key's test compares more than one report: the rows KS and KH below.
+
+Rows, all in `crates/rcfd-api/tests/wall_loads_key_f1271.rs`, on a ring `1 <= r <= 2` of 24 x 6 cells:
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| KS the key against the setter after 5 steps: steady and transient with a turning wall and a sheared start, and a body that follows its load. Compared: velocity, force and moment reports, second-order force report (without the body), wall shear, y+, body rate | 0 differing bits | equality, the same function by two selections (`docs/process/tolerances.md`, unchanged output) | 0: both set one enumeration before the first step | none | code verification |
+| KN control of KS: the loads with the key differ from those without it; the velocity differs with the body and is equal without it | differs; equal | negative control of KS; the option acts on loads only (D2) | the torque of the first key test differed on this ring | none | code verification |
+| KH hash and written text of a case without the key, against the same case with the default written out | equal; no `wall_loads` in the text. With the other value both differ, and the text reads back to the same hash | equality, ADR 0156 D6, ADR 1109 | equal by construction | none | unchanged default output |
+| KC the wall of `[cosim]` holds the key's choice, and the owner cell without it | equal | equality | met at 575ac4368 | none | code verification |
+| KV compressible, multiphase and variable-density cases with the key | an error at `solver.wall_loads.stress` that names the solver; none there without the key; an unknown value refused | D3; the refusals of `set_wall_stress` | met at 575ac4368 | none | code verification |
+| KX the rows of `wall_velocity_consumers_f1271.rs`; the tests `case_hashes_w48u`, `sliding_deforming_case_f1044`, `periodic_partner_key_f1253`, `ui_metadata_adr0730`, `case_schema_page`, `feature_registry_f1111` | all pass, none edited here | equality with their recorded values | pass | none | unchanged default output |
+
+**Mutation** MK, `wall_loads_key_f1271.mutation.patch`: the transient solver starts with the owner cell whatever the key says. KS must fail. It
+has a copy and a target folder of its own.
+
+**Additive**: one row of `apps/studio-web/capabilities/inventory.json` (`case:solver.wall_loads.stress`) with the counts of `docs/studio-coverage.md`. The merge
+resolved the counts by hand (1050 keys, 1486 rows); the run regenerates both files, which must not change.
+
+**What the acceptance leaves open.** Nothing, if the rows are met: the loads, reports and wall shear, both kinds of wall, the closed form, the fan case, the
+key with the wall of `[cosim]` and the unchanged defaults are each covered by a row here or in addendum 1. The status is then **done**. The decision
+rule above gives "partial" to a limit met only after an amendment, and X0 is such a row: it failed once, on `BASE_SCHEMA`. No limit was changed for it; the test
+row was withdrawn by the maintainer. The lead asked for the status by the acceptance, and the proposal's note will say so. The six-dof key
+`angular_velocity` is F-1278 (ADR 1330).
