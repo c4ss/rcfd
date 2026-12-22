@@ -70,7 +70,7 @@ test('G2: the step shown of a running run is no older than the period the Studio
   const noting = setInterval(note, 20);
   /** The age of a step at `at`: since when the runner had a later one (0 when it had none). */
   const age = (step: number, at: number) => Math.max(0, at - (noted.find((h) => h.step > step)?.at ?? at));
-  const looks: { step: number; age: number }[] = [];
+  const looks: { at: number; step: number; age: number }[] = [];
   let ahead = 0;
   try {
     const look = async () => {
@@ -78,12 +78,12 @@ test('G2: the step shown of a running run is no older than the period the Studio
       const at = Date.now();
       note();
       if (step > noted.at(-1)!.step) ahead++;
-      looks.push({ step, age: age(step, at) });
+      looks.push({ at, step, age: age(step, at) });
       return looks.at(-1)!.age;
     };
-    // as G7 looks: Playwright's own intervals, 10 s
-    await expect.poll(look, { timeout: 10_000 }).toBeLessThanOrEqual(RUN_POLL_MS + FEED_POLL_MS);
     for (const end = Date.now() + WATCH_MS; Date.now() < end; await new Promise((d) => setTimeout(d, 20))) await look();
+    // as G7 looks: Playwright's own intervals, 10 s; after the watch, since the first step shown is a fresh one at any period
+    await expect.poll(look, { timeout: 10_000 }).toBeLessThanOrEqual(RUN_POLL_MS + FEED_POLL_MS);
   } finally {
     clearInterval(noting);
   }
@@ -96,6 +96,15 @@ test('G2: the step shown of a running run is no older than the period the Studio
     `G1: ${Math.round(((noted.at(-1)!.step - noted[0]!.step) / span) * 1000)} steps a second over ${span} ms (median between two writes ${q(rates, 0.5)}); ` +
       `G2: the step shown is ${q(ages, 0.5)} ms old (median), ${q(ages, 0.95)} (95 %), ${q(ages, 1)} (most); ${within} of ${ages.length} looks within ${RUN_POLL_MS + FEED_POLL_MS} ms; ahead of the runner ${ahead}`,
   );
+  // the same from any moment of the watch, not only from its end: no 10 s without a step that recent
+  let since = 0;
+  let stale = 0;
+  looks.forEach((l, i) => {
+    if (l.age <= RUN_POLL_MS + FEED_POLL_MS) since = i;
+    stale = Math.max(stale, l.at - looks[since]!.at);
+  });
+  console.log(`G2: the longest time without a step shown that recent: ${stale} ms (limit 10000)`);
+  expect(stale).toBeLessThan(10_000);
   expect(ahead).toBe(0);
   expect(looks.every((l, i) => i === 0 || l.step >= looks[i - 1]!.step), 'the step shown never falls').toBe(true);
 });

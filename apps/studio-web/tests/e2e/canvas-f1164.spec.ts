@@ -3,9 +3,10 @@
 // quick-start project, the test as the MCP client; a run of cases/cavity-re100.toml on 64 x 64 cells that writes a snapshot
 // every 5 steps and does not end, shown in one field panel with no snapshot named.
 //
-// - P1: 200 presses at moments unrelated to the swaps, each held 40 ms: no swap during one, and swaps between them. The
+// - P1: 200 presses, each held 40 ms: no swap during one, and swaps between them. Every second one is made at a moment
+//   unrelated to the swaps, the others 0 to 7 ms after the view behind is drawn, when a swap is decided but not made. The
 //   press is an event made in the page on the view's caption, which is no control, so that only the panel answers it; many,
-//   because a press can come between the decision to swap and the swap (about 6 ms in 130 ms).
+//   because that time is short (1 to 6 ms in 130 ms).
 // - P2: a real press of "Mesh grid", and a press of it by Space, each held until a swap is due: the view does not change
 //   under it, the release is a click, and the views swap afterwards with the choice kept.
 // - P3: the shown view's frame focused, then a swap, 20 times: the focus is in the frame of the view shown; then + moves
@@ -160,8 +161,19 @@ test('P1 to P3: a press is not cut by a swap of the two views, and the focus goe
     let cut = 0;
     let swaps = 0;
     let last = front();
+    /** Resolves as the view behind is marked drawn, which is what a swap waits for. */
+    const dueNow = () =>
+      new Promise<void>((d) => {
+        const o = new MutationObserver((ms) => {
+          if (!ms.some((m) => m.target !== front().querySelector('.fv-frame') && (m.target as Element).hasAttribute('data-ready'))) return;
+          o.disconnect();
+          d();
+        });
+        o.observe(front().parentElement!, { subtree: true, attributes: true, attributeFilter: ['data-ready'] });
+      });
     for (let i = 0; i < 200; i++) {
-      await wait(20 + ((i * 37) % 160)); // spread over more than one period of the swaps
+      if (i % 2) await wait(20 + ((i * 37) % 160)); // spread over more than one period of the swaps
+      else await dueNow().then(() => wait(((i / 2) % 8))); // 0 to 7 ms after the view behind is drawn: the swap is on its way
       const v = front();
       if (v !== last) swaps++;
       const at = v.querySelector('.fv-info')!;
