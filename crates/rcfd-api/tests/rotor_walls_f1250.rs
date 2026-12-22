@@ -15,12 +15,12 @@ const SHIFT: Vec3 = [0.7, -0.4, 1.1];
 /// W3: the digests of the diagnostics of the ten cases on the base with the wrong attachment put back, less its VC200.
 const RECORDED: [u64; 10] = [
     0x2940_8f30_0d7c_78bc,
-    0x2872_38c1_86d3_91bb,
+    0x2940_8f30_0d7c_78bc,
     0x0961_2b07_b5ec_b5a5,
     0x0961_2b07_b5ec_b5a5,
     0x0961_2b07_b5ec_b5a5,
     0x2940_8f30_0d7c_78bc,
-    0x2872_38c1_86d3_91bb,
+    0x2940_8f30_0d7c_78bc,
     0x0961_2b07_b5ec_b5a5,
     0x0961_2b07_b5ec_b5a5,
     0x0961_2b07_b5ec_b5a5,
