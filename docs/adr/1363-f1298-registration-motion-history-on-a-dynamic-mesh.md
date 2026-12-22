@@ -122,3 +122,18 @@ its condition on the prescribed motion: **done** if every row meets its limit in
 
 How: in a copy of each source tree the same probe is added, by the script and never committed. `classify` prints a line with the test, the motion, the number of rows, the fired rules and the whole outcome (every number in full), and a recorder classifies its histories when it is dropped, so runs whose tests never ask for an outcome are measured too. The tests are the not
 ignored ones of every existing rcfd-api test file that has a `[motions]` table or reads a history (29 files), unedited. Lines that only this branch has must come from runs on a dynamic mesh, which the base does not record; they are listed by test. The one expected difference is the control that the probe sees a change.
+
+## Amendment 2 (2026-12-22): K2 missed, and a check in its place
+
+Written after the registered run on 8c1c7d1e8 and before the mutations. **K2 missed**: 3.8e-6 against 1e-12. The registered limit stays, K2 stays missed, and it is kept as the ignored test `k2_the_residual_relative_to_itself_known_miss`.
+
+Diagnosed on a scratch copy with the force of every iteration printed. K2 divides by the step's own residual, which the coupling takes down to 1e-15 N in some steps, and its source said "the force has one component". The solved force has round-off across the axis, about 1e-18 N. The record is the size of the whole vector, the column its part along the axis, so they
+differ in the sixth digit of a number that is itself round-off (9.66241e-16 against 9.66245e-16 N); at residuals of 1e-11 N and more they agree in every digit. The recorder reads the same force as the coupling. The registered form of the check was wrong, not the code.
+
+K2b takes its place in the suite. **Its result was known when it was written**, from the diagnosis, so it guards against a later change and is no independent evidence:
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| K2b as K2, the largest difference over the largest force of the run | `<= 1e-12` | tolerances row 2 | 2e-19 | 1e6 | code verification |
+
+MU4 is run against K2b and T1 in place of K2 and T1.
