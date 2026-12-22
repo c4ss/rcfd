@@ -107,4 +107,4 @@ Status proposed: F-1117 done, F-1119 stays done. The proposals are `docs/roadmap
 
 > ADR 1325, 2026-12-22, done: a cell zone named by mesh.exclude.zones has the role excluded in the flow, in the replies of validate_case and inspect_mesh; its row is in the table of roles by the maintainer's answers of 2026-12-22 (decision 15; third list, 4). On a box with an excluded inner block both replies give excluded, fluid and solid as expected; without the table and with an empty list no zone has the role; 75 recorded replies of cases that exclude nothing are byte-equal to those before; the committed mutation is caught.
 
-> ADR 1325, 2026-12-22: the role row that ADR 1281 held is in; h1_the_zone_has_the_role_excluded is no longer ignored and passes (decision 15 of 2026-12-22). A solid or a porous source on an excluded zone now also gives VC260.
+> ADR 1325, 2026-12-22, done: the role row that ADR 1281 held is in; h1_the_zone_has_the_role_excluded is no longer ignored and passes (decision 15 of 2026-12-22). A solid or a porous source on an excluded zone now also gives VC260.
