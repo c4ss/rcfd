@@ -236,3 +236,12 @@ Correction: B1's transient row asks that the key and the table by hand give the 
 source acceptance a2. B1 then has 5 cases with equal bytes and 1 with an equal refusal. The test that stopped stays as an ignored
 record; the corrected one ends in `_corrected_2`. The other rows are not run again. The page says that `[transient]` takes no
 rigid set, and a follow-up is proposed.
+
+## Addendum 3: amendment, the element set `all` of the test's mesh (2026-12-22, written before the third corrected run)
+
+The run of addendum 2 was made once. B1 is met but for its static case (four cases of equal bytes, the transient refusals equal); the test then
+stopped at B2, whose one material (addendum 1, Q1) sits on the element set `all`, which the test's own meshes do not hold: a mistake
+of the test, no number measured. Correction: the meshes of the cases with one material get the element set `all`. The rows B1
+static, B2, B3, B4 and N2 run in a new test of their own, `b1_static_b2_b3_b4_n2_corrected_3`; the test that stopped stays as an ignored
+record and its rows with a number, B1's other five, move unchanged into the new test `b1_modes_and_motion_corrected_3`, so that they are
+guarded. Limits as registered.
