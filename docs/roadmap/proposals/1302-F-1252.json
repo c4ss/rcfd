@@ -1,0 +1,28 @@
+{
+  "form": 1,
+  "adr": "1302",
+  "item": "F-1252",
+  "base": "4e0ecdb6859d39bb244fccc9ea6676ef79a75162",
+  "status": "partial",
+  "note": "ADR 1302, 2026-12-22, partial by its own rule: the model option periodic_partner = new_level of k_omega_sst (library, default lagged, no case key) solves k and omega with the partner's new value on every periodic pair, on a sliding, moving or frozen mesh, with Euler, BDF2 or steady sweeps. Every clause of the acceptance is met in the one registered run: US of ADR 1273 with 2 outer iterations stays uniform to 1.3e-14 sliding and 9.0e-15 frozen (limit 1e-10; 2.0e-4 without the option), sliding equals frozen to 7.1e-15 (1e-12), at zero speed the sliding sector is the frozen one exactly with the kept interface flux and as closely as before without it (ratios 1.0000). Sweeps on a 60-degree sector equal those on the full annulus to 3.2e-15 (1e-12). Defaults keep their bits. Missed: two rows the registration added beyond the acceptance, US with BDF2 on the sliding sector, 2.98e-10 against 1e-10 and 1e-12; it is the same without the option and with 30 outer iterations. Six of six mutations caught.",
+  "gap": "US with BDF2 on the sliding sector is uniform to 2.98e-10 only (rows U1, U2 of ADR 1302: 1e-10, 1e-12), with or without the new option; probably the BDF2 source volume of ADR 1286 D6, exact only for k and omega linear in time. The clauses of the acceptance itself are met. No case key (maintainer's question). The momentum's rotated seam stays lagged.",
+  "follow_ups": [
+    {
+      "title": "BDF2 on the sliding mesh: a uniform decaying k and omega stays uniform",
+      "deps": [
+        "F-1047",
+        "F-1252"
+      ],
+      "key": "bdf2-sliding-uniform-decay",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The run US of ADR 1302 with BDF2 on the sliding sector stays uniform within 1e-10 and equals the frozen sector within 1e-12 at every step (ADR 1302 measured 2.98e-10), or the ADR derives why no source volume gives this together with the second order and registers the bound that holds; the order in time and the k flux balance of ADR 1286 keep their limits; Euler runs keep their bits."
+    },
+    {
+      "title": "The periodic partner of k and omega at the new level as a case key",
+      "deps": [
+        "F-1252"
+      ],
+      "key": "periodic-partner-case-key",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With the maintainer's word, an additive key turbulence.periodic_seam.partner = lagged (default) or new_level selects the option periodic_partner of k_omega_sst, gives the bits of the run made with set_option, and is refused by name with the other models; a case without the key keeps its bits; the schema golden gets additive rows only."
+    }
+  ]
+}

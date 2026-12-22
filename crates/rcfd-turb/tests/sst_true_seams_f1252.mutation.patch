@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_true_seams_f1252 a1_sector_is_the_annulus
+diff --git a/crates/rcfd-turb/src/sst/moving.rs b/crates/rcfd-turb/src/sst/moving.rs
+--- a/crates/rcfd-turb/src/sst/moving.rs
++++ b/crates/rcfd-turb/src/sst/moving.rs
+@@ -239,7 +239,6 @@
+             .map(|(r, i)| (r, csr.col[i], csr.val[i]))
+             .collect();
+         for &(r, c, a) in &links {
+-            m.b[r] += a * x[c];
+             t.push((r, c, a));
+         }
+         let a = CsrMatrix::from_triplets(csr.n, t);

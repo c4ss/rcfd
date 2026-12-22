@@ -245,7 +245,8 @@ iterations a uniform k and omega then become non-uniform by about 1e-4, on a fro
 `set_option("periodic_partner", "new_level")` of `k_omega_sst` solves for the partner's value on every periodic pair, sliding or frozen,
 with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option acts on k and omega only: the momentum equation has
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
-`turbulence.periodic_seam.diffusivity`.
+`turbulence.periodic_seam.diffusivity`. With BDF2 on a sliding mesh a uniform k and omega stay uniform to
+about 3e-10 only, with and without the option.
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
 

@@ -112,3 +112,64 @@ becomes an ignored `*_known_miss` test, and the item is **partial**.
 
 The momentum's own lag at a rotated seam, so a flow with few outer iterations still differs between a sector and the full annulus (ADR 0664 has the
 opt-in for that); a pairwise equal diffusivity by default; a case key; other models; agreement with a measured case.
+
+## Addendum 1: results (2026-12-22)
+
+The one registered run is on 95712309d, release profile, Windows, the shared machine. No set-up, limit or library line was changed after it.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | `1e-12` | Euler `1.3e-15`, BDF2 `3.2e-15`, steady `1.5e-15` | yes |
+| A2 | `>= 1e-6` | `2.39e-3` | yes |
+| U1 Euler | `1e-10` | sliding `1.32e-14`, frozen `8.95e-15` | yes |
+| **U1 BDF2** | `1e-10` | sliding **`2.98e-10`**, frozen `9.30e-15` | sliding **no**, frozen yes |
+| U2 Euler | `1e-12` | `7.05e-15` | yes |
+| **U2 BDF2** | `1e-12` | **`2.98e-10`** | **no** |
+| U3 | `1e-12` | Euler `1.55e-15`, BDF2 `3.22e-15` | yes |
+| U4 | `>= 1e-5` | `1.96e-4` | yes |
+| Z1 | `1e-12` | 0 in all five fields, Z3 and Z4 | yes |
+| Z2 | `1.1` | 1.0000 in every field, Z3 and Z4 (u `1.271e-3` and `1.190e-3`, k `6.439e-4` and `2.341e-4`, with and without) | yes |
+| C | `1e-10` | `1.07e-16`, up to 8 wrap pairs, smallest value `4.85e-3` | yes |
+| E | refused | both refused | yes |
+| D1 | equal | equal, sliding and frozen | yes |
+| D2 | equal | equal: sliding `d0a0c9f7473f1221`, frozen `5fd8779229f5142a` | yes |
+| X | 0 failed | 0 failed; `baseline_hashes` unchanged | yes |
+
+**The miss.** Measured afterwards in a scratch copy with a test that is not committed: with BDF2 the sliding sector is non-uniform by the same `3e-10` without the option,
+with 30 outer iterations, and with both. It appears at step 2, the first three-level step, and is `9e-15` for a rotor at rest; the velocity stays uniform
+to `6e-15`. So it belongs to the BDF2 sliding step of ADR 1286 and not to the seams. The probable cause, by derivation and not isolated by a run: D6 of
+that ADR takes the sources over `(1 + r) V0 - r V00`, which is exact for a q linear in time, and a decaying k is not. This registration expected
+rounding there and was wrong. The acceptance does not name BDF2. The two rows are kept in `u_bdf2_free_stream_on_the_sliding_sector_known_miss`; the test of the registered
+run was split for this into three, with the same set-up and limits.
+
+**P, recorded.** Sweep on 32000 cells, three rounds: 25.8, 29.3, 35.0 ms without and 44.1, 47.9, 38.6 ms with the option, so 1.1 to 1.7 times. A step of FS (352 cells): 11.0 to
+11.3 ms without, 10.9 to 11.6 ms with. The machine was shared; the scatter is as large as part of the effect.
+
+**Mutations**, six of six caught: MU1 A1 `0.36` (BDF2 omega), U3; MU2 A1 `5.3e-3`; MU3 U1 `1.3e-4`; MU4 A1 `9.2e-3`; MU5 C `9.7e-4`; MU6 D1, A2. MU1 is committed as a patch
+beside the library test. The monitor needs no list of its own: outside the interface its flux and diffusivity are zero, so MU5 takes the unmasked ones.
+
+**Deviation.** The first D2 comparison was void: the base program was built in the target folder of the mutations and cargo reused the library of MU6, whose hashes it
+printed. The comparison above is from a build of 4e0ecdb68 in a folder of its own.
+
+Size (actual): partial; 0; 0; 1; 350000
+
+Decision: **partial** by the registered rule, because U1 and U2 missed for BDF2 on the sliding sector. Every clause of the acceptance was met in the registered run.
+
+### Open questions for the maintainer
+
+Should the case file have a key for this option? 1. *Recommended:* yes, additive, `turbulence.periodic_seam.partner` with `lagged` as the default (second follow-up). 2. No key; the
+option stays a library call, like `rotational_periodic_implicit` of ADR 0664.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1302, 2026-12-22, partial by its own rule: the model option periodic_partner = new_level of k_omega_sst (library, default lagged, no case key) solves k and omega with the partner's new value on every periodic pair, on a sliding, moving or frozen mesh, with Euler, BDF2 or steady sweeps. Every clause of the acceptance is met in the one registered run: US of ADR 1273 with 2 outer iterations stays uniform to 1.3e-14 sliding and 9.0e-15 frozen (limit 1e-10; 2.0e-4 without the option), sliding equals frozen to 7.1e-15 (1e-12), at zero speed the sliding sector is the frozen one exactly with the kept interface flux and as closely as before without it (ratios 1.0000). Sweeps on a 60-degree sector equal those on the full annulus to 3.2e-15 (1e-12). Defaults keep their bits. Missed: two rows the registration added beyond the acceptance, US with BDF2 on the sliding sector, 2.98e-10 against 1e-10 and 1e-12; it is the same without the option and with 30 outer iterations. Six of six mutations caught.
+
+> gap: US with BDF2 on the sliding sector is uniform to 2.98e-10 only (rows U1, U2 of ADR 1302: 1e-10, 1e-12), with or without the new option; probably the BDF2 source volume of ADR 1286 D6, exact only for k and omega linear in time. The clauses of the acceptance itself are met. No case key (maintainer's question). The momentum's rotated seam stays lagged.
+
+> Follow-up `bdf2-sliding-uniform-decay`: Every limit not stated here is registered in the ADR before the run. The run US of ADR 1302 with BDF2 on the sliding sector stays uniform within 1e-10 and equals the frozen sector within 1e-12 at every step (ADR 1302 measured 2.98e-10), or the ADR derives why no source volume gives this together with the second order and registers the bound that holds; the order in time and the k flux balance of ADR 1286 keep their limits; Euler runs keep their bits.
+
+> Follow-up `periodic-partner-case-key`: Every limit not stated here is registered in the ADR before the run. With the maintainer's word, an additive key turbulence.periodic_seam.partner = lagged (default) or new_level selects the option periodic_partner of k_omega_sst, gives the bits of the run made with set_option, and is refused by name with the other models; a case without the key keeps its bits; the schema golden gets additive rows only.
+
+The same entries are in `docs/roadmap/proposals/1302-F-1252.json`.
