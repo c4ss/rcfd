@@ -913,7 +913,7 @@ fn three_steps(p: &Project, text: &str) -> Result<(), String> {
     let mut sim = Simulation::new(&case).map_err(|d| format!("{d:?}"))?;
     let n = sim.run(3);
     match sim.failure() {
-        Some(f) => Err(format!("{f}")),
+        Some(f) => Err(f.to_string()),
         None if n != 3 => Err(format!("{n} steps")),
         None => Ok(()),
     }

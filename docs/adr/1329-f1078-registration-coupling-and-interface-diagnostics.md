@@ -191,3 +191,53 @@ The test file was run once on the base (4032e551b), which has none of the codes,
 - **F1, MU2 was not caught.** V3's rotor outside its stator stays clean when the rotor is always taken to be inside: all its cells then count as beyond the interface, but they touch nothing, and the contact rule drops them. The
   control cannot see the fault. Row **A6** is added: the third ring of cells reaching into the stator, with the rotor inside and outside; the count of CP003 is exactly the 192 cells of that ring. MU2 must fail it.
 - **F2.** Row **A5** is added for amendment 1's A5: a set-up of a sliding named sector that runs 3 steps has no diagnostic.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above is changed but by the amendments. Release profile, Windows, a shared machine under load.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | 16 of 16 seeds, no other CP code | 16 of 16 (19 of 19 rows), each at its path with its severity, line and suggestion | yes |
+| V2 | 1e-6 relative | at most 3.8e-14 over 8 numbers | yes |
+| V3 | 0 CP codes; 3 steps without a failure | 0 in 29 cases; the 16 that are run take their 3 steps | yes |
+| V4 | 0 CP codes | 0 in 7 (native 3, OpenFOAM 3, CGNS the coupling pair alone, amendment 2) | yes |
+| V5, class C1 | 0 | 0 in 252 files | yes |
+| V5, class C4 | 0 on a case that runs, but the seeds | 448 distinct cases built, 156 of them with a named pair, a sliding motion or `inertia_from`; CP codes on 4, all of them the seeds of V1 and V7 | yes |
+| V6 | equal bytes | 18 cases and 252 files: the digests of the base | yes |
+| V7 | 1003, CP007, nothing queued | as registered; the same case with one axis starts; the refused case finishes its 4 steps with `rcfd run`, which has no gate | yes |
+| V8 | 0 failed | 0 failed, all unedited; `baseline_hashes` unedited | yes |
+| V9 | 0 failed | 1221 passed, **3 failed: T2, T6 and T7 of `analysis_setup_f1123`**, as registered (Q2); clippy, rustfmt and `docs_site` clean; every mutation patch applies | **no** |
+| A5 | no diagnostic, 3 steps | none; 3 steps; the base answers SU120 | yes |
+| A6 | 192 cells, twice | 192 and 192 | yes |
+
+**The three failures.** The set-up of `analysis_setup_f1123` pairs a hub with a blade skin 0.029 m away, so CP005 is right. The file is not edited. In a scratch copy with the edit of Q2 (`solid_hub.msh` in place of `solid_blade.msh`,
+one statement) all 8 tests of the file pass; without it 5 pass and 3 fail.
+
+**Changed output: SU120 on sliding named sectors.** `analysis_setup::check` now builds the flow mesh as `validate_case` does (amendment 1, A5). It touches every set-up, in any mode, whose flow case slides (`[mesh.sliding]`) a
+named pair (`interface`) of a mesh file with rotational `mesh.periodic_pairs`. Before, each was refused with SU120, "the interface join does not carry periodic pairs", though the case runs; now its region names and pairs are checked. None of the
+18 tracked set-up files is of this kind; the one example is A5's. No other set-up gets another mesh.
+
+**Mutations.** MU1 and MU3 to MU9 are caught as registered, MU4 by the rotating frame alone (the MRF case names no motion). **MU2 was not caught by V3**: the control could not see it (amendment 4). It is caught by A6.
+MU1 is committed as a patch.
+
+**A void run and set-ups corrected.** One start had the base's library linked (amendment 3). Set-ups that were not clean on the base were corrected before the run on the code (amendment 2). No threshold of a code changed after amendment 1.
+
+**The sweep** covers the test programs that name the keys the checks read, not all 549 (amendment 3).
+
+**Not proven.** An interface pair from a CGNS file cannot be made; the sidecars of V4 are written by the test, not by `import_mesh`; meshes above 1e5 cells were not timed.
+
+Size (actual): partial; 0; 0; 3; 450000
+
+Decision: **partial**. The codes work as registered, but CP005, CP101 and CP102 and the coupling-pair forms of CP006 and CP007 are given by the check of the set-up file and not by `validate_case`, which only the maintainer can accept (Q1), and
+three existing tests fail until Q2 is answered. With a yes to both the item is done.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1329, 2026-12-22, partial: validate_case reports CP002 (gap of an interface pair above 0.01 of the local cell), CP003 (cells on the wrong side), CP004 (a sliding region that shares nodes with cells that do not slide), and, through inertia_from, CP006 (length units of the import records that mesh.scale does not reconcile) and CP007 (two axes); the check of a set-up file reports, for its coupling pairs, CP005 (a wet surface without a wall), CP006, CP007, CP101 (a wall in no pair) and CP102 (surfaces that do not face each other). 16 of 16 seeds fire at their path; no code on 29 controls, 7 pairs read back from native, OpenFOAM and CGNS files, 252 case files of the repository and 448 test-written cases but the seeds; reports of clean cases keep their bytes; start_run refuses a case with CP007 alone and queues nothing. The set-up check no longer refuses a sliding named sector with SU120.
+
+> gap: CP005, CP101, CP102 and the pair forms of CP006 and CP007 are given by the check of the set-up file, not by validate_case: no case key names both surfaces (question Q1). T2, T6 and T7 of analysis_setup_f1123 fail until its fixture is replaced (question Q2; proven in a scratch copy).
+
+The same entries are in `docs/roadmap/proposals/1329-F-1078.json`.

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1329",
+  "item": "F-1078",
+  "base": "5daf52617fcccf866e9f2783c077cf5bae8da100",
+  "status": "partial",
+  "note": "ADR 1329, 2026-12-22, partial: validate_case reports CP002 (gap of an interface pair above 0.01 of the local cell), CP003 (cells on the wrong side), CP004 (a sliding region that shares nodes with cells that do not slide), and, through inertia_from, CP006 (length units of the import records that mesh.scale does not reconcile) and CP007 (two axes); the check of a set-up file reports, for its coupling pairs, CP005 (a wet surface without a wall), CP006, CP007, CP101 (a wall in no pair) and CP102 (surfaces that do not face each other). 16 of 16 seeds fire at their path; no code on 29 controls, 7 pairs read back from native, OpenFOAM and CGNS files, 252 case files of the repository and 448 test-written cases but the seeds; reports of clean cases keep their bytes; start_run refuses a case with CP007 alone and queues nothing. The set-up check no longer refuses a sliding named sector with SU120.",
+  "gap": "CP005, CP101, CP102 and the pair forms of CP006 and CP007 are given by the check of the set-up file, not by validate_case: no case key names both surfaces (question Q1). T2, T6 and T7 of analysis_setup_f1123 fail until its fixture is replaced (question Q2; proven in a scratch copy).",
+  "follow_ups": []
+}
