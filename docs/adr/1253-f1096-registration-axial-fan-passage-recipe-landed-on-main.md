@@ -272,3 +272,43 @@ maintainer's answer to question 1; with option (a) the edit above is the whole o
 > Follow-up: Quality of the axial fan passage meshes: the C-grid's non-orthogonality and the h_slit default's skewness. Deps: F-1096. Acceptance: The shipped C-grid example (79.7 degrees) and the c_grid passage with every other key at its default (79.6), and the h_slit passage with every key at its default (73.4 degrees, skewness 7.57), as measured by check-mesh in ADR 1253, are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees and a maximum skewness of at most 4 (the limits of rules SV101 and SV102), or the ADR names the face family that prevents it with its measured value; defaults keep their bits; every other limit is registered in the ADR before the run.
 
 The same entries are in `docs/roadmap/proposals/1253-F-1096.json`.
+
+## Addendum 2: the maintainer's approval and the registration of the run on the merged code (2026-12-22)
+
+Written before any run of the checks below; `cargo check` of `rcfd-workspace` and `rcfd-mcp` was run to resolve the merge.
+
+**The approval.** On 2026-12-22 the maintainer wrote "i approve all 22 decisions". The lead names the two that release this
+item: **decision 1**, `inspect_mesh_families_f1158.rs` builds each new mesh family and its counts go up (question 1, option
+(a)); **decision 2**, the default h_slit fan mesh (skewness 7.57, limit 4) is left out of the rule check, its quality tracked
+as an item of its own. They are used no further.
+
+- Decision 1 is 097fc2e7e: the fan build `a1`, "no `recipe_counts`" extended to its family, K0 18 to 19 names, F1 17 to 18
+  builds, F3 21 to 22 origins. It is the edit shown in addendum 1 on top of F-1090's.
+- Decision 2 needs no edit: D9 (ac4884d1c) already leaves that mesh out, and `rules_w19c.rs` stays unedited. The proposal
+  names the h_slit default as its own follow-up, apart from the C-grid's.
+
+**The merged code.** 834b92e0b merges eda3ebdc3 (F-1090's branch with the lead's eighth batch and main). One conflict, the
+rows of `build_mesh` and `list_features` in `docs/mcp-tools.md`: main's text kept, this item's sentence added at the end of
+the first. Compared with today's code before this addendum:
+
+- Families: 18 there and the fan, 19; the only test that lists them all is the one decision 1 edits. F-1090's two tests now
+  look up a name that is not a family at run time, and `annulus_3d_cylindrical_interface` is still one.
+- `fan_case.rs`, the three fan files of `rcfd-mesh`, `baseline_hashes.rs`, `rules_w19c.rs` and `setup_rules.json` have no
+  commit in the range. `mesh.rs`, `native_mesh.rs`, `container.rs` and `sim.rs` have, so F1 to E3 are a new measurement.
+- Four new tests and ADR 1257 name the generator; none is a case file of the inventory's walk, which stays at 12 expected.
+- `migrate_case` is still nowhere under `crates`.
+
+**The checks run again**, each once, on the commit of this addendum, with the limits of the table above unchanged: F1 to F4,
+E1 to E3, E3f, TM, NC1, T1 (at eda3ebdc3 and the head), RW, DE, K0, G1 and B1, and MU1 to MU9 on a new archive copy. K0 now
+has the estimate 0 failed; F-1090's five builds in that file are run here for the first time, and a failure of one is
+reported and not changed. DE also takes F-1090's `rcfd-mcp` `build_mesh_2d_blocks_f1090`, which shares `build.rs`. N1 has its
+base moved: `git diff --name-only eda3ebdc3 <head>` lists the ten files named above and `inspect_mesh_families_f1158.rs`; the
+diff of `build.rs` against eda3ebdc3 has 5 hunks and removes 0 lines; `build/fan.rs` and the patch equal 8743bf1ae; every
+tracked `*.mutation.patch` applies. Format and clippy now cover `rcfd-workspace` and `rcfd-mcp`.
+
+One check is new, asked for by the lead: **HG**, one hosted full gate (`gate.yml`, windows-latest, 4 shards) of the head on
+`gate/f1096-land`, limit 0 failed tests, source the full gate of `docs/test-process.md`, estimate 0, margin 1, kind unchanged
+default output. A failed test is named with its cause; none is run again to turn it green.
+
+**Decision rule**, as registered: done if every check holds in this one run, with no amendment after it, and MU1 to MU9 are
+caught; partial otherwise.
