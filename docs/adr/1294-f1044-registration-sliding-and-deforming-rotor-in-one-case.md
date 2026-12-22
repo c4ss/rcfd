@@ -294,3 +294,9 @@ and imported agree within 1e-12, for a displacement that is any expression of th
 displacement, which has an axial wave, they differ by 1.2e-5, because `swept_volumes_about` depends on the numbers of the points.
 That is a property of the solver and not a fault of the test, so taking the wave out of the row narrows it. The registered run
 also found a defect of the new code (amendment 3). Open: the row in its registered form, met in one unamended run (ADR 1297).
+
+## Correction (2026-12-22, by the author): the cause named in amendment 2 was wrong
+
+Amendment 2, point 2, and the note above say that the import row on P3 missed because `swept_volumes_about` cuts a swept quad by the numbers of its
+points. That was not checked. With the cut independent of the numbers the row misses by the same `1.2e-5`. The cause is the momentum
+equation's exact test for zero on a `symmetry` plane; [ADR 1297](1297-f1044-registration-a-run-that-does-not-depend-on-the-mesh-numbering.md) has the evidence and meets the row.

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1297",
+  "item": "F-1044",
+  "base": "7e3c180658c125dd788cd42e5ef23723b3d012e8",
+  "status": "done",
+  "note": "ADR 1297, 2026-12-22, done: with [dynamic_mesh.wall_displacement] a case no longer depends on how the mesh is numbered. With the axial wave first registered in ADR 1294 the generator case and its Gmsh import agree to 1.3e-14 in velocity and 1.4e-13 in pressure (limit 1e-12; before 1.2e-5), the axis along z or x; two random renumberings give the same run to 6.3e-14; the volume balance of every cell is 1.1e-14 or less. Every row of ADR 1294 and of ADR 1297 was met in one run without an amendment of a set-up or limit. The cause named in ADR 1294, the diagonal of the swept quad, was not the one that separated generator and import: the momentum equation dropped the non-orthogonal diffusion on a symmetry plane whenever the face normal was off its axis by a rounding unit. Both are opt-ins of the library (EdgeCut::Mean, PimpleSettings::rounded_symmetry, joined in DeformingRotorJoin::independent_of_numbering), which the case always takes; every other path keeps its bits. Keeping the interface flux (F-1251) is accepted on such a case and changes no bit.",
+  "follow_ups": [
+    {
+      "title": "Symmetry planes and swept volumes that do not depend on the mesh numbering on every path",
+      "deps": [
+        "F-1044"
+      ],
+      "key": "numbering-independent-defaults",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Opt-ins for the steady and transient solvers and for plain sliding, periodic sliding, layering and smoothing meshes take a symmetry-plane coefficient below 1e-12 as zero (PimpleSettings::rounded_symmetry of ADR 1297, also in the steady solver) and the mean cut of ADR 1297 (EdgeCut::Mean). A tilted mesh between symmetry planes and a rotor with inclined edges, each against two random renumberings with random first corners of the face loops, give the same result within 1e-12 with the opt-in and differ without it. A list of the baseline hashes that a changed default would move goes to the maintainer; no default changes in the item."
+    }
+  ]
+}

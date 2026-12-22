@@ -124,3 +124,69 @@ the item stays **partial**. No amendment can make this run count.
 
 Another order of the cells or faces (it changes the order of the sums and the preconditioner); a small `dt`, where the
 pressure carries rounding over `dt^2` (ADR 1294, probe); plain sliding and dynamic meshes, D5; and what ADR 1294 lists.
+
+## Addendum 1 (2026-12-22): results
+
+**Verdict by the decision rule: done.** Every row was met in the one registered run, at fb8a318f4, with no amendment of a set-up or a limit.
+
+| Check | Limit | Registered run |
+| --- | --- | --- |
+| I1 P3, axial wave: centres, velocity, pressure | `1e-12` | `4.6e-16`, `1.3e-14`, `1.3e-13` |
+| I2 P3 about x, axial wave | `1e-12` | `4.6e-16`, `1.3e-14`, `1.4e-13` |
+| I1 P | `1e-12` | `4.7e-16`, `1.0e-14`, `1.5e-13` |
+| I1b, I2b, I3 | `1e-12` | at most `1.2e-13`; I3 0 |
+| T1; T2 | `1e-12` | 0; at most `1.2e-13` |
+| W1, m | `1e-12` | `5.0e-16` |
+| M1 | `1e-12` | `1.1e-14`; on P3 `6.7e-15` |
+| M2; M3 | `1e-10` | `1.5e-11`; `8.8e-16` |
+| B1b, speeds 0 and 2 | `2e-2` | `8.51e-3`, `8.50e-3` |
+| Z1, R1, R2, R3, V1, D1, D2 | exact | met |
+| N1; the two cuts apart | `1e-12`; `> 1e-4` | `4.4e-16`; `1.7e-2` |
+| N2; by the numbers | `1e-12` | `6.7e-16`; `d (1 - h/3)` and `d (1 - h/6)` |
+| N3 velocity, pressure, worse of two orders; without D3 | `1e-12`; `> 1e-7` | `8.4e-15`, `6.3e-14`; `1.2e-5` |
+| N4 volumes, run | equal hash | equal, equal |
+| K at 1 and 0 rad/s | equal bits | equal |
+| K0 velocity, pressure | `1e-12` | 0, 0 |
+| X0 | pass | pass (84 test programs, 909 tests passed, none failed; 110 ignored records not run) |
+
+**After the registered run** two things changed, both found by the checks of form. A mutation patch of F-250 needs the text of one line of
+`rcfd-mesh/src/sliding.rs` that the code had rewritten; the line has its old text again and calls the same function. In the table of checks
+the row "Z1, R1 to D2" named "as ADR 1294" as its kind, which the report script does not know; it is now two rows with the kinds
+of ADR 1294. No check, limit or number changed. Both test files and all of X0 then ran again on the committed code, with the same values.
+
+**Mutations**, on a copy with a build folder of its own; the unmutated copy passed.
+
+| Mutation | Caught by |
+| --- | --- |
+| MN1 the case without D3 (committed) | I (`1.2e-5`), I1 and I2, T1, I3, K0 |
+| MN2 the cut by the numbers | N3 order 2 (`9.5e-7`), K0; not by the rows I |
+| MN3 without `rounded_symmetry` | I, I1 and I2 (`1.2e-5`), N3, K0 |
+| MN4 one diagonal by the order in the loop | N1 (`3.2e-2`), N2, M1 (`4.8e-4`), I |
+| MN5 `rounded_symmetry` left on at zero displacement | Z1 |
+| MN6 the cut not passed to the step without turning | K0 |
+| MN7 the default cut turned to `Mean` | N1 (the cuts no longer differ), N2, N4 |
+
+**ADR 1294 is corrected** by the probe above: its amendment 2, point 2, and the note of the lead that rests on it name the cut of the swept quad
+as the cause of the miss. It is a cause of dependence on the numbering, but the import row missed because of the symmetry planes. A pointer
+is added at the end of ADR 1294.
+
+**Held for the lead.** `sliding_deforming_case_f1044.rs`: the ignored test `i1_i2_with_an_axial_wave_known_miss` now passes, and its name and
+reason ("the swept volumes depend on the numbering") are wrong. Options: (a) drop `#[ignore]` and rename it (recommended); (b) delete it, since
+`i_the_imported_mesh_with_an_axial_wave` has its P3 rows; (c) leave it. Not done, because the brief names only the edit of D4.
+
+**Existing test edited**, as the brief names: one line in `library_on` of `sliding_deforming_case_f1044.rs`, commit 80709cca1.
+
+**Not covered**: as registered. The Studio was not touched, so its tests were not run.
+
+Size (agent): done; 0; 1; 1; 350000 (the bytes estimated, not counted)
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1297, 2026-12-22, done: with [dynamic_mesh.wall_displacement] a case no longer depends on how the mesh is numbered. With the axial wave first registered in ADR 1294 the generator case and its Gmsh import agree to 1.3e-14 in velocity and 1.4e-13 in pressure (limit 1e-12; before 1.2e-5), the axis along z or x; two random renumberings give the same run to 6.3e-14; the volume balance of every cell is 1.1e-14 or less. Every row of ADR 1294 and of ADR 1297 was met in one run without an amendment of a set-up or limit. The cause named in ADR 1294, the diagonal of the swept quad, was not the one that separated generator and import: the momentum equation dropped the non-orthogonal diffusion on a symmetry plane whenever the face normal was off its axis by a rounding unit. Both are opt-ins of the library (EdgeCut::Mean, PimpleSettings::rounded_symmetry, joined in DeformingRotorJoin::independent_of_numbering), which the case always takes; every other path keeps its bits. Keeping the interface flux (F-1251) is accepted on such a case and changes no bit.
+
+> new: Symmetry planes and swept volumes that do not depend on the mesh numbering on every path (numbering-independent-defaults). Acceptance: Every limit not stated here is registered in the ADR before the run. Opt-ins for the steady and transient solvers and for plain sliding, periodic sliding, layering and smoothing meshes take a symmetry-plane coefficient below 1e-12 as zero (PimpleSettings::rounded_symmetry of ADR 1297, also in the steady solver) and the mean cut of ADR 1297 (EdgeCut::Mean). A tilted mesh between symmetry planes and a rotor with inclined edges, each against two random renumberings with random first corners of the face loops, give the same result within 1e-12 with the opt-in and differ without it. A list of the baseline hashes that a changed default would move goes to the maintainer; no default changes in the item.
+
+The same entries are in `docs/roadmap/proposals/1297-F-1044.json`. The follow-up of ADR 1294, `swept-volume-point-numbering`, is met by this ADR
+and need not be added.
