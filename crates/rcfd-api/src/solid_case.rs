@@ -109,8 +109,8 @@ mod mass_props;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
 mod nl_retry;
 pub use nl_retry::increment_warnings;
-mod random_keys;
 mod load_only;
+mod random_keys;
 pub use load_only::load_only_schema;
 
 /// Format name written into the report.
