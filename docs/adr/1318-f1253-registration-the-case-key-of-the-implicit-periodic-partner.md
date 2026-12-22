@@ -101,3 +101,55 @@ faces at angle 0, and the topology check (ADR 1077) looks at that mesh. This ADR
 
 W3 now reads: `SV303` as before; the errors are those of the same case without a coupling table and without the key, and each is `MG002` of a wrap patch; with the fix applied, no `SV303` and the same errors. No other row and no
 limit changes. W3 is run again alone; the other tests are not. That a valid sector case is not `ok` for `validate_case` is a defect of its own and goes to the lead.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed but by amendment 1. Release profile, Windows, a shared machine with the processor at 100 %.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | 0 differ | annulus 0 of 475517, sector 0 of 81127 | yes |
+| K2 | 0 differ | annulus 0 of 377597, sector 0 of 64247 | yes |
+| K3 | 0 differ | laminar 0 of 475517, SST 0 of 377597 | yes |
+| K4 | more than 0 | no key: 53061 (laminar), 43026 (SST); momentum alone 43039; k and omega alone 43049 | yes |
+| D1 | `2.15e-2` | `4.8245e-3` (`I = 0.01`), `4.5299e-3` (`I = 0.02`) | yes |
+| D2 | above `2.15e-2` | `4.8517e-2` | yes |
+| D3 | `2.15e-2` | `4.8951e-3` | yes |
+| U1; U2 | `1e-10`; at least `1e-5` | `1.32e-14`; `1.258e-4` | yes |
+| W1 | 4 of 36, each naming the key | 4 of 36, the expected ones | yes |
+| W2 | 0, 1, 0 | 0, 1, 0 | yes |
+| W3 | as registered | code, severity, path and fix as registered; **two errors `MG002`** | **no** |
+| W3 of amendment 1 | the errors of the case without a coupling | the same two; none left of `SV303` with the fix | yes |
+| R | 10 of 10 | 10 of 10, on the key's line | yes |
+| H | equal; different | 4547721197031447665 for none and `"lagged"`, 17905624522901181870 for `"implicit"`; the text has no key | yes |
+| I | 0 removed or changed, 1 added | 1 added (`case:solver.periodic_partner`), and the counts of the file and of the page | yes |
+| X | 0 failed | 1195 passed and 2 failed in the one run, both in `runner_w47b`, see below; no existing file edited | see below |
+| BH | pass | pass, unedited | yes |
+| Q | clean | rustfmt, clippy clean; 410 patches and the two new ones apply | yes |
+
+**`runner_w47b`.** `s1_concurrency_never_exceeds_max_runs` ("the queue never filled both slots") and `s9_memory_and_thread_budget_refusals_are_located` failed. They time short cavity runs of the runner, which do not read
+the key. Two repeats failed in one other test each (`s8`, `s4b`). The test program of d6a34d0b1 and the one of this branch were then run in turn, five times each: the base failed in 4 of 5 and this branch in 4 of 5, all in `s1` and `s9`. One more run of this
+branch on one thread failed in `s4c`. So the failures come with the load of the machine and not with this change; the hosted gate decides.
+
+**Mutations**, four of four caught: MU1 K1 (53061 values), D1 (`4.8517e-2`) and K2; MU2 K2 (43039) and U1 (`1.258e-4`); MU3 W1, W2 and W3; MU4 W1. MU1 and MU3 are committed as patches.
+
+**What is left of F-1263.** Its aim is met by this key: `new_level` from the case file, with the bits of the run made with `set_option`, refused by name with the models that lack it, bits and hash kept, an additive row. The key has another
+name and place (`solver.periodic_partner`, not `turbulence.periodic_seam.partner`), and two uses stay with the library: k and omega at the new level in a steady run, and one half without the other. No run has asked for either, so no item is proposed.
+
+**A finding outside this work.** `validate_case` calls every sector pair of the generator not `ok`, because the wrap patches are empty at angle 0 (amendment 1). It is proposed as a follow-up.
+
+**Not proven.** The accuracy of a sub-iterated SST rotor on a sector: T shows equal bits with the library only.
+
+Size (actual): done; 0; 0; 0; 350000
+
+Decision: **done** for F-1253. Each clause of the acceptance is met; the one row that missed had a defective set-up and is met as corrected by amendment 1.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1318, 2026-12-22, done: solver.periodic_partner = implicit (default lagged) selects the implicit rotational periodic partner of ADR 0664 and, with k_omega_sst, the new-level k and omega of ADR 1302. With the coupling keys of ADR 1314 a light rotor on the 60 degree sector meets ADR 1283's decay limit from the case file alone: 4.82e-3 (I = 0.01) and 4.53e-3 (I = 0.02) against 2.15e-2, 4.85e-2 without the key. The key equals the library settings bit for bit, laminar and SST, annulus and sector, 10 steps. A solved motion with implicit coupling on a sector pair without the key gets the warning SV303, which names the key (4 of 36 combinations, the right ones). 10 of 10 wrong uses are refused at the key. Cases without the key keep hash and text; baseline_hashes unedited. The key also covers the follow-up periodic-partner-case-key of ADR 1302. Row W3 was corrected by an amendment: validate_case gives two MG002 errors for the generator's sector pair, with or without a coupling.
+
+> Follow-up `validate-sector-wrap-patches`: Every limit not stated here is registered in the ADR before the run. validate_case gives no MG002 for the patches sliding_wrap_a and sliding_wrap_b of a sliding sector pair, which hold no faces at the start angle and get them as the rotor turns; a sector case that rcfd validate accepts is ok, from the generator and from a named pair of a mesh file; an empty patch or region that no sliding pair owns still gives MG002; no other diagnostic of the seeded cases of ADR 1077 changes.
+
+The same entries are in `docs/roadmap/proposals/1318-F-1253.json`.
