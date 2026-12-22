@@ -830,7 +830,9 @@ fn flow(input: &Input) -> Report {
             ("cell_zone", m.cell_zones().iter().map(|z| z.name.clone()).collect()),
             ("face_zone", m.face_zones().iter().map(|z| z.name.clone()).collect()),
         ];
-        let refs = references(&atts, &settings);
+        // the mesh was built without the zones of `mesh.exclude`, which that step has checked (ADR 1281 D8)
+        let mut refs = references(&atts, &settings);
+        refs.retain(|r| r.path != crate::mesh_exclude::ZONES);
         let named = check_refs(&refs, &regions, &mut out);
         let skip: BTreeSet<String> = m
             .patches()

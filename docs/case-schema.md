@@ -916,6 +916,31 @@ interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the s
 with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
 generator's mesh. Sector pairs and sliding (F-1031) are not covered.
 
+### Cell zones excluded from the flow (`[mesh.exclude]`, F-1119, ADR 1281)
+
+The optional table `[mesh.exclude]` removes cell zones from the mesh before the run, for a region the flow does not enter (a
+solid body, a void) that the mesh file fills with cells. `mesh.exclude.zones` lists their names; an empty list, or no table,
+solves the whole mesh.
+
+```toml
+[mesh.exclude]
+zones = ["hub"]
+
+[boundaries.hub]
+velocity = "fixed"
+```
+
+The faces between a kept and a removed cell become a patch named after the zone, of kind wall, which needs its `boundaries`
+entry like any other patch; without it the run is refused at `boundaries.<zone>`. A cell in two listed zones belongs to the
+first. The zone itself is then gone: a source or a solid that names it is refused. Old patches, cell zones, face zones and node
+sets are kept without the removed cells and dropped when nothing is left of them. The reduction comes after `mesh.scale`,
+`mesh.periodic_pairs` and `mesh.interfaces` and before `[mesh.transform]`, for a mesh file and a generator alike.
+
+Refused at `mesh.exclude.zones`, with the zone named: a zone the mesh does not have or that has no cell, a name listed twice, a
+zone with the name of a patch, zones that leave no cell or cut a connected part of the mesh into pieces (cells connect through
+faces and periodic pairs), a zone on one patch of a periodic pair without the matching cells on the other, and the key together
+with `[mesh.sliding]`, `[mesh.overset]`, `[mesh.adapt]`, `dynamic_mesh.enabled` or `[cosim]`.
+
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 
 The optional table `[mesh.adapt]` runs the adaptive loop of `rcfd_fv::adaptive` (ADR 0242, criteria of ADR 0247): a

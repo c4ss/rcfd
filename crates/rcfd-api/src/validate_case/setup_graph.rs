@@ -21,6 +21,9 @@ const JOINING_GENERATORS: [(&str, bool); 4] = [
 /// The cell zone of a generator's rotor block.
 const ROTOR: &str = "rotor";
 
+/// The state of a cell zone that `mesh.exclude` has removed from the mesh.
+pub(super) const EXCLUDED: &str = "excluded";
+
 /// The graph without a node, for a case that does not read.
 pub fn empty() -> Value {
     json!({"nodes": [], "edges": []})
@@ -125,6 +128,12 @@ impl Graph {
                 if known.insert(format!("{kind}:{name}")) {
                     order.push((kind.to_string(), name.clone(), "mesh"));
                 }
+            }
+        }
+        // the zones of `mesh.exclude` have no edge and are not in the mesh (ADR 1281 D8)
+        for (id, state) in self.apart.iter().filter(|(_, s)| *s == EXCLUDED) {
+            if let (true, Some((kind, name))) = (known.insert(id.clone()), id.split_once(':')) {
+                order.push((kind.to_string(), name.to_string(), state));
             }
         }
         for (kind, name, state) in order {
@@ -430,6 +439,13 @@ fn ordered(a: &str, b: &str) -> [String; 2] {
 /// The graph of a flow case: its resolved settings and its mesh, when it was built.
 pub fn flow(settings: &Value, mesh: Option<&Mesh>) -> Value {
     let mut g = Graph::new(mesh.map(mesh_regions));
+    if mesh.is_some() {
+        let zones = walk(settings, crate::mesh_exclude::ZONES)
+            .map(strings)
+            .unwrap_or_default();
+        g.apart
+            .extend(zones.iter().map(|z| (format!("cell_zone:{z}"), EXCLUDED)));
+    }
     motions(&mut g, settings);
     connectors(&mut g, settings);
     techniques_and_pairs(&mut g, settings, mesh);

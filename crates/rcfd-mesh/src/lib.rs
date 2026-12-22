@@ -33,6 +33,7 @@ pub mod remesh;
 pub mod sliding;
 pub mod sliding_periodic;
 pub mod stacked_blade;
+pub mod subset;
 pub mod surface;
 pub mod surface_remesh;
 pub mod sweep;

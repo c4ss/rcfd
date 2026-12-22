@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1036,
+    "case_key": 1037,
     "monitor_format_key": 6,
-    "total": 1472
+    "total": 1473
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -788,6 +788,7 @@
     {"id":"case:mesh.box_3d.section","kind":"case_key","source":"settings.schema","type":"string","enum":["box","rectangles","triangles"]},
     {"id":"case:mesh.core_fraction","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.depth","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.exclude.zones","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.exit_height","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.axial_extent","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.c_grid_construction","kind":"case_key","source":"settings.schema","type":"string","enum":["pursuit","smoothed","camber_seam","camber_seam_h"]},
