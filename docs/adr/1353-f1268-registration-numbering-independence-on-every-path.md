@@ -1,0 +1,134 @@
+# ADR 1353: F-1268 registration: symmetry planes and swept volumes that do not depend on the mesh numbering, on every path
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1268 and before any run of its checks.** Results go in addenda at the end; nothing above
+them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1268-numbering-independence.md)
+(`docs/adr/briefs/f1268-numbering-independence.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch
+`f1268-numbering-independence` at be2bcb4f1, which is the fixed commit of every comparison. Scratch folder `E:/projects/cfd/w49i-work/f1268-scratch`.
+
+Size (agent): done; 0; 1; 1; 400000
+
+## Why
+
+[ADR 1297](1297-f1044-registration-a-run-that-does-not-depend-on-the-mesh-numbering.md) found two places where a result depends on how the mesh is numbered, and
+switches both off for deforming rotor walls alone:
+
+- **C1, the plane.** `laplacian` adds the explicit non-orthogonal flux of a boundary face only where the coefficient `a` is exactly 0. On a symmetry plane normal to an axis `a = 1 - n_k^2` is 0 or `1e-16`, by the last bit of the face area.
+- **C2, the cut.** The quad swept by an edge is cut along the diagonal that the numbers of its two points give.
+
+## What was read
+
+ADR 1297 whole; the entry of F-1268 in `docs/roadmap.json`; the tolerance table. Code: `motion.rs`, `mesh.rs` (`polygon_geometry`), `sliding.rs`, `sliding_periodic.rs`, `layering.rs` of rcfd-mesh; `bc.rs`, `diffusion.rs`, `convection.rs`, `simple.rs`, `coupled.rs`,
+`pimple.rs`, `pimple/fractional.rs`, `ale.rs`, `smoothing.rs`, `motion_mesh.rs` and `motion_mesh/deforming.rs`, `sliding.rs`, `sliding_periodic.rs`, `fsi.rs`, `cosim.rs`, `overset.rs`, `compressible.rs` of rcfd-fv; `dynmesh.rs` and `sim.rs` of rcfd-api; `sliding_point_numbering_f1044.rs`; `baseline_hashes.rs`.
+Nothing was built or run, and no number below comes from a probe.
+
+## The paths
+
+| Path | What F-1044 gives | What is missing |
+| --- | --- | --- |
+| Steady solver (`SimpleSolver`) | nothing | C1 in the momentum equation. No mesh motion, so no C2 |
+| Transient solver (`PimpleSolver`: PISO, PIMPLE) | `PimpleSettings::rounded_symmetry` in the momentum predictor | a check without mesh motion; no case can ask for it |
+| Transient solver, fractional step | nothing: the field is not read there | C1 in its predictor |
+| Plain sliding (`SlidingJoin`, annulus) | `SlidingMesh::set_edge_cut` in the mesh | nothing calls it for this join; no check |
+| Periodic sliding (`SlidingJoin`, sector; planar slider) | C1 by the solver | C2: `PeriodicSlidingMesh` has no cut |
+| Layering (`step_layered` of the case; the loop of ADR 0213) | C1 by the solver; `move_mesh_cut` | a case cannot ask for it; no check |
+| Smoothing (`MovingMesh`, `fsi::strong_step`) | C1 by the solver; `move_mesh_cut` | C2 in both; and **C1 again in the smoothing equation itself** |
+| Layering and smoothing of a compressible run | nothing | C2 in `CompressibleSolver::step_ale` |
+
+Three things follow from the code and were not in ADR 1297:
+
+- **The smoothing depends on the numbering by C1 as well.** `smooth_displacement` gives a sliding patch the `Symmetry` condition and calls the same `laplacian` with gradients. Where the cells of the initial mesh are tilted against that patch, the points move elsewhere by the last bit of a face area. ADR 1297 did not see it because the
+  rotor of P3 is not tilted in its reference position. So the switch is needed there too, and without it the acceptance is not met on a smoothing mesh.
+- **C2 cannot act on a layering mesh or on the planar slider.** In a layering step the points of one plane move by one vector along x. An edge in that plane sweeps a parallelogram, an edge along x a segment of its own line, and every other point rests. In the planar slider all points of the rotor move by one vector. A parallelogram has the same volume
+  under it whichever diagonal cuts it, so both cuts agree to rounding. The opt-in is passed there for uniformity; the row L0 checks the claim, and what separates numberings on a layering mesh is C1 alone.
+- **On a plain or periodic sliding mesh C2 needs edges that are neither parallel nor normal to the axis**, for the same reason: the acceptance says "inclined edges".
+
+Why the bit flips on a mesh whose plane is exactly normal to an axis: the unit normal is `S (1/|S|)`, and `x (1/x)` is not 1 for every `x`. The last bit of `S` depends on the order in which the triangles of a face are summed, so on its first corner.
+
+## Design
+
+- **D1, one setting for the transient paths.** New field `PimpleSettings::edge_cut: EdgeCut`, default `ByNumber`. It is read by whatever moves the mesh of that solver: `MovingMesh`, `SlidingJoin` (annulus and sector), `fsi::strong_step` and the layered step of a case. `PimpleSettings::independent_of_numbering(on)` sets it and `rounded_symmetry` together.
+- **D2, the steady solver.** New field `SimpleSettings::rounded_symmetry`, default off, with the bound `1e-12` of `pressure_bc` in the momentum equation. One helper, `bc::round_fixed_values`, holds the rule.
+- **D3, the fractional step** reads `PimpleSettings::rounded_symmetry` in its predictor.
+- **D4, the sector mesh.** `PeriodicSlidingMesh::set_edge_cut`, as `SlidingMesh` has.
+- **D5, the smoothing.** `smooth_displacement_rounded`, `smooth_displacement` with C1 by tolerance; `MovingMesh::set_independent_of_numbering(on)` asks for it. The technique computes its points without the solver, so it needs a switch of its own.
+- **D6, the compressible step.** New field `CompressibleSolver::edge_cut`, default `ByNumber`, in both forms of `step_ale`. Its walls and planes have no coefficient `a`, so C1 does not exist there.
+- **D7, a case.** `Simulation::set_independent_of_numbering(on)` sets all of these for a steady, transient or compressible run, sliding and dynamic meshes included. Refused by name, with the run unchanged: the coupled, variable-density and VOF solvers and an overset run, whose momentum equations are not covered. No case key: it would change the schema golden; proposed as a follow-up.
+- **D8, the deforming rotor.** `DeformingRotorJoin::independent_of_numbering` sets `rounded_symmetry` off in steps without displacement. With `PimpleSettings::edge_cut = Mean` it leaves it on, so D7 also holds for such a case. Without D7 it is as before, bit for bit.
+- **D9, defaults.** Every new switch is off and the code behind it is not reached, so no default bit changes.
+
+## Set-ups
+
+*Renumbered* is that of ADR 1297: the same cells and faces in the same order, the points in a random order and every face loop started at a random corner, by its generator with the seeds 1 and 2. Differences are the largest of a field over the largest value of the reference. Unless said: central convection, two non-orthogonal
+correctors, momentum to `1e-14` or `1e-13` relative, pressure to `1e-16` or `1e-13` (the controls of ADR 1297), `nu = 0.1`.
+
+- **B, a tilted box.** `box_mesh([8, 6, 5], [2, 1, 0.8])` with `x += 0.3 sin(pi x / 2) z / 0.8` and `y += 0.1 sin(pi y) z / 0.8`: every line across the box is tilted and the six sides stay planes. The smallest `dx'/dx` is `1 - 0.15 pi = 0.53`, the smallest `dy'/dy` is `0.69`. Inflow `(1 + 0.5 y cos(pi z / 0.8), 0, 0)` at `xmin`, zero gradient and `p = 0` at `xmax`, a wall at `ymin`, symmetry at `ymax`, `zmin` and `zmax`.
+- **S**: B, SIMPLE (0.7, 0.3), 60 iterations, linear-upwind convection. The number is fixed, not converged, so the linear solves stay above rounding.
+- **T**: B, PISO, 20 steps of 0.02 from `(1, 0, 0)`. **TF**: the same with the fractional step.
+- **P, a rotor with inclined edges.** The blocks of P3 (ADR 1294), 48 x 4 x 2 and 40 x 4 x 3 cells, the rotor block twisted: each point turned about the axis by `0.8 (z/0.4)(1.5 - r)/0.5` rad. The twist is zero at the interface and keeps the end planes. `q = 2 pi/240`; the rotor starts at `0.25 q` and turns by `2.5 q` in each of 25 steps of 0.02, so the nodes stay `0.25 q` apart or more. Inner wall turning, `p = 0` and zero gradient outside, symmetry at the ends, start `(x/2, -y/2, 0)`.
+- **Q, its sector.** `annulus_3d_sector`, 60 degrees, 8 x 4 x 2 and 7 x 4 x 3 cells, the same twist and conditions, `q = pi/168`, from `42.25 q` by `2.5 q` in each of 25 steps, so the rotor passes the pitch (`56 q`) once and re-images. Start at rest.
+- **L, layering.** An `ExtrudedStack` of 8 layers, length 1, thresholds 0.4 and 1.6, over `Section::rect_triangles([4, 3], [1, 0.8])` with its points moved by `y += 0.1 sin(pi y) z / 0.8`, `z += 0.05 sin(pi z / 0.8) y`. The piston moves by `-t` for 20 steps of 0.01 (two layers are removed), the loop of ADR 0213, symmetry on the four sides, `p = 0` at `xmin`, start `(0, 0.5 sin(pi y) cos(pi z/0.8), -0.4 cos(pi y) sin(pi z/0.8))`.
+- **M, smoothing.** B, `MovingMesh` with the wall `ymin` turning about `(1, 0, z)` by `0.1 sin(4 t)` rad, all other patches sliding, 20 steps of 0.02.
+- **C, compressible.** `box_mesh([5, 4, 3], [1, 0.8, 0.6])`, 20 steps of 0.002 in which every point moves at random by up to 0.03 (ADR 1297 N1), slip walls, start `rho = p = 1`, `u = (0.1 y, 0.1 x, 0)`.
+- **K, from the case file.** B written as a Gmsh file, as it is and with its nodes in a random order (seed 1), and run through `Simulation`, 10 steps or iterations: `simple`; `piso`; `piso` with M's motion as expressions; `piso` with `ymin` on a hinge body (initial speed 0.4 rad/s, inertia 1000, strong coupling). And the layering case of the generator, `section = "triangles"`, 7 x 4 x 3 cells of 1 x 0.7 x 0.9, L's motion and swirl.
+
+## Checks
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| S1 S with the opt-in, two renumberings: velocity, pressure | `<= 1e-12` each | the acceptance | 1e-13 | 10 | code verification |
+| T1 T; TF1 TF, likewise | `<= 1e-12` each | the acceptance | 1e-13 | 10 | code verification |
+| P1 P, likewise | `<= 1e-12` each | the acceptance | 1e-13 (ADR 1297 N3: `6.3e-14`) | 10 | code verification |
+| Q1 Q, likewise; one re-imaging | `<= 1e-12` each | the acceptance | 1e-13 | 10 | code verification |
+| L1 L, likewise; two layers removed | `<= 1e-12` each | the acceptance | 1e-13 | 10 | code verification |
+| M1 M, likewise, and the points of the last mesh | `<= 1e-12` each | the acceptance | 1e-13 | 10 | code verification |
+| C1 C: the five conserved variables | `<= 1e-12` each | the acceptance | 1e-14 | 100 | code verification |
+| X1 control of each row above: velocity (C: conserved variables) of the renumbered run without the opt-in against the first run without it, each renumbering | `>= 1e-9` | the acceptance, "differ without it": a thousand times its limit | 1e-6 (ADR 1297: `1.2e-5`) | 1000 | code verification (negative control of S1, T1, TF1, P1, Q1, L1, M1 and C1) |
+| X2 control: P, Q and C with C1 alone cured, `ByNumber`; velocity, the larger of two renumberings | `>= 1e-9` | as X1 | 1e-7 (ADR 1297: `9.5e-7`) | 100 | code verification (negative control of P1, Q1 and C1: the edges do warp) |
+| X3 control: M1 without D5 alone: the points | `>= 1e-9` | as X1 | 1e-6 | 1000 | code verification (negative control of M1) |
+| L0 every step of L: the two cuts' swept volumes over the mean cell volume | `<= 1e-12` | tolerance table row 2 | 1e-16 | 1e4 | code verification |
+| G balance of every cell in P, Q (`gcl_residual` of the join's record) with the opt-in | `<= 1e-12` | ADR 1297 M1 | 1e-14 | 100 | code verification |
+| K1 K from the files, four runs with `set_independent_of_numbering(true)`: velocity, pressure | `<= 1e-12` each | the acceptance | 1e-13 | 10 | code verification |
+| K2 control: K1 without the call, velocity | `>= 1e-9` | as X1 | 1e-6 | 1000 | code verification (negative control of K1) |
+| K3 the layering case with the call against without it, velocity | `>= 1e-9` | as X1: the call reaches the layered step | 1e-6 | 1000 | code verification |
+| K4 the coupled solver refuses the call by name; its next iterations have the bits of a run without the call | refused; equal bits | D7 | as stated | exact | code verification |
+| D1 `baseline_hashes`; `sliding_point_numbering_f1044` with its ignored N4; `motion_mesh_bits_f1065`; `sliding_deforming_case_f1044`: all unedited | pass | rule 3; ADR 1297 N4 | pass | exact | unchanged default output |
+| D2 `--lib` of rcfd-mesh, rcfd-fv, rcfd-api; `ale_gcl`, `ale_flows`, `layering_f257`, `mesh_smoothing`, `strong_fsi_f251`, `w34c_symmetry`, every `sliding_*` file of rcfd-fv; `tree_wiring_f259`; `docs_site` | pass | rules 3 and 7 | pass | exact | unchanged default output |
+| H the list for the maintainer (below) | made; no limit | the acceptance | - | - | unchanged default output |
+| F rustfmt, clippy (`-D warnings`, all targets) of the three crates; `process_report.py --check` | clean; the last may name `docs/adr/index.md` and `docs/reference-data.md`, as at the base | rules 7, 9 | clean | exact | code verification |
+
+These rows show that the numbering does not matter, not that a step is right: ADR 1297 N1 and N2 show that for the cut. The bits of a default run are held by D1 and D2.
+
+The least certain estimates are X1 for S and T, where the size of the term dropped by one bit is not known on this mesh, and X2.
+
+**H, the list of baseline hashes.** In a copy with a build folder of its own the defaults are changed in three builds: C1 (`rounded_symmetry` true in `SimpleSettings` and `PimpleSettings`, the smoothing by tolerance), C2 (`EdgeCut::Mean` the default), and both. In each run `baseline_hashes` and every test file that records hashes or digests of a flow with a symmetry plane, a slip wall or a moving
+mesh. The files are found by a search for recorded 64-bit values and named in the addendum with the hashes that moved. By reading I expect **none of the ten baselines of `baseline_hashes.rs` that run**: the cavities, the heated cavities and `kepsilon_channel` have no symmetry plane; `packed_bed` has one, but upwind convection and no non-orthogonal corrector,
+so no gradient reaches the term; `sod` and `wedge` are compressible and do not move. The list may therefore consist of hashes in other test files.
+
+### Mutations
+
+In a copy with a build folder of its own; the unmutated copy must pass.
+
+- MU1 the steady solver ignores its switch: S1. Committed as `numbering_paths_f1268.mutation.patch`.
+- MU2 the fractional step ignores the switch: TF1.
+- MU3 `SlidingJoin` does not pass the cut to the annulus: P1. MU4 not to the sector: Q1.
+- MU5 `MovingMesh` moves by the numbers: M1. MU6 `MovingMesh` smooths without D5: M1.
+- MU7 `step_ale` of the compressible solver by the numbers: C1.
+- MU8 `Simulation::set_independent_of_numbering` does not reach the smoothing: K1. Committed as `numbering_case_f1268.mutation.patch`.
+- MU9 `strong_step` by the numbers: K1, the hinge.
+- MU10 `edge_cut` defaults to `Mean`: D1 or D2.
+
+## Decision rule
+
+**done** when every row is met in its one registered run, H is made and each mutation is caught. A missed row is diagnosed and becomes an ignored `*_known_miss` test with its limit; a missed row S1 to M1, C1 or K1 leaves the item **partial**. A miss of X2 alone, on one of its three set-ups, says that the set-up does not separate the two causes; it is recorded and
+the matching mutation row decides. A fault of the library found by a row is recorded by an amendment with its cause before any fix.
+
+## Not covered
+
+Another order of the cells or faces. The coupled steady solver: read, not run; its own form assembles the diffusion without gradients, so C1 cannot act, and its form for a segregated fixed point is derived for conditions that are the same for every component, which a symmetry plane is not. The variable-density, VOF and viscoelastic solvers, overset meshes and
+co-simulated flows. The smoothing inside `RotorDeformation`: a rotor tilted in its reference position and deformed still depends on the numbering by C1 of the smoothing, also in a case, since a case with wall displacement takes the switches of ADR 1297 by default and a change there would change its bits (a follow-up). Turbulence models with the opt-in: their scalars have a zero gradient on a plane, so C1 does not reach them, but no row runs one. BDF2.
+
+## Open questions for the maintainer
+
+1. Which defaults change, if any, once the list H exists. Options: (a) none, the opt-in stays; (b) C1 alone; (c) both. My recommendation waits for the list. No default changes in this item.
