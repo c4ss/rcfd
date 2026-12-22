@@ -195,3 +195,21 @@ So K1 of the hinged body, though met, says little about the cut of the strong st
 | K6 | its points have moved, over the largest coordinate | `>= 1e-2` | the smoothed run moves by 3.0e-2 | 2e-2 |
 
 If MU9 is not caught by K6 either, that is recorded as a mutation that no row catches. No library line and no limit changes.
+
+## Amendment 6 (2026-12-22, after K6 and MU9, before the run of V1): the files of K cannot show the cut
+
+K6 was met (velocity 6.3e-16, pressure 3.6e-15, motion 2.9e-2), and **MU9 was not caught by K6 either**. By the rule of amendment 5 that stands as a mutation that no row of K catches. The cause that amendment 5 names is true of K1 but was not the whole cause.
+
+**The rest of the cause**, counted by a diagnostic on a temporary test file that is not committed: of the 660 edges of the mesh within a level of z, 36 have their two points in the other order in the renumbered file; of the 315 edges between two levels, none. The reader numbers the points by their first use, and the cells are written level by level, so the lower end of an edge between
+levels always comes first. A rotation about z moves the edges within a level in their own plane, where both cuts sweep the same volume. So for every run of K the two files are cut alike with or without the call, and K1 and K6 test the planes only. The cut of the smoothed and the sliding paths is tested by M1, P1 and Q1 of the library, whose points are in a random order. **The strong step had no such row.**
+
+**New row** in `numbering_paths_f1268.rs`, one run, not run before, then MU9 against it:
+
+- **V, the strong step.** M with the wall `ymin` on the hinged body of K6 (mass 1000, inertia 1000, hinge along z through `(1, 0, 0)`, torsion spring 40000 with the rest angle 0.1), `strong_step`, tolerance 1e-8 with force and moment scales 1, at most 20 iterations, 10 steps of 0.02.
+
+| Id | Check | Limit | Source | Estimate |
+| --- | --- | --- | --- | --- |
+| V1 | V with the opt-in, two renumberings: velocity, pressure, points of the last mesh | `<= 1e-12` each | the acceptance, as M1 | 1e-14 |
+| V1 X1 | control: without the opt-in, velocity | `>= 1e-9` | as X1 | 1e-4, from K2b |
+
+It is written after the misses and says so; it is not one of the rows registered before the first run. No library line and no limit changes. The files of K stay as they are.
