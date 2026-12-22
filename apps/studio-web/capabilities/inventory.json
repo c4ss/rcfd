@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1050,
+    "case_key": 1051,
     "monitor_format_key": 6,
-    "total": 1486
+    "total": 1487
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -905,6 +905,7 @@
     {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.radial_inlet.velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
+    {"id":"case:mesh.sliding.sector_as_annulus","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},
     {"id":"case:mesh.target_y_plus","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.throat_height","kind":"case_key","source":"settings.schema","type":"number"},

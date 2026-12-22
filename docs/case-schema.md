@@ -595,6 +595,12 @@ turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a r
 same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
 `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
 
+A sector that equals the full annulus (F-1293, ADR 1357, ADR 1350): `sector_as_annulus` (a boolean of `[mesh.sliding]`, default `false`). With `true`, the periodic faces of a sector
+pair get what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect. It needs `solver.periodic_partner = "implicit"`, and with k-omega SST set
+`turbulence.periodic_seam.diffusivity = "pair"` too. A located error at the key: a pair that is no sector, the lagged partner, `solver.gradient_equations.momentum` and `.pressure`, the consistent correctors
+with `non_orthogonal_correctors > 0`, `solver.time_advance = "fractional_step"`, `keep_interface_flux` and `carry_interface_defect`. How near the two runs come:
+[the topic page](dynamic-mesh.md#a-sector-that-equals-the-full-annulus-f-1284-adr-1350-the-case-key-f-1293-adr-1357).
+
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
 with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments

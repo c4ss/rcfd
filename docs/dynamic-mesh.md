@@ -329,14 +329,19 @@ but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.
 
-### The old defect on the side seams of a sector (F-1284, ADR 1350; library only)
+### A sector that equals the full annulus (F-1284, ADR 1350; the case key F-1293, ADR 1357)
 
 `PimpleSettings::sliding_seam_ddt` (default `false`) gives the side seam pairs of a sliding sector, in every sliding step with `ddt_correction`, the old Rhie-Chow defect that
 the internal face in the same place carries on the full annulus, with implicit Euler and BDF2. The wrap pairs of the interface keep none, as the direct interface faces. It is
-refused with the fractional step and has no case key.
+refused with the fractional step.
 
 Together with `rotational_periodic_implicit` and `coupled_non_orth` it makes a sliding sector the full annulus: on a 120-degree sector with BDF2 the velocity after 128 steps, a re-imaging among them, is that of the annulus to `3.4e-13` of the rotor speed, laminar and with
 k-omega SST. Without `coupled_non_orth` and this setting the difference is `2.8e-4`, most of it from the wrap pairs without the non-orthogonal correction.
+
+In a case file `sector_as_annulus = true` in `[mesh.sliding]` switches on both, for a sector pair with `solver.periodic_partner = "implicit"`. It is off by default. With k-omega SST set
+`turbulence.periodic_seam.diffusivity = "pair"` as well: the default takes the diffusivity of one side on a seam face, which no internal face does. The key is refused with `keep_interface_flux` and `carry_interface_defect`: they give
+an old defect to the interface faces but not to the wrap pairs, so the sector would not be the annulus. The agreement is with the annulus on the same mesh, not with an exact solution. The checks of ADR 1357
+on a second mesh and Reynolds number, and with other settings, have no result here yet.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
