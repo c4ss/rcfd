@@ -3256,7 +3256,7 @@ impl Simulation {
     /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
     /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,
     /// with the run unchanged, for another model and layering. A six-degree-of-freedom body and a solved motion feel the turbulent
-    /// wall shear (F-1260, ADR 1351). A case file with both tables is this run (F-1259, ADR 1309); it takes a prescribed motion only.
+    /// wall shear (F-1260, ADR 1351). A case file with both tables is this run (F-1259, ADR 1309; F-1291, ADR 1354).
     pub fn set_dynamic_mesh_of(&mut self, moving: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
         let (case, dynmesh) = dynmesh_turb::moved(self, moving)?;
         self.case = case;

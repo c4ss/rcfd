@@ -465,7 +465,7 @@ pub fn schema() -> Schema {
         // F-350, ADR 0266 D1: an optional table, absent from every case that does not write it
         .field("coupling", coupling_schema());
     Schema::object()
-        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with a prescribed motion and rigid or smoothing deformation (F-1259, ADR 1309). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
+        .doc("Dynamic mesh for incompressible piso / pimple runs (ADR 0033): prescribed rigid motion or a six-degree-of-freedom body; implicit Euler only, no energy / scalars / particles / sources / restart and no turbulence model except k_omega_sst with rigid or smoothing deformation (F-1259, F-1291, ADR 1354). Transient compressible runs (ADR 0191): prescribed motion with rigid, smoothing or layering deformation")
         .field("enabled", Schema::boolean(false).doc("Move the mesh during the run"))
         .field("motion", Schema::enumeration("prescribed", &["prescribed", "six_dof"]).doc("Where the motion of the moving patches comes from"))
         .field(
@@ -542,20 +542,13 @@ pub fn enabled(case: &Case) -> bool {
     get_b(case, "dynamic_mesh.enabled")
 }
 
-/// Whether the case runs k-omega SST on its dynamic mesh (F-1259, ADR 1309 D1): a prescribed motion, rigid or smoothing,
-/// with piso or pimple. The registry condition `dm_turbulence` says the same; it cannot follow the name of `region_motion`, so
-/// any solved motion of the case counts (D4).
+/// Whether the case runs k-omega SST on its dynamic mesh (F-1259, ADR 1309; F-1291, ADR 1354 D1): rigid or smoothing, with piso or
+/// pimple, whatever moves the patches. The registry condition `dm_turbulence` says the same.
 pub(crate) fn takes_sst(case: &Case) -> bool {
-    use crate::motions::{names, MOTIONS};
     enabled(case)
         && crate::turb::is_sst(case)
         && matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple")
-        && get_s(case, "dynamic_mesh.motion") == "prescribed"
         && matches!(get_s(case, "dynamic_mesh.deformation").as_str(), "rigid" | "smoothing")
-        && !(region_motion(case).is_some()
-            && names(case, MOTIONS)
-                .iter()
-                .any(|n| get_s(case, &format!("{MOTIONS}.{n}.kind")) == "solved"))
 }
 
 pub(crate) fn strings(case: &Case, path: &str) -> Vec<String> {
@@ -775,7 +768,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         let tm = get_s(case, "turbulence.model");
         if !tm.is_empty() && tm != "laminar" && !takes_sst(case) {
             out.push(conflict(
-                "a turbulence model, except k_omega_sst with a prescribed motion and deformation = \"rigid\" or \"smoothing\"",
+                "a turbulence model, except k_omega_sst with deformation = \"rigid\" or \"smoothing\"",
             ));
         }
         if get_b(case, "energy.enabled") {
