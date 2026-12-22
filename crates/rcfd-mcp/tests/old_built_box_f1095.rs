@@ -182,7 +182,7 @@ fn o1_an_old_file_verifies_inspects_and_runs_as_before() {
             was["run"] = generator.clone();
         }
         let d = changed(&was, &now, "");
-        let bare = native_mesh::read_file(&data().join(format!("{name}.rcfdmesh")))
+        let bare = native_mesh::read_file(data().join(format!("{name}.rcfdmesh")))
             .unwrap()
             .provided
             .lattice
@@ -234,7 +234,7 @@ fn o2_the_refusal_of_an_old_file_says_how_to_rebuild_it() {
             args["name"] = json!(new);
             ok(&call(&s, "build_mesh", args));
             let mesh = |m: &str| {
-                native_mesh::read_file(&root.join(format!("meshes/{m}.rcfdmesh")))
+                native_mesh::read_file(root.join(format!("meshes/{m}.rcfdmesh")))
                     .unwrap()
                     .mesh
                     .unwrap()

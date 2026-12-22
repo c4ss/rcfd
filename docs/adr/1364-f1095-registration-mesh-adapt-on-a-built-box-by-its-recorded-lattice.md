@@ -161,3 +161,75 @@ On another platform than 64-bit Windows, O1 compares the run with the generator'
 T2 belongs to the registered run, after T. No other row and no limit changes.
 
 **The proof of the edits**, in a scratch copy, in this order, because the maintainer may answer the first before the second: F-1094's edit of `inspect_mesh_families_f1158.rs` alone, on d05b59a84, where that file must pass; then both items' edits on this branch, where the three files must pass.
+
+## Addendum 1 (2026-12-22): results
+
+The old files were written once by the code of d05b59a84 (a `git archive` with its own target folder) and committed in 4af0c8f5e, 81 kB, before the run. Registered run on 4af0c8f5e: release, `CARGO_BUILD_JOBS=2`, at most two test threads, the target folder of this worktree alone; it compiled without a warning at the first attempt.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| B1 | 8 of 8 | 8 of 8 | yes |
+| B2 | equal, 3 of 3 | equal, 3 of 3 | yes |
+| B3 | 5 of 5 | 5 of 5 | yes |
+| E1 | no difference, 9 of 9 | no difference, 9 of 9 | yes |
+| E2 | equal, 6 of 6, at least 2 adaptations | equal, 6 of 6; cells 576, 1269, 2799 in A1; 64 to 316, 313, 484, 301 and 328 in A2 to A6; 2 adaptations each, 3 in A6 | yes |
+| P1 | equal, 2 of 2 | equal, 2 of 2 | yes |
+| L1 | 6 of 6 | 6 of 6 | yes |
+| L2 | 7 of 7, the untouched file taken | 7 of 7, taken | yes |
+| L3 | 4 of 4 | 4 of 4 | yes |
+| G1 | 4 of 4 | 4 of 4 | yes |
+| V1 | as stated | as stated | yes |
+| W1 | unchanged; refused | unchanged; the mesh of 316 cells refused | yes |
+| W2 | unchanged; refused | unchanged; the mesh of 9 layers refused | yes |
+| R1 | as stated | the lattice of 16 x 16; the case starts with 256 cells | yes |
+| O1 | 3 of 3 | 3 of 3, no recorded value changed, the generator's bits | yes |
+| O2 | 3 of 3 | 3 of 3 | yes |
+| D1 | 0 failed, files unedited | 13 programs, 0 failed | yes |
+| D2 | 0 failed but for the four named tests and K0 | the four and K0 failed, **and `dc_cavity_2d_writes_the_bytes_it_wrote` of `build_mesh_2d_blocks_f1090.rs`** | **no** |
+
+A1 took 3.8 s, so it stays an ordinary test.
+
+**The missed row.** DC builds the 8 x 5 cavity and compares the file with bytes that it puts together without a lattice. It fails for the cause of the four named tests: the acceptance asks for a record in that file. The list under "Existing tests" was incomplete, because only assertions that name the lattice were searched for.
+The code is not at fault, but the row said "nothing else" and is missed; its limit is not changed. The recipe's bytes, which DC also compares, are equal. To see whether more was overlooked, 19 further test programs that build meshes or read their files were run beside it (9 of `rcfd-mcp`, 3 of `rcfd-workspace`, 7 of `rcfd-api`): 0 failed.
+
+**The fifth edit**, in `crates/rcfd-mcp/tests/build_mesh_2d_blocks_f1090.rs`: `Lattice`, `axis_coords`, `Grading` and `PatchKind` are imported (three `use` lines), and DC expects the file with the lattice, every value written out. The lines that are new or changed:
+
+```rust
+use rcfd_io::native_mesh::{self, Lattice, NativeMesh, Provided};
+use rcfd_mesh::gen::{axis_coords, Grading};
+use rcfd_mesh::{Mesh, PatchKind};
+    // ADR 1364 D1: a built cavity records its base lattice
+    let sides = ["walls", "walls", "walls", "lid", "frontAndBack", "frontAndBack"];
+    let lattice = Lattice {
+        coords: [(8, 2.0), (5, 1.0), (1, 0.25)].map(|(n, l)| axis_coords(n, l, Grading::Uniform).unwrap()),
+        axes: [true, true, false],
+        max_level: 0,
+        patches: sides.map(|s| {
+            let empty = s == "frontAndBack";
+            (s.to_string(), if empty { PatchKind::Empty } else { PatchKind::Wall })
+        }),
+    };
+            lattice: Some(lattice),
+```
+
+**Mutations**, on a scratch copy with its own target folder; each log names `rcfd-api` and `rcfd-workspace` as compiled there: MU1 by L2 (0 of 7); MU2 by L3 (0 of 4) and W1; MU3 by B1 (5 of 8), and by B2 and R1; MU4 by E2 (0 of 6), and by P1; MU5 by V1; MU6 by O1 (0 of 3) and B3 (4 of 5). 6 of 6 caught, each by the rows named before the run.
+
+**The proof of the edits**, in the registered order: F-1094's edit of `inspect_mesh_families_f1158.rs` alone, on d05b59a84: 9 passed, 0 failed. Then all edits of both items with the fifth, on this branch's code: `build_mesh_f1088` 9, `build_mesh_2d_blocks_f1090` 9, `inspect_mesh_recipe_f1089` 8, `inspect_mesh_families_f1158` 9 passed, 0 failed; T and T2 pass there too. The files of this branch are unedited.
+
+**Beside it**: clippy of `rcfd-io`, `rcfd-api`, `rcfd-workspace` and `rcfd-mcp`, all targets, `-D warnings`: clean after two needless borrows in T2 were removed (after the runs; T2 then passed again); `rcfd-api --lib` 169 passed, `rcfd-io --lib` 40 passed; `docs_site` 2 of 2; `rustfmt --check` clean; every `*.mutation.patch` applies.
+
+**Deviations**: the two borrows; the proof of the edits holds one file more than registered.
+
+**Not run**: the hosted full gate.
+
+Actual size: partial; 0 further registrations; 0 heavy runs; 1 question for the maintainer; the bytes read were not measured.
+
+**Decision by the rule: partial.** D2 is missed with its cause known, and the edits are open. With the edits approved and made as proven, the item is done.
+
+**The question for the maintainer** (question 1, with the fifth edit): (a) approve the edits of the four test files as written (recommended: each asserts that a built cavity has no lattice, which the acceptance contradicts); (b) leave the tests failing, and the item stays partial.
+
+### For the lead: roadmap entries
+
+Proposed status: partial (done once the edits are approved and made).
+
+> ADR 1364, 2026-12-22, partial: build_mesh records the base lattice of cavity_2d, of a uniform box_2d and of box_3d with section = box in the mesh file (provided/lattice); [mesh.adapt] takes such a file when the lattice rebuilt from the recipe equals the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without it, 7 of 7 planted, 4 of 4 changed meshes); six adaptive cases, cases/cavity/adapt_re100.toml among them, give the generator path's cycle records, lattices and field bits; files written by the code before the item still verify, inspect and run as before, and their refusal gives the build_mesh call that rebuilds them; 6 of 6 mutations caught. Open: the maintainer's word on edits of four existing test files that assert that a built cavity has no lattice (build_mesh_f1088.rs, inspect_mesh_recipe_f1089.rs, inspect_mesh_families_f1158.rs and build_mesh_2d_blocks_f1090.rs, the last found only by the run, so row D2 is missed), proven in a scratch copy; with them the item is done.
