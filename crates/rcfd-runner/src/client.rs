@@ -92,10 +92,23 @@ pub(crate) fn wait_out_shutdown(held: impl Fn() -> bool, asked: impl Fn() -> boo
     }
 }
 
-/// The `pid` of `<dot>/runner.json`, the record the runner that holds the lock wrote; `None` while there is none.
+/// The `pid` of `<dot>/runner.json` when it is the record of the live runner there; `None` while there is none, or only
+/// one that a killed runner left behind ([`sys::holds_project`]).
 fn record_pid(dot: &Path) -> Option<u32> {
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dot.join("runner.json")).ok()?).ok()?;
-    v["pid"].as_u64().and_then(|p| u32::try_from(p).ok())
+    v["pid"]
+        .as_u64()
+        .and_then(|p| u32::try_from(p).ok())
+        .filter(|&p| sys::holds_project(dot, p))
+}
+
+/// The error of a start that found the lock held and no record of its holder in time.
+fn no_record(dot: &Path, log: &Path) -> String {
+    format!(
+        "a runner holds the project's lock, but {} was not written in 10 s (see {})",
+        dot.join("runner.json").display(),
+        log.display()
+    )
 }
 
 impl Client {
@@ -154,7 +167,7 @@ impl Client {
 
     /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock and to have
     /// written `.rcfd/runner.json` (F-1239, ADR 1244), so a caller can read the record of a runner this call started
-    /// as soon as it returns. A runner found alive is answered at once, as before, whether or not its record is there.
+    /// as soon as it returns. A runner found alive that has not written its record yet is waited for in the same way.
     pub fn ensure_runner(&self) -> Result<(), String> {
         self.ensure_runner_pid().map(|_| ())
     }
@@ -167,12 +180,17 @@ impl Client {
     // Windows: the runner inherits its three standard handles only, no other handle of the caller (F-997, ADR 0865).
     ///
     /// A runner that holds the lock while a shutdown request is pending is waited for (at most 10 s), and another is
-    /// started once it has let go: it would not scan a run queued just now (ADR 0229 D2).
+    /// started once it has let go: it would not scan a run queued just now (ADR 0229 D2). Likewise when a runner found
+    /// between its lock and its record dies there.
     pub fn ensure_runner_pid(&self) -> Result<Option<u32>, String> {
         let dot = dot_dir(self.project());
         let request = dot.join("shutdown");
         match wait_out_shutdown(|| self.runner_running(), || request.exists(), Duration::from_secs(10)) {
-            Holder::Alive => return Ok(None),
+            Holder::Alive => {
+                if self.await_record(&dot)? {
+                    return Ok(None);
+                }
+            }
             Holder::Gone => {}
             Holder::Stuck => {
                 return Err(format!(
@@ -230,11 +248,7 @@ impl Client {
         }
         let see = log.as_ref().map_or_else(|| dot.join("runner.log"), |(p, _)| p.clone());
         if self.runner_running() {
-            return Err(format!(
-                "a runner holds the project's lock, but {} was not written in 10 s (see {})",
-                dot.join("runner.json").display(),
-                see.display()
-            ));
+            return Err(no_record(&dot, &see));
         }
         Err(match exited {
             Some(status) if status.code() == Some(EXIT_ALREADY_RUNNING) => format!(
@@ -245,6 +259,30 @@ impl Client {
             Some(status) => self.early_exit(pid, status, log.as_ref()),
             None => format!("the runner did not take the lock in time (see {})", see.display()),
         })
+    }
+
+    /// Wait, at most 10 s, for the record of the runner that holds the lock (F-1239): `true` when it is there, or when the
+    /// holder is not one that will write it ([`sys::record_expected`]); `false` when the lock is free, the runner died.
+    fn await_record(&self, dot: &Path) -> Result<bool, String> {
+        let t0 = Instant::now();
+        let mut unexpected = 0;
+        loop {
+            if record_pid(dot).is_some() {
+                return Ok(true);
+            }
+            if !self.runner_running() {
+                return Ok(false);
+            }
+            // two looks: a runner that dies lets go of its files one after the other
+            unexpected = if sys::record_expected(dot) { 0 } else { unexpected + 1 };
+            if unexpected == 2 {
+                return Ok(true);
+            }
+            if t0.elapsed() >= Duration::from_secs(10) {
+                return Err(no_record(dot, &dot.join("runner.log")));
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// The started runner's stdout and stderr for [`Client::output`]; a file is opened (append, create) before the start.

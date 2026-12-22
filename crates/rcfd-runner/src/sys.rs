@@ -347,6 +347,81 @@ pub fn acquire_lock(path: &Path) -> io::Result<Option<RunnerLock>> {
     Ok(None)
 }
 
+/// The runner process's sign beside the lock (F-1239, ADR 1244 addendum 7): `<dot>/runner.on-<pid>`, an [`alive_file`]
+/// taken before the lock and held as long as the process lives. Windows only, where nobody can read who holds
+/// `runner.lock`; elsewhere the lock itself holds the pid. Removed when dropped; a killed runner's file stays, unheld.
+// The name sorts after runner.json: a removal of the folder must reach that file first (`runner::project_gone`).
+#[derive(Debug)]
+pub struct RunnerSign(Option<(File, PathBuf)>);
+
+const SIGN: &str = "runner.on-";
+
+impl RunnerSign {
+    /// This process's sign in `dot`; none where the platform has none or the file cannot be made (readers then ask
+    /// [`pid_alive`], as for a runner of before the sign).
+    pub fn hold(dot: &Path) -> RunnerSign {
+        let p = dot.join(format!("{SIGN}{}", std::process::id()));
+        RunnerSign(alive_file(&p).ok().map(|f| (f, p)))
+    }
+
+    /// Remove the signs of killed runners (a held one cannot be removed).
+    pub fn sweep(dot: &Path) {
+        for p in signs(dot) {
+            if held(&p) == Some(false) {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+}
+
+impl Drop for RunnerSign {
+    fn drop(&mut self) {
+        if let Some((f, p)) = self.0.take() {
+            drop(f);
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+fn signs(dot: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dot)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(SIGN))
+        .map(|e| e.path())
+}
+
+/// The pid in the runner lock of `dot`; Windows: `None`, the held file cannot be read.
+fn lock_pid(dot: &Path) -> Option<u32> {
+    std::fs::read_to_string(dot.join("runner.lock"))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// Is a record in `dot` that names `pid` the record of the live runner there, and not of a killed one? For a caller that
+/// sees the lock held. Windows: the runner's sign is held; without a sign (a runner of before it), [`pid_alive`].
+/// Elsewhere: the lock names the same pid.
+pub fn holds_project(dot: &Path, pid: u32) -> bool {
+    if cfg!(windows) {
+        held(&dot.join(format!("{SIGN}{pid}"))).unwrap_or_else(|| pid_alive(pid, "rcfd-runner"))
+    } else {
+        lock_pid(dot) == Some(pid)
+    }
+}
+
+/// Is the holder of the lock in `dot` a runner that will write its record? Windows: a sign is held (a holder without
+/// one is a runner of before the sign, or no runner). Elsewhere: the lock names a process.
+pub fn record_expected(dot: &Path) -> bool {
+    if cfg!(windows) {
+        signs(dot).any(|p| held(&p) == Some(true))
+    } else {
+        lock_pid(dot).is_some()
+    }
+}
+
 #[cfg(not(windows))]
 fn unix_takeover(path: &Path) {
     let read_pid = || {
