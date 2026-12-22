@@ -2,7 +2,7 @@
 //! moving meshes give the same result however the mesh numbers its points and wherever the loops of its faces start, with the
 //! opt-ins `SimpleSettings::rounded_symmetry`, `PimpleSettings::set_independent_of_numbering`,
 //! `MovingMesh::set_independent_of_numbering` and `CompressibleSolver::edge_cut`. Rows S1, T1, TF1, P1, Q1, L1, M1, C1, their
-//! controls X1 to X3, L0 and G, with the limits registered before this file existed. The renumbering is that of
+//! controls X1 to X3, L0 and G, with the limits registered before this file existed, and V1 of amendment 6. The renumbering is that of
 //! `sliding_point_numbering_f1044.rs` of rcfd-api (ADR 1297). The rows from a case file are in `numbering_case_f1268.rs` there.
 
 use rcfd_core::vec3::{self, Vec3};
@@ -10,12 +10,13 @@ use rcfd_fv::ale::{move_mesh_cut, set_follow_conditions};
 use rcfd_fv::bc::{FixedValue, Profile, Symmetry, ZeroGradient};
 use rcfd_fv::compressible::{CompSettings, CompressibleSolver};
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::fsi::WallPressure;
-use rcfd_fv::motion_mesh::{step_explicit, MovingMesh, Prescribed, SlidingJoin, SlidingPair};
+use rcfd_fv::fsi::{strong_step, BodyCoupling, StrongCoupling, WallPressure};
+use rcfd_fv::motion_mesh::{step_explicit, MovingMesh, Prescribed, RigidMap, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::fractional::FractionalSettings;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::riemann::{Gas, Prim};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
+use rcfd_fv::sixdof::{Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
@@ -430,8 +431,9 @@ fn l_layering_on_a_tilted_section() {
 
 // ---------------------------------------------------------------- M: smoothing
 
-/// M: B with its wall turning about an axis in it, the points between smoothed. Also the points of the last mesh.
-fn smoothing(seed: Option<u64>, has: Has) -> Fields {
+/// B renumbered with its wall `ymin` to be moved and the points between smoothed: its technique, its solver at the start and
+/// the new number of every point.
+fn moving_wall(seed: Option<u64>, has: Has) -> (MovingMesh, PimpleSolver, Vec<usize>) {
     let (mesh, to) = renumbered(&tilted_box(), seed);
     let g = geometry(mesh.clone());
     let (u, p) = box_fields(&g);
@@ -460,22 +462,68 @@ fn smoothing(seed: Option<u64>, has: Has) -> Fields {
         WallPressure::Extrapolated,
     );
     tech.set_independent_of_numbering(has.smoothing);
-    let mut s = PimpleSolver::new(g, u, p, transient(has));
+    (tech, PimpleSolver::new(g, u, p, transient(has)), to)
+}
+
+/// Velocity, pressure and the points of the last mesh at their first numbers.
+fn flow_and_points(s: &PimpleSolver, to: &[usize]) -> Fields {
+    let x = s.geom.mesh.points();
+    let points: Vec<Vec3> = to.iter().map(|&i| x[i]).collect();
+    let mut out = flow(s);
+    out.push(("points", vectors(&points)));
+    out
+}
+
+/// M: the wall turns about an axis in it.
+fn smoothing(seed: Option<u64>, has: Has) -> Fields {
+    let (mut tech, mut s, to) = moving_wall(seed, has);
     let angle = Box::new(|t: f64| 0.1 * (4.0 * t).sin());
     let mut source = Prescribed::new([1.0, 0.0, 0.0], AXIS, angle, Box::new(|_| vec3::ZERO));
     for _ in 0..20 {
         step_explicit(&mut source, &mut tech, &mut s, DT).unwrap();
     }
-    let x = s.geom.mesh.points();
-    let points: Vec<Vec3> = to.iter().map(|&i| x[i]).collect();
-    let mut out = flow(&s);
-    out.push(("points", vectors(&points)));
-    out
+    flow_and_points(&s, &to)
+}
+
+/// V: the wall is a hinged body turned by a torsion spring, strongly coupled to the flow (amendment 6).
+fn strongly_coupled(seed: Option<u64>, has: Has) -> Fields {
+    let (tech, mut s, to) = moving_wall(seed, has);
+    let pivot = [1.0, 0.0, 0.0];
+    let mut spec = BodySpec::new(1000.0, [1000.0; 3]);
+    spec.rotation = Rotation::Hinge {
+        point: pivot,
+        axis: AXIS,
+    };
+    spec.torsion_stiffness = 40000.0;
+    spec.rest_angle = 0.1;
+    let mut body = Body::new(spec, BodyState::at(pivot)).unwrap();
+    let coupling = BodyCoupling {
+        rho: 1.0,
+        nu: NU,
+        force_patches: names(&["ymin"]),
+        follow_patches: names(&["ymin"]),
+        integrator: Integrator::Rk4,
+    };
+    let strong = StrongCoupling {
+        force_scale: 1.0,
+        moment_scale: 1.0,
+        ..StrongCoupling::aitken(1.0)
+    };
+    let mut points = |b: &Body| tech.points(&RigidMap::Body(b.placement()));
+    for _ in 0..10 {
+        strong_step(&mut s, &mut body, DT, &coupling, &strong, &mut points).unwrap();
+    }
+    flow_and_points(&s, &to)
 }
 
 #[test]
 fn m_a_smoothed_mesh() {
     row("M1", smoothing);
+}
+
+#[test]
+fn v_the_strong_step() {
+    row("V1", strongly_coupled);
 }
 
 /// X3: the smoothing equation has planes of its own.
