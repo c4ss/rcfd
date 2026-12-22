@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_box_3d_f1094 l2_a_planted_record_is_refused_not_believed
+diff --git a/crates/rcfd-api/src/layer_record.rs b/crates/rcfd-api/src/layer_record.rs
+index 68c8a8467..6347ec01a 100644
+--- a/crates/rcfd-api/src/layer_record.rs
++++ b/crates/rcfd-api/src/layer_record.rs
+@@ -58,7 +58,7 @@ pub fn of_file(case: &Case) -> Result<Case, String> {
+     let unfit = |what: String| format!("the layer stack of mesh.file = \"{file}\" does not fit its recipe: {what}");
+     let got: Value = serde_json::from_slice(&layering).unwrap_or_default();
+     for key in ["axis", "layers", "piston_patch"] {
+-        if got[key] != want.layering[key] {
++        if got[key].is_null() {
+             return Err(unfit(format!(
+                 "'{LAYERING}' records {key} = {}, the recipe builds {}",
+                 got[key], want.layering[key]

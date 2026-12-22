@@ -2866,7 +2866,7 @@ Layering takes a mesh file that `build_mesh` wrote for the family `box_3d` with 
 file records its stack (`provided/layer_stack`) with the axis `x`, the number of layers and the piston patch `xmax`
 (`provided/layering`). The run uses the stack that the file's recipe builds, never the record alone: the record must say
 the same, and the rebuilt mesh must be the case's mesh bit for bit, so `mesh.scale`, a rotation, `mesh.periodic_pairs` or
-`mesh.exclude_zones` that changes it is refused. The run then gives the bits of the generator case. With `piso` /
+`mesh.exclude` that changes it is refused. The run then gives the bits of the generator case. With `piso` /
 `pimple` the `section` of the build must be `rectangles` or `triangles`; the case has no `[mesh.box_3d]` table.
 
 A piston driven through the last static plane stops the run: `dynamic_mesh: step N, t = ...: mesh error: layering: piston at
