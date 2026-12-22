@@ -200,3 +200,8 @@ Size (actual): done, after the maintainer's yes to the golden entry; 0; 0; 2; no
 Status proposed, only after the yes to question 1: done. The same entry is in `docs/roadmap/proposals/1360-F-1115.json`. No follow-up items.
 
 > ADR 1360, 2026-12-22, done: the project tool set_feature {case, feature, enabled, regions, params} switches any feature of the registry on or off in a flow or solid case and attaches it to named regions, with one journal line and one revision. Nothing in its code names a feature: all 74 of the registry go on and off, and 15 of 15 toggles through the tool give the file's bytes back. Nine of nine wrong regions are refused with the valid names and the nearest three, nothing written; four toggled cases run with the bits of the cases written by hand; 31 of 31 refusals of edit_case equal the base's byte for byte. Where the bytes cannot come back (an edit in between, the journal line gone, an old text over 4000 bytes that no revision holds) the off value is written and the reply says restored: false. Seven of seven mutations caught.
+
+## Addendum 2, 2026-12-22: question 2 is decided by the lead
+
+Option (a): off removes the feature whole, as built, also the text from before the tool's first "on". This is a decision of the lead under the maintainer's standing instruction of 2026-11-11 (take the recommendation), not an answer of the maintainer in person. `docs/mcp-tools.md` says it in the row of `set_feature`, with the place where the older
+text stays: the revision kept by the "on" that wrote the file, which holds the whole file. Text of the feature that was changed by hand after that "on" is in a revision only if a later tool write or a run start kept one. No code changes. Question 1, the entry of the golden, is still open.
