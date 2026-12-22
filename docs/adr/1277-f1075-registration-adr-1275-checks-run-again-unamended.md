@@ -66,3 +66,59 @@ is started; its result is the lead's to read.
 ## Not covered
 
 What ADR 1275 does not cover.
+
+## Addendum 1 (2026-12-22): results
+
+Run once, on 2026-12-21 and 22, on 7f59804eb (this registration; its code is that of 4cb839690).
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| E1 | 0 problems | 0: 62 paths, 39 parameters, 8 enumerations, 3 kinds, 7 types | met |
+| E2 | 0 missing, 0 twice | 0 and 0 of 38 fields | met |
+| N1 | every change named | 62 of 62 wrong paths, 18 of 18 wrong enumerations, 0 problems unchanged | met |
+| K1 | 18 of 18, and the third name | 18 of 18; `sway` refused | met |
+| K2 | every pair | 187 of 187, 133 of them foreign | met |
+| K3 | 5 of 5 | 5 of 5 | met |
+| V1 | 0 problems | 0 of 18 rows | met |
+| V2 | equal, each | 15 of 15 | met |
+| P1 | as stated on every page | 156 of 156 pages | met |
+| P2 | under 36 000 bytes | largest 35 868 | met |
+| S1 | equal bytes | 73, 45 and 28 entries equal, with `features_total` and `registry` | met |
+| W1 | 0 files changed | L5 of `list_features_f1026` passed | met |
+| T1 | pass; files unchanged | list_features_f1026 5 (4 ignored records), list_features_f1114 5, tool_list_f275 8, project_list_f270 1, golden_every_tool_f1001 1, doc_counts_f1021 4 passed; no golden differs from BASE | met |
+| X1 | pass | rcfd-mcp: overset_features_f312 1, setup_graph_f1076 11, validate_case_feature_rules_f1116 7, `--lib` 18; rcfd-api: motions_connectors_f1069 25, region_motion_f1070 14, frame_motion_f1071 15, frame_motion_beside_region_motion 1, feature_registry_f1111 9, planar_pair_tools_f1147 cab_ 1, `--lib` 162; docs_site 2 passed; 0 failed | met |
+| Q1 | exit 0; 0 that do not apply | rustfmt 388 and 81 target files, no difference; clippy exit 0; 0 of 372 patches do not apply; the proposal check exit 0 | met |
+
+| Mutation | Named check | What it printed |
+| --- | --- | --- |
+| MU1 | E1 | 1 problem, MISSED |
+| MU2 | E1 | 8 problems, MISSED |
+| MU3 | E1 | 1 problem, MISSED |
+| MU4 | K1 | 1 problem of 18 cases, MISSED |
+| MU5 | K2 | 1 problem of 187, MISSED |
+| MU6 | P1 | 129 problems, MISSED |
+| MU7 | P2 | a first page of 47 236 bytes, twice, MISSED |
+
+**Deviation.** The test programs ran one after another under one cargo command, not side by side. No check or limit is
+touched by it.
+
+**Not run.** `baseline_hashes` and `npm test`, as in ADR 1275. No second hosted gate: run 50928324737 is on 4cb839690, and
+the commits since touch only `docs/`. Its result was not read here.
+
+**Decision by the registered rule: done.** Every row was met in its one run, N1 named every change, MU1 to MU7 were each
+caught by the named check, and this ADR has no amendment. The miss of Q1 in ADR 1275 stays on record there.
+
+Size (actual): done; 0; 1; 0; 30000
+
+## Open questions for the maintainer
+
+1. The question of ADR 1275 stands: may the description of `list_features` name the new keys? (a) Yes, with the sentence
+   given there, and the lead re-records that entry; (b) no. Recommended: (a). It holds back no clause.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1277, 2026-12-22, done: the checks of ADR 1275 run again, unamended, on the corrected code and all met: list_features gives on its first page the motion kinds and DOFs, the seven connector types with every parameter of the case schema, and the techniques sliding, dynamic_mesh and rotating_frame with the motions they take and the regions they need, each with status and items; 62 paths and 8 enumerations equal the schema, a wrong path or enumeration is named (80 of 80), the listed motions and parameters are those the load checks accept (18 of 18 and 187 of 187), the 73 features keep their bytes, pages stay under 36 000 bytes, nothing is written, the tools-list golden is unchanged and 7 of 7 mutations are caught. Earlier miss, which stays on record: in ADR 1275 row Q1, the one registered clippy run stopped on a lint (needless_lifetimes) in the new test file, corrected since.
+
+No follow-up. This entry takes the place of the proposal `1275-F-1075.json` (partial).
