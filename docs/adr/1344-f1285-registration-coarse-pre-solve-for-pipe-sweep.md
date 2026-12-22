@@ -106,3 +106,7 @@ The lead decided that `refine_built_mesh_f1099.rs`, unmerged and never run, is n
 - **Existing tests that assert today's refusal**: none. The edit listed above is not needed, and open question 1 is closed.
 - **Decision rule**: done no longer waits for that edit, and an open edit is no longer a reason for partial. The rest stands.
 - **A4** already holds the refusal of the 5, 3, 4 pipe at `initial.coarse_factor`, on both paths; no row is added.
+
+## Amendment 2 (2026-12-22, before any compilation and any run): the base of the run
+
+F-1099's registered run is made (ADR 1343, addendum 2). Its library code did not change; its test got a corrected R5 beside the old one, which is ignored. The branch with the results is merged here, and D2 runs `refine_built_mesh_f1099` in that form. No row or limit changes.
