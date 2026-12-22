@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test partner_key_combinations_f1279 c_bdf2_and_the_implicit_coupling_are_the_library_run
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index 651f66f16..0d2faf6e7 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -1121,7 +1121,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+         coupling: None,
+     });
+     // F-1047, ADR 1308 D1: the key is the library's switch
+-    if get_s(case, "solver.time_scheme") == "bdf2" {
++    if get_s(case, "solver.time_scheme") == "bdf2" && coupling.is_none() {
+         sim.set_sliding_time_scheme(rcfd_fv::ddt::TimeScheme::Bdf2)
+             .map_err(|e| diag("solver.time_scheme", e))?;
+     }
