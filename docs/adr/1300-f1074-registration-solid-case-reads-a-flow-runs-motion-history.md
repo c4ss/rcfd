@@ -160,3 +160,23 @@ result and leaves the decision to the lead. **Partial** if a row is missed or a 
 An offset between the two times. Coupling back from the solid to the flow. A sum of motions. A run on another site whose files were not
 fetched (refused as a missing history). A solid case with `[transient]` is not run by the run service (it refuses every dynamic analysis today), so it
 is run with `rcfd solid` or `solid_run`. An axis changed with `--set` in a flow run outside a project: `flow_case` cannot show it.
+
+## Amendment 1 (2026-12-22, after run 1 on a37f131c6 and before the correction)
+
+**Run 1 missed row B1.** `solid_speed_history_f1073`, test `e1_non_increasing_time_refused`, line N4: a table with `times`, `speeds` and the key
+`file`, unknown until now, is expected to be refused with one diagnostic at `file`. The new code refused it with two, at `times` and
+at `speeds`. Every other row was met and every mutation caught by what it names; the numbers are in the addendum.
+
+**This is a fault of the code, not of a set-up.** D1 says that a table and a reference exclude each other, but not which key is told, and
+the choice made changed the place of a refusal that existed. The exception of the decision rule for a defective set-up does
+not apply: run 1 stands as a miss of B1.
+
+**The correction** (rule 13). With both `times` and `speeds` the table is complete, so the reference is the key too many: one diagnostic at `run` or
+`file`. With only one of the two, that key is refused, as registered in N1. No limit and no existing test changes.
+
+| # | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| N3 | D1, defaults | a complete table with `run` and `motion`, and with `file`: one diagnostic, at `run` and at `file`, with its line | 2 of 2 | the unedited test of F-1073 (N4) | 2 | exact | code verification |
+
+MU10: the complete table is not told apart; must be caught by N3. N3 is a new test in the same file; the others are not touched.
+The whole registered run is then made again on the corrected commit, all rows and all mutations, and both runs are reported.
