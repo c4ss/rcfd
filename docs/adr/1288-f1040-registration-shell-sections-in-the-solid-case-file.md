@@ -243,3 +243,87 @@ whether the library stops there too.
   `check_shell_model`, which refuses the same model, and the case puts that refusal at the same key. MU4 stays recorded as
   survived. A mutation not registered above, **MU4b**, is added to show that R1 sees the refusal go: the case's check and its
   call of `check_shell_model` both removed.
+
+## Addendum 1: results (2026-12-22)
+
+Two runs: the first on 7ed3673dd (L2 on cbc98780b, amendment 2), the second of every row on b2f1651c8 (amendment 3). The values
+below are those of the second; the rows both runs hold have the same values.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| L1 | static, modal, buckling, pre-stressed, rotating, rotating with Coriolis: 0 difference, no value with other bits | 1e-12 | yes |
+| L2 | the same, 0 difference; in the first run the modal analysis of the test did not converge | 1e-12 | yes, in the corrected run |
+| L3 | `.vtu` 28878 and 21792 bytes, equal; 19 numbers of each report, 0 difference | equal; 1e-12 | yes |
+| F1 | 9.175e-4 at `omega_0/2`, 3.560e-3 at `omega_0` | 2e-2 | yes |
+| F2 | 0 difference; 3 of 3 | 1e-12; 3 of 3 | yes |
+| R1 | 12 of 12 (amendment 1) | every case | yes |
+| R2 | 20 of 20 | 20 of 20 | yes |
+| R3 | 13 of 13 | 13 of 13 | yes |
+| X1 | 0 difference at 15 nodes | 1e-8 | yes |
+| X2 | 0 and 0; refused without `reference` | 1e-12; refused | yes |
+| W1 | 6 of 6 for each panel; no key without the table | 6 of 6; 0 | yes |
+| V1 | 4 of 4 | 4 of 4 | yes |
+| V2 | 16 elements, `deformable`; no element set without the table | 2 of 2 | yes |
+| D1, D2, D3 | all pass, unedited | pass | yes |
+| D4 | all pass, unedited, with `solid_run_f990`; `rcfd-api --lib` 167 (5 ignored) | pass | yes |
+| N1 | 0.3051 | >= 1e-6 | yes |
+| N2 | 0.3252 | > 0.2 | yes |
+| H1 | 6 tests in 5 files fail with the schema row; 11 tests in 7 files with the registry entry too | at least one | yes |
+
+Zero difference is what the design expects: the case makes the same library calls. F1 is the row that compares with something
+else than the library itself; its values are those ADR 0502 measured.
+
+**H1, the held part** (D9). With a row in `intermediate_schema()`: `feature_registry_f1108.rs`
+`a2_every_table_is_a_feature_or_not_a_feature` and `n1_each_wrong_registry_is_refused_naming_its_cause`;
+`solid_case_nl_transient_f1142.rs` `s1_schemas_gain_only_the_new_keys`; `solid_case_nonlinear_default_bits_f973.rs`
+`s0_schemas_unchanged` (line 166); `solid_node_set_selectors_f1028.rs` `a1_schema_gains_only_the_new_keys`;
+`solid_rigid_modes_f1080.rs` `g1_schema_gains_only_the_key` (line 291). With a registry entry as well, `a2` passes and these are
+added: `feature_registry_f1112.rs` `n1_wrong_inputs_are_refused`; `feature_registry_f1113.rs` `n1_wrong_inputs_are_refused`,
+`z1_group_entries_and_conditions` (it refuses the word "shell"), `z3_features_at_their_default_in_the_solid_files`,
+`z4_on_and_off_restores_the_case_text`, `z5_attachments_take_the_set_kind_the_code_looks_up`. Only those files and
+`solid_case_load_only_f1122` were run on the copy. So no golden and no inventory row changes.
+
+**Mutations** (scratch copy with a target folder of its own, on b2f1651c8):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | L2 | yes |
+| MU2 | L2 | yes |
+| MU3 | L2 (static displacement 0.305) | yes |
+| MU4 | nothing: **survived** | **no** |
+| MU5 | L1 (it stops at a run that fails) | yes |
+| MU6 | R3 (12 of 13) | yes |
+| MU7 | V1 | yes |
+| MU4b (added in amendment 3) | R1 (10 of 12) | not registered |
+
+With MU4 the message is the library's ("node 8 of the shell element 4 is also a node of the solid element 1 ..."), at the same key
+and line. The case's own check only adds the count of the nodes and the missing joint to the message.
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-api`, `rcfd-mcp` and `rcfd-workspace`: exit 0. Clippy of the three
+with `--all-targets -- -D warnings`: exit 0. `git apply --check`: 383 of 383 patches (382 on the first head, amendment 3).
+`process_report.py --check` reports only that `docs/adr/index.md` is not current, which is a file of the lead.
+
+**Not run**: the ignored records of the existing files; the tests of `rcfd-mcp` and `rcfd-cli` with the schema row or the registry
+entry; a project run of a shell case through `rcfd-solid-run` (its existing test passes, its two changed lines have no test
+of their own). The hosted gate is started after this addendum; its result is the lead's to read.
+
+**Decision by the registered rule: partial**, because MU4 survived. Every row is met, L2 after a corrected set-up, and no clause
+of the acceptance is missing.
+
+Size (actual): partial; 0; 0; 2; about 600000 (an estimate, not counted)
+
+## Open questions for the maintainer
+
+1. **The status.** (a) Done: MU4 removes a check that the library repeats, so its survival shows no gap, and MU4b shows that R1
+   sees the refusal go; (b) partial, as the rule reads. **Recommendation: (a)**, for the lead or the maintainer to set.
+2. **The schema row and the registry entry of `shell_sections`.** They need edits of the 11 tests of H1. (a) Allow them in one step
+   with the other tables read beside the schema (question 1 of ADR 1282); (b) for this table alone; (c) leave them out.
+   **Recommendation: (a)**, since the same digests change once.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> Gap: No clause of the acceptance is missing. The registered rule gives partial because mutation MU4 (the case's own check of nodes shared with solids removed) survived: the library refuses the same case at the same key and line. The lead can set done. Held: the schema row and the registry entry of shell_sections, which fail existing tests (ADR 1288 H1).
+
+> ADR 1288, 2026-12-22, partial: [shell_sections.<name>] of a solid case gives an element set of shells a thickness and material or a layup with an optional orientation, and constraints.<name>.rotations holds shell rotations; static, modal, buckling, pre-stressed modal and rotating runs (also with coriolis) from a file have the bits of the library set-up for a thickness and a layup panel (limit 1e-12), F-591's rotating strip as a case file gives its flap frequency within 9.2e-4 and 3.6e-3 of the Southwell form (limit 2e-2), and the listed refusals come with key and line (12 of 12, 20 of 20, 13 of 13); a case without the tables keeps its bytes; partial by the registered rule alone, since mutation MU4 survived (6 of 7 caught): the library refuses shared nodes at the same key; the residual measure of one test was corrected by an amendment; the table is read beside the schema, and its schema row and registry entry are held.
