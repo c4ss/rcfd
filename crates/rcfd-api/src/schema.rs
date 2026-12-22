@@ -1031,7 +1031,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "pressure_lag_check",
-            Schema::enumeration("warn", &["warn", "raise", "off"]).doc("PISO/PIMPLE pressure-lag check (ADR 0073 B4, ADR 0077), made only with n_correctors = 1: one estimate of the per-step amplification of the lagged pressure error (step 1; step 2 with bdf2/bdf2_bounded); warn emits a located warning event when it reaches 1 (the solution is unchanged), raise stops the run (state diverged, exit 6), off skips the estimate. With n_correctors >= 2 and corrector_control = fixed, rcfd check, --check-only and rcfd run make the same estimate once before the run on a copy of the solver and warn (rule SV301, ADR 0156) when it reaches 1.3; off skips that too. Not used by the fractional step or dynamic meshes"),
+            Schema::enumeration("warn", &["warn", "raise", "off"]).doc("PISO/PIMPLE pressure-lag check (ADR 0073 B4, ADR 0077), made only with n_correctors = 1: an estimate of the per-step amplification of the lagged pressure error (step 1; step 2 with bdf2/bdf2_bounded), made again at a later step when the viscosity, the flow or the mesh has made the pressure lag larger (ADR 1316; at most 5 more in a run and one per 500 steps); warn emits a located warning event when it reaches 1 (the solution is unchanged), raise stops the run (state diverged, exit 6), off skips the estimate. With n_correctors >= 2 and corrector_control = fixed, rcfd check, --check-only and rcfd run make the same estimate once before the run on a copy of the solver and warn (rule SV301, ADR 0156) when it reaches 1.3; off skips that too. Also with dynamic_mesh, mesh.sliding and mesh.overset; not used by the fractional step"),
         )
         .field(
             "time_scheme",
