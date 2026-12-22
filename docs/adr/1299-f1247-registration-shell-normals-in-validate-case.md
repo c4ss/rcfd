@@ -162,3 +162,50 @@ names. The committed patch of MU1 moves to the corrected test's name.
 
 The corrected run makes the two test files, B1, `clippy`, `rustfmt`, the check of the patches, M0 and MU1 to MU7. B2 is not repeated: it
 passed in run 1 and reads nothing that changes. The decision stays as registered: the lead's, with both runs reported.
+
+## Addendum 1: results (2026-12-22)
+
+**Run 1** on 3aab88664: C1, C2, E1, B1 and B2 met; S1 to S4, L1, L2 and W1 failed on the faulty set-up of amendment 1; its mutation
+results are void. **Corrected run** on b3fce23d5, made once: every row met. No limit and no library line changed between them.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 4, 2, 6, 3, 3 | 4, 2, 6, 3, 3 | after amendment 1 |
+| S2 | 20 of 20 | 20 of 20 (629 edges in all) | after amendment 1 |
+| S3 | all | all | after amendment 1 |
+| S4 | all | 4 and 4; plies named for the layup only | after amendment 1 |
+| L1 | 0 on 8 | 0 on 8 | after amendment 1 |
+| L2 | 3 | 3 | after amendment 1 |
+| W1 | equal | equal, 5 of 5 | after amendment 1 |
+| C1 | refused | refused, "a directed edge appears twice" | yes, both runs |
+| C2 | valid; 1 | valid; 1 for one of the three pairs | yes, both runs |
+| E1 | 0 | 0; 33 of 33 meshes built, 13 of them examples | yes, both runs |
+| B1 | equal | equal | yes, both runs |
+| B2 | all pass | all pass, unedited; `--lib` 167 | yes, run 1 |
+
+**Mutations: 7 of 7 caught**, M0 passes: MU1, MU3 and MU5 by S1, MU2 and MU4 by L1, MU6 and MU7 by S3. MU2 is caught in the T case
+of L1 by a panic (the count is above zero and the list of edges is empty), not by a wrong number in a report.
+
+Two differences from the text of the rows. C1 turns a face of a mesh of two cubes made in the test, not of a generator's box; the
+refusal comes from the same `Mesh::validate`. In C2 only one of the three pairs at the edge gives 1, the others 0, so a count
+over a whole patch would see four faces there and not two: the false report arises where a patch holds just such a pair.
+
+Clippy (`--all-targets -- -D warnings`) and `rustfmt --check` of `rcfd-api`: exit 0 in both runs. `git apply --check`: 397 of 397. No
+existing test, golden or hash is edited.
+
+**Held** (D5): MG004 in the description of the tool `validate_case` (`crates/rcfd-mcp/src/project.rs`), with its golden
+`tools_list_project_f270.json`, and in the list of codes of `docs/mcp-tools.md`. Best done once, together with MG007 of F-1248.
+
+By the decision rule the corrected set-up leaves the decision to the lead; proposed is **done**. Clause a2 rests on D4.
+
+Size (actual): done; 0 further registrations, 1 amendment; 0 heavy runs; 0 questions; about 67631 bytes of diff.
+
+## Open questions for the maintainer
+
+None. D4 (no check on coupling surfaces) is the choice to look at.
+
+## For the lead: roadmap entries
+
+> F-1247: done.
+
+> ADR 1299, 2026-12-22, done: validate_case reports MG004 (error) at shell_sections.<name>.element_set with misoriented_edges of rcfd_mesh::surface::diagnose and the first five edges, one per shell section. Seeded sets give the hand counts 4, 2, 6, 3, 3 and 20 of 20 random grids agree; free edges, T-junctions, separate parts, closed boxes and two sections with opposite normals give none; 0 on the evaluation set, 16 generator meshes and 13 example cases (none has shells). Coupling surfaces get no diagnostic, by decision D4: their faces are faces of cells or solid elements, oriented by construction, and a count there would report valid meshes. Results after amendment 1, which corrected the test set-up only (an unused material, refused as VS110); no limit changed. 7 of 7 mutations caught; reports of clean cases unchanged. Held: the code's name in the validate_case tool description, its golden and docs/mcp-tools.md.
