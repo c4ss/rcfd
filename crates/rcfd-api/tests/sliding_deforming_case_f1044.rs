@@ -179,7 +179,7 @@ fn hexahedra(m: &Mesh) -> Vec<[usize; 8]> {
 
 /// The two blocks as one Gmsh 2.2 file (ASCII, coordinates that read back to the same bits); `ends` names the rotor's
 /// lower end plane.
-fn gmsh(blocks: &[Mesh; 2], frame: Frame, ends: &str) -> String {
+fn gmsh(blocks: &[Mesh], frame: Frame, ends: &str) -> String {
     let mut names = NAMES.to_vec();
     if !names.contains(&ends) {
         names.push(ends);
@@ -193,12 +193,17 @@ fn gmsh(blocks: &[Mesh; 2], frame: Frame, ends: &str) -> String {
         writeln!(s, "2 {} \"{n}\"", tag(n)).unwrap();
     }
     s += "3 100 \"rotor\"\n3 101 \"stator\"\n$EndPhysicalNames\n$Nodes\n";
-    writeln!(s, "{}", blocks[0].n_points() + blocks[1].n_points()).unwrap();
+    writeln!(s, "{}", blocks.iter().map(Mesh::n_points).sum::<usize>()).unwrap();
     for (i, x) in blocks.iter().flat_map(|b| b.points()).enumerate() {
         let x = frame.point(*x);
         writeln!(s, "{} {:?} {:?} {:?}", i + 1, x[0], x[1], x[2]).unwrap();
     }
-    let sides = [("rotor_side", "inner", ends), ("outer", "stator_side", "zmin")];
+    // a block on its own keeps the generator's names
+    let sides = if blocks.len() == 1 {
+        [("outer", "inner", "zmin"); 2]
+    } else {
+        [("rotor_side", "inner", ends), ("outer", "stator_side", "zmin")]
+    };
     let mut elements = Vec::new();
     let mut offset = 1;
     for (k, b) in blocks.iter().enumerate() {
@@ -416,7 +421,11 @@ fn run_case(text: &str, steps: usize) -> Run {
 
 /// The library run of F-1043, with the settings of [`rest`]: `piso`, central, six correctors, the case's tolerances.
 fn run_library(pair: Pair, omega: f64, at_rest: bool, shape: Shape, steps: usize) -> Vec<State> {
-    let [a, b] = pair.blocks();
+    library_on(pair.blocks(), omega, at_rest, shape, steps)
+}
+
+/// [`run_library`] on the blocks `[a, b]`.
+fn library_on([a, b]: [Mesh; 2], omega: f64, at_rest: bool, shape: Shape, steps: usize) -> Vec<State> {
     let axis = [0.0, 0.0, 1.0];
     let iface = SlidingInterface::cylindrical(a, "outer", b, "inner", vec3::ZERO, axis, 1e-8).unwrap();
     let cur = iface.mesh_at(0.0).unwrap();
@@ -504,7 +513,8 @@ fn against_library(what: &str, a: &Run, b: &[State], rows: &mut Vec<(String, boo
     for (name, v) in ["velocity", "pressure", "flux", "points"].iter().zip(w) {
         rows.push(row(format!("{what} {name}"), v, 1e-12));
     }
-    let travel = off3(&a.states[STEPS].x, &a.states[0].x);
+    // ADR 1294 amendment 2: one wall point, because the number of joined points changes with the angle
+    let travel = vec3::norm(vec3::sub(a.states[STEPS].x[0], a.states[0].x[0]));
     rows.push((format!("{what}: the mesh moved by {travel:.2e}"), travel > 1e-3));
 }
 
@@ -578,21 +588,51 @@ fn centres(a: &str, frame: Frame, b: &str) -> f64 {
     off3(&a, &end(b))
 }
 
-#[test]
-fn i1_i2_the_imported_pair_is_the_generator_case() {
-    let dir = folder("i");
+/// The rows I1 and I2 with a wave that has an axial part on P3 (`axial`) or none.
+fn imported_rows(tag: &str, axial: bool) -> Vec<(String, bool)> {
+    let dir = folder(tag);
     let mut rows = Vec::new();
     for (what, pair, frame) in [("I1 P3", P3, PLAIN), ("I1 P", P, PLAIN), ("I2 P3 about x", P3, ABOUT_X)] {
-        let shape = Shape::Wavy(pair.lz == 0.4);
+        let shape = Shape::Wavy(axial && pair.lz == 0.4);
         let (a, b) = (
             from_file(&dir, pair, frame, shape),
             generator(pair, 1.0, "rotating", shape),
         );
         let x = centres(&a, frame, &b);
-        against_generator(what, &run_case(&a, STEPS), frame, &run_case(&b, STEPS), x, &mut rows);
+        let (a, b) = (run_case(&a, STEPS), run_case(&b, STEPS));
+        against_generator(what, &a, frame, &b, x, &mut rows);
     }
     let _ = std::fs::remove_dir_all(&dir);
-    assert!(report("I", &rows));
+    rows
+}
+
+#[test]
+fn i1b_i2b_the_imported_pair_is_the_generator_case() {
+    assert!(report("I", &imported_rows("i", false)));
+}
+
+#[test]
+#[ignore = "record of I1 and I2 as registered: with an axial wave the swept volumes depend on the numbering of the points, which the import changes (ADR 1294 amendment 2)"]
+fn i1_i2_with_an_axial_wave_known_miss() {
+    assert!(report("I", &imported_rows("i_axial", true)));
+}
+
+/// I3 (ADR 1294 amendment 2): with the axial wave the imported case is the library run on the blocks as the reader numbers
+/// them.
+#[test]
+fn i3_the_imported_pair_is_the_library_run_on_its_own_points() {
+    let dir = folder("i3");
+    let shape = Shape::Wavy(true);
+    let a = run_case(&from_file(&dir, P3, PLAIN, shape), STEPS);
+    let blocks = P3.blocks().map(|m| {
+        let one = gmsh(&[m], PLAIN, "zmin");
+        rcfd_io::gmsh::read_bytes(one.as_bytes()).unwrap()
+    });
+    let b = library_on(blocks, 1.0, false, shape, STEPS);
+    let mut rows = Vec::new();
+    against_library("the imported P3", &a, &b, &mut rows);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(report("I3", &rows));
 }
 
 #[test]
@@ -635,14 +675,15 @@ fn w1_the_wall_points_are_where_the_motion_puts_them() {
 
 // ---------------------------------------------------------------- B, Z
 
-#[test]
-fn b1_the_breathing_cylinder_is_potential_flow() {
+/// B1 with `solver.component_diagonal = "<diagonal>"`.
+fn breathing_rows(diagonal: &str) -> Vec<(String, bool)> {
     let (dt, steps) = (1.0 / 800.0, 200);
     let mut rows = Vec::new();
     for omega in [0.0, 2.0] {
         let text =
             P.generator() + &sliding(omega, "rest", "") + &Shape::Breathing.table(PLAIN) + &rest(PLAIN, false, dt);
-        let mut s = simulation(&text);
+        let key = format!("[solver]\ncomponent_diagonal = \"{diagonal}\"\n");
+        let mut s = simulation(&change(&text, "[solver]\n", &key));
         let mut worst = 0.0f64;
         for n in 1..=steps {
             s.step();
@@ -657,7 +698,18 @@ fn b1_the_breathing_cylinder_is_potential_flow() {
         }
         rows.push(row(format!("speed {omega}: velocity"), worst, 2e-2));
     }
-    assert!(report("B1", &rows));
+    rows
+}
+
+#[test]
+fn b1b_the_breathing_cylinder_is_potential_flow() {
+    assert!(report("B1", &breathing_rows("corrected")));
+}
+
+#[test]
+#[ignore = "record of B1 as registered: the default averaged diagonal takes the symmetry planes of the one thin layer into the in-plane momentum (ADR 1294 amendment 2, ADR 0069)"]
+fn b1_with_the_averaged_diagonal_known_miss() {
+    assert!(report("B1", &breathing_rows("averaged")));
 }
 
 #[test]

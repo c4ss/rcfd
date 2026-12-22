@@ -285,8 +285,45 @@ inlet.
 **In a case (F-1044, ADR 1294)**, on the generator's full annulus or on a mesh file with one declared pair of `mesh.interfaces`:
 
 ```toml
+[mesh]
+generator = "annulus_3d_cylindrical_interface"
+nx = 48
+ny = 4
+nz = 2
+nx_right = 40
+ny_right = 4
+nz_right = 3
+r_in = 1.0
+r_interface = 1.5
+r_out = 2.0
+lz = 0.4
+
 [mesh.sliding]
 angular_velocity = 1.0
+
+[physics]
+nu = 0.1
+
+[boundaries.inner]
+velocity = "fixed"
+
+[boundaries.outer]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = 0.0
+
+[boundaries.zmin]
+velocity = "symmetry"
+
+[boundaries.zmax]
+velocity = "symmetry"
+
+[solver]
+algorithm = "piso"
+non_orthogonal_correctors = 6
+component_diagonal = "corrected"
+dt = 0.02
+end_time = 0.5
 
 [dynamic_mesh]
 enabled = true
@@ -307,6 +344,11 @@ the interface must have a displacement of exactly zero. A step that would move o
 fields of the step before. Use `non_orthogonal_correctors = 6`, or two with
 `[mesh.sliding.pressure] conservative_non_orth_flux = true`. Force reports on a deforming wall do not contain the wall's own
 acceleration.
+
+With thin layers between `symmetry` planes set `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 the default
+is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
+a file agree to `1e-12` while the wall moves in planes normal to the axis. An axial displacement that varies round the wall makes the swept
+edges warp, and their volume then depends on the numbering of the points, which the import changes: `1e-5` on 48 x 4 x 2 cells.
 
 ## Overset meshes (F-134, ADR 0219; library only)
 

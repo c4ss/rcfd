@@ -184,3 +184,29 @@ mutated code computes the same numbers. In its place:
 
 - MV5b the position given to the expressions taken from the pair's declared origin and not from the origin of the mesh
   coordinates: W1 (the shifted file).
+
+## Amendment 2 (2026-12-22, after the registered run, before the corrected run)
+
+The registered run (at c393a8276) missed I1 and I2 on P3 (velocity `1.15e-5`, pressure `2.38e-5`; I1 on P was met) and B1 (`4.38e-2` and
+`4.07e-2`), and T1 and T2 stopped at an assertion of the test. No limit is changed, and no line of the code either. The causes, found on a scratch copy:
+
+1. **T1, T2: the test.** A row of mine, not registered ("the mesh moved"), compared all points of the first and the last mesh, whose
+   number changes with the angle. It now follows one wall point. The registered rows were not printed; on the copy case and library
+   have equal values.
+2. **I1, I2 on P3: the two cases are not the same discrete problem.** The volume an edge sweeps is cut along a diagonal chosen by
+   the numbers of its two points (`swept_volumes_about`, `crates/rcfd-mesh/src/motion.rs`), and the Gmsh reader numbers the points
+   by first use in the cells, not as the generator does. Where the four points are not in one plane, here through the axial part of
+   the wave while the rotor turns, the two diagonals enclose different volumes. Both runs keep the volume balance. The probe had no axial part, so it did
+   not show this. Corrected set-up **I1b, I2b**: the wave without its axial part on P3. New row **I3**, limit `1e-12`
+   (tolerances, the same discrete problem by two routes): with the axial part, the imported case against the library run on
+   the blocks as the reader numbers them; velocity, pressure, flux and points. The registered form stays as the ignored
+   `i1_i2_with_an_axial_wave_known_miss`.
+3. **B1: the layer between the symmetry planes.** ADR 1290 ran B on a 2-D O-grid; the generator gives one 3-D layer with `symmetry` at both ends. The
+   default momentum diagonal is the mean over the components, so the planes' coefficient for the axial velocity, `4 nu/h^2`, acts by a
+   third on the in-plane velocity. The key for this is known: `solver.component_diagonal = "corrected"` (ADR 0069 F3, ADR 0074).
+   The pressure excess grows with `nu` and falls with `h` as that term does, and the library run has it as well. Corrected set-up **B1b**: that key.
+   The registered form stays as the ignored `b1_with_the_averaged_diagonal_known_miss`.
+
+These corrected set-ups were tried once on the copy and met their limits; the run that counts is the next one, of the whole file.
+Point 2 limits what the item gives: **an imported mesh and the generator agree to rounding only while the swept edges stay plane**; else they differ
+by the choice of diagonal, `1e-5` on this coarse pair.
