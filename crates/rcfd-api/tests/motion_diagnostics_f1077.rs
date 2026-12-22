@@ -1,8 +1,8 @@
 //! F-1077, ADR 1319: the diagnostics MO of `validate_case` for `[motions]` and `[connectors]`. C1 every condition of ADR
 //! 0941's catalogue that an older check refuses gives that check's code at its key, once and without an MO code (C1b: the
-//! feature registry alone repeats three of them); C2 a wrong end of a connector has the nearest names; N1 a seed for each
-//! new code, which runs; N2 the clean neighbours give none. Each test prints its rows with `met` or `MISSED` before its one
-//! assertion. The case texts are templates, so `rules_w19c` does not read them.
+//! feature registry alone repeats three of them; C1c: a zone that a frame names too); C2 a wrong end of a connector has the
+//! nearest names; N1 a seed for each new code, which runs; N2 the clean neighbours give none. Each test prints its rows with
+//! `met` or `MISSED` before its one assertion. The case texts are templates, so `rules_w19c` does not read them.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -569,6 +569,19 @@ fn c1b_only_the_feature_registry_repeats_a_refusal() {
     c1("C1b", true, |errors, want| {
         errors.len() == 2 && errors[0] == want && matches!(errors[1].0.as_str(), "VC240" | "VC250")
     });
+}
+
+#[test]
+fn c1c_a_zone_that_a_frame_and_its_motion_name_is_reported_at_the_frame() {
+    let dir = folder("c1c");
+    let zone = with(IN_ROTOR, "\"rotor\"", "\"rotr\"");
+    let tables = turns("region = \"rotr\"") + &frame("rotating_frame", &zone, "spin");
+    let r = report(&dir, &room("box.rcfdmesh", &tables));
+    let (errors, mo) = (some(&r, is_error), some(&r, is_mo));
+    let met = !errors.is_empty() && errors.iter().all(|e| e.1 == "sources.frame.cell_zone") && mo.is_empty();
+    let mut rows = Rows("C1c", 0, 0);
+    rows.row("a zone that is not there", met, format!("{errors:?} {mo:?}"));
+    rows.end(&dir);
 }
 
 #[test]
