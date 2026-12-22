@@ -184,3 +184,15 @@ Interlaminar shear and normal stresses, and delamination. Progressive failure af
 another `F12` of Tsai-Wu, which the library has and the file has no key for. Ply stresses away from the element centre. Ply
 results of modal, buckling, pre-stressed and rotating analyses. `torque_free` in `[rotating]`. Layups on Shell3. Thermal ply
 stresses: the file has no temperature load. The keys in the schema listing, the registry and the Studio inventory (D1).
+
+## Amendment 1 (2026-12-22, before any run)
+
+Written after the code and the tests compile, before the first run of any check. No limit changes.
+
+- **The plate with a box** of ADR 1288's table shares its nodes with the box and is refused with a layup beside a solid. Rows V2 and
+  B1 take the mesh of addendum 2 of ADR 1288 (`solid_shell_warnings_f1040.rs`): a plate of 2 x 2 Shell4 and a box of 4 Hex8, apart.
+  The counts of V2 are those registered for the box (4 cells) and 4 cells of the plate.
+- **A second test file** for the digests of B1, `solid_case_ply_results_default_bits_f1041.rs`: it must compile on the base commit,
+  where the digests are recorded, and the main test does not.
+- **The coupon of 20 plies** of V1 has its uppermost ply of a material with a tenth of the strengths, so that `critical_ply` is 20 in
+  every cell by construction.

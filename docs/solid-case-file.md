@@ -854,10 +854,51 @@ rotations = ["x", "y", "z"]                # holds the rotations of shell nodes 
 - **Output.** The report lists the sections under `shell_sections` (elements, thickness, plies, mass per area). In place of
   `stress` a static report has `shell_resultants`: the largest membrane force, moment and shear force component per length and
   the largest von Mises stress on the two faces, each with its element. For a layup the faces are those of the outer plies;
-  the inner plies are not reported (F-1041). The `reactions` are forces, without the moments.
+  `ply_stresses` gives every ply (below). The `reactions` are forces, without the moments.
 - **What is left out is named** in the report's `warnings` and on the error stream: an `orientation` of a homogeneous section
   (it has no effect), the stress of solid elements in the same static case, and in a project run the field store and the
   stress monitors.
 
-The table has a schema of its own (`shell_sections_schema`), outside the schema of the file, and the feature registry does not
-have it yet.
+### Ply stresses and failure indices
+
+F-1041, [ADR 1293](adr/1293-f1041-registration-ply-results-in-the-solid-case-file.md). A static analysis writes the stresses of
+every ply with `ply_stresses`, and with the strengths of the ply materials the failure indices:
+
+```text
+[orthotropic_materials.ud.strengths]       # or [materials.<name>.strengths]; all five, compression as a magnitude
+xt = "1500 MPa"                            # tension along the fibre (axis 1)
+xc = "1200 MPa"                            # compression along the fibre
+yt = "50 MPa"                              # tension across it (axis 2)
+yc = "200 MPa"
+s = "70 MPa"                               # in-plane shear
+
+[shell_sections.spar]                      # with element_set and plies as above
+ply_stresses = true
+criteria = ["tsai_wu"]                     # optional: max_stress, tsai_hill, tsai_wu
+vtu_plies = [1, 4]                         # optional: the plies with arrays of their own in the .vtu
+```
+
+- **Stresses.** `sigma_1` along the fibre, `sigma_2` across it and `tau_12`, at the element's centre and at the bottom and the
+  top of each ply. Plies count from 1 at the bottom (the -normal side).
+- **Criteria.** Without `criteria` every ply whose material has strengths gets all three. With it, every ply of the section needs
+  strengths. Tsai-Wu takes the interaction `F12 = -1/2 sqrt(F11 F22)`; there is no key for another value.
+- **The reserve factor** is the factor on all loads at which the ply reaches the criterion: `1/index` for maximum stress,
+  `1/sqrt(index)` for Tsai-Hill, and for Tsai-Wu the positive root of `a R^2 + b R = 1` with its quadratic part `a` and its linear part
+  `b`. Failure is at an index of 1. Prescribed displacements that are not zero count as loads. Where the stress is zero the
+  factor is `null` in the report and NaN in the `.vtu`.
+- **Report**: `ply_results` has the extremes of each stress and each criterion (`reserve_factor_min`, `index_max`) with element,
+  ply, face, section and element set, over all plies and again ply by ply under `sections`.
+- **`.vtu`**, NaN on cells without the ply: `<criterion>_reserve_min` and `<criterion>_critical_ply` over all plies, and for each ply
+  `k` that is written `ply_<k>_stress_bottom` and `ply_<k>_stress_top` (3 components) and `ply_<k>_<criterion>_index` and
+  `ply_<k>_<criterion>_reserve` (bottom, top). The first 16 plies are written unless `vtu_plies` names others; a warning says how
+  many are left out. An empty list writes none.
+- In the other analyses `ply_stresses` has no effect, and a warning says so. Interlaminar stresses are not computed.
+
+**`loads.<name>.torque_free = true`** on a centrifugal load adds the force of the first mass moment of a layup
+([ADR 0635](adr/0635-f709-registration-the-torque-free-centrifugal-load-of-a-layup-with-a-first-mass-moment.md)). A layup whose
+heavier plies lie on one side has its centre of mass off the mid-surface; without the key its load has a small torque about
+the axis on facets in planes through the axis, which matters for a part that is free to turn. It is one choice for the model:
+every centrifugal load has it or none. `[rotating]` takes no loads and so has no place for it.
+
+The sections, the `strengths` and `torque_free` have a schema of their own (`shell_sections_schema`), outside the schema of the
+file, and the feature registry does not have them yet.
