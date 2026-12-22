@@ -153,3 +153,19 @@ whole schema as JSON, descriptions included, and D4 had reworded the description
 The test is not edited. The description in `schema.rs` has its old bytes again, and the test passes. That part of D4 is therefore **not delivered**: the description still says "one estimate" and "Not used by the
 fractional step or dynamic meshes", which is no longer true. `docs/case-schema.md` and `docs/dynamic-mesh.md` are right. To correct it, the constant `BASE_SCHEMA` of that test has to be recorded again, which is the
 maintainer's decision. No solver line changed and no result of addendum 1 depends on the text.
+
+## Addendum 3: the schema text is delivered; corrects addendum 2 (2026-12-22)
+
+**Addendum 2 is out of date in two points.** There is no question to the maintainer: the maintainer's answer of 2026-12-22 had the digest `BASE_SCHEMA` removed from
+`d1_a_case_without_the_table_and_the_schema_keep_their_bytes`, which now checks the table and the bytes of three cases only. This branch was older than that change. And D4 is delivered in full.
+
+lead-batch13-1222 (be2bcb4f1) is merged into the branch without a conflict, with its form of that test. In a commit of its own after the merge the description in `schema.rs` says that the estimate is made again at a later step,
+at most 5 times and once more per 500 steps, and also with `dynamic_mesh`, `mesh.sliding` and `mesh.overset`.
+
+By reading, no other test of the merged tree pins this text. `ui_byte_identity_adr0730`, `ui_metadata_adr0730` and `ui_cli_adr0730` compare with the live schema; the digests in the `solid_*` tests and
+`f616_superelement_case_default_bits` are of the solid case's schemas (`schema`, `intermediate_schema`, `nonlinear_schema`), which do not hold the key; the other uses of `case_schema()` read named nodes or key names; the Studio inventory holds
+no descriptions. Nothing was built or run after the merge: the gate of batch 14 does that. Row T is still open, so the item stays partial.
+
+The note of the roadmap entry in addendum 1 is replaced by this one:
+
+> ADR 1316, 2026-12-22, partial until its timing is run: a run with one pressure corrector makes the pressure-lag estimate again when the lag number of a cell (dt times its viscous and outflow coefficients) has grown enough to carry it past 1, on a mesh at rest and on [dynamic_mesh], [mesh.sliding] and [mesh.overset] runs, and is warned of by name once. In four library runs whose viscosity grows by a tenth per step the warning comes before the velocity error has grown at all (limit a factor of 1000), and none comes below the limit; the same with a k-omega SST eddy viscosity that enters a channel at rest or translating with its mesh. The estimate on the overset rows is within 3 percent of the measured growth of the error. An overset case with one corrector was refused with a message that named no key; it now runs with the check. Fields are bit-identical with warn and off. The work is bounded: at most 5 repeated estimates and one more per 500 steps, 56 applications of the step map in 1000 steps. No tracked case file sets one corrector. Five of five mutations caught. One decision was taken after registration: an overset estimate that cannot be evaluated counts as growth without bound and does not end the step; no check reaches it. The schema's description of solver.pressure_lag_check says when the check is made and on which meshes.
