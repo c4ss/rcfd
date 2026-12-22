@@ -300,6 +300,10 @@ pub struct PimpleSettings {
     /// `gradient_pressure`, `coupled_non_orth`, an immersed volume source, `pressure_ic_fallback` or the consistent correctors.
     /// Not read by the fractional step or the pressure-lag estimate. Default `false` (bit-identical).
     pub conservative_non_orth_flux: bool,
+    /// The momentum equation takes the coefficient `1 - n_k^2` of a symmetry plane or slip wall as zero below 1e-12, as the
+    /// pressure equation does, and not only where it is zero to the last bit. The explicit non-orthogonal diffusion of the
+    /// normal velocity on the plane is then there whatever the rounding of the face normal (F-1044, ADR 1297). Default off.
+    pub rounded_symmetry: bool,
 }
 
 /// The outer iterations of one step with `PimpleSettings::outer_pressure_tolerance` (F-536, ADR 0458 C2).
@@ -1219,6 +1223,7 @@ impl PimpleSettings {
             periodic_partner_extrapolated: false,
             fractional_body_force: false,
             conservative_non_orth_flux: false,
+            rounded_symmetry: false,
         }
     }
 
@@ -2230,6 +2235,11 @@ impl PimpleSolver {
                 }
                 let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
                 let mut bc = self.u.boundary_coeffs(&g, k);
+                if s.rounded_symmetry {
+                    for c in bc.iter_mut().filter(|c| c.a.abs() < 1e-12) {
+                        c.a = 0.0;
+                    }
+                }
                 if !bc_extrapolated.is_empty() {
                     for (pi, p) in mesh.patches().iter().enumerate() {
                         if g.periodic_partner[pi].is_none() || g.periodic_rot[pi].is_some() {

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1305",
+  "item": "F-1246",
+  "base": "d9b66711876bec05b128c62a7a83be5f9e35769f",
+  "status": "done",
+  "note": "ADR 1305, 2026-12-22, done: the wall load of a coupled moving wall can take the velocity gradient along the wall from the wall's own points instead of the wall cell (cosim::WallStress::WallVelocity on FlowWall, sixdof::patch_face_forces_wall_velocity; library option, default unchanged, no case key). One unamended registered run on the set-ups of ADR 1265: the rotating cylinder at Stokes number 10 (64 x 48) gives both parts of the torque at N = 50, 100 and 200 within 1.13e-2 of the discrete closed form (limit 3e-2; 3.08e-2 without the option), the fast mesh (32 x 28) within 4.03e-2 (limit 5e-2; 7.78e-2 without). The transverse cylinder stays within its limits, 7.2e-3 on the record meshes and 2.1e-2 on the fast one, but is less accurate than with the default (3.3e-3 and 5.7e-3), because there the default's error partly cancels that of the one-sided normal difference; so the option is for curved walls that move along themselves. The flow solution has equal bits with and without it, and the default keeps its bits. Body motions, force reports and the wall shear of the output files do not take it. Six of six mutations caught.",
+  "follow_ups": [
+    {
+      "title": "The wall-velocity stress in body motions, force reports and the wall shear output, and its case key",
+      "deps": [
+        "F-1246"
+      ],
+      "key": "wall-velocity-stress-consumers",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in takes the velocity gradient along the wall from the wall's own velocity (ADR 1305) in the load of solved body motions, in the force and torque reports and in the wall shear of the output files, on moving meshes and on a wall that spins by its boundary condition over a fixed mesh. The steady flow between a turning inner and a resting outer cylinder gives the closed-form torque on the inner one within 1e-2 on a registered mesh in the report and as the integral of the written wall shear, which today has no transposed part. With the maintainer's word an additive case key selects it, also for the wall of [cosim]; a case without the key keeps its bits."
+    }
+  ]
+}

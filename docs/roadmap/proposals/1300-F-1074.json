@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1300",
+  "item": "F-1074",
+  "base": "e17393195bca28d43f63cb008b238ea511855e45",
+  "status": "partial",
+  "note": "ADR 1300, 2026-12-22, partial: [transient.speed_history] of a solid case names the motion history of a flow run by run and motion (runs/<id>/output/motions/<motion>.csv of the project above the case) or by file (with flow_case outside a run's folder); times and speeds are the file's rows bit for bit, linear in between, the acceleration is the slope; axis and origin come from the case the run had, and a solid axis or origin off by more than 1e-6 (angle; largest radius) or pointing the other way is CP007, in validate_case at the key without a run. State, energies, .vtu and report equal the written-out table's bit for bit in 18 of 18 comparisons; 17 of 17 refusals at their key, a missing run or motion naming the valid ones; queued, running, paused and failed runs refused; the report names the run, file and hash. Run 1 missed an unedited test of F-1073 (the place of one refusal); after the correction of amendment 1 every row holds, 10 of 10 mutations caught.",
+  "gap": "Missing: the schema entry of run, motion, file and flow_case with that of [transient.speed_history] (additive, three digests in existing tests to re-record, as F-1073; needs the maintainer's approval). Held with it: CP007 in the validate_case tool description, its golden and docs/mcp-tools.md.",
+  "follow_ups": []
+}

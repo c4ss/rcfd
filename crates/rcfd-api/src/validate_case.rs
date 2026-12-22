@@ -107,6 +107,7 @@ fn suggestion_of(code: &str) -> &'static str {
         "VC110" => "point mesh at a mesh that builds: check mesh.file (inside the project, a readable format) or the generator settings",
         "VC120" => "correct the setting the simulation set-up names; rcfd validate gives the same message",
         "VS100" => "correct the setting against the solid case schema (docs/solid-case-file.md)",
+        "CP007" => "give the solid case and the flow run's motion one axis and origin, or leave the keys out of the solid case",
         _ => "correct the setting the solid case build names; solid_check gives the same message",
     }
 }
@@ -916,6 +917,12 @@ fn solid(input: &Input) -> Report {
             }
         }
     }
+    // F-1074 (ADR 1300 D10): the motion history and its flow case; a run lies in the project
+    for (key, file) in case.speed_history_files() {
+        if !key.ends_with(".run") {
+            refused.extend((input.confine)(&key, &file).err().map(|m| (key, m)));
+        }
+    }
     if !refused.is_empty() {
         for (path, message) in refused {
             out.push(coded(
@@ -942,8 +949,17 @@ fn solid(input: &Input) -> Report {
     match catch_unwind(AssertUnwindSafe(|| case.build())) {
         Ok(Ok(s)) => built = Some(s),
         Ok(Err(ds)) => {
-            for d in ds {
-                out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
+            for mut d in ds {
+                // F-1074 (ADR 1300 D5): the axis or origin differs from the motion's
+                let cp007 = d.message.strip_prefix(crate::solid_case::CP007).map(String::from);
+                let (code, check) = match cp007 {
+                    Some(m) => {
+                        d.message = m;
+                        ("CP007", "coupling")
+                    }
+                    None => ("VS110", "solid_build"),
+                };
+                out.push(coded(code, check, d, input, &atts, &settings));
             }
             mg007(&settings, input, &mut out);
         }

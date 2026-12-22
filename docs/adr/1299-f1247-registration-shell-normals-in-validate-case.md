@@ -216,3 +216,9 @@ The proposal says done. The shell element sets are done: every row holds in the 
 the tests and no limit or library line. F-1247 is **partial** for one clause: the acceptance asks for the count on each coupling
 surface too, and D4 gives none. D4 is right as far as C1 and C2 show, because such a count can flag a valid mesh, but it leaves out
 what the acceptance asks for, and changing the acceptance is the maintainer's. Asked: drop the clause; F-1247 is then done.
+
+## Note of the lead (2026-12-22): F-1247 done
+
+The maintainer dropped the clause on coupling surfaces from the acceptance of F-1247 on 2026-12-22 (decision 21), for the reason D4
+gives with C1 and C2: such a count can flag a valid mesh. What is left of the acceptance is met, so F-1247 is **done**; this replaces the
+status in the note above.
