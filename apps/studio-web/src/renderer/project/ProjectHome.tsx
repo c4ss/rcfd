@@ -18,6 +18,7 @@ import type {
   RunActionResult,
 } from '../../shared/project.js';
 import { Button, Dash, EmptyMark, IconButton, Quiet, SegmentedToggle, StateMark, StatePictogram, Tabs, TextField, Unavailable } from '../ui/index.js';
+import { RunId } from '../ui/RunId.js';
 import { baseName, clock, dateTime, inFolder, kilobytes, sourceWord } from './format.js';
 import { RunsView } from '../runs/RunsView.js';
 import { runRows, shownState, timeIsQuiet, timeNote, timeText, unknownWord, type RunRow } from '../runs/model.js';
@@ -920,7 +921,9 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
             <tr key={r.id} data-run={r.id} className={r.state === 'failed' ? 'ph-row--failed' : undefined}>
               <th scope="row" className="ph-name-cell">
                 <span className="ph-run-case">{inFolder(r.case.replace(/\\/g, '/'), 'cases') || 'case not recorded'}</span>
-                <span className="ph-run-id">{r.id}</span>
+                <span className="ph-run-id">
+                  <RunId id={r.id} />
+                </span>
               </th>
               <td data-words={r.state === 'failed' ? 'exception' : 'chrome'}>
                 {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}

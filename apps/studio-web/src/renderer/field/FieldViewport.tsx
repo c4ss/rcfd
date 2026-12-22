@@ -967,7 +967,7 @@ export function FieldViewport({
                 pkey={`${tagBase}-scalebar`}
                 subject={() => (opened ? { kind: 'number', source: scaleBarValue({ run: runName(opened.info.path), shown: fmtGlance(bar.length), value: bar.length, unit: length }) } : null)}
               >
-                {`${fmtGlance(bar.length)} ${length.unit}`}
+                <span data-glance="">{`${fmtGlance(bar.length)} ${length.unit}`}</span>
               </Traced>
             </span>
           </div>
@@ -1000,7 +1000,7 @@ export function FieldViewport({
                 </span>
                 <Quiet>{` (stored as ${quantity})`}</Quiet> · round{' '}
                 <span data-words="data">
-                  <Provenance subject={() => snapFact('step', snap?.step)}>{glanceOf(snap?.step)}</Provenance>
+                  <Provenance subject={() => snapFact('step', snap?.step)}><span data-glance="">{glanceOf(snap?.step)}</span></Provenance>
                 </span>
                 <Quiet>
                   {' '}
@@ -1026,11 +1026,11 @@ export function FieldViewport({
               </Quiet>{' '}
               · step{' '}
               <span data-words="data">
-                <Provenance subject={() => snapFact('step', snap?.step)}>{glanceOf(snap?.step)}</Provenance>
+                <Provenance subject={() => snapFact('step', snap?.step)}><span data-glance="">{glanceOf(snap?.step)}</span></Provenance>
               </span>{' '}
               · t ={' '}
               <span data-words="data">
-                <Provenance subject={() => snapFact('time', snap?.time)}>{glanceOf(snap?.time)}</Provenance>
+                <Provenance subject={() => snapFact('time', snap?.time)}><span data-glance="">{glanceOf(snap?.time)}</span></Provenance>
               </span>
               {/* G22: the colour map and the mesh size are said to readers (the legend shows the range) */}
               <Quiet>
@@ -1044,7 +1044,7 @@ export function FieldViewport({
                 <span className="fv-domain" data-words="data" data-domain={domainText(layers)} data-length-unit={length.from} title={`Domain${layers.twoD ? ' (2D: the two in-plane extents)' : ''}. ${length.why}`}>
                   {' · '}
                   <Traced pkey={`${tagBase}-domain`} subject={domainFact}>
-                    {`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}
+                    <span data-glance="">{`${domainGlance(domainExtents(layers).extents)} ${length.unit}`}</span>
                   </Traced>
                 </span>
               )}

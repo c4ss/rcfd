@@ -26,6 +26,7 @@ import { CompareControls, CompareFields, CompareMetrics, useComparison, type Com
 import { Provenance, countValue, counterValue, statusValue } from '../provenance/index.js';
 import { READ_RESIDUALS, STORE_READER } from '../provenance/sources.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
+import { RunId } from '../ui/RunId.js';
 import { REDUCED_PLAY_MS, usePrefersReducedMotion } from '../ui/motion.js';
 import './workspace.css';
 
@@ -385,7 +386,9 @@ export default function RunWorkspace({ view, selected, onSelect, compareRequest 
                 />
                 <CompareControls rows={rows} selected={row.id} state={cmp} other={otherId} onChange={setCmp} />
                 <span className="ws-field-note">
-                  <span data-words="data">{caseName(row.case)}</span> · <span data-words="data">{row.id}</span>
+                  <span data-words="data">{caseName(row.case)}</span> · <span data-words="data">
+                    <RunId id={row.id} />
+                  </span>
                   <Quiet> · stored fields of runs/{row.id}/fields</Quiet>
                 </span>
               </div>
@@ -462,7 +465,7 @@ function RunItem({ row, faded, site }: { row: RunRow; faded: boolean; site?: Run
       </span>
       <span className="ws-item-id" data-words="data">
         <Provenance tabStop={false} runOpener subject={{ kind: 'run', run: row.id }}>
-          {row.id}
+          <RunId id={row.id} />
         </Provenance>
       </span>
       <span className="ws-item-state" data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
