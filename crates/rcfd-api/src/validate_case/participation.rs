@@ -422,6 +422,6 @@ mod tests {
             println!("E2 {role}: {name} ({}), {:?}", f.case, f.attachments);
             assert!(!f.attachments.is_empty(), "{name} names no region");
         }
-        assert_eq!((rules("flow").len(), rules("solid").len()), (2, 1));
+        assert_eq!((rules("flow").len(), rules("solid").len()), (2, 2));
     }
 }
