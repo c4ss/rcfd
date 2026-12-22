@@ -147,3 +147,21 @@ A case key (F-1044); the load of the fluid on the deforming wall and any structu
 of a deforming turning wall against a reference (its velocity is checked, not its flow); a deformation large enough to need
 remeshing; interface points that move; thin walls whose interior is badly resolved by the smoothing; the run time of the second
 join per step.
+
+## Amendment 1 (2026-12-22, after the registered run, before the run it asks for)
+
+The registered run was made once, on fd8d96dc4. Every row with a limit was met except one:
+
+**T1 missed**: velocity `1.07e-13`, pressure `2.8e-12` against `1e-12`, for both kinds of wall. Diagnosis: a defect of the set-up. The
+test composes the reference points at the time `n dt`; the step takes them at the solver's clock, which adds `dt` 40 times. The two
+differ in 29 of 40 steps, by up to `8e-17` s. That moves a wall point by one rounding unit, and the wall's acceleration, which sets the
+pressure, divides it by `dt^2 = 2.5e-5`. Computed apart from the solver, for the wavy wall alone: the largest difference of the
+second difference in time between the two clocks is `1.8e-11`, `1.1e-11` of the largest acceleration. So the test compares two
+slightly different wall motions, and the pressure miss is of that size.
+
+Correction: the reference points are composed at the reference solver's own clock, `time + dt`. Nothing else changes: mesh, motion,
+steps, both kinds of wall, both quantities and the limit `1e-12`. The test as registered stays as an ignored record,
+`t1_without_turning_known_miss`. The corrected test is `t1c_without_turning_it_is_the_deforming_mesh_step`. Run: the whole test file
+once more, all limits as registered.
+
+**T1 stays a miss of the registered run.**
