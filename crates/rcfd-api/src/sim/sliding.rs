@@ -1089,12 +1089,16 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         join,
         source,
         history,
-        coupling,
+        coupling: None,
     });
     // F-1047, ADR 1308 D1: the key is the library's switch
     if get_s(case, "solver.time_scheme") == "bdf2" {
         sim.set_sliding_time_scheme(rcfd_fv::ddt::TimeScheme::Bdf2)
             .map_err(|e| diag("solver.time_scheme", e))?;
+    }
+    // F-1067, ADR 1314: the motion's implicit coupling
+    if let Some(run) = sim.sliding.as_mut().filter(|_| coupling.is_some()) {
+        run.set_coupling(coupling).map_err(|e| diag(MOTION, e))?;
     }
     Ok(sim)
 }
