@@ -168,3 +168,116 @@ thrown away: it stands, with its tests and its committed mutation, on the local 
 
 What stays on the gate branch: decisions 7, 8, 9, 10, 11 and 13. The committed mutation is therefore MU5 (`approved_keys_f1306.mutation.patch`, D3) and not MU1; MU1 is on the held
 branch. The test file keeps its registered name and has check D only. No limit changes. Everything that reads the changed code is run again on it.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above this addendum is changed but by the four amendments. The final run is on the code of the commit "Committed
+mutation MU5" in the release profile: 878 tests passed and 0 failed in it, beside the two mutations.
+
+| Decision | Item | In the branch | Commit |
+| --- | --- | --- | --- |
+| 7 | F-1076 | yes | 4554b059c |
+| 9 | F-1072 | yes | eab1db86d |
+| 10 | F-1075 | yes | a776ac210 |
+| 11 | F-1117, F-1247, F-1248 | yes | 935703e3a |
+| 8 | F-1111 | yes | 0f41c0183, caab4ead3 (amendment 1) |
+| 13 | F-565 | yes | f264d550c (the key), f4777b72d (the digests) |
+| 15 | F-1119 | **no**, amendment 3 | dcd88d522, reverted in 38ec09b8e |
+| 6 | F-1070 | **no**, amendment 4 | afcbe4a85, reverted |
+| 12 | F-1067 | **no**, amendment 4 | 7f98e729d, reverted |
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| B1 | 36 of 36; fires in 18 | 36 of 36; 18 (first run: the registry did not load, amendment 1) | yes |
+| B2 | 36 of 36, on in 36, 2; 72 of 72, 0 violations | the same; 6 of 6 tests | yes |
+| B3 | pass | f1108 to f1113 and f1140, unedited: 0 failed | yes |
+| D1 | `0x880c51064d8a2a52` without `response`; files `0xcbf29ce484222325` | equal; equal | yes |
+| D2 | equal without `response` | 8 of 8 parts equal, `--check` and `solid_check` with every byte | yes |
+| D3 | 0 numbers differ | 0 of 4 rows | yes |
+| D4 | 67 of 67, 66 of 66 others | 67 of 67, 66 of 66; new digests: report `0xf4c0e69b28005d26`, command line `0x970a1a611c53d4f7`, tool `0x958ea894e8f11d8f` | yes |
+| G1 | the three tools, `description` only | the three, `description` only, of 81 tools | yes |
+| G2 | pass | 0 failed | yes |
+| S1 | 0 of 53 fail | 0 of 50; 0 of 3 with the 3 s sleep | yes |
+| S2 | pass | 0 failed, `runner_w47b` 13 passed and 1 ignored | yes |
+| R1, BH | pass, unedited | 0 failed; `baseline_hashes` 3 passed, 1 ignored | yes |
+| H1 | pass | H1 and the count pass with the row; `--lib` of rcfd-api 1 failed (amendment 3) | **no** |
+| A1, A2, A2c, A3 | 0; 0; more than 0; 8 of 8 | 0 of 121300 twice; 0 of 242600 and 0 of 60650; 8260 of 12130; 8 of 8 | yes, held branch |
+| C1, C2 | 0; more than 0, more than 1 iteration | 0 of 475517 (annulus) and 0 of 81127 (sector) with each relaxation; at least 10302 differ, 3 to 12 iterations | yes, held branch |
+| C3 | 0; stops in step 1 | 0 of 237762; stops in step 1 | yes, held branch |
+| C4 | 9 of 9 | 9 of 9 in the second run (amendment 2) | yes, held branch |
+| C5, C6 | none; 0 removed, 8 added, 1 changed | none; the same | yes, held branch |
+| R1 with the keys | pass | `sliding_deforming_case_f1044` D1 failed: the schema's digest (amendment 4) | **no** |
+| Q1 | clean | rustfmt clean, 402 patches apply, clippy clean, `process_report --check` names `docs/adr/index.md` only | yes |
+
+S1's 50 runs were made before decisions 6 and 12 were taken out; the runner and its test did not change after them. The rows of S2 whose binaries were stale in the first
+pass (the `rcfd` program had been built with the registry of amendment 1's first run) were stopped and are not counted.
+
+**Mutations.** 5 of 5 caught: MU1 (324461 values differ in C1), MU2 (201242), MU3 (165200 in A2), MU4 (34 of 36 in B1), MU5 (4 numbers in D3).
+
+**The diffs that are needed.**
+
+Decision 15, tried on the code with the row (the four tests of `participation.rs` pass). In `an_excluded_zone_that_the_mesh_lost_has_its_role`:
+
+```diff
+-        let mut with = rules("flow");
+-        let registry = FeatureRegistry::builtin();
+-        let at = &registry.feature("excluded_zones").unwrap().attachments[0];
+-        with.push(Rule {
+-            role: "excluded",
+-            path: at.path.clone(),
+-            kinds: at.kinds.clone(),
+-            variant: None,
+-        });
++        let with = rules("flow");
+```
+
+Decisions 6 and 12, in `sliding_deforming_case_f1044.rs` (the number holds for the schema of the branch `f1306-held-keys`, commit 5471a5373, and must be read again on another):
+
+```diff
+-const BASE_SCHEMA: u64 = 14310203211931309339;
++const BASE_SCHEMA: u64 = 15326903424819181075;
+```
+
+As the test stands, no item can add a key to the flow case's schema without editing it. A check that takes the later keys out, or that compares only its own table, would not
+have that effect.
+
+**Found on the way.** `s4c` of `runner_w47b.rs` has the weakness of `s4a` (ADR 1269) and is not in the approval. The header of `excluded_zone_f1119.rs` still says that H1 is held,
+which is true again.
+
+Size (actual): partial; 0; 0; 2; 600000 (the bytes read are an estimate).
+
+## Open questions for the maintainer
+
+1. `BASE_SCHEMA` of `sliding_deforming_case_f1044.rs` (decisions 6 and 12): (a) change the number with each merge that adds a key; (b) let the test compare the part of
+   the schema that F-1044 changed, so that later keys pass; (c) leave both decisions out. Recommendation: (b), with (a) for this merge if (b) should wait.
+2. `an_excluded_zone_that_the_mesh_lost_has_its_role` (decision 15): (a) the edit above; (b) leave the zone without its role. Recommendation: (a).
+
+### For the lead: roadmap entries
+
+> F-1072, status: done.
+
+> Note: ADR 1306, 2026-12-22, done: the maintainer approved the four-line edit of s4a in runner_w47b.rs (decision 9 of 2026-12-22); the run is paused until the new runner is up, so that it cannot end before the test looks at it. The edited test passed 50 of 50 runs and 3 of 3 with a 3 s sleep before its assertion, and one run of every row of ADR 1260 was clean, so both conditions of ADR 1269 are met. s4c has the same weakness and was not part of the answer.
+
+> F-1111, status: partial.
+
+> Note: ADR 1306, 2026-12-22, partial: the algorithm requirement of the mixing plane is in the registry, in the entry of the feature itself, after the maintainer approved that K2 and K3 of feature_registry_f1230.rs check F-1230's own conflict only (decision 8 of 2026-12-22). It fires in 18 of 36 cases, exactly where mixing_run::check refuses the algorithm; every older registry test passes unedited.
+
+> gap: the coupled case is not entered, since F-404's [solid] table is not in the schema (ADR 1266 question 2); every other condition is in the registry.
+
+> F-565, status: done.
+
+> Note: ADR 1306, 2026-12-22, done: report.json of [random_vibration] lists its outputs (node, component, m0, rms, zero_crossing_rate) under response; before, the list was put under outputs and overwritten by the map of files. Without response the report has the digest pinned before the change, and the command line's and the tool's replies are equal; the pinned digests of random_bar_force changed with it (decision 13 of 2026-12-22), the other 67 and 66 stayed.
+
+> F-1075, status: done.
+
+> Note: ADR 1306, 2026-12-22, done: the description of the tool list_features and its golden name the lists of motions, connectors and techniques of the first page (decision 10 of 2026-12-22).
+
+> F-1076, status: done.
+
+> Note: ADR 1306, 2026-12-22, done: the description of the tool validate_case and its golden name setup_graph, with its nodes and edges (decision 7 of 2026-12-22).
+
+> F-1117, status: done.
+
+> Note: ADR 1306, 2026-12-22, done: the descriptions of validate_case and inspect_mesh and their golden name the roles per physics, the error VC260 and that inspect_mesh takes a solid case (decision 11 of 2026-12-22). MG004 and MG007 of F-1247 and F-1248 are named there too.
+
+F-1070, F-1067 and F-1119 keep their status and notes. F-1247 and F-1248 have the proposals of ADRs 1299 and 1298; the clause "held" at the end of their notes is no longer true with this branch. F-1253 stays todo.

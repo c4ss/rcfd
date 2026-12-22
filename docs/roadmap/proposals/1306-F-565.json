@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1306",
+  "item": "F-565",
+  "base": "f205721b2a8ee423cb2a35a19c48b39ce3f11727",
+  "status": "done",
+  "note": "ADR 1306, 2026-12-22, done: report.json of [random_vibration] lists its outputs (node, component, m0, rms, zero_crossing_rate) under response; before, the list was put under outputs and overwritten by the map of files. Without response the report has the digest pinned before the change, and the command line's and the tool's replies are equal; the pinned digests of random_bar_force changed with it (decision 13 of 2026-12-22), the other 67 and 66 stayed.",
+  "follow_ups": []
+}

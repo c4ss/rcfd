@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1306",
+  "item": "F-1117",
+  "base": "f205721b2a8ee423cb2a35a19c48b39ce3f11727",
+  "status": "done",
+  "note": "ADR 1306, 2026-12-22, done: the descriptions of validate_case and inspect_mesh and their golden name the roles per physics, the error VC260 and that inspect_mesh takes a solid case (decision 11 of 2026-12-22). MG004 and MG007 of F-1247 and F-1248 are named there too.",
+  "follow_ups": []
+}
