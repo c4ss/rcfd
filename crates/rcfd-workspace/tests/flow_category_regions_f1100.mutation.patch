@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test flow_category_regions_f1100 n1_n2_a_look_alike_keeps_its_category
+diff --git a/crates/rcfd-api/src/rotor_region.rs b/crates/rcfd-api/src/rotor_region.rs
+index 0d58905fc..538bfced5 100644
+--- a/crates/rcfd-api/src/rotor_region.rs
++++ b/crates/rcfd-api/src/rotor_region.rs
+@@ -75,7 +75,7 @@ fn region(case: &Case, path: &Path) -> Option<(String, String, String)> {
+     let (a, b) = of_file(&patches).or_else(|| {
+         let has = |name: &str| patches.iter().any(|p| p.name == name);
+         named.into_iter().find(|(a, b)| has(a) && has(b))
+-    })?;
++    }).unwrap_or_default();
+     Some((zone, a, b))
+ }
+ 
