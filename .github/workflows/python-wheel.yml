@@ -1,0 +1,94 @@
+# The in-process Python extension rcfd_py (F-1215, ADR 1324): builds the wheel with maturin on Windows and Linux, installs it
+# in a fresh environment and runs python/rcfd-py/tests/test_cavity.py (ADR 1171: C1 bit for bit against the CLI, C2 against
+# Ghia 1982) with a release rcfd. Then the committed mutation of that test must be caught. Started by hand only:
+#   gh workflow run python-wheel.yml --ref main
+# The wheel is a test object: nothing is uploaded, cached or published. The test logs are in the job summary.
+name: Python wheel
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_GATE_TOOLCHAIN: "1.99.0"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+  MATURIN: maturin==1.16.0
+  NUMPY: numpy==2.5.5
+
+jobs:
+  wheel:
+    name: rcfd_py wheel and cavity test, ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: two environments, one to build and one to test
+        run: |
+          python -m venv venv-build
+          python -m venv venv-test
+          bin=bin; exe=""
+          if [ "$RUNNER_OS" = Windows ]; then bin=Scripts; exe=.exe; fi
+          root=$(python -c "import os; print(os.getcwd().replace(os.sep, '/'))")
+          {
+            echo "BUILD_PY=$root/venv-build/$bin/python$exe"
+            echo "TEST_PY=$root/venv-test/$bin/python$exe"
+            echo "RCFD_BIN=$root/target/release/rcfd$exe"
+          } >> "$GITHUB_ENV"
+      - name: build the release rcfd
+        run: cargo build --release --locked -p rcfd-cli
+      - name: build the wheel (W1)
+        run: |
+          "$BUILD_PY" -m pip install --only-binary :all: "$MATURIN" "$NUMPY"
+          (cd python/rcfd-py && "$BUILD_PY" -m maturin build --release --locked --out ../../dist)
+          ls -l dist
+          [ "$(ls dist | wc -l)" -eq 1 ]
+          ls dist | grep -E '^rcfd_py-.*-cp39-abi3-(win_amd64|manylinux.*_x86_64)\.whl$'
+      - name: install it in the fresh environment and import it (W2, W3)
+        run: |
+          "$TEST_PY" -m pip install --only-binary :all: "$NUMPY"
+          "$TEST_PY" -m pip install --no-index dist/*.whl
+          "$TEST_PY" -m pip list
+          "$TEST_PY" -I -c "import sys, rcfd_py; print(sys.version, rcfd_py.__file__); assert 'venv-test' in rcfd_py.__file__"
+      - name: the cavity test (C1, C2)
+        run: |
+          "$TEST_PY" -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py -v 2>&1 | tee test.log
+          grep -q '^Ran 2 tests' test.log # fewer tests found is a failure too
+      # The two halves of the patch's "# expect-fail:" line, apart: a mutant that does not build is a red job, not a catch.
+      - name: the committed mutation is caught (M1)
+        run: |
+          git apply python/rcfd-py/tests/test_cavity.mutation-record.patch
+          git diff --stat
+          "$BUILD_PY" -m pip install --no-build-isolation --force-reinstall --no-deps ./python/rcfd-py
+          if "$BUILD_PY" -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py > mutant.log 2>&1; then
+            cat mutant.log; echo "the mutated wheel passed the test"; exit 1
+          fi
+          cat mutant.log
+          grep -q '^FAIL: test_c1_' mutant.log
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "### rcfd_py at ${GITHUB_SHA}, ${{ matrix.os }}"
+            for f in test.log mutant.log; do
+              if [ -f "$f" ]; then echo "$f"; echo '```'; cat "$f"; echo '```'; fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
