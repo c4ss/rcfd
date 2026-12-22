@@ -216,3 +216,62 @@ Met in that run: S2, S3, the rotating and pre-stressed parts of S1, and of S4 th
 - **S4.** 19 tests in four files of `rcfd-mcp` (`case_revisions_f1034`, `structural_run_f990`, `validate_case_corrected_f1032`, `validate_case_f1032`) stopped because `rcfd-runner` was not beside `rcfd-mcp` in the new target folder. The run script did not build it. It is built first now, with `rcfd`, and these four files are run again.
 
 Then the proof of the digests: in a copy of the held tree with a target folder of its own, the five values are edited to those of the run, and the five test files must pass whole.
+
+## Addendum 1: results (2026-12-22)
+
+Runs: main rows on b3ef2f834 (registered) and on 5c2b71c5e (corrected, amendment 3); K3a and K3b on f4e009b02 (amendment 4); held rows on 3fa644223 (registered) and on 7b4766213 (amendment 5, the file of S1 to S3 and four files of `rcfd-mcp`);
+the digests in a copy of 7b4766213; the mutations on copies of 25e65af0c. Two build jobs, two test threads, one target folder per tree. The library is the same from 5c2b71c5e on.
+
+| # | Limit | Measured (both main runs equal where both gave a value) | |
+|---|---|---|---|
+| K1 | 1e-6 | five values, at most 2.2e-15 | met |
+| K2 | 1e-6 | five values, at most 1.1e-14 | met |
+| K3 | 1e-6 | no value: refused in both runs (symmetry; then rank of the subspace) | **missed**, set-up (amendment 4) |
+| K3a, K3b | 1e-6 | 4.4e-16; 0 | met, after amendments 3 and 4 |
+| E1 | [0.9, 1.5] | 0.99948 | met |
+| E2 | 2e-2; 2e-5 | 3.97e-3; 3.99e-6 | met |
+| B1 | 1e-6 | 2.85e-8; 2.85e-8 | met |
+| T1 | 1e-5 | 5.98e-8; 6.89e-7 | met |
+| T2 | 1e-5 | 2.03e-7; 8.07e-7 | met |
+| R1 | 1e-6 | lag 5.65e-8; flap 4.41e-8 | met |
+| I1 | 1e-8 | 1.0e-11; 3.2e-11 | met |
+| P1 | 1e-6 | 6.7e-16 | met |
+| F1 | 6 of 6 | 6 of 6 | met |
+| N1 | 1e-6; >= 2 | 1.29e-7, 1.31e-7; ratio 2.128 | met |
+| N2 | >= 1e-3 | 5.29e-3 | met |
+| N3 | 1e-6 | at most 7.1e-15 | met |
+| D1 | pass | all listed suites, both libraries and `baseline_hashes`: 0 failures in both runs | met |
+| S1 (held) | 1e-6 | rotating and pre-stressed, at most 1.1e-14; buckling as registered not run, as K3 | met without its buckling part |
+| S1a, S1b (held) | 1e-8; >= 1e-2 | 0, 0 (factors 49.218 and 63.901); 1.645 (130.19 without the key) | met, after amendments 4 and 5 |
+| S2 (held) | equal | equal, three booleans | met |
+| S3 (held) | 3 of 3 | 3 of 3 | met |
+| S4 (held) | 5 of 5; 0 others | the five tests, each at the one digest. The other failures of that run: S1a (its set-up) and 19 tests of `rcfd-mcp` for want of `rcfd-runner`; both pass in the second run | met, after amendment 5 |
+| L1 | 0 | run 1: one patch did not apply; run 2: 0. `docs_site`, `rustfmt`, clippy of both crates on both branches: 0. `process_report` names only the two generated pages | met, after amendment 3 |
+
+**Mutations**: six of six caught, each by every row named for it. MU1: P1, B1, N1, T1, T2, R1, K1, K2, K3a, E1, E2. MU2: the same. MU3: R1. MU4: F1 (5 of 6). MU5: K1 (refused: K not symmetric), E1. MU6: K1, R1, E1, E2.
+
+**The digests.** In the copy, with these five values and no other edit, the five test files pass whole (7, 2, 9, 12 and 4 tests). No edit is made on any branch.
+
+| `crates/rcfd-api/tests/` | today | with the key |
+|---|---|---|
+| `solid_case_nl_transient_f1142.rs:657` | `0x0bb60c9a093c4d8c` | `0xb9ee51d150226b77` |
+| `solid_case_nonlinear_default_bits_f973.rs:143` | `0x0bb60c9a093c4d8c` | `0xb9ee51d150226b77` |
+| `solid_node_set_selectors_f1028.rs:13` | `0x0bb60c9a093c4d8c` | `0xb9ee51d150226b77` |
+| `solid_rigid_modes_f1080.rs:14` | `0x0bb60c9a093c4d8c` | `0xb9ee51d150226b77` |
+| `solid_keys_in_schema_f1074.rs:75` | `0xa2522fa6b9efe42a` | `0x05bda17f8815f423` |
+
+They hold for a tree without part B of ADR 1307 (amendment 1).
+
+**Deviations.** Five amendments, three of them after a run. One extra run of the K3 test with a print of the reduced matrix (amendment 3); it gave no row. Not run: K3 and the buckling part of S1 on their registered set-up beyond the refusals.
+
+**Limitation found.** `lowest_buckling_factors` refuses a `K_sigma` whose rank is below its subspace, that is, below count + 8 columns by default. A model that is one rigid set therefore gets no buckling factor from a case file; from the library it gets one, with `subspace_size` 2. A rigid set with an elastic part beside it, the case the item is for, is not affected (B1, S1a).
+
+Size (actual): partial; 0 further registrations, 5 amendments; 0 heavy runs; 1 new question; about 87000 bytes of diff.
+
+**Decision**, by the registered rule: **partial**. K3 is missed on its registered set-up and met only after amendments, and the maintainer's approval of the five digests is open, so the key is not merged.
+
+### For the lead: roadmap entries
+
+- Status: `partial`.
+- Note and gap: as in `docs/roadmap/proposals/1352-F-1254.json`.
+- Follow-ups: none proposed. The limitation of the solver above is in the gap.
