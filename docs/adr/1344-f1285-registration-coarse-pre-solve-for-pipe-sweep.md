@@ -110,3 +110,15 @@ The lead decided that `refine_built_mesh_f1099.rs`, unmerged and never run, is n
 ## Amendment 2 (2026-12-22, before any compilation and any run): the base of the run
 
 F-1099's registered run is made (ADR 1343, addendum 2). Its library code did not change; its test got a corrected R5 beside the old one, which is ignored. The branch with the results is merged here, and D2 runs `refine_built_mesh_f1099` in that form. No row or limit changes.
+
+## Amendment 3 (2026-12-22, after a void run on 70ecbd0f6, before the corrected run): the run linked another tree's library
+
+The first run of T, on 70ecbd0f6, did not test F-1285. It shared the target folder of F-1099's worktree and its scratch copy. Cargo recompiled `rcfd-mcp` alone (its build log names no other crate) and linked the `rcfd-api` left there by F-1099's last mutation, because `init.rs` of this branch
+is older than that build. T gave 1 of 5: every pipe was refused with the text of the base, although `COARSENABLE` of this branch names `pipe_sweep`; N1 passed. D1, D2, the unit tests and clippy of that run used the same folder and are void too, whatever they gave. The logs are kept in the scratch folder.
+
+Corrected set-up, by rule 2: a target folder of this branch's own, empty at the start, and the whole registered run once more on the commit that holds this amendment. The mutations run after it, from the scratch copy, in that folder: a mutated file is newer than any build, so it is compiled,
+and the log of each must name `rcfd-api`. Test, code, rows and limits do not change.
+
+F-1099's results are not touched by this: its registered and corrected runs were made in that folder before a second tree used it, and each of its mutations showed its own effect.
+
+Beside it, D2 of the design goes one step further: the paragraph of `docs/case-schema.md` said that the method takes generated meshes only, which F-1099 made untrue; it now names the built files too.
