@@ -2,10 +2,10 @@
 //! speed, the acceleration, the torque of the fluid, the torque of every connector, the power of the fluid and the
 //! coupling's trials and residual, written as `<output directory>/motions/<name>.csv` with a summary of the outcomes of
 //! [`crate::motion_outcomes`]. [`Recorder::step`] is `step_explicit` with the source wrapped to be read; it changes no
-//! number of the run.
+//! number of the run. A solved translation (F-1298, ADR 1363) has the same columns in m, m/s, m/s^2 and N.
 
 use crate::motion_outcomes::classify;
-use crate::motions::DOF;
+use crate::motions::{DOF, TRANSLATION};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::motion_mesh::{step_explicit, FluidLoad, MeshTechnique, MotionSource, Pose, Turn};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
@@ -48,6 +48,9 @@ pub struct MotionHistory {
     pub name: String,
     /// Solved (true) or prescribed.
     pub solved: bool,
+    /// A translation (F-1298, ADR 1363): `angle` is then the position [m], and the speeds are in m/s, the acceleration in
+    /// m/s^2 and every torque a force in N.
+    pub translation: bool,
     /// The end of the step; the first row is the start [s].
     pub time: Vec<f64>,
     /// Angle [rad].
@@ -84,11 +87,16 @@ impl MotionHistory {
 
     /// The columns of `motions/<name>.csv`; every number reads back to the same double.
     pub fn to_csv(&self) -> String {
-        let mut out = String::from("time_s,angle_rad,speed_rad_s,acceleration_rad_s2,fluid_torque_nm");
+        let (state, load) = if self.translation {
+            ("position_m,speed_m_s,acceleration_m_s2,fluid_force_n", "n")
+        } else {
+            ("angle_rad,speed_rad_s,acceleration_rad_s2,fluid_torque_nm", "nm")
+        };
+        let mut out = format!("time_s,{state}");
         for c in &self.connectors {
-            let _ = write!(out, ",connector.{}_nm", c.connector);
+            let _ = write!(out, ",connector.{}_{load}", c.connector);
         }
-        out.push_str(",power_w,coupling_iterations,coupling_residual_nm\n");
+        let _ = writeln!(out, ",power_w,coupling_iterations,coupling_residual_{load}");
         for i in 0..self.time.len() {
             let _ = write!(
                 out,
@@ -115,7 +123,7 @@ impl MotionHistory {
         let span = |x: &[f64]| (x.first().copied(), x.last().copied());
         let (t0, t1) = span(&self.time);
         let (w0, w1) = span(&self.speed);
-        json!({
+        let mut out = json!({
             "kind": if self.solved { "solved" } else { "prescribed" },
             "file": format!("{DIR}/{}.csv", self.name),
             "rows": self.time.len(),
@@ -127,7 +135,20 @@ impl MotionHistory {
             },
             "fired": o.fired(),
             "outcomes": o.to_json(),
-        })
+        });
+        if self.translation {
+            out["dof"] = json!(TRANSLATION);
+        }
+        out
+    }
+
+    /// The name of its DOF in a [`DofSystem`].
+    fn dof(&self) -> &'static str {
+        if self.translation {
+            TRANSLATION
+        } else {
+            DOF
+        }
     }
 
     fn push(&mut self, time: f64, turn: Turn, torque: f64, trials: u32, residual: f64) {
@@ -214,6 +235,20 @@ impl Recorder {
         }
     }
 
+    /// The same recorder with the motions `names` recorded as translations along their axes (F-1298, ADR 1363).
+    pub fn translating(mut self, names: &[String]) -> Recorder {
+        for h in &mut self.histories {
+            h.translation = names.contains(&h.name);
+        }
+        self
+    }
+
+    /// The DOF of the motion that drives the technique.
+    fn driver_dof(&self) -> &'static str {
+        let driver = self.histories.iter().find(|h| h.name == self.driver);
+        driver.map_or(DOF, |h| h.dof())
+    }
+
     /// The histories so far.
     pub fn histories(&self) -> &[MotionHistory] {
         &self.histories
@@ -259,9 +294,18 @@ impl Recorder {
         let residual = (torque(technique.load(s, source.moment_point())?) - held).abs();
         match (source.system(), before) {
             (Some(after), Some(before)) => {
+                let dof = self.driver_dof();
+                // the force along the axis, as `SolvedTranslation` forms it (F-1298, ADR 1363)
+                let (held, residual) = if dof == TRANSLATION {
+                    let force = |l: FluidLoad| vec3::dot(self.axis, l.force);
+                    let end = technique.load(s, source.moment_point())?;
+                    (force(load), (force(end) - force(load)).abs())
+                } else {
+                    (held, residual)
+                };
                 if self.histories.iter().all(|h| h.time.is_empty()) {
                     let mut loads = vec![0.0; before.n_dofs()];
-                    if let Some(i) = before.dof_index(&self.driver, DOF) {
+                    if let Some(i) = before.dof_index(&self.driver, dof) {
                         loads[i] = held;
                     }
                     let start = before.at_loads(&loads)?;
@@ -289,7 +333,9 @@ impl Recorder {
     /// One row of every solved motion from the state of `sys`.
     fn rows(&mut self, sys: &DofSystem, time: f64, held: f64, trials: u32, residual: f64) {
         for h in &mut self.histories {
-            let Some(i) = sys.dof_index(&h.name, DOF) else { continue };
+            let Some(i) = sys.dof_index(&h.name, h.dof()) else {
+                continue;
+            };
             let first = h.time.is_empty();
             let turn = Turn {
                 angle: sys.position(i),

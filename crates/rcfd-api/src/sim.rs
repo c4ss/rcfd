@@ -3133,7 +3133,9 @@ impl Simulation {
 
     /// The recorder of the motions the run advances (F-1072, ADR 1260); `None` for a run without one.
     pub(crate) fn motion_recorder(&self) -> Option<&crate::motion_history::Recorder> {
-        self.sliding.as_ref().and_then(|s| s.history())
+        // F-1298, ADR 1363: the solved motions of a dynamic mesh
+        let sliding = self.sliding.as_ref().and_then(|s| s.history());
+        sliding.or_else(|| self.dynmesh.as_ref().and_then(|d| d.history()))
     }
 
     /// The histories of the motions the run advances, one row for the start and one per step (F-1072, ADR 1260); empty

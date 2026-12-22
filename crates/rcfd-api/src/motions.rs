@@ -929,8 +929,8 @@ fn prescribed(case: &Case, name: &str, origin: Vec3, axis: Vec3) -> Result<Presc
 pub(crate) enum RegionDrive {
     /// A prescribed rotation.
     Prescribed(Prescribed),
-    /// A solved rotation or translation.
-    Solved(Box<dyn SolvedSource + Send + Sync>),
+    /// A solved rotation or translation, with the recorder of the run's motions (F-1298, ADR 1363).
+    Solved(Box<dyn SolvedSource + Send + Sync>, Recorder),
 }
 
 /// The source of motion `name` for a dynamic mesh, about or along its own axis.
@@ -943,11 +943,27 @@ pub(crate) fn region_drive(case: &Case, name: &str) -> Result<RegionDrive, Vec<D
     }
     let system = system(case, true)?.ok_or_else(|| vec![at(p("kind"), "no solved motion")])?;
     let refused = |e| vec![at(format!("{MOTIONS}.{name}"), e)];
-    Ok(RegionDrive::Solved(if translates(case, name) {
+    let source: Box<dyn SolvedSource + Send + Sync> = if translates(case, name) {
         Box::new(SolvedTranslation::new(system, name, TRANSLATION, origin, Integrator::Rk4).map_err(refused)?)
     } else {
         Box::new(SolvedRotation::new(system, name, DOF, Integrator::Rk4, 1).map_err(refused)?)
-    }))
+    };
+    let axis = axis(case, name).unwrap_or([0.0, 0.0, 1.0]);
+    let history = Recorder::new(name, vec3::unit(axis), 1.0, 0.0, &solved(case)).translating(&translations(case));
+    Ok(RegionDrive::Solved(source, history))
+}
+
+/// The solved motions.
+fn solved(case: &Case) -> Vec<String> {
+    names(case, MOTIONS)
+        .into_iter()
+        .filter(|m| get_s(case, &format!("{MOTIONS}.{m}.kind")) == "solved")
+        .collect()
+}
+
+/// The solved motions that are translations.
+fn translations(case: &Case) -> Vec<String> {
+    solved(case).into_iter().filter(|m| translates(case, m)).collect()
 }
 
 /// The source of motion `name` for a sliding pair about `axis` through `origin` (ADR 1241, "The run"); `period` is the
@@ -962,7 +978,7 @@ pub(crate) fn drive(
     let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
     // ADR 1260: the torque of the whole rotor from that of one sector
     let whole = |sectors: f64, start_angle: f64, solved: &[String]| {
-        Recorder::new(name, vec3::unit(axis), sectors, start_angle, solved)
+        Recorder::new(name, vec3::unit(axis), sectors, start_angle, solved).translating(&translations(case))
     };
     if get_s(case, &p("kind")) != "solved" {
         let angle = crate::dynmesh::compile_t(case, &p("angle_expression"), Dimension::NONE).map_err(|e| vec![e])?;
@@ -990,10 +1006,7 @@ pub(crate) fn drive(
         }
     };
     let system = system(case, true)?.ok_or_else(|| vec![at(p("kind"), "no solved motion")])?;
-    let solved: Vec<String> = names(case, MOTIONS)
-        .into_iter()
-        .filter(|m| get_s(case, &format!("{MOTIONS}.{m}.kind")) == "solved")
-        .collect();
+    let solved = solved(case);
     let source = SolvedRotation::new(system, name, DOF, Integrator::Rk4, sectors)
         .map_err(|e| vec![at(format!("{MOTIONS}.{name}"), e)])?;
     Ok(Drive {

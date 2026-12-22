@@ -229,7 +229,8 @@ The mesh as given is the one at the motion's initial angle: a solved rotation tu
 
 A plate hinged at mid-chord on a torsional spring at Re 100 (F-1084, ADR 1362) comes to rest at the root of `k (theta - theta0) = M(theta)`, with `M` the
 solver's own moment at fixed angles, to `2e-6`. Below the stiffness `dM/dtheta` it leaves zero, which the rules of the motion history call `runaway`; above it
-it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. A run on a dynamic mesh does not write a motion history yet.
+it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. The run writes this history and its outcomes itself, `motions/<name>.csv` and
+`motions/summary.json` (F-1298, ADR 1363), for a solved motion; a flap that comes to rest gets no outcome.
 
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 

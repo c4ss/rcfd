@@ -459,6 +459,10 @@ impl MotionSource for SolvedTranslation {
             self.accepted = sys;
         }
     }
+
+    fn system(&self) -> Option<&DofSystem> {
+        Some(&self.accepted)
+    }
 }
 
 /// The state of a solved DOF at the end of the last accepted step.
