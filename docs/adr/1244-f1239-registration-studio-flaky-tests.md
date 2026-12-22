@@ -396,3 +396,53 @@ addendum's result says which line ended it. No second run, no other size, no oth
 dropped pairs, or an error of the script, makes the run invalid: it is reported, and it is repeated once from the start on
 a quieter machine. A request whose note was never drawn (addendum 2) has no shown value: that pair drops from that line
 and the line gives its number of pairs; fewer than 15 pairs for `stop_run` make the run invalid.
+
+## Addendum 4: the 10 s waits, the proposed edit of `measured()`'s watch, and two windows facts (2026-12-22)
+
+Hosted ubuntu-24.04, product code be2bcb4f1, retries 0, every rule committed in the throwaway workflow before its run. No
+spec is edited by this addendum: the edit is the patch file `f1239-measured.patch` in the scratch folder of addendum 2,
+where the workflows (`cause.yml`, `proof.yml`, `norow.yml`), seeds, logs and scripts are too.
+
+**Cause (run 51161577657, 300 repeats of the first three tests, the spec unedited).** 19 waits failed, 18 for
+`queue_case` and 1 for `run_case`. In all 19 the request was already settled in the first state in which the page got it,
+no note was drawn, and the run's own row had been drawn 0.4 to 1.1 ms before that state. In the 579 waits that passed this
+never happened. The list's read overtakes `start_run`'s answer. This replaces "likely, not shown" of addendum 2. In 14 of
+the 19 the answer also reached the page after more than 20 ms.
+
+**The edit.** Only when a `run_case` or `queue_case` request is accepted and settled in the first state the page gets it in,
+the watch waits for the row of that request's run instead of the note. Every other request takes the old path.
+
+**Proof (run 51165429935).**
+
+| Check | The spec as it is | With the edit |
+| --- | --- | --- |
+| 10 s waits failed, 200 repeats each | 9 | 0 |
+| `queue_case` over a limit | 0 | 9 |
+| failed repeats, all causes | 60 | 58 |
+| seed: the request settled at once, the row right (control), 5 each | 5 in the wait | 0 in the wait |
+| seed `noanswer`: never answered, 5 each | 5 in the wait | 5 in the wait |
+| seed `nonote`: the request waits, its note is never drawn, 5 each | 5 in the wait | 5 in the wait |
+| seed `wrongrow`: rows of other runs only, 5 each | 5 in the wait | 4 in the wait, 1 on the 20 ms limit |
+| seed `norow` (run 51171239164), 10 each | 10 in the wait | 10 in the wait |
+
+- **The edit turns no repeat green.** All nine of its cases then failed the 20 ms limit (21.0 to 32.3 ms), with the reason
+  named at once instead of after 10 s.
+- **`wrongrow` missed its rule** (5 of 5 in the wait), and that result stays. The seed hid the row only once the page had the
+  request, so a list that comes first draws the right row; the repeat's values (received and shown both 28.0 ms) fit that,
+  its log is missing. `norow` was registered after it: the started run never has a row, and six rows of other runs are drawn.
+- **No limit is easier.** 40 repeats with both forms watching the same request: 200 values, new minus old -0.1 to 0.0 ms. Four
+  requests had no old value, all over 20 ms. Over the 200 pairs the medians of `run_case` and `queue_case` are the same by
+  the rule (largest difference -0.44 ms [-0.97, -0.07], `queue_case` shown).
+
+**responsiveness.spec.ts:260 on windows: open.** `workspace.tab`'s longest task falls in two groups, 67 to 98 ms and 129 to
+202 ms, without regard to the commit (the lead's reading of twelve jobs). The processor cannot be read afterwards: the logs
+do not name it, and `long-tasks.json`, which holds it, is not in the uploaded artifact. The jobs' build times and unit-test
+times do not separate the groups, and one Azure region is in both. The probe cannot tell machines apart by its design: it
+is busy until 130 ms have passed, on any machine. To settle it: print the processor in the pass line and add a probe of a
+fixed amount of work beside the fixed time; both edit an existing spec.
+
+**runner-lifetime.spec.ts:259 on windows: the program is at fault, and the fix exists.** The file is read before it is
+written. `ensure` returns when the runner holds `runner.lock`; `serve` writes `runner.json` after taking the lock, and the
+test reads it right after `ensure`. It was not removed: the project is new, and the runner removes the file only at its end.
+Commit efa5a87d0 of `f1239-studio-flaky-tests` makes `ensure` wait for the record, with its test and mutation; it is not on
+main (addendum 1).
