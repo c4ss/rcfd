@@ -236,7 +236,9 @@ fn o3_at_zero_turn_the_kept_defect() {
         if periodic {
             let cur = sector().mesh_turned(HELD).unwrap();
             s = solver(&cur.mesh, names, waves, TimeScheme::ImplicitEuler);
-            (0..5).for_each(|_| drop(s.step(DT)));
+            for _ in 0..5 {
+                s.step(DT);
+            }
             let mut st = periodic_sliding_step(&s.geom, &cur, &cur, &s.phi, &s.u.values, DT).unwrap();
             assert!(st.keep_interface_flux(&s.geom, &s.phi, &s.u.values));
             let by = InterfaceDefect::sector(&cur, &cur).unwrap();
@@ -245,7 +247,9 @@ fn o3_at_zero_turn_the_kept_defect() {
         } else {
             let cur = annulus().mesh_at(HELD).unwrap();
             s = solver(&cur.mesh, names, waves, TimeScheme::ImplicitEuler);
-            (0..5).for_each(|_| drop(s.step(DT)));
+            for _ in 0..5 {
+                s.step(DT);
+            }
             let mut st = sliding_step(&s.geom, &cur, &cur, &s.phi, &s.u.values, DT).unwrap();
             assert!(st.keep_interface_flux(&s.geom, &s.phi, &s.u.values));
             let by = InterfaceDefect::annulus(&cur, &cur);
