@@ -252,8 +252,8 @@ fn rigid_set(tag: &str, text: &str) -> (Vec<usize>, Vec3, Vec3) {
 }
 
 /// The centre of mass of the region, by the library call a hand-written table would take it from.
-fn centre() -> Vec3 {
-    let dir = dir_of("centre", &block_mesh());
+fn centre(test: &str) -> Vec3 {
+    let dir = dir_of(&format!("centre_{test}"), &block_mesh());
     let setup = SolidCase::parse_toml_in(&block(1.0, "", PULL), &dir)
         .unwrap()
         .build()
@@ -291,7 +291,12 @@ fn c1_c2_the_rigid_set_of_the_key() {
 fn b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
-    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let hand = by_box("zone", 1.07)
+        + &by_hand(
+            "r",
+            "zone",
+            centre("b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand"),
+        );
     let spin = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 100.0]\nmodes = 3\n";
     let analyses = [
         ("static", PULL.to_string()),
@@ -321,7 +326,15 @@ fn b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand() {
     for (end, region) in [("a", "b"), ("b", "a")] {
         let face = by_hand(end, "xmax", [2.0, 0.5, 0.5]);
         let key = format!("{face}[rigid_sets.{region}]\nelement_set = \"region\"\n");
-        let hand = format!("{}{face}{}", by_box("zone", 1.07), by_hand(region, "zone", centre()));
+        let hand = format!(
+            "{}{face}{}",
+            by_box("zone", 1.07),
+            by_hand(
+                region,
+                "zone",
+                centre("b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand")
+            )
+        );
         let a = files(&format!("b3_{region}_key"), &two, &block(1.0, &key, &rest));
         let b = files(&format!("b3_{region}_hand"), &two, &block(1.0, &hand, &rest));
         same(&mut c, &format!("B3 the region as '{region}'"), &a, &b);
@@ -332,7 +345,19 @@ fn b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand() {
     nodes.pop();
     less.add_node_set("less", nodes).unwrap();
     let a = files("n2_key", &less, &block(1.0, KEY, PULL));
-    let b = files("n2_hand", &less, &block(1.0, &by_hand("r", "less", centre()), PULL));
+    let b = files(
+        "n2_hand",
+        &less,
+        &block(
+            1.0,
+            &by_hand(
+                "r",
+                "less",
+                centre("b1_b2_b3_n2_the_bytes_of_the_table_written_by_hand"),
+            ),
+            PULL,
+        ),
+    );
     c.holds("N2", a != b, &format!("bytes differ: {}", a != b));
     c.finish();
 }
@@ -640,7 +665,12 @@ fn solved(tag: &str, m: &SolidMesh, text: &str) -> (Vec<f64>, f64) {
 fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
-    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let hand = by_box("zone", 1.07)
+        + &by_hand(
+            "r",
+            "zone",
+            centre("b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected"),
+        );
     let spin = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 100.0]\nmodes = 3\n";
     let analyses = [
         ("modal", "[analysis]\ntype = \"modal\"\nmodes = 3\n".into()),
@@ -706,7 +736,12 @@ fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected() {
 fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected_2() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
-    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let hand = by_box("zone", 1.07)
+        + &by_hand(
+            "r",
+            "zone",
+            centre("b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected_2"),
+        );
     let spin = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 100.0]\nmodes = 3\n";
     let analyses = [
         ("modal", "[analysis]\ntype = \"modal\"\nmodes = 3\n".into()),
@@ -778,7 +813,7 @@ fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected_2() {
 fn b1_modes_and_motion_corrected_3() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
-    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre("b1_modes_and_motion_corrected_3"));
     let spin = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 100.0]\nmodes = 3\n";
     let analyses = [
         ("modal", "[analysis]\ntype = \"modal\"\nmodes = 3\n".into()),
@@ -819,7 +854,7 @@ fn with_all(mut m: SolidMesh) -> SolidMesh {
 fn b1_static_b2_b3_b4_n2_corrected_3() {
     let mut c = Checks(Vec::new());
     let m = with_all(block_mesh());
-    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre("b1_static_b2_b3_b4_n2_corrected_3"));
     let a = files("c3_b2_key", &m, &block_of_one(&format!("{KEY}{POINT}"), PULL));
     let point = by_box("zone", 1.07) + &by_hand("r", "zone", [0.25, 0.5, 0.75]);
     let b = files("c3_b2_hand", &m, &block_of_one(&point, PULL));
