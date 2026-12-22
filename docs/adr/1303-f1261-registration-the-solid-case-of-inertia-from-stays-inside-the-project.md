@@ -174,3 +174,9 @@ Follow-up, deps F-1261: solid_run asks the sandbox for every file it writes.
 Follow-up, deps F-1261: A project run keeps the files its case reads inside the project.
 
 > Every limit not stated here is registered in the ADR before the run. A run started through the runner (start_run) has the project as its Case::sandbox: each file key of ADR 1303's table, with restart.from, restart.source_case and the source of a mesh recipe behind a link, is refused at its key when it leads outside the project, on at least two seeded cases per key; `rcfd run` started by hand without the option and cases inside the project keep their bytes.
+
+## Addendum 2: correction to row Q1, 2026-12-22
+
+The proposal check was run after Addendum 1 was written and does not pass yet: its one finding is `unknown-item: ADR 1303: F-1261 is not in
+the roadmap`. The brief says that the lead enters the item under this number later. That part of Q1 is open until then and must be
+repeated by the lead; every other part of Q1 is met as stated.
