@@ -64,7 +64,33 @@ pub fn consistent(model: &SolidModel) -> Result<CsrMatrix> {
 /// The consistent mass matrix with `threads` workers (`None`: the available parallelism); bit-identical for any value. A
 /// Beam2 element gives [`crate::beam::element_mass`] (ADR 0417 D6), a Shell4 element [`crate::shell::element_mass`] (ADR
 /// 0432 D6), a Shell3 element [`crate::shell3::element_mass`] (ADR 0454 D2).
+///
+/// The point masses of the model ([`SolidModel::add_nodal_mass`]) are added to the diagonal of the translations (ADR 1282).
 pub fn consistent_with(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
+    let mut m = element_masses(model, threads)?;
+    add_nodal_masses(model, &mut m)?;
+    Ok(m)
+}
+
+fn add_nodal_masses(model: &SolidModel, m: &mut CsrMatrix) -> Result<()> {
+    let dofs = model.dof_map();
+    for &(node, mass) in model.nodal_masses() {
+        for c in 0..3 {
+            let place = dofs.equation(node, c).and_then(|eq| {
+                let (s, e) = (m.row_ptr[eq], m.row_ptr[eq + 1]);
+                m.col[s..e].binary_search(&eq).ok().map(|k| s + k)
+            });
+            let k = place.ok_or_else(|| FemError::InvalidValue {
+                key: "nodal mass",
+                reason: format!("node {node} belongs to no element"),
+            })?;
+            m.val[k] += mass;
+        }
+    }
+    Ok(())
+}
+
+fn element_masses(model: &SolidModel, threads: Option<usize>) -> Result<CsrMatrix> {
     assemble_with(model, threads, |ctx| {
         if ctx.kind == crate::mesh::ElementKind::Beam2 {
             return crate::beam::model_element_mass(model.mesh(), ctx.element, ctx.coords, ctx.material);

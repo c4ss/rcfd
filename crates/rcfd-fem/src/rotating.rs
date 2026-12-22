@@ -111,6 +111,7 @@ fn unit_axis(axis: Vec3) -> Result<Vec3> {
 /// pattern, with `threads` workers (`None`: the available parallelism); bit-identical for any value. A zero or non-finite
 /// axis is refused (key `"axis"`).
 pub fn spin_softening_mass(model: &SolidModel, axis: Vec3, threads: Option<usize>) -> Result<CsrMatrix> {
+    model.refuse_nodal_masses("the spin-softening matrix")?;
     let a = unit_axis(axis)?;
     let mut p = [[0.0; 3]; 3];
     for (i, row) in p.iter_mut().enumerate() {

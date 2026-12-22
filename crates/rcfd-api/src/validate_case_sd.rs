@@ -162,6 +162,8 @@ fn untouched_parts(model: &SolidModel, text: &str) -> Vec<Value> {
             Load::Traction { set, .. } | Load::Pressure { set, .. } => {
                 touch(&mesh.surface_set_nodes(set).unwrap_or_default())
             }
+            // F-1122 (ADR 1282 D6): the mapped load of a load-only element set.
+            Load::NodalForces { values, .. } => touch(&values.iter().map(|v| v.0).collect::<Vec<_>>()),
             // A load of the whole model.
             _ => return Vec::new(),
         }

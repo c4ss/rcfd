@@ -52,6 +52,7 @@ file together.
 | `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`; read outside the schema, as `rotating.campbell` is) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
+| `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -693,3 +694,34 @@ origin = [0.05, 0.0, 0.0]
 The table has a schema of its own (`mass_properties_schema`), outside the schema of the file. The same numbers are what a
 motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`); the flow case
 has no key for it yet.
+
+## Load-only element sets
+
+**`[load_only.<name>]`** (F-1122, [ADR 1282](adr/1282-f1122-registration-a-load-only-element-set.md)) makes the elements of
+`element_set` non-structural: a fairing, a battery, a payload that is in the mesh for its mass and its surface but must not
+stiffen the part.
+
+```text
+[load_only.payload]
+element_set = "payload"
+```
+
+- **No stiffness.** The elements, and the nodes only they have, are taken out before the model is assembled. The report and
+  the `.vtu` are those of the mesh that stays, with its own node and element numbers; the report says so under `load_only`,
+  with the elements, the connected parts, the mass and the number of shared nodes of each entry.
+- **Mass.** The elements still need a material, whose density gives the mass (its stiffness is not used). The mass of each
+  connected part is put as point masses on the nodes the part shares with the other elements, in the shares of the diagonal
+  of its mass matrix. Gravity, a centrifugal load and the inertia of the dynamic analyses act on it there. The total is
+  exact; **the lever arm is not kept**: the moment of the weight about the interface and the rotary inertia of the part are
+  lost. Where they matter, give the part its stiffness, or add the moment as a load.
+- **Loads.** A `traction`, `pressure` or `nodal_force` on a set of the part is moved to the shared nodes with its resultant
+  force and its moment. If the shared nodes lie on one line, a load with a moment is refused.
+- **Refused**: a connected part that shares no node with a deformable element (nodes that only lie at one place are not
+  shared); an element in two entries; an element that is not a solid; a `constraints`, `linear_constraints`, `rigid_sets` or
+  `supports` set with nodes or faces of the part alone.
+- **Analyses**: static, modal, `[buckling]`, `[prestressed_modal]`, `[harmonic]`, `[transient]` and `[direct_harmonic]`. With
+  any of `[rotating]`, `[cyclic]`, `[cyclic_modal]`, `[nonlinear]`, `[time_stepping]`, `[fatigue]`, `[random_vibration]`,
+  `[radiated_sound]`, `[reduction]` and `[superelements.<name>]` the table is refused.
+
+The table has a schema of its own (`load_only_schema`), outside the schema of the file. The feature registry does not have it
+yet, so `validate_case` and `inspect_mesh` still give the set the role `deformable`.
