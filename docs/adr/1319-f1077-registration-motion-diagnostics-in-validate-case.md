@@ -151,3 +151,9 @@ runaway. Six-DOF bodies, whose set-up is not of `[motions]`. Solid cases.
 1. MO004 and MO005 as warnings, where the catalogue says error. Options: (a) warnings, as registered; (b) errors, which would refuse cases that run.
    Recommendation (a).
 2. The new codes are not named in the `validate_case` tool description or its golden. The sentence is in the results, not written.
+
+## Amendment 1, 2026-12-22: a resistance holds a load only against ground
+
+Written with the first draft of the code and before any run. No limit is loosened. The rule of MO104 above lets any damper, limit, brake or table of the part count as a
+resistance. Between two free DOFs it does not hold the pair: a motor joined to a second inertia by a damper under a constant torque runs away with it. So a
+connector of these types resists only when its `b` is ground (a controller that measures the state, whatever its `b`). N1 gains that pair as a seed of MO104: **14 of 14**.
