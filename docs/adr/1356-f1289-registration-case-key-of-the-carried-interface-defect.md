@@ -115,3 +115,13 @@ No limit changes.
 ## Amendment 2 (2026-12-22, before any build or run): the lead's word on A0
 
 If A0 misses, the reference is not good enough to judge by: the user page then says "not known" and no verdict is drawn from A1. The registration already gave no word in that case, nor when AN misses; the page's text is now fixed as "not known", and the test prints it in place of the verdict in both cases. No limit changes.
+
+## Amendment 3 (2026-12-22, before any build or run of F-1289): a measurement that makes a miss of W3 likely
+
+ADR 1350 (F-1284; branch `f1284-seam-velocity-excess`, a63f5b0ab, results committed 2026-12-22 19:06 UTC) was finished after this registration and before any run here. On a sector with the implicit partner it carried the interface defect in the sector and in the full ring. The excess of the sector over the ring
+at its smallest step rose from 0.0932 to 0.2442, 2.6 times (laminar; with SST from 0.0941 to 0.2437), and from 0.0352 to 0.0866 at the step before. The wrap pairs still get no old defect (D4 here), while the ring now has one on the same faces.
+
+So I now expect **W3 to miss**. My estimate of 0.6 was made without that measurement and stands above as it was written, and so does the limit. The two measures are not the same: the excess is the root mean square of the difference of the two runs' step differences over that of the ring's, against a ring that carries only when the sector does. W3 takes
+the largest velocity difference, of the sector with carrying and of the sector without it, against the same ring that carries. The factor 2.6 is therefore no prediction of the ratio of W3.
+
+The rule stands: if W2 or W3 misses, `carry_interface_defect` with `solver.periodic_partner = "implicit"` is refused by name at the key, by an amendment, with a test of the refusal. The opt-ins with which ADR 1350 makes the sector equal to the ring get their case key in F-1293, which registers that combination; nothing of it is done here. No check, limit or line of code changes.
