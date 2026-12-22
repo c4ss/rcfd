@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1341",
+  "item": "F-1282",
+  "base": "e35cf29f36914df3283ff0ae0c473d3eebde04f9",
+  "status": "done",
+  "note": "ADR 1341, 2026-12-22, done: with BDF2 and the implicit periodic partner the observed orders in time on a sliding sector of 120 degrees are those of the full annulus: velocity 1.950 against 1.960, k 1.824 against 1.825, omega 2.034 against 2.042 with k-omega SST, laminar velocity 1.934 against 1.944 (limit 0.1). With the lagged partner the differences exceed the annulus's by 2 to 37 times as much as with the implicit one; the velocity's excess sits at the seams on the rotor side of the interface, omega's in the rotor's wall cells 5 to 6 cells from the seam.",
+  "follow_ups": []
+}

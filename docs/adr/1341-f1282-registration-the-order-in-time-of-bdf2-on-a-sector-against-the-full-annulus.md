@@ -60,3 +60,54 @@ layers 0 and 1, beside the share of cells there; the largest excess with its rad
 ## Not covered
 
 One mesh, one Reynolds number, three outer iterations; the order with one outer iteration; steps larger than 4q; the lagged default is not changed (ADR 1332 addendum 2).
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Release profile, Windows, a shared machine. The registered run was made once, on 2d18e29ab (48 s).
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| N0 | `1e-9`, one to one; `1e-12` | asserted in the test, no number printed | yes |
+| N1 laminar velocity, sector against annulus | `0.1` | 1.934 against 1.944 | yes |
+| N1 SST velocity; k; omega | `0.1` each | 1.950 against 1.960; 1.824 against 1.825; 2.034 against 2.042 | yes |
+| N2 laminar; SST | `> 0.1` | 0.989 against 1.944; 0.990 against 1.960 | yes |
+| N4 laminar velocity, 4q - 2q; 2q - q | above 1 | 6.89; 2.32 | yes |
+| N4 SST velocity; k; omega, 4q - 2q | above 1 each | 6.85; 9.64; 37.5 | yes |
+| N4 SST velocity; k; omega, 2q - q | above 1 each | 2.24; 2.77; 8.52 | yes |
+| Q | clean | rustfmt and clippy of rcfd-turb clean | yes |
+
+**N3, where the lagged run differs (recorded).** The excess is the rms over the rms of the annulus's difference, the share is that of its squares in the layers 0 and 1, which hold 18 % of the cells.
+
+| Quantity, steps | Excess lagged | Excess implicit | Share lagged | Largest lagged excess at |
+| --- | --- | --- | --- | --- |
+| velocity laminar, 4q - 2q | 0.243 | 0.035 | 57 % | rotor, r 1.406, layer 1 |
+| velocity laminar, 2q - q | 0.216 | 0.093 | 70 % | rotor, r 1.406, layer 0 |
+| velocity SST, 4q - 2q | 0.241 | 0.035 | 56 % | rotor, r 1.344, layer 0 |
+| velocity SST, 2q - q | 0.211 | 0.094 | 72 % | rotor, r 1.406, layer 0 |
+| k, 4q - 2q | 0.041 | 0.0042 | 31 % | rotor, r 1.281, layer 3 |
+| k, 2q - q | 0.021 | 0.0076 | 42 % | rotor, r 1.281, layer 3 |
+| omega, 4q - 2q | 0.340 | 0.0091 | 19 % | rotor, r 1.031 (wall cell), layer 6 |
+| omega, 2q - q | 0.203 | 0.024 | 26 % | rotor, r 1.031 (wall cell), layer 5 |
+
+- The velocity error of the lagged partner sits at the seams, on the rotor's side of the interface.
+- That of omega does not: its largest value is in the wall cells of the rotor, 5 and 6 cells from the seam, and its share in the seam layers is about their share of the cells. Omega is largest at the wall, so its rms is an rms of the wall cells.
+- The excess of omega falls from 0.340 to 0.203 of the annulus's difference when the steps are halved. This part falls faster than second order, and it is what gave the lagged run its higher order in ADR 1332 O2.
+- The implicit run's velocity excess has a larger share as the steps get smaller (0.035, then 0.093), largest in the stator cells at the interface seam. I did not look for its cause; the coupled faces without the non-orthogonal correction (ADR 0667) are a candidate.
+
+**Mutations**, two of two caught: MU1 (committed) N1 omega 1.760 against 2.042, and N4; MU2 N4 (0.98 laminar, 0.83 omega) and also N1 omega (2.200 against 2.042).
+
+**Deviation.** The registration's words for the excess can be read in two ways for k and omega. The code takes the magnitude of the difference of the two `d` for every quantity, and the mean square over the three images.
+
+Size, actual: done; 0; 0; 0; about 60000.
+
+**Decision by the rule: done.** F-1279's known miss O2 stays as it is.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1341, 2026-12-22, done: with BDF2 and the implicit periodic partner the observed orders in time on a sliding sector of 120 degrees are those of the full annulus: velocity 1.950 against 1.960, k 1.824 against 1.825, omega 2.034 against 2.042 with k-omega SST, laminar velocity 1.934 against 1.944 (limit 0.1). With the lagged partner the differences exceed the annulus's by 2 to 37 times as much as with the implicit one; the velocity's excess sits at the seams on the rotor side of the interface, omega's in the rotor's wall cells 5 to 6 cells from the seam.
