@@ -82,3 +82,32 @@ May the three edits under "Held" be made? Recommended: yes.
 The rows of [ADR 1351](1351-f1260-registration-the-load-of-a-moving-wall-with-the-turbulent-wall-shear.md) and of this ADR run in one go on this branch. No row, limit or mutation changes. The expected failures without the held edits, by name: `e_refusals_of_the_call` of
 `sst_dynamic_mesh_f1048` in the rows "six-DOF" and "a solved motion", and `p3_p4_everything_else_stays_refused` of `sst_dynamic_mesh_case_f1259` in the rows "a six-DOF body" and "a solved region motion". The scratch copy with the
 three edits also serves the mutations, with a target folder of its own.
+
+## Addendum 1: results (2026-12-22)
+
+The registered run and the unedited suites ran once, on 39fd82e47, release, 2 test threads. Build and clippy (`-D warnings`, rcfd-fv and rcfd-api) were clean at the first try.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1, seven cases | equal bits | equal at every step | yes |
+| S2, seven cases | differ | velocity, k and every other field differ | yes |
+| S3 | `<= 1e-8` | body, explicit 2.8e-14; solved rotation, strong 1.1e-14 | yes |
+| SN | `>= 1e-2` | 1.38; 1.37 | yes |
+| S4, 18 cases | refused at the key | refused | yes |
+| S5, 26 cases | registry and check agree | agree; neither fires on an accepted case | yes |
+| S6 | 0 failed | 0 failed; the two files with held edits fail in the four named rows and nowhere else, and pass in the scratch copy with the edits | as registered |
+
+**Mutations**, in that scratch copy with a target folder of its own, after a clean control there: MS1 caught by S1; MS2 by S4 and by P3 of `sst_dynamic_mesh_case_f1259`, so the replacement of its mutation patch works; MS3 by S5; MS4
+by S3.
+
+**Verdict: partial** by the decision rule, until the three held edits are answered. With them on the branch every other condition of "done" is met.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1354, 2026-12-22, partial until held test edits are answered: a case file with turbulence.model = k_omega_sst and [dynamic_mesh] runs with a six-DOF body or a solved region_motion, explicit or strong, rigid or smoothing, piso or pimple. Seven cases have the bits of Simulation::set_dynamic_mesh_of; the load held equals the moment report within 3e-14 (limit 1e-8). Layering, remeshing, BDF2 and the other models stay refused at their key, and the registry fires exactly where the check refuses. One more case is accepted than the title says: a prescribed region_motion beside a solved motion of [motions] that nothing uses. ADR 1309 D4 refused it only because the registry language cannot follow the name of the motion. The condition tu_sst changed with dm_turbulence, because piso with SST needs it. No solver code; the listed suites pass unedited but for the refusals the item lifts. All four mutations caught.
+
+> gap: Held for existing test edits: crates/rcfd-api/tests/sst_dynamic_mesh_case_f1259.rs (two rows of P3) with its mutation patch, and sst_dynamic_mesh_f1048.rs (two rows of e_refusals_of_the_call); a scratch copy with the edits passes. Until they are made these tests fail on the branch and the F-1259 mutation patch does not apply.
+
+The same entries are in `docs/roadmap/proposals/1354-F-1291.json`. No follow-up.

@@ -135,3 +135,39 @@ registered run will say so, or name what changed.
 The lead asks for one build of F-1260 and [F-1291](1354-f1291-registration-sst-with-a-solved-motion-or-a-body-from-the-case-file.md), on the branch `f1291-sst-solved-motion-case`, which contains this branch and the held one. Rows, limits and mutations are
 unchanged. Row X gets one more expected failure there, because F-1291 lifts the refusal of the case file: `p3_p4_everything_else_stays_refused` of `sst_dynamic_mesh_case_f1259`, in the rows "a six-DOF body" and "a solved region
 motion" and nowhere else. In a scratch copy with the three edits of ADR 1354 both files must pass.
+
+## Addendum 2: results (2026-12-22)
+
+The registered run and the unedited suites ran once, on 39fd82e47, release, 2 test threads. Build and clippy (`-D warnings`, rcfd-fv and rcfd-api) were clean at the first try.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1, A2 | equal bits | equal | yes |
+| AN | `>= 1e-2` | 1.94, both | yes |
+| A3 | equal bits | equal; 6 iterations, 5 sweeps against 5 | yes |
+| A4, A5 | equal bits; refused | equal; refused | yes |
+| L1 body that turns | `<= 1e-8` | explicit 2.8e-14, 2.3e-14; strong 3.5e-14, 4.3e-14 (`owner_cell`, `wall_velocity`) | yes |
+| L2 solved rotation | `<= 1e-8` | explicit 2.2e-16, 2.2e-16; strong 1.1e-14, 6.0e-15 | yes |
+| L3 body that translates | `<= 1e-8` | explicit 4.4e-16; strong 3.7e-11 | yes |
+| L4 solved translation | `<= 1e-8` | explicit 6.7e-16; strong 3.5e-12 | yes |
+| N | `>= 1e-2`; L4 recorded | L1, L2 1.37 to 1.38; L3 0.90, 0.94; L4 1.3e-4, 1.4e-4 | yes |
+| C | converged, more than one iteration | at most 4 iterations; L4 at most 6 | yes |
+| E | refused | refused | yes |
+| X | 0 failed | 0 failed; `e_refusals_of_the_call` and `p3_p4_everything_else_stays_refused` fail in the four named rows and nowhere else | as registered |
+
+**No existing run changes** (addendum 1): shown now for what the suites of row X cover. A caller that sets `PimpleSolver::nu_face` by hand and uses `MovingMesh` still gets the other load.
+
+**Mutations**, in a scratch copy with the three edits of ADR 1354 and a target folder of its own, after a clean control there: MA caught by A1 and by L1 to L4 explicit; MB by A2 and by L1 to L4 strong; MC by A3; MD by A4. In that copy
+both edited files pass.
+
+**Verdict: partial** by the decision rule, because D3 stays held until the edits are answered. With them on the branch every other condition of "done" is met.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1351, 2026-12-22, partial until held test edits are answered: the load of a moving wall (MovingMesh::load and the strong coupling, fsi::strong_step_motion) takes the solver's face viscosity when one is set, as SlidingJoin::load does. In k-omega SST runs the load that moves a six-DOF body or a solved motion equals the moment and force reports of the same patches within 4e-14 (explicit) and 4e-11 (strong; limit 1e-8), also with solver.wall_loads.stress = wall_velocity, which chooses the velocity gradient and not the viscosity. The strong coupling now puts a lent turbulence state and the face viscosity back between its iterations and after a failed step. The refusal of ADR 1295 D5 for both is lifted in Simulation::set_dynamic_mesh_of; layering, remeshing, BDF2 and the other models stay refused. No existing run changes: the listed suites pass unedited but for the two refusals the item lifts. All four mutations caught.
+
+> gap: The refusals are lifted only on the held branch: their removal breaks existing tests, crates/rcfd-api/tests/sst_dynamic_mesh_case_f1259.rs (two rows of P3) with its mutation patch, and sst_dynamic_mesh_f1048.rs (two rows of e_refusals_of_the_call); a scratch copy with the edits passes. Not checked: the load of an explicit first step, which has the molecular viscosity as on the sliding rotor; comparison with a measured load.
+
+The same entries are in `docs/roadmap/proposals/1351-F-1260.json`. No follow-up.
