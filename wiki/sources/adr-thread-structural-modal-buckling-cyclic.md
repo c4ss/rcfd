@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 12 ADRs, 2026-11-12 to 2026-11-14. Later buckling-eigensolver and shell/beam cyclic ADRs (F-628, F-642, F-650, F-672, F-680) are in the other half of the category.
+**How read:** the ADRs of the section "December 2026" were read by a script-made digest only (opening, design start, decision lines, result notes, each cut to a length), so only outcomes are given. How fully the earlier ADRs of this page were read is not recorded.
 
 Modal analysis and linear buckling of [[rcfd-fem]] beyond the basic tier: the convergence test of the subspace eigensolver, the geometric (initial-stress) stiffness, pre-stressed modes and buckling, everything on the [[mpc-transformation]] $x = T q + g$ (linear constraints, rigid sets, elastic supports, F-393), the refusal of mechanisms, and [[cyclic-symmetry]]: one sector of a rotor for statics and modes by harmonic index.
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-486 (ADR 0927), F-493 (ADR 0924), F-680 (ADR 0899), F-683 (ADR 0855). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - **Cyclic symmetry** works for statics and modes by harmonic index (F-394, ADR 0386, done: eight of eight mutations caught), with harmonic loads and rigid sets at a non-zero index (F-489, ADR 0395, done), cylindrical material axes (F-544, ADR 0462, done) and pre-stressed modes with a cyclic constraint and per-point materials (F-547, ADR 0465, done).
 - **On the transformation:** modal analysis (F-486, ADR 0384, partial by the A1 zero-mode ratio 2.07e-6 against 1e-6, which F-488 re-measured at 2.1e-13 sigma), zero modes and the count of free rigid motions (F-488, ADR 0399, done), pre-stressed modes and buckling (F-493, ADR 0398, partial: a mechanism not refused), and the zero-shift pivot-ratio rule that refuses a mechanism in buckling on the transformation (F-495, ADR 0401, done) and on the prescribed path (F-496, ADR 0402, done).
 - **Buckling:** F-395 (ADR 0390) is **partial**: the second factor misses by 2.0135e-2 against 2e-2 (the solid's K_sigma carries axial stress on rotating sections); the knife-edge column against the solid's closed form (F-492, ADR 0394) is done.
@@ -28,12 +30,12 @@ Modal analysis and linear buckling of [[rcfd-fem]] beyond the basic tier: the co
 | ADR | Date | Kind | Item | Question | Outcome | Superseded by |
 |---|---|---|---|---|---|---|
 | [0354](../../docs/adr/0354-f457-registration-scale-aware-eigensolver-convergence.md) | 2026-11-12 | registration | F-457 | Scale-aware convergence test of the subspace eigensolver | done; MS1 to MS7 caught, caveat on C2 | |
-| [0384](../../docs/adr/0384-f486-registration-modal-analysis-on-the-transformation.md) | 2026-11-13 | registration | F-486 | Modal analysis on the transformation (constraints, rigid sets, supports) | partial; A1 zero-mode ratio 2.07e-6 against 1e-6; `si_mpc::n4` needs the maintainer | 0399 |
+| [0384](../../docs/adr/0384-f486-registration-modal-analysis-on-the-transformation.md) | 2026-11-13 | registration | F-486 | Modal analysis on the transformation (constraints, rigid sets, supports) | partial; A1 zero-mode ratio 2.07e-6 against 1e-6; `si_mpc::n4` needs the maintainer | 0399; item done by [0927](../../docs/adr/0927-f486-registration-adr-0384-checks-run-unamended.md) |
 | [0386](../../docs/adr/0386-f394-registration-cyclic-symmetry-sector-statics-and-harmonic-modes.md) | 2026-11-13 | registration (hub) | F-394 | One sector of a rotor for statics and for modes by harmonic index | done; frequencies within 3.96e-14 of the full model | |
 | [0390](../../docs/adr/0390-f395-registration-geometric-stiffness-prestressed-modes-and-buckling.md) | 2026-11-13 | registration | F-395 | Geometric stiffness, pre-stressed modes, linear buckling | partial; A9 2.0135e-2 against 2e-2 (known miss) | 0394 |
 | [0394](../../docs/adr/0394-f492-registration-knife-edge-buckling-closed-form.md) | 2026-11-13 | registration | F-492 | Knife-edge column factors against the solid's closed form | done | |
 | [0395](../../docs/adr/0395-f489-registration-cyclic-harmonic-loads-and-rigid-sets.md) | 2026-11-13 | registration | F-489 | Harmonic loads and rigid sets at a non-zero harmonic index | done (H3 via corrected H3b, set-up defect) | |
-| [0398](../../docs/adr/0398-f493-registration-prestressed-modes-and-buckling-on-the-transformation.md) | 2026-11-13 | registration | F-493 | Pre-stressed modes and buckling on the transformation | partial; C13 mechanism row returns a rounding factor instead of a refusal | 0401 |
+| [0398](../../docs/adr/0398-f493-registration-prestressed-modes-and-buckling-on-the-transformation.md) | 2026-11-13 | registration | F-493 | Pre-stressed modes and buckling on the transformation | partial; C13 mechanism row returns a rounding factor instead of a refusal | 0401; item done by [0924](../../docs/adr/0924-f493-registration-adr-0398-checks-run-unamended.md) |
 | [0399](../../docs/adr/0399-f488-registration-zero-modes-on-the-transformation.md) | 2026-11-13 | registration | F-488 | Zero modes on the transformation (measure against the shift, free rigid motions count) | done; seven mutations caught | |
 | [0401](../../docs/adr/0401-f495-registration-buckling-mechanism-refusal.md) | 2026-11-13 | registration | F-495 | Refuse a mechanism in buckling on the transformation (zero-shift pivot ratio) | done; rounding ratio 2.5e-11, 400 times below 1e-8 | |
 | [0402](../../docs/adr/0402-f496-registration-buckling-prescribed-mechanism.md) | 2026-11-13 | registration | F-496 | Refuse a non-rigid mechanism in buckling on the prescribed path (pivot ratio on K_FF) | done | |
@@ -73,13 +75,13 @@ Shell and beam whirl on a cyclic sector are added to [[adr-thread-structural-rot
 | [ADR 0564](../../docs/adr/0564-f650-registration-buckling-eigensolver-restart-when-the-subspace-holds-too-few-positive-ritz-values.md) | 2026-11-15 | registration | F-650 (done) | Buckling eigensolver restart when too few positive Ritz values | done | — |
 | [ADR 0575](../../docs/adr/0575-f648-registration-shells-with-interpolated-cyclic-boundaries-and-axis-nodes.md) | 2026-11-15 | registration | F-648 (partial) | Shells with interpolated cyclic boundaries and axis nodes | partial: I2b `4.17e-2` vs `2e-2` | ADR 0583 |
 | [ADR 0583](../../docs/adr/0583-f662-registration-two-sided-shell-edge-ties-for-non-matching-cyclic-boundaries.md) | 2026-11-15 | registration | F-662 (done) | Two-sided shell edge ties for non-matching cyclic boundaries | done | — |
-| [ADR 0595](../../docs/adr/0595-f672-registration-beam2-elements-in-the-cyclic-constraint.md) | 2026-11-15 | registration | F-672 (partial) | Beam2 elements in the cyclic constraint (opt-in `beams`) | done; default lift approved 2026-11-18 | ADR 0744 |
+| [ADR 0595](../../docs/adr/0595-f672-registration-beam2-elements-in-the-cyclic-constraint.md) | 2026-11-15 | registration | F-672 (done since ADR 0799) | Beam2 elements in the cyclic constraint (opt-in `beams`) | done; default lift approved 2026-11-18 | ADR 0744 |
 | [ADR 0601](../../docs/adr/0601-f674-registration-full-rotor-and-expansion-of-a-cyclic-sector-with-beam2.md) | 2026-11-15 | registration | F-674 (done) | `full_rotor` and expansion of a cyclic sector with Beam2 | done (qualifier `full_rotor_beams`) | ADR 0744 |
-| [ADR 0606](../../docs/adr/0606-f680-registration-the-centrifugal-pre-stress-of-a-free-cyclic-sector.md) | 2026-11-15 | registration | F-680 (partial) | Centrifugal pre-stress of a free cyclic sector (reaction-free gauge) | partial: M9 not caught | ADR 0611 |
-| [ADR 0611](../../docs/adr/0611-f683-registration-the-free-sector-prestress-on-solid-and-shell-sectors.md) | 2026-11-15 | registration | F-683 (partial) | Free-sector pre-stress on solid and shell sectors | partial (amendment) | ADR 0633 |
+| [ADR 0606](../../docs/adr/0606-f680-registration-the-centrifugal-pre-stress-of-a-free-cyclic-sector.md) | 2026-11-15 | registration | F-680 (~~partial~~ done by [0899](../../docs/adr/0899-f680-registration-adr-0606-checks-run-unamended.md)) | Centrifugal pre-stress of a free cyclic sector (reaction-free gauge) | partial: M9 not caught | ADR 0611 |
+| [ADR 0611](../../docs/adr/0611-f683-registration-the-free-sector-prestress-on-solid-and-shell-sectors.md) | 2026-11-15 | registration | F-683 (~~partial~~ done by [0855](../../docs/adr/0855-f683-registration-adr-0611-checks-run-unamended.md)) | Free-sector pre-stress on solid and shell sectors | partial (amendment) | ADR 0633 |
 | [ADR 0633](../../docs/adr/0633-f686-registration-the-free-sector-prestress-on-tetrahedral-layered-shell-and-orthotropic-sectors.md) | 2026-11-16 | registration | F-686 (done) | Free-sector pre-stress on Tet, layered-shell and orthotropic sectors | done; layup load finding | ADR 0635 |
 | [ADR 0635](../../docs/adr/0635-f709-registration-the-torque-free-centrifugal-load-of-a-layup-with-a-first-mass-moment.md) | 2026-11-16 | registration | F-709 (done) | Torque-free centrifugal load of a layup with a first mass moment | done (opt-in) | — |
-| [ADR 0744](../../docs/adr/0744-f672-registration-beam2-in-the-cyclic-constraint-by-default.md) | 2026-11-19 | amendment (default change) | F-672 (partial) | Beam2 in the cyclic constraint by default | done: full ring within `8.3e-13`; further lift approved 2026-11-21 | — |
+| [ADR 0744](../../docs/adr/0744-f672-registration-beam2-in-the-cyclic-constraint-by-default.md) | 2026-11-19 | amendment (default change) | F-672 (done since ADR 0799) | Beam2 in the cyclic constraint by default | done: full ring within `8.3e-13`; further lift approved 2026-11-21 | [0799](../../docs/adr/0799-f672-registration-whirl-and-full-rotor-of-a-beam-sector-by-default.md) ([[adr-thread-structural-rotordynamics]]) |
 
 ### Key numbers and limits (second half)
 
@@ -93,6 +95,16 @@ Shell and beam whirl on a cyclic sector are added to [[adr-thread-structural-rot
 - Supported or constrained sectors with the free-sector opt-in (ADR 0606 Q2): keep the refusal.
 - Non-nested non-matching boundaries (ADR 0583 Q3): follow-up only when one appears; docs keep recommending the finer side as the high side.
 - `mp = 0` in the buckling restart (ADR 0564 Q1): leave refused.
+
+## December 2026 (added 2026-12-22)
+
+| ADR | Date | Kind | Item | Question | Outcome | Superseded by |
+|---|---|---|---|---|---|---|
+| [0914](../../docs/adr/0914-f1017-registration-pair-family-loss-and-rest-shift-checks.md) | 2026-11-30 | registration | F-1017 | Checks that see the loss count of a pair family and the zero-speed shortcut of a rotating sector | done |  |
+| [0916](../../docs/adr/0916-f500-registration-adr-0905-checks-with-f1017-catchers.md) | 2026-11-30 | registration, repeat of ADR 0905 | F-500 | Rotating modes of a cyclic sector against the full rotor, by harmonic index | done: every row held, all seven mutations caught |  |
+
+- F-500, whose first registration (ADR 0407) is on [[adr-thread-structural-rotordynamics]], is done with ADR 0916: the sector's frequencies equal the full rotor's, and the loss of stiffness is counted per index and speed.
+- Buckling, pre-stressed, rotating and cyclic analyses from a case file: [[adr-thread-solid-case-analyses-and-materials]].
 
 ## Related
 

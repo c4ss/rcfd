@@ -3,15 +3,15 @@ type: source
 tags: [roadmap, status]
 sources: []
 origin: docs/roadmap-overview.md
-origin_commit: 045708b9
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: stable
 ---
 
 # Roadmap overview
 
-**Origin:** [docs/roadmap-overview.md](../../docs/roadmap-overview.md) at `origin/main` 709e302e (first read at 2e94e5ef; re-read at 09647baa and 930153a4; only the generated blocks changed)
+**Origin:** [docs/roadmap-overview.md](../../docs/roadmap-overview.md) at `origin/main` 709e302e (first read at 2e94e5ef; re-read at 09647baa and 930153a4; only the generated blocks changed) Re-read at d9f1af34a on 2026-12-22: the whole page, but for the ends of its longest generated lines.
 **Kind:** status page (partly generated from `docs/roadmap.json`)
 
 ## Summary
@@ -88,6 +88,29 @@ F-886 done: 801 items, 420 done, 294 partial, 87 not started ([[adr-thread-vof-m
 ## Changes at 045708b9 (F-889)
 
 F-889 done: 801 items, 421 done, 294 partial, 86 not started ([[adr-thread-structural-case-file-and-fan-blade]]).
+
+## At d9f1af34a (2026-12-22)
+
+Again only the generated blocks changed; the hand-written parts are still "last reviewed on 2026-11-18". **1075 items: 641 done, 271 partly done, 163 not started, about 72 %.** The largest lines: Structural solver 259 / 69 / 27, Moving meshes, rotors and coupling 64 / 54 / 28, Quality, docs and validation 44 / 37 / 30, Studio desktop app 72 / 16 / 6, Claude and the MCP server 44 / 4 / 18. A new line "Retired: the hand-navigated Studio" has 0 / 3 / 4.
+
+| Milestone | Items | Done | Partly done | Not started | Per cent | Headline result |
+|---|---|---|---|---|---|---|
+| Vortex shedding behind a cylinder | 20 | 17 | 3 | 0 | 92% | met |
+| Assistant-driven fan design | 92 | 55 | 26 | 11 | 74% | not met |
+| Aerofoil lift (NACA 0012) | 24 | 20 | 4 | 0 | 92% | not met |
+| Lid-driven cavity | 12 | 11 | 1 | 0 | 96% | met |
+| Turbulent backward-facing step | 16 | 12 | 4 | 0 | 88% | not met |
+| Turbulent flat plate skin friction | 18 | 13 | 5 | 0 | 86% | not met |
+| Differentially heated cavity | 13 | 12 | 1 | 0 | 96% | met |
+| Shock tube and wedge | 8 | 7 | 1 | 0 | 94% | met |
+| Packed bed pressure drop | 14 | 14 | 0 | 0 | 100% | met |
+| Structure and vibration of a fan rotor | 39 | 29 | 9 | 1 | 86% | not met |
+
+- Only the two fan rows moved since the table above: the fan design from 71 % to 74 %, the fan rotor's structure from 72 % to 86 %, where F-406 is now partly met (ADR 1118) and F-436 is not started.
+- The text on the NACA 0012 names what keeps F-043 partial: a lift slope 2.8 % over McCroskey's 2 % band (ADR 1125), no wall-resolved aerofoil and no angle above 8 degrees with SST.
+
+> [!warning] Contradiction — hand-written lines the docs have passed
+> `docs/roadmap-overview.md` line 105 still says sliding-mesh transient solves "are not available". They run from a case file since F-303 and carry k-omega SST since ADR 1273 ([[doc-case-schema-mesh-generators]], [[sliding-mesh]]).
 
 ## Pages this source informs
 

@@ -5,7 +5,7 @@ sources: [doc-mcp-tools, doc-run-control, doc-architecture]
 origin: docs/adr/ (ADR list below)
 origin_commit: 82985b47
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread: one proposal (ADR 0173) and its six amendments, which are the registrations of F-270 to F-275, two follow-up registrations (F-287, F-288) and a further registration of F-271 under rule 13; 10 ADRs, 2026-11-04 to 2026-11-21.
+**How read:** of ADR 0794, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only. How fully the earlier ADRs were read is not recorded.
 
 ADR 0173 (2026-11-04) answers three requirements of the maintainer: "R1 The MCP server can run new simulations directly", "R2 The MCP server can edit and set up meshes", "R3 The Studio updates from the MCP server's changes". Its principle: "in project mode, a capability exists only as a workspace command that writes the project folder, and the MCP server and the Studio offer the same commands. So whatever Claude changes, the Studio shows, and whatever the Studio can change, Claude can change." It proposes one crate, `rcfd-workspace`, and eight decisions D1 to D8, each with a recommendation; the maintainer set F-270 to F-275 as "the current priority on 2026-11-04, ahead of the FAN-01 diagnosis". Each item then got its own amendment (ADRs 0185 to 0189, 0195) that fixed the check limits before any code. All six were built on 2026-11-05 and 2026-11-06; the egui Studio they were written against was deleted on 2026-11-16, and the maintainer's five answers of 2026-11-18 re-scoped what remained to the Electron Studio.
 
@@ -24,7 +25,7 @@ ADR 0173 (2026-11-04) answers three requirements of the maintainer: "R1 The MCP 
 - **F-272 ~~partial~~ done** (the lead's reading of 2026-11-25, 82985b47) (ADR 0187): `import_mesh`, `check_case_mesh`, `preview_mesh` and `list_meshes`, and a mesh check inside `edit_case`. "A mesh recipe format is not included (a later ADR)." Mesh-size limits: the 2026-11-06 answer (take the Studio's limits after F-293) was withdrawn on 2026-11-18; "no size limit on a mesh build, as built, until a large mesh is seen to block the server".
 - **F-273 partial** (ADR 0188): the project journal `.rcfd/edits.jsonl` with `seq`, `actor`, `changes` and `reason`, and the change feed `read_feed`. Linking an MCP actor to a Claude Code session stays not built ("Q4 stays (c)"). What the egui Studio deferred to F-293 (an actor on run starts, a feed panel, a notes list) is to be checked in the Electron Studio and issued as Studio items (2026-11-18). The Electron Studio names its actor through `rcfd-mcp --client` (ADR 0801 Addendum 23).
 - **F-273 stays partial, with another gap** (the lead's reading of 2026-11-25 in ADR 0188, 82985b47): the Studio's actor and the activity line are confirmed by its tests of 2026-11-24, but no view of the Electron Studio shows the reason (why) of a feed entry, which the acceptance asks. F-274's journal lines are issued (ADR 0794).
-- **F-274 partial** (ADR 0189): with `--project`, `design_run_study` and `design_evaluate` evaluate each candidate as one runner run tagged `study`, `variant`, `condition` in `run.json`. No journal line for design runs (Q6, "no item was registered").
+- **F-274 ~~partial~~ done** (ADR 0189, closed by ADR 0794): with `--project`, `design_run_study` and `design_evaluate` evaluate each candidate as one runner run tagged `study`, `variant`, `condition` in `run.json`. ~~No journal line for design runs (Q6, "no item was registered").~~ Design runs now write the journal lines `design_created` and `design_recorded` (ADR 0794).
 - **F-275 ~~partial~~ done** (the lead's reading of 2026-11-25, 82985b47) (ADR 0195): with `--project` "the 16 session-only tools are neither listed nor callable (40 tools)"; the plugin's edit hook "refused a Write and an Edit under `cases/` in a real Claude Code 2.1.319 session". The hook "fails open when it cannot decide", Bash and PowerShell writes are not guarded, and its behaviour under `bypassPermissions` stays untested (accepted 2026-11-06, to be stated in the plugin's documentation, 2026-11-18).
 - **F-287 and F-288 ~~partial, nothing measured missing~~ done** (the lead's reading of 2026-11-25, 82985b47) (ADRs 0200, 0201): runner runs that continue from another run with a step cap, and adoption of matching runs after an MCP server restart. Fields approved on 2026-11-18; "The lead decides the status of F-287 by the registered rule."
 
@@ -38,6 +39,7 @@ ADR 0173 (2026-11-04) answers three requirements of the maintainer: "R1 The MCP 
 | [0187](../../docs/adr/0187-adr-0173-amendment-3-f272-registration-mesh-set-up-from-the-mcp-server.md) | 2026-11-05 | amendment 3, registration | F-272 | Mesh import, check, preview and listing from the MCP server | met (C8-I, C8-C, C8-P, C8-E, C8-L, C-M, C-L); 55 tools; public elbow not fetched | |
 | [0188](../../docs/adr/0188-adr-0173-amendment-4-f273-registration-project-journal-and-change-feed.md) | 2026-11-05 | amendment 4, registration; addendum 2 by the lead | F-273 | Journal with actor, changes and reason; one change feed | met; 56 tools; journal lock wait raised 250 ms to 2 s (2026-11-12) | |
 | [0189](../../docs/adr/0189-adr-0173-amendment-5-f274-registration-design-study-evaluations-on-the-runner.md) | 2026-11-05 | amendment 5, registration | F-274 | Design-study evaluations as runner runs | met for single-condition studies; chained studies and `max_steps` left to F-287, restarts to F-288 | 0200, 0201 (the deferred parts) |
+| [0794](../../docs/adr/0794-f274-registration-journal-lines-of-design-runs-and-records.md) | 2026-11-25 | registration | F-274 | Journal lines of design runs | done |  |
 | [0195](../../docs/adr/0195-adr-0173-amendment-6-f275-registration-project-mode-tool-list-and-plugin-edit-hook.md) | 2026-11-06 | amendment 6, registration | F-275 | Hide session tools in project mode; plugin `PreToolUse` edit hook | built P1 to P11; 40 tools with `--project`; gate 2918 / 0 / 821 | |
 | [0200](../../docs/adr/0200-f287-registration-runner-runs-that-continue-from-a-previous-run-with-a-step-cap.md) | 2026-11-06 | registration | F-287 | `rcfd run --continue-from` and a step cap as runner run settings | met: a run continued after 25 steps ends where a 50-step run does, bit for bit; chain agrees to 6.7e-10 relative (limit 1e-4) | |
 | [0201](../../docs/adr/0201-f288-registration-adopt-matching-runs-after-an-mcp-server-restart.md) | 2026-11-06 | registration | F-288 | Adopt a run with the same tags, snapshot hash and entries after a restart | met: no new run, three adopted, records bit for bit those of an uninterrupted study | |
@@ -60,7 +62,7 @@ ADR 0173 (2026-11-04) answers three requirements of the maintainer: "R1 The MCP 
 - ADR 0173 is not accepted as a whole (status line at the snapshot); its D1 to D8 were taken on their recommendations by the amendments.
 - F-270: a comment line surviving a save from the Electron Studio is "Not yet shown by a test" (ADR 0185, 2026-11-18).
 - F-273: which of the egui Studio's deferred pieces the Electron Studio has (actor on run starts and controls, a feed panel, a notes list) is for the lead to check and issue (ADR 0188, 2026-11-18).
-- F-274 Q6: no journal line for design runs and stored evaluations; "no item was registered for the recommendation (a)" (ADR 0189).
+- ~~F-274 Q6: no journal line for design runs and stored evaluations; "no item was registered for the recommendation (a)" (ADR 0189).~~ Answered by ADR 0794.
 - F-275: the hook under `bypassPermissions` and `--dangerously-skip-permissions` is NOT VERIFIED; the plugin installed from the marketplace and `NotebookEdit` / `MultiEdit` in a real session are known misses that "were not asked and stand as recorded" (ADR 0195).
 - ADR 0186's question found while building: `start_run` keeps class `execute` but can create a case file through `new_case`; "the other half of option (b), `start_run` with `new_case` also checked as `write_files`, was not part of the answer" (ADR 0195 decision record item 9).
 - F-862: correcting the description of `start_run`'s `store` argument (approved 2026-11-21, todo).
@@ -68,6 +70,7 @@ ADR 0173 (2026-11-04) answers three requirements of the maintainer: "R1 The MCP 
 
 ## Related
 
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
 - Predecessor (added by p3-records-a): the project folder library `rcfd-project` is ADR 0122 (wave 47A, layer L1); see [[adr-thread-studio-foundation-crates]].
 - [[rcfd-workspace]], [[rcfd-mcp]], [[rcfd-project]], [[rcfd-runner]], [[project-journal]], [[field-store]], [[mcp]], [[mcp-access-class]], [[claude-plugin]], [[design-loop]], [[studio]]
 - Threads: [[adr-thread-mcp-tools]] (the tool list over time), [[adr-thread-studio-engine-entry-points]], [[adr-thread-runner-records-and-run-sites]], [[adr-thread-studio-electron]]

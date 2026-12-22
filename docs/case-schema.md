@@ -620,8 +620,8 @@ one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as 
 checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
 
 The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
-`annulus_3d_cylindrical_interface` only. `conservative_non_orth_flux = true` (default false) takes the face flux of the
-pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
+`annulus_3d_cylindrical_interface` and on a named full-annulus pair (below). `conservative_non_orth_flux = true`
+(default false) takes the face flux of the pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
 of its last pressure solve; it is refused with the gradient options of the pressure equation, the coupled non-orthogonal
 correction, the pressure fallback, the consistent correctors and an immersed body. `turning_walls` (patch names, default
 empty) lists stator walls at rest whose surface turns in itself (`velocity = "moving_wall"`, `velocity_value` 0,
@@ -914,7 +914,8 @@ more than 70 degrees non-orthogonal is refused before the run with the message o
 patch that does not fit is refused at its key. The generator's two blocks written to one file, with a zone `rotor` and the
 interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the stator's inner wall), are joined by an entry
 with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
-generator's mesh. Sector pairs and sliding (F-1031) are not covered.
+generator's mesh. The frozen join of a sector pair is not covered. `mesh.sliding.interface` makes the pair slide, sector pairs
+included (F-1031, F-1092; see "Sliding on a named interface pair" above).
 
 ### Cell zones excluded from the flow (`[mesh.exclude]`, F-1119, ADR 1281)
 
@@ -2855,7 +2856,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
 | `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
-| `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
+| `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068). Under the service sandbox (`--root`) and in `validate_case` that file, its mesh file and its superelement files must lie inside the root (F-1261) |
 | `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
 | `force_patches` | solved: the walls whose fluid torque loads the motion: rotor walls, and turning walls of `[mesh.sliding.pressure]`, which then turn at the motion's speed (F-1224); empty: all the rotor walls (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
@@ -3234,7 +3235,8 @@ record (`Simulation::steady_divergence`). The checks only read the state, so res
 `solver.pressure_lag_check` (`warn` default, `raise`, `off`) applies to `solver.algorithm = "piso"` and `"pimple"` (not
 the fractional step, not dynamic meshes; ADR 0073 B4, ADR 0077) with `solver.n_correctors = 1`, the regime of the ADR 0073
 model. With more correctors no estimate is made: in two-corrector runs at large diffusion numbers, including a fluid at
-rest, the estimate exceeded 1 where nothing grew (ADR 0077 amendment 3).
+rest, the estimate exceeded 1 where nothing grew (ADR 0077 amendment 3). A run with `[mesh.sliding]` makes the check on
+its sliding steps (ADR 1311).
 
 The check makes one estimate per run of the per-step amplification of the lagged pressure error (step 1; step 2 with
 `bdf2` and `bdf2_bounded`, whose first step is an implicit Euler step). The estimate costs about as much as 15 steps, once

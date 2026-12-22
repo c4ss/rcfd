@@ -256,10 +256,9 @@ fn u_bdf2_free_stream_on_the_frozen_sector() {
     assert!(free_stream(true)[0]);
 }
 
-/// Measured 2.98e-10 against 1e-10 (U1) and 1e-12 (U2). It is the same without the option and with 30 outer iterations: the
+/// Met since F-1262 (ADR 1304); its name is that of the record. Before, measured 2.98e-10 against 1e-10 (U1) and 1e-12 (U2). It is the same without the option and with 30 outer iterations: the
 /// BDF2 sliding step takes its sources over a volume that is exact only for a k and omega linear in time (ADR 1286 D6).
 #[test]
-#[ignore = "known miss of ADR 1302 (addendum 1)"]
 fn u_bdf2_free_stream_on_the_sliding_sector_known_miss() {
     assert!(free_stream(true)[1]);
 }

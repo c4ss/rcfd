@@ -4,7 +4,7 @@ tags: [foundation, structural, nonlinear, fem]
 sources: [ref-bathe-mit-2-092-fea-notes, ref-bathe-mit-2-094-fea-notes, ref-felippa-nfem, adr-thread-structural-materials-nonlinear]
 builds_on: [finite-strain-kinematics, newton-raphson-method, finite-element-method-basics]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -38,7 +38,7 @@ When the material yields, the geometry changes a lot or contact opens and closes
 
 ## How rcfd uses it
 
-- Newton driver: total Lagrangian, tangent $K_{\mathrm{mat}}(F) + K_{\sigma}(S)$, step halving (F-397, ADR 0404, partial) ([[adr-thread-structural-materials-nonlinear]]).
+- Newton driver: total Lagrangian, tangent $K_{\mathrm{mat}}(F) + K_{\sigma}(S)$, step halving (F-397, ADR 0404, ~~partial~~ done, [0904](../../docs/adr/0904-f397-registration-adr-0404-checks-run-unamended.md)) ([[adr-thread-structural-materials-nonlinear]]).
 - Newton inside Newmark and generalised-alpha for nonlinear transients (F-423, ADR 0479) ([[adr-thread-structural-materials-nonlinear]]; [[newmark-and-generalised-alpha]]).
 - J2 plasticity in the driver measured Newton orders 1.27 to 1.44 against 1.8 (F-422, partial) ([[adr-thread-structural-materials-nonlinear]]; [[plasticity-j2]]).
 

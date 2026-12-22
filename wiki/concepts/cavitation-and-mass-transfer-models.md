@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, multiphase, cavitation]
-sources: [ref-folden-aschmoneit-2023-cavitation-models, ref-lienhard-ahtt-6e]
+sources: [ref-folden-aschmoneit-2023-cavitation-models, ref-lienhard-ahtt-6e, adr-thread-bubble-column-and-venturi]
 builds_on: [two-phase-flow-basics, ideal-gas-and-thermodynamics-basics]
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -60,3 +60,4 @@ Together they give the evaporation and condensation sources (Eqs. 46, 47), with 
 - Update 2026-11-25 (3b8f12c4, F-886, ADR 0796): the marks "unverified" of both rows are struck, with Folden and Aschmoneit cited as a second source; the mass source differs from its Eqs. 46 and 47 by the divisor $1 + x ho_v/ ho_l$ and a missing $ ho_v$, a finding that is not repaired ([[adr-thread-vof-multiphase-particles]]).
 - Thermal mass transfer (`lee`, `hertz_knudsen`) runs with a prescribed temperature: "There is NO energy equation in the multiphase path" ([[doc-case-schema-multiphase-mass-transfer-waves]]).
 - See [[vof]], [[adr-thread-vof-multiphase-particles]].
+- **Against measurements:** the gas profile of a bubbly riser has the measured shape and misses the band (ADR 1191); the venturi is not compared, because its wedge mesh diverges (ADRs 1193 to 1196) ([[adr-thread-bubble-column-and-venturi]]).

@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [crate]
-sources: [doc-architecture, doc-ui-restart-plan, doc-studio-guardrails, doc-security, doc-studio-coverage, doc-run-control, doc-mcp-tools, doc-tutorial-desktop-assistant, adr-thread-runner-records-and-run-sites, adr-thread-workspace-layer, adr-thread-studio-foundation-crates]
+sources: [doc-architecture, doc-ui-restart-plan, doc-studio-guardrails, doc-security, doc-studio-coverage, doc-run-control, doc-mcp-tools, doc-tutorial-desktop-assistant, adr-thread-runner-records-and-run-sites, adr-thread-workspace-layer, adr-thread-studio-foundation-crates, adr-thread-studio-reliability]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stub
 ---
 
@@ -43,6 +43,7 @@ status: stub
 
 ## Related
 
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
 - [[rcfd-cli]] — the `rcfd` binary; every queued run is started as an `rcfd run` child process (ADR 0123).
 
 ## Open questions

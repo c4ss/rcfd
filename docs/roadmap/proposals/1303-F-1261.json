@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1303",
+  "item": "F-1261",
+  "base": "590cd57637605e5660c2e8536e6e44c221757056",
+  "status": "done",
+  "note": "ADR 1303, 2026-12-22, done: with Case::sandbox set, the solid case of motions.<n>.inertia_from, its mesh file and its superelement files are refused at inertia_from.solid_case when they lead outside the project, 9 of 9 seeds in validate_case (VC120) and in a run, no content quoted. Paths with .. or links that stay inside keep working; cases inside and cases without a sandbox keep their bytes. 6 of 6 mutations caught. Open: files solid_run writes, and project runs, which have no sandbox.",
+  "follow_ups": [
+    {
+      "title": "solid_run asks the sandbox for every file it writes",
+      "deps": [
+        "F-1261"
+      ],
+      "key": "solid-run-output-files-inside-the-root",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The tool solid_run refuses with 1004 at the key, before anything is written, a mass_properties.file, random_vibration.table or random_vibration.stress_table that leads outside the root, on at least two seeded cases each; the list of output keys comes from one place in rcfd-api, and a test fails when an output key is missing from it; files inside the root keep their bytes."
+    },
+    {
+      "title": "A project run keeps the files its case reads inside the project",
+      "deps": [
+        "F-1261"
+      ],
+      "key": "project-run-files-inside-the-project",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A run started through the runner (start_run) has the project as its Case::sandbox: each file key of ADR 1303's table, with restart.from, restart.source_case and the source of a mesh recipe behind a link, is refused at its key when it leads outside the project, on at least two seeded cases per key; `rcfd run` started by hand without the option and cases inside the project keep their bytes."
+    }
+  ]
+}

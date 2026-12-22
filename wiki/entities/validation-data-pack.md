@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [validation, data, provenance]
-sources: [doc-validation-data, doc-reference-data-validation-pack, doc-test-process, doc-changelog, doc-fan-measurement-protocol, doc-reference-data-f878-fan01-lda-profiles, adr-thread-fan01-design-point, doc-reference-data-f883-fan01-wall-pressure]
+sources: [doc-validation-data, doc-reference-data-validation-pack, doc-test-process, doc-changelog, doc-fan-measurement-protocol, doc-reference-data-f878-fan01-lda-profiles, adr-thread-fan01-design-point, doc-reference-data-f883-fan01-wall-pressure, adr-thread-validation-turbulence-december]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -14,6 +14,7 @@ status: draft
 
 ## Details
 
+- **December 2026 (F-125, F-269, both partial):** `manifest-f125.json` adds McCroskey's NACA 0012 correlations and rows of Nikuradse's rough pipes. `RCFD_DATA_REQUIRE=1` makes a data-gated test fail when its data are missing; the gate does not set it ([[adr-thread-validation-turbulence-december]]).
 - `manifest.json` holds datasets, pinned upstream URLs, SHA-256 and size of every file, licence record, citation and the roadmap case each validates; `fetch.py` downloads into `validation-data/data/<id>/` and verifies every checksum ([[doc-validation-data]]).
 - "CI and `cargo test` never use the network and never need the downloaded files"; GPL files are fetched on the user's machine and never vendored; "copies of datasets distributed with commercial software are never used" ([[doc-validation-data]]).
 - Datasets include `cavity-ghia1982`, `heated-cavity-devahldavis1983`, `flat-plate-tmr`, `backward-step-tmr`, `naca0012-tmr`, `dambreak-openfoam`, `fluent-elbow`, `gri-mech-30`, `nasa-rotor37` and the unresolved `hannover-compressor` ([[doc-validation-data]]); the as-fetched findings of 2026-10-13 are in [[doc-reference-data-validation-pack]].

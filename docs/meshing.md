@@ -111,9 +111,11 @@ is conforming. Ray-cast parity along three irrational directions (majority vote)
   skewness 0.61, aspect 11.4; volume error 4.2e-3 (Lmax 3), 1.2e-3 (Lmax 4), order 1.84.
 * Cavity on a generated mesh matches Ghia within 0.008 (limit 0.03). Not attempted: flat-plate y+/Cf. Not run: sphere drag.
 
-## Adaptation criteria, conforming refinement and polyhedral dual (F-102, ADR 0054, status partial)
+## Adaptation criteria, conforming refinement and polyhedral dual (F-102, ADRs 0054 and 0242)
 
-`rcfd_mesh::adapt` is library only, with no case-file hook. `AmrMesh` is a forest of octrees (quadtrees along an unrefined axis)
+`rcfd_mesh::adapt` is used from a case file by the optional table `[mesh.adapt]`, for steady laminar runs on a uniform box mesh
+(F-342, ADR 0262; the keys and limits are in [the case schema](case-schema.md), "Solution-adaptive steady runs"). The polyhedral
+dual below is library only. `AmrMesh` is a forest of octrees (quadtrees along an unrefined axis)
 over a tensor box with arbitrary monotone base coordinates; children are exact halves on a finest-level integer lattice. A face
 next to finer leaves is replaced by the finer leaves' faces and every face loop includes all existing lattice vertices on its
 edges, so cells are hanging-node polyhedra, every cell is closed and every face is shared by two cells for any level
@@ -130,13 +132,13 @@ distribution. The 2:1 face balance is optional and measured with `max_face_level
   coarsening is the volume-weighted mean. Measured: linear-field transfer error 6.7e-16; face level jump <= 1 with balance.
 * Solve test (`rcfd-fv/tests/amr_solve.rs`): manufactured tanh-front diffusion problem. Adapted beats the coarse mesh with fewer
   cells than the fine mesh, but the registered "adapted within 3x of the uniform fine error" missed (3.71, ignored
-  `a4_adapted_vs_fine_known_miss`); a wider-band set-up registered afterwards passes (`a4b`). The acceptance wording "adapted
-  cavity matches fine uniform" was NOT tested on a cavity.
+  `a4_adapted_vs_fine_known_miss`); a wider-band set-up registered afterwards passes (`a4b`). The acceptance, "adapted
+  cavity matches fine uniform", was met later on the Re 100 cavity (ADR 0242): 2799 adapted cells against 9216 uniform ones.
 * `rcfd_mesh::polydual::tet_to_polydual` builds one polyhedron per tet vertex (edge rings through tet centroids, boundary rings
   closed through boundary-triangle centroids and edge midpoints, boundary quads carry the triangle tag). Volume agrees with the
   tet mesh to about 1e-15 and patch areas are exact (Kuhn box 80 cells up to 16 faces, tetrahedralised icosphere 163 cells).
-  Merge-based conversion, anisotropic criteria, target-node-count and edge-length-weighted criteria, and precoarsening for
-  multigrid are NOT done.
+  Merge-based conversion and precoarsening for multigrid are NOT done. Target cell count and edge-length weighting came with
+  F-343 (ADR 0247), directional refinement with F-348 (below).
 * Solver use: the adapted mesh is a general polyhedral `Mesh`, so FV solves run on it; non-orthogonal correction needs deferred
   iterations (ADR 0054 addendum 1).
 

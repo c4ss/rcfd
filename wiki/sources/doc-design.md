@@ -3,15 +3,15 @@ type: source
 tags: [studio, design]
 sources: []
 origin: DESIGN.md
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stable
 ---
 
 # DESIGN.md (design system of rcfd Studio)
 
-**Origin:** [DESIGN.md](../../DESIGN.md) at `origin/main` 2e94e5ef
+**Origin:** [DESIGN.md](../../DESIGN.md) at `origin/main` 2e94e5ef Re-read at d9f1af34a on 2026-12-22: the difference since the last reading, in full; the unchanged text was not read again.
 **Kind:** design system record (frontmatter tokens + prose)
 
 ## Summary
@@ -22,6 +22,7 @@ The visual system of the Electron Studio, recorded from the code-led prototype i
 
 - Frontmatter tokens: colours (`ink` `#1d3a5f`, `ink-2` `#4a6382`, `sky` `#62b4e8`, `meadow` `#6cc078`, `orange` `#f08a24`, `fail` `#9b1c24`, `silver` `#c9cdd1`, `white` `#ffffff`, with wash and deep variants), two themes (`dark`, `contrast`), typography (Archivo only, 30/22/15/13/12/11/10 px), `rounded.none` 0 px, spacing 2-24 px, components.
 - **The Quiet Rule (guardrail G22):** normal is implicit; the exception speaks. Visible words only for a failure, a loss, a conflict, something blocked, or a value the user must act on. Word budgets per surface are kept in `apps/studio-web/src/shared/word-budget.ts` and enforced by a test.
+- The Quiet Rule at d9f1af34a follows the four layers of G22: visible pixels carry the picture, short nouns, values with 3 to 4 significant digits and exceptions; the exact values and records sit one step away ([[doc-studio-guardrails]]).
 - Named colour rules: Colour Has a Job (sky = header band and iterating; meadow = active sub-tab and converged; orange = the running run's live segment plus focus and caret; deep red = failure); One Live Thing; Fade by Colour (text opacity never lowered; failures never fade); No Black, No Grey Text; Data Owns the Field (viridis, 256 entries from 9 stops, `#440154` to `#fde725`).
 - Themes section: Light default; Dark (deep ink navy ground, never black); High contrast (for bright rooms and projectors); a fourth setting value, System, follows the OS between Light and Dark. Same Jobs Rule; Field Is Not Themed Rule.
 - Typography rules: Tabular Figures (units in the caption, "Time, s"); One Family (Archivo, no mono).

@@ -47,7 +47,8 @@ cases and its roadmap note states the gap.
 * Fan noise: the FW-H solver, the tonal estimate and the broadband proxies exist, but none is validated.
 * The structural solver (`docs/structural-solver.md`) is new: many of its roadmap items are partly done and none is validated
   against measurement.
-* Sliding-mesh transient solves are not available, so no rotor-stator interaction in time.
+* Sliding-mesh transient solves run from a case file, laminar or with k-omega SST, but no rotor-stator interaction is
+  validated against measurement.
 * The old desktop app is frozen and the new one has no window yet.
 * The CUDA backend is optional and off by default. Without a GPU, the GPU tests skip and count as passed.
 * The project's own test gate, the full check of a commit, runs on `main` in CI on Windows, not before each merge. Linux is checked by CI (build, clippy,

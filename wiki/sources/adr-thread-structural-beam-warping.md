@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 09647baa
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADR 0778 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread (registrations with result addenda), 11 ADRs, all 2026-11-15. Job p3-structural-b. The six-unknown Beam2 (F-391) and the earlier I-section lateral-torsional buckling without warping (F-558, -19.2 percent) are on [[adr-thread-structural-beams-shells]].
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 [[beam-warping]] in [[rcfd-fem]]: an opt-in warping unknown for Beam2 (the 14-unknown element, module `rcfd_fem::beam_warping`), first on buckling (F-598), then on the static solve, modes and pre-stressed modes (F-626), monosymmetric sections (F-627), the harmonic and transient paths (F-635), the pre-stress on those paths (F-661, F-667), a negative-pivot count (F-668), and the height at which a load acts (F-643, F-663, F-670, F-673).
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-635 (ADR 0907). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - **Element.** Cubic Hermite twist with $E C_w$, the warping unknowns numbered after the six-unknown DofMap, per-section Wagner coefficients (F-598, [ADR 0546](../../docs/adr/0546-f598-registration-warping-degree-of-freedom-for-beam2-and-i-section-lateral-torsional-buckling.md), done): I-beam lateral-torsional buckling under uniform moment within `5.9e-4` at 16 elements.
 - **Paths.** Static solve, modes (14-unknown consistent mass, no warping inertia) and pre-stressed modes, with `WarpingPrestress::from_static` carrying the total torque (F-626, ADR 0548, done). `WarpingHarmonic` and `WarpingTransient` (F-635, ADR 0574, partial: H3, HW missed in supporting checks; acceptance met). Pre-stress on the harmonic (F-661, ADR 0585) and transient (F-667, ADR 0591) paths, $K_{\sigma}$ also in the Rayleigh stiffness (the convention of ADR 0543). `negative_eigenvalues` by a Sturm count of the reduced $K + K_{\sigma}$ (F-668, ADR 0592, done).
 - **Monosymmetric sections** (F-627, ADR 0553): shear-centre offset, $\beta_x = \int z (y^2 + z^2) dA/I_y - 2 z_0$, bimoment load; partial by the registered rule, done by the status rule of 2026-11-18 (roadmap note).
@@ -31,7 +33,7 @@ status: draft
 | [ADR 0546](../../docs/adr/0546-f598-registration-warping-degree-of-freedom-for-beam2-and-i-section-lateral-torsional-buckling.md) | 2026-11-15 | registration | F-598 (done) | Warping DOF for Beam2 (14-DOF element), I-section lateral-torsional buckling | done: A1 `5.9e-4` at 16 elements | ADR 0548 |
 | [ADR 0548](../../docs/adr/0548-f626-registration-warping-unknown-on-the-static-solve-modes-and-pre-stressed-modes.md) | 2026-11-15 | registration | F-626 (done) | Warping unknown on the static solve, modes and pre-stressed modes | done: twist `1.07e-6` of closed form | ADR 0574 |
 | [ADR 0553](../../docs/adr/0553-f627-registration-monosymmetric-thin-walled-sections-for-the-warping-element.md) | 2026-11-15 | registration | F-627 (done) | Monosymmetric thin-walled sections (shear-centre offset, beta_x, bimoment) | partial by rule (amendments); item done by the status rule of 2026-11-18 | — |
-| [ADR 0574](../../docs/adr/0574-f635-registration-warping-unknown-on-the-harmonic-and-transient-paths.md) | 2026-11-15 | registration | F-635 (partial) | Warping unknown on harmonic and transient paths | partial: H3, HW missed; resonance `3.6e-7` | ADR 0585 |
+| [ADR 0574](../../docs/adr/0574-f635-registration-warping-unknown-on-the-harmonic-and-transient-paths.md) | 2026-11-15 | registration | F-635 (~~partial~~ done by [0907](../../docs/adr/0907-f635-registration-adr-0574-checks-run-unamended.md)) | Warping unknown on harmonic and transient paths | partial: H3, HW missed; resonance `3.6e-7` | ADR 0585 |
 | [ADR 0582](../../docs/adr/0582-f643-registration-load-height-and-non-uniform-moment-for-monosymmetric-warping-beams.md) | 2026-11-15 | registration | F-643 (done) | Load height and non-uniform moment for monosymmetric warping beams | done: $\le 1.42 \times 10^{-3}$ vs `2e-2` | ADR 0588 |
 | [ADR 0585](../../docs/adr/0585-f661-registration-pre-stress-on-the-warping-harmonic-path.md) | 2026-11-15 | registration | F-661 (done) | Pre-stress on the warping harmonic path | done | ADR 0591 |
 | [ADR 0588](../../docs/adr/0588-f663-registration-distributed-loads-at-a-height-on-warping-beams.md) | 2026-11-15 | registration | F-663 (done) | Distributed loads at a height on warping beams | done: $\le 1.72 \times 10^{-5}$ | ADR 0594 |

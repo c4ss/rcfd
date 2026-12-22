@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (diagnosis, registrations with result addenda), 7 ADRs, 2026-11-16 to 2026-11-17.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 ADR 0620 found that `ComputerFan::default()` stalls in the reduced-order model. ADR 0639 diagnosed why (F-713) and ADR 0643 added a named reference fan `ComputerFan::rom_reference()` beside the default (F-722). Its strongly staggered outer sections (75 to 78 deg) fold the `camber_seam_h` C-grid, so five ADRs build successive opt-in constructions S, S', S'', S''' and S'''' until the reference and a second strongly staggered blade mesh within 84.5 deg / 4.0 / 1000 (F-791, ADR 0713). Every construction is library only, with no case value; `camber_seam_h` and every earlier construction stay unchanged in bits. See [[fan-passage-mesh]].
 

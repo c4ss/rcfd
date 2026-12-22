@@ -2,13 +2,21 @@
 type: plan
 tags: [meta, ingest]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stable
 ---
 
 # Ingestion plan — existing repo documentation
 
 How to compile rcfd's existing docs into this wiki. Follows the ingest loop in `CLAUDE.md`; this page only decides **order, grouping and granularity**. Tick items off here and log each ingest in [[log]].
+
+## Backlog after the slice of 2026-12-22
+
+The wiki was at 045708b9 (2026-11-25) and the repository at d9f1af34a. The first slice took moving meshes, mesh recipes and readers, case checking, and the fan; the second took the user documents that changed most, the solid case file and the structural entry points. The third took the feature registry, the Studio canvas, the re-runs of the structural partials, turbulence and validation, and nine threads whose ADRs had new answers. The fourth took speed, CGNS and HDF5, the import re-runs, the new physics records, twelve single ADRs that were left over, and a full reading of the structural re-runs and the feature registry. The fifth took the gate, the tests and the process (46 ADRs) and a full reading of the two Studio threads. An ADR counts as open here when no source page links to it.
+
+**Nothing is left of this backlog:** every ADR up to d9f1af34a is linked from a thread, and each thread says how it was read. On the threads written before December this line often says that the depth of the first reading is not recorded. Those, and threads whose line says "by digest", are candidates for a second reading. [[stale-report]] lists what changes after this.
+
+Not part of any slice so far: a search for missing links between the new pages and the foundation pages, and [[open-gaps]].
 
 ## Inventory (2026-11-22, `main` working tree)
 

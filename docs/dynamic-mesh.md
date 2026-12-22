@@ -36,8 +36,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   the GCL also of `V/dt`, that make up a cell's target: the bound of its rounding) instead of the largest target, so a flow
   whose targets are all rounding (an axial uniform flow at a coincidence) stays on the uncoupled step. `sliding_step` keeps
   F-710's rule (making `FluxScale` its default is open for the maintainer).
-* Planar and sector sliding interfaces with periodic seams, library only (F-304, ADR 0629): a slider periodic in the slide
-  direction, or a rotor sector against a stator sector of the same pitch (`rcfd_mesh::sliding_periodic`,
+* Planar and sector sliding interfaces with periodic seams (F-304, ADR 0629; in the case tree see below): a slider
+  periodic in the slide direction, or a rotor sector against a stator sector of the same pitch (`rcfd_mesh::sliding_periodic`,
   `rcfd_fv::sliding_periodic`, `PimpleSolver::step_sliding_periodic`). The periodic join keeps the blocks' seam pairs; the
   part of the rotor beyond the stator's seam meets the stator's periodic image through a pair of coupled boundary faces
   (patches `sliding_wrap_a` / `sliding_wrap_b`, appended last). Beyond one period (F-704, ADR 0634):
@@ -45,8 +45,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   one period and records the periods taken off in `PeriodicSlidingMesh::image`; the step whose image changes by one
   re-images the rotor (its swept volumes from the old offset less one period, its cells' velocity and history turned back
   by one pitch, in `periodic_sliding_step` and `step_sliding_periodic`). Steps of less than one period, forwards; boundary
-  data set per face on rotor patches are the caller's to set on the new mesh; sectors of different pitch are refused; no
-  case key (the full-annulus key of F-303 does not cover them; ADR 0637 Q3). At steps where rotor and stator nodes
+  data set per face on rotor patches are the caller's to set on the new mesh; sectors of different pitch are refused.
+  At steps where rotor and stator nodes
   coincide (F-720, ADR 0640) the interface graph falls into parts here too, but a uniform flow invariant under the motion
   (axial on a sector, any on a planar slider) gives every part a zero target, so the step is unchanged and the uniform state
   is kept to `1e-13` on those steps; a flow without the parts' symmetry leaves the parts' means in the remapped old flux
@@ -95,8 +95,7 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   shared with the PISO step), the predictor's cell term and the balanced-force face term with each face's pressure
   coefficient; on the channel with its body force the fractional run stays within `1.8e-14 U_ref` of its twin over 200 steps
   (`4.4e-4` to `1.5e-3` without `coupled_ddt_correction`), and a discrete hydrostatic rest state stays exactly at rest.
-  data set per face on rotor patches are the caller's to set on the new mesh; sectors of different pitch are refused. In the
-  case tree since F-711 (ADR 0646) for the sector: `[mesh.sliding]` on `mesh.generator =
+* Planar and sector sliding in the case tree, since F-711 (ADR 0646) for the sector: `[mesh.sliding]` on `mesh.generator =
   "annulus_3d_sector_cylindrical_interface"` runs ADR 0634's turned loop (`mesh_turned`, `periodic_sliding_step`,
   `step_sliding_periodic`), the rotor's walls through `rcfd_fv::sliding_periodic::periodic_rotor_wall_conditions` (the wall
   velocity at the face as the mesh shows it, the old values of the rotor faces turned back on a re-imaging step). The
@@ -108,22 +107,25 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   F-729 (ADR 1035): `[mesh.sliding]` with `[mesh.sliding.planar]` on a periodic `box_2d` channel cut at `y = ly / 2` into
   a slider and a stator, its walls through `rcfd_fv::sliding_periodic::planar_slider_wall_conditions`.
 * Local remeshing of tetrahedral meshes is in the library since F-247 (ADR 0215), for the compressible solver in a box
-  with planar walls; the case tree does not use it yet (ADR 0215 Q1).
-* Overset (chimera) meshes in the library only (F-134, ADR 0219): one component mesh moving rigidly over a static
+  with planar walls. In the case tree since F-305 (ADR 1165): `dynamic_mesh.deformation = "remeshing"` on a `box_3d` box with
+  one piston (`xmax`).
+* Overset (chimera) meshes in the library (F-134, ADR 0219): one component mesh moving rigidly over a static
   background mesh (`rcfd_mesh::overset`, `rcfd_fv::overset::OversetSolver`), PISO with implicit Euler and upwind, central
   or blended convection, no non-orthogonal correctors; outer iterations (F-335, ADR 0238) and BDF2 (F-338, ADR 0241) as
-  opt-ins of the solver. The tree does not use it yet (ADR 0219 Q1); no second component, no moving background.
+  opt-ins of the solver. In the case tree since F-312 (ADR 1163): `[mesh.overset]`, an O-grid about a cylinder over a `box_2d`
+  background, `piso` with implicit Euler. No second component, no moving background.
 * Layering in the case tree on a `box_3d` stack with one piston (`xmax`), for the compressible solver and, with
   `[mesh.box_3d] section = "rectangles"` or `"triangles"`, for PISO/PIMPLE and for prism layers (ADR 0257). The library
   stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones.
 * Compressible runs in the case tree: the time step leaves out the mesh speed unless
   `[dynamic_mesh.compressible] time_step = "mesh_speed"` asks for it (ADR 0257; the default is ADR 0207 Q2, open). No
   six-DOF body (F-244).
-* No strong coupling or added-mass stabilisation in the case tree. The explicit (loose) coupling of the case driver needs a
+* The explicit (loose) coupling of the case driver, the default, needs a
   body that is not much lighter than the displaced fluid: it is derived and measured unstable above an added-mass to body-mass
   ratio of 2 (ADR 0250), and the checks use a ratio of 0.2. The library has a sub-iterated strong coupling since F-251
-  (`rcfd_fv::fsi::strong_step`, ADR 0250) and a participant interface since F-139 (`rcfd_fv::cosim`, ADR 0256); the tree does
-  not use them yet (F-350).
+  (`rcfd_fv::fsi::strong_step`, ADR 0250), which a case selects with `[dynamic_mesh.six_dof.coupling] scheme = "strong"`
+  (F-350, ADR 0266), and a participant interface since F-139 (`rcfd_fv::cosim`, ADR 0256), which a case uses through `[cosim]`
+  (F-444, ADR 0380).
 * A side wall with a zero-gradient pressure leaves its flux free for a transverse flow; a coupled wall problem that is meant
   to be one-dimensional needs symmetry sides (ADR 0256 amendment 1).
 * A time-step limit of the default PISO step found by F-244 (ADR 0211 amendment 1) and located by F-299 (ADR 0214): across a
@@ -245,8 +247,16 @@ iterations a uniform k and omega then become non-uniform by about 1e-4, on a fro
 `set_option("periodic_partner", "new_level")` of `k_omega_sst` solves for the partner's value on every periodic pair, sliding or frozen,
 with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option acts on k and omega only: the momentum equation has
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
-`turbulence.periodic_seam.diffusivity`. With BDF2 on a sliding mesh a uniform k and omega stay uniform to
-about 3e-10 only, with and without the option.
+`turbulence.periodic_seam.diffusivity`.
+
+### One pressure corrector at a large eddy viscosity (F-1269, ADR 1311)
+
+With `solver.n_correctors = 1` and no relaxation (`alpha_u = alpha_p = 1`) an error of the pressure grows in every step longer than about
+`dt* = c0 / lambda_d`, `c0 = 1` for implicit Euler and 1.5 for BDF2, `lambda_d` the sum of `nu_eff |S_f| / (d_f V)` over the faces of a cell. This
+is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test annulus with `nu_eff = 0.5` the limit is 0.0017 with Euler and
+0.0025 with BDF2, and at 0.0075 the error grows 20 to 80 times per step. The default of two correctors keeps a uniform flow uniform there.
+A `[mesh.sliding]` run with one corrector makes the check `solver.pressure_lag_check` at its first step (`warn` by default). It looks once, so an
+eddy viscosity that grows later is not seen.
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
 
@@ -273,7 +283,9 @@ solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple
   uniform with any step sizes and rotor speeds;
 - the face fluxes of both old levels are projected onto the new interface faces;
 - the walls of the rotor take the three-level mesh flux and pressure gradient;
-- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes.
+- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes, and each cell gets
+  `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt`. That volume alone is exact only for a q that is linear in time; with the term, which is
+  of second order, a uniform decaying k and omega stay uniform to rounding (F-1262, ADR 1304).
 
 On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor) halving the step divides the time error by 3.9;
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
@@ -398,7 +410,7 @@ With thin layers between `symmetry` planes set `solver.component_diagonal = "cor
 is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
 a file agree to `1e-12`, whatever the displacement (ADR 1297).
 
-## Overset meshes (F-134, ADR 0219; library only)
+## Overset meshes (F-134, ADR 0219; case tree F-312, ADR 1163)
 
 - **Composite mesh.** `rcfd_mesh::overset::compose` joins a background mesh and a component mesh into one mesh with no
   face between them (the component patches get a prefix). Every step the component is moved rigidly to a pose and
@@ -510,7 +522,8 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
   with the step in the background cells next to the hole (`2.30e-3` and `2.11e-3` at `dt = 0.02`, `0.01`; ratio 1.09),
   while the component cells fall at 4.22 and the body-fitted BF at 5.04: the kind changes of the coupling (ADR 0359). The bounded BDF2 and Crank-Nicolson are refused.
 - **Not available:** a second component, a moving background, hole cutting from the wall geometry, more than linear
-  interpolation, non-orthogonal correctors, linear-upwind convection, turbulence, energy and the case tree.
+  interpolation, non-orthogonal correctors, linear-upwind convection, turbulence and energy. The case tree
+  runs the component of `[mesh.overset]` only, without the opt-ins above (ADR 1163).
 
 ## BDF2 on a moving mesh (F-345, ADR 0379; library only)
 
@@ -620,7 +633,7 @@ moving_patches = ["xmax"]
 displacement_expression_x = "-0.3 [m] * (1 - cos(pi * t / 16 [s]))"
 ```
 
-## Local remeshing of tetrahedral meshes (F-247, ADR 0215; library only)
+## Local remeshing of tetrahedral meshes (F-247, ADR 0215; case tree F-305, ADR 1165)
 
 - **What it is.** `rcfd_mesh::remesh::TetRemesher` holds a tetrahedral mesh bounded by axis-aligned planes (for example
   the six sides of a box from `box_planes`). `move_plane_with_band(k, value, w)` moves one plane (a piston) with its
@@ -642,7 +655,7 @@ displacement_expression_x = "-0.3 [m] * (1 - cos(pi * t / 16 [s]))"
   0.2), and no point below `x = 0.35` touched. Without remeshing the mean ratio falls below 0.2 when the piston is 0.14
   into its 0.6 stroke. The run takes 55497 steps (193 s); events are frequent, and many find nothing to change.
 - **Limits.** Walls must be axis-aligned planes; one uniform target size; no face-flux map, so not for the PISO/PIMPLE
-  path; not wired into the case tree (ADR 0215 Q1, Q3, Q4).
+  path (ADR 0215 Q3). The case tree moves one piston, `xmax`, of a `box_3d` box (ADR 1165).
 - **A poor cell held by a long edge (F-1233, ADR 1243).** An improvement collapse is refused when it would leave an edge
   longer than `l_max`. By default every edge of the cells it leaves counts (ADR 0215 amendment 2), also one that was
   there before; on a faster piston (ADR 1165, `T = 4`) a cell beside a 0.1 long edge of the piston's rim was held that

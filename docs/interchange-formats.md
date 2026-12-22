@@ -70,25 +70,25 @@ map that `TetMesh::to_mesh` takes. No case key or CLI command uses them yet (M-F
 ## HDF5, read-only core (F-014, ADR 1211)
 
 `rcfd_io::hdf5` reads HDF5 files from the public HDF5 File Format Specification Version 3.0, with no HDF5 library. It is
-the layer the CGNS reader of ADR 1210 builds on; no case key, command or import route uses it yet.
+the layer the CGNS reader of ADR 1210 builds on; cases, commands and imports use it only through that reader.
 
 * **API.** `File::from_bytes(Vec<u8>)` or `File::open(path)`; `File::root()`, `File::object("/a/b")`; on an `Object`:
   `is_group`, `is_dataset`, `children()` (stored order), `child(name)`, `attribute_names()`, `attribute(name)`, `read()`.
   A `Value` has `shape()`, `bytes()` (raw elements, C order) and `to_f64()`, `to_i64()`, `to_strings()`, which are exact
   or an error (no float as an integer, no unsigned value above `i64::MAX`, no integer above 2^53 as f64).
 * **Read.** Superblock versions 0 to 3 at byte 0, 512, 1024, ...; object headers version 1 and 2 with continuation
-  blocks; old-style groups (symbol table, version 1 B-tree, local heap) and compact new-style groups (link messages);
-  scalar, simple and null dataspaces; fixed-point and floating-point numbers of 1, 2, 4, 8 bytes in either byte order
-  (any sign, exponent and mantissa layout with an implied leading bit), fixed-length strings; compact and contiguous
-  storage (layout message versions 1 to 4); attribute messages versions 1 to 3. Checksums of version 2 structures are
-  verified (Jenkins' lookup3, initial value 0). A chunk of a chunked data set that was never written reads as the data
-  set's fill value (messages 0x05, then 0x04), or zeros where none is defined; a data set with such chunks above 2^30
-  bytes is refused (ADR 1239).
-* **Refused, with the specification section in the message.** Chunked storage and filters (ADR 1212) and dense groups
-  and attributes (ADR 1213) for now; variable-length, compound, array, enumerated, reference, opaque, bit field, time
-  and complex types; shared messages; external data files; virtual data sets; unallocated storage; soft and external
-  links when followed. Every address and length is checked against the file size: truncated and corrupted files give an
-  error, not a panic.
+  blocks; old-style groups (symbol table, version 1 B-tree, local heap), compact new-style groups (link messages) and
+  dense groups and attributes (fractal heap, version 2 B-tree; ADR 1213); scalar, simple and null dataspaces;
+  fixed-point and floating-point numbers of 1, 2, 4, 8 bytes in either byte order (any sign, exponent and mantissa
+  layout with an implied leading bit), fixed-length strings; compact, contiguous and chunked storage (layout message
+  versions 1 to 4), chunks with the deflate, shuffle and Fletcher-32 filters (ADR 1212); attribute messages versions 1
+  to 3. Checksums of version 2 structures are verified (Jenkins' lookup3, initial value 0). A chunk of a chunked data
+  set that was never written reads as the data set's fill value (messages 0x05, then 0x04), or zeros where none is
+  defined; a data set with such chunks above 2^30 bytes is refused (ADR 1239).
+* **Refused, with the specification section in the message.** Any other filter; filtered fractal heaps; variable-length,
+  compound, array, enumerated, reference, opaque, bit field, time and complex types; shared messages; external data
+  files; virtual data sets; unallocated contiguous storage; soft and external links when followed. Every address and
+  length is checked against the file size: truncated and corrupted files give an error, not a panic.
 * **Checks** (`crates/rcfd-io/tests/hdf5_core_f014.rs`): five fixture files written byte by byte by
   `tests/hdf5_support/mod.rs` from the specification, read back exactly; every prefix and every single-byte corruption
   of two of them. No file written by the HDF5 library or another independent implementation was read: none can be made
@@ -97,8 +97,8 @@ the layer the CGNS reader of ADR 1210 builds on; no case key, command or import 
 ## CGNS, unstructured, HDF5 form (F-014, ADR 1214)
 
 `rcfd_io::cgns::read_file(path)` or `read_bytes(Vec<u8>)` reads a CGNS database in HDF5 form into a `Mesh`, through
-`rcfd_io::hdf5`, from the public CGNS standard (the SIDS and the SIDS-to-HDF5 file mapping, cgns.org). No case key,
-command or Studio import route uses it yet (proposed as a follow-up item).
+`rcfd_io::hdf5`, from the public CGNS standard (the SIDS and the SIDS-to-HDF5 file mapping, cgns.org). A flow
+case, `rcfd` and the project mesh import read `.cgns` files through it (F-1232, see [mesh import](mesh-import.md)).
 
 * **Read.** One `CGNSBase_t` (CellDimension 3, PhysicalDimension 3) with one unstructured `Zone_t`; `GridCoordinates`
   (`CoordinateX/Y/Z`, R4 or R8); `Elements_t` sections of TETRA_4, PYRA_5, PENTA_6, HEXA_8 (faces from the SIDS 3.3.3
@@ -108,9 +108,9 @@ command or Studio import route uses it yet (proposed as a follow-up item).
   generic); boundary faces no BC names go to `defaultFaces`. Character data is read from HDF5 strings or 1-byte
   integers, integers as I4 or I8.
 * **Refused, by name.** A structured zone; more than one base or zone; higher-order element types; NODE and BAR
-  elements; unknown type numbers; `GridLocation` other than `Vertex` and `FaceCenter`; and whatever the HDF5 layer refuses
-  (dense groups until ADR 1213, chunked data until ADR 1212). The number of each element type is its position in the
-  SIDS 7.3 list, a derivation that no file written by the CGNS library has yet confirmed.
+  elements; unknown type numbers; `GridLocation` other than `Vertex` and `FaceCenter`; and whatever the HDF5 layer
+  refuses (above). The number of each element type is its position in the SIDS 7.3 list, a derivation that no file
+  written by the CGNS library has yet confirmed.
 * **Checks** (`crates/rcfd-io/tests/cgns_reader_f014.rs`): six samples written byte by byte by
   `tests/cgns_support/mod.rs`, one per element family, each read, passed through `check_mesh` (F-011), compared with
   its hand-derived cell, face and patch counts and volume, and round-tripped through the native mesh file; the
@@ -136,9 +136,8 @@ command or Studio import route uses it yet (proposed as a follow-up item).
   The `hexa8` node order, the outward `nfaced` face orientation and the 4-byte little-endian binary widths are from memory
   (the public page read does not state them) and unverified. Structured parts, ids, ghost data and ASCII reals beyond five
   digits are not written.
-* CGNS and HDF5 (F-103): not delivered. No HDF5 library is installed and none of h5py, vtk, meshio, numpy is importable locally
-  (`python -I -c "import ..."` measured in wave 26C), so no layout could be checked against an independent reader; no file
-  is claimed to be CGNS or HDF5 valid.
+* CGNS (the section above) is checked only on files this crate writes, and HDF5 is read only as the layer of the CGNS reader;
+  no file is claimed to be CGNS or HDF5 valid.
 * Tecplot polyhedral zones and binary `.plt` are not supported.
 * Verification against third-party readers was done with VTK 9.6.2 (`vtkSTLReader`, `vtkTecplotReader`,
   `vtkXdmfReader`, `vtkMultiBlockPLOT3DReader`) through `scripts/check_interchange.py` (meshio is installed but not used
@@ -201,7 +200,7 @@ types, reference ranges, hostile input) with a JSON pointer in every error; `glt
 `rcfd_io::registry` lists every format with its direction and a conformance case: `registry::run_all()` writes a small
 known data set per supported format, reads it back where a reader exists, and checks the values. Supported (14): vtu, vtp,
 vtk_legacy, openfoam, ensight, stl, tecplot, xdmf, plot3d, gmsh, fluent, nastran_deck, obj, gltf. Registered as `NotSupported` with a
-reason: cgns and hdf5 (not delivered). A tampered data value makes the case fail with the format name.
+reason: cgns and hdf5 (checked only on files this crate writes). A tampered data value makes the case fail with the format name.
 
 Fluent `.msh` / `.cas` (reader `rcfd_io::fluent`): no public specification document is named for this format in the record. The
 reader was written from memory of a public description of the section layout, so its source is UNVERIFIED; it was checked only as a

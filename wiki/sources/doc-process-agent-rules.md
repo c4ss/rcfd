@@ -3,15 +3,15 @@ type: source
 tags: [process]
 sources: []
 origin: docs/process/agent-rules.md
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stable
 ---
 
-# Process: README and agent rules (v5)
+# Process: README and agent rules (v7)
 
-**Origin:** [docs/process/agent-rules.md](../../docs/process/agent-rules.md) at `origin/main` 2e94e5ef
+**Origin:** [docs/process/agent-rules.md](../../docs/process/agent-rules.md) at `origin/main` 2e94e5ef Re-read at d9f1af34a on 2026-12-22: the difference since the last reading, in full; the unchanged text was not read again.
 **Kind:** governing rule set for every agent (version 5, 2026-11-21) + `docs/process/README.md`
 
 ## Summary
@@ -31,6 +31,8 @@ How work is issued, recorded, checked and merged. `agent-rules.md` is the rule s
 - Rules 11-18: plain commits, no trailers, no push/merge by agents; test headers name their ADR/F-item; follow-ups of a miss register under the parent item; checks table has a kind (unchanged default output / code verification / solution verification / validation) — a claim of agreement with a measured case needs a passing validation row; every limit cites a source (`docs/process/tolerances.md`, a reference, or the parent); one committed mutation patch; a size line; ADR file names carry one kind word and ADRs are append-only.
 - Process tooling: `scripts/process_report.py` (`--write` regenerates the ADR index `docs/adr/index.md`, overview numbers and area lists; `--check` in CI; `--weekly`); `scripts/push_main.py` for the lead's merge/push; `docs/process/ledger.tsv` records merges and full runs; agent briefs live in `docs/adr/briefs/`.
 - Verification = check against equations or the code's earlier output; validation = check against a measured case.
+
+- **Version 7 (2026-12-16)** at d9f1af34a. Version 6 (2026-11-29) names the two exceptions to "no unsafe code": the kernel launches of `rcfd-gpu` (ADR 0038 D2) and the Windows start without the caller's handles in `rcfd-runner` (F-997, ADR 0829). Version 7 names one exception to "no new third-party crate": `python/rcfd-py/` may use pyo3 0.30 and numpy 0.30 (ADR 1170, F-083). Anything further needs the maintainer's word and a new version.
 
 ## Contradictions with the wiki
 

@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1311",
+  "item": "F-1269",
+  "base": "cdffae37c79976b7049b0965a4aba87c2ebd22de",
+  "status": "done",
+  "note": "ADR 1311, 2026-12-22, done: the uniform flow that diverged on the turning annulus at k/omega 0.5 does so through the pressure lag of a step with one pressure corrector and no relaxation (ADR 0073), not through the sliding step. It diverges alike without a turbulence model, with the rotor at rest (58 per step) and on a fixed ring without an interface (52 per step) once the pressure is seeded, and the growth per step is that of the ADR 0073 estimate within 1 percent (5.22 and 5.21 against 5.18). The factor per step is the third power, for 3 outer iterations, of a number proportional to nu_eff dt/h^2 (over 1.5 with BDF2); the rotor speed enters weakly. With two correctors, the default of a case, the flow stays uniform to 1.4e-14 (limit 1e-10) over 100 steps at the recorded step sizes with Euler and BDF2. A [mesh.sliding] run with solver.n_correctors = 1 skipped solver.pressure_lag_check without a word; it now makes the check and warns by name (raise stops it) when the estimate reaches 1. The limit is checked from both sides: decay at 0.0015 (Euler) and 0.00225 (BDF2), growth at 0.0020 and 0.0030, for nu 0.501. No default bits change. Four of four mutations caught. Not covered: the check looks once, at step 1 (2 with BDF2): an eddy viscosity that grows later is not seen. [dynamic_mesh] and [mesh.overset] runs with one corrector still skip it. Library callers get no warning unless they set pressure_lag_check and moving_mesh_lag. The divergence at steps of 8 q720 noted in ADR 1286 lies below this limit and is not explained.",
+  "follow_ups": [
+    {
+      "title": "The pressure-lag check follows a growing eddy viscosity and covers every moving mesh",
+      "deps": [
+        "F-1269"
+      ],
+      "key": "lag-check-later-steps",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with one pressure corrector whose eddy viscosity carries the ADR 0073 estimate past 1 after its first step is warned of by name before the velocity error has grown by a factor of 1000, on a mesh at rest, a [mesh.sliding], a [dynamic_mesh] and a [mesh.overset] run. A run whose estimate stays below 1 gets no warning, fields are bit-identical with warn and off, and the estimates cost at most 5 percent of the run time of a 1000-step case."
+    },
+    {
+      "title": "The divergence of the sliding order case at steps of 8 q720",
+      "deps": [
+        "F-1269"
+      ],
+      "key": "sliding-large-step-divergence",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The divergence noted in ADR 1286 (order case, 2 rad/s, steps of 8 q720 and more, nu_eff about 0.012, below the limit of ADR 1311) is reproduced and its cause isolated by switching one part of the step at a time, with a fixed mesh as control. Either it is removed, behind an opt-in if default bits would change, or the run is warned of by name above a limit checked from both sides."
+    }
+  ]
+}

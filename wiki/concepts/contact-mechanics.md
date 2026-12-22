@@ -4,7 +4,7 @@ tags: [foundation, structural, contact, nonlinear]
 sources: [ref-kim-ufl-contact-notes, ref-bathe-mit-2-092-fea-notes, ref-felippa-ifem, adr-thread-structural-contact]
 builds_on: [multi-point-constraints, nonlinear-fem-newton]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -41,4 +41,4 @@ Two bodies may touch, press on each other and separate, but never interpenetrate
 
 ## How rcfd uses it
 
-- Frictionless node-to-surface contact on bilinear Hex8 target faces or a rigid plane: closest-point projection with the exact gap gradient, a per-node augmented Lagrangian force with Uzawa updates, a linear-body Newton driver and a total Lagrangian body (F-427, ADR 0507, partial: the interference-fit shaft stress missed, `7.0e-3` against `1e-6`) ([[adr-thread-structural-contact]]).
+- Frictionless node-to-surface contact on bilinear Hex8 target faces or a rigid plane: closest-point projection with the exact gap gradient, a per-node augmented Lagrangian force with Uzawa updates, a linear-body Newton driver and a total Lagrangian body (F-427, ADR 0507, ~~partial~~ done, [0978](../../docs/adr/0978-f427-registration-adr-0507-checks-run-unamended.md); the first run missed the shaft stress of the interference fit, `7.0e-3` against `1e-6`, and the fit is now checked in the form of ADR 0513) ([[adr-thread-structural-contact]]).

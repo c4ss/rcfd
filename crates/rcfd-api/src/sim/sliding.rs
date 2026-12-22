@@ -882,6 +882,10 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
+    // F-1269, ADR 1311 D2: `solver.pressure_lag_check` on the sliding steps too (read-only)
+    if let Some(s) = sim.pimple_solver_mut() {
+        s.settings.moving_mesh_lag = s.settings.pressure_lag_check.is_some();
+    }
     let sst = sliding_turb::accepts(case, &sim, planar);
     let mut bad: Vec<Diagnostic> = models_on(case, &sim)
         .into_iter()

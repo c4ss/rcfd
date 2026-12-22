@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [studio, app]
-sources: [doc-glossary, doc-product, doc-readme, doc-architecture, doc-ui-restart-plan, doc-studio-guardrails, doc-studio-coverage, doc-design, doc-design-themes-proposal, doc-impeccable-surfaces, doc-security, doc-process-documentation-review, adr-thread-studio-electron, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-workspace-layer, doc-example-projects, adr-thread-wave48-egui-studio]
+sources: [doc-glossary, doc-product, doc-readme, doc-architecture, doc-ui-restart-plan, doc-studio-guardrails, doc-studio-coverage, doc-design, doc-design-themes-proposal, doc-impeccable-surfaces, doc-security, doc-process-documentation-review, adr-thread-studio-electron, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-workspace-layer, doc-example-projects, adr-thread-wave48-egui-studio, adr-thread-studio-canvas, adr-thread-studio-reliability]
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,8 @@ status: draft
 **Where:** `apps/studio-web/`; plan `docs/ui-restart-plan.md`, guardrails `docs/studio-guardrails.md` (P1).
 
 ## Details
+
+**Update of 2026-12-22:** since ADR 0803 (2026-11-26) the Studio is a canvas that Claude drives; the text below describes the Studio of November as a screen navigated by hand. The views, the engine connection and the runner are the same ([[adr-thread-studio-canvas]]).
 
 - Opens a project folder, edits cases, starts and follows runs through [[rcfd-runner]], shows stored fields through time, compares runs, and registers its project server with Claude Code in its own terminal (ADR 0801 Addendum 23) ([[doc-glossary]]).
 - Stack: TypeScript, React 19 + Vite + react-three-fiber, three.js on WebGPU (WebGL2 fallback), React Aria Components; JSON-RPC `rcfd-service/1` ([[doc-product]]).
@@ -62,6 +64,8 @@ status: draft
 
 ## Related
 
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[run]]
 - [[field-store]]
 - [[mcp]]

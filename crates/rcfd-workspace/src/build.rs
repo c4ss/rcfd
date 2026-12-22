@@ -20,6 +20,7 @@ use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
+mod fan;
 mod registry;
 mod solid;
 
@@ -27,7 +28,8 @@ mod solid;
 pub struct Family {
     /// The family's name.
     pub name: &'static str,
-    /// Its parameters: the case keys under `mesh` the generator reads.
+    /// Its parameters: the case keys under `mesh` the generator reads, and `nu`, the case key `physics.nu`, where it
+    /// turns `target_y_plus` into a layer height (ADR 0999 D2).
     pub params: &'static [&'static str],
     /// The value of `mesh.generator` that builds it.
     pub generator: &'static str,
@@ -35,13 +37,76 @@ pub struct Family {
     pub counts: &'static [&'static str],
 }
 
-/// The families of `build_mesh`: `cavity_2d` (F-1088) and the annulus and pipe family (F-1091, ADR 1008 D1); the other
-/// generators are their own items (F-1090 to F-1098).
-pub const FAMILIES: [Family; 7] = [
+/// The families of `build_mesh`: `cavity_2d` (F-1088), the 2-D block family (F-1090, ADR 0999 D1) and the annulus and pipe
+/// family (F-1091, ADR 1008 D1); the other generators are their own items (F-1093 to F-1098).
+pub const FAMILIES: [Family; 12] = [
     Family {
         name: "cavity_2d",
         params: &["lx", "ly", "nx", "ny"],
         generator: "cavity_2d",
+        counts: &["nx", "ny"],
+    },
+    Family {
+        name: "box_2d",
+        params: &[
+            "first_layer_height",
+            "grading",
+            "layer_growth",
+            "layer_reference_length",
+            "layer_reference_velocity",
+            "layer_u_tau",
+            "layer_walls",
+            "lx",
+            "ly",
+            "nu",
+            "nx",
+            "ny",
+            "periodic_x",
+            "periodic_y",
+            "target_y_plus",
+            "wall_layers",
+        ],
+        generator: "box_2d",
+        counts: &["nx", "ny"],
+    },
+    Family {
+        name: "channel_2d",
+        params: &[
+            "depth",
+            "first_layer_height",
+            "grading",
+            "layer_growth",
+            "layer_reference_length",
+            "layer_reference_velocity",
+            "layer_u_tau",
+            "layer_walls",
+            "lx",
+            "ly",
+            "nu",
+            "nx",
+            "ny",
+            "target_y_plus",
+            "wall_layers",
+        ],
+        generator: "channel_2d",
+        counts: &["nx", "ny"],
+    },
+    Family {
+        name: "channel_2d_interface",
+        params: &["depth", "grading", "lx", "ly", "nx", "nx_right", "ny", "ny_right"],
+        generator: "channel_2d_interface",
+        counts: &["nx", "ny", "nx_right", "ny_right"],
+    },
+    Family {
+        name: "wedge_2d",
+        params: &["lx", "ly", "nx", "ny", "ramp_angle", "ramp_start"],
+        generator: "wedge_2d",
+        counts: &["nx", "ny"],
+    },
+    Family {
+        name: "nozzle_2d",
+        params: &["exit_height", "lx", "ly", "nx", "ny", "throat_height"],
+        generator: "nozzle_2d",
         counts: &["nx", "ny"],
     },
     Family {
@@ -123,6 +188,7 @@ fn family_names() -> String {
         .map(|f| f.name)
         .chain(registry::names())
         .chain(solid::names())
+        .chain(fan::names())
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -144,6 +210,14 @@ fn today_says(generator: &str, key: &str, value: &Value) -> Vec<String> {
             Err(d) => pick(d),
             Ok(_) => Vec::new(),
         },
+    }
+}
+
+/// The case key of a parameter: `mesh.<p>`, or `physics.nu` for `nu` (ADR 0999 D2).
+fn case_key(p: &str) -> String {
+    match p {
+        "nu" => "physics.nu".to_string(),
+        _ => format!("mesh.{p}"),
     }
 }
 
@@ -179,20 +253,25 @@ pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Ve
     let located = |d: Vec<rcfd_api::case::Diagnostic>| -> Vec<Refusal> {
         d.into_iter()
             .map(|d| {
-                let at = match d.path.strip_prefix("mesh.") {
-                    Some(p) if fam.params.contains(&p) => format!("/params/{p}"),
-                    _ => "/params".to_string(),
+                let at = match fam.params.iter().find(|p| case_key(p) == d.path) {
+                    Some(p) => format!("/params/{p}"),
+                    None => "/params".to_string(),
                 };
                 (at, d.message)
             })
             .collect()
     };
-    let case = Case::from_json(&json!({ "mesh": Value::Object(m) })).map_err(located)?;
+    let nu = m.remove("nu");
+    let mut value = json!({ "mesh": Value::Object(m) });
+    if let Some(nu) = nu {
+        value["physics"] = json!({ "nu": nu });
+    }
+    let case = Case::from_json(&value).map_err(located)?;
     let mesh = rcfd_api::sim::build_mesh(&case).map_err(located)?;
     let mut materialised = Map::new();
     let mut counts = std::collections::BTreeMap::new();
     for p in fam.params {
-        let v = case.get(&format!("mesh.{p}")).unwrap_or(Value::Null);
+        let v = case.get(&case_key(p)).unwrap_or(Value::Null);
         if fam.counts.contains(p) {
             if let Some(n) = v.as_u64() {
                 counts.insert(p.to_string(), n);
@@ -383,6 +462,7 @@ impl Workspace {
         }
         let built = match registry::family(fam) {
             Some(f) => registry::build(f, params),
+            None if fan::is_family(fam) => fan::build(params),
             None => build_family(fam, params),
         }
         .map_err(|l| refused("refused", l))?;
@@ -464,6 +544,9 @@ impl Workspace {
             "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": null, "interface_blocks": null},
             "mesh_file": format!("../{mesh_rel}"),
         });
+        if let Some(p) = fan::provided(&built.bytes) {
+            v["provided"]["fan_sector"] = p;
+        }
         for k in ["sets", "zones", "patches"] {
             cut_to(&mut v, k);
         }
@@ -491,6 +574,9 @@ impl Workspace {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         if let Some(rebuilt) = registry::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
+        if let Some(rebuilt) = fan::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         let fam_def = family(&fam).ok_or_else(|| {

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test build_mesh_axial_fan_f1096 f2_refusals_are_located_and_write_nothing
+diff --git a/crates/rcfd-workspace/src/build/fan.rs b/crates/rcfd-workspace/src/build/fan.rs
+index 5ef948d61..cd6d6d78b 100644
+--- a/crates/rcfd-workspace/src/build/fan.rs
++++ b/crates/rcfd-workspace/src/build/fan.rs
+@@ -98,7 +98,7 @@ fn pointer(path: &str) -> String {
+     }
+     if let Some((k, i)) = rest.strip_suffix(']').and_then(|r| r.split_once('[')) {
+         if PARAMS.contains(&k) && i.parse::<usize>().is_ok() {
+-            return format!("/params/{k}/{i}");
++            return format!("/params/{k}");
+         }
+     }
+     "/params".into()

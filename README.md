@@ -21,12 +21,12 @@
 
 | Area | Available today |
 | :--- | :--- |
-| **Flow solvers** | Unstructured finite-volume incompressible steady & transient (`SIMPLE`, `SIMPLEC`, `PISO`, `PIMPLE`), compressible Euler (`HLLC`, `Roe`, `AUSM`, `MUSCL`, explicit RK3 / implicit), energy & Boussinesq buoyancy, species transport, porous media, MRF rotating frames, rotor-stator sliding mesh (`[mesh.sliding]`, laminar PISO/PIMPLE), one-way Lagrangian particles. |
+| **Flow solvers** | Unstructured finite-volume incompressible steady & transient (`SIMPLE`, `SIMPLEC`, `PISO`, `PIMPLE`), compressible Euler (`HLLC`, `Roe`, `AUSM`, `MUSCL`, explicit RK3 / implicit), energy & Boussinesq buoyancy, species transport, porous media, MRF rotating frames, rotor-stator sliding mesh (`[mesh.sliding]`, laminar or k-omega SST with PISO/PIMPLE), one-way Lagrangian particles. |
 | **Turbulence** | Spalart-Allmaras, k-ε (standard, RNG, realizable), k-ω SST / BSL, wall-function & near-wall treatments. |
 | **Meshes & I/O** | Built-in parametric generators (cavities, channels, wedges, cylinders, NACA aerofoils, axial-fan sectors), mesh quality checker, import from Gmsh, Fluent (`.msh`/`.cas`) and OpenFOAM (`polyMesh`), export to VTK (`.vtu`), GLB derived views (cut planes, iso-surfaces, streamlines, vectors) and self-contained HTML. |
 | **Design & UQ** | Parametric sweeps, operating maps with warm restarts, Nelder-Mead & CMA-ES optimisation, Monte Carlo / LHS uncertainty quantification, Sobol sensitivity indices, append-only design ledger. |
 | **Interfaces** | `rcfd` CLI, JSON-RPC solver service (`rcfd serve`), background job runner (`rcfd-runner`), stdio MCP server (`rcfd-mcp`), pure-Python wrapper (`python/rcfd`), sandboxed WebAssembly UDFs ([docs/udf-abi.md](docs/udf-abi.md)), optional CUDA linear solvers ([docs/gpu.md](docs/gpu.md)), Electron Studio canvas (`apps/studio-web/`). |
-| **Structural FEA** | Early finite-element solid solver (`rcfd-fem`) for static loads and modal analysis; library & solid case file only, not yet validated against measurements ([docs/structural-solver.md](docs/structural-solver.md)). |
+| **Structural FEA** | Early finite-element solid solver (`rcfd-fem`) for static, modal, rotating, dynamic and nonlinear analyses, run from a solid case file (`rcfd solid`, MCP `solid_run`); not yet validated against measurements ([docs/structural-solver.md](docs/structural-solver.md)). |
 
 ## Progress and validation status
 
@@ -63,7 +63,7 @@ The charts below count planned items in `docs/roadmap.json`. **Item counts measu
 
 * **Reference fan validation (FAN-01):** Steady rotating-frame solves do not yet reach the measured operating point; the diagnosis is open ([docs/milestone-fan.md](docs/milestone-fan.md)).
 * **Structural solver:** New (`rcfd-fem`) and unvalidated against measurement; many items are partly done ([docs/structural-solver.md](docs/structural-solver.md)).
-* **Moving & overset meshes:** Rotor-stator sliding mesh runs from case files for laminar PISO/PIMPLE; planar sliding and overset (chimera) coupling are library-only so far.
+* **Moving & overset meshes:** Rotor-stator sliding mesh runs from case files with PISO/PIMPLE, laminar or with k-omega SST; the planar slider is laminar only, and the overset (chimera) case keys take one cylinder O-grid on a 2D box background, laminar.
 * **Distribution & packaging:** Source-only today — there are no prebuilt release binaries, `crates.io` crates, PyPI wheels or Studio installers yet ([docs/releasing.md](docs/releasing.md)).
 
 ## Quick start (CLI)
@@ -120,7 +120,7 @@ cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner
 
 `rcfd-mcp` runs in two modes:
 
-* **Project mode (`--project <folder> --root <folder>`):** Exposes 57 project tools (case creation/edits with hash-checked locking, background runner control, mesh previews, field renders, `show_view` live Studio canvas, `export_view` HTML reports, and a shared edit journal). Initialise a folder with `rcfd project init my-project` or copy one from `example-projects/`.
+* **Project mode (`--project <folder> --root <folder>`):** Adds 44 project tools (case creation/edits with hash-checked locking, background runner control, mesh previews, field renders, `show_view` live Studio canvas, `export_view` HTML reports, and a shared edit journal). Initialise a folder with `rcfd project init my-project` or copy one from `example-projects/`.
 * **Standalone mode (`--root <folder>`):** Exposes session and design-loop tools without requiring a project manifest.
 
 ### Option A: Claude Code plugin (recommended for Claude Code)

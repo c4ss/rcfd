@@ -603,6 +603,33 @@ stiffness; it does not contain the work of `K_sigma`.
 With one of the three keys each step solves an unsymmetric system, which is factored again whenever the speed or its slope changes:
 at every step of a ramp, once at constant speed.
 
+### The speed of a flow run
+
+In place of `times` and `speeds` the table can name the motion history that a flow run wrote
+([ADR 1300](adr/1300-f1074-registration-solid-case-reads-a-flow-runs-motion-history.md)): a run of the project the case file lies in,
+or a file.
+
+```text
+[transient.speed_history]
+run = "r-20261222T101500-1a2b"           # runs/<id>/output/motions/<motion>.csv of the project
+motion = "rotor"
+
+[transient.speed_history]                # or
+file = "../flow/out/motions/rotor.csv"   # relative to the case file's folder
+motion = "rotor"                         # optional, default the file's name
+flow_case = "../flow/case.toml"          # needed when the file is not in the folder of a run
+```
+
+- **Time and speed** are the columns `time_s` and `speed_rad_s`, linear between the rows; `t = 0` is the start of both runs. The
+  acceleration is the slope of the segment, not the column of the file. The history may be longer than the run, not shorter.
+- **Axis and origin** are those of the motion in the case the flow run had; leave `axis` and `origin` out to take them. If they are
+  given and differ (more than 1e-6 in angle, or 1e-6 of the part's largest radius off the axis), or the axis points the other way, the
+  case is refused as CP007.
+- **The run** must have finished, or been cancelled. A run that is queued, running, paused or failed is refused.
+- **The report** has `speed_history` with the run, the motion, the file, its hash, its rows and time span, and the motion's axis.
+
+`rcfd solid --check`, `solid_check` and `validate_case` find all of this without a run, except the length when `relative_to_mode` sets the step.
+
 ## A rigid element set
 
 `rigid_sets.<name>.element_set` makes a region of the mesh rigid (infinite stiffness; F-1121,
@@ -754,7 +781,8 @@ modal `damping_ratio`, under a one-sided spectrum (`spectrum_frequencies` in Hz,
 along `direction` (`excitation = "base"`, no loads). The outputs are the `components` of the nodes of `set` as `quantity`
 (displacement, velocity or acceleration; under base excitation the acceleration is absolute). The report has `analysis` =
 `random_vibration` and the basis `frequencies`, and with `stress = true` the largest root-mean-square von Mises stress; the
-numbers per output are in the file of `table`. No `.vtu` is written. A zero on a `log_log` table is refused at its list with
+numbers per output are the list `response` (`node`, `component`, `m0`, `rms`, `zero_crossing_rate`;
+[ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) and in the file of `table`. No `.vtu` is written. A zero on a `log_log` table is refused at its list with
 the index.
 
 The rest is F-565 ([ADR 1278](adr/1278-f565-registration-random-response-in-the-case-file.md)). `table = "random.csv"`

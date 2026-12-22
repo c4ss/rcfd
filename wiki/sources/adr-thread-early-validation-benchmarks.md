@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (validation registrations, a reading wave), 3 ADRs, wave 30B to wave 31C; their follow-up diagnoses are ADR 0062 ([[adr-thread-steady-solver-robustness]]) and ADR 0063 ([[adr-thread-early-turbulence]]).
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Wave 30 is the first validation of the solvers against benchmark data read in the same wave (F-006, F-125), with mesh sequences, an observed order and a grid-convergence index for every benchmark, and no solver change ("a proven defect is recorded and reported, not fixed"). Wave 30B covers the incompressible laminar and turbulent cases (cavity, backward step, cylinder, Blasius, channel); wave 30C the thermal, compressible and turbulence cases (heated cavity, Sod, Graetz, pipe, flat plate). Wave 31C then read public sources to turn secondary and unverified citations into read ones. See [[gci-richardson]], [[verification-vs-validation]], [[unverified]].
 

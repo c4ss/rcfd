@@ -5,7 +5,7 @@ sources: [doc-reference-data-f219-immersed-solid, doc-reference-data-f337-immers
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations, diagnoses with result addenda), 17 ADRs, 2026-11-07 to 2026-11-17.
+**How read:** of ADR 1030, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only. How fully the earlier ADRs were read is not recorded.
 
 F-219 (ADR 0218) put a solid inside a Cartesian mesh by a modified forcing, checked on the DFG cylinder benchmarks ([[dfg-cylinder-benchmark]]). Three lines follow: the force and moment (F-337, F-346, F-354), the second-order forcing in transient PISO and its single-corrector stop (F-355, F-466, F-363, F-483, F-482, F-494, F-501, F-515), and moving immersed shapes against body-fitted moving-mesh runs (F-308, F-707, F-731, F-750, F-756). Everything is library or test code; no case key exists. See [[immersed-solid]].
 
@@ -47,6 +48,7 @@ F-219 (ADR 0218) put a solid inside a Cartesian mesh by a modified forcing, chec
 | [0657](../../docs/adr/0657-f731-registration-moving-immersed-shapes-at-lock-in.md) | 2026-11-16 | registration | F-731 | Lock-in at Re 100 (A/D 0.5, f D/U 0.14) | partial; lift amplitude `0.0551` against `0.0478` (15 percent, limit 8.3) | 0671 |
 | [0671](../../docs/adr/0671-f750-registration-moving-immersed-shapes-at-lock-in-where-the-lift-does-not-cancel.md) | 2026-11-16 | scan | F-750 | Lock-in where the lift does not cancel | partial; no candidate qualified, main record not run | 0677 |
 | [0677](../../docs/adr/0677-f756-registration-moving-immersed-shapes-at-lock-in-near-the-natural-frequency-at-the-smaller-amplitude.md) | 2026-11-17 | scan | F-756 | Lock-in near the natural frequency at A/D 0.25 | partial; no candidate qualified (first harmonic changes 49 to 73 per cent across the bracket) | F-765 (todo) |
+| [1030](../../docs/adr/1030-f517-registration-immersed-start-projection-key.md) | 2026-12-05 | registration, stopped | F-517 | A case key for the start projection | stopped before code; todo |  |
 
 ## Key numbers and limits
 
@@ -65,7 +67,7 @@ F-219 (ADR 0218) put a solid inside a Cartesian mesh by a modified forcing, chec
 - ADR 0677 Q4: replace the bracket conditioning by a bounded frequency allowance (changes the acceptance, the maintainer's; it became F-765).
 - ADR 0249 Q1 to Q3; ADR 0268 Q5 to Q7; ADR 0374 Q1 to Q4; ADR 0388 Q1, Q2; ADR 0392 Q2: as listed in the roadmap gaps.
 - ADR 0363 Q4 to Q6: the AMG root cause, the repeat as default, a guard inside `cg` (changes iterates, needs the hash check).
-- ADR 0425 Q2: a case-file key for the start projection (F-517, todo; schema golden).
+- ADR 0425 Q2: a case-file key for the start projection (F-517, todo; schema golden). ADR 1030 stopped before any code: a case file has no section for an immersed body, so the key has nothing to belong to until F-307 (todo) makes one. Its question 1 recommends to wait for F-307 (option (a)).
 - ADR 0234 Q1 to Q6 (F-309): the face flux as part of `modified` (recommendation (a) keep opt-in until Q5; on M2 the drag would move from `-0.17` to `-0.31` percent), a case key `immersed_solids` (schema golden), the refusal as a panic, the continuity measure, the first-order force and moment, `pick_correctors` without D1 to D3. ([[adr-thread-amg-coarse-lu]] holds the root cause of the AMG breakdown of ADR 0363.)
 
 ## Related

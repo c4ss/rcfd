@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1029",
+  "item": "F-1096",
+  "base": "d6911300a9c49df4775586e200b610644d0f7c6d",
+  "status": "done",
+  "note": "ADR 1029, 2026-12-05, done: build_mesh takes the family axial_fan_sector with the 50 keys of mesh.fan as parameters (h_slit and c_grid, stations, constructions, gradings, include_blade), built by today's generator unchanged, refusals with today's texts at /params/<key> or /params/<key>/<index>, and the section provided/fan_sector recording n_blades, the sector angle and the rotor zone; on 12 cases (both shipped fan examples, fan01 and R1 to R9) the built file equals the generator mesh with 0 differences (E1, E2) and all 12 runs of 60 iterations give the generator's bits (E3); defaults bit-identical; MU1 to MU8 caught.",
+  "follow_ups": []
+}

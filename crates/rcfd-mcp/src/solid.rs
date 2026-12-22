@@ -142,6 +142,10 @@ fn load(svc: &Service, args: &Value) -> Result<Loaded, RpcError> {
             in_sandbox(svc, &format!("superelements.{name}.file"), &case.base_dir.join(file))?;
         }
     }
+    // F-1074 (ADR 1300 D10)
+    for (key, file) in case.speed_history_files() {
+        in_sandbox(svc, &key, &case.base_dir.join(file))?;
+    }
     let setup = case.build();
     Ok(Loaded { path, base_dir, setup })
 }

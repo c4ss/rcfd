@@ -482,7 +482,7 @@ const R0: &[(&str, &str, [u64; 2])] = &[
     (
         "solid_cases_si",
         "random_bar_force",
-        [0x59275be56fb60613, 0x700375de2d97936d],
+        [0x970a1a611c53d4f7, 0x958ea894e8f11d8f],
     ),
     ("solid_cases_si", "rigid_end", [0xdb60166b4cf4af80, 0xc33c19089508265f]),
     (

@@ -102,8 +102,8 @@ The headline items of each milestone:
 
 - FAN-01, the reference fan case, stalls. The steady rotating-frame solve of the reference fan does not reach the expected operating point. Several suspected causes have each been ruled out as the single cause, and the diagnosis is open. See [the fan milestone](milestone-fan.md).
 - The structural solver is partly built (crate `rcfd-fem`; plan approved on 2026-11-12, ADR 0270, 0290 and 0310). [The structural solver page](structural-solver.md) says what it covers and where its limits are; it has not been validated against a measured case.
-- Sliding-mesh transient solves, needed for rotor-stator interaction and broadband noise, are not available.
-- The desktop app is being rebuilt. The old egui interface was removed (F-449). The new one (an Electron app in `apps/studio-web`) runs from a checkout, with no installer yet; `docs/tutorials/desktop-assistant.md` shows how to start it.
+- Sliding-mesh transient solves, needed for rotor-stator interaction and broadband noise, run from a case file, laminar or with k-omega SST. No rotor-stator interaction is validated against a measurement.
+- The desktop app is being rebuilt. The old egui interface was removed (F-449). The new one (an Electron app in `apps/studio-web`) runs from a checkout. Its installers are built by a CI workflow (F-820), and none is released yet; `docs/tutorials/desktop-assistant.md` shows how to start it.
 
 ## What we are working on
 
@@ -117,7 +117,7 @@ The first target is a 120 mm axial computer fan. The aim is a parametric fan tha
 
 ### Studio, the new desktop application
 
-Studio treats a project as a folder holding many runs. You will be able to play a run back through time, run several in the background, and chat with Claude Code in a side panel, the Studio's only assistant: the local-model assistant of the old egui app was removed (F-838). The libraries underneath exist and are tested without a window: the project format, a background run service and a time-series store. The Studio is an Electron app that draws with three.js (WebGPU, or WebGL 2); see [the Studio plan](ui-restart-plan.md) and ADR 0800.
+Studio treats a project as a folder holding many runs. Today it plays a run back through time (F-810) and starts, queues, pauses and stops runs that go on in the background (F-807). Since 2026-11-26 it is meant as Claude's canvas ([ADR 0803](adr/0803-the-studio-as-claudes-canvas-record.md)): Claude Code, in its own terminal, does the work through the MCP server and shows results in the open Studio (`show_view`, F-976), and a person reads them there. It is the Studio's only assistant; the local-model assistant of the old egui app was removed (F-838). The Studio is an Electron app that draws with three.js (WebGPU, or WebGL 2); see [the guardrails](studio-guardrails.md), ADR 0800, and [the older plan](ui-restart-plan.md).
 
 ### Faster tests that stay strict
 

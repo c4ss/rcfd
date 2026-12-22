@@ -893,12 +893,28 @@ fn legacy(fam: &str, mesh_lines: &str, tail: &str, key: &str) -> String {
         .unwrap_or_else(|| "(no legacy message)".into())
 }
 
+/// The first name of the `mesh.generator` enumeration that is not a family of `build_mesh` (`listed`: the message of the
+/// refusal of an unknown family), or `nope` when every one is a family (ADR 0999 question 1 (b), ADR 1257).
+fn not_a_family(listed: &str) -> String {
+    let families: Vec<&str> = listed.split("valid: ").nth(1).unwrap_or_default().split(", ").collect();
+    let schema = rcfd_api::schema::case_schema().to_json_schema();
+    let names = schema["properties"]["mesh"]["properties"]["generator"]["enum"].as_array();
+    names
+        .expect("the enumeration of mesh.generator")
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|n| !families.contains(n))
+        .unwrap_or("nope")
+        .to_string()
+}
+
 /// S4: refusals carry the generator's messages and write nothing.
 #[test]
 fn s4_refusals_carry_the_generator_messages() {
     let (root, ws) = setup("s4");
     let fan = serde_json::to_value(ComputerFan::default()).unwrap();
     let fan_toml = fan_table(&ComputerFan::default());
+    let not_family = not_a_family(&refusal(&ws, json!({"family": "nope", "name": "j"})).2);
     let has = |names: &'static [&'static str]| move |m: &str| names.iter().all(|n| m.contains(n));
     type Want = Box<dyn Fn(&str) -> bool>;
     let msg = |l: String| -> Want { Box::new(move |m: &str| m.contains(&l)) };
@@ -1001,7 +1017,7 @@ fn s4_refusals_carry_the_generator_messages() {
         ),
         (
             "(j)",
-            json!({"family": "box_2d", "name": "j"}),
+            json!({"family": not_family, "name": "j"}),
             "/family",
             Box::new(has(&["cavity_2d", "box", "fan_blade"])),
         ),

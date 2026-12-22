@@ -5,7 +5,7 @@ sources: []
 origin: docs/roadmap.json
 origin_commit: 045708b9
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: stable
 ---
 
@@ -19,6 +19,15 @@ status: stable
 A JSON list of ~~786~~ ~~791 (at 5b96a1f8)~~ ~~792 (at 8ee32b1c)~~ ~~794 (at 09647baa; 795 on the merged tree d0fb2b2e, see below)~~ ~~795 (at 8732f2ae, F-886 on main with the wiki; at 930153a4 F-888 done, 404 / 299 / 92)~~ 798 (at 709e302e: 409 done, 300 partial, 89 todo) [[f-item]]s, each with `id`, `title`, `phase`, `deps`, `status` (`done` / `partial` / `todo`), `acceptance`, `gap`, `note` and `milestones`. `docs/ROADMAP.md` and the counts in `docs/roadmap-overview.md` are generated from it ([[doc-roadmap-overview]]). The file holds phases only; the 15 lines of work (categories) are an id list in `scripts/roadmap_progress.py`, in 4 families (Solver, Data, Use, Project). An item in no category, or in two, makes that script exit with an error.
 
 ## Key points
+
+- **At d9f1af34a (2026-12-22): 1075 items, 641 done, 271 partial, 163 todo** (counted from the file). The area pages are regenerated from it. The month's status changes are not listed one by one here; each topic's thread page gives them.
+
+> [!warning] Contradiction — gaps older than the ADRs (read at d9f1af34a)
+> - F-1044 is partial in the file; the lead note in ADR 1297 says done ([[adr-thread-sliding-sst-bdf2-deforming-walls]]).
+> - The gap of F-1068 says no `inertia_from` key exists; ADR 1241 added it ([[adr-thread-solved-motion-and-connectors]]). The gap of F-1073 is older than ADRs 1296 and 1300.
+> - The gap of F-250 still misses a swirl check in the tree and a sector on a named pair (ADRs 1155, 1231), and the gap of F-1031 a sector form and another axis (ADRs 1231, 1262) ([[adr-thread-sliding-mesh-rotor-stator]]).
+> - The gap of F-1092 names F-1204 for the turned axis; in the file that is a structural item, and the axis item is F-1209.
+> - The gap of F-126 lists F-1193, which is done ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
 
 - Status counts at the snapshot: 389 done, 297 partial, 100 todo. They match the overview table of 2026-11-18, line of work by line of work.
 - ~~Status counts at 5b96a1f8: 791 items, 391 done, 297 partial, 103 todo~~; at 8ee32b1c: 792 items, 391 done, 297 partial, 104 todo ([[doc-roadmap-overview]]). F-886 (todo, Quality, docs and validation) was entered on 2026-11-22 on the maintainer's answer to the wiki's citation question: sources read for the Schnerr-Sauer model (ADR 0056), the effectiveness-NTU relations (ADR 0039) and the GCI of ADR 0762, from the open sources the foundations pass found ([[cavitation-and-mass-transfer-models]], [[heat-exchanger-effectiveness-ntu]], [[gci-richardson]]). The difference: F-868 and F-869 partial to done, F-878 and F-879 todo to partial, and five new todo items F-881 to F-885.

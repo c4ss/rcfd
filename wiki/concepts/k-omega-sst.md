@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [turbulence, rans, two-equation]
-sources: [doc-case-schema-turbulence, doc-reference-data-sst-wall, adr-thread-transient-rans, adr-thread-periodic-seam-diffusivity, adr-thread-particle-wall-and-droplets, doc-roadmap-json, adr-thread-early-turbulence, adr-thread-fan01-rotating-solve, ref-menter-1992-nasa-tm-103975, ref-nasa-tmr, ref-davidson-turbulence-notes, adr-thread-fan01-design-point]
+sources: [doc-case-schema-turbulence, doc-reference-data-sst-wall, adr-thread-transient-rans, adr-thread-periodic-seam-diffusivity, adr-thread-particle-wall-and-droplets, doc-roadmap-json, adr-thread-early-turbulence, adr-thread-fan01-rotating-solve, ref-menter-1992-nasa-tm-103975, ref-nasa-tmr, ref-davidson-turbulence-notes, adr-thread-fan01-design-point, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-validation-turbulence-december]
 builds_on: [k-omega-wilcox, k-epsilon, sst-blending-functions, bradshaw-assumption-and-sst-limiter, wall-distance]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -34,6 +34,7 @@ Menter's shear-stress-transport two-equation RANS model: k-omega near walls blen
 
 ## How rcfd uses it
 
+- **December 2026 (F-043, still partial):** the low slope of SST in the log layer follows from the published equations and is not a defect (ADR 1124); on the NACA 0012 the lift agrees with Ladson at three angles and the lift slope is 2.76 % high (ADR 1125) ([[adr-thread-validation-turbulence-december]]).
 - **Constants and wall:** beta* `0.09`, a1 `0.31`, beta1 `0.075`, beta2 `0.0828`; wall omega $10 \cdot 6\nu/(\beta_1 d_1^2)$; production limited to $10\,\beta^* \rho\,\omega k$ ([[doc-reference-data-sst-wall]]). The least accurate range is y+ about 3 to 20; `linearUpwind` for k/omega "diverged in tests" ([[doc-case-schema-turbulence]]).
 - **Validation state (F-043 partial):** flat plate misses White's 5 percent band (`-7.36%` at x = 0.97) though it is `-0.7` percent from the TMR CFL3D value; wall-resolved BFS reattachment SST `6.554` against `6.16` to `6.36` ([[doc-roadmap-json]] via [[roadmap-turbulence]], [[doc-reference-data-sst-wall]]).
 - **Transient (F-286 done):** SST on the outer iterations of `pimple` on a static mesh, one sweep per outer iteration with the momentum's time derivative; BDF2 order `2.0450` from a start that meets the walls (S3'); `piso` is refused ([[adr-thread-transient-rans]]).
@@ -42,6 +43,7 @@ Menter's shear-stress-transport two-equation RANS model: k-omega near walls blen
 - **Early checks and the flat-plate diagnosis (added by p3-records-a):** SST and BSL were checked against the CFL3D flat-plate reference in ADR 0015 (B1, B3 met; B2 White curves, B4 y+~1 stability, B5 wall-resolved step missed). After the wave 30C validation missed D1, D3 and the D2 log-law fit, three diagnoses followed: ADR 0063 (no defect; a first-order sensitivity to the published wall-face omega factor 10), ADR 0070 (term-by-term audit of `sst.rs` against TMR, no defect; observed order 0.66) and ADR 0074 (on the TMR nested grids rcfd converges with order 1.07, but lies 0.82 to 0.87 percent below the mean of three incompressible codes, still open) ([[adr-thread-early-turbulence]]).
 - **On the rotating FAN-01 passage (added by p3-records-a):** ADR 0075 fixed the SST relative wall velocity (Galilean-invariance error from 2.88e-1 to 3.65e-10 of U_cl at y+ 30) and ADR 0078 let `k_omega_sst` accept a `moving_wall`; the F-126 attempt 3 ran SST with `upwind`; ADR 0111 found the SST change criterion of the stop rule "NOT A DEFECT" ([[adr-thread-fan01-rotating-solve]]).
 - **Check H again (ADR 0767, 2026-11-22):** the same two runs repeated with the outer-iteration velocity record reproduce ADR 0766 to 5e-10 and do not decide either; in every step the unrelaxed 5th outer iteration moves the velocity about as far as the 1st, a property of the relaxed outer loop that a laminar cavity shows too ([[adr-thread-fan01-design-point]]).
+- **On moving meshes (December 2026):** SST runs on a sliding annulus or sector pair from a case file (F-1046 partial, ADR 1273) and, in the library only, on a deforming mesh (F-1048 partial, ADR 1295) ([[adr-thread-sliding-sst-bdf2-deforming-walls]]).
 - **Transient SST on the bladed FAN-01 passage (ADR 0766, check H):** SST on `pimple` with 5 outer iterations and BDF2 on B2 ran 5 498 and 10 996 steps (1.43 and 1.26 s per step) without a failure or guard trip; the hub-pocket oscillation decays, but the run does not decide by the registered outer-iteration rule. F-885 adds a record of the velocity change of each outer iteration ([[adr-thread-fan01-design-point]]).
 
 ## Related
@@ -51,5 +53,5 @@ Menter's shear-stress-transport two-equation RANS model: k-omega near walls blen
 
 ## Open questions
 
-- NACA0012, generalised k-omega/EARSM and the low-Re toggle are not done (F-043 gap) ([[roadmap-turbulence]]).
+- ~~NACA0012, generalised k-omega/EARSM and the low-Re toggle are not done (F-043 gap)~~ Left at d9f1af34a: a wall-resolved aerofoil, angles above 8 degrees, generalised k-omega and EARSM; the low-Re toggle exists in the library as the Wilcox model ([[roadmap-turbulence]]).
 - The 0.82 to 0.87 percent offset below the TMR mean on the nested grids is open (ADR 0074) ([[adr-thread-early-turbulence]]).

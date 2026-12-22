@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda, one audit ADR), 7 ADRs: wave 17C (headless GUI verification) and wave 47A to 47E plus the audit of 2026-10-27.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Wave 47 (2026-10-26) built the headless layers of the Studio plan of `docs/ui-restart-plan.md` ([[doc-ui-restart-plan]]) as separate crates, each before any UI: the project folder (L1, `rcfd-project`), the run service (L2, `rcfd-runner`), the time-series field store (L3, `rcfd-tsstore`), an offscreen wgpu render core (L4, `rcfd-render`) and the Claude Code bridge (L6, `rcfd-claude`). ADR 0128 then fixed sixteen audit findings across them and `rcfd-api`. The first three crates are still in the workspace; `rcfd-render` and `rcfd-claude` were removed later, when the Electron [[studio]] replaced the egui track (F-838; `rcfd-claude` on 2026-11-17) ([[doc-architecture]]). Wave 17C (ADR 0025) is the earlier headless check of the egui GUI and assistant.
 

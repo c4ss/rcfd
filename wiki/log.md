@@ -367,3 +367,56 @@ Append-only. Newest at the bottom. Entry header: `## [YYYY-MM-DD] <op> | <title>
 
 - Thread: [[adr-thread-structural-case-file-and-fan-blade]] (ADR 0797 row, F-889 done).
 - Sources re-read at 045708b9: [[doc-solid-case-file]], [[doc-roadmap-json]], [[doc-roadmap-overview]]; [[overview]] revised (801 items, 421 / 294 / 86).
+
+## [2026-12-22] ingest | December slice: moving meshes, mesh recipes, case checking, the fan (d9f1af34a)
+
+- New threads: [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]], [[adr-thread-moving-wall-loads-and-aerodamping]], [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-mesh-file-readers]], [[adr-thread-validate-case-diagnostics]], [[adr-thread-turbomachinery-interfaces-and-blade-passages]].
+- Threads extended: [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-layering-remeshing-ale]], [[adr-thread-overset]], [[adr-thread-fan01-design-point]], [[adr-thread-mcp-tools]], [[adr-thread-structural-case-file-and-fan-blade]].
+- Sources re-read: [[doc-dynamic-mesh]], [[doc-mcp-tools]] (project tools), [[doc-mesh-import]], [[doc-fan-project-breakdown]] (unchanged), [[doc-roadmap-json]]. The roadmap area pages are regenerated.
+- Contradictions recorded with a callout: remeshing and overset "not in the tree" ([[doc-dynamic-mesh]]); who writes `.rcfdmesh` ([[doc-mesh-import]]); tool descriptions behind the tools ([[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-validate-case-diagnostics]]); roadmap gaps older than the ADRs ([[doc-roadmap-json]]); the fan plan's status tables ([[doc-fan-project-breakdown]]); F-126 and F-1193 ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
+- Not ingested: the backlog in [[ingest-plan]].
+
+## [2026-12-22] ingest | December slice 2: user documents, the solid case file, structural entry points (d9f1af34a)
+
+- New threads: [[adr-thread-solid-case-analyses-and-materials]], [[adr-thread-solid-case-regions-and-shells]]. New section page: [[doc-case-schema-motions-connectors]]. Twenty new pages of `docs/reference-data.md` sections, copied by a script, listed on [[doc-reference-data]].
+- Threads extended with a section "December 2026": [[adr-thread-structural-beams-shells]], [[adr-thread-structural-dynamics-harmonic]], [[adr-thread-structural-modal-buckling-cyclic]], [[adr-thread-structural-fatigue-and-radiated-sound]], [[adr-thread-structural-materials-nonlinear]]; and [[adr-thread-structural-case-file-and-fan-blade]] with the entry points.
+- Sources: [[doc-readme]], [[doc-studio-coverage]], [[doc-solid-case-file]] and [[doc-roadmap-overview]] re-read whole; of the others (case schema, structural solver, interchange formats, co-simulation, Python, mesh quality, reactors, acoustics, guardrails, design, changelog, tests, example projects, agent rules, lead process, briefs) the difference since the last reading, in full. Each page says so on its Origin line.
+- How the ADRs were read is on each thread: 1270, 1271, 1278, 1279, 1280, 1282, 1287, 1288 and 1293 in full, 1284 and 1285 nearly so, 0873 without its results addendum, the rest by digest.
+- Contradictions recorded: README lines 24, 29, 66 and 123 and its milestone table ([[doc-readme]]); `docs/roadmap-overview.md` line 105 ([[doc-roadmap-overview]]); `docs/structural-solver.md` lines 36 and 306 ([[doc-structural-solver]]); sliding on a named pair ([[doc-case-schema-mesh-generators]]); chunked HDF5 data ([[doc-interchange-formats]]).
+- Not ingested: the backlog in [[ingest-plan]].
+
+## [2026-12-22] ingest | December slice 3: feature registry, Studio canvas, structural re-runs, turbulence and validation (d9f1af34a)
+
+- New threads: [[adr-thread-feature-registry]], [[adr-thread-studio-canvas]], [[adr-thread-studio-reliability]], [[adr-thread-structural-partials-rerun]], [[adr-thread-validation-turbulence-december]].
+- Nine threads brought up to the answers of 2026-11-25: [[adr-thread-daily-gate-and-edit-lock]], [[adr-thread-early-physics-models]], [[adr-thread-early-workflow-and-partials]], [[adr-thread-fan01-rotating-solve]], [[adr-thread-mcp-tools]], [[adr-thread-process-measures-and-roadmap-form]], [[adr-thread-simulation-milestones-validation]], [[adr-thread-studio-electron]], [[adr-thread-vof-multiphase-particles]].
+- Status corrected on the structural threads and six concept pages: 73 table rows name the ADR that closed the item. On [[adr-thread-solid-case-analyses-and-materials]] the lost output list is said to be corrected in the batch that lands next.
+- Repaired: formulas broken by control characters on four pages.
+- How read: ADRs 0803, 0825, 1024, 1125, 1166, 1167, 1182 and 1184 in full, the design section of 0947 and the end of 1289 in full, the additions of 2026-11-25 in full; the rest by digest, and those pages give no numbers from them.
+- Contradictions recorded: the count of missed points in ADR 1182 against its gap text ([[adr-thread-validation-turbulence-december]]); the roadmap gap of F-1164 against ADR 1289 ([[adr-thread-studio-reliability]]); the copy that ADR 0796 removes is still in `raw/` ([[adr-thread-vof-multiphase-particles]]).
+- Not ingested: the backlog in [[ingest-plan]].
+
+## [2026-12-22] lint | copy of Folden and Aschmoneit (2023) removed
+
+- `raw/` file removed by the maintainer's answer of 2026-11-25 (ADR 0796, answer 3): the arXiv page and the PDF's first page do not agree on the licence. The citation stays on [[ref-folden-aschmoneit-2023-cavitation-models]].
+
+## [2026-12-22] ingest | December slice 4: speed, CGNS and HDF5, new physics records, left-overs, two second readings (d9f1af34a)
+
+- New threads: [[adr-thread-speed]], [[adr-thread-cgns-and-hdf5]], [[adr-thread-bubble-column-and-venturi]], [[adr-thread-combustion-references]], [[adr-thread-engine-milestone]], [[adr-thread-harmonic-balance-and-flutter-plan]], [[adr-thread-python-module-and-fmu]].
+- Threads extended: [[adr-thread-mesh-file-readers]] (eleven earlier runs), and one or two ADRs each on [[adr-thread-workspace-layer]], [[adr-thread-studio-electron]], [[adr-thread-structural-dynamics-harmonic]], [[adr-thread-structural-rotordynamics]], [[adr-thread-structural-modal-buckling-cyclic]], [[adr-thread-coupled-periodic-faces]], [[adr-thread-design-hypothesis-record]], [[adr-thread-immersed-solid]], [[adr-thread-acoustic-wave-solver]], [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-overset]].
+- Read in full and given their numbers: [[adr-thread-structural-partials-rerun]] (66 ADRs, by four reading agents, each number checked against the ADR text by a script) and [[adr-thread-feature-registry]] (11 ADRs).
+- How read: of the other ADRs the result sections, amendments and addenda in full, the designs by digest; the exceptions are on each thread.
+- Contradictions recorded: the numbers F-1209 to F-1211 in the gap of F-054 ([[adr-thread-combustion-references]]); the gap of F-014 against ADRs 1210 and 1239 ([[adr-thread-cgns-and-hdf5]]); roadmap notes of F-555 and F-419 and ten merge notes on mutations against the ADRs ([[adr-thread-structural-partials-rerun]]).
+- Corrected: on [[adr-thread-feature-registry]], `switch_restore` is a function, not a field.
+- Not ingested: the backlog in [[ingest-plan]].
+
+## [2026-12-22] ingest | December slice 5: gate, tests and process; second readings of the two Studio threads (d9f1af34a)
+
+- New threads: [[adr-thread-gate-selection-and-run-time]], [[adr-thread-merge-scripts-and-pull-request-check]], [[adr-thread-linux-against-windows-results]], [[adr-thread-studio-ci-job]], [[adr-thread-flaky-tests-and-red-gates]]. They hold the last 46 ADRs that no page linked to.
+- Read in full and given their numbers: [[adr-thread-studio-canvas]] (48 ADRs) and [[adr-thread-studio-reliability]] (15 ADRs). Both gained a section on what each ADR found.
+- Brought up to date: [[gate]], [[push-main]], [[process-ledger]], [[process-report]], [[edit-lock]], [[mutation-testing]], [[overview]], and [[adr-thread-daily-gate-and-edit-lock]] (F-736, F-764 and F-858 now partial, F-968 done). Links added on five more threads.
+- How read: every ADR of the seven threads in full, by reading agents, with amendments and addenda; a script compared the numbers with the ADR texts. The run logs the ADRs cite were opened only where a page says so.
+- Corrected on [[adr-thread-studio-canvas]]: the retirement of G19 and the new G23 are the lead's decisions in ADR 0803, not answers of the maintainer; two questions are open with the maintainer (ADRs 1056 and 1057), where the page had said none; F-981 is partial because of a failed test, not because of the case editor.
+- Corrected on [[adr-thread-studio-reliability]]: the three popover items have three causes, not one; no measurement shows that the plain write cures the refused replace of F-998; ADRs 0835 and 0853 end as partial, and done is the lead's decision.
+- Contradictions recorded: about 45, most of them a roadmap gap, note or acceptance that is older than the ADR; each stands on its thread as a callout.
+- A "How read" line added to 41 threads of November that had none. It says that the depth of that reading is not recorded.
+- [[ingest-plan]]: nothing is left of the backlog of December.

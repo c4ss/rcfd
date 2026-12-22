@@ -1,11 +1,11 @@
 ---
 type: source
 tags: [adr-thread, fan, fan-01, mrf, rotating, rotor-stator, f-126]
-sources: [adr-thread-fan01-design-point, doc-roadmap-json, doc-milestone-fan, doc-meshing, adr-thread-naca0012-sa-drag, doc-designs-exp-rot, doc-designs-m-fan-b]
+sources: [adr-thread-fan01-design-point, doc-roadmap-json, doc-milestone-fan, doc-meshing, adr-thread-naca0012-sa-drag, doc-designs-exp-rot, doc-designs-m-fan-b, gci-richardson]
 origin: docs/adr/ (ADR list below)
-origin_commit: 5b96a1f8
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 5b96a1f8 (re-read 2026-11-22 for the changes to ADR 0762 and the new ADRs 0765, 0766, which live on [[adr-thread-fan01-design-point]]).
 **Kind:** ADR thread. Created by the moving-meshes job (P3) as the home of the F-126 / FAN-01 chain; the wave ADRs of that chain (file names without an item, for example 0075, 0078, 0086, 0109, 0110, 0112, 0113, 0115, 0116, 0117, 0174 to 0181) belong to the records job, which adds them here. Until then this page holds only the item-level state and the links to the transient rotor-stator path.
+**How read:** the text added on 2026-11-25 to ADR 0762 ("Sources read") was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded.
 
 F-126 is the hub item of the `fan` milestone in this category: "Turbomachinery rotating interfaces: frozen-rotor and stage (mixing-plane) interfaces with sector periodicity" ([[doc-roadmap-json]]). Its steady path is the rotating frame ([[mrf]]) on the FAN-01 blade passage ([[fan-01]], [[fan-passage-mesh]]); its transient alternative is the sliding interface ([[adr-thread-sliding-mesh-rotor-stator]]).
 
 ## Current state
 
+- **The mesh-convergence band of ADR 0762 was read against its source** (F-886, [0796](../../docs/adr/0796-f886-registration-three-formulas-read-against-their-open-sources.md); Celik et al. 2008, the publisher's policy copy, Eqs. 1 and 3 to 7). The order, the factor 1.25 and the relative index agree. The cap $\min(p, 1)$ of the order is in no equation of the source: it is a rule of this repository. With it the half-width is wider than Eq. 7 gives, by the factor 1.50 for the torque and 1.99 for the pressure rise. The band and the result of F-870 are unchanged ([[gci-richardson]]).
 - **Newest (2026-11-22): check H of ADR 0183 has been run** (ADR 0766, F-879, partial): on B2 with SST, `pimple` with 5 outer iterations, BDF2 and seam diffusivity `pair`, from the uniform start, H(dt) and H(dt/2) of 0.2532 s each "does not decide": H(dt) meets the outer-iteration substitute D-2 at 43.76 % of the window's steps against 99 %, so the class is NOT EVALUABLE. Observed, not a class: the hub-pocket oscillation at the six site cells decays below 1e-4 m/s in the last flow-through time in both runs. The maintainer's answer (ADR 0766 Q1 (a)) enters F-885: an opt-in record of the velocity change of each outer iteration and check H again by ADR 0183's own rule; "The existing records are not read as STEADY." The convergence rule of F-870 waits on F-885 (ADR 0766 Q2). Beside it ADR 0765 (F-878) finds the rotor's Euler work and outflow kinetic energy close to the measured LDA values and the missing pressure rise in loss or recovery; loss budget F-882 and wall-pressure reading F-883 entered. Detail on [[adr-thread-fan01-design-point]].
 - **F-126 is partial** (roadmap gap at 2e94e5ef): "The acceptance (a public compressor case reproducing pressure ratio and efficiency within published scatter) is not attempted. Also missing: MRF on the bladed FAN-01 passage (blade wall refused by the revolution check), compressible mixed-out state, rothalpy, a downstream-velocity constraint, and transient and coupled solvers." ([[roadmap-moving-meshes-rotors-and-coupling]]).
 - **Transient rotor-stator from a case file exists** for laminar constant-property piso / pimple with Euler: full annulus (F-303, ADR 0637) and sector (F-711, ADR 0646) on the cylindrical-interface generators, which carry no blade ([[adr-thread-sliding-mesh-rotor-stator]]). No ADR of the moving-meshes list runs a sliding interface on the bladed FAN-01 passage or with turbulence.

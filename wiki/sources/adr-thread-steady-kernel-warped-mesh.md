@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registration, code-change record, diagnosis with an opt-in fix), 3 ADRs, 2026-11-06.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 F-246 (ADR 0193) added two pressure-interpolation variants to the steady SIMPLE kernel, `skew_corrected` (V1) and `body_force_weighted` (V2), under the case key `solver.pressure_interpolation` (default `linear`). Its warped-mesh clause failed for a reason outside the variants: the default kernel and both variants diverge on F-208's warped mesh W from $n = 32$. F-285 (ADR 0198) diagnosed that divergence in the deferred-correction pressure step and built an opt-in fix, `SimpleSolver::implicit_non_orth_pressure`. ADR 0196 records one decided code change of F-246 (its R2 record). See [[simple]] and [[mesh-quality]].
 
