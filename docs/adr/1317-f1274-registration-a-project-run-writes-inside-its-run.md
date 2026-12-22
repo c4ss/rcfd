@@ -1,0 +1,136 @@
+# ADR 1317: F-1274 registration: a project run writes inside its run's folder
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1274 and before any run of its checks.** Results go in addenda at the end;
+nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1274-project-run-writes-inside.md` ([the brief](briefs/f1274-project-run-writes-inside.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1274-project-run-writes-inside`, base
+1da1015d4, scratch folder `E:/projects/cfd/w49i-work/f1274-project-run-writes-inside-scratch`.
+
+Size (agent): done; 0; 0; 0; 350000
+
+## The acceptance (from the brief), by clause
+
+(a) A run of a solid case started through the runner refuses, at the key and before the solve, every file of `solid_case::OUTPUT_KEYS` that
+leads outside the run's output folder, on at least two seeded cases for each key such a run writes; (b) solid cases whose names stay inside, and
+`rcfd-solid-run` started by hand without the option, keep their bytes. From the brief: (c) every file that a project run of a flow case can
+write by a name taken from the case or its options is listed with where it can lead, and those that leave the run's folder are closed in the
+same way or reported; (d) `validate_case` accepts a `mesh.file` behind a link that stays inside, as a run does; (e) `rcfd check --inputs`
+lists the solid case of `inertia_from` with its mesh and superelement files, each file once, sizes and hashes as for the others, so that a
+site run carries them.
+
+## What was read
+
+rcfd-workspace: `solid_run.rs`, `meshes.rs`. rcfd-api: `solid_case.rs` (`OUTPUT_KEYS`, `output_files`, the writers), `case.rs`, `inputs.rs`,
+`inertia_from.rs`, `chain.rs`, `runctl.rs`, `fieldstore.rs`, `postproc.rs`, `motion_history.rs`, `particle_run.rs`, `sim.rs` (`Simulation::new`),
+`validate_case.rs`. rcfd-cli: `main.rs` (`cmd_run`), `cmd_w19c.rs`. rcfd-runner: `runner.rs`, `site/remote.rs`, `site/agent.rs`. rcfd-mcp:
+`project.rs`, `solid.rs`. Every `fs::write`, `File::create`, `OpenOptions` and `create_dir_all` of the library crates was searched. The file list and
+`revisions.rs` of branch `f1034-land`. No external source.
+
+**A solid run** writes `output.vtu` and `output.report`, each joined to `--out` and not asked. The other five keys are not written by a project
+run, or the run is refused later ([ADR 0840](0840-f990-registration-structural-runs-in-a-project.md)).
+
+**A flow run.** The runner gives `--out`, `--store-dir`, `--status-file`, the stop and pause files, all in the run's folder. With `--out`,
+`output.directory` is not used. What is then written:
+
+| File | Name from | Can it leave |
+|---|---|---|
+| `solution.vtu`, `monitors.json`, `.csv`, `report.html`, `chemistry.json`, `restart.rcfd`, `particle*.*`, `motions/summary.json`, `snapshots/snapshot_<n>.vtu`, `particles_<n>.vtp`, the field store | fixed, or a number | no |
+| `motions/<motion>.csv` | `[motions.<name>]` | yes: joining an absolute name replaces the folder |
+| `<stage>/...` of a chain (all its files) | `[chain.stages.<name>]` | yes: absolute, or `..` |
+| `sample_<name>.csv` | `[postprocessing.samples.<name>]` | by `x/../../..`, if a name with dots gets through the settings tree (their paths are split at dots); the base run will say |
+| `wall_<patch>.vtp` | the wall patches of the mesh, which a mesh file names | by `x/../../..` in a mesh file |
+| `particles.output_file` | the key | not written by a run (library hooks only) |
+
+## Design
+
+**D1. The rule is about the name alone.** `rcfd_api::case::leads_outside(name)`: the name, as joined to the output folder, has a drive, a root, or a
+`..` that climbs above the folder. `sub/../x.vtu` stays inside. An absolute name is always refused: the folder of a run is made at its submit, so
+no case can name it. No link is asked, because the folder is new and no name in a case makes a link. So the pre-launch check, which has
+no `--out`, and the run give the same answer. `../x` is refused too although it is still in `runs/<id>`: there lie the run's own records
+(`status.json`, `run.json`).
+
+**D2. No new option.** `--root` of ADR 1310 already marks a project run in `rcfd run` and `rcfd-solid-run`; it now also confines the names of the
+files written. Without it nothing changes.
+
+**D3. Solid.** `SolidCase::outputs_outside()` gives a diagnostic at the key for each of `output_files()` that leads outside, all seven keys, so a key
+that a project run writes later is covered. `rcfd-solid-run` asks it in `load`, before the build.
+
+**D4. Flow.** Under `Case::sandbox`, `Simulation::new` refuses the names of the table: `motions.<name>`, `chain.stages.<name>` (the stages of the
+sequence), `postprocessing.samples.<name>` before the mesh is built, and the patches at `postprocessing.derived` once the mesh is known. The
+chain of `rcfd run` asks before its first stage. The run service and `rcfd-mcp --root` set the same sandbox and refuse the same names.
+
+**D5. The words** are "leads outside the run's output folder", not "outside the sandbox", so that the runner does not add its advice to import a mesh.
+
+**D6. Links.** `validate_case` keeps `resolve_mesh_file`; what that refuses is accepted when the file exists, is not the project folder itself, and the
+rule of a run (`outside_sandbox`) finds it inside. One function in `meshes.rs`. Other users of `resolve_mesh_file` are not changed.
+
+**D7. Inputs.** After the present entries, `case_inputs` lists for each motion `motions.<n>.inertia_from.solid_case`, then
+`motions.<n>.inertia_from.solid_case:mesh.file` and `...:superelements.<name>.file`, written relative to the flow case so that a site places them where the
+solid case looks. A file already listed is not listed again. A solid case outside the sandbox is listed and not opened. `inertia_from::files_outside`
+and this list use one function for the files a solid case reads.
+
+**Where F-1034 meets this.** That branch moves `validate_case`'s `confine` from `rcfd-mcp/src/project.rs` to `rcfd-workspace/src/revisions.rs`
+(`check`). The landing takes its side of `project.rs` and calls D6's function in `check` instead of `resolve_mesh_file`. It also touches `sim.rs`, elsewhere.
+
+These choices are taken on the maintainer's standing instruction (take the recommended option).
+
+## Checks
+
+Test `crates/rcfd-mcp/tests/project_outputs_f1274.rs`, with a folder that holds `project/` and `outside/`; runs are started with the runner's client.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W1 | a | solid seeds through the runner: `output.vtu` and `output.report` each by `../`, by a longer `..` path, by `x/../../` and by absolute path; the five other keys each by `../` and absolute: `failed`, the reason names the key and "outside the run's output folder" and not `import_mesh`, no `launched` event | 18 of 18 | acceptance | met | exact | code verification |
+| W2 | a, c | with `mem_mb` (no pre-launch check) one seed each of `output.vtu`, `output.report`, a motion, a stage: `failed`, the same words, step 0 | 4 of 4 | acceptance | met | exact | code verification |
+| W3 | c | flow seeds, two each of a motion, a stage, a sample, a patch of a mesh file: as W1, at the keys of D4 | 8 of 8 | brief | met | exact | code verification |
+| W4 | a, c | after W1 to W3 the test's folder outside `project/runs` and `.rcfd` holds the same files with the same bytes, and no refused run has a file by a name of its case | equal | acceptance | met | exact | code verification |
+| L1 | d | `validate_case` on a flow `mesh.file`, a solid `mesh.file` and a superelement file behind a link that stays inside: no error at the key; the two mesh cases run to `finished`; the same three behind a link that leads outside: an error at the key | 6 of 6, 2 of 2 | brief | met | exact | code verification |
+| I1 | e | `rcfd check --inputs --root` on a case with two motions that name one solid case with a mesh file and a superelement file: the three files, each once, with the hash and bytes of `filehash`; a solid case outside: exit 3 at the key and nothing of its content listed | all | brief | met | exact | code verification |
+| E1 | b | solid and flow controls through the runner, names inside (plain, and `sub/../name` where Windows and Linux both take it): digest of `output/`, against the base | equal | acceptance; [tolerances](../process/tolerances.md), bit-identity | equal | exact | unchanged default output |
+| E2 | b | by hand without `--root`, seeds of W1 (`output.vtu`, `output.report`) and W3 (motion, stage) that lead to a folder of the test: they write there; digest against the base | equal | acceptance | equal | exact | unchanged default output |
+
+Test `crates/rcfd-runner/tests/site_inertia_f1274.rs`:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| S1 | e | a run on the tests' `exec` site of a case whose `inertia_from` names a solid case with a mesh file: `finished`, and `solution.vtu` and the motion's history equal the local run's | equal bytes | brief | met | exact | code verification |
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B1 | b | unedited: the lib tests of rcfd-api, rcfd-runner, rcfd-workspace, rcfd-mcp; `baseline_hashes`; the tests of ADR 1310, of chains, samples, motions, `inertia_from`, `validate_case`, `solid_run`, structural and project runs, run records, sites, `check --inputs` | pass, or fail the same way on the base | rule 3 | pass | exact | unchanged default output |
+| Q1 | rule 7 | `fmt_check.py` and clippy `-D warnings` of the touched crates, `docs_site`, the proposal, every tracked `*.mutation.patch` applies, `process_report.py --check` (only `docs/adr/index.md` may be not current) | as stated | the rules | met | exact | code verification |
+
+**Mutations**, on a `git archive` copy with a `CARGO_TARGET_DIR` of its own, run once:
+
+| Id | Change | Must be caught by |
+|---|---|---|
+| MU1 | the solid driver does not ask for its outputs | W1 (committed as `project_outputs_f1274.mutation.patch`) |
+| MU2 | the rule counts no `..` | W1, W3 |
+| MU3 | the rule lets an absolute name through | W1, W3 |
+| MU4 | the chain of `rcfd run` does not ask | W2 |
+| MU5 | the patches are not asked | W3 |
+| MU6 | `validate_case` follows no link again | L1 |
+| MU7 | the files of the solid case are not listed | I1, S1 (committed as `site_inertia_f1274.mutation.patch`) |
+| MU8 | a file already listed is listed again | I1 |
+
+### The registered run
+
+Release, `CARGO_BUILD_JOBS=2`, `CARGO_TARGET_DIR` under the scratch folder, written with `\`. The digests are recorded first, on a copy of the base,
+which is also the negative control of W1 to W4, L1, I1 and S1. Then each test once, B1, Q1, the mutations, and one hosted gate read by the lead.
+
+## Decision rule
+
+F-1274 is **done** if every check holds in the one run and MU1 to MU8 are caught; else **partial**, with the misses named. A miss is recorded as a
+miss. A faulty test set-up is amended openly without changing a limit, and the first test is kept as an ignored record.
+
+## Not covered
+
+Names of Windows devices (`NUL`, `COM1`) and alternate streams; two names that differ in case only; a solid case that `validate_case` accepts
+although its output names lead outside the run's folder (the tool `solid_run` may write there, so it is no error of the case); files named by options that a person
+gives by hand; a site whose own engine is older.
+
+## Open questions for the maintainer
+
+None.
