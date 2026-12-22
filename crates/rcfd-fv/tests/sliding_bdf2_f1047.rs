@@ -320,6 +320,32 @@ fn v1_the_first_step_is_the_euler_step() {
     }
 }
 
+/// The same after Euler steps, when the solver already holds an older velocity (added after the run, ADR 1286 addendum).
+#[test]
+fn v1_the_first_step_after_euler_steps_is_the_euler_step() {
+    let after = |steps: usize| {
+        [BDF2, EULER].map(|scheme| {
+            let iface = annulus();
+            let cur = iface.mesh_at(0.25 * Q).unwrap();
+            let pair = SlidingPair::Annulus { iface, cur };
+            let (mut s, mut join) = rotor(pair, "cylinder", "farfield", EULER);
+            let mut src = source(0.25 * Q);
+            for n in 0..3 + steps {
+                if n == 3 {
+                    join.set_bdf2(scheme == BDF2).unwrap();
+                    s.settings.time_scheme = scheme;
+                }
+                step_explicit(&mut src, &mut join, &mut s, 0.01).unwrap();
+            }
+            s.u.values
+        })
+    };
+    let [b, e] = after(1);
+    assert!(b == e, "the first step after the switch");
+    let [b, e] = after(2);
+    assert!(b != e, "the second step after the switch");
+}
+
 // ---------------------------------------------------------------- W1: the walls of the rotor
 
 #[test]

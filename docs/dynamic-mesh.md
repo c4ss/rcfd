@@ -15,7 +15,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
 ## Limits and gaps
 
 * Euler time scheme only (PISO/PIMPLE) in the case tree. The library's moving-mesh step takes BDF2 as an opt-in since F-345
-  (ADR 0379; see "BDF2 on a moving mesh" below); `step_sliding` and `replace_mesh` stay Euler-only.
+  (ADR 0379; see "BDF2 on a moving mesh" below), and so does the sliding step since F-1047 (ADR 1286); `replace_mesh` stays
+  Euler-only.
 * No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
@@ -235,6 +236,22 @@ The sources take the volume of the start of the step: with the geometric conserv
 not `V1`, keeps a uniform decaying k and omega uniform and equal to the mesh at rest, while every flux stays conservative.
 The two faces of a wrap pair take one diffusivity and each other's new value. The wall distance is exact and renewed every
 step (cells times wall faces, on a sector three times the faces), which is a visible cost on large meshes.
+
+## BDF2 on the sliding mesh (F-1047, ADR 1286; library only)
+
+The case key `solver.time_scheme` is refused with `[mesh.sliding]`. In the library `Simulation::set_sliding_time_scheme` (or
+`SlidingJoin::set_bdf2` with the solver's scheme) steps the annulus and the sector pair with BDF2, also with k-omega SST and a
+solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple::sliding_bdf2` holds the method:
+
+- the mesh flux is the three-level one, closed on the interface against `(c0 V1 - c1 V0 + c2 V00)/dt`, so a uniform flow stays
+  uniform with any step sizes and rotor speeds;
+- the face fluxes of both old levels are projected onto the new interface faces;
+- the walls of the rotor take the three-level mesh flux and pressure gradient;
+- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes.
+
+On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor) halving the step divides the time error by 3.9;
+Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
+`angle_expression`.
 
 ## Overset meshes (F-134, ADR 0219; library only)
 

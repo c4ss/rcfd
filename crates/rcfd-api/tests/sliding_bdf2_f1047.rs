@@ -166,6 +166,25 @@ fn i1_i4_one_sub_iteration_is_the_explicit_step_and_not_eulers() {
     }
 }
 
+/// V1 with SST: the first BDF2 step after Euler steps is the Euler step (added after the run, ADR 1286 addendum).
+#[test]
+fn v1_the_first_step_after_euler_steps_is_the_euler_step() {
+    let euler = TimeScheme::ImplicitEuler;
+    let (mut a, mut b) = (sim(false, 1e-3, euler, None), sim(false, 1e-3, euler, None));
+    for _ in 0..3 {
+        step(&mut a);
+        step(&mut b);
+    }
+    a.set_sliding_time_scheme(BDF2).unwrap();
+    step(&mut a);
+    step(&mut b);
+    let d = differ(&a, &bits(&b));
+    assert!(d.is_empty(), "V1: {d:?} differ");
+    step(&mut a);
+    step(&mut b);
+    assert!(differ(&a, &bits(&b)).contains(&"omega"));
+}
+
 /// With the inertia 1e200 the torque does not move the speed, so every trial of a step is the explicit step.
 #[test]
 fn i2_two_trials_at_one_speed_are_one() {
