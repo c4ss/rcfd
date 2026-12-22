@@ -2655,7 +2655,9 @@ Static errors are located (exit 3, nothing runs):
 ## Wave 20B: `dynamic_mesh` (F-063, F-229, ADR 0033)
 
 `dynamic_mesh` moves the mesh in incompressible laminar `piso` / `pimple` runs with `solver.time_scheme = "euler"`, and
-since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic-mesh.md`. Every key is inert while
+since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic-mesh.md`. `turbulence.model = "k_omega_sst"` runs too, with
+`motion = "prescribed"` and `deformation` `rigid` or `smoothing` (F-1259, ADR 1309); with a six-degree-of-freedom body, a solved motion of
+`[motions]` or layering it is a located error at `dynamic_mesh.enabled`, as every other model is. Every key is inert while
 `dynamic_mesh.enabled = false` (the default) and older cases are unchanged. Unset values: empty strings and lists, 0.
 
 | key | type, default | meaning |
