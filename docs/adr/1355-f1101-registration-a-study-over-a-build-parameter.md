@@ -1,0 +1,106 @@
+# ADR 1355: F-1101 registration: a study over a build parameter builds the mesh file of each variant
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1101 and before any run of its checks.** Files were read; nothing was compiled or run.
+Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1101-study-build-parameter.md` and under
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1101-study-build-parameter`: be2bcb4f1 (the base B) with `f1099-refine-built-mesh` (ea92c45a3,
+[ADR 1343](1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md)) merged as 42e992ba3. It lands after F-1099. Scratch folder `E:/projects/cfd/w49i-work/f1101-study-build-parameter-scratch`.
+
+Size (agent): done; 0; 0; 1; 330000
+
+## The acceptance, in clauses
+
+- **c1** A study of `crates/rcfd-api/src/study.rs` may name a build parameter of a case's recipe, `recipe:<mesh>.<param>`, as a variable.
+- **c2** Each variant builds its mesh file through `build_mesh` and names it in the variant's case.
+- **c3** A mesh-convergence study of the cavity over `nx` on built meshes gives, per variant, the bits of the same study over `mesh.nx` on the generator path.
+- **c4** A study over generator keys keeps its results.
+- **c5** Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before; `baseline_hashes.rs` and the case and mesh hash tables pass unedited.
+- **c6** (the lead's goal) A failed build of a variant is reported by name and never uses another variant's mesh; a negative control checks it.
+
+"Variant" is read as a design point of such a study. The title also says "design variants"; see question 1.
+
+## What was read
+
+[ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md), [ADR 1343](1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md), ADR 0034, the [tolerance table](../process/tolerances.md), [studies](../studies.md);
+`study.rs`, `built.rs`, `case.rs`, `runctl.rs` and `design/case_eval.rs` of `rcfd-api`; `build.rs` with its submodules, `meshes.rs` and `design.rs` of `rcfd-workspace`; `cmd_study.rs`, `cmd_project.rs`; `read_recipe` in `rcfd-io`; the tests of F-095 and F-1099. What the code says:
+
+- `rcfd study` is the only caller of `run_study`. It reads a case file; it does not open a project. `rcfd-api` is below `rcfd-workspace`, where `build_mesh` is; `rcfd-cli` depends on both.
+- The static check of every case (`Case::semantic_errors`) plans its study, so a path it does not know is refused when the case is read.
+- A point's row has the fingerprint of its settings; `--resume` keeps an `ok` row whose fingerprint equals the planned one. The planned fingerprint is made before anything runs.
+- `build_mesh` never replaces a file. With `verify` it rebuilds a file from its recipe and compares the bytes.
+
+## Design
+
+- **D1, the variable.** `path = "recipe:<mesh>.<param>"`. `<mesh>` is the name of the case's mesh file without folder and extension (the name given to `build_mesh`); `<param>` follows the last dot and is a parameter the file's recipe records. Planning reads the recipe by
+  seeking (`built::step`, split out of F-1099's `built::of`), with no mesh loaded. All sweep kinds and `grid` and `zip` work as for a settings path. A whole number for a parameter recorded as an integer becomes an integer, as for a settings path. Refused at
+  `study.parameters.<n>.path`, before anything is written: a case without such a mesh file, another mesh name, a parameter the recipe does not have (the valid ones are listed), and `mesh.file` or `mesh.source` swept in the same study.
+- **D2, the variant's file.** The variant's parameters are the recorded ones with the point's values put in. Its file is `meshes/<mesh>_v<16 hex digits>.rcfdmesh`, the digits being the FNV-1a hash of the family and all these parameters. So the name is known before the build (resume needs it), it changes with any
+  parameter, and points that differ in other settings only have one file. `mesh.file` keeps its folder part.
+- **D3, the build.** `rcfd-api` gets the trait `study::VariantMeshes` (`place`: the name; `build`: the file) and `run_study_with`, which takes it; `run_study` refuses a study with such a variable. `rcfd-workspace` implements it for the project the case lies in, by calling `Workspace::build_mesh` itself, so the
+  files, the recipe beside the mesh and the `mesh_built` journal line are those of the tool. As in F-1099's refinement, a parameter recorded as a default stays one unless the default has changed since; that code is shared. Every flow family of `build_mesh` is taken, also those F-1099 leaves out (the fan and the registry families).
+- **D4, never another mesh.** If the file exists, `build_mesh` with `verify` must find it equal to its recipe. Then, for a new file and an old one, the recipe inside the mesh file must record exactly the variant's family and parameters. Otherwise the point fails. A file that is not the variant's is neither used nor replaced.
+- **D5, a failure.** A variant that is not built gives a failed row with exit code 3, no report values, and a message with the mesh file's name, each `recipe:` variable with its value, and the refusal of `build_mesh`. The point is not run. The other points are. The case of a point is checked before its mesh is built.
+- **D6, the point's case.** It is the base case with the other values applied, `mesh.file` naming the variant's file, and no study parameters: `recipe:<mesh>` names the base's mesh and would be refused in a case that names another. The fingerprint leaves the study out already.
+- **D7, the command.** `rcfd study` looks for the project folder above the case file only when a variable needs it, and refuses, writing nothing, when there is none or the mesh file is not directly in the project's `meshes` folder. `--list` needs no project. Builds are made one at a time; runs stay parallel.
+
+No key, no schema text, no help text and no golden changes. Nothing here is numerical; no published source is needed and no vendor document was read.
+
+## Set-ups
+
+- **S1**, the convergence study: a cavity, lid 1, `nu` 0.1, SIMPLEC, `tolerance_u` 1e-6, at most 2000 iterations; reports: volume average and maximum of the speed. The base mesh `cavity` is `build_mesh` of `cavity_2d` {nx 8, ny 8, lx 1, ly 1}. Variables `recipe:cavity.nx` and `recipe:cavity.ny`, values 4, 8, 16, `zip`.
+  Its twin has the generator and `mesh.nx`, `mesh.ny`.
+- **S2**: S1 with `nx` alone, 4, 8, 16, and `physics.nu` 0.1, 0.2, `grid`: 6 points, 3 meshes.
+- **S3**: S2's `nx` with 4, 0, 8. **S4**: the same with 4, 8.
+- **S5**, families, built and not run: `box_2d` {nx 8, ny 10, lx 2, ly 1, grading 2} over `grading` by `linspace` 1 to 2, 3 values; `pipe_sweep` {nx 5, ny 3, nz 4, r_out 0.5, lz 1} over `nz` 4, 6; `registry_cavity_2d` {n 4, size 1} over `size` 1, 2; `axial_fan_sector` with the shipped h_slit controls over `n_blades` 5, 7.
+
+## Checks
+
+T is `crates/rcfd-cli/tests/study_build_parameter_f1101.rs`. "Bit" is the tolerance table's row "Bit-identity of default output".
+
+| # | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V1 | c1, c3 | S1 against its twin: per point the parameter values, status, exit code, state, iterations and report values of `table.json`, and the bytes of `solution.vtu` and `monitors.csv` | equal, 3 of 3; all `ok` | the acceptance (c3); Bit | equal | 1 | code verification |
+| V2 | c2 | S1: each variant's file against the generator's mesh (`mesh_differences`) and against `build_mesh` of the parameters under another name (bytes of file and recipe) | 0 differences and equal bytes, 3 of 3 | the acceptance (c2); Bit | 0 | 1 | code verification |
+| V3 | c2 | S2: 3 new mesh files with recipes, 3 `mesh_built` lines, the base mesh and the case file unchanged; reports equal to the twin over `mesh.nx` | as stated, 6 of 6 rows | the acceptance (c2, c3); D2 | as stated | 1 | code verification |
+| V4 | c2 | S5 through `VariantMeshes`: each file's mesh against `build_mesh` of the parameters given directly | 0 differences, 9 of 9 | the acceptance (c2); Bit | 0 | 1 | code verification |
+| V5 | c1 | S2 with `--parallel 3` in a second project, and S2 stopped after 2 points and resumed in a third: `table.json` and `table.csv` against V3's | equal bytes; the resume runs 4 and skips 2, and no `mesh_built` line is repeated | ADR 0034 (S3, S5); Bit | equal | 1 | code verification |
+| N1 | c6 | negative control, S3: point 1 failed, exit 3, all reports null, the message has its mesh file's name, `recipe:cavity.nx = 0` and `/params/nx`; that file does not exist; points 0 and 2 equal the rows of S4 except the point number; the study exits with 3 | as stated | the lead's goal (c6); D5 | as stated | 1 | code verification |
+| N2 | c6 | negative control, S4 with a file already at the name of the 8-cell variant: (i) the 4-cell variant's mesh and recipe, which agree with each other, (ii) its mesh file with the last byte changed, (iii) the mesh without its recipe. Each time point 1 fails by name with null reports, point 0 is `ok`, and the planted files keep their bytes. After they are removed, `--resume` gives the table of S4 | as stated, 3 of 3 | the lead's goal (c6); D4 | as stated | 1 | code verification |
+| N3 | c1 | refusals at `study.parameters.<n>.path` with exit 3 and no file written: another mesh name, an unknown parameter, a generator case, a mesh file without a recipe, `mesh.file` swept too; and at the run: a case outside a project, `run_study` without a builder | 7 of 7 | D1, D7; ADR 0034 (static errors write nothing) | 7 | 1 | code verification |
+| B1 | c4, c5 | the slab study of `study_w20c.rs` (`GRID`), the twin of S1 and a study with strings and JSON values, each run by `rcfd` of B and of the branch: every file of the output folder but `report.html` | equal bytes, 3 of 3 | the acceptance (c4, c5); Bit | equal | 1 | unchanged default output |
+| B2 | c4, c5 | `rcfd-cli`: `study_w20c`, `python_w20c`; `rcfd-api`: `baseline_hashes`, `case_hashes_w48u`, `w48v_case_hashes`, `mesh_transform_w48u` | 0 failed, files unedited | the acceptance (c5); rule 3 | 0 | 1 | unchanged default output |
+| B3 | c5 | `rcfd-mcp`: `refine_built_mesh_f1099`, `build_mesh_f1088`; `rcfd-workspace`: `build_mesh_axial_fan_f1096`, `build_mesh_registry_f1098`; `--lib` of `rcfd-api` and `rcfd-workspace` | 0 failed, files unedited | rule 3; rule 7 | 0 | 1 | unchanged default output |
+
+**The registered run**, when the lead gives the word: T once, B1 once (it needs one build of `rcfd` at B in its own target folder), then B2 and B3 once each; release, `CARGO_BUILD_JOBS=2`, few test threads, on the commit that holds code and tests. Beside it `cargo fmt --check`, clippy of `rcfd-api`,
+`rcfd-workspace` and `rcfd-cli` with `-D warnings`, `docs_site`, the proposal check and `process_report.py --check`. A compile error of T is mended before its run; that is not a run.
+
+## Negative controls and mutations
+
+N1, N2 and N3 are the controls. Mutations, each on a scratch copy, once against T:
+
+| Id | Mutation | Caught by |
+|---|---|---|
+| MU1 (committed) | the recipe inside the file is not compared with the variant's parameters (D4) | N2 (i) |
+| MU2 | a failed build falls back to the base case's mesh file | N1 |
+| MU3 | the point's case keeps the base's `mesh.file` | V1 |
+| MU4 | an existing file is used without `verify` | N2 (ii) |
+| MU5 | the name's hash leaves the point's values out, so all variants have one name | V1, N1 |
+
+## Decision rule
+
+**Done** if every row is met in its one run and every mutation is caught; **partial** if a row is missed with its cause known; **todo** otherwise. A difference in V1, V2, V4 or B1 is a known miss with a diagnosis, never a tolerance.
+
+## What is not covered
+
+The design loop (question 1). A case whose mesh is a region recipe over a built mesh, whose steps would have to be applied again, and the solid families, which no flow case names. Two `rcfd study` processes that build the same variant at the same moment: neither uses a wrong mesh, but one may report a failure, and `--resume` mends
+it. The variants' files are not removed after the study. A changed base mesh gives other names, so old variants' files stay.
+
+## Existing tests and goldens
+
+None needs an edit. The schema text of `study.parameters.*.path` ("Settings path the parameter overrides (as for --set)") does not name the new form; changing it would move the schema goldens, so [studies](../studies.md) has it instead.
+
+## Open questions for the maintainer
+
+1. **Design variants of the design loop** (`crates/rcfd-api/src/design`, `design_run_study`). Its parameter targets are settings paths too, but its runs go through the runner as `rcfd run --set` entries, are adopted by those entries, and have a store of their own. The acceptance names `study.rs` only, so this item does not touch them, though the title may
+   be read to include them. (a) A new item gives the design loop the same variable, on `VariantMeshes` (recommended); (b) F-1101 stays partial until it has it.
