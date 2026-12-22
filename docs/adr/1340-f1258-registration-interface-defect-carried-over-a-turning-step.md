@@ -164,3 +164,69 @@ the item is partial for this too.
 | Id | Check | Limit | Estimate |
 | --- | --- | --- | --- |
 | G3 | FS, 1260 steps, no step left out: the largest g with carry over the largest g of the same flow on the frozen join (rotor at rest, keep alone), where the defect is kept whole and nothing is carried | `<= 2` | 1.0, from the `7.0e-4` and `6.9e-4` of NAc in amendment 1 |
+
+## Addendum 1: results (2026-12-22)
+
+"Registered" is the one run on e975b51ba. After amendment 1 the api test file ran once more (the rows of the registered run gave the same digits), after amendment 2 G3 alone.
+
+| Check | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| O1 weights | `1e-10` | `5.6e-13` | yes |
+| O2 a constant; the largest value | `1e-13`; 1 | `3.3e-16`; 1.000000 | yes |
+| O3 zero turn | `1e-12` | `7.8e-17`, `3.7e-17` | yes |
+| P1 J per halving | 1.0 times | 0.499, 0.499 (`5.43e-5`, `2.71e-5`, `1.35e-5`) | yes |
+| P2 M per halving | 1.1 times | 1.018, 1.010 (`4.94e-4`, `5.03e-4`, `5.08e-4`) | yes |
+| P3 J with over without | 0.1 | `7.6e-3`, `1.9e-3`, `4.7e-4` | yes |
+| PN control: M; growth of J; of M | 5 %; at least 1.5 | `6.76e-3`, `1.395e-2`; 2.010, 2.005; 2.063, 2.032 | yes |
+| **PA** abrupt start: J with carry | 1.1 times | **1.260** | **no** |
+| PA control | at least 1.5 | 1.940 | yes |
+| PB with both: Euler; BDF2 | 1.0 times | 0.578, 0.585; 0.554, 0.556 | yes |
+| PB control | at least 1.5 | 2.030 to 2.063 | yes |
+| U1 velocity; pressure | `1e-10` | `2.4e-14`; `5.5e-13` | yes |
+| U2 GCL | `1e-12` | `1.35e-14` | yes |
+| U3 continuity | `1e-9` | `5.4e-12` | yes |
+| U4 interface flux | `1e-10` | `3.2e-14` | yes |
+| X0 non-orthogonality | 70 deg | 49.20 | yes |
+| C k-omega SST: GCL; continuity; flux | as U2 to U4 | `1.35e-14`; `4.2e-12`; `1.4e-14` | yes |
+| G on FS, 1260 steps, six sector pitches | 1.1 | 0.960 | yes, but see MU4 |
+| **G** on NAc, 48 steps, six rotor cells | 1.1 | **1.207** | **no** |
+| **S** solved against prescribed: u; p | `1e-10` | **`2.3e-3`; `3.1e-3`** | **no** |
+| K steps at rest | equal bits | 10 of 10 on both pairs | yes |
+| T the option changes a turning run | differ | `1.0e-3` in u, `4.3e-2` in p | yes |
+| E refusals | as stated | as stated | yes |
+| B the existing suites | 0 failed | 0 failed, none edited | yes |
+
+Corrected rows:
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| G2 growth with over without the option, NAc | 1.1 | 0.900 (1.207 and 1.340) | yes |
+| PA2 J with carry; control, `dt` 0.000625 to 0.0003125 | 1.1 times; at least 1.5 | 1.001; 1.990 | yes |
+| S2 sub-iterated against explicit: u; p; iterations | `1e-10`; at least 2 | 0; 0; 2 | yes |
+| G3 largest g over that of the frozen join, FS | 2 | 1.107 (`5.55e-3`, `5.01e-3`) | yes |
+
+The causes of the misses are in amendment 1. Its rows G2, PA2 and S2 were written with their outcome known from the diagnostic runs, so they document the causes and are no blind test. The value of FS on the frozen join was not known when G3 was written.
+
+Mutations: MU1 caught by P1, P2 and P3 (J doubles again), MU2 by O2, MU3 by PB with BDF2 (2.038, 2.048), MU5 by O1 on the sector and by O2, O3 and PB. **MU4 was not caught by G**, the check named for it (amendment 2); G3 catches it (2646 against 2).
+MU1 is committed as a patch beside the api test.
+
+Clause by clause: (a) and (e) hold. (b) holds for the start of ADR 1292, which is smooth; for an abrupt start it holds only for steps small against the interface faces. (c) holds. (d) holds on the sector by G and G3 together; on the annulus, the other reading of "rotor pitch", the
+registered limit is missed, in a run whose growth is larger without the option.
+
+Deviations: the diagnostic runs of amendment 1 were outside the registered run, on a temporary file that is not committed. The user page now states the abrupt start. No library line changed after the registered run, and no limit.
+
+Size (actual): partial; 2; 0; 0; 500000
+
+Decision: **partial** by the registered rule: G on the annulus, PA and S missed, and MU4 was not caught by its registered check.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1340, 2026-12-22, partial by its own rule: behind an opt-in in the library (SlidingJoin::set_carry_interface_defect, Simulation::set_sliding_carry_interface_defect; no case key, default runs bit for bit as before) a sliding step gives each new interface face the old Rhie-Chow defect per area as the mean over the old faces it overlaps, on the annulus and the sector, with Euler and BDF2. At the start from rest of ADR 1292 the pressure pulse, with keep_interface_flux on too, halves with the step (5.4e-5, 2.7e-5, 1.4e-5 of the largest pressure at dt 0.005, 0.0025, 0.00125) where without the option it doubles. The uniform-flow, GCL, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold at their limits. Missed in the registered run: the growth of the defect over 48 steps on the annulus (1.207 against 1.1; without the option it is 1.340), the pulse at an abrupt start (1.260 against 1.1; it is bounded at 4.1e-3 for small steps, not gone), and a solved against a prescribed rotor (set-up). The growth check over six sector pitches was met but did not catch its mutation; a check against the frozen join, added by amendment 2, is met (1.107 times, limit 2) and catches it. Five of five mutations caught after that, four before.
+
+> gap: Registered rows G (annulus), PA and S missed, and G on the sector was blind to its mutation MU4; corrected rows hold after amendments 1 and 2. At an abrupt start the pulse is bounded, not gone, and grows from dt 0.005 to 0.000625. Library only, no case key. Refused: planar slider, deforming rotor walls, step-consistent Rhie-Chow, fractional step, coupled_ddt_correction. Accuracy of a turning run with the option not checked.
+
+> Follow-up `carry-interface-defect-case-key`: Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1340; a case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector pair, alone and beside keep_interface_flux; the settings that ADR 1340 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row.
+
+The same entries are in `docs/roadmap/proposals/1340-F-1258.json`.
