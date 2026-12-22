@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1049,
+    "case_key": 1050,
     "monitor_format_key": 6,
-    "total": 1485
+    "total": 1486
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1335,6 +1335,7 @@
     {"id":"case:solver.tolerance_u","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.velocity_correction","kind":"case_key","source":"settings.schema","type":"string","enum":["gradient","face_flux"]},
     {"id":"case:solver.viscous_stress","kind":"case_key","source":"settings.schema","type":"string","enum":["laplacian","full"]},
+    {"id":"case:solver.wall_loads.stress","kind":"case_key","source":"settings.schema","type":"string","enum":["owner_cell","wall_velocity"]},
     {"id":"case:sources.*.acceleration","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:sources.*.angular_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:sources.*.applied_electric_field","kind":"case_key","source":"settings.schema","type":"array"},

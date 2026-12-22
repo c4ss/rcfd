@@ -2270,6 +2270,7 @@ impl Simulation {
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
+            s.wall_stress = crate::wall_opts::wall_stress(case); // ADR 1313
             s.ddt_correction = get_b(case, "solver.ddt_correction");
             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
             s.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
@@ -2757,7 +2758,7 @@ impl Simulation {
             geom,
             dynmesh,
             engine,
-            wall_stress: WallStress::default(),
+            wall_stress: crate::wall_opts::wall_stress(case),
             monitors: MonitorStore::new(if steady { "iteration" } else { "time" }),
             reports,
             expr_bcs,
@@ -3157,7 +3158,7 @@ impl Simulation {
     /// for curved walls that turn in the frame of the run (F-1271, ADR 1313). It acts on the `force`, `moment` and
     /// `force_coefficient` reports, the load of a solved motion or body from the next step on, and `wall_shear` and `wall_y_plus`; the
     /// flow is the same unless a solved motion follows the load. Refused, with the run unchanged, for the compressible,
-    /// multiphase and variable-density solvers. No case key selects it; the wall of `[cosim]` has `FlowWall::wall_stress`.
+    /// multiphase and variable-density solvers. The case key is `solver.wall_loads.stress`, also for the wall of `[cosim]`.
     pub fn set_wall_stress(&mut self, wall_stress: WallStress) -> std::result::Result<(), String> {
         match &mut self.engine {
             Engine::Steady(_) | Engine::Coupled(_) => {}
