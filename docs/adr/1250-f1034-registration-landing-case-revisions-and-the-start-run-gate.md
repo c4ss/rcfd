@@ -374,3 +374,16 @@ the 11 registered cases hold and one existing test shows a case that runs on mai
 > Gap: start_run refuses a valid sliding-sector case: MG002 (F-1079) reports the join's own patches sliding_wrap_a and sliding_wrap_b, empty when the mesh is built, as errors, so motion_metrics_f1072 fails. Correct MG002 first (three lines tried in a scratch copy, ADR 1250 Addendum 4), then run E1 again; nothing else is missing.
 
 > Follow-up under F-1079: MG002 passes over the empty wrap patches of a sliding sector; acceptance: validate_case gives the case of motion_metrics_f1072 0 errors, the seeds of ADR 1077 keep their MG002 diagnostics, and motion_metrics_f1072 passes unedited with the gate of ADR 1250.
+
+## Addendum 5: E1 again, after the correction of `validate_case` (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`) before the run. The lead took option (a) of Addendum 4's question 1 on the standing instruction
+(no test, golden or default changes): MG002 is corrected on this same code first, as F-1270, [ADR 1312](1312-f1270-registration-no-error-for-a-case-that-runs.md).
+That record also corrects two conditions with which the gate would have refused other cases that run: particles without the optional groups (69 of the
+2041 cases of its sweep) and the plugin `rsm` (1).
+
+**Run once more, in full:** E1, the 62 test files of Addendum 3's list, unedited, on the head of this commit (programs and tests built from it). Limit as
+registered: **0 failed, 62 of 62**. The other rows of Addendum 4 held and touch no code that changed since; R4, R4b, R5a and R7, the rows
+that depend on `validate_case`'s answer, are in `case_revisions_f1034`, which is run once more beside E1 (limit: 0 failed), without its ignored records.
+
+**Decision rule:** done if E1 passes 62 of 62, `case_revisions_f1034` has 0 failed and ADR 1312 is done by its own rule; partial otherwise.
