@@ -309,3 +309,127 @@ The test stays as an ignored record; `o4_corrected_files_inside_the_root_keep_th
 (`e1_clean_cases_keep_their_reports`), whose `whole_report` gives the folder of the case as the root. New check in `validate_case_roots_f1264.rs`: its copy, with only the root of the
 example cases changed to their project. Limit: its three recorded digests (dc8c198d6) unchanged. The two test files of rcfd-api that give a root and are in no list yet
 (`mixing_plane_algorithm_f1306`, `revolved_sector_w45b`, found by searching for the calls instead of for names) are run too.
+
+## Addendum 3: results of addendum 2 and of amendments 2 and 3 (2026-12-22)
+
+Runs on the branch merged with 474e6296d, at 9cd983602 (all of R1 to R5, O4 to O6) and c8ab6f559 (O4 corrected, R6, the two test files left out).
+
+| Id | Measured | Limit | |
+|---|---|---|---|
+| R1 | the five digests of `validate_case_shell_default_bits_f1247`, unchanged | 5 of 5 | met |
+| R2 | 33 of 33 built, 0 MG004 | 33 of 33, 0 | met |
+| R3 | 14 refusals VC110 at `mesh.file`, on every case with `../meshes` and no other (7 cases, 2 roots) | all | met |
+| R4, first set-up | 2 of 3, the mesh was named wrongly in the test (amendment 2) | 3 of 3 | MISSED, ignored record |
+| R4 corrected | `finished`; `failed` outside; `failed` without a manifest | 3 of 3 | met |
+| R5 | rcfd-runner 109, rcfd-workspace 120, rcfd-cli 176 passed, none failed; rcfd-mcp 372 passed, O4 failed (amendment 3); rcfd-api (library and the files below) 593 passed, the three tests with a small root failed | none but the known | met with the third test, R6 |
+| R6 | the three digests of `participation_checks_f1118`, unchanged | 3 of 3 | met |
+| O4, first comparison | 1 of 7 (amendment 3) | 7 of 7 | MISSED, ignored record |
+| O4 corrected | no file differs | 7 of 7 | met |
+| O5 | 22 files with and 22 without F-1264/F-1265 on the merged code, no byte differs | all equal | met |
+| O6 | against 2d22d2325 only `report.json` of the two `random_vibration` cases differs, only by the added key `response` | those two, that key | met |
+
+Before the correction R4's first case was refused, the fault that addendum 2 found by reading. `s1` and `s6` of `runner_w47b`, which failed once at the checks of their own set-up, passed in the full run and in three more.
+The hosted gate 51060070817 ran every test of the repository on 3d2a14b33; it failed the three tests with a small root and no other. The merge and the correction since then have had no hosted gate.
+
+**Mutations**, on a copy with its own target folder: MU11 caught by R4 corrected; the committed mutation of `solid_outputs_f1265` still caught by O1, O2 and O3. O4 corrected does not catch it, nor would it catch a change
+that alters both spellings alike: that was the recorded number's part, and O5 shows it once.
+
+**Deviations.** R1 to R3 passed in the stopped run at b2d5674db too, so they were run twice. The first attempt at the mutations ran on an empty copy (a wrong `tar` call) and says nothing; it was repeated.
+
+**Test files of rcfd-api run**, taken from the calls that give a root and from the names: `analysis_setup_f1123`, `baseline_hashes`, `case_facts_adr0737`, `case_facts_estimate_adr0812`, `case_facts_estimate_cgrid_adr0846`, `case_facts_estimate_files_adr0844`, `case_hashes_w48u`, `chain_w19c`, `chemistry`, `cosim_case_f444`, `cosim_service_f360`, `data_service_f447`, `data_units_adr0738`, `decomposition`, `des_tree`, `errors_catalogue_adr0730`, `f260_default_bits`, `f706_private_markers`, `f733_restart_second_function`, `f885_check_h_outer_record`, `f885_outer_fixed_points`, `f885_outer_stall`, `feature_registry_f1109`, `feature_registry_f1109_restore`, `feature_registry_f1110`, `feature_registry_f1111`, `feature_registry_f1112`, `feature_registry_f1113`, `feature_registry_f1140`, `feature_registry_f1230`, `inertia_inside_project_f1261`, `inflate_report`, `interpolate`, `mesh_preview_adr0732`, `mesh_quality`, `mixing_plane_algorithm_f1306`, `motion_outcomes_f1072`, `participation_checks_f1118`, `particle_run`, `physics_service`, `planar_pair_defaults_f1147`, `planar_pair_tools_f1147`, `postprocessing`, `restart_w19c`, `revolved_sector_w45b`, `rotor_walls_f1250`, `schema_defaults_f834`, `service_base_dir_w48j`, `service_poll_f834`, `service_tcp`, `session_journal_adr0735`, `settings_cas_adr0736`, `setup_warnings_w49j`, `sgs_tree`, `si_fan_rotor_f406`, `sliding_deforming_case_f1044`, `sliding_turned_axis_f1209`, `solid_case_cauchy_stress_f1011`, `solid_case_load_only_combined_f1122`, `solid_case_load_only_f1122`, `solid_case_load_only_rigid_f1122`, `solid_case_rigid_region_f1121`, `solid_case_shell_sections_f1040`, `solid_rigid_modes_f1080`, `sv301_service_w48z`, `tables`, `turb_models`, `udf`, `ui_byte_identity_adr0730`, `validate_case_faulty_cells_f1248`, `validate_case_mesh_topology_corrected_f1079`, `validate_case_mesh_topology_f1079`, `validate_case_mesh_topology_landing_f1079`, `validate_case_roots_f1264`, `validate_case_shell_default_bits_f1247`, `validate_case_shell_normals_corrected_f1247`, `validate_case_shell_normals_f1247`, `w35b_steady_guard`, `w48t_cylinder_spokes`, `workflow`, `zone_sources`.
+
+**For the maintainer.** The three existing tests are not edited. With this patch on a copy all of their tests that are not ignored pass, with the recorded numbers as they are. Until it is applied they fail wherever F-1264 lands.
+
+```diff
+diff --git a/crates/rcfd-api/tests/participation_checks_f1118.rs b/crates/rcfd-api/tests/participation_checks_f1118.rs
+index 27fb7387f..cc16ca9ef 100644
+--- a/crates/rcfd-api/tests/participation_checks_f1118.rs
++++ b/crates/rcfd-api/tests/participation_checks_f1118.rs
+@@ -906,7 +906,7 @@ const GENERATORS: [&str; 16] = [
+     "box_3d",
+ ];
+ 
+-fn whole_report(text: &str, base: &Path, is_json: bool) -> Report {
++fn whole_report(text: &str, base: &Path, root: &Path, is_json: bool) -> Report {
+     let v: Option<Value> = if is_json {
+         serde_json::from_str(text).ok()
+     } else {
+@@ -917,7 +917,7 @@ fn whole_report(text: &str, base: &Path, is_json: bool) -> Report {
+         is_json,
+         solid: v.is_some_and(|v| v.get("materials").is_some()),
+         base_dir: base,
+-        root: base,
++        root,
+         confine: &|_, _| Ok(()),
+     })
+ }
+@@ -951,7 +951,8 @@ fn e1_clean_cases_keep_their_reports() {
+     cases.sort();
+     let of = |c: &PathBuf| {
+         let json = c.extension().is_some_and(|x| x == "json");
+-        whole_report(&std::fs::read_to_string(c).unwrap(), c.parent().unwrap(), json)
++        let base = c.parent().unwrap();
++        whole_report(&std::fs::read_to_string(c).unwrap(), base, base.parent().unwrap(), json)
+     };
+     let examples: Vec<Report> = cases.iter().map(of).collect();
+     let seeds = here.join("tests/validate_case_mesh_topology_f1079");
+@@ -960,7 +961,7 @@ fn e1_clean_cases_keep_their_reports() {
+         .iter()
+         .map(|n| {
+             let text = std::fs::read_to_string(seeds.join(format!("cases/{n}.toml"))).unwrap();
+-            whole_report(&text.replace("../meshes/", ""), &data, false)
++            whole_report(&text.replace("../meshes/", ""), &data, &data, false)
+         })
+         .collect();
+     let generators: Vec<Report> = GENERATORS
+@@ -969,7 +970,7 @@ fn e1_clean_cases_keep_their_reports() {
+             let plane =
+                 "\n[mixing_plane]\nenabled = true\nupstream_patch = \"plane_out\"\ndownstream_patch = \"plane_in\"\n";
+             let more = if *g == "annulus_3d_stage" { plane } else { "" };
+-            whole_report(&format!("[mesh]\ngenerator = \"{g}\"\n{more}"), &here, false)
++            whole_report(&format!("[mesh]\ngenerator = \"{g}\"\n{more}"), &here, &here, false)
+         })
+         .collect();
+     let mut out = Vec::new();
+diff --git a/crates/rcfd-api/tests/validate_case_shell_default_bits_f1247.rs b/crates/rcfd-api/tests/validate_case_shell_default_bits_f1247.rs
+index 4ab1286b5..293601a28 100644
+--- a/crates/rcfd-api/tests/validate_case_shell_default_bits_f1247.rs
++++ b/crates/rcfd-api/tests/validate_case_shell_default_bits_f1247.rs
+@@ -118,7 +118,10 @@ fn b1_reports_of_clean_cases_keep_their_bytes() {
+     cases.sort();
+     let examples: Vec<Report> = cases
+         .iter()
+-        .map(|c| report(&std::fs::read_to_string(c).unwrap(), c.parent().unwrap(), &here))
++        .map(|c| {
++            let base = c.parent().unwrap();
++            report(&std::fs::read_to_string(c).unwrap(), base, base.parent().unwrap())
++        })
+         .collect();
+     println!("B1 {} example cases", examples.len());
+     got.push(digest(&examples));
+diff --git a/crates/rcfd-api/tests/validate_case_shell_normals_f1247.rs b/crates/rcfd-api/tests/validate_case_shell_normals_f1247.rs
+index 50a113ca1..1ab98ad79 100644
+--- a/crates/rcfd-api/tests/validate_case_shell_normals_f1247.rs
++++ b/crates/rcfd-api/tests/validate_case_shell_normals_f1247.rs
+@@ -515,7 +515,7 @@ fn e1_the_shipped_meshes_have_none() {
+     }
+     let (mut built, mut found) = (0, 0);
+     for (name, text, base) in &cases {
+-        let r = report(text, base, base);
++        let r = report(text, base, base.parent().unwrap());
+         let mesh = |d: &&Value| {
+             let at = d["path"] == "mesh" || d["path"] == "mesh.file";
+             at && (d["code"] == "VC110" || d["code"] == "VS110" || d["code"] == "VC100" || d["code"] == "VS100")
+```
+
+**For the lead: roadmap entries.** F-1264
+
+> Status: done, with the three tests above waiting for the maintainer.
+
+> Note: the proposal's, brought up to date with the correction.
+
+F-1265
+
+> Status: done, note unchanged.
+
+Size (agent), actual: done; 1; 0; 0; 600000 (the bytes read are an estimate, not a count).

@@ -4,7 +4,7 @@
   "item": "F-1264",
   "base": "2d22d2325e613f22d19e9d25839ef891dce17d0f",
   "status": "done",
-  "note": "ADR 1310, 2026-12-22, done: the runner starts every run with --root <project>; an input outside is refused at its key with how to bring it in, 23 of 23 seeds. Runs by hand and cases inside keep their bytes; validate_case now takes chemistry, table and udf files named through .. inside. 8 of 8 mutations caught. Open: the names a solid project run writes are not asked; validate_case refuses links that stay inside.",
+  "note": "ADR 1310, 2026-12-22, done: the runner starts every run with --root <project>; an input outside is refused at its key with how to bring it in, 23 of 23 seeds. A run started in a subfolder reads the whole project. Runs by hand and cases inside keep their bytes. 9 of 9 mutations caught. Three tests that name too small a root wait for the maintainer. Open: the names a solid project run writes are not asked; validate_case refuses links that stay inside.",
   "follow_ups": [
     {
       "title": "A project run of a solid case writes its files inside its run folder",
