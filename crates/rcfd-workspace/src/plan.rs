@@ -91,14 +91,19 @@ impl Plan {
         let algorithm = get("solver.algorithm").as_str().unwrap_or_default().to_string();
         let max_iterations = int("solver.max_iterations");
         let end_time = get("solver.end_time").as_f64().unwrap_or(0.0);
-        let generator = get("mesh.generator").as_str().unwrap_or_default().to_string();
-        let cells = (get("mesh.source").as_str() == Some("generator"))
+        // F-1099 (ADR 1343 D4): a built mesh file counts as the generator of its recipe
+        let built = rcfd_api::built::counted(case);
+        let mesh = built.as_ref().map_or(case, |b| &b.case);
+        let get_mesh = |p: &str| mesh.get(p).unwrap_or(Value::Null);
+        let count = |p: &str| get_mesh(p).as_u64().unwrap_or(0);
+        let generator = get_mesh("mesh.generator").as_str().unwrap_or_default().to_string();
+        let cells = (get_mesh("mesh.source").as_str() == Some("generator"))
             .then_some(())
             .and_then(|()| match generator.as_str() {
                 "cavity_2d" | "box_2d" | "channel_2d" | "wedge_2d" | "nozzle_2d" | "cylinder_ogrid" => {
-                    Some(int("mesh.nx") * int("mesh.ny"))
+                    Some(count("mesh.nx") * count("mesh.ny"))
                 }
-                "annulus_3d" | "annulus_3d_sector" => Some(int("mesh.nx") * int("mesh.ny") * int("mesh.nz")),
+                "annulus_3d" | "annulus_3d_sector" => Some(count("mesh.nx") * count("mesh.ny") * count("mesh.nz")),
                 _ => None,
             });
         let mut plan = Plan {

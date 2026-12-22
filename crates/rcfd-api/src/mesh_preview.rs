@@ -100,8 +100,12 @@ fn text(case: &Case, path: &str) -> String {
 
 /// The cells of the case's generator mesh before it is built: the product of its `mesh.n*` counts for the generators
 /// whose count is that product (the rule of the egui preview, ADR 0138; checked against the built mesh by a test). None
-/// for a mesh file and for a generator counted otherwise.
+/// for a mesh file and for a generator counted otherwise. A built mesh file counts as the generator of its recipe (F-1099,
+/// ADR 1343 D4).
 pub fn estimate(case: &Case) -> Option<u64> {
+    if let Some(b) = crate::built::counted(case) {
+        return estimate(&b.case);
+    }
     if text(case, "mesh.source") == "file" {
         return None;
     }
@@ -135,7 +139,12 @@ pub fn estimate(case: &Case) -> Option<u64> {
 /// count of `cylinder_ogrid`, `pipe_sweep`, `box_3d`, `annulus_3d_sector_cylindrical_interface` and `axial_fan_sector`
 /// from their parameters. None where the count is not sure (a file the reader would refuse, an unknown generator): the
 /// caller then builds. `case.facts` refuses by it; `mesh.preview` keeps [`estimate`].
+///
+/// A built mesh file counts as the generator of its recipe (F-1099, ADR 1343 D4), without the file's mesh being read.
 pub fn cell_estimate(case: &Case) -> Option<u64> {
+    if let Some(b) = crate::built::counted(case) {
+        return cell_estimate(&b.case);
+    }
     if text(case, "mesh.source") == "file" {
         let file = text(case, "mesh.file");
         let path = if Path::new(&file).is_absolute() {
@@ -799,7 +808,7 @@ pub fn preview(case: &Case, dir: &Path, req: &Request, max_cells: usize) -> Rpc 
                     format!(
                         "about {n} cells (from the mesh.n* counts of generator \"{}\"), more than the preview limit of \
                          {ESTIMATE_LIMIT}; pass force: true to build it anyway",
-                        text(case, "mesh.generator")
+                        crate::built::of(case).map_or_else(|| text(case, "mesh.generator"), |b| b.family)
                     ),
                 ));
             }

@@ -1,7 +1,7 @@
 //! The project commands of ADR 0737 (F-837): `case_facts {case}` (P1: a project case's facts, the plan of a run with
 //! the default run-time settings, the runner's memory estimate with the project's budgets) and `refine_case_mesh {case,
-//! factor, base_hash, reason?}` (P3: Refine x2 written through `edit_case`'s rule). `start_run {run_time, dry_run}`
-//! (P2) is in [`crate::runs`].
+//! factor, base_hash, reason?}` (P3: Refine x2 written through `edit_case`'s rule; of a built mesh in
+//! `build/refined.rs`). `start_run {run_time, dry_run}` (P2) is in [`crate::runs`].
 
 use crate::journal::reason_arg;
 use crate::{err, str_arg, RpcError, Workspace, MESH_FILE, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
@@ -18,6 +18,16 @@ pub(crate) fn facts_error(rel: &str, e: FactsError) -> RpcError {
         FactsError::TooLarge { cells, limit } => {
             err(REFUSED, format!("{rel}: mesh has {cells} cells, limit is {limit}"))
         }
+    }
+}
+
+/// A refused refinement of the case `rel` as a command error.
+pub(crate) fn refine_error(rel: &str, e: Refusal) -> RpcError {
+    match e {
+        Refusal::Factor(m) => err(PARAMS, m),
+        Refusal::MeshFile(m) => err(MESH_FILE, format!("{rel}: {m}")),
+        Refusal::Refused(m) => err(REFUSED, format!("{rel}: {m}")),
+        Refusal::Invalid(d) => crate::create::invalid(&format!("{rel}: the case does not build"), d),
     }
 }
 
@@ -88,15 +98,11 @@ impl Workspace {
             return Err(err(PARAMS, "base_hash: the hash from read_project_file"));
         }
         let (case, _) = self.read_case_text(&path)?;
-        let r = match refine::count_refinement(&case, factor, None) {
-            Ok(r) => r,
-            Err(Refusal::Factor(m)) => return Err(err(PARAMS, m)),
-            Err(Refusal::MeshFile(m)) => return Err(err(MESH_FILE, format!("{rel}: {m}"))),
-            Err(Refusal::Refused(m)) => return Err(err(REFUSED, format!("{rel}: {m}"))),
-            Err(Refusal::Invalid(d)) => {
-                return Err(crate::create::invalid(&format!("{rel}: the case does not build"), d))
-            }
-        };
+        // F-1099 (ADR 1343 D2): a mesh `build_mesh` wrote is built again from its recipe
+        if let Some(b) = rcfd_api::built::of(&case) {
+            return self.refine_built_mesh((&rel, &path), &case, &b, factor, base, reason);
+        }
+        let r = refine::count_refinement(&case, factor, None).map_err(|e| refine_error(&rel, e))?;
         let mut edit = json!({"path": rel, "base_hash": base, "set": r.set()});
         if let Some(why) = reason {
             edit["reason"] = json!(why);
