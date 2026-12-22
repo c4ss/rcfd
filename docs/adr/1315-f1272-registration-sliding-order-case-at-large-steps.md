@@ -115,3 +115,39 @@ Every row with a limit met in the one registered run and each mutation caught: *
 ## What is not covered
 
 The onset with two correctors at Courant numbers of 6 to 11 is probed, not checked; the check at later steps and on other moving meshes (F-1273); library callers, who get no warning unless they ask; a measured case.
+
+## Addendum 1: results (2026-12-22)
+
+The one registered run is on 3db8fff77, release profile, Windows, the shared machine. No limit was changed after it, and no solver line in this item.
+
+| Id | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| A | `4`; `1` | Euler 8 q720 turning 2.032, `8.0e-4`; at rest 2.044, `1.3e-3`; BDF2 12 q720 2.066, `1.9e-3` | yes |
+| C | past 20 in 24 steps | after 10, 8 and 8 steps in the same order | yes |
+| L- | `< 1`; `1` | Euler 5 q720: 0.511, `6.6e-2`; BDF2 7.5 q720: 0.508, `0.11` | yes |
+| L+ | `>= 1`; `10` or past 20 | Euler 7 q720: 1.344, past 20 at step 20; BDF2 11 q720: 1.505, past 20 at step 12 | yes |
+| S | `< 1`; `1` | `dt_s` 0.0205, that is 4.70 q720: 0.427, `7.1e-2` | yes |
+| N | `>= 0.0349` | 0.0573 | yes |
+| W1 | one at step 1 | one, 2.11 per step, names both keys | yes |
+| W2 | none | none in the three runs | yes |
+| W3 | one at step 2 | one, 2.09 per step | yes |
+| P | recorded | c11 0.0023; a3 and d0 0.035; d1 0.072; two correctors each | recorded |
+| X | 0 failed | 0 failed; `baseline_hashes` unchanged | yes |
+
+The case file starts at the rotor angle 0 and the library run at 0.25 q720, hence 2.11 against 1.96 in the estimate.
+
+**Mutations**, three of three caught: MU1 W1 (no warning); MU2 W2 (a warning at 8 q720 with BDF2); MU3 A (umax 49 to 113). MU1 is committed as a patch.
+
+Size (actual): done; 0; 0; 0; 200000
+
+Decision: **done** by the registered rule.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1315, 2026-12-22, done: the sliding order case of ADR 1286 diverges at steps of 8 q720 with Euler (12 q720 with BDF2) through the pressure lag of one pressure corrector without relaxation, the cause found in ADR 1311, and not through the sliding step: the same joined mesh at rest diverges too. ADR 1311 had called it unexplained because it counted only the viscous part of the momentum diagonal; the implicit part of convection counts as well, and ADR 1311 has an addendum that says so. With two correctors, the default of a case, both runs are stable over 100 steps. Since F-1269 a [mesh.sliding] run with one corrector is warned of by name when the ADR 0073 estimate reaches 1; that is now checked for this case from both sides: Euler 5 q720 decays (0.51) and 7 q720 grows (1.34), BDF2 7.5 q720 decays (0.51) and 11 q720 grows (1.51). The closed-form step with both parts, 4.7 q720, is safe; with the viscous part alone it would be 13 q720. No solver line changed. The shipped sliding cases use two correctors and have estimates of 0.002 to 0.07. For a fan the limit of one corrector is a Courant number of about 1.5; a probe with two correctors and nu 1e-5 was stable at 6 and grew at 11, which is not covered by a check. Three of three mutations caught.
+
+> Follow-up `two-corrector-courant-limit`: The limit of two pressure correctors at the Courant numbers of a fan. Every limit not stated here is registered in the ADR before the run. For the order case of ADR 1286 with nu 1e-5 the largest Courant number at which a run with the default of two pressure correctors stays bounded is found for Euler and BDF2, with piso and with pimple of 3 outer iterations, on the turning pair and on the mesh at rest (the probe of ADR 1315: stable at 6, growing at 11). The pre-run estimate SV301 is compared with it from both sides, also when the estimate rises during the run. Either SV301 or a run-time check warns by name above the limit, or the docs name the Courant number and the settings that raise it.
+
+The same entries are in `docs/roadmap/proposals/1315-F-1272.json`.
