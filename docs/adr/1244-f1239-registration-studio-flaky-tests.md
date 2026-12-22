@@ -355,3 +355,44 @@ note: it never comes, though the run is in the list. That the other 40 have the 
    not to announce a wait that is over.
 
 Status: F-1239 stays partial. The causes of :268, :324 and :372 are named, the fixes wait for these answers.
+
+## Addendum 3: registration, `DeferRendererTasksAfterInput` on a machine with a GPU (2026-12-22)
+
+**Registered before any counted run.** Question 1 of addendum 2 is decided for now by the lead: the feature is not
+switched off in the product, nor in the hosted job alone. This measurement says whether the idea is worth a question to
+the maintainer. It changes no product code. It runs once, on the lead's machine with its GPU, when the lead says that the
+machine is quiet.
+
+**Script.** `apps/studio-web/scripts/measure-input-defer.mjs --out=<file.json>`, the packaged Studio of one commit, which
+is written into the results. Side A: as shipped. Side B: the same with the feature off. 20 pairs, A B, B A, ... Every value
+comes from a Studio, a project copy and a runner of its own. Per side and pair:
+
+- `project.queue_case` and `project.stop_run` by keyboard: received and shown, as `run-control.spec.ts` measures them;
+- typing: 72 keys, 80 ms apart, in the run filter while a case runs; from the key's own time to the start of the second
+  frame after it;
+- scrolling: 240 wheel steps of 60 px, 16 ms apart, over a list of 301 runs while a case runs; the times between frames.
+
+**Statistics.** B minus A of the statistic over all pairs, and its 95 % interval from 10000 resamples of the pairs (seed
+1239).
+
+**The gain a user must get.** `project.stop_run` shown: the median at least 5 ms lower, with the interval wholly below 0.
+Received alone does not count, because nobody sees it. `project.queue_case` shown must not be slower: the interval's upper
+end below 5 ms.
+
+**The loss that ends the idea.** Each of these must be shown not to be worse; an interval that reaches the size ends it
+too:
+
+| Value | The interval's upper end must be below |
+| --- | --- |
+| typing, median | 2 ms |
+| typing, 95th percentile | 8 ms |
+| scrolling, 95th percentile of the time between frames | 4 ms |
+| scrolling, share of frames over 33.4 ms | 1 percentage point |
+
+**Decision.** Gain and no loss: a proposal goes to the maintainer with the numbers. Anything else: the idea ends, and this
+addendum's result says which line ended it. No second run, no other size, no other quantity afterwards.
+
+**Validity.** Before each side the CPU's use is read for 2 s; over 20 % drops the pair, which is counted. More than 4
+dropped pairs, or an error of the script, makes the run invalid: it is reported, and it is repeated once from the start on
+a quieter machine. A request whose note was never drawn (addendum 2) has no shown value: that pair drops from that line
+and the line gives its number of pairs; fewer than 15 pairs for `stop_run` make the run invalid.
