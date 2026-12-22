@@ -391,3 +391,11 @@ changed lines of `solid_run.rs`. The hosted gate is that of the lead's batch.
 
 Not covered: a way to store the fields of a shell case for a project run (it has the `.vtu` only); the Studio does not show the
 warnings of a report in a place of their own as far as this step looked: they stand in the reason of the run's `finish` event.
+
+## Note of the lead (2026-12-22): F-1040 done
+
+The proposal says partial by this registration's rule, because MU4 survived. F-1040 is **done** by
+`docs/process/lead-process.md`, "Status by the registered rule": MU4 removes a check that the library repeats at the same key and
+line, and MU4b, both checks removed, is caught by R1; amendments 1 and 2 corrected set-ups and no limit; after amendment 3, the
+last change of the library, every row was run again; every clause of the acceptance is met. Held for the maintainer: the schema
+row and the registry entry of `shell_sections`, with those of the other tables read beside the schema.
