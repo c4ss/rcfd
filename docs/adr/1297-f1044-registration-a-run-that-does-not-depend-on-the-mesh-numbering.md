@@ -89,7 +89,8 @@ largest over the largest value of the reference, over every step, unless said.
 | M1: `sliding_gcl` of T1, T2 and of the runs of I on P3 | `<= 1e-12` | acceptance; ADR 1294 | 1.1e-14 | 90 | code verification |
 | M2, M3: interface against wall flux | `<= 1e-10` | ADR 1294 | 1.5e-11 | 6 | code verification |
 | B1b: breathing cylinder | `<= 2e-2` | ADR 1294 | 8.5e-3 | 2.3 | code verification |
-| Z1, R1, R2, R3, V1, D1, D2 | as ADR 1294 | ADR 1294 | met | exact | as ADR 1294 |
+| Z1, R1, R2, V1 | as ADR 1294 | ADR 1294 | met | exact | code verification |
+| R3, D1, D2 | as ADR 1294 | ADR 1294 | met | exact | unchanged default output |
 | N1: `EdgeCut::Mean`, 20 steps of a 5 x 4 x 3 box whose points all move at random: `abs(V1 - V0 - sum W)` of every cell over the mean volume; the two cuts must differ by more than `1e-4` of a cell | `<= 1e-12` | acceptance; ADR 0033 G1 | 4e-16 | 2000 | code verification |
 | N2: a cube face moves by `d` and one end of its lower edge rises by `h`: its volume against `d (1 - h/4)`, 12 point orders; by the numbers it must be `d (1 - h/3)` or `d (1 - h/6)`, both seen | relative `<= 1e-12` | tolerances row 2 (rounding alone separates them) | 4e-16 | 2000 | code verification |
 | N3: P3, axial wave, library run: two random orders of the points, with random first corners of the face loops, against the generator's: velocity, pressure after 25 steps; without D3 they must differ by more than `1e-7` | `<= 1e-12` | the brief | 6.3e-14 | 15 | code verification |

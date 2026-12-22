@@ -290,7 +290,8 @@ impl SlidingMesh {
             .map(|&p| vec3::add(o, mat_vec(&r, vec3::sub(p, o))))
             .collect();
         let old = moved_mesh(&self.mesh, back)?;
-        let w = swept_volumes_cut(&old, self.mesh.points(), None, self.edge_cut);
+        let swept_volumes_about = |m: &Mesh, to: &[Vec3], o| swept_volumes_cut(m, to, o, self.edge_cut);
+        let w = swept_volumes_about(&old, self.mesh.points(), None);
         Ok(w.into_iter()
             .enumerate()
             .map(|(f, x)| if self.is_rotor_face(f) { x } else { 0.0 })
