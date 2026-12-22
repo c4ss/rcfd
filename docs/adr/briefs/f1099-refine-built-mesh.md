@@ -6,10 +6,20 @@ ADR: 1343
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-22
+Size (lead): done; 0; 0; 0; 49098
+
+The lead gave this work in a message; the agent filed it here, because no brief file was issued. The lead gave no size: the Size (lead) line is the agent's, and its last value is the sum of the reading list.
 
 ## Goal
 
 /goal For a case on a built mesh, refining, the coarse pre-solve and the cell estimate work from the recorded recipe as the acceptance says; what cannot be met is recorded with its cause.
+
+## Reading list
+
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341
+- docs/adr/1257-f1090-registration-landing-of-the-2d-block-families-on-main.md 25919
+- crates/rcfd-api/src/refine.rs 7140
 
 ## Task (the lead's message)
 

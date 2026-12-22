@@ -119,3 +119,25 @@ The fan, the solid and the registry families (no `count_keys`); a region recipe 
    generator case becomes a result.
 2. **Texts that are true but no longer whole** (existing goldens, not edited here): the description of `refine_case_mesh` says "1009 for a mesh file", and the schema doc of `initial.coarse_factor` says "the cell counts of the generator". (a) Both get the built mesh in
    the next batch of approved text edits (recommended); (b) they stay.
+
+## Amendment 1 (2026-12-22, before any compilation and any run)
+
+The kinds in the table of checks were abbreviated to letters the process report does not know. In full, with nothing else changed:
+
+| Id | Kind |
+|---|---|
+| R1 | code verification |
+| R2 | code verification |
+| R3 | code verification |
+| R4 | code verification |
+| R5 | code verification |
+| C1 | code verification |
+| C2 | code verification |
+| C3 | code verification |
+| E1 | code verification |
+| E2 | code verification |
+| N3 | code verification |
+| N1 | unchanged default output |
+| N2 | unchanged default output |
+| D1 | unchanged default output |
+| D2 | unchanged default output |
