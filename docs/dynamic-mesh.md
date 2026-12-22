@@ -273,8 +273,11 @@ exact and renewed every step.
 - `DeformingRotorJoin::set_turbulence_closure(true)` lets the turning rotor with deforming walls run with a lent closure. Without it the
   join refuses one, and it always refuses a face viscosity without a closure.
 
-Refused by name: BDF2, a six-degree-of-freedom body and a solved motion (their fluid load would leave out the turbulent wall shear),
-layering, remeshing and the other turbulence models.
+Refused by name: BDF2, a six-degree-of-freedom body and a solved motion, layering, remeshing and the other turbulence models.
+
+In the library the load of `MovingMesh` and of `fsi::strong_step` takes the face viscosity of the solver when one is set (F-1260, ADR 1351), as the
+sliding rotor's load and the reports do. The strong coupling puts a lent turbulence state back to the start of the step in every
+iteration. Before the first step no face viscosity is set, so an explicit first step holds the molecular load.
 
 ## BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308)
 
