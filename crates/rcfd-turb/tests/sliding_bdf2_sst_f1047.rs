@@ -164,21 +164,14 @@ fn s1_ratio_of_the_order_case_with_sst() {
 
 #[test]
 fn f1_decay_of_a_uniform_k_and_omega() {
-    let mut worst = [0.0f64; 2];
-    for (i, scheme) in [BDF2, EULER].into_iter().enumerate() {
-        let mut r = Run::new(Some([1.0, 0.5, 0.0]), 1e-3, (1.0, 2.0), scheme);
-        r.advance(40, 0.005);
-        let a = 1.0 + 0.075 * 2.0 * 0.2;
-        let (k, w) = (f64::powf(a, -0.09 / 0.075), 2.0 / a);
-        let m = r.model.lock().unwrap();
-        let e = |v: &[f64], x: f64| v.iter().fold(0.0f64, |t, y| t.max((y / x - 1.0).abs()));
-        let (ek, ew) = (e(&m.k.values, k), e(&m.omega.values, w));
-        println!("F1 {scheme:?}: k {ek:.3e}, omega {ew:.3e} (BDF2: 1e-5)");
-        worst[i] = if ek.is_nan() || ew.is_nan() {
-            f64::INFINITY
-        } else {
-            ek.max(ew)
-        };
-    }
-    assert!(worst[0] <= 1e-5, "F1 missed: {:.3e}", worst[0]);
+    let mut r = Run::new(Some([1.0, 0.5, 0.0]), 1e-3, (1.0, 2.0), BDF2);
+    r.advance(40, 0.005);
+    let a = 1.0 + 0.075 * 2.0 * 0.2;
+    let (k, w) = (f64::powf(a, -0.09 / 0.075), 2.0 / a);
+    let m = r.model.lock().unwrap();
+    let e = |v: &[f64], x: f64| v.iter().map(|y| (y / x - 1.0).abs()).fold(0.0, f64::max);
+    let (ek, ew) = (e(&m.k.values, k), e(&m.omega.values, w));
+    println!("F1: k {ek:.3e}, omega {ew:.3e} (1e-5)");
+    assert!(m.k.values.iter().chain(&m.omega.values).all(|x| x.is_finite()));
+    assert!(ek <= 1e-5 && ew <= 1e-5, "F1 missed");
 }

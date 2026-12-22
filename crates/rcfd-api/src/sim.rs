@@ -4501,6 +4501,12 @@ impl Simulation {
                     .turb
                     .as_ref()
                     .is_some_and(|t| t.model.updates_in_outer_iterations());
+                // ADR 1286: a sub-iterated sliding step that stops leaves the run at its start, both old levels of BDF2 included
+                let turb_start = (outer_turb
+                    && s.settings.time_scheme == TimeScheme::Bdf2
+                    && self.sliding.as_ref().is_some_and(|x| x.is_coupled()))
+                .then(|| self.turb.as_ref().and_then(|t| t.duplicate()))
+                .flatten();
                 if let Some(t) = self.turb.as_mut().filter(|_| outer_turb) {
                     t.model.begin_time_step(dt, s.settings.time_scheme);
                     s.nu_face = Some(t.nu_face());
@@ -4688,6 +4694,9 @@ impl Simulation {
                                 i
                             }
                             Err(e) => {
+                                if turb_start.is_some() {
+                                    self.turb = turb_start;
+                                }
                                 udf_error = Some(format!(
                                     "[mesh.sliding] step {} (t = {}): {e}",
                                     s.history.len() + 1,

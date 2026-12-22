@@ -1268,6 +1268,11 @@ impl SlidingRun {
         }
     }
 
+    /// Whether the steps of a solved motion are sub-iterated.
+    pub(crate) fn is_coupled(&self) -> bool {
+        matches!(self, SlidingRun::Turning { coupling: Some(_), .. })
+    }
+
     /// Step the turning join with BDF2, or with implicit Euler again (F-1047, ADR 1286).
     pub(crate) fn set_bdf2(&mut self, on: bool) -> Result<(), String> {
         match self {

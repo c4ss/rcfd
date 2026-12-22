@@ -114,7 +114,8 @@ fn uniform_flow(name: &str, mut pair: Pair, u0: Vec3) -> bool {
     };
     let mut u = VectorField::uniform("U", &g, u0);
     for p in g.mesh.patches() {
-        if !g.empty[p.start] && p.kind != rcfd_mesh::PatchKind::Cyclic {
+        // a wrap patch may have no face
+        if p.kind != rcfd_mesh::PatchKind::Cyclic && !g.empty[p.start] {
             u.set_bc(&g, &p.name, Box::new(FixedValue::vector(u0))).unwrap();
         }
     }
