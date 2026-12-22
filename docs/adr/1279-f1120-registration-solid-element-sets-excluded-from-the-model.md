@@ -231,3 +231,73 @@ difference by the reader that amendment 1 did not see, and the page now says it.
 `g1_the_gmsh_miss_is_the_local_node_order_at_the_cut` stays as an ignored record.
 
 *Correction to amendment 1:* the first run had 36 test binaries, 34 of them unedited files or `--lib`, not 35.
+
+## Addendum 1: results (2026-12-22)
+
+Release build, Windows. Each registered run was made once; the corrected rows have the runs of the two amendments. The run of amendment 1 also ran
+`s1_static_bits` again, because its name matched the filter; it gave the numbers of the first run. The
+regression runs after the mutations, on the restored tree, are repeats of rows already decided.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| M1 | 0 differences, 4 meshes | 0 on H8, T4, H20, B2 | yes |
+| M2 | as stated | as stated (unit test in `excluded_sets.rs`; `tipface`, `tipnodes` and `tip` gone in M1) | yes |
+| S1 | 0 differing values, 5 meshes | displacement and reactions 0 on 4 meshes; stress not compared (empty list); GM 324 of 351 and 27 of 351 | no: defect of the set-up, and the GM miss |
+| S1c | 0 differing values, 4 meshes | 0 in displacement, stress (2304, 6912, 7776, 2304 values) and reactions; files equal | yes |
+| S1g | 0 differing values, GM | displacement 324 of 351, stress 2283 of 2304, reactions 27 of 351; files differ | no: known miss, diagnosed |
+| F1 | 0 differing values, 5 meshes | 0 on 4 meshes; GM 6 of 6 frequencies, 1932 of 2106 mode values | no: the GM miss |
+| F1c | 0 differing values, 4 meshes | 0; files equal | yes |
+| F1g | 0 differing values, GM | 6 of 6, 1932 of 2106; files differ | no: known miss, diagnosed |
+| G1 | sets equal; 1e-8 | one set differs (`defaultFaces`); 9.6e-14, 7.9e-14, 1.0e-14 | no: diagnosis incomplete, amendment 2 |
+| G1c | as stated; 1e-8 | 4 cells in another local order, all at x = 3; 96 and 100 faces, one node more; 9.6e-14, 7.9e-14, 1.0e-14 | yes |
+| A1 | equal, 4 of 4 | equal: nonlinear, harmonic, rotating (report and `campbell.csv`), buckling | yes |
+| O1 | 1e-8 | displacement 9.6e-14, frequencies 9.3e-14 | yes |
+| R1 | 14 cases | 14 | yes |
+| R2 | 6 of 6; 0 files; 2 | 6; 0; 2 | yes |
+| R3 | as stated | as stated | yes |
+| N1 | > 1e-3; at least one difference | 0.237 (36.59 Hz against 47.95 Hz); 6 differences | yes |
+| U1 | equal | refused by the nodal average, no comparison | no: defect of the set-up |
+| U1c | equal | equal | yes |
+| V1, V2 | as stated | as stated | yes |
+| D1, X1, BH | pass | 34 unedited binaries pass; `baseline_hashes` 3 passed | yes, with the remark below |
+| H1 | a record | the entry fails `a1` (line 47) and `n1` (246) of `feature_registry_f1108.rs`, `r2` (383) of `list_features_f1114.rs`, `l4` (549) and `n1` (617) of `list_features_f1026.rs` | none |
+
+*Remark on D1.* `solid_node_set_box_default_f1028` has one test, an ignored record of ADR 1001, so its pass checks nothing.
+The estimate of N1 (0.44) was for a uniform beam; the block is of a lighter material, which gives less.
+
+**Mutations.** All seven were caught, by at least the test the registration names: MU1 by M1 (committed as the patch), MU2 by M1, MU3 by M1 and S1c, MU4
+by R1, MU5 by S1c, MU6 by M1 and S1c, MU7 by V1.
+
+**Deviations.** After its context was summarised the agent wrote the registration and the first code before reading the brief and the rules again; it
+did so before the first registered run and found nothing to change. The runs of S1, U1 and G1 failed first by faults of the tests
+or of the diagnosis and are kept as ignored records. No existing test, golden or hash table was edited. The schema reference gains no row
+(clause a5): the key is read beside the schema.
+
+Size (agent), actual: partial; 2 amendments; 0; 1; 700000
+
+(The bytes read are an estimate.)
+
+**Decision by the registered rule: partial.** S1g and F1g miss. Every other clause of the acceptance is met. The
+acceptance names such a difference "a known miss with a diagnosis", so the lead may read it as met; the registered rule does not.
+
+## Open questions for the maintainer
+
+1. **May the solid schema gain `mesh.excluded_sets`, with the registry entry of the role?** It changes the digests in
+   `solid_case_nl_transient_f1142.rs`, `solid_node_set_selectors_f1028.rs`, `solid_rigid_modes_f1080.rs` and
+   `solid_case_nonlinear_default_bits_f973.rs`, which are existing tests.
+   (a) Keep the key beside the schema: no test changes; the schema listing, the Studio and `list_features` do not show the key, and `validate_case` gives an
+   excluded set the information VC210. (b) One merge that adds the keys now read beside the schema as rows, re-records those digests, and
+   moves the row of `BESIDE_SCHEMA` to the registry and `ROLE_FEATURES` (the count in `e2` of `participation.rs` changes too).
+   Recommendation: (b), once for all such keys, after F-1121 and F-1122 have landed. The case file works the same under both.
+
+## For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1279, 2026-12-22, partial: `mesh.excluded_sets` leaves element sets, and the nodes only they use, out of a solid model; a cantilever with its end block excluded gives every bit of displacement, stress, reactions, frequencies and modes of the mesh made without it on Hex8, Tet10, Hex20 and a two-block mesh, emptied references are refused at key and line, and Gmsh hexahedra differ by rounding (1e-13), a known miss of the reader.
+
+Gap:
+
+> On a Gmsh .msh file of hexahedra the bits are missed (324 of 351 displacement values, 6 of 6 frequencies; relative 1e-13): convert::from_mesh starts the cells at the cut from another corner when the cut is a boundary. The key is read beside the schema, because existing tests pin the solid schema digests, so the schema listing, the Studio and list_features do not show it; the registry entry of the role `excluded` is held for the same reason.
+
+Follow-ups: none proposed. The Gmsh miss would need another local node order in `from_mesh`, which changes default bits.
