@@ -32,6 +32,7 @@ use crate::pressure::{
 use crate::simple::{normalised_residual, BodyForce};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{LinearOptions, SolveControl};
+use rcfd_mesh::motion::EdgeCut;
 use std::sync::Arc;
 
 pub mod closure;
@@ -305,6 +306,11 @@ pub struct PimpleSettings {
     /// pressure equation does, and not only where it is zero to the last bit. The explicit non-orthogonal diffusion of the
     /// normal velocity on the plane is then there whatever the rounding of the face normal (F-1044, ADR 1297). Default off.
     pub rounded_symmetry: bool,
+    /// How the quads swept by the face edges are cut when the mesh of this solver moves (F-1268, ADR 1353). Read by the
+    /// techniques [`MovingMesh`](crate::motion_mesh::MovingMesh) and [`SlidingJoin`](crate::motion_mesh::SlidingJoin), by
+    /// [`strong_step`](crate::fsi::strong_step) and by the layered step of a case; not by the solver's own steps, which are
+    /// given the mesh flux, nor by overset meshes and co-simulated flows. Default by the point numbers.
+    pub edge_cut: EdgeCut,
     /// Where the loads read from this solver (body motions, motions of a sliding rotor and of a rotating frame) take the
     /// velocity gradient along the wall from (F-1271, ADR 1313). No equation of the solver reads it. Default
     /// [`WallStress::OwnerCell`](crate::sixdof::WallStress::OwnerCell).
@@ -1229,6 +1235,7 @@ impl PimpleSettings {
             fractional_body_force: false,
             conservative_non_orth_flux: false,
             rounded_symmetry: false,
+            edge_cut: EdgeCut::ByNumber,
             wall_stress: crate::sixdof::WallStress::OwnerCell,
         }
     }
@@ -1266,6 +1273,15 @@ impl PimpleSettings {
             alpha_p: 0.5,
             ..Self::piso(nu)
         }
+    }
+
+    /// Make a run independent of how its mesh numbers the points and where the loops of the faces start (F-1268, ADR 1353):
+    /// `true` sets [`rounded_symmetry`](Self::rounded_symmetry) and the mean [`edge_cut`](Self::edge_cut), `false` the
+    /// defaults of both. A smoothed mesh needs
+    /// [`MovingMesh::set_independent_of_numbering`](crate::motion_mesh::MovingMesh::set_independent_of_numbering) too.
+    pub fn set_independent_of_numbering(&mut self, on: bool) {
+        self.rounded_symmetry = on;
+        self.edge_cut = if on { EdgeCut::Mean } else { EdgeCut::ByNumber };
     }
 }
 

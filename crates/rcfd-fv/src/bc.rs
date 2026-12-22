@@ -43,6 +43,15 @@ impl FaceCoeffs {
     }
 }
 
+/// Takes a coefficient `a` that is zero but for rounding, below 1e-12, as zero: the bound of `pressure_bc`. On a symmetry plane
+/// normal to an axis `a = 1 - n_k^2` is 0 or 1e-16 by the last bit of the face area, which depends on where the loop of the
+/// face starts, and `laplacian` treats a face as one of fixed value only where `a` is 0 (ADR 1297, ADR 1353).
+pub fn round_fixed_values(bc: &mut [FaceCoeffs]) {
+    for c in bc.iter_mut().filter(|c| c.a.abs() < 1e-12) {
+        c.a = 0.0;
+    }
+}
+
 /// Information a condition may use when producing coefficients.
 #[derive(Debug, Clone, Copy)]
 pub struct BcCtx {

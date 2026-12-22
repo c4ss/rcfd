@@ -8,7 +8,7 @@
 //! body of F-229) are the sources. [`step_explicit`] is the step of both case drivers. [`SolvedRotation`] (F-1066, ADR
 //! 1233) is a rotation of F-1062's solved DOFs as a source: the fluid torque on the join's walls and its connectors.
 
-use crate::ale::{move_mesh, set_follow_conditions, set_rest_conditions};
+use crate::ale::{move_mesh_cut, set_follow_conditions, set_rest_conditions};
 use crate::bc::{FixedValue, Profile};
 use crate::field::VectorField;
 use crate::fsi::WallPressure;
@@ -22,7 +22,7 @@ use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
-use crate::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
+use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix};
@@ -899,6 +899,7 @@ impl MeshTechnique for SlidingJoin {
             SlidingPair::Annulus { iface, cur } => {
                 let theta = turn.angle;
                 let mut new = iface.mesh_at(theta).map_err(|e| e.to_string())?;
+                new.set_edge_cut(s.settings.edge_cut);
                 let n = new.n_rotor_cells();
                 zoned(&mut new.mesh, n)?;
                 let q = interface_non_orthogonality(
@@ -980,6 +981,7 @@ impl MeshTechnique for SlidingJoin {
                 }
                 let turned = turn.angle;
                 let mut new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
+                new.set_edge_cut(s.settings.edge_cut);
                 let n = new.n_rotor_cells();
                 zoned(&mut new.mesh, n)?;
                 let q = interface_non_orthogonality(
@@ -1114,6 +1116,8 @@ pub struct MovingMesh {
     /// The fixed-flux pressure gradient of the walls of the last accepted step (empty before the first).
     pub wall_dpdn: Vec<f64>,
     pending_dpdn: Option<Vec<f64>>,
+    /// The smoothing does not depend on the numbering (ADR 1353 D5).
+    independent: bool,
 }
 
 impl MovingMesh {
@@ -1149,7 +1153,14 @@ impl MovingMesh {
             wall_pressure,
             wall_dpdn: Vec::new(),
             pending_dpdn: None,
+            independent: false,
         }
+    }
+
+    /// Smooth by [`smooth_displacement_rounded`], so that the points do not depend on how the mesh is numbered (F-1268, ADR
+    /// 1353); off for a new technique. The flow step needs [`PimpleSettings::set_independent_of_numbering`] beside it.
+    pub fn set_independent_of_numbering(&mut self, on: bool) {
+        self.independent = on;
     }
 
     /// The points of the mesh at `map`: the initial points mapped (rigid), or the initial points plus the smoothed
@@ -1165,7 +1176,12 @@ impl MovingMesh {
                     presc[q] = vec3::sub(map.map_point(p0[q]), p0[q]);
                 }
             }
-            let sm = smooth_displacement(&self.geom0, &self.classes, &presc, self.method, &self.control)?;
+            let smooth = if self.independent {
+                smooth_displacement_rounded
+            } else {
+                smooth_displacement
+            };
+            let sm = smooth(&self.geom0, &self.classes, &presc, self.method, &self.control)?;
             p0.iter()
                 .zip(&sm.displacement)
                 .map(|(p, dd)| vec3::add(*p, *dd))
@@ -1176,7 +1192,7 @@ impl MovingMesh {
 
 impl MeshTechnique for MovingMesh {
     fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
-        let st = move_mesh(&s.geom, self.points(&pose.map)?, dt)?;
+        let st = move_mesh_cut(&s.geom, self.points(&pose.map)?, dt, s.settings.edge_cut)?;
         let old = s.geom.mesh.clone();
         let mut walls = set_follow_conditions(&mut s.u, &st, &old, &self.follow, dt)?;
         if !self.rest.is_empty() {
