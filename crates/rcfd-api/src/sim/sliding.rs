@@ -115,7 +115,7 @@ pub fn schema() -> Schema {
             "motion",
             Schema::string("")
                 .hash_omit_default()
-                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors, explicit coupling, ADR 1233); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
+                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors; its coupling is explicit, ADR 1233, or implicit, ADR 1274); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
         )
         .field(
             "pressure",
@@ -192,6 +192,23 @@ pub(super) fn declares_sector(case: &Case) -> bool {
     pp::names(case)
         .iter()
         .any(|n| get_s(case, &format!("{}.{n}.type", pp::TABLE)) == "rotational")
+}
+
+/// The solved motion of a sector pair whose coupling is implicit while the periodic partner is lagged (F-1253, ADR 1318 D3).
+pub(crate) fn lagged_sector_motion(case: &Case) -> Option<String> {
+    let sector = match named(case) {
+        Some(_) => declares_sector(case),
+        None => get_s(case, "mesh.source") != "file" && get_s(case, "mesh.generator") == SECTOR_GENERATOR,
+    };
+    let motion = get_s(case, MOTION);
+    let p = |k: &str| format!("motions.{motion}.{k}");
+    (present(case)
+        && sector
+        && !motion.is_empty()
+        && get_s(case, &p("kind")) == "solved"
+        && get_s(case, &p("coupling.scheme")) == "implicit"
+        && !crate::turb::implicit_partner(case))
+    .then_some(motion)
 }
 
 /// The checks of the named form (ADR 1114 D3): `interface` names the one entry of `mesh.interfaces`.
@@ -1005,7 +1022,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     }
     // F-1069, ADR 1241: the motion's source in place of the constant speed
     let motion = get_s(case, MOTION);
-    let mut history = None;
+    let (mut history, mut coupling) = (None, None);
     let source: Box<dyn MotionSource + Send + Sync> = if motion.is_empty() {
         Box::new(Prescribed::constant_speed(origin, axis, omega))
     } else {
@@ -1033,13 +1050,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
                 .map_err(|e| diag(MOTION, e))?;
         }
         history = Some(drive.history);
+        coupling = drive.coupling;
         drive.source
     };
     sim.sliding = Some(SlidingRun::Turning {
         join,
         source,
         history,
-        coupling: None,
+        coupling,
     });
     Ok(sim)
 }

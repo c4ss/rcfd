@@ -586,12 +586,31 @@ fn compare_count(n: f64, op: &str, b: &Option<Value>) -> bool {
 pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     let mut out = RuleSet::builtin().evaluate(&case.tree.to_json(), mesh);
     // ADR 0155 D6: MT101, emitted by code (not a data rule), only while the case rotates its mesh
-    let mt = crate::mesh_transform::world_coordinate_warnings(case);
+    let mut mt = crate::mesh_transform::world_coordinate_warnings(case);
+    mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
     }
     out
+}
+
+/// SV303 (F-1253, ADR 1318 D3), emitted by code from the case alone: the implicit coupling of the solved motion `motion` on a
+/// sector pair whose periodic partner is lagged.
+fn lagged_partner_rule(motion: &str) -> RuleDiagnostic {
+    let path = crate::turb::PERIODIC_PARTNER_KEY;
+    RuleDiagnostic {
+        id: "SV303".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: path.into(),
+        message: format!(
+            "the motion '{motion}' has an implicit coupling on a sector pair, but {path} is \"lagged\": the periodic partner is \
+             one iterate behind, which makes the speed of a light rotor less accurate than on the full annulus (its decay \
+             was wrong by 4.85e-2 where 2.15e-2 is allowed, ADR 1283); set {path} = \"implicit\""
+        ),
+        fix: Some(json!({"path": path, "value": "implicit"})),
+    }
 }
 
 /// Level of the computed setup rule SV301 (ADR 0156 D7): a pre-run pressure-lag estimate at or above it warns. It lies between

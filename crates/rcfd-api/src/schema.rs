@@ -1066,6 +1066,13 @@ pub fn case_schema() -> Schema {
                 .hash_omit_default(),
         )
         .field(
+            "periodic_partner",
+            Schema::enumeration("lagged", &["lagged", "implicit"])
+                .doc("Value that a cell at a periodic seam takes from its partner across the seam, transient piso/pimple solver (F-1253, ADR 1318): lagged = the rotated velocity of a rotationally periodic partner, and k and omega of any partner, come from the last iterate (default); implicit = they are unknowns of the same solve, so the seam behaves as an internal face within one outer iteration (the momentum of ADR 0664 and, with turbulence.model = k_omega_sst, k and omega of ADR 1302; the momentum of a translational pair is implicit always). Use it on a sector with few outer iterations, and for a light solved rotor on a sector pair with an implicit coupling (the warning SV303 says so before the run). No effect without a periodic pair; scalars and the temperature stay lagged. Laminar runs, k_omega_sst and the algebraic models (smagorinsky, wale, mixing_length); not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "consistent_correctors",
             Schema::object()
                 .optional()
