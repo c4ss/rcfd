@@ -315,10 +315,9 @@ fn default_plan_case_by_case() {
     eprintln!("row 8 refusal: {}", r["structuredContent"]["error"]["message"]);
     assert_eq!(err_code(&r), 1003, "{r}");
     assert_eq!(run_folders(&dir), runs, "a refused start_run made a run folder");
-    // control: with store "none" the file is queued as before, and the run does not finish
-    let v = ok(&m.call("start_run", json!({"case": "cases/bad.toml", "store": "none"})));
-    let h = run_id(&v);
-    let w = wait_terminal(&mut m, &h);
-    eprintln!("row 8 control: run {h} ended {}", w["state"]);
-    assert_ne!(w["state"], "finished", "{w}");
+    // control: with store "none" the file is refused too (ADR 1250), and nothing is queued
+    let r = m.call("start_run", json!({"case": "cases/bad.toml", "store": "none"}));
+    eprintln!("row 8 control: {}", r["structuredContent"]["error"]["message"]);
+    assert_eq!(err_code(&r), 1003, "{r}");
+    assert_eq!(run_folders(&dir), runs, "a refused start_run made a run folder");
 }
