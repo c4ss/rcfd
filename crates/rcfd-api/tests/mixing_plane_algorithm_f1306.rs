@@ -12,7 +12,8 @@ fn b1_mx_alg_fires_exactly_where_the_check_refuses() {
     let builtin = FeatureRegistry::builtin();
     let mut f = builtin.feature("mixing_plane").expect("mixing_plane").clone();
     f.conflicts.clear();
-    f.requires.retain(|c| c.id.as_deref() == Some("mx_alg"));
+    // an entry of the feature itself takes no id; those of the lists have one
+    f.requires.retain(|c| c.id.is_none());
     assert_eq!(f.requires.len(), 1, "B1: mx_alg is not in the registry");
     let reg = FeatureRegistry {
         features: vec![f],
