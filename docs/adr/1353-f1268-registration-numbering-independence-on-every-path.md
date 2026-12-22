@@ -141,3 +141,7 @@ Found by arithmetic while writing the tests. No limit changes.
 - **C, the motion** is up to 0.003 in steps of 0.02. With 0.03 in 0.002 the walls would move at up to 30 m/s, 25 times the speed of sound of the start state. Now it is at most 0.3 m/s. The two cuts still differ by about `1e-5` of a cell.
 - **K, the renumbered file** has its nodes in a random order and each hexahedron written from a random corner of its lower face. The order of the nodes alone leaves the first corners of the faces as they are, so C1 could not act and K2 would control nothing.
 - **Names.** In the tables `C1` is also a row, that of the compressible step. Where a text speaks of a cause, C1 is the plane and C2 the cut; the mutation MU7 and the rows X1 and X2 mean the row.
+
+## Amendment 2 (2026-12-22, before any build or run)
+
+**L runs 22 steps, not 20.** The first layer goes in step 8 (height 0.045 against the threshold 0.05), the merged layer of 0.17 falls to 0.05, the threshold itself, in step 20 and to 0.04 in step 21. With 20 steps the second removal would hang on the last bit of the threshold; with 22 there are two. No limit changes.
