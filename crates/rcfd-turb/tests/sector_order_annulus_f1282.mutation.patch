@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --test sector_order_annulus_f1282
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 4fe90f0ef..0cdb1c16d 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2219,7 +2219,7 @@ impl PimpleSolver {
+             };
+             // F-1279 (ADR 1332 amendment 1): the same for the rotational pairs whose partner is implicit, with the partner
+             // velocity that their links remove
+-            let rot_extrapolated = extrap.filter(|_| !rot.is_empty()).map(|r| {
++            let rot_extrapolated = extrap.filter(|_| false).map(|r| {
+                 let mut ue = self.u.clone();
+                 for (c, v) in ue.values.iter_mut().enumerate() {
+                     for (x, h) in v.iter_mut().zip(&self.hist_u) {
