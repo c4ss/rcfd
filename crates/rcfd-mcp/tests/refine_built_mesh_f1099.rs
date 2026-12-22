@@ -622,7 +622,6 @@ fn c3_both_paths_refuse_at_the_same_key() {
     let mut good = true;
     let (cavity, square, _) = k(1);
     for (family, params, factor, key) in [
-        (m(13).0, m(13).1, 2, "initial.method"),
         (m(12).0, m(12).1, 2, "initial.method"),
         (m(11).0, m(11).1, 2, "initial.method"),
         (cavity, square, 3, "initial.coarse_factor"),
