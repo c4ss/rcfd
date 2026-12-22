@@ -81,7 +81,7 @@ Size (agent), actual: done; 0; 0; 0; about 40000
 
 ## For the lead: roadmap entries
 
-Status proposed: F-323 done, gap removed. The proposal is `docs/roadmap/proposals/1338-F-323.json`. The maintainer's earlier answer to ADR 0230 Q2, option (a), stays the default; whether an opt-in is enough for
-"returned to the gas" is the lead's reading to confirm.
+Status proposed: F-323 done, gap removed. The proposal is `docs/roadmap/proposals/1338-F-323.json`. Option (a) of ADR 0230 Q2 stays the default: it was the lead's choice under the standing instruction of
+2026-11-11 (ADR 0230 D5), not an answer the maintainer gave to Q2. The lead confirmed on 2026-12-22 that an opt-in is enough for "returned to the gas".
 
 > ADR 1338, 2026-12-22, done: Tracker::return_breakup_momentum(true) gives the momentum of each TAB breakup to the gas of its cell; in the spray of ADR 0224 (160 parcels, 80 breakups, evaporation) liquid and gas conserve momentum to 2.7e-15 without a residual term, mass to 8.8e-16. Off by default, results unchanged; library only, no case key, so the F-326 case path keeps the residual (1.45e-3 of the largest momentum term in that spray). The kinetic energy of a breakup comes from the drop's oscillation and stays in breakup_energy.
