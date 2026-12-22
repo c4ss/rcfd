@@ -92,3 +92,12 @@ the work and its edit is listed. F-1263 is covered where the key hands over ADR 
 ## Not covered
 
 The accuracy of a sub-iterated SST rotor on a sector against an annulus or a measurement; BDF2 (no case key on the sliding mesh); scalars and the temperature, whose partner stays lagged; the cost of the block solve.
+
+## Amendment 1: "no error" in W3 (written before the corrected run)
+
+The registered run of the file is on the commit "solver.periodic_partner and the warning SV303". Eight of its nine tests met every limit; W3 **missed**. `validate_case` gave `SV303` with its severity, path and
+fix, but the case also has two errors that the registration did not expect: `MG002` at `boundaries.sliding_wrap_a` and `boundaries.sliding_wrap_b`, "the patch has no faces". The generator's sector pair has no wrap
+faces at angle 0, and the topology check (ADR 1077) looks at that mesh. This ADR touches neither. The set-up of W3 was defective: it asked for a case without errors, which `validate_case` gives for no such pair.
+
+W3 now reads: `SV303` as before; the errors are those of the same case without a coupling table and without the key, and each is `MG002` of a wrap patch; with the fix applied, no `SV303` and the same errors. No other row and no
+limit changes. W3 is run again alone; the other tests are not. That a valid sector case is not `ok` for `validate_case` is a defect of its own and goes to the lead.

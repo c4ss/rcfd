@@ -402,10 +402,23 @@ fn validated(text: &str) -> Vec<Value> {
     .diagnostics
 }
 
+/// `code path` of the errors.
+fn errors(d: &[Value]) -> Vec<String> {
+    let bad = d.iter().filter(|x| x["severity"] == "error");
+    bad.map(|x| format!("{} {}", x["code"], x["path"])).collect()
+}
+
+/// The errors must be those of the case without any coupling: `MG002` of the two empty wrap patches (amendment 1).
 #[test]
 fn w3_validate_case_gives_the_warning_and_its_fix() {
+    let base = errors(&validated(&laminar(true, 0.01, "", "")));
+    println!("W3 errors of the case without a coupling: {base:?}");
+    assert!(
+        base.iter().all(|e| e.contains("MG002") && e.contains("sliding_wrap_")),
+        "W3"
+    );
     let d = validated(&laminar(true, 0.01, &least_squares(), ""));
-    assert!(d.iter().all(|x| x["severity"] != "error"), "W3: {d:#?}");
+    assert_eq!(errors(&d), base, "W3");
     let hit: Vec<&Value> = d.iter().filter(|x| x["code"] == "SV303").collect();
     println!("W3: {hit:#?}");
     assert_eq!(hit.len(), 1, "W3");
@@ -416,8 +429,8 @@ fn w3_validate_case_gives_the_warning_and_its_fix() {
     );
     assert_eq!(hit[0]["fix"], json!({"path": KEY, "value": "implicit"}), "W3");
     let d = validated(&laminar(true, 0.01, &least_squares(), IMPLICIT));
-    let left = d.iter().filter(|x| x["code"] == "SV303" || x["severity"] == "error");
-    assert_eq!(left.count(), 0, "W3 with the fix: {d:#?}");
+    assert_eq!(errors(&d), base, "W3 with the fix");
+    assert!(d.iter().all(|x| x["code"] != "SV303"), "W3 with the fix: {d:#?}");
 }
 
 /// A cavity-like box with the lines `solver` and the tables `tables`.
