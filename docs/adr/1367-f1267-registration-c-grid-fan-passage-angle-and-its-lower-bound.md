@@ -104,3 +104,15 @@ Every row with a limit met in its one registered run and each mutation caught: *
 ## Follow-up proposed
 
 > Follow-up: A C-grid passage whose periodic seams match with an offset, for a 120 mm fan. Deps: F-1267, F-791. Acceptance: Every limit not stated here is registered in the ADR before the run. A new opt-in construction of the axial fan passage lets a grid line end on the seam a given number of nodes away from the image of its partner's end, the number taken from pitch and stagger, with the offset taken up in the inlet block and in the wake; the seam pair stays an exact rotation image and FvGeometry accepts it unchanged. ComputerFan::default() and ComputerFan::rom_reference() (stagger up to 77.6 degrees, where matched seams cannot go below about the stagger, ADR 1367) build from a case file with at most 70 degrees, skewness at most 4 and aspect ratio at most 1000, with the wall layers of the blade kept, or the ADR names the faces that prevent it with their measured values. A uniform flow is reproduced across the offset seam, and the constructions that exist keep their bits.
+
+## Amendment 1 (2026-12-22, before any build and before the registered run)
+
+**A source stated as read was not.** "What would reach it" cites Arnone, Liou and Povinelli, J. Propulsion and Power 8(2), 1992, as "read in abstract only". Not even the abstract had been opened: the sentence came from a search summary. The journal paper is still not read and is no longer a source here.
+
+Read now, in full text, is the report behind the NASA record that the sentence links: A. Arnone, M.-S. Liou and L. A. Povinelli, *Transonic cascade flow calculations using non-periodic C-type grids*, 1991 ([record 19910011758](https://ntrs.nasa.gov/citations/19910011758)). Pages are those of the PDF.
+
+- Page 2: point-to-point matching is the easiest way to impose periodicity, but with high turning and an outlet flow far from axial it "results in highly distorted grids".
+- Page 3: with an outlet flow angle above 70 degrees the authors found the shock system hard to reproduce on such grids. They "break the point-to-point grid correspondence". It can be removed on the outer part of the grid or on the wake, and one of the two is enough. They remove it on the **wake** and keep it on the outer part.
+- Page 3: across the wake, flow quantities are found by linear interpolation. Page 5, figures 1 and 2 (page 11): a turbine rotor and a nozzle, with and without the matching.
+
+So the sentence stands in its general sense, that published grids give up a point match to lose the skew. It does **not** support the remedy proposed here: the report has no offset with exact matching, its match is given up on the wake and not on the seam, and it interpolates there. It states no lower bound of the angle. The offset and the bound are this ADR's own argument. No row, limit or mutation changes.
