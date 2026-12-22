@@ -103,3 +103,11 @@ allows either. Any other missed row is recorded with its limit, becomes an ignor
 ## Not covered
 
 Accuracy over a whole turn, at high Reynolds number, with SST, or over a re-imaging step; other cell sizes and the order in space; a flow driven by the rotor's walls.
+
+## Amendment 1 (2026-12-22, before any build or run): details of A fixed while its test was written
+
+No limit changes.
+
+- The references run without under-relaxation (`alpha_u = alpha_p = 1`): the `pimple` of the library takes 0.8 and 0.5, with which two outer iterations are not converged and would add an error of their own.
+- Every run of A solves its linear systems to `1e-10` relative.
+- Velocities are compared by their radial, circumferential and axial parts, so a sector cell that has turned past the stator's sector is compared at its own angle with the ring, and with the frozen sector at the angle one period back.
