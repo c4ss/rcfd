@@ -288,6 +288,17 @@ fn axis(case: &Case, n: &str) -> Option<Vec3> {
     a.iter().any(|c| *c != 0.0).then_some([a[0], a[1], a[2]])
 }
 
+/// The axis and origin of the rotation `name` (F-1074, ADR 1300 D4); `None` without a usable axis, or for a translation.
+pub(crate) fn axis_and_origin(case: &Case, name: &str) -> Option<(Vec3, Vec3)> {
+    if translates(case, name) {
+        return None;
+    }
+    Some((
+        axis(case, name)?,
+        get_v(case, &format!("{MOTIONS}.{name}.origin"), [0.0; 3]),
+    ))
+}
+
 /// The keys of `table` set on the entry `entry` whose `what` is `owner` although they belong to others.
 fn foreign(case: &Case, entry: &str, what: &str, owner: &str, table: &[(&str, &[&str])]) -> Vec<Diagnostic> {
     let mut out = Vec::new();

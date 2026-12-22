@@ -18,12 +18,16 @@ use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, TransientOptions};
 use rcfd_fem::{FemError, Load, SolidModel};
 use serde_json::Value;
 
-/// The keys of `[transient.speed_history]`.
-const KEYS: [&str; 7] = [
+/// The keys of `[transient.speed_history]`; `file`, `flow_case`, `motion` and `run` are those of `motion_reference.rs`.
+const KEYS: [&str; 11] = [
     "axis",
     "coriolis",
+    "file",
+    "flow_case",
+    "motion",
     "origin",
     "prestress",
+    "run",
     "speeds",
     "spin_softening",
     "times",
@@ -199,7 +203,8 @@ pub(super) fn without_speed_history(mut ext: Value) -> Value {
 }
 
 impl SolidCase {
-    /// `[transient.speed_history]` read from the raw file (D1), `None` without it; every problem with its key and line.
+    /// `[transient.speed_history]` read from the raw file (D1), `None` without it; every problem with its key and line. For
+    /// a reference (F-1074) the times and speeds are empty until [`SolidCase::read_reference`] reads them.
     pub(super) fn speed_history(&self) -> Result<Option<SpeedHistory>, Vec<Diagnostic>> {
         if !self.given("transient.speed_history") {
             return Ok(None);
@@ -213,7 +218,8 @@ impl SolidCase {
                 "a table with times, speeds, axis and optionally origin, coriolis, spin_softening, prestress",
             )]);
         };
-        let mut out = Vec::new();
+        let mut out = self.reference_key_errors();
+        let table = !self.speed_history_is_reference();
         for k in obj.keys().filter(|k| !KEYS.contains(&k.as_str())) {
             out.push(diag(
                 t,
@@ -237,9 +243,9 @@ impl SolidCase {
                 }
             }
         };
-        let times = numbers("times", "the times, s", true);
-        let speeds = numbers("speeds", "the speed at each time, rad/s", true);
-        let axis = numbers("axis", "the axis, 3 numbers", true);
+        let times = numbers("times", "the times, s", table);
+        let speeds = numbers("speeds", "the speed at each time, rad/s", table);
+        let axis = numbers("axis", "the axis, 3 numbers", table);
         let origin = numbers("origin", "a point on the axis, 3 lengths", false);
         if let Some(ts) = &times {
             if ts.len() < 2 {
@@ -295,7 +301,8 @@ impl SolidCase {
         if !out.is_empty() {
             return Err(out);
         }
-        let (times, speeds, axis) = (times.unwrap(), speeds.unwrap(), axis.unwrap());
+        let (times, speeds) = (times.unwrap_or_default(), speeds.unwrap_or_default());
+        let axis = axis.unwrap_or_else(|| vec![0.0; 3]);
         let origin = origin.map_or([0.0; 3], |o| [o[0], o[1], o[2]]);
         Ok(Some(SpeedHistory {
             times,
