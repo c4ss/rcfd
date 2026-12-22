@@ -104,3 +104,21 @@ writes the folder `motions` (W0).
 ## Open question for the maintainer
 
 May the end speed of a spin-up be as low as half the largest speed? Recommended: yes, the fraction ADR 1260 already uses for "has come up".
+
+## Amendment 1 (2026-12-22): solved motions only, chosen shares, and the outcomes before and after
+
+Written before any build or run, on the lead's decision of 2026-12-22, which also accepts the new clause of the spin-up rule.
+
+**Solved motions only.** The lead words the acceptance of F-1298, which is not on main yet: "prescribed or solved rotation" becomes "solved rotation" (ADR 1362, addendum 3, and its proposal). The reason: a prescribed motion is known from the case, and runs that exist keep their files byte for byte. The clause called open above is closed. The decision rule loses
+its condition on the prescribed motion: **done** if every row meets its limit in the one registered run and every mutation is caught, else **partial**. To "Not covered" is added: a prescribed motion on a dynamic mesh. An untested change that would record one, `held-prescribed.patch` in the scratch folder, is not applied.
+
+**The shares are chosen, not derived.** 0.5 and 0.01 are taken over from ADR 1260 because they are there; no theory or measurement gives them. `docs/case-schema.md` says so to users, with what they lose.
+
+**The outcomes of the existing motion cases, measured.** "No existing test needs an edit" and "outcomes that stay" above are a reading of the tests. This row measures it:
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| O5 the outcomes of every motion history that the existing tests make, on the base's sources and on this branch: the outcome lines of the base that this branch does not have | exactly one: the flap of ADR 1362 at `r` = 1.3 (`sprung_flap_f1084`), `spin_up` on the base and nothing here | the lead's decision; tolerances row 1 | one | exact | unchanged default output |
+
+How: in a copy of each source tree the same probe is added, by the script and never committed. `classify` prints a line with the test, the motion, the number of rows, the fired rules and the whole outcome (every number in full), and a recorder classifies its histories when it is dropped, so runs whose tests never ask for an outcome are measured too. The tests are the not
+ignored ones of every existing rcfd-api test file that has a `[motions]` table or reads a history (29 files), unedited. Lines that only this branch has must come from runs on a dynamic mesh, which the base does not record; they are listed by test. The one expected difference is the control that the probe sees a change.
