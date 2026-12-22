@@ -439,6 +439,9 @@ fn t4_diagnostics_are_those_of_validate_case() {
     assert!(ok);
 }
 
+/// (solid, feature, arguments, code, valid names of the kind, the nearest one)
+type WrongRegion<'a> = (bool, &'a str, Value, &'a str, &'a [&'a str], &'a str);
+
 /// T5: a region that is missing or of another kind.
 fn wrong_regions(fixed: bool) {
     let mut b = Bench::new(if fixed { "t5b" } else { "t5" });
@@ -459,8 +462,7 @@ fn wrong_regions(fixed: bool) {
     } else {
         (&["root", "wetted"], &["blade"], "root")
     };
-    // (solid, feature, arguments, code, valid names of the kind, the nearest one)
-    let calls: Vec<(bool, &str, Value, &str, &[&str], &str)> = vec![
+    let calls: Vec<WrongRegion> = vec![
         (false, "mrf", one("hub"), "VC220", zones, "rotor"),
         (false, "mrf", one("rotr"), "VC200", zones, "rotor"),
         (false, "excluded_zones", one("stater"), "VC200", zones, "stator"),
