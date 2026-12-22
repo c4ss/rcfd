@@ -6,7 +6,7 @@
 //! (F, an ignored record); the default's bits (D, a record of one machine) and the refusals (V).
 //!
 //! The limits, set-ups and mutations were registered in ADR 1313 before this file was committed; amendment 1 replaced the case
-//! key by the setter, with the same limits.
+//! key by the setter, with the same limits; the key itself is checked in `wall_loads_key_f1271.rs` (amendment 2).
 
 use rcfd_api::case::Case;
 use rcfd_api::cosim_case::fluid_from_case;

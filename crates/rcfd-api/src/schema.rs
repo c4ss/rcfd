@@ -1021,6 +1021,8 @@ pub fn case_schema() -> Schema {
             "wall_loads",
             Schema::object()
                 .optional()
+                .hash_omit_default()
+                .write_omit_default()
                 .doc("How the loads and the shear of walls are evaluated (F-1271, ADR 1313): the force, moment and force_coefficient reports, the fluid load of a solved motion or body, the wall of [cosim], and wall_shear and wall_y_plus of postprocessing. Absent = stress = \"owner_cell\". Refused with the compressible, multiphase and variable-density solvers, which have no such loads")
                 .field(
                     "stress",
