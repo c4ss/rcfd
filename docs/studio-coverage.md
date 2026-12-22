@@ -22,10 +22,10 @@ Engine read: rcfd 0.1.0, service protocol rcfd-service/1 version 1.1, MCP server
 | Service methods | 69 |
 | MCP tools | 82 |
 | CLI commands | 55 |
-| CLI options | 224 |
+| CLI options | 226 |
 | Case schema keys | 1040 |
 | Monitor format keys | 6 |
-| **All** | **1476** |
+| **All** | **1478** |
 
 A case key stands for every value of its enumeration (the solver options of that key, listed in the inventory). A CLI
 option is listed under its command.
@@ -42,9 +42,9 @@ option is listed under its command.
 
 `rcfd acoustics`, `rcfd call`, `rcfd cases`, `rcfd check`, `rcfd check-mesh`, `rcfd convert`, `rcfd data list`, `rcfd data provenance`, `rcfd data verify`, `rcfd duct-modes`, `rcfd fwh`, `rcfd help`, `rcfd inflate`, `rcfd map`, `rcfd partition`, `rcfd post`, `rcfd post derive`, `rcfd project empty-trash`, `rcfd project hash`, `rcfd project init`, `rcfd project restore`, `rcfd project trash`, `rcfd project trash-list`, `rcfd reactor`, `rcfd restart`, `rcfd run`, `rcfd sample`, `rcfd schema`, `rcfd serve`, `rcfd site check`, `rcfd site list`, `rcfd solid`, `rcfd study`, `rcfd validate`, `rcfd version`, `rcfd workflow run`, `rcfd workflow show`, `rcfd workflow templates`, `rcfd-mcp`, `rcfd-runner cancel`, `rcfd-runner config`, `rcfd-runner config set`, `rcfd-runner ensure`, `rcfd-runner list`, `rcfd-runner pause`, `rcfd-runner rerun`, `rcfd-runner resume`, `rcfd-runner serve`, `rcfd-runner shutdown`, `rcfd-runner site`, `rcfd-runner site check`, `rcfd-runner site list`, `rcfd-runner start`, `rcfd-runner status`, `rcfd-runner wait`.
 
-## CLI options (224)
+## CLI options (226)
 
-By command: `rcfd` (2), `rcfd acoustics` (3), `rcfd call` (1), `rcfd cases` (1), `rcfd check` (6), `rcfd check-mesh` (1), `rcfd convert` (3), `rcfd data list` (3), `rcfd data provenance` (3), `rcfd data verify` (3), `rcfd duct-modes` (6), `rcfd fwh` (9), `rcfd inflate` (12), `rcfd map` (10), `rcfd partition` (15), `rcfd post` (2), `rcfd post derive` (19), `rcfd project empty-trash` (3), `rcfd project init` (1), `rcfd project restore` (1), `rcfd project trash` (6), `rcfd reactor` (1), `rcfd restart` (4), `rcfd run` (30), `rcfd sample` (7), `rcfd schema` (2), `rcfd serve` (7), `rcfd site check` (1), `rcfd site list` (1), `rcfd solid` (3), `rcfd study` (8), `rcfd version` (1), `rcfd workflow run` (6), `rcfd workflow show` (2), `rcfd-mcp` (11), `rcfd-runner` (1), `rcfd-runner config set` (3), `rcfd-runner ensure` (4), `rcfd-runner rerun` (5), `rcfd-runner site` (2), `rcfd-runner site check` (1), `rcfd-runner site list` (1), `rcfd-runner start` (12), `rcfd-runner wait` (1).
+By command: `rcfd` (2), `rcfd acoustics` (3), `rcfd call` (1), `rcfd cases` (1), `rcfd check` (7), `rcfd check-mesh` (1), `rcfd convert` (3), `rcfd data list` (3), `rcfd data provenance` (3), `rcfd data verify` (3), `rcfd duct-modes` (6), `rcfd fwh` (9), `rcfd inflate` (12), `rcfd map` (10), `rcfd partition` (15), `rcfd post` (2), `rcfd post derive` (19), `rcfd project empty-trash` (3), `rcfd project init` (1), `rcfd project restore` (1), `rcfd project trash` (6), `rcfd reactor` (1), `rcfd restart` (4), `rcfd run` (31), `rcfd sample` (7), `rcfd schema` (2), `rcfd serve` (7), `rcfd site check` (1), `rcfd site list` (1), `rcfd solid` (3), `rcfd study` (8), `rcfd version` (1), `rcfd workflow run` (6), `rcfd workflow show` (2), `rcfd-mcp` (11), `rcfd-runner` (1), `rcfd-runner config set` (3), `rcfd-runner ensure` (4), `rcfd-runner rerun` (5), `rcfd-runner site` (2), `rcfd-runner site check` (1), `rcfd-runner site list` (1), `rcfd-runner start` (12), `rcfd-runner wait` (1).
 
 ## Case schema keys (1040)
 

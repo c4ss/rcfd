@@ -19,10 +19,10 @@
     "service_method": 69,
     "mcp_tool": 82,
     "cli_command": 55,
-    "cli_option": 224,
+    "cli_option": 226,
     "case_key": 1040,
     "monitor_format_key": 6,
-    "total": 1476
+    "total": 1478
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -243,6 +243,7 @@
     {"id":"cli:rcfd check --inputs","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --json","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --refine","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
+    {"id":"cli:rcfd check --root","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --set","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check-mesh --json","kind":"cli_option","source":"help","parent":"cli:rcfd check-mesh"},
     {"id":"cli:rcfd convert --ascii","kind":"cli_option","source":"help","parent":"cli:rcfd convert"},
@@ -367,6 +368,7 @@
     {"id":"cli:rcfd run --print-settings","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
     {"id":"cli:rcfd run --quiet","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
     {"id":"cli:rcfd run --restart-from","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
+    {"id":"cli:rcfd run --root","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
     {"id":"cli:rcfd run --set","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
     {"id":"cli:rcfd run --source-case","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
     {"id":"cli:rcfd run --status-every","kind":"cli_option","source":"help","parent":"cli:rcfd run"},
