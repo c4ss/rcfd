@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_solved_motion_case_f1291 s5_the_registry_fires_where_the_check_refuses
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -221,7 +221,7 @@
+   "conditions_f1111": [
+     {"id": "dm_alg", "feature": "dynamic_mesh", "kind": "requires", "when": {"path": "solver.algorithm", "op": "in", "value": ["piso", "pimple", "compressible"]}, "enforced_by": "dynmesh.rs::check"},
+     {"id": "dm_time_scheme", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "solver.time_scheme", "op": "ne", "value": "euler"}]}, "enforced_by": "dynmesh.rs::check"},
+-    {"id": "dm_turbulence", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "turbulence.model", "op": "ne", "value": "laminar"}, {"not": {"all": [{"path": "turbulence.model", "op": "eq", "value": "k_omega_sst"}, {"path": "solver.algorithm", "op": "in", "value": ["piso", "pimple"]}, {"path": "dynamic_mesh.deformation", "op": "in", "value": ["rigid", "smoothing"]}]}}]}, "enforced_by": "dynmesh.rs::check"},
++    {"id": "dm_turbulence", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "turbulence.model", "op": "ne", "value": "laminar"}, {"not": {"all": [{"path": "turbulence.model", "op": "eq", "value": "k_omega_sst"}, {"path": "solver.algorithm", "op": "in", "value": ["piso", "pimple"]}, {"path": "dynamic_mesh.motion", "op": "eq", "value": "prescribed"}, {"path": "dynamic_mesh.deformation", "op": "in", "value": ["rigid", "smoothing"]}]}}]}, "enforced_by": "dynmesh.rs::check"},
+     {"id": "dm_energy", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "energy.enabled", "op": "eq", "value": true}]}, "enforced_by": "dynmesh.rs::check"},
+     {"id": "dm_time_step", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "dynamic_mesh.compressible.time_step", "op": "eq", "value": "mesh_speed"}]}, "enforced_by": "dynmesh.rs::check"},
+     {"id": "dm_statistics", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"path": "statistics.enabled", "op": "eq", "value": true}, "enforced_by": "dynmesh.rs::check"},
