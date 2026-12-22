@@ -205,8 +205,10 @@ fn p7_a_channel_that_translates_is_the_channel_at_rest() {
             of(q, &s.field(q).unwrap(), &rest.field(q).unwrap());
         }
         let hit = largest(all.iter().map(|x| x.1)) <= 1e-9;
+        let text: Vec<String> = all.iter().map(|(n, e)| format!("{n} {e:.1e}")).collect();
         println!(
-            "P7 {alg:?}: {all:.1e?} (1e-9) -> {}",
+            "P7 {alg:?}: {} (1e-9) -> {}",
+            text.join(", "),
             if hit { "met" } else { "MISSED" }
         );
         ok &= hit;
