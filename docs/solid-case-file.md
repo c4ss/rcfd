@@ -203,7 +203,8 @@ excluded_sets = ["tip"]
 
 - The elements of the sets and the nodes only they use are dropped. What is kept keeps its order and is numbered from 0, so
   the result has the bits of the model meshed without the region, if that mesh has its nodes and elements in the same
-  order. Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
+  order. A `.msh` file of hexahedra differs by rounding (about 1e-13 relative): the reader starts the cells at the cut from another
+  corner when the cut is a boundary. Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
 - Every node, element and surface set is restricted to what is kept. A nodal force or a traction on a set that loses a part
   acts on the rest: the total load is smaller. A face between the excluded and the kept region stays in a surface set only as a
   face of a kept element.
