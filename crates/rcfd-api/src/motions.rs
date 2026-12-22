@@ -642,7 +642,7 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
         } else if resolve {
             let key = p("inertia_from");
             let spec = crate::inertia_from::parse(&case.get(&key).unwrap_or(Value::Null), &key)?;
-            crate::inertia_from::resolve(&case.base_dir, &spec, axis, origin, &key)?
+            crate::inertia_from::resolve_in(&case.base_dir, case.sandbox.as_deref(), &spec, axis, origin, &key)?
         } else {
             1.0
         };
