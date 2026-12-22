@@ -635,6 +635,9 @@ no effect on the result. `set` and `element_set` together are refused.
 - With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is
   refused at `rigid_sets.<name>.element_set`, and `validate_case` reports its two roles (VC260); a set that loses a part is rigid with
   the rest, about the centre of mass of the rest when no `reference` is given (ADR 1284).
+- `validate_case` reports VC263 ([ADR 1301](adr/1301-f1118-registration-checks-of-region-participation.md)) at the key of a rigid
+  region that shares no node with a deformable element of the structure and that no constraint or support holds, and VC262 at
+  `cyclic.low` when an exclusion cuts the pair, or a part of it, off from what holds the model. Both cases build, so only this check says it.
 
 ## Orthotropic materials, the direct harmonic solve and the radiated sound
 
@@ -804,8 +807,9 @@ origin = [0.05, 0.0, 0.0]
 ```
 
 The table has a schema of its own (`mass_properties_schema`), outside the schema of the file. The same numbers are what a
-motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`); the flow case
-has no key for it yet.
+motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`), a key of the flow case's
+`[motions.<name>]`. Elements that `mesh.excluded_sets` or `[load_only]` takes out of the structure give it nothing; `validate_case`
+reports that as VC264, an error when none of the set is left and a warning when a part is missing.
 
 ## Load-only element sets
 

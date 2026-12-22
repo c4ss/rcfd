@@ -945,6 +945,10 @@ zone with the name of a patch, zones that leave no cell or cut a connected part 
 faces and periodic pairs), a zone on one patch of a periodic pair without the matching cells on the other, and the key together
 with `[mesh.sliding]`, `[mesh.overset]`, `[mesh.adapt]`, `dynamic_mesh.enabled` or `[cosim]`.
 
+An entry can still name what is no longer there. `validate_case` reports VC261 at a pair or coupling with an excluded side
+(`mesh.periodic_pairs`, `mesh.interfaces`, `mixing_plane`, `solids`) and VC265 at a `boundaries` entry or a source on an excluded region
+([ADR 1301](adr/1301-f1118-registration-checks-of-region-participation.md)); each message names the excluded zone.
+
 ### Solution-adaptive steady runs (`[mesh.adapt]`, F-342, ADR 0262)
 
 The optional table `[mesh.adapt]` runs the adaptive loop of `rcfd_fv::adaptive` (ADR 0242, criteria of ADR 0247): a

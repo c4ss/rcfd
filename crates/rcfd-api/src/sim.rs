@@ -784,7 +784,7 @@ pub(crate) fn failed_topology(path: &Path) -> Option<rcfd_mesh::mesh::MeshTopolo
 }
 
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
-fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+pub(crate) fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
     if get_s(case, "mesh.source") == "file" {
         let file = get_s(case, "mesh.file");
