@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (128)
+## Moving meshes, rotors and coupling (130)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -241,8 +241,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1295](1295-f1048-registration-sst-on-the-deforming-mesh-and-rotor.md) | F-1048 registration: k-omega SST on the deforming mesh and on the turning rotor with deforming walls | REGISTERED | 2026-12-22 | 1 | F-1048 | partial |
 | [1297](1297-f1044-registration-a-run-that-does-not-depend-on-the-mesh-numbering.md) | F-1044 registration: deforming rotor walls that do not depend on how the mesh is numbered | REGISTERED | 2026-12-22 | 1 | F-1044 | done |
 | [1302](1302-f1252-registration-k-and-omega-with-the-true-seams-at-the-new-level.md) | F-1252 registration: k and omega solved with the true seams of a sector at the new level | REGISTERED | 2026-12-22 | 1 | F-1252 | partial |
+| [1303](1303-f1261-registration-the-solid-case-of-inertia-from-stays-inside-the-project.md) | F-1261 registration: the solid case of a motion's inertia_from stays inside the project | REGISTERED | 2026-12-22 | 2 | F-1261 | todo |
+| [1304](1304-f1262-registration-bdf2-sliding-uniform-decay.md) | F-1262 registration: BDF2 on the sliding mesh keeps a uniform decaying k and omega uniform | REGISTERED | 2026-12-22 | 1 | F-1262 | todo |
 
-## Structural solver (413)
+## Structural solver (415)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -659,6 +661,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1288](1288-f1040-registration-shell-sections-in-the-solid-case-file.md) | F-1040 registration: shell sections of the solid case file, thickness or layup per element set | REGISTERED | 2026-12-22 | 2 | F-1040 | done |
 | [1293](1293-f1041-registration-ply-results-in-the-solid-case-file.md) | F-1041 registration: ply stresses, failure indices and the torque-free centrifugal key of a layup in the solid case file | REGISTERED | 2026-12-22 | 1 | F-1041 | done |
 | [1296](1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md) | F-1211 registration: the centrifugal pre-stress and the Euler stiffness term in the solid transient's speed history | REGISTERED | 2026-12-22 | 1 | F-1211 | done |
+| [1300](1300-f1074-registration-solid-case-reads-a-flow-runs-motion-history.md) | F-1074 registration: the solid case's speed history from the motion history of a flow run | REGISTERED | 2026-12-22 | 1 | F-1074 | todo |
+| [1305](1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md) | F-1246 registration: the wall stress of a curved wall that moves along itself | REGISTERED | 2026-12-22 | 1 | F-1246 | todo |
 
 ## Parallel and GPU (2)
 
@@ -667,7 +671,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (37)
+## Meshing and mesh formats (41)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -688,9 +692,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0962](0962-f1137-registration-calculix-flow-case.md) | F-1137 registration: CalculiX .inp decks in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 2 | F-1137 | done |
 | [0964](0964-f1139-registration-exodus-hdf5-refusal.md) | F-1139 registration: netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal | REGISTERED | 2026-11-30 | 3 | F-1139 | done |
 | [0987](0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | F-1139 registration: ADR 0964's checks run again on main with K3 and G1 in their corrected form and no amendment | REGISTERED | 2026-12-04 | 1 | F-1139 | done |
+| [0999](0999-f1090-registration-build-recipes-of-the-2d-block-family.md) | F-1090 registration: build recipes of the 2-D block family (box_2d, channel_2d, channel_2d_interface, wedge_2d, nozzle_2d) in build_mesh | REGISTERED | 2026-12-05 | 1 | F-1090 | todo |
 | [1008](1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md) | F-1091 registration: build recipes of the annulus and pipe family for build_mesh | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1014](1014-f1091-registration-adr-1008-checks-run-again-unamended.md) | F-1091 registration: ADR 1008's checks run again, with A3b in place of A3 from the start, no amendment | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1020](1020-f1098-registration-build-recipes-of-the-benchmark-registry.md) | F-1098 registration: the benchmark registry's mesh recipes as build_mesh families, and a registry case on a built file | REGISTERED | 2026-12-05 | 1 | F-1098 | done |
+| [1029](1029-f1096-registration-build-recipe-of-the-axial-fan-passage.md) | F-1096 registration: build recipe of the axial fan passage (h_slit and c_grid) from the mesh.fan parameters | REGISTERED | 2026-12-05 | 1 | F-1096 | todo |
 | [1073](1073-f1157-registration-type-13-refusal-text-without-a-run-of-spaces.md) | F-1157 registration: the Gmsh type-13 refusal text without its run of spaces | REGISTERED | 2026-12-05 | 1 | F-1157 | done |
 | [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
@@ -707,7 +713,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1237](1237-f1229-registration-inp-suffix-in-help.md) | F-1229 registration: the help of rcfd check-mesh and convert names the CalculiX suffix .inp | REGISTERED | 2026-12-18 | 2 | F-1229 | done |
 | [1239](1239-f1231-registration-hdf5-fill-value-of-unallocated-chunks.md) | F-1231 registration: the HDF5 reader gives the fill value of an unallocated chunk | REGISTERED | 2026-12-18 | 2 | F-1231 | done |
 | [1242](1242-f1232-registration-cgns-import-routes.md) | F-1232 registration: a .cgns mesh in the case tree, the command line and the project's mesh import | REGISTERED | 2026-12-18 | 2 | F-1232 | done |
+| [1253](1253-f1096-registration-axial-fan-passage-recipe-landed-on-main.md) | F-1096 registration: the build recipe of the axial fan passage (ADR 1029) landed on today's main | REGISTERED | 2026-12-21 | 3 | F-1096 | todo |
 | [1255](1255-f1157-registration-landing-the-type-13-refusal-text.md) | F-1157 registration: landing the Gmsh type-13 refusal text of ADR 1073 on today's main | REGISTERED | 2026-12-21 | 1 | F-1157 | done |
+| [1257](1257-f1090-registration-landing-of-the-2d-block-families-on-main.md) | F-1090 registration: landing the 2-D block families of build_mesh on today's main | REGISTERED | 2026-12-21 | 4 | F-1090 | todo |
 
 ## Post-processing and output (3)
 
@@ -908,7 +916,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0859](0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) | F-986 registration: plot and field panels that follow a case's newest run and a live run's snapshot | REGISTERED | 2026-11-29 | 2 | F-986 | done |
 | [0860](0860-f1005-registration-show-view-description-names-picture-and-mesh-picture.md) | F-1005 registration: show_view's description names the picture and mesh_picture panel kinds | REGISTERED | 2026-11-29 | 2 | F-1005 | done |
 | [0862](0862-f1007-registration-show-view-section-names-every-panel-form.md) | F-1007 registration: the show_view section of docs/mcp-tools.md names every panel kind and form the description names | REGISTERED | 2026-11-29 | 2 | F-1007 | done |
-| [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 1 | F-1003 | done |
+| [0868](0868-f1003-registration-installers-carry-solid-run.md) | F-1003 registration: the Studio's packaging and installers carry rcfd-solid-run | REGISTERED | 2026-11-29 | 2 | F-1003 | done |
 | [0871](0871-f1004-registration-kk3-escape-with-the-focus-lost.md) | F-1004 registration, KK3 in whole npm test runs: a trace without the frame recorder, and the remedy RX for an Escape with the focus lost |  |  | 2 | F-1004 | done |
 | [0881](0881-f1004-registration-adr-0871-rows-run-unamended-on-rx2.md) | F-1004 registration: ADR 0871's rows run again on its final remedy RX'', with no amendment |  |  | 1 | F-1004 | done |
 | [1031](1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md) | F-1008 registration: a field panel of a run with no snapshot follows that run's new snapshots | REGISTERED | 2026-12-05 | 2 | F-1008 | done |
@@ -935,8 +943,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1094](1094-f996-registration-npm-test-with-every-binary-unamended.md) | F-996 registration: npm test with every binary, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
 | [1147](1147-f1009-registration-show-view-names-case-plot-and-field.md) | F-1009 and F-1161 registration: show_view's description and docs/mcp-tools.md name plot {case} and field {case, field}; the section says the exported page draws the picture kinds | REGISTERED | 2026-12-16 | 2 | F-1009 | partial |
 | [1148](1148-f1012-registration-packaged-spec-clears-engine-env.md) | F-1012 registration: packaged-solid-run-f1003 starts its packaged Studio without the caller's engine variables | REGISTERED | 2026-12-16 | 2 | F-1012 | done |
-| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 1 | F-1164 | partial |
-| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 1 | F-995 | partial |
+| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 5 | F-1164 | partial |
+| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 5 | F-995 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -1055,7 +1063,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1248](1248-f1243-registration-intermittent-d1b-and-t3.md) | F-1243 registration: the intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 | REGISTERED | 2026-12-20 | 2 | F-1243 | partial |
 | [1249](1249-f1244-registration-item-ids-of-any-length.md) | F-1244 registration: item ids of any length in the process scripts | REGISTERED | 2026-12-20 | 1 | F-1244 | partial |
 
-## Records with no item in the file name (279)
+## Records with no item in the file name (281)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1338,3 +1346,5 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1223](1223-engine-e3-registration-axisymmetric-valve-mesh.md) | Candidate E3 of ADR 1220 registration: an axisymmetric valve-port mesh generator (revolved sector with a rotationally cyclic pair) | REGISTERED | 2026-12-16 | 2 |  |
 | [1234](1234-flaky-tests-registration-three-tests-that-fail-at-random.md) | flaky tests registration: three tests that fail at random, each with its cause, a measured before and a measured after | REGISTERED | 2026-12-17 | 2 | F-1243 |
 | [1235](1235-ci-main-red-registration-script-self-tests-checkout-and-studio-skips.md) | CI main red registration: the script self-tests job's checkout, and the 15 skips of the Windows studio-web job | REGISTERED | 2026-12-17 | 1 |  |
+| [1306](1306-approved-edits-registration-held-test-golden-and-description-edits.md) | registration: the held edits of existing tests, goldens and descriptions that the maintainer approved on 2026-12-22 (F-1070, F-1076, F-1111, F-1072, F-1075, F-1117, F-1247, F-1248, F-1067, F-565, F-1119) | REGISTERED | 2026-12-22 | 1 |  |
+| [1311](1311-f1269-registration-uniform-flow-divergence-at-high-eddy-viscosity.md) | F-1269 registration: the uniform flow that diverges at a large eddy viscosity is the pressure lag of one corrector | REGISTERED | 2026-12-22 | 1 |  |
