@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 746 674" width="746" role="img" aria-labelledby="t d">
   <title id="t">Roadmap progress by area</title>
-  <desc id="d">Done, partly done and not started roadmap items in each of 16 areas. Numerics and solvers: 30 of 56 done; Turbulence: 7 of 20 done; Heat, materials and chemistry: 13 of 25 done; Compressible flow and acoustics: 11 of 26 done; Multiphase and particles: 5 of 21 done; Moving meshes, rotors and coupling: 57 of 138 done; Structural solver: 251 of 351 done; Parallel and GPU: 4 of 9 done; Meshing and mesh formats: 32 of 51 done; Post-processing and output: 11 of 13 done; Design studies and optimisation: 24 of 47 done; Command line, Python and API: 19 of 28 done; Claude and the MCP server: 42 of 65 done; Studio desktop app: 72 of 94 done; Retired: the hand-navigated Studio: 0 of 7 done; Quality, docs and validation: 44 of 111 done.</desc>
+  <desc id="d">Done, partly done and not started roadmap items in each of 16 areas. Numerics and solvers: 30 of 56 done; Turbulence: 7 of 20 done; Heat, materials and chemistry: 13 of 25 done; Compressible flow and acoustics: 11 of 26 done; Multiphase and particles: 5 of 21 done; Moving meshes, rotors and coupling: 61 of 139 done; Structural solver: 254 of 352 done; Parallel and GPU: 4 of 9 done; Meshing and mesh formats: 32 of 51 done; Post-processing and output: 11 of 13 done; Design studies and optimisation: 24 of 47 done; Command line, Python and API: 19 of 28 done; Claude and the MCP server: 43 of 66 done; Studio desktop app: 72 of 94 done; Retired: the hand-navigated Studio: 0 of 7 done; Quality, docs and validation: 44 of 111 done.</desc>
   <style>
     :root { --ink:#1f2328; --mute:#59636e; --done:#1a7f4b; --part:#d4a72c; --todo:#d0d7de; --bg:#ffffff; }
     @media (prefers-color-scheme: dark) {
@@ -75,18 +75,18 @@
   <text x="636" y="166" class="num">5 of 21 done</text>
   <text x="24" y="196" class="row">Moving meshes, rotors and coupling</text>
   <g clip-path="url(#c5)">
-    <rect x="262" y="185" width="148.7" height="14" fill="var(--done)"/>
-    <rect x="410.7" y="185" width="125.2" height="14" fill="url(#h)"/>
-    <rect x="535.9" y="185" width="86.1" height="14" fill="var(--todo)"/>
+    <rect x="262" y="185" width="158.0" height="14" fill="var(--done)"/>
+    <rect x="420.0" y="185" width="129.5" height="14" fill="url(#h)"/>
+    <rect x="549.5" y="185" width="72.5" height="14" fill="var(--todo)"/>
   </g>
-  <text x="636" y="196" class="num">57 of 138 done</text>
+  <text x="636" y="196" class="num">61 of 139 done</text>
   <text x="24" y="226" class="row">Structural solver</text>
   <g clip-path="url(#c6)">
-    <rect x="262" y="215" width="257.4" height="14" fill="var(--done)"/>
-    <rect x="519.4" y="215" width="68.7" height="14" fill="url(#h)"/>
-    <rect x="588.2" y="215" width="33.8" height="14" fill="var(--todo)"/>
+    <rect x="262" y="215" width="259.8" height="14" fill="var(--done)"/>
+    <rect x="521.8" y="215" width="69.5" height="14" fill="url(#h)"/>
+    <rect x="591.3" y="215" width="30.7" height="14" fill="var(--todo)"/>
   </g>
-  <text x="636" y="226" class="num">251 of 351 done</text>
+  <text x="636" y="226" class="num">254 of 352 done</text>
   <text x="24" y="256" class="row">Parallel and GPU</text>
   <g clip-path="url(#c7)">
     <rect x="262" y="245" width="160.0" height="14" fill="var(--done)"/>
@@ -126,11 +126,11 @@
   <text x="636" y="448" class="num">19 of 28 done</text>
   <text x="24" y="478" class="row">Claude and the MCP server</text>
   <g clip-path="url(#c12)">
-    <rect x="262" y="467" width="232.6" height="14" fill="var(--done)"/>
-    <rect x="494.6" y="467" width="22.2" height="14" fill="url(#h)"/>
-    <rect x="516.8" y="467" width="105.2" height="14" fill="var(--todo)"/>
+    <rect x="262" y="467" width="234.5" height="14" fill="var(--done)"/>
+    <rect x="496.5" y="467" width="21.8" height="14" fill="url(#h)"/>
+    <rect x="518.4" y="467" width="103.6" height="14" fill="var(--todo)"/>
   </g>
-  <text x="636" y="478" class="num">42 of 65 done</text>
+  <text x="636" y="478" class="num">43 of 66 done</text>
   <text x="24" y="508" class="row">Studio desktop app</text>
   <g clip-path="url(#c13)">
     <rect x="262" y="497" width="275.7" height="14" fill="var(--done)"/>
