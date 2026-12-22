@@ -245,3 +245,104 @@ of the test, no number measured. Correction: the meshes of the cases with one ma
 static, B2, B3, B4 and N2 run in a new test of their own, `b1_static_b2_b3_b4_n2_corrected_3`; the test that stopped stays as an ignored
 record and its rows with a number, B1's other five, move unchanged into the new test `b1_modes_and_motion_corrected_3`, so that they are
 guarded. Limits as registered.
+
+## Addendum 4: results (2026-12-22)
+
+Commits: 2fecd0a0b (this registration alone), d69715d93 (code, page, test, patch), ca235558d, 887afa861 and b66947911 (addenda 1 to 3,
+each before its run), a59258401, 365fb6855 and 6cef880bb (the corrected tests; 365fb6855 also names the limits of rigid sets on the page),
+then a change of the test's folders (deviation 1) and this addendum with the proposal file. Release profile. The library code is that of
+d69715d93 throughout. Each value is from the run in which the row first gave a number.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| C1 | 27 nodes, ascending; reference off by 5.6e-16 | equal; 1e-12 | yes, first run |
+| C2 | the given point | equal | yes, first run |
+| B1 | static, modal, pre-stressed, rotating, harmonic: every file byte-equal; transient: equal refusals | equal | yes, addenda 1 to 3 |
+| B2 | byte-equal | equal | yes, addendum 3 |
+| B3 | byte-equal, 2 of 2 | equal | yes, addendum 3 |
+| B4 | 108 of 108 displacements bit-equal, three materials | equal | yes, addendum 3 |
+| S1 | 8.264163e-3 > 8.264841e-6 > 7.824e-8 | falls | yes, addendum 1 |
+| S2 | the same three | 2e-2, 2e-5, 4e-6 | yes, addendum 1 |
+| S3 | 0.999988 | [0.9, 1.5] | yes, addendum 1 |
+| S4 | 8.263, 8.597e-3, 8.598e-6 | > 0 | yes, addendum 1 |
+| S5 | 1.1e-15, 2.0e-13, 9.1e-11, 2.5e-7; distance to rigid 4.000e-3 > 4.000e-6 > 2.5e-7 | 1e-6 each; falls | yes, addendum 1 |
+| S6 | 2.9e-16 | 1e-9 | yes, addendum 1 |
+| M1 | 3.624e-2 and 3.743e-4 (factors 1e2, 1e4); order 0.9930 | > 0; [0.9, 1.5] | yes, addendum 1 |
+| K1 | 3.3e-16 (8.559958e4) | 1e-6 | yes, addendum 1 |
+| K2 | 4.4e-16 (1.456432e5) | 1e-6 | yes, addendum 1 |
+| K3 | at rest at most 1.3e-15, spinning at most 7.2e-15 | 1e-6 | yes, addendum 1 |
+| K4 | at most 2.5e-5: the elastic box has 1489.45 and 2525.82 where the rigid one has 1389.47 and 2435.86 | 1e-3 | yes; the diagnosis of Arithmetic 6 holds |
+| R1 | 7 of 7 | 7 of 7 | yes, addendum 1 |
+| V1 | no error; `rigid_sets.r.element_set` at its line | as stated | yes, first run |
+| D1 | passed: `solid_case_nl_transient_f1142` 7, `solid_case_part2_default_bits_f435` 1, `solid_case_advanced_default_bits_f435` 1, `si_solid_case_default_bits` 1, `si_solid_case_dynamic_default_bits` 1, `solid_case_nonlinear_default_bits_f973` 2, `solid_case_hyperelastic_default_bits_f621` 1, `solid_case_split_campbell_default_bits_f1016` 1, `solid_nl_transient_f1144` 4, `baseline_hashes` 3 (1 ignored) | pass | yes, first run |
+| D2 | passed: `solid_node_set_selectors_f1028` 9 (2 ignored), `solid_rigid_modes_f1080` 12 | pass | yes, first run |
+| X1 | passed: `si_solid_case` 5, `si_solid_case_dynamic` 9, `feature_registry_f1108` 6 (1 ignored), `feature_registry_f1112` 6, `feature_registry_f1113` 7, `rcfd-api --lib` 165 (5 ignored), `solid_cli_f405` 5, `solid_tools_f405` 5 (2 ignored), `f1191_solid_run_text` 1, `region_roles_f1117` 7 (1 ignored), `docs_site` 2 | pass | yes |
+| N1 | 1.996675 | >= 1.9 | yes, addendum 1 |
+| N2 | bytes differ | differ | yes, addendum 3 |
+| H1 | 13 assertions fail, below | recorded | yes |
+
+**Mutations** (`git archive` copy of 6cef880bb, each run once, each compiled):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | C1 (0.122), B1, B3, B4 | yes (committed patch) |
+| MU2 | C1, B1, and B2 to B4, S, M1, K1 to K3, N2 | yes |
+| MU3 | C1 | yes |
+| MU4 | C2, B2 | yes |
+| MU5 | R1.3 | yes |
+| MU6 | C1, B1, K1, and B2 to B4, S, M1, K2, K3 | yes |
+
+**H1, the held part.** With the one attachment `rigid_sets.{name}.element_set` (element set) added to the feature `rigid_sets`, whose
+role row exists, these existing tests fail. Because the path is in no schema: `feature_registry_f1108.rs:47` (a1),
+`feature_registry_f1109.rs:1046` (g1), `feature_registry_f1110.rs:701` (z1), `feature_registry_f1111.rs:1363` (z1),
+`feature_registry_f1112.rs:588` (z1), `feature_registry_f1113.rs:353` (z1), `feature_registry_f1140.rs:590` (y1),
+`feature_registry_f1230.rs:331` (k4), and in `rcfd-mcp` `list_features_f1026.rs:549` (l4) and `:617` (n1) and
+`list_features_f1114.rs:383` (r2). Because of a pinned count: `feature_registry_f1113.rs:863` (z5, 13 attachments) and
+`participation.rs:368` (e2, `(2, 1)`). That is 13 assertions in 11 files. Nothing of it is on the branch.
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-api`: exit 0. `cargo clippy -p rcfd-api --release --all-targets -- -D
+warnings`: exit 0. `git apply --check`: 373 of 373 patches. `scripts/roadmap_proposals.py check` passes. `scripts/process_report.py --check`:
+one failure, `docs/adr/index.md` is not current (rule 9, the lead's file).
+
+**Deviations.** (1) Two tests that run side by side wrote the same scratch folder for the centre of mass; the logs of MU3 and MU4
+show one of them failing for that reason alone, beside the registered catches. Each test now has its own folder; the file was then
+run six more times, 8 passed each time. (2) M1 has the factors 1e2 and 1e4 (addendum 1). (3) `docs_site` was run last, on the text with
+this addendum.
+
+**Not run**: the ignored records of the existing files. The hosted gate is started after this addendum is committed; its result is the
+lead's to read.
+
+**Found on the way, older than this item, for `set` as well as `element_set`:** `[transient]` refuses every rigid set (addendum 2); a plain
+static run refuses a mesh where two materials meet (addendum 1, Q1), so a rigid region with its own density cannot be run
+statically from the file; a rigid region on supports far softer than its material can be refused as not symmetric in a modal run
+(Q3); and a rigid set carries no stress stiffening (Arithmetic 6, K4), a difference of 7 percent in one eigenvalue of the
+box at 10 rad/s. The page states all four.
+
+**Decision by the registered rule: partial.** Every row is met and every mutation caught, but B1 to B4, S1 to S6, M1, K1 to K4,
+R1, N1 and N2 only after amendments, which the rule names. No limit was changed and none was missed by a measured value.
+
+Size (actual): partial; 0; 0; 1; about 500000
+
+## Open questions for the maintainer
+
+1. **The role of the key (H1).** (a) Admit `rigid_sets.<name>.element_set` to `intermediate_schema()` and the registry in one
+   approved edit of the pinned digests and counts, best together with the keys of F-1120 and F-1122 and the earlier keys outside
+   the schema. (b) A second, small table in `participation.rs` for keys outside the schema, which breaks no test but gives the roles
+   two sources. (c) Leave it: such a region reads `deformable`. Recommendation: (a); until then the page says what is shown.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1280, 2026-12-22, partial by its own rule (three amendments of the test set-ups, no limit missed): rigid_sets.<name>.element_set makes an element set of the solid case rigid about its centre of mass or a given reference; static, modal, pre-stressed, rotating and harmonic files equal those of the hand-written table byte for byte; the region at 1e3, 1e6 and 1e9 times its modulus is 8.3e-3, 8.3e-6 and 7.8e-8 from the rigid result (order 1.000); the region's mass and inertia give the closed-form eigenvalues at rest and spinning within 1e-14; the pinned schemas and default digests are unchanged; 6 of 6 mutations caught.
+
+> Gap: Every clause of the acceptance is met by a measured check, but the checks of a2 to a4 only after three amendments of the test set-ups, so the registered rule gives partial. Missing for done: one registered run of the committed checks with no amendment. Held outside the acceptance: the role 'rigid' of the key in validate_case and inspect_mesh, which breaks existing registry tests.
+
+> Follow-up 1 (rigid-set-geometric-stiffness): Stress stiffening of a rigid region: the geometric stiffness of the loads a rigid set carries. Deps: F-1121. Acceptance: Every limit not stated here is registered in the ADR before the run. An opt-in adds to the pre-stressed, buckling and rotating analyses the second-order term of the loads that act on a rigid set (dead, pressure and centrifugal loads and the forces of its neighbours), which a rigid set without stress lacks; on the rigid box on springs of ADR 1280 spinning at 10 rad/s the eigenvalues of the rotations equal the closed form of the stiff body (1489.466 and 2525.860 1/s^2) within 1e-6, and the block of ADR 1280 with its modulus raised by 1e3 and 1e6 approaches the rigid result in [rotating] at first order; without the opt-in every result keeps its bits.
+
+> Follow-up 2 (transient-rigid-set): [transient] of the solid case with rigid sets: the start vector of the right length. Deps: F-1121, F-403. Acceptance: Every limit not stated here is registered in the ADR before the run. A solid case with [transient] and a rigid set, by set or by element_set, runs from rest and from a mode instead of the refusal 'initial displacement: length 108, expected 114'; from a mode with a rigid region the modal coordinate follows the closed form of ADR 0866's check within that check's limit; cases without a rigid set keep their bits.
+
+> Follow-up 3 (static-stress-materials-meet): A plain static solid case whose materials meet: the nodal stress per material. Deps: F-1121. Acceptance: Every limit not stated here is registered in the ADR before the run. A static solid case whose elements of two material tables share nodes writes its report and .vtu instead of the refusal of the nodal average, with the stress averaged per material and the choice at shared nodes documented; on a two-material bar under tension with zero Poisson ratios the stress of each element equals the closed form within 1e-9; cases that run today keep their bytes.
+
+A second registered run of the committed checks, with no amendment, would give done by the same rule, as ADR 1267 and ADR 1272 did
+for F-1076; the lead decides whether to issue it.
