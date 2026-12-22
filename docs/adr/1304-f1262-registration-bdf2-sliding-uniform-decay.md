@@ -147,3 +147,47 @@ Euler and BDF2 both do it, so it is neither the term nor BDF2, and it was there 
 Corrected V: steps 0.003, 0.0015, 0.0045 (the same ratios) and 0.95 rad/s (closest approach to a coincidence 7.7e-4 rad), and the test also asks that the velocity stays uniform within
 1e-10 (ADR 1286 U1), so that a diverging flow cannot pass or fail for the wrong reason. The limit of V is unchanged. k and omega of this set-up were not looked at before the run. The first set-up stays as an ignored
 record. MU1 and MU2 are run again on the corrected V, because a diverged flow catches anything. **For the decision rule V stays missed in the registered run.**
+
+## Addendum 1: results (2026-12-22)
+
+The one registered run is on 13595a6fb, the corrected V on 01e818944, release profile, Windows, the shared machine. No library line and no limit was changed after the registered run.
+
+| Id | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| U1 | `1e-10` | `1.25e-14` | yes |
+| U2 | `1e-12` | `6.82e-15` | yes |
+| K | passes | passes: `1.25e-14` and `6.82e-15` | yes |
+| **V** | `1e-12` | **`6.10e-2`**, the flow diverged | **no**; `9.33e-15` with the velocity uniform to `4.2e-15` after amendment 2 |
+| O | `3.5` | velocity 3.970, k 3.717, omega 4.263 | yes |
+| C | `1e-10` | `1.17e-16`, up to 8 wrap pairs, smallest value `4.84e-3` | yes |
+| D | equal | Euler sliding `d0a0c9f7473f1221`, Euler frozen `5fd8779229f5142a`, BDF2 frozen `4084a0da9683a105`, in both programs | yes |
+| D' | differs | `7820f21327b8bbbe` before, `a92c68372e393075` after | yes |
+| X | 0 failed | 0 failed; `baseline_hashes` unchanged | yes |
+
+**M, the committed rows of ADR 1286 that move.** S1 with BDF2: k at the finer step `7.0689e-6` to `7.0708e-6` and its ratio 3.718 to 3.717; omega at the coarser step `9.4939e-2` to `9.4940e-2`, ratio 4.263 as before; the
+velocity in no printed digit. F1: k `1.041e-6` to `1.040e-6`, omega `7.888e-7` to `7.881e-7` (limit `1e-5`). The Euler rows are the same in every printed digit.
+
+**The two missed rows of ADR 1302 are met** by this code. `u_bdf2_free_stream_on_the_sliding_sector_known_miss` is not edited; the lead may take its `#[ignore]` off.
+
+**Mutations**, five of five caught: MU1 U2 `6.0e-10`, V `7.3e-10`; MU2 V `1.0e-7`; MU3 U2 `4.3e-7`; MU4 U2 `3.6e-10`; MU5 U2 `4.3e-7`. The numbers of V are those of its corrected set-up. MU1 is committed as a patch.
+
+**Found on the way.** The divergence of amendment 2 is older than this item. In the same table Euler at the smaller steps also grows, to `5e-8` after 24 steps, where BDF2 stays at rounding.
+
+**Deviation.** The commit 1013eccab names a corrected test and a patch in its message but holds only the text of amendment 2: the edit of the test had failed. One run after it therefore repeated the first
+set-up of V, with the same miss. The test and the patch are in 01e818944.
+
+Size (actual): partial; 0; 0; 0; 200000
+
+Decision: **partial** by the registered rule, because V missed in the registered run. Every clause of the acceptance was met in it.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1304, 2026-12-22, partial by its own rule: with BDF2 on a sliding mesh a uniform decaying k and omega of k_omega_sst stays uniform. On the run US of ADR 1302 the sliding sector is uniform to 1.3e-14 (limit 1e-10; 2.98e-10 before) and equals the frozen one to 6.8e-15 (1e-12) at every step. The cause was isolated by runs that switch one thing at a time: the source volume of ADR 1286 D6 is exact only for a q linear in time, no source volume can be exact for a decaying one, and neither the solver's tolerance nor the start after Euler matters. Each cell now gets the second-order term -r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt. The order case keeps ratios of 3.970 (velocity), 3.717 (k) and 4.263 (omega) against 3.5, the k flux balance is 1.2e-16 (1e-10), Euler runs and the frozen BDF2 run keep their bits. Missed in the registered run: the added row V (variable steps), whose set-up made the flow itself diverge, with Euler and before this item too; met at 9.3e-15 after amendment 2. The two missed rows of F-1252 are met. Five of five mutations caught.
+
+> gap: Every clause of the acceptance is met in the registered run; the added row V (variable steps) holds only after amendment 2, since its first set-up diverged. Found and not looked into: with nu_t 0.5 a uniform flow on the turning annulus diverges at steps of 0.0075 with Euler and BDF2; at 0.0015 to 0.0045 in turn the error grows to 5e-8 in 24 steps with Euler.
+
+> Follow-up `sliding-high-viscosity-divergence`: Every limit not stated here is registered in the ADR before the run. The cause of the divergence recorded in ADR 1304 amendment 2 (uniform flow (1, 0.5, 0), annulus pair of ADR 1286 F1, k/omega 0.5, 3 outer iterations: velocity error of order 1 after 24 steps of 0.0075 with Euler and BDF2, 0 with the rotor at rest) is isolated by switching one part of the sliding step at a time. Either the uniform flow stays uniform within 1e-10 over 100 steps at those step sizes with Euler and BDF2, behind an opt-in if default bits would change, or the run is refused or warned of by name above a derived step limit that the ADR checks from both sides.
+
+The same entries are in `docs/roadmap/proposals/1304-F-1262.json`.
