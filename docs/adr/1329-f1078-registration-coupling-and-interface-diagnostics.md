@@ -181,7 +181,7 @@ The test file was run once on the base (4032e551b), which has none of the codes,
 
 ## Amendment 3 (2026-12-22, before the C4 sweep)
 
-- **C1, a void run.** The first start of V1 to V6 at 767ee36d5 is not a run of this record: the base copy and this folder shared a target folder, their crates have one hash there, and cargo linked the base's library (0 of
+- **E1, a void run.** The first start of V1 to V6 at 767ee36d5 is not a run of this record: the base copy and this folder shared a target folder, their crates have one hash there, and cargo linked the base's library (0 of
   19 seeds, no CP code in the library file). After `cargo clean -p rcfd-api` the run was made on the code of 767ee36d5. No code, seed or limit changed in between.
-- **C2, C4.** The checks return at once for a case without an entry of `mesh.interfaces`, without `mesh.sliding.motion` and without a solved motion with `inertia_from`. The sweep therefore runs the test programs of the four
+- **E2, class C4.** The checks return at once for a case without an entry of `mesh.interfaces`, without `mesh.sliding.motion` and without a solved motion with `inertia_from`. The sweep therefore runs the test programs of the four
   crates whose files name `mesh.interfaces`, `mesh.sliding` or `inertia_from`, and the lib tests of `rcfd-api`, not all 549. The hook in `Simulation::new` validates every case that builds there and writes its CP codes.
