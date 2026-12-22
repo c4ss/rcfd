@@ -138,3 +138,17 @@ same effect. If TC finds no difference, that is reported, and the state is resto
 What ADR 1274 names, except turbulent flow, of which only the state is checked: no accuracy of a sub-iterated SST rotor is
 claimed, nor the partner setting together with SST. The case keys stay held: their edit of `motions_connectors_f1069.rs` is with
 the maintainer, and a sector *case* therefore has neither the coupling nor the partner by key. F-1067's acceptance names no key.
+
+## Amendment 1 (2026-12-22): T4's fixed factor; the miss stands
+
+The registered run was made once, at f6f4a07ce. Every row was met but **T4, which is missed**: with the fixed factor 0.3 the first
+step on the annulus stood at `1.15e-3` after its 20 iterations (tolerance 1e-10) and stopped the run. The sector and the control
+T4c were not reached. By the decision rule F-1067 stays partial whatever the corrected test gives.
+
+The set-up is at fault, by arithmetic I did not do: a fixed factor `w` leaves `|1 - w (1 + g)|` of the residual per iteration, `g`
+the slope of the torque map, so with `g` near 0 the factor 0.3 leaves `0.7^20 = 8e-4`. No factor below 0.68 can reach 1e-10 in 20.
+
+The corrected test takes the added inertia's factor in place of 0.3. The wall cell (`dn = 0.5/16` m) is thicker than the layer of
+one step, so the fluid inertia of one step is `I_1 = dt nu 2 pi R1^3 L/dn = 1.005e-4`, and `w = I/(I + I_1) = 0.9087`. With a wall
+viscosity up to 4 times the molecular one the residual falls by at least 0.27 per iteration: 18 iterations at most. The limit, the
+cap, the tolerance and everything else stay. The failed test stays as an ignored record. No library code changes.
