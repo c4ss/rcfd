@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test validate_case_sliding_join_f1270 j1_a_case_that_runs_has_no_error
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index 43b7908fc..858769415 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -1144,7 +1144,7 @@ fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
+ fn topology_flow(m: &Mesh, settings: &Value, made: &[&str], out: &mut Vec<Value>) {
+     // D1: regions with no faces or cells
+     for p in m.patches() {
+-        if p.size == 0 && !made.contains(&p.name.as_str()) {
++        if p.size == 0 {
+             out.push(diag(
+                 "MG002",
+                 "error",

@@ -425,7 +425,7 @@ fn three_calls(s: &McpServer, root: &Path, report: bool) -> (Vec<Value>, bool) {
         let others: Vec<&String> = before
             .keys()
             .chain(after.keys())
-            .filter(|f| f.as_str() != rel && f.as_str() != ".rcfd/edits.jsonl")
+            .filter(|f| f.as_str() != rel && f.as_str() != ".rcfd/edits.jsonl" && !f.starts_with(".rcfd/revisions/"))
             .filter(|f| before.get(*f) != after.get(*f))
             .collect();
         let built = rcfd_io::recipe::build_file(&root.join(rel)).unwrap();

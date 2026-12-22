@@ -26,6 +26,9 @@
 //! caller's `reason` and what changed ([`journal`], ADR 0188); [`feed::Feed`] merges the journal, the runs' events and
 //! the watcher's changes into one ordered feed ([`Workspace::changes`], the `read_feed` query).
 //!
+//! Accepted case writes are kept as immutable [`revisions`] with the result of their validation, and `start_run` refuses a
+//! case with an error-level diagnostic (F-1034, ADR 1250).
+//!
 //! The crate has no UI and no MCP types.
 
 /// Moved to `rcfd-api` (ADR 0737 P4: `case.save` of the service writes the same lines); re-exported here unchanged.
@@ -46,6 +49,7 @@ pub mod meshes;
 pub mod plan;
 mod queries;
 pub mod recipes;
+pub mod revisions;
 pub mod runner_config;
 pub mod runs;
 pub mod save;

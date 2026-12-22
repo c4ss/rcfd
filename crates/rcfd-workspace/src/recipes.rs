@@ -150,6 +150,8 @@ impl Workspace {
             extra,
         )
         .map_err(perr)?;
+        // the write is accepted: its bytes are a revision (F-1034, ADR 1250)
+        let _ = crate::revisions::keep(self.project.root(), text.as_bytes());
         Ok(json!({
             "path": r.rel,
             "created": !exists,

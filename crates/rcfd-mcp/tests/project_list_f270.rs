@@ -283,6 +283,16 @@ fn a2_tools_list_with_project_is_the_golden_with_the_f271_changes() {
         let props = sr["inputSchema"]["properties"].as_object_mut().unwrap();
         assert_eq!(props.remove("site").expect("start_run has site")["type"], "string");
     }
+    // ADR 1250 (F-1034): start_run's property validation, taken out
+    {
+        let tools = live_value["tools"].as_array_mut().unwrap();
+        let sr = tools.iter_mut().find(|t| t["name"] == "start_run").unwrap();
+        let props = sr["inputSchema"]["properties"].as_object_mut().unwrap();
+        assert_eq!(
+            props.remove("validation").expect("start_run has validation")["type"],
+            "boolean"
+        );
+    }
     // ADR 0736 P1: the six trash tools last, taken out; the rest is the F-828 list
     {
         let tools = live_value["tools"].as_array_mut().unwrap();

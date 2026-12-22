@@ -10,7 +10,8 @@
 //! `{"path": P, "op": OP, "value": V}` or `{"count": P, "op": OP, "value": N}` with an optional
 //! `"where": c` that filters the counted items (`@` is bound to each item). `P` may start with `@`
 //! (the item bound by the rule's `each`) or `$mesh.` (the mesh context); `V` may be `{"path": P2}`.
-//! Operators: eq ne gt ge lt le in not_in vec_zero vec_nonzero is_empty non_empty name_in.
+//! Operators: eq ne gt ge lt le in not_in vec_zero vec_nonzero is_empty non_empty name_in. A path the settings lack
+//! makes the condition false, but an absent `...enabled` equals `false` (ADR 1312 D4).
 //!
 //! A rule's `path` and `message` are strings or `{"first_of": [{"when": c, ..}, ..]}`: the first entry whose condition holds
 //! (or that has none) gives the value. A message's last entry has no condition (ADR 0196 C).
@@ -536,7 +537,8 @@ fn eval(c: &Value, ctx: &Ctx) -> bool {
         return false;
     };
     let Some(v) = lookup(ctx, p) else {
-        return false;
+        // an optional group that is not in the case is off (ADR 1312 D4)
+        return op == "eq" && p.ends_with(".enabled") && c.get("value") == Some(&Value::Bool(false));
     };
     match op {
         "eq" => operand(c).is_some_and(|b| equal(v, &b)),
@@ -852,4 +854,26 @@ pub fn warnings_json(diags: &[RuleDiagnostic]) -> Value {
             .map(|d| json!({"message": d.message, "rule": d.id, "path": d.path, "category": d.category}))
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// J4b of ADR 1312 (D4): an absent `...enabled` equals `false` and nothing else; another absent key equals nothing.
+    #[test]
+    fn an_absent_enabled_key_is_off() {
+        let holds = |c: Value| {
+            let ctx = Ctx {
+                settings: &json!({"a": {}}),
+                mesh: None,
+                item: None,
+            };
+            eval(&c, &ctx)
+        };
+        assert!(holds(json!({"path": "a.b.enabled", "op": "eq", "value": false})));
+        assert!(!holds(json!({"path": "a.b.enabled", "op": "eq", "value": true})));
+        assert!(!holds(json!({"path": "a.b.enabled", "op": "ne", "value": true})));
+        assert!(!holds(json!({"path": "a.b.other", "op": "eq", "value": false})));
+    }
 }
