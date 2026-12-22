@@ -2859,12 +2859,30 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `mass` | solved translation: the mass in kg, in place of `inertia` (F-1070, [ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) |
 | `[motions.<name>.initial]` | solved rotation: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed. Solved translation: `position` (m, along the unit axis from `origin`) and `velocity` (m/s) at `t = 0` (ADR 1306) |
 | `force_patches` | solved: the walls whose fluid torque loads the motion: rotor walls, and turning walls of `[mesh.sliding.pressure]`, which then turn at the motion's speed (F-1224); empty: all the rotor walls (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
-| `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
+| `[motions.<name>.coupling]` | solved: `scheme = "explicit"` (default): the fluid torque of the start of the step (ADR 1233), or `"implicit"` (F-1067, below) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
 the rotor walls take the speed of the end of each step. Set `solver.component_diagonal = "corrected"` where the ends
 are symmetry planes, and keep `nu dt / h^2` below about 10 with non-orthogonal correctors (ADR 1233). The angle is the
 monitor `sliding_angle`. A solved motion that no technique names is checked and not advanced.
+
+A rotor lighter than the fluid that one step moves is unstable with the explicit scheme. `scheme = "implicit"` iterates
+motion and flow within every step until the fluid torque is converged
+([ADR 1274](adr/1274-f1067-registration-sub-iterated-coupling-of-a-solved-rotation.md),
+[ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)), for the motion that
+`mesh.sliding.motion` names:
+
+| Key of `[motions.<name>.coupling]` | Default | Meaning |
+| --- | --- | --- |
+| `relaxation` | `"aitken"` | the update of the torque: `"aitken"` (factor at most 2), `"least_squares"` or `"fixed"` |
+| `first_factor` | 0.5 | the factor of a step's first update, or the fixed factor; above 0 and below 2 |
+| `tolerance` | 1e-8 | converged when the torque changes by at most `tolerance` times the larger of itself and `torque_scale` |
+| `torque_scale` | 0 | that floor, N m on the whole rotor; set it where the torque passes through zero |
+| `max_iterations` | 20 | the flow solves of one step; a step that needs more stops the run |
+
+These keys are refused with the explicit scheme. On a sector pair the periodic partner is still lagged by one step, so a
+light rotor's decay is less accurate there than on the full annulus (an error of 4.85e-2 where 2.15e-2 is allowed, in
+[ADR 1283](adr/1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md)); the case key for its implicit treatment is F-1253.
 
 `[connectors.<name>]` acts between the DOF `a` (`"<motion>.rotation"` of a solved motion, required) and `b` (a second
 one, or `"ground"`, the default). With `d = q_a - q_b` its load `L` acts as `+L` on `a` and `-L` on `b`.

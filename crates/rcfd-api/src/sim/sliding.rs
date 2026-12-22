@@ -1001,7 +1001,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     }
     // F-1069, ADR 1241: the motion's source in place of the constant speed
     let motion = get_s(case, MOTION);
-    let mut history = None;
+    let (mut history, mut coupling) = (None, None);
     let source: Box<dyn MotionSource + Send + Sync> = if motion.is_empty() {
         Box::new(Prescribed::constant_speed(origin, axis, omega))
     } else {
@@ -1029,13 +1029,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
                 .map_err(|e| diag(MOTION, e))?;
         }
         history = Some(drive.history);
+        coupling = drive.coupling;
         drive.source
     };
     sim.sliding = Some(SlidingRun::Turning {
         join,
         source,
         history,
-        coupling: None,
+        coupling,
     });
     Ok(sim)
 }

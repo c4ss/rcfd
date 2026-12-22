@@ -984,9 +984,8 @@ fn r6_the_other_refusals_are_located() {
         ("engage with both", connector("type = \"brake\"\na = \"rotor.rotation\"\ntorque = 1.0\nengage = { at_speed = 1.0, at_time = 1.0 }\n"), "connectors.drive.engage", "engage ="),
         ("output_limits of one number", connector("type = \"controller\"\na = \"rotor.rotation\"\nmeasured = \"rotor.rotation.speed\"\noutput_limits = [1.0]\n"), "connectors.drive.output_limits", "output_limits ="),
         ("a stiffness on a damper", connector("type = \"damper\"\na = \"rotor.rotation\"\ndamping = 1.0\nstiffness = 2.0\n"), "connectors.drive.stiffness", "stiffness ="),
-        ("implicit coupling", with(&base, "\n[connectors.drive]", "\n[motions.rotor.coupling]\nscheme = \"implicit\"\n\n[connectors.drive]"), "motions.rotor.coupling.scheme", "scheme ="),
     ];
-    assert_eq!(rows.len(), 18);
+    assert_eq!(rows.len(), 17);
     for (what, text, path, marker) in &rows {
         refused(&format!("R6 {what}"), text, path, marker);
     }
@@ -1043,7 +1042,7 @@ fn k1_the_keys_are_optional() {
 }
 
 /// The keys of ADR 1241 as `case_key` rows of the Studio inventory: id and type.
-const ROWS: [&str; 42] = [
+const ROWS: [&str; 47] = [
     "case:connectors.*.a \"string\"",
     "case:connectors.*.action \"string\"",
     "case:connectors.*.against \"string\"",
@@ -1072,7 +1071,12 @@ const ROWS: [&str; 42] = [
     "case:motions.*.angle_expression \"string\"",
     "case:motions.*.angular_velocity \"number\"",
     "case:motions.*.axis \"array\"",
+    "case:motions.*.coupling.first_factor \"number\"",
+    "case:motions.*.coupling.max_iterations \"integer\"",
+    "case:motions.*.coupling.relaxation \"string\"",
     "case:motions.*.coupling.scheme \"string\"",
+    "case:motions.*.coupling.tolerance \"number\"",
+    "case:motions.*.coupling.torque_scale \"number\"",
     "case:motions.*.dofs \"array\"",
     "case:motions.*.force_patches \"array\"",
     "case:motions.*.inertia \"number\"",
