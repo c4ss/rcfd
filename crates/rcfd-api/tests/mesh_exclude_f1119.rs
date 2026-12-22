@@ -697,6 +697,17 @@ fn defaults(strip: bool) {
     );
 }
 
+#[test]
+fn d7e_an_empty_list_conflicts_with_nothing() {
+    let registry = rcfd_api::features::FeatureRegistry::builtin();
+    let count = |zones: Value| {
+        let settings = json!({"mesh": {"exclude": {"zones": zones}, "adapt": {}}});
+        let all = registry.violations(&settings, None).into_iter();
+        all.filter(|v| v.feature == "excluded_zones").count()
+    };
+    assert_eq!((count(json!([])), count(json!(["block"]))), (0, 1));
+}
+
 /// The leaves of the schema as the Studio's inventory writes them: `case:<path>`.
 fn case_keys(v: &Value, path: &str, out: &mut BTreeSet<String>) {
     let at = |n: &str| {

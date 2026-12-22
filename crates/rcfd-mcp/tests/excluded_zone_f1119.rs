@@ -119,7 +119,7 @@ fn takes_the_key(tag: &str, limit: usize) {
 
     let c = codes(&validate(&s, "moving", limit));
     println!("V1 moving: {c:?}");
-    assert!(c.contains(&("VC250".into(), AT.into())) && c.contains(&("VC101".into(), AT.into())));
+    assert!(c.contains(&("VC250".into(), "mesh.exclude".into())) && c.contains(&("VC101".into(), AT.into())));
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn v3_list_features_holds_the_feature() {
     println!("V3: {found:?}");
     assert_eq!(found.len(), 1);
     let text = found[0].to_string();
-    assert!(found[0]["switch"].to_string().contains(AT) && text.contains("cell_zone"));
+    assert!(found[0]["switch"]["path"] == "mesh.exclude" && text.contains(AT) && text.contains("cell_zone"));
 }
 
 #[test]
