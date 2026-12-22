@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1342",
+  "item": "F-1283",
+  "base": "744161af5ad7bebf16824f7774a68820580244a8",
+  "status": "partial",
+  "note": "ADR 1342, 2026-12-22, partial by its own rule: solver.periodic_partner = \"implicit\" and mesh.sliding.keep_interface_flux = true work together on a sliding sector, Euler and BDF2. The case file gives the bits of the library run in ten cases, laminar and k-omega SST; a rotor at rest equals the sector without [mesh.sliding] to 5.6e-14 and a sector held at an angle the frozen join to 9.8e-14 (limit 1e-12); a sector whose rotor turns, rests and turns again equals the full annulus to 1.5e-13 (limit 1e-8). Without the partner key the differences are 3e-6 to 1.6e-2, without the kept flux 2.2e-4 to 1.3e-3 at rest. No library change, four of four mutations caught.",
+  "gap": "One negative control beyond the acceptance is weaker than registered: with ddt_correction off, as the comparison with the annulus needs, a sector that does not keep the flux differs from the annulus by 1.65e-8 (Euler) and 2.91e-8 (BDF2), where at least 1e-7 was asked (ignored test t3_the_flux_not_kept_known_miss). It is above the 1e-8 limit of the comparison itself.",
+  "follow_ups": []
+}

@@ -102,3 +102,62 @@ rotational seam and are refused with the kept flux; the order in time of a run t
 ## Amendment 1 (2026-12-22, before any build or run)
 
 Row Q: at the base 744161af5 `process_report.py --check` names `docs/reference-data.md` as not current beside `docs/adr/index.md`. Both are generated and the lead's to renew. This branch adds no reference data, so the check may name these two and no other.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Release profile, Windows, a shared machine. The registered run was made once, on 86afb15b3. No library code was changed.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1, ten cases | 0 differ | 0 of 63912 to 77053 values | yes |
+| K2 | more than 0 where the rotor rests, 0 where it always turns | 20156 to 39487 in six cases; 0 in four | yes |
+| K3 | more than 0 | 26754 to 39657 | yes |
+| R1 Euler, laminar and SST | `<= 1e-12` | 0 in every field | yes |
+| R1 BDF2 laminar: u; p | `<= 1e-12` | `1.2e-15`; `5.6e-14` | yes |
+| R1 BDF2 SST: u; p; k; omega; nu_t | `<= 1e-12` | `8.9e-16`; `2.6e-14`; `1.3e-15`; `2.3e-16`; `4.1e-15` | yes |
+| R2 | `>= 1e-6` | `1.19e-3` to `1.29e-3` | yes |
+| R3 | `>= 1e-6` | laminar `4.48e-6` (Euler), `3.23e-6` (BDF2); SST `3.66e-5`, `2.62e-5` | yes |
+| H1 Euler; BDF2: u, p | `<= 1e-12`, kept in 10 of 10 | 0, 0; `1.4e-15`, `9.8e-14`; 10 of 10 each | yes |
+| H2 Euler; BDF2 | `>= 1e-6` | `2.20e-4`; `2.47e-4` | yes |
+| H3 Euler; BDF2 | `>= 1e-6` | `2.40e-3`; `1.16e-3` | yes |
+| T1 Euler; BDF2 | `<= 1e-8` | `1.51e-13`; `1.54e-13`; kept in exactly the 12 steps at rest | yes |
+| T2 Euler; BDF2 | `>= 1e-6` | `1.55e-2`; `1.10e-2` | yes |
+| **T3** Euler; BDF2 | `>= 1e-7` | **`1.65e-8`; `2.91e-8`** | **no** |
+| T4 laminar velocity, Euler; BDF2 | `<= 2e-2` | `5.5e-4`; `5.6e-4` | yes |
+| T4 SST velocity, k, omega, Euler; BDF2 | `<= 2e-2` | `5.7e-4`, `1.3e-4`, `1.5e-4`; `5.8e-4`, `1.4e-4`, `1.4e-4` | yes |
+| T5 Euler laminar, SST; BDF2 laminar, SST | above 1 | 29.1, 28.1; 22.3, 21.5 | yes |
+| Q | clean | clippy clean; rustfmt clean on the two files; the process report names the two generated pages of amendment 1 | yes |
+
+**T3: a miss of a control, not of the pair of keys.** Kept with its limit as the ignored `t3_the_flux_not_kept_known_miss`; my estimate, `1e-6`, was wrong. The tight comparison has `ddt_correction` off, so the kept defect is not read and only the old flux of the interface faces can act, once per step at rest. That is
+about `1.4e-9` and `2.4e-9` per step at rest, of the size that ADR 1291 saw for the flux alone (`4e-10` in one step). Where the defect is read the same key moves the velocity by `2.2e-4` (H2) and `1.2e-3` (R2). The run without the key is still above the limit of T1, by factors of 1.7 and 2.9, and `1e5` above what T1 measures. So T1 does
+tell the two apart, but with little room at its limit; the strong evidence for the kept flux is R and H. That the defect is what is missing follows from the code and from these sizes; I did not separate the two in a run of their own.
+
+**Mutations**, four of four caught, in a copy whose unmutated run passed:
+
+| Mutation | Caught by |
+| --- | --- |
+| MU1 (committed) | K1 in the six cases that rest (20156 to 39487 values); R1 `1.2e-3` |
+| MU2 (committed) | with BDF2: R1 `3.8e-3` in velocity, `3.6e-2` in pressure; H1 `4.0e-4`; T1 `1.35e-8` |
+| MU3 | R1 `1.2e-3`, H1 `2.2e-4`, K2, and the count of kept steps in T |
+| MU4 | with BDF2: T1 `1.70e-2`, T4 for omega `3.9e-2`, T5 0.72 |
+
+MU3 stops T at its count of kept steps, before the comparison.
+
+**Deviations.** The print of R1 did not compile and was corrected before the run (86afb15b3). A first command that built and ran the tests was stopped while it was building; no check had run. After the run T3 was moved to its ignored test (f76880374); T1 and T2 passed again there, in the unmutated copy. `cargo fmt --check` cannot start for these
+crates on this machine (the command line is too long for Windows), so rustfmt was run on the two files.
+
+**Not run:** `baseline_hashes` and the files of F-1251, F-1257 and F-1279, because no library code changed.
+
+Size, actual: partial; 0; 0; 0; about 250000.
+
+**Decision by the rule: partial**, because the row T3 is missed. Every clause of the acceptance is met: the bits, the rotor at rest, the turning sector, and for each key a run without it that misses the limit. The combination works and needs no refusal.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1342, 2026-12-22, partial by its own rule: solver.periodic_partner = "implicit" and mesh.sliding.keep_interface_flux = true work together on a sliding sector, Euler and BDF2. The case file gives the bits of the library run in ten cases, laminar and k-omega SST; a rotor at rest equals the sector without [mesh.sliding] to 5.6e-14 and a sector held at an angle the frozen join to 9.8e-14 (limit 1e-12); a sector whose rotor turns, rests and turns again equals the full annulus to 1.5e-13 (limit 1e-8). Without the partner key the differences are 3e-6 to 1.6e-2, without the kept flux 2.2e-4 to 1.3e-3 at rest. No library change, four of four mutations caught.
+
+> gap: One negative control beyond the acceptance is weaker than registered: with ddt_correction off, as the comparison with the annulus needs, a sector that does not keep the flux differs from the annulus by 1.65e-8 (Euler) and 2.91e-8 (BDF2), where at least 1e-7 was asked (ignored test t3_the_flux_not_kept_known_miss). It is above the 1e-8 limit of the comparison itself.
+
+No follow-up is proposed: the kept flux is judged with its defect by the rows at rest.
