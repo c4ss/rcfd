@@ -151,3 +151,23 @@ missed with a recorded number or met only after an amendment. No clause claims a
 
 `turbo::torque_on_fluid` and the adjoint objective; a wall shear array for turbulent or variable-viscosity runs, which is refused today; the first-order
 error of the one-sided normal difference; walls that deform within a facet; the measurement of a turbulent fan.
+
+## Amendment 1 (2026-12-22, before its run): the case key is taken out
+
+The registered run at 5a2e3c957 met every row of the test file with the key. X0 did not pass: `d1_a_case_without_the_table_and_the_schema_keep_their_bytes` in
+`crates/rcfd-api/tests/sliding_deforming_case_f1044.rs` (F-1044) compares a digest of the whole case schema, without its own table, with the constant
+`BASE_SCHEMA`. Every new key of the schema changes it. With `solver.wall_loads` also removed the digest is the recorded `14310203211931309339`, so the key is
+the only cause (`d1.log`). The brief rules this case: the key is left out, the library part finished, the test, line and options reported.
+
+What changes:
+
+- **Selection**: `Simulation::set_wall_stress(WallStress)` in place of `[solver.wall_loads]`, the form of `set_sliding_time_scheme` and
+  `set_rotation_coupling`. It acts on every consumer of the table above except the wall of `[cosim]`, which has the field `FlowWall::wall_stress`. The schema,
+  `schema_ui.toml`, the Studio inventory and `cosim_case.rs` are those of the base again.
+- **Row V**: the setter refuses the three solvers and leaves the run as it was; an unknown value cannot be written any more. **Row L5**: the field in
+  place of the key.
+- **MU5**: the fifth site, the wall of `[cosim]`, is no longer an edit of this item; the mutation has four sites, L1 to L4.
+- The test file is now `wall_velocity_consumers_f1271.rs`. **No limit changes**; every row runs again.
+- The key with its table, refusals, documentation and inventory row is kept on the local branch `f1271-wall-loads-key`.
+
+By the decision rule the verdict can now be **partial** at best, because the rows are met after an amendment and no case key selects the option.
