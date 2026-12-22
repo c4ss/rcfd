@@ -164,3 +164,36 @@ is missed, met only after an amendment, or a mutation survives. **Todo** if the 
 A spectrum of its own per pattern; complex cross-spectra and frequency-dependent coherence (F-567); random fatigue from the file
 (F-566); the rate of a single stress component; stresses at the nodes and any `.vtu` of this analysis; shells; the keys in the
 schema listing, the Studio inventory and the feature registry (D4).
+
+## Amendment 1 (2026-12-22): the rms displacement is in no written file
+
+Written after the first draft of the code and of the tests, before anything of F-565 was compiled and before any run. No limit is
+changed.
+
+**What was wrong.** Item 1 above says that the report has `m0`, `rms` and `zero_crossing_rate` per output. That holds for the
+report `run_part2` returns, under the key `outputs`. `write_report_any`, which every written run passes through, then sets the key
+`outputs` to the map of the written files and so replaces the list. By reading `solid_case.rs`: the `report.json` of
+`random_bar_force.toml` has no root-mean-square displacement and no zero-crossing rate, and neither has what `rcfd solid` prints.
+The displacement part of a2 is missing as well, and A1 to A5 could not have read it from `report.json`.
+
+**D6. `random_vibration.table`**, a file name; absent: no table. The run writes a CSV file, one row per output in the order of
+the request, with the columns `node,component,m0,rms,zero_crossing_rate`: the node, the component (0, 1, 2), and `Moments::m0`,
+`Moments::rms` and `Moments::zero_crossing_rate` of the library (an empty cell where it refuses, at a mean square of zero), in the
+number form of D1. Named under `outputs.table`. It does not need `stress`. Refused at the key: not a string, empty, the name of
+`output.report`, the name of `stress_table`. Read outside the schema, as D4. Taken on the maintainer's standing instruction of
+2026-11-11.
+
+*Why not the report.* The bytes of the report of `random_bar_force.toml` are pinned by digests in two existing tests (item 6), and
+the acceptance keeps the bits of a case without the new keys. Repairing the report itself is an open question (rule 6).
+
+**Checks as amended.**
+
+- A1 to A5: the written `m0`, `rms` and `zero_crossing_rate` are those of the output table, read from the file, in place of
+  `report.json`. Limits as before.
+- A0: also the header of D6 and 27 rows, and the report names both tables.
+- D2: also with and without `table`: equal once `outputs` is taken out, and no table without the key.
+- R7: also `table`: a number, empty, the report's name, the name of `stress_table`: 8 of 8 in all.
+- MU8 (new): the columns `m0` and `rms` of the output table swapped; must be caught by A1.
+
+**Decision rule.** This amendment was made before any run and with no result known. The rule is read with the rows as amended here:
+done if every row holds in the one run with no further amendment.
