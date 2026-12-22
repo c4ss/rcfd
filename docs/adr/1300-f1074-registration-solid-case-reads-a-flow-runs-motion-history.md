@@ -180,3 +180,52 @@ not apply: run 1 stands as a miss of B1.
 
 MU10: the complete table is not told apart; must be caught by N3. N3 is a new test in the same file; the others are not touched.
 The whole registered run is then made again on the corrected commit, all rows and all mutations, and both runs are reported.
+
+## Addendum 1: results (2026-12-22)
+
+**Run 1** on a37f131c6: every row met except **B1, missed** (amendment 1: a fault of the code). **Run 2** on e8c4b9677, after the
+correction, the whole run again: every row met. No limit and no existing test changed.
+
+| # | Limit | Run 1 | Run 2 |
+|---|---|---|---|
+| H1 | bits equal; 1e-12 | equal; 0 | equal; 0 |
+| E1 | 18 of 18 | 18 | 18 |
+| R1 | equal | equal | equal |
+| A1 | 10 of 10 | 10 | 10 |
+| A2 | equal | equal | equal |
+| N1 | 17 of 17 | 17 | 17 |
+| N2 | 12 of 12 | 12 | 12 |
+| N3 | 2 of 2 | not yet a row | 2 |
+| T1 | 4 of 4 | 4 | 4 |
+| V1 | 7 of 7; unchanged | 7; unchanged | 7; unchanged |
+| V2 | 4 of 4 | 4 | 4 |
+| B1 | pass | **missed**: `solid_speed_history_f1073`, line N4 | pass, unedited |
+| B2 | pass | pass, unedited | pass, unedited |
+
+**Mutations: 10 of 10 caught** in run 2, each by the row it names; the unmutated copy passes. MU1 is also caught by N1, MU3 by V1.
+
+Clippy of `rcfd-api` and `rcfd-mcp` (`--all-targets -- -D warnings`) and `rustfmt --check`: exit 0 in both runs. `git apply --check`: 399 of 399.
+No golden or hash is edited. The run service was not started: the tests make the project's runs with `rcfd-project` and the files of
+real flow runs.
+
+**One thing beside D7.** In a case whose `relative_to_mode` sets the step, the tolerance of 1e-9 at the end does not apply, and a history that is
+too short is refused by the check of ADR 1121 when the run starts, at `transient.speed_history.times`, a key such a case does not have; the line is then
+that of the table. No row covers it.
+
+**Decision.** The registered rule gives partial for run 1. The corrected run holds in every row, but the clause of the schema
+golden (a8) is not met: its rows are held. Proposed: **partial**.
+
+Size (actual): partial; 0 further registrations, 1 amendment; 0 heavy runs; 0 new questions; about 80504 bytes of diff.
+
+## Open questions for the maintainer
+
+None new. The schema rows of `run`, `motion`, `file` and `flow_case` go with those of the rest of the table (ADR 1121 question 1; option (a),
+recommended: add them and re-record the three digests).
+
+## For the lead: roadmap entries
+
+> F-1074: partial.
+
+> ADR 1300, 2026-12-22, partial: [transient.speed_history] of a solid case names the motion history of a flow run by run and motion (runs/<id>/output/motions/<motion>.csv of the project above the case) or by file (with flow_case outside a run's folder); times and speeds are the file's rows bit for bit, linear in between, the acceleration is the slope; axis and origin come from the case the run had, and a solid axis or origin off by more than 1e-6 (angle; largest radius) or pointing the other way is CP007, in validate_case at the key without a run. State, energies, .vtu and report equal the written-out table's bit for bit in 18 of 18 comparisons; 17 of 17 refusals at their key, a missing run or motion naming the valid ones; queued, running, paused and failed runs refused; the report names the run, file and hash. Run 1 missed an unedited test of F-1073 (the place of one refusal); after the correction of amendment 1 every row holds, 10 of 10 mutations caught.
+
+> gap: Missing: the schema entry of run, motion, file and flow_case with that of [transient.speed_history] (additive, three digests in existing tests to re-record, as F-1073; needs the maintainer's approval). Held with it: CP007 in the validate_case tool description, its golden and docs/mcp-tools.md.
