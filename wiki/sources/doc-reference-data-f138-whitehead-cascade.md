@@ -52,3 +52,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 - [[doc-reference-data]] (hub)
 - [[adr-thread-moving-wall-loads-and-aerodamping]]
 - [[adr-thread-structural-dynamics-harmonic]], [[doc-reference-data-f406-flap-bound]]
+- [[adr-thread-harmonic-balance-and-flutter-plan]]

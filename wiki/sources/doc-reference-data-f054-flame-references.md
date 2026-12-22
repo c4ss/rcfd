@@ -47,3 +47,4 @@ _None recorded at ingest. The text was copied by a script; the ADR it names was 
 - [[doc-reference-data]] (hub)
 - [[roadmap-heat-materials-and-chemistry]]
 - [[doc-reference-data-wave18b-combustion]], [[doc-reference-data-wave28b-chemistry]], [[doc-reference-data-reactors-fwh]]
+- [[adr-thread-combustion-references]]

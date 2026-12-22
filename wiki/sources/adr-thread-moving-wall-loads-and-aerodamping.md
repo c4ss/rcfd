@@ -52,3 +52,4 @@ The path from a structural mode to its aerodynamic damping: map the mode shape o
 - [[adr-thread-structural-fsi-coupling]], [[adr-thread-six-dof-fsi-cosimulation]], [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]]
 - [[adr-thread-structural-modal-buckling-cyclic]] (the mode shapes)
 - [[roadmap-moving-meshes-rotors-and-coupling]]
+- [[adr-thread-harmonic-balance-and-flutter-plan]] (the plan of F-1050 to F-1059, ADR 0933)

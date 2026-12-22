@@ -76,3 +76,4 @@ Two strands. **Particles:** one-way Lagrangian tracking in the new crate `rcfd-p
 - [[vof]], [[lagrangian-particles]], [[rcfd-particles]], [[component-diagonal]], [[known-miss]], [[doc-particles]]
 - [[adr-thread-amg-coarse-lu]], [[adr-thread-early-physics-models]]
 - [[roadmap-multiphase-and-particles]]
+- [[adr-thread-bubble-column-and-venturi]] (F-127 in December 2026)
