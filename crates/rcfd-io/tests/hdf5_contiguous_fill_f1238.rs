@@ -1,6 +1,7 @@
 //! ADR 1345, F-1238: the HDF5 reader gives the fill value of unallocated contiguous storage.
 //!
-//! Rows C1 to C3, R1, A1 and N1 of the registration. The fixtures are written by ADR 1211's builder `hdf5_support/mod.rs`;
+//! Rows C1 to C3, R1, A1 and N1 of the registration and Z1 of its amendment 1. The fixtures are written by ADR 1211's
+//! builder `hdf5_support/mod.rs`;
 //! the fill value messages are written here byte by byte from the HDF5 File Format Specification Version 3.0, sections
 //! IV.A.2.e and IV.A.2.f. The expected array of a data set is the value's bytes once per element, or zeros, made here
 //! without the reader. Each test prints its numbers and `met` or `MISSED` before its one assertion.
@@ -343,6 +344,36 @@ fn a1_allocated_storage_does_not_read_the_message() {
         row(equal == 5 && refused)
     );
     assert!(equal == 5 && refused);
+}
+
+#[test]
+fn z1_a_datatype_of_size_0_is_refused() {
+    let string = Dtype::Str {
+        size: 0,
+        pad: 0,
+        utf8: false,
+    };
+    let (mut refused, mut panics) = (0, 0);
+    for (what, dt) in [
+        ("fixed-point", Dtype::int(0, true, false)),
+        ("floating-point", Dtype::ieee(0, false)),
+        ("string", string),
+    ] {
+        for value in [&[][..], &[1, 2, 3, 4]] {
+            let mut d = Data::new(dt.clone(), vec![8], Vec::new(), Place::Unallocated);
+            d.extra = vec![new3(0x22, Some(value))];
+            let r = catch_unwind(AssertUnwindSafe(|| read(d, Style::new(2, S88), 3)));
+            panics += usize::from(r.is_err());
+            let ok = matches!(&r, Ok(Err(e)) if e.contains("IV.A.2.d"));
+            refused += usize::from(ok);
+            println!("Z1: {what}, a value of {} bytes: {r:?}: {}", value.len(), row(ok));
+        }
+    }
+    println!(
+        "Z1: {refused} of 6 refused (limit 6), {panics} panics (limit 0): {}",
+        row(refused == 6 && panics == 0)
+    );
+    assert!(refused == 6 && panics == 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
