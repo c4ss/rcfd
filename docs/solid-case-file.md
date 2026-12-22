@@ -796,5 +796,11 @@ element_set = "payload"
   any of `[rotating]`, `[cyclic]`, `[cyclic_modal]`, `[nonlinear]`, `[time_stepping]`, `[fatigue]`, `[random_vibration]`,
   `[radiated_sound]`, `[reduction]` and `[superelements.<name>]` the table is refused.
 
-The table has a schema of its own (`load_only_schema`), outside the schema of the file. The feature registry does not have it
-yet, so `validate_case` and `inspect_mesh` still give the set the role `deformable`.
+**With `mesh.excluded_sets`** ([ADR 1285](adr/1285-f1122-registration-load-only-with-excluded-and-rigid-sets.md)) the exclusion
+comes first: a load-only set keeps the elements the exclusion leaves, with their mass alone, and the result is that of a mesh
+made without the excluded part. A load-only set that is excluded whole, or whose only deformable neighbour is excluded, is
+refused at its key.
+
+The table has a schema of its own (`load_only_schema`), outside the schema of the file, so a schema listing and
+`list_features` do not show it. `validate_case` and `inspect_mesh` give the set the role `load_only`; a set that another
+key also makes excluded or rigid is the error `VC260` with every path.

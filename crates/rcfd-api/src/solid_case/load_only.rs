@@ -5,8 +5,10 @@
 //! connected part goes as point masses to the nodes the part shares with deformable elements (D3 to D5), and a surface or
 //! nodal load on the part is moved to them with its resultant force and moment (D6). A case without the table takes every
 //! path it took before.
+//!
+//! `mesh.excluded_sets` (F-1120) is applied first: the whole mesh of this module is the mesh it leaves (ADR 1285).
 
-use super::{diag, sorted_names, str_at, Diagnostic, SolidCase, SolidSetup};
+use super::{diag, sorted_names, str_at, strings, Diagnostic, SolidCase, SolidSetup};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 use rcfd_fem::element::element_for;
@@ -271,8 +273,18 @@ impl SolidCase {
         out
     }
 
+    /// Whether `mesh.excluded_sets` names a set (ADR 1285 D2).
+    fn excludes(&self) -> bool {
+        !strings(&self.raw["mesh"], "excluded_sets").is_empty()
+    }
+
     /// The element set of each entry and whether each element is load-only.
     fn load_only_sets(&self, mesh: &SolidMesh) -> Result<(Vec<Entry>, Vec<bool>), Vec<Diagnostic>> {
+        let absent = if self.excludes() {
+            "is not in the mesh that mesh.excluded_sets leaves"
+        } else {
+            "does not exist"
+        };
         let mut errs = Vec::new();
         let mut entries: Vec<Entry> = Vec::new();
         let mut owner: Vec<Option<usize>> = vec![None; mesh.n_elements()];
@@ -282,7 +294,7 @@ impl SolidCase {
             let Some(elements) = mesh.element_set(set) else {
                 let known: Vec<&str> = mesh.element_set_names().collect();
                 refuse(format!(
-                    "element set '{set}' does not exist (element sets: {})",
+                    "element set '{set}' {absent} (element sets: {})",
                     known.join(", ")
                 ));
                 continue;
@@ -443,6 +455,11 @@ impl SolidCase {
         };
         let new = build().map_err(|e| vec![diag(t, "load_only", e.to_string())])?;
         let whole = SolidModel::new(mesh.clone());
+        let left_out = if self.excludes() {
+            "the excluded and the load-only elements"
+        } else {
+            "the load-only elements"
+        };
         *model = new;
         Ok(Some(LoadOnly {
             whole,
@@ -451,8 +468,9 @@ impl SolidCase {
             part_of,
             parts,
             report: json!({
-                "numbering": "the node and element numbers of this report and of the .vtu are those of the mesh without \
-                              the load-only elements",
+                "numbering": format!(
+                    "the node and element numbers of this report and of the .vtu are those of the mesh without {left_out}"
+                ),
                 "sets": sets,
             }),
         }))
