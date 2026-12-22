@@ -876,7 +876,6 @@ fn flow(input: &Input) -> Report {
         motion_checks::flow(&settings, m, &graph, input, &mut out);
     }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
-    cancel::point();
     if mesh.is_some() {
         participation_checks::flow(&case, &settings, input, &mut out);
     }

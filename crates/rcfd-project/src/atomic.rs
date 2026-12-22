@@ -191,7 +191,6 @@ pub fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(windows)]
 pub fn write_new_case(path: &Path, bytes: &[u8]) -> Result<()> {
     use std::os::windows::fs::OpenOptionsExt;
-    begin_write();
     let mut f = match OpenOptions::new().write(true).create_new(true).share_mode(0).open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
