@@ -14,7 +14,7 @@
 //! A case without the table never reaches this module beyond [`present`]: `Simulation::new` builds the frozen join as
 //! before.
 
-use super::{diag, get_f, get_s, get_v, Engine, Simulation};
+use super::{diag, get_f, get_s, get_v, sliding_turb, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
 use crate::motion_history::Recorder;
 use rcfd_core::settings::Schema;
@@ -50,7 +50,7 @@ const PLANAR: &str = "mesh.sliding.planar";
 pub fn schema() -> Schema {
     Schema::object()
         .optional()
-        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient laminar piso / pimple with time_scheme = euler, constant properties, no sources, models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
+        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient piso / pimple with time_scheme = euler, laminar or (on the annulus and sector pairs) turbulence.model = k_omega_sst (F-1046, ADR 1273), constant properties, no sources, other models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
         .field(
             "angular_velocity",
             Schema::float(0.0)
@@ -108,7 +108,7 @@ pub fn schema() -> Schema {
             "interface",
             Schema::string("")
                 .hash_omit_default()
-                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (laminar, as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
+                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
         )
         .field(
             "motion",
@@ -275,7 +275,7 @@ fn at(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn refused(path: &str, what: &str) -> Diagnostic {
+pub(super) fn refused(path: &str, what: &str) -> Diagnostic {
     at(
         path,
         format!("{what} is not available with [mesh.sliding] (the sliding interface runs transient laminar constant-property piso / pimple with time_scheme = euler, ADR 0637); remove the table [mesh.sliding] or this setting"),
@@ -871,10 +871,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
-    let bad: Vec<Diagnostic> = models_on(case, &sim)
+    let sst = sliding_turb::accepts(case, &sim, planar);
+    let mut bad: Vec<Diagnostic> = models_on(case, &sim)
         .into_iter()
+        // F-1046, ADR 1273 D6: k-omega SST runs on the annulus and sector pairs
+        .filter(|(path, _)| !(sst && *path == "turbulence.model"))
         .map(|(path, what)| refused(path, what))
         .collect();
+    bad.extend(sliding_turb::check(case, radial_inlet(case).map(|_| INLET_PATCH)));
     if !bad.is_empty() {
         return Err(bad);
     }

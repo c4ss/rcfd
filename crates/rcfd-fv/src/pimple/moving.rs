@@ -386,7 +386,7 @@ impl PimpleSolver {
                 "{who}: the step's mesh must have the patches of the current one"
             ));
         }
-        if self.nu_face.is_some()
+        if (self.nu_face.is_some() && !self.closure.is_some())
             || self.body_force.is_some()
             || self.source_force.is_some()
             || self.sink.is_some()
@@ -465,10 +465,10 @@ impl PimpleSolver {
         // ADR 0352 D2: the step-consistent face coefficient is not defined across a sliding interface; this step keeps the
         // default one
         let rc = std::mem::replace(&mut self.settings.rhie_chow_step_consistent, false);
-        let info = self.step(dt);
+        let info = self.step_moving(dt, resizable);
         self.settings.rhie_chow_step_consistent = rc;
         self.ale = None;
-        Ok(info)
+        info
     }
 
     /// Install a geometry of another topology between two steps, with one velocity and pressure per cell and one face

@@ -16,7 +16,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
 
 * Euler time scheme only (PISO/PIMPLE) in the case tree. The library's moving-mesh step takes BDF2 as an opt-in since F-345
   (ADR 0379; see "BDF2 on a moving mesh" below); `step_sliding` and `replace_mesh` stay Euler-only.
-* No turbulence, energy, scalars, particles, sources, rheology, statistics or restart.
+* No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
+  annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
@@ -219,6 +220,21 @@ smoothed mesh with PISO/PIMPLE. The six-DOF table stays; both are motion sources
 coupling loop (`rcfd_fv::fsi::strong_step_motion`). A motion has one degree of freedom: a rotation about an axis, or a solved
 translation along one. Six free degrees of freedom, a body with two, Newmark and a gravity term need `six_dof`; with a motion
 the weight is a constant connector. The keys are in [case-schema.md](case-schema.md).
+
+## k-omega SST on the sliding mesh (F-1046, ADR 1273)
+
+`rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`
+moves it to the new joined mesh, `sweep` runs at the start of every outer iteration with the flux relative to the mesh. The
+model's side is `KOmegaSst::move_to`. Per cell the sweep solves
+
+```text
+(V1 q1 - V0 q0)/dt + sum (phi - m)_f q_f - sum Gamma_f (grad q)_f . S_f = V0 (sources)
+```
+
+The sources take the volume of the start of the step: with the geometric conservation law `V1 - V0 = dt sum m_f` this, and
+not `V1`, keeps a uniform decaying k and omega uniform and equal to the mesh at rest, while every flux stays conservative.
+The two faces of a wrap pair take one diffusivity and each other's new value. The wall distance is exact and renewed every
+step (cells times wall faces, on a sector three times the faces), which is a visible cost on large meshes.
 
 ## Overset meshes (F-134, ADR 0219; library only)
 

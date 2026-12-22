@@ -446,6 +446,8 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 ),
             ));
         }
+    } else if crate::sim::sliding_turb::piso_allowed(case) {
+        // F-1046 (ADR 1273 D5): SST on the sliding rotor-stator mesh also with piso, one sweep per step
     } else if (sst || ke || sa) && algorithm == "pimple" {
         // F-286 (ADR 0199 D3): transient k-omega SST; F-294 (ADR 0210 D4): k-epsilon and Spalart-Allmaras without DES (SA-DES
         // is the branch above); one sweep at the start of every outer iteration
@@ -812,6 +814,8 @@ pub(crate) struct TurbState {
     laminar: Option<(Vec<bool>, f64)>,
     /// The periodic pairs with `turbulence.periodic_seam.diffusivity = "pair"` (ADR 0205 D2), for the laminar rule; `None` else.
     seam_pairs: Option<Vec<rcfd_fv::PeriodicPair>>,
+    /// Whether `turbulence.periodic_seam.diffusivity` is `pair`.
+    pair_all: bool,
 }
 
 impl TurbState {
@@ -1096,8 +1100,28 @@ impl TurbState {
             inlet_speeds: inlet_speeds.to_vec(),
             geom: geom.clone(),
             laminar,
+            pair_all: seam_pairs.is_some(),
             seam_pairs,
         })
+    }
+
+    /// Take the state to the new mesh of a sliding step (F-1046, ADR 1273 D2).
+    pub(crate) fn move_to(&mut self, step: &rcfd_fv::pimple::closure::SlidingMove) -> Result<(), String> {
+        self.model.move_to(step)?;
+        self.wall_faces = self.model.wall_faces();
+        self.geom = step.geom.clone();
+        if self.laminar.is_some() {
+            // the pairs that take one diffusivity: all of them, or the wrap pairs alone (D4)
+            let mut pairs = self.geom.periodic_pairs().map_err(|e| e.to_string())?;
+            if !self.pair_all {
+                let patches = self.geom.mesh.patches();
+                pairs.retain(|p| {
+                    (patches.iter()).any(|q| step.wrap_patches.contains(&q.name.as_str()) && q.faces().contains(&p.f))
+                });
+            }
+            self.seam_pairs = Some(pairs);
+        }
+        Ok(())
     }
 
     /// Face viscosity for the momentum equation: the model's, with the molecular value on faces of laminar regions (ADR 0036).
