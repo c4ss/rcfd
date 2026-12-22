@@ -1,5 +1,5 @@
-//! F-1073 (ADR 1121): the speed history of `[transient]`, `[transient.speed_history]`, read from the raw file by its own
-//! reader outside the schema (D1, as `rotating.campbell`, ADR 0920 D1). `omega(t)` is the piecewise linear table, `alpha(t)`
+//! F-1073 (ADR 1121): the speed history of `[transient]`, `[transient.speed_history]`, in the schema since
+//! ADR 1307. `omega(t)` is the piecewise linear table, `alpha(t)`
 //! the slope of the segment that holds `t` (the last segment at the last time; D2). The run takes the centrifugal load per
 //! unit `omega^2` scaled by `omega(t_n)^2` and the angular-acceleration load per unit `alpha` (the Euler force, `-rho a x (x -
 //! p)`, registration 2) scaled by `alpha(t_n)` at the
@@ -9,7 +9,8 @@
 //! F-1211 (ADR 1296): `prestress` adds the stiffness of the centrifugal pre-stress, `omega^2 K_sigma`, and the Euler term
 //! `rho alpha a x u` ([`rcfd_fem::transient::Integrator::with_prestress`]).
 
-use super::{diag, direction_ok, Diagnostic, SolidCase, TransientProblem};
+use super::{diag, direction_ok, opt_in, Diagnostic, SolidCase, TransientProblem};
+use rcfd_core::settings::Schema;
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::constraint::{check_rigid_body_motions, prescribed_equations};
 use rcfd_fem::loads::{angular_acceleration_load_vector, nodal_load_vector};
@@ -18,20 +19,48 @@ use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, TransientOptions};
 use rcfd_fem::{FemError, Load, SolidModel};
 use serde_json::Value;
 
-/// The keys of `[transient.speed_history]`; `file`, `flow_case`, `motion` and `run` are those of `motion_reference.rs`.
-const KEYS: [&str; 11] = [
-    "axis",
-    "coriolis",
-    "file",
-    "flow_case",
-    "motion",
-    "origin",
-    "prestress",
-    "run",
-    "speeds",
-    "spin_softening",
-    "times",
-];
+/// The schema of `[transient.speed_history]`; `file`, `flow_case`, `motion` and `run` are the keys of `motion_reference.rs`.
+pub(super) fn table() -> Schema {
+    let numbers = |unit: &str, doc: &str| opt_in(Schema::list(Schema::float(0.0).unit(unit))).doc(doc);
+    let on = |doc: &str| opt_in(Schema::boolean(false)).doc(doc);
+    let name = |doc: &str| opt_in(Schema::string("")).doc(doc);
+    Schema::object()
+        .doc("The speed of the turning part in time: a table, or the motion history of a flow run (ADR 1121, ADR 1300)")
+        .field("times", numbers("s", "The times, at least 2, increasing"))
+        .field("speeds", numbers("rad/s", "The speed at each time, linear in between"))
+        .field(
+            "axis",
+            opt_in(Schema::list(Schema::float(0.0)))
+                .doc("The axis (3 numbers); required with times and speeds, else that of the motion"),
+        )
+        .field(
+            "origin",
+            numbers(
+                "m",
+                "A point on the axis (3 lengths); without it the origin, or that of the motion",
+            ),
+        )
+        .field("coriolis", on("The Coriolis matrix scaled by the speed"))
+        .field(
+            "spin_softening",
+            on("The spin softening scaled by the square of the speed"),
+        )
+        .field(
+            "prestress",
+            on("The stiffness of the centrifugal pre-stress and the Euler term (ADR 1296)"),
+        )
+        .field(
+            "run",
+            name("A run of the project, whose history of motion is read (ADR 1300)"),
+        )
+        .field("motion", name("The motion of the flow case; with file optional"))
+        .field("file", name("A file of a motion history, relative to the case file"))
+        .field(
+            "flow_case",
+            name("With a file outside the folder of a run: its flow case"),
+        )
+        .optional()
+}
 
 /// The tables `prestress` does not take, and why (ADR 1296 D6).
 const NOT_WITH_PRESTRESS: [(&str, &str); 3] = [
@@ -194,16 +223,8 @@ pub(super) fn prestress_errors(text: &str, model: &SolidModel, history: Option<&
     out
 }
 
-/// The tables taken out without `transient.speed_history` (D1); a file without it is returned as it is.
-pub(super) fn without_speed_history(mut ext: Value) -> Value {
-    if let Some(o) = ext.get_mut("transient").and_then(Value::as_object_mut) {
-        o.remove("speed_history");
-    }
-    ext
-}
-
 impl SolidCase {
-    /// `[transient.speed_history]` read from the raw file (D1), `None` without it; every problem with its key and line. For
+    /// `[transient.speed_history]`, `None` without it; every problem with its key and line. For
     /// a reference (F-1074) the times and speeds are empty until [`SolidCase::read_reference`] reads them.
     pub(super) fn speed_history(&self) -> Result<Option<SpeedHistory>, Vec<Diagnostic>> {
         if !self.given("transient.speed_history") {
@@ -211,22 +232,9 @@ impl SolidCase {
         }
         let t = &self.text;
         let key = |k: &str| format!("transient.speed_history.{k}");
-        let Some(obj) = self.raw["transient"]["speed_history"].as_object() else {
-            return Err(vec![diag(
-                t,
-                "transient.speed_history",
-                "a table with times, speeds, axis and optionally origin, coriolis, spin_softening, prestress",
-            )]);
-        };
+        let obj = &self.raw["transient"]["speed_history"];
         let mut out = self.reference_key_errors();
         let table = !self.speed_history_is_reference();
-        for k in obj.keys().filter(|k| !KEYS.contains(&k.as_str())) {
-            out.push(diag(
-                t,
-                &key(k),
-                format!("unknown key: the keys are {}", KEYS.join(", ")),
-            ));
-        }
         let mut numbers = |k: &str, what: &str, required: bool| -> Option<Vec<f64>> {
             let Some(v) = obj.get(k) else {
                 if required {
@@ -282,14 +290,7 @@ impl SolidCase {
         if origin.as_ref().is_some_and(|o| o.len() != 3) {
             out.push(diag(t, &key("origin"), "3 lengths"));
         }
-        let mut flag = |k: &str| match obj.get(k) {
-            None => false,
-            Some(Value::Bool(b)) => *b,
-            Some(v) => {
-                out.push(diag(t, &key(k), format!("{v}: true or false")));
-                false
-            }
-        };
+        let flag = |k: &str| obj[k] == true;
         let coriolis = flag("coriolis");
         let spin_softening = flag("spin_softening");
         let prestress = flag("prestress");

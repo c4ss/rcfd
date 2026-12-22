@@ -1,7 +1,7 @@
 //! F-1121 (ADR 1280): `rigid_sets.<name>.element_set` makes an element set rigid. The key stands in the place of `set`: the
 //! nodes of its elements become the node set of the entry's rigid set (ADR 0866), whose reference is `reference` when given,
-//! else the centre of mass of the element set (`rcfd_fem::mass::set_mass_properties`). The key is read from the raw file by
-//! its own reader outside the schema (D2, as `fatigue.fields`, ADR 1271 D2). A case without it takes the path it took before.
+//! else the centre of mass of the element set (`rcfd_fem::mass::set_mass_properties`). The key is in the
+//! schema since ADR 1307. A case without it takes the path it took before.
 
 use super::{diag, floats, vec3_of, Diagnostic, SolidCase};
 use rcfd_fem::mass::set_mass_properties;
@@ -12,17 +12,6 @@ use std::collections::BTreeSet;
 /// The path of the entry `name`, which is also the name of its node set in the model (D3).
 fn entry(name: &str) -> String {
     format!("rigid_sets.{name}")
-}
-
-/// The tables taken out without the key (D2); a file without it is returned as it is.
-pub(super) fn without_element_sets(mut ext: Value) -> Value {
-    let table = ext.get_mut("rigid_sets").and_then(Value::as_object_mut);
-    for v in table.into_iter().flat_map(|t| t.values_mut()) {
-        if let Some(o) = v.as_object_mut() {
-            o.remove("element_set");
-        }
-    }
-    ext
 }
 
 impl SolidCase {
@@ -37,10 +26,8 @@ impl SolidCase {
         let p = entry(name);
         let key = format!("{p}.element_set");
         let mut out = Vec::new();
-        match region.as_str() {
-            None => out.push(diag(t, &key, format!("expected string, got {region}"))),
-            Some("") => out.push(diag(t, &key, "required: an element set")),
-            Some(_) => {}
+        if region == "" {
+            out.push(diag(t, &key, "required: an element set"));
         }
         if self.given(&format!("{p}.set")) {
             out.push(diag(t, &key, "does not apply with set: a node set or an element set"));
