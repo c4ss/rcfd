@@ -151,3 +151,23 @@ Every row with a limit met in the one registered run, and each mutation caught: 
 Order in time at the interface alone or in the largest norm (printed, no limit); pressure order; a rotor with blades (its walls'
 data are D5, checked on cylinders only); the order on the sector; the order of a solved motion; accuracy of SST in time (its ratio
 has no limit); meshes on which the Euler step was not checked; steps at a Courant number above that of `4 q720`.
+
+## Amendment 1 (2026-12-22, after the registered run of the new checks, before the runs it asks for)
+
+The registered run of the three new test files was made once, on 5ca49d0d7. Two rows did not come out:
+
+1. **U1 to U4 on the 3-D sector: not measured.** The test stopped while it set the boundary conditions: at the angle 0 the wrap
+   patches have no faces, and it read the first face of each. A defect of the set-up. Correction: the patch kind is asked
+   first. No limit, mesh, speed or step changes. The two annulus cases of the same rows were measured and met.
+2. **I3: missed, a defect of the code.** After the step that stopped, the state was that of before, but the next step differed
+   from the run without the stop. Cause: `Simulation` begins the time step of the turbulence model, which pushes the old levels of
+   k and omega, before the sliding step, and the state kept for the sub-iteration (ADR 1283) is that after the push. A
+   further step pushes again, and the level `n-1` becomes a copy of level `n`. Euler reads one old level and does not see it.
+   Correction: with BDF2 and a sub-iterated motion the run keeps the turbulence state of before the push and puts it back when the
+   step fails. **I3 stays a miss of the registered run.**
+
+Also changed: F1 ran Euler beside BDF2, which no row asks for. Its flow diverged from rounding (a factor of about 13 a step, from
+1e-14), as the probe's Euler runs did at a large diffusion number: `nut dt/h^2` is about 1.3 here with three outer iterations. BDF2 has
+the 1.5 times larger diagonal and stayed at 4e-15. The Euler run is taken out of the test.
+
+Run again: `sliding_bdf2_f1047` of rcfd-fv and of rcfd-api whole and F1, once, with every limit as registered.
