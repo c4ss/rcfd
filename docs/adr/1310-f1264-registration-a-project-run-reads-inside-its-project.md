@@ -279,3 +279,23 @@ New file `crates/rcfd-runner/tests/root_from_subfolder_f1264.rs`:
 
 Mutation MU11: `project_root` gives the folder itself; R4 must catch it (committed as `root_from_subfolder_f1264.mutation.patch`). The two existing tests are not edited; the patch
 for them is given to the coordinator for the maintainer.
+
+## Amendment 2: the set-up of R4, and O4 after F-565 (2026-12-22, before the corrected run)
+
+The first run of addendum 2, at b2d5674db, was stopped after the workspace's tests (all passed) because the branch then took in f1306-approved-edits. It gave R1 5 of 5, R2 33 of 33,
+R3 14 refusals and no other, and R4 2 of 3: `in.toml` was no longer refused, but its mesh was not found, since `rcfd convert <file> <folder>` writes `<folder>/polyMesh`
+and the case named `<folder>`. A fault of the test. `r4_a_run_started_in_a_subfolder_reads_the_whole_project` stays as an ignored record; the same test with the mesh at `foam/polyMesh` is
+`r4_corrected_a_run_started_in_a_subfolder_reads_the_whole_project`, limits unchanged. In the same run `runner_w47b` failed at `s1_concurrency_never_exceeds_max_runs` and
+`s6_pause_resume_is_bitwise_identical`, both at the checks of their own set-up (runs too short against the sampling); R5 asks whether they do so without F-1264 too.
+
+**O4.** The joint run gives the digest 0x70c447beaff178cc against 0x250795d2988dc780 recorded here. Expected cause: f1306-approved-edits (474e6296d, decision 13, F-565) adds `response` to the
+report of `[random_vibration]`, and the value was recorded before. O4 changes, a test of this ADR that is on no released branch: each of the seven cases runs a second time with the plain name
+`named.bin`, and every file of the two runs is equal; no recorded number. What the number held is shown here once, with the seven cases run at the same absolute path in three trees:
+
+| Id | Check | Limit |
+|---|---|---|
+| O4 | seven keys, `../o/named.bin` against `named.bin`: the same files with the same bytes | 7 of 7 |
+| O5 | every output file of O4, the merged code with F-1264/F-1265 against the merged code without (2d22d2325 merged with 474e6296d) | all equal |
+| O6 | the merged code without them against the old base 2d22d2325 | only the reports of the two `random_vibration` cases differ, only by the key `response` |
+
+Everything of R1 to R5 is run on the merged code. The mutation of `solid_outputs_f1265` stays as it is.
