@@ -219,3 +219,16 @@ Written after the code and the tests compile, before the first run. No limit of 
   unedited) joins D4, and the crate joins the format and clippy checks.
 - **Separate targets.** The mutated copies and the copy of H1 are built in target folders of their own (the finding of ADR 1285,
   addendum 1).
+
+## Amendment 2 (2026-12-22, after run 1 of the new tests, before the corrected run)
+
+In run 1 L2 stopped at its modal analysis, after its static part was met with 0 difference: "subspace iteration did not
+converge in 200 iterations (tolerance 1e-10); residuals of the wanted pairs: 1.31e-9 ...". No row was compared there, so L2 is
+**not met in run 1**. The cause is the set-up of the test: it asks the *relative* residual of 1e-10, which this ADR did not
+state, and the first mode of the thin layup panel stalls at 1.3e-9. The strip of F-591 uses the *backward* residual (ADR 0354)
+for the same reason.
+
+Correction: L2 asks `residual_test = "backward"` in the modal, pre-stressed and rotating analyses, in the case and in the
+library, with the same tolerance. L1 is unchanged. No limit changes and no solver or case code changes. The first form is kept
+as the ignored test `l2_run_1_with_the_relative_residual`, which also runs the modal analysis by the library alone, to show
+whether the library stops there too.

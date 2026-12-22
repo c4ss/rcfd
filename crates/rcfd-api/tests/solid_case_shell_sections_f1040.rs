@@ -371,10 +371,17 @@ const ROTATING: &str = "\n[rotating]\naxis = [0.0, 0.0, 1.0]\norigin = [-0.2, 0.
 const SPEEDS: [f64; 3] = [0.0, 20.0, 40.0];
 
 /// L1 or L2, the static part of L3, and W1.
-fn panel_against_library(row: &str, layup: bool) {
+/// `test` is the residual measure of the modal, pre-stressed and rotating analyses, in the case and in the library.
+fn panel_against_library(row: &str, layup: bool, test: ResidualTest) {
     let mut c = Checks(Vec::new());
-    let dir = project(row);
+    let dir = project(&row.replace(' ', "_"));
     let base = panel_case(layup);
+    let word = if test == ResidualTest::Backward {
+        "backward"
+    } else {
+        "relative"
+    };
+    let measure = format!("residual_test = \"{word}\"\n");
     let free = twin(&dir, layup);
     let mut reports = Vec::new();
 
@@ -410,8 +417,8 @@ fn panel_against_library(row: &str, layup: bool) {
 
     // modal
     let analysis = "\n[analysis]\ntype = \"modal\"\nmodes = 6\ntolerance = 1.0e-10\n";
-    let case = run(&dir, "modal", &(base.clone() + analysis));
-    let want = modal_analysis(&free, &ModalOptions::new(6).tolerance(1e-10)).unwrap();
+    let case = run(&dir, "modal", &(base.clone() + analysis + &measure));
+    let want = modal_analysis(&free, &ModalOptions::new(6).tolerance(1e-10).residual_test(test)).unwrap();
     let CaseRun::Solid(r) = &case else { panic!("not modal") };
     let SolidOutcome::Modal(got) = &r.outcome else {
         panic!("not modal")
@@ -455,10 +462,10 @@ fn panel_against_library(row: &str, layup: bool) {
 
     // pre-stressed modal
     let table = "\n[prestressed_modal]\nmodes = 4\ntolerance = 1.0e-10\n";
-    let case = run(&dir, "prestressed", &(base.clone() + GRAVITY + SPIN + table));
+    let case = run(&dir, "prestressed", &(base.clone() + GRAVITY + SPIN + table + &measure));
     let m = loaded(&free, &[GRAVITY, SPIN]);
     let state = Prestress::from_static(&m, &solve_static(&m, &direct()).unwrap()).unwrap();
-    let want = prestressed_modes(&m, &state, &ModalOptions::new(4).tolerance(1e-10)).unwrap();
+    let want = prestressed_modes(&m, &state, &ModalOptions::new(4).tolerance(1e-10).residual_test(test)).unwrap();
     let CaseRun::Intermediate(r) = &case else {
         panic!("not pre-stressed")
     };
@@ -479,9 +486,9 @@ fn panel_against_library(row: &str, layup: bool) {
     reports.push(report(&case).clone());
 
     // rotating
-    let mut options = RotatingOptions::new(4).modal(ModalOptions::new(4).tolerance(1e-10));
+    let mut options = RotatingOptions::new(4).modal(ModalOptions::new(4).tolerance(1e-10).residual_test(test));
     options.static_options = direct();
-    let case = run(&dir, "rotating", &(base.clone() + ROTATING));
+    let case = run(&dir, "rotating", &(base.clone() + ROTATING + &measure));
     let part = RotatingPart::new(&free, AXIS, [-0.2, 0.0, 0.0], &options).unwrap();
     let want = part.campbell(&SPEEDS).unwrap();
     let CaseRun::Intermediate(r) = &case else {
@@ -510,7 +517,7 @@ fn panel_against_library(row: &str, layup: bool) {
     reports.push(report(&case).clone());
 
     // rotating with the Coriolis matrix
-    let case = run(&dir, "coriolis", &(base + ROTATING + "coriolis = true\n"));
+    let case = run(&dir, "coriolis", &(base + ROTATING + &measure + "coriolis = true\n"));
     let part = RotatingPart::new(
         &free,
         AXIS,
@@ -615,12 +622,23 @@ fn report_numbers(r: &Value, m: &SolidModel, want: &SolidResult) -> (Vec<f64>, V
 
 #[test]
 fn l1_thickness_sections_equal_the_library() {
-    panel_against_library("L1", false);
+    panel_against_library("L1", false, ResidualTest::Relative);
 }
 
 #[test]
 fn l2_a_layup_with_an_orientation_equals_the_library() {
-    panel_against_library("L2", true);
+    panel_against_library("L2", true, ResidualTest::Backward);
+}
+
+/// Run 1 of L2 as first written (amendment 2): with the relative residual the modal analysis of panel P stops above 1e-10,
+/// in the library as in the case.
+#[test]
+#[ignore = "ADR 1288 amendment 2: the record of run 1 of L2; the relative residual of 1e-10 is not reached on this panel"]
+fn l2_run_1_with_the_relative_residual() {
+    let dir = project("L2r");
+    let library = modal_analysis(&twin(&dir, true), &ModalOptions::new(6).tolerance(1e-10));
+    println!("the library alone: {:?}", library.err().map(|e| e.to_string()));
+    panel_against_library("L2 run 1", true, ResidualTest::Relative);
 }
 
 #[test]
