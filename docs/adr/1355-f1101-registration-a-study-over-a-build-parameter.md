@@ -155,3 +155,7 @@ Row B2 gets these suites beside its own; `baseline_hashes` is in it already:
 | B2 (added) | c5 | `rcfd-api`: `case_schema_page`, `ui_byte_identity_adr0730`, `ui_metadata_adr0730`; `rcfd-cli`: `ui_cli_adr0730` | 0 failed, files unedited | the acceptance (c5); rule 3 | 0 | 1 | unchanged default output |
 
 If one of them, or any other existing test, holds the old text, the edit is taken back and reported; the test is not edited. The output of `rcfd schema` and the reply of `settings.schema` change by this text.
+
+## Amendment 6 (2026-12-22, before any compilation and any run): target folders
+
+Every source tree has a `CARGO_TARGET_DIR` of its own: this branch, the copy of B and the copy of each mutation. The run script refuses a folder that another tree has used. No row changes.
