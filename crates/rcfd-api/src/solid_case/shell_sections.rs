@@ -4,7 +4,7 @@
 //! The table is taken out of the parsed file and checked by a schema of its own ([`shell_sections_schema`], D1). With it a
 //! `.msh` file is read by `rcfd_io::gmsh_solid` with the sets of the sections as its shell groups (D2); [`super::SolidCase`]
 //! then sets the block properties and the materials by library calls (D3). A case without the table takes every path it
-//! took before.
+//! took before. F-1041 (ADR 1293): the ply results of a layup and `loads.<name>.torque_free` are in [`ply_results`].
 
 use super::{diag, f64_at, floats, line_of, sorted_names, str_at, strings, vec3_of, Diagnostic, SolidCase, SolidSetup};
 use rcfd_core::settings::Schema;
@@ -14,10 +14,13 @@ use rcfd_fem::recover::von_mises;
 use rcfd_fem::shell::check_shell_model;
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Material, Ply, SolidMesh, SolidModel, SolidResult};
 use rcfd_io::gmsh_solid::{read_file, read_file_with_prisms, SolidImportOptions};
-use rcfd_post::solid_output::solid_vtu_string;
+use rcfd_io::vtk::FeArray;
+use rcfd_post::solid_output::{shell_vtu_string_with, solid_vtu_string};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
+
+pub(super) mod ply_results;
 
 const TABLE: &str = "shell_sections";
 
@@ -79,36 +82,90 @@ pub fn shell_sections_schema() -> Schema {
             "orientation",
             Schema::list(Schema::float(0.0))
                 .doc("The reference the ply angles are measured from, projected on each facet (3 numbers)"),
+        )
+        .field(
+            "ply_stresses",
+            Schema::boolean(false).doc("Writes the stresses of every ply in its material axes (F-1041, ADR 1293)"),
+        )
+        .field(
+            "criteria",
+            Schema::list(Schema::string(""))
+                .doc("The failure criteria: max_stress, tsai_hill, tsai_wu; without the key all, for the plies with strengths"),
+        )
+        .field(
+            "vtu_plies",
+            Schema::list(Schema::int(0))
+                .doc("The plies with arrays of their own in the .vtu, 1 the bottom; without the key the first 16"),
         );
+    let strength = |doc: &str| Schema::float(0.0).dim(Dimension::PRESSURE).doc(doc);
+    let strengths = Schema::object()
+        .doc("The strengths of a ply material in its axes, all five, positive (F-1041, ADR 1293)")
+        .field("xt", strength("Tension along the first material axis"))
+        .field(
+            "xc",
+            strength("Compression along the first material axis, as a magnitude"),
+        )
+        .field("yt", strength("Tension along the second material axis"))
+        .field(
+            "yc",
+            strength("Compression along the second material axis, as a magnitude"),
+        )
+        .field("s", strength("In-plane shear"));
+    let material = || Schema::named(Schema::object().field("strengths", strengths.clone()));
+    let torque_free = Schema::boolean(false).doc(
+        "kind = centrifugal: adds the force of the first mass moment of a layup, which frees the load of a torque",
+    );
     Schema::object()
         .doc("The shell sections of a solid case file (F-1040, ADR 1288)")
         .field(
             TABLE,
             Schema::named(entry).doc("The thickness and material, or the layup, of element sets of shells"),
         )
+        .field("materials", material())
+        .field("orthotropic_materials", material())
+        .field(
+            "loads",
+            Schema::named(Schema::object().field("torque_free", torque_free)),
+        )
 }
 
-/// The parsed file without `[shell_sections]` and `constraints.<name>.rotations`, and the table alone (as
-/// `{"shell_sections": ...}`); each `None` where the file has nothing to take out.
+/// The keys of other tables that belong to the layups and are taken out with the sections (ADR 1293 D1).
+const LAYUP_KEYS: [(&str, &str); 3] = [
+    ("materials", "strengths"),
+    ("orthotropic_materials", "strengths"),
+    ("loads", "torque_free"),
+];
+
+/// The parsed file without `[shell_sections]`, `constraints.<name>.rotations` and [`LAYUP_KEYS`], and an object with the table
+/// and these keys at their places; each `None` where the file has nothing to take out.
 pub(super) fn split(raw: &Value) -> (Option<Value>, Option<Value>) {
-    let table = raw.get(TABLE);
-    let rotations = raw["constraints"]
-        .as_object()
-        .is_some_and(|t| t.values().any(|c| c.get("rotations").is_some()));
-    if table.is_none() && !rotations {
+    let has = |table: &str, key: &str| {
+        let entries = raw[table].as_object();
+        entries.is_some_and(|t| t.values().any(|c| c.get(key).is_some()))
+    };
+    let keys: Vec<_> = LAYUP_KEYS.into_iter().filter(|(t, k)| has(t, k)).collect();
+    if raw.get(TABLE).is_none() && !has("constraints", "rotations") && keys.is_empty() {
         return (None, None);
     }
     let mut main = raw.clone();
-    if let Some(m) = main.as_object_mut() {
-        m.remove(TABLE);
+    let mut own = Map::new();
+    if let Some(v) = main.as_object_mut().and_then(|m| m.remove(TABLE)) {
+        own.insert(TABLE.into(), v);
     }
-    let constraints = main.get_mut("constraints").and_then(Value::as_object_mut);
-    for c in constraints.into_iter().flat_map(|t| t.values_mut()) {
-        if let Some(o) = c.as_object_mut() {
-            o.remove("rotations");
+    for (table, key) in keys.into_iter().chain([("constraints", "rotations")]) {
+        let mut taken = Map::new();
+        let entries = main.get_mut(table).and_then(Value::as_object_mut);
+        for (name, c) in entries.into_iter().flatten() {
+            if let Some(v) = c.as_object_mut().and_then(|o| o.remove(key)) {
+                taken.insert(name.clone(), json!({ key: v }));
+            }
+        }
+        // the rotations are read from the raw file
+        if table != "constraints" {
+            own.insert(table.into(), Value::Object(taken));
         }
     }
-    (Some(main), table.map(|v| json!({ TABLE: v })))
+    (Some(main), (!own.is_empty()).then_some(Value::Object(own)))
 }
 
 fn is_shell(kind: ElementKind) -> bool {
@@ -248,6 +305,7 @@ impl SolidCase {
                 refuse("orientation", format!("expected 3 numbers, not all zero, got {r:?}"));
             }
         }
+        self.ply_result_errors(&mut out);
         // a material of plies alone has no axes of its own: the angle turns the ply
         for name in sorted_names(&self.raw["orthotropic_materials"]) {
             let path = format!("orthotropic_materials.{name}.axes");
@@ -607,6 +665,7 @@ fn warn(report: &mut Map<String, Value>, message: String) {
 /// What the table adds to a report (D7), with a warning for each `orientation` that nothing uses (addendum 2); nothing
 /// without the table.
 pub(super) fn add_to_report(report: &mut Map<String, Value>, setup: &SolidSetup) {
+    ply_results::add_to_report(report, setup);
     let Some(v) = &setup.shell_sections else {
         return;
     };
@@ -656,12 +715,25 @@ pub(super) fn resultants(model: &SolidModel, result: &SolidResult) -> Result<Val
 }
 
 /// The `.vtu` of a static result: the library's file, or, with solid elements beside the shells of sections, the
-/// displacement and the rotation (NaN at a node without one) (D7).
+/// displacement and the rotation (NaN at a node without one) (D7); with the arrays of the ply results (ADR 1293 D5).
 pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> rcfd_core::Result<String> {
     let model = &setup.model;
     let mesh = model.mesh();
+    let arrays = ply_results::cell_arrays(setup, result).map_err(|e| rcfd_core::Error::Numerical(e.to_string()))?;
+    let cells: Vec<FeArray> = arrays
+        .iter()
+        .map(|(name, components, values)| FeArray {
+            name,
+            components: *components,
+            values,
+        })
+        .collect();
     if setup.shell_sections.is_none() || mesh.blocks().iter().all(|b| is_shell(b.kind())) {
-        return solid_vtu_string(model, result);
+        return if arrays.is_empty() {
+            solid_vtu_string(model, result)
+        } else {
+            shell_vtu_string_with(model, result, &cells)
+        };
     }
     let part = |first: usize| -> Vec<f64> {
         (0..mesh.nodes().len())
@@ -671,5 +743,6 @@ pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> rcfd_core:
             })
             .collect()
     };
-    super::point_arrays_vtu(model, &["displacement".into(), "rotation".into()], &[part(0), part(3)])
+    let names = ["displacement".into(), "rotation".into()];
+    super::point_cell_arrays_vtu(model, &names, &[part(0), part(3)], &[], &cells)
 }

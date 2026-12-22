@@ -59,7 +59,8 @@
 //! ([`load_only_schema`]).
 //!
 //! F-1040 (ADR 1288): `[shell_sections.<name>]` gives an element set of shells a thickness and a material or a layup, and
-//! `constraints.<name>.rotations` holds the rotations of shell nodes ([`shell_sections_schema`]).
+//! `constraints.<name>.rotations` holds the rotations of shell nodes ([`shell_sections_schema`]). F-1041 (ADR 1293): the
+//! ply stresses and failure indices of a layup, `strengths` of a ply material and `loads.<name>.torque_free`.
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -590,6 +591,8 @@ pub struct SolidCase {
     mass_properties: Option<Value>,
     /// F-1040 (ADR 1288 D1): the entries of `[shell_sections]` with units read; `None` without it.
     shell_sections: Option<Value>,
+    /// F-1041 (ADR 1293 D1): the tables `materials` and `orthotropic_materials` with the `strengths` alone, units read.
+    ply_strengths: Value,
 }
 
 /// The analysis of a built case.
@@ -638,6 +641,8 @@ pub struct SolidSetup {
     pub load_only: Option<Value>,
     /// What the report says of `[shell_sections]` (ADR 1288); `None` without the table.
     pub shell_sections: Option<Value>,
+    /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
+    ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
 }
 
@@ -899,14 +904,15 @@ impl SolidCase {
             }
             None => None,
         };
-        let shell_sections = match &ss {
-            Some(v) => Some(
-                SettingsTree::from_json(shell_sections_schema(), v)
+        // F-1041 (ADR 1293 D1): with the strengths of the ply materials, which come out of their tables with it.
+        let (shell_sections, ply_strengths) = match &ss {
+            Some(v) => {
+                let mut v = SettingsTree::from_json(shell_sections_schema(), v)
                     .map_err(|e| vec![diag(text, "shell_sections", e.to_string())])?
-                    .to_json()["shell_sections"]
-                    .take(),
-            ),
-            None => None,
+                    .to_json();
+                (Some(v["shell_sections"].take()), v)
+            }
+            None => (None, Value::Null),
         };
         let case = SolidCase {
             tree,
@@ -917,6 +923,7 @@ impl SolidCase {
             nonlinear,
             mass_properties,
             shell_sections,
+            ply_strengths,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.excluded_sets_errors());
@@ -1709,6 +1716,10 @@ impl SolidCase {
             }
         }
         let loads_built = errs.len() == before_loads;
+        // F-1041 (ADR 1293 D6): `loads.<name>.torque_free`.
+        if self.torque_free() {
+            model.set_layup_first_moment_force(true);
+        }
         // ADR 0785 D1, D3: the part files and the node sets they attach to, in ascending order of the names.
         let mut superelements = Vec::new();
         let names = sorted_names(&d["superelements"]);
@@ -1873,6 +1884,7 @@ impl SolidCase {
             speed_history: self.speed_history()?,
             load_only: load_only.map(|l| l.report),
             shell_sections,
+            ply_request: self.ply_request(),
             text: self.text.clone(),
         })
     }
@@ -2314,6 +2326,9 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
             );
             if setup.shell_sections.is_some() {
                 r.insert("shell_resultants".into(), shell_sections::resultants(model, result)?);
+                if let Some(v) = shell_sections::ply_results::report(setup, result)? {
+                    r.insert("ply_results".into(), v);
+                }
                 shell_sections::warn_of_solids(&mut r, model);
             } else {
                 let f = solid_fields(model, result).map_err(|e| e.to_string())?;
@@ -2407,6 +2422,17 @@ fn point_arrays_scalars_vtu(
     values: &[Vec<f64>],
     scalars: &[(&str, Vec<f64>)],
 ) -> rcfd_core::Result<String> {
+    point_cell_arrays_vtu(model, names, values, scalars, &[])
+}
+
+/// [`point_arrays_scalars_vtu`] with the cell arrays `cells` (F-1041).
+fn point_cell_arrays_vtu(
+    model: &SolidModel,
+    names: &[String],
+    values: &[Vec<f64>],
+    scalars: &[(&str, Vec<f64>)],
+    cells: &[rcfd_io::vtk::FeArray],
+) -> rcfd_core::Result<String> {
     use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock};
     let mesh = model.mesh();
     let mut conns: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
@@ -2440,7 +2466,7 @@ fn point_arrays_scalars_vtu(
             values: v,
         }))
         .collect();
-    fe_vtu_string(mesh.nodes(), &blocks, &point, &[])
+    fe_vtu_string(mesh.nodes(), &blocks, &point, cells)
 }
 
 fn out_path(dir: &Path, name: &str) -> PathBuf {
