@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (110)
+## Moving meshes, rotors and coupling (117)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -223,8 +223,15 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1238](1238-f1230-registration-registry-transient-coupled-keys.md) | F-1230 registration: the transient/coupled interface keys of ADR 1109 in the registry conditions of mr_steady, mr_alg and mixing_plane | REGISTERED | 2026-12-18 | 2 | F-1230 | done |
 | [1241](1241-f1069-registration-motions-and-connectors-tables-in-the-case-tree.md) | F-1069 registration: the [motions] and [connectors] tables and [mesh.sliding] motion = in the case tree | REGISTERED | 2026-12-18 | 3 | F-1069 | done |
 | [1243](1243-f1233-registration-remeshing-fast-piston-collapse-rule.md) | F-1233 registration: local remeshing keeps the mean ratio above 0.2 on the fast piston stroke | REGISTERED | 2026-12-18 | 4 | F-1233 | done |
+| [1258](1258-f1070-registration-a-named-motion-drives-a-dynamic-mesh.md) | F-1070 registration: a named motion drives a rigid or smoothed dynamic mesh | REGISTERED | 2026-12-21 | 1 | F-1070 | todo |
+| [1259](1259-f1071-registration-a-rotating-frame-whose-speed-comes-from-a-motion.md) | F-1071 registration: a rotating frame whose speed comes from a motion, with the term -dOmega/dt x r | REGISTERED | 2026-12-21 | 3 | F-1071 | todo |
+| [1260](1260-f1072-registration-motion-history-and-outcomes.md) | F-1072 registration: the motion history as a result, and its outcomes classified by fixed rules | REGISTERED | 2026-12-21 | 1 | F-1072 | todo |
+| [1262](1262-f1209-registration-sliding-about-a-turned-axis.md) | F-1209 registration: sliding on a named interface pair about a turned axis, and the rotor rules about it | REGISTERED | 2026-12-21 | 1 | F-1209 | todo |
+| [1263](1263-f1224-registration-a-turning-wall-on-the-shaft-of-a-solved-rotation.md) | F-1224 registration: a turning wall on the shaft of a solved rotation | REGISTERED | 2026-12-21 | 1 | F-1224 | todo |
+| [1266](1266-f1111-registration-registry-mesh-motion-interfaces-and-coupling.md) | F-1111 registration: mesh motion, interfaces and coupling in the feature registry, their requirements and conflicts taken from the checks the code makes today, with the mesh property each needs | REGISTERED | 2026-12-21 | 1 | F-1111 | todo |
+| [1269](1269-f1072-registration-a-dead-solver-or-a-failed-probe.md) | F-1072 registration: the intermittent failure of `s4a`: a solver that had ended, or a probe that failed | REGISTERED | 2026-12-21 | 1 | F-1072 | todo |
 
-## Structural solver (398)
+## Structural solver (403)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -626,6 +633,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1150](1150-f983-registration-shell-random-response-and-harmonic-stress.md) | F-983 registration: the random response and the harmonic stress of shells | REGISTERED | 2026-12-16 | 3 | F-983 | partial |
 | [1153](1153-f1160-registration-solid-case-key-for-prism-meshes.md) | F-1160 registration: a solid case key that reads prism meshes through the opt-in wedge entries | REGISTERED | 2026-12-16 | 2 | F-1160 | done |
 | [1256](1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md) | F-1011 registration: landing the Cauchy stress and its von Mises value in the report and the .vtu of [nonlinear] | REGISTERED | 2026-12-21 | 1 | F-1011 | done |
+| [1264](1264-f1061-registration-shell4-node-order-under-a-non-uniform-temperature.md) | F-1061 registration: the Shell4 strip under a non-uniform temperature with its facets shifted, against limits from a rounding analysis | REGISTERED | 2026-12-21 | 1 | F-1061 | todo |
+| [1265](1265-f1050-registration-energy-method-for-a-general-wall-mode.md) | F-1050 registration: the energy method for a wall moving in a general mode shape on a deforming mesh | REGISTERED | 2026-12-21 | 1 | F-1050 | todo |
+| [1268](1268-f1061-registration-adr-1264-checks-again-with-mu4-named-for-the-warped-facet.md) | F-1061 registration: ADR 1264's checks and mutants again, with MU4 named for the warped facet | REGISTERED | 2026-12-21 | 2 | F-1061 | todo |
+| [1270](1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md) | F-842 registration: the opt-in indefinite_retry of [nonlinear], the inertia and the retry flag of every accepted increment in the report, and the warning for nu > 0 | REGISTERED | 2026-12-21 | 1 | F-842 | todo |
+| [1271](1271-f533-registration-fatigue-fields-of-the-solid-case-file.md) | F-533 registration: life, damage rate and safety factor at the nodes from the [fatigue] block of the solid case file | REGISTERED | 2026-12-21 | 1 | F-533 | todo |
 
 ## Parallel and GPU (2)
 
@@ -744,7 +756,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1170](1170-f083-record-python-bindings-scoping.md) | F-083 Python bindings through PyO3 (scoping record) | RECORDED | 2026-12-16 | 0 | F-083 | done |
 | [1171](1171-f083-registration-a-pyo3-wheel-and-the-cavity-in-process.md) | F-083 registration: a PyO3 wheel and the cavity in-process | REGISTERED | 2026-12-16 | 2 | F-083 | done |
 
-## Claude and the MCP server (61)
+## Claude and the MCP server (64)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -809,6 +821,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1251](1251-f1079-registration-landing-of-the-mesh-topology-diagnostics.md) | F-1079 registration: landing of validate_case's mesh-topology diagnostics | REGISTERED | 2026-12-21 | 2 | F-1079 | done |
 | [1252](1252-f1080-registration-solid-rigid-modes-diagnostic-on-todays-main.md) | F-1080 registration: diagnostic SD landed on today's main (the design and checks of ADR 1084) | REGISTERED | 2026-12-21 | 3 | F-1080 | done |
 | [1254](1254-f1114-registration-list-features-landing-on-todays-main.md) | F-1114 registration: the work of ADRs 1055 and 1059 landed on today's main, its checks run again | REGISTERED | 2026-12-21 | 1 | F-1114 | done |
+| [1261](1261-f1076-registration-setup-graph-in-validate-case.md) | F-1076 registration: the set-up graph in the reply of validate_case | REGISTERED | 2026-12-21 | 3 | F-1076 | todo |
+| [1267](1267-f1076-registration-set-up-graph-one-run-on-the-merged-code.md) | F-1076 registration: one unamended run of the set-up graph on the merged code | REGISTERED | 2026-12-21 | 1 | F-1076 | todo |
+| [1272](1272-f1076-registration-set-up-graph-one-run-on-the-fixed-base.md) | F-1076 registration: the set-up graph's rows run once on the fixed base | REGISTERED | 2026-12-21 | 1 | F-1076 | todo |
 
 ## Studio desktop app (78)
 
