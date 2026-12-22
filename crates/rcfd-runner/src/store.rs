@@ -205,10 +205,7 @@ impl FsStore {
 
     /// Whether `file` lies inside the project, links followed.
     fn inside(&self, file: &Path) -> bool {
-        match (paths::canonicalize(&self.root), paths::canonicalize(file)) {
-            (Ok(root), Ok(file)) => file.starts_with(root),
-            _ => false,
-        }
+        paths::canonicalize(file).is_ok_and(|f| f.starts_with(crate::project_root(&self.root)))
     }
 
     fn write_run(
