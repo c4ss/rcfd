@@ -20,6 +20,7 @@ use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
+mod fan;
 mod registry;
 mod solid;
 
@@ -187,6 +188,7 @@ fn family_names() -> String {
         .map(|f| f.name)
         .chain(registry::names())
         .chain(solid::names())
+        .chain(fan::names())
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -460,6 +462,7 @@ impl Workspace {
         }
         let built = match registry::family(fam) {
             Some(f) => registry::build(f, params),
+            None if fan::is_family(fam) => fan::build(params),
             None => build_family(fam, params),
         }
         .map_err(|l| refused("refused", l))?;
@@ -541,6 +544,9 @@ impl Workspace {
             "provided": {"recipe_counts": counts, "lattice": null, "layer_stack": null, "interface_blocks": null},
             "mesh_file": format!("../{mesh_rel}"),
         });
+        if let Some(p) = fan::provided(&built.bytes) {
+            v["provided"]["fan_sector"] = p;
+        }
         for k in ["sets", "zones", "patches"] {
             cut_to(&mut v, k);
         }
@@ -568,6 +574,9 @@ impl Workspace {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         if let Some(rebuilt) = registry::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
+        if let Some(rebuilt) = fan::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         let fam_def = family(&fam).ok_or_else(|| {
