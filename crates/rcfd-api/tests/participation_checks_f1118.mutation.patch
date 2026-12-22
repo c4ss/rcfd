@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test participation_checks_f1118 p1_pairs_with_an_excluded_region
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index 45733802e..fcbfc07a1 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -863,7 +863,6 @@ fn flow(input: &Input) -> Report {
+     }
+     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
+     if mesh.is_some() {
+-        participation_checks::flow(&case, &settings, input, &mut out);
+     }
+     Report {
+         kind: "flow",
