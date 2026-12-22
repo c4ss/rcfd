@@ -15,8 +15,11 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
 ## Limits and gaps
 
 * Euler time scheme only (PISO/PIMPLE) in the case tree. The library's moving-mesh step takes BDF2 as an opt-in since F-345
-  (ADR 0379; see "BDF2 on a moving mesh" below); `step_sliding` and `replace_mesh` stay Euler-only.
-* No turbulence, energy, scalars, particles, sources, rheology, statistics or restart.
+  (ADR 0379; see "BDF2 on a moving mesh" below), and so does the sliding step since F-1047 (ADR 1286); `replace_mesh` stays
+  Euler-only.
+* No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
+  annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and in the
+  library on a moving or deforming mesh (F-1048, ADR 1295; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
@@ -211,6 +214,183 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   to 0.46 percent before the run, the end effect by a minimum-dissipation argument). The C2 piston on a spring oscillates
   at `sqrt(k/(M + rho A L0))` to 0.13 percent (mass ratio 0.2), where without the fluid force it is 9.5 percent off, and its
   amplitude decays by about 5 percent per period at 100 steps per period (the lag of the explicit coupling).
+
+## A named motion on the mesh (F-1070, ADR 1258)
+
+`dynamic_mesh.region_motion = "<name>"` moves the patches by a motion of `[motions]` and its `[connectors]`, on a rigid or a
+smoothed mesh with PISO/PIMPLE. The six-DOF table stays; both are motion sources of the same step and share one strong
+coupling loop (`rcfd_fv::fsi::strong_step_motion`). A motion has one degree of freedom: a rotation about an axis, or a solved
+translation along one. Six free degrees of freedom, a body with two, Newmark and a gravity term need `six_dof`; with a motion
+the weight is a constant connector. The keys are in [case-schema.md](case-schema.md).
+
+## k-omega SST on the sliding mesh (F-1046, ADR 1273)
+
+`rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`
+moves it to the new joined mesh, `sweep` runs at the start of every outer iteration with the flux relative to the mesh. The
+model's side is `KOmegaSst::move_to`. Per cell the sweep solves
+
+```text
+(V1 q1 - V0 q0)/dt + sum (phi - m)_f q_f - sum Gamma_f (grad q)_f . S_f = V0 (sources)
+```
+
+The sources take the volume of the start of the step: with the geometric conservation law `V1 - V0 = dt sum m_f` this, and
+not `V1`, keeps a uniform decaying k and omega uniform and equal to the mesh at rest, while every flux stays conservative.
+The two faces of a wrap pair take one diffusivity and each other's new value. The wall distance is exact and renewed every
+step (cells times wall faces, on a sector three times the faces), which is a visible cost on large meshes.
+
+### The true seams of a sector at the new level (F-1252, ADR 1302; library only)
+
+The true seams of a sector (its periodic patches, not the wrap pairs) take the partner's k and omega of the last sweep. With few outer
+iterations a uniform k and omega then become non-uniform by about 1e-4, on a frozen sector too. The model option
+`set_option("periodic_partner", "new_level")` of `k_omega_sst` solves for the partner's value on every periodic pair, sliding or frozen,
+with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option acts on k and omega only: the momentum equation has
+its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
+`turbulence.periodic_seam.diffusivity`. With BDF2 on a sliding mesh a uniform k and omega stay uniform to
+about 3e-10 only, with and without the option.
+
+## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
+
+`step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,
+so the volume of the sources matters: over `V0` a uniform k and omega stay those of the mesh at rest. The wall distance is
+exact and renewed every step.
+
+- `Simulation::set_dynamic_mesh_of(&moving)` moves the mesh of an SST run (`pimple`) as the laminar case `moving` does. The two cases
+  may differ only in `[dynamic_mesh]` and the turbulence settings; for `piso` in `moving` the SST case has `n_outer = 1`, the same step. A
+  case file with both tables is still refused.
+- `DeformingRotorJoin::set_turbulence_closure(true)` lets the turning rotor with deforming walls run with a lent closure. Without it the
+  join refuses one, and it always refuses a face viscosity without a closure.
+
+Refused by name: BDF2, a six-degree-of-freedom body and a solved motion (their fluid load would leave out the turbulent wall shear),
+layering, remeshing and the other turbulence models.
+
+## BDF2 on the sliding mesh (F-1047, ADR 1286; library only)
+
+The case key `solver.time_scheme` is refused with `[mesh.sliding]`. In the library `Simulation::set_sliding_time_scheme` (or
+`SlidingJoin::set_bdf2` with the solver's scheme) steps the annulus and the sector pair with BDF2, also with k-omega SST and a
+solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple::sliding_bdf2` holds the method:
+
+- the mesh flux is the three-level one, closed on the interface against `(c0 V1 - c1 V0 + c2 V00)/dt`, so a uniform flow stays
+  uniform with any step sizes and rotor speeds;
+- the face fluxes of both old levels are projected onto the new interface faces;
+- the walls of the rotor take the three-level mesh flux and pressure gradient;
+- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes.
+
+On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor) halving the step divides the time error by 3.9;
+Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
+`angle_expression`.
+
+## A sliding rotor at rest (F-1251, ADR 1292; library only)
+
+A sliding step gives every interface face an interpolated old flux and no old Rhie-Chow defect, also when the rotor has not
+turned. A `[mesh.sliding]` run at 0 rad/s is therefore not the run on the frozen join (up to `5.6e-3` of the velocity in ADR
+1273). `Simulation::set_sliding_keep_interface_flux(true)`, or `SlidingJoin::set_keep_interface_flux(true)`, keeps both on a step in
+which the rotor does not turn. It is off by default and has no case key. A turning step is the same with and without it: every
+interface face then joins two cells that have moved against each other.
+
+**With the opt-in a rotor that starts after a rest gets a pressure pulse** in its first turning step, because the defect that
+the rest has built up is dropped there. On 144 x 8 against 120 x 8 cells it is `6.8e-3` of the largest pressure at `dt = 0.005` and
+`1.4e-2` at `dt = 0.0025`; it grows as `1/dt` and halves in about one step. Without the opt-in there is no such switch. Use it for a rotor that stays at
+rest, or to compare with a frozen join.
+
+It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar
+slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+
+## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
+
+`motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
+given in the rotor frame: a rotor point is at `O + R(theta) (X - O + d)`. The other points of the rotor block follow by the
+smoothing of F-063, always from the reference mesh, with the interface held, and the faces sweep the volume between the
+composed positions. While the displacement is zero the step is `step_sliding`, bit for bit; a step in which the rotor does not
+turn is the deforming-mesh step `step_ale_with_walls`. A wall turns with the rotor and its displacement, or is at rest (no
+tangential velocity). A step that would invert a cell is refused, names the cell and leaves the solver as it was.
+
+A uniform flow stays uniform to `1e-14` while a wavy wall moves and the rotor turns. A breathing cylinder gives
+`u_r = a a'/r` within `8.6e-3` of the largest wall speed, with and without rotation; the two runs differ by `1.7e-3`.
+
+**A rotor that stops or starts (ADR 1291).** With displaced walls a step without turning is the deforming-mesh step and a turning
+one is a sliding step, so the flow crosses from one to the other. A uniform flow stays uniform to `1e-14` and the interface keeps the
+mass across both switches. The two steps are not equal, though: the sliding step gives the interface faces no old Rhie-Chow defect,
+because they are new faces. One step of each from the same state, on 144 x 8 against 120 x 8 cells with `dt = 0.005`, differs by
+`1.9e-4` of the largest velocity and by `4e-3` to `8e-3` of the largest pressure. This is a property of `step_sliding`: against
+`step` on a fixed joined mesh it differs by as much. The difference falls with the mesh (orders 2.2 in velocity and 2.5 in pressure at a
+fixed time step, 1.7 and 1.5 with the step refined too), **but on a given mesh its pressure part grows as `1/dt`**: the first
+turning step after a rest carries a pressure pulse, `8e-3` at `dt = 0.0025`. Do not read a load from that one step. It then falls
+by about 1.6 a step. A rotor without displacement takes the sliding step throughout and has no switch.
+
+Converge the non-orthogonal correction if the mass through the interface matters: with two correctors it is off by `5e-8` of the wall
+flux, with six by `1e-13`.
+
+Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
+(its wall distance would be stale; k-omega SST by the opt-in of F-1048, above, in the library), the fractional step, a solved
+rotation, turning walls at rest, shaft walls and a radial inlet.
+
+**In a case (F-1044, ADR 1294)**, on the generator's full annulus or on a mesh file with one declared pair of `mesh.interfaces`:
+
+```toml
+[mesh]
+generator = "annulus_3d_cylindrical_interface"
+nx = 48
+ny = 4
+nz = 2
+nx_right = 40
+ny_right = 4
+nz_right = 3
+r_in = 1.0
+r_interface = 1.5
+r_out = 2.0
+lz = 0.4
+
+[mesh.sliding]
+angular_velocity = 1.0
+
+[physics]
+nu = 0.1
+
+[boundaries.inner]
+velocity = "fixed"
+
+[boundaries.outer]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = 0.0
+
+[boundaries.zmin]
+velocity = "symmetry"
+
+[boundaries.zmax]
+velocity = "symmetry"
+
+[solver]
+algorithm = "piso"
+non_orthogonal_correctors = 6
+component_diagonal = "corrected"
+dt = 0.02
+end_time = 0.5
+
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+moving_patches = ["inner"]
+
+[dynamic_mesh.wall_displacement]
+x = "0.1 * sin(4 [1/s] * t) * x"
+y = "0.1 * sin(4 [1/s] * t) * y"
+```
+
+`x`, `y`, `z` of the table are the components of `d(X, t)` in m; the variables `x`, `y`, `z` in them are the position `X` of the wall
+point on the undeformed mesh with the rotor at angle 0, and the axes are those of the mesh at angle 0. The run starts on the mesh
+displaced by `d(X, 0)`, which `inspect_mesh` shows too. `mesh.sliding.rotor_walls`, `dynamic_mesh.fixed_patches` and
+`[dynamic_mesh.smoothing]` keep their meaning. Every combination above is refused at its key, and so are a prescribed motion of
+`[motions]` (use `angular_velocity`) and a moving patch that is no wall of the rotor or also has stator faces. Points on
+the interface must have a displacement of exactly zero. A step that would move one or invert a cell stops the run with the
+fields of the step before. Use `non_orthogonal_correctors = 6`, or two with
+`[mesh.sliding.pressure] conservative_non_orth_flux = true`. Force reports on a deforming wall do not contain the wall's own
+acceleration.
+
+With thin layers between `symmetry` planes set `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 the default
+is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
+a file agree to `1e-12` while the wall moves in planes normal to the axis. An axial displacement that varies round the wall makes the swept
+edges warp, and their volume then depends on the numbering of the points, which the import changes: `1e-5` on 48 x 4 x 2 cells.
 
 ## Overset meshes (F-134, ADR 0219; library only)
 

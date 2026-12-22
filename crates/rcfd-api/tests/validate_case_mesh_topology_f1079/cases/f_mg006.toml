@@ -1,0 +1,16 @@
+# F-1079 (ADR 1077): seed f_mg006 of validate_case_mesh_topology_f1079.rs. Two unit hexahedra side by side, each with its own four points on the plane x = 1 (a crack): four pairs of coincident points that are not one node.
+
+[mesh]
+source = "file"
+file = "../meshes/crack"
+
+[physics]
+nu = 0.01
+
+[boundaries.left]
+velocity = "fixed"
+pressure = "fixed"
+
+[boundaries.right]
+velocity = "fixed"
+pressure = "fixed"

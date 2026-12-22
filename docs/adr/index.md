@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (110)
+## Moving meshes, rotors and coupling (126)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -223,8 +223,24 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1238](1238-f1230-registration-registry-transient-coupled-keys.md) | F-1230 registration: the transient/coupled interface keys of ADR 1109 in the registry conditions of mr_steady, mr_alg and mixing_plane | REGISTERED | 2026-12-18 | 2 | F-1230 | done |
 | [1241](1241-f1069-registration-motions-and-connectors-tables-in-the-case-tree.md) | F-1069 registration: the [motions] and [connectors] tables and [mesh.sliding] motion = in the case tree | REGISTERED | 2026-12-18 | 3 | F-1069 | done |
 | [1243](1243-f1233-registration-remeshing-fast-piston-collapse-rule.md) | F-1233 registration: local remeshing keeps the mean ratio above 0.2 on the fast piston stroke | REGISTERED | 2026-12-18 | 4 | F-1233 | done |
+| [1258](1258-f1070-registration-a-named-motion-drives-a-dynamic-mesh.md) | F-1070 registration: a named motion drives a rigid or smoothed dynamic mesh | REGISTERED | 2026-12-21 | 1 | F-1070 | done |
+| [1259](1259-f1071-registration-a-rotating-frame-whose-speed-comes-from-a-motion.md) | F-1071 registration: a rotating frame whose speed comes from a motion, with the term -dOmega/dt x r | REGISTERED | 2026-12-21 | 3 | F-1071 | done |
+| [1260](1260-f1072-registration-motion-history-and-outcomes.md) | F-1072 registration: the motion history as a result, and its outcomes classified by fixed rules | REGISTERED | 2026-12-21 | 1 | F-1072 | partial |
+| [1262](1262-f1209-registration-sliding-about-a-turned-axis.md) | F-1209 registration: sliding on a named interface pair about a turned axis, and the rotor rules about it | REGISTERED | 2026-12-21 | 1 | F-1209 | done |
+| [1263](1263-f1224-registration-a-turning-wall-on-the-shaft-of-a-solved-rotation.md) | F-1224 registration: a turning wall on the shaft of a solved rotation | REGISTERED | 2026-12-21 | 1 | F-1224 | done |
+| [1266](1266-f1111-registration-registry-mesh-motion-interfaces-and-coupling.md) | F-1111 registration: mesh motion, interfaces and coupling in the feature registry, their requirements and conflicts taken from the checks the code makes today, with the mesh property each needs | REGISTERED | 2026-12-21 | 1 | F-1111 | partial |
+| [1269](1269-f1072-registration-a-dead-solver-or-a-failed-probe.md) | F-1072 registration: the intermittent failure of `s4a`: a solver that had ended, or a probe that failed | REGISTERED | 2026-12-21 | 1 | F-1072 | partial |
+| [1273](1273-f1046-registration-sst-on-the-sliding-mesh.md) | F-1046 registration: k-omega SST on the sliding annulus and sector pairs | REGISTERED | 2026-12-21 | 1 | F-1046 | partial |
+| [1274](1274-f1067-registration-sub-iterated-coupling-of-a-solved-rotation.md) | F-1067 registration: sub-iterated coupling of a solved rotation on the sliding mesh | REGISTERED | 2026-12-21 | 1 | F-1067 | done |
+| [1283](1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md) | F-1067 registration: the checks of ADR 1274 run again with the implicit periodic partner, and the sub-iteration with k-omega SST | REGISTERED | 2026-12-22 | 1 | F-1067 | done |
+| [1286](1286-f1047-registration-bdf2-on-the-sliding-mesh.md) | F-1047 registration: BDF2 on the sliding mesh | REGISTERED | 2026-12-22 | 1 | F-1047 | partial |
+| [1290](1290-f1043-registration-sliding-rotor-with-deforming-walls.md) | F-1043 registration: a sliding rotor zone whose walls deform | REGISTERED | 2026-12-22 | 1 | F-1043 | done |
+| [1291](1291-f1043-registration-zero-turn-step-explained-and-adr-1290-checks-run-again.md) | F-1043 registration: the step at zero turn explained, a rotor that stops and starts, and the checks of ADR 1290 run again | REGISTERED | 2026-12-22 | 1 | F-1043 | done |
+| [1292](1292-f1251-registration-sliding-step-keeps-the-interface-flux-at-rest.md) | F-1251 registration: a sliding step that keeps the interface flux where the rotor has not turned | REGISTERED | 2026-12-22 | 1 | F-1251 | done |
+| [1294](1294-f1044-registration-sliding-and-deforming-rotor-in-one-case.md) | F-1044 registration: rotation and wall deformation in one flow case, on the generator and on an imported mesh | REGISTERED | 2026-12-22 | 1 | F-1044 | partial |
+| [1295](1295-f1048-registration-sst-on-the-deforming-mesh-and-rotor.md) | F-1048 registration: k-omega SST on the deforming mesh and on the turning rotor with deforming walls | REGISTERED | 2026-12-22 | 1 | F-1048 | partial |
 
-## Structural solver (396)
+## Structural solver (412)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -495,7 +511,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0744](0744-f672-registration-beam2-in-the-cyclic-constraint-by-default.md) | F-672 registration: Beam2 in the cyclic constraint by default | REGISTERED | 2026-11-19 | 1 | F-672 | done |
 | [0746](0746-f666-registration-hyperelastic-structural-elements-by-default.md) | F-666 registration: hyperelastic materials on structural elements by default | REGISTERED | 2026-11-19 | 2 | F-666 | done |
 | [0778](0778-f850-registration-four-supporting-checks-of-reader-trial-1.md) | F-850 registration: four supporting checks that reader trial 1 found weaker than their record says | REGISTERED | 2026-11-23 | 1 | F-850 | done |
-| [0780](0780-f842-registration-inertia-and-retry-in-the-solid-case-output.md) | F-842 registration: the inertia and the retry of the nonlinear driver in the solid case's output (what the acceptance presupposes, what the solid case file and the CLI have today, the output registered for the opt-in, and one question of scope that is not taken) | REGISTERED | 2026-11-23 | 1 | F-842 | todo |
+| [0780](0780-f842-registration-inertia-and-retry-in-the-solid-case-output.md) | F-842 registration: the inertia and the retry of the nonlinear driver in the solid case's output (what the acceptance presupposes, what the solid case file and the CLI have today, the output registered for the opt-in, and one question of scope that is not taken) | REGISTERED | 2026-11-23 | 1 | F-842 | done |
 | [0785](0785-f616-registration-case-file-keys-for-superelements-and-interface-enrichment.md) | F-616 registration: case-file keys for superelements and interface enrichment | REGISTERED | 2026-11-23 | 1 | F-616 | done |
 | [0797](0797-f889-registration-case-file-keys-of-the-reduction.md) | F-889 registration: case-file keys for the cutoff, the load's residual vector and the load patterns of the reduction | REGISTERED | 2026-11-25 | 1 | F-889 | done |
 | [0798](0798-f630-registration-shells-on-the-linear-dynamic-paths.md) | F-630 registration: Shell4 and Shell3 on the linear dynamic paths, by an opt-in per path | REGISTERED | 2026-11-25 | 1 | F-630 | done |
@@ -605,6 +621,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1002](1002-f1142-registration-solid-case-nonlinear-transient-study-and-energy-momentum-step.md) | F-1142 registration: the nonlinear transient study of the solid case file and its energy-momentum step | REGISTERED | 2026-12-05 | 1 | F-1142 | done |
 | [1005](1005-f1028-registration-k2-set-up-count-corrected.md) | F-1028 registration: K2'' run once with its set-up count corrected to 16 insertions in 7 files | REGISTERED | 2026-12-05 | 2 | F-1028 | done |
 | [1010](1010-f1010-registration-elastic-material-takes-the-bbar-formulation.md) | F-1010 registration: the elastic material of the solid case file takes formulation = "bbar" | REGISTERED | 2026-12-05 | 0 | F-1010 | done |
+| [1011](1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md) | F-1011 registration: the Cauchy stress and its von Mises value at the nodes and the elements in the report and the .vtu of the solid case file's nonlinear static analysis | REGISTERED | 2026-12-05 | 0 | F-1011 | done |
 | [1012](1012-f1097-registration-build-recipes-of-the-solid-box-and-fan-blade.md) | F-1097 registration: build_mesh families box and fan_blade, the solid case's meshes as .rcfdmesh files | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
 | [1016](1016-f1144-registration-nonlinear-transient-report-in-rcfd-solid-and-solid-run.md) | F-1144 registration: the report of the nonlinear transient study in rcfd solid and solid_run | REGISTERED | 2026-12-05 | 1 | F-1144 | done |
 | [1017](1017-f1097-registration-adr-1012-checks-run-again-unamended.md) | F-1097 registration: the checks of ADR 1012 run again unamended, with MU6' in place of MU6 | REGISTERED | 2026-12-05 | 1 | F-1097 | done |
@@ -624,6 +641,21 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1121](1121-f1073-registration-solid-transient-speed-history.md) | F-1073 registration: a speed history on the solid case's transient path, with the centrifugal, angular-acceleration, Coriolis and spin-softening terms | REGISTERED | 2026-12-16 | 2 | F-1073 | partial |
 | [1150](1150-f983-registration-shell-random-response-and-harmonic-stress.md) | F-983 registration: the random response and the harmonic stress of shells | REGISTERED | 2026-12-16 | 3 | F-983 | partial |
 | [1153](1153-f1160-registration-solid-case-key-for-prism-meshes.md) | F-1160 registration: a solid case key that reads prism meshes through the opt-in wedge entries | REGISTERED | 2026-12-16 | 2 | F-1160 | done |
+| [1256](1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md) | F-1011 registration: landing the Cauchy stress and its von Mises value in the report and the .vtu of [nonlinear] | REGISTERED | 2026-12-21 | 1 | F-1011 | done |
+| [1264](1264-f1061-registration-shell4-node-order-under-a-non-uniform-temperature.md) | F-1061 registration: the Shell4 strip under a non-uniform temperature with its facets shifted, against limits from a rounding analysis | REGISTERED | 2026-12-21 | 1 | F-1061 | done |
+| [1265](1265-f1050-registration-energy-method-for-a-general-wall-mode.md) | F-1050 registration: the energy method for a wall moving in a general mode shape on a deforming mesh | REGISTERED | 2026-12-21 | 1 | F-1050 | partial |
+| [1268](1268-f1061-registration-adr-1264-checks-again-with-mu4-named-for-the-warped-facet.md) | F-1061 registration: ADR 1264's checks and mutants again, with MU4 named for the warped facet | REGISTERED | 2026-12-21 | 2 | F-1061 | done |
+| [1270](1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md) | F-842 registration: the opt-in indefinite_retry of [nonlinear], the inertia and the retry flag of every accepted increment in the report, and the warning for nu > 0 | REGISTERED | 2026-12-21 | 1 | F-842 | done |
+| [1271](1271-f533-registration-fatigue-fields-of-the-solid-case-file.md) | F-533 registration: life, damage rate and safety factor at the nodes from the [fatigue] block of the solid case file | REGISTERED | 2026-12-21 | 1 | F-533 | done |
+| [1278](1278-f565-registration-random-response-in-the-case-file.md) | F-565 registration: the stress table, the correlated patterns and `type = "random"` of the random response in the solid case file | REGISTERED | 2026-12-22 | 1 | F-565 | done |
+| [1279](1279-f1120-registration-solid-element-sets-excluded-from-the-model.md) | F-1120 registration: element sets of a solid case excluded from the structural model | REGISTERED | 2026-12-22 | 1 | F-1120 | partial |
+| [1280](1280-f1121-registration-a-rigid-element-set-of-the-solid-case.md) | F-1121 registration: one key of the solid case file makes an element set rigid | REGISTERED | 2026-12-22 | 4 | F-1121 | done |
+| [1282](1282-f1122-registration-a-load-only-element-set.md) | F-1122 registration: an element set of a solid case that carries loads and mass but no stiffness | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
+| [1284](1284-f1121-registration-adr-1280-checks-run-again-with-the-role-and-the-exclusion.md) | F-1121 registration: the checks of ADR 1280 run again, unamended, with the role of the key and rigid with excluded | REGISTERED | 2026-12-22 | 1 | F-1121 | done |
+| [1285](1285-f1122-registration-load-only-with-excluded-and-rigid-sets.md) | F-1122 registration: load-only sets together with excluded and rigid sets, and the role `load_only` | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
+| [1287](1287-f1122-registration-load-only-with-rigid-element-sets.md) | F-1122 registration: a load-only set together with a rigid element set | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
+| [1288](1288-f1040-registration-shell-sections-in-the-solid-case-file.md) | F-1040 registration: shell sections of the solid case file, thickness or layup per element set | REGISTERED | 2026-12-22 | 2 | F-1040 | done |
+| [1293](1293-f1041-registration-ply-results-in-the-solid-case-file.md) | F-1041 registration: ply stresses, failure indices and the torque-free centrifugal key of a layup in the solid case file | REGISTERED | 2026-12-22 | 1 | F-1041 | done |
 
 ## Parallel and GPU (2)
 
@@ -632,7 +664,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (35)
+## Meshing and mesh formats (37)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -656,6 +688,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1008](1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md) | F-1091 registration: build recipes of the annulus and pipe family for build_mesh | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1014](1014-f1091-registration-adr-1008-checks-run-again-unamended.md) | F-1091 registration: ADR 1008's checks run again, with A3b in place of A3 from the start, no amendment | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1020](1020-f1098-registration-build-recipes-of-the-benchmark-registry.md) | F-1098 registration: the benchmark registry's mesh recipes as build_mesh families, and a registry case on a built file | REGISTERED | 2026-12-05 | 1 | F-1098 | done |
+| [1073](1073-f1157-registration-type-13-refusal-text-without-a-run-of-spaces.md) | F-1157 registration: the Gmsh type-13 refusal text without its run of spaces | REGISTERED | 2026-12-05 | 1 | F-1157 | done |
 | [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1092](1092-f1158-registration-p2-run-again-unamended.md) | F-1158 registration: P2 run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1158 | done |
@@ -671,6 +704,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1237](1237-f1229-registration-inp-suffix-in-help.md) | F-1229 registration: the help of rcfd check-mesh and convert names the CalculiX suffix .inp | REGISTERED | 2026-12-18 | 2 | F-1229 | done |
 | [1239](1239-f1231-registration-hdf5-fill-value-of-unallocated-chunks.md) | F-1231 registration: the HDF5 reader gives the fill value of an unallocated chunk | REGISTERED | 2026-12-18 | 2 | F-1231 | done |
 | [1242](1242-f1232-registration-cgns-import-routes.md) | F-1232 registration: a .cgns mesh in the case tree, the command line and the project's mesh import | REGISTERED | 2026-12-18 | 2 | F-1232 | done |
+| [1255](1255-f1157-registration-landing-the-type-13-refusal-text.md) | F-1157 registration: landing the Gmsh type-13 refusal text of ADR 1073 on today's main | REGISTERED | 2026-12-21 | 1 | F-1157 | done |
 
 ## Post-processing and output (3)
 
@@ -725,7 +759,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 | [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | done |
 
-## Command line, Python and API (10)
+## Command line, Python and API (12)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -739,8 +773,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1079](1079-f1123-registration-analysis-setup-file.md) | F-1123 registration: an analysis set-up file, its schema, its reader and its checks | REGISTERED | 2026-12-05 | 1 | F-1123 | done |
 | [1170](1170-f083-record-python-bindings-scoping.md) | F-083 Python bindings through PyO3 (scoping record) | RECORDED | 2026-12-16 | 0 | F-083 | done |
 | [1171](1171-f083-registration-a-pyo3-wheel-and-the-cavity-in-process.md) | F-083 registration: a PyO3 wheel and the cavity in-process | REGISTERED | 2026-12-16 | 2 | F-083 | done |
+| [1276](1276-f1117-registration-region-roles-per-physics.md) | F-1117 registration: the role of every region per physics, derived from the features attached | REGISTERED | 2026-12-21 | 3 | F-1117 | done |
+| [1281](1281-f1119-registration-flow-zone-excluded.md) | F-1119 registration: cell zones excluded from the flow, removed before the run, their cut faces a patch | REGISTERED | 2026-12-22 | 1 | F-1119 | done |
 
-## Claude and the MCP server (54)
+## Claude and the MCP server (66)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -792,14 +828,26 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1021](1021-f1029-registration-mesh-periodic-pairs-case-key.md) | F-1029 registration: the case key mesh.periodic_pairs for periodic pairs on mesh files and recipes | REGISTERED | 2026-12-05 | 1 | F-1029 | done |
 | [1025](1025-f1029-registration-adr-1021-checks-run-again-unamended.md) | F-1029 registration: the checks of ADR 1021 run again unamended | REGISTERED | 2026-12-05 | 1 | F-1029 | done |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-288 | done |
-| [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 0 | F-1114 | todo |
+| [1055](1055-f1114-registration-list-features-returns-every-registry-feature.md) | F-1114 registration: list_features returns every feature of the registry, with its default and conflicts | REGISTERED | 2026-12-05 | 2 | F-1114 | done |
+| [1059](1059-f1114-registration-adr-1055-checks-run-again-unamended.md) | F-1114 registration: ADR 1055's checks of list_features run again unamended | REGISTERED | 2026-12-05 | 1 | F-1114 | done |
 | [1061](1061-f1060-registration-adr-1009-checks-run-again-unamended.md) | F-1060 registration: ADR 1009's checks run again on the code of 9edcc5d06, with no amendment | REGISTERED | 2026-12-05 | 1 | F-1060 | done |
 | [1065](1065-f1089-registration-adr-1003-checks-run-again-unamended.md) | F-1089 registration: ADR 1003's checks run again, unamended | REGISTERED | 2026-12-05 | 1 | F-1089 | done |
+| [1077](1077-f1079-registration-validate-case-mesh-topology.md) | F-1079 registration: validate_case's mesh-topology diagnostics MG002 to MG006 | REGISTERED | 2026-12-05 | 1 | F-1079 | done |
 | [1078](1078-f1116-registration-validate-case-feature-rules.md) | F-1116 registration: validate_case evaluates the feature registry's requirements and conflicts | REGISTERED | 2026-12-05 | 1 | F-1116 | done |
+| [1082](1082-f1079-registration-mesh-topology-checks-with-corrected-expectations.md) | F-1079 registration: the mesh-topology checks of ADR 1077 with corrected expectations | REGISTERED | 2026-12-05 | 1 | F-1079 | done |
 | [1083](1083-f1033-registration-rotor-plausibility-rules.md) | F-1033 registration: plausibility rules for rotor set-ups, reported by validate_case | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
+| [1084](1084-f1080-registration-solid-rigid-modes-diagnostic.md) | F-1080 registration: diagnostic SD, free rigid-body motions of a solid model found before the solve | REGISTERED | 2026-12-05 | 0 | F-1080 | done |
 | [1089](1089-f1033-registration-mu4-with-a-seed-that-separates-it.md) | F-1033 registration: ADR 1083's mutation MU4 with a seed that separates it | REGISTERED | 2026-12-05 | 1 | F-1033 | done |
+| [1251](1251-f1079-registration-landing-of-the-mesh-topology-diagnostics.md) | F-1079 registration: landing of validate_case's mesh-topology diagnostics | REGISTERED | 2026-12-21 | 2 | F-1079 | done |
+| [1252](1252-f1080-registration-solid-rigid-modes-diagnostic-on-todays-main.md) | F-1080 registration: diagnostic SD landed on today's main (the design and checks of ADR 1084) | REGISTERED | 2026-12-21 | 3 | F-1080 | done |
+| [1254](1254-f1114-registration-list-features-landing-on-todays-main.md) | F-1114 registration: the work of ADRs 1055 and 1059 landed on today's main, its checks run again | REGISTERED | 2026-12-21 | 1 | F-1114 | done |
+| [1261](1261-f1076-registration-setup-graph-in-validate-case.md) | F-1076 registration: the set-up graph in the reply of validate_case | REGISTERED | 2026-12-21 | 3 | F-1076 | done |
+| [1267](1267-f1076-registration-set-up-graph-one-run-on-the-merged-code.md) | F-1076 registration: one unamended run of the set-up graph on the merged code | REGISTERED | 2026-12-21 | 1 | F-1076 | done |
+| [1272](1272-f1076-registration-set-up-graph-one-run-on-the-fixed-base.md) | F-1076 registration: the set-up graph's rows run once on the fixed base | REGISTERED | 2026-12-21 | 1 | F-1076 | done |
+| [1275](1275-f1075-registration-motions-connectors-and-techniques-in-list-features.md) | F-1075 registration: list_features gives the motion kinds and DOFs, the connector types with their parameters, and the techniques that take a motion | REGISTERED | 2026-12-21 | 1 | F-1075 | done |
+| [1277](1277-f1075-registration-adr-1275-checks-run-again-unamended.md) | F-1075 registration: the checks of ADR 1275 run again, unamended, on the corrected code | REGISTERED | 2026-12-21 | 1 | F-1075 | done |
 
-## Studio desktop app (78)
+## Studio desktop app (80)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -881,6 +929,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1094](1094-f996-registration-npm-test-with-every-binary-unamended.md) | F-996 registration: npm test with every binary, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
 | [1147](1147-f1009-registration-show-view-names-case-plot-and-field.md) | F-1009 and F-1161 registration: show_view's description and docs/mcp-tools.md name plot {case} and field {case, field}; the section says the exported page draws the picture kinds | REGISTERED | 2026-12-16 | 2 | F-1009 | partial |
 | [1148](1148-f1012-registration-packaged-spec-clears-engine-env.md) | F-1012 registration: packaged-solid-run-f1003 starts its packaged Studio without the caller's engine variables | REGISTERED | 2026-12-16 | 2 | F-1012 | done |
+| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 1 | F-1164 | partial |
+| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 1 | F-995 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -1035,7 +1085,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0030](0030-wave19b-meshing.md) | Wave 19B, surface diagnostics and repair (F-232), surface remeshing and sizing (F-131), tetrahedral volume meshing (F-132) | ACCEPTED |  | 0 | F-131, F-132, F-232 |
 | [0031](0031-wave19c-restart-chain.md) | Wave 19C, restart, chained runs, run-control additions and setup rules | ACCEPTED |  | 1 | F-115, F-121, F-240, F-241 |
 | [0032](0032-wave20a-turb2.md) | Wave 20A, full viscous stress, SA-based DES/DDES, Reynolds stress model | ACCEPTED |  | 1 | F-045, F-046, F-207 |
-| [0033](0033-wave20b-dynamic-mesh.md) | Wave 20B, dynamic mesh and six-DOF rigid-body dynamics | ACCEPTED |  | 1 | F-063, F-229, F-244, F-247, F-251, F-257, F-290, F-345 |
+| [0033](0033-wave20b-dynamic-mesh.md) | Wave 20B, dynamic mesh and six-DOF rigid-body dynamics | ACCEPTED |  | 1 | F-063, F-229, F-244, F-247, F-251, F-257, F-290, F-345, F-1048 |
 | [0034](0034-wave20c-study-python.md) | Wave 20C, parametric studies (F-095) and Python access (F-083) | ACCEPTED |  | 1 | F-083, F-095 |
 | [0035](0035-wave21a-thermal-extras.md) | Wave 21A thermal extras | ACCEPTED |  | 1 | F-212, F-213, F-215 |
 | [0036](0036-wave21b-tables-actuator.md) | Wave 21B, tabulated properties, actuator disk, per-region turbulence | ACCEPTED |  | 1 | F-216, F-218, F-220 |

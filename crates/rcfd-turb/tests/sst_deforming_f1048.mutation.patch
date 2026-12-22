@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_deforming_f1048 f_free_stream_under_the_deformations_of_g2
+diff --git a/crates/rcfd-turb/src/sst/moving.rs b/crates/rcfd-turb/src/sst/moving.rs
+index 1bb99c191..4be1929c5 100644
+--- a/crates/rcfd-turb/src/sst/moving.rs
++++ b/crates/rcfd-turb/src/sst/moving.rs
+@@ -139,7 +139,7 @@ impl KOmegaSst {
+             t.scheme = TimeScheme::ImplicitEuler;
+         }
+         let vol_src = match older {
+-            None => step.vol_old.to_vec(),
++            None => self.geom.mesh.cell_volumes().to_vec(),
+             Some((v00, r)) => (step.vol_old.iter().zip(v00))
+                 .map(|(v0, v00)| (1.0 + r) * v0 - r * v00)
+                 .collect(),

@@ -31,6 +31,9 @@
 //! `M a + (C_R + 2 omega C) v + (K - omega^2 M_perp) u = f(t)`, `C` the Coriolis matrix per unit speed and `M_perp` the
 //! spin-softening mass, each optional; the rotating matrices are taken at the time of the alpha-point `t_n + (1 - alpha_f)
 //! dt` and the step's effective matrix, unsymmetric with `C`, is factored by [`EnvelopeLu`] whenever that speed changes.
+//!
+//! ADR 1296 (F-1211): on a further opt-in, [`Integrator::with_prestress`], the stiffness `omega^2 K_sigma,1` of the
+//! centrifugal pre-stress and the Euler term `alpha C u` of the angular acceleration on the displacement (skew).
 
 use crate::assemble::point_stiffness;
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
@@ -215,6 +218,15 @@ impl LoadTable {
         let (ti, vi) = self.points[j - 1];
         let s = (t - ti) / (tj - ti);
         Some(vi + s * (vj - vi))
+    }
+
+    /// The slope of the segment that holds `t`, from the right at a point of the table; the last segment at the last time
+    /// and beyond, the first before the first time (ADR 1121 D2).
+    pub fn slope(&self, t: f64) -> f64 {
+        let i = self.points.partition_point(|&(ti, _)| ti <= t);
+        let i = i.clamp(1, self.points.len() - 1);
+        let ((ta, va), (tb, vb)) = (self.points[i - 1], self.points[i]);
+        (vb - va) / (tb - ta)
     }
 }
 
@@ -452,13 +464,43 @@ pub struct Integrator {
     rotation: Option<Rotation>,
 }
 
+/// The two further terms of ADR 1296 D1 on the free equations: `omega^2 K_sigma,1 u` and `alpha E u`.
+#[derive(Debug, Clone)]
+struct RotatingStiffness {
+    geometric: CsrMatrix,
+    euler: CsrMatrix,
+}
+
 /// The rotating terms of ADR 1121 D4 on the free equations, with the factor of the last speed (its bits).
 #[derive(Debug, Clone)]
 struct Rotation {
     coriolis: Option<CsrMatrix>,
     softening: Option<CsrMatrix>,
     speed: LoadTable,
-    factor: Option<(u64, EnvelopeLu)>,
+    /// The bits of the speed and the angular acceleration of the factored step, and its factor.
+    factor: Option<([u64; 2], EnvelopeLu)>,
+    /// The terms of ADR 1296, `None` without [`Integrator::with_prestress`].
+    stiffness: Option<RotatingStiffness>,
+    factorisations: usize,
+}
+
+impl Rotation {
+    /// The angular acceleration at `t` for the Euler term (ADR 1296 D4), 0 without it.
+    fn alpha(&self, t: f64) -> f64 {
+        match self.stiffness {
+            Some(_) => self.speed.slope(t),
+            None => 0.0,
+        }
+    }
+    /// Subtracts `(w^2 K_sigma,1 + alpha E) y` from `rhs`; nothing without the terms of ADR 1296.
+    fn subtract_stiffness(&self, w: f64, alpha: f64, y: &[f64], rhs: &mut [f64]) {
+        if let Some(x) = &self.stiffness {
+            let (g, e) = (matvec(&x.geometric, y), matvec(&x.euler, y));
+            for i in 0..rhs.len() {
+                rhs[i] -= w * w * g[i] + alpha * e[i];
+            }
+        }
+    }
 }
 
 /// The model check of both paths (ADR 0459 D1, D3): solid elements and, with the shells option, Shell4 and Shell3 (ADR 0798
@@ -864,36 +906,66 @@ impl Integrator {
                     .to_string(),
             });
         }
+        self.rotation = Some(Rotation {
+            coriolis: coriolis.map(|x| self.free_block(x)).transpose()?,
+            softening: softening.map(|x| self.free_block(x)).transpose()?,
+            speed,
+            factor: None,
+            stiffness: None,
+            factorisations: 0,
+        });
+        Ok(self)
+    }
+
+    /// The integrator of [`Integrator::with_rotation`] with the two terms of ADR 1296 D1 on the displacement: `geometric`
+    /// the geometric stiffness of the centrifugal pre-stress at 1 rad/s `K_sigma,1` (the term `omega(t)^2 K_sigma,1 u`),
+    /// `euler` the matrix `E = int rho N^T [a x] N dV` (the term `alpha(t) E u`; it equals the Coriolis matrix per unit
+    /// speed), each a full matrix. `alpha` is the slope of the speed table, weighed over a step as the loads are. The
+    /// effective matrix is factored again whenever `omega` or `alpha` of the step changes in its bits. Refused without
+    /// [`Integrator::with_rotation`] and with a matrix of another size; call before `start`.
+    pub fn with_prestress(mut self, geometric: &CsrMatrix, euler: &CsrMatrix) -> Result<Integrator> {
+        let terms = RotatingStiffness {
+            geometric: self.free_block(geometric)?,
+            euler: self.free_block(euler)?,
+        };
+        let Some(r) = &mut self.rotation else {
+            return Err(FemError::InvalidValue {
+                key: "prestress",
+                reason: "the terms scale with the speed table of with_rotation, which comes first".to_string(),
+            });
+        };
+        r.stiffness = Some(terms);
+        r.factor = None;
+        Ok(self)
+    }
+
+    /// How many times the steps with a speed history factored their effective matrix (ADR 1296 D5); 0 without one.
+    pub fn rotating_factorisations(&self) -> usize {
+        self.rotation.as_ref().map_or(0, |r| r.factorisations)
+    }
+
+    /// The rows and columns of the free equations of a full matrix.
+    fn free_block(&self, x: &CsrMatrix) -> Result<CsrMatrix> {
+        if x.n != self.n_full || x.ncols != self.n_full {
+            return Err(FemError::FieldLength {
+                key: "rotating matrix",
+                expected: self.n_full,
+                found: x.n,
+            });
+        }
         let mut index = vec![usize::MAX; self.n_full];
         for (i, &e) in self.free.iter().enumerate() {
             index[e] = i;
         }
-        let reduced = |x: Option<&CsrMatrix>| -> Result<Option<CsrMatrix>> {
-            let Some(x) = x else { return Ok(None) };
-            if x.n != self.n_full || x.ncols != self.n_full {
-                return Err(FemError::FieldLength {
-                    key: "rotating matrix",
-                    expected: self.n_full,
-                    found: x.n,
-                });
-            }
-            let mut t = Vec::with_capacity(x.nnz());
-            for r in 0..x.n {
-                for p in x.row_ptr[r]..x.row_ptr[r + 1] {
-                    if index[r] != usize::MAX && index[x.col[p]] != usize::MAX {
-                        t.push((index[r], index[x.col[p]], x.val[p]));
-                    }
+        let mut t = Vec::with_capacity(x.nnz());
+        for r in 0..x.n {
+            for p in x.row_ptr[r]..x.row_ptr[r + 1] {
+                if index[r] != usize::MAX && index[x.col[p]] != usize::MAX {
+                    t.push((index[r], index[x.col[p]], x.val[p]));
                 }
             }
-            Ok(Some(CsrMatrix::from_triplets(self.free.len(), t)))
-        };
-        self.rotation = Some(Rotation {
-            coriolis: reduced(coriolis)?,
-            softening: reduced(softening)?,
-            speed,
-            factor: None,
-        });
-        Ok(self)
+        }
+        Ok(CsrMatrix::from_triplets(self.free.len(), t))
     }
 
     /// `2 w C x` (the Coriolis force) and `w^2 M_perp y` (the spin-softening force) at the speed `w`, zero where absent.
@@ -1115,6 +1187,7 @@ impl Integrator {
             for i in 0..rhs.len() {
                 rhs[i] += s[i] - g[i];
             }
+            r.subtract_stiffness(w, r.alpha(t0), &u, &mut rhs);
         }
         let mf = factor(&self.m, "mass matrix", &self.free, self.dofs.as_ref())?;
         let a = mf.solve(&rhs);
@@ -1331,13 +1404,17 @@ impl Integrator {
         let t_a = self.time_of(state.t0, n) + (1.0 - af) * dt;
         let r = self.rotation.as_ref().expect("rotation present");
         let w = r.speed.value(t_a).expect("coverage checked");
+        let [a0, a1] = [n, n + 1].map(|k| r.alpha(self.time_of(state.t0, k)));
+        let alpha = (1.0 - af) * a1 + af * a0;
         let (g, s) = self.rotating_forces(w, &w_v, &u_w);
         let mw = matvec(&self.m, &w_m);
         let kw = matvec(&self.k, &w_k);
-        let rhs: Vec<f64> = (0..len)
+        let mut rhs: Vec<f64> = (0..len)
             .map(|i| (1.0 - af) * f1[i] + af * f0[i] - mw[i] - kw[i] - g[i] + s[i])
             .collect();
-        if r.factor.as_ref().map(|(bits, _)| *bits) != Some(w.to_bits()) {
+        r.subtract_stiffness(w, alpha, &u_w, &mut rhs);
+        let key = [w.to_bits(), alpha.to_bits()];
+        if r.factor.as_ref().map(|(bits, _)| *bits) != Some(key) {
             let c_m = (1.0 - am) + (1.0 - af) * gamma * dt * self.damping.mass;
             let c_k = (1.0 - af) * beta * dt * dt + (1.0 - af) * gamma * dt * self.damping.stiffness;
             let mut terms = vec![(c_m, &self.m), (c_k, &self.k)];
@@ -1346,6 +1423,10 @@ impl Integrator {
             }
             if let Some(p) = &r.softening {
                 terms.push((-(1.0 - af) * beta * dt * dt * w * w, p));
+            }
+            if let Some(x) = &r.stiffness {
+                terms.push(((1.0 - af) * beta * dt * dt * w * w, &x.geometric));
+                terms.push(((1.0 - af) * beta * dt * dt * alpha, &x.euler));
             }
             let mut t = Vec::new();
             for (c, x) in terms {
@@ -1359,7 +1440,9 @@ impl Integrator {
                 key: "effective matrix",
                 reason: format!("the rotating step at {w:e} rad/s: {e}"),
             })?;
-            self.rotation.as_mut().expect("rotation present").factor = Some((w.to_bits(), lu));
+            let r = self.rotation.as_mut().expect("rotation present");
+            r.factor = Some((key, lu));
+            r.factorisations += 1;
         }
         let lu = &self
             .rotation
@@ -1441,9 +1524,12 @@ impl Integrator {
         let cv = self.damping_force(&s.v);
         let ku = matvec(&self.k, &s.u);
         if let Some(r) = &self.rotation {
-            let (g, p) = self.rotating_forces(r.speed.value(t).expect("coverage checked"), &s.v, &s.u);
-            return Ok((0..f.len())
-                .map(|i| ma[i] + cv[i] + ku[i] + g[i] - p[i] - f[i])
+            let w = r.speed.value(t).expect("coverage checked");
+            let (g, p) = self.rotating_forces(w, &s.v, &s.u);
+            let mut load = f;
+            r.subtract_stiffness(w, r.alpha(t), &s.u, &mut load);
+            return Ok((0..load.len())
+                .map(|i| ma[i] + cv[i] + ku[i] + g[i] - p[i] - load[i])
                 .collect());
         }
         Ok((0..f.len()).map(|i| ma[i] + cv[i] + ku[i] - f[i]).collect())

@@ -23,9 +23,10 @@
 //!   multi-region files whose zones are not connected through faces, gzip-compressed input and
 //!   HDF5 (`.cas.h5`) input.
 
-use crate::common::{build_mesh, SurfaceGroup};
+use crate::common::{build_mesh_keeping, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -644,6 +645,11 @@ pub fn read_str(src: &str) -> Result<Mesh> {
 
 /// Parse a Fluent mesh from bytes.
 pub fn read_bytes(src: &[u8], opt: &Options) -> Result<(Mesh, Report)> {
+    read_bytes_keeping(src, opt, &mut None)
+}
+
+/// [`read_bytes`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_bytes_keeping(src: &[u8], opt: &Options, failed: &mut Option<MeshTopology>) -> Result<(Mesh, Report)> {
     if src.starts_with(&[0x1f, 0x8b]) {
         return bad("gzip-compressed file: decompress it first (gunzip)");
     }
@@ -755,7 +761,7 @@ pub fn read_bytes(src: &[u8], opt: &Options) -> Result<(Mesh, Report)> {
                 kind: kind.clone(),
             });
         }
-        build_mesh(st.points.clone(), cells, surfaces, groups_of(n_cells))?
+        build_mesh_keeping(st.points.clone(), cells, surfaces, groups_of(n_cells), failed)?
     } else {
         if opt.thickness.is_nan() || opt.thickness <= 0.0 {
             return bad("the 2D extrusion thickness must be positive");
@@ -803,7 +809,7 @@ pub fn read_bytes(src: &[u8], opt: &Options) -> Result<(Mesh, Report)> {
             faces: ends,
             kind: Some(PatchKind::Empty),
         });
-        build_mesh(points, cells, surfaces, groups_of(n_cells))?
+        build_mesh_keeping(points, cells, surfaces, groups_of(n_cells), failed)?
     };
     Ok((mesh, report))
 }

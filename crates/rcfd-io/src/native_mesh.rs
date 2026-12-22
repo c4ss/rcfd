@@ -19,10 +19,11 @@
 //! are kept and written back. A file of a newer major version and a truncated file are refused with a message that names
 //! the file and the byte or section (ADR 0944 D5).
 
-use crate::container::{mesh_from_bytes, mesh_to_bytes, Container, MAGIC, VERSION};
+use crate::container::{mesh_from_bytes, mesh_from_bytes_keeping, mesh_to_bytes, Container, MAGIC, VERSION};
 use rcfd_core::{Error, Result};
 use rcfd_fem::{ElementKind, FaceRef, SolidMesh};
 use rcfd_mesh::layering::{ExtrudedStack, LayerStack, Section};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{Mesh, PatchKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -617,6 +618,12 @@ fn check_frame(b: &[u8], origin: &str) -> Result<()> {
 
 /// Decode a native mesh file; `origin` (the path) begins every message.
 pub fn from_bytes(b: &[u8], origin: &str) -> Result<NativeMesh> {
+    from_bytes_keeping(b, origin, &mut None)
+}
+
+/// [`from_bytes`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4): the mesh of
+/// `fv/mesh`, not a block of `provided/interface_blocks`.
+pub fn from_bytes_keeping(b: &[u8], origin: &str, failed: &mut Option<MeshTopology>) -> Result<NativeMesh> {
     check_frame(b, origin)?;
     let c = Container::from_bytes(b).or_else(|e| fail(format!("{origin}: {e}")))?;
     let at = |section: &str, m: String| Error::Io(format!("{origin}: section '{section}': {m}"));
@@ -644,7 +651,7 @@ pub fn from_bytes(b: &[u8], origin: &str) -> Result<NativeMesh> {
     }
     let mut nm = NativeMesh::default();
     if let Some(m) = c.get("fv/mesh") {
-        nm.mesh = Some(mesh_from_bytes(m).map_err(|e| at("fv/mesh", e.to_string()))?);
+        nm.mesh = Some(mesh_from_bytes_keeping(m, failed).map_err(|e| at("fv/mesh", e.to_string()))?);
     }
     if let Some(s) = c.get("fv/node_sets") {
         let sec = "fv/node_sets";
@@ -724,9 +731,14 @@ pub fn write_file(path: impl AsRef<Path>, nm: &NativeMesh) -> Result<()> {
 
 /// Read a native mesh file.
 pub fn read_file(path: impl AsRef<Path>) -> Result<NativeMesh> {
+    read_file_keeping(path, &mut None)
+}
+
+/// [`read_file`], with `failed` as [`from_bytes_keeping`] fills it.
+pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<NativeMesh> {
     let path = path.as_ref();
     let bytes = std::fs::read(path).or_else(|e| fail(format!("{}: {e}", path.display())))?;
-    from_bytes(&bytes, &path.display().to_string())
+    from_bytes_keeping(&bytes, &path.display().to_string(), failed)
 }
 
 /// Whether the file starts with the container magic. A file that cannot be opened or is shorter is not a match (its

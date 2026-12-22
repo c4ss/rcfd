@@ -269,8 +269,10 @@ version = "0.1.0"
 dependencies = [
  "rcfd-api",
  "rcfd-core",
+ "rcfd-fem",
  "rcfd-fv",
  "rcfd-io",
+ "rcfd-linalg",
  "rcfd-mesh",
  "rcfd-post",
  "rcfd-project",

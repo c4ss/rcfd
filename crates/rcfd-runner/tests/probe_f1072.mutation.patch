@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test probe_f1072 b1_
+diff --git a/crates/rcfd-runner/src/sys.rs b/crates/rcfd-runner/src/sys.rs
+index b3dcf19e5..9da439af6 100644
+--- a/crates/rcfd-runner/src/sys.rs
++++ b/crates/rcfd-runner/src/sys.rs
+@@ -135,7 +135,7 @@ fn probe_cmd(pid: u32) -> (Command, u32) {
+ // shortcut: a recycled pid of another process with the same name reads as alive; a per-process handle would fix it.
+ pub fn pid_alive(pid: u32, name: &str) -> bool {
+     reap_started();
+-    answer(probe_cmd(pid).0.output(), pid, name).unwrap_or(true)
++    answer(probe_cmd(pid).0.output(), pid, name).unwrap_or(false)
+ }
+ 
+ /// What the liveness query's output says: alive, gone, or `None` when the query failed (ADR 1269). Windows: `tasklist`

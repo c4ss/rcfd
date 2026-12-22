@@ -164,6 +164,53 @@ pub struct Mesh {
     node_sets: Vec<Zone>,
 }
 
+/// A fault of one cell as [`Mesh::validate`] names it; its text is validate's (F-1248, ADR 1298).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CellFault {
+    /// The cell, from 0.
+    pub cell: usize,
+    what: What,
+}
+
+/// The checks of a cell, in the order they are made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum What {
+    FewFaces,
+    EdgeTwice,
+    Open(usize, usize),
+    AreaSum,
+    Volume(f64),
+}
+
+impl std::fmt::Display for CellFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let c = self.cell;
+        match self.what {
+            What::FewFaces => write!(f, "cell {c} has fewer than 4 faces"),
+            What::EdgeTwice => write!(
+                f,
+                "cell {c}: a directed edge appears twice (inconsistent face orientation)"
+            ),
+            What::Open(a, b) => write!(f, "cell {c} is not closed: edge ({a},{b}) has no matching reverse edge"),
+            What::AreaSum => write!(f, "cell {c}: face area vectors do not sum to zero"),
+            What::Volume(v) => write!(f, "cell {c} has non-positive volume {v}"),
+        }
+    }
+}
+
+/// What [`Mesh::faults`] finds in a mesh that [`Mesh::validate`] refuses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshFaults {
+    /// The message of [`Mesh::validate`]: the first fault, of a cell or not.
+    pub message: String,
+    /// The number of cells of the mesh.
+    pub n_cells: usize,
+    /// The number of faulty cells; 0 where the fault is of the faces, patches or zones only.
+    pub count: usize,
+    /// The first faulty cells, in cell order.
+    pub first: Vec<CellFault>,
+}
+
 fn err<T>(msg: impl Into<String>) -> Result<T> {
     Err(Error::Mesh(msg.into()))
 }
@@ -214,6 +261,18 @@ impl Mesh {
         neighbour: Vec<usize>,
         patches: Vec<(String, PatchKind, usize)>,
     ) -> Result<Mesh> {
+        Mesh::from_face_lists_keeping(points, faces, owner, neighbour, patches, &mut None)
+    }
+
+    /// [`Mesh::from_face_lists`], keeping a refused topology as [`Mesh::from_topology_keeping`] does.
+    pub fn from_face_lists_keeping(
+        points: Vec<Vec3>,
+        faces: Vec<Vec<usize>>,
+        owner: Vec<usize>,
+        neighbour: Vec<usize>,
+        patches: Vec<(String, PatchKind, usize)>,
+        failed: &mut Option<MeshTopology>,
+    ) -> Result<Mesh> {
         let mut face_offsets = vec![0];
         let mut face_points = Vec::new();
         for f in &faces {
@@ -243,11 +302,27 @@ impl Mesh {
             cell_zones: vec![],
             face_zones: vec![],
         };
-        Mesh::from_topology(topo)
+        Mesh::from_topology_keeping(topo, failed)
     }
 
     /// Build (and validate) a mesh from its topology; derives all geometry.
     pub fn from_topology(topo: MeshTopology) -> Result<Mesh> {
+        Mesh::from_topology_keeping(topo, &mut None)
+    }
+
+    /// [`Mesh::from_topology`] with the same result; where [`Mesh::validate`] refuses the mesh, its topology is moved to
+    /// `failed`, for [`Mesh::faults`] (F-1248, ADR 1298 D4). An error before `validate` leaves `failed` as it was.
+    pub fn from_topology_keeping(topo: MeshTopology, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
+        let m = Mesh::derive(topo)?;
+        if let Err(e) = m.validate() {
+            *failed = Some(m.topo);
+            return Err(e);
+        }
+        Ok(m)
+    }
+
+    /// The mesh of a topology with its derived geometry, before [`Mesh::validate`].
+    fn derive(topo: MeshTopology) -> Result<Mesh> {
         let n_faces = topo.owner.len();
         if topo.face_offsets.len() != n_faces + 1 {
             return err("face_offsets length does not match number of faces");
@@ -284,7 +359,6 @@ impl Mesh {
         };
         m.build_cell_faces();
         m.compute_geometry();
-        m.validate()?;
         Ok(m)
     }
 
@@ -296,6 +370,16 @@ impl Mesh {
     /// Boundary faces are assigned to `boundary` patches by point set;
     /// unassigned ones go to a trailing `defaultFaces` patch.
     pub fn from_cell_faces(points: Vec<Vec3>, cells: &[Vec<Vec<usize>>], boundary: &[BoundarySpec]) -> Result<Mesh> {
+        Mesh::from_cell_faces_keeping(points, cells, boundary, &mut None)
+    }
+
+    /// [`Mesh::from_cell_faces`], keeping a refused topology as [`Mesh::from_topology_keeping`] does.
+    pub fn from_cell_faces_keeping(
+        points: Vec<Vec3>,
+        cells: &[Vec<Vec<usize>>],
+        boundary: &[BoundarySpec],
+        failed: &mut Option<MeshTopology>,
+    ) -> Result<Mesh> {
         fn key(f: &[usize]) -> Vec<usize> {
             let mut k = f.to_vec();
             k.sort_unstable();
@@ -415,7 +499,7 @@ impl Mesh {
         if leftover > 0 {
             patches.push(("defaultFaces".to_string(), PatchKind::Generic, leftover));
         }
-        Mesh::from_face_lists(points, faces, owner, neighbour, patches)
+        Mesh::from_face_lists_keeping(points, faces, owner, neighbour, patches, failed)
     }
 
     fn build_cell_faces(&mut self) {
@@ -527,47 +611,8 @@ impl Mesh {
             return err("duplicate patch names");
         }
         for c in 0..self.n_cells {
-            let range = self.cell_face_offsets[c]..self.cell_face_offsets[c + 1];
-            if range.len() < 4 {
-                return err(format!("cell {c} has fewer than 4 faces"));
-            }
-            let mut edges: Vec<(usize, usize)> = Vec::new();
-            let mut sum = vec3::ZERO;
-            let mut mag = 0.0;
-            for &f in &self.cell_faces[range] {
-                let ids = self.face_points(f);
-                let is_owner = self.topo.owner[f] == c;
-                let n = ids.len();
-                for i in 0..n {
-                    let (a, b) = (ids[i], ids[(i + 1) % n]);
-                    edges.push(if is_owner { (a, b) } else { (b, a) });
-                }
-                let sf = if is_owner {
-                    self.face_area_vectors[f]
-                } else {
-                    vec3::scale(self.face_area_vectors[f], -1.0)
-                };
-                sum = vec3::add(sum, sf);
-                mag += vec3::norm(sf);
-            }
-            edges.sort_unstable();
-            if edges.windows(2).any(|w| w[0] == w[1]) {
-                return err(format!(
-                    "cell {c}: a directed edge appears twice (inconsistent face orientation)"
-                ));
-            }
-            for &(a, b) in &edges {
-                if edges.binary_search(&(b, a)).is_err() {
-                    return err(format!(
-                        "cell {c} is not closed: edge ({a},{b}) has no matching reverse edge"
-                    ));
-                }
-            }
-            if vec3::norm(sum) > 1e-9 * mag.max(1e-300) {
-                return err(format!("cell {c}: face area vectors do not sum to zero"));
-            }
-            if self.cell_volumes[c] <= 0.0 {
-                return err(format!("cell {c} has non-positive volume {}", self.cell_volumes[c]));
+            if let Some(fault) = self.cell_fault(c) {
+                return err(fault.to_string());
             }
         }
         for f in 0..ni {
@@ -592,6 +637,71 @@ impl Mesh {
             }
         }
         Ok(())
+    }
+
+    /// The fault [`Mesh::validate`] finds in cell `c`, if any: the first that fails of its checks of a cell. The one place
+    /// of these checks, for `validate` and [`Mesh::faults`] (F-1248, ADR 1298 D1).
+    fn cell_fault(&self, c: usize) -> Option<CellFault> {
+        let fault = |what| Some(CellFault { cell: c, what });
+        let range = self.cell_face_offsets[c]..self.cell_face_offsets[c + 1];
+        if range.len() < 4 {
+            return fault(What::FewFaces);
+        }
+        let mut edges: Vec<(usize, usize)> = Vec::new();
+        let mut sum = vec3::ZERO;
+        let mut mag = 0.0;
+        for &f in &self.cell_faces[range] {
+            let ids = self.face_points(f);
+            let is_owner = self.topo.owner[f] == c;
+            let n = ids.len();
+            for i in 0..n {
+                let (a, b) = (ids[i], ids[(i + 1) % n]);
+                edges.push(if is_owner { (a, b) } else { (b, a) });
+            }
+            let sf = if is_owner {
+                self.face_area_vectors[f]
+            } else {
+                vec3::scale(self.face_area_vectors[f], -1.0)
+            };
+            sum = vec3::add(sum, sf);
+            mag += vec3::norm(sf);
+        }
+        edges.sort_unstable();
+        if edges.windows(2).any(|w| w[0] == w[1]) {
+            return fault(What::EdgeTwice);
+        }
+        for &(a, b) in &edges {
+            if edges.binary_search(&(b, a)).is_err() {
+                return fault(What::Open(a, b));
+            }
+        }
+        if vec3::norm(sum) > 1e-9 * mag.max(1e-300) {
+            return fault(What::AreaSum);
+        }
+        if self.cell_volumes[c] <= 0.0 {
+            return fault(What::Volume(self.cell_volumes[c]));
+        }
+        None
+    }
+
+    /// Every faulty cell of a mesh that [`Mesh::validate`] refuses, by validate's own checks: their number and the first
+    /// `keep` of them (F-1248, ADR 1298 D2, D3). `None` where the mesh is valid, or fails before `validate`.
+    pub fn faults(topo: MeshTopology, keep: usize) -> Option<MeshFaults> {
+        let m = Mesh::derive(topo).ok()?;
+        let message = m.validate().err()?.to_string();
+        let mut out = MeshFaults {
+            message,
+            n_cells: m.n_cells,
+            count: 0,
+            first: Vec::new(),
+        };
+        for fault in (0..m.n_cells).filter_map(|c| m.cell_fault(c)) {
+            out.count += 1;
+            if out.first.len() < keep {
+                out.first.push(fault);
+            }
+        }
+        Some(out)
     }
 
     /// Topology (for serialization).
@@ -825,6 +935,9 @@ impl Mesh {
         h.finish()
     }
 }
+
+#[cfg(test)]
+mod faults_f1248;
 
 #[cfg(test)]
 mod tests {

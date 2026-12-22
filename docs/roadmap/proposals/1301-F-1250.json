@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1301",
+  "item": "F-1250",
+  "base": "dc8c198d6952ed9124c8d2aaa62fff4cb60e826e",
+  "status": "done",
+  "note": "ADR 1301, 2026-12-22, done: no VC200 at mesh.sliding.rotor_walls for rotating and rest on the annulus, sector, planar and named-pair cases of ADR 1114 and on the named pair turned as in ADR 1262 (0 on 10 cases; 10 of 10 with the old attachment put back), their other diagnostics keep their bytes, and boundaries.nope still gives VC200. The cause was corrected by F-1111 (ADR 1266 D3); this adds the test. 1 of 1 mutation caught.",
+  "follow_ups": []
+}

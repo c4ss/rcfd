@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test validate_case_faulty_cells_f1248 s1_openfoam_seeds
+diff --git a/crates/rcfd-mesh/src/mesh.rs b/crates/rcfd-mesh/src/mesh.rs
+index 0a74efea9..a0e5bddba 100644
+--- a/crates/rcfd-mesh/src/mesh.rs
++++ b/crates/rcfd-mesh/src/mesh.rs
+@@ -695,7 +695,7 @@ impl Mesh {
+             count: 0,
+             first: Vec::new(),
+         };
+-        for fault in (0..m.n_cells).filter_map(|c| m.cell_fault(c)) {
++        for fault in (0..m.n_cells).filter_map(|c| m.cell_fault(c)).take(1) {
+             out.count += 1;
+             if out.first.len() < keep {
+                 out.first.push(fault);

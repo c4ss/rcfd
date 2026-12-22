@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1292",
+  "item": "F-1251",
+  "base": "1a2b3a4072d74c3f9595f4809187af5d2585dd88",
+  "status": "partial",
+  "note": "ADR 1292, 2026-12-22, partial by its own rule: behind an opt-in in the library (SlidingJoin::set_keep_interface_flux, Simulation::set_sliding_keep_interface_flux; no case key, default runs bit for bit as before) a sliding step in which the rotor does not turn keeps the old flux and its Rhie-Chow defect on the interface faces. At 0 rad/s Z1 to Z4 of ADR 1273 and the four laminar runs equal the frozen join to 6.4e-14 (limit 1e-12; up to 5.6e-3 in velocity without it), and the uniform-flow, volume-balance, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold with it on, also for a rotor that stops and starts. Turning steps keep their bits. Checked with k-omega SST, BDF2, a sub-iterated solved rotation and deforming rotor walls; the planar slider, the step-consistent Rhie-Chow form, the fractional step and coupled_ddt_correction are refused by name. With the opt-in a start from rest has a pressure pulse that a run without it does not have, 6.8e-3 of the largest pressure at dt 0.005 and 1.4e-2 at 0.0025 (recorded). One row beyond the acceptance missed in the registered run by its set-up: the solved rotor at rest on the annulus took 1 iteration against 2, because its torque is zero by symmetry; it is met after amendment 1, no library code changed. Five of five mutations caught.",
+  "gap": "The row of a solved rotor at rest (ADR 1292 S, iterations) missed in the registered run by its set-up and holds only after amendment 1. Library only, no case key. The first turning step after a rest still drops the defect (a pressure pulse that grows as 1/dt). Refused with the opt-in: the planar slider, step-consistent Rhie-Chow, fractional step, coupled_ddt_correction.",
+  "follow_ups": [
+    {
+      "title": "[mesh.sliding] keep_interface_flux: the case key of the kept interface flux",
+      "deps": [
+        "F-1251"
+      ],
+      "key": "keep-interface-flux-case-key",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1292; a case with it gives the bits of the library run with set_sliding_keep_interface_flux(true) on the annulus and the sector pair; the planar slider and the settings that ADR 1292 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row."
+    },
+    {
+      "title": "The interface defect carried over a turning step by overlap",
+      "deps": [
+        "F-1251"
+      ],
+      "key": "interface-defect-by-overlap",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in the old Rhie-Chow defect of the interface faces, divided by the face area, is carried to the new faces as the mean over the old faces they overlap; the pressure pulse at a start from rest of ADR 1292 (6.8e-3 at dt 0.005, 1.4e-2 at 0.0025) no longer grows when the step is halved; the uniform-flow, GCL, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold at their limits, and a run of at least six rotor pitches shows no growth of the defect; without the opt-in every result keeps its bits."
+    }
+  ]
+}

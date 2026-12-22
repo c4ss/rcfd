@@ -3,9 +3,11 @@
 //! named mesh cell zone). The physics is in `rcfd_fv::sources`.
 
 use crate::case::{Case, Diagnostic};
+use crate::frame_motion::FrameMotion;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::actuator::{ActuatorDisk, DiskProfile};
 use rcfd_fv::lorentz::{Lorentz, LorentzResult, PatchElectric, PotentialMode};
+use rcfd_fv::pimple::PimpleSolver;
 use rcfd_fv::simple::BodyForce;
 use rcfd_fv::sources::{self as fvs, MrfZone, RotatingFrame};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -114,6 +116,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             None => Ok(None),
         };
         for d in check_zone(case, &format!("sources.{n}")) {
+            bad(d.path, d.message);
+        }
+        // F-1071 (ADR 1259): the keys motion and laboratory_walls
+        for d in crate::frame_motion::check(case, &n) {
             bad(d.path, d.message);
         }
         match kind.as_str() {
@@ -434,6 +440,8 @@ pub struct Sources {
     /// relative-velocity rotating frame and by accelerations, not by MRF zones (it forces the wall-normal pressure
     /// gradient of fixed-velocity faces, inlets included, to the body force, which distorts through-flow; ADR 0008).
     pub wall_pressure_trapezoid: bool,
+    /// The rotating frames whose speed comes from a motion, with the index of their item (F-1071, ADR 1259).
+    driven: Vec<(usize, FrameMotion)>,
     /// An MRF zone has `cyclic_seams = true`: the SIMPLE kernel then counts the cyclic partner coefficients in `h1` (ADR 0113 F1).
     pub cyclic_seams: bool,
 }
@@ -449,6 +457,7 @@ impl Sources {
             return Ok(None);
         }
         let mut items = Vec::new();
+        let mut driven = Vec::new();
         let mut errs = Vec::new();
         for n in names(case) {
             let p = |f: &str| format!("sources.{n}.{f}");
@@ -591,6 +600,13 @@ impl Sources {
                 }
                 _ => Kind::Acceleration(gv(case, &p("acceleration")).flatten().unwrap_or([0.0; 3])),
             };
+            match FrameMotion::from_case(case, &n, geom, &zone) {
+                Ok(m) => driven.extend(m.map(|m| (items.len(), m))),
+                Err(e) => {
+                    errs.extend(e);
+                    continue;
+                }
+            }
             items.push(Item {
                 name: n.clone(),
                 kind,
@@ -636,6 +652,7 @@ impl Sources {
             wall_pressure_trapezoid,
             cyclic_seams,
             items,
+            driven,
             nu: gf(case, "physics.nu"),
             frame_flux,
         }))
@@ -648,6 +665,39 @@ impl Sources {
         self.items.iter().any(|i| matches!(i.kind, Kind::Rotating(_)))
     }
 
+    /// Whether the speed of a frame changes in time (F-1071, ADR 1259): its state is not in a restart file.
+    pub(crate) fn has_varying_frame(&self) -> bool {
+        self.driven.iter().any(|(_, m)| m.varies())
+    }
+
+    /// The laboratory walls of the driven frames at the speeds of the start of the run (F-1071, ADR 1259).
+    pub(crate) fn start_frames(&self, s: &mut PimpleSolver) -> Result<(), Vec<Diagnostic>> {
+        for (_, m) in &self.driven {
+            m.set_walls(s)
+                .map_err(|e| crate::sim::diag(&format!("sources.{}.laboratory_walls", m.name), e))?;
+        }
+        Ok(())
+    }
+
+    /// The driven frames at the end of the step `dt` that `s` is about to take (F-1071, ADR 1259).
+    pub(crate) fn begin_step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(), String> {
+        for (_, m) in &mut self.driven {
+            m.begin(s, dt)
+                .map_err(|e| format!("[sources.{}] motion: {e}", m.name))?;
+        }
+        Ok(())
+    }
+
+    /// The step `dt` was taken; the name, angle and speed of every driven frame.
+    pub(crate) fn accept_step(&mut self, dt: f64) -> Vec<(String, f64, f64)> {
+        let accept = |(_, m): &mut (usize, FrameMotion)| {
+            m.accept(dt);
+            let (angle, speed) = m.turn();
+            (m.name.clone(), angle, speed)
+        };
+        self.driven.iter_mut().map(accept).collect()
+    }
+
     /// Does a source give the momentum equation a body force (every type except `porous`, which is an implicit sink only)?
     pub fn has_force(&self) -> bool {
         self.items.iter().any(|i| !matches!(i.kind, Kind::Porous { .. }))
@@ -658,7 +708,7 @@ impl Sources {
         let ub = u.boundary_values(geom);
         let mut force: Option<BodyForce> = None;
         let mut sink: Option<Vec<f64>> = None;
-        for it in &self.items {
+        for (i, it) in self.items.iter().enumerate() {
             match &it.kind {
                 Kind::Porous { inv_k, c2 } => {
                     let s = sink.get_or_insert_with(|| vec![0.0; geom.n_cells()]);
@@ -666,7 +716,10 @@ impl Sources {
                 }
                 Kind::Rotating(r) => {
                     let f = force.get_or_insert_with(|| BodyForce::uniform(geom, [0.0; 3]));
-                    r.add_force(geom, &u.values, &ub, &it.zone, f);
+                    match self.driven.iter().find(|(k, _)| *k == i) {
+                        Some((_, m)) => m.add_force(geom, &u.values, &ub, &it.zone, f),
+                        None => r.add_force(geom, &u.values, &ub, &it.zone, f),
+                    }
                 }
                 Kind::Mrf(m) => {
                     let f = force.get_or_insert_with(|| BodyForce::uniform(geom, [0.0; 3]));

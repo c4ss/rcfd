@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_load_only_f1122 m1_m2_n1_the_first_frequency
+diff --git a/crates/rcfd-fem/src/mass.rs b/crates/rcfd-fem/src/mass.rs
+index 1a0104ba1..49d83c4a4 100644
+--- a/crates/rcfd-fem/src/mass.rs
++++ b/crates/rcfd-fem/src/mass.rs
+@@ -84,7 +84,7 @@ fn add_nodal_masses(model: &SolidModel, m: &mut CsrMatrix) -> Result<()> {
+                 key: "nodal mass",
+                 reason: format!("node {node} belongs to no element"),
+             })?;
+-            m.val[k] += mass;
++            m.val[k] += 0.0 * mass;
+         }
+     }
+     Ok(())

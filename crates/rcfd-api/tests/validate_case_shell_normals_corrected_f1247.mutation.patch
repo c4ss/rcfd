@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test validate_case_shell_normals_corrected_f1247 s1_w1_seeded_sets_give_the_counts_of_the_hand
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index f55bb25d3..ac9aead3d 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -965,7 +965,6 @@ fn solid(input: &Input) -> Report {
+     }
+     if let Some(s) = &built {
+         topology_solid(s.model.mesh(), &mut out);
+-        shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
+     }
+     let mut graph = setup_graph::solid(raw.as_ref(), sets);
+     // a case whose node sets cannot be made has VS110 above, and no roles

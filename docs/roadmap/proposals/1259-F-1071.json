@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1259",
+  "item": "F-1071",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1259, 2026-12-21, done: sources.<n>.motion = <name> gives a rotating_frame source on pimple its speed at every step from a prescribed or solved motion, with -dOmega/dt x r in the time scheme's own difference, and sources.<n>.laboratory_walls names the walls that stay at rest in the laboratory; fluid at rest in a closed annular cylinder spun up to 1 rad/s stays at rest within 4.4e-5 (euler) and 4.8e-5 (bdf2) of Omega R (limit 1e-3) and in the full cylinder within 1.47e-2 (limit 2.24e-2, the mesh's interpolation error), a constant prescribed speed gives the bits of angular_velocity, the free rotor of D10 decays within 1.1e-4 (annulus) and 8.7e-4 (sector) of the sliding run (limit 1e-3), and mrf with a motion is refused with MO006; the Studio inventory gains two case_key rows and loses or changes none.",
+  "follow_ups": []
+}

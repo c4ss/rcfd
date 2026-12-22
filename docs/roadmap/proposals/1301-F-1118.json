@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1301",
+  "item": "F-1118",
+  "base": "dc8c198d6952ed9124c8d2aaa62fff4cb60e826e",
+  "status": "done",
+  "note": "ADR 1301, 2026-12-22, done: validate_case reports VC261 (a periodic, interface, mixing-plane or conjugate-heat entry with an excluded side), VC262 (a cyclic pair on a part that an exclusion cuts off from what holds the model), VC263 (a rigid region with no deformable neighbour that nothing holds), VC264 (a solved motion's inertia from excluded or load-only elements) and VC265 (a boundaries entry or source on an excluded zone), each on two or more seeded cases at its key, 17 of 17, and on none of 17 counterparts; analysis_setup::check reports VC261 and VC262 for the coupling pairs of a set-up file. The faults the builds already refuse in full keep VC110, VC120 or VS110, 12 of 12 seeds. Reports of 13 example cases, the evaluation set and 16 generator cases keep their bytes. 7 of 7 mutations caught. Held: the codes in the validate_case tool description, its golden and docs/mcp-tools.md.",
+  "follow_ups": [
+    {
+      "title": "The solid case of a motion's inertia_from stays inside the project",
+      "deps": [
+        "F-1118",
+        "F-1068"
+      ],
+      "key": "inertia-from-inside-the-project",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. With a sandbox set (Case::sandbox), motions.<name>.inertia_from.solid_case and the mesh and superelement files of that solid case are refused at the key when they lie outside the project, in validate_case and in a run, on at least two seeded cases each; the refusal does not quote the file's content; a case inside the project, and a case without a sandbox, keep their bytes."
+    }
+  ]
+}

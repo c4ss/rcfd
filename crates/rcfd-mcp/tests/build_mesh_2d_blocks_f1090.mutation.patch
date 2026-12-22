@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_mesh_2d_blocks_f1090 e1_built_file_equals_the_generator_mesh
+diff --git a/crates/rcfd-workspace/src/build.rs b/crates/rcfd-workspace/src/build.rs
+index 830af50f5..cc9585e6c 100644
+--- a/crates/rcfd-workspace/src/build.rs
++++ b/crates/rcfd-workspace/src/build.rs
+@@ -262,7 +262,7 @@ pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Ve
+     let nu = m.remove("nu");
+     let mut value = json!({ "mesh": Value::Object(m) });
+     if let Some(nu) = nu {
+-        value["physics"] = json!({ "nu": nu });
++        let _ = nu;
+     }
+     let case = Case::from_json(&value).map_err(located)?;
+     let mesh = rcfd_api::sim::build_mesh(&case).map_err(located)?;

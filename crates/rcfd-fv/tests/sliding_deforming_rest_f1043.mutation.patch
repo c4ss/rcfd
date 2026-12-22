@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test sliding_deforming_rest_f1043 qu_uniform_flow_while_the_rotor_stops_and_starts
+diff --git a/crates/rcfd-fv/src/motion_mesh/deforming.rs b/crates/rcfd-fv/src/motion_mesh/deforming.rs
+index ed4b79c07..590de68bb 100644
+--- a/crates/rcfd-fv/src/motion_mesh/deforming.rs
++++ b/crates/rcfd-fv/src/motion_mesh/deforming.rs
+@@ -205,7 +205,11 @@ impl MeshTechnique for DeformingRotorJoin {
+             flux_residual: None,
+         });
+         self.join.pending = Some(PendingMesh::Annulus(new));
+-        self.pending = Some(next);
++        self.pending = Some(if matches!(data, StepData::Moved { .. }) {
++            self.current.clone()
++        } else {
++            next
++        });
+         Ok(data)
+     }
+ 

@@ -194,6 +194,7 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                     Some(&beam),
                     Some(ShellBody::PerMass(&shell, rho, None)),
                 )?;
+                add_mass_forces(&mut f, &dofs, model, |_| g)?;
             }
             Load::Centrifugal { axis, origin, omega } => {
                 let rho = densities(model, &mut density)?;
@@ -246,6 +247,10 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                     Some(&beam),
                     Some(ShellBody::PerMass(&shell, rho, first_moment)),
                 )?;
+                add_mass_forces(&mut f, &dofs, model, |x| {
+                    let r = perpendicular(x, axis, origin);
+                    [w2 * r[0], w2 * r[1], w2 * r[2]]
+                })?;
             }
             Load::BodyForceNodal { values } => {
                 // ADR 0445 D1: a Shell4 element takes the interpolated field sum_j N_j b_j over its thickness.
@@ -283,6 +288,11 @@ pub fn nodal_load_vector(model: &SolidModel, extra: &[NodalForceAt]) -> Result<V
                 // ADR 0612 D2: the curvature thermal load of a through-thickness gradient on Shell4.
                 crate::thermal::temperature_gradient_field(model)?;
                 crate::thermal::add_thermal_gradient_load(&mut f, &dofs, model, gradient)?;
+            }
+            Load::NodalForces { values } => {
+                for (node, force) in values {
+                    add_force(&mut f, &dofs, *node, force)?;
+                }
             }
         }
     }
@@ -353,7 +363,22 @@ pub fn angular_acceleration_load_vector(model: &SolidModel, axis: Vec3, origin: 
         None,
         Some(ShellBody::PerMass(&shell, rho, None)),
     )?;
+    add_mass_forces(&mut f, &dofs, model, tangential)?;
     Ok(f)
+}
+
+/// The force `m acceleration(x)` of each nodal mass of the model at its node (ADR 1282 D5).
+fn add_mass_forces(
+    f: &mut [f64],
+    dofs: &DofMap,
+    model: &SolidModel,
+    acceleration: impl Fn(Vec3) -> Vec3,
+) -> Result<()> {
+    for &(node, m) in model.nodal_masses() {
+        let a = acceleration(model.mesh().nodes()[node]);
+        add_force(f, dofs, node, &[m * a[0], m * a[1], m * a[2]])?;
+    }
+    Ok(())
 }
 
 fn surface<'a>(mesh: &'a SolidMesh, set: &str) -> Result<&'a [FaceRef]> {

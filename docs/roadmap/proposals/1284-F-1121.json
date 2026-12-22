@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1284",
+  "item": "F-1121",
+  "base": "6a26e8ad5187d4294ed93df999c9ac79b5ec623c",
+  "status": "done",
+  "note": "ADR 1284, 2026-12-22, done: the checks of ADR 1280 run again on the merged code with their corrected set-ups and unchanged limits, in one run without an amendment, and all met: rigid_sets.<name>.element_set makes an element set of the solid case rigid about its centre of mass or a given reference; static, modal, pre-stressed, rotating and harmonic files equal those of the hand-written table byte for byte; the region at 1e3, 1e6 and 1e9 times its modulus is 8.3e-3, 8.3e-6 and 7.8e-8 from the rigid result; its mass and inertia give the closed-form eigenvalues at rest and spinning within 1e-14; validate_case and inspect_mesh give the set the role rigid, and rigid with excluded is VC260 and refused at the key in a run; default digests and pinned schemas unchanged; 8 of 8 mutations caught. Earlier record, which stays: ADR 1280 was partial, since its test set-ups needed three amendments. Held: the schema row and the registry entry, which existing tests pin.",
+  "follow_ups": []
+}

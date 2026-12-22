@@ -461,7 +461,42 @@ fn point_triangle_distance(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
 
 /// Exact distance of every cell centre to the nearest face of the named wall patches.
 pub fn wall_distance(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<f64>> {
-    // collect the triangles of all wall faces (fan around the face centre)
+    distance_to(mesh, &wall_triangles(mesh, wall_patches)?)
+}
+
+/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and their images one period forward and back (F-1046,
+/// ADR 1273 D3); without periodic patches the same as [`wall_distance`].
+pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
+    let mesh = &geom.mesh;
+    let base = wall_triangles(mesh, wall_patches)?;
+    let mut tris = base.clone();
+    for (pi, p) in mesh.patches().iter().enumerate() {
+        // the period from the partner patch to this one: x -> R x + t
+        let (Some(map), Some(f)) = (&geom.periodic_partner[pi], p.faces().next()) else {
+            continue;
+        };
+        let turn = |v: Vec3| match &geom.periodic_rot[pi] {
+            Some(r) => [0, 1, 2].map(|i| vec3::dot(r[i], v)),
+            None => v,
+        };
+        let cf = mesh.face_centres();
+        let t = vec3::sub(cf[f], turn(cf[map[0]]));
+        let image: Vec<[Vec3; 3]> = base.iter().map(|q| q.map(|v| vec3::add(turn(v), t))).collect();
+        // the wrap patches repeat the period of the seams
+        let known = tris.chunks(base.len()).any(|c| {
+            c[0].iter()
+                .zip(&image[0])
+                .all(|(a, b)| vec3::norm(vec3::sub(*a, *b)) <= 1e-9 * vec3::norm(*a))
+        });
+        if !known {
+            tris.extend(image);
+        }
+    }
+    distance_to(mesh, &tris)
+}
+
+/// The triangles of all wall faces (fan around the face centre).
+fn wall_triangles(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<[Vec3; 3]>> {
     let pts = mesh.points();
     let mut tris: Vec<[Vec3; 3]> = Vec::new();
     for name in wall_patches {
@@ -479,6 +514,11 @@ pub fn wall_distance(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<f64>> {
     if tris.is_empty() {
         return Err(Error::Mesh("wall distance: no wall faces".into()));
     }
+    Ok(tris)
+}
+
+/// Exact distance of every cell centre to the nearest of the triangles `tris`.
+fn distance_to(mesh: &Mesh, tris: &[[Vec3; 3]]) -> Result<Vec<f64>> {
     // bounding box of every triangle for cheap rejection
     let boxes: Vec<([f64; 3], [f64; 3])> = tris
         .iter()

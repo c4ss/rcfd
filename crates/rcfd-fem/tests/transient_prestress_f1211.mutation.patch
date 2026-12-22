@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test transient_prestress_f1211 w1_w2_n2_the_point_obeys_its_equation_in_the_fixed_frame
+diff --git a/crates/rcfd-fem/src/transient.rs b/crates/rcfd-fem/src/transient.rs
+index 1249ac4bd..650ae656f 100644
+--- a/crates/rcfd-fem/src/transient.rs
++++ b/crates/rcfd-fem/src/transient.rs
+@@ -497,7 +497,7 @@ impl Rotation {
+         if let Some(x) = &self.stiffness {
+             let (g, e) = (matvec(&x.geometric, y), matvec(&x.euler, y));
+             for i in 0..rhs.len() {
+-                rhs[i] -= w * w * g[i] + alpha * e[i];
++                rhs[i] -= w * w * g[i] - alpha * e[i];
+             }
+         }
+     }
+@@ -1426,7 +1426,7 @@ impl Integrator {
+             }
+             if let Some(x) = &r.stiffness {
+                 terms.push(((1.0 - af) * beta * dt * dt * w * w, &x.geometric));
+-                terms.push(((1.0 - af) * beta * dt * dt * alpha, &x.euler));
++                terms.push((-(1.0 - af) * beta * dt * dt * alpha, &x.euler));
+             }
+             let mut t = Vec::new();
+             for (c, x) in terms {

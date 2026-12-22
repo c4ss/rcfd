@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "0999",
+  "item": "F-1090",
+  "base": "aa4afb9981759583fdea4e2a2332eb116c02d8c8",
+  "status": "todo",
+  "note": "ADR 0999, 2026-12-05, todo: registered the five 2-D block families of build_mesh (their parameters, nu for the target y+, today's refusal texts) with E1 to E3 on 17 inventory cases and 12 registered ones; stopped before any code because the family box_2d makes F-1088's existing test C6 (a) fail, an edit rule 2 leaves to the maintainer (question 1).",
+  "follow_ups": []
+}

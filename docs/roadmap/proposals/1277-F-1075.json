@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1277",
+  "item": "F-1075",
+  "base": "6079d6da64cb4bb90ad5e843ac7b9a5025a47156",
+  "status": "done",
+  "note": "ADR 1277, 2026-12-22, done: the checks of ADR 1275 run again, unamended, on the corrected code and all met: list_features gives on its first page the motion kinds and DOFs, the seven connector types with every parameter of the case schema, and the techniques sliding, dynamic_mesh and rotating_frame with the motions they take and the regions they need, each with status and items; 62 paths and 8 enumerations equal the schema, a wrong path or enumeration is named (80 of 80), the listed motions and parameters are those the load checks accept (18 of 18 and 187 of 187), the 73 features keep their bytes, pages stay under 36 000 bytes, nothing is written, the tools-list golden is unchanged and 7 of 7 mutations are caught. Earlier miss, which stays on record: in ADR 1275 row Q1, the one registered clippy run stopped on a lint (needless_lifetimes) in the new test file, corrected since.",
+  "follow_ups": []
+}

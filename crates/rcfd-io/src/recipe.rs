@@ -225,18 +225,24 @@ pub fn source_hash(path: &Path) -> Result<String, String> {
 /// Read a source mesh as a case's mesh build reads a mesh file: a folder by the OpenFOAM reader (its `polyMesh` folder
 /// when it has one), a file with the container magic by the native reader, any other file by [`crate::read_msh_file`].
 pub fn read_source(path: &Path) -> rcfd_core::Result<Mesh> {
+    read_source_keeping(path, &mut None)
+}
+
+fn read_source_keeping(path: &Path, failed: &mut Option<MeshTopology>) -> rcfd_core::Result<Mesh> {
     if path.is_dir() {
         let sub = path.join("polyMesh");
-        crate::openfoam::read_dir(if sub.is_dir() { &sub } else { path })
+        crate::openfoam::read_dir_keeping(if sub.is_dir() { &sub } else { path }, failed)
     } else if crate::native_mesh::has_magic(path) {
-        crate::native_mesh::read_file(path)?.mesh.ok_or_else(|| {
-            rcfd_core::Error::Io(format!(
-                "{}: the native mesh file holds no finite-volume mesh",
-                path.display()
-            ))
-        })
+        crate::native_mesh::read_file_keeping(path, failed)?
+            .mesh
+            .ok_or_else(|| {
+                rcfd_core::Error::Io(format!(
+                    "{}: the native mesh file holds no finite-volume mesh",
+                    path.display()
+                ))
+            })
     } else {
-        crate::read_msh_file(path)
+        crate::read_msh_keeping(path, failed).map(|(m, _)| m)
     }
 }
 
@@ -660,6 +666,10 @@ pub fn apply_step(mesh: Mesh, k: usize, step: &Value) -> Result<Mesh, (String, S
 /// Build the mesh of the recipe text `text`, whose file is `recipe_path` (the source is found and its hash checked from
 /// there): the source read and every step applied in order.
 pub fn build(recipe_path: &Path, text: &str) -> Result<Mesh, RecipeError> {
+    build_keeping(recipe_path, text, &mut None)
+}
+
+fn build_keeping(recipe_path: &Path, text: &str, failed: &mut Option<MeshTopology>) -> Result<Mesh, RecipeError> {
     let file = recipe_path.display().to_string();
     let fail = |(at, message): Loc| RecipeError {
         file: file.clone(),
@@ -684,7 +694,8 @@ pub fn build(recipe_path: &Path, text: &str) -> Result<Mesh, RecipeError> {
             ),
         )));
     }
-    let mut mesh = read_source(&src).map_err(|e| fail(("/source/path".into(), format!("cannot be read: {e}"))))?;
+    let mut mesh =
+        read_source_keeping(&src, failed).map_err(|e| fail(("/source/path".into(), format!("cannot be read: {e}"))))?;
     for (k, st) in recipe.steps.iter().enumerate() {
         mesh = apply_step(mesh, k, st).map_err(fail)?;
     }
@@ -693,12 +704,18 @@ pub fn build(recipe_path: &Path, text: &str) -> Result<Mesh, RecipeError> {
 
 /// Build the mesh of the recipe file at `path` ([`build`]).
 pub fn build_file(path: &Path) -> Result<Mesh, RecipeError> {
+    build_file_keeping(path, &mut None)
+}
+
+/// [`build_file`], keeping a source mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298
+/// D4). A step's own refusal is not kept.
+pub fn build_file_keeping(path: &Path, failed: &mut Option<MeshTopology>) -> Result<Mesh, RecipeError> {
     let text = std::fs::read_to_string(path).map_err(|e| RecipeError {
         file: path.display().to_string(),
         at: String::new(),
         message: format!("cannot be read: {e}"),
     })?;
-    build(path, &text)
+    build_keeping(path, &text, failed)
 }
 
 #[cfg(test)]

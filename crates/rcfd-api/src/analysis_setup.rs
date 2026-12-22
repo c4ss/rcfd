@@ -12,6 +12,7 @@
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use crate::solid_case::SolidCase;
 use crate::validate_case;
+use crate::validate_case::participation_checks::{ExcludedFlow, Solid};
 use rcfd_core::settings::Schema;
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -278,6 +279,14 @@ struct Read {
     mesh: String,
     /// The region names of its mesh.
     names: Names,
+    /// What the case excludes (F-1118, ADR 1301 D6).
+    excluded: Option<Excluded>,
+}
+
+/// The excluded regions of a case, for the coupling pairs.
+enum Excluded {
+    Flow(ExcludedFlow),
+    Solid(Solid),
 }
 
 /// SU120, SU140 and the lifted SU150 of one case (ADR 1079 D3); its region names when its mesh builds.
@@ -440,8 +449,14 @@ fn read_case(
         out.push(s);
     }
     // the region names of the mesh
+    let mut excluded = None;
     let names: Result<Names, String> = if solid {
-        match SolidCase::parse_toml_in(&ctext, &base).map(|c| catch_unwind(AssertUnwindSafe(|| c.set_names()))) {
+        let parsed = SolidCase::parse_toml_in(&ctext, &base);
+        if let Ok(c) = &parsed {
+            let of = catch_unwind(AssertUnwindSafe(|| Solid::of(c, &ctext)));
+            excluded = of.ok().flatten().map(Excluded::Solid);
+        }
+        match parsed.map(|c| catch_unwind(AssertUnwindSafe(|| c.set_names()))) {
             Ok(Ok(Ok([nodes, elements, surfaces]))) => Ok(vec![
                 ("node_set", nodes),
                 ("element_set", elements),
@@ -452,6 +467,7 @@ fn read_case(
         }
     } else {
         let case = flow.expect("a flow case");
+        excluded = ExcludedFlow::of(&case).map(Excluded::Flow);
         match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
             Ok(Ok(m)) => Ok(vec![
                 ("patch", m.patches().iter().map(|p| p.name.clone()).collect()),
@@ -467,6 +483,7 @@ fn read_case(
             rel,
             mesh: format!("meshes/{entry}"),
             names,
+            excluded,
         }),
         Err(m) => {
             out.push(diag(
@@ -514,6 +531,35 @@ fn pair_ref(out: &mut Vec<Value>, input: &Input, path: &str, name: &str, valid: 
     v["valid_total"] = json!(valid.len());
     v["nearest"] = json!(near);
     out.push(v);
+}
+
+/// VC261 and VC262 of a coupling pair (F-1118, ADR 1301 D6).
+fn pair_participation(out: &mut Vec<Value>, input: &Input, p: &Pair, flow: &Option<Read>, solid: &Option<Read>) {
+    let mut report = |code: &str, key: &str, region: &str, message: String| {
+        let path = format!("coupling.pairs.{}.{key}", p.name);
+        let line = locate(input.text, &path);
+        let fix = "name a region that the case keeps, or keep the excluded region in the case";
+        let mut v = diag(code, input.file, &path, line, Some(region), message, fix);
+        v["check"] = json!("participation");
+        out.push(v);
+    };
+    if let Some(Excluded::Flow(ex)) = flow.as_ref().and_then(|r| r.excluded.as_ref()) {
+        if let Some(why) = ex.patch(&p.flow_patch) {
+            let m = format!("{why} of the flow case, so the pair has no fluid side");
+            report("VC261", "flow_patch", &p.flow_patch, m);
+        }
+    }
+    if let Some(Excluded::Solid(s)) = solid.as_ref().and_then(|r| r.excluded.as_ref()) {
+        let set = &p.solid_set;
+        let (cut, all) = s.cut_off(set);
+        if s.surface_excluded(set) {
+            let m = format!("every face of the surface set '{set}' is on an element that mesh.excluded_sets of the solid case takes out, so the pair has no solid side");
+            report("VC261", "solid_set", set, m);
+        } else if cut > 0 {
+            let m = format!("{cut} of the {all} faces of the surface set '{set}' are on a part that only excluded elements (mesh.excluded_sets of the solid case) connected to what holds the model");
+            report("VC262", "solid_set", set, m);
+        }
+    }
 }
 
 /// Check a set-up (ADR 1079 D3): every diagnostic located (D4), the region checks independent of the mode (D5). Nothing
@@ -620,6 +666,9 @@ pub fn check(input: &Input) -> Report {
         .solid_case
         .as_ref()
         .and_then(|n| read_case(input, &setup_dir, "solid.case", n, true, &setup.meshes, &mut out));
+    for p in &setup.pairs {
+        pair_participation(&mut out, input, p, &flow, &solid);
+    }
     // SU150: the pairs against the meshes of the cases present
     for p in &setup.pairs {
         if let Some(f) = &flow {
