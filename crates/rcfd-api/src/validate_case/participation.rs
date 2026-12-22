@@ -1,6 +1,6 @@
 //! The role of every region of a case's mesh in each physics (F-1117, ADR 1276; ADR 0942 A6), derived from the features
 //! that attach to it and stored nowhere: a cell zone is `fluid`, `solid` or `porous` in the flow, a set of a solid mesh
-//! `deformable`, `rigid` or `excluded` in the solid.
+//! `deformable`, `rigid`, `excluded` or `load_only` in the solid.
 //!
 //! One table, [`ROLE_FEATURES`], says which feature of the registry gives which role; the keys that name the regions are
 //! the registry's attachments. A key of a later item (the exclusion key of F-1119, the load-only key of F-1122) is one more
@@ -20,7 +20,10 @@ pub const ROLE_FEATURES: [(&str, &str); 3] = [("cht_solids", "solid"), ("porous"
 
 /// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
 /// role, path and region kind (ADR 1279 D5).
-const BESIDE_SCHEMA: [(&str, &str, &str, &str); 1] = [("solid", "excluded", "mesh.excluded_sets", "element_set")];
+const BESIDE_SCHEMA: [(&str, &str, &str, &str); 2] = [
+    ("solid", "excluded", "mesh.excluded_sets", "element_set"),
+    ("solid", "load_only", "load_only.{name}.element_set", "element_set"),
+];
 
 /// The role of a region whose features give it more than one.
 pub const CONFLICT: &str = "conflict";
