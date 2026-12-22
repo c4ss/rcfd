@@ -561,3 +561,16 @@ now makes a link on Unix; what it checks is unchanged.
 **Registration of its repeat, before the run.** `ensure_holder_f1239`, all its tests, 40 times on each system: 0 failures. The
 mutation `old` once on each: H2 and H3 fail and no other test does; the mutation `wait` once on each: H1, H2, H4 and H5 fail and
 no other. Clippy and fmt pass. Beside them, without a rule: `runner_wfix` f04 with 200000 steps, 5 times on each system.
+
+## Addendum 9: the repeat of addendum 8 (2026-12-22)
+
+Run 51185322519 on 1f401b03e, workflow `repeat.yml` in the scratch folder of addendum 2. Every rule is met.
+
+- `ensure_holder_f1239` passes 40 of 40 on windows-latest and 40 of 40 on ubuntu-24.04. Clippy and fmt pass on both.
+- The mutation `old` fails H2 and H3 only, `wait` fails H1, H2, H4 and H5 only, on both systems.
+- `runner_wfix` f04, measured for a separate item: 3 s after the restart the solver is at step 21000 to 30000 on windows and
+  36000 to 54000 on ubuntu, by the machine. With the test's 40000 steps the run is over on the faster ubuntu machines (20 of
+  20 failures in addendum 6) and not on the slower one (it passed in addendum 8). With 200000 steps 5 of 5 pass on each
+  system, 13 to 36 s each; with 400000, 5 of 5 on each, 35 to 54 s. The test is not edited.
+
+What stays: a runner of an older version found between its lock and its record is answered at once on Windows.
