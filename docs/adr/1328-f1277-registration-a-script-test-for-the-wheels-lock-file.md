@@ -42,3 +42,40 @@ Done if every row is met; a missed row makes the item partial.
 ## Not covered
 
 Whether the lock file is current in what lies below the registry crates, which only cargo can say; the workflow of F-1215 does. Activated optional dependencies are not derived from features.
+
+## Addendum 1: results (2026-12-22)
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 | fails on d1659c0e4 with one fault | `rcfd-io: miniz_oxide is missing`, no other | yes |
+| T2 | passes at the head | 3 of 3 tests | yes |
+| T3 | the exact faults | all as stated, first run | yes |
+| T4 | at most 1 s | 0.31, 0.34 and 0.31 s on the loaded machine | yes |
+| M1 (committed) | the test fails | fails, naming `rcfd-io` and `miniz_oxide` | yes |
+| M2, M3 | T3 fails | `test_names` fails on both | yes |
+| L | only the index not current; the patch applies | as stated | yes |
+
+Beside the registered checks: with the manifests of 380270465 (`lead-land9-1222`, batches 9 and 10) and this branch's lock file the test passes too, so that merge needs no change of the lock file. No hosted run: `python -m unittest discover -s scripts -p "test_wheel_lock*.py"`, the job's command with a narrower pattern,
+finds and passes the file here. The job is red when it fails, as for every script test; it needs Python 3.11 or later (`tomllib`), and the job takes the newest 3.x.
+
+Deviations: none. Size (actual) below.
+
+Size (actual): done; 0; 0; 0; 30000
+
+Decision by the registered rule: **done**.
+
+Open questions for the maintainer: none.
+
+### For the lead: roadmap entries
+
+F-1277 is not in the roadmap yet; `roadmap_proposals.py check` accepts the proposal only once it is entered. The item as proposed: phase 7, deps F-1215.
+
+> Title: A script test finds a stale lock file of the Python wheel
+
+> Acceptance: Every limit not stated here is registered in the ADR before the run. A script test in scripts/, which ci.yml's job scripts finds by its name, compares python/rcfd-py/Cargo.lock with the manifests it is made from, without cargo: for the wheel's crate and every workspace crate it reaches, the names of the normal and build dependencies in Cargo.toml are those the lock file lists (an optional one may be absent), the crate's version is the locked one, and the locked version of a registry crate meets the requirement. It fails on d1659c0e4 naming rcfd-io's miniz_oxide, passes with the lock file of F-1215, takes at most a second, and a committed mutation is caught.
+
+> status: done
+
+> ADR 1328, 2026-12-22, done: scripts/test_wheel_lock_f1277.py compares python/rcfd-py/Cargo.lock with the manifests of the wheel's crate and of the workspace crates it reaches (names of the normal and build dependencies, crate versions, version requirements) and calls no cargo; on d1659c0e4 its one fault is rcfd-io without miniz_oxide, with F-1215's lock file it passes, in about 0.3 s; three of three mutations caught. What lies below the registry crates only cargo checks (F-1215's workflow).
+
+The status and the note are in `docs/roadmap/proposals/1328-F-1277.json`.
