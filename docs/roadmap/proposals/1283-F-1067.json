@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1283",
+  "item": "F-1067",
+  "base": "749d52a28bcdfe0190822c21d6f433e6a91d96d2",
+  "status": "partial",
+  "note": "ADR 1283, 2026-12-22, partial: ADR 1274's table was run again in one registered run with its corrected set-ups, unchanged limits and the implicit periodic partner of ADR 0664 on the sector (a library setting), and every row of it held, among them the light rotor's decay at I = 0.02 that no run had seen (sector 4.5e-3, annulus 4.6e-3, limit 2.15e-2); ADR 1274's misses stay on record: the sector's decay without the implicit partner (4.85e-2, measured again) and the first set-ups of the table torque at I = 0.01 and of the step that stops on the sector; with k-omega SST a further trial of a step used to start from the k, omega and nut of the trial before, and step_implicit now puts the turbulence state and the face viscosity back, so that two trials at one speed are equal bit for bit and a stopped step leaves the state of its start; one new row, T4 (the same SST run with every relaxation), missed because its fixed factor 0.3 could not converge within the cap, and holds with the added inertia's factor after amendment 1 (6.6e-12, limit 1e-8).",
+  "gap": "Every acceptance row held in ADR 1283's registered run, but its row T4 (the same SST run with every relaxation) missed through its own set-up and passed only after an amendment: by the registered rule an unamended run of T4 is open. On a sector the decay needs rotational_periodic_implicit (ADR 0664), without which it misses (4.85e-2, limit 2.15e-2). No case key selects it or the implicit coupling: motions.<n>.coupling waits for the maintainer's word on motions_connectors_f1069.rs.",
+  "follow_ups": []
+}

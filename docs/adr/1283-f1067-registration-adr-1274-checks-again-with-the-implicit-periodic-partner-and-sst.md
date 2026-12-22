@@ -152,3 +152,76 @@ The corrected test takes the added inertia's factor in place of 0.3. The wall ce
 one step, so the fluid inertia of one step is `I_1 = dt nu 2 pi R1^3 L/dn = 1.005e-4`, and `w = I/(I + I_1) = 0.9087`. With a wall
 viscosity up to 4 times the molecular one the residual falls by at least 0.27 per iteration: 18 iterations at most. The limit, the
 cap, the tolerance and everything else stay. The failed test stays as an ignored record. No library code changes.
+
+## Addendum 1: results (2026-12-22)
+
+Release profile, `CARGO_BUILD_JOBS=2`. TC was run on the library of 749d52a28 with the SST test file alone added. The registered
+run was made once at f6f4a07ce, after clippy on the new tests: 41 tests passed, one (T4) failed, S1 on the annulus included.
+The corrected T4 was run once at e35d03034. Only comments of the library changed after the registered run.
+
+| Check | Limit | Measured (annulus; sector) | Met |
+| --- | --- | --- | --- |
+| TC before the code | T2 fails | velocity, pressure, flux, face viscosity, k, omega and nut differ after every step; 2 to 3 iterations | yes |
+| T1 one sub-iteration with SST, 10 steps | bits equal | equal; equal | yes |
+| T2 two trials at one speed, 5 steps | bits equal; 2 iterations | equal, 2; equal, 2 | yes |
+| T3 a stopped step; three further steps | bits equal | equal; equal | yes |
+| T4 as registered | `1e-8` | least squares 0; **the factor 0.3 stopped the run in step 1**; sector not reached | **no** |
+| T4 amended (amendment 1) | `1e-8` | `6.6e-12`; `5.6e-12` | yes amended |
+| T4c | `> 1e-8` | `1.13e-1`; `1.13e-1` (in the amended run) | yes amended |
+| T5 a failing `install` | 1 save, 2 rewinds, bits equal | 1, 2, equal; the error names it | yes |
+| E1; E2; E3 | `>= 10`; `<= 1`; `>= 10`, `<= 1` | 1.3e9; 1; 8.1e9, 1 | yes |
+| C | all, `<= 20` | every step; at most 14 (fixed 0.2, sector) | yes |
+| M (sector) | `1e-8` | at most `3.8e-11` | yes |
+| S1; S1h | `2.15e-2`; `9.7e-3` | `1.286e-2`, `4.91e-3`; `1.271e-2`, `4.95e-3` | yes |
+| DL `I = 0.01` | `2.15e-2` | `4.90e-3`; `4.82e-3` (not blind) | yes |
+| DL `I = 0.1` | `2.15e-2` | `3.07e-3`; `2.98e-3` (not blind) | yes |
+| **DL `I = 0.02`, unseen** | `2.15e-2` | `4.62e-3`; `4.53e-3` | yes |
+| DLp the sector without the partner, `I = 0.01` | `> 2.15e-2` | `4.85e-2`: ADR 1274's miss, again | yes (control) |
+| S2 `I` = 0.01, 0.1 | `2.45e-2` | `1.587e-2`, `1.575e-2`; `1.550e-2`, `1.543e-2` | yes |
+| S2h | `1e-3` | `3.5e-5`, `1.5e-4`; `3.2e-5`, `1.0e-4` | yes |
+| S3 `I` = 0.01, 0.1 | `1.28e-2` | `7.83e-3`, `7.75e-3`; `7.69e-3`, `7.57e-3` | yes |
+| S3h | `1e-3` | `6.2e-5`, `1.5e-4`; `1.9e-5`, `1.4e-4` | yes |
+| X | `1e-8` | `5.4e-9`; `8.3e-9` | yes |
+| O; Oh, both relaxations | `9.91e-3`; `1e-3` | `3.85e-3`, `3.1e-5`; `3.85e-3`, `3.1e-5` | yes |
+| G mass; GCL | `1e-10`; `1e-12` | at most `2.0e-14`, `2.2e-14`; `3.1e-14`, `1.9e-14` | yes |
+| B1; R1 to R4; H1; H2; H3 | as ADR 1274 | bits equal; restored; seven refusals; equal; stops at step 1 at the cap; refused | yes |
+| DLc, S2c, S3c, Oc | fail their check | at least 0.165, 0.115, 0.121; `3.85e-3` | yes |
+| BH; B | passing | 3 passed; 9 passed | yes |
+| X0 | pass | 0 failed: rcfd-api lib 165 and the files named, rcfd-fv lib 117, rcfd-turb lib 25, `docs_site` | yes |
+
+With the partner the sector now agrees with the annulus where the lag had shown: Oh `3.1e-5` (ADR 1274: `2.9e-4`), S3h at 0.01
+`1.9e-5` (`3.9e-4`). The old file's sector tests, without the partner, gave ADR 1274's numbers again.
+
+**What was wrong with SST.** Not a second time step of k and omega: their old levels are fixed once per step. A further trial
+started from the k, omega and nut the trial before had left, so the converged step depended on the path, and a stopped step left
+them changed. An explicit run, and every run without `set_rotation_coupling`, was never affected.
+
+Mutations, on the worktree, each restored: MV1 by T2, T3 and T5; MV2 by T3; MV3 by T5; MV4 by T2 and T3; ADR 1274's MU4 by R, T3, T5
+and H2. MV1 is committed. In MV4 the first kept state is replaced by the step's own where the cell counts differ, or it could not
+have been put on the other pair. MV4 and MU4 ran in a second call of the script, whose text anchor for MV4 rustfmt had wrapped.
+
+Clippy (`-D warnings`, all targets) and rustfmt are clean for rcfd-fv, rcfd-turb and rcfd-api; all 376 mutation patches apply.
+
+Deviations: amendment 1. Not run: the ignored records again. Not covered, as registered: the accuracy of a sub-iterated SST
+rotor, and SST together with the implicit partner. The case keys stay held.
+
+Size (actual): partial; 1; 1; 0; 300000
+
+Decision by the registered rule: **partial**. Every row that carries ADR 1274's acceptance clauses held in the one registered run
+without amendment, but T4 missed in it, by my set-up, and the rule asks for every row.
+
+### Open questions for the maintainer
+
+None new. ADR 1274's two questions, the case keys and the key of the implicit partner, stay open.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1283, 2026-12-22, partial: ADR 1274's table was run again in one registered run with its corrected set-ups, unchanged limits and the implicit periodic partner of ADR 0664 on the sector (a library setting), and every row of it held, among them the light rotor's decay at I = 0.02 that no run had seen (sector 4.5e-3, annulus 4.6e-3, limit 2.15e-2); ADR 1274's misses stay on record: the sector's decay without the implicit partner (4.85e-2, measured again) and the first set-ups of the table torque at I = 0.01 and of the step that stops on the sector; with k-omega SST a further trial of a step used to start from the k, omega and nut of the trial before, and step_implicit now puts the turbulence state and the face viscosity back, so that two trials at one speed are equal bit for bit and a stopped step leaves the state of its start; one new row, T4 (the same SST run with every relaxation), missed because its fixed factor 0.3 could not converge within the cap, and holds with the added inertia's factor after amendment 1 (6.6e-12, limit 1e-8).
+
+> gap: Every acceptance row held in ADR 1283's registered run, but its row T4 (the same SST run with every relaxation) missed through its own set-up and passed only after an amendment: by the registered rule an unamended run of T4 is open. On a sector the decay needs rotational_periodic_implicit (ADR 0664), without which it misses (4.85e-2, limit 2.15e-2). No case key selects it or the implicit coupling: motions.<n>.coupling waits for the maintainer's word on motions_connectors_f1069.rs.
+
+A further registration that runs the T rows once, as they are now, would close the item by the rule. The follow-up
+`implicit-rotation-coupling-case-keys` of ADR 1274 stands; none is added. The same entries are in
+`docs/roadmap/proposals/1283-F-1067.json`.
