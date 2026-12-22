@@ -1,0 +1,150 @@
+# ADR 1281: F-1119 registration: cell zones excluded from the flow, removed before the run, their cut faces a patch
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1119 and before any run of its checks.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1119-flow-zone-excluded.md` ([the brief](briefs/f1119-flow-zone-excluded.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1119-flow-zone-excluded`, base
+879e61daf, worktree `E:/projects/cfd/rcfd/.claude/worktrees/f1119-flow-zone-excluded`, scratch folder
+`E:/projects/cfd/w49i-work/f1119-flow-zone-excluded-scratch`. The part is the whole item.
+
+Size (agent): done; 0; 0; 1; 900000
+
+(Expected done; no further registration; no test over two minutes; one question, the held role row; about 900 000 bytes
+read.)
+
+## The acceptance (F-1119, `docs/roadmap.json`)
+
+> Every limit not stated here is registered in the ADR before the run. An optional key of the flow case lists cell zones
+> excluded from the flow; the mesh is reduced to the other cells before the run, the faces between kept and removed cells
+> becoming a patch named after the zone, which boundaries must condition (refused, located, when it does not); a box mesh with
+> an inner block excluded gives the topology and geometry of the same box built without that block (after the registered
+> renumbering) and its run within 1e-12 relative of the run on that mesh; a zone that empties the mesh or disconnects it is
+> refused with its place. The schema golden gains only the new key; that golden edit is additive and waits for the
+> maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives
+> the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.
+
+## What was read
+
+AGENTS.md, the rules and the brief, whole; the entries of F-231 and F-1115 to F-1119; ADR 0942's lines on
+`cfd-excluded-region`; ADR 1276 whole. The code: `rcfd-mesh/src/mesh.rs` (types, `from_topology`, `from_cell_faces`,
+`validate`), `edit.rs` and `gen.rs` in part; `rcfd-fv/src/geometry.rs` (`periodic_pairs`); of rcfd-api `sim.rs` (`build_mesh`,
+`Simulation::new`), `mesh_interfaces.rs`, `periodic_pairs.rs`, `mesh_transform.rs`, `comp.rs` in part, `features.rs`,
+`validate_case.rs`, `participation.rs`, `setup_graph.rs`, `feature_rules.rs`; `rcfd-workspace/src/inventory.rs`. No published
+source is needed: the item adds no numerical method, only a subset of a mesh, derived below. No vendor document was read.
+Nothing was built or run.
+
+**No subset function exists.** F-231 (`rcfd_mesh::edit`) merges, transforms, extrudes and splits patches; its own note names
+the separation of cell zones as not done. `mesh_interfaces.rs::block` and its copy in `sim/sliding.rs` split two blocks that
+share no node: they make no cut faces and drop periodic pairs and face zones.
+
+## Design
+
+- **D1, the key.** An optional table `[mesh.exclude]` with one list `zones` of cell zone names, default empty. An optional
+  field must be an object (`Schema::optional`), so the list sits in a table of its own; a case without it keeps its data,
+  text and hash (ADR 0155).
+- **D2, the place.** `build_mesh` reduces the mesh after the file, the scale, `mesh.periodic_pairs` and `mesh.interfaces` (or
+  the generator) and before `[mesh.transform]`. Everything that builds a case's mesh sees the reduced one: the run, `rcfd
+  check`, the preview, `validate_case`, `inspect_mesh`.
+- **D3, the renumbering**, a new module `rcfd_mesh::subset`. The removed cells are the union of the zones. Kept cells keep
+  their order. Kept internal faces keep their order: the map of kept cells is increasing, so the order by (owner, neighbour)
+  that `Mesh::validate` asks for is kept. Then every old patch with a face left, its faces in their order and its kind, partner
+  and rotation unchanged; a patch with no face left is dropped. Then one patch per zone, in the order of the list, of kind
+  wall, named after the zone: the faces between a kept cell and a cell of the zone, in their old order. A cell in two of
+  the zones belongs to the first in the list. A cut face whose kept cell was the neighbour has its loop reversed, because its
+  normal must leave the kept cell. A zone that touches no kept cell gives no patch. Points of no kept face are dropped, the
+  others keep their order. Cell zones, face zones (cut faces included) and node sets are renumbered; the listed zones and a
+  set with nothing left are dropped.
+- **D4, connection.** Two cells are connected when they share an internal face or a face pair of a periodic patch, the only
+  ways a flux passes. A mesh can have separate parts before the reduction (the blocks of a mixing plane); the rule is
+  that no such part is left in more than one piece. Removing a whole part is allowed.
+- **D5, refusals**, at `mesh.exclude.zones` with the zone named in the message. From the settings: an empty name, a name listed twice,
+  and the key together with `[mesh.sliding]`, `[dynamic_mesh]` enabled, `[mesh.adapt]`, `[mesh.overset]` or `[cosim]`. These build or move
+  their meshes on paths that do not call `build_mesh` alone, so the key would be ignored or is not checked there. From the mesh: no
+  such cell zone; a zone without cells; no cell left; a part split (the number of pieces and the place of the smallest);
+  a patch that already has the zone's name; a periodic face removed without its partner. When several zones are listed, the one
+  named is the first from which every longer prefix of the list still fails.
+- **D6, the condition.** `Simulation::new` refuses a cut patch without a `boundaries` entry at `boundaries.<zone>`, before
+  anything else reads the mesh. The incompressible solvers refuse any such patch today; the compressible ones do not.
+- **D7, the registry.** One feature `excluded_zones` (flow, switch `mesh.exclude.zones`, off when empty, attached to a cell zone),
+  with the conflicts of D5 written in the feature. It appears in `list_features`; `validate_case` gives VC250 on a conflict.
+- **D8, `validate_case` and `inspect_mesh`.** The reduced mesh does not hold the excluded zone, so VC200 would call the key's
+  own name missing: the key's references are left out of that check when the mesh was built, which has checked them. Any other
+  key that names the zone gets VC200 or VC220 as for any missing zone. The set-up graph gets the zone as a region node of state
+  `excluded`, and `inspect_mesh` with the case a region {`entity`: `cell_zone`, `name`, `size`: 0, `state`: `excluded`}.
+- **D9, the role, held.** The row `("excluded_zones", "excluded")` of `ROLE_FEATURES` makes `rules("flow")` 3 long, and the existing
+  unit test `e2_every_role_feature_is_in_the_registry` (`participation.rs`) asserts `(2, 1)`. By the brief the test is not edited
+  and the row is **held**. `derive` is prepared for it: a rule whose role is `excluded` adds the regions it names that the mesh no
+  longer has. The row is applied once in the worktree for check H1 and taken out again.
+
+Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the table of D1, the refusal of a name clash
+rather than a second name, the first zone's right to a shared cell, D4's rule for meshes in several parts.
+
+## The meshes
+
+`box_mesh` and `box_2d` with cell zones added, written as native mesh files. The comparison mesh of each is built in the test
+from the kept cells alone by `Mesh::from_cell_faces`, a route that uses no code of D3: its points are the lattice nodes of kept
+cells, x fastest; its cells the kept cells in the same order; its patches listed in D3's order.
+
+| Mesh | Grid | Zones excluded |
+| --- | --- | --- |
+| A | 12 x 8 x 6 on 0.9 x 0.5 x 0.4 | `block`: cells 4..7, 3..5, 2..4, inside the box |
+| B | 16 x 9 x 1 (`box_2d`) on 1.1 x 0.7 | `a`: 5..8 x 0..3, on the wall `ymin`; `b`: 7..10 x 0..4, overlapping `a` in 7 x 0..3 |
+| C | 10 x 6 x 1 on 1.0 x 0.6 | `front`: the column x = 0, so that `xmin` is lost whole |
+| D | 10 x 6 x 1, periodic in x | `bar`: 4..6 over the full height; the rest is connected through the pair only |
+| E | 10 x 6 x 1, periodic in y | `pin`: 4..6 x (0 and 5), on both patches of the pair; `half`: 4..6 x 0 only |
+
+Runs. RA on A: steady `simplec`, `linear_upwind`, energy on, inflow at `xmin`, outlet `xmax`, the block a no-slip wall at a fixed
+temperature, 60 iterations. RB on B: `piso`, 20 steps, energy on, `a` and `b` walls at different temperatures.
+
+## Checks
+
+The tests are `crates/rcfd-api/tests/mesh_exclude_f1119.rs`, `crates/rcfd-mcp/tests/excluded_zone_f1119.rs` and unit tests
+in the new modules.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| T1 topology of A to E (`pin`) against the comparison mesh: points, owners, neighbours, loops (same turn, any first vertex), patches with name, kind, start, size, partner | 0 differences | acceptance ("gives the topology") | 0 | exact | code verification |
+| T2 geometry of the same: face centres, area vectors, cell centres, volumes | 1e-12 relative to the largest value | acceptance ("and geometry"); tolerances row 2 | 1e-15 | 1000 | code verification |
+| R1 runs RA and RB on the reduced mesh and on the comparison mesh: U, p, T, largest difference over the largest value; the same number of iterations or steps | 1e-12; equal | acceptance ("its run within 1e-12 relative") | 1e-14 | 100 | code verification |
+| Z1 zones: a cell zone, a face zone and a node set that cross the block, renumbered; those inside it dropped | equal to the lists written in the test | acceptance (the mesh "reduced to the other cells") | equal | exact | code verification |
+| K1 refusals of D5: each at its path, with the zone named; two zones that empty or split the mesh only together name the second; `bar` without the periodic pair is refused, with it accepted; `half` refused | as stated | acceptance ("refused with its place") | equal | exact | code verification |
+| K2 the cut patch without `boundaries`: `simplec`, `piso` and compressible refused at `boundaries.block`; with it, set up | as stated | acceptance ("refused, located") | equal | exact | code verification |
+| K3 a source on the excluded zone is refused at its key | as stated | D8 | equal | exact | code verification |
+| V1 `validate_case` on A's case: `ok`, no VC200; `block` a graph node of state `excluded`; a porous source on `block` gives VC200 or VC220 at its key; with `dynamic_mesh.enabled` VC250 | as stated | the brief | equal | exact | code verification |
+| V2 `inspect_mesh` on A's case: `block` once as a zone of state `excluded`, once as a patch of 32 faces | as stated | the brief | equal | exact | code verification |
+| V3 `list_features` holds `excluded_zones` with its switch and attachment | as stated | the brief | equal | exact | code verification |
+| H1 the held row, applied for this check only: `block` has the role `excluded` in both replies; with a solid on it VC260 with both paths. In the committed code the same through `derive_by` in a unit test | as stated | the brief; F-1117 | equal | exact | code verification |
+| D1 `zones = []` and no table: the same mesh hash; a case without the table: text, JSON and hash without a trace of it; `case_hashes_w48u`, `w48v_case_hashes` unedited | equal; pass | acceptance ("defaults keep their bits") | equal | exact | unchanged default output |
+| BH `baseline_hashes`, unedited | pass | acceptance | pass | exact | unchanged default output |
+| S1 the Studio inventory gains the row `case:mesh.exclude.zones` and loses or changes none | 1 added, 0 removed | acceptance ("gains only the new key") | 1; 0 | exact | unchanged default output |
+| X1 rcfd-api, unedited: `feature_registry_f1108` to `_f1113`, `_f1140`, `_f1230`, `case_schema_page`, `rules_w19c`, `mesh_interfaces_f1030`, `mesh_params`, `mesh_transform_w48u`, `motions_connectors_f1069`, `sliding_named_interface_f1031`, the three `validate_case_mesh_topology` files | pass | rules 3 and 7; the brief | pass | exact | unchanged default output |
+| X2 rcfd-mcp, unedited: `region_roles_f1117`, `setup_graph_f1076`, `inspect_mesh_f1023`, `inspect_mesh_recipe_f1089`, `inspect_mesh_families_f1158`, `validate_case_f1032`, `validate_case_corrected_f1032`, `validate_case_feature_rules_f1116`, `rotor_rules_f1033`, `list_features_f1026`, `list_features_f1114`, `overset_features_f312`, `tool_list_f275`, `golden_every_tool_f1001`, `doc_counts_f1021` | pass | rules 3 and 7 | pass | exact | unchanged default output |
+| X3 `--lib` of rcfd-mesh, rcfd-api, rcfd-workspace, rcfd-mcp; `docs_site` of rcfd-cli; `npm test` of the Studio's unit specs that read the inventory | pass | rule 7 | pass | exact | unchanged default output |
+| NC the comparisons of T1 and T2 on a comparison mesh whose block is one cell shorter, and on one with one point moved by 1e-9 | a difference each | tolerances (negative control) | differ | exact | code verification |
+
+An existing test of X1 or X2 that the registry entry breaks is not edited: by the brief that part is then held and reported.
+
+Mutations (rule 16), each on the worktree with the file restored after it. MU1 is committed as
+`crates/rcfd-api/tests/mesh_exclude_f1119.mutation.patch`.
+
+- MU1 a shared cell belongs to the last zone of the list: T1 (B) expected.
+- MU2 the loop of a cut face is not reversed: T1 expected (the mesh does not validate).
+- MU3 periodic pairs do not connect: K1 (`bar`) expected.
+- MU4 the split is not checked: K1 expected.
+- MU5 `Simulation::new` does not check the cut patch: K2 (compressible) expected.
+- MU6 the conflict with `[mesh.adapt]` is not checked: K1 expected.
+- MU7 `validate_case` checks the key's own names: V1 expected.
+
+## Decision rule
+
+Done when every row is met; the held row of D9 is not part of the acceptance and does not make the item partial, and the
+report says in plain words that it is held. Partial when any other row misses or is not run; the miss is kept as an ignored
+`*_known_miss` test with its limit and diagnosed. The hosted gate is started once at the end and its result is the lead's to read.
+
+## What is not covered
+
+The checks of participation (F-1118). Excluding cells chosen by box or register. The key with sliding, moving, adapted, overset
+or co-simulated meshes: refused. Baffles: a zone without thickness has no cells. Validation against a measured case: the
+item claims none.
