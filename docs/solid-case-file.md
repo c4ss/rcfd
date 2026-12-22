@@ -53,6 +53,7 @@ file together.
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix; the last four are read outside the schema, as `rotating.campbell` is) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
+| `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -809,3 +810,51 @@ elements without the part; the place of the reference does not change the result
 The table has a schema of its own (`load_only_schema`), outside the schema of the file, so a schema listing and
 `list_features` do not show it. `validate_case` and `inspect_mesh` give the set the role `load_only`; a set that another
 key also makes excluded or rigid is the error `VC260` with every path.
+
+## Shell sections
+
+**`[shell_sections.<name>]`** (F-1040, [ADR 1288](adr/1288-f1040-registration-shell-sections-in-the-solid-case-file.md)) makes
+an element set a shell with a thickness and a material, or with a layup.
+
+```text
+[shell_sections.skin]
+element_set = "skin"                       # a physical surface group of the .msh file
+thickness = "2 mm"
+material = "steel"
+
+[shell_sections.spar]
+element_set = "spar"
+plies = [                                  # bottom (-normal side) first
+  { material = "ud", thickness = "0.5 mm", angle = 0.0 },
+  { material = "ud", thickness = "0.5 mm", angle = 90.0 },
+]
+orientation = [1.0, 0.0, 0.0]
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+rotations = ["x", "y", "z"]                # holds the rotations of shell nodes at zero
+```
+
+- **Mesh.** In a Gmsh file the surface groups the sections name become shells ([mesh import](mesh-import.md)); the other
+  surface groups stay surface and node sets. A native mesh file already holds its shells. Every shell needs one section, and a
+  section takes whole blocks.
+- **Materials.** `material` and the plies name a `[materials.<name>]` or, in a ply, also an `[orthotropic_materials.<name>]`.
+  Such a material needs no `element_set` and is then used by the sections only. The angle turns the ply's first material axis
+  about the shell's normal, from the projection of `orientation` on each facet, or from the element's own first axis without
+  it. A layup takes quadrilaterals only.
+- **Rotations.** `components` holds translations; a clamped shell edge also needs `rotations`. With `rotations`, `components`
+  may be left out.
+- **Analyses**: static, modal, `[buckling]`, `[prestressed_modal]` and `[rotating]` (also with `coriolis = true`), with gravity,
+  centrifugal and nodal loads. `[harmonic]`, `[transient]`, `[direct_harmonic]`, `[radiated_sound]`, `[fatigue]` (F-982) and
+  `[random_vibration]` (F-983) are refused, and so are `[load_only]`, `[nonlinear]`, `[time_stepping]`, `[cyclic]`,
+  `[cyclic_modal]`, `[reduction]` and `[superelements.<name>]`.
+- **Shells and solids that share nodes are refused**: a solid node has no rotation, so the two need a joint, and the file has
+  no key for one. `mesh.excluded_sets` can take the solid out.
+- **Output.** The report lists the sections under `shell_sections` (elements, thickness, plies, mass per area). In place of
+  `stress` a static report has `shell_resultants`: the largest membrane force, moment and shear force component per length and
+  the largest von Mises stress on the two faces, each with its element. For a layup the faces are those of the outer plies;
+  the inner plies are not reported (F-1041). The `reactions` are forces, without the moments.
+
+The table has a schema of its own (`shell_sections_schema`), outside the schema of the file, and the feature registry does not
+have it yet.

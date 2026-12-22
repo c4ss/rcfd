@@ -106,17 +106,17 @@ the mesh that `mesh.quadratic = true` makes from the same Tet4 file.
 The caller names the physical surface groups that are shells. Their linear triangles and quadrilaterals become Shell3 and
 Shell4 blocks with an element set and a node set of the group's name. Every other surface group gives the surface and node
 sets the solid case gives it. A shell node is the solid's node where the file uses the same tag or the same position, so
-shells and solids that touch share their nodes. Block properties (thickness, layup) are not set: they will come from the
-shell sections of F-1040. With shell groups named, these are refused, each with the group and the count:
+shells and solids that touch share their nodes. The reader sets no block properties (thickness, layup): in a solid case
+they come from [`[shell_sections.<name>]`](solid-case-file.md#shell-sections) (F-1040). With shell groups named, these are refused, each with the group and the count:
 
 - a quadratic surface element in a shell group;
 - an element in no physical group;
 - a physical name used for both a surface group and a volume group;
 - a surface element in two shell groups.
 
-Mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused too. Nothing else in rcfd
-calls this reader yet. The solid case, the flow case and the command line read Gmsh files as before, and no solid-case key
-names shell groups yet.
+Mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused too. A solid case with
+`[shell_sections.<name>]` tables uses this reader, with the element sets of the tables as the shell groups. A solid case
+without them, the flow case and the command line read Gmsh files as before.
 
 ## The native mesh file `.rcfdmesh` (F-1087)
 

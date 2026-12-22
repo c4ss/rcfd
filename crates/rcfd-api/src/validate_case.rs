@@ -954,7 +954,9 @@ fn solid(input: &Input) -> Report {
             ("surface_set", surfaces),
         ];
         let refs = references(&atts, &settings);
-        let named = check_refs(&refs, &regions, &mut out);
+        let mut named = check_refs(&refs, &regions, &mut out);
+        // F-1040 (ADR 1288 D10): the table is outside the schema; a set that does not exist is refused by the build
+        named.extend(case.shell_section_sets().map(|s| ("element_set".to_string(), s)));
         unassigned(&regions, &named, &BTreeSet::new(), &mut out);
         sets = Some(regions);
     }
