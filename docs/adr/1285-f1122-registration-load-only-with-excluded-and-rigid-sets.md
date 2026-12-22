@@ -133,3 +133,31 @@ leaves the decision to the lead. The status of F-1122 does not change with this 
 Rigid with excluded and `rigid_sets.<name>.element_set` (F-1121). The three keys together. The other analyses of a combined case: they take
 the same built model, which K compares by its static and modal results. Conflicts of roles between sets of different names that share
 elements (D1). Shells and beams.
+
+## Addendum 1: the first run, two faults of its set-up, and the corrected run (2026-12-22)
+
+Written after the one run of every registered test (code of 4eebd9ba0) and before any corrected run and any mutation. All rows but
+two were met in it. No library code and no limit changes.
+
+**K and KT stopped at their fourth of 24 members.** K1 Hex8 static, Hex8 modal and Tet10 static were equal. K1 Tet10 modal was refused by
+the eigensolver: 200 iterations, residuals of the first two pairs 1.9e-10 and 1.4e-10 against its tolerance of 1e-10 in the relative
+measure. No comparison was made there or after it, so 20 members are **not measured**. The likely cause is the measure: the first two bending
+modes of this slender bar lie far below the largest eigenvalues of a Tet10 mesh, and the relative residual then stops at the rounding of `K x`. The
+case key `residual_test = "backward"` (ADR 0354) is made for that. If it is so, the mesh by hand is refused in the same words.
+
+Correction: the Tet10 modal cases take `residual_test = "backward"`; all else stays. One row is added:
+
+| # | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| KR | K1 Tet10 modal with the default measure, on the mesh by hand: refused with the message of the case with the key | equal messages | ADR 1279 D2, as K | equal | exact | code verification |
+
+`k_kt_the_exclusion_gives_the_bits_of_the_mesh_by_hand` stays as an ignored record; `k_kt_kr_the_exclusion_corrected` has every member.
+
+**`nodal_mass_f1122` failed with the Euler load at twice its value (2.000).** That is the mutation MU7 of ADR 1282, not the code: the test
+binary was the mutated one of 01:05. The mutations of ADR 1282 were built on a copy in the same `CARGO_TARGET_DIR`; cargo gives the copy's crates
+the same file names and takes a build that is newer than the sources as fresh, and `rcfd-fem` has not changed since. The registered
+run of ADR 1282 was made before its mutations and is not touched by this. In the run above, a build left by a copy may have been
+used elsewhere too, so the whole run is repeated: every crate of the workspace is removed from the target folder first, and mutations get a target
+folder of their own from now on.
+
+The corrected run is the full list of the registration, once.
