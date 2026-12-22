@@ -16,9 +16,9 @@ Filed by the agent with the lead's words; the lead's message gave no size and no
 
 ## Reading list
 
-- AGENTS.md
-- docs/process/agent-rules.md
-- docs/roadmap.json (F-1115)
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341
+- docs/roadmap.json 1539
 
 ## Task
 
