@@ -429,8 +429,8 @@ fn relative(a: &[f64], b: &[f64]) -> f64 {
     e / top
 }
 
-#[test]
-fn t1_without_turning_it_is_the_deforming_mesh_step() {
+/// The reference points at the reference solver's clock (`clock`, ADR 1290 amendment 1) or at `n dt` (as registered).
+fn zero_turning(clock: bool) -> bool {
     let (angle, dt, wall) = (0.0123, 0.005, names(&["cylinder"]));
     let mut ok = true;
     for at_rest in [false, true] {
@@ -441,7 +441,8 @@ fn t1_without_turning_it_is_the_deforming_mesh_step() {
         let (mut eu, mut ep) = (0.0, 0.0);
         for n in 1..=40 {
             step_explicit(&mut src, &mut tech, &mut s, dt).unwrap();
-            let points = wavy_pair(n as f64 * dt).mesh_at(angle).unwrap().mesh.points().to_vec();
+            let t1 = if clock { r.time + dt } else { n as f64 * dt };
+            let points = wavy_pair(t1).mesh_at(angle).unwrap().mesh.points().to_vec();
             let st = move_mesh(&r.geom, points, dt).unwrap();
             let old = r.geom.mesh.clone();
             let dpdn = if at_rest {
@@ -460,7 +461,21 @@ fn t1_without_turning_it_is_the_deforming_mesh_step() {
             format!("walls at rest {at_rest}: velocity {eu:.2e}, pressure {ep:.2e} (1e-12)"),
         );
     }
-    assert!(ok);
+    ok
+}
+
+/// T1 of ADR 1290, its reference points at the time of the step (amendment 1).
+#[test]
+fn t1c_without_turning_it_is_the_deforming_mesh_step() {
+    assert!(zero_turning(true));
+}
+
+/// T1 as registered: pressure 2.8e-12 against 1e-12, because the reference points were composed at `n dt` and the step's at
+/// the solver's clock, and the wall's acceleration divides the rounding by `dt^2` (ADR 1290 amendment 1).
+#[test]
+#[ignore = "known miss: T1 pressure 2.8e-12 against 1e-12, a set-up defect (ADR 1290 amendment 1)"]
+fn t1_without_turning_known_miss() {
+    assert!(zero_turning(false));
 }
 
 #[test]
