@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1040,
+    "case_key": 1041,
     "monitor_format_key": 6,
-    "total": 1476
+    "total": 1477
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -897,6 +897,7 @@
     {"id":"case:mesh.sliding.angular_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.coincidences.coupled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.interface","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:mesh.sliding.keep_interface_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.motion","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.sliding.planar.slide_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.planar.stator_nx","kind":"case_key","source":"settings.schema","type":"integer"},

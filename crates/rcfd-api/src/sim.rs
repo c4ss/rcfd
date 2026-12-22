@@ -3189,8 +3189,8 @@ impl Simulation {
     /// Keep the old flux and its Rhie-Chow defect on the interface faces of a `[mesh.sliding]` run in every step in which the
     /// rotor does not turn (F-1251, ADR 1292): a rotor at rest is then the run without the table. A new run does not. A rotor
     /// that starts after a rest gets a pressure pulse in its first turning step. Refused, with the run unchanged, for a run
-    /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. No case key
-    /// selects it.
+    /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. A case with
+    /// `mesh.sliding.keep_interface_flux = true` makes this call when it is built (F-1257, ADR 1327).
     pub fn set_sliding_keep_interface_flux(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("keeping the interface flux: the case has no [mesh.sliding]".into());
