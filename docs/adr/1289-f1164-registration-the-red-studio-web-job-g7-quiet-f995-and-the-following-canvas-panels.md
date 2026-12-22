@@ -204,3 +204,49 @@ D1: no file under `crates/`, no existing spec, golden or hash table is touched. 
 > F-1164: partial. The proposal is `docs/roadmap/proposals/1289-F-1164.json`. After the answers to questions 1 to 3, what is left is G4: G7 in 3 of 3 whole `npm test` runs.
 
 > F-1239: this branch's change of `Canvas.tsx` and `FieldViewport.tsx` replaces 99c0efc74 of `f1239-studio-flaky-tests`, which still lost 4 of 600 clicks; when that branch is merged, leave that commit out. a11y:280, run-control:197 and :268 and responsiveness:260 have none of the three causes and stay with F-1239.
+
+## Addendum 2: the three approved edits, and the checks to run again (2026-12-22, written before these runs)
+
+The maintainer approved option (a) of questions 1 to 3 on 2026-12-22, as decisions 18, 19 and 20. The edits are on branch
+`f1164-approved-edits`, from main at 5c9d1859b, one commit each: `runs.spec.ts:272` (18), `quiet-f995.spec.ts:198` (19),
+`canvas-f1150.spec.ts:250` (20). No other existing spec is edited.
+
+Each spec file is run whole, alone, 20 times, retries 0, on the engine and the Studio built from this branch. Kind: code
+verification. Source of the limits: K3 and K4 above, and the lead's order of 20 repeats.
+
+| # | Check | Limit | Estimate | Margin |
+| --- | --- | --- | --- | --- |
+| R1 | `runs.spec.ts`, the lead's machine (Windows); hosted ubuntu | 20 of 20 each | 20, 20 | at the limit |
+| R2 | `quiet-f995.spec.ts`, the same. On Windows edit 19 changes nothing; ubuntu is the check of the edit | 20 of 20 each | 20, 20 | at the limit |
+| R3 | `canvas-f1150.spec.ts`, the same | 20 of 20 each | 20, 20 | at the limit |
+| G4 | as registered: G7 in 3 whole `npm test` runs on the lead's machine | 3 of 3 | 3 | at the limit |
+
+G4 waits until the lead says that the machine is free. A failure is recorded and not repeated away.
+
+## Addendum 3: results of R1 to R3 (2026-12-22)
+
+Local: Windows, the lead's machine, mean 99 % CPU over 60 samples. Hosted: ubuntu, run 51021103002 (branch `gate/f1164-diag3`,
+commit d654b65f9).
+
+| # | Limit | Local | Hosted ubuntu | Held |
+| --- | --- | --- | --- | --- |
+| R1 `runs.spec.ts` | 20 of 20 each | 20 of 20 | **19 of 20** | **no** |
+| R2 `quiet-f995.spec.ts` | 20 of 20 each | 20 of 20 | 20 of 20 | yes |
+| R3 `canvas-f1150.spec.ts` | 20 of 20 each | 20 of 20 | 20 of 20 | yes |
+| G4 | 3 of 3 | not run, waits for the lead's word | | not run |
+
+**The miss of R1.** Repeat 10 failed at the same assertion (now line 277), in spite of the look every 20 ms. The runner writes
+`status.json` once per `poll_ms` = 100 ms (`crates/rcfd-runner/src/runner.rs`). A measurement afterwards (run 51026492309,
+branch `gate/f1164-diag4`, 10 repeats on each system) gives the distance of a step when it is first shown: either 0, or
+one write, 96 to 110 steps on ubuntu at 1050 to 1060 steps a second and 24 to 73 on windows at 618 to 678. So
+above about 1200 steps a second one write is more than the test's 120 steps, and the assertion can hold only while the
+step shown is the newest one written. Hosted ubuntu ran at 1254 to 1265 in G1. That this was the case in repeat 10 is
+an inference: its step rate was not recorded.
+
+Edit (a) therefore makes the failure rarer (13 of 20 hosted repeats failed without it, 1 of 40 with it) and does not remove it.
+The recommendation of (a) in question 1 of Addendum 1 was wrong; its 20 of 20 was too small a sample to show this.
+
+**Open question for the maintainer.** 4. `runs.spec.ts`, G7. (a) Keep decision 18 alone: a rare failure on fast runners stays.
+(b) Replace it by edit (b) of question 1, the window in time (`RUN_POLL_MS` + `FEED_POLL_MS`), which does not depend on the step
+rate: 20 of 20 hosted in G3, and the oldest step shown in G2 was 1308 ms old against 1400. Recommendation: (b), with 40 hosted
+repeats on each system before it counts. It is not applied: it is not what decision 18 approved.

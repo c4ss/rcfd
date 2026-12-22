@@ -11,7 +11,7 @@
 //! with the flux relative to the mesh given by the caller. With the geometric conservation law `V1 - V0 = dt sum_f sigma m_f`
 //! the sources over the old volume `V0` are what keeps a uniform k and omega uniform and equal to the mesh at rest, while
 //! every flux stays conservative. A BDF2 step (ADR 1286) has the three-level derivative with the volume of each level and the
-//! sources over `(1 + r) V0 - r V00`. The two faces of a wrap pair take one diffusivity and each other's new value. The other
+//! sources over `(1 + r) V0 - r V00`, with a term for the curvature of q in time (ADR 1304). The two faces of a wrap pair take one diffusivity and each other's new value. The other
 //! periodic pairs (the true seams of a sector) take the partner's value of the last sweep, or with the option
 //! `periodic_partner` = `new_level` the new one, at rest as well (F-1252, ADR 1302).
 
@@ -56,7 +56,9 @@ impl SstMoving {
         &self.vol_src
     }
 
-    /// The time derivative added with the new volumes takes each old value with the volume of its level.
+    /// The time derivative added with the new volumes takes each old value with the volume of its level. A three-level step also
+    /// gets `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt` as a source (F-1262, ADR 1304): what the volume of the sources, exact for
+    /// a q linear in time, leaves of a uniform q. It is of second order in time for every q.
     pub(super) fn old_volumes(&self, m: &mut FvMatrix, vol: &[f64], t: &SstTime, q: &History) {
         if let (Some(v00), Some(older), Some(dt_old)) = (&self.vol_older, &q.older, q.dt_old) {
             let r = t.dt / dt_old;
@@ -64,6 +66,9 @@ impl SstMoving {
             for c in 0..vol.len() {
                 let (d0, d00) = (self.vol_old[c] - vol[c], v00[c] - vol[c]);
                 m.b[c] += (c1 * d0 * q.old[c] - c2 * d00 * older[c]) / t.dt;
+                let a = r * (self.vol_old[c] - v00[c]) / t.dt;
+                m.a.diag[c] += a;
+                m.b[c] += a * ((1.0 + r) * q.old[c] - r * older[c]);
             }
             return;
         }

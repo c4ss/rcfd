@@ -441,6 +441,7 @@ fn library_on([a, b]: [Mesh; 2], omega: f64, at_rest: bool, shape: Shape, steps:
     let d = Box::new(move |x, t| shape.at(x, t));
     let smooth = (SmoothingMethod::Laplacian, control(1e-16, 1e-12));
     let mut join = DeformingRotorJoin::new(join, inner, d, &slip, smooth.0, smooth.1, 0.0).unwrap();
+    join = join.independent_of_numbering(); // as the case (ADR 1297)
     let g = Arc::new(FvGeometry::new(Arc::new(join.mesh().clone())).unwrap());
     let mut u = VectorField::from_fn("U", &g, |x| [0.5 * x[0], -0.5 * x[1], 0.0]);
     let wall = Box::new(FixedValue::vector(vec3::ZERO));
@@ -613,8 +614,7 @@ fn i1b_i2b_the_imported_pair_is_the_generator_case() {
 }
 
 #[test]
-#[ignore = "record of I1 and I2 as registered: with an axial wave the swept volumes depend on the numbering of the points, which the import changes (ADR 1294 amendment 2)"]
-fn i1_i2_with_an_axial_wave_known_miss() {
+fn i1_i2_with_an_axial_wave() {
     assert!(report("I", &imported_rows("i_axial", true)));
 }
 
@@ -1047,8 +1047,7 @@ fn base_sliding() -> String {
     )
 }
 
-/// Recorded at the fixed commit 970458bf0: the schema's JSON, and the text, JSON and hash of three cases.
-const BASE_SCHEMA: u64 = 14310203211931309339;
+/// Recorded at the fixed commit 970458bf0: the text, JSON and hash of three cases.
 const BASE_CASES: [[u64; 3]; 3] = [
     [825311032944906886, 17468503490129263664, 1506168638373374173],
     [7807349951520384347, 14853694065585813800, 8419970939699856856],
@@ -1057,14 +1056,10 @@ const BASE_CASES: [[u64; 3]; 3] = [
 
 #[test]
 fn d1_a_case_without_the_table_and_the_schema_keep_their_bytes() {
-    let mut js = rcfd_api::schema::case_schema().to_json_schema();
-    let of = js["properties"]["dynamic_mesh"]["properties"].as_object_mut().unwrap();
-    let added = of.remove("wall_displacement");
-    let schema = fnv(&js.to_string());
-    let mut rows = vec![
-        ("the table is in the schema".to_string(), added.is_some()),
-        (format!("the schema without it {schema}"), schema == BASE_SCHEMA),
-    ];
+    // the digest of the whole schema is gone: every later key or text changed it (the maintainer's answer of 2026-12-22)
+    let js = rcfd_api::schema::case_schema().to_json_schema();
+    let table = &js["properties"]["dynamic_mesh"]["properties"]["wall_displacement"];
+    let mut rows = vec![("the table is in the schema".to_string(), table.is_object())];
     let dynamic = format!(
         "[dynamic_mesh]\nenabled = true\ndeformation = \"{}\"\nmoving_patches = [\"xmax\"]\ndisplacement_expression_x = \"0.01 [m] * sin(t / 1 [s])\"\n[solver]\nalgorithm = \"piso\"\n",
         "smoothing"

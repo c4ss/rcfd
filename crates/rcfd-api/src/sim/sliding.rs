@@ -115,7 +115,7 @@ pub fn schema() -> Schema {
             "motion",
             Schema::string("")
                 .hash_omit_default()
-                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors, explicit coupling, ADR 1233); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
+                .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors; its coupling is explicit, ADR 1233, or implicit, ADR 1274); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
         )
         .field(
             "pressure",
@@ -1030,7 +1030,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     }
     // F-1069, ADR 1241: the motion's source in place of the constant speed
     let motion = get_s(case, MOTION);
-    let mut history = None;
+    let (mut history, mut coupling) = (None, None);
     let source: Box<dyn MotionSource + Send + Sync> = if motion.is_empty() {
         Box::new(Prescribed::constant_speed(origin, axis, omega))
     } else {
@@ -1058,13 +1058,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
                 .map_err(|e| diag(MOTION, e))?;
         }
         history = Some(drive.history);
+        coupling = drive.coupling;
         drive.source
     };
     sim.sliding = Some(SlidingRun::Turning {
         join,
         source,
         history,
-        coupling: None,
+        coupling,
     });
     Ok(sim)
 }

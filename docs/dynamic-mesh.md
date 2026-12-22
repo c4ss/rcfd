@@ -245,8 +245,7 @@ iterations a uniform k and omega then become non-uniform by about 1e-4, on a fro
 `set_option("periodic_partner", "new_level")` of `k_omega_sst` solves for the partner's value on every periodic pair, sliding or frozen,
 with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option acts on k and omega only: the momentum equation has
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
-`turbulence.periodic_seam.diffusivity`. With BDF2 on a sliding mesh a uniform k and omega stay uniform to
-about 3e-10 only, with and without the option.
+`turbulence.periodic_seam.diffusivity`.
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
 
@@ -273,7 +272,9 @@ solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple
   uniform with any step sizes and rotor speeds;
 - the face fluxes of both old levels are projected onto the new interface faces;
 - the walls of the rotor take the three-level mesh flux and pressure gradient;
-- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes.
+- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes, and each cell gets
+  `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt`. That volume alone is exact only for a q that is linear in time; with the term, which is
+  of second order, a uniform decaying k and omega stay uniform to rounding (F-1262, ADR 1304).
 
 On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor) halving the step divides the time error by 3.9;
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
@@ -316,6 +317,13 @@ because they are new faces. One step of each from the same state, on 144 x 8 aga
 fixed time step, 1.7 and 1.5 with the step refined too), **but on a given mesh its pressure part grows as `1/dt`**: the first
 turning step after a rest carries a pressure pulse, `8e-3` at `dt = 0.0025`. Do not read a load from that one step. It then falls
 by about 1.6 a step. A rotor without displacement takes the sliding step throughout and has no switch.
+
+**The numbering of the mesh (ADR 1297).** By default a run with an axial displacement that varies round the wall depends on how the mesh
+is numbered: by `1e-5` of the largest velocity on 48 x 4 x 2 cells, for example between a generator mesh and its import from a file.
+There are two reasons. The quad swept by an edge is cut along the diagonal that the numbers of its two points give, and on a `symmetry` plane the non-orthogonal
+diffusion of the normal velocity is taken only where the rounded face normal is exactly along an axis. `DeformingRotorJoin::independent_of_numbering`
+takes the mean of both diagonals (`rcfd_mesh::motion::EdgeCut::Mean`) and the plane by a tolerance (`PimpleSettings::rounded_symmetry`) in the steps with a
+displacement. A case with `[dynamic_mesh.wall_displacement]` always does.
 
 Converge the non-orthogonal correction if the mass through the interface matters: with two correctors it is off by `5e-8` of the wall
 flux, with six by `1e-13`.
@@ -389,8 +397,7 @@ acceleration.
 
 With thin layers between `symmetry` planes set `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 the default
 is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
-a file agree to `1e-12` while the wall moves in planes normal to the axis. An axial displacement that varies round the wall makes the swept
-edges warp, and their volume then depends on the numbering of the points, which the import changes: `1e-5` on 48 x 4 x 2 cells.
+a file agree to `1e-12`, whatever the displacement (ADR 1297).
 
 ## Overset meshes (F-134, ADR 0219; library only)
 

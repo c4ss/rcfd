@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1257",
+  "item": "F-1090",
+  "base": "5c9d1859b75d6a5a2773bd6206312fc4a9718231",
+  "status": "partial",
+  "note": "ADR 1257, 2026-12-22, partial: build_mesh builds the families box_2d, channel_2d, channel_2d_interface, wedge_2d and nozzle_2d with every option their generators read (physics.nu as the parameter nu); the built file equals the generator's mesh with 0 differences and equal derived geometry on 29 cases, runs on it give the generator's field and flux bits on all 29 (7 registered baseline hashes included), 45 of 45 refusals keep today's text, defaults keep their bits, 7 of 7 mutations caught; K0 of inspect_mesh_families_f1158.rs now builds the five new families (the maintainer's approval of 2026-12-22); the hosted gate is not read yet.",
+  "follow_ups": [],
+  "gap": "Every acceptance check of ADR 1257 is met on the code merged with main. Open: the hosted full gate (HG) is not read yet, and the file-list check N1f (i) missed because addendum 3 left out the two ADR 0999 files of the old branch; corrected by amendment 1, which under the strict rule keeps the item partial."
+}

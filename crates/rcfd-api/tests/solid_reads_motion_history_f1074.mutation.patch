@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_reads_motion_history_f1074 h1_the_history_used_is_the_files
+diff --git a/crates/rcfd-api/src/solid_case/motion_reference.rs b/crates/rcfd-api/src/solid_case/motion_reference.rs
+index 6148f22d4..d0d0209f2 100644
+--- a/crates/rcfd-api/src/solid_case/motion_reference.rs
++++ b/crates/rcfd-api/src/solid_case/motion_reference.rs
+@@ -107,7 +107,7 @@ fn read_rows(text: &str) -> Result<(Vec<f64>, Vec<f64>), String> {
+             .position(|c| *c == name)
+             .ok_or_else(|| format!("no column {name} in its first line"))
+     };
+-    let (it, iw) = (column("time_s")?, column("speed_rad_s")?);
++    let (it, iw) = (column("time_s")?, column("angle_rad")?);
+     let (mut times, mut speeds) = (Vec::new(), Vec::new());
+     for (i, line) in lines.enumerate() {
+         let cells: Vec<&str> = line.split(',').collect();

@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wall_velocity_stress_f1246 f_fast_rotation_against_the_discrete_closed_form
+--- a/crates/rcfd-fv/src/sixdof.rs
++++ b/crates/rcfd-fv/src/sixdof.rs
+@@ -724,7 +724,7 @@
+         &|_| nu,
+         patches,
+         wall_dpdn,
+-        Some(point_velocity),
++        None,
+         &mut |k, _, df| out[k] = df,
+     )?;
+     Ok(out)
