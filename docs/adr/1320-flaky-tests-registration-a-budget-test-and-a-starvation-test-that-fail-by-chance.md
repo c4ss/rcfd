@@ -138,3 +138,68 @@ too late, since the steps after the pause stay recorded when the run has ended. 
 | M4b | c | P2b on the product of M4, 1 run; P2b without the resume, 1 run | each fails, the second at the negative control | the task | fail | 1 | code verification |
 
 They replace A4 and M4. K and G use P2b.
+
+## Addendum 1 (2026-12-22): results
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R0 | a count | S1 of the edit lock: 1 failure in 171 hosted runs, this one; S2: 0 in 171. S9: 0 in 180. S6: 0 in 180. S4c: 0 in 180. In the logs kept on this machine: S9 1 of 18, S6 1 of 18, S4c 0 of 18 | yes |
+| R1 | a count | **0 of 40** failed in L | yes, but no failure to read |
+| R2 | 5 of 5 fail with left 0 | 5 of 5, the recorded assertion and values | yes |
+| R3 | a count | **4 of 5 passed on a product without a memory budget** (maximum 1); the fifth failed with 0 | yes |
+| A1 | 0 failures | 0 of 40 in L, 0 of 5 with the look held | yes |
+| M1 | 10 of 10 fail with left 2 | 10 of 10 | yes |
+| R4 | 5 of 5 fail at the control | 5 of 5 | yes |
+| A4 | 0 failures | P2: 5 of 5 failed at `poll_ms` 1000, 0 of 12 in L | **no** (amendment 1) |
+| M4 | each fails | the second part failed at the control; the first was not run with P2 | in part (replaced by M4b) |
+| A4b | 0 failures | P2b: 0 of 5 and 0 of 12 | yes |
+| M4b | each fails | the product that holds nothing: "steps while paused", 7133 against 2369; no resume: the control | yes |
+| R5 | 3 of 3 fail | 3 of 3, "shutdown stopped the solver" | yes |
+| A5 | 0 failures | 0 of 3 and 0 of 12 | yes |
+| M5 | fails at that assertion | it did | yes |
+| R6 | a count; each accepted trial's route | **2 of 12 tests failed** (8 of 10 busy each); 5 of 120 trials accepted, all 5 by the delay's end by time with the holder between two holds | yes |
+| R7 | 10 of 10 accepted | 10 of 10 | yes |
+| A6 | 0 failures, every trial busy | 0 of 12, 0 of 1, 0 of 1; 140 of 140 trials busy; the least number of holder cycles 20 | yes |
+| M6 | S1, S2, S1 fail | 0 of 10 busy; 0 of 10 accepted in time; 6 of 10 busy | yes |
+| K | all pass | `edit_lock_f755` 7 of 7; `runner_w47b` 12 passed, **S4a failed** | **no** |
+| G | holds | each patch applies alone and all together, and also on eab1db86d; 409 of 409 mutation patches before and after; the committed one fails the unedited S9 with left 2 | yes |
+
+### What it says
+
+**S9.** The cause is the test: its number is a sample, and the sampler does not look while it waits for the process list. A held look gives the
+recorded failure. L did not (the load slowed the runs as much as the look), so the look of the recorded failure is not itself shown, nor
+told apart from a late return of `ensure_runner`; that would leave the sampler blind in the same way and P1 does not depend on either. The
+budget code was not at fault in the recorded failure (0, not 2). The greater defect is R3: a sampler that is blind for part of the time **passes
+a broken budget**. The product can have the fault, and the test as it stands can miss it.
+
+**S1 of the edit lock.** The cause is the test's delay, whose end after 150 ms lets the attempt through while the holder is stalled. All five
+accepted trials show that route; no sign of the second way (a stalled waiter) was seen. The failure cannot be a fault of the shipped lock: the
+test switches the claim off, which only the feature `test-hooks` can do. The shipped side is S2, which has not failed.
+
+**S6.** A runner that does not look for 300 ms gives the recorded line. **S4c** has S4a's weakness, reproduced; no recorded failure.
+
+**K.** S4a failed at "the solver died with the runner". None of the patches touches it. The base d9f1af34a does not hold decision 9's edit
+of S4a, which is in eab1db86d. After K the whole binary was run six times more to read the message (a diagnosis, not a second K): S4a
+failed twice at that assertion. **S1 of `runner_w47b` failed twice, at "the queue never filled both slots" (left 1)**: the same blind
+sampler as S9, on the assertion that ADR 1234 left because it had no recorded failure. S9, S6 and S4c passed in all seven runs.
+
+### Deviations and what was not run
+
+- The first start of the rows found no executable (a wrong path) and ran no test. The scripts and logs are in the scratch folder.
+- The L rows took up to 265 s, not 2 minutes; the load was confined to 2 of 16 logical processors.
+- `rcfd.exe` was copied, not built. `docs_site` was not run (the lead allowed builds of two crates only); the links here were checked by hand.
+- `cargo clippy -D warnings` and `rustfmt --check` on the corrected test files: clean. No `.rs` file is changed on the branch.
+
+Actual size: done; 0; 0; 2; about 300000 (an estimate).
+
+### Decision
+
+S9 and S1 of the edit lock meet the rule: cause reproduced, corrections offered. S6 (with P2b) and S4c likewise. K missed because of S4a, whose
+correction is already approved but not in this base. The work is **done** by the rule; nothing takes effect until the patches are approved.
+
+## Open questions for the maintainer
+
+1. May the four patches of `docs/investigations/adr-1320/` be applied to the existing tests `runner_w47b.rs` (S9, S6, S4c) and
+   `edit_lock_f755.rs` (S1 and its helpers)? Each applies alone. (a) all four; (b) only S9 and S1; (c) none. Recommended: (a).
+2. S1 of `runner_w47b` can fail at "the queue never filled both slots". (a) a small further patch that takes that number from the event log as P1
+   does, registered on its own; (b) leave it. Recommended: (a).
