@@ -175,3 +175,53 @@ or B2); MU8, `tu_plugin` holds for every plugin with piso (J5).
 
 J4b, with the code: a unit test of `rules.rs`, that an absent `....enabled` key equals `false` and no other value, and that no other absent key does. It is the
 test for MU7.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above is changed. One run of each check at 370fea5a9, whose code is that of the commit
+"F-1270: an optional group ...".
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| J1 | 0 errors on 7 of 7, each runs 3 steps | 7 of 7 | yes |
+| J2 | exactly the 2 MG002 | the 2 | yes |
+| J3 | exactly `spare` and `void` | those 2 | yes |
+| J4, J4b | 0 errors; 3 of 3 name their condition; as stated | 0; 3 of 3; as stated | yes |
+| J5 | 0; 1 | 0; `tu_plugin` | yes |
+| W1 | 0 unnamed | 91 cases with errors, all in Amendment 2's table | yes |
+| W2 | 0 unnamed | 0 false errors in 242 files | yes |
+| W3 | errors on exactly 20 of the 91 | 20 (17 seeds, 3 of the follow-up) | yes |
+| D1 | equal bytes | 242 of 242 | yes |
+| B1, B2 | 0 failed | 0 failed in 20 test programs; `rcfd-api` lib 169 passed, 5 ignored; `baseline_hashes` 3 passed, 1 ignored | yes |
+| Q1 | as stated | `fmt_check` clean; clippy exit 0; `docs_site` 2 passed; 403 of 403 patches apply; F-1034's proposal passes; F-1270's passes against a scratch roadmap that holds F-1270, without the base check, which needs a commit of main that holds the item (`base` is 5c9d1859b until then); `process_report.py --check` only the index | yes, with that exception |
+
+Mutations MU1 to MU8: 8 of 8 caught, each by the test named for it (MU7 by J4b). MU8's first start stopped in the script, before a build: its text
+to replace was not unique.
+
+**Notes on the sweep.** J3 failed on its first run, inside the sweep, before Amendment 1 corrected its text. Two more tests failed in the sweep:
+`rotor_walls_f1250` (below) and `run_records_adr0734`, which compares the path of `rcfd.exe` and met mixed slashes of the scratch set-up; it passes in E1.
+The empty record stays unread; the second run of its program gave 8 cases, one with an error, the `rotr` seed. W3 took the 9 cases of
+`participation_checks_f1118` from a new run of that test program, because their folders were gone. The sweep's test programs were not run again
+after D4 and D5; the hosted gate covers them. Ignored tests were not run.
+
+**What still fails:** `rotor_walls_f1250`, W3, 2 of its 10 digests, as Amendment 1 says. In a scratch copy with the two values replaced it passes, 2 of 2.
+
+**E1 of F-1034** (a4) passed 62 of 62: ADR 1250 Addendum 6.
+
+Size (actual): done; 0; 1; 1; 900000. The last value is an estimate.
+
+Decision by the registered rule: **done**. The branch turns one existing test red until the question below is answered, so it is not to be merged before.
+
+### Open questions for the maintainer
+
+1. **Two digests of `crates/rcfd-api/tests/rotor_walls_f1250.rs`** (`RECORDED`, entries 2 and 7) hold the two false MG002 of the generated sector. (a) Replace
+   both `0x2872_38c1_86d3_91bb` by `0x2940_8f30_0d7c_78bc`, the value already recorded for the annulus; nothing else changes. (b) Keep the test and
+   the false MG002, so that `start_run` refuses sliding sectors. Recommended: (a).
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1312, 2026-12-22, done: validate_case gives no MG002 for the two patches a periodic sliding join makes itself (sector generator with or without [mesh.sliding]) and checks a sliding named sector pair on the mesh its run starts on; every other empty patch or zone keeps MG002 (7 of 7 running cases without an error, 3 of 3 seeds). A sweep of 2042 test-written cases and 242 files found two more false refusals, both corrected: VC240 for particles without the optional groups (69 cases) and for the plugin rsm with piso (1); the solids rule SV001 with the coupled algorithm (3 cases) is a follow-up. Reports of the 242 files keep their bytes; 8 of 8 mutations caught. Held for the maintainer: two recorded digests of rotor_walls_f1250.rs hold the false MG002, so that test fails until they are replaced.
+
+> Follow-up: The solids setup rule allows the coupled algorithm's solved flow; deps F-1270, F-1108; acceptance: Every limit not stated here is registered in the ADR before the run. validate_case gives no SV001 and no VC240 on solids for a case with solids and solver.algorithm = coupled whose flow is solved (the 3 cases of coupled_cht that ADR 1312 names), and start_run starts it; solids with a segregated algorithm and an unfrozen flow keep both errors, on at least two seeded cases; the edit of feature_registry_f1108.rs that the changed registry line needs is approved by the maintainer first.

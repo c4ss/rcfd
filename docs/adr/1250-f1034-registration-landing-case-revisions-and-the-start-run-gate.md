@@ -387,3 +387,30 @@ registered: **0 failed, 62 of 62**. The other rows of Addendum 4 held and touch 
 that depend on `validate_case`'s answer, are in `case_revisions_f1034`, which is run once more beside E1 (limit: 0 failed), without its ignored records.
 
 **Decision rule:** done if E1 passes 62 of 62, `case_revisions_f1034` has 0 failed and ADR 1312 is done by its own rule; partial otherwise.
+
+## Addendum 6: results of Addendum 5 (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). One run at 370fea5a9.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | 62 of 62 | **62 of 62**, `motion_metrics_f1072` among them, unedited | yes |
+| `case_revisions_f1034` | 0 failed | 7 passed, 3 ignored records | yes |
+| ADR 1312 | done by its rule | done | yes |
+
+**The hosted gate of Addendum 4's commit** (run 51036383771, 27b54312f, windows-latest, 4 shards): one red test,
+`motion_metrics_f1072::q1_read_metrics_holds_the_summary_of_the_motions`, as expected; shards 1, 3 and 4 passed.
+
+**Known limits.** ADR 1312's sweep found one more kind of case that runs and that the gate refuses: solids in a flow solved by the coupled algorithm
+(SV001, 3 cases of `coupled_cht`). It is a follow-up there. ADR 1312 also leaves `rotor_walls_f1250.rs` red until the maintainer answers its question; so the
+two items are to be merged together, after that answer. A new hosted gate is started after this commit and is expected to be red in that test alone.
+
+Size (actual): done; 0; 1; 0; 100000. The last value is an estimate.
+
+Decision by the rule of Addendum 5: **done**.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1250, 2026-12-22, done on the merged code (Addendum 6): every accepted edit_case, new_case and define_region write keeps its revision (11 of 11), validate_case stores its result with the revision, and start_run refuses a revision with an error-level diagnostic with 1003, queuing nothing (14 of 14); the 11 clean cases start with the base's bytes, the validation field is opt-in, and 8 of 8 mutations are caught. After MG002 and two setup conditions were corrected (F-1270, ADR 1312) the 62 existing test files of E1 pass, 62 of 62. Known limit: a case with solids in a flow solved by the coupled algorithm is still refused through SV001, a follow-up of F-1270.

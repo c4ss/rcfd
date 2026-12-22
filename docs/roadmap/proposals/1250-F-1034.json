@@ -3,8 +3,7 @@
   "adr": "1250",
   "item": "F-1034",
   "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
-  "status": "partial",
-  "note": "ADR 1250, 2026-12-22, partial on the merged code (Addendum 4): define_region keeps its revision too (11 of 11 accepted writes) and start_run refuses every revision with an error-level diagnostic, with store none as well (14 of 14); the 11 clean cases start with the base's bytes and 8 of 8 mutations are caught; one existing test, motion_metrics_f1072, is refused because validate_case's MG002 calls the empty wrap patches of a sliding sector an error, a false error already on main.",
-  "follow_ups": [],
-  "gap": "start_run refuses a valid sliding-sector case: MG002 (F-1079) reports the join's own patches sliding_wrap_a and sliding_wrap_b, empty when the mesh is built, as errors, so motion_metrics_f1072 fails. Correct MG002 first (three lines tried in a scratch copy, ADR 1250 Addendum 4), then run E1 again; nothing else is missing."
+  "status": "done",
+  "note": "ADR 1250, 2026-12-22, done on the merged code (Addendum 6): every accepted edit_case, new_case and define_region write keeps its revision (11 of 11), validate_case stores its result with the revision, and start_run refuses a revision with an error-level diagnostic with 1003, queuing nothing (14 of 14); the 11 clean cases start with the base's bytes, the validation field is opt-in, and 8 of 8 mutations are caught. After MG002 and two setup conditions were corrected (F-1270, ADR 1312) the 62 existing test files of E1 pass, 62 of 62. Known limit: a case with solids in a flow solved by the coupled algorithm is still refused through SV001, a follow-up of F-1270.",
+  "follow_ups": []
 }
