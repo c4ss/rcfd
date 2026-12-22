@@ -1,7 +1,7 @@
 # Brief: F-1215 (the lead's message of 2026-12-22, recorded afterwards)
 
 The lead gave this task by message, without a brief file. The agent that did the work copied the message here on 2026-12-22,
-after the runs, so that [ADR 1324](../1324-f1215-registration-ci-job-for-the-python-wheel.md) can cite it. The lead gave no size.
+after the runs, so that [ADR 1324](../1324-f1215-registration-ci-job-for-the-python-wheel.md) can cite it. The lead gave no size: the fifth value is the sum of the reading list, the others are open.
 
 Branch: f1215-python-wheel-ci
 Items: F-1215
@@ -9,6 +9,7 @@ ADR: 1324
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-22
+Size (lead): not given; not given; not given; not given; 29882
 
 ## Goal
 
