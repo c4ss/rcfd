@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (126)
+## Moving meshes, rotors and coupling (128)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -239,8 +239,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1292](1292-f1251-registration-sliding-step-keeps-the-interface-flux-at-rest.md) | F-1251 registration: a sliding step that keeps the interface flux where the rotor has not turned | REGISTERED | 2026-12-22 | 1 | F-1251 | done |
 | [1294](1294-f1044-registration-sliding-and-deforming-rotor-in-one-case.md) | F-1044 registration: rotation and wall deformation in one flow case, on the generator and on an imported mesh | REGISTERED | 2026-12-22 | 1 | F-1044 | partial |
 | [1295](1295-f1048-registration-sst-on-the-deforming-mesh-and-rotor.md) | F-1048 registration: k-omega SST on the deforming mesh and on the turning rotor with deforming walls | REGISTERED | 2026-12-22 | 1 | F-1048 | partial |
+| [1297](1297-f1044-registration-a-run-that-does-not-depend-on-the-mesh-numbering.md) | F-1044 registration: deforming rotor walls that do not depend on how the mesh is numbered | REGISTERED | 2026-12-22 | 1 | F-1044 | partial |
+| [1302](1302-f1252-registration-k-and-omega-with-the-true-seams-at-the-new-level.md) | F-1252 registration: k and omega solved with the true seams of a sector at the new level | REGISTERED | 2026-12-22 | 1 | F-1252 | todo |
 
-## Structural solver (412)
+## Structural solver (413)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -656,6 +658,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1287](1287-f1122-registration-load-only-with-rigid-element-sets.md) | F-1122 registration: a load-only set together with a rigid element set | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
 | [1288](1288-f1040-registration-shell-sections-in-the-solid-case-file.md) | F-1040 registration: shell sections of the solid case file, thickness or layup per element set | REGISTERED | 2026-12-22 | 2 | F-1040 | done |
 | [1293](1293-f1041-registration-ply-results-in-the-solid-case-file.md) | F-1041 registration: ply stresses, failure indices and the torque-free centrifugal key of a layup in the solid case file | REGISTERED | 2026-12-22 | 1 | F-1041 | done |
+| [1296](1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md) | F-1211 registration: the centrifugal pre-stress and the Euler stiffness term in the solid transient's speed history | REGISTERED | 2026-12-22 | 1 | F-1211 | todo |
 
 ## Parallel and GPU (2)
 
@@ -776,7 +779,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1276](1276-f1117-registration-region-roles-per-physics.md) | F-1117 registration: the role of every region per physics, derived from the features attached | REGISTERED | 2026-12-21 | 3 | F-1117 | done |
 | [1281](1281-f1119-registration-flow-zone-excluded.md) | F-1119 registration: cell zones excluded from the flow, removed before the run, their cut faces a patch | REGISTERED | 2026-12-22 | 1 | F-1119 | done |
 
-## Claude and the MCP server (66)
+## Claude and the MCP server (69)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -846,6 +849,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1272](1272-f1076-registration-set-up-graph-one-run-on-the-fixed-base.md) | F-1076 registration: the set-up graph's rows run once on the fixed base | REGISTERED | 2026-12-21 | 1 | F-1076 | done |
 | [1275](1275-f1075-registration-motions-connectors-and-techniques-in-list-features.md) | F-1075 registration: list_features gives the motion kinds and DOFs, the connector types with their parameters, and the techniques that take a motion | REGISTERED | 2026-12-21 | 1 | F-1075 | done |
 | [1277](1277-f1075-registration-adr-1275-checks-run-again-unamended.md) | F-1075 registration: the checks of ADR 1275 run again, unamended, on the corrected code | REGISTERED | 2026-12-21 | 1 | F-1075 | done |
+| [1298](1298-f1248-registration-validate-case-counts-every-faulty-cell.md) | F-1248 registration: validate_case MG007, every faulty cell of a mesh read that fails Mesh::validate | REGISTERED | 2026-12-22 | 3 | F-1248 | todo |
+| [1299](1299-f1247-registration-shell-normals-in-validate-case.md) | F-1247 registration: validate_case MG004, inconsistent normals on the shell element sets of a solid case | REGISTERED | 2026-12-22 | 1 | F-1247 | todo |
+| [1301](1301-f1118-registration-checks-of-region-participation.md) | F-1118 and F-1250 registration: validate_case checks of region participation, and rotor_walls on four sliding cases | REGISTERED | 2026-12-22 | 1 | F-1118 | todo |
 
 ## Studio desktop app (80)
 
