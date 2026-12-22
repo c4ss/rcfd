@@ -103,3 +103,21 @@ Switching off for some regions only (`regions` with `enabled: false` is refused)
 One feature of the registry is named `regions` (the per-zone materials), and `regions` is also an argument of the tool, named by the acceptance. The sources of the tool hold that word as a string for the argument, so L3's limit "0 of 70 names" cannot hold as
 written, for a reason that has nothing to do with what L3 is for. Corrected check **L3b**: the names of the features other than the tool's own argument names (`case`, `feature`, `enabled`, `regions`, `params`, `base_hash`, `dry_run`, `reason`), of which one, `regions`, is a feature: 0 of
 69 occur as a string in `feature_toggle.rs`, `set_feature.rs` and the tool's entry in `project.rs`. For the word `regions` the limit is 0 uses that compare a feature's name with it (`name == "regions"` or `feature("regions")`). L3 is not run. Nothing else changes.
+
+## Amendment 2, 2026-12-22 (before any build and any run): the golden's answer, and the refusals of `edit_case`
+
+From the lead's message of 2026-12-22 on 6179967a0.
+
+**The golden.** The acceptance says that the tools-list golden "waits for the maintainer's word at the merge". That goes before the lead's standing permission for additive entries, on which the brief and D9 of this ADR relied. The entry on this branch was written by hand from the source. F1
+gains a part: the golden's entry equals the entry of the live `tools/list`, byte for byte. When a run has confirmed that, the lead asks the maintainer for this one entry. The decision rule becomes: **done** if every row holds on one commit, the seven mutations are caught **and the maintainer
+has said yes to the entry**; until that answer the item is not done, whatever the checks give.
+
+**`edit_case`.** The code of this item moved `edit_case`'s file opening and its hash comparison into two functions that `set_feature` shares. That the refusals did not change is to be shown, by two more checks (limits: the lead's message; rule 3):
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| R1 | g | `edit_case` of the base's `rcfd-mcp` and of this branch's, the same calls on the same project folder, one per kind of refusal: a `reason` that is no string or too long; a path outside the project; `runs/`, `.rcfd/` and the manifest, also in another letter case; another extension and none; an empty `set`; a missing file; a stale `base_hash`; a file that is not UTF-8; a file that does not parse and one that is not a valid case; an unknown key, a value of the wrong type and one out of range; a semantic error; a mesh file outside the project and a mesh that does not build; a value the file's lines cannot take; a held edit lock; and calls with two faults, for the order of the checks | the whole reply equal byte for byte, all; each a refusal with the code named in the test; no file changed | the lead's message | equal | exact | unchanged default output |
+| R2 | g | unedited: `edit_case_refused_f978`, `replace_hold_f978`, `edit_hook_f275`, `project_w48f` of `rcfd-mcp`; `journal_f273`, `mesh_f272`, `save_f270` of `rcfd-workspace` | pass | the lead's message | pass | exact | unchanged default output |
+
+R1 is an ignored test that reads the base's program folder from `F1115_BASE_BIN`; it is run once. Not reachable by a call made on purpose, and so not compared: a file changed between the comparison and the replacement (1200 from `replace_if_hash_with`, code this item does not touch) and other read errors of the
+operating system. The base is built from be2bcb4f1 in a source tree and target folder of its own.
