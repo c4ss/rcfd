@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1306",
+  "item": "F-1111",
+  "base": "f205721b2a8ee423cb2a35a19c48b39ce3f11727",
+  "status": "partial",
+  "note": "ADR 1306, 2026-12-22, partial: the algorithm requirement of the mixing plane is in the registry, in the entry of the feature itself, after the maintainer approved that K2 and K3 of feature_registry_f1230.rs check F-1230's own conflict only (decision 8 of 2026-12-22). It fires in 18 of 36 cases, exactly where mixing_run::check refuses the algorithm; every older registry test passes unedited.",
+  "gap": "the coupled case is not entered, since F-404's [solid] table is not in the schema (ADR 1266 question 2); every other condition is in the registry.",
+  "follow_ups": []
+}
