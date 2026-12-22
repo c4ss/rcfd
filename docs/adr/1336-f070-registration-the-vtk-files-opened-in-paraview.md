@@ -1,0 +1,60 @@
+# ADR 1336: F-070 registration: the VTK files of rcfd opened in ParaView
+
+Status: **REGISTERED 2026-12-22, written before any code of this ADR and before any run of its checks.** Results go in addenda
+at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/audit-gaps-1222.md` ([the brief](briefs/audit-gaps-1222.md)) and follows `docs/process/agent-rules.md`
+([the rules](../process/agent-rules.md)), version 7. Branch `audit-gaps-1222`, base 7e7b98342, scratch folder
+`E:/projects/cfd/w49i-work/audit-gaps-scratch`.
+
+Size (agent): done; 0; 0; 0; 40000
+
+## What is missing
+
+F-070 asks: "Files open in ParaView; values match solver". The files were read back with the VTK Python library; ParaView was never run.
+
+## ParaView
+
+The public image of its maker, `kitware/paraview-for-ci` (Docker Hub), tag v6.1.1, pinned as
+`kitware/paraview-for-ci@sha256:f2105aece929e52984cff1b4d2d5ed869168368c4d0bb631f9178015c017a851`, holding ParaView in
+`/opt/paraview/install/bin`. It runs in the Docker engine that was already installed and running here, with `--network none` and one folder mounted: the files
+generated for this check, the check script and its output. Container and image are removed at the end. Nothing is installed on the machine.
+Before this text only `which` and `find` for `pvpython` were run in the image.
+
+## What is written and compared
+
+A new example `crates/rcfd-api/examples/vtk_set_f070.rs` writes the set and, from the arrays in memory, not from the files, `expected.json`:
+
+| File | Writer | Content |
+|---|---|---|
+| `flow.vtu` | `Simulation::export_vtu` | a SIMPLEC channel, 24 x 12 cells, 60 iterations: U, p and what the export adds |
+| `wall_walls.vtp` | `postproc::write_wall_files` | the wall shear on the walls of the same run |
+| `flow.vtk` | `legacy_vtk_string` | U and p of the same run |
+| `series.pvd` with `series_0.vtu` to `series_2.vtu` | `PvdSeries`, `export_vtu` | the run after 5, 20 and 60 iterations, at times 0.5, 2 and 6 |
+| `tet.vtu`, `prism.vtu`, `tet.vtk` | `write_vtu`, `legacy_vtk_string` | the Gmsh samples of `rcfd-io`, a scalar and a vector made of the cell centres |
+| `parts.pvtu` | `pvtu_string` | `tet.vtu` and `prism.vtu` as its two pieces |
+
+`scripts/check_paraview_f070.py`, run by ParaView's `pvpython`, opens each file with `OpenDataFile` (the reader is chosen by ParaView, as File > Open does), updates it, fetches the
+data and compares. It then shows each file coloured by an array and saves a picture.
+
+## Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| O | files that ParaView opens: a reader is found and the pipeline updates without an error or a warning | 9 of 9 (the 8 rows above, `series.pvd` as one, `tet.vtk` and `tet.vtu` apart) | acceptance, "Files open in ParaView" | 9 | exact | code verification |
+| V | every array of the solver or of the example, value by value against `expected.json` | equal bit for bit | acceptance, "values match solver"; the writers print the shortest text that gives the same number back | equal | exact | code verification |
+| N | number of cells and points; bounds | equal | the same | equal | exact | code verification |
+| G | each cell volume (area for the `.vtp`) of ParaView's Cell Size filter against the mesh's own | <= 1e-9 relative | round-off of a polyhedron's volume, with room | 1e-13 | 1e4 | code verification |
+| T | the time steps of `series.pvd` in ParaView, and the arrays V at each of them | 0.5, 2, 6; as V | acceptance | equal | exact | code verification |
+| P | each picture: pixels that are not background | >= 2 % and at least 3 colours; the pictures are also looked at | that the file is drawn | 10 % or more | 5 | code verification |
+| M1 | mutation: one value of `p` in `flow.vtu` changed in its last digit | V fails | the rules | caught | exact | code verification |
+| M2 | mutation: `flow.vtk` cut after half of its bytes | O, V or N fails | the rules | caught | exact | code verification |
+| M3 | mutation: a time in `series.pvd` changed | T fails | the rules | caught | exact | code verification |
+| Q | `rustfmt --check` of the example, clippy of `rcfd-api` with `-D warnings`, `docs_site`, `process_report.py --check` | clean but for generated pages | the rules | clean | exact | code verification |
+
+**Decision rule.** F-070 is done if O, V, N, G, T, P hold and M1 to M3 are caught. A file that does not open is a finding and stays one: a
+writer is changed only by an amendment. A fault of the check script or of the example is corrected and listed.
+
+**Not covered**: the graphical program with a mouse; other versions of ParaView; the finite-element files of F-377 (`fe_vtu_string`), whose own check stays open in ADR 0278;
+the CGNS and EnSight files of F-103; binary data. The check is not part of CI: the example and the script are kept so that it can be repeated.
