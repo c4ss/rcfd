@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1289",
+  "item": "F-1164",
+  "base": "554175b1a41e3ee8bc222fa32794ea2170786b22",
+  "status": "partial",
+  "note": "ADR 1289, 2026-12-22, partial: runs G7's window of 120 steps lasts about 0.1 s at the 1075 to 1415 steps a second of the hosted runners while the Studio reads the step every 1.2 s, so the spec is wrong (as it is 7 of 20 hosted repeats pass, 20 of 20 with either edit) and runs-f1164.spec.ts now holds the step shown to that period in time; quiet-f995 E2/E3 fails on Linux because the spec's window is transparent (0 of 5 screenshots, 5 of 5 without); a following canvas panel no longer swaps its views under a press and carries the focus (on the final code 0 of 1200 hosted clicks lost, canvas-f1151 40 of 40); three existing-spec edits wait for the maintainer.",
+  "gap": "Missing: the maintainer's word on three existing-spec edits (runs.spec.ts:272, quiet-f995.spec.ts:198, canvas-f1150.spec.ts:250), then G7 in 3 of 3 whole npm test runs on the lead's machine (G4 of ADR 1289). One lost click of 600 on hosted windows before the fix is unexplained (K1).",
+  "follow_ups": []
+}

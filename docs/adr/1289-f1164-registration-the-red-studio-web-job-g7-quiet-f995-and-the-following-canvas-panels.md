@@ -124,3 +124,83 @@ partial while an edit it needs waits.
 `a11y:280`, `run-control:197` and `:268`, `responsiveness:260`: no swap of a following panel, no transparent window and
 no step window is in them, so none of the three causes explains them; they stay F-1239's. macOS. The licence step of
 the job.
+
+## Addendum 1: results, 2026-12-22
+
+Verdict: **partial.** The three causes are named with evidence. The product fault of part K is fixed. The three faulty
+specs need an edit each, which is the maintainer's; G4 waits for one of them.
+
+Hosted diagnosis run 50961956641 (branch `gate/f1164-diag`, commit 7baba7abc, six jobs); local runs on the lead's machine at
+80 to 99 % CPU.
+
+| # | Limit | Value | Held |
+| --- | --- | --- | --- |
+| G1 | over 120 steps a second | ubuntu 1254 to 1265, windows 1075 to 1415 (10 runs each): 120 steps last about 0.1 s | yes |
+| G2 | true within 10 s, never falls, never ahead; 10 of 10 | 10 of 10 on each system; the oldest step shown was 1213 ms (ubuntu) and 1308 ms (windows) old, against 1400 | yes |
+| G3 | the copies 10 of 10 each | as it is: ubuntu 4 of 10, windows 3 of 10, every failure at line 274; edit (a) 10 of 10 on both; edit (b) 10 of 10 on both | yes |
+| G4 | 3 of 3 | not run: G7 cannot be made reliable without the edit | not run |
+| Q1 | ubuntu 0 of 5 with, 5 of 5 without; windows 5 and 5 | ubuntu 0 of 5 (each 30 s) and 5 of 5 (83 to 296 ms); windows 5 and 5 | yes |
+| Q2 | 3 of 3 | 3 of 3 (its two skips are the registered records of ADR 1056) | yes |
+| K1 | 0 lost without a swap | ubuntu 0: 2 key trials, 8 clicks, all with a swap, and 3 clicks that follow from a lost one. windows **1**: 39 key trials and 32 clicks with a swap, 8 that follow from a lost one, and trial 75 "Mesh grid", for which no pointer event was seen in the panel at all | ubuntu yes, windows **no** |
+| K2 | 0 clicks; 0 key trials after the focus landed | 0 of 600 and 0 on both; K-b (the test's own) 1 of 200 on ubuntu, 30 of 200 on windows | yes |
+| K3 | 20 of 20 | 20 of 20 on both | yes |
+| K4 | the copy 20 of 20 | the copy 20 of 20 on both; unchanged: ubuntu 19 of 20, windows 16 of 20, every failure at line 301 | yes |
+| K5 | 0 of 200; both taken; 20 of 20 | as the limit, locally and on both systems | yes |
+| K6 | 0 failed | 6 passed, 7 skipped (registered records of ADRs 0859 and 1043) | yes |
+
+A click "follows from a lost one" when the trial before lost the choice of the other colour range: the button pressed was
+already chosen, a click was made, and there was nothing to change. The script counted it; K1's limit did not foresee it.
+
+**Miss, K1 on windows.** One lost click of 600 is not explained. With the fix it did not come back in 600.
+
+**Mutations.** M1 caught (40 of 200 presses cut), M2 caught (0 of 20). M3 is caught, but **not where registered**: 99c0efc74's
+way of holding passes the 200 presses (0 cut, twice) and fails at the Space press, which it does not hold. That it lets a
+swap through under a real pointer is shown by the trials only (4 of 600 before the registration, 0 of 600 with this
+fix, locally). The reason given above (React's early evaluation of the updater) is therefore a hypothesis, not a finding. M4
+**survived** the first form of `runs-f1164.spec.ts`, whose one look came just after the first step was read. Before any
+hosted run the spec was made to look after the watch and to allow no 10 s of the watch without a recent step, and P1
+to make every second press 0 to 7 ms after the view behind is drawn; the limits are the registered ones. M4 is then caught,
+M1 again (41 of 200). Committed: `canvas-f1164.spec.mutation.patch` (M1).
+
+**The causes.**
+
+- G7: the **test** is wrong. Its window of 120 steps was 2.2 s at the 55 steps a second its head names; the runner makes
+  1075 to 1415 a second here, and the Studio reads the step about every 1.2 s, as it documents.
+- quiet-f995 E2/E3: the **test** is wrong. Chromium on Linux does not paint its transparent window.
+- canvas-f1150, f1151: the **product** was wrong (a swap of the two views took the focus and cut the press); fixed. In
+  f1150 the **test** is wrong too: `locator.focus()` at line 250 is two steps, and a swap between them leaves the
+  focus nowhere. f1151 needs no edit.
+
+**The final code.** After that run the press hold was written another way (the pair stays the decided one, the hold is applied
+where the two views are ordered, and the end of a press renews the pair), because the first form broke the context of the
+committed mutation patches of canvas-f1148 and canvas-f1151, which are not mine to edit. K2 to K6 were therefore made a second
+time, on commit f1d1bffcc (hosted run 50979341103, branch `gate/f1164-diag2`): K2 0 of 600 clicks and 0 key trials after
+the focus landed, on both systems (K-b: 2 and 40 of 200); K3 20 of 20 on both; K4's copy 20 of 20 on both; K5 as its
+limit on both and locally; K6 6 passed, 7 skipped; M1 caught again (44 of 200). M2 and M3 were not repeated. The table
+above is the first, registered run.
+
+**Whole `npm test`, once on each form of the code, as the closing check of the rules** (specs unchanged, this branch's product, the lead's machine at a
+mean of 92 and 93 % CPU): 980 passed, 21 skipped, 0 failed, both times. G7 passed in both. They do not count for G4: G4 asks
+for three, and with 7 passes in 20 hosted repeats two passes of the unchanged spec show nothing.
+
+D1: no file under `crates/`, no existing spec, golden or hash table is touched. P1: type checks clean; every tracked `*.mutation.patch` applies;
+`process_report.py --check` names only `docs/adr/index.md`; `docs_site` 2 of 2.
+
+## Open questions for the maintainer
+
+1. `tests/e2e/runs.spec.ts` lines 262 to 274 (G7). (a) Look every 20 ms: line 272 `{ timeout: 10_000, intervals: [20] }`
+   (33875833b, one line, held since 2026-12-20; the assertion unchanged). (b) Hold the step to the Studio's reading period
+   in time (the patch in ADR 1244's scratch, about 40 lines). (c) The Studio reads an active run more often.
+   Recommendation: (a). Both passed 20 of 20; the promise in time is now held by `runs-f1164.spec.ts`.
+2. `tests/e2e/quiet-f995.spec.ts` line 198. (a) `opacity: 0` becomes
+   `...(process.platform === 'linux' ? {} : { opacity: 0 })` (83b19957a, held), the exception `src/main/index.ts` has.
+   (b) Leave it: the ubuntu job stays red. Recommendation: (a).
+3. `tests/e2e/canvas-f1150.spec.ts` line 250. (a) Focus in one call in the page:
+   `await page.evaluate(() => document.querySelector<HTMLElement>('[data-canvas-panel="1"] .fv-frame')!.focus());`
+   (b) Leave it: it fails 1 of 20 on ubuntu and 4 of 20 on windows. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> F-1164: partial. The proposal is `docs/roadmap/proposals/1289-F-1164.json`. After the answers to questions 1 to 3, what is left is G4: G7 in 3 of 3 whole `npm test` runs.
+
+> F-1239: this branch's change of `Canvas.tsx` and `FieldViewport.tsx` replaces 99c0efc74 of `f1239-studio-flaky-tests`, which still lost 4 of 600 clicks; when that branch is merged, leave that commit out. a11y:280, run-control:197 and :268 and responsiveness:260 have none of the three causes and stay with F-1239.
