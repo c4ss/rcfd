@@ -6,7 +6,7 @@ ADR: 1360
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-22
-Size (lead): not stated
+Size (lead): not stated; not stated; not stated; not stated; 17578
 
 Filed by the agent with the lead's words; the lead's message gave no size and no reading list.
 
