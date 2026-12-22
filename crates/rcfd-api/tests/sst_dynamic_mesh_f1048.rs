@@ -94,7 +94,8 @@ fn case(t: &str) -> Case {
 
 fn sim(t: &str) -> Simulation {
     let mut s = Simulation::new(&case(t)).unwrap_or_else(|e| panic!("{e:?}\n{t}"));
-    if let Some(m) = s.turbulence_model_mut() {
+    let sst = t.contains("k_omega_sst");
+    if let Some(m) = s.turbulence_model_mut().filter(|_| sst) {
         m.set_option("linear_tolerance", "1e-14").unwrap();
     }
     s
