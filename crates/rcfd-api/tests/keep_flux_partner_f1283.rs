@@ -238,8 +238,9 @@ fn r_a_rotor_at_rest_is_the_run_without_the_table() {
             let lagged = apart(&run(AT_REST, true, false), &frozen)[0];
             let fields = if sst { 5 } else { 2 };
             let hit = both.len() == fields && both.iter().all(|e| *e <= 1e-12) && remapped >= 1e-6 && lagged >= 1e-6;
+            let both: Vec<String> = both.iter().map(|e| format!("{e:.3e}")).collect();
             println!(
-                "R BDF2 {bdf2}, SST {sst}: R1 u, p, k, omega, nu_t {both:.3e?} (1e-12 each); velocity R2 without keep_interface_flux {remapped:.2e}, R3 without periodic_partner {lagged:.2e} (at least 1e-6 each) -> {}",
+                "R BDF2 {bdf2}, SST {sst}: R1 u, p, k, omega, nu_t {both:?} (1e-12 each); velocity R2 without keep_interface_flux {remapped:.2e}, R3 without periodic_partner {lagged:.2e} (at least 1e-6 each) -> {}",
                 if hit { "met" } else { "MISSED" }
             );
             ok &= hit;
