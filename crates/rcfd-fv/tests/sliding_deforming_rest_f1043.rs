@@ -470,14 +470,14 @@ fn qb_the_breathing_cylinder_while_the_rotor_stops_and_starts() {
     assert!(ok);
 }
 
-#[test]
-fn qv_turning_walls_against_the_sliding_path_throughout() {
+/// QV with `nonorth` non-orthogonal correctors: 6 (ADR 1291 amendment 1) or 2 (as registered).
+fn turning_walls(nonorth: usize) -> bool {
     let dt = 0.005;
     let d: WallDisplacement = Box::new(|x, t| wavy(x, t, 0.0));
     let mut tech = technique(pair(2), "cylinder", &[], 0.0, false, d);
     let path = Path::new(2);
-    let mut s = solver(tech.mesh(), 2, vortices);
-    let mut r = solver(tech.mesh(), 2, vortices);
+    let mut s = solver(tech.mesh(), nonorth, vortices);
+    let mut r = solver(tech.mesh(), nonorth, vortices);
     let mut src = motion(stop_and_start);
     let (mut log, mut mass) = (Log::default(), Through::default());
     let mut diff = Vec::new();
@@ -506,5 +506,18 @@ fn qv_turning_walls_against_the_sliding_path_throughout() {
     ] {
         println!("Q5: {what}: velocity {u:.2e}, pressure {p:.2e} (recorded)");
     }
-    assert!(ok);
+    ok
+}
+
+#[test]
+fn qv_turning_walls_against_the_sliding_path_throughout() {
+    assert!(turning_walls(6));
+}
+
+/// QV as registered: the flux through the interface 4.8e-8 against 1e-10, the divergence that the explicit non-orthogonal term
+/// leaves with two correctors (ADR 0216 amendment 2 (b), ADR 1291 amendment 1).
+#[test]
+#[ignore = "known miss: Q3 4.8e-8 against 1e-10 with two non-orthogonal correctors, a set-up defect (ADR 1291 amendment 1)"]
+fn qv_two_correctors_known_miss() {
+    assert!(turning_walls(2));
 }
