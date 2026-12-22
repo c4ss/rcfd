@@ -893,6 +893,11 @@ rotations = ["x", "y", "z"]                # holds the rotations of shell nodes 
   `stress` a static report has `shell_resultants`: the largest membrane force, moment and shear force component per length and
   the largest von Mises stress on the two faces, each with its element. For a layup the faces are those of the outer plies;
   `ply_stresses` gives every ply (below). The `reactions` are forces, without the moments.
+- **Normals.** The node order of a shell gives its normal, and with it the top and bottom faces, the order of the plies and the
+  sense of their angles. `validate_case` reports the set of a section whose normals disagree as the error `MG004`, with the number
+  of edges between shells of opposite order (`misoriented_edges`) and the first of them ([ADR
+  1299](adr/1299-f1247-registration-shell-normals-in-validate-case.md)). Edges with three shells are not counted, and two sections
+  may have opposite normals.
 - **What is left out is named** in the report's `warnings` and on the error stream: an `orientation` of a homogeneous section
   (it has no effect), the stress of solid elements in the same static case, and in a project run the field store and the
   stress monitors.

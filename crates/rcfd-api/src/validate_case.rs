@@ -18,6 +18,8 @@
 //!
 //! F-1117 (ADR 1276) adds the role of every region per physics ([`participation`]) to the region nodes of the set-up graph,
 //! and VC260, a region with two roles in one physics.
+//!
+//! F-1247 (ADR 1299) adds MG004, a shell element set whose normals disagree ([`shell_normals`]).
 
 use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
@@ -71,6 +73,7 @@ pub struct Report {
 mod feature_rules;
 pub mod participation;
 pub mod setup_graph;
+mod shell_normals;
 
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
@@ -967,6 +970,7 @@ fn solid(input: &Input) -> Report {
     }
     if let Some(s) = &built {
         topology_solid(s.model.mesh(), &mut out);
+        shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
     }
     let mut graph = setup_graph::solid(raw.as_ref(), sets);
     // a case whose node sets cannot be made has VS110 above, and no roles
