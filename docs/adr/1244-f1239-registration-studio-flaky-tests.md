@@ -502,3 +502,36 @@ Run 51174760479, B = 4209df8d6, each check run once. The workflow is `ready.yml`
 - **What `ensure` still does not promise.** A runner found alive at the call is answered at once, also when it is still
   between its lock and its record, so the second of two simultaneous starts can return before the file is there. A start
   that lost the race accepts any record, also one a killed runner left behind.
+
+## Addendum 7: registration of the two gaps of addendum 6 (2026-12-22, before any run)
+
+**The rules.** (1) `ensure` on a runner that is alive and has not written its record waits for it, at most 10 s, with the
+error of addendum 5 ("a runner holds the project's lock, but ... was not written in 10 s"). If that runner dies while it is
+awaited, the lock is free and another is started, as after a shutdown. (2) A record counts only when it names the live
+runner of the project, in every path of `ensure`. No existing test is edited.
+
+**How a record is tied to the holder, without a change of `runner.json`.** Unix: `runner.lock` holds the holder's pid, and
+the record must name the same. Windows: the held lock cannot be read, so the runner now takes one more file before the lock,
+`.rcfd/runner.on-<pid>`, held as long as the process lives (the way of ADR 0229 D3 for solvers, `sys::alive_file`). A record
+counts when the file of its pid is held. The runner removes its own at its end and those of killed runners at its start. A
+runner of an older version has no such file: its record is judged by `sys::pid_alive`, and in its own gap between lock
+and record it is answered at once, as before. The last point also keeps the unit test S2 of ADR 0229 true, in which the
+test itself holds the lock and no runner is there. The start time and a token in the record were not needed.
+
+**Seeds and sides.** A is 09f29f984, B is the commit with this addendum. On the throwaway branch only, both also exist with
+two delays read from the environment, one before the lock and one between lock and record. The seeds decide the outcome, so
+five repeats each are enough. Systems: ubuntu-24.04 and windows-latest, all checks on both.
+
+| Check | It passes when |
+| --- | --- |
+| G1 real runner 1.5 s between lock and record, then `ensure`; 5 without and 5 with the record of a killed runner in place | A returns 10 of 10 without the live runner's record, B 10 of 10 with it |
+| G2 `ensure` whose runner loses the race to another, which writes after 2 s; the record of a killed runner in place; 5 | A returns 5 of 5 with the killed runner's record, B 5 of 5 with the winner's |
+| G3 the runner found alive is killed before its record, 5 of B; it stays for 60 s, 2 of B | a new runner and its record within 3 s; the error after 10 to 13 s |
+| G4 cost, A and B alternating: 100 pairs of a normal start, 200 pairs of `ensure` on a live runner | medians' difference at most 25 ms for the start and 5 ms on a live runner; B with a live runner of A is reported only |
+| G5 `.rcfd/runner.on-*`: after a kill and a new start, and after a clean shutdown, 5 of B | windows: only the live runner's, then none; ubuntu: never any |
+| G6 all tests of `rcfd-runner`; `adopt_f288` and `runner_stdio_w48l` of `rcfd-mcp`; clippy; fmt | pass, except `runner_wfix` f04 on ubuntu (addendum 6) |
+| G7 the four mutations of the F-1239 tests of `rcfd-runner` | each fails its test |
+| G8 `runner-lifetime.spec.ts`, whole file, 3 of B | `:240` and `:259` pass 3 of 3; other failures are listed |
+
+Beside them, for the wording of a separate item and without a rule: `runner_wfix` f04 with 400000 steps in place of 40000,
+5 times on each system, on the throwaway branch only.
