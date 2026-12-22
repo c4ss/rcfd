@@ -94,3 +94,9 @@ sent at 0.3 T; T must be at least 1.5 s, else the case is made bigger (that is s
 ## Not covered
 
 F-1301: the Studio sending cancels, aborting a server's start, creating and duplicating a case and run control on the one mechanism, and the list of all operations over the threshold. Stopping the tools whose write counts as begun (D5). Work inside other processes (`rcfd post derive`). Readers of mesh files are cancellable only between their phases. A dead client while a long request runs (D8).
+
+## Amendment 1, 2026-12-22 (before any code, any build and any run): the memory a cancelled mesh build leaves
+
+The estimate of 300 ms for M1, M2 and S1 left one cost out. A structured mesh of 1.5 million cells is built from 9 million face lists, and the matching of the faces holds about 18 million more small vectors. Unwinding frees them one by one: 27 million frees at an assumed 40 ns are 1.1 s, above the limit of 1 s, with the worker busy all the time. The limit and the size of the case stay.
+The design gains `cancel::Aside<T>`, a holder for such a collection: when it is dropped while the token is cancelled, it gives its content to a thread of its own that frees it, and the worker goes on. In every other case it drops as today. It is used for the collections of `build_masked` and `Mesh::from_cell_faces`. The `stopped_after_ms` of the record is the end of the
+work, not of the freeing. New estimate: 300 ms, margin 3, as registered. One unit check is added, **U2**: an `Aside` dropped under a cancelled token frees its content on another thread, and on the same thread without a cancel.
