@@ -175,3 +175,12 @@ found by the registered run makes it partial until a clean re-run.
 The fluid's load on the deforming walls, any structure, a motion of `[motions]` (F-1045); force reports on a deforming wall, which take
 the wall pressure as those of the sliding rotor do, without the wall's own acceleration; sector and planar pairs, BDF2, turbulence; restart
 files; the pressure pulse at a small `dt` (ADR 1291); a mesh whose wall is so finely resolved that the smoothing folds it.
+
+## Amendment 1 (2026-12-22, before the registered run): MV5 replaced
+
+No limit and no row of the table of checks changes. MV5 as registered is no mutation: the axis given to the turning source is
+not read by the sliding join, which takes the angle of the source and the axis of the pair (`motion_mesh.rs`, `step_data`), so the
+mutated code computes the same numbers. In its place:
+
+- MV5b the position given to the expressions taken from the pair's declared origin and not from the origin of the mesh
+  coordinates: W1 (the shifted file).
