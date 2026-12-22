@@ -3,15 +3,15 @@ type: source
 tags: [fan, plan, computer-fan]
 sources: []
 origin: docs/fan-project-breakdown.md
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
 # Computer-fan project: breakdown into parts
 
-**Origin:** [docs/fan-project-breakdown.md](../../docs/fan-project-breakdown.md) at origin/main 2e94e5ef
+**Origin:** [docs/fan-project-breakdown.md](../../docs/fan-project-breakdown.md) at d9f1af34a (text unchanged since 2e94e5ef)
 **Kind:** repo doc: plan (2026-10-26) written at the user's request. "This is a plan, not a claim of capability."
 
 ## Summary
@@ -30,6 +30,11 @@ Splits the computer-fan goal into parts A to H with a status each, extending [[d
 - What the user could add: measured data of one real computer fan and its geometry; "Which fan to target first (axial 120 mm, centrifugal blower, other)"; whether to start structural/FSI coupling (E5).
 
 ## Contradictions with the wiki
+
+> [!warning] Contradiction — status tables older than the work (read at d9f1af34a)
+> - B3 (line 66) calls the sliding interface F-250 "library only, ADR 0216", and C2 (line 75) calls the transient sliding-mesh solve "missing". The case tree has run sliding rotor-stator cases since ADR 0637, with k-omega SST since ADR 1273 ([[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-sliding-sst-bdf2-deforming-walls]]). No bladed fan has been run that way.
+> - C1 (line 74) and limit 5 call the FAN-01 stall open. ADRs 0824 and 0831 give a converged time march; what is left is a missed pressure rise ([[adr-thread-fan01-design-point]]).
+> - E2 (rotor dynamics) and E5 (blade structure) have moved on in the structural solver ([[adr-thread-turbomachinery-interfaces-and-blade-passages]], [[adr-thread-structural-rotordynamics]]).
 
 > [!warning] Contradiction
 > G1 (small-fan data survey) is marked "missing", but [[doc-validation-data]] records the survey as "Searched and read on 2026-10-26 (wave 46E, part G1 ...)". The status line also says the H rows were updated later (H3 done, ADR 0621) while the "As of the plan's date" sentence still lists only B2, C6, D2 as done. Within the docs.

@@ -5,7 +5,7 @@ sources: [doc-run-control, doc-mcp-tools, doc-service-protocol, adr-thread-wave4
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -69,6 +69,7 @@ Open from this section: ADR 0146 Q1 (Windows inherited handles: accept and docum
 
 ## Related
 
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
 - Predecessors (added by p3-records-a): `rcfd-runner` was created by ADR 0123 (wave 47B, files in the project folder as queue and transport, no socket) and fixed by the audit of ADR 0128; see [[adr-thread-studio-foundation-crates]].
 - [[rcfd-runner]], [[run]], [[run-site]], [[provenance]], [[rcfd-mcp]], [[rcfd-service-protocol]], [[studio]], [[studio-guardrails]] (G7, G10)
 - Threads: [[adr-thread-studio-engine-entry-points]], [[adr-thread-workspace-layer]], [[adr-thread-mcp-tools]], [[adr-thread-studio-electron]]

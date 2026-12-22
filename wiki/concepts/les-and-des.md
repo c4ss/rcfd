@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, turbulence, les, des]
-sources: [ref-mit-ocw-2-29-turbulence, ref-davidson-turbulence-notes, ref-nasa-tmr]
+sources: [ref-mit-ocw-2-29-turbulence, ref-davidson-turbulence-notes, ref-nasa-tmr, adr-thread-validation-turbulence-december]
 builds_on: [turbulence, boussinesq-eddy-viscosity]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -39,4 +39,4 @@ Large-eddy simulation (LES) filters the flow in space instead of averaging it in
 
 - `turbulence.model` offers `smagorinsky` and `wale` (ADR 0026); in that ADR the channel profile was within 3.99 % of DNS at $Re_\tau = 395$, and "In this solver WALE dissipates more than Smagorinsky, the opposite of the registered ordering" ([[doc-case-schema-turbulence]], [[adr-thread-early-turbulence]]).
 - `sa.des` `off`/`des`/`ddes` with `sa.c_des` 0.65, transient only and "not validated on a separated flow"; SA-DES stays on the once-per-step path of the transient algorithms ([[doc-case-schema-turbulence]], [[spalart-allmaras]], [[adr-thread-transient-rans]]).
-- F-045 (LES and hybrids) and F-207 (LES and hybrid catalogue) are partial: no decaying isotropic turbulence spectrum, no channel LES sanity check, no separated-flow validation, no IDDES ([[roadmap-turbulence]]).
+- Since 2026-12-16 (F-207, still partial): synthetic inflow is met; decaying turbulence was run and misses its limits at 2 of 10 spectrum points; the channel case is ready and not run ([[adr-thread-validation-turbulence-december]]). State before: F-045 (LES and hybrids) and F-207 (LES and hybrid catalogue) are partial: no decaying isotropic turbulence spectrum, no channel LES sanity check, no separated-flow validation, no IDDES ([[roadmap-turbulence]]).

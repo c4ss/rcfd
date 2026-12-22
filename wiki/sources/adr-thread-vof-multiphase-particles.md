@@ -3,9 +3,9 @@ type: source
 tags: [adr-thread, multiphase, vof, hysing, dam-break, cavitation, mixture, population-balance, lagrangian, particles]
 sources: [doc-reference-data-wave27a-vof, doc-reference-data-wave28a-vof-wiring, doc-particles]
 origin: docs/adr/ (ADR list below)
-origin_commit: 3b8f12c4
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,10 +13,16 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations, diagnoses, one default flip), 15 ADRs, wave 18C to wave 44D.
+**How read:** the text added on 2026-11-25 to ADR 0796 was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded.
 
 Two strands. **Particles:** one-way Lagrangian tracking in the new crate `rcfd-particles` (ADR 0028), wired into `rcfd run` (ADR 0037), extended with a two-way exchange library, discrete random walk dispersion and injection options (ADR 0057), and with the two-way coupling wired into the solver loops (ADR 0059). **Multiphase:** mass-transfer and wave closures as libraries before a host existed (ADR 0040), population balance (ADR 0041), the VOF host (ADR 0049), its AMG fix and wiring (ADR 0052), mixture and cavitation (ADR 0056), and then the F-055 refinement chain on the Hysing et al. (2009) rising bubble: the reference read (ADR 0096), the refinement miss (ADR 0100), its diagnosis (ADR 0103), height-function curvature (ADR 0106), all options together (ADR 0108), and the flip of three VOF opt-ins to library defaults with the user's lifting of the bit-identical rule (ADR 0114). See [[vof]], [[lagrangian-particles]].
 
 ## Current state
+
+- **ADR 0796 answered** (2026-11-25): the form of the cavitation mass source stays, since decision D of ADR 0056 derives it for incompressible phases; the cap of the order stays as the registered rule of ADR 0762. The maintainer chose to remove the copy of the first source from the wiki and to keep the citation, because its arXiv page and its PDF do not agree on the licence.
+
+> [!note]
+> ADR 0796 (answer 3, 2026-11-25) removes the copy of the paper; it was removed from `wiki/raw/` on 2026-12-22 ([[ref-folden-aschmoneit-2023-cavitation-models]]).
 
 - **VOF defaults since ADR 0114:** "The three VOF opt-ins of ADRs 0103, 0106 and 0108 become the library defaults together: component diagonal, full viscous stress, and height-function curvature with the ADR 0108 CSF fallback built in (F-055). The user lifted the bit-identical-default rule for this one change." New `multiphase` keys give the opt-outs; the final gate gave "2010 passed / 0 failed / 633 ignored with no hash re-recorded".
 - **F-055 stays partial** (ADR 0114): "The reworded F-055 bubble clause is a known miss: on 160 x 320, y_c(3) 1.079454 is 0.0004 below [1.0799, 1.0817] and V_c,max 0.241615 is 0.0001 below [0.2417, 0.2421], with phase volume met." The dam-break position clause "still lacks data". Its status moved during the chain: set done by ADR 0096 ("its reference values are now read and the bubble and dam break tests pass"), kept done "as the user decided" in ADR 0100 despite the refinement miss, and "stays partial" from ADR 0103 on.
@@ -24,7 +30,7 @@ Two strands. **Particles:** one-way Lagrangian tracking in the new crate `rcfd-p
 - **AMG on the variable-density pressure matrix** works since ADR 0052: a coarse row with zero row sum and every coupling below the strength threshold got "a filtered diagonal of EXACTLY 0"; after the fix AMG "is enabled in the multiphase path above 2000 cells". See [[adr-thread-amg-coarse-lu]].
 - **Particles:** F-128 "reached its roadmap acceptance on the first-principles jet (J3 residual 3.9e-11 against 2e-2, J2 5.65e-16), which is not a published jet" (ADR 0059); F-056 is partial "whatever the numbers" because the acceptance names settling and cyclone cases (ADR 0028). See [[rcfd-particles]].
 - **Library-only closures:** wave generation and absorption (F-227) and mass transfer (F-226) wired into the VOF host by ADR 0052, but "No energy equation exists in the multiphase path, so the mass-transfer temperature is prescribed"; population balance (F-228) with no case-tree wiring (ADR 0041); mixture and Schnerr-Sauer cavitation without full Euler-Euler (F-127, ADR 0056).
-- **Sources read (F-886, ADR 0796, merged at 4027b8eb, pushed at 81a5b2fd, documents only):** $lpha_v$ and the Rayleigh rate agree with Folden and Aschmoneit Eqs. 43 and 45; `Cavitation::rate` is $ ho_v$ times the review's Eqs. 46 and 47 divided by $1 + x ho_v/ ho_l$ (ratio 0.998 at $lpha_v$ 0.99 and 0.833 at 0.9999 for $ ho_v/ ho_l$ = 2e-5). Schnerr and Sauer (2001) was not read; not repaired, question 1 of ADR 0796 is the maintainer's ([[cavitation-and-mass-transfer-models]]).
+- **Sources read (F-886, ADR 0796, merged at 4027b8eb, pushed at 81a5b2fd, documents only):** $\alpha_v$ and the Rayleigh rate agree with Folden and Aschmoneit Eqs. 43 and 45; `Cavitation::rate` is $\rho_v$ times the review's Eqs. 46 and 47 divided by $1 + x \rho_v/ \rho_l$ (ratio 0.998 at $\alpha_v$ 0.99 and 0.833 at 0.9999 for $\rho_v/ \rho_l$ = 2e-5). Schnerr and Sauer (2001) was not read; not repaired, question 1 of ADR 0796 is the maintainer's ([[cavitation-and-mass-transfer-models]]).
 
 ## ADRs
 

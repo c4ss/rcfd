@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [claude-code, plugin, mcp]
-sources: [doc-claude-plugin-skills, doc-ui-restart-plan, doc-security, adr-thread-workspace-layer, adr-thread-studio-electron]
+sources: [doc-claude-plugin-skills, doc-ui-restart-plan, doc-security, adr-thread-workspace-layer, adr-thread-studio-electron, adr-thread-studio-canvas]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -28,6 +28,7 @@ status: draft
 
 ## Related
 
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[mcp]]
 - [[studio]]
 - [[run]]

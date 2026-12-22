@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -18,6 +18,7 @@ Modes of a rotating part in [[rcfd-fem]]: stress stiffening by the centrifugal p
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-416 (ADR 0910), F-500 (ADR 0905), F-505 (ADR 0895), F-519 (ADR 0928), F-555 (ADR 0901), F-647 (ADR 0857), F-654 (ADR 0909), F-675 (ADR 0858). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - **Stress stiffening and spin softening:** F-396 (ADR 0403) is **partial**: the flap-lag identity misses its limit on the beam; on a 3-D solid the difference is $(1 - 2 f_x) \Omega^2$, met only in that restated form (1.1e-8). F-498 (ADR 0408) restates the acceptance (done). Rotating modes of a cyclic sector by index (F-500, ADR 0407) are partial by a tracking check met only after amendment 1.
 - **Coriolis and whirl:** the gyroscopic matrix and whirl modes by a symmetric linearisation (F-499, ADR 0411, done); above the loss of stiffness by the state matrix with Hessenberg reduction and Francis double-shift QR (F-505, ADR 0416, partial by a corrected set-up); stationary-frame frequencies of a cyclic whirl table (F-507, ADR 0419, done); whirl stability of a cyclic sector (F-511, ADR 0420, done); odd-index instability on the model path (F-510, ADR 0424, done).
 - **Large parts:** shift-invert skew Lanczos (F-506, ADR 0427, done); a shift-invert Arnoldi state solver above the loss of stiffness (F-519, ADR 0428, partial: far-mode vectors 8.5e-8 against 1e-8) refined by inverse iteration (F-520, ADR 0442, done).
@@ -30,19 +31,19 @@ Modes of a rotating part in [[rcfd-fem]]: stress stiffening by the centrifugal p
 | ADR | Date | Kind | Item | Question | Outcome | Superseded by |
 |---|---|---|---|---|---|---|
 | [0403](../../docs/adr/0403-f396-registration-rotating-part-modes-and-campbell-table.md) | 2026-11-13 | registration (hub) | F-396 | Stress stiffening, spin softening, mode tracking, Campbell table | partial; A3 flap-lag 1.9e-3 against 1e-4 Omega^2 | 0408 |
-| [0407](../../docs/adr/0407-f500-registration-rotating-modes-of-a-cyclic-sector.md) | 2026-11-13 | registration | F-500 | Rotating modes of a cyclic sector by harmonic index, Campbell table by family | partial; P2 tracking 0.895 against 0.9 | |
+| [0407](../../docs/adr/0407-f500-registration-rotating-modes-of-a-cyclic-sector.md) | 2026-11-13 | registration | F-500 | Rotating modes of a cyclic sector by harmonic index, Campbell table by family | partial; P2 tracking 0.895 against 0.9 | item done by [0905](../../docs/adr/0905-f500-registration-adr-0407-checks-run-unamended.md) |
 | [0408](../../docs/adr/0408-f498-registration-flap-lag-identity-of-a-rotating-solid-beam.md) | 2026-11-13 | restatement | F-498 | Flap-lag identity of a rotating solid beam, acceptance restated (1 - 2 f_x) | done (numbers known from ADR 0403, disclosed) | |
 | [0411](../../docs/adr/0411-f499-registration-coriolis-gyroscopic-whirl-modes.md) | 2026-11-13 | registration | F-499 | Gyroscopic matrix, whirl modes by symmetric linearisation, forward/backward whirl | done | |
-| [0416](../../docs/adr/0416-f505-registration-gyroscopic-stabilisation.md) | 2026-11-13 | registration | F-505 | Whirl above the loss of stiffness (state matrix, Hessenberg + Francis QR), stability flag | partial; odd-index check met on a corrected set-up | |
+| [0416](../../docs/adr/0416-f505-registration-gyroscopic-stabilisation.md) | 2026-11-13 | registration | F-505 | Whirl above the loss of stiffness (state matrix, Hessenberg + Francis QR), stability flag | partial; odd-index check met on a corrected set-up | item done by [0895](../../docs/adr/0895-f505-registration-adr-0416-checks-run-unamended.md) |
 | [0419](../../docs/adr/0419-f507-registration-stationary-frame-whirl.md) | 2026-11-13 | registration | F-507 | Stationary-frame frequencies $\omega + \tau k \Omega$ of a cyclic whirl table | done | |
 | [0420](../../docs/adr/0420-f511-registration-sector-whirl-stability.md) | 2026-11-13 | registration | F-511 | Whirl stability of a cyclic sector above the loss of stiffness | done; eight mutations caught | |
 | [0424](../../docs/adr/0424-f510-registration-odd-index-instability.md) | 2026-11-13 | registration | F-510 | Odd-index instability on the model path (cube on springs, closed-form divergence) | done | |
 | [0427](../../docs/adr/0427-f506-registration-sparse-whirl-lanczos.md) | 2026-11-14 | registration | F-506 | Sparse whirl solver: shift-invert skew Lanczos, one sparse factor of $K_{\mathrm{eff}}$ per speed | done | |
-| [0428](../../docs/adr/0428-f519-registration-sparse-whirl-state.md) | 2026-11-14 | registration | F-519 | Sparse state solver above the loss (shift-invert Arnoldi) | partial; Q1 8.5e-8 against 1e-8 on far mode vectors | 0442 |
+| [0428](../../docs/adr/0428-f519-registration-sparse-whirl-state.md) | 2026-11-14 | registration | F-519 | Sparse state solver above the loss (shift-invert Arnoldi) | partial; Q1 8.5e-8 against 1e-8 on far mode vectors | 0442; item done by [0928](../../docs/adr/0928-f519-registration-adr-0428-checks-with-q1-of-the-cube-refined.md) |
 | [0442](../../docs/adr/0442-f520-registration-far-mode-vectors.md) | 2026-11-14 | registration | F-520 | Far-mode vectors refined by inverse iteration on `Q(s)` | done (opt-in) | |
 | [0472](../../docs/adr/0472-f415-registration-coriolis-split-campbell-modal-subspace.md) | 2026-11-14 | registration | F-415 | Coriolis on the modal subspace, split Campbell table, stability | partial; ring 4.6e-10, beam 1.0e-10 against 1e-10 | 0484 |
-| [0476](../../docs/adr/0476-f416-registration-flexible-rotor-on-bearings-stationary-frame.md) | 2026-11-14 | registration (hub) | F-416 | Flexible rotor of Beam2 shafts, discs, bearings with cross-coupling; whirl, critical speeds | partial; L1 met after amendment 2 | |
-| [0481](../../docs/adr/0481-f555-registration-split-campbell-of-a-cyclic-sector-on-the-modal-subspace.md) | 2026-11-14 | registration | F-555 | Split Campbell table of a cyclic sector on the modal subspace | partial; one mutation not caught | |
+| [0476](../../docs/adr/0476-f416-registration-flexible-rotor-on-bearings-stationary-frame.md) | 2026-11-14 | registration (hub) | F-416 | Flexible rotor of Beam2 shafts, discs, bearings with cross-coupling; whirl, critical speeds | partial; L1 met after amendment 2 | item done by [0910](../../docs/adr/0910-f416-registration-adr-0476-checks-run-unamended.md) |
+| [0481](../../docs/adr/0481-f555-registration-split-campbell-of-a-cyclic-sector-on-the-modal-subspace.md) | 2026-11-14 | registration | F-555 | Split Campbell table of a cyclic sector on the modal subspace | partial; one mutation not caught | item done by [0901](../../docs/adr/0901-f555-registration-adr-0481-checks-run-unamended.md) |
 | [0482](../../docs/adr/0482-f569-registration-static-correction-vectors-for-sector-split-modes.md) | 2026-11-14 | registration | F-569 | Static correction vectors for sector split modes, Ritz error eta | partial; err/eta 2.62 on k = 1 to 3 | 0492 |
 | [0484](../../docs/adr/0484-f554-registration-zero-speed-split-rayleigh-quotients.md) | 2026-11-14 | registration | F-554 | Zero-speed split frequencies against Rayleigh quotients of the F-396 basis | done | |
 | [0492](../../docs/adr/0492-f575-registration-schur-ritz-error-of-corrected-sector-split-modes.md) | 2026-11-14 | registration | F-575 | Second-order Ritz error (Schur-complemented projected problem) | done; schur_eta within 3.4e-4 of the measured error | |
@@ -65,6 +66,7 @@ Modes of a rotating part in [[rcfd-fem]]: stress stiffening by the centrifugal p
 - ADR 0411 Q1 (speeds above the loss of stiffness) was answered by the follow-up F-505.
 - ADR 0419 Q1: aliased lines $\omega + (k + mN) \Omega$ and standing waves, options (a) leave out, (b) per-mode list with energy weights.
 - ADR 0424 Q1: a negative support as a model support (e.g. a magnetic bearing's negative axial stiffness in a case file).
+- F-500 is done since ADR 0916 ([[adr-thread-structural-modal-buckling-cyclic]]).
 - F-500, F-505, F-555: "The maintainer decides done" (roadmap gaps).
 
 ## Second half of the category (ADRs 0527 to 0602, job p3-structural-b)
@@ -84,10 +86,10 @@ The cyclic constraint with shells and beams, `full_rotor` and the free-sector ce
 |---|---|---|---|---|---|---|
 | [ADR 0527](../../docs/adr/0527-f584-registration-corrected-frequency-and-perturbation-schur-error.md) | 2026-11-14 | registration | F-584 (partial) | Corrected frequency and second-order perturbation Schur Ritz error of split modes | partial: G1, G2, G4 missed (a3 0.38 vs 0.01) | ADR 0535 |
 | [ADR 0535](../../docs/adr/0535-f612-registration-accuracy-indicator-and-dense-fallback-of-the-perturbation-schur-error.md) | 2026-11-14 | registration | F-612 (partial) | Series-ratio indicator of the perturbation Schur error and dense fallback | partial: J6 cost 0.83 vs 0.5 | — |
-| [ADR 0561](../../docs/adr/0561-f647-registration-shells-on-the-rotating-cyclic-paths-and-the-full-rotor.md) | 2026-11-15 | registration | F-647 (partial) | Shells on rotating cyclic paths and full rotor (shell-director Coriolis) | partial: CO1 missed run 1 (library defect) | ADR 0569 |
-| [ADR 0569](../../docs/adr/0569-f654-registration-independent-whirl-reference-for-spinning-shells.md) | 2026-11-15 | registration | F-654 (partial) | Independent whirl reference for spinning shells (free thin ring) | partial: KA sign in reference, NC1 rounding | ADR 0573 |
+| [ADR 0561](../../docs/adr/0561-f647-registration-shells-on-the-rotating-cyclic-paths-and-the-full-rotor.md) | 2026-11-15 | registration | F-647 (~~partial~~ done by [0857](../../docs/adr/0857-f647-registration-adr-0561-checks-run-unamended.md)) | Shells on rotating cyclic paths and full rotor (shell-director Coriolis) | partial: CO1 missed run 1 (library defect) | ADR 0569 |
+| [ADR 0569](../../docs/adr/0569-f654-registration-independent-whirl-reference-for-spinning-shells.md) | 2026-11-15 | registration | F-654 (~~partial~~ done by [0909](../../docs/adr/0909-f654-registration-no-coriolis-limit-derived.md)) | Independent whirl reference for spinning shells (free thin ring) | partial: KA sign in reference, NC1 rounding | ADR 0573 |
 | [ADR 0573](../../docs/adr/0573-f657-registration-whirl-of-a-spinning-annular-disc-of-shells.md) | 2026-11-15 | registration | F-657 (done) | Whirl of a spinning annular disc of shells (rotary block of shell Coriolis) | done | — |
-| [ADR 0598](../../docs/adr/0598-f675-registration-rotating-paths-on-a-cyclic-sector-of-beams.md) | 2026-11-15 | registration | F-675 (partial) | Rotating paths on a cyclic sector of beams (Beam2 Coriolis) | partial | ADR 0602 |
+| [ADR 0598](../../docs/adr/0598-f675-registration-rotating-paths-on-a-cyclic-sector-of-beams.md) | 2026-11-15 | registration | F-675 (~~partial~~ done by [0858](../../docs/adr/0858-f675-registration-adr-0598-checks-run-unamended.md)) | Rotating paths on a cyclic sector of beams (Beam2 Coriolis) | partial | ADR 0602 |
 | [ADR 0602](../../docs/adr/0602-f679-registration-an-independent-whirl-reference-for-spinning-beams.md) | 2026-11-15 | registration | F-679 (done) | Independent whirl reference for spinning beams (free Beam2 ring) | done | ADR 0606 |
 
 ### Key numbers and limits (second half)

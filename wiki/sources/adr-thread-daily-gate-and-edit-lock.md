@@ -3,9 +3,9 @@ type: source
 tags: [adr-thread, gate, ci, testing, edit-lock, rcfd-project, flaky-tests]
 sources: [doc-test-process, doc-process-lead-process]
 origin: docs/adr/ (ADR list below)
-origin_commit: 09647baa
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADR 0773 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread (registrations with result addenda, amendments by the lead, the lead's answers), 11 ADRs, 2026-11-16 to 2026-11-22.
+**How read:** the text added on 2026-11-25 to ADR 0773 was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded.
 
 ADR 0653 put the full [[gate]] into GitHub Actions as a daily run whose failed tests are attributed to ADRs and merges. Every other ADR here answers one failure that the daily gate then showed: the edit lock of `rcfd-project` (F-751, F-755, F-761, F-855), two immersed-solid tests near the per-test time limit (F-849), two wall-clock limits that failed on a loaded runner (F-854), three tests sharing one temporary folder (F-853), and the negative control of `listing_budget` L1 (F-866). The test-to-ADR index that the attribution reads is its own thread: [[adr-thread-test-to-adr-attribution]].
 
 ## Current state
 
+- **ADR 0773 question 1 answered** (2026-11-25): option (a). The follow-up that lets A-N end when it adopts a paused decoy is F-968, now done in the roadmap. The other follow-up of the addendum (the status read under a load of new files) was not put to the maintainer and not entered.
 - **The daily gate runs and is sharded.** F-723 done (ADR 0653): cron daily 02:00 UTC on main, skipped when the last green Windows gate tested the same SHA; failed tests re-run once (flaky if they pass), looked up in the test-to-ADR index and listed against the first-parent commits since the last green gate; optional bisect and issue opening. Amendment 3 (2026-11-18) adds parallel shards; amendment 4 (2026-11-21, by the lead): "a run without the input `shards` (a scheduled run) uses 4", after F-849 was done and three dispatched four-shard runs were green (1 h 52 min to 2 h 1 min each).
 - **Per-test time limits** (F-849 done, ADR 0740): `scripts/gate_limits.tsv` gives `immersed_solid_f219::a3_two_d_two_strouhal_number` and `immersed_unsteady_force_f346::a2t_c1_two_d_two_on_t` 10 800 s; every other test keeps 3600 s. G1 met by the lead on 2026-11-21 on three consecutive four-shard gates (largest time 3885 s against the check limit 5400 s).
 - **Wall-clock limits on a loaded runner** (F-854 done, ADRs 0749, 0750): A4 of `vof_dambreak_amg` now compares interleaved step-time sums; I2 of `monitors_filtered_f456` was re-defined by the maintainer's answer of 2026-11-20 to time "an increment of 100 samples per series of a store that grew by pushes, with the reallocation outside the timer, limit 2 ms unchanged". Row G (three consecutive full gates with both tests passing at the first attempt) met 3 of 3 on 2026-11-21.
@@ -59,7 +61,7 @@ ADR 0653 put the full [[gate]] into GitHub Actions as a daily run whose failed t
 
 ## Open questions
 
-- **ADR 0773 Q1 (open at 09647baa):** A-N catches an adopted decoy "that is paused only by not ending" (`wait_end` has no time limit), "so a mutation of the key cannot be a committed mutation, and a regression of the key would hang the gate rather than fail it"; the agent stopped mutation M1 after 81 minutes. Options: (a) a follow-up item that lets A-N end on such an adoption; (b) leave it. Recommendation (a), shared by the lead. A second proposed follow-up covers failures seen under the load of new files and not diagnosed: "a read of status.json failed with os error 2" and "an adopted run reported queued and counted failed" (reads and waits of `rcfd-workspace` and `rcfd-runner`). Neither is entered at 09647baa.
+- Answered 2026-11-25, option (a), F-968 (see Current state). As written before: **ADR 0773 Q1 (then open):** A-N catches an adopted decoy "that is paused only by not ending" (`wait_end` has no time limit), "so a mutation of the key cannot be a committed mutation, and a regression of the key would hang the gate rather than fail it"; the agent stopped mutation M1 after 81 minutes. Options: (a) a follow-up item that lets A-N end on such an adoption; (b) leave it. Recommendation (a), shared by the lead. A second proposed follow-up covers failures seen under the load of new files and not diagnosed: "a read of status.json failed with os error 2" and "an adopted run reported queued and counted failed" (reads and waits of `rcfd-workspace` and `rcfd-runner`). Neither is entered at 09647baa.
 - The lead records in ADR 0773 that "the agent of this item ran on Claude Opus 5.5, not on the model its brief names".
 - No question of this thread is open with the maintainer. The lead's decisions are recorded in ADRs 0751 and 0758: change C of ADR 0751 not made; change W kept; "The ignored record of the old body of F2 is kept ... The lead has told the maintainer of it in the report of this stretch, so that he can overrule" (ADR 0758).
 - Still to be seen on a hosted runner: the amended F2 (F-855), the feature-gated step (F-764), the first daily runs of ADR 0653's paths (F-736).

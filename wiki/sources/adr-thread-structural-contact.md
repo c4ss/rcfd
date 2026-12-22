@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -18,6 +18,7 @@ Frictionless contact in [[rcfd-fem]]: node-to-surface contact with an augmented 
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-427 (ADR 0978). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - `contact.rs` (F-427, ADR 0507): frictionless node-to-surface contact on bilinear Hex8 target faces or a rigid plane, closest-point projection with the exact gap gradient and second derivative, a per-node augmented Lagrangian force $\max(0, \lambda - \varepsilon A g)$ with Uzawa updates, a linear-body Newton driver (sparse $L D L^T$, $\varepsilon G G^T$ on a refused pivot) and a total Lagrangian body. **Partial**: the uniform shaft stress of the interference fit missed (7.0e-3 against 1e-6) and the punch residual order missed (least 0.17 against 1.8).
 - F-599 (ADR 0513) explains the through-thickness variation of the interference-fit contact pressure and re-registers I3 as met (done). F-604 (ADR 0517, press fit of a finite hub on a longer shaft, edge pressure peak, bore-cell rule) is partial: the plane-strain clause misses at 8.6e-2 against 2e-2, as derived before the run.
 - "No [contact] case-file table exists, and the maintainer must decide on it" (F-427 gap, [[roadmap-structural-solver]]).
@@ -26,7 +27,7 @@ Frictionless contact in [[rcfd-fem]]: node-to-surface contact with an augmented 
 
 | ADR | Date | Kind | Item | Question | Outcome | Superseded by |
 |---|---|---|---|---|---|---|
-| [0507](../../docs/adr/0507-f427-registration-frictionless-contact-augmented-lagrangian.md) | 2026-11-14 | registration (hub) | F-427 | Frictionless node-to-surface contact, augmented Lagrangian, rigid and deformable targets, interference fits | partial; shaft stress 7.0e-3 against 1e-6, punch order 0.17 against 1.8 | 0513 (I3); F-600 (order) |
+| [0507](../../docs/adr/0507-f427-registration-frictionless-contact-augmented-lagrangian.md) | 2026-11-14 | registration (hub) | F-427 | Frictionless node-to-surface contact, augmented Lagrangian, rigid and deformable targets, interference fits | partial; shaft stress 7.0e-3 against 1e-6, punch order 0.17 against 1.8 | 0513 (I3); F-600 (order); item done by [0978](../../docs/adr/0978-f427-registration-adr-0507-checks-run-unamended.md) |
 | [0513](../../docs/adr/0513-f599-registration-interference-fit-through-thickness-variation.md) | 2026-11-14 | re-registration | F-599 | Through-thickness variation of the interference-fit pressure, I3 re-registered | done | |
 | [0517](../../docs/adr/0517-f604-registration-press-fit-of-a-finite-hub-on-a-longer-shaft.md) | 2026-11-14 | registration | F-604 | Press fit of a finite hub on a longer shaft, edge pressure peak, bore-cell rule | partial; plane-strain clause 8.6e-2 against 2e-2 (predicted) | |
 

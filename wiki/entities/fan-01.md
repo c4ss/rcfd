@@ -3,7 +3,7 @@ type: entity
 tags: [fan, validation, rotating]
 sources: [doc-glossary, doc-readme, doc-roadmap-overview, doc-meshing, doc-validation-data, doc-milestone-fan, doc-reference-data-f870-fan01-design-point, doc-designs-exp-rot, doc-designs-m-fan-b, doc-changelog, doc-milestones-json, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-fan01-design-point, doc-example-projects, adr-thread-design-surrogate-and-fidelity, doc-reference-data-f878-fan01-lda-profiles, doc-reference-data-f883-fan01-wall-pressure]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,8 @@ status: draft
 **Where:** `crates/rcfd-api/tests/fan01_*.rs`, `cases/axial_fan_sector`; detail in `docs/milestone-fan.md` (P1).
 
 ## Details
+
+- **State at d9f1af34a (2026-12-22):** the design point is now a converged time march on mesh B1 and still misses the pressure rise, 80.31 Pa against the measured 126.46 Pa (band 29.75 Pa). The shaft power, 317.53 W against 333.30 W, is inside its band (F-870 partial, ADR 0831). The pocket at the hub trailing edge is steady (F-879 done, ADR 0827). Older numbers below, such as 73.99 Pa, are from the steady solve that did not converge ([[adr-thread-fan01-design-point]]).
 
 - Its steady rotating-frame ([[mrf]]) solve does not reach the measured operating point; several suspected causes were each ruled out as the single cause; diagnosis open ([[doc-roadmap-overview]]).
 - Reference: Zenodo doi:10.5281/zenodo.20037409 (v5), `characteristic_n1ug.mat`, design point 1.4032 m^3/s, 126.46 Pa, 333.30 W; the primary rig paper SAE 2016-01-1805 is recorded as not read ([[doc-roadmap-overview]]).
@@ -73,5 +75,6 @@ status: draft
 - Measurement uncertainty and density of the FAN-01 data are not traced, so no full band can be registered ([[doc-roadmap-overview]]).
 - No band of F-870 uses a measurement uncertainty (ADR 0762 open question 1) ([[doc-reference-data-f870-fan01-design-point]]).
 - The seven EXP-ROT open questions carry recommendations, which the doc says are "not decisions" ([[doc-designs-exp-rot]]).
+- The convergence rule and the outer-iteration rule are settled since 2026-11-27 (ADRs 0824, 0827); F-880, the outlet as on the rig, is still todo; the lead may issue it when its dependencies allow (ADR 0768, 2026-11-25), and the mesh item F-133 among them is partial ([[adr-thread-fan01-design-point]]).
 - ~~The convergence rule of F-870 is decided after F-885 reports; whether the missing pressure rise is the rotor's or the installation's waits on F-882 and F-883 ([[adr-thread-fan01-design-point]]).~~ All three reported by 2026-11-23 and none decides: F-885 gives no class (ADR 0767), F-882's extrapolation is not valid (ADR 0768), and with the measured casing pressure of F-883 the rotor's share is 32.26 +- 29.19 Pa of 52.47 Pa (ADR 0769) ([[adr-thread-fan01-design-point]]).
-- Open with the maintainer at 09647baa: whether F-880 is issued now (ADR 0768 Q1), the outer-iteration rule on a relaxed PIMPLE loop (ADR 0767 Q1) and the convergence rule of F-870 (ADR 0767 Q2) ([[adr-thread-fan01-design-point]]).
+- ~~Open with the maintainer at 09647baa: whether F-880 is issued now (ADR 0768 Q1), the outer-iteration rule on a relaxed PIMPLE loop (ADR 0767 Q1) and the convergence rule of F-870 (ADR 0767 Q2)~~ ([[adr-thread-fan01-design-point]]).

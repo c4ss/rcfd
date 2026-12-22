@@ -5,7 +5,7 @@ sources: [doc-mcp-tools, doc-run-control, doc-architecture]
 origin: docs/adr/ (ADR list below)
 origin_commit: 82985b47
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -68,6 +68,7 @@ ADR 0173 (2026-11-04) answers three requirements of the maintainer: "R1 The MCP 
 
 ## Related
 
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
 - Predecessor (added by p3-records-a): the project folder library `rcfd-project` is ADR 0122 (wave 47A, layer L1); see [[adr-thread-studio-foundation-crates]].
 - [[rcfd-workspace]], [[rcfd-mcp]], [[rcfd-project]], [[rcfd-runner]], [[project-journal]], [[field-store]], [[mcp]], [[mcp-access-class]], [[claude-plugin]], [[design-loop]], [[studio]]
 - Threads: [[adr-thread-mcp-tools]] (the tool list over time), [[adr-thread-studio-engine-entry-points]], [[adr-thread-runner-records-and-run-sites]], [[adr-thread-studio-electron]]

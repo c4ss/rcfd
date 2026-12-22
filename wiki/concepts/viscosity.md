@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, shared-roots, fluid-mechanics]
-sources: [ref-openstax-university-physics-1, ref-bar-meir-fluid-mechanics, ref-wikipedia-shared-roots]
+sources: [ref-openstax-university-physics-1, ref-bar-meir-fluid-mechanics, ref-wikipedia-shared-roots, adr-thread-validation-turbulence-december]
 builds_on: [stress, strain-and-strain-rate]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -42,6 +42,7 @@ Viscosity is a fluid's internal friction: the resistance of fluid layers to slid
 
 ## How rcfd uses it
 
+- **Air:** Sutherland's law is the default. `rcfd_core::fluids::air_viscosity_kadoya` is an option that agrees with Huber's reference values within 0.4 % from 300 to 500 K, where Sutherland misses by up to 1.6 % (F-111, ADR 1166) ([[adr-thread-validation-turbulence-december]], [[doc-reference-data-f111-kadoya-air]]).
 - **PISO time-step limit:** the default PISO step "grows unstable above a diffusion number $\nu\, \Delta t/\Delta x^2$ of about 3 to 4 across the finest cells" in narrow gaps (F-244, ADR 0211) ([[piso]]); on a refined cylinder O-grid the wall diffusion number onset is between 6.5 and 11.4 (ADR 0154) ([[cylinder-re100]]).
 - **Particles:** the particle response time is $\tau_p = \rho_p d^2/(18 \mu)$ ([[lagrangian-particles]]).
 - **Turbulence models:** [[k-epsilon]], [[k-omega-sst]] and [[spalart-allmaras]] add an eddy viscosity to the molecular one (see [[boussinesq-eddy-viscosity]]).

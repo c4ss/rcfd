@@ -1,11 +1,11 @@
 ---
 type: source
 tags: [adr-thread, physics, variable-density, compressible, real-gas, cht, radiation, chemistry, combustion, mhd, heat-exchanger, viscoelastic, acoustics, fw-h]
-sources: [doc-reactor-and-acoustics, doc-acoustics]
+sources: [doc-reactor-and-acoustics, doc-acoustics, heat-exchanger-effectiveness-ntu]
 origin: docs/adr/ (ADR list below)
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda; wave records that each carry several F-items), 18 ADRs, from the pre-wave ADRs 0005 to 0013 to wave 40A.
+**How read:** the text added on 2026-11-25 to ADR 0039 (its addendum 2) was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded.
 
 Each ADR here adds one physics model as a vertical slice under the same house rules: checks and limits registered before any code ran, a miss kept as an ignored `*_known_miss` test with the limit intact, a set-up defect answered by a new corrected test, and defaults bit-identical. Nearly every item ends `partial` with named gaps, usually because the roadmap acceptance names a published experiment that the wave did not compare against. The models are: variable density in the pressure-based kernel (steady, real gas, transient), boundary conditions of the density-based Euler solver, lumped zone components and radiation, the 0D reactor and FW-H acoustics, conjugate heat transfer, finite-rate and turbulent combustion, interface physics, Joule heating and melting, tabulated properties and the actuator disk, MHD and heat-exchanger macro models, transient momentum sources, viscoelasticity, stiff-chemistry acceleration, and the fan-noise library. See [[known-miss]], [[registration]], [[bit-identical]].
 
 ## Current state
 
+- **The effectiveness and NTU relations were read in an open source** (ADR 0039 addendum 2; F-886, [0796](../../docs/adr/0796-f886-registration-three-formulas-read-against-their-open-sources.md)): the counterflow and parallel relations, the definitions of $\varepsilon$ and NTU and the sign of the heat agree term by term with Lienhard and Lienhard, A Heat Transfer Textbook, 6th edition, section 3.3 (Eqs. 3.16 to 3.18, 3.20, 3.21). The largest difference at the compared points is 3.2e-14 (limit 1e-12). The shell-and-tube and crossflow relations and the MHD citations were not compared ([[heat-exchanger-effectiveness-ntu]]).
 - **Variable density** lives in its own module `rcfd-fv::varden`, selected by `fluid.density = "ideal_gas"` (ADR 0005) or `"real_gas"` (Peng-Robinson or Redlich-Kwong, compressible mode only, ADR 0007), transient with `solver.algorithm = "pimple"` and Euler or variable-step BDF2 plus `energy.viscous_heating` (ADR 0009). "The constant-density code is not touched, so every existing case keeps its floating-point operation order; the price is about 300 duplicated lines of the SIMPLE iteration" (ADR 0005). See [[rcfd-fv]].
 - **Density-based Euler boundaries** `TotalInlet`, `PressureOutlet`, `NonReflecting`, `FarField` by 1-D characteristic analysis; "Only normally incident waves are treated as non-reflecting; oblique incidence reflects"; the NACA 0012 transonic Cp check "is registered as not attempted", so F-062 stays partial (ADR 0006).
 - **Heat:** lumped fan, porous jump, heat exchanger and network outlet zones plus grey Rosseland and P1 radiation (F-113, F-130; ADR 0012); solid cell zones, coupled interfaces and thermal wall conditions (F-051; ADR 0024), first with `solver.frozen_flow = true` only, then solved flow with solids for the coupled algorithm (ADR 0029, on [[adr-thread-early-numerics-transient-accuracy]]); interface layers, Joule heating and enthalpy-porosity melting (F-215, F-213, F-212; ADR 0035); effectiveness-NTU heat exchangers, a loss closure, a dual cell and a fan boundary (F-217; ADR 0039), with an exact series for the both-unmixed crossflow (ADR 0044).

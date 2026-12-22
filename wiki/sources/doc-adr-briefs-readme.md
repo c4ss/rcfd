@@ -3,15 +3,15 @@ type: source
 tags: [process, briefs]
 sources: []
 origin: docs/adr/briefs/README.md
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stable
 ---
 
 # Briefs (docs/adr/briefs/README.md)
 
-**Origin:** [docs/adr/briefs/README.md](../../docs/adr/briefs/README.md) at `origin/main` 2e94e5ef
+**Origin:** [docs/adr/briefs/README.md](../../docs/adr/briefs/README.md) at `origin/main` 2e94e5ef Re-read at d9f1af34a on 2026-12-22: the difference since the last reading, in full; the unchanged text was not read again.
 **Kind:** folder README (form of a brief)
 
 ## Summary
@@ -25,6 +25,8 @@ A brief is what the lead tells an agent when it issues a piece of work. Each is 
 - Two sections: `## Reading list` (one path per line with its size in bytes) and `## Task`.
 - An abandoned dispatch gets one appended line: `Closed without merge (<YYYY-MM-DD>): <why>`. "A brief with no such line whose branch no ledger line names is work that is issued and not merged."
 - Briefs are not ADRs: they have no number and the test index does not read them.
+
+- Since 2026-11-25 a brief also has a section `## Goal`: the one line starting `/goal` that states the end state of the work ([[doc-process-lead-process]]).
 
 ## Contradictions with the wiki
 

@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [crate]
-sources: [doc-architecture, doc-mcp-tools, doc-tutorial-mcp-design-loop, doc-tutorial-desktop-assistant, doc-run-control, adr-thread-workspace-layer, adr-thread-mcp-tools, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-daily-gate-and-edit-lock]
+sources: [doc-architecture, doc-mcp-tools, doc-tutorial-mcp-design-loop, doc-tutorial-desktop-assistant, doc-run-control, adr-thread-workspace-layer, adr-thread-mcp-tools, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-daily-gate-and-edit-lock, adr-thread-validate-case-diagnostics, adr-thread-mesh-recipes-and-build-mesh, adr-thread-structural-case-file-and-fan-blade, adr-thread-feature-registry]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: stub
 ---
 
@@ -20,7 +20,7 @@ status: stub
 ## Details
 
 - Decision records: ADR 0135, ADR 0185 ([[doc-architecture]]).
-- Tool reference [[doc-mcp-tools]]: 34 session tools over the solver service; `--project <dir>` drops 16 session tools and `create_project` and adds 25 project tools (42 listed); refuses to start (exit 2) without `rcfd-project.json` ([[doc-mcp-tools]]).
+- Tool reference [[doc-mcp-tools]]: 34 session tools over the solver service; `--project <dir>` drops 16 session tools and `create_project` and adds ~~25 project tools (42 listed)~~ 44 project tools at d9f1af34a; refuses to start (exit 2) without `rcfd-project.json` ([[doc-mcp-tools]]).
 
 > [!warning] Contradiction (within the repo docs)
 > The "25 project tools (42 listed)" count is the prose of [[doc-mcp-tools]]; the same page's project-tool table names 36 tools, and ADR 0738 stated "27 project tools, 44 with `--project`" before the trash tools and `list_sites` were added. The table is the better count. See [[adr-thread-mcp-tools]] and [[mcp]].
@@ -41,8 +41,12 @@ status: stub
 - The allow-list support module `crates/rcfd-mcp/tests/claude_allow/` (moved from `rcfd-claude` on 2026-11-17) was removed with the Studio panel the same day ([[adr-thread-studio-electron]]).
 - **2026-11-23:** the description of `start_run`'s `store` argument now says that `plan` is the default and `none` the way back (F-862, ADR 0774; one string, no golden changed) ([[adr-thread-mcp-tools]]). The test `adopt_f288` A-N, which failed once when the replace of a newly written `run.json` was refused, was diagnosed (a kernel-mode handle of the System process on a new file, held up to 1.84 s) and changed in the test alone; `atomic.rs` and its 12 attempts are unchanged (F-876, ADR 0773) ([[adr-thread-daily-gate-and-edit-lock]]).
 
+- **Solid cases:** `solid_check` (class read) and `solid_run` (class write_files) run a [[solid-case-file]] inside the sandbox root (F-405, ADR 0873) ([[adr-thread-structural-case-file-and-fan-blade]]).
+- **Checking and mesh tools (December 2026):** `validate_case` and `list_features` check a case and say what can be switched on ([[adr-thread-validate-case-diagnostics]]); `build_mesh`, `inspect_mesh` and `define_region` make and read meshes with a recipe ([[adr-thread-mesh-recipes-and-build-mesh]]). A run that `start_run` starts has no project sandbox of its own (ADR 1303, [[adr-thread-validate-case-diagnostics]]).
+
 ## Related
 
+- [[adr-thread-feature-registry]]: the registry of features, their regions, settings and conditions.
 - [[roadmap-claude-and-the-mcp-server]] — the roadmap area of the MCP server (F-090, F-091) and the workspace series F-270 to F-275.
 - [[rcfd-cli]] — the `rcfd` binary its run tools need in the same folder as `rcfd-mcp`.
 

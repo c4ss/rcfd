@@ -1,10 +1,10 @@
 ---
 type: entity
 tags: [mesh, meshing]
-sources: [doc-meshing, doc-mesh-import, doc-mesh-quality, doc-dynamic-mesh, doc-acoustics, doc-structural-solver, adr-thread-tet-mesher-output-checks, adr-thread-acoustic-wave-solver]
+sources: [doc-meshing, doc-mesh-import, doc-mesh-quality, doc-dynamic-mesh, doc-acoustics, doc-structural-solver, adr-thread-tet-mesher-output-checks, adr-thread-acoustic-wave-solver, adr-thread-mesh-recipes-and-build-mesh, adr-thread-mesh-file-readers]
 created: 2026-11-22
 builds_on: [mesh-generation-basics]
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -43,6 +43,12 @@ status: draft
 ## Builds on
 
 - [[mesh-generation-basics]]: structured and unstructured meshes, Delaunay tetrahedra and layered wall cells, which the generators implement.
+
+### Built once, then named as a file (December 2026)
+
+- `build_mesh` runs 19 of these generators as named families and writes `meshes/<name>.rcfdmesh` with a recipe; the mesh is bit for bit what the generator gives inside a run ([[adr-thread-mesh-recipes-and-build-mesh]]).
+- ADR 0942 plans to retire `mesh.generator` from what the tools write. The key still works, and `annulus_3d_cylindrical_interface`, its sector form and `box_3d` have no family yet ([[adr-thread-mesh-recipes-and-build-mesh]]).
+- Meshes made elsewhere: Exodus II, CalculiX and CGNS beside Gmsh, Fluent and OpenFOAM ([[adr-thread-mesh-file-readers]]).
 
 ## Related
 

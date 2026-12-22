@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [mesh, moving-mesh, ale, six-dof]
-sources: [doc-dynamic-mesh, doc-cosimulation-protocol, doc-acoustics, adr-thread-layering-remeshing-ale, adr-thread-six-dof-fsi-cosimulation, adr-thread-sliding-mesh-rotor-stator, adr-thread-overset, adr-thread-immersed-solid]
+sources: [doc-dynamic-mesh, doc-cosimulation-protocol, doc-acoustics, adr-thread-layering-remeshing-ale, adr-thread-six-dof-fsi-cosimulation, adr-thread-sliding-mesh-rotor-stator, adr-thread-overset, adr-thread-immersed-solid, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-solved-motion-and-connectors, adr-thread-moving-wall-loads-and-aerodamping]
 builds_on: [ale-formulation, geometric-conservation-law, mesh-motion-smoothing, rigid-body-dynamics-six-dof]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -26,13 +26,15 @@ A mesh whose points move during a run, with the flow solved in the arbitrary Lag
 
 > [!warning] Contradiction — strong coupling in the case tree
 > `docs/dynamic-mesh.md` ([[doc-dynamic-mesh]]) still says "No strong coupling or added-mass stabilisation in the case tree ... the tree does not use them yet (F-350)". ADR 0266 (F-350, 2026-11-12) records every acceptance clause met for the optional table `[dynamic_mesh.six_dof.coupling]` with `scheme = "strong"`, and `docs/case-schema.md` lists `dynamic_mesh.six_dof.coupling.scheme` = `loose` (default), `strong` ([[adr-thread-six-dof-fsi-cosimulation]], [[doc-case-schema]]). Within the repo docs; the ADR and the schema are newer, so the topic page looks stale. ADR 0256 Q5 had already asked to correct the same sentence.
-- **Not covered:** turbulence, energy, scalars, particles, sources, rheology, statistics, restart ([[doc-dynamic-mesh]]).
+- **Not covered:** turbulence, energy, scalars, particles, sources, rheology, statistics, restart ([[doc-dynamic-mesh]]). Turbulence has changed since: k-omega SST on a deforming mesh exists in the library (`Simulation::set_dynamic_mesh_of`, F-1048 partial, ADR 1295), and a case file still refuses it ([[adr-thread-sliding-sst-bdf2-deforming-walls]]).
+- **Named motions:** `[motions.<name>]` holds a prescribed or solved motion that the mesh, the sliding rotor or a solid can share; solved motions take loads, inertia and connectors ([[adr-thread-solved-motion-and-connectors]]).
+- **Loads on moving walls and aerodynamic damping:** [[adr-thread-moving-wall-loads-and-aerodamping]].
 - **Sponge layers** of the compressible solver can be attached to a moving mesh (F-341, ADR 0265; F-407, ADR 0344) ([[doc-acoustics]]).
 - Special cases: [[sliding-mesh]], [[overset-mesh]].
 
 ### From the ADR threads (P3)
 
-- **Layering and remeshing:** F-257, F-258, F-247, F-290 done in the library; the tree runs prism and incompressible layering, moving characteristic faces and the opt-in `[dynamic_mesh.compressible] time_step = "mesh_speed"` (ADR 0257); F-259 partial, "closing is the maintainer's decision"; local remeshing in the tree is F-305 (todo) ([[adr-thread-layering-remeshing-ale]]).
+- **Layering and remeshing:** F-257, F-258, F-247, F-290 done in the library; the tree runs prism and incompressible layering, moving characteristic faces and the opt-in `[dynamic_mesh.compressible] time_step = "mesh_speed"` (ADR 0257); F-259 partial, "closing is the maintainer's decision"; ~~local remeshing in the tree is F-305 (todo)~~ local remeshing runs from a case since ADR 1165 (F-305 partial) and overset since ADR 1163 (F-312 partial, [[adr-thread-overset]]) ([[adr-thread-layering-remeshing-ale]]).
 - **Mesh-speed step as default:** held by the maintainer on 2026-11-18, "waits until the fan path needs it" (ADR 0257 answers, F-365) ([[adr-thread-layering-remeshing-ale]]).
 - **Strong coupling in the tree:** `[dynamic_mesh.six_dof.coupling] scheme = "strong"` (F-350, ADR 0266) and `wall_pressure` (F-358, ADR 0269); force reports `[dynamic_mesh.force_reports] wall_pressure` (F-440, ADR 0342) ([[adr-thread-six-dof-fsi-cosimulation]]). See [[strong-fsi-coupling]].
 - **BDF2 on the moving-mesh step:** `PimpleSolver::set_moving_mesh_time_scheme(Bdf2)` and three-level follow conditions (F-345, ADR 0379, partial: A-TR `1.09` against 4); `set_rest_conditions`, `step_sliding` and `replace_mesh` stay Euler-only ([[adr-thread-overset]]).

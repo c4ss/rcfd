@@ -1,11 +1,11 @@
 ---
 type: source
 tags: [adr-thread, mcp, tool-list, access-class, allow-list, claude-code]
-sources: [doc-mcp-tools, doc-claude-plugin-skills]
+sources: [doc-mcp-tools, doc-claude-plugin-skills, adr-thread-studio-canvas]
 origin: docs/adr/ (ADR list below)
-origin_commit: 21e04d2e
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,14 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADR 0774 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread, cross-cutting: the ADRs that changed what `rcfd-mcp` lists, how a tool is classed, or which tools Claude Code may call without asking. Most rows have their main record on another thread (column "Main thread"); this page follows the tool list through them. 12 ADRs of job p3-studio-mcp, 2026-11-05 to 2026-11-21. The origin of the project tools and the plugin (ADR 0135, wave 48F) and the solid-solver tools (ADR 0308) are in the list of job p3-records-b, which may add them here.
+**How read:** the note of 2026-12-22 on this page rests on docs/mcp-tools.md, which was read in full, not on new ADRs. How fully the ADRs of the table were read before is not recorded. The text added on 2026-11-25 to ADRs 0187, 0188, 0195 and 0784 was read in full (2026-12-22).
 
 The rule every row keeps: an MCP tool list is a golden that is never re-recorded. A new tool is checked by restating the list tests ("the golden plus exactly this tool"), and without `--project` the list stays byte-identical (`default_f1.rs`, the ADR 0135 golden).
 
 ## Current state
 
+- **Readings of the lead** (2026-11-25): F-272 (ADR 0187) and F-275 (ADR 0195) are done. F-273 (ADR 0188) stayed partial because no view of the Studio showed the reason of a feed entry; it is done since [0837](../../docs/adr/0837-f273-registration-the-reason-of-a-change-on-the-canvas.md) (2026-11-27, [[adr-thread-studio-canvas]]). ADR 0784: MCP tools only, until a second caller exists.
+- **Added in December 2026** (not in the table below): `list_features`, `build_mesh`, `inspect_mesh`, `define_region`, `validate_case` and the canvas tools; the project mode adds 44 tools at d9f1af34a. The records are on [[adr-thread-mesh-recipes-and-build-mesh]] and [[adr-thread-validate-case-diagnostics]]; the canvas ADRs are not ingested.
 - **Two modes** ([[doc-mcp-tools]]): session tools over in-memory service sessions, and `rcfd-mcp --project <dir>`, where the session tools that need the server's memory are hidden and uncallable (ADR 0195, "16 session-only tools"), `create_project` is not offered, and the project tools over [[rcfd-workspace]] are added.
 - **Newest additions, by ADR**: `create_project` (ADR 0731, last tool of the default list, only without `--project`); `runner_config`, `set_runner_config` (ADR 0733); `hash_project_file` and `start_run {continue_from, max_steps, from_run}` (ADR 0734); the six trash tools (ADR 0736); `case_facts`, `refine_case_mesh`, `start_run {run_time, dry_run}` (ADR 0737); `derive_picture` (ADR 0738); `list_sites` and `start_run {site}` (ADR 0739); `start_run`'s `store` member in the reply (ADR 0741).
 - **Access classes**: `read`, `mutate`, `execute`, `write_files`, and since ADR 0736 `delete`, held by `empty_trash` alone ([[mcp-access-class]]). `design_run_study` and `design_evaluate` became `execute` under `--project` on the maintainer's answer to ADR 0195 Q6 (2026-11-06). `start_run` stays `execute` although it can create a case through `new_case`.
@@ -76,5 +79,6 @@ The rule every row keeps: an MCP tool list is a golden that is never re-recorded
 
 ## Related
 
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[mcp]], [[rcfd-mcp]], [[mcp-access-class]], [[claude-plugin]], [[rcfd-workspace]], [[project-journal]], [[studio]]
 - Areas: [[roadmap-claude-and-the-mcp-server]], [[roadmap-studio-desktop-app]]

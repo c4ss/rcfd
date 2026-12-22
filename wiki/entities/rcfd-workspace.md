@@ -3,7 +3,7 @@ type: entity
 tags: [crate]
 sources: [doc-architecture, doc-roadmap-overview, doc-mcp-tools, doc-run-control, adr-thread-workspace-layer, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stub
 ---
 
@@ -38,3 +38,8 @@ status: stub
 ## Open questions
 
 _Filled in by P1-P3 ingests._
+
+## Related
+
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
+- [[adr-thread-studio-reliability]]: among others, the write of a new case file.
