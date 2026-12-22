@@ -786,6 +786,20 @@ pub(crate) fn failed_topology(path: &Path) -> Option<rcfd_mesh::mesh::MeshTopolo
     failed
 }
 
+/// What a case does to the mesh of its file after it is read (split out of [`build_untransformed_mesh`] for F-1099,
+/// ADR 1343 D3): the scale, the periodic pairs, the interfaces.
+pub(crate) fn finish_file_mesh(case: &Case, mesh: Mesh) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    let s = get_f(case, "mesh.scale");
+    let mesh = if (s - 1.0).abs() > 1e-15 {
+        gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(|e| diag("mesh", e.to_string()))?
+    } else {
+        mesh
+    };
+    // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
+    // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
+    crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m))
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 pub(crate) fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
@@ -831,15 +845,7 @@ pub(crate) fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh,
             read_cgns_or_msh(&path)
         }
         .map_err(|e| diag("mesh.file", format!("{}: {e}", path.display())))?;
-        let s = get_f(case, "mesh.scale");
-        let mesh = if (s - 1.0).abs() > 1e-15 {
-            gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(me)?
-        } else {
-            mesh
-        };
-        // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
-        // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
-        return crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m));
+        return finish_file_mesh(case, mesh);
     }
     let (nx, ny) = (get_i(case, "mesh.nx") as usize, get_i(case, "mesh.ny") as usize);
     let (lx, ly, depth) = (
@@ -1557,7 +1563,11 @@ impl Simulation {
         if sliding::present(case) {
             return sliding::new_sliding(case);
         }
-        let mesh = build_mesh(case)?;
+        Self::on_mesh(case, build_mesh(case)?)
+    }
+
+    /// The simulation of `case` on `mesh`, the mesh [`build_mesh`] gives or the coarse one of a built case (ADR 1343 D3).
+    fn on_mesh(case: &Case, mesh: Mesh) -> std::result::Result<Self, Vec<Diagnostic>> {
         // F-1119, ADR 1281 D6: the compressible solver would give an unconditioned patch its default
         let open = crate::mesh_exclude::check_patches(case, &mesh);
         if !open.is_empty() {
@@ -2981,7 +2991,10 @@ impl Simulation {
         }
         // coarse pre-solve
         let coarse_case = crate::init::coarse_case(case)?;
-        let mut coarse = Simulation::new(&coarse_case)?;
+        let mut coarse = match crate::init::coarse_built_mesh(case)? {
+            Some(mesh) => Simulation::on_mesh(&coarse_case, mesh)?,
+            None => Simulation::new(&coarse_case)?,
+        };
         let its = get_i(case, "initial.coarse_iterations").max(1) as usize;
         coarse.run(its);
         let me = |e: Error| diag("initial.method", e.to_string());
