@@ -97,3 +97,12 @@ Every row with a limit met in its one registered run and each mutation caught: *
 - No accuracy is claimed: no row compares a solution with a measurement or with the default mesh. The mesh stays a lower-fidelity one with blunt edges.
 - The default is not changed; whether `capped` should become it is the maintainer's to say.
 - The gates of ADR 0065 M4 (skewness 2.0, aspect ratio 300) are not this item's; the second is still missed.
+
+## Amendment 1 (2026-12-22, before any build and before the registered run)
+
+Two additions the lead asked for; no row or limit above changes.
+
+- **F1, information without a limit.** The flow of the shipped case (`cases/axial_fan_sector`: laminar, 20 rad/s, inflow 1 m/s) on the default passage and on the capped one, both 138192 cells, 300 steady iterations each. Every 50
+  iterations the torque on the blade about the axis, the pressure rise (area average at the outlet less that at the inlet) and the residuals are printed side by side. It is an ignored test, `f1_the_flow_on_the_default_and_the_capped_passage_is_reported`,
+  run once with the others. It says whether the key disturbs a solve; it is no evidence of which mesh is more accurate, and no estimate was made beforehand.
+- **Docs.** `docs/meshing.md` says already that the key does not cure the angle of a strongly staggered 120 mm fan; `docs/case-schema.md` now says so too, beside the key.
