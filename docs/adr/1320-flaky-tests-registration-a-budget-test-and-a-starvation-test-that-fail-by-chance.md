@@ -118,3 +118,23 @@ again to better its result.
 
 The other time limits of these files (S3, S4b, the 2 s of S6 and S4c, S2's 1 s). Linux: the runs are on Windows 11; the hosted failure was on
 Windows. No roadmap entry and no proposal file, since the work has no item. No hosted gate (the lead's word).
+
+## Amendment 1 (2026-12-22): P2 is not good enough; P2b
+
+Written after rows R1, R2, A1, R4, A4, M4 (its second part), R5, A5, R6, R7 and A6, before the mutated products were built and before any
+run of P2b. Nothing above is changed.
+
+**A4 missed its limit.** With `poll_ms` at 1000, P2 failed 5 of 5: four times `pause` was refused because the run "is already finished", once
+the pause came as the run ended. In L it failed 0 of 12. Diagnosis: the wait for a further step costs one more pass of the runner, and nothing keeps the
+solver from ending meanwhile. P2 exchanged one chance failure for another and is withdrawn.
+
+**P2b.** The look at a running solver moves behind the resume. The pause is asked for at once when step m / 5 is seen, so the run has more
+room than in the test as it stands; after the resume the test waits, at most 60 s, until a further step is recorded. That wait cannot come
+too late, since the steps after the pause stay recorded when the run has ended. The control still says that the run moves when it is not paused.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| A4b | c, d | P2b in the condition of R4 (5 runs) and in L (12) | 0 failures | the task | 0 | 1 | code verification |
+| M4b | c | P2b on the product of M4, 1 run; P2b without the resume, 1 run | each fails, the second at the negative control | the task | fail | 1 | code verification |
+
+They replace A4 and M4. K and G use P2b.
