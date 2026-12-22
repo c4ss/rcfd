@@ -107,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # test_gate_selection_f1186.py reads gate.yml of its base commit with git show (ADR 1235)
+          fetch-depth: 0 # test_gate_render_order_f1243.py compares the committed base gate.yml with git show; without history it has nothing to compare (ADRs 1235, 1248)
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
