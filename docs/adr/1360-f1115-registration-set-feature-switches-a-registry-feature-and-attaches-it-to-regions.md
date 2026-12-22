@@ -148,3 +148,9 @@ Of the corrected rows L1b, L2b, L3c, T2b, T3b, T5b, E1b, N1, N2, T6 and T7 are m
   both loads are gone and `restored` is false. The acceptance speaks of a case toggled on and then off; this case was not toggled on. **T1c** takes a feature that is off in the file, `supports` with `component` and `stiffness`; limit as before. What off should do for a feature that was on before the tool's first "on" is an open
   question of the addendum.
 - **T4b, accepted 4 of 5, refused 2 of 3.** `validate_case` gives its diagnostics again on each page, for `offset` pages the resolved settings; the test's helper added the pages up and counted each diagnostic once per page. **T4c** takes the first page's list, as `validate_case_feature_rules_f1116.rs` does. The rest is as in T4b.
+
+## Amendment 5, 2026-12-22 (after the first run of G1): the tool's place in the list
+
+`define_region_f1027::c9` (G1, unedited) failed on the branch: it holds `define_region` between `inspect_mesh` and `runner_config`, and D1 had put `set_feature` right after it. The place in D1 was the fault, not the test. `validate_case_f1032::v1` holds `validate_case` between `case_facts` and `refine_case_mesh` in the same way. **`set_feature` is
+listed right after `refine_case_mesh`, before `list_sites`**, where no test of the repository holds two tools together with a new one still in the list. The golden's entry moves to the same place among the added tools; its text does not change, and the limits of F1 stay. G1 gains every other test that reads the tool list of `rcfd-mcp` with a
+project: `build_mesh_f1088`, `list_features_f1026`, `inspect_mesh_f1023`, `inspect_mesh_list_f1023`, `validate_case_corrected_f1032`, `project_runs_w48f`, `solid_tools_f405`. Since the program changes, every row is run again on the commit that holds this change, for the decision rule's "on one commit".
