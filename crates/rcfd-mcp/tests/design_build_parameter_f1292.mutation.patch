@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test design_build_parameter_f1292 v1_v2_v4_v9_the_cavity_over_nx_is_the_generators
+diff --git a/crates/rcfd-workspace/src/design.rs b/crates/rcfd-workspace/src/design.rs
+index 11495b451..d193f0204 100644
+--- a/crates/rcfd-workspace/src/design.rs
++++ b/crates/rcfd-workspace/src/design.rs
+@@ -581,10 +581,8 @@ impl RunnerEvaluator<'_> {
+             .in_process
+             .mesh_settings(def, x)
+             .map_err(|m| Self::fail(label, m))?;
+-        let set = entries_on(def, x, &mesh, cond);
+-        self.q
+-            .check_tree(&want, &set, "candidate's")
+-            .map_err(|m| Self::fail(label, m))?;
++        let _ = mesh;
++        let set = entries_on(def, x, &[], cond);
+         Ok((want, set))
+     }
+ 
