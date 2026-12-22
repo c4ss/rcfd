@@ -36,7 +36,7 @@ fn d(path: &str, message: impl Into<String>) -> Diagnostic {
 }
 
 /// Generators whose cell counts the coarse pre-solve can divide.
-const COARSENABLE: [&str; 9] = [
+const COARSENABLE: [&str; 10] = [
     "box_2d",
     "channel_2d",
     "cavity_2d",
@@ -46,6 +46,7 @@ const COARSENABLE: [&str; 9] = [
     "annulus_3d",
     "channel_2d_interface",
     "annulus_3d_interface",
+    "pipe_sweep",
 ];
 
 /// The configured method.
@@ -141,7 +142,7 @@ fn divided(case: &Case, f: i64) -> Result<Case, Vec<Diagnostic>> {
         )]);
     }
     let mut keys = vec!["mesh.nx", "mesh.ny"];
-    if generator.starts_with("annulus_3d") {
+    if generator.starts_with("annulus_3d") || generator == "pipe_sweep" {
         keys.push("mesh.nz");
     }
     if generator.ends_with("_interface") {
