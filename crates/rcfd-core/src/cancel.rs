@@ -87,9 +87,12 @@ fn with_current<T>(f: impl FnOnce(&Token) -> T) -> Option<T> {
     CURRENT.with(|c| c.borrow().as_ref().map(f))
 }
 
-fn stop() -> ! {
-    // no panic hook, so nothing is printed; the destructors run (ADR 1370 D3)
-    resume_unwind(Box::new(Stop))
+fn stop() {
+    // in a destructor of a thread that unwinds already, a second unwinding would end the process
+    if !std::thread::panicking() {
+        // no panic hook, so nothing is printed; the destructors run (ADR 1370 D3)
+        resume_unwind(Box::new(Stop))
+    }
 }
 
 /// Do the work of a request under `token`: its result, or `None` when it was cancelled. A panic of the work goes on,
@@ -254,6 +257,24 @@ mod tests {
                 self.cancel();
             }
         }
+    }
+
+    #[test]
+    fn a_point_in_a_destructor_does_not_unwind_twice() {
+        struct Late;
+        impl Drop for Late {
+            fn drop(&mut self) {
+                point();
+                begin_write();
+            }
+        }
+        let t = Token::new();
+        let r = run(&t, || {
+            let _late = Late;
+            t.cancel();
+            point();
+        });
+        assert!(r.is_none());
     }
 
     #[test]

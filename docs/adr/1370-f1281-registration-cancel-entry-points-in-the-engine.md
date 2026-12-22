@@ -100,3 +100,10 @@ F-1301: the Studio sending cancels, aborting a server's start, creating and dupl
 The estimate of 300 ms for M1, M2 and S1 left one cost out. A structured mesh of 1.5 million cells is built from 9 million face lists, and the matching of the faces holds about 18 million more small vectors. Unwinding frees them one by one: 27 million frees at an assumed 40 ns are 1.1 s, above the limit of 1 s, with the worker busy all the time. The limit and the size of the case stay.
 The design gains `cancel::Aside<T>`, a holder for such a collection: when it is dropped while the token is cancelled, it gives its content to a thread of its own that frees it, and the worker goes on. In every other case it drops as today. It is used for the collections of `build_masked` and `Mesh::from_cell_faces`. The `stopped_after_ms` of the record is the end of the
 work, not of the freeing. New estimate: 300 ms, margin 3, as registered. One unit check is added, **U2**: an `Aside` dropped under a cancelled token frees its content on another thread, and on the same thread without a cancel.
+
+## Amendment 2, 2026-12-22 (after the code was written, before any build and any run): mutations X4 and X6
+
+Reading the written code showed that two planned mutations do not test what they were planned for. **X4**: the work of a cancelled request ends by unwinding, so there is no answer that could be sent by mistake; X4 becomes "a cancelled request is answered with an error" (M1). **X6**: without the point of no return at the edit lock the next one, at the temp file, comes before
+the file is replaced, so a cancel between them leaves the folder whole and M5 is expected to pass; X6 is run as registered and may survive. Added: **X9**, no point of no return at the lock and none at the temp file, so that the first is at the journal, after the file was replaced (M5). The decision rule asks for X1 to X5, X7, X8 and X9 to be caught.
+
+One guard is added to the design: a point or a point of no return that is reached inside a destructor while the thread already unwinds does nothing, because a second unwinding there would end the process.
