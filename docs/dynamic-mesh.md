@@ -308,6 +308,9 @@ has no case key, and is independent of `keep_interface_flux`:
   rotor that rests and turns;
 - carry alone: the defect is carried on every step, also at rest, where the old flux is still remapped, so a rotor at rest is not the frozen join.
 
+From a smooth start the pressure pulse of ADR 1292 halves with the step instead of doubling. From an abrupt start (2 rad/s at once) it stays bounded, at `4.1e-3` of the largest pressure for small steps,
+but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. Whether a turning run becomes more accurate was not checked.
+
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.
 

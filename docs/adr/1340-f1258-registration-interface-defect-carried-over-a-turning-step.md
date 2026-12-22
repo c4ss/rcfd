@@ -152,3 +152,15 @@ the explicit solved rotor have equal fields after 10 steps, with the option and 
 | G2 | NAc, 48 steps: the growth of g (second half over first) with the option over that without it | `<= 1.1` |
 | PA2 | RB, `dt` 0.000625 to 0.0003125: J with carry; with keep alone | `<= 1.1` times; `>= 1.5` times |
 | S2 | the solved rotor of S, sub-iterated (at least 2 iterations) against stepped explicitly, both with carry: u, p | `<= 1e-10` |
+
+## Amendment 2 (2026-12-22, after the mutations, before the run of G3)
+
+**MU4 was not caught.** With the carried defect doubled in every step g on FS is about 10, some 2000 times the `5.6e-3` of the unchanged code, and G still reads 0.783 against 1.1. The growth is over within the first ten steps, which G
+leaves out, and G compares the run only with itself. So G on the sector, met in the registered run, does not show clause (d) alone: it is blind to a fast growth that has reached its end. Its limit and its test stay. By the decision rule
+the item is partial for this too.
+
+**Corrected row**, one run, then MU4 again against it. The reference on FS was not measured before this text:
+
+| Id | Check | Limit | Estimate |
+| --- | --- | --- | --- |
+| G3 | FS, 1260 steps, no step left out: the largest g with carry over the largest g of the same flow on the frozen join (rotor at rest, keep alone), where the defect is kept whole and nothing is carried | `<= 2` | 1.0, from the `7.0e-4` and `6.9e-4` of NAc in amendment 1 |
