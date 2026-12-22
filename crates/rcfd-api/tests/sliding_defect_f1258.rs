@@ -488,6 +488,22 @@ fn g2_the_defect_grows_no_faster_than_without_the_option() {
     assert!(met("G2", r <= 1.1, what));
 }
 
+/// G3 of ADR 1340 amendment 2: over all steps, against the frozen join, which G does not look at.
+#[test]
+fn g3_the_defect_is_of_the_size_of_the_frozen_join() {
+    let setup = |omega| vortex(true, DT).with(&speed(omega, "rest"));
+    let [a, b] = [with(CARRY, &setup(1.0)), with(KEEP, &setup(0.0))].map(|mut s| {
+        let mut most = 0.0;
+        for _ in 0..1260 {
+            step(&mut s);
+            worst(&mut most, defect(&s));
+        }
+        most
+    });
+    let what = format!("FS: largest {a:.3e}, on the frozen join {b:.3e}: {:.3} (2)", a / b);
+    assert!(met("G3", b > 0.0 && a <= 2.0 * b, what));
+}
+
 // ---------------------------------------------------------------- S, K, T: a solved rotor, and against the other options
 
 /// A solved rotor that turns at 1 rad/s, sub-iterated, against `other`, both with the option.
