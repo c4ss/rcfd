@@ -121,3 +121,8 @@ Every row with a limit met in the one registered run and each mutation caught: *
 
 The case key of BDF2 on a sliding mesh (held, ADR 1286); volume changes that are not small; the same question for other transported scalars; the planar slider;
 agreement with a measured case.
+
+## Amendment 1 (2026-12-22, before any code on the branch and before the registered run)
+
+The statement in V that no node comes closer than 1e-4 rad to a coincidence is false at 1 rad/s: the closest approach is 8.6e-6 rad. V therefore turns at 1.15 rad/s, where it is
+5.6e-4 rad (computed from the angles alone, no run). Its steps, limit and comparison are unchanged.
