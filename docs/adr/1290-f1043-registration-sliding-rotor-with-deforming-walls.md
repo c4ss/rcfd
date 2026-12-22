@@ -165,3 +165,64 @@ steps, both kinds of wall, both quantities and the limit `1e-12`. The test as re
 once more, all limits as registered.
 
 **T1 stays a miss of the registered run.**
+
+## Addendum 1: results (2026-12-22)
+
+"Registered" is the one run on fd8d96dc4. The run after amendment 1 repeated the whole file; every other row gave the same digits.
+Two values are P and P3, or rotor speeds 0 and 2, or walls that turn and walls at rest.
+
+| Check | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| G1 volume balance, U runs; B runs | `1e-12` of the cell | `1.75e-14`, `7.6e-15`; `6.0e-16`, `2.2e-14` | yes |
+| G2 swept volumes of the rotor faces | `1e-12` | `1.5e-13`, `2.3e-13` | yes |
+| U1 uniform flow, velocity | `1e-10` | `1.0e-14`, `8.6e-15` | yes |
+| U2 pressure | `1e-10` | `6.3e-14`, `6.1e-14` | yes |
+| Z1, Z2 zero displacement | equal bits | equal | yes |
+| T1 zero turning | `1e-12` | velocity `1.07e-13`; **pressure `2.78e-12`, `2.80e-12`** | **no**; 0 for both after amendment 1 |
+| T2 its data on the sliding path | `1e-12` | mesh flux `2.8e-14`, wall velocity `4.0e-16`, gradient `1.0e-13` | yes |
+| T3 one step of the sliding path at zero turn | recorded | velocity `1.9e-4`, pressure `6.9e-3`, `8.2e-3` | - |
+| B1 against `a a'/r` | `2e-2` | `8.559e-3`, `8.558e-3` | yes |
+| B2 against its mean over the step | `1e-2` | `8.310e-3`, `8.308e-3` | yes |
+| B3 the two runs | `1e-2` | `1.661e-3` | yes |
+| B4 swirl at speed 2 | `1e-2` | `1.655e-3` (at speed 0 `1.4e-4`) | yes |
+| B5 flux through the interface | `1e-10` | `4.0e-15`, `3.1e-15` | yes |
+| W1 turning wall: normal flux, tangential velocity | `1e-12` | `4.7e-16`, `4.8e-14` | yes |
+| W2 wall gradient at rest | `1e-9` | `8.1e-11` | yes |
+| S1 sector and planar pair | refused by name | refused | yes |
+| R1, R2, R3 | refused; equal bits | refused; equal | yes |
+| X0 every suite listed, `baseline_hashes` among them | pass | 0 failed, no existing test edited | yes |
+
+What the numbers do not say:
+
+- **Zero turning is met by the choice of the step (D4)**, so T1 compares two calls of one step on points composed twice. T3 is the
+  distance of the sliding path from it, `1.9e-4` in velocity in one step: a rotor that comes to rest changes from one path to the
+  other, and the runs at a very small speed are not the runs at zero speed to rounding.
+- B2 is 83 % of its limit, larger than the estimate `6.2e-3`; it is the error in space, the same at both speeds. B1 is
+  below its estimate because its two parts do not add in the same cell.
+- **B1 to B5 do not see a wall that lags by one step** (MV6: `1.17e-2` against `2e-2`). T1, T2 and W2 do.
+
+Mutations, in a copy with its own build folder: MV1 by G1, G2, U1 and others; MV2 by G2, Z2, B1 to B4, **not by U1 or G1**, as
+expected of a rigid turn; MV3 by G2 and others; MV4 by W2 alone; MV5 by W1 and T2; **MV6 not by B1 as registered**, but by T1, T2
+and W2; MV7 by R3; MV8 by T1. Eight of eight caught, seven by the row named for them. MV1 is committed as a patch.
+
+Deviations: amendment 1. D5 turns the old value on walls at rest only in a step whose walls move in the rotor frame, not in every
+step; otherwise Z2 could not hold. D6 said the turned mesh of `SlidingJoin` would move into a shared function; it did not,
+because the committed patch of `sliding_swirl_report_f1203` needs those lines as they are, so ten lines are repeated in
+`motion_mesh/deforming.rs`. G2 numbers the block's points as the joined mesh does, since the numbering decides the diagonal of a
+warped side quad; this was written before the registered run.
+
+Size (actual): partial; 1; 0; 0; 700000
+
+Decision: **partial**. The registered rule asks for every row in the one registered run, and T1 missed there. The cause is the test's
+clock, not the code: the code did not change after the registered run, and the corrected test gives equal values. A clean re-run of
+the checks under a follow-up registration (rule 13), as ADR 1060 and 1064 did for F-1042, would close the item.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1290, 2026-12-22, partial: a sliding annulus rotor whose walls also move by a prescribed displacement in the rotor frame, in the library (motion_mesh::DeformingRotorJoin, no case key). Swept volumes match every cell's volume change to 2.2e-14 (limit 1e-12), a uniform flow stays uniform to 1.0e-14 (1e-10), zero displacement gives step_sliding bit for bit, the breathing cylinder gives a a'/r within 8.6e-3 of the largest wall speed with and without rotation (2e-2), the two runs 1.7e-3 apart (1e-2). At zero turning the step is the deforming-mesh step by choice; that row missed in the registered run (pressure 2.8e-12 against 1e-12) because the test composed its points at n dt and not at the solver's clock, and is met with equal values after amendment 1, the code unchanged. Refused by name: sector and planar pairs, BDF2, turbulence, the fractional step, a solved rotation, turning walls at rest, shaft walls, radial inlet. Eight of eight mutations caught.
+
+> gap: The zero-turning row (T1) missed in the registered run by a defect of the test's clock and holds only after amendment 1; a clean re-run under a follow-up registration closes it. Refused with deforming rotor walls: sector and planar pairs, BDF2, turbulence models, solved rotation, fractional step, turning and shaft walls, radial inlet.
+
+The same entries are in `docs/roadmap/proposals/1290-F-1043.json`.
