@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solved_rotation_implicit_sst_f1067 t3_a_step_that_stops_leaves_the_turbulence_state_at_its_start
+diff --git a/crates/rcfd-fv/src/motion_coupling.rs b/crates/rcfd-fv/src/motion_coupling.rs
+index 21cb98950..685b6049f 100644
+--- a/crates/rcfd-fv/src/motion_coupling.rs
++++ b/crates/rcfd-fv/src/motion_coupling.rs
+@@ -115,7 +115,6 @@ impl Start {
+         s.geom = self.geom.clone();
+         s.u = self.u.clone();
+         s.nu_face.clone_from(&self.nu_face);
+-        s.closure.with(|c| c.rewind())?;
+         s.restore(&self.state).map_err(|e| e.to_string())?;
+         s.history.clone_from(&self.history);
+         let n = &self.records;

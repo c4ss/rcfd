@@ -76,6 +76,7 @@ fn coriolis_assembly(
     shells: bool,
     beams: bool,
 ) -> Result<CsrMatrix> {
+    model.refuse_nodal_masses("the Coriolis matrix")?;
     let a = unit_axis(axis)?;
     let x = [[0.0, -a[2], a[1]], [a[2], 0.0, -a[0]], [-a[1], a[0], 0.0]];
     assemble_with(model, threads, |ctx| {

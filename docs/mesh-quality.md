@@ -49,6 +49,11 @@ Library users can pass their own `Thresholds` to `rcfd_mesh::quality::check_mesh
 `rcfd_mesh::measures::compute_measures`, and the polygon functions (`polygon_warp`, `polygon_angles`,
 `polygon_edge_ratio`, `cell_orthogonality`) work on plain coordinates, including degenerate ones.
 
+A mesh file that breaks an invariant of `Mesh::validate` (an open or tangled cell, a volume not positive) is not read, and
+the message names the first fault. `Mesh::faults` gives the number of faulty cells of such a topology and the first of them,
+by the same checks; the readers' `*_keeping` functions hand the topology over, and `validate_case` reports it as `MG007`
+([ADR 1298](adr/1298-f1248-registration-validate-case-counts-every-faulty-cell.md)).
+
 Not done: GUI display of the new measures; case-level limits for the poor-mesh list (library `Thresholds` only).
 
 ## Mesh editing (library, `rcfd_mesh::edit`)

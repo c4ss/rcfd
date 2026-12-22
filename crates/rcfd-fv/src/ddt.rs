@@ -116,6 +116,29 @@ pub fn add_ddt(scheme: TimeScheme, mut spatial: FvMatrix, vol: &[f64], dt: f64, 
     spatial
 }
 
+/// The rate `D new` of the scalar whose history is `hist` (its first entry), by the difference [`add_ddt`] takes for `scheme`
+/// over a step `dt` that ends at `new` (F-1071, ADR 1259: the angular acceleration of a frame, in the momentum equation's own
+/// difference). Crank-Nicolson has the two-level difference.
+pub fn rate(scheme: TimeScheme, hist: &History, dt: f64, new: f64) -> f64 {
+    let old = hist.old[0];
+    let euler = (new - old) / dt;
+    let (Some(older), Some(dt_old)) = (&hist.older, hist.dt_old) else {
+        return euler;
+    };
+    if !matches!(scheme, TimeScheme::Bdf2 | TimeScheme::Bdf2Bounded) {
+        return euler;
+    }
+    let r = dt / dt_old;
+    let bdf2 = ((1.0 + 2.0 * r) / (1.0 + r) * new - (1.0 + r) * old + r * r / (1.0 + r) * older[0]) / dt;
+    match (scheme, &hist.oldest, hist.dt_older) {
+        (TimeScheme::Bdf2Bounded, Some(oldest), Some(dt_older)) => {
+            let theta = bounded_theta(old, older[0], oldest[0], dt_old, dt_older);
+            theta * bdf2 + (1.0 - theta) * euler
+        }
+        _ => bdf2,
+    }
+}
+
 /// Weight of BDF2 in the bounded second-order scheme: `clamp(rho, 0, 1)`, `rho = s_n / s_{n-1}` the ratio of the last two
 /// backward difference quotients of the history `(p0 = phi^n, p1 = phi^{n-1}, p2 = phi^{n-2})`. Quiescent history: 1.
 fn bounded_theta(p0: f64, p1: f64, p2: f64, dt_old: f64, dt_older: f64) -> f64 {

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test setup_graph_f1076 g1_the_motion_cases_have_exactly_the_expected_graph
+diff --git a/crates/rcfd-api/src/validate_case/setup_graph.rs b/crates/rcfd-api/src/validate_case/setup_graph.rs
+index 497f9c8e9..7c15054cf 100644
+--- a/crates/rcfd-api/src/validate_case/setup_graph.rs
++++ b/crates/rcfd-api/src/validate_case/setup_graph.rs
+@@ -188,7 +188,7 @@ fn connectors(g: &mut Graph, settings: &Value) {
+     }
+     for (n, c) in &all {
+         let id = format!("connector:{n}");
+-        for end in ["a", "b"] {
++        for end in ["a"] {
+             let (dof, path) = (text(c, end), format!("connectors.{n}.{end}"));
+             if dof.is_empty() || (end == "b" && dof == "ground") {
+                 continue;

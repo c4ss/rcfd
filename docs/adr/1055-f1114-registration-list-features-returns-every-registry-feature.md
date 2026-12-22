@@ -204,3 +204,141 @@ as a `*_known_miss` record (rule 2). If the work stops here, F-1114 stays todo w
    registry" with `default` and `conflicts`, which changes the existing text of the tool-list golden's entry (not an
    additive edit) and needs the maintainer's word at the merge. Recommended (b) at the merge, after the run of this
    registration, because the description is what a client reads; not taken, as it changes a golden.
+
+## Addendum 1 (2026-12-05): the maintainer's answers, the new base, and the description's wording, before any code
+
+Written before any code of D1 to D6 and before any run of a check above.
+
+**The answers.** The maintainer's answer of 2026-12-05, recommended option taken, to both questions, as the lead gave it:
+
+> Question 1 (a): add the two ignore lines that turn list_features_f1026's L2 and L3 into records, exactly as the
+> registration states, with nothing else changed in them. The new R1 and R2 take over their clauses for all 69 features.
+
+> Question 2 (b): change the tool description so it no longer says "features that attach to named regions". Name the
+> new wording in Addendum 1 before the code. This edits the existing text of the recorded tool-list golden, and the
+> maintainer approved that edit. Make it on your branch, list the exact diff in the addendum, and run every test that
+> reads the tool list or docs/mcp-tools.md (`show_view_section_f1007` included). Correct the docs row too.
+
+**The new base.** `git merge origin/main` on the branch was a fast-forward (the registration commit d063ffab is already
+on main), so there is no merge commit: the branch head after it, `53edc37ed18da26c19975ddc4ec7da365bc39e5c` (53edc37e),
+is the new base. No file under `crates/` differs between the registration's base a57f6fb7 and 53edc37e (`git diff
+--stat` of the two under `crates/` is empty), so S1's archive of BASE is made of 53edc37e, and G1 is `git diff
+--name-only 53edc37e <head>`; every comparison is between that commit and the head of this work, never `origin/main`.
+
+**The commits that follow, in order.** (1) This addendum alone. (2) The two ignore lines alone, on
+`crates/rcfd-mcp/tests/list_features_f1026.rs`, as the section "Existing tests this work would change" states them:
+
+    #[ignore = "ADR 1055: record of L2 (met in ADR 0997's run); list_features now returns every registry feature (F-1114), checked by R1 of list_features_f1114.rs"]
+    #[ignore = "ADR 1055: record of L3 (met in ADR 0997's run); list_features now returns every registry feature (F-1114), checked by R2 of list_features_f1114.rs"]
+
+the first above `l2_the_catalogue_holds_the_region_features`, the second above
+`l3_each_entry_has_path_kinds_needs_variants_and_status`, nothing else of the file changed. (3) The code of D1 to D4,
+the new test file, the description, the golden and the docs row. (4) The mutation patch. Then the run, and the results
+in a further addendum.
+
+**The description (question 2 (b)).** D5's sentence "The tool's description in `project.rs` is not changed" is replaced
+by the answer: the `description` of `list_features` in `crates/rcfd-mcp/src/project.rs`, and the same string in the
+`list_features` entry of `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`, change in exactly two places,
+nothing else of the descriptor or the golden changed (its arguments, access and place are as before):
+
+    - Read-only catalogue of the flow and solid case features that attach to named regions, built from the feature registry (F-1108), the case schemas and a table of mesh needs: for each feature
+    + Read-only catalogue of every feature of the feature registry (F-1108), with or without a region to attach to, built from the registry, the case schemas and a table of mesh needs: for each feature
+
+    - variants [{path, values}] (the schema's enumerations of its switch and settings) and validation {status, items} (the roadmap status and the items that state it). Filter by case;
+    + variants [{path, values}] (the schema's enumerations of its switch and settings), validation {status, items} (the roadmap status and the items that state it), default (the schema's default of the switch key, or absent or empty) and conflicts [{id, when, enforced_by}] (the registry's conflicts of the feature). Filter by case;
+
+The comment above the descriptor (`// ADR 0989 (F-1026) D6: the catalogue of the features that attach to named
+regions, ...`) and the module comment of `feature_catalogue.rs` say "every feature of the registry (ADR 1055)" in the
+same commit. The `list_features` row of `docs/mcp-tools.md` changes in the same two places, in its own words: "the
+catalogue of every feature of the feature registry, with or without a region to attach to" followed by links to ADR 0989 and ADR 1055, and, after `validation` {`status`, `items`}, "`default` (the schema's default of the switch key, or `absent`
+or `empty`), `conflicts` [{`id`, `when`, `enforced_by`}] (the registry's conflicts of the feature)"; nothing outside that
+row, and nothing of the show_view section.
+
+**What this changes in the checks, stated before the run.** G1's list of changed files gains, by the maintainer's word,
+`crates/rcfd-mcp/src/project.rs` (the description and its comment) and
+`crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` (the description only); its limit is otherwise as
+registered. A new row, **E2**, runs every test that reads the tool list or `docs/mcp-tools.md`, unedited, limit pass:
+in rcfd-mcp `build_mesh_f1088`, `doc_counts_f1021`, `golden_every_tool_f1001`, `import_mesh_units_f1024`,
+`inspect_mesh_f1023`, `inspect_mesh_list_f1023`, `project_list_f270`, `project_runs_w48f`, `project_w48f`,
+`show_view_description_f1005`, `show_view_section_f1007`, `solid_tools_f405`, `tool_list_f275` (the files under
+`crates/rcfd-mcp/tests` that name the tool-list golden, `list_features` or `mcp-tools.md`), and in rcfd-api
+`errors_catalogue_adr0730` (it names `mcp-tools.md`). The set-up build `cargo build --release -p rcfd-cli -p rcfd-runner
+-p rcfd-mcp` (the tests of rcfd-mcp spawn rcfd-runner) is run at the head before the tests, exit 0 required. P1's
+proposal check is run as the lead now gives it, `python scripts/roadmap_proposals.py check --start 1154 --at
+53edc37ed18da26c19975ddc4ec7da365bc39e5c docs/roadmap/proposals/1055-F-1114.json` (main has issued F-1152 and F-1153
+since the registration). Every other row, limit and mutation is as registered. Whether the widening of G1 and the new
+row count as an amendment under the decision rule is for the lead; they follow from the maintainer's answer, and no
+limit of the registration is changed.
+
+## Addendum 2 (2026-12-05): results
+
+The run of the code of 66789b79 (`66789b7906cb916e290b14338bd5a202f6bea33b` is the head before this addendum), each
+registered run made once, in the release profile, into the scratch target
+`E:/projects/cfd/w49i-work/f1114-list-features-from-registry-scratch/target`. Commits after the registration, in order:
+7d3488ac (Addendum 1 alone), e1d95330 (the two ignore lines alone), 7ae3a5e5 (the code of D1 to D4, the new test file,
+the description, the golden's text and the docs row), 66789b79 (the M1 patch), then this addendum with the proposal
+file. The set-up build `cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp` at the head: exit 0.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | equal in order, 3 of 3 calls | 3 of 3: 69 of 69 without `case`, 41 of 41 flow, 28 of 28 solid | met |
+| N2 | the removed feature named, for each of the 69 | 69 of 69 named, baseline 0 problems | met |
+| R2 | 0 entries not as stated | 69 entries, 0 not as stated | met |
+| R3 | 0 entries not as stated; at least 1 with conflicts | 0 of 69 not as stated (24 value switches); 41 with conflicts | met |
+| S1 | each BASE line (36) present byte for byte at the head | 36 of 36 (69 lines at the head) | met |
+| G1 | only the files registered and widened by Addendum 1 | 9 files: feature_catalogue.rs, project.rs, tools_list_project_f270.json, list_features_f1026.rs (the two ignore lines), list_features_f1114.rs and its mutation patch, this ADR, docs/mcp-tools.md, the proposal file; no hash table, other golden, view.rs, roadmap, ledger or index | met |
+| B1 | pass | 3 passed, 1 ignored (an existing record) | met |
+| E1 | pass, L2 and L3 as records | list_features_f1026 5 passed, 4 ignored (L1, L1a, L2, L3 records); tool_list_f275 8 passed; project_list_f270 1 passed; planar_pair_tools_f1147 cab_ 1 passed | met |
+| L6 | largest page under 36 000 bytes | 35 619 bytes; the entries of limit 1 equal byte for byte | met |
+| E2 | pass | build_mesh_f1088 9, doc_counts_f1021 4, golden_every_tool_f1001 1, import_mesh_units_f1024 1, inspect_mesh_f1023 9, inspect_mesh_list_f1023 1, project_runs_w48f 3, project_w48f 10, show_view_description_f1005 4, show_view_section_f1007 7, solid_tools_f405 5 passed (existing ignored records only); errors_catalogue_adr0730 5 passed | met |
+| P1 | exit 0 each | fmt rcfd-api and rcfd-mcp 0; clippy -D warnings 0; rcfd-api --lib 160 passed; rcfd-mcp --lib 18 passed; docs_site and the proposal check below | met |
+
+Mutations (each on a `git archive` copy of 66789b79, guarded, built with `cargo build --release -p rcfd-mcp --tests
+--target-dir target/mutation` (exit 0 each), then the named test alone, once; one target folder, new for these runs,
+served the four builds in turn, not one folder each):
+
+| Id | Caught by | What it printed |
+|---|---|---|
+| M1 | R1 | 0 of 3 calls equal; 36 entries without `case`, solid 16 of 28 |
+| M2 | R1 | 1 of 3 calls equal; `missing mesh_map` |
+| M3 | R3 | 24 of 69 not as stated (each value switch's default null) |
+| M4 | R3 | 41 of 69 not as stated, 0 with conflicts |
+
+4 of 4 caught. M1 is committed as `crates/rcfd-mcp/tests/list_features_f1114.mutation.patch`; `git apply --check` of it
+on the head: applies.
+
+**Deviations.** (1) R3's estimate was 1 entry with conflicts (`statistics`), counted from the conflicts written inside
+the registry file's features; the registry as `FeatureRegistry::builtin()` loads it also merges the file's top-level
+`conditions` lists into the features (`features.rs`, the `kind` "conflicts" of each condition), so 41 features have
+conflicts. The reply gives the registry's conflicts as it holds them (D3), and the limit (at least 1) is met; the
+estimate was wrong, not the limit. (2) The four mutation builds shared one new target folder, built in turn, where the
+registration says "a fresh target folder"; each build compiled the mutated source and its test ran on it. (3) D5's
+description sentence and G1's file list follow Addendum 1 (the maintainer's answer to question 2), written before the
+code. No limit was changed and no check was run twice.
+
+**Not run.** The whole crates' integration suites (rule 7); the lead's run of the committed patch.
+
+**Decision by the registered rule.** Every check met and each of M1 to M4 caught by its registered check, defaults
+bit-identical (B1, S1, the unedited E1 and E2). The rule asks also for "no amendment": the only change after the
+registration is Addendum 1, which records the maintainer's answers, both options the registration offered, and changes
+no check or limit. Proposed **done**; if the lead counts Addendum 1 as an amendment under the rule, partial with the
+reason "the description changed by Addendum 1".
+
+Size (actual): done; 0; 2; 2; 160000 (no further registration; the release tests and the mutation runs as the two heavy
+runs, with the base copy's build for S1 beside them; the two questions answered on 2026-12-05).
+
+### Golden edit for the maintainer at the merge
+
+`crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`: in the `list_features` entry the `description` only, the
+two replacements Addendum 1 lists, approved by the maintainer's answer of 2026-12-05 to question 2; the other 79 tools
+and every other key of the entry are unchanged (compared as JSON).
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1055, 2026-12-05, done: list_features returns all 69 features of the feature registry (41 flow, 28 solid, each case filter equal to the registry in order), each with the fields of F-1026, the schema's default of its switch and the registry's conflicts (41 with conflicts); the 36 entries returned before keep their bytes, a missing feature is named (69 of 69), 4 of 4 mutations caught, baseline_hashes unedited; L2 and L3 of F-1026 became records and the tool's description changed by the maintainer's answers of that day.

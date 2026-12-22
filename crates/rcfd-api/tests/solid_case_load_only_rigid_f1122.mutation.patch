@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_load_only_rigid_f1122 y_n_a_region_with_load_only_elements
+diff --git a/crates/rcfd-api/src/solid_case/load_only.rs b/crates/rcfd-api/src/solid_case/load_only.rs
+index 3d998f375..e4ee3bf9b 100644
+--- a/crates/rcfd-api/src/solid_case/load_only.rs
++++ b/crates/rcfd-api/src/solid_case/load_only.rs
+@@ -358,7 +358,7 @@ impl SolidCase {
+         let set = str_at(&self.raw["rigid_sets"][name], "element_set");
+         let elements = mesh.element_set(set)?;
+         let both = elements.iter().filter(|&&e| gone[e]).count();
+-        (both > 0).then(|| {
++        (both > elements.len()).then(|| {
+             let m = format!(
+                 "{both} of the {} elements of the set '{set}' are load-only: an element is rigid or has no stiffness, not \
+                  both; name a set of the deformable elements",

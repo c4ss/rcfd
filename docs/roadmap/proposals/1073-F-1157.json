@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1073",
+  "item": "F-1157",
+  "base": "bfba36c2dfcaea89eb6b9753adf4460382715e0a",
+  "status": "done",
+  "note": "ADR 1073, 2026-12-05, done: the type-13 refusal of the opt-in prism read is one line with no run of spaces naming read_bytes_with_prisms and read_file_with_prisms, asserted exactly for 1 and 2 elements; reads without the opt-in keep rcfd-fem's prism refusal byte for byte, the diff from the base is that one literal, existing tests and baseline_hashes pass, M1 to M3 caught.",
+  "follow_ups": []
+}

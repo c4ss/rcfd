@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1254",
+  "item": "F-1114",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1254, 2026-12-21, done: the work of ADRs 1055 and 1059 landed on today's main and every check run again: list_features returns all 70 registry features (42 flow, 28 solid, in registry order) with the fields of F-1026, the schema's default of the switch and the registry's conflicts (42 with conflicts); the 37 entries returned before keep their bytes, a missing feature is named (70 of 70), baseline_hashes and the case hashes are unchanged, 4 of 4 mutations caught.",
+  "follow_ups": []
+}

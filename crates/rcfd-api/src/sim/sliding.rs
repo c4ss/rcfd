@@ -14,10 +14,13 @@
 //! A case without the table never reaches this module beyond [`present`]: `Simulation::new` builds the frozen join as
 //! before.
 
-use super::{diag, get_f, get_s, get_v, Engine, Simulation};
+use super::{diag, get_f, get_s, get_v, sliding_deforming, sliding_turb, Engine, Simulation};
 use crate::case::{Case, Diagnostic};
+use crate::motion_history::Recorder;
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
+use rcfd_core::vec3;
+use rcfd_fv::motion_coupling::{step_implicit, RotationCoupling};
 use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
@@ -36,7 +39,7 @@ pub(crate) const TABLE: &str = "mesh.sliding";
 const GENERATOR: &str = "annulus_3d_cylindrical_interface";
 
 /// The sector rotor-stator generator whose rotor sector slides against the stator sector (F-711, ADR 0646 G1).
-const SECTOR_GENERATOR: &str = "annulus_3d_sector_cylindrical_interface";
+pub(super) const SECTOR_GENERATOR: &str = "annulus_3d_sector_cylindrical_interface";
 
 /// The generator whose periodic channel is cut into a slider and a stator (F-729, ADR 1035 G1p).
 const PLANAR_GENERATOR: &str = "box_2d";
@@ -48,7 +51,7 @@ const PLANAR: &str = "mesh.sliding.planar";
 pub fn schema() -> Schema {
     Schema::object()
         .optional()
-        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient laminar piso / pimple with time_scheme = euler, constant properties, no sources, models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
+        .doc("Sliding rotor-stator interface (F-303, ADR 0637): the rotor block of mesh.generator = \"annulus_3d_cylindrical_interface\" (r_in <= r <= r_interface) turns about +z through the origin against the stator block, and the interface is rebuilt every step (the sliding interface of ADR 0216: the rotor faces' swept volumes, the interface mesh flux that closes the GCL, the old flux projected onto the new faces). With mesh.generator = \"annulus_3d_sector_cylindrical_interface\" (F-711, ADR 0646) the rotor sector turns against the stator sector of the same pitch through the periodic sliding interface (wrap pairs across the seams), any number of pitches (angular_velocity >= 0; the rotor is re-imaged by one pitch whenever its angle passes one; a non-zero fixed value on a patch with rotor faces must be axial). Transient piso / pimple with time_scheme = euler, laminar or (on the annulus and sector pairs) turbulence.model = k_omega_sst (F-1046, ADR 1273), constant properties, no sources, other models or expression boundary values. Patches with rotor faces: velocity fixed 0 is a wall of the rotor (rotor_walls), a non-zero uniform fixed value, symmetry and zero_gradient are kept as written (laboratory frame). Absent = the frozen join")
         .field(
             "angular_velocity",
             Schema::float(0.0)
@@ -106,7 +109,7 @@ pub fn schema() -> Schema {
             "interface",
             Schema::string("")
                 .hash_omit_default()
-                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (laminar, as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
+                .doc("The interface pair that slides (F-1031, ADR 1114): with mesh.source = \"file\" the name of the one entry of mesh.interfaces (F-1030), whose rotor block turns about that entry's axis through its origin (as the full annulus); on a generator empty or rotor, the fixed name of the generator's own pair. Empty = the generator's pair"),
         )
         .field(
             "motion",
@@ -128,7 +131,7 @@ pub fn schema() -> Schema {
                 .field(
                     "turning_walls",
                     Schema::list(Schema::string(""))
-                        .doc("Stator walls at rest whose surface turns in itself (velocity = moving_wall, velocity_value 0, wall_rotation_rate about wall_rotation_axis through wall_rotation_origin): their pressure gradient dp/dn = -n . a_w, a_w the centripetal acceleration of the wall's material point (ADR 1122 D2), in place of a zero normal gradient")
+                        .doc("Stator walls at rest whose surface turns in itself (velocity = moving_wall, velocity_value 0, wall_rotation_rate about wall_rotation_axis through wall_rotation_origin): their pressure gradient dp/dn = -n . a_w, a_w the centripetal acceleration of the wall's material point (ADR 1122 D2), in place of a zero normal gradient. A turning wall named in force_patches of the solved motion of [mesh.sliding] turns at the motion's speed and loads it (F-1224, ADR 1263)")
                         .hash_omit_default(),
                 )
                 .hash_omit_default(),
@@ -136,13 +139,13 @@ pub fn schema() -> Schema {
 }
 
 /// Path of the radial inlet's table (F-1203, ADR 1155 D2).
-const RADIAL_INLET: &str = "mesh.sliding.radial_inlet";
+pub(super) const RADIAL_INLET: &str = "mesh.sliding.radial_inlet";
 
 /// The patch of the radial inlet: the rotor's inner wall `r = r_in` of the full annulus (ADR 1155 D2).
 const INLET_PATCH: &str = "inner";
 
 /// The radial inlet's velocity when the case writes `[mesh.sliding.radial_inlet]` (an optional table, ADR 1155 D2).
-fn radial_inlet(case: &Case) -> Option<f64> {
+pub(super) fn radial_inlet(case: &Case) -> Option<f64> {
     case.tree
         .get("mesh")
         .ok()
@@ -151,7 +154,7 @@ fn radial_inlet(case: &Case) -> Option<f64> {
 }
 
 /// Path of the pressure table (F-1199, ADR 1154 K).
-const PRESSURE: &str = "mesh.sliding.pressure";
+pub(super) const PRESSURE: &str = "mesh.sliding.pressure";
 
 /// Whether the case writes `[mesh.sliding.pressure]` (an optional table, ADR 1154 K).
 fn pressure_present(case: &Case) -> bool {
@@ -179,12 +182,12 @@ fn provided(case: &Case) -> Option<String> {
 }
 
 /// The name of the named pair of a mesh file that slides (ADR 1114 D2); `None` for a generator case.
-fn named(case: &Case) -> Option<String> {
+pub(super) fn named(case: &Case) -> Option<String> {
     (get_s(case, "mesh.source") == "file").then(|| provided(case)).flatten()
 }
 
 /// Whether a named case declares a sector pair (F-1092, ADR 1231 D2): `mesh.periodic_pairs` holds a rotational entry.
-fn declares_sector(case: &Case) -> bool {
+pub(super) fn declares_sector(case: &Case) -> bool {
     use crate::periodic_pairs as pp;
     pp::names(case)
         .iter()
@@ -213,7 +216,7 @@ fn check_named(case: &Case, name: &str) -> Vec<Diagnostic> {
 }
 
 /// Path of the key naming the motion (F-1069, ADR 1241).
-const MOTION: &str = "mesh.sliding.motion";
+pub(super) const MOTION: &str = "mesh.sliding.motion";
 
 /// The origin and axis a sliding pair turns about (ADR 1232): a named pair's entry, else `+z` through the origin.
 fn pair_frame(case: &Case, named: Option<&String>) -> ([f64; 3], [f64; 3]) {
@@ -227,6 +230,18 @@ fn pair_frame(case: &Case, named: Option<&String>) -> ([f64; 3], [f64; 3]) {
         }
         None => ([0.0; 3], [0.0, 0.0, 1.0]),
     }
+}
+
+/// Whether the uniform velocity `value` is off the direction `axis` (ADR 0646 D4s, ADR 1262 D2): exactly for an axis along
+/// z, else by the relative tolerance 1e-6 of the off-axis rule RP104 (ADR 1083 D5), for an axis written in decimals.
+fn off_axis(value: [f64; 3], axis: [f64; 3]) -> bool {
+    use rcfd_core::vec3;
+    if axis[0] == 0.0 && axis[1] == 0.0 {
+        return value[0] != 0.0 || value[1] != 0.0;
+    }
+    let a = vec3::unit(axis);
+    let normal = vec3::sub(value, vec3::scale(a, vec3::dot(value, a)));
+    vec3::norm(normal) > 1e-6 * vec3::norm(value)
 }
 
 /// Whether the case writes `[mesh.sliding.planar]` (an optional table, ADR 1035 G2p).
@@ -253,7 +268,7 @@ pub fn present(case: &Case) -> bool {
     case.tree.get("mesh").ok().is_some_and(|m| m.get("sliding").is_some())
 }
 
-fn at(path: &str, message: impl Into<String>) -> Diagnostic {
+pub(super) fn at(path: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         path: path.into(),
         line: None,
@@ -261,7 +276,7 @@ fn at(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-fn refused(path: &str, what: &str) -> Diagnostic {
+pub(super) fn refused(path: &str, what: &str) -> Diagnostic {
     at(
         path,
         format!("{what} is not available with [mesh.sliding] (the sliding interface runs transient laminar constant-property piso / pimple with time_scheme = euler, ADR 0637); remove the table [mesh.sliding] or this setting"),
@@ -311,7 +326,8 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if ts != "euler" {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
-    if super::get_b(case, "dynamic_mesh.enabled") {
+    // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
+    if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
     }
     if get_s(case, "solver.time_advance") == "fractional_step" {
@@ -344,6 +360,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             &zone,
             pair_frame(case, named.as_ref()),
         ));
+        out.extend(check_shaft_walls(case, &motion, pair_frame(case, named.as_ref())));
     }
     // ADR 0654 S2: the full annulus is coupled at coincidences always (F-710)
     if generator != SECTOR_GENERATOR && generator != PLANAR_GENERATOR && coincidences_present(case) {
@@ -382,6 +399,48 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             PLANAR,
             format!("[mesh.sliding.planar] is for mesh.generator = \"{PLANAR_GENERATOR}\" only (the planar periodic slider, ADR 1035); remove the table"),
         ));
+    }
+    out
+}
+
+/// The turning walls that a case assigns to the solved motion `motion` by naming them in its `force_patches` (F-1224, ADR
+/// 1263).
+fn shaft_walls(case: &Case, motion: &str) -> Vec<String> {
+    let loading = crate::motions::force_patches(case, motion);
+    crate::motions::strings(case, &format!("{PRESSURE}.turning_walls"))
+        .into_iter()
+        .filter(|w| loading.contains(w))
+        .collect()
+}
+
+/// The static checks of the walls on the shaft of `motion` (ADR 1263): no rate of their own, and the pair's axis.
+fn check_shaft_walls(case: &Case, motion: &str, (origin, axis): ([f64; 3], [f64; 3])) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    for w in shaft_walls(case, motion) {
+        let p = |f: &str| format!("boundaries.{w}.{f}");
+        let on = format!("the turning wall '{w}' is in motions.{motion}.force_patches");
+        if get_f(case, &p("wall_rotation_rate")) != 0.0 {
+            out.push(at(
+                &p("wall_rotation_rate"),
+                format!("{on} and turns at the motion's speed; remove wall_rotation_rate, or take the wall out of force_patches for a constant rate"),
+            ));
+        }
+        let a = vec3::unit(get_v(case, &p("wall_rotation_axis"), [0.0, 0.0, 1.0]));
+        let b = vec3::unit(axis);
+        // the comparison of ADR 1241 of a motion's axis with its pair's
+        if !(vec3::norm(vec3::cross(a, b)) <= 1e-12 && vec3::dot(a, b) > 0.0) {
+            out.push(at(
+                &p("wall_rotation_axis"),
+                format!("{on}, whose axis is the sliding pair's, {axis:?}"),
+            ));
+        }
+        let o = get_v(case, &p("wall_rotation_origin"), [0.0; 3]);
+        if vec3::norm(vec3::cross(vec3::sub(o, origin), b)) > 1e-12 * (1.0 + vec3::norm(o)) {
+            out.push(at(
+                &p("wall_rotation_origin"),
+                format!("{on}, whose axis is the sliding pair's, {axis:?} through {origin:?}"),
+            ));
+        }
     }
     out
 }
@@ -541,6 +600,10 @@ pub(crate) enum SlidingRun {
     Turning {
         join: SlidingJoin,
         source: Box<dyn MotionSource + Send + Sync>,
+        /// The recorder of the run's motions (F-1072, ADR 1260); `None` without `motion`.
+        history: Option<Recorder>,
+        /// The sub-iteration of a solved motion's step (F-1067, ADR 1274); `None`: explicit.
+        coupling: Option<RotationCoupling>,
     },
     /// The planar slider (F-729, ADR 1035): its pair, the current joined mesh, the slide and wall speeds and the walls.
     Planar {
@@ -550,10 +613,12 @@ pub(crate) enum SlidingRun {
         wall_speed: f64,
         walls: Vec<String>,
     },
+    /// The annulus whose rotor walls also deform (F-1044, ADR 1294).
+    Deforming(sliding_deforming::DeformingRun),
 }
 
 /// `m` with the cell zone `rotor` of the generator (D2).
-fn with_zone(mut m: SlidingMesh) -> Result<SlidingMesh, String> {
+pub(super) fn with_zone(mut m: SlidingMesh) -> Result<SlidingMesh, String> {
     let n = m.n_rotor_cells();
     m.mesh
         .add_cell_zone("rotor", (0..n).collect())
@@ -757,7 +822,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let named_sector = named.is_some() && declares_sector(case);
     let sector = (named.is_none() && get_s(case, "mesh.generator") == SECTOR_GENERATOR) || named_sector;
     let planar = named.is_none() && get_s(case, "mesh.generator") == PLANAR_GENERATOR;
-    let pair = if let Some(n) = named.as_ref().filter(|_| named_sector) {
+    let mut pair = if let Some(n) = named.as_ref().filter(|_| named_sector) {
         // ADR 1231 D3: F-1030's checks and pre-flight at angle 0 ran in `named_blocks`
         let iface = named_sector_pair(case, n)?;
         let cur = with_zone_sector(iface.mesh_turned(0.0).map_err(me)?).map_err(|e| diag(TABLE, e))?;
@@ -800,6 +865,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         }
         Pair::Annulus { iface, cur }
     };
+    // F-1044, ADR 1294 D3: the run starts on the mesh with the displacement at t = 0
+    let deforming = match &mut pair {
+        Pair::Annulus { iface, cur } => sliding_deforming::start(case, iface, cur)?,
+        _ => None,
+    };
     let mesh0 = match &pair {
         Pair::Annulus { cur, .. } => &cur.mesh,
         Pair::Sector { cur, .. } => &cur.mesh,
@@ -812,13 +882,19 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh0.clone())).map_err(|e| diag("mesh", e.to_string()))?);
     let mut sim = Simulation::from_geometry(case, geom)?;
-    let bad: Vec<Diagnostic> = models_on(case, &sim)
+    let sst = sliding_turb::accepts(case, &sim, planar);
+    let mut bad: Vec<Diagnostic> = models_on(case, &sim)
         .into_iter()
+        // F-1046, ADR 1273 D6: k-omega SST runs on the annulus and sector pairs
+        .filter(|(path, _)| !(sst && *path == "turbulence.model"))
         .map(|(path, what)| refused(path, what))
         .collect();
+    bad.extend(sliding_turb::check(case, radial_inlet(case).map(|_| INLET_PATCH)));
     if !bad.is_empty() {
         return Err(bad);
     }
+    // the pair's axis (F-1065, ADR 1232: a named pair's entry, else +z through the origin; ADR 1262 D2)
+    let (origin, axis) = pair_frame(case, named.as_ref());
     // D4: the patches with rotor faces (ADR 0646 D4s: a cyclic seam is no wall; on a sector a non-zero fixed value must be
     // axial, the only uniform vector periodic under the pitch rotation)
     let mut walls = Vec::new();
@@ -847,10 +923,17 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         }
         match kind.as_str() {
             "fixed" if value == [0.0; 3] => walls.push(patch.name.clone()),
-            "fixed" if sector && (value[0] != 0.0 || value[1] != 0.0) => errs.push(at(
-                &format!("{b}.velocity_value"),
-                format!("velocity_value = {value:?} on patch '{}', which holds rotor faces of a sector, is not axial: a uniform value is periodic under the pitch rotation only along the axis (ADR 0646 D4s); use [0, 0, w] or a wall", patch.name),
-            )),
+            "fixed" if sector && off_axis(value, axis) => {
+                let axial = if axis[0] == 0.0 && axis[1] == 0.0 {
+                    "[0, 0, w]".to_string()
+                } else {
+                    format!("a multiple of the pair's axis {axis:?}")
+                };
+                errs.push(at(
+                    &format!("{b}.velocity_value"),
+                    format!("velocity_value = {value:?} on patch '{}', which holds rotor faces of a sector, is not axial: a uniform value is periodic under the pitch rotation only along the axis (ADR 0646 D4s); use {axial} or a wall", patch.name),
+                ));
+            }
             "fixed" | "symmetry" | "zero_gradient" => {}
             other => errs.push(at(
                 &format!("{b}.velocity"),
@@ -881,10 +964,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         s.reinitialise(u, p, None, 0.0)
             .map_err(|e| diag(RADIAL_INLET, e.to_string()))?;
     }
-    // F-1065, ADR 1232: the constant speed about the pair's axis (a named pair's entry, else +z through the origin)
-    let (origin, axis) = pair_frame(case, named.as_ref());
     // F-1199, ADR 1154 K: the conservative flux and the turning walls at rest of [mesh.sliding.pressure]
-    let turning_walls = pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?;
+    let mut turning_walls = pressure_keys(case, &mut sim, mesh0, &is_rotor_face)?;
+    // F-1224, ADR 1263: the walls on the shaft of the motion turn at its speed, the others at their own rate
+    let shaft = shaft_walls(case, &get_s(case, MOTION));
+    turning_walls.retain(|w| !shaft.contains(&w.0));
     let at_rest = get_s(case, "mesh.sliding.rotor_walls") == "rest";
     let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
     let pair = match pair {
@@ -907,20 +991,31 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     let (pair, pitch) = pair;
     let mut join = SlidingJoin::new(pair, walls.clone(), at_rest, rho, nu)
         .with_turning_walls(turning_walls)
+        .with_shaft_walls(shaft.clone())
         // ADR 1155 D2: set again at the turned face centres in the join's step
         .with_radial_inlet(inlet.map(|v| (INLET_PATCH.to_string(), v)));
+    if let Some(d) = deforming {
+        let source = Prescribed::constant_speed(origin, axis, omega);
+        sim.sliding = Some(SlidingRun::Deforming(d.run(join, source)?));
+        return Ok(sim);
+    }
     // F-1069, ADR 1241: the motion's source in place of the constant speed
     let motion = get_s(case, MOTION);
+    let mut history = None;
     let source: Box<dyn MotionSource + Send + Sync> = if motion.is_empty() {
         Box::new(Prescribed::constant_speed(origin, axis, omega))
     } else {
         let drive = crate::motions::drive(case, &motion, origin, axis, pitch)?;
         if !drive.force_patches.is_empty() {
-            if let Some(p) = drive.force_patches.iter().find(|p| !walls.contains(p)) {
+            if let Some(p) = drive
+                .force_patches
+                .iter()
+                .find(|p| !walls.contains(p) && !shaft.contains(p))
+            {
                 return Err(diag(
                     &format!("{}.{motion}.force_patches", crate::motions::MOTIONS),
                     format!(
-                        "'{p}' is not a rotor wall of the sliding pair (the rotor walls: {})",
+                        "'{p}' is not a rotor wall of the sliding pair (the rotor walls: {}) nor a turning wall of [{PRESSURE}]",
                         walls.join(", ")
                     ),
                 ));
@@ -933,9 +1028,15 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
             join.set_wall_speed(s, drive.initial_speed)
                 .map_err(|e| diag(MOTION, e))?;
         }
+        history = Some(drive.history);
         drive.source
     };
-    sim.sliding = Some(SlidingRun::Turning { join, source });
+    sim.sliding = Some(SlidingRun::Turning {
+        join,
+        source,
+        history,
+        coupling: None,
+    });
     Ok(sim)
 }
 
@@ -1072,8 +1173,21 @@ impl SlidingRun {
     /// the joined mesh at the source's angle of the end of the step, the step data, the wall conditions of the rotor and
     /// `step_sliding` or `step_sliding_periodic`; for the planar slider its own loop.
     pub(crate) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, SlidingRecord), String> {
-        let (join, source) = match self {
-            SlidingRun::Turning { join, source } => (join, source),
+        let (join, source, history) = match self {
+            SlidingRun::Turning {
+                join,
+                source,
+                history,
+                coupling,
+            } => {
+                if let (Some(c), Some(h)) = (coupling, history.as_mut()) {
+                    let info = h.step_by(source.as_mut(), join, s, dt, |source, join, s, dt| {
+                        step_implicit(source, join, s, dt, c).map(|r| r.flow)
+                    })?;
+                    return Self::turned(join, s, info);
+                }
+                (join, source, history)
+            }
             SlidingRun::Planar {
                 iface,
                 cur,
@@ -1081,8 +1195,17 @@ impl SlidingRun {
                 wall_speed,
                 walls,
             } => return Self::step_planar(iface, cur, (*speed, *wall_speed), walls, s, dt),
+            SlidingRun::Deforming(run) => return run.step(s, dt),
         };
-        let info = step_explicit(source.as_mut(), join, s, dt)?;
+        let info = match history {
+            None => step_explicit(source.as_mut(), join, s, dt)?,
+            Some(h) => h.step(source.as_mut(), join, s, dt)?,
+        };
+        Self::turned(join, s, info)
+    }
+
+    /// The record of a step of the turning join.
+    fn turned(join: &SlidingJoin, s: &PimpleSolver, info: StepInfo) -> Result<(StepInfo, SlidingRecord), String> {
         let rec = *join.record().ok_or("[mesh.sliding]: no step was built")?;
         let direct: f64 = join.interface_faces().iter().map(|&f| s.phi[f]).sum();
         let interface_flux = match join.wrap_pairs() {
@@ -1145,11 +1268,66 @@ impl SlidingRun {
         ))
     }
 
+    /// Sub-iterate the steps of a solved motion (F-1067, ADR 1274), or step explicitly again with `None`.
+    pub(crate) fn set_coupling(&mut self, new: Option<RotationCoupling>) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { source, coupling, .. } if source.system().is_some() => {
+                if let Some(c) = &new {
+                    c.validate()?;
+                }
+                *coupling = new;
+                Ok(())
+            }
+            _ => Err("rotation coupling: [mesh.sliding] has no solved motion to couple".into()),
+        }
+    }
+
+    /// Whether the steps of a solved motion are sub-iterated.
+    pub(crate) fn is_coupled(&self) -> bool {
+        matches!(self, SlidingRun::Turning { coupling: Some(_), .. })
+    }
+
+    /// Step the turning join with BDF2, or with implicit Euler again (F-1047, ADR 1286).
+    pub(crate) fn set_bdf2(&mut self, on: bool) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { join, .. } => join.set_bdf2(on),
+            SlidingRun::Planar { .. } if on => {
+                Err("BDF2 on the sliding mesh is not available with the planar slider".into())
+            }
+            SlidingRun::Deforming(_) if on => {
+                Err("BDF2 on the sliding mesh is not available with deforming rotor walls".into())
+            }
+            SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => Ok(()),
+        }
+    }
+
+    /// Keep the interface flux on the steps at rest, or not again (F-1251, ADR 1292).
+    pub(crate) fn set_keep_interface_flux(&mut self, on: bool) -> Result<(), String> {
+        match self {
+            SlidingRun::Turning { join, .. } => join.set_keep_interface_flux(on),
+            SlidingRun::Planar { .. } if on => {
+                return Err("keeping the interface flux is not available with the planar slider".into())
+            }
+            // deforming walls: the step at rest is the deforming-mesh step, which keeps the flux already (ADR 1292 D4)
+            SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => {}
+        }
+        Ok(())
+    }
+
+    /// The recorder of the run's motions; `None` without a motion.
+    pub(crate) fn history(&self) -> Option<&Recorder> {
+        match self {
+            SlidingRun::Turning { history, .. } => history.as_ref(),
+            SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => None,
+        }
+    }
+
     /// Interface faces of the current joined mesh (the direct faces of a sector).
     pub(crate) fn interface_faces(&self) -> &[usize] {
         match self {
             SlidingRun::Turning { join, .. } => join.interface_faces(),
             SlidingRun::Planar { cur, .. } => &cur.report.join.interface_faces,
+            SlidingRun::Deforming(run) => run.interface_faces(),
         }
     }
 
@@ -1158,6 +1336,26 @@ impl SlidingRun {
         match self {
             SlidingRun::Turning { join, .. } => join.wrap_pairs(),
             SlidingRun::Planar { cur, .. } => Some(&cur.report.wrap_pairs),
+            SlidingRun::Deforming(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::off_axis;
+
+    /// ADR 1262 U1: the axial test of a sector's fixed velocity, exact about z and by 1e-6 about another axis.
+    #[test]
+    fn u1_axial_velocity_about_the_pair_axis() {
+        let (s, c) = 30f64.to_radians().sin_cos();
+        let a = [0.0, -s, c];
+        for z in [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
+            assert!(!off_axis([0.0, 0.0, 5.0], z));
+            assert!(off_axis([1e-12, 0.0, 5.0], z));
+        }
+        assert!(!off_axis(a.map(|x| 2.0 * x), a));
+        assert!(!off_axis(a.map(|x| (2e7 * x).round() / 1e7), a));
+        assert!(off_axis([0.0, 0.0, 2.0], a));
     }
 }

@@ -452,12 +452,12 @@ const R0: &[(&str, &str, [u64; 2])] = &[
     (
         "solid_cases_si",
         "nonlinear_block8",
-        [0xf15862e41baff311, 0x904ea3d806f2bc75],
+        [0x4bcc4acb9a40805f, 0x92b13ce269af1ee1],
     ),
     (
         "solid_cases_si",
         "nonlinear_tolerances",
-        [0xa90289ec0104a01c, 0x1ce74f63a7902fbf],
+        [0xa9358877f9c95f9f, 0x33b38e3cb01c8cf9],
     ),
     (
         "solid_cases_si",

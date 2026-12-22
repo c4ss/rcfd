@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_rigid_region_f1121 c1_c2_the_rigid_set_of_the_key
+diff --git a/crates/rcfd-api/src/solid_case/rigid_region.rs b/crates/rcfd-api/src/solid_case/rigid_region.rs
+index 92e40ba24..2eea70b3b 100644
+--- a/crates/rcfd-api/src/solid_case/rigid_region.rs
++++ b/crates/rcfd-api/src/solid_case/rigid_region.rs
+@@ -92,7 +92,10 @@ impl SolidCase {
+             vec3_of(&given)
+         } else {
+             match set_mass_properties(model, set) {
+-                Ok(m) => m.centre,
++                Ok(_) => {
++                    let (nodes, n) = (model.mesh().nodes(), model.mesh().node_set(&p)?);
++                    [0, 1, 2].map(|c| n.iter().map(|&i| nodes[i][c]).sum::<f64>() / n.len() as f64)
++                }
+                 Err(e) => {
+                     return Some(diag(
+                         &self.text,

@@ -336,6 +336,21 @@ for _ in 0..steps {
 
 The test file `crates/rcfd-fv/tests/cosim_f139.rs` holds the complete set-up.
 
+## Prescribed mode of the wall (energy method)
+
+`rcfd_post::solid_aerodamp::drive_wall_mode` (F-1050, [ADR 1265](adr/1265-f1050-registration-energy-method-for-a-general-wall-mode.md))
+drives a fluid participant without a structure: the wall moves in a mode shape given per wall point, real or complex
+(`WallMode`), and the generalised force on that shape and on any further ones is recorded. The first harmonic of the
+periodic response gives the added mass, the damping and the work per cycle. With `cosim_case::fluid_from_case` the wall
+patch, the fixed patches and the smoothing of the interior are those of the table `[cosim]`. There is no case key or
+command for it.
+
+* The implicit Euler step adds a damping ratio `tan(w dt)/2` times the fluid's share of the modal mass. Remove it by the
+  extrapolation `2 Z(dt/2) - Z(dt)` of the impedance from two runs.
+* Where `nu dt/dy^2` at the wall exceeds about 3, use `solver.consistent_correctors.enabled = true` with `solver.n_outer = 8`
+  ([dynamic-mesh.md](dynamic-mesh.md)); the default step diverges there.
+* In unbounded fluid the start decays slowly: ask for periodicity within about `1e-4` after five cycles, not `1e-6`.
+
 ## Limits and gaps
 
 * Over the service: one coupler per participant; no authentication or encryption (use the loopback interface or a trusted

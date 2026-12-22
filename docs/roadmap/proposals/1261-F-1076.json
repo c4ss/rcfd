@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1261",
+  "item": "F-1076",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1261, 2026-12-21, done: validate_case returns the additive field setup_graph (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces and linked solid cases as nodes; moves, drives, loads, joins and couples as edges), equal to the expected graph on 26 of 26 seeded cases; the other fields are equal on 356 of 356 pages of 53 cases, every page stays under 36 000 bytes, nothing is written and the tools-list golden is unchanged; two rows (G2, P2) were missed once by defects of the new code and met after corrections registered in addenda 1 and 2.",
+  "follow_ups": [
+    {
+      "key": "sliding-rotor-walls-not-a-patch",
+      "title": "validate_case raises no VC200 for mesh.sliding.rotor_walls, which is an enumeration and not a patch",
+      "deps": [
+        "F-1116"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The feature registry no longer lists mesh.sliding.rotor_walls as an attachment to a patch; validate_case gives 0 diagnostics at that path on the 15 seeded sliding cases g01 to g13, g15 and g16 of ADR 1261, and ok true on those of them that have no other error; a check over the registry finds 0 attachments whose key is an enumeration in the schema; every other diagnostic of F-1032's and F-1116's seeded cases keeps its code, path and text."
+    }
+  ]
+}

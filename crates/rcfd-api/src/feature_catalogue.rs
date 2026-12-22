@@ -1,10 +1,12 @@
-//! The catalogue of the features that attach to named regions, read by the MCP tool `list_features` (F-1026, ADR 0989).
+//! The catalogue of every feature of the registry (ADR 1055, F-1114), read by the MCP tool `list_features` (F-1026,
+//! ADR 0989).
 //!
 //! Built from the feature registry of F-1108 ([`crate::features`], read, never changed), the flow schema
 //! ([`crate::schema::case_schema`]) and the solid schemas ([`crate::solid_case::schema`], `intermediate_schema`,
 //! `nonlinear_schema`), and one table, [`MESH_NEEDS`]: the mesh needs that the registry does not hold yet (ADR 0989 D3,
 //! question 2). An entry gives the feature's case path, switch, attachments with their region kinds, mesh needs, valid
-//! variants (the enumerations of its switch and settings tables, ADR 0989 D5) and validation status with its roadmap items.
+//! variants (the enumerations of its switch and settings tables, ADR 0989 D5), validation status with its roadmap items,
+//! and the switch's default and the registry's conflicts (ADR 1055 D2, D3).
 //! Nothing is read from or written to a project or a case.
 
 use crate::features::{FeatureRegistry, Off, BUILTIN_REGISTRY};
@@ -36,13 +38,94 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
         checked_by: "sources.rs::from_case",
     },
     MeshNeed {
-        feature: "sliding",
-        need: "an interface pair: the rotor and stator blocks of the generator annulus_3d_cylindrical_interface or \
-               annulus_3d_sector_cylindrical_interface, or the slider and stator halves of the generator box_2d with \
-               periodic_x = true (the planar pair, [mesh.sliding.planar]) (a mesh file is refused today)",
+        feature: "dynamic_mesh",
+        need: "the patches that dynamic_mesh.moving_patches, follow_patches, fixed_patches and rest_patches \
+               name",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "dynmesh.rs::from_case",
+    },
+    MeshNeed {
+        feature: "six_dof",
+        need: "the patches of the body: dynamic_mesh.moving_patches, and dynamic_mesh.six_dof.force_patches \
+               where given",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "dynmesh.rs::from_case",
+    },
+    MeshNeed {
+        feature: "mesh_smoothing",
+        need: "at least one moving patch; the patches of dynamic_mesh.fixed_patches stay and every other patch \
+               slides in its plane",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "dynmesh.rs::from_case",
+    },
+    MeshNeed {
+        feature: "layering",
+        need: "a layer stack along x whose last plane, the patch xmax, is the piston: the generator box_3d \
+               with at least 2 layers (mesh.nx >= 2), with piso or pimple the extruded stack \
+               (mesh.box_3d.section rectangles or triangles)",
+        property: Some("layer_stack"),
+        limit: None,
+        checked_by: "dynmesh.rs::check_layering",
+    },
+    MeshNeed {
+        feature: "remeshing",
+        need: "the box of the generator box_3d, whose side xmax is the piston; the tetrahedral mesh is built \
+               by the feature",
         property: None,
         limit: None,
+        checked_by: "dynmesh.rs::check_remeshing",
+    },
+    MeshNeed {
+        feature: "sliding",
+        need: "an interface pair: the rotor and stator blocks of the generator \
+               annulus_3d_cylindrical_interface or annulus_3d_sector_cylindrical_interface, or the slider and \
+               stator halves of the generator box_2d with periodic_x = true (the planar pair, \
+               [mesh.sliding.planar]), or, for a mesh file or recipe, the one pair of mesh.interfaces that \
+               mesh.sliding.interface names",
+        property: Some("interface_blocks"),
+        limit: None,
         checked_by: "sim/sliding.rs::check",
+    },
+    MeshNeed {
+        feature: "mixing_plane",
+        need: "two patches: mixing_plane.upstream_patch and mixing_plane.downstream_patch, different from each \
+               other",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "mixing_run.rs::check",
+    },
+    MeshNeed {
+        feature: "periodic_pairs",
+        need: "a mesh file or recipe with two patches a and b per pair, one the image of the other; they \
+               become a cyclic pair",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "periodic_pairs.rs::check",
+    },
+    MeshNeed {
+        feature: "interface_pairs",
+        need: "a mesh file or recipe with two disconnected blocks: the cell zone rotor_zone with its patch \
+               rotor_patch, and the other cells with stator_patch",
+        property: Some("interface_blocks"),
+        limit: None,
+        checked_by: "mesh_interfaces.rs::check",
+    },
+    MeshNeed {
+        feature: "adaptation",
+        need: "a base lattice: the uniform box of the generator cavity_2d, box_2d or box_3d",
+        property: Some("lattice"),
+        limit: None,
+        checked_by: "sim/adapt.rs::check",
+    },
+    MeshNeed {
+        feature: "cosim",
+        need: "the moving wall patch that cosim.patch names, and the patches of cosim.fixed_patches",
+        property: Some("patches"),
+        limit: None,
+        checked_by: "cosim_case.rs::check",
     },
     MeshNeed {
         feature: "overset",
@@ -186,22 +269,29 @@ fn off_value(off: &Off) -> Value {
     }
 }
 
-/// Every entry of the catalogue, in registry order (ADR 0989 D2, D4).
+/// The default of a feature's switch (ADR 1055 D2): the schema's default of the switch key for a switch off at a value,
+/// `"absent"` or `"empty"` otherwise.
+fn default_of(roots: &[Schema], sw: &crate::features::Switch) -> Value {
+    match &sw.off {
+        Off::Value(_) => node(roots, &sw.path).map_or(Value::Null, Schema::default_value),
+        off => off_value(off),
+    }
+}
+
+/// Every entry of the catalogue, one per registry feature, in registry order (ADR 0989 D4, ADR 1055 D1 to D4).
 pub fn catalogue() -> Vec<Value> {
     let reg = FeatureRegistry::builtin();
     let flow = roots("flow");
     let solid = roots("solid");
+    let none: Vec<Schema> = Vec::new();
     let mut out = Vec::new();
     for f in &reg.features {
         let roots = match f.case.as_str() {
             "flow" => &flow,
             "solid" => &solid,
-            _ => continue,
+            _ => &none,
         };
         let needs: Vec<&MeshNeed> = MESH_NEEDS.iter().filter(|m| m.feature == f.name).collect();
-        if f.attachments.is_empty() && needs.is_empty() {
-            continue;
-        }
         let sw = &f.switch;
         let case_path = if sw.off == Off::Empty {
             format!("{}.{{name}}", sw.path)
@@ -230,13 +320,20 @@ pub fn catalogue() -> Vec<Value> {
         if f.name == "boundary_conditions" {
             e["patch_kinds"] = json!({"needs_entry": PATCH_KINDS_NEED_ENTRY, "no_entry": PATCH_KINDS_NO_ENTRY});
         }
+        e["default"] = default_of(roots, sw);
+        e["conflicts"] = f
+            .conflicts
+            .iter()
+            .map(|c| json!({"id": c.id, "when": c.when, "enforced_by": c.enforced_by}))
+            .collect();
         out.push(e);
     }
     out
 }
 
 /// One page of the catalogue (ADR 0989 D6): `args` {`case`: `flow` or `solid`, `offset`, `limit` (1 to 100, default 100)}.
-/// A page also stops before an entry that would take its text over [`PAGE_BUDGET`] bytes, with at least one entry.
+/// The first page also holds the motions, connectors and techniques of the flow case (F-1075, ADR 1275), unless `case` is
+/// `solid`. A page also stops before an entry that would take its text over [`PAGE_BUDGET`] bytes, with at least one entry.
 pub fn list(args: &Value) -> Result<Value, String> {
     let case = match args.get("case") {
         None | Some(Value::Null) => None,
@@ -260,6 +357,10 @@ pub fn list(args: &Value) -> Result<Value, String> {
         "next_offset": Value::Null,
         "features": [],
     });
+    // F-1075, ADR 1275 D1: on the first page, counted before the entries that fill it
+    if offset == 0 && case != Some("solid") {
+        crate::motion_catalogue::add(&mut page, &all);
+    }
     let mut size = page.to_string().len() + 40;
     let mut taken = Vec::new();
     for e in all.iter().skip(offset).take(limit) {

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test motion_history_f1072 d1_d2_the_history_of_the_free_decay_is_the_runs_own_record_sector
+diff --git a/crates/rcfd-api/src/motion_history.rs b/crates/rcfd-api/src/motion_history.rs
+index ac3db88fe..31f9b2452 100644
+--- a/crates/rcfd-api/src/motion_history.rs
++++ b/crates/rcfd-api/src/motion_history.rs
+@@ -234,7 +234,7 @@ impl Recorder {
+         let info = step_explicit(&mut tap, technique, s, dt)?;
+         let (load, turn, trials) = (tap.load, tap.turn, tap.trials);
+         // the torque on the whole rotor, as `SolvedRotation` forms it
+-        let torque = |l: FluidLoad| self.sectors * vec3::dot(self.axis, l.moment);
++        let torque = |l: FluidLoad| vec3::dot(self.axis, l.moment);
+         let held = torque(load);
+         let residual = (torque(technique.load(s, source.moment_point())?) - held).abs();
+         match (source.system(), before) {

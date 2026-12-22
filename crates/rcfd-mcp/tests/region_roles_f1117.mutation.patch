@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test region_roles_f1117 r1_validate_case_gives_every_region_the_expected_role
+diff --git a/crates/rcfd-api/src/validate_case/participation.rs b/crates/rcfd-api/src/validate_case/participation.rs
+index 4092dd040..de4d7cbb5 100644
+--- a/crates/rcfd-api/src/validate_case/participation.rs
++++ b/crates/rcfd-api/src/validate_case/participation.rs
+@@ -71,7 +71,7 @@ fn rules(physics: &str) -> Vec<Rule> {
+                 role,
+                 path: a.path.clone(),
+                 kinds: a.kinds.clone(),
+-                variant: f.switch.variant.clone(),
++                variant: None,
+             }));
+         }
+     }

@@ -304,7 +304,9 @@ pub fn case_schema() -> Schema {
         // F-1029, ADR 1021 D1: an optional named table, absent from every case that does not write it
         .field("periodic_pairs", crate::periodic_pairs::schema())
         // F-1030, ADR 1111 D1: an optional named table, absent from every case that does not write it
-        .field("interfaces", crate::mesh_interfaces::schema());
+        .field("interfaces", crate::mesh_interfaces::schema())
+        // F-1119, ADR 1281 D1: an optional table, absent from every case that does not write it
+        .field("exclude", crate::mesh_exclude::schema());
 
     let physics = Schema::object()
         .doc("Fluid properties")
@@ -2169,6 +2171,20 @@ pub fn case_schema() -> Schema {
                     .field(
                         "transient_coupled",
                         Schema::boolean(false).doc("mrf: also run the zone with piso, pimple (iterative time advance) and coupled (F-126, ADR 1109); no effect on simple and simplec")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
+                    .field(
+                        "motion",
+                        Schema::string("")
+                            .doc("rotating_frame with pimple: the motion of [motions] that gives the frame its speed at every step, about the motion's axis through its origin (F-1071, ADR 1259): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the walls that turn with the frame and the connectors, explicit coupling); the momentum equation gains -dOmega/dt x r. In place of angular_velocity, rotation_axis and rotation_origin. An mrf zone refuses it (MO006). Empty = angular_velocity")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
+                    .field(
+                        "laboratory_walls",
+                        Schema::list(Schema::string(""))
+                            .doc("rotating_frame with motion: the walls at rest in the laboratory (surfaces of revolution about the motion's axis, written velocity = fixed with value 0): in the frame they move at -Omega x r at the end of each step, and the static pressure has no normal gradient there (ADR 1259). The other walls turn with the frame")
                             .hash_omit_default()
                             .write_omit_default(),
                     )

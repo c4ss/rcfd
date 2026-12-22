@@ -1,0 +1,36 @@
+# F-1079 (ADR 1251): case c1 of validate_case_mesh_topology_landing_f1079.rs, cad_export under a well-posed case (c01's boundaries).
+
+[mesh]
+source = "file"
+file = "../meshes/cad_export.msh"
+
+[physics]
+nu = 0.01
+
+[boundaries.entity_2_1]
+velocity = "fixed"
+
+[boundaries.entity_2_2]
+velocity = "fixed"
+
+[boundaries.entity_2_3]
+velocity = "fixed"
+
+[boundaries.entity_2_4]
+velocity = "fixed"
+
+[boundaries.entity_2_5]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.entity_2_6]
+velocity = "fixed"
+velocity_value = [0.0, 0.0, 1.0]
+
+[boundaries.entity_2_7]
+velocity = "zero_gradient"
+pressure = "fixed"
+
+[boundaries.entity_2_8]
+velocity = "zero_gradient"
+pressure = "fixed"

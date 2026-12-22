@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test validate_case_mesh_topology_corrected_f1079 t3_non_manifold_skin_every_set
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+index 802d76db0..c4a695887 100644
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -1261,7 +1261,7 @@ fn topology_solid(m: &rcfd_fem::mesh::SolidMesh, out: &mut Vec<Value>) {
+         }
+         let s = rcfd_mesh::surface::TriSurface::new(pts.to_vec(), tris);
+         let d = rcfd_mesh::surface::diagnose(&s, &rcfd_mesh::surface::DiagOptions::default());
+-        if d.free_edges > 0 || d.nonmanifold_edges > 0 {
++        if d.free_edges > 0 {
+             let mut v = diag(
+                 "MG005",
+                 "error",

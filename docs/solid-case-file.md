@@ -20,12 +20,12 @@ file together.
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
-| `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward` |
+| `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward`, `free_free` (default `false`; `true` declares that the free rigid-body modes are meant, so `validate_case` raises no SD101 or SD102; [ADR 1084](adr/1084-f1080-registration-solid-rigid-modes-diagnostic.md)) |
 | `[solver]` | static only. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
 | `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
 | `[superelements.<name>]` | `file` (a reduced part file, relative to the case file), `set` (the node set of the model the part attaches to); both required |
@@ -33,10 +33,10 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `campbell` (`"split"`, on a cyclic case; [below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
-| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
+| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
-| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
+| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set); read outside the schema, as `rotating.campbell` is) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
 | `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
 | `[properties.<name>]` | `element_set` (required), `formulation` = `full` (default) / `bbar` / `incompatible` |
@@ -49,9 +49,11 @@ file together.
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
-| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`; read outside the schema, as `rotating.campbell` is) |
+| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix; the last four are read outside the schema, as `rotating.campbell` is) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
+| `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
+| `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -188,6 +190,32 @@ r_max = 0.027203125
 by = "surface"
 surface = "pressure"
 ```
+
+## Element sets excluded from the model
+
+`mesh.excluded_sets` lists element sets that are not part of the model (F-1120,
+[ADR 1279](adr/1279-f1120-registration-solid-element-sets-excluded-from-the-model.md)). The mesh file stays as it is.
+
+```text
+[mesh]
+source = "file"
+file = "part.msh"
+excluded_sets = ["tip"]
+```
+
+- The elements of the sets and the nodes only they use are dropped. What is kept keeps its order and is numbered from 0, so
+  the result has the bits of the model meshed without the region, if that mesh has its nodes and elements in the same
+  order. A `.msh` file of hexahedra differs by rounding (about 1e-13 relative): the reader starts the cells at the cut from another
+  corner when the cut is a boundary, and its patch `defaultFaces` does not hold the cut.
+  Node and element numbers in the report and the `.vtu` are those of the reduced mesh.
+- Every node, element and surface set is restricted to what is kept. A nodal force or a traction on a set that loses a part
+  acts on the rest: the total load is smaller. A face between the excluded and the kept region stays in a surface set only as a
+  face of a kept element.
+- A material or a `[properties.<name>]` entry on an element set that is excluded whole is left out; it need not be deleted.
+- A constraint, load, support or any other key that names a set of which nothing is left is refused with its key and line. So are
+  an unknown name, a name given twice and an exclusion of every element, at `mesh.excluded_sets`.
+- The key is read outside the schema, so a schema listing and `list_features` do not show it. `validate_case` and `inspect_mesh`
+  still list the regions of the whole mesh and give an excluded element set the role `excluded`.
 
 ## The fan blade and the centrifugal load
 
@@ -382,6 +410,10 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
   `supernodal` (the supernodal `L D L^T` after nested dissection).
 - `indefinite_tangent`: `true` accepts a regular tangent that is not positive definite (ADR 0694 D2); default `false`, where
   a negative pivot refuses the attempt.
+- `indefinite_retry` (F-842, [ADR 1270](adr/1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md)): `true`
+  repeats an attempt that a negative pivot refused once more with the indefinite tangent (ADR 0719), and reports the
+  inertia of every accepted increment (below); default `false`. Refused with `indefinite_tangent = true` and with
+  `study = "transient"`. The key is read beside `nonlinear_schema()`, which does not list it.
 - `formulation`: `full` (default) or `incompatible`, the incompatible-mode Hex8 on every block of the mesh (each must be
   Hex8, and no material may set `formulation = "bbar"`).
 - `stabilisation`: with `formulation = "incompatible"`, the rule of the stabilisation of the modes: `off` (default),
@@ -391,10 +423,24 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
   `[solver]`, `[reduction]`, `[superelements.<name>]` or a table of ADR 0863 in the same case. A failure of the driver
   (an inverted element, a singular tangent after the halvings) is reported at `nonlinear` with the library's text.
 
-The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report (no stress: the
-stress at finite strain is not written yet), `solver` (`name` = `newton` and the keys of the table) and `increments`: one
-object per converged increment, `step`, `load_factor`, `halvings`, `iterations`, `residuals` and `energies`. The `.vtu` has
-the point array `displacement`.
+The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report, `cauchy_stress`,
+`solver` (`name` = `newton` and the keys of the table) and `increments`: one object per converged increment, `step`,
+`load_factor`, `halvings`, `iterations`, `residuals` and `energies`.
+
+With `indefinite_retry = true` each increment also has `inertia`, the number `nu` of negative eigenvalues of the tangent at
+the accepted state (`null` if its factor refuses a pivot), and `retried`, whether the retry accepted it; `solver` has
+`indefinite_retry`. An accepted state with `nu > 0` is an equilibrium that is not shown to be stable: the report then has
+the list `warnings`, one text for each such increment and for each whose inertia is `null`. `rcfd solid` prints the same.
+
+`cauchy_stress` (F-1011, [ADR 1011](adr/1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md),
+[ADR 1256](adr/1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md)) is the stress in the
+deformed body, `sigma = F S F^T / det F` from the second Piola-Kirchhoff stress `S` of the driver, in the order xx, yy, zz,
+xy, yz, zx: `nodes` and `elements` (six numbers each), `nodes_von_mises` and `elements_von_mises`, and the largest of the
+last two with their indices (`von_mises_max`, `von_mises_max_node`, `element_von_mises_max`,
+`element_von_mises_max_element`). An element's value is the mean over its points, a node's the mean of the values
+extrapolated from its elements, both weighted by reference volume. It is `null` (`NaN` in the `.vtu`) for a shell, and at a
+node that joins different materials or belongs to no Tet4, Hex8, Tet10 or Hex20. The `.vtu` has the point array
+`displacement`, then `cauchy_stress` and `cauchy_von_mises` as point and as cell arrays.
 
 ```text
 [nonlinear]
@@ -519,6 +565,80 @@ harmonics = [0, 2, 3]
 
 This is a twelfth of the thin ring of ADR 0386; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
 
+## The speed history of the linear transient
+
+`[transient.speed_history]` turns the part of a `[transient]` case with a speed that varies in time
+([ADR 1121](adr/1121-f1073-registration-solid-transient-speed-history.md),
+[ADR 1296](adr/1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md)). The displacements are
+those in the frame that turns with the part. The table is read beside the schema, which does not list it.
+
+```text
+[transient.speed_history]
+times = [0.0, 1.0, 2.0]        # s, increasing; the run lies inside them
+speeds = [0.0, 300.0, 300.0]   # rad/s, one per time, linear in between
+axis = [0.0, 0.0, 1.0]
+origin = [0.0, 0.0, 0.0]       # optional, a point on the axis
+coriolis = true                # optional, default false
+spin_softening = true          # optional, default false
+prestress = true               # optional, default false
+```
+
+The centrifugal load and the load of the angular acceleration on the part's own mass are always there. The three optional keys add
+terms of the displacement:
+
+| Key | Adds, on the left of the equation |
+|---|---|
+| `coriolis` | `2 rho omega a x u'` |
+| `spin_softening` | `-omega^2 M_perp u`, the growth of the centrifugal load with the displacement away from the axis |
+| `prestress` | `omega^2 K_sigma u`, the stiffening by the stress of the centrifugal load, and `rho alpha a x u`, the load of the angular acceleration on the displacement |
+
+`prestress` does not add the spin softening. At constant speed a run with both settles to the static result with the stiffness of
+`[rotating]`, `K + omega^2 (K_sigma - M_perp)`; with one of the two only, half of the effect of the speed on the stiffness is missing.
+
+The pre-stress is that of the centrifugal load alone. The other loads of the case act fully, but their stress does not stiffen
+the part. `prestress` is refused with shells, `[linear_constraints]`, `[rigid_sets]`, `[supports]`, `[load_only]`, a centrifugal load of
+the case's own, `[nonlinear]`, and on a body that its constraints do not hold. The energy `strain` in the report is that of the elastic
+stiffness; it does not contain the work of `K_sigma`.
+
+With one of the three keys each step solves an unsymmetric system, which is factored again whenever the speed or its slope changes:
+at every step of a ramp, once at constant speed.
+
+## A rigid element set
+
+`rigid_sets.<name>.element_set` makes a region of the mesh rigid (infinite stiffness; F-1121,
+[ADR 1280](adr/1280-f1121-registration-a-rigid-element-set-of-the-solid-case.md)):
+
+```text
+[rigid_sets.hub]
+element_set = "hub"
+```
+
+The nodes of the set's elements follow one reference point, as if a node set of them had been written with `set`; the results
+are the same bit for bit. `reference` (3 lengths) names the point; without it the point is the centre of mass of the element
+set, which needs a positive density on its elements and Tet4, Tet10, Hex8 or Hex20 elements. The region keeps its material
+table: its density gives the region's mass and inertia in the modal, rotating and harmonic analyses; its Young's modulus has
+no effect on the result. `set` and `element_set` together are refused.
+
+- The stress in the region is zero in the output and has no meaning.
+- **Rotating and pre-stressed analyses.** Without stress a rigid region has no stress stiffening of its own. Its mass acts in full
+  (in the load, the inertia and the spin softening), but the rotations of the region miss the term by which a very stiff elastic
+  region is stiffened by its own centrifugal load. The two differ there by a share of the square of the speed (ADR 1280,
+  Arithmetic 6); for a region that turns noticeably in its modes, use a stiff material instead.
+- A stiff material in the place of the key: a factor of 1e3 to 1e6 on Young's modulus approaches the rigid result as one over the
+  factor. At 1e9 rounding can exceed what is gained, above all where the region is held by a slender part.
+- Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a plain static run refuses a mesh
+  where elements of two material tables meet (its nodal stress averages over one material), so there the region needs the table
+  of its neighbours; a modal run can refuse a rigid region that is held by springs far softer than its material (`K is not
+  symmetric`): give the region a lower modulus.
+- `validate_case` and `inspect_mesh` give the element set the role `rigid`. The role is by name: another set that lies inside the
+  region is still shown as `deformable`. The key is not in a schema listing or `list_features`.
+- With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is
+  refused at `rigid_sets.<name>.element_set`, and `validate_case` reports its two roles (VC260); a set that loses a part is rigid with
+  the rest, about the centre of mass of the rest when no `reference` is given (ADR 1284).
+- `validate_case` reports VC263 ([ADR 1301](adr/1301-f1118-registration-checks-of-region-participation.md)) at the key of a rigid
+  region that shares no node with a deformable element of the structure and that no constraint or support holds, and VC262 at
+  `cyclic.low` when an exclusion cuts the pair, or a part of it, off from what holds the model. Both cases build, so only this check says it.
+
 ## Orthotropic materials, the direct harmonic solve and the radiated sound
 
 The tables of the first part of F-435 ([ADR 0869](adr/0869-f435-registration-solid-case-orthotropic-direct-harmonic-sound.md)),
@@ -605,6 +725,11 @@ stress give the life at every node. Refused: a request without a mean or an alte
 load that does not exist, a load in both cases, and the strength of another correction. The report has `analysis` =
 `fatigue`, `frequency_hz` and `largest_damage` (node, position, amplitude, mean, equivalent amplitude, life, damage per
 cycle and per second, and the safety factor with `design_life`); the `.vtu` has `mean_displacement`, `re_1` and `im_1`.
+With `fields = true` (F-533, [ADR 1271](adr/1271-f533-registration-fatigue-fields-of-the-solid-case-file.md)) the `.vtu` also
+has the point arrays `life` (cycles; `inf` for an infinite life), `damage_rate` (1/s, 0 for an infinite life) and, with
+`design_life`, `safety_factor`, each number that of the library's `FatigueField`; it requires `output.vtu`. A mean stress at
+or above the strength of the correction is refused at `fatigue` with the point (the node), the mean and the strength, with
+or without the key.
 
 **`coriolis = true` in `[rotating]`** adds the Coriolis matrix of the rotating frame (F-415,
 [ADR 0472](adr/0472-f415-registration-coriolis-split-campbell-modal-subspace.md)): at each speed the split modes on the modal
@@ -628,8 +753,22 @@ modal `damping_ratio`, under a one-sided spectrum (`spectrum_frequencies` in Hz,
 `spectrum_values`, at least 0) of the force pattern of the case's loads (`excitation = "force"`) or of a base acceleration
 along `direction` (`excitation = "base"`, no loads). The outputs are the `components` of the nodes of `set` as `quantity`
 (displacement, velocity or acceleration; under base excitation the acceleration is absolute). The report has `analysis` =
-`random_vibration`, the basis `frequencies` and per output `node`, `component`, `m0`, `rms` and `zero_crossing_rate`;
-with `stress = true` the largest root-mean-square von Mises stress. No `.vtu` is written.
+`random_vibration` and the basis `frequencies`, and with `stress = true` the largest root-mean-square von Mises stress; the
+numbers per output are in the file of `table`. No `.vtu` is written. A zero on a `log_log` table is refused at its list with
+the index.
+
+The rest is F-565 ([ADR 1278](adr/1278-f565-registration-random-response-in-the-case-file.md)). `table = "random.csv"`
+writes one row per output with the columns `node,component,m0,rms,zero_crossing_rate` (the component 0, 1 or 2; the mean square,
+the root-mean-square and the zero-crossing rate in Hz of the library's `Moments`). `stress_table = "stress.csv"` with
+`stress = true` writes one row per integration point with the columns `point,x,y,z,rms_xx,rms_yy,rms_zz,rms_xy,rms_yz,rms_zx,`
+`rms_von_mises,von_mises_rate` (m, Pa, Hz): the root-mean-square stresses and the zero-crossing rate of the von Mises form of the
+library's `RandomStress`, each number in a form that reads back to the same bits; the rate is empty at a point without stress.
+`patterns = ["a", "b"]` (with `excitation = "force"`) makes each named load a force pattern of its own, every one under the
+spectrum of the table, and `correlation = [[1.0, 0.5], [0.5, 1.0]]` gives their constant real correlation in the order of
+`patterns`; without `correlation` they are uncorrelated, and without `patterns` the loads act as one pattern. Every load of the case
+is in the list once. A matrix of another size, with a diagonal entry other than 1, not symmetric or not positive semi-definite is
+refused at `random_vibration.correlation` with the entry (for the last, the index of the pattern at which its Cholesky factor
+fails). `[analysis]` with `type = "random"` alone may stand beside the table; the table selects the analysis with or without it.
 
 ```text
 [random_vibration]
@@ -645,7 +784,7 @@ components = ["x"]
 This is the bar of ADR 0477 under a flat force spectrum at its tip; the files of the checks (`visco_relaxation_cube.toml`,
 `creep_rotating_bar.toml`, `fatigue_cantilever.toml`, `coriolis_block.toml`, `random_bar_force.toml`) are under
 `crates/rcfd-api/tests/solid_cases_si/`. Not in the file yet: temperatures and load histories in time, the time-temperature
-shift of the Prony material, counted and spectral fatigue, and cross-spectra.
+shift of the Prony material, counted and spectral fatigue, complex cross-spectra and a spectrum of its own per pattern.
 
 ## Mass, centre of mass and inertia of element sets
 
@@ -668,5 +807,145 @@ origin = [0.05, 0.0, 0.0]
 ```
 
 The table has a schema of its own (`mass_properties_schema`), outside the schema of the file. The same numbers are what a
-motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`); the flow case
-has no key for it yet.
+motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`), a key of the flow case's
+`[motions.<name>]`. Elements that `mesh.excluded_sets` or `[load_only]` takes out of the structure give it nothing; `validate_case`
+reports that as VC264, an error when none of the set is left and a warning when a part is missing.
+
+## Load-only element sets
+
+**`[load_only.<name>]`** (F-1122, [ADR 1282](adr/1282-f1122-registration-a-load-only-element-set.md)) makes the elements of
+`element_set` non-structural: a fairing, a battery, a payload that is in the mesh for its mass and its surface but must not
+stiffen the part.
+
+```text
+[load_only.payload]
+element_set = "payload"
+```
+
+- **No stiffness.** The elements, and the nodes only they have, are taken out before the model is assembled. The report and
+  the `.vtu` are those of the mesh that stays, with its own node and element numbers; the report says so under `load_only`,
+  with the elements, the connected parts, the mass and the number of shared nodes of each entry.
+- **Mass.** The elements still need a material, whose density gives the mass (its stiffness is not used). The mass of each
+  connected part is put as point masses on the nodes the part shares with the other elements, in the shares of the diagonal
+  of its mass matrix. Gravity, a centrifugal load and the inertia of the dynamic analyses act on it there. The total is
+  exact; **the lever arm is not kept**: the moment of the weight about the interface and the rotary inertia of the part are
+  lost. Where they matter, give the part its stiffness, or add the moment as a load.
+- **Loads.** A `traction`, `pressure` or `nodal_force` on a set of the part is moved to the shared nodes with its resultant
+  force and its moment. If the shared nodes lie on one line, a load with a moment is refused.
+- **Refused**: a connected part that shares no node with a deformable element (nodes that only lie at one place are not
+  shared); an element in two entries; an element that is not a solid; a `constraints`, `linear_constraints`, `rigid_sets` or
+  `supports` set with nodes or faces of the part alone.
+- **Analyses**: static, modal, `[buckling]`, `[prestressed_modal]`, `[harmonic]`, `[transient]` and `[direct_harmonic]`. With
+  any of `[rotating]`, `[cyclic]`, `[cyclic_modal]`, `[nonlinear]`, `[time_stepping]`, `[fatigue]`, `[random_vibration]`,
+  `[radiated_sound]`, `[reduction]` and `[superelements.<name>]` the table is refused.
+
+**With `mesh.excluded_sets`** ([ADR 1285](adr/1285-f1122-registration-load-only-with-excluded-and-rigid-sets.md)) the exclusion
+comes first: a load-only set keeps the elements the exclusion leaves, with their mass alone, and the result is that of a mesh
+made without the excluded part. A load-only set that is excluded whole, or whose only deformable neighbour is excluded, is
+refused at its key.
+
+**With `rigid_sets.<name>.element_set`** ([ADR 1287](adr/1287-f1122-registration-load-only-with-rigid-element-sets.md)): a region with
+an element that is load-only is refused at the key of the rigid set. A rigid region beside the part, which shares nodes with
+it, carries the part's mass and loads as a rigid body. Its reference, when left out, is the centre of mass of the region's own
+elements without the part; the place of the reference does not change the result.
+
+The table has a schema of its own (`load_only_schema`), outside the schema of the file, so a schema listing and
+`list_features` do not show it. `validate_case` and `inspect_mesh` give the set the role `load_only`; a set that another
+key also makes excluded or rigid is the error `VC260` with every path.
+
+## Shell sections
+
+**`[shell_sections.<name>]`** (F-1040, [ADR 1288](adr/1288-f1040-registration-shell-sections-in-the-solid-case-file.md)) makes
+an element set a shell with a thickness and a material, or with a layup.
+
+```text
+[shell_sections.skin]
+element_set = "skin"                       # a physical surface group of the .msh file
+thickness = "2 mm"
+material = "steel"
+
+[shell_sections.spar]
+element_set = "spar"
+plies = [                                  # bottom (-normal side) first
+  { material = "ud", thickness = "0.5 mm", angle = 0.0 },
+  { material = "ud", thickness = "0.5 mm", angle = 90.0 },
+]
+orientation = [1.0, 0.0, 0.0]
+
+[constraints.root]
+set = "root"
+components = ["x", "y", "z"]
+rotations = ["x", "y", "z"]                # holds the rotations of shell nodes at zero
+```
+
+- **Mesh.** In a Gmsh file the surface groups the sections name become shells ([mesh import](mesh-import.md)); the other
+  surface groups stay surface and node sets. A native mesh file already holds its shells. Every shell needs one section, and a
+  section takes whole blocks.
+- **Materials.** `material` and the plies name a `[materials.<name>]` or, in a ply, also an `[orthotropic_materials.<name>]`.
+  Such a material needs no `element_set` and is then used by the sections only. The angle turns the ply's first material axis
+  about the shell's normal, from the projection of `orientation` on each facet, or from the element's own first axis without
+  it. A layup takes quadrilaterals only. `axes` is refused on an orthotropic material that only plies name.
+- **Rotations.** `components` holds translations; a clamped shell edge also needs `rotations`. With `rotations`, `components`
+  may be left out.
+- **Analyses**: static, modal, `[buckling]`, `[prestressed_modal]` and `[rotating]` (also with `coriolis = true`), with gravity,
+  centrifugal and nodal loads. `[harmonic]`, `[transient]`, `[direct_harmonic]`, `[radiated_sound]`, `[fatigue]` (F-982) and
+  `[random_vibration]` (F-983) are refused, and so are `[load_only]`, `[nonlinear]`, `[time_stepping]`, `[cyclic]`,
+  `[cyclic_modal]`, `[reduction]` and `[superelements.<name>]`.
+- **Shells and solids that share nodes are refused**: a solid node has no rotation, so the two need a joint, and the file has
+  no key for one. `mesh.excluded_sets` can take the solid out.
+- **Output.** The report lists the sections under `shell_sections` (elements, thickness, plies, mass per area). In place of
+  `stress` a static report has `shell_resultants`: the largest membrane force, moment and shear force component per length and
+  the largest von Mises stress on the two faces, each with its element. For a layup the faces are those of the outer plies;
+  `ply_stresses` gives every ply (below). The `reactions` are forces, without the moments.
+- **Normals.** The node order of a shell gives its normal, and with it the top and bottom faces, the order of the plies and the
+  sense of their angles. `validate_case` reports the set of a section whose normals disagree as the error `MG004`, with the number
+  of edges between shells of opposite order (`misoriented_edges`) and the first of them ([ADR
+  1299](adr/1299-f1247-registration-shell-normals-in-validate-case.md)). Edges with three shells are not counted, and two sections
+  may have opposite normals.
+- **What is left out is named** in the report's `warnings` and on the error stream: an `orientation` of a homogeneous section
+  (it has no effect), the stress of solid elements in the same static case, and in a project run the field store and the
+  stress monitors.
+
+### Ply stresses and failure indices
+
+F-1041, [ADR 1293](adr/1293-f1041-registration-ply-results-in-the-solid-case-file.md). A static analysis writes the stresses of
+every ply with `ply_stresses`, and with the strengths of the ply materials the failure indices:
+
+```text
+[orthotropic_materials.ud.strengths]       # or [materials.<name>.strengths]; all five, compression as a magnitude
+xt = "1500 MPa"                            # tension along the fibre (axis 1)
+xc = "1200 MPa"                            # compression along the fibre
+yt = "50 MPa"                              # tension across it (axis 2)
+yc = "200 MPa"
+s = "70 MPa"                               # in-plane shear
+
+[shell_sections.spar]                      # with element_set and plies as above
+ply_stresses = true
+criteria = ["tsai_wu"]                     # optional: max_stress, tsai_hill, tsai_wu
+vtu_plies = [1, 4]                         # optional: the plies with arrays of their own in the .vtu
+```
+
+- **Stresses.** `sigma_1` along the fibre, `sigma_2` across it and `tau_12`, at the element's centre and at the bottom and the
+  top of each ply. Plies count from 1 at the bottom (the -normal side).
+- **Criteria.** Without `criteria` every ply whose material has strengths gets all three. With it, every ply of the section needs
+  strengths. Tsai-Wu takes the interaction `F12 = -1/2 sqrt(F11 F22)`; there is no key for another value.
+- **The reserve factor** is the factor on all loads at which the ply reaches the criterion: `1/index` for maximum stress,
+  `1/sqrt(index)` for Tsai-Hill, and for Tsai-Wu the positive root of `a R^2 + b R = 1` with its quadratic part `a` and its linear part
+  `b`. Failure is at an index of 1. Prescribed displacements that are not zero count as loads. Where the stress is zero the
+  factor is `null` in the report and NaN in the `.vtu`.
+- **Report**: `ply_results` has the extremes of each stress and each criterion (`reserve_factor_min`, `index_max`) with element,
+  ply, face, section and element set, over all plies and again ply by ply under `sections`.
+- **`.vtu`**, NaN on cells without the ply: `<criterion>_reserve_min` and `<criterion>_critical_ply` over all plies, and for each ply
+  `k` that is written `ply_<k>_stress_bottom` and `ply_<k>_stress_top` (3 components) and `ply_<k>_<criterion>_index` and
+  `ply_<k>_<criterion>_reserve` (bottom, top). The first 16 plies are written unless `vtu_plies` names others; a warning says how
+  many are left out. An empty list writes none.
+- In the other analyses `ply_stresses` has no effect, and a warning says so. Interlaminar stresses are not computed.
+
+**`loads.<name>.torque_free = true`** on a centrifugal load adds the force of the first mass moment of a layup
+([ADR 0635](adr/0635-f709-registration-the-torque-free-centrifugal-load-of-a-layup-with-a-first-mass-moment.md)). A layup whose
+heavier plies lie on one side has its centre of mass off the mid-surface; without the key its load has a small torque about
+the axis on facets in planes through the axis, which matters for a part that is free to turn. It is one choice for the model:
+every centrifugal load has it or none. `[rotating]` takes no loads and so has no place for it.
+
+The sections, the `strengths` and `torque_free` have a schema of their own (`shell_sections_schema`), outside the schema of the
+file, and the feature registry does not have them yet.

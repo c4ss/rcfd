@@ -9,6 +9,7 @@
 use crate::hdf5::{Datatype, File, Object, Value};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -204,11 +205,20 @@ pub fn claims_file(path: &Path) -> bool {
 
 /// Read a CGNS file in HDF5 form (see [`read_bytes`]).
 pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
-    read_bytes(std::fs::read(path)?)
+    read_file_keeping(path, &mut None)
+}
+
+/// [`read_file`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
+    read(std::fs::read(path)?, failed)
 }
 
 /// Read the bytes of a CGNS file in HDF5 form into a mesh: one `CGNSBase_t` of 3-D cells, one unstructured `Zone_t`.
 pub fn read_bytes(bytes: Vec<u8>) -> Result<Mesh> {
+    read(bytes, &mut None)
+}
+
+fn read(bytes: Vec<u8>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
     let file = File::from_bytes(bytes)?;
     let root = file.root()?;
     let top = kids(&root)?;
@@ -451,7 +461,7 @@ pub fn read_bytes(bytes: Vec<u8>) -> Result<Mesh> {
             });
         }
     }
-    Mesh::from_cell_faces(points, &cells, &patches)
+    Mesh::from_cell_faces_keeping(points, &cells, &patches, failed)
 }
 
 /// The faces of exactly one cell, in the order the cells first meet them.

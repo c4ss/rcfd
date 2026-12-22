@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 /// F-973's S0 (the schemas at cfd91ab4, `solid_case_nonlinear_default_bits_f973.rs`).
-const S0: [u64; 2] = [0xa82e677d48228c0a, 0xa2522fa6b9efe42a];
+const S0: [u64; 2] = [0x8018d20aaa74b236, 0xa2522fa6b9efe42a];
 /// The eight keys of ADR 0949 D1.
 const NEW_KEYS: [&str; 8] = ["by", "origin", "axis", "radius", "axial", "r_min", "r_max", "surface"];
 /// The root band of the blade (ADR 0949, arithmetic beforehand).

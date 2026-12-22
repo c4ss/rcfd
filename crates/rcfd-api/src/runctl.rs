@@ -666,7 +666,8 @@ fn prune_numbered(path: &Path, keep: usize) {
     }
 }
 
-/// Write the standard result files (`solution.vtu`, `monitors.json/csv`, `report.html`) to `dir`.
+/// Write the standard result files (`solution.vtu`, `monitors.json/csv`, `report.html`; `motions/` for a run with motions)
+/// to `dir`.
 pub fn write_results(sim: &Simulation, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(dir)?;
     sim.export_vtu(dir, "solution")?;
@@ -678,6 +679,10 @@ pub fn write_results(sim: &Simulation, dir: &Path) -> Result<(), Box<dyn std::er
     std::fs::write(dir.join("report.html"), sim.html_report())?;
     std::fs::write(dir.join("monitors.csv"), sim.monitors.to_csv())?;
     crate::postproc::write_outputs(sim, dir)?;
+    // F-1072, ADR 1260: only for a run with motions
+    if let Some(r) = sim.motion_recorder() {
+        r.write(dir)?;
+    }
     Ok(())
 }
 

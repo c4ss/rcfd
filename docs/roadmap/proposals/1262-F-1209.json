@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1262",
+  "item": "F-1209",
+  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
+  "status": "done",
+  "note": "ADR 1262, 2026-12-21, done: F-1031's NA file turned by 30 degrees about x and shifted slides through [mesh.sliding] interface = as the generator case turned alike over 10 steps (more than one stator pitch), velocity to 9.8e-14, pressure to 2.3e-11, face flux to 1.3e-13 (limit 1e-8), with pimple outer iterations and component_diagonal = corrected on both sides; under NA's own solver keys (piso, one outer iteration, averaged) the two velocities differ by 6.5e-2, with the rotor at rest too, as ADR 1262 derives for symmetry planes off the coordinate axes; the rotor rules measure the radius of the entry's rotor zone about its axis and origin; generator cases keep their bits and rule output; 5 of 5 mutations caught.",
+  "follow_ups": [
+    {
+      "key": "symmetry-frame",
+      "title": "Symmetry planes whose result does not depend on the orientation of the plane under the default transient solver keys",
+      "deps": [
+        "F-531",
+        "F-1226"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), the runs G0 and T0 of ADR 1262 (F-1031's NA case and the same turned by 30 degrees about x, piso with one outer iteration) agree after 10 steps to 1e-8 in velocity and pressure, sliding and with angular_velocity 0; ADR 1262 measured 6.5e-2 and 1.9e-1."
+    },
+    {
+      "key": "rotor-walls-region",
+      "title": "validate_case reads mesh.sliding.rotor_walls as a patch name and reports a false VC200 error",
+      "deps": [
+        "F-1033"
+      ],
+      "acceptance": "validate_case gives no VC200 at mesh.sliding.rotor_walls for the values rotating and rest on the annulus, sector, planar and named-pair cases of ADR 1262 and ADR 1114 (4 of 4), and still gives VC200 for an unknown patch name at a boundary key; the other diagnostics of these cases keep their bytes."
+    }
+  ]
+}

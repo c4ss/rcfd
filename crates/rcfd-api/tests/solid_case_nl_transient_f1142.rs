@@ -587,12 +587,12 @@ const R0_FILES: [(&str, &str, [u64; 2]); 34] = [
     (
         "solid_cases_si",
         "nonlinear_block8",
-        [0x00bbbf9a70c80ac8, 0x4cf53b8168cd7762],
+        [0xc6c8a1f2f2b729ee, 0xb1e3d98ee4ff3158],
     ),
     (
         "solid_cases_si",
         "nonlinear_tolerances",
-        [0xf3a5348d93d825cf, 0x7b06703f5af456ad],
+        [0xf8a78d224b154056, 0x2106330d44950fc1],
     ),
     (
         "solid_cases_si",
@@ -654,7 +654,7 @@ const R0_FILES: [(&str, &str, [u64; 2]); 34] = [
 ];
 
 /// R0: the digests of `schema()`, `intermediate_schema()` and `nonlinear_schema()` (without the keys, which R0 did not have).
-const R0_SCHEMAS: [u64; 3] = [0x979a761322874b6d, 0xa2522fa6b9efe42a, 0x8deda5eb44dc1225];
+const R0_SCHEMAS: [u64; 3] = [0xa68f9a42a7a87791, 0xa2522fa6b9efe42a, 0x8deda5eb44dc1225];
 
 /// R0: the whole `nonlinear_schema()` of the base, printed for the lead.
 const R0_NONLINEAR_WHOLE: u64 = 0x8deda5eb44dc1225;

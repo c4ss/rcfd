@@ -479,6 +479,12 @@ fn beam_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
 
 /// The `.vtu` text of the result of a shell model (ADR 0437 D3).
 fn shell_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> {
+    shell_vtu_string_with(model, result, &[])
+}
+
+/// The `.vtu` text of the result of a shell model, as [`solid_vtu_string`] writes it, with the cell arrays `more` after the
+/// others (F-1041, ADR 1293 D5). Refuses an array of another length than the elements or with a name already taken.
+pub fn shell_vtu_string_with(model: &SolidModel, result: &SolidResult, more: &[FeArray]) -> Result<String> {
     let f = shell_fields(model, result)?;
     let conns = vtk_connectivity(model)?;
     let blocks: Vec<FeCellBlock> = conns
@@ -513,6 +519,7 @@ fn shell_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<String> 
         cell.push(arr("section_force_start", 6, &a[..]));
         cell.push(arr("section_force_end", 6, &b[..]));
     }
+    cell.extend(more.iter().copied());
     fe_vtu_string(model.mesh().nodes(), &blocks, &point, &cell)
 }
 
