@@ -131,3 +131,64 @@ Written after D1 (118 files, 0 different) and before the run of this row. No lim
 | D2 | d | as D1, for every tracked `.toml` and `.json` file outside `docs/roadmap`, `docs/process`, `apps`, `scripts` and `wiki` that is no `Cargo.toml` (files that are no case give their read error); the number with solids is given; on the head with the probe of U2 | equal bytes, all; 0 lines of U2 | the acceptance; rule 3 | equal; 0 | exact | unchanged default output |
 
 The first form of `coupled_solids_start_f1275.rs` did not compile (a name was ambiguous); no row of it had run when it was corrected.
+
+## Addendum 1: results (2026-12-22)
+
+**Done by the decision rule, and held until the maintainer approves the edit of `feature_registry_f1108.rs`.** No limit was changed. T, B1 and the mutations ran on 395548ab4; M and clippy on 18ae4ccd5, which differs from it only in the imports of M and in this ADR. Release build, Windows.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | 0 errors on 3 | 0 on 3 of 3 | yes |
+| V2 | exit code 0 on 3 | 0 on 3 of 3 | yes |
+| S1 | `finished`, 3 | 3 of 3 | yes |
+| S2 | <= 2 % | Nu 1.1183 against 1.118: 2.77e-4 | yes |
+| S3 | <= 1e-9 | 4.21e-11 | yes |
+| A1 | 0 errors, no failure, 4 | 4 of 4, 3 steps each | yes |
+| A2 | <= 1e-2 | 0.635596 against 0.635714: 1.857e-4 | yes |
+| R1 | 4 of 4 | 4 of 4: VC101 and SV001 at `solver.frozen_flow`, VC240 at `solids` | yes |
+| R2 | 10 of 10 | 10 of 10 | yes |
+| R3 | 2 of 2; 0 of 2 | 2 of 2 with solids; 0 of 2 without | yes |
+| R4 | 5 of 5 | 5 of 5: code 1003, 0 run folders | yes |
+| N1 | fires on 3 | 3 of 3 | yes |
+| D1 | equal bytes | 118 files, 0 different, 0 with solids | yes |
+| D2 | equal bytes; 0 lines | 516 files, 0 different; 0 lines; 1 with an error at a key of `solids` (`validate_case_feature_rules_f1116/f05.toml`) | yes |
+| B1 | as before, one named test red | `rcfd-api`: 276 passed, 1 failed, the named `n1_each_wrong_registry_is_refused_naming_its_cause`; `rcfd-mcp`: 26 passed, 0 failed | yes |
+| U1 | 0 files | 0 | yes |
+| U2 | 0 lines | 0 lines; the control (T with the same probe) wrote 2 | yes |
+| E1 | passes whole | 6 passed, 0 failed, 1 ignored, in the scratch copy with the edit | yes |
+| Q1 | rule 7 | fmt clean; clippy `-D warnings` clean; `docs_site` 2 of 2; 431 of 431 mutation patches apply; the last two below | yes, but for the two below |
+
+| Mutation | Failed |
+|---|---|
+| MU1 | V1 and V2 on 3 of 3 (SV001), A1, R2 |
+| MU2 | V1 on 3 of 3 (VC240), A1 |
+| MU3 | R1 on 4 of 4 (no SV001) |
+| MU4 | R1 on 4 of 4 (no VC240) |
+| MU5 | R3 on 2 of 2 |
+
+**Q1, what is not as registered.** `process_report.py --check` names `docs/adr/index.md` and also `docs/reference-data.md`; both are already not current on the base. The proposal check cannot be met on this branch: its roadmap does not hold F-1275 yet. The
+lead sets `base` to the commit that adds the item.
+
+**Correction to "Not covered".** It says the text of the key `solids` is in the schema golden. **That is wrong.** The text stands in `crates/rcfd-api/src/cht.rs` line 80 only. I replaced it in the scratch copy and ran every test program of `rcfd-api` that
+reads the schema and holds a digest, hash or golden (30), 11 of `rcfd-mcp` (the golden and list tests among them) and `ui_cli_adr0730` of `rcfd-cli`: 0 failed. So the new text needs no edit of a test or golden.
+
+**Added to the registered checks:** the same 11 programs of `rcfd-mcp` and `ui_cli_adr0730` on the head: 0 failed.
+
+**Deviations.** The first form of M did not compile (Amendment 2); D2 was added after D1 had run, because D1's list was narrower than clause (d).
+
+**Not run:** the hosted gate (the lead's word); the whole test suites of the other crates; Linux. That nobody is newly refused is shown for the files and test programs of U1, U2 and D2, not for cases outside the repository.
+
+Size (actual): done; 0 (two amendments); 1; 2; not measured
+
+### Open questions for the maintainer
+
+1. **May lines 309 and 310 of `crates/rcfd-api/tests/feature_registry_f1108.rs` be replaced** as the section "The existing test that must change" gives them? The registry line they copy now closes two more brackets; the seed and the assertion stay.
+   (a) Yes. (b) No: the item cannot land, and the three cases stay refused. *Recommendation: (a)*; proved by E1.
+2. **May the text of the key `solids` say what the engine does?** `crates/rcfd-api/src/cht.rs` line 80, old end: `Needs energy.enabled and solver.frozen_flow = true`; new end:
+   `Needs energy.enabled, and solver.frozen_flow = true or solver.algorithm = coupled`. (a) Yes. (b) Leave it; it then tells a user less than is allowed. *Recommendation: (a).* No test or golden changes.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: as in `docs/roadmap/proposals/1348-F-1275.json`.
