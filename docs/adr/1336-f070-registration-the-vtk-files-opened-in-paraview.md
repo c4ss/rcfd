@@ -42,7 +42,7 @@ data and compares. It then shows each file coloured by an array and saves a pict
 
 | Id | Check | Limit | Source | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
-| O | files that ParaView opens: a reader is found and the pipeline updates without an error or a warning | 9 of 9 (the 8 rows above, `series.pvd` as one, `tet.vtk` and `tet.vtu` apart) | acceptance, "Files open in ParaView" | 9 | exact | code verification |
+| O | files that ParaView opens: a reader is found and the pipeline updates without an error or a warning | 8 of 8: `flow.vtu`, `wall_walls.vtp`, `flow.vtk`, `series.pvd`, `tet.vtu`, `prism.vtu`, `tet.vtk`, `parts.pvtu` | acceptance, "Files open in ParaView" | 8 | exact | code verification |
 | V | every array of the solver or of the example, value by value against `expected.json` | equal bit for bit | acceptance, "values match solver"; the writers print the shortest text that gives the same number back | equal | exact | code verification |
 | N | number of cells and points; bounds | equal | the same | equal | exact | code verification |
 | G | each cell volume (area for the `.vtp`) of ParaView's Cell Size filter against the mesh's own | <= 1e-9 relative | round-off of a polyhedron's volume, with room | 1e-13 | 1e4 | code verification |
