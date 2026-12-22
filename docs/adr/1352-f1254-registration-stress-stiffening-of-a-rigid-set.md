@@ -1,0 +1,168 @@
+# ADR 1352: F-1254 registration: the stress stiffening of a rigid set
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1254 and before any run of its checks.** Results go in addenda at the end;
+nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+[docs/adr/briefs/f1254-rigid-region-stiffening.md](briefs/f1254-rigid-region-stiffening.md) and follows `docs/process/agent-rules.md`, version 7.
+Branch `f1254-rigid-region-stiffening`, base be2bcb4f1 (the fixed commit of every comparison), scratch folder
+`E:/projects/cfd/w49i-work/f1254-rigid-region-stiffening-scratch`.
+
+Size (agent): partial; 0; 0; 1; 450000
+
+## The item
+
+The acceptance of F-1254 in `docs/roadmap.json`, by clause: (a1) every limit not stated there is registered here before the run; (a2) an opt-in adds to
+the pre-stressed, buckling and rotating analyses the second-order term of the loads that act on a rigid set (dead, pressure and
+centrifugal loads and the forces of its neighbours); (a3) on the rigid box on springs of [ADR
+1280](1280-f1121-registration-a-rigid-element-set-of-the-solid-case.md) at 10 rad/s the eigenvalues of the rotations are 1489.466 and
+2525.860 1/s^2 within 1e-6; (a4) the block of ADR 1280 with its modulus raised by 1e3 and 1e6 approaches the rigid result in
+`[rotating]` at first order; (a5) without the opt-in every result keeps its bits.
+
+## What was read, and what was computed beforehand
+
+`rcfd-fem`: `geometric.rs`, `buckling.rs`, `mpc.rs`, `rotating.rs`, the callers of `assemble_geometric` in `harmonic_direct.rs`, `follower.rs`,
+`beam_warping.rs`, `gyro.rs`; `rcfd-api`: `solid_case.rs` (the tables of ADR 0863), `solid_case/rigid_region.rs`, the test of ADR 1280 and the
+tests that pin the schemas; ADRs 1280 and 1307. No external source: the term is derived below from first principles.
+
+Computed beforehand, by a few lines of Python from the closed forms below alone (no code of rcfd, nothing compiled): the root `kL` = 1.0768740 of
+the column, and the first tension frequency of T1, 5.474584 rad/s with the term and 4.415535 without.
+
+## Derivation
+
+**The motion.** A rigid set follows its reference point `p` with the translation `t` and the rotation vector `w`. Node `a` at `r_a = x_a - p` moves by
+`u_a = t + (exp([w]) - I) r_a = t + w x r_a + 1/2 w x (w x r_a) + O(w^3)`. The library's rows are the first two terms.
+
+**The energy.** Let `W(u)` be the energy of everything else: the elements, the supports and the dead loads, `Pi = W(u(t, w))`. Its second variation is
+the first-order motion in the second derivative of `W`, which is `T^T (K + K_sigma) T` as today, and the second-order motion in the first
+derivative of `W`. With `f_a = -dW/du_a` at the pre-stressed state, the force on node `a` from everything but the rigid set's own constraint,
+
+`Pi_2 = 1/2 q^T T^T (K + K_sigma) T q - 1/2 sum_a f_a . (w x (w x r_a))`.
+
+With `w x (w x r) = w (w . r) - r (w . w)` the last term is `1/2 w^T H w`,
+
+**`H = sum_a [ (f_a . r_a) I - 1/2 (f_a r_a^T + r_a f_a^T) ]`.**
+
+`f_a` holds the dead, pressure and centrifugal loads, the internal forces of the elements at the node and the springs. An element that lies wholly in
+the set has no strain and adds nothing. As `u(t, w)` enters the centrifugal potential in full, its spin softening stays `T^T M_perp T`.
+
+**What it does not depend on.** In equilibrium `sum f_a = 0` and `sum r_a x f_a + sum m_a = 0`, `m_a` the moments on nodes with rotations. Then `H` is the
+same for every reference point. Moments add nothing to `H`: a node's rotation unknown is `w` itself, to every order.
+
+**The stiff limit.** For an elastic region with the discrete stress `S`, the linear field `u = w x r` is in the element space, so
+`phi^T K_sigma phi = int tr([w] S [w]^T)` and `int S_ij = sum_a f_a,i r_a,j` (the discrete equations tested with a linear field). The two give
+`w^T H w`. So `H` is the limit of the region's own `K_sigma` as its modulus grows, on the same mesh, and the error is of first order in
+the inverse factor. That is a4, and it is why ADR 1280, Arithmetic 6, saw the difference.
+
+**The loads are dead.** A pressure enters with its nodal forces of the reference state, as it does for an elastic region in the same analyses.
+The load stiffness of a follower pressure is another term and is not part of this item.
+
+**Other constraints on the nodes of the set.** With the Lagrangian the same expansion holds with the forces of the other constraints in `f_a`. The
+static result gives, per unknown, the sum of all constraint forces `rho = K u - f`. Where a node of the set is prescribed, its reaction `c` is found from
+the balance of the set, six equations. Where they leave a combination `n` of reactions open, that combination must add nothing to `H` on the
+rotations the constraints admit (it does not on a plane of symmetry); otherwise the case is refused by name. A node of the set
+in a linear constraint, in another rigid set or in a cyclic constraint is refused by name.
+
+## Design
+
+**D1. Where.** A new module `crates/rcfd-fem/src/rigid_stiffening.rs` computes `H` of every rigid set from a model and its static result. `Prestress` carries
+the term: `Prestress::with_rigid_sets(model, result)` adds it, `scaled` scales it. Without the call nothing is stored and `assemble_geometric`
+does what it did. So the pre-stressed modes and the buckling factors have the opt-in through the pre-stress they are given.
+
+**D2. On the mesh unknowns.** The term is put on the unknowns of a few nodes of the set and not on the reference, which the matrices of the library do
+not hold. `w = B u` with `B` exact for a rigid motion: the rotation of a node of six unknowns, or else, from three nodes of the set with the
+differences `v`, `d` of position and displacement, `w = J^-1 sum v x d`, `J = sum (|v|^2 I - v v^T)`. `G = B^T H B` is added to `K_sigma`; the
+transformation then gives `H`. If all nodes lie on one line `e` and none has rotations, `w = v x d/|v|^2`; the balance gives `H e = 0`.
+
+**D3. The rotating part.** `RotatingOptions::rigid_set_stiffening` (default false) adds the term of the static solve at 1 rad/s, which scales with
+`Omega^2` as `K_sigma,1` does. It is refused with `stress_stiffening` off, and on a sector. The matrices are brought to one pattern when
+`G` has entries outside the stiffness pattern.
+
+**D4. The case key, held.** `rigid_set_stiffening = true` in `[buckling]`, `[prestressed_modal]` and `[rotating]`: a boolean, default false, left out of the
+settings text and the hash at the default. It is refused without `[rigid_sets]` and with `stress_stiffening = false`. It changes the digest of
+`intermediate_schema()`, which existing tests pin, so it is on a local branch `f1254-held-case-key` on top of this one, not pushed, until the maintainer has
+answered. Found by reading: `solid_case_nl_transient_f1142.rs` (`R0_SCHEMAS[1]`), `solid_case_nonlinear_default_bits_f973.rs` (`S0[1]`),
+`solid_node_set_selectors_f1028.rs` (`S0[1]`), `solid_rigid_modes_f1080.rs` (`R0[1]`), `solid_keys_in_schema_f1074.rs` (`G1[1]`). None is edited.
+
+## The cases
+
+**The box** of ADR 1280: 3 x 2 x 1 about the origin, 24 nodes, all rigid, `rho` = 7850, `m` = 47100, `I` = 19625, 39250, 51025, springs 1e6, 2e6, 3e6 N/m per node, modulus
+2e6 (ADR 1280, Q3). Spinning about z at `W`: `H = W^2 diag(J_yy, J_xx, J_xx + J_yy)` with `J = int rho x x^T`, so the rotation about z is `76e6/I_z` =
+1489.466 and that about y `96e6/I_y + 0.8 W^2` = 2525.860, the numbers of the acceptance. Under the end tractions `+-t` along x: `V = t A L_x = 6 t`,
+`H = V diag(0, 1, 1)`, so `(76e6 + V)/I_z` and `(96e6 + V)/I_y`, and with `V < 0` the buckling factors `76e6/|V|` and `96e6/|V|`.
+
+**The column with a rigid end.** A clamped beam, length `L`, bending stiffness `EI`, with a rigid extension `c`, a dead force `P` pressing at its far end.
+With `delta` the deflection of the loaded point `EI v'' = P (delta - v)`, `v = delta (1 - cos kx)`, `k^2 = P/EI`, `delta = v(L) + c v'(L)`:
+`k c tan(kL) = 1`. `L` = 1, `c` = 0.5: `kL` = 1.0768740. Without the term the arm `c` has no part in it: `kL = pi/2`. 16 Beam2, `E` = 2.1e11, `A` = 1e-2,
+`I_y` = 1e-8, `I_z` = 2e-8, shear factors 1e6 (no shear deflection).
+
+**The same in tension and compression, vibrating.** `EI v'''' - T v'' = rho A w^2 v`, `v = A_1 (cosh ax - cos bx) + A_2 (sinh ax - (a/b) sin bx)`, `a^2, b^2 = sqrt((T/2EI)^2 +
+rho A w^2/EI) +- T/2EI`; at `L`, with the mass `m = rho A c` of the extension: `EI v'' + T c v' = w^2 (m c/2 v + m c^2/3 v')` and `-EI v''' + T v' = w^2 (m v + m c/2 v')`.
+`I_y` = 1e-9, `I_z` = 4e-9, `rho` = 7850, `T` = 1050 N and -100 N (the first buckling load is 243.5 N).
+
+**The hinged rigid blade.** A rigid bar from `e` = 0.5 to `e + R` = 1.5 on x, pinned at `e`, rotation springs `k` = 1e5 there, spinning at `W` = 100 about z.
+From `I b'' + k b + W^2 int rho A s sin b (e + s cos b) ds = 0`: flap `k/I + W^2 (1 + e S/I)`, lag `k/I + W^2 e S/I`, `S/I = 3/(2R)`. The pin is a prescribed node
+of the set. 4 Beam2, `I` = 1e-10, `E` = 2e6.
+
+**The block** of ADR 1280 in `[rotating]`: axis z through (-1, 0.5, 0.5), `W` = 1000 rad/s. `e(f) = |lambda(f)/lambda_rigid - 1|` of the first eigenvalue, with the term on the
+rigid side. The region alone moves softly, on six motions: subspace 6, residual test `backward`, 1e-12.
+
+## Checks
+
+New tests: `crates/rcfd-fem/tests/rigid_stiffening_f1254.rs` (B, T, R, I, P, F), `crates/rcfd-api/tests/solid_rigid_stiffening_f1254.rs` (K, E), which builds
+its models from case texts and sets the opt-in by the library; on the held branch `solid_case_rigid_stiffening_key_f1254.rs` (S).
+
+| # | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| K1 | a3 | the box at `W` = 10: five eigenvalues 409.554, 919.108, 1489.466, 1528.662, 2525.860, each from its formula | `<= 1e-6` relative each | acceptance a3 | 1e-12 | 1e6 | code verification |
+| K2 | a2 | the box pre-stressed by `t` = 1e6 Pa: the five lowest eigenvalues | `<= 1e-6` each | tolerance table, "agreement with a closed form" | 1e-12 | 1e6 | code verification |
+| K3 | a2 | the box, `t` = -1e6 Pa: two buckling factors 12.6667 and 16 | `<= 1e-6` each | as K2 | 1e-12 | 1e6 | code verification |
+| E1 | a4 | the block: order `log10(e(1e3)/e(1e6))/3` | in [0.9, 1.5] | tolerance table, "observed order of accuracy" | 1.0 | 1.1 | solution verification |
+| E2 | a4 | `e(1e3)`, `e(1e6)` | `<= 2e-2`, `<= 2e-5` | the limits of ADR 1280, S2, at the same factors | 4e-3, 4e-6 (from its M1) | 5 | solution verification |
+| B1 | a2 | the column: two buckling factors, one per plane | `<= 1e-6` each | as K2 | 3e-8 | 30 | code verification |
+| T1 | a2 | the vibrating beam, `T` = 1050: first mode of each plane | `<= 1e-5` relative in the eigenvalue | tolerance table, "agreement with a closed form", tighter than its 1e-3 for the continuum | 5e-7 (rotary inertia) | 20 | code verification |
+| T2 | a2 | the same, `T` = -100 | as T1 | as T1 | 5e-7 | 20 | code verification |
+| R1 | a2 | the blade: lag and flap | `<= 1e-6` each | as K2 | 1e-7 (rotary inertia) | 10 | code verification |
+| I1 | a2 | B1 with the reference at (1.3, 0.2, -0.1) against B1 | `<= 1e-8` relative | tolerance table, "same discrete problem by two routes" | 1e-11 | 1e3 | code verification |
+| P1 | a2 | the box with the face `z` = -0.5 held in z (many redundant rows), `V` = -6e7: the lowest eigenvalue `(76e6 + V)/I_z` | `<= 1e-6` | as K2 | 1e-12 | 1e6 | code verification |
+| F1 | a2 | refusals by name: a node of the set in a linear constraint; in a second rigid set; a cyclic model; a result without reactions; the option with `stress_stiffening` off; two nodes held along their line with rotations free | 6 of 6 | Derivation; D3 | 6 | exact | code verification |
+| N1 | a2 | negative control of B1: without the opt-in the factors are those of `kL = pi/2`, and their ratio to B1's | `<= 1e-6`; `>= 2` | the row it controls | 2.13 | 1.06 | code verification (negative control) |
+| N2 | a4 | negative control of E1: `e(1e6)` with the term left out of the rigid side | `>= 1e-3` | E2 | 1e-2 | 10 | code verification (negative control) |
+| N3 | a3 | negative control of K1: without the opt-in 1389.466 and 2435.860 (ADR 1280, K3) | `<= 1e-6` each | as K1 | 1e-12 | 1e6 | code verification (negative control) |
+| D1 | a5 | unedited: `si_geometric`, `si_prestress_mpc`, `si_rotating`, `si_buckling_mechanism`, `sa_geometric_struct_bits`, `sa_geometric_struct_f558_bits`, `sa_prestress_mixed_bits`, `sa_ortho_rotating_default_bits`, `sa_rotating_cyclic_shells_default_bits`, `sa_ortho_cyclic_prestress_default_bits`, `transient_prestress_f1211` (`rcfd-fem`); `solid_case_rigid_region_f1121`, `si_solid_case_default_bits`, `solid_keys_in_schema_f1074`, `solid_speed_history_prestress_f1211` (`rcfd-api`); `rcfd-fem --lib`, `rcfd-api --lib`; `baseline_hashes` | pass | acceptance a5; rule 3 | pass | exact | unchanged default output |
+| S1 | a2, held | the case key in the three tables gives K1, K2 and K3 | as those rows | those rows | 1e-12 | 1e6 | code verification |
+| S2 | a5, held | `intermediate_schema()` less the three keys has the base's digest 0x0bb60c9a093c4d8c; the settings text and hash of a file without the key are those of the same file on the base tree of defaults (`D1` of `solid_keys_in_schema_f1074`) | equal | rule 3 | equal | exact | unchanged default output |
+| S3 | a2, held | refusals at the key with its line: a wrong type, no `[rigid_sets]`, `stress_stiffening = false` | 3 of 3 | D4 | 3 | exact | code verification |
+| S4 | held | the five tests of D4 fail at the one digest each and no other test of the four crates that names the solid case fails; the new digests are recorded | 5 of 5; 0 others | D4 | as stated | exact | unchanged default output |
+| L1 | rule 7 | `docs_site`; `rustfmt --check` and clippy of the two crates; `git apply --check` of every patch; `scripts/roadmap_proposals.py check`; `scripts/process_report.py --check` | 0 failures, generated files that are not current apart | rule 7 | 0 | exact | code verification |
+
+No row is a validation: the acceptance claims no agreement with a measured case.
+
+**Mutations** (rule 16), each on a `git archive` copy with a `CARGO_TARGET_DIR` of its own:
+
+| Id | Change | Must be caught by |
+|---|---|---|
+| MU1 | the sign of `H` | B1 (committed as `rigid_stiffening_f1254.mutation.patch`), K1 |
+| MU2 | `H` without `(f . r) I` | K1, B1 |
+| MU3 | the reactions of prescribed nodes left out | R1 |
+| MU4 | the open combinations of reactions not tested | F1 |
+| MU5 | the matrices of the rotating part not brought to one pattern | K1 |
+| MU6 | `RotatingOptions::rigid_set_stiffening` ignored | K1, R1 |
+
+## Decision rule
+
+**Done** if every row holds with no amendment, the mutations are caught by the tests named, and the maintainer has approved the edits of D4 and the key is merged with
+them. **Partial** if only that approval is missing, or a row is missed, met only after an amendment, or a mutation survives. **Todo** if the run cannot be made.
+
+## What is not covered
+
+Follower loads (the load stiffness of a pressure that turns with the set); sectors; rigid sets joined to linear constraints or to one another; `[transient]` and
+`[harmonic]` with a pre-stress; large rotations; the moment terms of the beams' own geometric stiffness (ADR 0508), which stay an option of their own;
+a check of the whirl and split modes with the term, whose operator holds it.
+
+## Open questions for the maintainer
+
+1. The case key changes one digest in each of the five tests of D4.
+   - (a) Approve these five digests, re-recorded to the values the run gives; the held branch is merged. **Recommended**: S2 shows that the schema gains only the
+     three keys.
+   - (b) No key: the opt-in stays in the library, and F-1254 stays partial.
