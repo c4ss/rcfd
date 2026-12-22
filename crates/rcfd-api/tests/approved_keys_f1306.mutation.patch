@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test approved_keys_f1306 d1_d3_the_response_is_added_and_nothing_else_changes
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index bc5facfe8..698b8d10f 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -6774,7 +6774,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
+                     .iter()
+                     .zip(&response.moments)
+                     .map(|((n, c), m)| {
+-                        json!({"node": n, "component": c, "m0": m.m0, "rms": m.rms(),
++                        json!({"node": n, "component": c, "m0": m.m0, "rms": m.m0,
+                                "zero_crossing_rate": m.zero_crossing_rate().ok()})
+                     })
+                     .collect();

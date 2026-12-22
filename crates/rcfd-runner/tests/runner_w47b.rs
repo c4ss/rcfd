@@ -372,6 +372,9 @@ fn s4a_killed_runner_is_recovered_without_loss_or_duplicates() {
     let st = p.wait_state(&ids[0], Duration::from_secs(60), |s| {
         s.state == RunState::Running && s.step >= 5
     });
+    // ADR 1269: held between two steps until the new runner is up, so that it cannot end before the test looks
+    p.client.pause(&ids[0]).unwrap();
+    p.wait_state(&ids[0], Duration::from_secs(60), |s| s.state == RunState::Paused);
     let old = p.runner_pid();
     assert!(sys::kill(old));
     assert!(wait_until(Duration::from_secs(5), || !p.client.runner_running()));
@@ -385,6 +388,7 @@ fn s4a_killed_runner_is_recovered_without_loss_or_duplicates() {
         wait_until(Duration::from_secs(10), || p.runner_pid() != old),
         "runner.json still names the killed runner {old}"
     );
+    p.client.resume(&ids[0]).unwrap();
     for id in &ids {
         let s = p.client.wait(id, Duration::from_secs(300)).unwrap();
         assert_eq!(s.state, RunState::Finished, "{id}: {s:?}");

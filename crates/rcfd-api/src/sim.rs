@@ -64,7 +64,7 @@ pub(crate) use adapt::{check as adapt_check, schema as adapt_schema};
 // F-303, ADR 0637: the optional table [mesh.sliding]
 pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
-pub(crate) use sliding::{check as sliding_check, schema as sliding_schema};
+pub(crate) use sliding::{check as sliding_check, lagged_sector_motion, schema as sliding_schema};
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,
 };
@@ -2273,6 +2273,8 @@ impl Simulation {
             s.ddt_correction = get_b(case, "solver.ddt_correction");
             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
             s.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
+            // F-1253, ADR 1318: the momentum half of the key; `TurbState::new` hands over the other (checked in `turb::check`)
+            s.rotational_periodic_implicit = turb::implicit_partner(case);
             s.full_viscous_stress = get_s(case, "solver.viscous_stress") == "full";
             let dcl = get_f(case, "solver.divergence_courant_limit");
             if dcl > 0.0 {

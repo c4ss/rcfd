@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1318",
+  "item": "F-1253",
+  "base": "d6a34d0b1fc87d4ac9438d735e7a785f1b689f3d",
+  "status": "done",
+  "note": "ADR 1318, 2026-12-22, done: solver.periodic_partner = implicit (default lagged) selects the implicit rotational periodic partner of ADR 0664 and, with k_omega_sst, the new-level k and omega of ADR 1302. With the coupling keys of ADR 1314 a light rotor on the 60 degree sector meets ADR 1283's decay limit from the case file alone: 4.82e-3 (I = 0.01) and 4.53e-3 (I = 0.02) against 2.15e-2, 4.85e-2 without the key. The key equals the library settings bit for bit, laminar and SST, annulus and sector, 10 steps. A solved motion with implicit coupling on a sector pair without the key gets the warning SV303, which names the key (4 of 36 combinations, the right ones). 10 of 10 wrong uses are refused at the key. Cases without the key keep hash and text; baseline_hashes unedited. The key also covers the follow-up periodic-partner-case-key of ADR 1302. Row W3 was corrected by an amendment: validate_case gives two MG002 errors for the generator's sector pair, with or without a coupling.",
+  "follow_ups": [
+    {
+      "title": "validate_case: the empty wrap patches of a sliding sector pair are no error",
+      "deps": [
+        "F-1079",
+        "F-711"
+      ],
+      "key": "validate-sector-wrap-patches",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives no MG002 for the patches sliding_wrap_a and sliding_wrap_b of a sliding sector pair, which hold no faces at the start angle and get them as the rotor turns; a sector case that rcfd validate accepts is ok, from the generator and from a named pair of a mesh file; an empty patch or region that no sliding pair owns still gives MG002; no other diagnostic of the seeded cases of ADR 1077 changes."
+    }
+  ]
+}
