@@ -29,7 +29,7 @@ their bytes. Its cause was corrected by F-1111 ([ADR 1266](1266-f1111-registrati
 `mesh_exclude.rs`, `solid_case/excluded_sets.rs`, `load_only.rs`, `rigid_region.rs`, `inertia_from.rs`, `motions.rs` (`system`),
 `analysis_setup.rs`; `crates/rcfd-mesh/src/subset.rs`; `crates/rcfd-fem/src/mass.rs`; `crates/rcfd-mcp/src/project.rs` (the tool);
 [ADR 0941](0941-solved-region-motion-connectors-and-setup-diagnostics-scoping-record.md) (codes),
-[ADR 0942](0942-region-setup-mesh-tools-and-analysis-selection-scoping-record.md) (A6), ADRs 1276, 1279, 1281, 1285. No external source.
+[ADR 0942](0942-retiring-the-mesh-generator-enumeration-build-tools-feature-toggles-and-region-roles-plan.md) (A6), ADRs 1276, 1279, 1281, 1285. No external source.
 
 ## What the present code says (a probe on a scratch copy of the base, no new code)
 
@@ -161,3 +161,9 @@ question, which leaves rigid sets out); a flow mesh cut in two where each half i
 
 1. The new codes in the description of the tool `validate_case`: that changes a golden entry. (a) One sentence, together with MG004 and
    MG007, which are held for the same reason; (b) leave it to the docs. Recommended: (a).
+
+## Amendment 1, 2026-12-22: a broken link, and the whole run again
+
+The registered run on 317b232a3 met every row but Q1: `docs_site` failed on one link of this record, whose target for ADR 0942 was a file
+name that does not exist. That miss stands. The link target above is corrected; it is the only change to the text above this
+line, and no design, check, limit or code changes. The mutations had not been started. The whole run is made again on the corrected commit, then the mutations.
