@@ -216,3 +216,86 @@ the registration does not state and which was wrong to expect: the older check o
 The corrected test runs once, after this amendment is committed. The mutation MU7 is run against it.
 
 By the decision rule, a row met only after an amendment made after its run gives **partial** at best.
+
+## Addendum 1: results (2026-12-22)
+
+Commits: dfb650b9d (the registration alone), amendment 1, 5e181feff (code, page, tests, patch), 375d5f210 (amendment 2), 0a48b548a
+(the corrected test), then this addendum with the proposal file. Release profile. Every registered test was run once, on the text
+of 5e181feff, the built test binaries started directly, up to three at a time; the corrected test of amendment 2 was run once on
+that of 0a48b548a, which differs in that test file and the ADR alone.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| A0 | 512 stress rows, 27 output rows, both headers, both files named under `outputs` | as stated | yes |
+| A1 | 0 of 5740 numbers differ | 0 | yes |
+| A2 | 0 of 5740 | 0 | yes |
+| A3 | 0 of 5740 | 0 | yes |
+| A4 | 0 of 5740 | 0 | yes |
+| A5 | `rcfd solid`: exit 0 and 0 of 5740 for the force, the base and the correlated case | 0 | yes |
+| K1 | 0 at 320 points | 1e-10 | yes |
+| K2 | `m0` 7.8e-16, stress 1.73e-15 | 1e-12 each | yes |
+| K3 | `m0` 1.81e-15, stress 2.97e-15 | 1e-12 each | yes |
+| R1 | line 39, `random_vibration.spectrum_values`: "index 1 is -2: a value is finite and at least 0" | as stated | yes |
+| R2 | line 38, `random_vibration.spectrum_frequencies`: "not increasing: index 2 is 500 after 2000" | as stated | yes |
+| R3 | line 45, `random_vibration.correlation`: "not positive semi-definite: Cholesky pivot 2 of rho + 1e-12 I is -1.52e1" (shortened) | as stated | yes |
+| R4 | 6 of 6: exit 3, the line and the key, no file | 6 of 6 | yes |
+| R5 | 5 of 5 | 5 of 5 | yes |
+| R6 | 6 of 6 | 6 of 6 | yes |
+| R7 | 8 of 8 | 8 of 8 | yes |
+| R8 | registered run: 5 of 6, the test **failed** on `analysis.modes` (two diagnostics at the key and line, the test demanded one); after amendment 2: 6 of 6 | 6 of 6 | after an amendment made after its run |
+| D1 | passed: `solid_case_nl_transient_f1142` 7, `solid_case_part2_default_bits_f435` 1, `solid_case_advanced_default_bits_f435` 1, `si_solid_case_default_bits` 1, `solid_case_nonlinear_default_bits_f973` 2, `solid_case_hyperelastic_default_bits_f621` 1, `solid_nl_transient_f1144` 4 | pass | yes |
+| D2 | equal in the three comparisons; no table without the keys | equal | yes |
+| D3 | passed: `solid_node_set_selectors_f1028` 9 (2 ignored), `solid_rigid_modes_f1080` 12 | pass | yes |
+| D4 | `baseline_hashes` 3 (1 ignored) | pass | yes |
+| X1 | passed: `solid_case_part2_f435` 6 (1 ignored), `solid_case_fatigue_fields_f533` 5, `feature_registry_f1112` 6, `feature_registry_f1113` 7, `f616_superelement_case` 6, `rcfd-api --lib` 165 (5 ignored), `solid_cli_f405` 5, `solid_tools_f405` 5 (2 ignored), `f1191_solid_run_text` 1, `docs_site` 2 (deviation 2) | pass | yes |
+| N1 | 0.1028 | > 1e-3 | yes |
+
+The premise of amendment 1 was seen in the run: the `report.json` of `random_bar_force.toml` without the keys (D2) has under
+`outputs` the path of the report and nothing else.
+
+**Mutations** (`git archive` copy of 0a48b548a, each run once; each log shows `rcfd-api` compiled again):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | A3 (4177 of 5740 differ), K2, N1 | yes |
+| MU2 | A3 (4177), A4 (214, the order of the sum) | yes |
+| MU3 | A1 (1024), A2, A3, A4 | yes |
+| MU4 | A1 (4904), A2, A3, A4 | yes |
+| MU5 | R3 (the path is `random_vibration`), R5 | yes |
+| MU6 | D2 (`random_stress.csv` is written) | yes |
+| MU7 | R8 | yes |
+| MU8 | A1 (54), A2, A3, A4, K3 | yes |
+
+**Rule 7.** `rustfmt --check` on every `.rs` file of `rcfd-api` and `rcfd-cli`: exit 0. `cargo clippy -p rcfd-api -p rcfd-cli
+--release --all-targets -- -D warnings`: exit 0. `git apply --check`: 373 of 373 patches. `scripts/roadmap_proposals.py check`
+passes. `scripts/process_report.py --check`: one failure, `docs/adr/index.md` is not current (rule 9, the lead's file).
+
+**Deviations.** (1) `rcfd-cli` also gets `rcfd-linalg` as a dev-dependency (the type of the residual test); both are workspace crates,
+and `Cargo.lock` gains their two lines. (2) `docs_site` is a test of `rcfd-cli`, not of `rcfd-api`, so the first build command
+stopped before any test was built and was corrected; it was run after the others, on the text with this addendum. (3) The two
+new tests share `crates/rcfd-api/tests/random_f565/mod.rs`. (4) No existing test or golden was edited.
+
+**Not run**: the ignored heavy records of the existing files. The hosted gate is started after this addendum is committed; its
+result is the lead's to read.
+
+**Decision by the registered rule: partial.** Every clause of the acceptance was met in the one registered run, and each mutation was
+caught by what it names. One row beyond the acceptance, R8, was met only after an amendment made after its run, and the rule gives
+partial for that.
+
+Size (actual): partial; 0; 0; 1; about 450000
+
+## Open questions for the maintainer
+
+1. The report of `[random_vibration]` loses its per-output list in every written run (amendment 1): `write_report_any` puts the map of
+   files under the same key, `outputs`. This dates from ADR 0872, not from F-565. (a) Write the list in the report under a key of
+   its own, `response`, always; the bytes of the report of `random_bar_force.toml` change, and with them its pinned digest in
+   `solid_case_nl_transient_f1142.rs` and in `solid_nl_transient_f1144.rs`, two edits of existing tests. (b) Leave the report and use
+   `random_vibration.table`. Recommendation: (a), since a run without the new key shows no response at all.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1278, 2026-12-22, partial: the random response of the solid case file (table [random_vibration], ADR 0872) gains table and stress_table (CSV files of the rms response with its zero-crossing rate per output, and of the rms stresses, the rms von Mises stress and its rate per integration point), patterns with correlation, and [analysis] type = "random" beside the table; for a force, a base direction and three correlated patterns every one of 5740 written numbers has the bits of the library call, through the case file and through rcfd solid; a negative spectrum value, a non-increasing frequency and a correlation that is not positive semi-definite are refused at the key, the line and the entry; cases without the keys keep their bits; 8 of 8 mutations caught; one refusal row beyond the acceptance was met only after an amendment made after its run.
+
+> Gap: Every clause of the acceptance was met in the registered run. Partial by the registered rule alone: the test of one refusal row beyond the acceptance (analysis.modes) demanded one diagnostic where two are given, and passed after an amendment made after its run. Open for the maintainer: report.json of [random_vibration] loses its list of outputs, which the map of written files replaces under the same key.
