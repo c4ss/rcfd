@@ -195,7 +195,8 @@ server calls the library, and the numbers are the library's.
 
 Every file the case names goes through the sandbox before anything is read or written: the case itself, `mesh.file` and
 `superelements.<name>.file` (relative to the case file), and the files of the run (`output.vtu`, `output.report`,
-`reduction.file`, `rotating.table`, relative to `out_dir`); one outside the root is 1004 naming the key. With
+`reduction.file`, `rotating.table`, `mass_properties.file`, `random_vibration.table`, `random_vibration.stress_table`,
+relative to `out_dir`); one outside the root is 1004 naming the key. With
 `--project` both tools stay with the same descriptors; `solid_run` runs in the server process and makes no project run
 (a project run of a solid case is `start_run`).
 

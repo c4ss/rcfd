@@ -147,17 +147,8 @@ fn text_of(case: &Case, file_key: &str, text_key: &str) -> Result<Option<(String
     }
     if !file.is_empty() {
         let path = case.base_dir.join(&file);
-        if let Some(root) = &case.sandbox {
-            match crate::case::sandbox_contains(root, &case.base_dir, &file) {
-                Ok(true) => {}
-                Ok(false) => {
-                    return Err(diag(
-                        &format!("chemistry.{file_key}"),
-                        format!("file '{file}' is outside the sandbox"),
-                    ))
-                }
-                Err(e) => return Err(diag(&format!("chemistry.{file_key}"), e)),
-            }
+        if let Some(m) = crate::case::refused_file(case, &file, "file") {
+            return Err(diag(&format!("chemistry.{file_key}"), m));
         }
         return match std::fs::read_to_string(&path) {
             Ok(t) => Ok(Some((format!("chemistry.{file_key}"), t))),

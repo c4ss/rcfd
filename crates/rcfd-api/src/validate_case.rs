@@ -1103,9 +1103,12 @@ fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
     if walk(settings, "mesh.source").and_then(Value::as_str) != Some("file") {
         return;
     }
-    let path = input
-        .base_dir
-        .join(walk(settings, "mesh.file").map(text_of).unwrap_or_default());
+    let file = walk(settings, "mesh.file").map(text_of).unwrap_or_default();
+    // F-1264 (ADR 1310): the source of a recipe that leads outside is not read here either
+    if crate::case::mesh_outside_sandbox(input.root, input.base_dir, &file).is_some() {
+        return;
+    }
+    let path = input.base_dir.join(file);
     let faults = catch_unwind(AssertUnwindSafe(|| {
         Mesh::faults(crate::sim::failed_topology(&path)?, MAX_FAULTY)
     }));

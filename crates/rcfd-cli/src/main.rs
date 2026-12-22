@@ -68,6 +68,8 @@ COMMANDS:
                                  iteration while held; the stop file ends the hold)
         --case-dir <dir>         read the case from its text (TOML, or JSON when it starts with '{')
                                  and resolve its relative paths against <dir> (run snapshots)
+        --root <dir>             refuse, each at its key, a file named by the case that lies outside <dir>
+                                 (the runner gives the project folder; default: read any file)
         --store-dir <dir>        time-series field store directory when output.store_interval or
                                  output.store_time_interval is set (default: <out>/fields)
         --status-monitors        add the report values of each step (monitors) to the iteration events
@@ -95,7 +97,8 @@ COMMANDS:
                                an error-level rule) or 4 (mesh); --json prints ok, exit_code, diagnostics, rules, mesh;
                                --facts prints the case facts and run-time plan, --refine 2 the Refine x2 edits (JSON);
                                --inputs [--case-dir <dir>] lists every file the case reads with its fnv64 hash and
-                               size (exit 3 when one is missing), what a run on a site uploads
+                               size (exit 3 when one is missing), what a run on a site uploads; with
+                               --root <dir> a file outside <dir> is an error
     study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--no-fields] [--list] [--json] [--set path=value]
                                parametric study from the `study` section: one run per design point, table.csv/table.json
     map <case> --axis path=v1,v2,... [--axis path=start:stop:count]... [--out dir] [--cold] [--stop-on-failure] [--no-retry] [--serpentine] [--max-steps n] [--warm-start flow|extended] [--json] [--set path=value]
@@ -326,7 +329,12 @@ fn cmd_version(args: &[String]) -> u8 {
 }
 
 fn load_case(path: &str) -> Result<Case, u8> {
-    match Case::load(path) {
+    load_case_with(path, None)
+}
+
+/// [`load_case`] with the files the case names confined to `root` (`--root`, ADR 1310 D1).
+fn load_case_with(path: &str, root: Option<&Path>) -> Result<Case, u8> {
+    match Case::load_with(path, root) {
         Ok(c) => Ok(c),
         Err(diags) => {
             for d in diags {
@@ -338,15 +346,16 @@ fn load_case(path: &str) -> Result<Case, u8> {
 }
 
 /// `run --case-dir`: a case file of any name (a run snapshot), relative paths resolved against `dir`.
-fn load_case_in(path: &str, dir: &Path) -> Result<Case, u8> {
+/// `root` (`--root`): the folder the files the case names must lie in (`Case::sandbox`, ADR 1310 D1).
+fn load_case_in(path: &str, dir: &Path, root: Option<&Path>) -> Result<Case, u8> {
     let text = std::fs::read_to_string(path).map_err(|e| {
         eprintln!("{path}: cannot read: {e}");
         INVALID
     })?;
     let parsed = if text.trim_start().starts_with('{') {
-        Case::parse_json_with(&text, dir, None)
+        Case::parse_json_with(&text, dir, root)
     } else {
-        Case::parse_toml_with(&text, dir, None)
+        Case::parse_toml_with(&text, dir, root)
     };
     parsed.map_err(|diags| {
         for d in diags {
@@ -461,6 +470,7 @@ const RUN_VALUE_OPTS: &[&str] = &[
     "--stop-file",
     "--pause-file",
     "--case-dir",
+    "--root",
     "--store-dir",
     "--max-elapsed",
     "--max-steps",
@@ -534,6 +544,7 @@ fn cmd_run(args: &[String]) -> u8 {
             println!("{s}");
         }
     };
+    let root = opt(args, "--root").map(Path::new);
     let (mut case, label) = if let Some(jp) = journal {
         let text = match std::fs::read_to_string(jp) {
             Ok(t) => t,
@@ -559,7 +570,7 @@ fn cmd_run(args: &[String]) -> u8 {
                 return INVALID;
             }
         }
-        match runctl::case_from_journal(&doc, &base, None) {
+        match runctl::case_from_journal(&doc, &base, root) {
             Ok(c) => (c, jp.to_string()),
             Err(diags) => {
                 for d in diags {
@@ -570,8 +581,8 @@ fn cmd_run(args: &[String]) -> u8 {
         }
     } else {
         let loaded = match opt(args, "--case-dir") {
-            Some(dir) => load_case_in(pos[0], Path::new(dir)),
-            None => load_case(pos[0]),
+            Some(dir) => load_case_in(pos[0], Path::new(dir), root),
+            None => load_case_with(pos[0], root),
         };
         match loaded {
             Ok(c) => (c, pos[0].to_string()),

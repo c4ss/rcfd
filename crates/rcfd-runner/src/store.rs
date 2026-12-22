@@ -196,9 +196,18 @@ impl FsStore {
             Some(m) => (
                 Some(case_in_project(&self.root, &m)),
                 // F-1027 (ADR 0946 D6): a recipe's hash covers recipe and source; any other mesh as before
-                crate::mesh::mesh_hash(&m),
+                // F-1264 (ADR 1310 D5): a mesh outside the project is not read
+                self.inside(&m).then(|| crate::mesh::mesh_hash(&m)).flatten(),
             ),
             None => (None, None),
+        }
+    }
+
+    /// Whether `file` lies inside the project, links followed.
+    fn inside(&self, file: &Path) -> bool {
+        match (paths::canonicalize(&self.root), paths::canonicalize(file)) {
+            (Ok(root), Ok(file)) => file.starts_with(root),
+            _ => false,
         }
     }
 

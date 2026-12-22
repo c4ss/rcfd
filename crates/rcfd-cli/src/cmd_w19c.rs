@@ -181,9 +181,10 @@ fn input_files(path: &Path) -> Result<Vec<Value>, String> {
 /// reads (`rcfd_api::inputs::case_inputs`) with its `fnv64` hash and size (`rcfd_project::filehash`); exit 3 when one
 /// is missing or unreadable, naming it.
 fn check_inputs(path: &str, args: &[String]) -> u8 {
+    let root = opt(args, "--root").map(Path::new);
     let loaded = match opt(args, "--case-dir") {
-        Some(dir) => super::load_case_in(path, Path::new(dir)),
-        None => Case::load(path).map_err(|d| {
+        Some(dir) => super::load_case_in(path, Path::new(dir), root),
+        None => Case::load_with(path, root).map_err(|d| {
             for x in &d {
                 eprintln!("{path}: {x}");
             }
@@ -201,7 +202,12 @@ fn check_inputs(path: &str, args: &[String]) -> u8 {
     let mut code = OK;
     for i in rcfd_api::inputs::case_inputs(&case) {
         let mut v = json!({"key": i.key, "file": i.file, "path": i.path.display().to_string()});
-        match input_files(&i.path) {
+        // ADR 1310 D1: with --root a file outside it is not read
+        let files = match rcfd_api::inputs::refusal(&case, &i) {
+            Some(m) => Err(m),
+            None => input_files(&i.path),
+        };
+        match files {
             Ok(files) => {
                 let h = rcfd_project::filehash::hash_path(&i.path).ok();
                 v["kind"] = json!(if i.path.is_dir() { "folder" } else { "file" });
@@ -236,7 +242,7 @@ fn check_inputs(path: &str, args: &[String]) -> u8 {
 
 /// `rcfd check <case> [--json] [--set ...]`.
 pub fn cmd_check(args: &[String]) -> u8 {
-    let value_opts = [EXTRA_VALUE_OPTS, &["--refine", "--case-dir"]].concat();
+    let value_opts = [EXTRA_VALUE_OPTS, &["--refine", "--case-dir", "--root"]].concat();
     let pos = positionals(args, &value_opts);
     let [path] = pos[..] else {
         return usage_error("check takes exactly one case file");

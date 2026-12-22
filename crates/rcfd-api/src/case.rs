@@ -716,7 +716,9 @@ alpha_u = 7.0
 /// Is the data file `file` (as written in the case, relative to `base`) inside the sandbox `root`? A `..`
 /// component is outside; a file that does not exist counts as inside (reading it then fails with its own located
 /// error). A root that cannot be resolved is an error: the check fails closed (ADR 0128 finding 16; the three
-/// readers of data files used to treat it as inside).
+/// readers of data files used to treat it as inside). Since F-1264 (ADR 1310 D3) they ask [`outside_sandbox`], and this
+/// rule is kept for its test.
+#[cfg(test)]
 pub(crate) fn sandbox_contains(root: &Path, base: &Path, file: &str) -> std::result::Result<bool, String> {
     if Path::new(file)
         .components()
@@ -776,6 +778,51 @@ pub(crate) fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<St
         Some(p) if p.starts_with(&root) => None,
         _ => refused(),
     }
+}
+
+/// Why the data file `file` of `case` is refused under its sandbox, in the words of its reader (`what`: "table file"); `None`
+/// without a sandbox and for a file inside (F-1264, ADR 1310 D3).
+pub(crate) fn refused_file(case: &Case, file: &str, what: &str) -> Option<String> {
+    let m = outside_sandbox(case.sandbox.as_deref()?, &case.base_dir, file)?;
+    Some(match m.strip_prefix("file ") {
+        Some(rest) => format!("{what} {rest}"),
+        None => m,
+    })
+}
+
+/// Why the mesh file `file` is refused under the sandbox `root`: it, a file of its OpenFOAM folder or the source of its mesh
+/// recipe leads outside (F-1264, ADR 1310 D2). A recipe that does not read is left to its reader.
+pub(crate) fn mesh_outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<String> {
+    if let Some(m) = outside_sandbox(root, base, file) {
+        return Some(m);
+    }
+    let path = base.join(file);
+    // the files of the reader, in the folder or its `polyMesh`
+    let folder = |dir: &Path| {
+        [
+            "points",
+            "faces",
+            "owner",
+            "neighbour",
+            "boundary",
+            "cellZones",
+            "faceZones",
+        ]
+        .iter()
+        .flat_map(|n| [n.to_string(), format!("polyMesh/{n}")])
+        .find_map(|n| outside_sandbox(root, dir, &n))
+    };
+    if path.is_dir() {
+        return folder(&path).map(|m| format!("'{file}': {m}"));
+    }
+    if !rcfd_io::recipe::is_recipe(&path) {
+        return None;
+    }
+    let recipe = rcfd_io::recipe::parse(&std::fs::read_to_string(&path).ok()?).ok()?;
+    let source = rcfd_io::recipe::source_file(&path, &recipe);
+    outside_sandbox(root, path.parent()?, &recipe.source_path)
+        .or_else(|| source.is_dir().then(|| folder(&source)).flatten())
+        .map(|m| format!("the source of the recipe '{file}': {m}"))
 }
 
 /// ADR 0128 finding 16: the sandbox containment of data files (chemistry mechanism, lookup tables, UDF modules).

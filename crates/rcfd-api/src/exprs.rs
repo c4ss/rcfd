@@ -76,18 +76,9 @@ pub fn load_tables(case: &Case) -> (BTreeMap<String, Arc<Table>>, Vec<Diagnostic
         let file = get_s(case, &p("file"));
         let text = if !file.is_empty() {
             let path = case.base_dir.join(&file);
-            if let Some(root) = &case.sandbox {
-                match crate::case::sandbox_contains(root, &case.base_dir, &file) {
-                    Ok(true) => {}
-                    Ok(false) => {
-                        diags.push(bad(p("file"), format!("table file '{file}' is outside the sandbox")));
-                        continue;
-                    }
-                    Err(e) => {
-                        diags.push(bad(p("file"), e));
-                        continue;
-                    }
-                }
+            if let Some(m) = crate::case::refused_file(case, &file, "table file") {
+                diags.push(bad(p("file"), m));
+                continue;
             }
             match std::fs::read_to_string(&path) {
                 Ok(t) => t,

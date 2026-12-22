@@ -47,6 +47,7 @@ pub const MONITORS: [(&str, &str, &str); 3] = [
 struct Args {
     case: Option<PathBuf>,
     case_dir: Option<PathBuf>,
+    root: Option<PathBuf>,
     check_only: bool,
     out: Option<PathBuf>,
     status_file: Option<PathBuf>,
@@ -65,6 +66,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         let mut value = || it.next().cloned().ok_or_else(|| format!("{x} needs a value"));
         match x.as_str() {
             "--case-dir" => a.case_dir = Some(value()?.into()),
+            "--root" => a.root = Some(value()?.into()),
             "--out" => a.out = Some(value()?.into()),
             "--status-file" => a.status_file = Some(value()?.into()),
             "--store-dir" => a.store_dir = Some(value()?.into()),
@@ -104,7 +106,8 @@ fn diag_text(d: &[Diagnostic]) -> String {
         .join("; ")
 }
 
-/// The parsed case of `args`: its text read from `--case-dir`'s point of view.
+/// The parsed case of `args`: its text read from `--case-dir`'s point of view; with `--root`, the files it reads lie inside
+/// that folder (F-1264, ADR 1310 D2).
 fn load(a: &Args) -> Result<SolidCase, Vec<Diagnostic>> {
     let case = a.case.as_ref().expect("checked by parse");
     let text = std::fs::read_to_string(case).map_err(|e| {
@@ -119,7 +122,17 @@ fn load(a: &Args) -> Result<SolidCase, Vec<Diagnostic>> {
         .clone()
         .or_else(|| case.parent().map(Path::to_path_buf))
         .unwrap_or_default();
-    SolidCase::parse_toml_in(&text, &dir)
+    let parsed = SolidCase::parse_toml_in(&text, &dir)?;
+    let outside = a
+        .root
+        .as_ref()
+        .map(|root| rcfd_api::inertia_from::files_outside(&parsed, root))
+        .unwrap_or_default();
+    if outside.is_empty() {
+        Ok(parsed)
+    } else {
+        Err(outside)
+    }
 }
 
 /// The status stream: one JSON line per event, appended.

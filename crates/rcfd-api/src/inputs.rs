@@ -29,6 +29,15 @@ fn s(case: &Case, key: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Why `input` of `case` is refused under the sandbox of the case; `None` without one and for a file inside (F-1264, ADR 1310).
+pub fn refusal(case: &Case, input: &CaseInput) -> Option<String> {
+    match input.key.as_str() {
+        "mesh.file" => crate::restart::mesh_error(case),
+        "restart.source_case" => crate::restart::source_case_errors(case).pop().map(|d| d.message),
+        _ => crate::case::refused_file(case, &input.file, "file"),
+    }
+}
+
 /// Every file `case` reads, in a fixed order (mesh, chemistry, tables, user functions, restart).
 pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     let mut keys: Vec<String> = Vec::new();

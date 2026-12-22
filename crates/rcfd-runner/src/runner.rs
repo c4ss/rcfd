@@ -690,6 +690,7 @@ impl<S: RunStore> Runner<S> {
             })
             .filter(|s| !s.is_empty())
             .or_else(|| read_last_line(&dir.join("log.txt")))
+            .map(crate::bring_in)
             .unwrap_or_default();
         Err(format!(
             "pre-launch check failed (exit {}): {located} (see {} and {})",
@@ -752,7 +753,10 @@ impl<S: RunStore> Runner<S> {
         cmd.arg("run")
             .arg(dir.join("case.snapshot"))
             .arg("--case-dir")
-            .arg(self.case_dir(rec));
+            .arg(self.case_dir(rec))
+            // F-1264 (ADR 1310 D1): the files the case names lie inside the project
+            .arg("--root")
+            .arg(crate::project_root(self.store.project()));
         for s in &settings.set {
             cmd.arg("--set").arg(s);
         }
@@ -1197,6 +1201,7 @@ impl<S: RunStore> Runner<S> {
                 ),
             ),
         };
+        let reason = crate::bring_in(reason);
         let mut st = RunStatus::new(state);
         st.step = a.step;
         st.time = a.time;

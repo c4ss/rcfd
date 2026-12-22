@@ -2474,6 +2474,46 @@ fn point_cell_arrays_vtu(
     fe_vtu_string(mesh.nodes(), &blocks, &point, cells)
 }
 
+/// Every key of a solid case that names a file its run writes (F-1265, ADR 1310 D6). [`SolidCase::output_files`] gives their
+/// values; a key that writes a file and is not here fails `solid_outputs_f1265`.
+pub const OUTPUT_KEYS: [&str; 7] = [
+    "output.vtu",
+    "output.report",
+    "reduction.file",
+    "rotating.table",
+    "mass_properties.file",
+    "random_vibration.table",
+    "random_vibration.stress_table",
+];
+
+impl SolidCase {
+    /// The files a run of this case writes in its output directory: the key and the name of each of [`OUTPUT_KEYS`] whose
+    /// table the case has and whose name is not empty (F-1265, ADR 1310 D6).
+    pub fn output_files(&self) -> Vec<(&'static str, String)> {
+        let tree = self.data();
+        let intermediate = self.intermediate.as_ref().map(SettingsTree::to_json);
+        OUTPUT_KEYS
+            .into_iter()
+            .filter_map(|key| {
+                let (table, name) = key.split_once('.')?;
+                let v = match table {
+                    "output" => &tree[table][name],
+                    "mass_properties" => &self.mass_properties.as_ref()?[name],
+                    // read from the raw file, outside the schema (ADR 1278 D4)
+                    "random_vibration" => &self.raw[table][name],
+                    _ if !self.given(table) => return None,
+                    _ => match intermediate.as_ref().and_then(|t| t.get(table)) {
+                        Some(t) => &t[name],
+                        None => &tree[table][name],
+                    },
+                };
+                let file = v.as_str().filter(|f| !f.is_empty())?;
+                Some((key, file.to_string()))
+            })
+            .collect()
+    }
+}
+
 fn out_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(name)
 }

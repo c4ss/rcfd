@@ -516,8 +516,14 @@ impl Worker {
                 .parent()
                 .map_or_else(|| self.store.project().to_path_buf(), Path::to_path_buf),
         };
-        let listed = list_inputs(&self.solver, &m.dir.join("case.snapshot"), &case_dir, &settings.set)
-            .map_err(SiteError::Refused)?;
+        let listed = list_inputs(
+            &self.solver,
+            &m.dir.join("case.snapshot"),
+            &case_dir,
+            self.store.project(),
+            &settings.set,
+        )
+        .map_err(SiteError::Refused)?;
         let mut files: Vec<InputFile> = Vec::new();
         let mut sources: BTreeMap<BlobRef, PathBuf> = BTreeMap::new();
         let mut up = 0usize;
@@ -781,12 +787,21 @@ fn download(link: &mut AgentLink, m: &Mirror) -> Result<(usize, u64), SiteError>
 }
 
 /// `rcfd check <snapshot> --case-dir <dir> --inputs --json [--set ...]` of the local engine.
-fn list_inputs(solver: &Path, snapshot: &Path, case_dir: &Path, set: &[String]) -> Result<Value, String> {
+/// A file outside `project` is refused (F-1264, ADR 1310 D1): it is not uploaded.
+fn list_inputs(
+    solver: &Path,
+    snapshot: &Path,
+    case_dir: &Path,
+    project: &Path,
+    set: &[String],
+) -> Result<Value, String> {
     let (mut c, _) = crate::sys::console(solver, 0);
     c.arg("check")
         .arg(snapshot)
         .arg("--case-dir")
         .arg(case_dir)
+        .arg("--root")
+        .arg(crate::project_root(project))
         .args(["--inputs", "--json"]);
     for s in set {
         c.arg("--set").arg(s);
@@ -798,7 +813,7 @@ fn list_inputs(solver: &Path, snapshot: &Path, case_dir: &Path, set: &[String]) 
     let v: Value = serde_json::from_slice(&o.stdout).map_err(|_| {
         format!(
             "the inputs of the case: {} (rcfd check --inputs, exit {})",
-            String::from_utf8_lossy(&o.stderr).trim(),
+            crate::bring_in(String::from_utf8_lossy(&o.stderr).trim().to_string()),
             o.status.code().unwrap_or(-1)
         )
     })?;
@@ -813,7 +828,10 @@ fn list_inputs(solver: &Path, snapshot: &Path, case_dir: &Path, set: &[String]) 
                     .map(|e| format!("{}: {e}", i["key"].as_str().unwrap_or("")))
             })
             .collect();
-        return Err(format!("an input of the case cannot be read: {}", errs.join("; ")));
+        return Err(format!(
+            "an input of the case cannot be read: {}",
+            crate::bring_in(errs.join("; "))
+        ));
     }
     Ok(v)
 }

@@ -788,6 +788,10 @@ pub(crate) fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh,
     let me = |e: Error| diag("mesh", e.to_string());
     if get_s(case, "mesh.source") == "file" {
         let file = get_s(case, "mesh.file");
+        // F-1264 (ADR 1310 D2): behind a sandbox the file, and what it leads to, lies inside it
+        if let Some(m) = crate::restart::mesh_error(case) {
+            return Err(diag("mesh.file", m));
+        }
         let path = if Path::new(&file).is_absolute() {
             PathBuf::from(&file)
         } else {
@@ -1532,6 +1536,11 @@ pub struct Simulation {
 impl Simulation {
     /// Build mesh, fields and solver from a validated case.
     pub fn new(case: &Case) -> std::result::Result<Self, Vec<Diagnostic>> {
+        // F-1264, ADR 1310 D2: what the source case of a restart names lies inside the sandbox too
+        let refused = crate::restart::source_case_errors(case);
+        if !refused.is_empty() {
+            return Err(refused);
+        }
         // F-444, ADR 0380 D1: a co-simulation fluid participant is hosted by `rcfd serve --cosim`, not run
         if crate::cosim_case::present(case) {
             return Err(diag(

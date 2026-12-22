@@ -84,16 +84,9 @@ fn summary(diags: &[Diagnostic]) -> String {
         .join("; ")
 }
 
-/// The solid case `file` that a flow case in `case_dir` names. With a `sandbox`, the file, its `mesh.file` and the `file` of
-/// each of its superelements must lie inside it, each asked before it is read (F-1261, ADR 1303 D3).
-pub(crate) fn linked_case(case_dir: &Path, sandbox: Option<&Path>, file: &str) -> Result<SolidCase, Vec<Diagnostic>> {
-    let refusal = |base: &Path, key: &str, file: &str| {
-        crate::case::outside_sandbox(sandbox?, base, file).map(|m| at(key.to_string(), m))
-    };
-    if let Some(d) = refusal(case_dir, "", file) {
-        return Err(vec![d]);
-    }
-    let case = SolidCase::load(case_dir.join(file))?;
+/// The files the solid case `case` reads that lie outside `root`, each at its key: `mesh.file` and the `file` of each of its
+/// superelements (ADR 1303 D3, ADR 1310 D2).
+pub fn files_outside(case: &SolidCase, root: &Path) -> Vec<Diagnostic> {
     let settings = case.tree.to_json();
     let mut files = Vec::new();
     if settings["mesh"]["source"] == "file" {
@@ -102,10 +95,23 @@ pub(crate) fn linked_case(case_dir: &Path, sandbox: Option<&Path>, file: &str) -
     for (name, e) in settings["superelements"].as_object().into_iter().flatten() {
         files.push((format!("superelements.{name}.file"), &e["file"]));
     }
-    let refused: Vec<Diagnostic> = files
-        .iter()
-        .filter_map(|(key, f)| refusal(&case.base_dir, key, f.as_str().unwrap_or_default()))
-        .collect();
+    files
+        .into_iter()
+        .filter_map(|(key, f)| {
+            let m = crate::case::outside_sandbox(root, &case.base_dir, f.as_str().unwrap_or_default())?;
+            Some(at(key, m))
+        })
+        .collect()
+}
+
+/// The solid case `file` that a flow case in `case_dir` names. With a `sandbox`, the file, its `mesh.file` and the `file` of
+/// each of its superelements must lie inside it, each asked before it is read (F-1261, ADR 1303 D3).
+pub(crate) fn linked_case(case_dir: &Path, sandbox: Option<&Path>, file: &str) -> Result<SolidCase, Vec<Diagnostic>> {
+    if let Some(m) = sandbox.and_then(|root| crate::case::outside_sandbox(root, case_dir, file)) {
+        return Err(vec![at(String::new(), m)]);
+    }
+    let case = SolidCase::load(case_dir.join(file))?;
+    let refused = sandbox.map(|root| files_outside(&case, root)).unwrap_or_default();
     if refused.is_empty() {
         Ok(case)
     } else {

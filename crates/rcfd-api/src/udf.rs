@@ -435,18 +435,9 @@ pub fn load_case_udfs(case: &Case) -> (BTreeMap<String, Udf>, Vec<Diagnostic>) {
             continue;
         }
         let path = case.base_dir.join(&file);
-        if let Some(root) = &case.sandbox {
-            match crate::case::sandbox_contains(root, &case.base_dir, &file) {
-                Ok(true) => {}
-                Ok(false) => {
-                    diags.push(bad(p("file"), format!("module '{file}' is outside the sandbox")));
-                    continue;
-                }
-                Err(e) => {
-                    diags.push(bad(p("file"), e));
-                    continue;
-                }
-            }
+        if let Some(m) = crate::case::refused_file(case, &file, "module") {
+            diags.push(bad(p("file"), m));
+            continue;
         }
         let bytes = match std::fs::read(&path) {
             Ok(b) => b,

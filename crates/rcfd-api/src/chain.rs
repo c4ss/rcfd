@@ -351,7 +351,7 @@ fn run_stage(
             .ok()
             .and_then(|v| v.as_str().and_then(rcfd_post::remap::RemapMethod::parse))
             .unwrap_or(rcfd_post::remap::RemapMethod::Gradient);
-        crate::restart::restart_with(&mut sim, prev, method, None)
+        crate::restart::restart_with(&mut sim, prev, method, None, None)
     } else {
         crate::restart::apply_case(&mut sim, scase)
     };

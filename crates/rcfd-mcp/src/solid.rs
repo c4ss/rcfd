@@ -6,9 +6,7 @@ use crate::policy::Access;
 use crate::{obj, Tool};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::service::{code, RpcError, Service};
-use rcfd_api::solid_case::{
-    run_solid_case_any, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
-};
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidAnalysis, SolidCase, SolidSetup};
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 
@@ -113,6 +111,8 @@ fn in_sandbox(svc: &Service, key: &str, path: &Path) -> Result<(), RpcError> {
 struct Loaded {
     path: PathBuf,
     base_dir: PathBuf,
+    /// The files a run writes: key and name ([`SolidCase::output_files`]).
+    outputs: Vec<(&'static str, String)>,
     setup: Result<SolidSetup, Vec<Diagnostic>>,
 }
 
@@ -126,6 +126,7 @@ fn load(svc: &Service, args: &Value) -> Result<Loaded, RpcError> {
             return Ok(Loaded {
                 path,
                 base_dir,
+                outputs: Vec::new(),
                 setup: Err(d),
             })
         }
@@ -143,7 +144,12 @@ fn load(svc: &Service, args: &Value) -> Result<Loaded, RpcError> {
         }
     }
     let setup = case.build();
-    Ok(Loaded { path, base_dir, setup })
+    Ok(Loaded {
+        path,
+        base_dir,
+        outputs: case.output_files(),
+        setup,
+    })
 }
 
 /// `solid_check {path}`.
@@ -187,24 +193,19 @@ fn diagnostics_error(c: i64, what: &str, diags: Vec<Diagnostic>) -> RpcError {
 
 /// `solid_run {path, out_dir?}`.
 pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
-    let Loaded { path, base_dir, setup } = load(svc, args)?;
+    let Loaded {
+        path,
+        base_dir,
+        outputs,
+        setup,
+    } = load(svc, args)?;
     let setup = setup.map_err(|d| diagnostics_error(code::VALIDATION, "the solid case is not valid", d))?;
     let out = match args.get("out_dir").and_then(Value::as_str) {
         Some(d) => svc.sandbox_path(d)?,
         None => base_dir,
     };
-    // ADR 0873 D4: every file the run would write, before anything is written
-    let mut names: Vec<(&str, &str)> = vec![("output.vtu", &setup.vtu), ("output.report", &setup.report)];
-    if let Some(r) = &setup.reduction {
-        names.push(("reduction.file", &r.file));
-    }
-    if let Some(IntermediateAnalysis::Rotating { table, .. }) = &setup.intermediate {
-        names.push(("rotating.table", table));
-    }
-    if let Some(Part2Analysis::Coriolis { table, .. }) = &setup.time_random {
-        names.push(("rotating.table", table));
-    }
-    for (key, name) in names.iter().filter(|(_, n)| !n.is_empty()) {
+    // ADR 0873 D4, ADR 1310 D6: every file the run would write, before anything is written
+    for (key, name) in &outputs {
         in_sandbox(svc, key, &out.join(name))?;
     }
     let analysis = analysis_name(&setup);

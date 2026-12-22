@@ -28,7 +28,7 @@ rcfd run <case> [--out dir] [--max-iterations n] [--quiet]
          [--check-only]
          [--status-json] [--status-file file] [--status-every n]
          [--continue-from checkpoint] [--checkpoint file] [--checkpoint-every n]
-         [--stop-file file] [--pause-file file] [--case-dir dir] [--store-dir dir] [--status-monitors]
+         [--stop-file file] [--pause-file file] [--case-dir dir] [--root dir] [--store-dir dir] [--status-monitors]
          [--max-elapsed seconds] [--max-steps n]
          [--threads n] [--precision double] [--journal file [--journal-ignore-hash]]
          [--set path=json]... [--print-settings] [--restart-from file] [--source-case case] [--method m] [--no-chain]
@@ -49,6 +49,7 @@ rcfd check <case> [--json] [--set path=json]...
 | `--stop-file f` | the run stops cleanly before the next step when this file exists |
 | `--pause-file f` | hold between two steps while `f` exists, writing `f.ack` (the iteration count) while held; the stop file ends the hold. Paused time counts towards `--max-elapsed` and `wall_s`. Plain runs only (not chains). Used by the run service (ADR 0123) |
 | `--case-dir d` | read the case from its text whatever the file name (JSON when the text starts with `{`, TOML otherwise) and resolve its relative paths against `d`; the run service runs `runs/<id>/case.snapshot` this way |
+| `--root d` | read only files inside `d`: each file the case names (`mesh.file` and what an OpenFOAM folder, a link or a mesh recipe leads to, `chemistry.mechanism` and `.thermo`, `tables.<n>.file`, `udf.<n>.file`, `restart.from`, `restart.source_case` and its files, `inertia_from.solid_case` and its files) that lies outside is refused at its key, "outside the sandbox", before it is read. Files named on the command line are not asked. Without the flag any file is read. The run service passes the project folder, so a project run reads inside its project only: bring a shared mesh in with `import_mesh`, or copy the file into the project (ADR 1310) |
 | `--store-dir d` | write the field store (Field store, below) to `d` instead of `<out>/fields`; only used when the case turns the store on. The run service passes `runs/<id>/fields` (ADR 0130) |
 | `--status-monitors` | add `monitors`, the value of every report of the case at that step (`{"lid_drag": 0.31}`), to each `iteration` event; the values are the ones `monitors.json` records, a report that could not be evaluated at that step is left out. Without the flag the events are unchanged. Plain runs only (not chains). The run service passes it and forwards the values into `residuals.jsonl` (ADR 0130) |
 | `--max-elapsed s` | stop cleanly after s wall-clock seconds |
