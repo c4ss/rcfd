@@ -1,9 +1,9 @@
 //! ADR 1353, F-1268: `Simulation::set_independent_of_numbering` on runs from a case file. Rows K1 (a file and the same mesh with
 //! its nodes and the first corners of its hexahedra in a random order give the same steady, transient, smoothed and strongly
 //! coupled run), its control K2 with the corrected row K2b of amendment 3, K3 and K5 (the call reaches the layered step and the
-//! smoothing, K5 by amendment 4) and K4 (the coupled solver refuses it). Each limit was registered before its row was written.
-//! The library rows are in `numbering_paths_f1268.rs` of rcfd-fv. The case texts are assembled, so `rules_w19c` E2 does not
-//! evaluate them.
+//! smoothing, K5 by amendment 4), K6 (K1 for a hinged body that turns, amendment 5) and K4 (the coupled solver refuses it).
+//! Each limit was registered before its row was written. The library rows are in `numbering_paths_f1268.rs` of rcfd-fv. The
+//! case texts are assembled, so `rules_w19c` E2 does not evaluate them.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -326,6 +326,35 @@ fn k5_the_call_reaches_the_smoothing() {
             d,
             APART
         ));
+    });
+}
+
+/// The body of K1 hardly moves, since a hinge drops the initial angular velocity; here a torsion spring turns it (ADR 1353,
+/// amendment 5).
+#[test]
+fn k6_a_hinged_body_that_turns() {
+    with_files("k6", |first, other| {
+        let [.., (_, more)] = kinds();
+        let speed = "angular_velocity = [0.0, 0.0, 0.4]\n";
+        assert!(more.contains(speed));
+        let more = more.replace(speed, "torsion_stiffness = 40000.0\ntorsion_rest_angle = 0.1\n");
+        let of = |path: &str| {
+            let mut s = simulation(&case(path, &more));
+            s.set_independent_of_numbering(true).unwrap();
+            let start = s.geom.mesh.points().to_vec();
+            for _ in 0..STEPS {
+                s.step();
+                assert!(s.failure().is_none(), "{:?}", s.failure());
+            }
+            let p: Vec<Vec3> = s.pressure().values.iter().map(|p| [*p, 0.0, 0.0]).collect();
+            (s.velocity().values.clone(), p, off(s.geom.mesh.points(), &start))
+        };
+        let (a, b) = (of(other), of(first));
+        let (u, p) = (off(&a.0, &b.0), off(&a.1, &b.1));
+        let mut ok = met("K6 the turning body: velocity", u <= SAME, u, SAME);
+        ok &= met("K6 the turning body: pressure", p <= SAME, p, SAME);
+        ok &= met("K6 the turning body: motion of the points", b.2 >= 1e-2, b.2, 1e-2);
+        assert!(ok);
     });
 }
 
