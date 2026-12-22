@@ -565,6 +565,44 @@ harmonics = [0, 2, 3]
 
 This is a twelfth of the thin ring of ADR 0386; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
 
+## The speed history of the linear transient
+
+`[transient.speed_history]` turns the part of a `[transient]` case with a speed that varies in time
+([ADR 1121](adr/1121-f1073-registration-solid-transient-speed-history.md),
+[ADR 1296](adr/1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md)). The displacements are
+those in the frame that turns with the part. The table is read beside the schema, which does not list it.
+
+```text
+[transient.speed_history]
+times = [0.0, 1.0, 2.0]        # s, increasing; the run lies inside them
+speeds = [0.0, 300.0, 300.0]   # rad/s, one per time, linear in between
+axis = [0.0, 0.0, 1.0]
+origin = [0.0, 0.0, 0.0]       # optional, a point on the axis
+coriolis = true                # optional, default false
+spin_softening = true          # optional, default false
+prestress = true               # optional, default false
+```
+
+The centrifugal load and the load of the angular acceleration on the part's own mass are always there. The three optional keys add
+terms of the displacement:
+
+| Key | Adds, on the left of the equation |
+|---|---|
+| `coriolis` | `2 rho omega a x u'` |
+| `spin_softening` | `-omega^2 M_perp u`, the growth of the centrifugal load with the displacement away from the axis |
+| `prestress` | `omega^2 K_sigma u`, the stiffening by the stress of the centrifugal load, and `rho alpha a x u`, the load of the angular acceleration on the displacement |
+
+`prestress` does not add the spin softening. At constant speed a run with both settles to the static result with the stiffness of
+`[rotating]`, `K + omega^2 (K_sigma - M_perp)`; with one of the two only, half of the effect of the speed on the stiffness is missing.
+
+The pre-stress is that of the centrifugal load alone. The other loads of the case act fully, but their stress does not stiffen
+the part. `prestress` is refused with shells, `[linear_constraints]`, `[rigid_sets]`, `[supports]`, `[load_only]`, a centrifugal load of
+the case's own, `[nonlinear]`, and on a body that its constraints do not hold. The energy `strain` in the report is that of the elastic
+stiffness; it does not contain the work of `K_sigma`.
+
+With one of the three keys each step solves an unsymmetric system, which is factored again whenever the speed or its slope changes:
+at every step of a ramp, once at constant speed.
+
 ## A rigid element set
 
 `rigid_sets.<name>.element_set` makes a region of the mesh rigid (infinite stiffness; F-1121,
