@@ -77,6 +77,7 @@ jobs:
         run: |
           git apply python/rcfd-py/tests/test_cavity.mutation-record.patch
           git diff --stat
+          export PATH="$(cd "$(dirname "$BUILD_PY")" && pwd):$PATH" # the build backend starts `maturin` by name
           "$BUILD_PY" -m pip install --no-build-isolation --force-reinstall --no-deps ./python/rcfd-py
           if "$BUILD_PY" -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py > mutant.log 2>&1; then
             cat mutant.log; echo "the mutated wheel passed the test"; exit 1

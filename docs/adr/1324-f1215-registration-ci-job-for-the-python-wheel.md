@@ -91,3 +91,12 @@ lock file, not the one of `python/rcfd-py`, which is outside the root workspace.
 correction, committed with this addendum and before the next run, is the one missing line `"miniz_oxide 0.9.1"` under `rcfd-io` in
 `python/rcfd-py/Cargo.lock`, written by hand as it stands in the root's file; the package itself was already listed there, so no
 crate or version is added. By the decision rule the stopped run is not a measurement.
+
+## Addendum 2 (2026-12-22): the second dispatched run; C1 and C2 pass, the mutation step corrected
+
+Run 51075575059 at 75b8a7fd6: W1, W2, W3, C1 and C2 passed on both platforms (C2 0.00316 on each). The step of M1 then failed on both, in its
+first half: the mutated wheel was not built (`FileNotFoundError: 'maturin'`), because maturin's build backend starts the program
+`maturin` by name and the build environment was not on the `PATH`. No mutated test ran, so M1 is not measured, and the job was
+red as D4 asks: a build that fails is not a catch. The correction, committed with this addendum and before the next run,
+puts the folder of the build environment first on the `PATH` in that step only. The acceptance asks for all rows in one run, so the whole
+job runs again; the results above stand as recorded and are not replaced.
