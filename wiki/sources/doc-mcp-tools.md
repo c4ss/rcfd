@@ -3,15 +3,15 @@ type: source
 tags: [interface, mcp, assistant]
 sources: []
 origin: docs/mcp-tools.md
-origin_commit: 21e04d2e
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
 # MCP and API tools
 
-**Origin:** [docs/mcp-tools.md](../../docs/mcp-tools.md) at `origin/main` 09647baa (first read at 2e94e5ef; one clause changed)
+**Origin:** [docs/mcp-tools.md](../../docs/mcp-tools.md) at d9f1af34a (first read at 2e94e5ef; the project tools re-read on 2026-12-22, the session tools not)
 **Kind:** reference page
 
 ## Summary
@@ -48,6 +48,14 @@ Two session tools, `design_uq` (tolerance study) and `design_sobol` (Sobol indic
 ## Changes at 21e04d2e (F-895)
 
 The arguments of `design_uq` and `design_sobol` gain the sentence "A key of `dist` that its type does not have is refused, whatever its value." (ADR 0793) ([[adr-thread-mcp-tools]]).
+
+## Changes at d9f1af34a
+
+- "`rcfd-mcp --project <dir>` adds 44 tools", where the summary above says 25.
+- New mesh tools: `build_mesh`, `inspect_mesh`, `define_region`; `import_mesh` takes `length_unit`; `list_meshes` gives `origin` ([[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-mesh-file-readers]]).
+- New checking tools: `validate_case` and `list_features` ([[adr-thread-validate-case-diagnostics]]).
+- The canvas tools `show_view`, `read_view` and `export_view` (ADRs 0805, 0823) are on the page. Their ADRs are not ingested yet.
+- `start_run` can rerun a run (`from_run`), continue one and try a start without writing (`dry_run`), as already recorded on [[adr-thread-mcp-tools]].
 
 ## Pages this source informs
 

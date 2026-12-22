@@ -5,7 +5,7 @@ sources: [doc-mcp-tools, doc-claude-plugin-skills]
 origin: docs/adr/ (ADR list below)
 origin_commit: 21e04d2e
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -18,6 +18,7 @@ The rule every row keeps: an MCP tool list is a golden that is never re-recorded
 
 ## Current state
 
+- **Added in December 2026** (not in the table below): `list_features`, `build_mesh`, `inspect_mesh`, `define_region`, `validate_case` and the canvas tools; the project mode adds 44 tools at d9f1af34a. The records are on [[adr-thread-mesh-recipes-and-build-mesh]] and [[adr-thread-validate-case-diagnostics]]; the canvas ADRs are not ingested.
 - **Two modes** ([[doc-mcp-tools]]): session tools over in-memory service sessions, and `rcfd-mcp --project <dir>`, where the session tools that need the server's memory are hidden and uncallable (ADR 0195, "16 session-only tools"), `create_project` is not offered, and the project tools over [[rcfd-workspace]] are added.
 - **Newest additions, by ADR**: `create_project` (ADR 0731, last tool of the default list, only without `--project`); `runner_config`, `set_runner_config` (ADR 0733); `hash_project_file` and `start_run {continue_from, max_steps, from_run}` (ADR 0734); the six trash tools (ADR 0736); `case_facts`, `refine_case_mesh`, `start_run {run_time, dry_run}` (ADR 0737); `derive_picture` (ADR 0738); `list_sites` and `start_run {site}` (ADR 0739); `start_run`'s `store` member in the reply (ADR 0741).
 - **Access classes**: `read`, `mutate`, `execute`, `write_files`, and since ADR 0736 `delete`, held by `empty_trash` alone ([[mcp-access-class]]). `design_run_study` and `design_evaluate` became `execute` under `--project` on the maintainer's answer to ADR 0195 Q6 (2026-11-06). `start_run` stays `execute` although it can create a case through `new_case`.
