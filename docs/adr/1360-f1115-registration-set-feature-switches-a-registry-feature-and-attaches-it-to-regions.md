@@ -121,3 +121,21 @@ has said yes to the entry**; until that answer the item is not done, whatever th
 
 R1 is an ignored test that reads the base's program folder from `F1115_BASE_BIN`; it is run once. Not reachable by a call made on purpose, and so not compared: a file changed between the comparison and the replacement (1200 from `replace_if_hash_with`, code this item does not touch) and other read errors of the
 operating system. The base is built from be2bcb4f1 in a source tree and target folder of its own.
+
+## Amendment 3, 2026-12-22 (after the first run of L and T, before the corrected runs): set-up defects
+
+The first run, on 33774eb82, gave: T6 (7 of 7) and T7 met; L1, L2, L3b, T2, T4, T5, T1 with T3 and N2, and E1 with N1 missed. The causes, found from the messages and from hand-written cases given to `validate_case` alone (scratch, no call of `set_feature`), are in the tests and in this ADR's counts, not in the tool. No line of
+the tool changes. The tests as run stay as ignored records; the corrected ones have a `b` in their name (L3: `l3c`).
+
+| Row | What the first run gave | Cause | Corrected |
+|---|---|---|---|
+| L1, L2, L3b | 74 of 74, 74 of 74, 0 of 73 | "What was read" counts 70 features (42 flow). The registry of the base holds 74 (46 flow, 28 solid) | the limit is every feature of the registry: 74 of 74, and 0 of 73 names |
+| T1, T3, N2, E1, N1 | stopped: the call was refused (VC101) | `porous` with a permeability needs `model = "darcy_forchheimer"`; the default model wants a particle diameter | the parameter `model` is given |
+| T1 | not reached | `cyclic_modal` without `cyclic` and a mixing plane without bands on walls are no valid cases, so the rule refuses them | the solid table is `buckling`; the mixing plane has `bands = 1` and an open upstream patch in the file |
+| T2, altered `undo` | `restored` true, and the bytes of before | the old text was the text an earlier step of the test had restored, so it was a kept revision, and D7's second way gave it back, as designed | the file has a comment no revision holds |
+| T4 | stopped: refused | as T1; and see below | see below |
+| T5 | 6 of 9 | the solid mesh has the set `all` in every kind, and the test's lists of valid names left it out; the three refusals were right | the lists hold `all` |
+
+**T4 and what a refusal carries.** The registry's conditions repeat checks the case itself makes. A write that breaks one is, in every case tried, refused by `edit_case`'s rule, and the VC240 or VC250 comes in the refusal's `data.diagnostics` beside the error (D6 has the refusal carry them). In an accepted write a VC240 can still
+stand where only the simulation set-up checks it (`mr_revolution`); no VC250 of that kind was found. So **T4b**: (i) accepted calls: the reply's diagnostics equal `validate_case`'s, filtered by D8, on the written file, at least one VC240; (ii) refused calls: the VC240 and VC250 of `data.diagnostics` equal `validate_case`'s of the same
+feature on the same case written by hand, at least one of each; nothing written. For the user: a feature that needs another one is switched on after it, or with it through `edit_case`.
