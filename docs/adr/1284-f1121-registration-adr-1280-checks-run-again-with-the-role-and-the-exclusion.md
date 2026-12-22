@@ -110,3 +110,65 @@ not lower the decision.
 
 What ADR 1280 does not cover, but for the role; the role of a set inside a rigid region under another name (D7); the information VC210 ("named by
 no feature"), which reads the registry and so can still name the region.
+
+## Addendum 1: results (2026-12-22)
+
+Run once on 086dced33, Windows, release. The commits: 0e8e47112 (the merge), ca0ac24d3 (this registration alone), 086dced33 (code, tests,
+page, patch), then this addendum with the proposal file. No amendment was made.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | equal; 1e-12 | 27 nodes; 5.6e-16 | yes |
+| C2 | equal | the given point | yes |
+| B1 | equal, 6 of 6 | static, modal, pre-stressed, rotating, harmonic: equal bytes; transient: equal refusals | yes |
+| B2 | equal bytes | equal | yes |
+| B3 | equal bytes, 2 of 2 | 2 of 2 | yes |
+| B4 | equal bits | 108 of 108 | yes |
+| S1 | falls | 8.264163e-3 > 8.264841e-6 > 7.824e-8 | yes |
+| S2 | 2e-2, 2e-5, 4e-6 | the same three | yes |
+| S3 | [0.9, 1.5] | 0.999988 | yes |
+| S4 | > 0 | 8.263, 8.597e-3, 8.598e-6 | yes |
+| S5 | 1e-6 each; falls | 1.1e-15, 2.0e-13, 9.1e-11, 2.5e-7; 4.000e-3 > 4.000e-6 > 2.5e-7 | yes |
+| S6 | 1e-9 | 2.9e-16 | yes |
+| M1 | > 0; [0.9, 1.5] | 3.624e-2, 3.743e-4; 0.9930 | yes |
+| K1, K2 | 1e-6 each | 3.3e-16, 4.4e-16 | yes |
+| K3 | 1e-6 each | at most 7.2e-15 | yes |
+| K4 | 1e-3 each | at most 2.5e-5 | yes |
+| R1 | 7 of 7 | 7 | yes |
+| V1 | as stated | as stated | yes |
+| N1 | >= 1.9 | 1.996675 | yes |
+| N2 | bytes differ | differ | yes |
+| P1 | as stated | `tip` `rigid`, the nine others `deformable`, both replies equal; without the entry all ten `deformable` | yes |
+| P2 | as stated | one VC260 and one VS110, both at `rigid_sets.r.element_set` and its line; `role_error` with both paths; `ok` false | yes |
+| E1 | refused; 0 files | one diagnostic: "nothing of the element set 'region' is left in the model: mesh.excluded_sets takes all of it out"; 0 files | yes |
+| E2 | equal; 1e-12; equal bytes | 18 nodes; 1.0e-15; equal | yes |
+| D1 | pass | 10 files pass; `baseline_hashes` 3 (1 ignored) | yes |
+| D2 | pass | 9 (2 ignored) and 12 | yes |
+| X1 | pass | all pass: `rcfd-api --lib` 166 (5 ignored), `solid_case_excluded_sets_f1120` 11 (6 ignored), `solid_case_random_f565` 8 (1 ignored), `region_roles_f1117` 7 (1 ignored), `excluded_role_f1120` 2, `list_features_f1114` 5, `list_features_f1026` 5 (4 ignored), `docs_site` 2, and the rest of the list | yes |
+
+**Mutations** on a `git archive` copy of 086dced33, each run once, each compiled, 8 of 8 caught as registered: MU1 by C1 (and B1, B3,
+B4), MU2 by C1 and B1 (and more), MU3 by C1, MU4 by C2 and B2, MU5 by R1, MU6 by C1, B1 and K1 (and more), MU7 by P1 and P2, MU8 by E1.
+
+**Rule 7.** `rustfmt --check` on 394 and 84 target files: exit 0. Clippy of `rcfd-api` and `rcfd-mcp`, `--all-targets -- -D warnings`:
+exit 0 on the committed code; its first run, before any test was run, stopped on two needless borrows in the new test file, which were
+corrected before the commit. `git apply --check`: 379 of 379 patches. `scripts/roadmap_proposals.py check` passes. `scripts/process_report.py
+--check`: one failure, `docs/adr/index.md` is not current (rule 9, the lead's file).
+
+**Deviations**: none. **Not run**: the ignored records of the files above, and H1 of ADR 1280. No existing test, golden or hash table was
+edited. The hosted gate is started after this addendum is committed; its result is the lead's to read.
+
+**Still held**, with the maintainer: the schema row and the registry entry of the key (open question 1 of ADR 1280). `BESIDE_SCHEMA` is
+option (b) of that question and can move to the registry later.
+
+**Decision by the registered rule: done.** Every row is met in its one run without an amendment, and each mutation is caught. The
+amendments of ADR 1280 and the first runs they answer stay on record.
+
+Size (actual): done; 0; 0; 1; about 250000
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1284, 2026-12-22, done: the checks of ADR 1280 run again on the merged code with their corrected set-ups and unchanged limits, in one run without an amendment, and all met: rigid_sets.<name>.element_set makes an element set of the solid case rigid about its centre of mass or a given reference; static, modal, pre-stressed, rotating and harmonic files equal those of the hand-written table byte for byte; the region at 1e3, 1e6 and 1e9 times its modulus is 8.3e-3, 8.3e-6 and 7.8e-8 from the rigid result; its mass and inertia give the closed-form eigenvalues at rest and spinning within 1e-14; validate_case and inspect_mesh give the set the role rigid, and rigid with excluded is VC260 and refused at the key in a run; default digests and pinned schemas unchanged; 8 of 8 mutations caught. Earlier record, which stays: ADR 1280 was partial, since its test set-ups needed three amendments. Held: the schema row and the registry entry, which existing tests pin.
+
+Follow-ups: the three of ADR 1280 stand, in `docs/roadmap/proposals/1280-F-1121.json`; none is added.
