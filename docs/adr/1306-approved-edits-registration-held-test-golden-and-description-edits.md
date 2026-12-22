@@ -143,3 +143,14 @@ In the first run C4 held for its first six rows and stopped at the seventh, `imp
 (`coupling = { scheme = "implicit" }`), and the line finder of the loader does not look into an inline table two levels down. That is older behaviour of every
 key and is not changed here. The three texts now write `[motions.<n>.coupling]` as a table, as the documentation does. The paths, the messages and the limit
 (9 of 9) stay. C4 is run again whole; no other row of this file is.
+
+## Amendment 3: decision 15 is taken out (written before the runs on the code without it)
+
+With the row `("excluded_zones", "excluded")`, `(3, 1)` and H1 no longer ignored, H1 and the count passed, but `--lib` of rcfd-api failed in one test that the
+approval does not name: `an_excluded_zone_that_the_mesh_lost_has_its_role` (`participation.rs`, ADR 1281) adds the same rule by hand, because the row was held.
+With the row in the table the key is claimed twice: paths `["solids.s.cell_zone", "mesh.exclude.zones", "mesh.exclude.zones"]` where the test wants the last one once.
+Decision 15 so needs the edit of one more existing test. By the brief and by the decision rule the edit is left out: its commit is reverted, F-1119 keeps its status
+and its held row, and the diff that is needed is in addendum 1. ADR 1281 ran that test on the code without the row only.
+
+`--lib` of rcfd-api is also in row S2 (F-1072). Its one failure is this one, which no edit of F-1072 touches; S2's `--lib` files, and every check of the table that
+reads `participation.rs`, are run on the code without the row. The first run is kept as a miss of H1's second half.
