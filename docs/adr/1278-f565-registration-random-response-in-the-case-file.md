@@ -197,3 +197,22 @@ the acceptance keeps the bits of a case without the new keys. Repairing the repo
 
 **Decision rule.** This amendment was made before any run and with no result known. The rule is read with the rows as amended here:
 done if every row holds in the one run with no further amendment.
+
+## Amendment 2 (2026-12-22): the row `analysis.modes` of R8
+
+Written after the registered run on the text of 5e181feff and before the corrected run. In that run every row was met except one of
+the six of R8, and its test, `r7_r8_tables_type_and_log_log`, failed. No limit is changed and no library code is changed.
+
+**What was measured.** `type = "random"` with `modes = 4` in `[analysis]` was refused at `analysis.modes` and its line (48) with two
+diagnostics: "applies to type = modal", the check the file already had, and "does not apply to type = random: its settings are in
+[random_vibration]", that of D3.
+
+**Diagnosis: the test, not the refusal.** The row registers the key. The test also demanded that there be one diagnostic only, which
+the registration does not state and which was wrong to expect: the older check of `analysis.modes` applies to every type but
+`modal`, and I had not looked at it. The two messages agree.
+
+**The corrected test**, `r7_r8_after_amendment_2`: the same rows, with the row `analysis.modes` met when every diagnostic is at
+`analysis.modes` and line 48 and one of them has the text of D3. The first test stays as an ignored record with its condition intact.
+The corrected test runs once, after this amendment is committed. The mutation MU7 is run against it.
+
+By the decision rule, a row met only after an amendment made after its run gives **partial** at best.
