@@ -110,8 +110,8 @@ const SEEDS: &[Row] = &[
     (
         "dm_turbulence",
         "dynamic_mesh",
-        r#"{"turbulence": {"model": "k_omega_sst"}}"#,
-        r#"{"solver": {"algorithm": "compressible"}, "turbulence": {"model": "k_omega_sst"}}"#,
+        r#"{"turbulence": {"model": "k_epsilon"}}"#,
+        r#"{"solver": {"algorithm": "compressible"}, "turbulence": {"model": "k_epsilon"}}"#,
         "dynamic_mesh.enabled",
         r#"together with a turbulence model"#,
     ),
