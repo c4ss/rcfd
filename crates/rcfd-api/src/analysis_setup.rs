@@ -8,10 +8,15 @@
 //! name a mesh of the set-up (SU140) and a region name missing from that mesh (SU150: the pairs, and the case's own
 //! references as `validate_case` finds them). The region checks do not read the mode, so the same region names serve the
 //! three modes (ADR 1079 D5). Nothing runs and nothing is written: the only files read are the set-up's cases and meshes.
+//!
+//! F-1078 (ADR 1329): in mode `coupled` the surfaces of the pairs are compared: CP005 a wet surface without a wall, CP006
+//! two length units, CP007 two axes, CP101 a wall in no pair and CP102 surfaces that do not face each other
+//! ([`crate::validate_case`]'s `interface_checks`).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use crate::solid_case::SolidCase;
 use crate::validate_case;
+use crate::validate_case::interface_checks::{self, FlowSide};
 use crate::validate_case::participation_checks::{ExcludedFlow, Solid};
 use rcfd_core::settings::Schema;
 use serde_json::{json, Value};
@@ -281,6 +286,10 @@ struct Read {
     names: Names,
     /// What the case excludes (F-1118, ADR 1301 D6).
     excluded: Option<Excluded>,
+    /// The flow case and its mesh (F-1078, ADR 1329); `None` for the solid case.
+    flow: Option<FlowSide>,
+    /// The text of the case file.
+    text: String,
 }
 
 /// The excluded regions of a case, for the coupling pairs.
@@ -450,6 +459,7 @@ fn read_case(
     }
     // the region names of the mesh
     let mut excluded = None;
+    let mut side = None;
     let names: Result<Names, String> = if solid {
         let parsed = SolidCase::parse_toml_in(&ctext, &base);
         if let Ok(c) = &parsed {
@@ -468,12 +478,20 @@ fn read_case(
     } else {
         let case = flow.expect("a flow case");
         excluded = ExcludedFlow::of(&case).map(Excluded::Flow);
-        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
-            Ok(Ok(m)) => Ok(vec![
-                ("patch", m.patches().iter().map(|p| p.name.clone()).collect()),
-                ("cell_zone", m.cell_zones().iter().map(|z| z.name.clone()).collect()),
-                ("face_zone", m.face_zones().iter().map(|z| z.name.clone()).collect()),
-            ]),
+        match catch_unwind(AssertUnwindSafe(|| crate::sim::checked_mesh(&case))) {
+            Ok(Ok(m)) => {
+                let names = vec![
+                    ("patch", m.patches().iter().map(|p| p.name.clone()).collect()),
+                    ("cell_zone", m.cell_zones().iter().map(|z| z.name.clone()).collect()),
+                    ("face_zone", m.face_zones().iter().map(|z| z.name.clone()).collect()),
+                ];
+                side = Some(FlowSide {
+                    case,
+                    settings,
+                    mesh: m,
+                });
+                Ok(names)
+            }
             Ok(Err(ds)) => Err(ds.into_iter().map(|d| d.message).collect::<Vec<_>>().join("; ")),
             Err(_) => Err("the mesh build panicked".into()),
         }
@@ -484,6 +502,8 @@ fn read_case(
             mesh: format!("meshes/{entry}"),
             names,
             excluded,
+            flow: side,
+            text: ctext,
         }),
         Err(m) => {
             out.push(diag(
@@ -559,6 +579,55 @@ fn pair_participation(out: &mut Vec<Value>, input: &Input, p: &Pair, flow: &Opti
             let m = format!("{cut} of the {all} faces of the surface set '{set}' are on a part that only excluded elements (mesh.excluded_sets of the solid case) connected to what holds the model");
             report("VC262", "solid_set", set, m);
         }
+    }
+}
+
+/// CP005 to CP007, CP101 and CP102 of the coupling pairs (F-1078, ADR 1329), but of a pair that has an error already.
+fn pair_surfaces(out: &mut Vec<Value>, input: &Input, pairs: &[Pair], flow: &Option<Read>, solid: &Option<Read>) {
+    let (Some(f), Some(s)) = (flow, solid) else { return };
+    let (Some(side), Some(Excluded::Solid(part))) = (&f.flow, &s.excluded) else {
+        return;
+    };
+    let refused = |p: &Pair| {
+        let at = format!("coupling.pairs.{}.", p.name);
+        out.iter()
+            .any(|d| d["path"].as_str().is_some_and(|x| x.starts_with(&at)))
+    };
+    let sound: Vec<&Pair> = pairs.iter().filter(|p| !refused(p)).collect();
+    // the import sidecars lie beside the meshes and are asked by their own names
+    let may = |r: &Read| {
+        (input.confine)(
+            "mesh.file",
+            &format!("{}{}", r.mesh, crate::rotor_rules::SIDECAR_SUFFIX),
+        )
+        .is_ok()
+    };
+    let meshes = [f, s].map(|r| input.root.join(&r.mesh));
+    let files = (may(f) && may(s)).then_some([meshes[0].as_path(), meshes[1].as_path()]);
+    let found = catch_unwind(AssertUnwindSafe(|| {
+        interface_checks::coupled(&sound, side, part, files)
+    }));
+    for x in found.unwrap_or_default() {
+        let (file, text) = if x.in_flow {
+            (f.rel.as_str(), f.text.as_str())
+        } else {
+            (input.file, input.text)
+        };
+        let mut v = diag(
+            x.code,
+            file,
+            &x.path,
+            locate(text, &x.path),
+            Some(&x.region),
+            x.message,
+            x.suggestion,
+        );
+        v["severity"] = json!(x.severity);
+        v["check"] = json!("coupling");
+        for (k, y) in x.extra {
+            v[k] = y;
+        }
+        out.push(v);
     }
 }
 
@@ -695,6 +764,9 @@ pub fn check(input: &Input) -> Report {
                 "solid",
             );
         }
+    }
+    if setup.mode == "coupled" {
+        pair_surfaces(&mut out, input, &setup.pairs, &flow, &solid);
     }
     let mut regions = Vec::new();
     for (case, r) in [("flow", &flow), ("solid", &solid)] {

@@ -23,6 +23,9 @@
 //! ([`participation_checks`]).
 //!
 //! F-1247 (ADR 1299) adds MG004, a shell element set whose normals disagree ([`shell_normals`]).
+//!
+//! F-1078 (ADR 1329) adds CP002 to CP004, CP006 and CP007, faults of an interface pair, of the region that slides on it and
+//! of the solid case that gives a motion its inertia ([`interface_checks`]).
 
 use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
@@ -74,6 +77,7 @@ pub struct Report {
 }
 
 mod feature_rules;
+pub(crate) mod interface_checks;
 pub mod participation;
 pub(crate) mod participation_checks;
 pub mod setup_graph;
@@ -868,7 +872,7 @@ fn flow(input: &Input) -> Report {
     }
     Report {
         kind: "flow",
-        diagnostics: out,
+        diagnostics: interface_checks::flow(&case, &settings, input, out),
         spec,
         setup_graph: graph,
     }

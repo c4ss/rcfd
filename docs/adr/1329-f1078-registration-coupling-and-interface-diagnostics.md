@@ -145,3 +145,25 @@ only over the cosimulation protocol; the order of the points of a pair; pairs of
 - **Q3** (the lead). Merge `f1034-land` into this branch before the code, for V7 and for the corrected mesh of a sliding sector (recommended).
 - **Q4.** The description of the tool `validate_case` names CP007 alone. May it name CP002, CP003, CP004 and CP006 too (`crates/rcfd-mcp/src/project.rs`, `tests/golden/tools_list_project_f270.json`, `docs/mcp-tools.md`)?
   Not edited until answered.
+
+## Amendment 1 (2026-12-22, before any build or run)
+
+Points found while the code was written. No threshold is relaxed for a seed.
+
+- **A1.** Q3 is answered yes by the lead: `f1034-land` (46ffae5fd) is merged (4032e551b). Q1, Q2 and Q4 are with the maintainer. The set-up codes are written as designed; without a yes to Q1 the item ends partial.
+- **A2, CP002.** The second bound is 2e-5 of the interface's size, not 1e-5: the join takes both patches within 1e-5 of one radius, so two accepted patches may differ by twice that. The size is that of the full circle,
+  `hypot(2 pi r, axial extent)`, so on a sector the bound is the larger one.
+- **A3, CP003.** A cell counts as beyond the interface when its centre is beyond the largest node radius of the other block's patch (within the smallest radius of its face centres, on the other side), not beyond the
+  mean radius: a coarse ring has facets off the circle.
+- **A4, CP005 and CP102.** A solid face is classed by the mean of its nodes, with its whole area, not node by node: a face that ends at the edge of the wall is then not half counted. Faces of more than 4 nodes on the
+  flow side are split in a fan.
+- **A5.** `analysis_setup` reads the region names on `sim::checked_mesh`, the mesh the run starts on, as `validate_case` does since F-1270. A set-up of a sliding named sector was refused with SU120 before, a false error; no other set-up changes.
+- **A6, CP004 seed 2** is a named pair with common nodes all along the interface. `[mesh.sliding]` on a file is refused without the name of a pair, so the sliding region of a conformal file is not a case of its own.
+- **A7, CP007.** A solid case whose `speed_history` takes the axis from a motion's file and states no origin gives its direction only; the origin is not compared.
+- **A8, V1.** The 16 seeds give 19 rows, for CP006 (sidecars) and CP007 are seeded on both links. **V2** adds the area of the set and the share of CP102.
+- **A9, V4.** The three formats are written by the test, and so is the sidecar (`length_unit`, the one key read); `import_mesh` is not in reach of `rcfd-api`'s tests.
+- **A10, V5.** Class C1 is every `.toml` file under `cases/` and `crates/` with a `[mesh` table, and every `.setup.toml`, read where it lies. A file whose mesh is not beside it is checked without a mesh.
+- **A11, C2.** The planar generator pair and two frozen pairs of one mesh are left to C4, whose cases hold both. The cup-shaped rotor is a third ring of the rotor zone that touches nothing; it and the gap of 0.005 of a
+  cell are checked and not run.
+- **A12, D7.** `interface_checks::flow` also runs when the mesh does not build, since the join refuses most of these faults as VC110. It takes the diagnostics and returns them with its own at the end, so that the committed
+  mutation patch of F-1118 still applies.

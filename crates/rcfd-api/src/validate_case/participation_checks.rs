@@ -239,7 +239,7 @@ fn inertia_left_out(settings: &Value, input: &Input, out: &mut Vec<Value>) {
 }
 
 /// The solid case `file` that the flow case names at `key`; `None` when a file is refused or does not read.
-fn linked_solid(input: &Input, key: &str, file: &str) -> Option<Solid> {
+pub(super) fn linked_solid(input: &Input, key: &str, file: &str) -> Option<Solid> {
     (input.confine)(key, file).ok()?;
     let case = crate::inertia_from::linked_case(input.base_dir, Some(input.root), file).ok()?;
     let settings = case.tree.to_json();
@@ -264,8 +264,8 @@ pub(super) fn flow(case: &Case, settings: &Value, input: &Input, out: &mut Vec<V
 
 /// A solid case's file and its whole mesh, with the elements that are not in the structure.
 pub(crate) struct Solid {
-    file: Value,
-    mesh: SolidMesh,
+    pub(super) file: Value,
+    pub(super) mesh: SolidMesh,
     excluded: Vec<bool>,
     load_only: Vec<bool>,
 }

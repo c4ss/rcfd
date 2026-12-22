@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --test interface_diagnostics_f1078 v3_the_controls_and_the_clean_cases
+diff --git a/crates/rcfd-api/src/validate_case/interface_checks.rs b/crates/rcfd-api/src/validate_case/interface_checks.rs
+index 91a815b8d..963bcb9e4 100644
+--- a/crates/rcfd-api/src/validate_case/interface_checks.rs
++++ b/crates/rcfd-api/src/validate_case/interface_checks.rs
+@@ -384,9 +384,6 @@ fn wrong_side(
+             }
+             k += 1;
+         }
+-        if !group.iter().any(|&c| meets(c)) {
+-            continue; // a cup-shaped rotor reaches round its stator and touches nothing
+-        }
+         count[usize::from(rotor[first])] += group.len();
+         for c in group {
+             if worst.is_none_or(|w| depth(c) > w.0) {

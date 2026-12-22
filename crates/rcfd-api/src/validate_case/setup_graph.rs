@@ -239,7 +239,7 @@ fn technique(g: &mut Graph, settings: &Value, path: &str, more: Value, key: &str
 
 /// The rotor walls of the sliding pair whose rotor block is the cell zone `zone` (`new_sliding`: ADR 0637 D4, ADR 1155
 /// D2): the patches, not cyclic, with a face of the zone and a fixed velocity of 0, less the radial inlet.
-fn rotor_walls(settings: &Value, mesh: &Mesh, zone: &str) -> Vec<String> {
+pub(super) fn rotor_walls(settings: &Value, mesh: &Mesh, zone: &str) -> Vec<String> {
     let Some(z) = mesh.cell_zone(zone) else {
         return Vec::new();
     };
