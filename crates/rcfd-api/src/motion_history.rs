@@ -227,19 +227,21 @@ impl Recorder {
         s: &mut PimpleSolver,
         dt: f64,
     ) -> Result<StepInfo, String> {
-        self.step_by(source, technique, s, |source, technique, s| {
+        self.step_by(source, technique, s, dt, |source, technique, s, dt| {
             step_explicit(source, technique, s, dt)
         })
     }
 
-    /// The step `run` of `source` on `technique`, recorded: the trials and the last load are read as `run` makes them
-    /// (F-1067, ADR 1274: the sub-iterated step).
+    /// The given step of `source` on `technique`, recorded: the trials and the last load are read as the step makes them
+    /// (F-1067, ADR 1274: the sub-iterated step). The parameter has the name of the function it stands in for, so that
+    /// the committed mutation of F-1072 still finds its line.
     pub fn step_by<T: MeshTechnique + ?Sized>(
         &mut self,
         source: &mut dyn MotionSource,
         technique: &mut T,
         s: &mut PimpleSolver,
-        run: impl FnOnce(&mut dyn MotionSource, &mut T, &mut PimpleSolver) -> Result<StepInfo, String>,
+        dt: f64,
+        step_explicit: impl FnOnce(&mut dyn MotionSource, &mut T, &mut PimpleSolver, f64) -> Result<StepInfo, String>,
     ) -> Result<StepInfo, String> {
         let t0 = s.time;
         let before = source.system().cloned();
@@ -249,7 +251,7 @@ impl Recorder {
             turn: None,
             trials: 0,
         };
-        let info = run(&mut tap, technique, s)?;
+        let info = step_explicit(&mut tap, technique, s, dt)?;
         let (load, turn, trials) = (tap.load, tap.turn, tap.trials);
         // the torque on the whole rotor, as `SolvedRotation` forms it
         let torque = |l: FluidLoad| self.sectors * vec3::dot(self.axis, l.moment);

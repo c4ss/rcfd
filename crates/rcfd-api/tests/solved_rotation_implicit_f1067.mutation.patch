@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solved_rotation_implicit_f1067 r_a_step_that_stops_restores_the_flow_and_the_motion
+diff --git a/crates/rcfd-fv/src/motion_coupling.rs b/crates/rcfd-fv/src/motion_coupling.rs
+index 5c4c193be..db96f91c6 100644
+--- a/crates/rcfd-fv/src/motion_coupling.rs
++++ b/crates/rcfd-fv/src/motion_coupling.rs
+@@ -166,7 +166,6 @@ pub fn step_implicit(
+             Ok(step)
+         }
+         Err(e) => {
+-            start.restore(s)?;
+             Err(format!(
+                 "rotation coupling: step {} (t = {} to {} s): {e}",
+                 start.state.step_no + 1,

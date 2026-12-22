@@ -1164,7 +1164,7 @@ impl SlidingRun {
                 coupling,
             } => {
                 if let (Some(c), Some(h)) = (coupling, history.as_mut()) {
-                    let info = h.step_by(source.as_mut(), join, s, |source, join, s| {
+                    let info = h.step_by(source.as_mut(), join, s, dt, |source, join, s, dt| {
                         step_implicit(source, join, s, dt, c).map(|r| r.flow)
                     })?;
                     return Self::turned(join, s, info);
