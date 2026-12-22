@@ -37,7 +37,7 @@ How rcfd moves the mesh during a run, integrates a flow-driven rigid body, and w
 ## Contradictions with the wiki
 
 > [!warning] Contradiction — remeshing and overset "not in the tree"
-> At d9f1af34a the page still says of local remeshing "the case tree does not use it yet (ADR 0215 Q1)" (line 112) and "not wired into the case tree" (line 646), and of overset "The tree does not use it yet" (line 116). ADR 1165 (F-305) and ADR 1163 (F-312) put both in the case tree with limits, `docs/case-schema.md` documents `[dynamic_mesh.remeshing]` and `[mesh.overset]`, and the page's own paragraph on F-1233 names the key ([[adr-thread-layering-remeshing-ale]], [[adr-thread-overset]]). The ADRs are newer.
+> At d9f1af34a the page still says of local remeshing "the case tree does not use it yet (ADR 0215 Q1)" (line 111) and "not wired into the case tree" (line 646), and of overset "The tree does not use it yet" (line 115). ADR 1165 (F-305) and ADR 1163 (F-312) put both in the case tree with limits, `docs/case-schema.md` documents `[dynamic_mesh.remeshing]` and `[mesh.overset]`, and the page's own paragraph on F-1233 names the key ([[adr-thread-layering-remeshing-ale]], [[adr-thread-overset]]). The ADRs are newer.
 
 
 - **Sliding mesh from a case file.** This page says the full-annulus sliding interface is "in the case tree since F-303 (ADR 0637)" and the sector "in the case tree since F-711 (ADR 0646)", laminar constant-property piso/pimple, Euler only. This agrees with [[doc-readme]] and disagrees with [[doc-roadmap-overview]] ("not available"). See [[sliding-mesh]].

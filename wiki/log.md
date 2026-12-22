@@ -367,3 +367,11 @@ Append-only. Newest at the bottom. Entry header: `## [YYYY-MM-DD] <op> | <title>
 
 - Thread: [[adr-thread-structural-case-file-and-fan-blade]] (ADR 0797 row, F-889 done).
 - Sources re-read at 045708b9: [[doc-solid-case-file]], [[doc-roadmap-json]], [[doc-roadmap-overview]]; [[overview]] revised (801 items, 421 / 294 / 86).
+
+## [2026-12-22] ingest | December slice: moving meshes, mesh recipes, case checking, the fan (d9f1af34a)
+
+- New threads: [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]], [[adr-thread-moving-wall-loads-and-aerodamping]], [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-mesh-file-readers]], [[adr-thread-validate-case-diagnostics]], [[adr-thread-turbomachinery-interfaces-and-blade-passages]].
+- Threads extended: [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-layering-remeshing-ale]], [[adr-thread-overset]], [[adr-thread-fan01-design-point]], [[adr-thread-mcp-tools]], [[adr-thread-structural-case-file-and-fan-blade]].
+- Sources re-read: [[doc-dynamic-mesh]], [[doc-mcp-tools]] (project tools), [[doc-mesh-import]], [[doc-fan-project-breakdown]] (unchanged), [[doc-roadmap-json]]. The roadmap area pages are regenerated.
+- Contradictions recorded with a callout: remeshing and overset "not in the tree" ([[doc-dynamic-mesh]]); who writes `.rcfdmesh` ([[doc-mesh-import]]); tool descriptions behind the tools ([[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-validate-case-diagnostics]]); roadmap gaps older than the ADRs ([[doc-roadmap-json]]); the fan plan's status tables ([[doc-fan-project-breakdown]]); F-126 and F-1193 ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
+- Not ingested: the backlog in [[ingest-plan]].

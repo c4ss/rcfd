@@ -5,7 +5,7 @@ sources: [doc-structural-solver, doc-solid-case-file]
 origin: docs/adr/ (ADR list below)
 origin_commit: 045708b9
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: draft
 ---
 
@@ -17,6 +17,8 @@ status: draft
 How a user reaches [[rcfd-fem]] without writing Rust: the [[solid-case-file]] run by a library function (F-386), its iterative solve to tolerance (F-526), the fan-blade demonstration on one blade of `ComputerFan::default()` (F-387) and the library blade mesher with its proposed case-file keys (F-593).
 
 ## Current state
+
+- **Update of 2026-12-22:** F-593 is done (ADR 0876, after ADR 0852): the solid case file takes `generator = "fan_blade"` and the load `kind = "centrifugal"`. The Campbell table of that blade is F-406 (partial, ADR 1118). Both are on [[adr-thread-turbomachinery-interfaces-and-blade-passages]]. The rest of this page was not re-read.
 
 - **Reduced parts and superelements from a case file** (F-616 done, ADR 0785, merged e3d7fd0b on 2026-11-23): "a solid case file attaches reduced part files to node sets of its model by `[superelements.<name>]` (file, set; parts in name order, each checked to lie exactly on its set) and reduces its model to a part file by `[reduction]` (interface, modes, interface_enrichment, file), run by `rcfd_api::solid_case::run_solid_case_any`". The solid bar of ADR 0536 from case files "equals the library in bits in the static solve and the modal analysis for both arrangements (248 and 221 unknowns), for two parts on one host (253) and with one block of enrichment (27 vectors, 275), and the part files equal the library's byte for byte"; 18 refusals located by key and line; "a case without the tables is unchanged (16 digests of six case files, baseline_hashes, the case hash tables)". "No golden holds the solid schema, whose own diff is 66 added lines and none removed." Not covered: the harmonic solve, beams and shells, the cutoff and residual vectors of the reduction, stresses of a combined run ([[doc-solid-case-file]], [[substructuring-and-craig-bampton]]).
 - **Maintainer's answer of 2026-11-23 to ADR 0785** ("Yes to both F-616 questions"): (1) option (a), "the bar of ADR 0536 from a case file is its static solve and modal analysis; the harmonic solve of a combined model from a case file belongs to the item that gives the solid case file a harmonic analysis. F-616 stays **done**." (2) The follow-up, keys of `[reduction]` for the cutoff, the load's residual vector and the load patterns, is entered as **F-889** (todo, not issued).

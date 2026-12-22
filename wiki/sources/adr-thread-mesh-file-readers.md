@@ -34,7 +34,8 @@ ADR 0932 scoped a flexible mesh import: which formats rcfd reads, which names it
 | ADR | Date | Kind | Item | Question | Outcome | Superseded by |
 |---|---|---|---|---|---|---|
 | [0932](../../docs/adr/0932-scoping-proposal-named-mesh-regions-and-region-setup-from-the-mcp-server.md) | 2026-11-30 | scoping record | F-1021 to F-1037 | Flexible mesh import | items entered; Exodus and CalculiX before CGNS |  |
-| [0935](../../docs/adr/0935-f1022-registration-region-role-eval-set-and-scorer.md) | 2026-11-30 | registration | F-1022 | Evaluation set and scorer | partial, closed later (roadmap: done) |  |
+| [0935](../../docs/adr/0935-f1022-registration-region-role-eval-set-and-scorer.md) | 2026-11-30 | registration | F-1022 | Evaluation set and scorer | partial | 0939 |
+| [0939](../../docs/adr/0939-f1022-registration-adr-0935-checks-run-unamended.md) | 2026-11-30 | registration (re-run) | F-1022 | ADR 0935 run unamended | done |  |
 | [0951](../../docs/adr/0951-f1036-registration-exodus-classic-reader.md) | 2026-11-30 | registration | F-1036 | Exodus II reader | done |  |
 | [0958](../../docs/adr/0958-f1127-registration-exodus-flow-case.md) | 2026-11-30 | registration | F-1127 | Exodus in the flow case and the command line | done |  |
 | [0987](../../docs/adr/0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | 2026-12-04 | registration (re-run) | F-1139 | The refusal of HDF5 Exodus files | done |  |

@@ -1,9 +1,9 @@
 ---
 type: overview
 tags: [overview]
-sources: [doc-readme, doc-product, doc-index, doc-roadmap-overview, doc-architecture, doc-glossary, doc-contributing, doc-process-agent-rules, doc-roadmap-json, doc-dynamic-mesh, doc-structural-solver, doc-validation-data, doc-reference-data, doc-milestone-fan, doc-fan-project-breakdown, doc-design-loop, doc-mcp-tools, doc-run-control, doc-service-protocol, doc-studio-guardrails, doc-process-lead-process, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-structural-plan, adr-thread-studio-electron, adr-thread-workspace-layer, adr-thread-simulation-milestones-validation, adr-thread-founding-decisions]
+sources: [doc-readme, doc-product, doc-index, doc-roadmap-overview, doc-architecture, doc-glossary, doc-contributing, doc-process-agent-rules, doc-roadmap-json, doc-dynamic-mesh, doc-structural-solver, doc-validation-data, doc-reference-data, doc-milestone-fan, doc-fan-project-breakdown, doc-design-loop, doc-mcp-tools, doc-run-control, doc-service-protocol, doc-studio-guardrails, doc-process-lead-process, adr-thread-fan01-rotating-solve, adr-thread-sliding-mesh-rotor-stator, adr-thread-structural-plan, adr-thread-studio-electron, adr-thread-workspace-layer, adr-thread-simulation-milestones-validation, adr-thread-founding-decisions, adr-thread-sliding-sst-bdf2-deforming-walls, adr-thread-solved-motion-and-connectors, adr-thread-mesh-recipes-and-build-mesh, adr-thread-mesh-file-readers, adr-thread-validate-case-diagnostics, adr-thread-fan01-design-point, adr-thread-turbomachinery-interfaces-and-blade-passages]
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
@@ -22,7 +22,7 @@ A clean-room, open-source (AGPL-3.0 plus a commercial licence) finite-volume CFD
 - **Project folders:** [[rcfd-project]] (L1), [[rcfd-runner]] (L2), [[rcfd-tsstore]] (L3), tied together by the workspace layer [[rcfd-workspace]] (ADR 0173). The workspace layer is the shared core of the MCP server and the Studio: one hash-checked write rule and a [[project-journal]] ([[adr-thread-workspace-layer]]).
 - **The Studio** is an Electron/TypeScript app (ADR 0800, 0801). It replaced the egui Studio on 2026-11-16 ([[adr-thread-wave48-egui-studio]]). Claude Code is no longer embedded: since ADR 0801 Addendum 23 the Studio registers the project server with Claude Code and follows its changes through the journal feed. The rule is "engine first": every Studio action has a CLI/MCP twin. 22 guardrails govern the Studio, and it reaches 78.5 % of 1363 engine capabilities ([[studio-guardrails]], [[adr-thread-studio-electron]]).
 - **Much of the capability is library-only** and has no case key or CLI/MCP route:
-  - overset ([[overset-mesh]]), immersed solids ([[immersed-solid]]) and the planar slider;
+  - ~~overset ([[overset-mesh]])~~ (one form runs from a case since ADR 1163), immersed solids ([[immersed-solid]]) and ~~the planar slider~~ (in the case tree since ADR 1035);
   - the acoustics stack (impedance, sponges, wave solver) ([[aeroacoustics]]);
   - AMR/directional refinement and the tet mesher;
   - the co-simulation coupler;
@@ -42,7 +42,17 @@ The process is evidence-first and agent-driven, with written roles ([[lead]], [[
 - **Stop conditions on new agents (since 2026-11-21):** three unread reports, the escaped-defect rate, a red gate, or more than 4 agents ([[adr-thread-process-measures-and-roadmap-form]]).
 - **Defaults on hold:** the maintainer's answers of 2026-11-18 hold every result-moving default change in the numerics and moving-mesh areas "until the fan path needs it". New keys are approved as additive golden edits.
 
-## Where it stands (origin/main 045708b9, 2026-11-25)
+## What changed by 2026-12-22 (d9f1af34a)
+
+This part covers four topics only: moving meshes, mesh recipes, case checking and the fan. The rest of the page is still the state of 2026-11-25. What is not ingested is listed in [[ingest-plan]].
+
+- **Roadmap:** 1075 items, 641 done, 271 partial, 163 todo ([[roadmap]]).
+- **Moving meshes:** a sliding rotor can now carry k-omega SST, walls that deform, a mesh from a file and any axis, and its speed can be solved from the flow torque. BDF2 on the sliding step is a library call. The planar slider, local remeshing and one form of overset run from a case file ([[sliding-mesh]], [[dynamic-mesh]], [[adr-thread-sliding-sst-bdf2-deforming-walls]], [[adr-thread-solved-motion-and-connectors]]).
+- **Meshes as files:** `build_mesh` runs 19 generator families and stores the mesh with its recipe; `mesh.generator` is to be retired from what the tools write ([[adr-thread-mesh-recipes-and-build-mesh]]). Exodus II, CalculiX and CGNS can be read ([[adr-thread-mesh-file-readers]]).
+- **Case checking:** `validate_case` reports located faults by code before a run. A run started by `start_run` has no project sandbox of its own ([[adr-thread-validate-case-diagnostics]]).
+- **FAN-01:** the design point is a converged time march. The shaft power is within its band and the pressure rise is 80.31 Pa against 126.46 Pa measured ([[adr-thread-fan01-design-point]]). A public compressor case is chosen for the interfaces and not run ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
+
+## Where it stood (origin/main 045708b9, 2026-11-25)
 
 - **Roadmap:** ~~795~~ ~~798~~ ~~799~~ ~~800~~ 801 items (F-886 on main with the wiki from 8732f2ae; F-890 to F-892 entered 2026-11-23; F-893 entered 2026-11-24; F-894 and F-895 entered 2026-11-25), with ~~404~~ ~~409~~ ~~410~~ ~~412~~ ~~413~~ ~~419~~ ~~420~~ 421 done, ~~299~~ ~~300~~ ~~301~~ ~~300~~ 294 partial and ~~92~~ ~~89~~ ~~88~~ ~~87~~ 86 not started (F-889 done at 045708b9; F-886 done at 3b8f12c4; 419 done at 82985b47; ~70 % at 21e04d2e, F-895 done; ~70 % at d2cc5641, F-894 and F-339 done; ~70 % at 2514444c, F-893 done; ~70 % at 975beadb, F-339 partial; ~70 % at 709e302e; F-861, F-852, F-451, F-891, F-892 done, F-890 partial, the Studio's end-to-end tests no longer failing at random on the lead's machine after F-890 to F-892; ~~791, 391/297/103~~ on 2026-11-22; at the snapshot ~~786, 389/297/100~~) ([[doc-roadmap-json]], [[doc-changelog]]). That counts landed work, not accuracy. The structural line alone has 309 items ([[roadmap-structural-solver]]).
 - **Validation milestones:** ten since F-871 (ADR 0775, six added) and F-875 (ADR 0779, fan-structure) ([[simulation-milestones]], [[adr-thread-simulation-milestones-validation]]):

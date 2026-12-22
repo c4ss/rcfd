@@ -14,11 +14,11 @@ status: draft
 
 ## Synthesis
 
-_Current state of this line of work, written from the ADR threads (P3)._
+Items of the older Studio in which a person drove every view by hand. None of the seven is done: three are partial and four were never started. The Studio is now the canvas Claude shows its work on ([[studio]]), and its open work is on [[roadmap-studio-desktop-app]]. The decision itself (ADR 0803) is not ingested yet; see [[ingest-plan]].
 
 ## ADR threads
 
-_Thread pages in `sources/adr-thread-*` that cover this area (P3)._
+[[adr-thread-wave48-egui-studio]], [[adr-thread-studio-electron]]
 
 ## Items
 

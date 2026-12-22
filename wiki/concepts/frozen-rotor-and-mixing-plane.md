@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, rotating, turbomachinery, mixing-plane]
-sources: [ref-liu-hasegawa-2026-vpm-mrf-sliding, ref-chima-1998-nasa-tm-206613]
+sources: [ref-liu-hasegawa-2026-vpm-mrf-sliding, ref-chima-1998-nasa-tm-206613, adr-thread-turbomachinery-interfaces-and-blade-passages]
 builds_on: [relative-and-absolute-velocity-formulations]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -34,5 +34,6 @@ A steady simulation of a rotor next to a stator has to decide how the two talk t
 ## How rcfd uses it
 
 - **Mixing plane in rcfd:** a stage interface between a frozen-rotor zone and a stationary zone in the steady loop (F-126, ADR 0055, ADR 0059); circumferential averaging in radial bands conserving mass, angular momentum and normal momentum flux, passed downstream as a fixed absolute velocity, band pressure passed back, under-relaxed (`relax` 0.5); not delivered: transient and coupled solvers, compressible mixed-out state, rothalpy, sector periodicity, turbulence or scalar transfer through the plane ([[doc-case-schema-mixing-plane]]).
+- **Since December 2026:** the frozen rotor also runs on `piso`, `pimple` and `coupled` and the mixing plane on `pimple` and `coupled`, opt-in (ADR 1109); the compressible mixed-out state and rothalpy exist in the library only (ADR 1108) ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]). This supersedes "not delivered: transient and coupled solvers" above.
 - **Hub item:** F-126 (frozen-rotor and stage interfaces with sector periodicity) is partial; its acceptance "is not attempted" ([[f-126]]).
 - **Frozen rotor on FAN-01:** the steady rotating-frame solve does not reach its expected operating point ([[mrf]], [[fan-01]]).
