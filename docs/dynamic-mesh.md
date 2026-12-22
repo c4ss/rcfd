@@ -262,7 +262,8 @@ which the rotor does not turn. It is off by default and has no case key. A turni
 interface face then joins two cells that have moved against each other.
 
 **With the opt-in a rotor that starts after a rest gets a pressure pulse** in its first turning step, because the defect that
-the rest has built up is dropped there; it grows as `1/dt`. Without the opt-in there is no such switch. Use it for a rotor that stays at
+the rest has built up is dropped there. On 144 x 8 against 120 x 8 cells it is `6.8e-3` of the largest pressure at `dt = 0.005` and
+`1.4e-2` at `dt = 0.0025`; it grows as `1/dt` and halves in about one step. Without the opt-in there is no such switch. Use it for a rotor that stays at
 rest, or to compare with a frozen join.
 
 It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar

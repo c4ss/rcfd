@@ -138,3 +138,70 @@ of the set-up, not of the code: a step with one trial does not show that each tr
 Corrected set-up: the torque scale of S is `1e-20` N m, so that the first trial is accepted only if its residual is below `1e-30` N m. The
 limits, the flow and the code are unchanged. The first set-up stays as the ignored record `s_a_solved_rotor_at_rest_known_miss`, and
 S2 moves to a test of its own, as it was.
+
+## Addendum 1: results (2026-12-22)
+
+"Registered" is the one run on eabafe188. After amendment 1 the api test file ran once more; every other row gave the same digits.
+
+| Check | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| Z1, Z2 (annulus): largest of u, k, omega, nu_t; p | `1e-12` | `8.7e-16`; `4.5e-14` | yes |
+| Z3, Z4 (sector) | `1e-12` | 0 in every field | yes |
+| ZL1, ZL2 (annulus): u; p | `1e-12` | `3.7e-16`; `6.4e-14` | yes |
+| ZL3, ZL4 (sector) | `1e-12` | 0, 0 | yes |
+| U1 velocity; pressure: UTc, UTd, US, RU, RS | `1e-10` | at most `2.4e-14`; `3.6e-13` | yes |
+| U2 GCL, nine runs | `1e-12` | `1.35e-14` | yes |
+| U3 continuity | `1e-9` | `5.4e-12` | yes |
+| U4 interface flux | `1e-10` | `3.2e-14` | yes |
+| X0 non-orthogonality | 70 deg | 49.20 | yes |
+| T turning steps with equal bits | all | NAc 48 of 48, FS 220 of 220 | yes |
+| H Euler and BDF2, both pairs: u; p | `1e-12` | `7.8e-16`; `5.0e-14`, kept in every step | yes |
+| S solved rotor at rest: u; p | `1e-12` | `3.7e-16`; `4.8e-14` | yes |
+| **S iterations** | at least 2 | sector 2, **annulus 1** | **no**; 2 and 2 after amendment 1 |
+| S2 solved turning rotor | equal bits | 5 of 5 steps on both pairs | yes |
+| DR deforming rotor at rest | `1e-12` | 0, 0 in all three parts | yes |
+| DS | `1e-12` | `6.7e-15`, `4.1e-15` | yes |
+| E refusals | as stated | as stated | yes |
+| B the existing suites | 0 failed | 0 failed, none edited | yes |
+
+P, recorded, RA with the opt-in against without (velocity, pressure), and the change of the pressure over that step with and without:
+
+| Step | `dt` 0.005 | change | `dt` 0.0025 | change |
+| --- | --- | --- | --- | --- |
+| last turning | 0, 0 | `2.49e-2`, `2.49e-2` | 0, 0 | `1.24e-2`, `1.24e-2` |
+| first at rest | `7.1e-6`, `5.3e-4` | `2.48e-2`, `2.45e-2` | `3.6e-6`, `5.5e-4` | `1.27e-2`, `1.23e-2` |
+| last at rest | `1.4e-4`, `4.7e-4` | `1.78e-2`, `1.78e-2` | `1.5e-4`, `4.9e-4` | `8.94e-3`, `8.94e-3` |
+| **first turning again** | `6.7e-5`, **`6.8e-3`** | `1.93e-2`, `1.78e-2` | `7.1e-5`, **`1.4e-2`** | `1.81e-2`, `8.99e-3` |
+| the next | `3.3e-5`, `3.8e-3` | `1.94e-2`, `1.77e-2` | `3.6e-5`, `7.9e-3` | `1.37e-2`, `9.04e-3` |
+
+So the pulse is there with the opt-in only, doubles when the step is halved and about halves in every step after. The flow decays by itself,
+which is the change that both runs share. The velocity part does not grow.
+
+P2, recorded: Z1 with BDF2 on both sides `8.5e-15` in u, `1.0e-13` in p, `1.2e-14` or less in k, omega and nu_t.
+
+Mutations, five of five caught: MU1 by Z, ZL, S, H, DR, DS (`5.6e-3` in Z1, ADR 1273's own miss); MU2 by the same (`1e-10` to `2.2e-4` in
+velocity, more than the `4e-10` that ADR 1291 saw in one step on one mesh); MU3 by T and S2; MU4 by H with BDF2 alone; MU5 by H, Z3, Z4,
+ZL3, ZL4 and S. MU1 is committed as a patch beside the api test.
+
+Corrections and deviations: amendment 1. The setter of a case refuses `coupled_ddt_correction` too, not only the first two settings of D4.
+The case key is proposed as a follow-up, and so is the defect carried over by overlap (D5); neither was tried. `lead-batch5-1222` (f644bfda9)
+was merged into the branch after these runs, on the lead's word, for its docs fix.
+
+Size (actual): partial; 0; 0; 0; 400000
+
+Decision: **partial** by the registered rule, because S missed in the one registered run. Every row of the acceptance was met in that run.
+The miss is one of set-up in a row beyond the acceptance; no limit and no library line changed after it.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1292, 2026-12-22, partial by its own rule: behind an opt-in in the library (SlidingJoin::set_keep_interface_flux, Simulation::set_sliding_keep_interface_flux; no case key, default runs bit for bit as before) a sliding step in which the rotor does not turn keeps the old flux and its Rhie-Chow defect on the interface faces. At 0 rad/s Z1 to Z4 of ADR 1273 and the four laminar runs equal the frozen join to 6.4e-14 (limit 1e-12; up to 5.6e-3 in velocity without it), and the uniform-flow, volume-balance, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold with it on, also for a rotor that stops and starts. Turning steps keep their bits. Checked with k-omega SST, BDF2, a sub-iterated solved rotation and deforming rotor walls; the planar slider, the step-consistent Rhie-Chow form, the fractional step and coupled_ddt_correction are refused by name. With the opt-in a start from rest has a pressure pulse that a run without it does not have, 6.8e-3 of the largest pressure at dt 0.005 and 1.4e-2 at 0.0025 (recorded). One row beyond the acceptance missed in the registered run by its set-up: the solved rotor at rest on the annulus took 1 iteration against 2, because its torque is zero by symmetry; it is met after amendment 1, no library code changed. Five of five mutations caught.
+
+> gap: The row of a solved rotor at rest (ADR 1292 S, iterations) missed in the registered run by its set-up and holds only after amendment 1. Library only, no case key. The first turning step after a rest still drops the defect (a pressure pulse that grows as 1/dt). Refused with the opt-in: the planar slider, step-consistent Rhie-Chow, fractional step, coupled_ddt_correction.
+
+> Follow-up `keep-interface-flux-case-key`: Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1292; a case with it gives the bits of the library run with set_sliding_keep_interface_flux(true) on the annulus and the sector pair; the planar slider and the settings that ADR 1292 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row.
+
+> Follow-up `interface-defect-by-overlap`: Every limit not stated here is registered in the ADR before the run. Behind an opt-in the old Rhie-Chow defect of the interface faces, divided by the face area, is carried to the new faces as the mean over the old faces they overlap; the pressure pulse at a start from rest of ADR 1292 (6.8e-3 at dt 0.005, 1.4e-2 at 0.0025) no longer grows when the step is halved; the uniform-flow, GCL, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold at their limits, and a run of at least six rotor pitches shows no growth of the defect; without the opt-in every result keeps its bits.
+
+The same entries are in `docs/roadmap/proposals/1292-F-1251.json`.
