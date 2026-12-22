@@ -296,3 +296,9 @@ artifacts are in S (`run-50278161402`).
 Verdict by the decision rule: every row F1 to F5, N5, U1, U2, L1 and G1 holds with no amendment and every mutation was
 caught; **done** on the maintainer's word for 58043cdaf (question 1), which is still to be given; partial until then.
 The roadmap entries of Addendum 1 stand. The gate branch is deleted from origin after this reading.
+
+## Answer of the maintainer (2026-12-22)
+
+The maintainer's answer of 2026-12-22, third list, 2, approves the removal of row R3 of ADR 1212 from `hdf5_chunked_f014` (commit
+58043cdaf). That is option (a) of question 1. The word that clause a5 and the verdict of Addendum 2 waited for is given: F-1231 is **done**. Nothing else is
+approved by it, and no result above changes. Written here on the lead's request.
