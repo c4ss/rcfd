@@ -166,3 +166,14 @@ a check of the whirl and split modes with the term, whose operator holds it.
    - (a) Approve these five digests, re-recorded to the values the run gives; the held branch is merged. **Recommended**: S2 shows that the schema gains only the
      three keys.
    - (b) No key: the opt-in stays in the library, and F-1254 stays partial.
+
+## Amendment 1 (2026-12-22, before any build or run): the order of two held changes
+
+Part B of [ADR 1307](1307-f1074-registration-solid-keys-in-the-schema.md) (local branch `f1307-held-main-keys`) waits for the maintainer too, and it moves the
+same digests as the key of D4. Read from that branch: the digest of `intermediate_schema()`, today `0x0bb60c9a093c4d8c`, is `0x940f0f625b23ef64` there in
+`solid_case_nl_transient_f1142.rs`, `solid_case_nonlinear_default_bits_f973.rs`, `solid_node_set_selectors_f1028.rs` and `solid_rigid_modes_f1080.rs`. In
+`solid_keys_in_schema_f1074.rs` part B takes its own keys out before the digest, so `G1[1]` moves by the key of D4 only.
+
+If both are approved, whichever lands second records its values on top of the first and says so in its ADR. For this item that means: the five digests, and
+the base digest in S2 (`BASE[0]` of `solid_case_rigid_stiffening_key_f1254.rs`), are those of the tree the key is merged into. The values of the registered run are for
+the tree of be2bcb4f1 without part B. The check of S2 stays the same: the schema less the three keys equals the schema before them.
