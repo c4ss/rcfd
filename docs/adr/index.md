@@ -251,7 +251,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1327](1327-f1257-registration-case-key-of-the-kept-interface-flux.md) | F-1257 registration: `[mesh.sliding] keep_interface_flux`, the case key of the kept interface flux | REGISTERED | 2026-12-22 | 1 | F-1257 | todo |
 | [1340](1340-f1258-registration-interface-defect-carried-over-a-turning-step.md) | F-1258 registration: the interface defect carried over a turning step by overlap | REGISTERED | 2026-12-22 | 2 | F-1258 | todo |
 
-## Structural solver (417)
+## Structural solver (418)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -672,6 +672,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1305](1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md) | F-1246 registration: the wall stress of a curved wall that moves along itself | REGISTERED | 2026-12-22 | 1 | F-1246 | todo |
 | [1307](1307-f1074-registration-solid-keys-in-the-schema.md) | F-1074 registration: the solid keys read beside the schema move into it | REGISTERED | 2026-12-22 | 1 | F-1074 | todo |
 | [1333](1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md) | F-1256 registration: the nodal stress per material in a plain static solid case | REGISTERED | 2026-12-22 | 1 | F-1256 | todo |
+| [1352](1352-f1254-registration-stress-stiffening-of-a-rigid-set.md) | F-1254 registration: the stress stiffening of a rigid set | REGISTERED | 2026-12-22 | 1 | F-1254 | todo |
 
 ## Parallel and GPU (2)
 
@@ -969,7 +970,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (110)
+## Quality, docs and validation (111)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1073,7 +1074,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1168](1168-f1195-registration-the-pull-request-check.md) | F-1195 registration: the pull request's required check (selected tests, baseline_hashes, committed mutations) | REGISTERED | 2026-12-16 | 2 | F-1195 | partial |
 | [1236](1236-f1219-registration-a-data-file-under-a-crate-selects-its-readers-and-a-pin-only-workflow-change-selects-no-rust-test.md) | F-1219 registration: a file under a crate that is no Rust source selects the binaries that read it, and a workflow change that only moves an action's pin selects no Rust test | REGISTERED | 2026-12-18 | 1 | F-1219 | done |
 | [1240](1240-f1196-registration-the-job-that-applies-merged-proposals.md) | F-1196 registration: the job that applies merged roadmap proposals on main | REGISTERED | 2026-12-18 | 1 | F-1196 | partial |
-| [1244](1244-f1239-registration-studio-flaky-tests.md) | F-1239 registration: the intermittently failing Studio Playwright tests | REGISTERED | 2026-12-20 | 1 | F-1239 | partial |
+| [1244](1244-f1239-registration-studio-flaky-tests.md) | F-1239 registration: the intermittently failing Studio Playwright tests | REGISTERED | 2026-12-20 | 6 | F-1239 | partial |
 | [1245](1245-f1240-registration-skip-check-on-real-reports.md) | F-1240 registration: the step "no test skipped but the registered ones" on real Playwright reports | REGISTERED | 2026-12-20 | 2 | F-1240 | partial |
 | [1246](1246-f1241-registration-studio-linux-docker-failing-tests.md) | F-1241 registration: the tests that fail in the workflow "Studio Linux test (Docker)" | REGISTERED | 2026-12-20 | 1 | F-1241 | partial |
 | [1247](1247-f1242-registration-the-two-stale-mutation-patches-and-the-check-that-every-patch-applies.md) | F-1242 registration: the two stale mutation patches and the check that every patch applies | REGISTERED | 2026-12-20 | 1 | F-1242 | done |
@@ -1083,8 +1084,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1335](1335-f760-registration-the-25-test-files-read-against-their-describing-adr.md) | F-760 registration: the 25 test files read against the ADR that describes each | REGISTERED | 2026-12-22 | 1 | F-760 | partial |
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-1204 | todo |
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-875 | partial |
+| [1362](1362-f1084-registration-a-sprung-flap-in-a-stream-against-its-own-moment-curve.md) | F-1084 registration: a sprung flap in a stream against the solver's own moment curve | REGISTERED | 2026-12-22 | 3 | F-1084 | todo |
 
-## Records with no item in the file name (293)
+## Records with no item in the file name (294)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1381,3 +1383,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1342](1342-f1283-registration-the-kept-interface-flux-with-the-implicit-periodic-partner.md) | F-1283 registration: the kept interface flux together with the implicit periodic partner | REGISTERED | 2026-12-22 | 2 |  |
 | [1344](1344-f1285-registration-coarse-pre-solve-for-pipe-sweep.md) | F-1285 registration: the coarse pre-solve for pipe_sweep, on the generator path and on a built pipe | REGISTERED | 2026-12-22 | 2 |  |
 | [1350](1350-f1284-registration-the-velocity-excess-of-a-sector-at-the-interface-seam.md) | F-1284 registration: the velocity excess of a sector at the interface seam | REGISTERED | 2026-12-22 | 1 |  |
+| [1358](1358-f1294-registration-check-uses-root-and-no-command-ignores-it.md) | F-1294 registration: `rcfd check` uses `--root`, and no command ignores it | REGISTERED | 2026-12-22 | 2 |  |
