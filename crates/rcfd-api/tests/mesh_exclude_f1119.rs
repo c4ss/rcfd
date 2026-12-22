@@ -338,6 +338,34 @@ fn t1_t2_the_reduced_mesh_is_the_box_built_without_the_block() {
     report("T", &rows);
 }
 
+/// ADR 1281 amendment 3: on F the shared cells have cut faces, which belong to the first zone of the list.
+#[test]
+fn t1f_a_shared_cell_belongs_to_the_first_zone() {
+    let dir = folder("t1f");
+    let (a, b) = (("a", [3..6, 2..4, 0..1]), ("b", [5..8, 2..4, 0..1]));
+    let mut rows = Vec::new();
+    for zones in [vec![a.clone(), b.clone()], vec![b, a]] {
+        let g = Grid {
+            zones,
+            ..plane([false; 2], "", [0..0, 0..0, 0..0])
+        };
+        let names: Vec<&str> = g.zones.iter().map(|z| z.0).collect();
+        let m = built(&text(&write(&g.whole(), &dir, names[0]), &names, ""));
+        let without = g.without();
+        let (d, r) = (topology_differences(&m, &without), geometry(&m, &without));
+        let sizes: Vec<usize> = names.iter().map(|n| m.patch(n).unwrap().size).collect();
+        rows.push((
+            format!("T1 F {names:?}: sizes {sizes:?} (8, 6), differences {d:?}"),
+            d.is_empty() && sizes == [8, 6],
+        ));
+        rows.push((
+            format!("T2 F {names:?}: {r:?} (limit 1e-12)"),
+            r.iter().all(|x| *x <= 1e-12),
+        ));
+    }
+    report("T1f", &rows);
+}
+
 #[test]
 fn nc_the_comparisons_see_another_block_and_a_moved_point() {
     let dir = folder("nc");
