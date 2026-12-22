@@ -1308,7 +1308,8 @@ impl SlidingRun {
             SlidingRun::Planar { .. } if on => {
                 return Err("keeping the interface flux is not available with the planar slider".into())
             }
-            SlidingRun::Planar { .. } => {}
+            // deforming walls: the step at rest is the deforming-mesh step, which keeps the flux already (ADR 1292 D4)
+            SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => {}
         }
         Ok(())
     }
