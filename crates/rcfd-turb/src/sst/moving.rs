@@ -1,0 +1,230 @@
+//! k-omega SST on the sliding rotor-stator mesh (F-1046, ADR 1273 D2 to D4, D8).
+//!
+//! At every step [`KOmegaSst::move_to`] takes the model to the new joined mesh: the cells keep their numbers, everything that
+//! belongs to faces or distances is renewed. The sweeps of the step then solve, per cell,
+//!
+//! ```text
+//! (V1 q1 - V0 q0)/dt + sum_f sigma (phi - m)_f q_f - sum_f sigma Gamma_f (grad q)_f . S_f = V0 (sources)
+//! ```
+//!
+//! with the flux relative to the mesh given by the caller. With the geometric conservation law `V1 - V0 = dt sum_f sigma m_f`
+//! the sources over the old volume `V0` are what keeps a uniform k and omega uniform and equal to the mesh at rest, while
+//! every flux stays conservative. The two faces of a wrap pair take one diffusivity and each other's new value.
+
+use super::{wall_omega, KOmegaSst, SstTime};
+use crate::eddy::patch_faces;
+use crate::wall::wall_distance_periodic;
+use rcfd_core::Result;
+use rcfd_fv::bc::{FixedValue, Profile};
+use rcfd_fv::pimple::closure::SlidingMove;
+use rcfd_fv::{FvMatrix, PeriodicPair, ScalarField};
+use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
+use rcfd_mesh::PatchKind;
+
+/// What the sweeps of a sliding step need beside the model's own state.
+#[derive(Clone)]
+pub(super) struct SstMoving {
+    /// Cell volumes of the start of the step.
+    vol_old: Vec<f64>,
+    /// The wrap pairs of the current mesh.
+    wrap: Vec<PeriodicPair>,
+    /// The pairs that take one diffusivity: the wrap pairs, and the true seams when the model is set to pair them.
+    pub(super) paired: Vec<PeriodicPair>,
+    /// Whether a cell is one of the rotor's.
+    rotor: Vec<bool>,
+    /// The faces between rotor and stator cells: direct interface faces and wrap pairs.
+    interface: Vec<bool>,
+    /// The k flux balance of the last sweep.
+    k_balance: f64,
+}
+
+/// A link of a wrap pair: row, column, coefficient.
+pub(super) type Link = (usize, usize, f64);
+
+impl SstMoving {
+    /// The volumes of the source terms.
+    pub(super) fn source_volumes(&self) -> &[f64] {
+        &self.vol_old
+    }
+
+    /// The time derivative added with the new volumes takes the old value with the old volume.
+    pub(super) fn old_volumes(&self, m: &mut FvMatrix, vol: &[f64], t: &SstTime, old: &[f64]) {
+        for c in 0..vol.len() {
+            m.b[c] += (self.vol_old[c] - vol[c]) / t.dt * old[c];
+        }
+    }
+}
+
+impl KOmegaSst {
+    /// Take the model to the new mesh of a sliding step (ADR 1273 D2); the sweeps until the next call are those of this step.
+    /// Call it after [`KOmegaSst::begin_step`].
+    pub fn move_to(&mut self, step: &SlidingMove) -> Result<()> {
+        let g = step.geom.clone();
+        let mesh = &g.mesh;
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        // D3: the walls of the current mesh and their images one period away
+        let wall_dist = wall_distance_periodic(&g, &walls)?;
+        let wall_faces = patch_faces(&g, &walls);
+        let own = mesh.owner();
+        let mut cell_wall_face = vec![usize::MAX; g.n_cells()];
+        for &f in &wall_faces {
+            let best = &mut cell_wall_face[own[f]];
+            if *best == usize::MAX || g.dn[f - g.n_internal] < g.dn[*best - g.n_internal] {
+                *best = f;
+            }
+        }
+        // Menter's wall value where the height of the wall cells changed
+        for name in &walls {
+            let (Some(new), Some(old)) = (mesh.patch(name), self.geom.mesh.patch(name)) else {
+                continue;
+            };
+            let y: Vec<f64> = new.faces().map(|f| g.dn[f - g.n_internal]).collect();
+            let y0 = old.faces().map(|f| self.geom.dn[f - self.geom.n_internal]);
+            if y.len() == new.size && y.iter().zip(y0).all(|(a, b)| (a - b).abs() <= 1e-12 * b) {
+                continue;
+            }
+            let vals = y.iter().map(|&y| [wall_omega(self.nu, y), 0.0, 0.0]).collect();
+            self.omega
+                .set_bc(&g, name, Box::new(FixedValue(Profile::PerFace(vals))))?;
+        }
+        for (i, w) in self.wall_nut.iter_mut().enumerate() {
+            w.0 = wall_faces[i];
+        }
+        let mut rotor = vec![false; g.n_cells()];
+        step.rotor_cells.iter().for_each(|&c| rotor[c] = true);
+        let nei = mesh.neighbour();
+        let mut interface: Vec<bool> = (0..mesh.n_faces())
+            .map(|f| f < g.n_internal && rotor[own[f]] != rotor[nei[f]])
+            .collect();
+        for p in mesh.patches() {
+            if p.kind == PatchKind::Cyclic && step.wrap_patches.contains(&p.name.as_str()) {
+                p.faces().for_each(|f| interface[f] = true);
+            }
+        }
+        let pairs = g.periodic_pairs()?;
+        let wrap: Vec<PeriodicPair> = pairs.iter().filter(|p| interface[p.f]).copied().collect();
+        let paired = if self.seam_pairs.is_some() {
+            pairs.clone()
+        } else {
+            wrap.clone()
+        };
+        if self.seam_pairs.is_some() {
+            self.seam_pairs = Some(pairs);
+        }
+        self.wall_dist = wall_dist;
+        self.wall_faces = wall_faces;
+        self.cell_wall_face = cell_wall_face;
+        self.geom = g;
+        self.moving = Some(SstMoving {
+            vol_old: step.vol_old.to_vec(),
+            wrap,
+            paired,
+            rotor,
+            interface,
+            k_balance: 0.0,
+        });
+        Ok(())
+    }
+
+    /// The wall faces of the current mesh, in the order of [`KOmegaSst::y_plus`].
+    pub(crate) fn wall_faces(&self) -> &[usize] {
+        &self.wall_faces
+    }
+
+    /// The balance of the k flux over the sliding interface in the last sweep (ADR 1273 D8): the flux out of the rotor cells
+    /// plus the one out of the stator cells through the interface faces and wrap pairs, each from its own rows, over the sum
+    /// of the magnitudes. `None` before the first sliding step.
+    pub fn interface_k_balance(&self) -> Option<f64> {
+        self.moving.as_ref().map(|m| m.k_balance)
+    }
+
+    /// The relative tolerance of the k and omega solves (library option `linear_tolerance`, ADR 1273 D9).
+    pub(crate) fn set_linear_tolerance(&mut self, value: &str) -> std::result::Result<(), String> {
+        match value.parse::<f64>() {
+            Ok(t) if t > 0.0 && t < 1.0 => {
+                self.solver.tol_rel = t;
+                self.solver.tol_abs = self.solver.tol_abs.min(1e-2 * t);
+                Ok(())
+            }
+            _ => Err(format!("linear_tolerance = '{value}': give a number between 0 and 1")),
+        }
+    }
+
+    /// The implicit couplings of the wrap pairs for the relative flux `phi` and the diffusivity `gamma`: what the periodic
+    /// condition puts on the right side with the partner's last value.
+    fn wrap_links(&self, wrap: &[PeriodicPair], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
+        let g = &self.geom;
+        let own = g.mesh.owner();
+        let mut links = Vec::with_capacity(2 * wrap.len());
+        for p in wrap {
+            let span = g.dn[p.f - g.n_internal] + g.dn[p.g - g.n_internal];
+            for (f, q) in [(p.f, p.g), (p.g, p.f)] {
+                let a = phi[f].min(0.0) - gamma[f] * g.mesh.face_area(f) / span;
+                links.push((own[f], own[q], a));
+            }
+        }
+        links
+    }
+
+    /// Solve `m x = b`, in a sliding step with the partners of the wrap pairs at the new level; `x` enters with the values of
+    /// the start of the sweep. Returns the couplings it solved with.
+    pub(super) fn solve_moving(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
+        let links = match &self.moving {
+            Some(v) => self.wrap_links(&v.wrap, phi, gamma),
+            None => Vec::new(),
+        };
+        if links.is_empty() {
+            m.solve(x, &self.solver);
+            return links;
+        }
+        let csr = m.a.to_csr();
+        let mut t: Vec<Link> = (0..csr.n)
+            .flat_map(|r| (csr.row_ptr[r]..csr.row_ptr[r + 1]).map(move |i| (r, i)))
+            .map(|(r, i)| (r, csr.col[i], csr.val[i]))
+            .collect();
+        for &(r, c, a) in &links {
+            m.b[r] += a * x[c];
+            t.push((r, c, a));
+        }
+        let a = CsrMatrix::from_triplets(csr.n, t);
+        let ctl: &SolveControl = &self.solver;
+        bicgstab(&a, &m.b, x, &Ilu0::new(&a), ctl);
+        links
+    }
+
+    /// Record the k flux balance over the interface of the sweep that took `fld` (its start values) to `new` with the wrap
+    /// couplings `links` of its solve.
+    pub(super) fn record_k_balance(
+        &mut self,
+        fld: &ScalarField,
+        new: &[f64],
+        phi: &[f64],
+        gamma: &[f64],
+        links: &[Link],
+    ) {
+        let Some(mv) = &self.moving else { return };
+        let only = |v: &[f64]| -> Vec<f64> {
+            v.iter()
+                .zip(&mv.interface)
+                .map(|(x, &on)| if on { *x } else { 0.0 })
+                .collect()
+        };
+        let (phi, gamma) = (only(phi), only(gamma));
+        // net outflow of every cell through the interface faces
+        let mut out: Vec<f64> = self
+            .transport(fld, &phi, &gamma)
+            .residual(new)
+            .iter()
+            .map(|r| -r)
+            .collect();
+        for &(r, c, a) in links {
+            out[r] += a * (new[c] - fld.values[c]);
+        }
+        let side = |rotor: bool| -> f64 { out.iter().zip(&mv.rotor).filter(|x| *x.1 == rotor).map(|x| x.0).sum() };
+        let scale: f64 = out.iter().map(|x| x.abs()).sum();
+        let balance = (side(true) + side(false)).abs() / scale.max(1e-300);
+        if let Some(mv) = &mut self.moving {
+            mv.k_balance = balance;
+        }
+    }
+}

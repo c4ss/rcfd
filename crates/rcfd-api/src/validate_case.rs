@@ -12,6 +12,9 @@
 //! F-1079 (ADR 1077) adds the mesh-topology codes of ADR 0941 on the mesh the checks above build: MG002 a region with
 //! no members, MG003 a face-connected component with no pressure reference of its own, MG005 an element set whose skin
 //! is not a closed manifold, MG006 duplicated points (a warning).
+//!
+//! F-1117 (ADR 1276) adds the role of every region per physics ([`participation`]) to the region nodes of the set-up graph,
+//! and VC260, a region with two roles in one physics.
 
 use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
@@ -63,6 +66,7 @@ pub struct Report {
 }
 
 mod feature_rules;
+pub mod participation;
 pub mod setup_graph;
 
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
@@ -838,12 +842,18 @@ fn flow(input: &Input) -> Report {
         pairs(m, &mut out);
         topology_flow(m, &settings, &mut out);
     }
+    let mut graph = setup_graph::flow(&settings, mesh.as_ref());
+    if let Some(m) = &mesh {
+        let roles = participation::derive(&settings, participation::RegionMesh::Flow(m));
+        out.extend(roles.diagnostics(input));
+        roles.mark_graph(&mut graph);
+    }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     Report {
         kind: "flow",
         diagnostics: out,
         spec,
-        setup_graph: setup_graph::flow(&settings, mesh.as_ref()),
+        setup_graph: graph,
     }
 }
 
@@ -949,11 +959,21 @@ fn solid(input: &Input) -> Report {
     if let Some(s) = &built {
         topology_solid(s.model.mesh(), &mut out);
     }
+    let mut graph = setup_graph::solid(raw.as_ref(), sets);
+    // a case whose node sets cannot be made has VS110 above, and no roles
+    if let Ok(Some(roles)) = catch_unwind(AssertUnwindSafe(|| {
+        let m = case.mesh_with_sets().ok()?;
+        let file = crate::features::solid_settings(input.text).ok()?;
+        Some(participation::derive(&file, participation::RegionMesh::Solid(&m)))
+    })) {
+        out.extend(roles.diagnostics(input));
+        roles.mark_graph(&mut graph);
+    }
     Report {
         kind: "solid",
         diagnostics: out,
         spec,
-        setup_graph: setup_graph::solid(raw.as_ref(), sets),
+        setup_graph: graph,
     }
 }
 

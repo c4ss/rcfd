@@ -228,7 +228,7 @@ pub fn check_object(mesh: &Mesh, q: &QualityReport, budget: usize) -> Value {
 }
 
 /// A refusal of a case's mesh file (1004), located at `mesh.file`.
-fn refused_file(rel: &str, message: String) -> RpcError {
+pub(crate) fn refused_file(rel: &str, message: String) -> RpcError {
     let diags = vec![Diagnostic {
         path: "mesh.file".into(),
         line: None,

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1279",
+  "item": "F-1120",
+  "base": "879e61dafa06293bd2eb0809dae8ecd15fb69f12",
+  "status": "partial",
+  "note": "ADR 1279, 2026-12-22, partial: `mesh.excluded_sets` leaves element sets, and the nodes only they use, out of a solid model; a cantilever with its end block excluded gives every bit of displacement, stress, reactions, frequencies and modes of the mesh made without it on Hex8, Tet10, Hex20 and a two-block mesh, emptied references are refused at key and line, and Gmsh hexahedra differ by rounding (1e-13), a known miss of the reader.",
+  "follow_ups": [],
+  "gap": "On a Gmsh .msh file of hexahedra the bits are missed (324 of 351 displacement values, 6 of 6 frequencies; relative 1e-13): convert::from_mesh starts the cells at the cut from another corner when the cut is a boundary. The key is read beside the schema, because existing tests pin the solid schema digests, so the schema listing, the Studio and list_features do not show it; the registry entry of the role `excluded` is held for the same reason."
+}

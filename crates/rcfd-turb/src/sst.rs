@@ -47,6 +47,8 @@ use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod moving;
+
 /// `beta*` (and `C_mu` of the k-epsilon family).
 pub const BETA_STAR: f64 = 0.09;
 const A1: f64 = 0.31;
@@ -139,6 +141,7 @@ pub fn wall_omega(nu: f64, y: f64) -> f64 {
 }
 
 /// Time levels of a transient run (F-286, ADR 0199 D1).
+#[derive(Clone)]
 struct SstTime {
     /// Time scheme of the step in progress.
     scheme: TimeScheme,
@@ -151,6 +154,7 @@ struct SstTime {
 }
 
 /// k-omega SST model state (steady; transient after [`KOmegaSst::begin_step`]).
+#[derive(Clone)]
 pub struct KOmegaSst {
     /// Geometry.
     pub geom: Arc<FvGeometry>,
@@ -198,6 +202,8 @@ pub struct KOmegaSst {
     time: Option<SstTime>,
     /// The periodic pairs when every pair takes one diffusivity (F-295, ADR 0205); `None`: each face its owner's value.
     seam_pairs: Option<Vec<PeriodicPair>>,
+    /// The sliding step in progress (F-1046, ADR 1273); `None` on every mesh at rest.
+    moving: Option<moving::SstMoving>,
 }
 
 impl KOmegaSst {
@@ -266,6 +272,7 @@ impl KOmegaSst {
             started: false,
             time: None,
             seam_pairs: None,
+            moving: None,
         })
     }
 
@@ -316,7 +323,8 @@ impl KOmegaSst {
     /// `effective_viscosity` of the cell values `a`, with one value per periodic pair when it is set (ADR 0205 D1).
     fn face_diffusivity(&self, a: &[f64], wall_nut: &[(usize, f64)]) -> Vec<f64> {
         let mut v = effective_viscosity(&self.geom, self.nu, a, wall_nut);
-        if let Some(pairs) = &self.seam_pairs {
+        let pairs = self.moving.as_ref().map(|m| &m.paired).or(self.seam_pairs.as_ref());
+        if let Some(pairs) = pairs {
             pair_periodic_faces(pairs, self.geom.mesh.owner(), self.nu, a, &mut v);
         }
         v
@@ -417,6 +425,11 @@ impl KOmegaSst {
         let n = g.n_cells();
         let nu = self.nu;
         let vol = g.mesh.cell_volumes().to_vec();
+        // ADR 1273: the sources of a sliding step are integrated over the volumes of its start
+        let vol_src = self
+            .moving
+            .as_ref()
+            .map_or_else(|| vol.clone(), |m| m.source_volumes().to_vec());
         let gr = velocity_gradient(&g, u);
         let ub = u.boundary_values(&g);
         let mut s_mag: Vec<f64> = (0..n).map(|c| strain_magnitude(&gr, c)).collect();
@@ -498,17 +511,26 @@ impl KOmegaSst {
         // ---- k equation
         let mut mk = self.transport(&self.k, phi, &gk_f);
         for c in 0..n {
-            mk.b[c] += ptil[c] * vol[c];
-            mk.a.diag[c] += BETA_STAR * wv[c] * vol[c];
+            mk.b[c] += ptil[c] * vol_src[c];
+            mk.a.diag[c] += BETA_STAR * wv[c] * vol_src[c];
         }
         match &self.time {
             // ADR 0199 D1: the time derivative takes the place of the relaxation
-            Some(t) => mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k),
+            Some(t) => {
+                mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k);
+                if let Some(mv) = &self.moving {
+                    mv.old_volumes(&mut mk, &vol, t, &t.k.old);
+                }
+            }
             None => mk.relax(self.relax_turb, &kv),
         }
         let mut knew = kv.clone();
-        mk.solve(&mut knew, &self.solver);
+        let links = self.solve_moving(mk, &mut knew, phi, &gk_f);
         knew.iter_mut().for_each(|x| *x = x.max(1e-12));
+        if self.moving.is_some() {
+            let start = self.k.clone();
+            self.record_k_balance(&start, &knew, phi, &gk_f, &links);
+        }
         self.k.values = knew;
 
         // ---- omega equation
@@ -517,15 +539,20 @@ impl KOmegaSst {
             let beta = mix(f1[c], c_beta);
             let gamma = mix(f1[c], c_gamma);
             let nut_c = nut_now[c].max(1e-30);
-            mw.b[c] += gamma * ptil[c] / nut_c * vol[c];
-            mw.a.diag[c] += beta * wv[c] * vol[c];
+            mw.b[c] += gamma * ptil[c] / nut_c * vol_src[c];
+            mw.a.diag[c] += beta * wv[c] * vol_src[c];
             let cdc = (1.0 - f1[c]) * cd[c];
             let (src, coef) = cross_diffusion_split(cdc, wv[c]);
-            mw.b[c] += src * vol[c];
-            mw.a.diag[c] += coef * vol[c];
+            mw.b[c] += src * vol_src[c];
+            mw.a.diag[c] += coef * vol_src[c];
         }
         match &self.time {
-            Some(t) => mw = add_ddt(t.scheme, mw, &vol, t.dt, &t.w),
+            Some(t) => {
+                mw = add_ddt(t.scheme, mw, &vol, t.dt, &t.w);
+                if let Some(mv) = &self.moving {
+                    mv.old_volumes(&mut mw, &vol, t, &t.w.old);
+                }
+            }
             None => mw.relax(self.relax_turb, &wv),
         }
         for &c in &wall_cells {
@@ -536,7 +563,7 @@ impl KOmegaSst {
             }
         }
         let mut wnew = wv.clone();
-        mw.solve(&mut wnew, &self.solver);
+        self.solve_moving(mw, &mut wnew, phi, &gw_f);
         wnew.iter_mut().for_each(|x| *x = x.max(1e-10));
         self.omega.values = wnew;
 

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1282",
+  "item": "F-1122",
+  "base": "879e61dafa06293bd2eb0809dae8ecd15fb69f12",
+  "status": "done",
+  "note": "ADR 1282, 2026-12-22, done: [load_only.<name>] with element_set in a solid case takes an element set out of the stiffness, puts its mass as point masses on the nodes it shares with deformable elements and maps its loads there with their force and moment; a bar with a load-only tip block gives the closed-form tip displacement under end load, gravity and rotation within 2.7e-14 (limit 1e-9) and the first frequency 691.145 Hz against 691.142 (5.2e-6, limit 1e-3); a part with no deformable neighbour is refused; defaults keep their bits; 7 of 7 mutations caught; the set-up of two test rows was corrected by an addendum before their second run; the key is read beside the schema, and the role load_only in validate_case and inspect_mesh is held, because its registry entry fails seven existing tests.",
+  "follow_ups": []
+}

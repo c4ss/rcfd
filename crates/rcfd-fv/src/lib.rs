@@ -33,6 +33,7 @@ pub mod lumped;
 pub mod masstransfer;
 pub mod mixing_plane;
 pub mod mixture;
+pub mod motion_coupling;
 pub mod motion_mesh;
 pub mod outlets;
 pub mod overset;

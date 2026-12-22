@@ -174,6 +174,10 @@ impl MotionSource for Tap<'_> {
     fn accept(&mut self) {
         self.source.accept();
     }
+
+    fn sectors(&self) -> f64 {
+        self.source.sectors()
+    }
 }
 
 /// Records the motions of a run.
@@ -222,6 +226,22 @@ impl Recorder {
         technique: &mut dyn MeshTechnique,
         s: &mut PimpleSolver,
         dt: f64,
+    ) -> Result<StepInfo, String> {
+        self.step_by(source, technique, s, dt, |source, technique, s, dt| {
+            step_explicit(source, technique, s, dt)
+        })
+    }
+
+    /// The given step of `source` on `technique`, recorded: the trials and the last load are read as the step makes them
+    /// (F-1067, ADR 1274: the sub-iterated step). The parameter has the name of the function it stands in for, so that
+    /// the committed mutation of F-1072 still finds its line.
+    pub fn step_by<T: MeshTechnique + ?Sized>(
+        &mut self,
+        source: &mut dyn MotionSource,
+        technique: &mut T,
+        s: &mut PimpleSolver,
+        dt: f64,
+        step_explicit: impl FnOnce(&mut dyn MotionSource, &mut T, &mut PimpleSolver, f64) -> Result<StepInfo, String>,
     ) -> Result<StepInfo, String> {
         let t0 = s.time;
         let before = source.system().cloned();

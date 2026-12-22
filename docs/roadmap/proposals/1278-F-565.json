@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1278",
+  "item": "F-565",
+  "base": "879e61dafa06293bd2eb0809dae8ecd15fb69f12",
+  "status": "partial",
+  "note": "ADR 1278, 2026-12-22, partial: the random response of the solid case file (table [random_vibration], ADR 0872) gains table and stress_table (CSV files of the rms response with its zero-crossing rate per output, and of the rms stresses, the rms von Mises stress and its rate per integration point), patterns with correlation, and [analysis] type = \"random\" beside the table; for a force, a base direction and three correlated patterns every one of 5740 written numbers has the bits of the library call, through the case file and through rcfd solid; a negative spectrum value, a non-increasing frequency and a correlation that is not positive semi-definite are refused at the key, the line and the entry; cases without the keys keep their bits; 8 of 8 mutations caught; one refusal row beyond the acceptance was met only after an amendment made after its run.",
+  "gap": "Every clause of the acceptance was met in the registered run. Partial by the registered rule alone: the test of one refusal row beyond the acceptance (analysis.modes) demanded one diagnostic where two are given, and passed after an amendment made after its run. Open for the maintainer: report.json of [random_vibration] loses its list of outputs, which the map of written files replaces under the same key.",
+  "follow_ups": []
+}
