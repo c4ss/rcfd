@@ -172,3 +172,66 @@ The tests were written and run on a copy of the base commit, for the digests and
 - Steady cases stop at their iteration limit: exit 5 by hand, state `finished` in the runner.
 - E1 and E2 are over every file of `output/` (E1 with `residuals.jsonl` as it is): all repeated in three runs of the base. Recorded: E1
   0x277c983ef3ba9467, E2 0x888912d724e3f85b, O4 0x250795d2988dc780.
+
+## Addendum 1: results, 2026-12-22
+
+The one registered run, on f6da823b9, release:
+
+| Id | Result | Limit | Verdict |
+|---|---|---|---|
+| T1 | 23 of 23 seeds `failed` before a launch; the reason names the key, "outside the sandbox" and `import_mesh` | 23 of 23 | met |
+| T2 | 3 of 3 with `mem_mb`: `failed` at step 0 with the same words | 3 of 3 | met |
+| T3 | 11 of 11 flow seeds: exit 3 at the key, no hash; without `--root` exit 0 | all | met |
+| T4 | 26 cases of the six example projects: exit 0 | all | met |
+| V1 | 23 of 23 seeds have an error in `validate_case`; 10 of 10 controls have none; 11 of 11 control runs end `finished` | all | met |
+| E1 | 0x277c983ef3ba9467 | the base's | met |
+| E2 | 0x888912d724e3f85b | the base's | met |
+| O1 | 10 of 10 seeds 1004 at the key; 11 entries before and after | 10 of 10 | met |
+| O2 | 34 string keys, none unknown; no key of the list without a schema but the two raw ones | all | met |
+| O3 | 15 writes, all at listed keys; each of the seven is written | all | met |
+| O4 | 7 of 7 run; 0x250795d2988dc780 | the base's | met |
+| B1 | all pass but one: `run_records_adr0734`, `l1_l4_l6_launch_record_replay_and_rerun`, line 205, which fails the same way on the base | pass, or fail the same way on the base | met |
+| Q1 | formatting, clippy, `docs_site`, 404 mutation patches; the process report fails on `docs/adr/index.md` only; the proposals: below | as stated | met but for the proposals |
+
+**The failing test of B1** compares the solver's path as text, and `CARGO_TARGET_DIR` was given with `/` here. Because it stops before
+the test replays the recorded command, it was run once more after the registered run, with the same folder written with `\`: 2 of 2 pass, and
+the replayed command, now with `--root`, gives the same bytes.
+
+**The proposals of Q1.** `roadmap_proposals.py check` reports `stale-base` for both: the items are not in the roadmap of the base commit. In a scratch
+repository whose roadmap holds the two items, both proposals pass. The lead must repeat the check when the items are entered.
+
+Mutations: MU0 (none) passes; MU1 fails T1 and T2; MU2 T1, T2 and V1; MU3 and MU4 T1, T3 and V1 (MU4 also T2); MU5 T1 and V1; MU6 V1 and E1; MU7 T1 and
+T2; MU8 T3; MU9 O1 to O4; MU10 O1, O3 and O4. 10 of 10 caught.
+
+**Changed for users.** A project run whose case reads a file outside the project stops with the refusal above; none of the shipped cases
+does. Under a sandbox, chemistry, table and udf files may now be named through `..` when they stay inside, also in the service. A run by hand is
+as before. `run.json` has no `mesh_hash` for a mesh outside the project.
+
+**Additive golden edit**, in its own commit: `cli:rcfd check --root` and `cli:rcfd run --root` in
+`apps/studio-web/capabilities/inventory.json`, with the counts there and in `docs/studio-coverage.md`.
+
+**Reported, not changed** (by reading): `rcfd-solid-run` joins `output.vtu` and `output.report` to the run's folder and does not ask where
+they lead, so a project run of a solid case can write outside; a follow-up is proposed.
+
+**Not run**: a run on a site, and the integration suites as a whole, which are left to the hosted gate; its result is read by the lead. The Studio's own
+tests were not run here.
+
+Size (agent), actual: done; 0; 0; 0; 450000 (the bytes read are an estimate, not a count).
+
+**Decision by the registered rule**: F-1264 **done**, F-1265 **done**, with the check of the proposals to be repeated by the lead.
+
+## For the lead: roadmap entries
+
+F-1264:
+
+> Status: done
+> Note: ADR 1310, 2026-12-22, done: the runner starts every run with --root <project>; an input outside is refused at its key with how to bring it in, 23 of 23 seeds. Runs by hand and cases inside keep their bytes; validate_case now takes chemistry, table and udf files named through .. inside. 8 of 8 mutations caught. Open: the names a solid project run writes are not asked; validate_case refuses links that stay inside.
+
+F-1265:
+
+> Status: done
+> Note: ADR 1310, 2026-12-22, done: solid_run asks the sandbox for each output file of the one list solid_case::OUTPUT_KEYS (7 keys) and refuses with 1004 at the key before it writes, 10 of 10 seeds. Tests hold the list against every string key of the solid schemas and every write in the solid case's sources; files inside keep their bytes. 2 of 2 mutations caught.
+
+Follow-up, deps F-1264, F-1265: A project run of a solid case writes its files inside its run folder.
+
+> Every limit not stated here is registered in the ADR before the run. A run of a solid case started through the runner refuses, at the key and before the solve, every file of solid_case::OUTPUT_KEYS that leads outside the run's output folder, on at least two seeded cases for each key such a run writes; solid cases whose names stay inside, and rcfd-solid-run started by hand without the option, keep their bytes.

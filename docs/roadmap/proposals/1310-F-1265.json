@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1310",
+  "item": "F-1265",
+  "base": "2d22d2325e613f22d19e9d25839ef891dce17d0f",
+  "status": "done",
+  "note": "ADR 1310, 2026-12-22, done: solid_run asks the sandbox for each output file of the one list solid_case::OUTPUT_KEYS (7 keys) and refuses with 1004 at the key before it writes, 10 of 10 seeds. Tests hold the list against every string key of the solid schemas and every write in the solid case's sources; files inside keep their bytes. 2 of 2 mutations caught.",
+  "follow_ups": []
+}

@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1310",
+  "item": "F-1264",
+  "base": "2d22d2325e613f22d19e9d25839ef891dce17d0f",
+  "status": "done",
+  "note": "ADR 1310, 2026-12-22, done: the runner starts every run with --root <project>; an input outside is refused at its key with how to bring it in, 23 of 23 seeds. Runs by hand and cases inside keep their bytes; validate_case now takes chemistry, table and udf files named through .. inside. 8 of 8 mutations caught. Open: the names a solid project run writes are not asked; validate_case refuses links that stay inside.",
+  "follow_ups": [
+    {
+      "title": "A project run of a solid case writes its files inside its run folder",
+      "deps": [
+        "F-1264",
+        "F-1265"
+      ],
+      "key": "solid-project-run-writes-inside-its-run",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A run of a solid case started through the runner refuses, at the key and before the solve, every file of solid_case::OUTPUT_KEYS that leads outside the run's output folder, on at least two seeded cases for each key such a run writes; solid cases whose names stay inside, and rcfd-solid-run started by hand without the option, keep their bytes."
+    }
+  ]
+}
