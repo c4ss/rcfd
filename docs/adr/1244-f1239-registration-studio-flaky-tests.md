@@ -293,3 +293,65 @@ are in `docs/roadmap/proposals/1244-F-1239.json`.
 
 - 2026-12-20: the test edits 83b19957a (quiet-f995.spec.ts) and 33875833b (runs.spec.ts poll interval) are held, not
   merged. Only this ADR and the proposal of 7ea1bcada are on main; the product fixes of the branch are not merged yet.
+
+## Addendum 2: run-control.spec.ts, the cause of :268, :324 and :372 (2026-12-22)
+
+Hosted ubuntu-24.04 only; no limit moved, no spec edited, no product code changed. Every rule was committed in the
+throwaway workflow before its run; the workflows, logs and scripts are in
+`E:/projects/cfd/w49i-work/f1239-stoprun-scratch/` (`workflows/`, `art*/`). Method of all pairs: both sides in one job,
+order alternating, retries 0; difference of the medians with a 95 % bootstrap interval. Slower: the interval above 0 and
+the difference at least 2 ms (received) or 5 ms (shown). Not slower: the interval's upper end below that size.
+
+"Received" starts when the main process has the engine's answer and ends when the page has the state: the engine's own
+time is not in it. "Shown" ends when the run list's note is in the DOM.
+
+### `project.stop_run`, B minus A in ms
+
+| Run | A | B | Pairs | Received | Shown |
+| --- | --- | --- | --- | --- | --- |
+| 51141645561, 51147223199 | 8c35a729f | cdeb0fe57 (batch 11) | 65 | +1.9 [-2.9, +7.5] undecided | +1.1 [-2.1, +4.9] not slower |
+| the same | 8c35a729f | be2bcb4f1 (batch 13) | 62 | +2.8 [-1.8, +7.6] undecided | +6.0 [+1.0, +7.8] slower |
+| 51144740599 | 7e7b98342 | 8c35a729f | 36 | -0.3 [-2.4, +1.3] not slower | +0.3 [-1.7, +3.4] not slower |
+| 51144740599 | 7e7b98342 | cdeb0fe57 | 39 | +3.2 [-0.2, +7.0] undecided | +2.7 [-0.3, +4.8] not slower |
+| 51144740599 | 8c35a729f | cdeb0fe57 | 41 | +3.7 [+0.3, +7.6] slower | +1.4 [-0.9, +5.4] undecided |
+| 51151661261 (bisection) | e35cf29f3 | 12f649693 (F-1152/F-1153) | 59 | +5.8 [+2.1, +9.3] slower | +4.2 [-1.7, +7.3] undecided |
+| 51156400861 (deferral off on both sides) | e35cf29f3 | 12f649693 | 77 | -0.03 [-0.26, +0.33] not slower | +1.1 [-0.3, +2.6] not slower |
+
+### The cause
+
+Chromium's feature `DeferRendererTasksAfterInput` holds the renderer's other tasks after a key press until the next
+frame. The state with the engine's answer is such a task, and on a machine without a GPU the frame waits for the GPU
+process, which draws in software. In the slow traces (run 51151879416: 11.4, 13.0 and 16.3 ms) the page's main thread is
+idle after the answer while the GPU process works, and the state arrives right after the next frame's commit.
+
+Test of the cause, run 51155572771, commit 12f649693 with the feature on (A) and off (B), 40 repeats each: received
+17.1 to 1.6 ms, -15.5 [-19.0, -12.7]; shown 54.3 to 38.2 ms; values over 20 ms 11 of 29 to 0 of 29; failed repeats
+31 of 40 to 2 of 40. With the feature off on both sides (run 51156400861) 0 of 80 and 3 of 80 repeats failed, the three
+by the wait described below.
+
+The merge 12f649693 does raise the received value as CI measures it. No task longer after it was found: in the traces the
+key handlers, layout, paint, raster and GPU work are alike on both commits, and the difference is gone with the deferral
+off. The reading is that it moves the moment of the answer against the next frame; the shift itself was not traced. So
+there was no task to shorten, and no renderer change was made.
+
+Limits of the evidence: most slow repeats have no trace, because the test ends the Studio when it fails; the traces are of
+an unminified build; no machine with a GPU was measured.
+
+### The 10 s wait for `run_case` or `queue_case` to show
+
+41 of 924 repeats, on every commit measured. In the one failing repeat that was traced (B-4 of run 51151879416)
+`start_run` took 76 ms, the run list already held the new run, and so the request was settled in the first state the page
+got. The run list draws its note (`.rc-pending`) only for a request that is not settled, and `measured()` waits for that
+note: it never comes, though the run is in the list. That the other 40 have the same cause is likely, not shown.
+
+### Questions for the maintainer
+
+1. **The deferral.** (a) The Studio turns `DeferRendererTasksAfterInput` off, after a measurement on a machine with a GPU
+   and a check of typing and scrolling; (b) the test's switches (`RCFD_TEST_ELECTRON_ARGS` in `ci.yml`) turn it off for the
+   hosted ubuntu job only, which then no longer measures the Studio as shipped; (c) nothing, and the test stays red often.
+   Recommendation: (a): on a slow display it shows an answer about 16 ms sooner, and the limits stay as they are.
+2. **The wait for the note.** (a) `measured()` also accepts the run's own row where the request is settled at once (an edit
+   of an existing spec); (b) the run list shows the note for at least one frame. Recommendation: (a): the Studio is right
+   not to announce a wait that is over.
+
+Status: F-1239 stays partial. The causes of :268, :324 and :372 are named, the fixes wait for these answers.
