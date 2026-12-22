@@ -7,8 +7,8 @@
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::make_event;
-use rcfd_api::solid_case::{modal_vtu_string, run, SolidCase, SolidOutcome, SolidRun};
-use rcfd_post::solid_output::{solid_fields, solid_vtu_string};
+use rcfd_api::solid_case::{modal_vtu_string, run, static_vtu_string, SolidCase, SolidOutcome, SolidRun};
+use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
 use std::io::Write;
@@ -199,7 +199,9 @@ pub fn main_args(args: &[String]) -> i32 {
     if let Err(m) = write_outputs(&mut r, &out) {
         return s.finish(EXIT_FAIL, &m);
     }
-    if let (Some(dir), SolidOutcome::Static { .. }) = (&a.store_dir, &r.outcome) {
+    // the store holds cells of volume elements: a case with shell sections has none (F-1040, ADR 1288)
+    let store = a.store_dir.as_ref().filter(|_| r.setup.shell_sections.is_none());
+    if let (Some(dir), SolidOutcome::Static { .. }) = (store, &r.outcome) {
         if let Err(m) = store_fields(&r, dir) {
             return s.finish(EXIT_FAIL, &format!("field store: {m}"));
         }
@@ -228,7 +230,7 @@ pub fn write_outputs(r: &mut SolidRun, dir: &Path) -> Result<(), String> {
     if !r.setup.vtu.is_empty() {
         let p = dir.join(&r.setup.vtu);
         let text = match &r.outcome {
-            SolidOutcome::Static { result, .. } => solid_vtu_string(&r.setup.model, result),
+            SolidOutcome::Static { result, .. } => static_vtu_string(&r.setup, result),
             SolidOutcome::Modal(m) => modal_vtu_string(&r.setup.model, m),
         }
         .map_err(|e| format!("output.vtu: {e}"))?;

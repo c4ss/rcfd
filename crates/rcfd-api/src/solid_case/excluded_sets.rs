@@ -261,6 +261,8 @@ impl SolidCase {
                 });
             }
         }
+        // F-1040 (ADR 1288 D6)
+        case.exclude_shell_sections(|set| Kind::Element.holds(full, set) && !Kind::Element.holds(small, set));
         case
     }
 }

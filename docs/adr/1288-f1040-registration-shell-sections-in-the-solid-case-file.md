@@ -206,3 +206,16 @@ Ply stresses and failure indices (F-1041). A pressure on shells, moments as load
 solids at shared nodes. A layup on Shell3. The other membranes of Shell3 and Shell4. Stresses of solid elements beside shells in
 the static output. Warped facets. The tables D6 refuses. The table in the schema listing, the Studio inventory and the registry
 (D9).
+
+## Amendment 1 (2026-12-22, before any run)
+
+Written after the code and the tests compile, before the first run. No limit of a quantity changes.
+
+- **A count.** Row R1 says "11 of 11", but the cases it lists are 12 (two each of the native file without a section, the solid
+  set, the unknown set, the thickness and the shared nodes; the ply thickness; the ply material). The test asks 12 of 12.
+- **One more file.** `crates/rcfd-workspace/src/solid_run.rs` (a project run from the Studio) wrote the static `.vtu` by the library
+  call itself and stores cell fields of volume elements, so a static case with shell sections would fail there after its solve.
+  It now writes the `.vtu` of D7 and stores no cell fields for such a case. Its test `solid_run_f990` (`rcfd-workspace`,
+  unedited) joins D4, and the crate joins the format and clippy checks.
+- **Separate targets.** The mutated copies and the copy of H1 are built in target folders of their own (the finding of ADR 1285,
+  addendum 1).
