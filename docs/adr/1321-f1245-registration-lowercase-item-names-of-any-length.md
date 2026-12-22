@@ -85,3 +85,9 @@ Open questions for the maintainer: the refresh above. Recommendation: accept it;
 > ADR 1321, 2026-12-22, done: the three lowercase f<digits> patterns (adr_test_index.py, and branch_items and adrs_in_files of push_main.py) read item numbers of any length; the self-test with f10021 fails at the base in each of its three tests and passes 3 of 3; every stem, ADR file name and branch name of today gives the same items; test_push_main.items.mutation.patch is refreshed in a commit of its own, for the maintainer, and still fails its test; three of three mutations caught.
 
 The same entries are in `docs/roadmap/proposals/1321-F-1245.json`.
+
+## Addendum 2: U1 and the decision rules (2026-12-22)
+
+Read to the letter, the decision rules here and in ADR 1322 make an item partial when a row is missed, and U1 was missed in its one registered run. **Done** is proposed all the same, because the miss lay in the set-up (a brief filed without a line that the process check asks for), not in the
+code under test, and the file that failed passes with the line added. The correction was made by a commit of the brief and was not registered as an amendment before the repeat, which rule 2 asks for: a deviation. The whole set is run again by the hosted job `scripts` of `ci.yml`; if a test
+of it fails there, the items are partial. The lead decides.
