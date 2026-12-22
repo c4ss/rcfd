@@ -132,3 +132,12 @@ co-simulated flows. The smoothing inside `RotorDeformation`: a rotor tilted in i
 ## Open questions for the maintainer
 
 1. Which defaults change, if any, once the list H exists. Options: (a) none, the opt-in stays; (b) C1 alone; (c) both. My recommendation waits for the list. No default changes in this item.
+
+## Amendment 1 (2026-12-22, before any build or run)
+
+Found by arithmetic while writing the tests. No limit changes.
+
+- **P and Q, the twist** is `0.2 (z/0.4)(1.5 - r)/0.5` rad, not `0.8`. With `0.8` the edges of the inner wall lean by 63 degrees, and at the interface the line between two cell centres can pass the limit of 70 degrees at which the join refuses its step. With `0.2` they lean by up to 27 degrees, and the interface stays near 64 degrees at worst.
+- **C, the motion** is up to 0.003 in steps of 0.02. With 0.03 in 0.002 the walls would move at up to 30 m/s, 25 times the speed of sound of the start state. Now it is at most 0.3 m/s. The two cuts still differ by about `1e-5` of a cell.
+- **K, the renumbered file** has its nodes in a random order and each hexahedron written from a random corner of its lower face. The order of the nodes alone leaves the first corners of the faces as they are, so C1 could not act and K2 would control nothing.
+- **Names.** In the tables `C1` is also a row, that of the compressible step. Where a text speaks of a cause, C1 is the plane and C2 the cut; the mutation MU7 and the rows X1 and X2 mean the row.
