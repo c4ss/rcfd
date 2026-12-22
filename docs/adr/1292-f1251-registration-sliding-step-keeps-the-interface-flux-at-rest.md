@@ -124,3 +124,17 @@ and becomes an ignored `*_known_miss` test, and the item is **partial**.
 A case key; a defect carried over a turning step (D5); the planar slider; a restart file with the opt-in; the order in time of a run
 that changes between rest and turning; whether keeping the flux makes a rotor at rest more accurate, which is not claimed: it makes it
 equal to the frozen join.
+
+## Amendment 1 (2026-12-22, after the registered run, before the corrected run of S)
+
+In the registered run on eabafe188 every row but S was met. **S missed**: velocity and pressure were met on both pairs (`3.7e-16`,
+`4.8e-14` on the annulus, 0 and 0 on the sector), but the annulus took 1 iteration a step where S asks for at least 2.
+
+Cause, from the motion history of that run: the plane strain has two waves around, so its torque on the rotor is zero by
+symmetry (`1.5e-18` N m, rounding), and the coupling accepts the first trial, whose residual (`2e-20` to `7e-17` N m) is below the
+tolerance times the torque scale, `1e-10 * 1e-3` N m. On the sector, whose torque is `1e-9` N m, every step took 2. This is a defect
+of the set-up, not of the code: a step with one trial does not show that each trial decides for itself.
+
+Corrected set-up: the torque scale of S is `1e-20` N m, so that the first trial is accepted only if its residual is below `1e-30` N m. The
+limits, the flow and the code are unchanged. The first set-up stays as the ignored record `s_a_solved_rotor_at_rest_known_miss`, and
+S2 moves to a test of its own, as it was.

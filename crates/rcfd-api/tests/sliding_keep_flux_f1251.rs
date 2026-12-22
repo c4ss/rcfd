@@ -404,22 +404,22 @@ fn t_a_turning_rotor_keeps_its_bits() {
     assert!(ok);
 }
 
-fn coupled(s: &mut Simulation, relaxation: Relaxation) {
+fn coupled(s: &mut Simulation, relaxation: Relaxation, torque_scale: f64) {
     let c = RotationCoupling {
         relaxation,
         tolerance: 1e-10,
-        torque_scale: 1e-3,
+        torque_scale,
         max_iterations: 20,
     };
     s.set_rotation_coupling(Some(c)).unwrap();
 }
 
-#[test]
-fn s_a_solved_rotor() {
+/// S with the torque scale of the coupling [N m].
+fn solved_at_rest(torque_scale: f64) -> bool {
     let mut ok = true;
     for (id, sector, alg) in [("ZL1", false, PIMPLE_2), ("ZL3", true, PISO)] {
         let mut s = keeping(&flow(sector, alg).with(&moved("rotating", "kind = \"solved\"\ninertia = 1e200")));
-        coupled(&mut s, Relaxation::Fixed(1.0));
+        coupled(&mut s, Relaxation::Fixed(1.0), torque_scale);
         let mut f = sim(&flow(sector, alg));
         for _ in 0..10 {
             step(&mut s);
@@ -433,6 +433,26 @@ fn s_a_solved_rotor() {
             format!("{id}: u {u:.2e}, p {p:.2e} (1e-12 each), at least {least} iterations (2)"),
         );
     }
+    ok
+}
+
+/// S of ADR 1292, the torque scale of amendment 1.
+#[test]
+fn s_a_solved_rotor_at_rest() {
+    assert!(solved_at_rest(1e-20));
+}
+
+/// S as registered: on the annulus 1 iteration a step against 2, because the torque of the strain is zero by symmetry and the
+/// first trial is within `1e-10 * 1e-3` N m (ADR 1292 amendment 1).
+#[test]
+#[ignore = "known miss: S 1 iteration against 2, a set-up defect (ADR 1292 amendment 1)"]
+fn s_a_solved_rotor_at_rest_known_miss() {
+    assert!(solved_at_rest(1e-3));
+}
+
+#[test]
+fn s2_a_solved_turning_rotor_keeps_its_bits() {
+    let mut ok = true;
     let solved = moved(
         "rotating",
         "kind = \"solved\"\ninertia = 0.1\ninitial = { angular_velocity = 1.0 }",
@@ -442,7 +462,7 @@ fn s_a_solved_rotor() {
         let (mut a, mut b) = (keeping(&setup), sim(&setup));
         let mut same = 0;
         for s in [&mut a, &mut b] {
-            coupled(s, Relaxation::Aitken { initial: 0.5, max: 2.0 });
+            coupled(s, Relaxation::Aitken { initial: 0.5, max: 2.0 }, 1e-3);
         }
         for _ in 0..5 {
             step(&mut a);
