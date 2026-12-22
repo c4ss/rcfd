@@ -77,7 +77,7 @@ pub fn enabled(case: &Case) -> bool {
 pub fn solids_schema() -> Schema {
     Schema::named(
         Schema::object()
-            .doc("A solid cell zone with its own conductivity, density and specific heat (conjugate heat transfer, ADR 0024). Needs energy.enabled and solver.frozen_flow = true")
+            .doc("A solid cell zone with its own conductivity, density and specific heat (conjugate heat transfer, ADR 0024). Needs energy.enabled, and solver.frozen_flow = true or solver.algorithm = coupled")
             .field(
                 "zone",
                 Schema::enumeration("unset", &["unset", "all", "box", "cell_zone", "register"])
