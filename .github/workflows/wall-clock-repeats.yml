@@ -1,0 +1,47 @@
+# The repeated runs of the two wall-clock tests of F-854 on a hosted runner (ADR 1326): A4 of vof_dambreak_amg and I2 of the monitor
+# store, each as it was when it failed in the gate and as it is now, without load and under the loads of ADR 0749. Started by hand:
+#   gh workflow run wall-clock-repeats.yml --ref main
+# A failed run of a test is a result, not a red job. Nothing is uploaded; the rows are in the log and the job summary.
+name: Wall-clock repeats
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  PYTHONUNBUFFERED: "1"
+  # the last commit with the unchanged A4 (ADR 0749)
+  A4_OLD: 0360c638bb65d469348bec289407611640b1845f
+
+jobs:
+  repeats:
+    name: repeats of ${{ matrix.test }}, windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [a4, i2]
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.11"
+      - name: the unchanged A4 from the history
+        if: matrix.test == 'a4'
+        run: |
+          git fetch --depth=1 origin "$A4_OLD"
+          git show "$A4_OLD:crates/rcfd-fv/tests/vof_dambreak_amg.rs" > crates/rcfd-fv/tests/a4_old.rs
+      - name: the series
+        run: python scripts/wall_clock_repeats.py ${{ matrix.test }}
