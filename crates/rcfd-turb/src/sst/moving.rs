@@ -11,7 +11,9 @@
 //! with the flux relative to the mesh given by the caller. With the geometric conservation law `V1 - V0 = dt sum_f sigma m_f`
 //! the sources over the old volume `V0` are what keeps a uniform k and omega uniform and equal to the mesh at rest, while
 //! every flux stays conservative. A BDF2 step (ADR 1286) has the three-level derivative with the volume of each level and the
-//! sources over `(1 + r) V0 - r V00`. The two faces of a wrap pair take one diffusivity and each other's new value.
+//! sources over `(1 + r) V0 - r V00`. The two faces of a wrap pair take one diffusivity and each other's new value. The other
+//! periodic pairs (the true seams of a sector) take the partner's value of the last sweep, or with the option
+//! `periodic_partner` = `new_level` the new one, at rest as well (F-1252, ADR 1302).
 
 use super::{wall_omega, KOmegaSst, SstTime};
 use crate::eddy::patch_faces;
@@ -33,8 +35,8 @@ pub(super) struct SstMoving {
     vol_older: Option<Vec<f64>>,
     /// The volumes of the source terms.
     vol_src: Vec<f64>,
-    /// The wrap pairs of the current mesh.
-    wrap: Vec<PeriodicPair>,
+    /// The pairs whose partner is taken at the new level: the wrap pairs, and the true seams with `implicit_pairs`.
+    implicit: Vec<PeriodicPair>,
     /// The pairs that take one diffusivity: the wrap pairs, and the true seams when the model is set to pair them.
     pub(super) paired: Vec<PeriodicPair>,
     /// Whether a cell is one of the rotor's.
@@ -45,8 +47,8 @@ pub(super) struct SstMoving {
     k_balance: f64,
 }
 
-/// A link of a wrap pair: row, column, coefficient.
-pub(super) type Link = (usize, usize, f64);
+/// A link of a periodic pair: row, column, coefficient.
+type Link = (usize, usize, f64);
 
 impl SstMoving {
     /// The volumes of the source terms.
@@ -124,6 +126,14 @@ impl KOmegaSst {
         } else {
             wrap.clone()
         };
+        let implicit = if self.implicit_pairs.is_some() {
+            pairs.clone()
+        } else {
+            wrap
+        };
+        if self.implicit_pairs.is_some() {
+            self.implicit_pairs = Some(pairs.clone());
+        }
         if self.seam_pairs.is_some() {
             self.seam_pairs = Some(pairs);
         }
@@ -148,7 +158,7 @@ impl KOmegaSst {
             vol_old: step.vol_old.to_vec(),
             vol_older: older.map(|(v, _)| v.to_vec()),
             vol_src,
-            wrap,
+            implicit,
             paired,
             rotor,
             interface,
@@ -181,13 +191,26 @@ impl KOmegaSst {
         }
     }
 
-    /// The implicit couplings of the wrap pairs for the relative flux `phi` and the diffusivity `gamma`: what the periodic
-    /// condition puts on the right side with the partner's last value.
-    fn wrap_links(&self, wrap: &[PeriodicPair], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
+    /// Library option `periodic_partner` (F-1252, ADR 1302): with `new_level` k and omega take the partner's value of every
+    /// periodic pair at the new level, on a mesh at rest and on a moving one; `lagged` (the default) takes the value of the last
+    /// sweep on the true seams. During a moving step it acts from the next step on. The two fields must keep the periodic
+    /// condition on the periodic patches. An error, and no change, when the pairs of the mesh do not match.
+    pub(crate) fn set_periodic_partner(&mut self, value: &str) -> std::result::Result<(), String> {
+        self.implicit_pairs = match value {
+            "lagged" => None,
+            "new_level" => Some(self.geom.periodic_pairs().map_err(|e| e.to_string())?),
+            other => return Err(format!("periodic_partner = '{other}': use lagged or new_level")),
+        };
+        Ok(())
+    }
+
+    /// The implicit couplings of `pairs` for the relative flux `phi` and the diffusivity `gamma`: what the periodic condition
+    /// puts on the right side with the partner's last value.
+    fn pair_links(&self, pairs: &[PeriodicPair], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
         let g = &self.geom;
         let own = g.mesh.owner();
-        let mut links = Vec::with_capacity(2 * wrap.len());
-        for p in wrap {
+        let mut links = Vec::with_capacity(2 * pairs.len());
+        for p in pairs {
             let span = g.dn[p.f - g.n_internal] + g.dn[p.g - g.n_internal];
             for (f, q) in [(p.f, p.g), (p.g, p.f)] {
                 let a = phi[f].min(0.0) - gamma[f] * g.mesh.face_area(f) / span;
@@ -197,16 +220,18 @@ impl KOmegaSst {
         links
     }
 
-    /// Solve `m x = b`, in a sliding step with the partners of the wrap pairs at the new level; `x` enters with the values of
-    /// the start of the sweep. Returns the couplings it solved with.
-    pub(super) fn solve_moving(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) -> Vec<Link> {
-        let links = match &self.moving {
-            Some(v) => self.wrap_links(&v.wrap, phi, gamma),
-            None => Vec::new(),
-        };
+    /// Solve `m x = b` with the partners of the wrap pairs, and of the true seams with `periodic_partner = new_level`, at the new
+    /// level; `x` enters with the values of the start of the sweep.
+    pub(super) fn solve_paired(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) {
+        let pairs = self
+            .moving
+            .as_ref()
+            .map(|v| &v.implicit)
+            .or(self.implicit_pairs.as_ref());
+        let links = pairs.map_or_else(Vec::new, |p| self.pair_links(p, phi, gamma));
         if links.is_empty() {
             m.solve(x, &self.solver);
-            return links;
+            return;
         }
         let csr = m.a.to_csr();
         let mut t: Vec<Link> = (0..csr.n)
@@ -220,19 +245,10 @@ impl KOmegaSst {
         let a = CsrMatrix::from_triplets(csr.n, t);
         let ctl: &SolveControl = &self.solver;
         bicgstab(&a, &m.b, x, &Ilu0::new(&a), ctl);
-        links
     }
 
-    /// Record the k flux balance over the interface of the sweep that took `fld` (its start values) to `new` with the wrap
-    /// couplings `links` of its solve.
-    pub(super) fn record_k_balance(
-        &mut self,
-        fld: &ScalarField,
-        new: &[f64],
-        phi: &[f64],
-        gamma: &[f64],
-        links: &[Link],
-    ) {
+    /// Record the k flux balance over the interface of the sweep that took `fld` (its start values) to `new`.
+    pub(super) fn record_k_balance(&mut self, fld: &ScalarField, new: &[f64], phi: &[f64], gamma: &[f64]) {
         let Some(mv) = &self.moving else { return };
         let only = |v: &[f64]| -> Vec<f64> {
             v.iter()
@@ -248,7 +264,8 @@ impl KOmegaSst {
             .iter()
             .map(|r| -r)
             .collect();
-        for &(r, c, a) in links {
+        // the implicit part of the wrap pairs; the true seams are not the interface, their links are zero here
+        for (r, c, a) in self.pair_links(&mv.implicit, &phi, &gamma) {
             out[r] += a * (new[c] - fld.values[c]);
         }
         let side = |rotor: bool| -> f64 { out.iter().zip(&mv.rotor).filter(|x| *x.1 == rotor).map(|x| x.0).sum() };

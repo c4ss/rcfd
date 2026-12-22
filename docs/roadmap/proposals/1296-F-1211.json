@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1296",
+  "item": "F-1211",
+  "base": "bbed762ccda5a429aaec5e779fb0c6f302eb2b21",
+  "status": "done",
+  "note": "ADR 1296, 2026-12-22, done: prestress = true in [transient.speed_history] adds omega(t)^2 K_sigma of F-396's centrifugal pre-stress and the Euler term rho alpha(t) a x u to the solid transient. At 300 rad/s the rod of F-1073 with a tip traction settles to the static result of F-396's K_eff within 3.2e-12 (limit 1e-8), without the spin softening within 1.3e-12; a point on springs under omega = 1 + t agrees with its equation in the fixed frame within 5.7e-5 (limit 1e-3), order 2; a case on an oblique axis agrees with an integration written in the test within 8.0e-12 (limit 1e-8). The unsymmetric envelope factorisation takes the skew term and is made again whenever omega or alpha changes. Refused at the key: shells, the transformation path, load-only sets, a centrifugal load of the case's own, a body not held, [nonlinear] (9 of 9). 9 of 9 mutations caught; the bytes of cases without the key unchanged. Held with F-1073: the schema row and the registry entry.",
+  "follow_ups": []
+}

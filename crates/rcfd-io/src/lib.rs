@@ -53,11 +53,19 @@ pub mod xdmf;
 /// Read a `.msh` file of either family: Fluent (starts with a parenthesis) or Gmsh (`$MeshFormat`).
 /// The second value lists non-fatal notes, for example Fluent sections that were skipped.
 pub fn read_msh_with_notes(path: impl AsRef<std::path::Path>) -> rcfd_core::Result<(rcfd_mesh::Mesh, Vec<String>)> {
+    read_msh_keeping(path, &mut None)
+}
+
+/// [`read_msh_with_notes`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_msh_keeping(
+    path: impl AsRef<std::path::Path>,
+    failed: &mut Option<rcfd_mesh::mesh::MeshTopology>,
+) -> rcfd_core::Result<(rcfd_mesh::Mesh, Vec<String>)> {
     let path = path.as_ref();
     let bytes = std::fs::read(path)?;
     let first = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
     if first == Some(b'(') || bytes.starts_with(&[0x1f, 0x8b]) || bytes.starts_with(b"\x89HDF") {
-        let (mesh, rep) = fluent::read_bytes(&bytes, &fluent::Options::default())?;
+        let (mesh, rep) = fluent::read_bytes_keeping(&bytes, &fluent::Options::default(), failed)?;
         let mut notes = Vec::new();
         if rep.dimension == 2 {
             notes.push("Fluent 2D mesh extruded to one layer of depth 1 (frontAndBack empty patch)".to_string());
@@ -68,7 +76,7 @@ pub fn read_msh_with_notes(path: impl AsRef<std::path::Path>) -> rcfd_core::Resu
         }
         Ok((mesh, notes))
     } else {
-        gmsh::read_file_with_report(path).map(|(m, r)| (m, r.notes))
+        gmsh::read_file_keeping(path, failed).map(|(m, r)| (m, r.notes))
     }
 }
 

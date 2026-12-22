@@ -565,6 +565,44 @@ harmonics = [0, 2, 3]
 
 This is a twelfth of the thin ring of ADR 0386; the files of the checks are under `crates/rcfd-api/tests/solid_cases_si/`.
 
+## The speed history of the linear transient
+
+`[transient.speed_history]` turns the part of a `[transient]` case with a speed that varies in time
+([ADR 1121](adr/1121-f1073-registration-solid-transient-speed-history.md),
+[ADR 1296](adr/1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md)). The displacements are
+those in the frame that turns with the part. The table is read beside the schema, which does not list it.
+
+```text
+[transient.speed_history]
+times = [0.0, 1.0, 2.0]        # s, increasing; the run lies inside them
+speeds = [0.0, 300.0, 300.0]   # rad/s, one per time, linear in between
+axis = [0.0, 0.0, 1.0]
+origin = [0.0, 0.0, 0.0]       # optional, a point on the axis
+coriolis = true                # optional, default false
+spin_softening = true          # optional, default false
+prestress = true               # optional, default false
+```
+
+The centrifugal load and the load of the angular acceleration on the part's own mass are always there. The three optional keys add
+terms of the displacement:
+
+| Key | Adds, on the left of the equation |
+|---|---|
+| `coriolis` | `2 rho omega a x u'` |
+| `spin_softening` | `-omega^2 M_perp u`, the growth of the centrifugal load with the displacement away from the axis |
+| `prestress` | `omega^2 K_sigma u`, the stiffening by the stress of the centrifugal load, and `rho alpha a x u`, the load of the angular acceleration on the displacement |
+
+`prestress` does not add the spin softening. At constant speed a run with both settles to the static result with the stiffness of
+`[rotating]`, `K + omega^2 (K_sigma - M_perp)`; with one of the two only, half of the effect of the speed on the stiffness is missing.
+
+The pre-stress is that of the centrifugal load alone. The other loads of the case act fully, but their stress does not stiffen
+the part. `prestress` is refused with shells, `[linear_constraints]`, `[rigid_sets]`, `[supports]`, `[load_only]`, a centrifugal load of
+the case's own, `[nonlinear]`, and on a body that its constraints do not hold. The energy `strain` in the report is that of the elastic
+stiffness; it does not contain the work of `K_sigma`.
+
+With one of the three keys each step solves an unsymmetric system, which is factored again whenever the speed or its slope changes:
+at every step of a ramp, once at constant speed.
+
 ## A rigid element set
 
 `rigid_sets.<name>.element_set` makes a region of the mesh rigid (infinite stiffness; F-1121,
@@ -597,6 +635,9 @@ no effect on the result. `set` and `element_set` together are refused.
 - With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is
   refused at `rigid_sets.<name>.element_set`, and `validate_case` reports its two roles (VC260); a set that loses a part is rigid with
   the rest, about the centre of mass of the rest when no `reference` is given (ADR 1284).
+- `validate_case` reports VC263 ([ADR 1301](adr/1301-f1118-registration-checks-of-region-participation.md)) at the key of a rigid
+  region that shares no node with a deformable element of the structure and that no constraint or support holds, and VC262 at
+  `cyclic.low` when an exclusion cuts the pair, or a part of it, off from what holds the model. Both cases build, so only this check says it.
 
 ## Orthotropic materials, the direct harmonic solve and the radiated sound
 
@@ -766,8 +807,9 @@ origin = [0.05, 0.0, 0.0]
 ```
 
 The table has a schema of its own (`mass_properties_schema`), outside the schema of the file. The same numbers are what a
-motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`); the flow case
-has no key for it yet.
+motion's `inertia_from = { solid_case, set }` of ADR 0941 takes (the library entry `rcfd_api::inertia_from`), a key of the flow case's
+`[motions.<name>]`. Elements that `mesh.excluded_sets` or `[load_only]` takes out of the structure give it nothing; `validate_case`
+reports that as VC264, an error when none of the set is left and a warning when a part is missing.
 
 ## Load-only element sets
 
@@ -855,6 +897,11 @@ rotations = ["x", "y", "z"]                # holds the rotations of shell nodes 
   `stress` a static report has `shell_resultants`: the largest membrane force, moment and shear force component per length and
   the largest von Mises stress on the two faces, each with its element. For a layup the faces are those of the outer plies;
   `ply_stresses` gives every ply (below). The `reactions` are forces, without the moments.
+- **Normals.** The node order of a shell gives its normal, and with it the top and bottom faces, the order of the plies and the
+  sense of their angles. `validate_case` reports the set of a section whose normals disagree as the error `MG004`, with the number
+  of edges between shells of opposite order (`misoriented_edges`) and the first of them ([ADR
+  1299](adr/1299-f1247-registration-shell-normals-in-validate-case.md)). Edges with three shells are not counted, and two sections
+  may have opposite normals.
 - **What is left out is named** in the report's `warnings` and on the error stream: an `orientation` of a homogeneous section
   (it has no effect), the stress of solid elements in the same static case, and in a project run the field store and the
   stress monitors.

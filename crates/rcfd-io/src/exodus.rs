@@ -12,9 +12,10 @@
 //! are interior) and node sets named node sets of the [`Mesh`]. Every other element type is refused naming its block, and
 //! a netCDF-4 (HDF5) or CDF5 file is refused (ADR 0048 D7: no HDF5 reader is adopted).
 
-use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
+use crate::common::{build_mesh_keeping, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -83,7 +84,12 @@ pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
 
 /// Read an Exodus II file, with the report.
 pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, ExodusReport)> {
-    read_bytes_with_report(&std::fs::read(path)?)
+    read(&std::fs::read(path)?, &mut None)
+}
+
+/// [`read_file`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<Mesh> {
+    read(&std::fs::read(path)?, failed).map(|(m, _)| m)
 }
 
 /// Read an Exodus II file from its bytes.
@@ -492,6 +498,10 @@ struct Element {
 
 /// Read an Exodus II file from its bytes, with the report (ADR 0951).
 pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, ExodusReport)> {
+    read(data, &mut None)
+}
+
+fn read(data: &[u8], failed: &mut Option<MeshTopology>) -> Result<(Mesh, ExodusReport)> {
     if has_hdf5_signature(data) {
         return bad(
             "netCDF-4 (HDF5) files are not read: no HDF5 reader is adopted (ADR 0048 D7); write the file in netCDF classic or 64-bit-offset form",
@@ -742,7 +752,7 @@ pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, ExodusReport)> {
         node_sets.push((name.clone(), kept));
     }
 
-    let mut mesh = build_mesh(points, cells, surfaces, groups.into_iter().collect())?;
+    let mut mesh = build_mesh_keeping(points, cells, surfaces, groups.into_iter().collect(), failed)?;
     for (name, ids) in node_sets {
         mesh.add_node_set(&name, ids)?;
     }

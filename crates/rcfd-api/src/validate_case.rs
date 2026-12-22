@@ -13,8 +13,16 @@
 //! no members, MG003 a face-connected component with no pressure reference of its own, MG005 an element set whose skin
 //! is not a closed manifold, MG006 duplicated points (a warning).
 //!
+//! F-1248 (ADR 1298) adds MG007 where the read of a mesh fails `Mesh::validate`: the number of faulty cells and the first of
+//! them, by validate's own checks. The VC110 or VS110 before it names the first fault only.
+//!
 //! F-1117 (ADR 1276) adds the role of every region per physics ([`participation`]) to the region nodes of the set-up graph,
 //! and VC260, a region with two roles in one physics.
+//!
+//! F-1118 (ADR 1301) adds VC261 to VC265, regions that do not take part in what the case uses them for
+//! ([`participation_checks`]).
+//!
+//! F-1247 (ADR 1299) adds MG004, a shell element set whose normals disagree ([`shell_normals`]).
 
 use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
@@ -67,7 +75,9 @@ pub struct Report {
 
 mod feature_rules;
 pub mod participation;
+pub(crate) mod participation_checks;
 pub mod setup_graph;
+mod shell_normals;
 
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
@@ -746,6 +756,7 @@ fn flow(input: &Input) -> Report {
                 for d in ds {
                     out.push(coded("VC110", "mesh", d, input, &atts, &settings));
                 }
+                mg007(&settings, input, &mut out);
             }
             Err(e) => out.push(coded(
                 "VC110",
@@ -851,6 +862,9 @@ fn flow(input: &Input) -> Report {
         roles.mark_graph(&mut graph);
     }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
+    if mesh.is_some() {
+        participation_checks::flow(&case, &settings, input, &mut out);
+    }
     Report {
         kind: "flow",
         diagnostics: out,
@@ -931,6 +945,7 @@ fn solid(input: &Input) -> Report {
             for d in ds {
                 out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
             }
+            mg007(&settings, input, &mut out);
         }
         Err(e) => out.push(coded(
             "VS110",
@@ -962,6 +977,7 @@ fn solid(input: &Input) -> Report {
     }
     if let Some(s) = &built {
         topology_solid(s.model.mesh(), &mut out);
+        shell_normals::append(raw.as_ref().unwrap_or(&Value::Null), s.model.mesh(), input, &mut out);
     }
     let mut graph = setup_graph::solid(raw.as_ref(), sets);
     // a case whose node sets cannot be made has VS110 above, and no roles
@@ -973,6 +989,9 @@ fn solid(input: &Input) -> Report {
         out.extend(roles.diagnostics(input));
         roles.mark_graph(&mut graph);
     }
+    if built.is_some() {
+        participation_checks::solid(&case, input, &mut out);
+    }
     Report {
         kind: "solid",
         diagnostics: out,
@@ -983,6 +1002,8 @@ fn solid(input: &Input) -> Report {
 
 /// The registered fraction of the local edge length under which two points are duplicates (MG006, ADR 1077 D5).
 const DUP_FRACTION: f64 = 1e-6;
+/// The most faulty cells an MG007 diagnostic lists (`count` gives the number; ADR 1298 D3).
+const MAX_FAULTY: usize = 5;
 /// The most duplicate pairs an MG006 diagnostic lists (`count` gives the number).
 const MAX_PAIRS: usize = 5;
 
@@ -1073,6 +1094,48 @@ fn mg006(pairs: &[(usize, usize, f64)], region: Option<String>, what: &str, out:
         .take(MAX_PAIRS)
         .map(|&(a, b, d)| json!([a, b, d]))
         .collect::<Vec<_>>());
+    out.push(v);
+}
+
+/// MG007 of a case whose build failed, where the read of its mesh file fails `Mesh::validate` (ADR 1298 D6, amendment 1). The
+/// caller has confined the file to the project.
+fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
+    if walk(settings, "mesh.source").and_then(Value::as_str) != Some("file") {
+        return;
+    }
+    let path = input
+        .base_dir
+        .join(walk(settings, "mesh.file").map(text_of).unwrap_or_default());
+    let faults = catch_unwind(AssertUnwindSafe(|| {
+        Mesh::faults(crate::sim::failed_topology(&path)?, MAX_FAULTY)
+    }));
+    let Ok(Some(f)) = faults else {
+        return;
+    };
+    let (message, fix) = match f.first.first() {
+        Some(first) => (
+            format!("{} of the {} cells of the mesh are faulty; the first: {first}", f.count, f.n_cells),
+            "repair the faulty cells (open, tangled or inverted; numbered from 0 as the reader orders them) in the mesh generator and export the mesh again",
+        ),
+        None => (
+            format!(
+                "none of the {} cells of the mesh is faulty in itself; the mesh is refused for: {}",
+                f.n_cells, f.message
+            ),
+            "correct the faces, patches or zones the message names and export the mesh again",
+        ),
+    };
+    let mut v = diag("MG007", "error", "topology", "mesh.file", None, message, fix.into());
+    v["count"] = json!(f.count);
+    v["cells_total"] = json!(f.n_cells);
+    v["first_cells"] = json!(f
+        .first
+        .iter()
+        .map(|c| json!({"cell": c.cell, "fault": c.to_string()}))
+        .collect::<Vec<_>>());
+    if let Some(l) = (!input.is_json).then(|| locate_line(input.text, "mesh.file")).flatten() {
+        v["line"] = json!(l);
+    }
     out.push(v);
 }
 

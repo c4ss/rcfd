@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1299",
+  "item": "F-1247",
+  "base": "01fda03b0b8780b7b24df0f91cbc4cf8c3ff2022",
+  "status": "done",
+  "note": "ADR 1299, 2026-12-22, done: validate_case reports MG004 (error) at shell_sections.<name>.element_set with misoriented_edges of rcfd_mesh::surface::diagnose and the first five edges, one per shell section. Seeded sets give the hand counts 4, 2, 6, 3, 3 and 20 of 20 random grids agree; free edges, T-junctions, separate parts, closed boxes and two sections with opposite normals give none; 0 on the evaluation set, 16 generator meshes and 13 example cases (none has shells). Coupling surfaces get no diagnostic, by decision D4: their faces are faces of cells or solid elements, oriented by construction, and a count there would report valid meshes. Results after amendment 1, which corrected the test set-up only (an unused material, refused as VS110); no limit changed. 7 of 7 mutations caught; reports of clean cases unchanged. Held: the code's name in the validate_case tool description, its golden and docs/mcp-tools.md.",
+  "follow_ups": []
+}

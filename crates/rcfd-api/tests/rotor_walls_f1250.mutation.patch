@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test rotor_walls_f1250 w1_w3_the_values_of_rotor_walls_are_no_patches
+diff --git a/crates/rcfd-api/rules/feature_registry.json b/crates/rcfd-api/rules/feature_registry.json
+index 899a9de50..6f89816c1 100644
+--- a/crates/rcfd-api/rules/feature_registry.json
++++ b/crates/rcfd-api/rules/feature_registry.json
+@@ -648,7 +648,7 @@
+      "validation": {"status": "partial", "items": ["F-305"]}},
+     {"name": "sliding", "case": "flow", "group": "F-1111",
+      "switch": {"path": "mesh.sliding", "off": "absent"},
+-     "attachments": [{"path": "mesh.sliding.pressure.turning_walls", "kinds": ["patch"]}], "settings": ["mesh.sliding"], "checked_by": ["sim/sliding.rs::check"],
++     "attachments": [{"path": "mesh.sliding.pressure.turning_walls", "kinds": ["patch"]}, {"path": "mesh.sliding.rotor_walls", "kinds": ["patch"]}], "settings": ["mesh.sliding"], "checked_by": ["sim/sliding.rs::check"],
+      "requires": [], "conflicts": [],
+      "validation": {"status": "partial", "items": ["F-303", "F-711"]}},
+     {"name": "overset", "case": "flow", "group": "F-312",

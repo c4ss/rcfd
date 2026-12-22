@@ -441,6 +441,7 @@ fn library_on([a, b]: [Mesh; 2], omega: f64, at_rest: bool, shape: Shape, steps:
     let d = Box::new(move |x, t| shape.at(x, t));
     let smooth = (SmoothingMethod::Laplacian, control(1e-16, 1e-12));
     let mut join = DeformingRotorJoin::new(join, inner, d, &slip, smooth.0, smooth.1, 0.0).unwrap();
+    join = join.independent_of_numbering(); // as the case (ADR 1297)
     let g = Arc::new(FvGeometry::new(Arc::new(join.mesh().clone())).unwrap());
     let mut u = VectorField::from_fn("U", &g, |x| [0.5 * x[0], -0.5 * x[1], 0.0]);
     let wall = Box::new(FixedValue::vector(vec3::ZERO));
@@ -613,8 +614,7 @@ fn i1b_i2b_the_imported_pair_is_the_generator_case() {
 }
 
 #[test]
-#[ignore = "record of I1 and I2 as registered: with an axial wave the swept volumes depend on the numbering of the points, which the import changes (ADR 1294 amendment 2)"]
-fn i1_i2_with_an_axial_wave_known_miss() {
+fn i1_i2_with_an_axial_wave() {
     assert!(report("I", &imported_rows("i_axial", true)));
 }
 
