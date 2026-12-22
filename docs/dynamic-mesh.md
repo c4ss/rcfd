@@ -18,7 +18,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   (ADR 0379; see "BDF2 on a moving mesh" below), and so does the sliding step since F-1047 (ADR 1286); `replace_mesh` stays
   Euler-only.
 * No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
-  annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below).
+  annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and in the
+  library on a moving or deforming mesh (F-1048, ADR 1295; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
@@ -237,6 +238,21 @@ not `V1`, keeps a uniform decaying k and omega uniform and equal to the mesh at 
 The two faces of a wrap pair take one diffusivity and each other's new value. The wall distance is exact and renewed every
 step (cells times wall faces, on a sector three times the faces), which is a visible cost on large meshes.
 
+## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
+
+`step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,
+so the volume of the sources matters: over `V0` a uniform k and omega stay those of the mesh at rest. The wall distance is
+exact and renewed every step.
+
+- `Simulation::set_dynamic_mesh_of(&moving)` moves the mesh of an SST run (`pimple`) as the laminar case `moving` does. The two cases
+  may differ only in `[dynamic_mesh]` and the turbulence settings; for `piso` in `moving` the SST case has `n_outer = 1`, the same step. A
+  case file with both tables is still refused.
+- `DeformingRotorJoin::set_turbulence_closure(true)` lets the turning rotor with deforming walls run with a lent closure. Without it the
+  join refuses one, and it always refuses a face viscosity without a closure.
+
+Refused by name: BDF2, a six-degree-of-freedom body and a solved motion (their fluid load would leave out the turbulent wall shear),
+layering, remeshing and the other turbulence models.
+
 ## BDF2 on the sliding mesh (F-1047, ADR 1286; library only)
 
 The case key `solver.time_scheme` is refused with `[mesh.sliding]`. In the library `Simulation::set_sliding_time_scheme` (or
@@ -295,7 +311,7 @@ Converge the non-orthogonal correction if the mass through the interface matters
 flux, with six by `1e-13`.
 
 Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
-(its wall distance would be stale), the fractional step, a solved rotation, turning walls at rest, shaft walls and a radial
+(its wall distance would be stale; k-omega SST by an opt-in since F-1048), the fractional step, a solved rotation, turning walls at rest, shaft walls and a radial
 inlet. There is no case key yet (F-1044).
 
 ## Overset meshes (F-134, ADR 0219; library only)

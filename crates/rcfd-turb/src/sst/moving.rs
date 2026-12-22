@@ -1,4 +1,5 @@
-//! k-omega SST on the sliding rotor-stator mesh (F-1046, ADR 1273 D2 to D4, D8).
+//! k-omega SST on the sliding rotor-stator mesh (F-1046, ADR 1273 D2 to D4, D8) and on a moving or deforming mesh (F-1048,
+//! ADR 1295).
 //!
 //! At every step [`KOmegaSst::move_to`] takes the model to the new joined mesh: the cells keep their numbers, everything that
 //! belongs to faces or distances is renewed. The sweeps of the step then solve, per cell,

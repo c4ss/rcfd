@@ -19,9 +19,10 @@ pub type WallDisplacement = Box<dyn Fn(Vec3, f64) -> Vec3 + Send + Sync>;
 /// A [`SlidingJoin`] of the full annulus whose rotor walls also move by a prescribed displacement in the rotor frame. While
 /// the displacement is zero its steps are those of the join; a step without turning is a deforming-mesh step.
 ///
-/// Implicit Euler, laminar, prescribed rotation. Refused by name: a sector or planar pair, BDF2, a turbulence closure or face
-/// viscosity (its wall distance would be stale), the fractional step, a solved rotation (it asks for the fluid load), and a
-/// join with turning walls at rest, shaft walls or a radial inlet.
+/// Implicit Euler, prescribed rotation, laminar or with a turbulence closure ([`DeformingRotorJoin::set_turbulence_closure`]).
+/// Refused by name: a sector or planar pair, BDF2, a turbulence closure without that opt-in or a face viscosity (its wall
+/// distance would be stale), the fractional step, a solved rotation (it asks for the fluid load), and a join with turning
+/// walls at rest, shaft walls or a radial inlet.
 pub struct DeformingRotorJoin {
     join: SlidingJoin,
     rotor: RotorDeformation,
@@ -30,6 +31,8 @@ pub struct DeformingRotorJoin {
     /// The displaced pair at the state accepted last; `None` at zero displacement.
     current: Option<SlidingInterface>,
     pending: Option<Option<SlidingInterface>>,
+    /// The step may run with a turbulence closure (F-1048, ADR 1295 D4).
+    closure: bool,
 }
 
 impl DeformingRotorJoin {
@@ -86,7 +89,15 @@ impl DeformingRotorJoin {
             displacement,
             current,
             pending: None,
+            closure: false,
         })
+    }
+
+    /// Let the steps run with a turbulence closure lent by [`PimpleSolver::with_sliding_closure`], which must renew its wall
+    /// distance when it is installed, as k-omega SST does (F-1048, ADR 1295 D4). Off for a new join. A face viscosity set on
+    /// a solver without a closure stays refused.
+    pub fn set_turbulence_closure(&mut self, on: bool) {
+        self.closure = on;
     }
 
     /// The current joined mesh.
@@ -148,13 +159,13 @@ fn turned(pair: &SlidingInterface, angle: f64) -> Result<(SlidingMesh, f64), Str
     Ok((new, q.worst_deg))
 }
 
-/// What the solver may not have (ADR 1290, the combinations).
-fn check_solver(s: &PimpleSolver) -> Result<(), String> {
+/// What the solver may not have (ADR 1290, the combinations); `closure`: a turbulence closure is let through (ADR 1295 D4).
+fn check_solver(s: &PimpleSolver, closure: bool) -> Result<(), String> {
     let what = if s.settings.time_scheme != TimeScheme::ImplicitEuler {
         "BDF2 or another time scheme than implicit Euler"
     } else if s.settings.fractional.is_some() {
         "the fractional-step advance"
-    } else if s.closure.is_some() || s.nu_face.is_some() {
+    } else if !(closure && s.closure.is_some()) && (s.closure.is_some() || s.nu_face.is_some()) {
         "a turbulence model: its wall distance would be that of the walls before they moved"
     } else {
         return Ok(());
@@ -167,7 +178,7 @@ impl MeshTechnique for DeformingRotorJoin {
         self.pending = None;
         self.join.pending = None;
         self.join.kept = false;
-        check_solver(s)?;
+        check_solver(s, self.closure)?;
         let Turn { angle, speed, .. } = pose
             .turn
             .ok_or("the sliding join needs a pose with a turn about the pair's axis")?;

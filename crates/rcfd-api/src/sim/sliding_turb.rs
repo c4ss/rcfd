@@ -74,15 +74,24 @@ pub(super) fn step(
     turb: &mut Option<TurbState>,
     dt: f64,
 ) -> Result<(StepInfo, SlidingRecord), String> {
+    lend(s, turb, |s| run.step(s, dt))
+}
+
+/// `step`, a sliding or moving-mesh step (F-1048, ADR 1295 D6), with the run's turbulence state lent to the solver.
+pub(super) fn lend<T>(
+    s: &mut PimpleSolver,
+    turb: &mut Option<TurbState>,
+    step: impl FnOnce(&mut PimpleSolver) -> Result<T, String>,
+) -> Result<T, String> {
     if turb.is_none() {
-        return run.step(s, dt);
+        return step(s);
     }
     let slot = Arc::new(Mutex::new(turb.take()));
     let lent = Lent {
         slot: slot.clone(),
         saved: None,
     };
-    let out = s.with_sliding_closure(Box::new(lent), |s| run.step(s, dt));
+    let out = s.with_sliding_closure(Box::new(lent), step);
     *turb = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
     out
 }

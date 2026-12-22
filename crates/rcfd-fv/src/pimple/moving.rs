@@ -172,6 +172,10 @@ impl PimpleSolver {
                 "moving-mesh step: the immersed-solid forcing (ADR 0218) is not defined on a moving mesh".into(),
             );
         }
+        // F-1048, ADR 1295 D5
+        if bdf2_on && self.closure.is_some() {
+            return Err("moving-mesh step: BDF2 is not available with a turbulence model".into());
+        }
         let old = self.geom.clone();
         if new_geom.n_cells() != old.n_cells()
             || new_geom.mesh.n_faces() != old.mesh.n_faces()
@@ -218,9 +222,10 @@ impl PimpleSolver {
                 wall_dpdn,
                 vol_older: None,
             });
-            let info = self.step(dt);
+            // F-1048, ADR 1295 D1: with a turbulence closure when one is lent, else `step`
+            let info = self.step_moving(dt, &[]);
             self.ale = None;
-            return Ok(info);
+            return info;
         }
         // ADR 0379 D2, D3, D5: the three-level data, when the step just before was a moving step with the opt-in
         let hist = self.ale_bdf2.take().filter(|h| {
