@@ -39,4 +39,7 @@ path = "src/main.rs"
 
 [dev-dependencies]
 serde_json.workspace = true
+# F-565 (ADR 1278): the test makes the library call in its own binary (workspace crates).
+rcfd-fem.workspace = true
+rcfd-linalg.workspace = true
 wat = "1"
