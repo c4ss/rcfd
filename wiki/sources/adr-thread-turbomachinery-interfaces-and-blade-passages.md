@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a, and the status of their items in `docs/roadmap.json`.
 **Kind:** ADR thread (registrations with result addenda), 9 ADRs, 2026-11-29 to 2026-12-17.
+**How read:** no ADR of this page was read in full. All 9 were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR.
 
 The fan work since 2026-11-25 apart from the FAN-01 design point itself, which is on [[adr-thread-fan01-design-point]]. It has three parts: the steady and transient rotor-stator interfaces (F-126), meshes of published blade passages (F-133, F-1193), and the blade as a solid (F-593, F-406, F-971). None of it predicts a measured fan or compressor yet.
 

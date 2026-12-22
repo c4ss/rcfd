@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a, and [docs/dynamic-mesh.md](../../docs/dynamic-mesh.md) (summary: [[doc-dynamic-mesh]]).
 **Kind:** ADR thread (registrations with result addenda and lead notes), 11 ADRs, 2026-11-30 to 2026-12-22.
+**How read:** no ADR of this page was read in full. All 11 were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR.
 
 What was added to the sliding rotor-stator step of [[adr-thread-sliding-mesh-rotor-stator]] in December 2026: a turbulence model, a second-order time scheme, and rotor walls that deform while the rotor turns. The three came from ADR 0931, which scoped "three solver gaps of a rotating turbine on an imported mesh". The motion that turns the rotor (prescribed or solved) is [[adr-thread-solved-motion-and-connectors]].
 

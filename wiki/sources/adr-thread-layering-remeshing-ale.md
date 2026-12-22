@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a (ADRs up to 0257 read at 2e94e5ef, unchanged since; 1165 and 1243 added on 2026-12-22).
 **Kind:** ADR thread (registrations with result addenda), 2026-11-05 to 2026-12-18.
+**How read:** 1165 and 1243 were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the earlier ADRs were read at 2e94e5ef is not recorded.
 
 Topology-changing moving meshes and the compressible ALE path: the tree wiring of compressible ALE and of ADR 0090's piston layering (F-259), inverse-volume smoothing (F-290), compressible ALE boundaries and the mesh-speed time step (F-258), prism and incompressible layering (F-257), local remeshing on tetrahedral meshes (F-247), then the tree wiring of the rest (F-259, ADR 0257). See [[dynamic-mesh]].
 

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a, and [docs/mesh-import.md](../../docs/mesh-import.md) (summary: [[doc-mesh-import]]).
 **Kind:** ADR thread (registrations with result addenda), 2026-11-30 to 2026-12-18. The ADRs that only repeat a check are named in the text.
+**How read:** no ADR of this page was read in full. All were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. The section of docs/mesh-import.md on each format was read in full.
 
 ADR 0932 scoped a flexible mesh import: which formats rcfd reads, which names it keeps, and which tools show them. It put Exodus II and CalculiX before CGNS.
 

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADRs 0780 and 0785 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread (registrations with result addenda and a maintainer-answers section), 6 ADRs: 4 of 2026-11-14 and 2 of 2026-11-23.
+**How read:** 0852 and 0876, named on this page since 2026-12-22, were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the ADRs of the table were read before is not recorded.
 
 How a user reaches [[rcfd-fem]] without writing Rust: the [[solid-case-file]] run by a library function (F-386), its iterative solve to tolerance (F-526), the fan-blade demonstration on one blade of `ComputerFan::default()` (F-387) and the library blade mesher with its proposed case-file keys (F-593).
 

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a (the first 21 read at 2e94e5ef and unchanged since; 1163 added on 2026-12-22).
 **Kind:** ADR thread (registrations, diagnoses with result addenda), 22 ADRs, 2026-11-07 to 2026-12-16.
+**How read:** 1163 was read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the first 21 were read at 2e94e5ef is not recorded.
 
 F-134 (ADR 0219) built one rigidly moving component mesh over a static background in the library (`rcfd_mesh::overset`, `rcfd_fv::overset::OversetSolver`). Its acceptance (mass and drag of a moving cylinder) was met, but the Taylor-Green order checks missed. The thread that follows is a chain of diagnoses and opt-ins: the time error (outer iterations F-335, BDF2 F-338, F-345), the spatial order (the first-order term F-314, F-334, F-349; quadratic donors F-336, F-353; prescribed fringe flux F-445, F-450, F-479, F-503; pose-continuous donors F-468), the donor search (F-352, F-356) and warped three-dimensional meshes (F-357, F-359, F-368, F-472, F-487). See [[overset-mesh]].
 

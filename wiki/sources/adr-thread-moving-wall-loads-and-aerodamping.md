@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a.
 **Kind:** ADR thread (registrations with result addenda), 4 ADRs, 2026-12-16 to 2026-12-22.
+**How read:** [1305](../../docs/adr/1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md) in full; 1120, 1151 and 1265 by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR.
 
 The path from a structural mode to its aerodynamic damping: map the mode shape of a solid case to a flow wall (F-1051, F-1194), move the wall in that shape on a deforming mesh and integrate the work of the fluid (F-1050), and evaluate the wall load correctly where a curved wall moves along itself (F-1246). All of it is library code; none of these ADRs adds a case key.
 

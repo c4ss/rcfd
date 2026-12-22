@@ -11,12 +11,12 @@ status: draft
 
 # MCP and API tools
 
-**Origin:** [docs/mcp-tools.md](../../docs/mcp-tools.md) at d9f1af34a (first read at 2e94e5ef; the project tools re-read on 2026-12-22, the session tools not)
+**Origin:** [docs/mcp-tools.md](../../docs/mcp-tools.md) at d9f1af34a (first read at 2e94e5ef; the whole page re-read on 2026-12-22)
 **Kind:** reference page
 
 ## Summary
 
-Every tool of the MCP server `rcfd-mcp`: access class, service method and purpose, the rules all tools share (access classes, policy, errors, sandbox, limits), the design and ledger tools, and the 25 project tools of `--project` mode with the project journal and the Claude Code plugin's edit hook.
+Every tool of the MCP server `rcfd-mcp`: access class, service method and purpose, the rules all tools share (access classes, policy, errors, sandbox, limits), the design and ledger tools, and the ~~25~~ 44 project tools of `--project` mode (d9f1af34a) with the project journal and the Claude Code plugin's edit hook.
 
 ## Key points
 
@@ -24,7 +24,7 @@ Every tool of the MCP server `rcfd-mcp`: access class, service method and purpos
 - Policy: read-only mode refuses non-`read` tools (1100), an approval hook before every non-`read` call, an allow list.
 - Errors: schema mismatch is JSON-RPC -32602; execution failures are tool results with `isError: true` and `{"error": {"code", "message", "data"?}}`; messages are located ([[located-error]]).
 - Sandbox: paths resolve against `--root`; `..` and absolute paths outside are 1004. Limits `--max-cells`, `--max-steps`, `--max-run-seconds`, `--max-design-evaluations`.
-- Session tool list: 34 tools (`list_cases`, `create_case`, `set_setting`, `run`, `status`, `run_headless`, the `design_*` and `design_ledger_*` tools, `render_image`, `create_project`). With `--project` the 16 session tools and `create_project` are not offered; the other 17 stay; 25 project tools are added, 42 in all.
+- Session tool list: ~~34~~ 38 tools at d9f1af34a (`list_cases`, `create_case`, `set_setting`, `run`, `status`, `run_headless`, the `design_*` and `design_ledger_*` tools, `render_image`, `create_project`). With `--project` the 16 session tools and `create_project` are not offered; the other ~~17~~ 21 stay; ~~25~~ 44 project tools are added, ~~42~~ 65 in all (d9f1af34a; `crates/rcfd-mcp/tests/doc_counts_f1021.rs` fails when the page's numbers differ from the golden).
 - Design tools keep state in a study directory (`study.json`, `evaluations.jsonl`); repeating a call is safe (`cached: true`). With `--project`, `design_run_study`, `design_evaluate` and `design_run_operating_map` run on the project's runner and have class `execute` (ADR 0196 B, ADR 0200 S9); matching runs are adopted after a server restart (ADR 0201).
 - Project tools: `project_info`, `list_runs`, `run_status`, `read_metrics`, `read_residuals`, `field_summary`, `render_field`, `derive_picture` (ADR 0738), `compare_runs`, `list_changes`, `read_feed`, `read_project_file`, `hash_project_file` (ADR 0734), `edit_case`, `write_note`, `new_case`, `check_case_mesh`, `preview_mesh`, `import_mesh`, `list_meshes`, `runner_config` / `set_runner_config` (ADR 0733), `case_facts`, `refine_case_mesh` (ADR 0737), `list_sites` (ADR 0739), `start_run`, `pause_run`, `resume_run`, `cancel_run`, the trash tools, `wait_run`. Every result stays under 36 000 bytes.
 - Project errors: 1200 file changed since its hash was read; 1201 edit lock held 2 s; 1202 no such run/file/field/snapshot.
@@ -34,7 +34,7 @@ Every tool of the MCP server `rcfd-mcp`: access class, service method and purpos
 
 ## Contradictions with the wiki
 
-_None found at ingest._ (Counted: the tool table has 34 rows; 16 session tools plus `create_project` are dropped with `--project`, 17 stay, plus 25 project tools = 42, as the doc says.)
+_None found at ingest._ (Counted at 2e94e5ef: the tool table has 34 rows; 16 session tools plus `create_project` are dropped with `--project`, 17 stay, plus 25 project tools = 42, as the doc says.)
 
 ## Changes at 975beadb (F-339)
 
@@ -54,7 +54,13 @@ The arguments of `design_uq` and `design_sobol` gain the sentence "A key of `dis
 - "`rcfd-mcp --project <dir>` adds 44 tools", where the summary above says 25.
 - New mesh tools: `build_mesh`, `inspect_mesh`, `define_region`; `import_mesh` takes `length_unit`; `list_meshes` gives `origin` ([[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-mesh-file-readers]]).
 - New checking tools: `validate_case` and `list_features` ([[adr-thread-validate-case-diagnostics]]).
-- The canvas tools `show_view`, `read_view` and `export_view` (ADRs 0805, 0823) are on the page. Their ADRs are not ingested yet.
+- New session tools `solid_check` (class `read`) and `solid_run` (class `write_files`): they do what `rcfd solid --check` and `rcfd solid` do. An invalid case is a result with `ok` false in the first and error 1003 in the second. A project run of a solid case is `start_run`, not `solid_run` (ADR 0873, F-405).
+- Every changing project tool takes an optional `reason` of at most 500 characters, kept in the journal and shown by `read_feed`.
+- The journal has two more kinds, `design_recorded` and `design_created` (ADR 0794), and `run_submitted` carries the tags `study`, `variant` and `condition` of a design run. `edit_lock_remove_failed` tells of an edit that was written while its lock stayed behind (ADR 0676).
+- `--client <name>` names the actor in the journal. The Studio's own servers run with `studio`, so its changes can be told from those of Claude Code (`mcp`).
+- The desktop Studio embeds no Claude Code and keeps no allow-list any more: it registers the server with Claude Code (`claude mcp add rcfd-project --scope local`), and Claude Code's own prompts govern each call (ADR 0801 Addendum 23).
+- On Windows the runner inherits the server's output pipe, so that pipe closes only when the runner exits (ADR 0146). What Claude Code does then "has not been checked".
+- The canvas tools `show_view`, `read_view` and `export_view` (ADRs 0805, 0823) are on the page. A view has 1 to 8 panels of the kinds `case`, `run`, `field`, `mesh`, `plot`, `monitor`, `table`, `picture`, `mesh_picture`, `setting` and `process`, or it names only a `run` and takes the layout of its case's category (ADR 0817). A `field`, `picture`, `plot` or `monitor` panel without a fixed snapshot follows the newest data. The ADRs are not ingested yet.
 - `start_run` can rerun a run (`from_run`), continue one and try a start without writing (`dry_run`), as already recorded on [[adr-thread-mcp-tools]].
 
 ## Pages this source informs

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a (the first 12 were read at 2e94e5ef and have not changed since).
 **Kind:** ADR thread (registrations with result addenda), 21 ADRs, 2026-11-07 to 2026-12-22.
+**How read:** the 9 ADRs added on 2026-12-22 (1035, 1111, 1114, 1122, 1123, 1154, 1155, 1231, 1262) were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR. How fully the first 12 were read at 2e94e5ef is not recorded.
 
 The transient rotor-stator path of rcfd: a rotor block turned against a stator block across a cylinder, the non-conformal interface rebuilt every step (F-250), its periodic sector and planar forms (F-304, F-704), the case-tree wiring of the full annulus (F-303) and the sector (F-711), and the defects found on the way (node coincidences F-710, F-720, F-721, F-724, F-730; symmetry planes F-712; sector against full annulus F-725). The follow-up on the solver's coupled periodic faces is [[adr-thread-coupled-periodic-faces]]. See [[sliding-mesh]].
 

@@ -11,7 +11,7 @@ status: stable
 
 # Mesh import: Fluent `.msh` / `.cas` (F-118)
 
-**Origin:** [docs/mesh-import.md](../../docs/mesh-import.md) at d9f1af34a (first read at 2e94e5ef; the Fluent part below is from then)
+**Origin:** [docs/mesh-import.md](../../docs/mesh-import.md) at d9f1af34a (first read at 2e94e5ef; the whole page re-read on 2026-12-22, the Fluent part unchanged in what it says)
 **Kind:** user reference page
 
 ## Summary
@@ -31,7 +31,15 @@ rcfd imports the mesh (not the case setup) from Fluent `.msh` and `.cas` files. 
 
 ## New since 2e94e5ef
 
-The page now also covers Gmsh solid meshes with quadratic elements and shell groups, the native file `.rcfdmesh`, Exodus II, CalculiX decks, CGNS and the import sidecar ([[adr-thread-mesh-file-readers]], [[adr-thread-mesh-recipes-and-build-mesh]]). Its sections on Gmsh solids were not checked against their ADRs in this ingest.
+The page now also covers Gmsh solid meshes with quadratic elements and shell groups, the native file `.rcfdmesh`, Exodus II, CalculiX decks, CGNS and the import sidecar ([[adr-thread-mesh-file-readers]], [[adr-thread-mesh-recipes-and-build-mesh]]). What each part says:
+
+- Format choice in a flow case, in this order: OpenFOAM folder, native mesh magic, Exodus magic `CDF`, `.inp` whose first character is `*`, then Fluent and Gmsh. Exodus is told by its content, CalculiX and CGNS need both the extension and the content.
+- Gmsh periodic links (F-1025): each link whose node map covers two named patches becomes a periodic pair; one that cannot be mapped is left unpaired and named in the notes. Only a library caller can ask for pairing of links with an empty node map (F-1060, tolerance `1e-8` of the bounding-box diagonal).
+- Gmsh solids and shells (F-1039): Tet4, Hex8, Tet10 and Hex20 keep the file's mid-edge nodes; named surface groups become Shell3 and Shell4 blocks. A quadratic surface element in a shell group, mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused. This part was read on the page, not checked against ADR 0991.
+- Exodus II (F-1036, F-1127): linear tetrahedra and hexahedra, classic and 64-bit-offset files. netCDF-4 and CDF5 are refused.
+- CalculiX (F-1037, F-1137): `C3D4` and `C3D8` and the types with the same nodes, with a note that the element formulation is not carried. Wedges `C3D6` and `C3D15` are read by library calls only (F-1159).
+- CGNS (F-1232): HDF5 form, one base, one unstructured zone. It was checked "only on files this repository writes", so a third-party file is unverified.
+- Sidecar (F-1024): `import_mesh` writes `meshes/<name>.import.json` with the length unit, hashes, regions and warnings. "The unit is recorded only"; no case, check or run reads the file.
 
 ## Contradictions with the wiki
 

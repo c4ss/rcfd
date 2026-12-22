@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a, and the sections "`motions` and `connectors`" and "A motion on a dynamic mesh" of [docs/case-schema.md](../../docs/case-schema.md).
 **Kind:** ADR thread (one scoping record, registrations with result addenda and lead notes), 19 ADRs, 2026-11-30 to 2026-12-22.
+**How read:** no ADR of this page was read in full. All 19 were read by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR.
 
 A rotor whose speed is an unknown: the fluid torque, an inertia and named connectors (springs, dampers, tables, limits, brakes, controllers) decide how fast it turns. ADR 0941 scoped the model, the case keys and the set-up diagnostics; the diagnostics are [[adr-thread-validate-case-diagnostics]]. The mesh side of the turning rotor is [[adr-thread-sliding-mesh-rotor-stator]] and [[adr-thread-sliding-sst-bdf2-deforming-walls]].
 

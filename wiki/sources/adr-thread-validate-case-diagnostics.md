@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a, and the row `validate_case` of [docs/mcp-tools.md](../../docs/mcp-tools.md).
 **Kind:** ADR thread (registrations with result addenda and lead notes), 28 ADRs, 2026-12-04 to 2026-12-22.
+**How read:** [1303](../../docs/adr/1303-f1261-registration-the-solid-case-of-inertia-from-stays-inside-the-project.md) in full except for the ends of its longest lines, and the code table of [1301](../../docs/adr/1301-f1118-registration-checks-of-region-participation.md); the other ADRs by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR.
 
 `validate_case` is a project tool that checks a flow or solid case without running it and without writing anything. It returns the resolved settings, each marked as written in the file, a default or derived, and a list of diagnostics with a code, a severity, the key, and where it can the nearest valid names. `list_features` says what can be switched on and what it needs. Both read one table, the feature registry.
 

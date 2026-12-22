@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADR 0774 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread, cross-cutting: the ADRs that changed what `rcfd-mcp` lists, how a tool is classed, or which tools Claude Code may call without asking. Most rows have their main record on another thread (column "Main thread"); this page follows the tool list through them. 12 ADRs of job p3-studio-mcp, 2026-11-05 to 2026-11-21. The origin of the project tools and the plugin (ADR 0135, wave 48F) and the solid-solver tools (ADR 0308) are in the list of job p3-records-b, which may add them here.
+**How read:** the note of 2026-12-22 on this page rests on docs/mcp-tools.md, which was read in full, not on new ADRs. How fully the ADRs of the table were read before is not recorded.
 
 The rule every row keeps: an MCP tool list is a golden that is never re-recorded. A new tool is checked by restating the list tests ("the golden plus exactly this tool"), and without `--project` the list stays byte-identical (`default_f1.rs`, the ADR 0135 golden).
 

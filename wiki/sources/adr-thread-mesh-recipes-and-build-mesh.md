@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a, [docs/mcp-tools.md](../../docs/mcp-tools.md) (the rows `build_mesh`, `inspect_mesh`, `define_region`, `list_meshes`) and the section on `.rcfdmesh` of [docs/mesh-import.md](../../docs/mesh-import.md).
 **Kind:** ADR thread (registrations with result addenda and lead notes), 25 ADRs, 2026-11-30 to 2026-12-22.
+**How read:** no ADR of this page was read in full. 1253 and 1257 were read in long extracts, cut at the end; the other 23 by a script-made digest only (its opening, the start of its design, its decision lines, result addenda and lead notes, each cut to a length), so a detail missing here may still be in the ADR.
 
 A case used to name a generator (`mesh.generator`) and rcfd built the mesh inside the run. ADR 0942 plans to retire that: a mesh is built once by a tool, stored with the recipe that made it, and named by the case as a file. Regions are added by recipe steps, not by editing the mesh. The readers for meshes made elsewhere are on [[adr-thread-mesh-file-readers]].
 
