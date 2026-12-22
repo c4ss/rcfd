@@ -104,3 +104,19 @@ The seed and what it asserts stay the same. The edit needs the maintainer's word
 ## Not covered
 
 Solids with an MRF zone or a mixing plane made to work. The documentation text of the key `solids` in the schema still says "Needs energy.enabled and solver.frozen_flow = true"; it is in the schema golden, so it is a question for the maintainer.
+
+## Amendment 1, 2026-12-22: who is refused that ran before, and whether anybody is
+
+Written after the code and before any build or run, on the lead's message that accepts the item with the title, deps and acceptance above. No limit is changed.
+
+**What D3 takes away.** Solids with the coupled algorithm and an MRF zone or a mixing plane (`transient_coupled = true`) were stopped by SV001 in `start_run`, `rcfd run`, `rcfd validate`, a study, a chain and a design evaluation. **A library call
+(`Simulation::new`) and a live session (`rcfd serve`, the session tools) do not read SV001 as a refusal: there such a case ran before and is refused now.** Its numbers were never checked by any record. The lead accepted both refusals.
+
+Without `transient_coupled = true` the coupled algorithm refuses a source and a mixing plane by itself (`sources.rs::check`, `mixing_run.rs::check`), so only a case with that key can be newly refused. Two checks are added:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| U1 | d | every tracked file that holds the text `transient_coupled`, outside the ADRs, the roadmap and the library sources: those that also hold `solids`, each read and named | 0 that set both in one case, but this item's own tests | the lead's message; rule 3 | 0 | exact | unchanged default output |
+| U2 | d | scratch copy with a line written to a file whenever one of the two refusals is made: the test programs of U1's files and `coupled_cht`, `cht_case` and D1's case files | 0 lines | as U1 | 0 | exact | unchanged default output |
+
+If either finds a case, the work stops and the case is reported to the lead.
