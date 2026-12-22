@@ -225,3 +225,14 @@ None new. ADR 1274's two questions, the case keys and the key of the implicit pa
 A further registration that runs the T rows once, as they are now, would close the item by the rule. The follow-up
 `implicit-rotation-coupling-case-keys` of ADR 1274 stands; none is added. The same entries are in
 `docs/roadmap/proposals/1283-F-1067.json`.
+
+## Note of the lead (2026-12-22): done
+
+The proposal says partial by the registration's own rule, every row in one unamended run. `docs/process/lead-process.md`,
+"Status by the registered rule" (the maintainer, 2026-11-18), decides the status, and its points hold: T4's amendment moved no
+limit, corrected a set-up only (a fixed factor of 0.3 cannot reach 1e-10 within 20 iterations), and was committed (85e8db693)
+before the corrected run (e35d03034); the failed test stays as an ignored record; and after the registered run (f6f4a07ce)
+only comments of the library changed. Every clause of F-1067's acceptance held in the registered run without amendment.
+F-1067 is **done**. The case keys `motions.<n>.coupling` and one that selects `rotational_periodic_implicit` are not in the
+acceptance; the first waits for the maintainer's word on `motions_connectors_f1069.rs`. Without the implicit partner a
+sector's decay misses its limit (4.85e-2, limit 2.15e-2).
