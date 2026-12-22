@@ -311,3 +311,66 @@ ADR 1081 and its proposal came with the older branch and differ from the new bas
 **Decision rule for this run:** done if every clause holds in this run with no further amendment, the defaults are
 bit-identical and every mutation is caught; partial otherwise. The rule above says "with no amendment", and Addendum 1 was one
 (two test set-ups, no limit); this run is a whole new one with the corrected tests, and the lead decides whether it is enough.
+
+## Addendum 4: results on the merged code (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Nothing above is changed. Every run was made once at 8b18433d5, the commit of
+Addendum 3; base 5c9d1859b.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1, R1b | 11 of 11; 0 added by the refused or dry calls | 9 of 9 and 2 of 2; 0 | yes |
+| R2 | as stated | as stated | yes |
+| R3 | equal; 0 files | 2 of 2 equal; 0 files | yes |
+| R4 | all refused; 0 queued; 0 differences | 14 of 14, each twice; 0 queued, no runner; b08 and b09 started | yes |
+| R4b | 1003; 0 queued | 1003; 0 queued | yes |
+| R5a | 11 of 11; 28 of 28; 0 differences | 11 of 11; sod's 3 files equal; 28 of 28 | yes |
+| R6a | as stated; 0 calls | as stated; 0 calls | yes |
+| R7 | as stated | 2 of 2; `from_run` refused, nothing queued | yes |
+| G1 | 1 key added; 0 other differences | 1; 0 | yes |
+| **E1** | 0 failed | **1 of 62 files failed: `motion_metrics_f1072`, Q1** | **no** |
+| DE | 0 failed | lib: `rcfd-mcp` 18 passed, 1 ignored, `rcfd-workspace` 34 passed; `baseline_hashes` 3 passed, 1 ignored | yes |
+| N1 | only the owned files | 21 files, only those; the tools list golden differs in decision 5's sentence alone | yes |
+
+Mutations MU1 to MU8: 8 of 8 caught, each by the test registered for it. `fmt_check` clean; clippy exit 0; the 402 tracked mutation
+patches apply; `docs_site` 2 passed; the proposal check passes; `process_report.py --check` one failure, `docs/adr/index.md`
+not current (the lead's, rule 9).
+
+**The miss, diagnosed.** `motion_metrics_f1072.rs` starts a solved rotor on the generated sector with a sliding interface.
+`start_run` refuses it with 1003: `validate_case` gives two errors MG002, "the patch 'sliding_wrap_a' of the mesh has no
+faces", and the same for `sliding_wrap_b`. The two patches are made by the mesh's own sliding join
+(`rcfd_mesh::sliding_periodic`, `WRAP_A`, `WRAP_B`) and are empty in the mesh `validate_case` builds; the case names neither. The
+programs of the new base, without this item, give the same `ok` false on this case, start it all the same, and the run ends `finished` (4 s).
+So the error is a false one of F-1079's MG002 (ADR 1077 D1), already on main; the gate turns it from a wrong answer into a refused
+run. As the join gives those patches to every sliding sector, other such cases are probably refused too; only this one was tried.
+
+The comparison of lists in Addendum 3 did not find it: its survey covered the seeded, shipped and fixture cases, not the
+cases that existing tests write in their own text. That was a gap of the survey.
+
+**Not repaired here.** What `validate_case` answers is F-1079's, its default reply would change, and no file of it is owned by this
+record. Tried in the scratch copy only: `topology_flow` of `crates/rcfd-api/src/validate_case.rs` passes over a patch of size 0
+named `WRAP_A` or `WRAP_B` (three lines). With it `motion_metrics_f1072`, `case_revisions_f1034`, `validate_case_f1032`,
+`validate_case_corrected_f1032` and the two `validate_case_mesh_topology` files pass, unedited. That is a trial, not a check.
+
+Not run: the Studio's tests. The hosted gate is started after this commit and is expected to be red in `motion_metrics_f1072`.
+
+Size (actual): partial; 2; 0; 1; 620000.
+
+Decision by the rule of Addendum 3: **partial**. Clauses c1, c2, c3, c5 and c6 hold; of c4 ("clean cases start as before")
+the 11 registered cases hold and one existing test shows a case that runs on main and is now refused. **Recommended: do not land the gate on main before MG002 is corrected.**
+
+### Open questions for the maintainer
+
+1. **MG002 on a sliding sector's own empty wrap patches.** (a) correct MG002 as tried above, registered under F-1079, and land it
+   before or with this item; (b) have the gate pass over MG002, which leaves c3 with an exception; (c) edit
+   `motion_metrics_f1072.rs`, which would hide that a valid case is refused. Recommended: (a).
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1250, 2026-12-22, partial on the merged code (Addendum 4): define_region keeps its revision too (11 of 11 accepted writes) and start_run refuses every revision with an error-level diagnostic, with store none as well (14 of 14); the 11 clean cases start with the base's bytes and 8 of 8 mutations are caught; one existing test, motion_metrics_f1072, is refused because validate_case's MG002 calls the empty wrap patches of a sliding sector an error, a false error already on main.
+
+> Gap: start_run refuses a valid sliding-sector case: MG002 (F-1079) reports the join's own patches sliding_wrap_a and sliding_wrap_b, empty when the mesh is built, as errors, so motion_metrics_f1072 fails. Correct MG002 first (three lines tried in a scratch copy, ADR 1250 Addendum 4), then run E1 again; nothing else is missing.
+
+> Follow-up under F-1079: MG002 passes over the empty wrap patches of a sliding sector; acceptance: validate_case gives the case of motion_metrics_f1072 0 errors, the seeds of ADR 1077 keep their MG002 diagnostics, and motion_metrics_f1072 passes unedited with the gate of ADR 1250.
