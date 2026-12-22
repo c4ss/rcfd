@@ -313,6 +313,9 @@ steps from its creation to its last result, which `read_view` gives as `process`
 [ADR 0817](adr/0817-f977-registration-layouts-chosen-by-the-case-category.md) (F-977) adds a second form,
 `{version: 1, run, title?, layout?}` without `panels`: a view of a run that takes the layout of its case's category
 (the panels chosen for the category of the run's case); `run` and `panels` together are refused at `panels`.
+A fan passage or another rotor sector on a mesh file has the category of its generator, by the regions and the recipe of the
+file ([ADR 1366](adr/1366-f1100-registration-flow-category-from-the-mesh-files-regions-and-recipe.md), F-1100): the recorded
+family `axial_fan_sector`, or a cell zone with the word `rotor` in its name together with a rotational periodic pair.
 [ADR 0859](adr/0859-f986-registration-plot-and-field-panels-that-follow-a-cases-newest-run.md) (F-986) adds `plot`
 {`case`: a `.toml` or `.json` file under `cases/`, in place of `run`} (the residuals of the case's newest run) and
 `field` {`case`, `field`: a field the case stores, in place of `run`, with no `snapshot`} (the latest snapshot of the

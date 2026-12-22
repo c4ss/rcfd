@@ -24,7 +24,7 @@ use rcfd_core::{Error, Result};
 use rcfd_fem::{ElementKind, FaceRef, SolidMesh};
 use rcfd_mesh::layering::{ExtrudedStack, LayerStack, Section};
 use rcfd_mesh::mesh::MeshTopology;
-use rcfd_mesh::{Mesh, PatchKind};
+use rcfd_mesh::{Mesh, Patch, PatchKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -803,6 +803,63 @@ pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMa
         return None;
     }
     Some((recipe?, counts))
+}
+
+/// The patches of a native mesh file's finite-volume mesh, and its cell zones with their cell counts, read by seeking (F-1100,
+/// ADR 1366 D6): they stand as JSON at the head of `fv/mesh`, so no point and no face is read, and the checksum of the section
+/// is not tested. `None` for a file that [`read_recipe`] would not read, or without such a mesh.
+pub fn read_regions(path: impl AsRef<Path>) -> Option<(Vec<Patch>, Vec<(String, usize)>)> {
+    #[derive(Deserialize)]
+    struct ZoneHead {
+        name: String,
+        ids: Vec<serde::de::IgnoredAny>,
+    }
+    #[derive(Deserialize)]
+    struct Head {
+        patches: Vec<Patch>,
+        cell_zones: Vec<ZoneHead>,
+    }
+    fn number(f: &mut impl Read) -> Option<u64> {
+        let mut b = [0u8; 8];
+        f.read_exact(&mut b).ok()?;
+        Some(u64::from_le_bytes(b))
+    }
+    let mut f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+    let mut head = [0u8; 16];
+    f.read_exact(&mut head).ok()?;
+    let version = u32::from_le_bytes(head[8..12].try_into().ok()?);
+    if &head[..8] != MAGIC || version == 0 || version > VERSION {
+        return None;
+    }
+    let (mut meta, mut regions) = (None, None);
+    for _ in 0..u32::from_le_bytes(head[12..].try_into().ok()?) {
+        let mut n = [0u8; 4];
+        f.read_exact(&mut n).ok()?;
+        let mut name = Vec::new();
+        let n = u64::from(u32::from_le_bytes(n));
+        if f.by_ref().take(n).read_to_end(&mut name).ok()? as u64 != n {
+            return None;
+        }
+        let (len, _checksum) = (number(&mut f)?, number(&mut f)?);
+        let mut read = 0;
+        if name == b"meta" {
+            meta = Some(serde_json::from_reader::<_, serde_json::Value>(f.by_ref().take(len)).ok()?);
+            read = len;
+        } else if name == b"fv/mesh" {
+            let json = number(&mut f)?;
+            read = json.checked_add(8).filter(|r| *r <= len)?;
+            regions = Some(serde_json::from_reader::<_, Head>(f.by_ref().take(json)).ok()?);
+        }
+        f.seek_relative(i64::try_from(len - read).ok()?).ok()?;
+    }
+    let meta = meta?;
+    let major = meta["major"].as_u64()?;
+    if meta["format"] != FORMAT || major == 0 || major > u64::from(MAJOR) {
+        return None;
+    }
+    let r = regions?;
+    let zones = r.cell_zones.into_iter().map(|z| (z.name, z.ids.len())).collect();
+    Some((r.patches, zones))
 }
 
 fn first_diff_bits(a: &[f64], b: &[f64]) -> Option<usize> {

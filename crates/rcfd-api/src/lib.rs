@@ -55,6 +55,7 @@ pub mod regions;
 pub mod registers;
 pub mod restart;
 pub mod rheology;
+pub mod rotor_region;
 pub mod rotor_rules;
 pub mod rules;
 pub mod runctl;

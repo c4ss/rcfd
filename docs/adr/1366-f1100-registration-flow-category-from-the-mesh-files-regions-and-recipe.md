@@ -99,3 +99,15 @@ All rows met: `done` is proposed. A missed row stays as an ignored `*_known_miss
 ## Open questions
 
 None for the maintainer. For the lead: D3 counts a pair that the case makes from two patches of the file, because CGNS, Fluent and Exodus files cannot carry one; if "the mesh file provides" is meant strictly, that half and Z1's third set-up go.
+
+## Amendment 1 (2026-12-22, before any compilation and any run): K1 has a test file of its own
+
+- `read_regions` of row R1 does not exist on B, so T cannot compile there. K1 and the writer of its table stand in `crates/rcfd-workspace/tests/flow_category_shipped_f1100.rs` (T2), which uses nothing that B lacks. T2 is what is copied into the archive of B, and it belongs to the registered run, after T.
+- K1's row says six folders; the list above has five: `cases`, `example-projects`, `example-projects-linux`, `bench` and the crates' `tests`. The limit is every row of the table, 240 by the count of the tracked files.
+- T2 needs a mutation of its own:
+
+| Id | Mutation | Caught by |
+|---|---|---|
+| MU6 (committed) | any mesh file that exists makes the case a rotor's | K1 (the NACA 0012 cases) |
+
+No limit changes.
