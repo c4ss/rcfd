@@ -100,6 +100,7 @@ import { MeshPreview } from '../case/MeshPreview.js';
 import { dispatch } from '../actions/index.js';
 import { actorOf, changeOf, holdsRunId, panelRun, runIdParts, settingChange, settingGlance } from './model.js';
 import { Quiet } from '../ui/Quiet.js';
+import { OnCanvas } from '../ui/RunId.js';
 import { SlotException, SlotKpi, SlotLabel, SlotProvenance } from '../ui/slots.js';
 import { whyOf } from '../project/activity.js';
 // the mesh preview's own styles, as the case editor loads them
@@ -128,7 +129,9 @@ export default function Canvas({ view, canvas }: { view: ProjectView; canvas: Ca
                 <SlotLabel label={p.title} />
               </h3>
             )}
-            <Panel view={view} panel={p} index={i} canvas={canvas} />
+            <OnCanvas.Provider value={true}>
+              <Panel view={view} panel={p} index={i} canvas={canvas} />
+            </OnCanvas.Provider>
           </div>
         ))}
       </div>

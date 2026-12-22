@@ -71,7 +71,7 @@ export function Legend({ lut, quantity, unit, lo, hi, provenance }: LegendProps)
           {marks.map((v, i) => (
             <span key={i}>
               <Traced pkey={`${provenance.prefix}-tick-${i}`} subject={() => glanceRounded(provenance.of({ index: i, ticks: marks.length, value: v, shown: fmtGlance(v), lo, hi }))}>
-                {fmtGlance(v)}
+                <span data-glance="">{fmtGlance(v)}</span>
               </Traced>
             </span>
           ))}

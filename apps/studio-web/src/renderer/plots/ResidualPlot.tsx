@@ -3,7 +3,7 @@
 // value) and its range in words. A run without residuals says so with its pictogram; it never shows another run's lines.
 import { useMemo } from 'react';
 import type { FeedSnapshot } from './feed.js';
-import { NoSeries, Swatch, fmtResidual, notDrawn, xCaptionOf } from './parts.js';
+import { NoSeries, SolverValue, Swatch, fmtResidual, notDrawn, xCaptionOf } from './parts.js';
 import { PlotFrame, type Drawn } from './PlotFrame.js';
 import { tickLabel } from './range.js';
 import type { SeriesData } from './series.js';
@@ -92,7 +92,7 @@ function ResidualLegend({
                       source: sessionSeriesValue({ session, name, shown: fmtResidual(last), value: last, x: data.xAt(data.length - 1), xLabel: xLabel ?? 'x', unit: data.unit, residual: true }),
                     }}
                   >
-                    {fmtResidual(last)}
+                    <SolverValue v={last} />
                   </Provenance>
                 ) : (
                   'no samples'

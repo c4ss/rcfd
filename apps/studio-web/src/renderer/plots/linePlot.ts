@@ -21,6 +21,9 @@ import { roleHex, type LineStyle } from './style.js';
 import { onThemeChange } from '../theme/theme.js';
 import { drawOnDemand } from '../ui/onDemand.js';
 
+/** Milliseconds to a hundredth, for a data attribute (not shown). */
+const hundredths = (ms: number): string => String(Math.round(ms * 100) / 100);
+
 /** The renderer's backend once initialised: WebGPU, or three.js's WebGL2 fallback. */
 export type Backend = 'WebGPU' | 'WebGL2';
 
@@ -202,8 +205,8 @@ export class LinePlot {
       this.renderer.render(this.scene, this.camera);
       this.lastDrawMs = performance.now() - t0;
       // for the dev route and the measurement script: request to drawn, and the render call alone
-      this.canvas.dataset['drawMs'] = this.lastDrawMs.toFixed(2);
-      this.canvas.dataset['renderMs'] = (performance.now() - t1).toFixed(2);
+      this.canvas.dataset['drawMs'] = hundredths(this.lastDrawMs);
+      this.canvas.dataset['renderMs'] = hundredths(performance.now() - t1);
       this.canvas.dataset['segments'] = String([...this.tracks.values()].reduce((a, t) => a + t.count, 0));
     });
   }

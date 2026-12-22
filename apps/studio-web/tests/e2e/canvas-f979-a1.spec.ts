@@ -128,7 +128,7 @@ function shownInPage(a: { fixed: string; last: string }): boolean {
   const m4 = q('[data-canvas-panel="4"] .cv-series');
   return (
     mp?.getAttribute('data-drawn') === 'true' &&
-    facts.startsWith('1,024 cells') &&
+    facts.startsWith('1024 cells') &&
     s1?.getAttribute('data-value') === '0.01' &&
     s3?.getAttribute('data-value') === '0.0025' &&
     m2?.getAttribute('data-run') === a.fixed &&
@@ -192,7 +192,7 @@ test('E1: a mesh refined by an MCP tool is drawn again within 1.6 s, with its ac
         !!mp.getAttribute('data-mesh-hash') &&
         mp.getAttribute('data-mesh-hash') !== a.old &&
         mp.getAttribute('data-drawn') === 'true' &&
-        (p?.querySelector('.mp-facts')?.textContent ?? '').startsWith(`${a.cells.toLocaleString('en-US')} cells`) &&
+        (p?.querySelector('.mp-facts')?.textContent ?? '').startsWith(`${a.cells} cells`) &&
         line?.getAttribute('data-who') === 'edit_case' &&
         line?.getAttribute('data-actor') === 'mcp' &&
         line?.getAttribute('data-pid') === String(a.pid) &&

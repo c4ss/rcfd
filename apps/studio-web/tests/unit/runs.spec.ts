@@ -133,7 +133,7 @@ test.describe('the runs table', () => {
     expect(timeText(row('finished', { steady: true }))).toBe('none, steady');
     expect(timeText(row('running', { steady: true }))).toBe('none, steady');
     expect(timeText(row('finished', { steady: false, time: 80 }, { time: 80 }))).toBe('80');
-    expect(timeText(row('running', { steady: false, time: 0.4125 }, { time: 0.4125 }))).toBe('0.4125');
+    expect(timeText(row('running', { steady: false, time: 0.4125 }, { time: 0.4125 }))).toBe('0.412');
     expect(timeText(row('queued', null))).toBe('none yet');
     expect(timeText(row('failed', { steady: null, step: 0 }, { step: 0 }))).toBe('none');
     expect(timeText(row('running', { steady: null, time: null }, { time: null }))).toBe('none reported');

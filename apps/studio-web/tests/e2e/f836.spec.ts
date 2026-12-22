@@ -89,7 +89,7 @@ test('a generator mesh is drawn before any run, from the store the engine wrote;
   const store = path.join(quick, '.rcfd', 'previews', hash, 'store.rts');
   expect(existsSync(store)).toBe(true);
   expect(readFileSync(store).subarray(0, 8).toString('latin1')).toBe('RCFDTSS\0');
-  await expect(preview().locator('.mp-facts')).toContainText('1,024 cells');
+  await expect(preview().locator('.mp-facts')).toContainText('1024 cells');
   await expect(patches().getByRole('listitem')).toHaveCount(3);
   await expect(patches()).toContainText('lid');
   await expect(patches()).toContainText('frontAndBack');
@@ -150,7 +150,7 @@ test('an edit of the session, not saved, draws the new mesh', async () => {
   await find.fill('');
   await expect(preview()).not.toHaveAttribute('data-mesh-hash', before, { timeout: 30_000 });
   await drawn();
-  await expect(preview().locator('.mp-facts')).toContainText('1,280 cells');
+  await expect(preview().locator('.mp-facts')).toContainText('1280 cells');
   // nothing was saved: the file still has nx = 32
   expect(readFileSync(path.join(quick, 'cases', 'cavity-re100.toml'), 'utf8')).toMatch(/nx = 32/);
 });
@@ -176,7 +176,7 @@ test('a [mesh.adapt] case shows the mesh the run starts on, and the adapted mesh
   await page.mouse.move(1439, 899);
   await shot('adaptive-base');
   await show.click();
-  await expect(preview().locator('.mp-facts')).toContainText('2,799 cells', { timeout: 90_000 });
+  await expect(preview().locator('.mp-facts')).toContainText('2799 cells', { timeout: 90_000 });
   expect(await drawn()).not.toBe(base);
   await page.mouse.move(1439, 899);
   await expect(preview()).toContainText('the mesh after the run’s first step (3 solves)');

@@ -6,6 +6,7 @@
 // slot that speaks (G6, G22). No state, no engine call: tests/unit/quiet-f995.spec.ts renders it to markup.
 import type { ReactNode } from 'react';
 import { fmtGlance } from '../../shared/glance.js';
+import { fmtGlanceTick } from '../../shared/glance.js';
 
 /** Prose parameters that no slot accepts (G22 Layer 3): each is typed `never`, so passing one does not compile. */
 export interface NoProse {
@@ -63,7 +64,7 @@ export function SlotUnit({ unit }: { readonly unit: string } & NoProse): ReactNo
 /** A key value: label, glance number, unit; the exact value in data-value. */
 export function SlotKpi({ label, value, unit }: KpiSlot): ReactNode {
   return (
-    <span className="gl-kpi" data-value={exact(value)} data-unit={unit}>
+    <span className="gl-kpi" data-glance="" data-value={exact(value)} data-unit={unit}>
       <span className="gl-label">{label}</span> <span className="gl-value">{fmtGlance(value)}</span>
       {unit ? <> <span className="gl-unit">{unit}</span></> : null}
     </span>
@@ -73,11 +74,52 @@ export function SlotKpi({ label, value, unit }: KpiSlot): ReactNode {
 /** A range's two ends as ticks, glance numbers with the unit; the exact ends in data-lo and data-hi. */
 export function SlotRange({ lo, hi, unit }: RangeSlot): ReactNode {
   return (
-    <span className="gl-range" data-lo={exact(lo)} data-hi={exact(hi)} data-unit={unit}>
+    <span className="gl-range" data-glance="" data-lo={exact(lo)} data-hi={exact(hi)} data-unit={unit}>
       <span className="gl-tick">{fmtGlance(lo)}</span> <span className="gl-tick">{fmtGlance(hi)}</span>
       {unit ? <> <span className="gl-unit">{unit}</span></> : null}
     </span>
   );
+}
+
+// F-1152 (ADR 1057 D2): data-glance marks an element whose numbers come from src/shared/glance.ts; the reader of
+// tests/support/quiet-glance.ts finds every visible number outside one.
+
+/** A value (with its unit) wherever a view shows a number: glance text, the exact value in data-value. */
+export interface ValueSlot extends NoProse {
+  readonly value: number;
+  readonly unit?: string;
+}
+
+export function SlotValue({ value, unit }: ValueSlot): ReactNode {
+  return (
+    <span className="gl-value" data-glance="" data-value={exact(value)}>
+      {fmtGlance(value)}
+      {unit ? <> <span className="gl-unit">{unit}</span></> : null}
+    </span>
+  );
+}
+
+/** An axis tick: the decimals of the axis' step; the exact position in data-value. */
+export interface TickSlot extends NoProse {
+  readonly value: number;
+  readonly step: number;
+}
+
+export function SlotTick({ value, step }: TickSlot): ReactNode {
+  return (
+    <span className="gl-tick" data-glance="" data-value={exact(value)}>
+      {fmtGlanceTick(value, step)}
+    </span>
+  );
+}
+
+/** A text a model composed from glance numbers ("t = 0.5 s · it 25"). */
+export interface GlanceSlot extends NoProse {
+  readonly children: ReactNode;
+}
+
+export function SlotGlance({ children }: GlanceSlot): ReactNode {
+  return <span data-glance="">{children}</span>;
 }
 
 /** An exception, in words, announced. */

@@ -11,6 +11,7 @@ import type { ProjectView, TrashItem, TrashOutcome } from '../../shared/project.
 import { history } from '../actions/index.js';
 import { DecisionPanel } from '../history/DecisionPanel.js';
 import { Button, IconButton } from '../ui/index.js';
+import { SlotValue } from '../ui/slots.js';
 import { trashRequest } from './door.js';
 import { dateTime, kilobytes, plural } from './format.js';
 import { Count, MoreCount, TRASH_READ } from './HomeCounts.js';
@@ -188,7 +189,7 @@ export function TrashGroup({ view }: { view: ProjectView }) {
         </span>
         <span className="ph-group-what">
           {' '}
-          .rcfd/trash/, {kilobytes(trash.bytes)} kB
+          .rcfd/trash/, <SlotValue value={trash.bytes / 1000} unit="kB" />
         </span>
       </h2>
       {trash.error !== null && (
@@ -223,7 +224,7 @@ export function TrashGroup({ view }: { view: ProjectView }) {
                   {dateTime(i.trashed)}
                   {i.reason ? `, ${i.reason}` : ''}
                 </td>
-                <td className="ph-num">{kilobytes(i.bytes)}</td>
+                <td className="ph-num"><SlotValue value={i.bytes / 1000} /></td>
                 <td data-words="chrome">
                   <Button variant="chip" onPress={() => void restore(i)} aria-label={`Restore ${i.path}`}>
                     Restore

@@ -8,6 +8,7 @@ import type { JsonObject, JsonValue } from '../../shared/actions/params.js';
 import { availability, dispatch } from '../actions/index.js';
 import { equivalents, getAction, SETTINGS_CONFLICT } from '../../shared/actions/registry.js';
 import { Button, EmptyMark, Icon, Quiet, StatePictogram, Switch, TextField } from '../ui/index.js';
+import { SlotValue } from '../ui/slots.js';
 import { Settings, useSettings, type SettingConflict, type SettingsContext } from './context.js';
 import { filledCollections, keyCount, search, sectionOf, sections, setCount, setKeys, type Section } from './disclosure.js';
 import { CollectionBody, GroupBody } from './Groups.js';
@@ -414,7 +415,10 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
                 <span className="st-index-count">
                   {item.count > 0 ? (
                     <>
-                      <span data-words="data">{item.count}</span> set
+                      <span data-words="data">
+                        <SlotValue value={item.count} />
+                      </span>{' '}
+                      set
                     </>
                   ) : (
                     ''

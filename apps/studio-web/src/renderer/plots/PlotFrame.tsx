@@ -6,6 +6,12 @@ import { LinePlot, PLOT_INSET, type Backend } from './linePlot.js';
 import { Extent, linearAxis, logAxis, type Axis } from './range.js';
 import type { SeriesData } from './series.js';
 import type { LineStyle } from './style.js';
+import { SlotGlance, SlotTick } from '../ui/slots.js';
+
+/** The text of tick `i`: on a linear axis its slot, on a log axis the decade the axis wrote (1e-6). */
+function TickText({ axis, i }: { axis: Axis; i: number }) {
+  return axis.step === undefined ? <SlotGlance>{axis.labels[i]}</SlotGlance> : <SlotTick value={axis.ticks[i]!} step={axis.step} />;
+}
 
 export interface PlotFrameProps {
   /** The series to draw, by name; the map's identity or `version` changes when they change. */
@@ -118,7 +124,7 @@ export function PlotFrame({ series, version, log, xCaption, height, children, xA
         <div className="plot-ticks-inner" style={{ top: inset.top, bottom: inset.bottom }} data-words="data">
           {shown?.y.ticks.map((t, i) => (
             <span key={t} className="plot-ytick" style={{ bottom: `${pct(t, shown.y)}%` }}>
-              {shown.y.labels[i]}
+              <TickText axis={shown.y} i={i} />
             </span>
           ))}
         </div>
@@ -144,7 +150,7 @@ export function PlotFrame({ series, version, log, xCaption, height, children, xA
         <div className="plot-ticks-inner" style={{ left: inset.left, right: inset.right }} data-words="data">
           {shown?.x.ticks.map((t, i) => (
             <span key={t} className="plot-xtick" style={{ left: `${pct(t, shown.x)}%` }}>
-              {shown.x.labels[i]}
+              <TickText axis={shown.x} i={i} />
             </span>
           ))}
         </div>

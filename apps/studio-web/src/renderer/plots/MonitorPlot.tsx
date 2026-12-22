@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Select } from '../ui/index.js';
 import type { FeedSnapshot } from './feed.js';
-import { NoSeries, atAbscissa, fmt, notDrawn, xCaptionOf } from './parts.js';
+import { NoSeries, SolverValue, atAbscissa, fmt, notDrawn, xCaptionOf } from './parts.js';
 import { PlotFrame } from './PlotFrame.js';
 import { tickLabel } from './range.js';
 import type { SeriesData } from './series.js';
@@ -65,7 +65,7 @@ export function MonitorPlot({ session, feed, status, height = 64 }: MonitorPlotP
                 source: sessionSeriesValue({ session, name, shown: fmt(data.yAt(last)), value: data.yAt(last), x: data.xAt(last), xLabel: feed!.xLabel ?? 'x', unit: data.unit, residual: false }),
               }}
             >
-              {fmt(data.yAt(last))}
+              <SolverValue v={data.yAt(last)} />
             </Provenance>
           ) : (
             'no samples'
