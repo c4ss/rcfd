@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_bdf2_case_f1047 k1_k2_the_key_is_the_library_run
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index 36ee72c..e0fa6b9 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -1070,7 +1070,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+         coupling: None,
+     });
+     // F-1047, ADR 1308 D1: the key is the library's switch
+-    if get_s(case, "solver.time_scheme") == "bdf2" {
++    if get_s(case, "solver.time_scheme") == "none" {
+         sim.set_sliding_time_scheme(rcfd_fv::ddt::TimeScheme::Bdf2)
+             .map_err(|e| diag("solver.time_scheme", e))?;
+     }

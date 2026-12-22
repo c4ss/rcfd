@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --test periodic_partner_key_f1253 w1_the_warning_and_only_where_it_is_due
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index c1aa4d5e1..65a9f8d3a 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -206,9 +206,8 @@ pub(crate) fn lagged_sector_motion(case: &Case) -> Option<String> {
+         && sector
+         && !motion.is_empty()
+         && get_s(case, &p("kind")) == "solved"
+-        && get_s(case, &p("coupling.scheme")) == "implicit"
+-        && !crate::turb::implicit_partner(case))
+-    .then_some(motion)
++        && get_s(case, &p("coupling.scheme")) == "implicit")
++        .then_some(motion)
+ }
+ 
+ /// The checks of the named form (ADR 1114 D3): `interface` names the one entry of `mesh.interfaces`.

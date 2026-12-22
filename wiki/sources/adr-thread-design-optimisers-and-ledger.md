@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda; maintainer decisions of 2026-11-15 and 2026-11-18), 8 ADRs, 2026-11-07 to 2026-11-16.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The study methods of the [[design-loop]] beyond the wave-32C set (ADR 0067): NSGA-II and two Nelder-Mead options with an extended warm start (F-249), a per-variable exchange crossover for NSGA-II (F-297), CMA-ES with restarts and the real-fan study (F-260), Sobol sensitivity indices (F-268, ADR 0240) and the remaining F-268 scope of ledger logging and uncertainty bands on the reduced-order fan (ADR 0623). Then the [[design-ledger]] itself: its optional record fields and the measured tier (F-700, ADR 0632), the store header after a torn first write (F-705, ADR 0644) and the private-ledger repository markers (F-706, ADR 0647). All library-level, opt-in, with defaults bit-identical.
 

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1325",
+  "item": "F-1117",
+  "base": "39b40d6b884a73a4ee0fd9e364f586612b865b20",
+  "status": "done",
+  "note": "ADR 1325, 2026-12-22, done: a cell zone named by mesh.exclude.zones has the role excluded in the flow, in the replies of validate_case and inspect_mesh; its row is in the table of roles by the maintainer's answers of 2026-12-22 (decision 15; third list, 4). On a box with an excluded inner block both replies give excluded, fluid and solid as expected; without the table and with an empty list no zone has the role; 75 recorded replies of cases that exclude nothing are byte-equal to those before; the committed mutation is caught.",
+  "follow_ups": []
+}

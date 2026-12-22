@@ -350,6 +350,12 @@ command for it.
 * Where `nu dt/dy^2` at the wall exceeds about 3, use `solver.consistent_correctors.enabled = true` with `solver.n_outer = 8`
   ([dynamic-mesh.md](dynamic-mesh.md)); the default step diverges there.
 * In unbounded fluid the start decays slowly: ask for periodicity within about `1e-4` after five cycles, not `1e-6`.
+* For a curved wall that moves along itself, such as a turning cylinder, set `fluid.wall_stress = WallStress::WallVelocity` before
+  the first step (F-1246, [ADR 1305](adr/1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md)). The load then
+  takes the velocity gradient along the wall from the wall's points; the default takes it from the wall cell, an error of first
+  order in that cell. The flow is the same. On a curved wall that translates or rests keep the default: on a coarse mesh its
+  errors partly cancel. The case key is `solver.wall_loads.stress = "wall_velocity"` (F-1271, [case-schema.md](case-schema.md)); it
+  also acts on body motions, force reports and the wall shear of the output files.
 
 ## Limits and gaps
 

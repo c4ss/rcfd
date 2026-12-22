@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (six registrations with result addenda), 6 ADRs, all 2026-11-12.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 F-243's acceptance asked for an impedance boundary of `CompressibleSolver`; its title also named a wave-equation solver with sponge layers and modal export, which became items of their own (see [[adr-thread-acoustic-wave-solver]]). This thread builds, in the library: the real impedance boundary `CompBc::Impedance { p, z }` (F-243, ADR 0233), an opt-in sponge with a plain and a matched form (F-331, ADR 0237), a time-domain mass-spring-damper wall `MsdWall { p, r, m, k }` (F-332, ADR 0243), a matched form with memory decay, damping along the layer and corners (F-340, ADR 0248), and the sponge on moving meshes (F-341, ADR 0265; F-407, ADR 0344). Each meets its acceptance in the library; none can yet be selected from a case file. See [[aeroacoustics]], [[doc-acoustics]].
 

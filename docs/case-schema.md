@@ -580,10 +580,20 @@ sliding interface of F-250, ADR 0216: the rotor faces' swept volumes, an interfa
 conservation law of the interface slivers, the old flux projected onto the new interface faces). On a patch that holds rotor
 faces, `velocity = "fixed"` with value 0 is a rotor wall (its stator faces stay at rest), a non-zero uniform fixed value,
 `symmetry` and `zero_gradient` are kept as written; other conditions there are refused. The run must be transient,
-`piso` / `pimple` with `time_scheme = "euler"`, laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
+`piso` / `pimple` with `time_scheme = "euler"` or, on the annulus and sector pairs, `"bdf2"` (below), laminar or with k-omega SST (below), without energy, scalars, sources, components, particles, body
 forces, expression boundary values, a dynamic mesh (other than rotor walls that deform by `[dynamic_mesh.wall_displacement]`), a mesh rotation, adaptive step control or restart files; each is a
 located error. The monitors `sliding_angle`, `sliding_interface_flux`, `sliding_gcl` and `sliding_non_orthogonality` are
 written every step, and a step whose interface faces exceed 70 deg stops the run. Without the table the case is unchanged.
+
+BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308): `solver.time_scheme = "bdf2"` runs with `[mesh.sliding]` on the annulus and
+sector pairs, laminar or with k-omega SST, with a constant speed or a motion of `[motions]`; the first step is an Euler step. A located error
+at `solver.time_scheme`: the planar slider, `[mesh.sliding.radial_inlet]`, `turning_walls`, `[dynamic_mesh.wall_displacement]`, the consistent
+correctors, a named motion while any motion of the case has an `angle_expression`, and `"bdf2_bounded"`.
+
+A rotor at rest (F-1257, ADR 1327, ADR 1292): `keep_interface_flux` (a boolean of `[mesh.sliding]`, default `false`). With `true`, a step in which the rotor does not
+turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a rotor at 0 rad/s is the run without `[mesh.sliding]`. A turning step is the
+same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
+`"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
 
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
@@ -620,8 +630,8 @@ one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as 
 checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
 
 The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
-`annulus_3d_cylindrical_interface` only. `conservative_non_orth_flux = true` (default false) takes the face flux of the
-pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
+`annulus_3d_cylindrical_interface` and on a named full-annulus pair (below). `conservative_non_orth_flux = true`
+(default false) takes the face flux of the pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
 of its last pressure solve; it is refused with the gradient options of the pressure equation, the coupled non-orthogonal
 correction, the pressure fallback, the consistent correctors and an immersed body. `turning_walls` (patch names, default
 empty) lists stator walls at rest whose surface turns in itself (`velocity = "moving_wall"`, `velocity_value` 0,
@@ -914,7 +924,8 @@ more than 70 degrees non-orthogonal is refused before the run with the message o
 patch that does not fit is refused at its key. The generator's two blocks written to one file, with a zone `rotor` and the
 interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the stator's inner wall), are joined by an entry
 with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
-generator's mesh. Sector pairs and sliding (F-1031) are not covered.
+generator's mesh. The frozen join of a sector pair is not covered. `mesh.sliding.interface` makes the pair slide, sector pairs
+included (F-1031, F-1092; see "Sliding on a named interface pair" above).
 
 ### Cell zones excluded from the flow (`[mesh.exclude]`, F-1119, ADR 1281)
 
@@ -1381,6 +1392,28 @@ uses. Effects:
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
+
+### Wall loads (`[solver.wall_loads]`)
+
+The optional table `[solver.wall_loads]` (F-1271, ADR 1313) has one key, `stress`: where the loads and the shear of a wall take the
+velocity gradient **along** the wall from.
+
+| `solver.wall_loads.stress` | meaning |
+| --- | --- |
+| `owner_cell` (default, also without the table) | the wall cell, half a cell inside the fluid; the arrays `wall_shear` and `wall_y_plus` have no such part at all |
+| `wall_velocity` | the velocity of the wall itself, exact for every rigid motion of a wall of any shape |
+
+It acts on the reports `force`, `moment` and `force_coefficient`, the fluid load of a solved motion or body, the wall of `[cosim]`,
+and `wall_shear` and `wall_y_plus` of `[postprocessing]`. The flow is the same, unless a solved motion follows the load.
+
+Use `wall_velocity` for a curved wall that turns in the frame of the run: a shaft, a turning cylinder, the casing of a fan in the
+rotating frame. On a cylinder turning at `Omega` in fluid at rest the stress is `mu (dv/dr - v/r)`, and the written `wall_shear` of the
+default lacks `v/r = Omega` on every mesh: 37.5 % of the stress between cylinders of radii 1 and 2. The default's reports are off by
+an error of first order in the wall cell (1.6 % there on 128 x 32 cells). A wall at rest in the frame of the run has the same
+`wall_shear` with both values. A curved wall that only translates is better served by the default (ADR 1305). With
+`wall_velocity_projection = "tangential"` the facets of an irregular surface mesh do not move rigidly, and single faces are less exact.
+
+`wall_velocity` is a located error with the compressible, multiphase and variable-density solvers.
 
 ## Landing on `solver.end_time` (ADR 0145)
 
@@ -1982,6 +2015,10 @@ Outputs:
 
 * `vorticity`, `q_criterion`, `p_total` and `mach` are cell arrays in `solution.vtu`
 * wall quantities are written to `wall_<patch>.vtp` (arrays `wall_shear`, `wall_y_plus`)
+* `wall_shear` is `rho nu` times the normal derivative of the velocity along the wall. A curved wall that turns in the frame of the run
+  (a shaft, the casing of a fan in the rotating frame) also has the part `rho nu Omega` from its own turning, which is left out: 37.5 % of the
+  stress between cylinders of radii 1 and 2 (ADR 1313). A wall at rest is right. With
+  `solver.wall_loads.stress = "wall_velocity"` it is included
 * each sample is written to `sample_<name>.csv` (columns `s,x,y,z,<fields>,inside` for lines, `x,y,z,<fields>,inside` for
   planes; `inside` is 0 and the values are empty for points outside the mesh)
 
@@ -2604,6 +2641,9 @@ ADR 0172 (job 49J) changes three things here:
    divergence at about +3 % in `cd_eff`. The default is unchanged. The steady divergence guard's message names the
    limiter instead of "lower the relaxation factors" when the failing cell is such a wall cell.
 
+**SV303** (warning, `solver`, path `solver.periodic_partner`, fix `implicit`; ADR 1318) needs the case only: a solved motion
+with `coupling.scheme = "implicit"` turns the sector pair of `[mesh.sliding]` while `solver.periodic_partner` is `"lagged"`.
+
 ### Feature registry (F-1108)
 
 `crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
@@ -2650,7 +2690,9 @@ Static errors are located (exit 3, nothing runs):
 ## Wave 20B: `dynamic_mesh` (F-063, F-229, ADR 0033)
 
 `dynamic_mesh` moves the mesh in incompressible laminar `piso` / `pimple` runs with `solver.time_scheme = "euler"`, and
-since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic-mesh.md`. Every key is inert while
+since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic-mesh.md`. `turbulence.model = "k_omega_sst"` runs too, with
+`motion = "prescribed"` and `deformation` `rigid` or `smoothing` (F-1259, ADR 1309); with a six-degree-of-freedom body, a solved motion of
+`[motions]` or layering it is a located error at `dynamic_mesh.enabled`, as every other model is. Every key is inert while
 `dynamic_mesh.enabled = false` (the default) and older cases are unchanged. Unset values: empty strings and lists, 0.
 
 | key | type, default | meaning |
@@ -2855,15 +2897,36 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
 | `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
-| `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
-| `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
+| `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068). Under the service sandbox (`--root`) and in `validate_case` that file, its mesh file and its superelement files must lie inside the root (F-1261) |
+| `mass` | solved translation: the mass in kg, in place of `inertia` (F-1070, [ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) |
+| `[motions.<name>.initial]` | solved rotation: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed. Solved translation: `position` (m, along the unit axis from `origin`) and `velocity` (m/s) at `t = 0` (ADR 1306) |
 | `force_patches` | solved: the walls whose fluid torque loads the motion: rotor walls, and turning walls of `[mesh.sliding.pressure]`, which then turn at the motion's speed (F-1224); empty: all the rotor walls (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
-| `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
+| `[motions.<name>.coupling]` | solved: `scheme = "explicit"` (default): the fluid torque of the start of the step (ADR 1233), or `"implicit"` (F-1067, below) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
 the rotor walls take the speed of the end of each step. Set `solver.component_diagonal = "corrected"` where the ends
 are symmetry planes, and keep `nu dt / h^2` below about 10 with non-orthogonal correctors (ADR 1233). The angle is the
 monitor `sliding_angle`. A solved motion that no technique names is checked and not advanced.
+
+A rotor lighter than the fluid that one step moves is unstable with the explicit scheme. `scheme = "implicit"` iterates
+motion and flow within every step until the fluid torque is converged
+([ADR 1274](adr/1274-f1067-registration-sub-iterated-coupling-of-a-solved-rotation.md),
+[ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)), for the motion that
+`mesh.sliding.motion` names:
+
+| Key of `[motions.<name>.coupling]` | Default | Meaning |
+| --- | --- | --- |
+| `relaxation` | `"aitken"` | the update of the torque: `"aitken"` (factor at most 2), `"least_squares"` or `"fixed"` |
+| `first_factor` | 0.5 | the factor of a step's first update, or the fixed factor; above 0 and below 2 |
+| `tolerance` | 1e-8 | converged when the torque changes by at most `tolerance` times the larger of itself and `torque_scale` |
+| `torque_scale` | 0 | that floor, N m on the whole rotor; set it where the torque passes through zero |
+| `max_iterations` | 20 | the flow solves of one step; a step that needs more stops the run |
+
+These keys are refused with the explicit scheme. On a sector pair set `solver.periodic_partner = "implicit"` as well. With the
+default, `"lagged"`, the velocity across the periodic seams is one iterate behind, and a light rotor's decay is less accurate
+than on the full annulus (an error of 4.85e-2 where 2.15e-2 is allowed, in
+[ADR 1283](adr/1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md)). The set-up rule
+`SV303` warns about it (see [the key](#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318)).
 
 `[connectors.<name>]` acts between the DOF `a` (`"<motion>.rotation"` of a solved motion, required) and `b` (a second
 one, or `"ground"`, the default). With `d = q_a - q_b` its load `L` acts as `+L` on `a` and `-L` on `b`.
@@ -2883,6 +2946,22 @@ region named by two motions (both are named); a connector end that is no solved 
 `kind` or `type`; `inertia` with `inertia_from`; `angular_velocity` with `angle_expression`; a motion that is fixed, or
 does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
 library (a table of fewer than two points, a floating DOF), at the entry it names.
+
+`validate_case` gives these refusals as VC101 (MO001 to MO003, MO005 to MO007 and MO103 of ADR 0941's catalogue; a wrong end of a
+connector with the `nearest` solved DOFs) and adds, for a case that loads (F-1077,
+[ADR 1319](adr/1319-f1077-registration-motion-diagnostics-in-validate-case.md)):
+
+| Code | Severity | Key | Given when |
+|---|---|---|---|
+| `MO004` | warning | `motions.<n>.region` | no technique names the motion and its region is no cell zone of the mesh |
+| `MO005` | warning | `motions.<n>.axis` | the axis line does not meet the box of the region (a sector about that axis is excepted) |
+| `MO101` | warning | `motions.<n>.force_patches` | a solved motion of the sliding pair or of the dynamic mesh is loaded by no wall |
+| `MO102` | warning | `motions.<n>` | nothing moves a solved motion: no fluid load, load connector, initial rate or spring off its rest, on it or on a motion connected to it |
+| `MO104` | warning | `motions.<n>` | a load that does not depend on the state drives a rotation, and no limit, brake, damper, spring to ground, load against the speed or fluid load holds it |
+| `MO201` | info | `connectors.<c>` | springs (`connectors`) form a closed loop between solved DOFs without a damper |
+
+None is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
+it, the `runaway` outcome below does.
 
 A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output
 directory for every motion it advances (F-1072, [ADR 1260](adr/1260-f1072-registration-motion-history-and-outcomes.md)):
@@ -2909,8 +2988,9 @@ time constant reads as a runaway.
 rotation, a solved rotation or a solved translation. The motion's `region` stays empty; its `force_patches` are the walls
 whose fluid load drives it (empty: the moving patches).
 
-For a translation `inertia` is the mass in kg and `origin` the reference point (the centre of mass) at `t = 0`, where it
-starts at rest. Its position is the coordinate of that point along the unit axis, so a spring's `rest` is such a
+For a translation `mass` (or `inertia`, not both) is the mass in kg and `origin` the reference point (the centre of mass)
+at `t = 0`, where it starts at rest. `[motions.<name>.initial]` moves that point by `position` along the unit axis, the mesh
+as given being the one at `t = 0`, and gives it the `velocity`. Its position is the coordinate of that point along the unit axis, so a spring's `rest` is such a
 coordinate too, and connector values are in m, N, N/m and N s/m.
 
 ```toml
@@ -3251,6 +3331,22 @@ get thin. A repeated estimate costs a few steps; there are at most five, and one
 
 A second corrector removes the lag of smooth pressure errors, not of short pressure waves across thin cells (ADR 0214): in thin
 gaps and fine wall layers two or more correctors can still be unstable, which the consistent correctors below remove.
+
+## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
+
+What a cell at a periodic seam takes from its partner across the seam, in the transient `piso`/`pimple` solver
+([ADR 1318](adr/1318-f1253-registration-the-case-key-of-the-implicit-periodic-partner.md)):
+
+| Value | Meaning |
+| --- | --- |
+| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces |
+| `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
+
+The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
+iterations, and for a light solved rotor on a sector pair with an implicit coupling. Without a periodic pair the key changes
+nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
+`compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
+`rsm` and `plugin`. The key at its default does not enter the case hash.
 
 ## Consistent pressure correctors (`[solver.consistent_correctors]`, ADR 0214, ADR 0223)
 

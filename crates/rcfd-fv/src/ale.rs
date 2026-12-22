@@ -5,7 +5,7 @@ use crate::bc::{FixedValue, Profile};
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_mesh::motion::{min_volume_ratio, moved_mesh, swept_volumes};
+use rcfd_mesh::motion::{min_volume_ratio, moved_mesh, swept_volumes_cut, EdgeCut};
 use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
@@ -23,7 +23,12 @@ pub struct MeshStep {
 /// Move `geom` to the point positions `new_points` during a step of size `dt`. Fails with a message when the moved mesh is not
 /// valid (non-positive volume and the other checks of `Mesh::validate`).
 pub fn move_mesh(geom: &FvGeometry, new_points: Vec<Vec3>, dt: f64) -> Result<MeshStep, String> {
-    let w = swept_volumes(&geom.mesh, &new_points);
+    move_mesh_cut(geom, new_points, dt, EdgeCut::ByNumber)
+}
+
+/// [`move_mesh`] with the quads swept by the face edges cut as `cut` says (F-1044, ADR 1297).
+pub fn move_mesh_cut(geom: &FvGeometry, new_points: Vec<Vec3>, dt: f64, cut: EdgeCut) -> Result<MeshStep, String> {
+    let w = swept_volumes_cut(&geom.mesh, &new_points, None, cut);
     let mesh = moved_mesh(&geom.mesh, new_points).map_err(|e| e.to_string())?;
     let ratio = min_volume_ratio(&geom.mesh, &mesh);
     let new_geom = FvGeometry::new(Arc::new(mesh)).map_err(|e| e.to_string())?;

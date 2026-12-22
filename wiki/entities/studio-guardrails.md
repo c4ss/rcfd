@@ -1,18 +1,20 @@
 ---
 type: entity
 tags: [studio, guardrails, process]
-sources: [doc-studio-guardrails, doc-ui-restart-plan, doc-studio-coverage, doc-design, doc-impeccable-surfaces, adr-thread-studio-electron, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites]
+sources: [doc-studio-guardrails, doc-ui-restart-plan, doc-studio-coverage, doc-design, doc-impeccable-surfaces, adr-thread-studio-electron, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-studio-canvas]
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
-# Studio guardrails (G1 to G22)
+# Studio guardrails (G1 to G23)
 
-**What it is:** the 22 fixed limits of the Electron [[studio]], approved by the maintainer on 2026-11-16 (G1-G14 as drafted, G15-G21 and G22 added the same day). Every Studio roadmap item names the guardrails it touches and its acceptance shows it keeps them; breaking one needs the maintainer's word and an ADR ([[doc-studio-guardrails]]).
+**What it is:** the ~~22~~ 23 fixed limits (two retired) of the Electron [[studio]], approved by the maintainer on 2026-11-16 (G1-G14 as drafted, G15-G21 and G22 added the same day). Every Studio roadmap item names the guardrails it touches and its acceptance shows it keeps them; breaking one needs the maintainer's word and an ADR ([[doc-studio-guardrails]]).
 **Where:** [docs/studio-guardrails.md](../../docs/studio-guardrails.md); `AGENTS.md` says Studio work also follows it.
 
 ## Details
+
+**Update of 2026-12-22:** the table below is the set of 2026-11-17. Since ADR 0803 (2026-11-26) G15 and G19 are retired (the Studio is no longer a screen navigated by hand), G23 "Claude drives the canvas" is added, and G22 is a four-layer rule ([[doc-studio-guardrails]]).
 
 | Id | Name | Rule (as the page states it, shortened) |
 |---|---|---|
@@ -30,11 +32,11 @@ status: draft
 | G12 | The project folder is the contract | Read and write only as `docs/ui-restart-plan.md` §8 and ADR 0173 define it; edits made elsewhere show up live; no project state only inside the app ([[rcfd-project]]). |
 | G13 | Testable without eyes | Each item has automated tests (unit, Playwright driving Electron) or a [[view-and-report]] step named in its acceptance; each wave ends with a view-and-report checklist. |
 | G14 | rcfd-studio is retired | `rcfd-studio` and `rcfd-gui` deleted before parity on 2026-11-16 (F-449); no doc may tell a user to run them. |
-| G15 | Everything the engine can do, the Studio can do | Every case-schema key, service method, MCP tool, CLI command, post-processing output and solver option reachable from the UI; inventory from the engine itself; a coverage test fails on a capability with no UI path and no dated exemption ([[doc-studio-coverage]]). |
+| ~~G15~~ (retired 2026-11-26) | Everything the engine can do, the Studio can do | Every case-schema key, service method, MCP tool, CLI command, post-processing output and solver option reachable from the UI; inventory from the engine itself; a coverage test fails on a capability with no UI path and no dated exemption ([[doc-studio-coverage]]). |
 | G16 | No UI-only capability | Every UI action is a named action calling the engine (service method, MCP tool or CLI command) and can be scripted; G15 read the other way. |
 | G17 | Reproducible, with provenance one click away | A Studio run can be re-run from the CLI with the same result and the Studio shows the command; any number shows run id, snapshot, file, engine version and unit. |
 | G18 | Non-destructive by default | Edits undoable; deletes recoverable or confirmed naming what is lost; never silently overwrite a file another writer changed; show the conflict. |
-| G19 | Explain in place | Help on the spot from the engine's own docs, schema and glossary; every error names the problem and the way to recover. |
+| ~~G19~~ (retired 2026-11-26) | Explain in place | Help on the spot from the engine's own docs, schema and glossary; every error names the problem and the way to recover. |
 | G20 | Every action has a command | Every action is findable in a command palette, generated from the same action list as G16. |
 | G21 | Never block | Engine work never on the renderer's main thread; long operations show progress and can be cancelled. |
 | G22 | Implicit by default, explicit on exception | Normal state carried by pictogram, position and layout; visible words only for exceptions; per-surface budget of visible chrome words at rest, counted from the DOM by a test; raising it needs the maintainer. DESIGN.md calls it the Quiet Rule ([[doc-design]], [[studio-design-system]]). |
@@ -57,6 +59,7 @@ status: draft
 
 ## Related
 
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[studio]]
 - [[studio-design-system]]
 - [[work-streams]]

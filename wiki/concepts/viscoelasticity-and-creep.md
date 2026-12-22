@@ -4,7 +4,7 @@ tags: [foundation, structural, materials, time-dependent]
 sources: [ref-roylance-mit-3-11-mechanics-of-materials, adr-thread-structural-materials-nonlinear, adr-thread-structural-creep-and-temperature]
 builds_on: [linear-elasticity]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -39,5 +39,5 @@ Some materials respond with a delay: a polymer held at fixed strain slowly relax
 ## How rcfd uses it
 
 - Linear viscoelasticity by Prony series in time, complex modulus in frequency and a time-temperature shift (F-410, ADR 0485, done), also in the direct harmonic solve and damped modes ([[adr-thread-structural-materials-nonlinear]]).
-- Arrhenius creep: `Material::creep_arrhenius(base, a, n, m, Q)` with rate `A exp(-Q/(R T)) q^n t^m` (F-581, ADR 0558, partial) ([[adr-thread-structural-creep-and-temperature]]).
-- The thick-walled creep cylinder on B-bar and F-bar Hex8 (F-597, F-580, partial) ([[adr-thread-structural-creep-and-temperature]]).
+- Arrhenius creep: `Material::creep_arrhenius(base, a, n, m, Q)` with rate `A exp(-Q/(R T)) q^n t^m` (F-581, ADR 0558, ~~partial~~ done, [0896](../../docs/adr/0896-f581-registration-adr-0558-checks-run-unamended.md)) ([[adr-thread-structural-creep-and-temperature]]).
+- The thick-walled creep cylinder on B-bar and F-bar Hex8 (F-597; F-580, ~~partial~~ done, [0912](../../docs/adr/0912-f580-registration-adr-0549-checks-run-unamended.md)) ([[adr-thread-structural-creep-and-temperature]]).

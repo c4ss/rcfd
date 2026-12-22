@@ -1,9 +1,9 @@
 ---
 type: concept
 tags: [interface, case, validation]
-sources: [doc-case-schema-restart-chain-setup-rules, doc-run-control, doc-tutorial-gallery, doc-case-schema-mesh-generators, doc-case-schema-periodic-gradient, adr-thread-setup-warnings-and-time-step]
+sources: [doc-case-schema-restart-chain-setup-rules, doc-run-control, doc-tutorial-gallery, doc-case-schema-mesh-generators, doc-case-schema-periodic-gradient, adr-thread-setup-warnings-and-time-step, adr-thread-feature-registry]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -23,4 +23,5 @@ Data-driven checks of a resolved case and its mesh quality, evaluated by `rcfd c
 
 ## Related
 
+- [[adr-thread-feature-registry]]: the registry of features, their regions, settings and conditions.
 - [[located-error]], [[exit-codes]], [[status-stream]], [[case-file]]

@@ -6,7 +6,8 @@
 //! also leave one line in the project journal (`run_submitted`, `run_control`), with the service's actor when it has one
 //! and the command and reason of [`RunService::by`] (ADR 0188 J3, J5); the run of a design evaluation names its study,
 //! variant and condition in its line (ADR 0794). `start_run` can make its case first (`new_case`,
-//! ADR 0186 G5) and apply the start plan of [`crate::plan`] (ADR 0173 D7).
+//! ADR 0186 G5) and apply the start plan of [`crate::plan`] (ADR 0173 D7). It keeps and validates the case revision it
+//! starts and refuses one with an error-level diagnostic ([`crate::revisions`], ADR 1250).
 
 use crate::create::invalid;
 use crate::journal::{append, put_list, reason_arg, Actor, Origin};
@@ -335,12 +336,17 @@ impl Workspace {
                 ));
             }
         }
+        let show_validation = match args.get("validation") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err(err(PARAMS, "validation: true or false")),
+        };
         // ADR 0734 P3: a rerun of a run's case snapshot instead of a case
         if args.get("from_run").is_some() {
             return self.rerun_run(args, reason, site.as_deref());
         }
         // ADR 0840 D4: a solid case file is run by the runner's solid driver, without a plan or entries
-        if let Some(out) = self.start_solid(args, &reason)? {
+        if let Some(out) = self.start_solid(args, &reason, show_validation)? {
             return Ok(out);
         }
         let launch = self.launch_arg(args)?;
@@ -381,6 +387,8 @@ impl Workspace {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(err(PARAMS, "dry_run: true or false")),
         };
+        // F-1034 (ADR 1250): the case file's check, for the reply when `validation` is true
+        let validation;
         // the run-time entries of `case` (`raw`: its text's document, when there is one) with the call's own entries
         // applied, and the plan's JSON
         let timed = |case: &Case, raw: Option<&Value>, set: &[String], name: &str| -> Result<Timing, RpcError> {
@@ -412,11 +420,13 @@ impl Workspace {
                     .transpose()
                     .map_err(|m| err(VALIDATION, m))?;
                 if dry_run {
+                    validation = None;
                     let path = self.project.root().join(&nc.rel);
                     (path, set, plan, None, timing, Some((nc.case.clone(), nc.rel.clone())))
                 } else {
                     let created = self.write_case(&nc, "start_run", reason.clone())?;
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
+                    validation = Some(self.gate(&path, Some(&created))?);
                     (path, set, plan, Some(created), timing, None)
                 }
             }
@@ -427,6 +437,10 @@ impl Workspace {
                     return Err(err(NOT_FOUND, format!("{rel}: no such case file")));
                 }
                 let set = set_of()?;
+                validation = match dry_run {
+                    true => None,
+                    false => Some(self.gate(&path, None)?),
+                };
                 let (timing, read) = if run_time.is_some() || dry_run {
                     let (case, raw) = self.read_case_text(&path)?;
                     (timed(&case, Some(&raw), &set, &self.rel(&path))?, Some(case))
@@ -503,6 +517,9 @@ impl Workspace {
         if let Some((_, t)) = timing {
             out["run_time"] = t;
         }
+        if let Some(v) = validation.filter(|_| show_validation) {
+            out["validation"] = v;
+        }
         Ok(out)
     }
 
@@ -510,7 +527,12 @@ impl Workspace {
     /// `rcfd_runner::mesh::solid_case`): parsed as one (1003 with its diagnostics), refused (-32602) with `set`, `store`
     /// `plan`, `run_time`, `dry_run`, `continue_from`, `max_steps` or `site`, else submitted with no plan and no entries;
     /// the reply `{run, case, state}`. `None` for every other start, which goes on as before.
-    fn start_solid(&self, args: &Value, reason: &Option<String>) -> Result<Option<Value>, RpcError> {
+    fn start_solid(
+        &self,
+        args: &Value,
+        reason: &Option<String>,
+        show_validation: bool,
+    ) -> Result<Option<Value>, RpcError> {
         if args.get("new_case").is_some_and(|v| !v.is_null()) {
             return Ok(None);
         }
@@ -543,6 +565,7 @@ impl Workspace {
                 ),
             ));
         }
+        let validation = self.gate(&path, None)?;
         let rel = self.rel(&path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
@@ -572,7 +595,11 @@ impl Workspace {
             });
         }
         let st = self.runs.status(&id).map_err(|e| err(INTERNAL, e))?;
-        Ok(Some(json!({"run": id, "case": rel, "state": state_name(st.state)})))
+        let mut out = json!({"run": id, "case": rel, "state": state_name(st.state)});
+        if show_validation {
+            out["validation"] = validation;
+        }
+        Ok(Some(out))
     }
 
     /// What `start_run` would do (ADR 0737 P2 `dry_run`), written nowhere: the case, the `--set` entries, the store and
@@ -645,7 +672,8 @@ impl Workspace {
     /// `priority`, `threads` and `mem_mb` override them. -32602 with `case`, `new_case`, `set`, `store`,
     /// `continue_from` or `max_steps` (the record gives those); 1202 no such run; 1003 the record's settings do not read.
     /// ADR 0737: `run_time` and `dry_run` are -32602 too: the run-time plan adds settings, which a rerun takes from its
-    /// record, and a dry run reads a case file, which a rerun has none of.
+    /// record, and a dry run reads a case file, which a rerun has none of. ADR 1250: a rerun is not gated, so `validation`
+    /// is -32602.
     fn rerun_run(&self, args: &Value, reason: Option<String>, site: Option<&str>) -> Result<Value, RpcError> {
         let with: Vec<&str> = [
             "case",
@@ -656,6 +684,7 @@ impl Workspace {
             "max_steps",
             "run_time",
             "dry_run",
+            "validation",
         ]
         .into_iter()
         .filter(|k| args.get(*k).is_some_and(|v| !v.is_null()))

@@ -57,6 +57,7 @@ import {
   type PaletteEnv,
   type Values,
 } from './run.js';
+import { SlotGlance } from '../ui/slots.js';
 import type { PaletteRequest } from './PaletteHost.js';
 import './palette.css';
 
@@ -317,7 +318,7 @@ export function Keys({ keys }: { keys: string }) {
         <Fragment key={i}>
           {i > 0 && ' '}
           <kbd className="cp-kbd" aria-hidden="true">
-            {chordLabel(k)}
+            <SlotGlance>{chordLabel(k)}</SlotGlance>
           </kbd>
         </Fragment>
       ))}
@@ -447,7 +448,12 @@ function CommandList({
             : found.map(row)}
         </ListBox>
       </Autocomplete>
-      <div className="cp-detail" aria-live="polite" data-words="help">
+      <div className="sr-only" aria-live="polite">
+        {focusedEntry?.description}
+      </div>
+      {/* F-1152 (G22 Layer 1): what the focused command does and its equivalents, one click away */}
+      <details className="cp-detail" data-words="help">
+        <summary aria-label="About this command">ⓘ</summary>
         {focusedEntry && (
           <>
             <p className="cp-detail-text">{focusedEntry.description}</p>
@@ -457,7 +463,7 @@ function CommandList({
             </p>
           </>
         )}
-      </div>
+      </details>
       <Quiet>Ctrl+/ lists every shortcut. Unavailable commands stay listed with the reason.</Quiet>
     </>
   );

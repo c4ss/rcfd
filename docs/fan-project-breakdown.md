@@ -7,8 +7,9 @@ part to pick up next. It extends `docs/milestone-fan.md` (assistant-driven fan d
 "a fan model that predicts real-world behaviour and that Claude optimises over time for the computer-fan use case".
 
 Two of the limits in section 2 set the start of the work. Nothing in this plan predicts a physical fan better than the data it is
-checked against, so the first task is to find or produce measured data for small fans. The CFD route is not yet reliable: the FAN-01
-stall is open after waves 43 to 45, so parts that do not need a converged CFD fan are built first.
+checked against, so the first task is to find or produce measured data for small fans. The CFD route is not yet reliable: the steady
+FAN-01 solve stalls and the converged time march misses the measured pressure rise (ADR 0831), so parts that do
+not need a converged CFD fan are built first.
 
 As of the plan's date (2026-10-26), the tables in section 3 mark B2, C6 and D2 (as post-processing) done and G3 as existing. Every
 other part is partial or missing. Section 4 gives the order of work, and section 5 lists what the user could decide or supply that
@@ -41,7 +42,7 @@ source must differ.
 2. **Broadband noise** needs scale-resolving transient flow; steady RANS gives a proxy only. Tonal noise (blade-passing harmonics) can be predicted earlier and more cheaply. Every noise number reports its distance from measurement.
 3. **Vibration** has two parts: forces on the rotor (imbalance, unsteady blade loads), and the response of the rotor, bearings and housing. The first needs only mass offset and the flow solution; the second needs a rotor-dynamics model, and for blade deformation a structural solver and FSI (F-139, F-242: deferred by decision until the fan workflow exists).
 4. **Dust build-up is stochastic and slow.** The model can only be a proxy (thickness and roughness fields, mass added, balance shifted) until deposition data exist. It is reported as a proxy.
-5. **The CFD route is not yet reliable**: the FAN-01 stall is open after waves 43 to 45 (limiter, frozen limiter, smoother limiter, seam coefficient and linearisation are each ruled out as the single cause). Parts that do not need a converged CFD fan are built first.
+5. **The CFD route is not yet reliable**: the steady FAN-01 solve stalls (limiter, frozen limiter, smoother limiter, seam coefficient and linearisation are each ruled out as the single cause). The design point converges as a time march and misses the measured pressure rise (ADR 0831, F-870). Parts that do not need a converged CFD fan are built first.
 
 ## 3. Parts
 
@@ -63,7 +64,7 @@ Status key: **exists** (done in the roadmap), **partial**, **missing**. Roadmap 
 |---|---|---|
 | B1 | Periodic blade-passage sector mesh with boundary layers and quality gates | partial (F-133, F-126) |
 | B2 | Exact-sector generator for verification | done (wave 45B, ADR 0116) |
-| B3 | Full-annulus rotor mesh plus a stationary zone with a non-conforming interface | partial (cylindrical interface works on near-isotropic meshes, ADR 0112; sliding AMI F-250 is partial: library only, ADR 0216) |
+| B3 | Full-annulus rotor mesh plus a stationary zone with a non-conforming interface | partial (cylindrical interface works on near-isotropic meshes, ADR 0112; sliding AMI F-250 is partial: it runs from a case file, ADR 0637, on a mesh file's interface pair too, ADR 1114) |
 | B4 | Frame, struts, grille and heat-sink (system) mesh around the fan | missing |
 | B5 | Automatic mesh quality verdict and sizing from the geometry parameters, with located failures | partial (F-131, F-232) |
 
@@ -71,8 +72,8 @@ Status key: **exists** (done in the roadmap), **partial**, **missing**. Roadmap 
 
 | Part | What | Status |
 |---|---|---|
-| C1 | Steady rotating-frame operating-point solve | partial (MRF exists; FAN-01 stall open) |
-| C2 | Transient sliding-mesh solve (needed for broadband noise and unsteady loads) | missing (needs B3 and the case-tree wiring of F-250, ADR 0216 Q1) |
+| C1 | Steady rotating-frame operating-point solve | partial (MRF exists; the steady FAN-01 solve stalls, the converged time march misses the pressure rise, ADR 0831) |
+| C2 | Transient sliding-mesh solve (needed for broadband noise and unsteady loads) | partial (`[mesh.sliding]` runs laminar and k-omega SST cases, ADR 0637, 1273; a bladed fan needs B3) |
 | C3 | Low-Reynolds transition handling suitable for chord Re about 1e5 | partial (SST variants exist; transition model status to be checked) |
 | C4 | Metrics extraction: flow rate, total and static pressure rise, torque, shaft power, efficiency, from any solution | partial (F-123) |
 | C5 | Fan curve sweep with restart, and the operating point against a system curve | partial (F-095 parametric runner; F-113 lumped fan curves) |

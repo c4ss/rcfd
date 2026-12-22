@@ -191,3 +191,10 @@ Decision: **partial** by the registered rule, because V missed in the registered
 > Follow-up `sliding-high-viscosity-divergence`: Every limit not stated here is registered in the ADR before the run. The cause of the divergence recorded in ADR 1304 amendment 2 (uniform flow (1, 0.5, 0), annulus pair of ADR 1286 F1, k/omega 0.5, 3 outer iterations: velocity error of order 1 after 24 steps of 0.0075 with Euler and BDF2, 0 with the rotor at rest) is isolated by switching one part of the sliding step at a time. Either the uniform flow stays uniform within 1e-10 over 100 steps at those step sizes with Euler and BDF2, behind an opt-in if default bits would change, or the run is refused or warned of by name above a derived step limit that the ADR checks from both sides.
 
 The same entries are in `docs/roadmap/proposals/1304-F-1262.json`.
+
+## Note of the lead (2026-12-22): F-1262 done, once the hosted gate is green
+
+Every clause of the acceptance was met in the registered run. The one miss, row V, was added by this ADR and is no clause of it; its set-up was
+defective (the flow itself diverges, without the term of D1 too), no limit moved, amendment 2 was committed before the corrected run and the first
+set-up is kept. By `docs/process/lead-process.md`, "Status by the registered rule", F-1262 is **done** when the hosted gate has 0 failures. The
+divergence is F-1269 (ADR 1311).

@@ -3,9 +3,9 @@ type: source
 tags: [adr-thread, workflow, wiring, restart, chain, setup-rules, study, python, post, ensight, design-loop, udf, docs-site, adjoint, partials]
 sources: [doc-run-control, doc-studies, doc-python, doc-udf-abi, doc-tutorial-gallery, doc-partials-audit]
 origin: docs/adr/ (ADR list below)
-origin_commit: 09647baa
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADR 0782 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread (registrations with results, partials close-outs), 10 ADRs, wave 16W to wave 40C.
+**How read:** the text added on 2026-11-25 to ADR 0782 was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded.
 
 These ADRs move library features to the user: the case tree, the CLI and the JSON-RPC service (ADR 0021), restart and chained runs with a 21-rule setup checker (ADR 0031), parametric studies and a pure-Python package (ADR 0034), a post catalogue and an EnSight Gold writer (ADR 0048), the design-loop infrastructure (ADR 0067), user-function hooks (ADR 0088), a docs site and executed tutorials (ADR 0089) and a small discrete adjoint (ADR 0091). Waves 39A and 40C close partials with tests only (ADRs 0092, 0099). See [[setup-rules]], [[parametric-study]], [[udf-sandbox]], [[executable-tutorials]], [[design-loop]].
 
 ## Current state
 
+- **wasmi stays on 1.1.0** (ADR 0782, decision of the lead of 2026-11-25) until a fix or a need names 2.x.
 - **Done in this range:** F-240 (setup rules, under "a reading of 'published validation cases' registered here for the lead to accept or reject"), F-118 and F-073 (ADR 0092); F-095 (five-velocity sweep, ADR 0099); F-137 (adjoint, "set to `done` by the registered rule", ADR 0091); F-241 (ADR 0097, on [[adr-thread-early-physics-models]]); F-096 was set `partial` "as a conservative choice, and the lead may set it to `done` on the registered acceptance" (ADR 0089).
 - **Still partial here:** F-115 (the interpolated start "has a lower momentum residual (ratios 0.592 and 0.591) but a higher pressure-equation residual (ratios 1.181 and 1.175)", ADR 0099); F-239 (hooks H1 to H7 only, ABI version 1, ADR 0088); F-238 and F-103 (no case-tree keys for surfaces, rakes, point clouds; "Only readers written by the same author checked the EnSight files", ADR 0048); F-083 (the PyO3 extension "stays a named gap", ADR 0034).
 - **Restart and chains:** transient laminar runs write and continue restart files; the `chain` section runs stages in order; "All error-level rules except SV011 mirror checks the case loader already enforces, so through the binary an error-level case exits 3 from the loader before the rules run" (ADR 0031). See [[checkpoint]], [[exit-codes]].

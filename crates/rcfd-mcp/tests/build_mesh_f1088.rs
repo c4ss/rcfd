@@ -331,6 +331,21 @@ fn has_names(m: &str) -> bool {
     ["lx", "ly", "nx", "ny"].iter().all(|n| m.contains(n))
 }
 
+/// The first name of the `mesh.generator` enumeration that is not a family of `build_mesh` (`listed`: the message of the
+/// refusal of an unknown family), or `nope` when every one is a family (ADR 0999 question 1 (b), ADR 1257).
+fn not_a_family(listed: &str) -> String {
+    let families: Vec<&str> = listed.split("valid: ").nth(1).unwrap_or_default().split(", ").collect();
+    let schema = rcfd_api::schema::case_schema().to_json_schema();
+    let names = schema["properties"]["mesh"]["properties"]["generator"]["enum"].as_array();
+    names
+        .expect("the enumeration of mesh.generator")
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|n| !families.contains(n))
+        .unwrap_or("nope")
+        .to_string()
+}
+
 /// C6: refusals are located, list the valid names and today's messages, and write nothing.
 #[test]
 fn c6_refusals_are_located_and_write_nothing() {
@@ -341,11 +356,12 @@ fn c6_refusals_are_located_and_write_nothing() {
     let layers = first(legacy_messages("wall_layers", "wall_layers = 3"));
     let nx0 = first(legacy_messages("nx", "nx = 0"));
     let nxa = first(legacy_messages("nx", "nx = \"a\""));
+    let not_family = not_a_family(&refusal(&s, json!({"family": "nope", "name": "a"})).2);
     type Want = Box<dyn Fn(&str) -> bool>;
     let cases: Vec<(&str, Value, &str, Want)> = vec![
         (
             "(a)",
-            json!({"family": "box_2d", "name": "a"}),
+            json!({"family": not_family, "name": "a"}),
             "/family",
             Box::new(|m: &str| m.contains("cavity_2d")),
         ),

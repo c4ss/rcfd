@@ -5,7 +5,7 @@ sources: [doc-test-process]
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations, retro-registrations, second and third readings), 19 ADRs, all 2026-11-17.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 `scripts/adr_test_index.py` (ADR 0653) maps every test to the ADRs that describe it, so that the daily gate can name the ADR to open when a test fails. This thread is the chain of items that followed: wave tags and a **primary ADR** per test (F-737), a primary only from registering evidence (F-759), ADR text for unmapped binaries (F-760), the primary from the commit that adds a file (F-768), retro-registration rules H1 to H3 (F-772, F-785, F-790, F-792), new ADRs for five feature groups no ADR described (F-769, ADRs 0705 to 0710), commit-subject evidence E8 (F-773), and independent second readers of every sample (F-786, F-794, F-795, F-839). See [[test-to-adr-index]].
 
@@ -70,6 +71,7 @@ status: draft
 
 ## Related
 
+- [[adr-thread-gate-selection-and-run-time]]: choosing tests by the change, and why finer selectors were not built. [[adr-thread-flaky-tests-and-red-gates]]: the attribution seen to work on GitHub.
 - [[test-to-adr-index]], [[gate]], [[adr]], [[registration]], [[process-report]]
 - [[adr-thread-daily-gate-and-edit-lock]]
 - [[roadmap-quality-docs-and-validation]]

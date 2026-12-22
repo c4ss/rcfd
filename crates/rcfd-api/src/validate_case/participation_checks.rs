@@ -241,16 +241,14 @@ fn inertia_left_out(settings: &Value, input: &Input, out: &mut Vec<Value>) {
 /// The solid case `file` that the flow case names at `key`; `None` when a file is refused or does not read.
 fn linked_solid(input: &Input, key: &str, file: &str) -> Option<Solid> {
     (input.confine)(key, file).ok()?;
-    let path = input.base_dir.join(file);
-    let text_of = std::fs::read_to_string(&path).ok()?;
-    let case = SolidCase::parse_toml_in(&text_of, path.parent()?).ok()?;
+    let case = crate::inertia_from::linked_case(input.base_dir, Some(input.root), file).ok()?;
     let settings = case.tree.to_json();
     if text(&settings, "mesh.source") == "file" {
         // as the flow case's own folder sees it
         let mesh = Path::new(file).parent()?.join(text(&settings, "mesh.file"));
         (input.confine)("mesh.file", &mesh.to_string_lossy().replace('\\', "/")).ok()?;
     }
-    Solid::of(&case, &text_of)
+    Solid::of(&case, &case.text)
 }
 
 /// The checks of a flow case whose mesh was built (ADR 1301).

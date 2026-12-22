@@ -1,14 +1,14 @@
 //! The sliding join of a rotor whose walls deform, as a mesh technique (F-1043, ADR 1290).
 
 use super::{zoned, FluidLoad, JoinRecord, MeshTechnique, PendingMesh, Pose, SlidingJoin, SlidingPair, StepData, Turn};
-use crate::ale::{move_mesh, set_follow_conditions, set_rest_conditions};
+use crate::ale::{move_mesh_cut, set_follow_conditions, set_rest_conditions};
 use crate::ddt::TimeScheme;
 use crate::pimple::PimpleSolver;
 use crate::sliding_deforming::{deforming_sliding_step, deforming_wall_conditions, RotorDeformation};
 use crate::smoothing::SmoothingMethod;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::motion::cell_swept_sum;
+use rcfd_mesh::motion::{cell_swept_sum, EdgeCut};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::Mesh;
@@ -33,6 +33,7 @@ pub struct DeformingRotorJoin {
     pending: Option<Option<SlidingInterface>>,
     /// The step may run with a turbulence closure (F-1048, ADR 1295 D4).
     closure: bool,
+    independent: bool,
 }
 
 impl DeformingRotorJoin {
@@ -57,6 +58,9 @@ impl DeformingRotorJoin {
         };
         if join.bdf2.is_some() {
             return refuse("BDF2");
+        }
+        if join.carry_defect {
+            return refuse("the interface defect carried over a turning step (ADR 1340)");
         }
         if !join.turning_walls.is_empty() {
             return refuse("turning walls at rest");
@@ -90,6 +94,7 @@ impl DeformingRotorJoin {
             current,
             pending: None,
             closure: false,
+            independent: false,
         })
     }
 
@@ -98,6 +103,23 @@ impl DeformingRotorJoin {
     /// a solver without a closure stays refused.
     pub fn set_turbulence_closure(&mut self, on: bool) {
         self.closure = on;
+    }
+
+    /// The join whose steps do not depend on how the mesh numbers its points and where it starts the loops of its faces, so a
+    /// mesh and its import from a file give the same run (F-1044, ADR 1297). In every step that starts or ends displaced the
+    /// edges sweep by [`EdgeCut::Mean`] and the solver has [`crate::pimple::PimpleSettings::rounded_symmetry`]; the other steps
+    /// are those of the join, without that setting.
+    pub fn independent_of_numbering(mut self) -> DeformingRotorJoin {
+        self.independent = true;
+        self
+    }
+
+    fn edge_cut(&self) -> EdgeCut {
+        if self.independent {
+            EdgeCut::Mean
+        } else {
+            EdgeCut::ByNumber
+        }
     }
 
     /// The current joined mesh.
@@ -122,7 +144,7 @@ impl DeformingRotorJoin {
         if new.mesh.n_points() != old.n_points() || new.mesh.n_faces() != old.n_faces() {
             return Err("deforming rotor: the solver does not hold the join's current mesh".into());
         }
-        let st = move_mesh(&s.geom, new.mesh.points().to_vec(), dt)?;
+        let st = move_mesh_cut(&s.geom, new.mesh.points().to_vec(), dt, self.edge_cut())?;
         let (follow, rest): (Vec<String>, Vec<String>) =
             (self.join.walls.iter().cloned()).partition(|n| !self.join.walls_at_rest && self.deforming.contains(n));
         let mut walls = set_follow_conditions(&mut s.u, &st, &old, &follow, dt)?;
@@ -187,7 +209,11 @@ impl MeshTechnique for DeformingRotorJoin {
             .rotor
             .displaced(|x| (self.displacement)(x, t1))
             .map_err(|e| format!("deforming rotor at t = {t1} s: {e}"))?;
-        if next.is_none() && self.current.is_none() {
+        let still = next.is_none() && self.current.is_none();
+        if self.independent {
+            s.settings.rounded_symmetry = !still;
+        }
+        if still {
             let data = self.join.step_data(s, pose, dt)?;
             self.pending = Some(None);
             return Ok(data);
@@ -196,7 +222,8 @@ impl MeshTechnique for DeformingRotorJoin {
             unreachable!("checked by `new`")
         };
         let reference = self.rotor.reference();
-        let (new, non_orthogonality) = turned(next.as_ref().unwrap_or(reference), angle)?;
+        let (mut new, non_orthogonality) = turned(next.as_ref().unwrap_or(reference), angle)?;
+        new.set_edge_cut(self.edge_cut());
         let omega = (!self.join.walls_at_rest).then_some(speed);
         let (data, gcl) = if angle == cur.angle && omega.unwrap_or(0.0) == 0.0 {
             self.moved(s, &new, dt)?

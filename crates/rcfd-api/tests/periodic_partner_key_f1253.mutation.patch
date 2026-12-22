@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test periodic_partner_key_f1253 k_laminar_the_key_equals_the_library_setting
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index d335c87e7..a2db467cb 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -2271,7 +2271,7 @@ impl Simulation {
+             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
+             s.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
+             // F-1253, ADR 1318: the momentum half of the key; `TurbState::new` hands over the other (checked in `turb::check`)
+-            s.rotational_periodic_implicit = turb::implicit_partner(case);
++            s.rotational_periodic_implicit = false;
+             s.full_viscous_stress = get_s(case, "solver.viscous_stress") == "full";
+             let dcl = get_f(case, "solver.divergence_courant_limit");
+             if dcl > 0.0 {

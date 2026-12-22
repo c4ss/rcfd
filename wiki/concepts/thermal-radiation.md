@@ -46,7 +46,7 @@ with the monochromatic absorption coefficient $\kappa_\lambda$; $\rho\kappa_\lam
 
 ## How rcfd uses it
 
-- `radiation.model` is `none` (default), `rosseland` or `p1`; `rosseland` adds a radiative conductivity $16\sigma n^2T^3/(3eta)$ (optically thick); `p1` solves the incident radiation $G$ with Marshak conditions and a wall `emissivity`; not done: non-grey band models, WSGG, discrete ordinates, surface-to-surface radiation, transient and ideal-gas runs (F-130, F-052, ADR 0012) ([[doc-case-schema-radiation]]).
+- `radiation.model` is `none` (default), `rosseland` or `p1`; `rosseland` adds a radiative conductivity $16\sigma n^2T^3/(3\beta)$ (optically thick); `p1` solves the incident radiation $G$ with Marshak conditions and a wall `emissivity`; not done: non-grey band models, WSGG, discrete ordinates, surface-to-surface radiation, transient and ideal-gas runs (F-130, F-052, ADR 0012) ([[doc-case-schema-radiation]]).
 - A wall `wall_emissivity` and `radiation_temperature` on the convection wall condition give radiation to the surroundings ([[doc-case-schema-conjugate-heat-transfer]]).
 - The Rosseland and P1 references in ADR 0012 are partly "from memory" ([[doc-reference-data-lumped-radiation]], [[adr-thread-early-physics-models]]).
 

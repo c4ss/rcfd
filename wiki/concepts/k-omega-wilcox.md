@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, turbulence, rans, two-equation]
-sources: [ref-nasa-tmr, ref-menter-1992-nasa-tm-103975, ref-davidson-turbulence-notes]
+sources: [ref-nasa-tmr, ref-menter-1992-nasa-tm-103975, ref-davidson-turbulence-notes, adr-thread-validation-turbulence-december]
 builds_on: [two-equation-turbulence-models]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -44,6 +44,7 @@ $P = \tau_{ij}\, \partial U_i/\partial x_j$ is the production of $k$ by the mean
 
 ## How rcfd uses it
 
+- `KOmegaWilcox` in [[rcfd-turb]] is the Wilcox (2006) model, with `low_re` for the published low-Reynolds damping. It is a library model; the key of a case file is not there yet (ADR 1126, F-043 partial) ([[adr-thread-validation-turbulence-december]]).
 - rcfd has no stand-alone Wilcox model; its k-omega equations are the inner part of SST and BSL (ADR 0015) ([[adr-thread-early-turbulence]], [[k-omega-sst]]).
 - rcfd's SST wall value is the Menter form $\omega_\text{wall} = 10 \cdot 6 \nu/(\beta_1 d_1^2)$; ADR 0063 found a "slowly (first order) decaying sensitivity to the published wall-face $\omega$ factor 10, not a defect" ([[doc-reference-data-sst-wall]], [[adr-thread-early-turbulence]]).
 - "generalised k-omega/EARSM" is listed as not done in the F-043 gap ([[roadmap-turbulence]]).

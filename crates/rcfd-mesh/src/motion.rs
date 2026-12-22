@@ -18,6 +18,10 @@
 //! side quads close the surface), the side-quad terms of the two faces that meet at a cell edge cancel exactly
 //! inside a cell, so `sum_f sigma_f W_f = V1 - V0` for every cell to round-off, also for warped faces. For a rigid
 //! translation `d`, `W_f = d . S_f`. The owner receives `+W_f`, the neighbour `-W_f`.
+//!
+//! The diagonal follows the point numbers, so where `a0, b0, b1, a1` are not in one plane a renumbered mesh sweeps other
+//! volumes. [`EdgeCut::Mean`] (F-1044, ADR 1297), by choice, takes the mean over both diagonals: the volume under the
+//! surface that the straight edge sweeps when its ends move at constant velocity.
 
 use crate::mesh::{polygon_geometry, Mesh};
 use rcfd_core::vec3::{self, Vec3};
@@ -120,9 +124,24 @@ pub fn patch_points(mesh: &Mesh, patch: &str) -> Option<Vec<usize>> {
     Some(ids)
 }
 
+/// How the side quad swept by a face edge is cut into triangles (see the module docs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EdgeCut {
+    /// Along the diagonal from the old lower-numbered point to the new higher-numbered one.
+    #[default]
+    ByNumber,
+    /// The mean over the two diagonals; does not depend on the point numbers.
+    Mean,
+}
+
 /// Volume swept by every face of `mesh` when its points move to `new_points` (see the module docs). The origin of
 /// the cone volumes is the old face centre unless `origin` is given.
 pub fn swept_volumes_about(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3>) -> Vec<f64> {
+    swept_volumes_cut(mesh, new_points, origin, EdgeCut::ByNumber)
+}
+
+/// [`swept_volumes_about`] with the side quads cut as `cut` says.
+pub fn swept_volumes_cut(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3>, cut: EdgeCut) -> Vec<f64> {
     let old = mesh.points();
     assert_eq!(old.len(), new_points.len(), "swept_volumes: point count mismatch");
     (0..mesh.n_faces())
@@ -143,7 +162,18 @@ pub fn swept_volumes_about(mesh: &Mesh, new_points: &[Vec3], origin: Option<Vec3
                 let c1 = vec3::scale(vec3::add(vec3::add(lo0, hi0), hi1), 1.0 / 3.0);
                 let a2 = vec3::scale(vec3::cross(vec3::sub(hi1, lo0), vec3::sub(lo1, lo0)), 0.5);
                 let c2 = vec3::scale(vec3::add(vec3::add(lo0, hi1), lo1), 1.0 / 3.0);
-                sum += sign * (vec3::dot(a1, c1) + vec3::dot(a2, c2));
+                let along = vec3::dot(a1, c1) + vec3::dot(a2, c2);
+                sum += match cut {
+                    EdgeCut::ByNumber => sign * along,
+                    EdgeCut::Mean => {
+                        // triangles (lo0, hi0, lo1) and (hi0, hi1, lo1)
+                        let b1 = vec3::scale(vec3::cross(vec3::sub(hi0, lo0), vec3::sub(lo1, lo0)), 0.5);
+                        let d1 = vec3::scale(vec3::add(vec3::add(lo0, hi0), lo1), 1.0 / 3.0);
+                        let b2 = vec3::scale(vec3::cross(vec3::sub(hi1, hi0), vec3::sub(lo1, hi0)), 0.5);
+                        let d2 = vec3::scale(vec3::add(vec3::add(hi0, hi1), lo1), 1.0 / 3.0);
+                        0.5 * sign * (along + (vec3::dot(b1, d1) + vec3::dot(b2, d2)))
+                    }
+                };
             }
             sum / 3.0
         })

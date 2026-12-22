@@ -147,7 +147,7 @@ const word = (state: MarkState | null, raw: string): string => (state ? markWord
 /** Where on the run's own axis its end lies, in words: a simulated time for a transient run, else the iteration. */
 function at(row: Pick<RunRow, 'step' | 'time' | 'detail'>): string {
   const t = row.time === null ? null : simulatedTime(row.time, row.detail?.steady ?? null);
-  return t !== null ? `${plain(t)} s` : `it ${row.step}`;
+  return t !== null ? `${plain(t)} s` : `it ${plain(row.step)}`;
 }
 
 /** One run's band on an axis that ends at `axisHi` (DESIGN.md Run bands). `live`: this run's segment is the live one. */
@@ -182,7 +182,7 @@ export const labelAfter = (end: number, axis: Pick<Axis, 'lo' | 'hi'>): boolean 
 
 /** The flag's text: the iteration, and the simulated time when the run has one ("it 145 · t = 1.25 s"). */
 export function flagText(p: Position): string {
-  return p.time !== null ? `t = ${plain(p.time, 4)} s · it ${p.step}` : `it ${p.step}`;
+  return p.time !== null ? `t = ${plain(p.time)} s · it ${plain(p.step)}` : `it ${plain(p.step)}`;
 }
 
 /** The snapshot counter: "snapshot 3 of 20", or for a run without fields "sample 3 of 158 · no field saved". */
@@ -190,7 +190,7 @@ export function counterText(index: number, positions: readonly Position[], runni
   if (positions.length === 0) return running ? 'nothing computed yet' : 'no snapshot and no sample';
   const p = positions[index]!;
   const so = running ? ' computed so far' : '';
-  return p.snapshot !== null ? `snapshot ${p.snapshot + 1} of ${positions.length}${so}` : `sample ${index + 1} of ${positions.length}${so} · no field saved`;
+  return p.snapshot !== null ? `snapshot ${plain(p.snapshot + 1)} of ${plain(positions.length)}${so}` : `sample ${plain(index + 1)} of ${plain(positions.length)}${so} · no field saved`;
 }
 
 /** The text a screen reader reads for the scrubber's value. */

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1057",
+  "item": "F-1152",
+  "base": "39b40d6b884a73a4ee0fd9e364f586612b865b20",
+  "status": "partial",
+  "note": "ADR 1057, 2026-12-22, partial by the rule's words \"with no amendment\" only: the 14 Studio views hold the widened quiet invariant with 0 findings (16 before) and show 0 numbers outside a slot (311 before), every check met, M1 to M5 caught, the eleven allowed spec edits made as listed and no other.",
+  "gap": "Nothing of the acceptance is missing; ADR 1057 question 4: amendment 1 changed one clause of the design before the registered runs, so the rule says partial until the maintainer accepts the results (recommended) or a further registration is run unamended.",
+  "follow_ups": []
+}

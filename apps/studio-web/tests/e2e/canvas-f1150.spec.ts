@@ -247,7 +247,7 @@ test('S1, E1 to E3: a camera moved in a following panel of a live run is kept ac
     // panel 1: the keyboard, in its shown view: + twice (zoom), the right and up arrows (pan)
     {
       const before = (await now())[1]!;
-      await page.locator('[data-canvas-panel="1"] .fv-frame').first().focus();
+      await page.evaluate(() => document.querySelector<HTMLElement>('[data-canvas-panel="1"] .fv-frame')!.focus());
       for (const k of ['+', '+', 'ArrowRight', 'ArrowUp']) await page.keyboard.press(k);
       const after = (await now())[1]!;
       moves.push({ at: Date.now(), before, after, storeAt: storeCount(live), live: !ended });

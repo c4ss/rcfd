@@ -1,11 +1,11 @@
 ---
 type: source
 tags: [adr-thread, studio, electron, performance, dependencies, claude-code]
-sources: [doc-studio-guardrails, doc-product, doc-design, doc-ui-restart-plan]
+sources: [doc-studio-guardrails, doc-product, doc-design, doc-ui-restart-plan, adr-thread-studio-canvas]
 origin: docs/adr/ (ADR list below)
-origin_commit: 2514444c
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 709e302e (first written at 2e94e5ef; ADR 0786 added at 930153a4; ADRs 0781, 0787, 0788 and 0789 added at 709e302e, each read with its lead's reading; ADR 0790 added at 2514444c; ADRs 0350, 0353, 0800 and 0801 unchanged since 2e94e5ef).
 **Kind:** ADR thread: one measurement spike with a decision rule (ADR 0350), its follow-up registration (ADR 0353), the roadmap ADR of the Electron Studio (ADR 0800) and the dependencies ADR that carries the per-item addenda (ADR 0801, 25 addenda); 4 ADRs, 2026-11-12 to 2026-11-17. ADRs 0350, 0800 and 0801 are in the list of job p3-records-b, which may add to this page; ADR 0353 is this job's.
+**How read:** the text added on 2026-11-25 to ADR 0786 was read in full (2026-12-22). How fully the ADRs of the table were read before is not recorded. Of ADR 0795, added on 2026-12-22, the result sections, amendments and addenda were read in full and the designs by a script-made digest only.
 
 On 2026-11-12 the maintainer asked for "an ADR to test the performance of electron<>rcfd APIs and potentially retiring rcfd-studio", after the lead recommended a web-technology shell for designer freedom. ADR 0350 registered the checks P1 to P12 and a decision rule before any code. On 2026-11-16 ADR 0800 turned the one item F-448 ("Electron Studio to parity") into F-800 to F-832, generated from three authorities (guardrails, `PRODUCT.md`, `DESIGN.md`), and the maintainer gave the go-ahead. ADR 0801 then justified the 14 npm dependencies and the layout of `apps/studio-web/`, and became the place where each Studio item records what it built.
 
 ## Current state
 
+- **ADR 0786 question 1 is overtaken** (2026-11-25): the maintainer decided that the CI job of the Studio builds the engine (F-823, ADR 0802), so the engine tests run on CI. What the Studio became after 2026-11-26 is on [[adr-thread-studio-canvas]].
 - **The spike** (ADR 0350, F-447 partial): both bulk routes are "fast enough and exact": R1 (the opt-in `data.*` methods, `rcfd-data/1`, service protocol 1.2) and R2 (a Node reader of `store.rts`); P3 (`monitors.get` of 4 series of 1e5 samples) missed at 127 ms against 100 ms. The rule "has no outcome for this case; the decision goes to the maintainer"; viability "is the maintainer's call (questions QA1 to QA5 of addendum 1)" per the roadmap gap. P3 was met after F-456 (ADR 0353, median 82.6 ms). Electron was chosen over Tauri (Q5 (a), taken by the lead on the standing instruction of 2026-11-11).
 - **The roadmap** (ADR 0800, accepted 2026-11-16): F-800 to F-832 (later F-833 to F-838, F-848, F-852), each tracing to guardrails and to `PRODUCT.md` / `DESIGN.md`. The maintainer said yes to F-448 (Q1), keep `apps/studio-prototype/` until F-448 passes (Q2), Studio npm tests in CI as a job of `.github/workflows/ci.yml` (Q3). Two changes of 2026-11-16: no WCAG contrast requirement; guardrail G22 "Implicit by default, explicit on exception" with a word budget per surface.
 - **The egui apps are gone** (ADR 0800 §10): the maintainer chose to "kill the old rcfd-studio and clear up some test bandwidth": `crates/rcfd-studio` and `crates/rcfd-gui` deleted on 2026-11-16 (F-449 done ahead of F-448). F-838 (2026-11-17): the local-model assistant `crates/rcfd-assistant` and the wgpu render core `crates/rcfd-render` removed, then `crates/rcfd-claude`; "Cargo.lock: 216 to 83 packages", then "83 to 82 packages".
@@ -35,6 +37,7 @@ On 2026-11-12 the maintainer asked for "an ADR to test the performance of electr
 - **F-893 done** (ADR 0790, entered on the maintainer's answer "Yes, issue it" of 2026-11-24; issued on Claude Opus 5.5 after the Fable usage limit): `run-control.spec.ts:320` lost a race. The run list's note of a request goes once the runner has acted on it, and the runner held the solver within about 50 ms, so when the feed brought the settled list before the test looked at the row, line 329 found no note. The orphaned `rcfd run` solver came from the queue test failing between the long run's start and its entry in the clean-up's list: "the runner's shutdown leaves its solvers and its kill does not end its child". The fix is in the tests only: :320 reads the note's words as they appeared and the acting from the panel, the clean-up ends every run of the project, and the global teardown ends an `rcfd run` under a test's project. The lead's push run passed all 880 tests at the first run ([[doc-studio-guardrails]]).
 - **F-852 done** (ADR 0781, "Close session cannot be undone" times out on Windows): a lost event. The settings page learned of the session Redo makes only from the service's event `created`, "and it replaced its events listener whenever the session shown changed"; a batch already posted to the old subscription was discarded and the page stayed on "Session … is not on the service" while `undo.spec.ts:268` waited 30 s. Shown by the new `undo-session-events.spec.ts`, which delays the events by 300 ms in the main process and failed on the unfixed source at the registered line. Fix: "one subscription per connection and service instance" in `SettingsPage.tsx` (10 lines added, 4 removed). The new spec 30 of 30 and the unedited `undo.spec.ts` 30 of 30 under load; the reverted fix is caught by a committed mutation. Without the delay the time-out did not occur in 30 runs on the unfixed source, and the page snapshots of the two CI failures were not read. Merged with F-451 as one joint check (merges 4255f915, 01726464), pushed at 9c1d3817 on 2026-11-24.
 - **The capability inventory follows the CLI** (the lead's reading of ADRs 0781 and 0783): the first joint run of F-852 and F-451 failed `npm test` three times on `capabilities.spec.ts:210`, because `rcfd duct-modes` "was not yet in the Studio's capability inventory"; the lead regenerated it (`npm run capabilities`) and mapped the command in `coverage.json` "as the other acoustics tools (F-809, unplanned)", in the merge commit ([[doc-studio-coverage]], [[adr-thread-acoustic-wave-solver]]).
+- **Numbers with their origin** (F-828 partial, ADR 0795): every number on the views the brief names shows where it comes from. The end-to-end run of the push passed 894 of 894 tests; the unit tests gave 562 passed and 1 failed, an old bench test (F-447). One finding: a legend tick whose step is not known shows step 0.
 
 ## ADRs
 
@@ -48,6 +51,7 @@ On 2026-11-12 the maintainer asked for "an ADR to test the performance of electr
 | [0788](../../docs/adr/0788-f891-registration-runner-budgets-alert-and-the-feed.md) | 2026-11-23 | registration, addendum 1 results, the lead's reading | F-891 | Why does `f837.spec.ts:198` fail at two lines? | done: a feed entry of the window's own write; one cause in the test's order, one in the panel; 20 of 20 and 5 of 5 | |
 | [0789](../../docs/adr/0789-f892-registration-serve-left-behind.md) | 2026-11-23 | registration, addendum 1 results, the lead's reading | F-892 | Which path leaves an `rcfd serve` running after `npm test` on Windows? | done: a quit before the new service is connected; 0 of 26 quits and 0 after 5 whole runs leave one | |
 | [0790](../../docs/adr/0790-f893-registration-run-control-pause-and-orphan.md) | 2026-11-24 | registration, amendment 1, addendum 1, the lead's reading | F-893 | Why does `run-control.spec.ts:320` miss the pause request, and which test leaves an `rcfd run` solver? | done: a race with the runner's acting; the queue test failing before its clean-up; 15 of 15 runs of :320, 4 whole runs leaving no `rcfd run` | |
+| [0795](../../docs/adr/0795-f828-registration-the-numbers-that-still-have-no-provenance.md) | 2026-11-25 | registration, answers | F-828 | Does every number on a view say where it comes from? | partial: met on the views the brief names; the rest is F-974 (todo), answer (b) of 2026-11-25 |  |
 | [0800](../../docs/adr/0800-electron-studio-roadmap.md) | 2026-11-16 | plan (hub), answers, changes, bench results | F-448, F-449, F-800 to F-838 | The Electron Studio roadmap from guardrails, `PRODUCT.md` and `DESIGN.md` | accepted 2026-11-16; egui apps deleted; idle baseline met | |
 | [0801](../../docs/adr/0801-studio-web-dependencies-and-layout.md) | 2026-11-16 | decision + 25 addenda (per-item records) | F-800 and most F-80x / F-81x / F-83x | Dependencies, layout, pin and update policy of `apps/studio-web` | accepted 2026-11-16; addenda to 2026-11-17 | Addendum 23 supersedes the panel parts of Addenda 18 and 20 |
 
@@ -90,6 +94,9 @@ Addenda of ADR 0801 (headings): 1 F-801 dependencies; 2 F-803 the service client
 
 ## Related
 
+- [[adr-thread-studio-ci-job]]: the CI job that builds the engine, its skip rule and its flaky tests (F-823, F-1239).
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[studio]], [[studio-guardrails]], [[studio-design-system]], [[claude-plugin]], [[rcfd-service-protocol]], [[field-store]], [[rcfd-tsstore]], [[view-and-report]]
 - Threads: [[adr-thread-studio-engine-entry-points]], [[adr-thread-runner-records-and-run-sites]], [[adr-thread-workspace-layer]], [[adr-thread-mcp-tools]], [[adr-thread-wave48-egui-studio]] (the egui Studio this one replaced)
 - Areas: [[roadmap-studio-desktop-app]], [[roadmap-claude-and-the-mcp-server]]

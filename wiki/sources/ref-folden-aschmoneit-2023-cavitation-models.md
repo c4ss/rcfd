@@ -5,17 +5,16 @@ sources: []
 origin: https://arxiv.org/abs/2211.16323
 licence: CC BY 4.0 (arXiv licence link, read 2026-11-22)
 read: 2026-11-22
-raw: raw/folden-aschmoneit-2023-cavitation-models.pdf
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
 # Folden and Aschmoneit (2023), classification and review of cavitation models
 
-**Origin:** T. S. Folden, F. J. Aschmoneit, "A classification and review of cavitation models with an emphasis on physical aspects of cavitation", *Physics of Fluids* 35, 081301 (2023); arXiv:2211.16323 v4. Copy: [raw/folden-aschmoneit-2023-cavitation-models.pdf](../raw/folden-aschmoneit-2023-cavitation-models.pdf).
+**Origin:** T. S. Folden, F. J. Aschmoneit, "A classification and review of cavitation models with an emphasis on physical aspects of cavitation", *Physics of Fluids* 35, 081301 (2023); arXiv:2211.16323 v4. No copy is kept (see Licence).
 **Kind:** review paper.
-**Licence:** CC BY 4.0.
+**Licence:** CC BY 4.0 by the arXiv page; the first page of the PDF does not agree with it. On 2026-11-25 the maintainer chose to remove the copy and keep the citation ([0796](../../docs/adr/0796-f886-registration-three-formulas-read-against-their-open-sources.md), answer 3). Removed on 2026-12-22.
 **Read:** 2026-11-22 by job p6-multiphase-heat: sec. I, sec. II.1 (Eqs. 1-6), sec. III.9 "The Bubble Density-Liquid Volume Coupling Model by Schnerr and Sauer" (Eqs. 42-47), sec. IV conclusions. Other models skimmed only.
 
 ## Summary

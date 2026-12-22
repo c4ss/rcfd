@@ -4,7 +4,7 @@ tags: [structural, rotordynamics, method]
 sources: [adr-thread-structural-rotordynamics, doc-reference-data-f415-coriolis-campbell, doc-reference-data-f555-cyclic-campbell]
 builds_on: [rotordynamics-gyroscopic-effects, modal-analysis]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -28,3 +28,4 @@ The natural frequencies of a rotating part plotted (or tabulated) against its sp
 ## Related
 
 - [[cyclic-symmetry]], [[rcfd-fem]], [[structural-solver]], [[fan-01]]
+- [[adr-thread-harmonic-balance-and-flutter-plan]] (a Campbell diagram with aerodynamic damping is F-1053, todo)

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test inertia_inside_project_f1261 c1_validate_case_refuses_each_outside_file_at_its_key
+diff --git a/crates/rcfd-api/src/motions.rs b/crates/rcfd-api/src/motions.rs
+index b6fb623ba..d65d80f19 100644
+--- a/crates/rcfd-api/src/motions.rs
++++ b/crates/rcfd-api/src/motions.rs
+@@ -631,7 +631,7 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
+         } else if resolve {
+             let key = p("inertia_from");
+             let spec = crate::inertia_from::parse(&case.get(&key).unwrap_or(Value::Null), &key)?;
+-            crate::inertia_from::resolve_in(&case.base_dir, case.sandbox.as_deref(), &spec, axis, origin, &key)?
++            crate::inertia_from::resolve_in(&case.base_dir, None, &spec, axis, origin, &key)?
+         } else {
+             1.0
+         };

@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [crate]
-sources: [doc-architecture, doc-gpu, doc-structural-solver, adr-thread-founding-decisions]
+sources: [doc-architecture, doc-gpu, doc-structural-solver, adr-thread-founding-decisions, adr-thread-speed]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -29,6 +29,7 @@ status: draft
 - The structural solver's static solves also run on a CUDA device (F-433) ([[doc-structural-solver]]).
 - Default build, default setting and every baseline hash are unchanged by the GPU path ([[doc-gpu]]); see [[bit-identical]].
 - **Created by ADR 0038 (wave 22, added by p3-records-a):** "The user decided: CUDA through the `cudarc` crate, linear solvers first"; it carries out the GPU step that ADR 0003 limited to "only linear solves and flux assembly behind a trait"; the workspace keeps `unsafe_code = "forbid"` for every other crate ([[adr-thread-founding-decisions]]).
+- **Small cases are slower on the GPU:** 1.9 to 10.3 times the CPU time in ADR 0943; the large-mesh question is F-1133 (todo) ([[adr-thread-speed]]).
 
 ## Open questions
 

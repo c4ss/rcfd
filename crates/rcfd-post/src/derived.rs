@@ -73,6 +73,26 @@ pub fn wall_shear(geom: &FvGeometry, patch: &str, u: &[Vec3], u_wall: &[Vec3], r
         .collect())
 }
 
+/// [`wall_shear`] with the transposed part of the viscous stress (F-1271, ADR 1313; opt-in): `- rho nu q`, `q` the
+/// `rcfd_fv::sixdof::wall_tilt` of the wall velocity `u_wall` (one per boundary face). On a wall that turns with `w` it is
+/// `rho nu w x n`, the `- v/r` of `mu (dv/dr - v/r)`; zero on a wall at rest.
+pub fn wall_shear_wall_velocity(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &[Vec3],
+    u_wall: &[Vec3],
+    rho: f64,
+    nu: f64,
+) -> Result<Vec<Vec3>> {
+    let tilt = rcfd_fv::sixdof::wall_tilt(geom, patch, u_wall).map_err(Error::Other)?;
+    let tau = wall_shear(geom, patch, u, u_wall, rho, nu)?;
+    Ok(tau
+        .iter()
+        .zip(&tilt)
+        .map(|(t, q)| vec3::sub(*t, vec3::scale(*q, rho * nu)))
+        .collect())
+}
+
 /// `y+ = dn sqrt(|tau| / rho) / nu` on every face of `patch`, from the wall shear vectors of [`wall_shear`].
 pub fn y_plus(geom: &FvGeometry, patch: &str, tau: &[Vec3], rho: f64, nu: f64) -> Result<Vec<f64>> {
     let range = patch_faces(geom, patch)?;

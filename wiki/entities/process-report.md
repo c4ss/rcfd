@@ -3,7 +3,7 @@ type: entity
 tags: [process, script]
 sources: [doc-process-documentation-review, doc-process-lead-process, doc-adr-briefs-readme, doc-process-agent-rules, adr-thread-process-measures-and-roadmap-form, adr-thread-simulation-milestones-validation]
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: draft
 ---
 
@@ -28,6 +28,7 @@ status: draft
 
 ## Related
 
+- [[adr-thread-merge-scripts-and-pull-request-check]]: how the table of checks and long item ids are read since ADRs 1145 and 1249.
 - [[process-ledger]]
 - [[push-main]]
 - [[maintainer-questions]]

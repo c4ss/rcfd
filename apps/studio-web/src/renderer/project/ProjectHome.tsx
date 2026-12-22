@@ -18,7 +18,9 @@ import type {
   RunActionResult,
 } from '../../shared/project.js';
 import { Button, Dash, EmptyMark, IconButton, Quiet, SegmentedToggle, StateMark, StatePictogram, Tabs, TextField, Unavailable } from '../ui/index.js';
-import { baseName, clock, dateTime, inFolder, kilobytes, sourceWord } from './format.js';
+import { SlotValue } from '../ui/slots.js';
+import { RunId } from '../ui/RunId.js';
+import { baseName, clock, dateTime, inFolder, sourceWord } from './format.js';
 import { RunsView } from '../runs/RunsView.js';
 import { runRows, shownState, timeIsQuiet, timeNote, timeText, unknownWord, type RunRow } from '../runs/model.js';
 import { cancelOpening, projectActions, watchProjectState } from './door.js';
@@ -876,7 +878,7 @@ export function MeshesTable({ meshes, changed, view }: { meshes: readonly MeshEn
               {m.kind === 'openfoam' ? 'OpenFOAM folder, ' : ''}
               {m.kind === 'openfoam' || m.files > 1 ? <MeshFiles view={view} mesh={m} /> : 'file'}
             </td>
-            <td className="ph-num">{kilobytes(m.bytes)}</td>
+            <td className="ph-num"><SlotValue value={m.bytes / 1000} /></td>
             <td>
               {m.used_by.length > 0 ? m.used_by.map((c) => inFolder(c, 'cases')).join(', ') : <Dash words="no case names it" />}
             </td>
@@ -920,15 +922,19 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
             <tr key={r.id} data-run={r.id} className={r.state === 'failed' ? 'ph-row--failed' : undefined}>
               <th scope="row" className="ph-name-cell">
                 <span className="ph-run-case">{inFolder(r.case.replace(/\\/g, '/'), 'cases') || 'case not recorded'}</span>
-                <span className="ph-run-id">{r.id}</span>
+                <span className="ph-run-id">
+                  <RunId id={r.id} />
+                </span>
               </th>
               <td data-words={r.state === 'failed' ? 'exception' : 'chrome'}>
                 {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
               </td>
-              <td className="ph-num">{r.step}</td>
+              <td className="ph-num">
+                <SlotValue value={r.step} />
+              </td>
               {/* F-806: a steady run's solver reports time 0, which is no simulated time; words where the engine has no number (G3) */}
               <td className="ph-num" data-words={timeNote(r) === null ? 'data' : timeIsQuiet(timeNote(r)) ? 'chrome' : 'exception'}>
-                {timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeText(r)}
+                {timeIsQuiet(timeNote(r)) ? <Dash words={timeText(r)} /> : timeNote(r) === null ? <SlotValue value={r.time!} /> : timeText(r)}
               </td>
               <td>{dateTime(r.created)}</td>
               <td className="ph-change-cell">

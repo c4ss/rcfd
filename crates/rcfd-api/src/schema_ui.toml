@@ -997,6 +997,10 @@ advanced = "Fine control of adaptive time stepping; the Courant target alone is 
 see = "case-schema.md#least-squares-velocity-gradient-on-periodic-faces-solverperiodic_gradient"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
+[keys."solver.periodic_partner"]
+see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
+advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
+
 [keys."solver.pressure_abs_tol"]
 advanced = "Inner linear-solver limits; 0 keeps the algorithm’s tested default."
 
@@ -1074,6 +1078,9 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 
 [keys."solver.viscous_stress"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
+
+[keys."solver.wall_loads"]
+see = "case-schema.md#wall-loads-solverwall_loads"
 
 [keys."sources"]
 label = "Sources"

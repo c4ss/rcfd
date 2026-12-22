@@ -3,15 +3,15 @@ type: source
 tags: [coupling, fsi, protocol, reference]
 sources: []
 origin: docs/cosimulation-protocol.md
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: stable
 ---
 
 # Co-simulation with a structural solver: the participant protocol (F-139; ADR 0256)
 
-**Origin:** [docs/cosimulation-protocol.md](../../docs/cosimulation-protocol.md) at `origin/main` 2e94e5ef
+**Origin:** [docs/cosimulation-protocol.md](../../docs/cosimulation-protocol.md) at `origin/main` 2e94e5ef Re-read at d9f1af34a on 2026-12-22: the difference since the last reading, in full; the unchanged text was not read again.
 **Kind:** protocol specification (389 lines)
 
 ## Summary
@@ -30,6 +30,9 @@ The participant protocol `rcfd-cosim/1` for exchanging wall displacement and flu
 - Connected to the repository's structure (F-401, ADR 0434): elastic bar closing a channel; least-squares update better on a non-matching wall.
 - Limits: one coupler per participant, no authentication or encryption, one wall, no heat transfer, map built once.
 - Version rule: an incompatible change gets `rcfd-cosim/2`; added methods or members do not.
+
+- **Prescribed mode of the wall, the energy method** (F-1050, ADR 1265; partial): `rcfd_post::solid_aerodamp::drive_wall_mode` moves a wall in a given mode shape without a structure and records the generalised force; its first harmonic gives the added mass, the damping and the work per cycle. No case key and no command. Advice of the page: the implicit Euler step adds a damping of $\tan(\omega\,\Delta t)/2$ times the fluid's share of the modal mass, removed by extrapolating the impedance from two steps; above $\nu\,\Delta t/\Delta y^2 \approx 3$ use the consistent correctors with 8 outer iterations ([[adr-thread-moving-wall-loads-and-aerodamping]]).
+- **A wall that moves along itself** (F-1246, ADR 1305): `fluid.wall_stress = WallStress::WallVelocity`, a library option, takes the velocity gradient along the wall from the wall's points. The default stays, and on a curved wall that translates or rests it is the better choice on a coarse mesh. The roadmap still shows F-1246 as not started: done once the hosted gate passes.
 
 ## Contradictions with the wiki
 

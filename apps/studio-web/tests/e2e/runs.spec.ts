@@ -13,6 +13,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { FEED_POLL_MS, RUN_POLL_MS } from '../../src/shared/project.js';
 import { launchStudio, type Studio } from '../support/studio.js';
 import { alive, appRoot, killPid } from '../support/rcfd.js';
 import { copyExample, findMcp, mcpPids, NO_MCP, projectState, stubDialog } from '../support/project.js';
@@ -253,6 +254,22 @@ test('G7: a run goes on when the Studio is closed and when it is killed; on each
   await until(() => (r.status(longRun!).step > atClose.step + 20 ? true : null), 30_000, 'the run to go on after the Studio closed');
   expect(alive(solverPid!)).toBe(true);
 
+  // F-1239 (ADR 1244), F-1164 (ADR 1289): the runner's step every 20 ms from here, for a lower bound of the step shown below
+  // in time: the Studio's own period of reading an active run's progress (src/main/project/session.ts, poll: RUN_POLL_MS,
+  // looked at every FEED_POLL_MS). The bound applies only to a look made at least that period after this line; an earlier
+  // look is held to the step at the close alone. In the 80 hosted runs of ADR 1289 Addendum 5 every first look came
+  // earlier and passed. That the step shown is recent is checked by runs-f1164.spec.ts.
+  const history: { at: number; step: number }[] = [{ at: Date.now(), step: atClose.step }];
+  const noting = setInterval(() => {
+    try {
+      history.push({ at: Date.now(), step: r.status(longRun!).step });
+    } catch {
+      // status.json between two writes: the next reading has it
+    }
+  }, 20);
+  /** The runner's step at `at` (ms): the last one noted by then. */
+  const stepAt = (at: number): number => history.findLast((h) => h.at <= at)?.step ?? history[0]!.step;
+
   // restart: the true state, read from the runner's record, and the step goes on rising
   studio = await launch();
   await openRuns(studio, 'recent');
@@ -260,18 +277,23 @@ test('G7: a run goes on when the Studio is closed and when it is killed; on each
   await expect(rowOf(p2, longRun)).toBeVisible();
   await expect.poll(() => shownRunnerState(p2, longRun!), { timeout: 10_000 }).toBe(r.status(longRun).state);
   await expect(rowOf(p2, longRun).getByRole('img', { name: 'Running', exact: true })).toBeVisible();
-  // the step shown is the runner's, between what status.json said just before and just after reading the page
-  await expect
-    .poll(
-      async () => {
-        const before = r.status(longRun!).step;
-        const shown = await shownStep(p2, longRun!);
-        const after = r.status(longRun!).step;
-        return shown > atClose.step && shown >= before - 120 && shown <= after;
-      },
-      { timeout: 10_000 },
-    )
-    .toBe(true);
+  // the step shown is one after the close and not ahead of status.json just after reading the page; and, for a look late
+  // enough (above), not behind what status.json said one reading period before
+  try {
+    await expect
+      .poll(
+        async () => {
+          const before = stepAt(Date.now() - (RUN_POLL_MS + FEED_POLL_MS));
+          const shown = await shownStep(p2, longRun!);
+          const after = r.status(longRun!).step;
+          return shown > atClose.step && shown >= before && shown <= after;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+  } finally {
+    clearInterval(noting);
+  }
   await shot(p2, '05-after-close-restart');
 
   // 2. kill the Studio during the run (no quit: as a crash)

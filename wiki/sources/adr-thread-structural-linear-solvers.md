@@ -5,7 +5,7 @@ sources: []
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,11 +13,13 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 7 ADRs in this half (2026-11-12 to 2026-11-14); later ADRs of the same subject (coordinate nested dissection, supernodal factor in contact and Newton drivers, six-unknown smoothed aggregation, thin-plate smoothers) are in the other half of the category and may be added here.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner of the CG route (F-381 follow-ups), the elasticity multigrid on quadratic elements, the elasticity solve on the ranks of [[rcfd-dist]] and on the CUDA device, and the sparse direct $L D L^T$ (minimum degree, then nested dissection and supernodes) used by the static, modal, buckling and harmonic solves.
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-529 (ADR 0890), F-594 (ADR 0891), F-624 (ADR 0980). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - **Iterative route.** IC with one level of fill after a node-wise reverse Cuthill-McKee ordering (F-460, ADR 0357) is done: 58 iterations against the limit 78 and meets F-381's 0.5 iteration ratio at 0.372; IC(0) itself is unchanged, so F-381 stays partial. Elasticity multigrid on Tet10: the aggregation rule alone (F-470, ADR 0370) needs 31 CG iterations against 30 (partial); with two block Gauss-Seidel sweeps per side, `quadratic_smoothed` (F-477, ADR 0375), 23 iterations (done).
 - **Parallel and GPU.** F-433 (ADR 0431) is done: `rcfd_api::solid_parallel` splits the reduced stiffness by nodes (recursive coordinate bisection) and solves on in-process ranks by the distributed CG of rcfd-dist, and on the CUDA device; library only.
 - **Sparse direct.** F-431 (ADR 0447, AMD ordering, inertia) is **partial**: A4, A5 met only after amendment 1, the heavy record H1 not run (nnz(L) would be 13.6 GB), three mutations survived. F-529 (ADR 0503, nested dissection and supernodal $L D L^T$) met every check including H1 (3e5 unknowns) but one equivalent mutation survived: partial pending the maintainer. F-594 (ADR
@@ -32,8 +34,8 @@ The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner
 | [0375](../../docs/adr/0375-f477-registration-tet10-smoother.md) | 2026-11-13 | registration | F-477 | Two block Gauss-Seidel sweeps per side on quadratic elements, graded Tet10 box | done; H1a 23 iterations against 30, OC 1.4762 | |
 | [0431](../../docs/adr/0431-f433-registration-elasticity-on-ranks-and-device.md) | 2026-11-14 | registration | F-433 | Elasticity solves on the ranks of rcfd-dist and on the CUDA device | done; every check met on its single run | |
 | [0447](../../docs/adr/0447-f431-registration-sparse-ldlt-minimum-degree.md) | 2026-11-14 | registration | F-431 | Sparse $L D L^T$ after AMD, with the inertia, in static, modal, buckling solves | partial; H1 not run, MU6, MU7, MU9 survived | 0503 |
-| [0503](../../docs/adr/0503-f529-registration-nested-dissection-and-supernodal-ldlt.md) | 2026-11-14 | registration | F-529 | Nested dissection and supernodal $L D L^T$, heavy record of 3e5 unknowns | partial; every check met, M11 equivalent survived | |
-| [0509](../../docs/adr/0509-f594-registration-supernodal-ldlt-in-modal-buckling-harmonic-and-transformation.md) | 2026-11-14 | registration | F-594 | Supernodal factor in modal, buckling, harmonic solves and on the transformation | partial; M5 caught only by L4 (b) | |
+| [0503](../../docs/adr/0503-f529-registration-nested-dissection-and-supernodal-ldlt.md) | 2026-11-14 | registration | F-529 | Nested dissection and supernodal $L D L^T$, heavy record of 3e5 unknowns | partial; every check met, M11 equivalent survived | item done by [0890](../../docs/adr/0890-f529-registration-adr-0503-checks-run-unamended.md) |
+| [0509](../../docs/adr/0509-f594-registration-supernodal-ldlt-in-modal-buckling-harmonic-and-transformation.md) | 2026-11-14 | registration | F-594 | Supernodal factor in modal, buckling, harmonic solves and on the transformation | partial; M5 caught only by L4 (b) | item done by [0891](../../docs/adr/0891-f594-registration-adr-0509-checks-run-unamended.md) |
 
 ## Key numbers and limits
 
@@ -65,7 +67,7 @@ The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner
 | [ADR 0533](../../docs/adr/0533-f615-registration-supernodal-factorisation-in-the-linear-contact-driver.md) | 2026-11-14 | registration | F-615 (done) | Supernodal factorisation in the linear contact driver | done | — |
 | [ADR 0542](../../docs/adr/0542-f618-registration-supernodal-factor-in-the-newton-driver-for-the-total-lagrangian-contact-body.md) | 2026-11-15 | registration | F-618 (partial) | Supernodal factor in the Newton driver for the TL contact body | partial: T1 0.355 vs < 1/3, M3 survived | ADR 0566 |
 | [ADR 0552](../../docs/adr/0552-f629-registration-six-unknown-nodes-in-the-smoothed-aggregation-cg.md) | 2026-11-15 | registration | F-629 (done) | Six-unknown nodes in smoothed-aggregation CG | done | ADR 0572 |
-| [ADR 0566](../../docs/adr/0566-f624-registration-cached-dissection-order-and-symbolic-analysis-of-the-newton-supernodal-factor.md) | 2026-11-15 | registration | F-624 (partial) | Cached dissection order and symbolic analysis of the Newton supernodal factor | partial: T1 0.254 met, Q (a4) not met under load | — |
+| [ADR 0566](../../docs/adr/0566-f624-registration-cached-dissection-order-and-symbolic-analysis-of-the-newton-supernodal-factor.md) | 2026-11-15 | registration | F-624 (~~partial~~ done by [0980](../../docs/adr/0980-f624-registration-adr-0566-checks-run-unamended.md)) | Cached dissection order and symbolic analysis of the Newton supernodal factor | partial: T1 0.254 met, Q (a4) not met under load | — |
 | [ADR 0572](../../docs/adr/0572-f641-registration-smoothed-aggregation-for-thin-plates-and-shells.md) | 2026-11-15 | registration | F-641 (done) | Smoothed aggregation for thin plates and shells: cause and vertex-patch smoother | done: cause is the smoother | ADR 0577 |
 | [ADR 0577](../../docs/adr/0577-f659-registration-vertex-patch-smoother-on-a-mesh-sequence-of-thin-plates.md) | 2026-11-15 | registration | F-659 (done) | Vertex-patch smoother on a thin-plate mesh sequence | done (34 cases) | — |
 
@@ -79,3 +81,4 @@ The linear-algebra route of [[rcfd-fem]]: the incomplete Cholesky preconditioner
 
 - [[rcfd-fem]], [[rcfd-dist]], [[rcfd-gpu]], [[rcfd-linalg]], [[structural-solver]], [[roadmap-structural-solver]]
 - [[adr-thread-structural-case-file-and-fan-blade]] (the solid case file maps its `[solver]` keys onto these preconditioners)
+- [[adr-thread-speed]] (where the time of the structural cases goes, ADR 0943)

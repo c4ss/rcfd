@@ -668,10 +668,6 @@ fn e1_refusals_are_located() {
             base.replace("algorithm = \"piso\"", "algorithm = \"simplec\""),
             "solver.algorithm",
         ),
-        (
-            base.replace("end_time = 1.0", "end_time = 1.0\ntime_scheme = \"bdf2\""),
-            "solver.time_scheme",
-        ),
         (format!("{base}\n[turbulence]\nmodel = \"k_epsilon\"\n"), "turbulence"),
         (
             format!("{base}\n[dynamic_mesh]\nenabled = true\nmoving_patches = [\"inner\"]\n"),

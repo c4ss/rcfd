@@ -122,7 +122,7 @@ pub fn wall_force_and_moment(
     rho: f64,
     origin: Vec3,
 ) -> Result<(PatchForce, Vec3)> {
-    force_and_moment(geom, patch, u, p_face, |_| nu, nu != 0.0, rho, origin)
+    force_and_moment(geom, patch, u, p_face, |_| nu, nu != 0.0, rho, origin, None)
 }
 
 /// [`wall_force_and_moment`] with the viscous stress of every face taken with its own kinematic viscosity `nu_face[f]`
@@ -145,7 +145,33 @@ pub fn wall_force_and_moment_face_viscosity(
             geom.mesh.n_faces()
         )));
     }
-    force_and_moment(geom, patch, u, p_face, |f| nu_face[f], true, rho, origin)
+    force_and_moment(geom, patch, u, p_face, |f| nu_face[f], true, rho, origin, None)
+}
+
+/// [`wall_force_and_moment`], or with `nu_face` [`wall_force_and_moment_face_viscosity`], with the velocity gradient along the
+/// wall taken from the wall's own velocity (`rcfd_fv::sixdof::wall_tilt`; F-1271, ADR 1313; opt-in): for a curved wall that
+/// moves along itself.
+#[allow(clippy::too_many_arguments)]
+pub fn wall_force_and_moment_wall_velocity(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p_face: &[f64],
+    nu: f64,
+    nu_face: Option<&[f64]>,
+    rho: f64,
+    origin: Vec3,
+) -> Result<(PatchForce, Vec3)> {
+    if nu_face.is_some_and(|v| v.len() != geom.mesh.n_faces()) {
+        return Err(Error::Other("one face viscosity per face is needed".into()));
+    }
+    let tilt = tilt(geom, patch, u)?;
+    let nu_of = |f: usize| nu_face.map_or(nu, |v| v[f]);
+    force_and_moment(geom, patch, u, p_face, nu_of, true, rho, origin, Some(&tilt))
+}
+
+fn tilt(geom: &FvGeometry, patch: &str, u: &VectorField) -> Result<Vec<Vec3>> {
+    rcfd_fv::sixdof::wall_tilt(geom, patch, &u.boundary_values(geom)).map_err(Error::Other)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -158,6 +184,7 @@ fn force_and_moment(
     viscous: bool,
     rho: f64,
     origin: Vec3,
+    tilt: Option<&[Vec3]>,
 ) -> Result<(PatchForce, Vec3)> {
     let mesh = &geom.mesh;
     let (sf, cf, own) = (mesh.face_area_vectors(), mesh.face_centres(), mesh.owner());
@@ -166,7 +193,7 @@ fn force_and_moment(
     let mut vf = vec3::ZERO;
     let mut moment = vec3::ZERO;
     // Cell gradients of the components (their tangential parts give the transpose term of the stress).
-    let grads: Vec<Vec<Vec3>> = if !viscous {
+    let grads: Vec<Vec<Vec3>> = if !viscous || tilt.is_some() {
         vec![]
     } else {
         (0..3)
@@ -179,7 +206,7 @@ fn force_and_moment(
             })
             .collect()
     };
-    for f in patch_faces(geom, patch)? {
+    for (k, f) in patch_faces(geom, patch)?.enumerate() {
         let i = f - geom.n_internal;
         let fp = vec3::scale(sf[f], rho * p_face[i]);
         let area = vec3::norm(sf[f]);
@@ -188,7 +215,9 @@ fn force_and_moment(
         // t = nu (grad u + grad u^T) . n with the normal derivative of the wall-face gradient fixed by the boundary
         // condition: (grad u . n)_i = dn_i and ((grad u)^T . n)_i = sum_j n_j d_i u_j.
         let mut tr = dn;
-        if !grads.is_empty() {
+        if let Some(tilt) = tilt {
+            tr = along_wall(dn, vec3::unit(sf[f]), tilt[k]);
+        } else if !grads.is_empty() {
             let n = vec3::unit(sf[f]);
             for (j, nj) in n.iter().enumerate() {
                 let gj = grads[j][c];
@@ -212,6 +241,11 @@ fn force_and_moment(
         },
         moment,
     ))
+}
+
+/// `(grad u) n + (grad u)^T n` from the normal derivative `dn` and the part `tilt` of the second term along the wall.
+fn along_wall(dn: Vec3, n: Vec3, tilt: Vec3) -> Vec3 {
+    vec3::add(vec3::add(dn, vec3::scale(n, vec3::dot(n, dn))), tilt)
 }
 
 /// The second-order wall terms of one face of a patch (F-966, ADR 1024).
@@ -328,11 +362,40 @@ pub fn wall_force_and_moment_second_order(
     rho: f64,
     origin: Vec3,
 ) -> Result<(PatchForce, Vec3)> {
+    second_order(geom, patch, u, p, nu, rho, origin, None)
+}
+
+/// [`wall_force_and_moment_second_order`] with the velocity gradient along the wall taken from the wall's own velocity, as
+/// [`wall_force_and_moment_wall_velocity`] (F-1271, ADR 1313).
+pub fn wall_force_and_moment_second_order_wall_velocity(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p: &[f64],
+    nu: f64,
+    rho: f64,
+    origin: Vec3,
+) -> Result<(PatchForce, Vec3)> {
+    let tilt = tilt(geom, patch, u)?;
+    second_order(geom, patch, u, p, nu, rho, origin, Some(&tilt))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn second_order(
+    geom: &FvGeometry,
+    patch: &str,
+    u: &VectorField,
+    p: &[f64],
+    nu: f64,
+    rho: f64,
+    origin: Vec3,
+    tilt: Option<&[Vec3]>,
+) -> Result<(PatchForce, Vec3)> {
     let terms = second_order_wall_terms(geom, patch, u, p)?;
     let mesh = &geom.mesh;
     let (sf, cf, own) = (mesh.face_area_vectors(), mesh.face_centres(), mesh.owner());
     let coeffs: Vec<Vec<_>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
-    let grads: Vec<Vec<Vec3>> = if nu == 0.0 {
+    let grads: Vec<Vec<Vec3>> = if nu == 0.0 || tilt.is_some() {
         vec![]
     } else {
         (0..3)
@@ -346,14 +409,16 @@ pub fn wall_force_and_moment_second_order(
             .collect()
     };
     let (mut pf, mut vf, mut moment) = (vec3::ZERO, vec3::ZERO, vec3::ZERO);
-    for t in &terms {
+    for (k, t) in terms.iter().enumerate() {
         let f = t.face;
         let fp = vec3::scale(sf[f], rho * t.p_wall);
         let area = vec3::norm(sf[f]);
         let c = t.cell_p;
         let dn = t.dn;
         let mut tr = dn;
-        if !grads.is_empty() {
+        if let Some(tilt) = tilt {
+            tr = along_wall(dn, vec3::unit(sf[f]), tilt[k]);
+        } else if !grads.is_empty() {
             let n = vec3::unit(sf[f]);
             for (j, nj) in n.iter().enumerate() {
                 let gj = grads[j][c];

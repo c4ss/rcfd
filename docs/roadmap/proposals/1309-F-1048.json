@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1309",
+  "item": "F-1048",
+  "base": "d64ac466cf2ff10dea32a84e3d289627de49b060",
+  "status": "done",
+  "note": "ADR 1309, 2026-12-22, done: one clean run of every check of ADR 1295 with the corrected set-ups and unchanged limits. The free stream stays uniform to 1.9e-15 under the deformations of ADR 0033 G2 and to 6.0e-14 under the composed motion (1e-10) and equals the run at rest to 7.5e-15 (1e-12); the channel with moving interior points keeps its wall force within 2.7e-3 (1e-2); the breathing cylinder keeps its volume balance to 2.2e-14 (1e-12); a channel that translates with its mesh is the channel at rest to 6.5e-13 (1e-9). The case key is F-1259. Refused with SST: BDF2, six-DOF and solved motions, layering, remeshing.",
+  "follow_ups": []
+}

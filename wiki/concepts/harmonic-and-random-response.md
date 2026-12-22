@@ -4,7 +4,7 @@ tags: [foundation, structural, dynamics, random-vibration]
 sources: [ref-bathe-mit-2-092-fea-notes, ref-nasa-sp-8050-structural-vibration-prediction, adr-thread-structural-dynamics-harmonic, adr-thread-structural-fatigue-and-radiated-sound]
 builds_on: [modal-analysis, fourier-analysis-and-spectra]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -39,6 +39,6 @@ Many loads on a structure are periodic (an unbalanced rotor, blade-passing press
 
 ## How rcfd uses it
 
-- Harmonic response by mode superposition with modal damping, static correction, effective mass and force harmonics (F-399, ADR 0391, done); static correction of free bodies by inertia relief (F-491); a direct complex symmetric solve with loss factors, dashpots and base motion (F-412, ADR 0448, partial) ([[adr-thread-structural-dynamics-harmonic]]).
+- Harmonic response by mode superposition with modal damping, static correction, effective mass and force harmonics (F-399, ADR 0391, done); static correction of free bodies by inertia relief (F-491); a direct complex symmetric solve with loss factors, dashpots and base motion (F-412, ADR 0448, ~~partial~~ done, [0883](../../docs/adr/0883-f412-registration-adr-0448-checks-run-unamended.md)) ([[adr-thread-structural-dynamics-harmonic]]).
 - Random vibration: force and base-acceleration spectra, spectral moments, RMS displacement, stress and von Mises (F-417, ADR 0477, done); complex cross-spectral matrices and coherence (F-567, ADR 0510, done) ([[adr-thread-structural-dynamics-harmonic]]).
 - Spectral moments feed the broadband Dirlik fatigue damage (F-566) ([[adr-thread-structural-fatigue-and-radiated-sound]]).

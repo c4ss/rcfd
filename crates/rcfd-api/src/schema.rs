@@ -1018,6 +1018,18 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("gradient", &["gradient", "face_flux"]).doc("Cell velocity correction of the steady simple/simplec solver after the pressure solve (ADR 0084): gradient (default) subtracts rAtU times the Green-Gauss gradient of the new pressure; face_flux keeps the old-pressure gradient and adds the reconstruction of the face flux correction (only the pressure change the face fluxes carry). Both give the same converged solution; face_flux removes the period-two pressure mode that makes simplec diverge on strongly non-orthogonal meshes (uniformly sheared cells from 55 to 60 degrees at alpha_p = 1). Any other algorithm is an error"),
         )
         .field(
+            "wall_loads",
+            Schema::object()
+                .optional()
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("How the loads and the shear of walls are evaluated (F-1271, ADR 1313): the force, moment and force_coefficient reports, the fluid load of a solved motion or body, the wall of [cosim], and wall_shear and wall_y_plus of postprocessing. Absent = stress = \"owner_cell\". Refused with the compressible, multiphase and variable-density solvers, which have no such loads")
+                .field(
+                    "stress",
+                    Schema::enumeration("owner_cell", &["owner_cell", "wall_velocity"]).doc("Where the velocity gradient along the wall is taken from. owner_cell: the wall cell; wall_shear then has no transposed part of the stress. wall_velocity: the velocity of the wall itself, for a curved wall that moves along itself, such as a turning shaft or a casing in the rotating frame. The flow is the same, unless a solved motion follows the load"),
+                ),
+        )
+        .field(
             "pressure_lag_check",
             Schema::enumeration("warn", &["warn", "raise", "off"]).doc("PISO/PIMPLE pressure-lag check (ADR 0073 B4, ADR 0077), made only with n_correctors = 1: one estimate of the per-step amplification of the lagged pressure error (step 1; step 2 with bdf2/bdf2_bounded); warn emits a located warning event when it reaches 1 (the solution is unchanged), raise stops the run (state diverged, exit 6), off skips the estimate. With n_correctors >= 2 and corrector_control = fixed, rcfd check, --check-only and rcfd run make the same estimate once before the run on a copy of the solver and warn (rule SV301, ADR 0156) when it reaches 1.3; off skips that too. Not used by the fractional step or dynamic meshes"),
         )
@@ -1064,6 +1076,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("fixed", &["fixed", "adaptive"])
                 .doc("Pressure correctors of the transient piso/pimple solver (ADR 0156): fixed = exactly n_correctors per outer iteration (default); adaptive = at least n_correctors, and as many more (at most 10) as the step's pressure-velocity coupling needs to stay stable: at the first step, every 1000 steps and when the last corrector's pressure change grows on 3 steps in a row, the solver estimates how much a lagged pressure error is amplified per step (the ADR 0073 estimate on the step's own matrices) and adds correctors until that is at most 0.5. Use it when refining a mesh makes the wall cells thin (grid-scale pressure spokes or divergence with fixed correctors; the warning SV301 says so before the run). The count is reported in every iteration event (correctors) and the run summary; a warning event when 10 correctors are not enough. Not with time_advance = fractional_step, steady algorithms, variable density, VOF, compressible, dynamic_mesh or error_tolerance (located errors)")
                 .hash_omit_default(),
+        )
+        .field(
+            "periodic_partner",
+            Schema::enumeration("lagged", &["lagged", "implicit"])
+                .doc("Value that a cell at a periodic seam takes from its partner across the seam, transient piso/pimple solver (F-1253, ADR 1318): lagged = the rotated velocity of a rotationally periodic partner, and k and omega of any partner, come from the last iterate (default); implicit = they are unknowns of the same solve, so the seam behaves as an internal face within one outer iteration (the momentum of ADR 0664 and, with turbulence.model = k_omega_sst, k and omega of ADR 1302; the momentum of a translational pair is implicit always). Use it on a sector with few outer iterations, and for a light solved rotor on a sector pair with an implicit coupling (the warning SV303 says so before the run). No effect without a periodic pair; scalars and the temperature stay lagged. Laminar runs, k_omega_sst and the algebraic models (smagorinsky, wale, mixing_length); not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "consistent_correctors",

@@ -1,10 +1,10 @@
 ---
 type: entity
 tags: [mesh, fan, rotating]
-sources: [doc-meshing, doc-structural-solver, adr-thread-sliding-mesh-rotor-stator, adr-thread-rom-reference-fan-and-c-grid]
+sources: [doc-meshing, doc-structural-solver, adr-thread-sliding-mesh-rotor-stator, adr-thread-rom-reference-fan-and-c-grid, adr-thread-mesh-recipes-and-build-mesh, adr-thread-turbomachinery-interfaces-and-blade-passages]
 builds_on: [periodic-and-cyclic-boundaries, relative-and-absolute-velocity-formulations, rotating-reference-frame, mesh-generation-basics]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -14,6 +14,9 @@ status: draft
 **Where:** `rcfd_mesh::fan` (geometry), `rcfd_mesh::fan_mesh` (H-slit), `rcfd_mesh::fan_cgrid` (C-grid); case hook `mesh.generator = "axial_fan_sector"`, `mesh.fan.topology = "c_grid"`, `mesh.fan.c_grid_construction`; cases `cases/axial_fan_sector`, `axial_fan_cgrid`.
 
 ## Details
+
+- **As a built file** (F-1096, ADR 1253, done once the hosted gate passes): `build_mesh` with the family `axial_fan_sector` takes all 50 keys of `mesh.fan` and gives the generator's mesh bit for bit. The default `h_slit` passage keeps its skewness of 7.57 and the shipped C-grid its 79.7 degrees ([[adr-thread-mesh-recipes-and-build-mesh]]).
+- **Published passages** (library): one NASA Low-Speed Centrifugal Compressor passage at 78.4 degrees (F-1193 done, ADR 1158) and NASA Rotor 37 at 83.0 degrees against the gate of 70 (F-133 partial, ADR 1230) ([[adr-thread-turbomachinery-interfaces-and-blade-passages]]).
 
 - **Blade geometry** (`AxialFan`, F-133 partial, ADR 0065): radial stations with chord, stagger, camber, thickness, sweep, lean; NACA 4-digit or double circular arc sections on cylinders; `validate()` returns every problem as located `FanError`. Blade surface watertight; area and volume converge at orders 1.96 and 2.00 ([[doc-meshing]]).
 - **Patches:** `inlet`, `outlet`, `hub`, `shroud`, `blade`, rotational pair `seam_lo` / `seam_hi` (rotated by exactly $2 \pi / N$, mismatch 1.1e-16 m); cell zone `rotor` ([[doc-meshing]]).

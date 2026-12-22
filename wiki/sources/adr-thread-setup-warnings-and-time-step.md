@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 5 ADRs, 2026-10-28 to 2026-11-12. Only ADR 0235 carries items (F-249, F-269, F-328, F-329).
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 What a run does before and at its last step, and what it says to the user about a set-up that is likely to go wrong. A transient fixed-step run took one more, tiny step at its end and that spoiled state was its result (ADR 0145). A refined cylinder kept its time step and gave garbage without a warning (ADR 0153). The pre-run coupling warning SV301 of ADR 0156 ([[adr-thread-piso-stability-consistent-correctors]]) was wired into the run service and the MCP tools (ADR 0160) and given a settled-step form and a single warning path, beside a new static warning SV302 for the trailing-edge mechanism of ADR 0171 (ADR 0172, [[adr-thread-naca0012-sa-drag]]). ADR 0235 gave SV202 its fuller text. See [[setup-rules]].
 

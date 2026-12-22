@@ -5,7 +5,7 @@ sources: [doc-run-control, doc-mcp-tools, doc-service-protocol, adr-thread-wave4
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread: three engine proposals for the Electron Studio, accepted and built on 2026-11-17 (one with a diagnosis of 2026-11-18), and one diagnosis registration of 2026-11-19; 4 ADRs. The run service itself is ADR 0123 (wave 47B), on the records thread of job p3-records-a.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 [[rcfd-runner]] owns runs (G7). These ADRs move three things the Studio used to do or could not do into the runner: writing its own budgets file (ADR 0733), recording how a run was launched so it can be reproduced and rerun (ADR 0734), and sending a run to another machine (ADR 0739, "run sites"). ADR 0742 then fixes an ordering fault in how a run's last records are written, found by an intermittent failure of check S7 of ADR 0123.
 
@@ -69,6 +70,7 @@ Open from this section: ADR 0146 Q1 (Windows inherited handles: accept and docum
 
 ## Related
 
+- [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
 - Predecessors (added by p3-records-a): `rcfd-runner` was created by ADR 0123 (wave 47B, files in the project folder as queue and transport, no socket) and fixed by the audit of ADR 0128; see [[adr-thread-studio-foundation-crates]].
 - [[rcfd-runner]], [[run]], [[run-site]], [[provenance]], [[rcfd-mcp]], [[rcfd-service-protocol]], [[studio]], [[studio-guardrails]] (G7, G10)
 - Threads: [[adr-thread-studio-engine-entry-points]], [[adr-thread-workspace-layer]], [[adr-thread-mcp-tools]], [[adr-thread-studio-electron]]

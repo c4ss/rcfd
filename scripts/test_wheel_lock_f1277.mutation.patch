@@ -1,0 +1,13 @@
+# expect-fail: python scripts/test_wheel_lock_f1277.py
+diff --git a/python/rcfd-py/Cargo.lock b/python/rcfd-py/Cargo.lock
+index b80f08b78..56cfef8c4 100644
+--- a/python/rcfd-py/Cargo.lock
++++ b/python/rcfd-py/Cargo.lock
+@@ -450,7 +450,6 @@ dependencies = [
+ name = "rcfd-io"
+ version = "0.1.0"
+ dependencies = [
+- "miniz_oxide 0.9.1",
+  "rcfd-core",
+  "rcfd-fem",
+  "rcfd-mesh",

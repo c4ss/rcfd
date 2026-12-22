@@ -606,8 +606,10 @@ and the N logs together sum to one full run. The split does not depend on the or
 (ADR 0653 Amendment 3).
 
 The gate can run in shards: `gh workflow run gate.yml -f shards=4` (1, 2, 3, 4, 6 or 8). A dispatched run uses one job
-unless it asks for more; a scheduled run uses four shards (ADR 0653 Amendment 4). In a sharded run every shard builds the workspace and runs its part with the times of one earlier run, which the
-job `decide` names; the test-hooks step runs in shard 1; logs and the attribution are per shard, in artifacts ending in
+unless it asks for more; a scheduled run uses four shards (ADR 0653 Amendment 4). In a sharded Windows run of the whole workspace the
+job `decide` builds the test binaries once and every shard downloads them (ADR 1140, F-1190); if that build or its upload
+fails, and in a Linux or a selected run, each shard builds for itself. Every shard runs its part with the times of one earlier
+run, which `decide` names; the test-hooks step runs in shard 1; logs and the attribution are per shard, in artifacts ending in
 `-shard-K`. The job `complete` then runs `python scripts/gate_shards_check.py` on the logs of all shards and fails unless
 they are shards 1 to N of one split and their parts sum to the total, so a test left out by the split, or a shard that did
 not finish, fails the run. The result of the first sharded run is in ADR 0653.
@@ -616,7 +618,10 @@ The times a sharded run splits by are those of the newest completed run on `main
 test steps still differ, because the four machines of one run differ in speed: in run 49646095945 the same build took
 23:46 on one shard's machine and 38:25 on another's, and the test steps 41.7 to 64.8 min, though the split had dealt
 equal recorded seconds; a split made before the run cannot know this. Times recorded on such machines also distort the
-next split, by up to 5 % of the even share; normalising them by each job's build time is an open question of ADR 1138.
+next split, by up to 5 % of the even share. `gate_test.py --order-dir` therefore scales each shard's times by its build
+time (ADR 1156, F-1201). It cannot do so for a run whose shards downloaded their binaries, since those have no build time:
+the times are then used as recorded and the log says `not scaled` (ADR 1140). Another measure of the machine's speed is
+F-1212, not started.
 
 The schedule-only tier (ADR 1138, F-1189). `scripts/gate_schedule_only.tsv` lists tests that run weekly only (columns
 crate, binary, test, reason, adr, approved; a row only on the maintainer's word for that test). `gate_test.py` reads it

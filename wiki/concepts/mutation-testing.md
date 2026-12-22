@@ -3,7 +3,7 @@ type: concept
 tags: [process, evidence, testing]
 sources: [doc-process-agent-rules, adr-thread-structural-materials-nonlinear, adr-thread-structural-linear-solvers, adr-thread-structural-beams-shells]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -19,4 +19,5 @@ Every [[registration]] lists negative controls and planned mutations: deliberate
 
 ## Related
 
+- [[adr-thread-merge-scripts-and-pull-request-check]]: every committed mutation patch must still apply before a push (ADR 1247).
 - [[registration]], [[known-miss]], [[registered-limit]], [[roadmap-status]]

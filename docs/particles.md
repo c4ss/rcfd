@@ -231,7 +231,9 @@ vapour with the velocity `v1` and the temperature `T1` of its end. In the start 
 The record also holds the terms that have no carrier counterpart, so that the balances can be closed: `gravity_impulse`,
 `gravity_work`, `wall_impulse`, `wall_energy`, and `breakup_impulse`, `breakup_energy` (the normal velocity of a TAB breakup
 changes the parcel's momentum and kinetic energy; the source conserves momentum "on the average", and neither is charged to the
-gas). `Coupling::droplet_sources(volumes, dt)` returns the per-cell vapour mass [kg/(m^3 s)], momentum (drag plus vapour)
+gas). With `Tracker::return_breakup_momentum(true)` (off by default, ADR 1338) the gas of the cell pays the momentum of each
+breakup in `impulse` and `breakup_impulse` stays zero, so liquid and gas conserve momentum exactly; the price is a random side
+force on the gas whose mean is zero. The kinetic energy stays in `breakup_energy`: it comes from the drop's own oscillation. `Coupling::droplet_sources(volumes, dt)` returns the per-cell vapour mass [kg/(m^3 s)], momentum (drag plus vapour)
 [N/m^3] and total-energy [W/m^3] sources. A caller closes the loop by feeding them to its equations and giving the tracker the
 new carrier temperature (`thermal_mut`) and vapour fraction (`set_evaporation_vapour`).
 

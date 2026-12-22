@@ -74,6 +74,7 @@ pub struct Report {
 }
 
 mod feature_rules;
+mod motion_checks;
 pub mod participation;
 pub(crate) mod participation_checks;
 pub mod setup_graph;
@@ -107,6 +108,7 @@ fn suggestion_of(code: &str) -> &'static str {
         "VC110" => "point mesh at a mesh that builds: check mesh.file (inside the project, a readable format) or the generator settings",
         "VC120" => "correct the setting the simulation set-up names; rcfd validate gives the same message",
         "VS100" => "correct the setting against the solid case schema (docs/solid-case-file.md)",
+        "CP007" => "give the solid case and the flow run's motion one axis and origin, or leave the keys out of the solid case",
         _ => "correct the setting the solid case build names; solid_check gives the same message",
     }
 }
@@ -728,6 +730,7 @@ fn flow(input: &Input) -> Report {
     for d in sem {
         out.push(coded("VC101", "semantic", d, input, &atts, &settings));
     }
+    motion_checks::nearest_dofs(&settings, &mut out);
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
     let mut mesh: Option<Mesh> = None;
@@ -750,7 +753,7 @@ fn flow(input: &Input) -> Report {
             &settings,
         ));
     } else {
-        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
+        match catch_unwind(AssertUnwindSafe(|| crate::sim::checked_mesh(&case))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
                 for d in ds {
@@ -853,13 +856,16 @@ fn flow(input: &Input) -> Report {
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
-        topology_flow(m, &settings, &mut out);
+        topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);
     }
     let mut graph = setup_graph::flow(&settings, mesh.as_ref());
     if let Some(m) = &mesh {
         let roles = participation::derive(&settings, participation::RegionMesh::Flow(m));
         out.extend(roles.diagnostics(input));
         roles.mark_graph(&mut graph);
+    }
+    if let Some(m) = mesh.as_ref().filter(|_| sem_empty) {
+        motion_checks::flow(&settings, m, &graph, input, &mut out);
     }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     if mesh.is_some() {
@@ -916,6 +922,12 @@ fn solid(input: &Input) -> Report {
             }
         }
     }
+    // F-1074 (ADR 1300 D10): the motion history and its flow case; a run lies in the project
+    for (key, file) in case.speed_history_files() {
+        if !key.ends_with(".run") {
+            refused.extend((input.confine)(&key, &file).err().map(|m| (key, m)));
+        }
+    }
     if !refused.is_empty() {
         for (path, message) in refused {
             out.push(coded(
@@ -942,8 +954,17 @@ fn solid(input: &Input) -> Report {
     match catch_unwind(AssertUnwindSafe(|| case.build())) {
         Ok(Ok(s)) => built = Some(s),
         Ok(Err(ds)) => {
-            for d in ds {
-                out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
+            for mut d in ds {
+                // F-1074 (ADR 1300 D5): the axis or origin differs from the motion's
+                let cp007 = d.message.strip_prefix(crate::solid_case::CP007).map(String::from);
+                let (code, check) = match cp007 {
+                    Some(m) => {
+                        d.message = m;
+                        ("CP007", "coupling")
+                    }
+                    None => ("VS110", "solid_build"),
+                };
+                out.push(coded(code, check, d, input, &atts, &settings));
             }
             mg007(&settings, input, &mut out);
         }
@@ -1139,11 +1160,12 @@ fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
     out.push(v);
 }
 
-/// MG002, MG003 and MG006 of a flow mesh (ADR 1077 D1, D2, D4).
-fn topology_flow(m: &Mesh, settings: &Value, out: &mut Vec<Value>) {
+/// MG002, MG003 and MG006 of a flow mesh (ADR 1077 D1, D2, D4). `made`: the patches the mesh's join makes itself, which may be
+/// empty (ADR 1312 D1).
+fn topology_flow(m: &Mesh, settings: &Value, made: &[&str], out: &mut Vec<Value>) {
     // D1: regions with no faces or cells
     for p in m.patches() {
-        if p.size == 0 {
+        if p.size == 0 && !made.contains(&p.name.as_str()) {
             out.push(diag(
                 "MG002",
                 "error",
@@ -1448,6 +1470,45 @@ pub fn page(r: &Report, case: &str, offset: usize, limit: usize, budget: usize) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 1312 J3: in a mesh of the sliding sector join only the join's own empty patches are free of MG002.
+    #[test]
+    fn a_joined_mesh_keeps_mg002_for_other_empty_regions() {
+        use rcfd_mesh::gen::{annulus_3d_sector, Grading};
+        use rcfd_mesh::sliding_periodic::PeriodicSlidingInterface;
+        let case = Case::parse_toml(concat!(
+            "[mesh]\ngenerator = \"annulus_3d_sector_cylindrical_interface\"\nsector_angle = 60.0\n",
+            "[mesh.sliding]\nangular_velocity = 1.0\n",
+            "[solver]\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\ndt = 0.005\n"
+        ));
+        let case = case.unwrap_or_else(|d| panic!("{d:?}"));
+        let angle = 60.0_f64.to_radians();
+        let block = |n, a, b| annulus_3d_sector(n, 8, 1, a, b, 0.1, angle, Grading::Uniform).unwrap();
+        let (a, b) = (block(24, 1.0, 1.5), block(20, 1.5, 2.0));
+        let z = [0.0, 0.0, 1.0];
+        let pair = PeriodicSlidingInterface::sector(a, "outer", b, "inner", [0.0; 3], z, angle, 1e-8).unwrap();
+        let mut topo = pair.mesh_at(0.0).unwrap().mesh.topology().clone();
+        let mut spare = topo.patches[0].clone();
+        (spare.name, spare.start, spare.size) = ("spare".into(), topo.owner.len(), 0);
+        (spare.kind, spare.periodic_with, spare.rotation) = (PatchKind::Wall, None, None);
+        topo.patches.push(spare);
+        let mut mesh = Mesh::from_topology(topo).unwrap();
+        mesh.add_cell_zone("void", Vec::new()).unwrap();
+        let empty = mesh.patches().iter().filter(|p| p.size == 0).count();
+        let mut out = Vec::new();
+        topology_flow(&mesh, &case.tree.to_json(), crate::sim::join_patches(&case), &mut out);
+        let got: Vec<String> = out
+            .iter()
+            .filter(|d| d["code"] == "MG002")
+            .map(|d| format!("{} {}", text_of(&d["path"]), text_of(&d["region"])))
+            .collect();
+        let ok = empty == 3 && got == ["boundaries.spare spare", "mesh void"];
+        println!(
+            "J3: {empty} empty patches and 1 empty zone; MG002 {got:?}; limit exactly spare and void: {}",
+            if ok { "met" } else { "MISSED" }
+        );
+        assert!(ok);
+    }
 
     #[test]
     #[ignore = "ADR 1007 known miss: the expected nearest of hubb was written as hub, inlet, casing; measured hub, inlet, outlet (outlet and casing are both at distance 6 and outlet wins on the tie of the hand count, an error of the hand arithmetic)"]

@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (three registrations with result addenda), 3 ADRs, 2026-11-06 to 2026-11-08.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 On a periodic seam the two faces of a pair took their diffusivity from their own owner cell, so the two sides of one surface carried different values and the global budgets of k and omega did not close. F-295 (ADR 0205) gave both faces one value for SST under `turbulence.periodic_seam.diffusivity = "pair"`; F-296 (ADR 0212) extended the rule to the other models; F-302 (ADR 0227) to the property and user-function viscosities, with a `pimple` check. All three are done; the default (owner) is bit-identical. See [[cyclic-symmetry]], [[adr-thread-coupled-periodic-faces]].
 

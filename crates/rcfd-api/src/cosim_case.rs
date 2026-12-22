@@ -259,7 +259,7 @@ pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
         let s = smoothing.clone();
         Box::new(move |dd| s.points(dd))
     };
-    FlowWall::new(
+    let mut wall = FlowWall::new(
         flow,
         &patch,
         &mesh0,
@@ -267,7 +267,9 @@ pub fn fluid_from_case(case: &Case) -> Result<FlowWall, Vec<Diagnostic>> {
         get_f(case, "physics.nu"),
         motion,
     )
-    .map_err(|e| vec![d("cosim", e)])
+    .map_err(|e| vec![d("cosim", e)])?;
+    wall.wall_stress = crate::wall_opts::wall_stress(case);
+    Ok(wall)
 }
 
 /// Host the fluid participant of `case` in `svc` under the name `cosim.participant` (built on the participant's own

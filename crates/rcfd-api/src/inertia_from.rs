@@ -84,6 +84,35 @@ fn summary(diags: &[Diagnostic]) -> String {
         .join("; ")
 }
 
+/// The solid case `file` that a flow case in `case_dir` names. With a `sandbox`, the file, its `mesh.file` and the `file` of
+/// each of its superelements must lie inside it, each asked before it is read (F-1261, ADR 1303 D3).
+pub(crate) fn linked_case(case_dir: &Path, sandbox: Option<&Path>, file: &str) -> Result<SolidCase, Vec<Diagnostic>> {
+    let refusal = |base: &Path, key: &str, file: &str| {
+        crate::case::outside_sandbox(sandbox?, base, file).map(|m| at(key.to_string(), m))
+    };
+    if let Some(d) = refusal(case_dir, "", file) {
+        return Err(vec![d]);
+    }
+    let case = SolidCase::load(case_dir.join(file))?;
+    let settings = case.tree.to_json();
+    let mut files = Vec::new();
+    if settings["mesh"]["source"] == "file" {
+        files.push(("mesh.file".to_string(), &settings["mesh"]["file"]));
+    }
+    for (name, e) in settings["superelements"].as_object().into_iter().flatten() {
+        files.push((format!("superelements.{name}.file"), &e["file"]));
+    }
+    let refused: Vec<Diagnostic> = files
+        .iter()
+        .filter_map(|(key, f)| refusal(&case.base_dir, key, f.as_str().unwrap_or_default()))
+        .collect();
+    if refused.is_empty() {
+        Ok(case)
+    } else {
+        Err(refused)
+    }
+}
+
 /// The moment of inertia about `axis` through `origin` of the set `spec.set` of the solid case `spec.solid_case`, read
 /// relative to `case_dir`; problems are located at `<key>.solid_case` (the file cannot be read or does not build),
 /// `<key>.set` (an unknown set, a material without density) or `<key>` (the axis or the origin).
@@ -94,14 +123,25 @@ pub fn resolve(
     origin: Vec3,
     key: &str,
 ) -> Result<f64, Vec<Diagnostic>> {
-    let path = case_dir.join(&spec.solid_case);
+    resolve_in(case_dir, None, spec, axis, origin, key)
+}
+
+/// [`resolve`] with the files read confined to `sandbox` when given; a file outside is refused at `<key>.solid_case`.
+pub fn resolve_in(
+    case_dir: &Path,
+    sandbox: Option<&Path>,
+    spec: &InertiaFrom,
+    axis: Vec3,
+    origin: Vec3,
+    key: &str,
+) -> Result<f64, Vec<Diagnostic>> {
     let file_err = |d: Vec<Diagnostic>| {
         vec![at(
             format!("{key}.solid_case"),
             format!("{}: {}", spec.solid_case, summary(&d)),
         )]
     };
-    let case = SolidCase::load(&path).map_err(file_err)?;
+    let case = linked_case(case_dir, sandbox, &spec.solid_case).map_err(file_err)?;
     let setup = case.build().map_err(file_err)?;
     let props = case
         .set_mass_properties(&setup, &spec.set)

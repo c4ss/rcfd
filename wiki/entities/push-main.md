@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [process, script, testing]
-sources: [doc-process-lead-process, doc-process-documentation-review, doc-process-handover-2026-11-19, adr-thread-process-measures-and-roadmap-form, adr-thread-daily-gate-and-edit-lock, doc-test-process]
+sources: [doc-process-lead-process, doc-process-documentation-review, doc-process-handover-2026-11-19, adr-thread-process-measures-and-roadmap-form, adr-thread-daily-gate-and-edit-lock, doc-test-process, adr-thread-merge-scripts-and-pull-request-check, adr-thread-gate-selection-and-run-time]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -25,7 +25,16 @@ status: draft
 - A finding from ADR 0751: the ledger's item field read "F-002" out of the branch name `...-f2-...`; it was corrected to F-855 ([[adr-thread-daily-gate-and-edit-lock]]).
 - **F-860 (ADR 0776, done 2026-11-23):** a left-out line records `checkout_start` and `checkout_end` and, when they differ, `checkout_moved=yes`; the tests the index maps to the merge's ADRs are charged to the budget first, never cut, and the dry run prints their recorded minutes (26.7 of 30 on the merge of ADR 0748); inside a touched crate the binaries named after a changed source file (the stem, or the stem and `_`) are selected first. 10 new unit tests fail before and pass after; the 77 existing ones pass unedited ([[adr-thread-process-measures-and-roadmap-form]], [[doc-test-process]]).
 
+- **December 2026** ([[adr-thread-merge-scripts-and-pull-request-check]]):
+  - Every test that reads a changed page of `docs/` runs, outside the budget (F-1156, ADRs 1072 and 1080).
+  - A page that a crate builds in also runs that crate's integration tests and those of its dependents, outside the budget (F-1163 and F-1184, ADR 1149).
+  - Every tracked mutation patch must still apply, before any test runs (F-1242, ADR 1247).
+- **A third group within the budget:** the binaries that `scripts/select_tests.py` adds because their sources read a changed file. It is the first to be cut (ADR 1133, [[adr-thread-gate-selection-and-run-time]]).
+- **Its planned successor** is a pull request with one required check. The check exists and is not shown green (F-1195, ADR 1168); retiring this script is F-1197, todo ([[adr-thread-merge-scripts-and-pull-request-check]]).
+
 ## Related
+
+- [[adr-thread-merge-scripts-and-pull-request-check]], [[adr-thread-gate-selection-and-run-time]], [[adr-thread-studio-ci-job]]
 
 - [[process-ledger]]
 - [[process-report]]
