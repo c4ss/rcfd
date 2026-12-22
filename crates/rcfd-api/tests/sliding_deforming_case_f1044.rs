@@ -441,6 +441,7 @@ fn library_on([a, b]: [Mesh; 2], omega: f64, at_rest: bool, shape: Shape, steps:
     let d = Box::new(move |x, t| shape.at(x, t));
     let smooth = (SmoothingMethod::Laplacian, control(1e-16, 1e-12));
     let mut join = DeformingRotorJoin::new(join, inner, d, &slip, smooth.0, smooth.1, 0.0).unwrap();
+    join = join.independent_of_numbering(); // as the case (ADR 1297)
     let g = Arc::new(FvGeometry::new(Arc::new(join.mesh().clone())).unwrap());
     let mut u = VectorField::from_fn("U", &g, |x| [0.5 * x[0], -0.5 * x[1], 0.0]);
     let wall = Box::new(FixedValue::vector(vec3::ZERO));
