@@ -139,3 +139,12 @@ the tool changes. The tests as run stay as ignored records; the corrected ones h
 **T4 and what a refusal carries.** The registry's conditions repeat checks the case itself makes. A write that breaks one is, in every case tried, refused by `edit_case`'s rule, and the VC240 or VC250 comes in the refusal's `data.diagnostics` beside the error (D6 has the refusal carry them). In an accepted write a VC240 can still
 stand where only the simulation set-up checks it (`mr_revolution`); no VC250 of that kind was found. So **T4b**: (i) accepted calls: the reply's diagnostics equal `validate_case`'s, filtered by D8, on the written file, at least one VC240; (ii) refused calls: the VC240 and VC250 of `data.diagnostics` equal `validate_case`'s of the same
 feature on the same case written by hand, at least one of each; nothing written. For the user: a feature that needs another one is switched on after it, or with it through `edit_case`.
+
+## Amendment 4, 2026-12-22 (after the first run of the corrected tests, before the next): T1 and T4 once more
+
+Of the corrected rows L1b, L2b, L3c, T2b, T3b, T5b, E1b, N1, N2, T6 and T7 are met and stand. Two are missed. No line of the tool changes.
+
+- **T1b, 14 of 15.** The toggle "solid collection" adds the load `q` to a case that already has the load `p`: the feature `loads` was on before the "on". Off then switches the whole feature off, as D7 says ("while the feature is still on in that text, the search goes on; if no such line is found, the off form is written"), so
+  both loads are gone and `restored` is false. The acceptance speaks of a case toggled on and then off; this case was not toggled on. **T1c** takes a feature that is off in the file, `supports` with `component` and `stiffness`; limit as before. What off should do for a feature that was on before the tool's first "on" is an open
+  question of the addendum.
+- **T4b, accepted 4 of 5, refused 2 of 3.** `validate_case` gives its diagnostics again on each page, for `offset` pages the resolved settings; the test's helper added the pages up and counted each diagnostic once per page. **T4c** takes the first page's list, as `validate_case_feature_rules_f1116.rs` does. The rest is as in T4b.
