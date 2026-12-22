@@ -1718,18 +1718,11 @@ impl DynMesh {
         self.layers.is_some()
     }
 
-    /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
+    /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5; F-1260, ADR 1351 D3: a body and a
+    /// solved motion are, their load has the turbulent wall shear).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
-        if self.layers.is_some() || self.remeshing.is_some() {
-            return Some("layering or remeshing (the model's fields are sized to the cells)");
-        }
-        match &self.drive {
-            Drive::Prescribed(_) => None,
-            Drive::Body(_) => {
-                Some("a six-degree-of-freedom body (its fluid load would leave out the turbulent wall shear)")
-            }
-            Drive::Solved(_) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
-        }
+        (self.layers.is_some() || self.remeshing.is_some())
+            .then_some("layering or remeshing (the model's fields are sized to the cells)")
     }
 
     /// The body of a six-degree-of-freedom run.
