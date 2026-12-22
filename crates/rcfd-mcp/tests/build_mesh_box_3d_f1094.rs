@@ -728,7 +728,8 @@ fn check_l2(reader: Reader) {
 }
 
 /// L3: a record and a recipe that fit each other do not carry a mesh they do not describe.
-fn check_l3(reader: Reader) {
+/// The periodic pair is made on `pair`: its file's name and parameters, the rest of the case and the offset.
+fn check_l3(reader: Reader, pair: (&str, Value, String, f64)) {
     let root = setup("l3");
     let s = server(&root, Policy::default());
     let (_, m1) = build(&s, &root, "m1", "box_3d", &m(1));
@@ -748,20 +749,19 @@ fn check_l3(reader: Reader) {
         t[key] = v;
         t
     };
+    let (name, params, rest, offset) = pair;
+    let (_, pair_file) = build(&s, &root, name, "box_3d", &params);
+    let mut paired = file_table(&pair_file);
+    paired["periodic_pairs"] =
+        json!({"y": {"a": "ymin", "b": "ymax", "type": "translational", "offset": [0.0, offset, 0.0]}});
     let mut n = 0;
-    for (what, mesh) in [
-        ("one bit longer", file_table(&longer)),
-        ("ymin renamed", file_table(&renamed)),
-        ("mesh.scale 2", with("scale", json!(2.0))),
-        (
-            "a periodic pair",
-            with(
-                "periodic_pairs",
-                json!({"y": {"a": "ymin", "b": "ymax", "type": "translational", "offset": [0.0, 0.6, 0.0]}}),
-            ),
-        ),
+    for (what, mesh, rest) in [
+        ("one bit longer", file_table(&longer), PISTON),
+        ("ymin renamed", file_table(&renamed), PISTON),
+        ("mesh.scale 2", with("scale", json!(2.0)), PISTON),
+        ("a periodic pair", paired, rest.as_str()),
     ] {
-        let got = refusals(&reader(mesh, PISTON))[1].clone();
+        let got = refusals(&reader(mesh, rest))[1].clone();
         let good = got
             .as_ref()
             .is_some_and(|t| t.contains("the case's mesh is not the one that the file's recipe builds"));
@@ -980,12 +980,26 @@ fn corrected_l2_a_planted_record_is_refused_not_believed() {
 #[test]
 #[ignore = "record of the registered run: its helper cannot read a layering case (ADR 1361 amendment 2); see corrected_l3_a_mesh_that_the_recipe_does_not_build_is_refused"]
 fn l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
-    check_l3(read_case);
+    check_l3(read_case, pair_on_piston());
 }
 
 #[test]
+#[ignore = "record of the corrected run: the compressible solver refuses its periodic pair before this item's check (ADR 1361 amendment 3); see corrected2_l3_a_mesh_that_the_recipe_does_not_build_is_refused"]
 fn corrected_l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
-    check_l3(read_unchecked);
+    check_l3(read_unchecked, pair_on_piston());
+}
+
+/// The pair of the first two runs, in the compressible piston case.
+fn pair_on_piston() -> (&'static str, Value, String, f64) {
+    ("m1_pair", m(1), PISTON.into(), 0.6)
+}
+
+#[test]
+fn corrected2_l3_a_mesh_that_the_recipe_does_not_build_is_refused() {
+    let (params, rest) = p(4);
+    let open = |patch: &str| format!("[boundaries.{patch}]\nvelocity = \"zero_gradient\"\n");
+    let rest = rest.replace(&open("ymin"), "").replace(&open("ymax"), "");
+    check_l3(read_unchecked, ("p4_pair", params, rest, 0.2));
 }
 
 #[test]
