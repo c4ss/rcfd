@@ -614,8 +614,7 @@ fn i1b_i2b_the_imported_pair_is_the_generator_case() {
 }
 
 #[test]
-#[ignore = "record of I1 and I2 as registered: with an axial wave the swept volumes depend on the numbering of the points, which the import changes (ADR 1294 amendment 2)"]
-fn i1_i2_with_an_axial_wave_known_miss() {
+fn i1_i2_with_an_axial_wave() {
     assert!(report("I", &imported_rows("i_axial", true)));
 }
 

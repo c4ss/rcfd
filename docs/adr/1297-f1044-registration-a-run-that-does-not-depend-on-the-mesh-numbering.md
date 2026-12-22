@@ -190,3 +190,10 @@ Size (agent): done; 0; 1; 1; 350000 (the bytes estimated, not counted)
 
 The same entries are in `docs/roadmap/proposals/1297-F-1044.json`. The follow-up of ADR 1294, `swept-volume-point-numbering`, is met by this ADR
 and need not be added.
+
+## Note of the lead (2026-12-22): the test edits approved, F-1044 done
+
+The maintainer approved both edits of `sliding_deforming_case_f1044.rs` on 2026-12-22 (decision 22): the line of D4 in `library_on`, and
+option (a) for the test held above. `i1_i2_with_an_axial_wave_known_miss` is no longer ignored and is named `i1_i2_with_an_axial_wave`.
+F-1044 is **done**: every row was met in the one registered run without an amendment. The follow-up `swept-volume-point-numbering` of
+ADR 1294 is met here and is not entered.
