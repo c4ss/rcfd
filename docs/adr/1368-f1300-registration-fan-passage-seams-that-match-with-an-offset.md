@@ -151,3 +151,13 @@ Every row with a limit met in its one registered run and each mutation caught: *
 ## Follow-up proposed
 
 > Follow-up: An offset-seam fan passage that keeps 70 degrees on coarser meshes. Deps: F-1300. Acceptance: Every limit not stated here is registered in the ADR before the run. ComputerFan::default() and rom_reference() with c_grid_construction = offset_seam stay at or below 70 degrees and a skewness of 4 on at least three registered sets of counts between 40000 and 200000 cells, or the ADR names the faces that prevent it (thin end-wall cells warped over long span cells are the known candidate) with their measured values; the mesh of the counts of F-1300 keeps its hash.
+
+## Amendment 1 (2026-12-22, before the product code was compiled and before the registered run)
+
+Two sentences of the design did not say what the model does; the numbers above are the model's, so the text follows it. No row, limit or mutation changes.
+
+- **D3**: the overshoot of at most 20 degrees is asked of the seam's upstream end (the pair `u_s`, `u_p`), not of every pair. On the walks of the diagnosis later pairs overshoot by up to 21.4 degrees at the hub. The refusal above 70 degrees looks at every pair.
+- **D4**: the wake cut is not fixed. Its nodes move with the energy as one shared line; only the blade and its stack edge are fixed.
+
+Also stated now: the rule can end at an offset of 0, a matching seam, when the stagger is small.
+- **B1**: with an offset of 45 nodes no walk of `rom_reference()` has both ends on the blade, so the row would have been empty for it. B1 now also takes the walks whose suction end lies on the wake strip; the theorem holds for them too. B2 keeps to walks with both ends on the blade, so it is read on the default fan alone. "Largest `beta(D)`" of B3 is the rule's value, over all pairs and master radii.

@@ -346,7 +346,22 @@ degrees, skewness below 1), at the price of a larger aspect ratio (177 to 436 an
 is a lower bound: the seams match node by node, so a walk along the grid lines from one blade to the next ends one pitch further
 round without moving downstream, and some face on the way has at least the stagger as its angle when the seams follow the blade. A
 120 mm fan with 70 to 78 degrees of stagger therefore cannot get below 70 on this topology, whatever the cell count; it needs
-seams that match with an offset, which the generator does not have.
+seams that match with an offset, the construction below.
+
+**Offset seams for a strongly staggered fan (F-1300, [ADR 1368](adr/1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md), `mesh.fan.c_grid_construction = "offset_seam"`).**
+Suction node `u_s + x` meets pressure node `u_p + x` on the seam, with `u_p = n_nose` and `u_s` taken from pitch and stagger. A walk
+from blade to blade then also moves along the blade, by the offset `D`, and must lean by `atan(|P sin g - D| / (P cos g))` only,
+less the turning of the lines it crosses (`P` the pitch, `g` the stagger). The lines behind the trailing edge form a strip of
+`n_down / 2` cells that ends in a cap inside the domain; an outlet block of the other half takes the offset up. Every seam node
+still has one exact rotation image, so the solver sees an ordinary periodic pair. The nodes minimise a cell shape energy; the wall
+stacks `h1 g^q` are exact. Things to know:
+
+* It is for blades with a large positive stagger, such as a 120 mm fan. On the default passage take `smoothed`. A blade on which
+  the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
+* The result depends on the counts. Start from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2,
+  `n_span` 30, `n_gap` 12, `n_bl` 4; coarser meshes come out above 70 degrees. Run `rcfd check-mesh` on yours.
+* `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
+* One offset serves the whole span: it is too long at the hub and too short at the tip.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the

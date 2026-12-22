@@ -181,13 +181,18 @@ fn other_generator_cells(case: &Case) -> Option<u64> {
                 right("mesh.nz_right", nz),
             ))
         }
-        "axial_fan_sector" => fan_cells(case),
+        "axial_fan_sector" => return fan_cells(case),
         _ => return None,
     })
 }
 
-/// `axial_fan_sector`: the H-grid of `rcfd_mesh::fan_mesh::build_sector_mesh` or the C-grid of `fan_cgrid`.
-fn fan_cells(case: &Case) -> u64 {
+/// `axial_fan_sector`: the H-grid of `rcfd_mesh::fan_mesh::build_sector_mesh` or the C-grid of `fan_cgrid` or
+/// `fan_offset`, whose count depends on the offset it chooses (None where it would refuse).
+fn fan_cells(case: &Case) -> Option<u64> {
+    if text(case, "mesh.fan.topology") == "c_grid" && text(case, "mesh.fan.c_grid_construction") == "offset_seam" {
+        let (fan, spec) = (crate::fan_case::fan_of(case), crate::fan_case::cgrid_spec_of(case));
+        return rcfd_mesh::fan_offset::offset_seam_cells(&fan, &spec).map(|n| n as u64);
+    }
     let f = |k: &str| int(case, &format!("mesh.fan.{k}"));
     let blade = case
         .get("mesh.fan.include_blade")
@@ -196,7 +201,7 @@ fn fan_cells(case: &Case) -> u64 {
         .unwrap_or(true);
     let m = |a: u64, b: u64| a.saturating_mul(b);
     let n_k = f("n_span").saturating_add(f("n_gap"));
-    if text(case, "mesh.fan.topology") == "c_grid" {
+    Some(if text(case, "mesh.fan.topology") == "c_grid" {
         let c = m(2 * f("n_down").saturating_add(f("n_chord")), f("n_side"));
         let fe = m(2 * f("n_nose"), f("n_up"));
         let k0 = if blade { f("n_span") } else { 0 };
@@ -212,7 +217,7 @@ fn fan_cells(case: &Case) -> u64 {
             0
         };
         all.saturating_sub(removed)
-    }
+    })
 }
 
 /// A file read forward through a buffer, never whole.
