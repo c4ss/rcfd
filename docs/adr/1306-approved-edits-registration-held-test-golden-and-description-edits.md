@@ -154,3 +154,17 @@ and its held row, and the diff that is needed is in addendum 1. ADR 1281 ran tha
 
 `--lib` of rcfd-api is also in row S2 (F-1072). Its one failure is this one, which no edit of F-1072 touches; S2's `--lib` files, and every check of the table that
 reads `participation.rs`, are run on the code without the row. The first run is kept as a miss of H1's second half.
+
+## Amendment 4: decisions 6 and 12 are taken out too, and the key `response` keeps its place (written before the runs on the final code)
+
+R1's list of files that read the inventory held `sliding_deforming_case_f1044`, whose check D1 (ADR 1294) failed: it pins the digest of the JSON of the whole case
+schema without `wall_displacement` (`BASE_SCHEMA = 14310203211931309339`). The base has that digest; with the eight new keys, the value `implicit` and their
+descriptions it is 15326903424819181075. The same test's texts, data and hashes of three cases are equal, and so is everything else that was run.
+
+**Any new key of the flow case's schema changes that number**, so decisions 6 and 12 cannot be carried out by the edits they name: each needs the edit of one line of
+a test that the approval does not name. By the brief (no other existing test, golden or hash) and by the decision rule both are taken out: the keys, the
+rows of `ROWS`, the case-file refusal of `implicit`, the inventory, the pages and tests A and C. F-1070 and F-1067 keep their status and their notes. The code is not
+thrown away: it stands, with its tests and its committed mutation, on the local branch `f1306-held-keys` (addendum 1 has its commit and the one-line diff it needs).
+
+What stays on the gate branch: decisions 7, 8, 9, 10, 11 and 13. The committed mutation is therefore MU5 (`approved_keys_f1306.mutation.patch`, D3) and not MU1; MU1 is on the held
+branch. The test file keeps its registered name and has check D only. No limit changes. Everything that reads the changed code is run again on it.
