@@ -157,3 +157,8 @@ Two corrections. The laminar cases of the tests leave out the turbulence setting
 (D6) now also leaves out `k_value`, `epsilon_value`, `omega_value` and `nutilde_value`: D6 says "the patches' turbulence keys", and the code only
 left out those whose names start with `turbulence`, so it would have refused such a laminar case. The set-ups of AG and AS, the limits and
 the solver code are unchanged.
+
+## Amendment 2 (2026-12-22, after the corrected run, before the api file runs again)
+
+On cb96886b9 AG and AS were met. E stopped at its fourth refusal, before the call under test: the test's helper sets the tolerance option
+of SST on every model, and k-epsilon has no such option. The helper now sets it on SST runs only. The rows and the code are unchanged.
