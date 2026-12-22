@@ -159,3 +159,42 @@ If one of them, or any other existing test, holds the old text, the edit is take
 ## Amendment 6 (2026-12-22, before any compilation and any run): target folders
 
 Every source tree has a `CARGO_TARGET_DIR` of its own: this branch, the copy of B and the copy of each mutation. The run script refuses a folder that another tree has used. No row changes.
+
+## Addendum 1: results (2026-12-22)
+
+One run, on 54e1e1de4; no amendment after it. The code compiled at the first try and clippy of `rcfd-api`, `rcfd-workspace` and `rcfd-cli` (`-D warnings`) was clean, so no fix came between registration and run.
+
+| # | Limit | Measured | |
+|---|---|---|---|
+| V1 | equal, 3 of 3, all `ok` | 3 of 3; 83, 88 and 88 iterations, `solution.vtu` and `monitors.csv` equal | met |
+| V2 | 0 differences, equal bytes, 3 of 3 | 0, equal, 3 of 3 | met |
+| V3 | 6 of 6 rows | 6 of 6; 3 new meshes with recipes, 3 `mesh_built` lines, base mesh and case file unchanged | met |
+| V4 | 0 differences, 9 of 9 | 0, 9 of 9 (16 to 13332 cells) | met |
+| V5 | equal bytes; 4 run, 2 skipped | parallel and resumed equal; 4 and 2; each mesh built once | met |
+| N1 | as stated | exit 3, the message has the mesh file, `recipe:cavity.nx = 0` and `/params/nx`; no file; the other points equal | met |
+| N2 | 3 of 3 | 3 of 3; planted files kept, `--resume` gives the table | met |
+| N3 | 7 of 7 | 7 of 7 | met |
+| B1 | equal bytes, 3 of 3 | 3 of 3: 56, 11 and 14 files | met |
+| B2 with its added suites | 0 failed | 0 failed: `study_w20c` 12, `python_w20c` 1, `ui_cli_adr0730` 6, `baseline_hashes` 3, `case_hashes_w48u` 1, `case_schema_page` 2, `mesh_transform_w48u` 13, `ui_byte_identity_adr0730` 5, `ui_metadata_adr0730` 7 | met |
+| B3 | 0 failed | 0 failed: 9 and 11; 8 and 5; `--lib` 169 and 35 | met |
+
+**Mutations**: five of five caught, each by every row named for it. MU1: N2. MU2: N1, N2. MU3: V1, V3/V5. MU4: N2. MU5: V1, N1, and all others but N3.
+
+Beside the run: `docs_site` 2 passed; every committed mutation patch applies; `process_report` names only the two generated pages, which the lead writes.
+
+**What the rows do not show.** `w48v_case_hashes`, named in B2, holds one test, an ignored tool that prints hashes: it checked nothing. The case hashes rest on `baseline_hashes` and `case_hashes_w48u`. In the study with strings and JSON values of B1 the two `simple` points diverge, in B and in the branch alike (exit 6); the two `simplec` points
+converge. The files are equal in all four.
+
+**Deviation.** `cargo fmt --check` cannot run on this workspace under Windows (the command line gets too long). `rustfmt --check`, edition 2021, on every tracked `.rs` file took its place: 0 differences.
+
+Not run: nothing else.
+
+Size (actual): done; 0 further registrations, 6 amendments; 0 heavy runs; 1 new question; about 83000 bytes of diff over the merge of F-1099.
+
+**Decision**, by the registered rule: **done**. Every row is met in its one run and every mutation is caught. It lands after F-1099.
+
+### For the lead: roadmap entries
+
+- Status: `done`.
+- Note: as in `docs/roadmap/proposals/1355-F-1101.json`; its first sentence is the one of amendment 4.
+- Follow-up: F-1292, as in amendment 4. The form of the proposals takes no number as a key, so it stands there as `design-loop-build-parameter`; the note names F-1292.
