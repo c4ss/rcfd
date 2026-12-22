@@ -61,3 +61,50 @@ of the table is not kept against it: the failure and the edit it would need are 
 
 **Not covered.** `baseline_hashes` (no solver file is touched); the Studio, which reads no role; roles by `all`, `box` or `register`, which name no
 region (ADR 1276).
+
+## Addendum 1: results (2026-12-22)
+
+Commits: 0657ab54e (this registration, alone), 4eb499256 (the row, the approved edits, the new test, the sentence in `docs/mcp-tools.md`),
+90599b7c1 (the maintainer's answers in ADR 1239 and ADR 1158), 9f7feadfb (the mutation patch). Checks at 9f7feadfb, release profile, on the shared
+Windows machine with 3 build jobs.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| H1 | pass | passes: the role in both replies; with a solid on the zone one VC260 with both paths | yes |
+| P1 | 0 differences, the replies equal | `core` `excluded` in both replies and in both cases; `left` `fluid`, then `solid`; `rest` `fluid`; no VC260 | yes |
+| P2 | 0 differences | all three `fluid` in both replies, without the table and with an empty list; no region holds the text `excluded` | yes |
+| U1 | byte-equal, more than 0 files | 75 files (425 pages) of the base and of the final code, 0 differ | yes |
+| L1 | all pass | `--lib` of `rcfd-api`: 167 passed, 0 failed, 5 ignored | yes |
+| X1 | all pass, no golden edited | `rcfd-api` 5 files: 43 passed, 0 failed, 9 ignored. `rcfd-mcp` 8 files: 41 passed, 0 failed, 11 ignored, after the set-up fault below. No golden edited | yes |
+| M1 | caught | P1 fails with the row taken out; `e2` and `an_excluded_zone_that_the_mesh_lost_has_its_role` fail too | yes |
+| Q1 | clean | `rustfmt --check` of the changed files and clippy of both crates clean; `docs_site` 2 passed; `process_report.py --check` names `docs/adr/index.md` only; both older patches apply | yes |
+
+On the base code P1 fails (`core` has no role) and P2 passes.
+
+**A run that did not pass.** In the first run of `validate_case_f1032` 5 of 6 tests stopped in their set-up: they need the programs `rcfd` and
+`rcfd-runner` next to `rcfd-mcp`, and the new target folder did not have them. After `cargo build --release -p rcfd-cli -p rcfd-runner`
+all 6 pass on the same code.
+
+**What a user sees besides the role.** A solid or a porous source on an excluded zone now also gives VC260 (two roles, both paths), beside the
+diagnostics it gave before (for the porous source VC120, VC220 and VC265).
+
+**Deviations.** `cargo fmt -p rcfd-api -p rcfd-mcp --check` does not start on this machine (its command line is too long, os error 206), so
+`rustfmt --check` was run on the three changed Rust files. The head comment of `participation.rs` was brought up to date with the row.
+
+**Left as it is.** Two comments in existing tests now say something out of date, and the approvals do not name them: the head of
+`excluded_zone_f1119.rs` ("H1, held: the row of `ROLE_FEATURES` is not in the code, so the check is ignored until it is") and the comment above
+`an_excluded_zone_that_the_mesh_lost_has_its_role` ("the role row that is held").
+
+**Not run**: `baseline_hashes` (no solver file touched), a hosted gate, the workspace suite.
+
+Size (agent), actual: done; 0; 0; 0; about 200000
+
+**Decision by the rule: done.** Every row is met.
+
+## For the lead: roadmap entries
+
+Status proposed: F-1117 done, F-1119 stays done. The proposals are `docs/roadmap/proposals/1325-F-1117.json` and `1325-F-1119.json`.
+
+> ADR 1325, 2026-12-22, done: a cell zone named by mesh.exclude.zones has the role excluded in the flow, in the replies of validate_case and inspect_mesh; its row is in the table of roles by the maintainer's answers of 2026-12-22 (decision 15; third list, 4). On a box with an excluded inner block both replies give excluded, fluid and solid as expected; without the table and with an empty list no zone has the role; 75 recorded replies of cases that exclude nothing are byte-equal to those before; the committed mutation is caught.
+
+> ADR 1325, 2026-12-22: the role row that ADR 1281 held is in; h1_the_zone_has_the_role_excluded is no longer ignored and passes (decision 15 of 2026-12-22). A solid or a porous source on an excluded zone now also gives VC260.
