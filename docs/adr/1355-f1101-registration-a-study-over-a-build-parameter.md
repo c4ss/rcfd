@@ -104,3 +104,8 @@ None needs an edit. The schema text of `study.parameters.*.path` ("Settings path
 
 1. **Design variants of the design loop** (`crates/rcfd-api/src/design`, `design_run_study`). Its parameter targets are settings paths too, but its runs go through the runner as `rcfd run --set` entries, are adopted by those entries, and have a store of their own. The acceptance names `study.rs` only, so this item does not touch them, though the title may
    be read to include them. (a) A new item gives the design loop the same variable, on `VariantMeshes` (recommended); (b) F-1101 stays partial until it has it.
+
+## Amendment 1 (2026-12-22, before any code, compilation or run): the changed byte of N2 (ii)
+
+The last byte of a native file lies in its recipe section, whose checksum the recipe check reads too, so MU4 would not be caught by it. In N2 (ii) the byte changed is the one in the middle of the file, which lies in the mesh sections. The planted file is then the 8-cell variant's own file with that byte
+changed, beside its right recipe: the recipe inside it reads and agrees, and only `verify` can tell. The limit does not change.
