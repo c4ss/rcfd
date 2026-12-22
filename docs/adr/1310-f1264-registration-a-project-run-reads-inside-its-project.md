@@ -235,3 +235,47 @@ F-1265:
 Follow-up, deps F-1264, F-1265: A project run of a solid case writes its files inside its run folder.
 
 > Every limit not stated here is registered in the ADR before the run. A run of a solid case started through the runner refuses, at the key and before the solve, every file of solid_case::OUTPUT_KEYS that leads outside the run's output folder, on at least two seeded cases for each key such a run writes; solid cases whose names stay inside, and rcfd-solid-run started by hand without the option, keep their bytes.
+
+## Addendum 2: two existing tests that F-1264 fails, and the roots of the real callers (2026-12-22, registered before its code and its runs)
+
+The joint run of batch 10 fails two tests that addendum 1 does not name, because B1's list did not hold them:
+`validate_case_shell_default_bits_f1247` (`b1_reports_of_clean_cases_keep_their_bytes`, the last of five digests) and
+`validate_case_shell_normals_f1247` (`e1_the_shipped_meshes_have_none`, 26 of 33 built). Both call `validate_case::validate` with a `root` that does not hold
+the meshes: `crates/rcfd-api` for the example projects, and the folder `cases` for cases that name `../meshes/...`. `root` is documented as the
+project's folder.
+
+**The callers, read.**
+
+| Caller | Root it gives | Smaller than the project? |
+|---|---|---|
+| `rcfd-mcp`: `validate_case`, and the set-up check of a coupled analysis (`analysis_setup`) | `Workspace::root`, the folder of `--project`, which must hold `rcfd-project.json`; `--root` does not change it | no |
+| the workspace (`start_run`, `edit_case`, `new_case`, plans, facts, `inspect_mesh`, the views) | the same | no |
+| the service (`rcfd serve --root`, `rcfd-mcp --root` with the session tools) | the folder of the option, none by default | the person's choice, but `Service::sandbox_path` has refused every `mesh.file` with `..` or outside that folder since before F-1264: no mesh is newly refused |
+| the Studio's engine | `--root` only from `RCFD_STUDIO_SERVICE_ROOT`, else none; its project server gets `--project` | as the service |
+| `rcfd run`, `rcfd check --inputs`, `rcfd-solid-run` | none without `--root` | no |
+| the runner (`solver_cmd`, `list_inputs`) | the runner's project: of the workspace, the open project; **of the command `rcfd-runner`, `--project` or the current folder, with no manifest asked** | **yes** |
+
+So `rcfd-runner start rotor.toml` typed in `<project>/cases` makes `cases` the root, and a valid case with `../meshes/...`, which ran before F-1264, is refused.
+That is a fault of F-1264.
+
+**Correction.** `rcfd_runner::project_root` gives the nearest folder, from the runner's project upwards, that holds `rcfd-project.json`; without one the
+runner's folder as before. Where the runs are kept does not change.
+
+**Checks** (limits from the acceptance and from the coordinator's order of the day). New file `crates/rcfd-api/tests/validate_case_roots_f1264.rs`: copies of the two
+tests with only the root changed to the project's folder.
+
+| Id | Check | Limit |
+|---|---|---|
+| R1 | the copy of B1: the five recorded digests of `validate_case_shell_default_bits_f1247`, unchanged | 5 of 5 |
+| R2 | the copy of E1 | 33 of 33 built, no MG004 |
+| R3 | negative control, the roots of the two tests as they are: each case that names a mesh in `../meshes` has VC110 at `mesh.file`, no other case | all |
+
+New file `crates/rcfd-runner/tests/root_from_subfolder_f1264.rs`:
+
+| Id | Check | Limit |
+|---|---|---|
+| R4 | `rcfd-runner start` in `<project>/cases`, of a case with `../meshes/..`: `finished`; the same case with a mesh outside the project: `failed` at `mesh.file`, "outside the sandbox"; in a folder without a manifest above it, a mesh above the folder: `failed` as before this correction | 3 of 3 |
+| R5 | every test of rcfd-mcp, rcfd-workspace, rcfd-runner and rcfd-cli, and every test of rcfd-api that gives a root, a sandbox or a project | none fails that passes on the base, but the two |
+
+Mutation MU11: `project_root` gives the folder itself; R4 must catch it (committed as `root_from_subfolder_f1264.mutation.patch`). The two existing tests are not edited; the patch
+for them is given to the coordinator for the maintainer.
