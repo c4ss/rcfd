@@ -6129,9 +6129,9 @@
       "F-417",
       "F-533"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A case with analysis = \"random\", a spectrum table, a force load set or a base direction and a modal damping ratio gives the root-mean-square displacement, stress, von Mises stress and zero-crossing rate of the library call on the same model bit for bit; a case without the new keys keeps its bits and the baseline hashes are unchanged; a negative spectrum value, a non-increasing frequency list and a correlation that is not positive semi-definite are refused with the key and the entry.",
-    "note": "Structural solver, advanced tier. Follow-up of F-417 (ADR 0477, 2026-11-14)."
+    "note": "Structural solver, advanced tier. Follow-up of F-417 (ADR 0477, 2026-11-14). ADR 1278, 2026-12-22, partial: the random response of the solid case file (table [random_vibration], ADR 0872) gains table and stress_table (CSV files of the rms response with its zero-crossing rate per output, and of the rms stresses, the rms von Mises stress and its rate per integration point), patterns with correlation, and [analysis] type = \"random\" beside the table; for a force, a base direction and three correlated patterns every one of 5740 written numbers has the bits of the library call, through the case file and through rcfd solid; a negative spectrum value, a non-increasing frequency and a correlation that is not positive semi-definite are refused at the key, the line and the entry; cases without the keys keep their bits; 8 of 8 mutations caught; one refusal row beyond the acceptance was met only after an amendment made after its run. ADR 1278, 2026-12-22, done: the lead's note there: the one amended row is a refusal beyond the acceptance and its amendment moved no limit. Open for the maintainer: report.json of [random_vibration] loses its list of outputs, which the map of written files replaces under the same key."
   },
   {
     "id": "F-566",
@@ -11072,9 +11072,10 @@
       "F-203",
       "F-043"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. turbulence.model = k_omega_sst runs with [mesh.sliding] on the full annulus and the sector pair with piso or pimple, lifting the refusal of sliding.rs:241 for this model only: k and omega are convected by the flux relative to the mesh with their interface fluxes on the faces rebuilt every step, the wall distance follows a rule the registration fixes, and the low-Re and wall-function treatments of F-203 act on rotor walls with the velocity relative to the wall. Checks: the decaying free stream of ADR 0931 D7 stays uniform within 1e-10 on the turning mesh and equals the run on the mesh at rest within 1e-12; the k flux summed over the interface faces is conservative within F-250's limit; at zero angular velocity the run equals the frozen join with SST within 1e-12; an axisymmetric rotor on the sliding mesh gives the torque of the same case on a conforming mesh at rest with a moving-wall condition within a registered multiple of the difference between the two finest conforming meshes, with the low-Re treatment and with wall functions; other turbulence models stay refused with the key; laminar sliding runs keep their bits.",
-    "note": "Lead (2026-11-30): scoped by ADR 0931 (key sst-on-sliding-mesh) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 4."
+    "gap": "At zero angular velocity the sliding run differs from the frozen join by up to 5.6e-3 in velocity and 6.4e-4 in k (limit 1e-12; Z1 to Z4 of ADR 1273). The sliding step remaps the interface flux even when the rotor does not move, in laminar runs too; with that flux kept the difference is 0. The remedy would change laminar results, so it needs an opt-in or the maintainer's word.",
+    "note": "Lead (2026-11-30): scoped by ADR 0931 (key sst-on-sliding-mesh) at the maintainer's request of 2026-11-30 (flexible mesh import and the wind turbine CFD and FEA project); priority line 4. ADR 1273, 2026-12-22, partial: turbulence.model = k_omega_sst runs with [mesh.sliding] on the annulus and sector pairs with piso or pimple; the decaying free stream stays uniform to 5.8e-14 and equals the mesh at rest to 5.3e-15 (the sector with 30 outer iterations; with 2 it is non-uniform by 1.3e-4, as the frozen sector is), the k flux over the interface is conservative to 2.6e-16, both wall treatments use the wall-relative velocity, the torque checks hold (wall functions 5.420e-5 against 5.442e-5 N m, a margin of 1.004; low-Re 2.525e-5 against 5.152e-5), other models stay refused, laminar runs keep their bits, 6 of 6 mutations caught; missed: equality with the frozen join at zero speed."
   },
   {
     "id": "F-1047",
@@ -11366,9 +11367,9 @@
       "F-361",
       "F-350"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The step of solved-rotation-on-sliding-explicit sub-iterated to a tolerance on the torque, with the fixed factor, Aitken's factor, the least-squares update of F-361 and the added-inertia relaxation of F-251 written for a rotation; a step that does not converge within its cap stops the run naming the step with the flow and the motion restored. Checks: at two inertia ratios on either side of the explicit bound dt < 2 I_eff/c derived in the registration (ADR 0941 D10), the explicit run grows or diverges above the bound (registered control) and the implicit run converges every step, its iteration counts recorded, and reproduces the decay and balance speeds of D10 within the limits of solved-rotation-on-sliding-explicit; a torsionally sprung rotor oscillates at the damped frequency of D10 within a registered limit with Aitken and with least squares; with one sub-iteration the run equals the explicit run bit for bit.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-rotation-implicit-coupling) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key solved-rotation-implicit-coupling) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1274, 2026-12-22, partial: rcfd_fv::motion_coupling::step_implicit sub-iterates the step of a solved rotation on the sliding join to a torque tolerance with a fixed factor, the added-inertia factor I/(I + I_1), Aitken or least squares, and Simulation::set_rotation_coupling runs a case with it, its iterations and residual in the motion history; below the derived explicit bound I > 0.0338 kg m^2 the explicit run grows to 1e9 in 12 steps while the implicit run converges every step (3 to 5 iterations with Aitken or least squares), the balance speeds hold within F-1066's limits, a sprung rotor oscillates within 4.1e-3 of D10's frequency (limit 9.9e-3), a step at its cap stops with flow and motion restored bit for bit, and one sub-iteration equals the explicit run bit for bit; the light rotor's decay holds on the annulus (4.9e-3, limit 2.15e-2) and missed on the sector (4.85e-2) through the lagged periodic partner of ADR 0664, with whose implicit form it is 4.8e-3. ADR 1283, 2026-12-22, done: ADR 1274's table was run again in one registered run with its corrected set-ups, unchanged limits and the implicit periodic partner of ADR 0664 on the sector (a library setting), and every row of it held, among them the light rotor's decay at I = 0.02 that no run had seen (sector 4.5e-3, annulus 4.6e-3, limit 2.15e-2); ADR 1274's misses stay on record: the sector's decay without the implicit partner (4.85e-2, measured again) and the first set-ups of the table torque at I = 0.01 and of the step that stops on the sector; with k-omega SST a further trial of a step used to start from the k, omega and nut of the trial before, and step_implicit now puts the turbulence state and the face viscosity back, so that two trials at one speed are equal bit for bit and a stopped step leaves the state of its start; one new row, T4 (the same SST run with every relaxation), missed because its fixed factor 0.3 could not converge within the cap, and holds with the added inertia's factor after amendment 1 (6.6e-12, limit 1e-8). ADR 1283, 2026-12-22, done: the lead's note there: T4's amendment corrected a set-up only and moved no limit. On a sector the decay needs rotational_periodic_implicit (ADR 0664); the case keys are F-1253."
   },
   {
     "id": "F-1068",
@@ -11470,9 +11471,9 @@
       "F-1026",
       "F-1069"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The catalogue of list_features (F-1026) gains the motion kinds and DOFs, each connector type with its parameters, and each technique (sliding join, dynamic mesh, rotating frame) with the motion kinds it takes and the regions it needs, each with its validation status and the item that states it; a test fails when a listed path is not in the schema or a listed enumeration differs from the schema's; nothing is written. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key list-features-motions-and-connectors) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key list-features-motions-and-connectors) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1277, 2026-12-22, done: the checks of ADR 1275 run again, unamended, on the corrected code and all met: list_features gives on its first page the motion kinds and DOFs, the seven connector types with every parameter of the case schema, and the techniques sliding, dynamic_mesh and rotating_frame with the motions they take and the regions they need, each with status and items; 62 paths and 8 enumerations equal the schema, a wrong path or enumeration is named (80 of 80), the listed motions and parameters are those the load checks accept (18 of 18 and 187 of 187), the 73 features keep their bytes, pages stay under 36 000 bytes, nothing is written, the tools-list golden is unchanged and 7 of 7 mutations are caught. Earlier miss, which stays on record: in ADR 1275 row Q1, the one registered clippy run stopped on a lint (needless_lifetimes) in the new test file, corrected since."
   },
   {
     "id": "F-1076",
@@ -12030,9 +12031,9 @@
       "F-1023",
       "F-216"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A function and the inspect_mesh and validate_case replies give each region of a case's mesh its role per physics, derived from the features that name it and never stored twice: flow cell regions fluid by default, solid where a solids entry names the zone, porous where a porous source does, excluded where the exclusion key of cfd-excluded-region does; solid sets deformable by default, rigid where a rigid set covers the region, excluded or load-only by the keys of their items; a region with two roles in one physics (solid and porous, rigid and excluded) is an error with both paths; on seeded cases every role equals the expected one; nothing is written and no run changes. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key region-roles-derived) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key region-roles-derived) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1276, 2026-12-21, done: one function (rcfd-api validate_case/participation.rs) derives each region's role per physics from the feature registry's attachments; validate_case gives it on the region nodes of setup_graph and inspect_mesh on every region, and inspect_mesh now takes solid cases; 0 differences on 20 seeded cases (209 regions); two roles in one physics are the error VC260 with every path; nothing is written; baseline_hashes and the tools-list golden unedited; 7 of 7 mutations caught. U1 missed once on 6 of 488 pages because its comparison did not allow for pages that end earlier with one more diagnostic, met by the amended comparison (addendum 1). The roles excluded and load-only are held with F-1119 to F-1122, whose keys do not exist yet; a graph already near the page budget can hold one node fewer."
   },
   {
     "id": "F-1118",
@@ -12068,9 +12069,10 @@
       "F-1117",
       "F-386"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the solid case lists element sets excluded from the model; their elements and the nodes no other element uses are dropped and the sets restricted to what remains; a cantilever with an excluded end block gives the displacement, stress and frequency bits of the same model meshed without the block (expected identical after the registered renumbering; a difference is a known miss with a diagnosis); constraints or loads left with no nodes are refused with the key and line. The solid schema's reference gains only the new key; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-excluded-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "gap": "On a Gmsh .msh file of hexahedra the bits are missed (324 of 351 displacement values, 6 of 6 frequencies; relative 1e-13): convert::from_mesh starts the cells at the cut from another corner when the cut is a boundary. The key is read beside the schema, because existing tests pin the solid schema digests, so the schema listing, the Studio and list_features do not show it; the registry entry of the role `excluded` is held for the same reason.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-excluded-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1279, 2026-12-22, partial: `mesh.excluded_sets` leaves element sets, and the nodes only they use, out of a solid model; a cantilever with its end block excluded gives every bit of displacement, stress, reactions, frequencies and modes of the mesh made without it on Hex8, Tet10, Hex20 and a two-block mesh, emptied references are refused at key and line, and Gmsh hexahedra differ by rounding (1e-13), a known miss of the reader."
   },
   {
     "id": "F-1121",
@@ -12093,9 +12095,9 @@
       "F-386",
       "F-403"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the solid case makes an element set load-only (the semantics of open question 8 of ADR 0942): its elements give no stiffness, their mass is lumped onto the nodes they share with deformable elements so that gravity, centrifugal and inertia loads reach the structure, and its surfaces may still carry loads mapped conservatively to those nodes; a bar with a load-only tip block gives the static tip load and the first frequency of the closed form of a bar with the block's mass at its tip within limits registered before the run; a load-only region with no deformable neighbour is refused. The solid schema's reference gains only the new key; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-load-only-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key fea-load-only-region) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1282, 2026-12-22, done: [load_only.<name>] with element_set in a solid case takes an element set out of the stiffness, puts its mass as point masses on the nodes it shares with deformable elements and maps its loads there with their force and moment; a bar with a load-only tip block gives the closed-form tip displacement under end load, gravity and rotation within 2.7e-14 (limit 1e-9) and the first frequency 691.145 Hz against 691.142 (5.2e-6, limit 1e-3); a part with no deformable neighbour is refused; defaults keep their bits; 7 of 7 mutations caught; the set-up of two test rows was corrected by an addendum before their second run; the key is read beside the schema, and the role load_only in validate_case and inspect_mesh is held, because its registry entry fails seven existing tests."
   },
   {
     "id": "F-1123",
@@ -13192,5 +13194,37 @@
     "status": "todo",
     "acceptance": "validate_case gives no VC200 at mesh.sliding.rotor_walls for the values rotating and rest on the annulus, sector, planar and named-pair cases of ADR 1262 and ADR 1114 (4 of 4), and still gives VC200 for an unknown patch name at a boundary key; the other diagnostics of these cases keep their bytes.",
     "note": "ADR 1266, 2026-12-22, todo: the lead: the cause was corrected with F-1111 (D3: rotor_walls is an enumeration and no longer an attachment of the feature sliding; its check V1). Open is the check of this acceptance on its four cases."
+  },
+  {
+    "id": "F-1251",
+    "title": "Sliding step that keeps the interface flux where the rotor has not moved",
+    "phase": 9,
+    "deps": [
+      "F-1046"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), a sliding step keeps the old flux and its defect on interface faces that did not change; at zero angular velocity the runs Z1 to Z4 of ADR 1273 and the same four laminar equal the frozen join within 1e-12 (ADR 1273 measured 5.6e-3 to 1.2e-3 in velocity), and the uniform-flow, GCL and interface-flux checks of ADR 0637 and ADR 0646 hold with the opt-in at their limits."
+  },
+  {
+    "id": "F-1252",
+    "title": "k and omega solved with the true seams of a sector at the new level",
+    "phase": 9,
+    "deps": [
+      "F-1046"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in, the defaults bit-identical (baseline_hashes unchanged), k and omega of k_omega_sst take the partner value of every periodic pair at the new level; the run US of ADR 1273 with 2 outer iterations stays uniform within 1e-10 and equals the mesh at rest within 1e-12, on the sliding and on the frozen sector (ADR 1273 measured 1.3e-4), and the sliding sector at zero speed equals the frozen one as closely as without the opt-in."
+  },
+  {
+    "id": "F-1253",
+    "title": "Case keys of the implicit coupling of a solved rotation and of the implicit periodic partner",
+    "phase": 9,
+    "deps": [
+      "F-1067",
+      "F-1069",
+      "F-743"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. motions.<n>.coupling takes scheme = implicit with relaxation, tolerance, max_iterations, the first factor and a torque floor, and a solver key selects the implicit rotational periodic partner of ADR 0664; a case with the keys equals the library run of ADR 1274 bit for bit on the annulus and the sector pair; invalid numbers are refused at their key; a solved motion with the implicit coupling on a sector pair without the implicit partner gives a warning that names the key; cases without the keys keep their bits and hashes."
   }
 ]
