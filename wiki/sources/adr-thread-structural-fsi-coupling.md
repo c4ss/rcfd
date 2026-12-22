@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 10 ADRs, 2026-11-12 to 2026-11-14.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The structural side of the [[cosimulation-protocol]]: coupled steps whose structure or fluid fails in a later iteration (the coupler's restore), a dynamic solid of [[rcfd-fem]] as a co-simulation participant on interface weights built from the two surfaces, its coupled frequency on non-matching interfaces, the bilinear quad projection, the elastic bar coupled two-way with the incompressible flow solver (F-401), one-way loads of the F-237 deck applied to the solid surface (F-384, F-523), and aerodynamic damping and added mass of a mode by prescribed wall motion (F-421).
 

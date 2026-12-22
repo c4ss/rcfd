@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registration and a follow-up of its surviving mutations), 2 ADRs, 2026-11-07 to 2026-11-08.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 F-221 (ADR 0217) built non-equilibrium condensing steam in a transonic nozzle in the library: inviscid, with a perfect-gas vapour, compared against nozzle data (see [[doc-reference-data-f221-condensing-steam]]). The acceptance comparison V1 was met, but two mutations (MU3, MU6) survived, so by its rule F-221 stayed todo. F-320 (ADR 0226) registered eight checks that catch them, and applied ADR 0217's rule again as a recommendation: partial.
 

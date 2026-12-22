@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (diagnoses, opt-in registrations, maintainer answers), 11 ADRs, 2026-11-07 to 2026-11-15.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The falling block of F-244 (ADR 0211) diverged in the thin lubrication gap. F-299 (ADR 0214) located the cause in the default PISO correctors: above a cell diffusion number $\nu\,\Delta t/\Delta x^2$ of a few, the non-iterated step has a pressure mode that alternates in sign every step and grows. The remedy built is the opt-in **consistent (SIMPLEC-type) correctors** (`PimpleSettings::consistent_correctors`, $\mathrm{rAtU} = V/(a_P - H_1)$). The thread then extends the opt-in (case key, moving meshes, periodic faces, one settings value), confirms the same mechanism in a plain channel (F-530), and adds outer-iteration control (F-536, F-550), an opt-in refusal at the onset (F-535), and two side findings on the `Symmetry` condition and the averaged component diagonal (F-531, F-538). See [[piso]] and [[component-diagonal]].
 

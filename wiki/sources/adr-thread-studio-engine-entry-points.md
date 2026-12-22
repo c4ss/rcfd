@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread: seven engine proposals, all proposed, accepted and built on 2026-11-17, plus one earlier registration for the egui Studio's preview (ADR 0377); 8 ADRs, 2026-11-12 to 2026-11-17.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Guardrails G2 ("Rust is the engine") and G16 ("No UI-only capability") mean that when a Studio item needs a number, a check or a write, the engine must give it, additively (G4). ADR 0801's section "Engine follow-ups of the Studio items" (2026-11-17) collected every such gap in one table (E-809a to E-837d), "so that one engine ADR can take them together"; the ADRs of this thread are those engine ADRs. Each one was proposed with options and a recommendation, the maintainer took the recommended option of every open question the same day (one question dropped: ADR 0735 Q4), and each was built the same day on its own branch. The common rule: nothing changes without an opt-in switch or a new name, defaults and `baseline_hashes.rs` stay as they are, and every new capability has a CLI or MCP twin so Claude Code can do what the Studio does.
 

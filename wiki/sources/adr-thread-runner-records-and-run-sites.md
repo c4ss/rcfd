@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread: three engine proposals for the Electron Studio, accepted and built on 2026-11-17 (one with a diagnosis of 2026-11-18), and one diagnosis registration of 2026-11-19; 4 ADRs. The run service itself is ADR 0123 (wave 47B), on the records thread of job p3-records-a.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 [[rcfd-runner]] owns runs (G7). These ADRs move three things the Studio used to do or could not do into the runner: writing its own budgets file (ADR 0733), recording how a run was launched so it can be reproduced and rerun (ADR 0734), and sending a run to another machine (ADR 0739, "run sites"). ADR 0742 then fixes an ordering fault in how a run's last records are written, found by an intermittent failure of check S7 of ADR 0123.
 

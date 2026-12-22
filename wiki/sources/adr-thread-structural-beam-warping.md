@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 09647baa (first written at 2e94e5ef; ADR 0778 added at 09647baa, the earlier ADRs unchanged since).
 **Kind:** ADR thread (registrations with result addenda), 11 ADRs, all 2026-11-15. Job p3-structural-b. The six-unknown Beam2 (F-391) and the earlier I-section lateral-torsional buckling without warping (F-558, -19.2 percent) are on [[adr-thread-structural-beams-shells]].
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 [[beam-warping]] in [[rcfd-fem]]: an opt-in warping unknown for Beam2 (the 14-unknown element, module `rcfd_fem::beam_warping`), first on buckling (F-598), then on the static solve, modes and pre-stressed modes (F-626), monosymmetric sections (F-627), the harmonic and transient paths (F-635), the pre-stress on those paths (F-661, F-667), a negative-pivot count (F-668), and the height at which a load acts (F-643, F-663, F-670, F-673).
 

@@ -94,6 +94,7 @@ Addenda of ADR 0801 (headings): 1 F-801 dependencies; 2 F-803 the service client
 
 ## Related
 
+- [[adr-thread-studio-ci-job]]: the CI job that builds the engine, its skip rule and its flaky tests (F-823, F-1239).
 - [[adr-thread-studio-reliability]]: failures under load and their remedies, among them the start of a runner on Windows and the write of a new case file.
 - [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[studio]], [[studio-guardrails]], [[studio-design-system]], [[claude-plugin]], [[rcfd-service-protocol]], [[field-store]], [[rcfd-tsstore]], [[view-and-report]]

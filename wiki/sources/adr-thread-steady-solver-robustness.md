@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (diagnoses with opt-in fixes), 8 ADRs, wave 24 to wave 42A.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Each ADR answers a steady SIMPLE / SIMPLEC run that diverged or stalled, usually found by another wave: the symmetry-walled duct and the pressure-pressure duct (ADR 0042), the cooler cavity and the cylinder bisection from the wave 30 validation (ADR 0062), the 2 h FAN-01 run with no divergence stop (ADRs 0075, 0077), the follow-ups of that (ADR 0081), the SIMPLEC instability on uniformly sheared meshes (ADR 0084), and SIMPLEC with a velocity inlet and a forward vent (F-248: ADRs 0095, 0102, 0105). The pattern is always the same: rank mechanisms, register a decision rule, keep a fix only as an opt-in when its mechanism stands. See [[divergence-guard]], [[simple]].
 

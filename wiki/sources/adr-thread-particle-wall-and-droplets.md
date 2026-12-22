@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations, a preset decided against the recommendation, decision records), 8 ADRs, 2026-11-05 to 2026-11-12.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Two lines extend the Lagrangian particle library ([[lagrangian-particles]], [[rcfd-particles]]). **Walls:** a wall film with the Nusselt thickness and mass conservation (F-253, ADR 0192), then gas buoyancy and gas shear on it (F-292, ADR 0206); erosion and rough-wall rebound (F-254, ADR 0194) with a named steel preset of the erosion constants (ADR 0197). **Carrier coupling:** dispersion from the turbulence model's fields and particle surface reactions (F-255, ADR 0208); droplet evaporation by the d-squared law and TAB breakup (F-245, ADR 0224), their mass, heat and momentum in the exchange record (F-323, ADR 0230), and that feedback given to the carrier in the transient two-way path (F-326, ADR 0348).
 

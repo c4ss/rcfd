@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations, diagnoses, partials close-outs), 18 ADRs, ADR 0010 to wave 42A.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The thread starts with the convention that shaped many later results: the component-consistent momentum diagonal is an option, not the default, because flipping it moves the registered `packed_bed` hash (ADR 0010). It then collects the numerics items of the wave records: schemes, poor-mesh options and wall motion (ADR 0016), initialisation, zone sources and user equations (ADR 0019), the boundary-condition catalogue (ADR 0022), the residual-floor diagnosis with the pseudo-transient controller and the first adaptive stepping (ADR 0023), the block-coupled solver (ADR 0029), the fractional step (ADRs 0037, 0043), and the transient accuracy series on the Taylor-Green vortex and periodic seams (ADRs 0046, 0069, 0073, 0076, 0080). Partials close-outs end F-204, F-205, F-208 and keep F-209 partial (ADRs 0094, 0098, 0101, 0105). The later PISO-stability work is on [[adr-thread-piso-stability-consistent-correctors]] and the BDF2 step remainder on [[adr-thread-bdf2-step-consistent-face-flux]].
 

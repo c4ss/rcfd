@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with result addenda), 11 ADRs, 2026-11-14 to 2026-11-15. Job p3-structural-b. Power-law creep, viscoelasticity, temperature-tabulated materials and the B-bar/F-bar Hex8 creep cylinder of ADR 0506 (C4 missed) are on [[adr-thread-structural-materials-nonlinear]]; shell elements on [[adr-thread-structural-beams-shells]].
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 Two strands in [[rcfd-fem]]: (1) the thick-walled creep cylinder whose growth bound ADR 0506 missed, traced to a finite-strain pressure drift of the F-bar Hex8 (F-597, F-580, F-636, F-637); (2) temperature on the nonlinear paths: a uniform history, a nodal field with thermal strain, a thermal predictor, an Arrhenius creep factor, and through-thickness temperature gradients on shells (F-592, F-613, F-617, F-581, F-651, F-527, F-687).
 

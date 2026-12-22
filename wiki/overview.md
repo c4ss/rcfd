@@ -82,7 +82,7 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 3. **Studio:** the Electron rebuild and its engine entry points ([[adr-thread-studio-electron]], [[adr-thread-studio-engine-entry-points]], [[adr-thread-runner-records-and-run-sites]]).
 4. **Structural solver:** user entry points and fan demonstrations ([[roadmap-structural-solver]]).
 5. **Validation milestones:** cylinder, NACA 0012, FAN-01 ([[simulation-milestones]]).
-6. **Process and tests:** the daily gate, test-to-ADR attribution, the edit lock and stop conditions ([[adr-thread-daily-gate-and-edit-lock]], [[adr-thread-test-to-adr-attribution]]).
+6. **Process and tests:** the daily gate, test-to-ADR attribution, the edit lock and stop conditions ([[adr-thread-daily-gate-and-edit-lock]], [[adr-thread-test-to-adr-attribution]]). Since December 2026: tests chosen by the change ([[adr-thread-gate-selection-and-run-time]]), the pull request check that is to replace the lead's push script ([[adr-thread-merge-scripts-and-pull-request-check]]), the tests that fail at random ([[adr-thread-flaky-tests-and-red-gates]], [[adr-thread-studio-ci-job]]) and the Linux gate ([[adr-thread-linux-against-windows-results]]).
 
 ## Contradictions
 
@@ -106,6 +106,8 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 
 ## Open questions for the maintainer (as recorded)
 
+- ADR 1057 Q1: eleven edits of existing Studio specs, without which F-1152 cannot start; ADR 1056 Q2: the retirement of `word-budget.spec.ts` ([[adr-thread-studio-canvas]]).
+- Test edits and gate questions of ADRs 1102, 1103, 1234 and 1248 ([[adr-thread-flaky-tests-and-red-gates]]); the 115 rows of the Linux list ([[adr-thread-linux-against-windows-results]]).
 - ADR 0645 Q1: reclassify F-716 from todo to partial.
 - ~~ADR 0762 Q4: the compared quantity and convergence rule for FAN-01, deferred until F-878 and F-879 report.~~ Answered 2026-11-22: compared quantities by ADR 0765 Q1 (b); the convergence rule after F-885 reports (ADR 0766 Q2) ([[adr-thread-fan01-design-point]]).
 - F-877: a person must read the FAN-01 measurement's uncertainty and air density.
@@ -116,4 +118,4 @@ This part covers moving meshes, mesh recipes, case checking, the fan, the solid 
 ## Next for the wiki
 
 - ~~P6, Foundations~~ done: 152 foundation pages under the rcfd concepts, from cited open references ([[ingest-plan]]); ~~P7~~ equations in LaTeX done.
-- ~~Ingest the backlog after the snapshot~~ done (caught up to `5b96a1f8`). Next: work through [[related-candidates]] (lint judgement pass), the page-structure review, the `raw/` size decision, then merge and switch to the steady-state rule in `CLAUDE.md` with `/wiki-ingest` per loop merge.
+- ~~Ingest the backlog after the snapshot~~ done (caught up to `5b96a1f8`). ~~the backlog of December~~ done on 2026-12-22 up to d9f1af34a: every ADR is linked from a thread. Next: work through [[related-candidates]] (lint judgement pass), the page-structure review, the `raw/` size decision, then merge and switch to the steady-state rule in `CLAUDE.md` with `/wiki-ingest` per loop merge.

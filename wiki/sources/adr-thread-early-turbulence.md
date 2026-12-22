@@ -13,6 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
 **Kind:** ADR thread (registrations with results, diagnoses), 9 ADRs, from the pre-wave ADR 0014 to wave 34C.
+**How read:** how fully the ADRs of the table were read when this page was written (2026-11-22) is not recorded.
 
 The first half adds models: Spalart-Allmaras and the turbulence-model interface (ADR 0014), the k-epsilon family on the backward-facing step, SST and BSL and a near-wall catalogue (ADR 0015), the Realizable constant A0 (ADR 0017), Smagorinsky and WALE subgrid models and a mixing-length closure (ADR 0026), a full viscous stress option, SA-based DES / DDES and a Reynolds stress model (ADR 0032). The second half is a chain of diagnoses of the wall-resolved SST flat plate after the wave 30C validation (ADR 0061): ADR 0063 finds no coding defect, ADR 0070 audits `sst.rs` term by term against NASA TMR and finds none, and ADR 0074 shows that the low observed order is "a property of rcfd's own mesh family/set-up, not of the SST implementation". See [[k-omega-sst]], [[flat-plate]], [[backward-facing-step]].
 
