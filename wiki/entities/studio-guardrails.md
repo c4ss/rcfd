@@ -1,7 +1,7 @@
 ---
 type: entity
 tags: [studio, guardrails, process]
-sources: [doc-studio-guardrails, doc-ui-restart-plan, doc-studio-coverage, doc-design, doc-impeccable-surfaces, adr-thread-studio-electron, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites]
+sources: [doc-studio-guardrails, doc-ui-restart-plan, doc-studio-coverage, doc-design, doc-impeccable-surfaces, adr-thread-studio-electron, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-studio-canvas]
 created: 2026-11-22
 updated: 2026-12-22
 status: draft
@@ -59,6 +59,7 @@ status: draft
 
 ## Related
 
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
 - [[studio]]
 - [[studio-design-system]]
 - [[work-streams]]

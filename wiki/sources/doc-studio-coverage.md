@@ -48,3 +48,7 @@ Capabilities ~~1370~~ 1372 (MCP tools ~~70~~ 72), 1070 covered (78.0 %), exempti
 - [[studio-guardrails]]
 - [[studio]]
 - [[mcp]]
+
+## Related
+
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.

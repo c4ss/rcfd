@@ -66,3 +66,7 @@ The arguments of `design_uq` and `design_sobol` gain the sentence "A key of `dis
 ## Pages this source informs
 
 - [[mcp]], [[mcp-access-class]], [[rcfd-mcp]], [[rcfd-workspace]], [[template]], [[field-store]], [[located-error]], [[project-journal]]
+
+## Related
+
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.

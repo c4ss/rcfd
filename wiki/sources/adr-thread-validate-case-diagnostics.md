@@ -1,7 +1,7 @@
 ---
 type: source
 tags: [adr-thread, validate-case, diagnostics, feature-registry, sandbox, mcp]
-sources: []
+sources: [adr-thread-feature-registry]
 origin: docs/adr/ (ADR list below)
 origin_commit: d9f1af34a
 created: 2026-12-22
@@ -115,6 +115,7 @@ The setup rules of F-240 keep their own ids (`SV...`, `MT101`). Codes for motion
 
 ## Related
 
+- [[adr-thread-feature-registry]]: the registry of features, their regions, settings and conditions.
 - [[doc-mcp-tools]], [[adr-thread-mcp-tools]], [[mcp]], [[rcfd-mcp]], [[located-error]], [[rcfd-api]]
 - [[adr-thread-mesh-recipes-and-build-mesh]], [[adr-thread-mesh-file-readers]], [[adr-thread-solved-motion-and-connectors]]
 - [[case-file]], [[doc-case-schema]], [[setup-rules]], [[solid-case-file]], [[adr-thread-structural-case-file-and-fan-blade]], [[adr-thread-studio-engine-entry-points]]

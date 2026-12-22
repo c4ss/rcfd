@@ -1,7 +1,7 @@
 ---
 type: entity
 tags: [crate]
-sources: [doc-architecture, doc-mcp-tools, doc-tutorial-mcp-design-loop, doc-tutorial-desktop-assistant, doc-run-control, adr-thread-workspace-layer, adr-thread-mcp-tools, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-daily-gate-and-edit-lock, adr-thread-validate-case-diagnostics, adr-thread-mesh-recipes-and-build-mesh, adr-thread-structural-case-file-and-fan-blade]
+sources: [doc-architecture, doc-mcp-tools, doc-tutorial-mcp-design-loop, doc-tutorial-desktop-assistant, doc-run-control, adr-thread-workspace-layer, adr-thread-mcp-tools, adr-thread-studio-engine-entry-points, adr-thread-runner-records-and-run-sites, adr-thread-daily-gate-and-edit-lock, adr-thread-validate-case-diagnostics, adr-thread-mesh-recipes-and-build-mesh, adr-thread-structural-case-file-and-fan-blade, adr-thread-feature-registry]
 created: 2026-11-22
 updated: 2026-12-22
 status: stub
@@ -46,6 +46,7 @@ status: stub
 
 ## Related
 
+- [[adr-thread-feature-registry]]: the registry of features, their regions, settings and conditions.
 - [[roadmap-claude-and-the-mcp-server]] — the roadmap area of the MCP server (F-090, F-091) and the workspace series F-270 to F-275.
 - [[rcfd-cli]] — the `rcfd` binary its run tools need in the same folder as `rcfd-mcp`.
 

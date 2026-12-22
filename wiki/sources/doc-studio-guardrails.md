@@ -49,3 +49,7 @@ The fixed limits of the Electron Studio (F-448 and its successors). Status: "APP
 - [[view-and-report]]
 - [[studio-design-system]]
 - [[work-streams]]
+
+## Related
+
+- [[adr-thread-studio-canvas]]: since 2026-11-26 Claude shows views in the Studio; live panels, exported page, the quiet rule.
