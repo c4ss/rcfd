@@ -590,7 +590,11 @@ no effect on the result. `set` and `element_set` together are refused.
   where elements of two material tables meet (its nodal stress averages over one material), so there the region needs the table
   of its neighbours; a modal run can refuse a rigid region that is held by springs far softer than its material (`K is not
   symmetric`): give the region a lower modulus.
-- `validate_case` and `inspect_mesh` still give such a region the role `deformable`.
+- `validate_case` and `inspect_mesh` give the element set the role `rigid`. The role is by name: another set that lies inside the
+  region is still shown as `deformable`. The key is not in a schema listing or `list_features`.
+- With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is
+  refused at `rigid_sets.<name>.element_set`, and `validate_case` reports its two roles (VC260); a set that loses a part is rigid with
+  the rest, about the centre of mass of the rest when no `reference` is given (ADR 1284).
 
 ## Orthotropic materials, the direct harmonic solve and the radiated sound
 
