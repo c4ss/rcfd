@@ -100,3 +100,43 @@ first half: the mutated wheel was not built (`FileNotFoundError: 'maturin'`), be
 red as D4 asks: a build that fails is not a catch. The correction, committed with this addendum and before the next run,
 puts the folder of the build environment first on the `PATH` in that step only. The acceptance asks for all rows in one run, so the whole
 job runs again; the results above stand as recorded and are not replaced.
+
+## Addendum 3: results (2026-12-22)
+
+Run 51078653608, started by `workflow_dispatch` at 1850adda0, green on both platforms
+(<https://github.com/c4ss/rcfd/actions/runs/51078653608>). R1 is run 51078751033 at 1a3d3d551, a commit on the gate branch only.
+
+| Id | Limit | Windows (`windows-latest`) | Linux (`ubuntu-24.04`) | Met |
+|---|---|---|---|---|
+| W1 | one wheel, `cp39-abi3`, the platform's tag | `rcfd_py-0.1.0-cp39-abi3-win_amd64.whl` | `rcfd_py-0.1.0-cp39-abi3-manylinux_2_35_x86_64.whl` | yes |
+| W2 | exit 0 | installed, Python 3.14.11, numpy 2.5.5 | the same | yes |
+| W3 | exit 0, from the fresh environment | from `venv-test` | from `venv-test` | yes |
+| C1 | bit for bit; the control unequal | 121 steps; `ux`, `uy`, `uz`, `p`, `U` all equal; the control differs | the same | yes |
+| C2 | <= 0.02 | 0.00316 at y = 0.9531 | 0.00316 at y = 0.9531 | yes |
+| M1 | the mutant builds, the test fails and names C1 | built; C1 fails (`ux == U[:, 0]` False), C2 fails (1.01297) | the same | yes |
+| R1 | both jobs red at the test step | red at "the cavity test", C1 and C2 fail | the same | yes |
+| S1 | see the table of checks | `workflow_dispatch` alone, `contents: read` alone, 3 of 3 actions pinned by commit, maturin and numpy `==`, no `secrets`, 0 artifacts | the same file | yes |
+
+**Cost**: 13 min 25 s on Windows and 5 min 40 s on Linux, side by side: 13.5 min of waiting and about 19 runner minutes per run. Of
+these the release `rcfd` and the wheel take about 6 min each on Windows and 2 min 20 s each on Linux; the mutant takes 8 s or
+less. All runs of this item, the two stopped ones and R1 included, took about 67 runner minutes.
+
+**Limits of the result.** The Linux wheel is tagged `manylinux_2_35`, so it is for systems with glibc 2.35 or newer; this is a
+test object, not a wheel for distribution. The job runs only when somebody starts it, so a change of a crate's dependencies
+that leaves `python/rcfd-py/Cargo.lock` behind (Addendum 1) is found at the next start, not when it is made. `cargo deny` was not
+run on the corrected lock file; no crate or version was added to it.
+
+**Deviations**: the two corrections of Addenda 1 and 2, each before the run it applies to; the temporary trigger of D6, removed
+before the first dispatched run.
+
+**Not run**: any local build, `cargo fmt`, clippy or a Rust test (no Rust source is changed), `docs_site`.
+
+Size (agent), actual: done; 0; 0; 0; about 200000
+
+**Decision by the rule: done.** W1 to W3, C1, C2 and M1 hold on both platforms in one dispatched run; R1 and S1 hold.
+
+## For the lead: roadmap entries
+
+Status proposed: done.
+
+> ADR 1324, 2026-12-22, done: .github/workflows/python-wheel.yml, started by hand only, builds the rcfd_py wheel with maturin 1.16.0 on Windows and Linux, installs it in a fresh Python 3.14.11 environment and runs test_cavity.py with a release rcfd; in the dispatched run 51078653608 C1 holds bit for bit and C2 is 0.00316 (limit 0.02) on both platforms, the committed mutation is caught on both, nothing is uploaded, and a run takes 13.5 minutes (about 19 runner minutes); the stale python/rcfd-py/Cargo.lock it found (miniz_oxide of rcfd-io) is corrected.
