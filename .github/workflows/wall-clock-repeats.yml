@@ -6,6 +6,8 @@ name: Wall-clock repeats
 
 on:
   workflow_dispatch:
+  push:
+    branches: [gate/f854-windows-repeats]
 
 permissions:
   contents: read
@@ -18,6 +20,7 @@ env:
 
 jobs:
   repeats:
+    if: github.event_name == 'workflow_dispatch'
     name: repeats of ${{ matrix.test }}, windows-latest
     strategy:
       fail-fast: false
