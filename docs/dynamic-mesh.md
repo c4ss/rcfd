@@ -253,7 +253,6 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
-<<<<<<< HEAD
 ## A sliding rotor at rest (F-1251, ADR 1292; library only)
 
 A sliding step gives every interface face an interpolated old flux and no old Rhie-Chow defect, also when the rotor has not
@@ -270,10 +269,7 @@ rest, or to compare with a frozen join.
 It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar
 slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
 
-## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; library only)
-=======
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
->>>>>>> 6f01dcdd4
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
 given in the rotor frame: a rotor point is at `O + R(theta) (X - O + d)`. The other points of the rotor block follow by the
