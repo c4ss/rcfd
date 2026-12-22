@@ -10,6 +10,7 @@ use crate::{comp, rheology, vd};
 use rcfd_core::settings::Schema;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::gradient::least_squares;
+use rcfd_fv::sixdof::WallStress;
 use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_post::derived::{self, SampleSet};
 use std::path::{Path, PathBuf};
@@ -286,7 +287,11 @@ pub fn wall_arrays(sim: &Simulation, patch: &str) -> Result<(Vec<Vec3>, Vec<f64>
     let case = &sim.case;
     let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
     let ub = sim.velocity().boundary_values(&sim.geom);
-    let tau = derived::wall_shear(&sim.geom, patch, &sim.velocity().values, &ub, rho, nu).map_err(|e| e.to_string())?;
+    let shear = match crate::wall_opts::wall_stress(case) {
+        WallStress::OwnerCell => derived::wall_shear,
+        WallStress::WallVelocity => derived::wall_shear_wall_velocity,
+    };
+    let tau = shear(&sim.geom, patch, &sim.velocity().values, &ub, rho, nu).map_err(|e| e.to_string())?;
     let yp = derived::y_plus(&sim.geom, patch, &tau, rho, nu).map_err(|e| e.to_string())?;
     Ok((tau, yp))
 }

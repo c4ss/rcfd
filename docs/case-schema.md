@@ -1382,6 +1382,28 @@ Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
 
+### Wall loads (`[solver.wall_loads]`)
+
+The optional table `[solver.wall_loads]` (F-1271, ADR 1313) has one key, `stress`: where the loads and the shear of a wall take the
+velocity gradient **along** the wall from.
+
+| `solver.wall_loads.stress` | meaning |
+| --- | --- |
+| `owner_cell` (default, also without the table) | the wall cell, half a cell inside the fluid; the arrays `wall_shear` and `wall_y_plus` have no such part at all |
+| `wall_velocity` | the velocity of the wall itself, exact for every rigid motion of a wall of any shape |
+
+It acts on the reports `force`, `moment` and `force_coefficient`, the fluid load of a solved motion or body, the wall of `[cosim]`,
+and `wall_shear` and `wall_y_plus` of `[postprocessing]`. The flow is the same, unless a solved motion follows the load.
+
+Use `wall_velocity` for a curved wall that turns in the frame of the run: a shaft, a turning cylinder, the casing of a fan in the
+rotating frame. On a cylinder turning at `Omega` in fluid at rest the stress is `mu (dv/dr - v/r)`, and the written `wall_shear` of the
+default lacks `v/r = Omega` on every mesh: 37.5 % of the stress between cylinders of radii 1 and 2. The default's reports are off by
+an error of first order in the wall cell (1.6 % there on 128 x 32 cells). A wall at rest in the frame of the run has the same
+`wall_shear` with both values. A curved wall that only translates is better served by the default (ADR 1305). With
+`wall_velocity_projection = "tangential"` the facets of an irregular surface mesh do not move rigidly, and single faces are less exact.
+
+`wall_velocity` is a located error with the compressible, multiphase and variable-density solvers.
+
 ## Landing on `solver.end_time` (ADR 0145)
 
 A fixed-step transient run (`solver.dt`, or the `solver.max_courant` controller without the keys below; incompressible,

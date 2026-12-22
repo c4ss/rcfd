@@ -37,6 +37,7 @@ use rcfd_fv::pressure::{boundary_values, pressure_bc};
 use rcfd_fv::simple::{
     BodyForce, Coupling, MeanVelocityDriver, PseudoMode, PseudoTransient, SimpleSettings, SimpleSolver, SimpleState,
 };
+use rcfd_fv::sixdof::WallStress;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{self, Grading};
 use rcfd_mesh::{Mesh, PatchKind};
@@ -2267,6 +2268,7 @@ impl Simulation {
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
+            s.wall_stress = crate::wall_opts::wall_stress(case); // ADR 1313
             s.ddt_correction = get_b(case, "solver.ddt_correction");
             // ADR 0074 W1: the key also selects the component-consistent split of the transient kernel (ADR 0069 F3)
             s.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
@@ -5330,6 +5332,22 @@ impl Simulation {
             self.rho,
             r.origin,
         )?;
+        // F-1271, ADR 1313
+        let f = match crate::wall_opts::wall_stress(&self.case) {
+            WallStress::OwnerCell => f,
+            WallStress::WallVelocity => {
+                ig::wall_force_and_moment_second_order_wall_velocity(
+                    &self.geom,
+                    &r.patch,
+                    self.velocity(),
+                    &self.pressure().values,
+                    self.nu,
+                    self.rho,
+                    r.origin,
+                )?
+                .0
+            }
+        };
         Ok(match r.kind {
             ReportKind::ForceCoefficient => ig::force_coefficient(f.total(), r.direction, self.rho, r.u_ref, r.a_ref),
             _ => vec3::dot(f.total(), vec3::unit(r.direction)),
@@ -5397,6 +5415,19 @@ impl Simulation {
         };
         // F-440, ADR 0342 D2: `pressure_face_values` itself without `[dynamic_mesh.force_reports]`
         let wall = |origin: Vec3| {
+            // F-1271, ADR 1313: the gradient along the wall from the wall's own velocity
+            if crate::wall_opts::wall_stress(&self.case) == WallStress::WallVelocity {
+                return ig::wall_force_and_moment_wall_velocity(
+                    g,
+                    &r.patch,
+                    self.velocity(),
+                    &self.report_pressure_face_values(),
+                    self.nu,
+                    effective.then(|| self.momentum_face_viscosity()).flatten().as_deref(),
+                    self.rho,
+                    origin,
+                );
+            }
             if effective {
                 if let Some(nu_face) = self.momentum_face_viscosity() {
                     return ig::wall_force_and_moment_face_viscosity(

@@ -30,6 +30,7 @@ use crate::field::VectorField;
 use crate::fsi::{Relaxation, WallPressure};
 use crate::geometry::FvGeometry;
 use crate::pimple::{PimpleSolver, PimpleState, StepInfo};
+pub use crate::sixdof::WallStress;
 use crate::sixdof::{patch_face_forces, patch_face_forces_wall_velocity};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::patch_points;
@@ -726,19 +727,6 @@ pub fn coupled_step(
 /// [`Fluid::point_coordinates`]) to the position of every mesh point (the smoothing).
 pub type MeshMotion = Box<dyn FnMut(&[Vec3]) -> Result<Vec<Vec3>, String>>;
 
-/// Where the viscous load of a [`FlowWall`] takes the velocity gradient along the wall from (F-1246, ADR 1305). It enters the
-/// load only; the flow solution is the same.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum WallStress {
-    /// The gradient of the wall cell (`sixdof::patch_face_forces`), the default.
-    #[default]
-    OwnerCell,
-    /// The velocity of the wall points over the last step, `(x_new - x_old)/dt`
-    /// (`sixdof::patch_face_forces_wall_velocity`): for a curved wall that moves along itself, such as a turning cylinder.
-    /// Before the first step the wall has no velocity yet and the load is that of [`WallStress::OwnerCell`].
-    WallVelocity,
-}
-
 struct FlowCheckpoint {
     geom: Arc<FvGeometry>,
     u: VectorField,
@@ -764,7 +752,9 @@ pub struct FlowWall {
     pub nu: f64,
     /// How the wall pressure of the force is evaluated (ADR 0252). The constructor sets the prescribed gradient.
     pub wall_pressure: WallPressure,
-    /// Where the wall stress of the force takes the gradient along the wall from (ADR 1305). Set it before the first step.
+    /// Where the wall stress of the force takes the gradient along the wall from (ADR 1305). `WallVelocity` takes the velocity
+    /// of the wall points over the last step, `(x_new - x_old)/dt`; before the first step the wall has none yet and the load is
+    /// that of `OwnerCell`. Set it before the first step.
     pub wall_stress: WallStress,
     /// The fixed-flux pressure gradient of the walls of the last flow step (empty before the first); part of the state.
     pub wall_dpdn: Vec<f64>,

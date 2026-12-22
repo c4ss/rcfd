@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wall_stress_key_f1271 s_a_wall_that_turns_over_a_fixed_mesh
+--- a/crates/rcfd-api/src/postproc.rs
++++ b/crates/rcfd-api/src/postproc.rs
+@@ -289,7 +289,7 @@ pub fn wall_arrays(sim: &Simulation, patch: &str) -> Result<(Vec<Vec3>, Vec<f64>
+     let ub = sim.velocity().boundary_values(&sim.geom);
+     let shear = match crate::wall_opts::wall_stress(case) {
+         WallStress::OwnerCell => derived::wall_shear,
+-        WallStress::WallVelocity => derived::wall_shear_wall_velocity,
++        WallStress::WallVelocity => derived::wall_shear,
+     };
+     let tau = shear(&sim.geom, patch, &sim.velocity().values, &ub, rho, nu).map_err(|e| e.to_string())?;
+     let yp = derived::y_plus(&sim.geom, patch, &tau, rho, nu).map_err(|e| e.to_string())?;
