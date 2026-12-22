@@ -311,8 +311,8 @@ Converge the non-orthogonal correction if the mass through the interface matters
 flux, with six by `1e-13`.
 
 Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
-(its wall distance would be stale; k-omega SST by the opt-in of F-1048, below, in the library), the fractional step, a solved
-rotation, turning walls at rest, shaft walls and a radial
+(its wall distance would be stale; k-omega SST by the opt-in of F-1048, above, in the library), the fractional step, a solved
+rotation, turning walls at rest, shaft walls and a radial inlet.
 
 **In a case (F-1044, ADR 1294)**, on the generator's full annulus or on a mesh file with one declared pair of `mesh.interfaces`:
 
