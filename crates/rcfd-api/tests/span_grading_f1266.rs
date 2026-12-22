@@ -176,12 +176,10 @@ fn n1_the_default_keeps_mesh_hash_and_text() {
 #[test]
 fn n2_capped_with_the_c_grid_and_an_unknown_value_are_refused_at_the_key() {
     let c = case(json!({"span_grading": "capped", "topology": "c_grid"}));
-    let d = build_mesh(&c).err().expect("N2 refused");
+    let d = build_mesh(&c).expect_err("N2 refused");
     println!("N2 {d:?}");
     assert_eq!(d[0].path, "mesh.fan.span_grading");
-    let d = try_case(json!({"span_grading": "uniform"}))
-        .err()
-        .expect("N2 unknown value");
+    let d = try_case(json!({"span_grading": "uniform"})).expect_err("N2 unknown value");
     println!("N2 {d:?}");
     assert_eq!(d[0].path, "mesh.fan.span_grading");
 }
