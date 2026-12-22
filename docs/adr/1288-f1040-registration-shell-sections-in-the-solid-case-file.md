@@ -232,3 +232,14 @@ Correction: L2 asks `residual_test = "backward"` in the modal, pre-stressed and 
 library, with the same tolerance. L1 is unchanged. No limit changes and no solver or case code changes. The first form is kept
 as the ignored test `l2_run_1_with_the_relative_residual`, which also runs the modal analysis by the library alone, to show
 whether the library stops there too.
+
+## Amendment 3 (2026-12-22, after the lints and the mutations of the first head, before the second run of every row)
+
+- **A patch of another item.** `git apply --check` failed for `solid_case_prisms_f1160.mutation.patch`: the hunk of D2 in
+  `SolidCase::mesh` had changed the line the patch changes. The branch for the sections now stands before it, as an early
+  return with the same calls. Because `solid_case.rs` changed, every row, the lints and the mutations are run once more on
+  the new head; both runs are reported.
+- **MU4 survived.** With the check of nodes shared with solids removed, R1 still passed. The build then reaches the library's own
+  `check_shell_model`, which refuses the same model, and the case puts that refusal at the same key. MU4 stays recorded as
+  survived. A mutation not registered above, **MU4b**, is added to show that R1 sees the refusal go: the case's check and its
+  call of `check_shell_model` both removed.

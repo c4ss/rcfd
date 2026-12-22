@@ -1415,14 +1415,21 @@ impl SolidCase {
                 .is_some_and(|e| rcfd_io::exodus::EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
             // F-1037 (ADR 0954 D7): a CalculiX input deck by its extension `.inp`, converted as a .msh is.
             let is_inp = rcfd_io::calculix::claims(&path);
+            // F-1040 (ADR 1288 D2): with sections a .msh file is read with their sets as shells.
+            if is_msh && self.has_shell_sections() {
+                let mesh = self.read_with_shells(&path)?;
+                if m["quadratic"].as_bool().unwrap_or(false) {
+                    return upgrade_to_tet10(&mesh)
+                        .map(|(m, _)| m)
+                        .map_err(|e| diag(t, "mesh.quadratic", e.to_string()));
+                }
+                return Ok(mesh);
+            }
             if !is_msh && !is_exodus && !is_inp {
                 return Err(diag(t, "mesh.file", format!("'{file}': only Gmsh .msh files are read")));
             }
-            // F-1040 (ADR 1288 D2): with sections a .msh file is read with their sets as shells.
             // F-1160 (ADR 1153 D3): with `mesh.prisms = true` a .msh file is read through the opt-in wedge entry.
-            let mesh = if is_msh && self.has_shell_sections() {
-                self.read_with_shells(&path)?
-            } else if is_msh && self.prisms() {
+            let mesh = if is_msh && self.prisms() {
                 rcfd_io::gmsh_solid::read_file_with_prisms(&path, &rcfd_io::gmsh_solid::SolidImportOptions::default())
                     .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
                     .0
