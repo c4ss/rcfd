@@ -17,12 +17,12 @@
   },
   "counts": {
     "service_method": 69,
-    "mcp_tool": 82,
+    "mcp_tool": 83,
     "cli_command": 55,
     "cli_option": 224,
     "case_key": 1051,
     "monitor_format_key": 6,
-    "total": 1487
+    "total": 1488
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -163,6 +163,7 @@
     {"id":"mcp:run_status","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
     {"id":"mcp:run_workflow_task","kind":"mcp_tool","source":"tools/list","access":{"default":"write_files"}},
     {"id":"mcp:runner_config","kind":"mcp_tool","source":"tools/list","access":{"project":"read"}},
+    {"id":"mcp:set_feature","kind":"mcp_tool","source":"tools/list","access":{"project":"write_files"}},
     {"id":"mcp:set_runner_config","kind":"mcp_tool","source":"tools/list","access":{"project":"write_files"}},
     {"id":"mcp:set_setting","kind":"mcp_tool","source":"tools/list","access":{"default":"mutate"}},
     {"id":"mcp:show_view","kind":"mcp_tool","source":"tools/list","access":{"project":"write_files"}},

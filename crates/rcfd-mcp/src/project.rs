@@ -402,6 +402,27 @@ pub(crate) fn tools() -> Vec<Tool> {
                 )
             },
         },
+        // ADR 1360 (F-1115) D1: a registry feature switched on or off, right after define_region
+        Tool {
+            name: "set_feature",
+            description: "Switch a feature of the registry on or off in a project case (.toml or .json; flow, or a solid .toml) and attach it to named regions. list_features gives the features, their switch, attachment paths with region kinds, and settings. On writes the switch, the attachment keys and params; a feature that is one of several models or a table needs its value or settings in params. regions is a list of region names, or {attachment path: name or list} for a feature with several attachments; {name} in a path stands for the entry, one per region, named after it (write a name in its place to choose it). Off gives back the file as it was before the feature was switched on when nothing else changed since (restored: true), else writes the registry's off value or removes the feature's tables. A region the mesh lacks or has as another kind is refused (error 1003) with the valid names and the nearest three, and so is a case that is not valid after the edit: nothing is written. Written by edit_case's rule: the file's own lines, one journal line, one revision, error 1200 when base_hash is given and the file changed. Returns the feature's resolved state (on, switch, regions, settings) and the validate_case diagnostics of its requirements, conflicts and regions; counts is of the whole case.",
+            access: Access::WriteFiles,
+            schema: || {
+                obj(
+                    json!({
+                        "case": {"type": "string", "description": "project-relative case file"},
+                        "feature": {"type": "string", "description": "a feature name of list_features"},
+                        "enabled": {"type": "boolean", "description": "true switches it on, false off"},
+                        "regions": {"type": ["array", "object"], "description": "region names, or {attachment path: name or list of names} (only with enabled: true)"},
+                        "params": {"type": "object", "description": "{dotted setting path: value} of the feature's own settings; {name} in a path stands for each entry made from regions (only with enabled: true)"},
+                        "base_hash": {"type": "string", "description": "hash from read_project_file; without it the file as this call reads it"},
+                        "dry_run": {"type": "boolean", "description": "check and reply without writing"},
+                        "reason": reason_schema()
+                    }),
+                    &["case", "feature", "enabled"],
+                )
+            },
+        },
         Tool {
             name: "runner_config",
             description: "The run service's budgets: .rcfd/runner-config.json (exists, hash: the base_hash for set_runner_config, values, problem: why the runner would refuse the file), the runner's defaults on this machine, and in_use: the values the runner running now started with. The runner reads the file when it starts (applies: next_start).",
@@ -790,6 +811,10 @@ impl ProjectTools {
         // ADR 0946 (F-1027) D7: answered by the workspace's recipe method, not one of its COMMANDS
         if name == "define_region" {
             return Some(self.ws.define_region(args).map(ok_result));
+        }
+        // ADR 1360 (F-1115) D1: answered by the workspace's method, not one of its COMMANDS
+        if name == "set_feature" {
+            return Some(self.ws.set_feature(args).map(ok_result));
         }
         // ADR 0989 (F-1026) D6: read-only, answered by the feature catalogue of rcfd-api
         if name == "list_features" {

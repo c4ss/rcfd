@@ -23,9 +23,8 @@ use rcfd_project::records::{hash_bytes, hash_matches};
 use serde_json::{json, Map, Value};
 
 impl Workspace {
-    pub(crate) fn edit_case(&self, args: &Value) -> Result<Value, RpcError> {
-        let reason = reason_arg(args)?;
-        let rel = str_arg(args, "path");
+    /// The case file `rel` that `tool` may write: its path, its normalised name and whether it is JSON.
+    pub(crate) fn case_target(&self, tool: &str, rel: &str) -> Result<(std::path::PathBuf, String, bool), RpcError> {
         let path = self.project.resolve(rel).map_err(perr)?;
         let norm = self.rel(&path);
         // names differing only in case are one file on Windows (as the edit lock's key)
@@ -37,7 +36,7 @@ impl Workspace {
         if key.starts_with("runs/") || key.starts_with(".rcfd/") || key == "rcfd-project.json" {
             return Err(err(
                 REFUSED,
-                format!("edit_case does not write {norm}: run records, .rcfd/ and the manifest are not case files"),
+                format!("{tool} does not write {norm}: run records, .rcfd/ and the manifest are not case files"),
             ));
         }
         let is_json = match path.extension().and_then(|e| e.to_str()) {
@@ -46,25 +45,39 @@ impl Workspace {
             _ => {
                 return Err(err(
                     VALIDATION,
-                    format!("{norm}: edit_case edits .toml or .json case files"),
+                    format!("{norm}: {tool} edits .toml or .json case files"),
                 ))
             }
         };
+        Ok((path, norm, is_json))
+    }
+
+    /// The bytes of the case file at `path`, refused with 1200 when they are not those of `base`.
+    pub(crate) fn case_bytes(path: &std::path::Path, norm: &str, base: Option<&str>) -> Result<Vec<u8>, RpcError> {
+        let bytes = atomic::read(path).map_err(perr)?;
+        if base.is_some_and(|b| !hash_matches(b, &bytes)) {
+            let now = hash_bytes(&bytes);
+            return Err(RpcError {
+                code: CONFLICT,
+                message: format!("{norm}: changed since it was read (now {now}); read it again"),
+                data: Some(json!({"current_hash": now})),
+            });
+        }
+        Ok(bytes)
+    }
+
+    pub(crate) fn edit_case(&self, args: &Value) -> Result<Value, RpcError> {
+        let reason = reason_arg(args)?;
+        let rel = str_arg(args, "path");
+        let (path, norm, is_json) = self.case_target("edit_case", rel)?;
         let base = str_arg(args, "base_hash");
         let set = args["set"].as_object().cloned().unwrap_or_default();
         let dry_run = args.get("dry_run").and_then(Value::as_bool).unwrap_or(false);
         if set.is_empty() && !dry_run {
             return Err(err(PARAMS, "set: give at least one {setting path: value} (an empty set only with dry_run, which checks the file as it is)"));
         }
-        let bytes = atomic::read(&path).map_err(perr)?;
+        let bytes = Self::case_bytes(&path, &norm, Some(base))?;
         let old_hash = hash_bytes(&bytes);
-        if !hash_matches(base, &bytes) {
-            return Err(RpcError {
-                code: CONFLICT,
-                message: format!("{norm}: changed since it was read (now {old_hash}); read it again"),
-                data: Some(json!({"current_hash": old_hash})),
-            });
-        }
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{norm} is not UTF-8 text ({e})")))?;
         let root = self.project.root();
