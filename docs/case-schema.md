@@ -2947,6 +2947,22 @@ region named by two motions (both are named); a connector end that is no solved 
 does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
 library (a table of fewer than two points, a floating DOF), at the entry it names.
 
+`validate_case` gives these refusals as VC101 (MO001 to MO003, MO005 to MO007 and MO103 of ADR 0941's catalogue; a wrong end of a
+connector with the `nearest` solved DOFs) and adds, for a case that loads (F-1077,
+[ADR 1319](adr/1319-f1077-registration-motion-diagnostics-in-validate-case.md)):
+
+| Code | Severity | Key | Given when |
+|---|---|---|---|
+| `MO004` | warning | `motions.<n>.region` | no technique names the motion and its region is no cell zone of the mesh |
+| `MO005` | warning | `motions.<n>.axis` | the axis line does not meet the box of the region (a sector about that axis is excepted) |
+| `MO101` | warning | `motions.<n>.force_patches` | a solved motion of the sliding pair or of the dynamic mesh is loaded by no wall |
+| `MO102` | warning | `motions.<n>` | nothing moves a solved motion: no fluid load, load connector, initial rate or spring off its rest, on it or on a motion connected to it |
+| `MO104` | warning | `motions.<n>` | a load that does not depend on the state drives a rotation, and no limit, brake, damper, spring to ground, load against the speed or fluid load holds it |
+| `MO201` | info | `connectors.<c>` | springs (`connectors`) form a closed loop between solved DOFs without a damper |
+
+None is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
+it, the `runaway` outcome below does.
+
 A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output
 directory for every motion it advances (F-1072, [ADR 1260](adr/1260-f1072-registration-motion-history-and-outcomes.md)):
 one row for the start and one per step of `time_s`, `angle_rad`, `speed_rad_s`, `acceleration_rad_s2`,
