@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [foundation, boundary-layer, laminar]
-sources: [ref-davidson-turbulence-notes]
+sources: [ref-davidson-turbulence-notes, adr-thread-validation-turbulence-december]
 builds_on: [boundary-layer]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -47,4 +47,5 @@ The last follows from the wall shear $\tau_w = \mu (dU/dy)_\text{wall} = \mu U_\
 
 ## How rcfd uses it
 
+- A gate test compares the laminar plate with it on three meshes (F-970, ADR 1023, partial for its time row only) ([[adr-thread-validation-turbulence-december]]).
 - rcfd's flat-plate correlations include Blasius $C_f = 0.664/\sqrt{Re_x}$; wave 30B took Blasius to 32 digits from arXiv:2204.02215, $f''(0) = 0.33205733621519629893718$, $\delta^* = 1.72078765752 \sqrt{\nu x/U}$ ([[flat-plate]]).

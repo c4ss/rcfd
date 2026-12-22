@@ -1,9 +1,9 @@
 ---
 type: entity
 tags: [validation, benchmark, vortex-shedding, milestone]
-sources: [doc-reference-data-cylinder-wake, doc-reference-data-f869-cylinder-mean-drag, doc-reference-data-wave30b-incompressible-validation, doc-reference-data-wave31c-reference-reading, doc-reference-data-wave31a-solver-defects, doc-milestones-json, adr-thread-simulation-milestones-validation, doc-investigation-job48t-cylinder-spokes, doc-example-projects, adr-thread-piso-stability-consistent-correctors, doc-roadmap-overview]
+sources: [doc-reference-data-cylinder-wake, doc-reference-data-f869-cylinder-mean-drag, doc-reference-data-wave30b-incompressible-validation, doc-reference-data-wave31c-reference-reading, doc-reference-data-wave31a-solver-defects, doc-milestones-json, adr-thread-simulation-milestones-validation, doc-investigation-job48t-cylinder-spokes, doc-example-projects, adr-thread-piso-stability-consistent-correctors, doc-roadmap-overview, adr-thread-validation-turbulence-december]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -43,4 +43,4 @@ status: draft
 - No measured mean drag at Re 100 was obtained; the originals of the nine quoted values were not read ([[doc-reference-data-f869-cylinder-mean-drag]]).
 - ~~ADR 0763 question 1 (open): is F-869 done when the fine value and every extrapolated value are in the band but the observed order is 1.39? The recommendation is (c): done, with a new item to diagnose the order ([[adr-thread-simulation-milestones-validation]]).~~ Answered (c) on 2026-11-22; F-881 entered ([[adr-thread-simulation-milestones-validation]]).
 - ~~Why the order is near 1.4 is open (F-881, not issued) ([[adr-thread-simulation-milestones-validation]]).~~ Answered by ADR 0771 (F-881 done, 2026-11-23): the first-order wall terms of the wall force integral ([[adr-thread-simulation-milestones-validation]]).
-- Open with the maintainer at 09647baa (ADR 0771 Q1): a second-order wall force integral as an opt-in of `rcfd-post`; recommended by the agent and the lead, not entered ([[adr-thread-simulation-milestones-validation]]).
+- Answered (a) on 2026-11-25: F-966 is done, the drag then converges with order 1.777 to a Richardson value of 1.35014 ([1024](../../docs/adr/1024-f966-registration-second-order-wall-force-integral.md), [[adr-thread-validation-turbulence-december]]). As written before: open with the maintainer at 09647baa (ADR 0771 Q1): a second-order wall force integral as an opt-in of `rcfd-post`; recommended by the agent and the lead, not entered ([[adr-thread-simulation-milestones-validation]]).

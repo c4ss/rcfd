@@ -13,7 +13,7 @@ status: draft
 
 **Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a.
 **Kind:** ADR thread (diagnoses and remedies of failures seen in whole test runs, mostly on Windows).
-**How read:** all by digest (title, status, roadmap note, answers); none in full. Measured numbers are left out for that reason.
+**How read:** by digest (title, status, roadmap note, answers), except ADR 1289, whose questions, answers and last two addenda were read in full. Measured numbers are left out for that reason.
 
 Each item here began with one test that failed only in a whole run or under load. The method is the same each time: reproduce the failure with a trace, name the cause, change one thing, and show that taking the change back brings the failure back.
 
@@ -23,7 +23,7 @@ Each item here began with one test that failed only in a whole run or under load
 - **A runner started without the caller's handles (F-997, done).** On Windows a runner inherited the pipes of its caller, so a caller that read the output waited as long as the runner lived. The start now passes a list of its three standard handles only. It uses one reviewed unsafe module, `crates/rcfd-runner/src/sys/win_start.rs`, on the maintainer's own word of 2026-11-29. A runner also ends when its project folder is gone.
 - **A case file that could not be replaced (F-998, done).** The operating system holds a file for a moment after it is written, and a replace in that moment is refused. A new case file is now written plainly; an existing one is still replaced.
 - **The packaged Studio in a test (F-1012, done)** no longer sees the caller's engine variables.
-- **The red `studio-web` job (F-1164) is partial.** Three edits of existing specs were asked of the maintainer; then G7 of `runs.spec.ts` has to pass in 3 of 3 whole test runs. The wider list of flaky tests is F-1239, also partial.
+- **The red `studio-web` job (F-1164) is partial.** The maintainer approved three edits of existing specs on 2026-12-22. Two of them hold in 20 of 20 repeats on both systems. The edit for G7 of `runs.spec.ts` passed 20 of 20 on Windows and 19 of 20 on hosted Ubuntu: it makes the failure rarer and does not remove it (ADR 1289, addendum 3). The wider list of flaky tests is F-1239, also partial.
 
 ## ADRs
 
@@ -47,11 +47,14 @@ Each item here began with one test that failed only in a whole run or under load
 
 ## Key numbers and limits
 
-- None: the ADRs were read by digest.
+- ADR 1289: the runner writes its status every 100 ms. Above about 1200 steps a second one write is more than the 120 steps the test allows.
 
 ## Open questions
 
-- F-1164: the maintainer's word on three edits of existing specs (`runs.spec.ts:272`, `quiet-f995.spec.ts:198`, `canvas-f1150.spec.ts:250`), as the roadmap gap states at d9f1af34a. ADR 1289 already speaks of the time "after the answers to questions 1 to 3".
+- F-1164, question 4 of ADR 1289: (a) keep the approved edit of G7, or (b) hold the shown step to a window in time, which does not depend on the speed of the run. The ADR recommends (b); it is not applied.
+
+> [!warning] Contradiction
+> `docs/roadmap.json` (F-1164) still waits for the maintainer's word on the three edits, and ADR 1289 records it as given on 2026-12-22 (addendum 2). The roadmap is applied by the lead.
 
 ## Related
 

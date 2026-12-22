@@ -1,10 +1,10 @@
 ---
 type: concept
 tags: [turbulence, rans, one-equation, des]
-sources: [doc-case-schema-turbulence, doc-reference-data-spalart-allmaras, adr-thread-transient-rans, adr-thread-periodic-seam-diffusivity, doc-roadmap-json, doc-investigation-job49a-sa-drag, doc-investigation-job49e-sa-wall, doc-investigation-job49d-aoa-sweep-fixed, adr-thread-naca0012-sa-drag, ref-nasa-tmr, ref-menter-1992-nasa-tm-103975, ref-davidson-turbulence-notes, adr-thread-simulation-milestones-validation]
+sources: [doc-case-schema-turbulence, doc-reference-data-spalart-allmaras, adr-thread-transient-rans, adr-thread-periodic-seam-diffusivity, doc-roadmap-json, doc-investigation-job49a-sa-drag, doc-investigation-job49e-sa-wall, doc-investigation-job49d-aoa-sweep-fixed, adr-thread-naca0012-sa-drag, ref-nasa-tmr, ref-menter-1992-nasa-tm-103975, ref-davidson-turbulence-notes, adr-thread-simulation-milestones-validation, adr-thread-validation-turbulence-december]
 builds_on: [boussinesq-eddy-viscosity, wall-distance, convection-diffusion-equation, les-and-des]
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
@@ -22,6 +22,7 @@ The one-equation RANS model transporting a modified eddy viscosity `nuTilda`. rc
 
 ## How rcfd uses it
 
+- **December 2026 (F-041, ADR 1167, still partial):** a mesh study was made. With an upstream symmetry segment the plate is within 5 % of the power law, and within 1 % of CFL3D on the same finest grid. One of the three nested grids does not converge ([[adr-thread-validation-turbulence-december]]).
 - **Constants:** sigma `2/3`, cb1 `0.1355`, cb2 `0.622`, kappa `0.41`, cw2 `0.3`, cw3 `2`, cv1 `7.1` ([[doc-reference-data-spalart-allmaras]]).
 - **Validation state (F-041 partial):** flat plate Cf misses the power law $0.0576\, Re_x^{-0.2}$ at x = 1.0 (`+5.29%` against 5 percent), though it passes against TMR CFL3D, TMR theory and White; no mesh study and no other validation case ([[roadmap-turbulence]], from [[doc-roadmap-json]]).
 - **DES:** `sa.des` `off`/`des`/`ddes`, transient only and "not validated on a separated flow" ([[doc-case-schema-turbulence]]).

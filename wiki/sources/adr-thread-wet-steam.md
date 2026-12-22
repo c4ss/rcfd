@@ -5,7 +5,7 @@ sources: [doc-reference-data-f221-condensing-steam]
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -18,7 +18,7 @@ F-221 (ADR 0217) built non-equilibrium condensing steam in a transonic nozzle in
 
 ## Current state
 
-- **F-320 done; F-221 todo on the roadmap** ([[roadmap-compressible-flow-and-acoustics]]). ADR 0226 recommends **F-221 partial** ("F-221's roadmap entry is not changed on this branch"), with the remaining part named: case keys (F-316), real-gas vapour (F-317), viscous terms (F-318), polydispersion (F-319) and the coarse-grid unsteadiness (ADR 0217 Q10). "Done stays the maintainer's call."
+- **At d9f1af34a F-221 is partial in the roadmap**, and the two surviving mutations are caught ([1159](../../docs/adr/1159-f221-registration-the-surviving-mutations-on-the-current-head.md)); the difference below is settled. State before: **F-320 done; F-221 todo on the roadmap** ([[roadmap-compressible-flow-and-acoustics]]). ADR 0226 recommends **F-221 partial** ("F-221's roadmap entry is not changed on this branch"), with the remaining part named: case keys (F-316), real-gas vapour (F-317), viscous terms (F-318), polydispersion (F-319) and the coarse-grid unsteadiness (ADR 0217 Q10). "Done stays the maintainer's call."
 - **What holds** (ADR 0226 addendum): K' met; every mutation MU1 to MU6 caught by the fast checks of K'; F missed only in part (S1n on the coarse 230 x 10 run, `8.18e-6` at its cap); V1 (a) and (b) met, "worst -4.932 percent, onset +1.90 percent".
 - **Limits of the model** (ADR 0217): library level, inviscid, perfect-gas vapour; V1 met "by a margin of 0.07 percentage points at the last station".
 
@@ -46,5 +46,6 @@ F-221 (ADR 0217) built non-equilibrium condensing steam in a transonic nozzle in
 
 ## Related
 
+- [[adr-thread-validation-turbulence-december]]: the work of December 2026 on the same items.
 - [[doc-reference-data-f221-condensing-steam]], [[doc-reference-data-real-gas-eos]], [[doc-case-schema-compressible]], [[mutation-testing]]
 - [[adr-thread-compressible-acoustic-boundaries]], [[roadmap-compressible-flow-and-acoustics]]

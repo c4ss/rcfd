@@ -121,6 +121,7 @@ How the roadmap came to measure "per cent complete" per named simulation (F-865,
 
 ## Related
 
+- [[adr-thread-validation-turbulence-december]]: the work of December 2026 on the same items.
 - [[simulation-milestones]], [[naca0012]], [[cylinder-re100]], [[fan-01]], [[gci-richardson]], [[verification-vs-validation]], [[known-miss]], [[spalart-allmaras]], [[under-relaxation]], [[rcfd-post]]
 - [[lid-driven-cavity]], [[backward-facing-step]], [[flat-plate]], [[differentially-heated-cavity]], [[structural-solver]] (the milestones of ADRs 0775 and 0779)
 - [[adr-thread-fan01-design-point]], [[adr-thread-process-measures-and-roadmap-form]]

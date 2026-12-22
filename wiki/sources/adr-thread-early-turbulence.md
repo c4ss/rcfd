@@ -5,7 +5,7 @@ sources: [doc-reference-data-sst-wall, doc-reference-data-turbulence-finishing, 
 origin: docs/adr/ (ADR list below)
 origin_commit: 2e94e5ef
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -57,6 +57,7 @@ The first half adds models: Spalart-Allmaras and the turbulence-model interface 
 
 ## Related
 
+- [[adr-thread-validation-turbulence-december]]: the work of December 2026 on the same items.
 - [[k-omega-sst]], [[rcfd-turb]], [[flat-plate]], [[backward-facing-step]], [[component-diagonal]], [[verification-vs-validation]]
 - [[adr-thread-transient-rans]] (later turbulence work), [[adr-thread-early-validation-benchmarks]]
 - [[roadmap-turbulence]]
