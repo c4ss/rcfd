@@ -215,3 +215,28 @@ Decision by the registered rule: **done**, given N1 on the results commit.
 > Status: done.
 
 > Note: ADR 1298, 2026-12-22, done: validate_case reports MG007 where the read of a mesh file fails Mesh::validate, with the number of faulty cells and the first five, found by the one function validate itself uses. The count equals the registered number on every seed: OpenFOAM 5, 24, 1 and 0 of 24, a native file 8000 of 8000, Gmsh, CalculiX, Fluent, CGNS and a recipe 3 of 12, Exodus 3 of 80, and five solid cases; no code on the good meshes or where another step refuses. validate equals a frozen copy of itself on 2000 changed meshes (all 13 messages), defaults and existing tests unchanged, nothing written, 6 of 6 mutations caught. The tool description does not name MG007 yet (golden edit, held).
+
+## Addendum 2: amendment 1 (2026-12-22), written before the code it names and before the second run
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). **The decision of addendum 1 is withdrawn: F-1248 is partial until the run below
+is clean.** The patch check, the part of the registered run made on the results commit, failed: 5 of the 394 tracked mutation
+patches no longer apply (`calculix_flow_f1137`, `cgns_route_f1232`, `exodus_flow_f1127`, `exodus_hdf5_f1139`,
+`solid_case_prisms_f1160`), because a6ee71d8d changed lines of the readers' dispatch in `sim.rs` and `solid_case.rs` that they
+hold as context. They are existing test-side records and are not edited; the code gives way.
+
+**What changes in the design.** D4: the siblings of the readers stay, but the place is no longer handed through the case build.
+`sim.rs`, `solid_case.rs`, `solid_case/shell_sections.rs` and `gmsh_solid.rs` get their text of 4fda3080f back, but for one new function
+in `sim.rs`, `failed_topology(path)`: it reads the mesh file once more, by the same tests of the file as the dispatch, through
+the siblings, and gives the topology that `Mesh::validate` refused, or none. D6: both paths of `validate_case` call it after a
+build that gave VC110 or VS110 for a mesh file inside the project. Where the build failed at a later step, the second read
+succeeds and there is no MG007. A solid case's `.msh` is read there by the flow reader, whose cells are those the solid
+readers build from (with `[shell_sections]` the shells are taken out of the patches, not of the cells). The cost is one more
+read of a file that has just failed. The order of the readers now stands in two places: a file one of them sends elsewhere
+gives no MG007 rather than a wrong count.
+
+**What does not change.** Every check, seed, count and limit of the table; no test is changed. MU6 has lost its line; in its
+place **MU6b**: the solid path does not ask for the topology; catcher S5.
+
+**The second run**, once, on the commit of this change: V1 to V3, S1 to S8, E1 to E3, B1, `fmt_check`, clippy, MU1 to MU5 and
+MU6b, then N1, `docs_site`, the proposal check, `git apply --check` of every tracked patch (limit: all apply) and
+`process_report.py --check`. Decision rule as registered.
