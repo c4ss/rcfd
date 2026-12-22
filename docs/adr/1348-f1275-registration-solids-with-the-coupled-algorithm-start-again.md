@@ -192,3 +192,10 @@ Size (actual): done; 0 (two amendments); 1; 2; not measured
 > Status: done.
 
 > Note: as in `docs/roadmap/proposals/1348-F-1275.json`.
+
+## Addendum 2, 2026-12-22: the text of `solids`, decided by the lead
+
+Open question 2 is answered by the lead, not by the maintainer: the text moves no test and no golden (Addendum 1), so it is a lead decision. **Option (a).** Commit 027c7adbc replaces the end of line 80 of `crates/rcfd-api/src/cht.rs` with the wording of
+question 2. `docs/case-schema.md` already names both ways and is not changed. On that commit, 0 failed: `baseline_hashes` (3 passed, 1 ignored), `case_schema_page` (2), `ui_byte_identity_adr0730` (5), `ui_metadata_adr0730` (7), `ui_cli_adr0730` (6), `docs_site` (2).
+
+Question 1 (lines 309 and 310 of `feature_registry_f1108.rs`) stays open with the maintainer. The edit is not made, and the item stays held until the answer.
