@@ -161,3 +161,9 @@ Size, actual: partial; 0; 0; 0; about 250000.
 > gap: One negative control beyond the acceptance is weaker than registered: with ddt_correction off, as the comparison with the annulus needs, a sector that does not keep the flux differs from the annulus by 1.65e-8 (Euler) and 2.91e-8 (BDF2), where at least 1e-7 was asked (ignored test t3_the_flux_not_kept_known_miss). It is above the 1e-8 limit of the comparison itself.
 
 No follow-up is proposed: the kept flux is judged with its defect by the rows at rest.
+
+## Addendum 2: the gap, reworded on the lead's word (2026-12-22)
+
+The lead accepted the item as partial. This gap replaces the one of addendum 1, in the proposal file too; no number changes.
+
+> gap: Every clause of the acceptance is met; only the stricter control T3, which the registration added, is not. With ddt_correction off, as the comparison with the annulus needs, a sector that does not keep the flux differs from the annulus by 1.65e-8 (Euler) and 2.91e-8 (BDF2), where at least 1e-7 was asked (ignored test t3_the_flux_not_kept_known_miss); the limit of the comparison itself is 1e-8.
