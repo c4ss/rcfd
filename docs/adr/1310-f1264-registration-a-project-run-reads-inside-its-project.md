@@ -299,3 +299,13 @@ report of `[random_vibration]`, and the value was recorded before. O4 changes, a
 | O6 | the merged code without them against the old base 2d22d2325 | only the reports of the two `random_vibration` cases differ, only by the key `response` |
 
 Everything of R1 to R5 is run on the merged code. The mutation of `solid_outputs_f1265` stays as it is.
+
+## Amendment 3: the comparison of O4, and a third test with a small root (2026-12-22, before the corrected runs)
+
+**O4** missed in six of seven cases: `outputs` of the report names each file as the case wrote it (`o\../o/named.bin` against `o\named.bin`). A fault of the comparison.
+The test stays as an ignored record; `o4_corrected_files_inside_the_root_keep_their_bytes` reads the first of the two spellings as the second and compares as before, limit unchanged.
+
+**R6.** The hosted gate (run 51060070817, 3d2a14b33, every test of the repository) fails three tests: the two of addendum 2 and `participation_checks_f1118`
+(`e1_clean_cases_keep_their_reports`), whose `whole_report` gives the folder of the case as the root. New check in `validate_case_roots_f1264.rs`: its copy, with only the root of the
+example cases changed to their project. Limit: its three recorded digests (dc8c198d6) unchanged. The two test files of rcfd-api that give a root and are in no list yet
+(`mixing_plane_algorithm_f1306`, `revolved_sector_w45b`, found by searching for the calls instead of for names) are run too.
