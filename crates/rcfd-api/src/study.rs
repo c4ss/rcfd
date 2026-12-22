@@ -56,7 +56,7 @@ pub fn schema() -> Schema {
             Schema::named(
                 Schema::object()
                     .doc("One swept parameter")
-                    .field("path", Schema::string("").doc("Settings path the parameter overrides (as for --set)"))
+                    .field("path", Schema::string("").doc("Settings path the parameter overrides (as for --set), or recipe:<mesh>.<param>, a build parameter of the case's built mesh"))
                     .field(
                         "kind",
                         Schema::enumeration("list", &["list", "linspace", "logspace"]).doc("list: the given values; linspace: count values from start to stop; logspace: geometric progression from start to stop (both > 0)"),

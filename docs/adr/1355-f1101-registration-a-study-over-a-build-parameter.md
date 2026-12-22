@@ -143,3 +143,15 @@ tests of the crates were read:
 
 What does change is the output of `rcfd schema` and the reply of `settings.schema`, by this one text. That is why it still waits for the maintainer: (a) the text goes in with the next batch of approved text edits, and `case_schema_page`, the two `ui_*_adr0730` tests and `baseline_hashes` run with it (recommended); (b) it stays, and `docs/studies.md` alone
 describes the form.
+
+## Amendment 5 (2026-12-22, before any compilation and any run): the schema text is edited, by the lead's decision
+
+**The lead decided this; it is not an answer of the maintainer.** No existing test or golden was found that holds the text, so option (a) of amendment 4 is taken now: the doc of `study.parameters.*.path` in `study.rs` has the proposed wording, in the commit that adds this amendment. The design's sentence that no schema text changes no longer holds for this one text.
+
+Row B2 gets these suites beside its own; `baseline_hashes` is in it already:
+
+| # | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B2 (added) | c5 | `rcfd-api`: `case_schema_page`, `ui_byte_identity_adr0730`, `ui_metadata_adr0730`; `rcfd-cli`: `ui_cli_adr0730` | 0 failed, files unedited | the acceptance (c5); rule 3 | 0 | 1 | unchanged default output |
+
+If one of them, or any other existing test, holds the old text, the edit is taken back and reported; the test is not edited. The output of `rcfd schema` and the reply of `settings.schema` change by this text.
