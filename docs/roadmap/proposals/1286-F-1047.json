@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1286",
+  "item": "F-1047",
+  "base": "412492bda642c881c8dbccf5677d64166cbd7e97",
+  "status": "partial",
+  "note": "ADR 1286, 2026-12-22, partial: BDF2 on the sliding annulus and sector in the library (Simulation::set_sliding_time_scheme, no case key), with the three-level mesh flux closed on the rebuilt interface, both old fluxes projected, the three-level rotor walls and k-omega SST. A uniform flow stays uniform to 1.5e-14 in velocity (limit 1e-10) with changing steps and rotor speeds, over a sector's re-imaging too; on a laminar annulus rotor halving the step divides the time error by 3.94 (limit 3.5; reference: the same scheme at a quarter of the finer step), Euler's by 2.32; with SST by 3.97 in velocity. Euler sliding runs keep their bits. In the registered run the sector's uniform flow was not measured (a set-up defect) and the restart after a stopped sub-iterated SST step missed (a code defect, corrected); both hold after amendment 1. Amendment 2 added the check of the mesh flux on the rotor's faces, which no registered row saw. Nine of nine mutations caught.",
+  "gap": "The case key solver.time_scheme = bdf2 stays refused with [mesh.sliding]: sliding_case_f303.rs:672 expects the refusal, and its edit is the maintainer's. Two rows (uniform flow on the sector, I3) hold only after amendment 1. Refused with BDF2: planar slider, turning and shaft walls, radial inlet, angle_expression.",
+  "follow_ups": []
+}

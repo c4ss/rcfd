@@ -1,0 +1,22 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_load_only_combined_f1122 y_the_refusals
+diff --git a/crates/rcfd-api/src/solid_case/load_only.rs b/crates/rcfd-api/src/solid_case/load_only.rs
+index de2981b6c..40df93cda 100644
+--- a/crates/rcfd-api/src/solid_case/load_only.rs
++++ b/crates/rcfd-api/src/solid_case/load_only.rs
+@@ -404,7 +404,7 @@ impl SolidCase {
+             for piece in &pieces {
+                 match Part::new(mesh, piece, &deformable, density) {
+                     Err(e) => errs.push(diag(t, &path, e.to_string())),
+-                    Ok(None) => errs.push(diag(
++                    Ok(None) if false => errs.push(diag(
+                         t,
+                         &path,
+                         format!(
+@@ -416,6 +416,7 @@ impl SolidCase {
+                             piece[0]
+                         ),
+                     )),
++                    Ok(None) => {}
+                     Ok(Some((part, mass))) => {
+                         for &(n, w) in &part.shared {
+                             shared.insert(n);

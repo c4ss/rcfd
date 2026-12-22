@@ -519,7 +519,7 @@ impl KOmegaSst {
             Some(t) => {
                 mk = add_ddt(t.scheme, mk, &vol, t.dt, &t.k);
                 if let Some(mv) = &self.moving {
-                    mv.old_volumes(&mut mk, &vol, t, &t.k.old);
+                    mv.old_volumes(&mut mk, &vol, t, &t.k);
                 }
             }
             None => mk.relax(self.relax_turb, &kv),
@@ -550,7 +550,7 @@ impl KOmegaSst {
             Some(t) => {
                 mw = add_ddt(t.scheme, mw, &vol, t.dt, &t.w);
                 if let Some(mv) = &self.moving {
-                    mv.old_volumes(&mut mw, &vol, t, &t.w.old);
+                    mv.old_volumes(&mut mw, &vol, t, &t.w);
                 }
             }
             None => mw.relax(self.relax_turb, &wv),
