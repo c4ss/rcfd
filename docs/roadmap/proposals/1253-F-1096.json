@@ -2,17 +2,23 @@
   "form": 1,
   "adr": "1253",
   "item": "F-1096",
-  "base": "9a7278cef76c457907e84dd1fe9288334e0b5f79",
-  "status": "partial",
-  "note": "ADR 1253, 2026-12-21, partial: the axial_fan_sector family of build_mesh (ADR 1029: the 50 keys of mesh.fan, h_slit and c_grid, today's refusal texts, provided/fan_sector) landed on main of 2026-12-21; on 12 cases (both shipped examples, fan01, R1 to R9) E1 and E2 give 0 differences and E3 12 equal runs of 60 iterations; rules_w19c passes unedited, defaults keep their bits; E3 on 12 cases is opt-in with a fast E3 on the three files; one existing test, K0 of inspect_mesh_families_f1158 (exactly 13 families), fails until the maintainer allows its edit.",
-  "gap": "One existing test fails with the 14th build family: k0_the_families_built_are_every_build_family of crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs asserts exactly 13. Its edit (one fan build added, 13 to 14) is in ADR 1253 and needs the maintainer's word; every other registered check passes.",
+  "base": "eda3ebdc3dd2628f0980d5b80b0806cf9d4d1eb0",
+  "status": "done",
+  "note": "ADR 1253, 2026-12-22, done: build_mesh takes the family axial_fan_sector (ADR 1029: the 50 keys of mesh.fan, h_slit and c_grid, today's refusal texts, provided/fan_sector) on main with F-1090's families; on 12 cases (both shipped examples, fan01, R1 to R9) E1 and E2 give 0 differences and E3 12 equal runs of 60 iterations; rules_w19c passes unedited, defaults keep their bits, 9 of 9 mutations caught; E3 on 12 cases is opt-in with a fast E3 on the three files; inspect_mesh_families_f1158 builds the 19th family by the maintainer's approval of 2026-12-22.",
   "follow_ups": [
     {
-      "title": "Quality of the axial fan passage meshes: the C-grid's non-orthogonality and the h_slit default's skewness",
+      "title": "Quality of the default h_slit axial fan mesh: skewness 7.57 against the limit of 4",
       "deps": [
         "F-1096"
       ],
-      "acceptance": "The shipped C-grid example (79.7 degrees) and the c_grid passage with every other key at its default (79.6), and the h_slit passage with every key at its default (73.4 degrees, skewness 7.57), as measured by check-mesh in ADR 1253, are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees and a maximum skewness of at most 4 (the limits of rules SV101 and SV102), or the ADR names the face family that prevents it with its measured value; defaults keep their bits; every other limit is registered in the ADR before the run."
+      "acceptance": "The axial_fan_sector passage with every key of mesh.fan at its default (h_slit, 138192 cells; skewness 7.57 and non-orthogonality 73.4 degrees by check-mesh in ADR 1253) is brought by an opt-in key to a maximum skewness of at most 4 and a maximum non-orthogonality of at most 70 degrees (the limits of rules SV102 and SV101), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run."
+    },
+    {
+      "title": "Quality of the axial fan C-grid mesh: non-orthogonality 79.7 degrees against the limit of 70",
+      "deps": [
+        "F-1096"
+      ],
+      "acceptance": "The shipped example cases/axial_fan_cgrid (79.7 degrees by check-mesh in ADR 1253) and the c_grid passage with every other key at its default (79.6 degrees) are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees with the skewness still at most 4 (the limits of rules SV101 and SV102), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run."
     }
   ]
 }
