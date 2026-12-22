@@ -103,3 +103,37 @@ partner is recorded as a known miss and keeps the item partial.
 ## Not covered
 
 BDF2 on a dynamic mesh with SST (refused, ADR 1295); the accuracy of a coupled BDF2 rotor against a closed form; planar pairs; node coincidences of a sector with BDF2 beyond the start of the case-file runs; more than one mesh; scalars and the temperature, whose partner lags.
+
+## Amendment 1: the registered run, a defect of BDF2 at rotational seams, and its fix (2026-12-22, written before the corrected run)
+
+The registered run was made once on ad768aca9. Met: V1, V2, A1 to A4, B1 to B5, S2, S3, O1, O3. Not met, limits unchanged:
+
+| Check | Limit | Measured |
+| --- | --- | --- |
+| S1 | `<= 1e-8` | `1.01e-2` |
+| S4 | above 1 | 0.85 laminar, 0.85 SST |
+| O2 omega with SST | not lower by more than 0.1 | 1.760 against 2.159 (0.40 lower) |
+| C1, C2 | 0, and more than 0 | C1 0 on three of four cases; the run stopped in C2 `explicit` of the laminar sector, so the SST sector was not reached |
+
+**S1: a defect, older than the keys.** A diagnostic copy of the test (not committed) gave the difference per step. With Euler the sector equals the annulus to `1.5e-13` for 20 steps at three step sizes. With BDF2 the first step, an Euler step, agrees to
+`2.5e-14` and the second is off by `5.5e-4` at the seam. Cause: on the first outer iteration of a BDF2 step the predictor extrapolates the convecting flux and the velocity of the deferred central part in time. The faces of a rotational pair kept the velocity of the
+old level there, so the seam had a central part of first order in time. ADR 0687 (amendment 1) found this for translational pairs and gave them `periodic_partner_extrapolated`; it left the rotational pairs out by name. Further outer iterations
+reduce it, which is why the orders of O1 are met with three.
+
+**The fix** (`crates/rcfd-fv/src/pimple.rs`): where the rotational partner is implicit and the step extrapolates, the rotational faces take the partner of the extrapolated velocity, and the implicit links remove that same value. Nothing changes with Euler, without
+`rotational_periodic_implicit`, on translational pairs, or in later outer iterations. So the defaults and every Euler run with the key keep their bits; a BDF2 run with the implicit rotational partner changes. The diagnostic run then gave at most `1.5e-13` over 20 steps with BDF2.
+A BDF2 run with the *lagged* partner keeps the defect, as its bits are the default's.
+
+**S4 and O2** compared runs that had this defect on the side of the key. On the full annulus the same case has an omega order of 2.042 (diagnostic run). O has not been run since the fix, so whether O2 is met is open.
+
+**C2: a defective set-up of the control.** With `explicit` coupling the light laminar rotor on the sector turns backwards in its third step and the run stops; that instability is why the implicit coupling exists (ADR 1274). The corrected control compares the first **2** steps. The first version stays as the ignored `c_first_setup`.
+
+**Run again, with every limit as registered:** both files in full. Added, because library code changes:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 `--lib` of rcfd-fv, rcfd-turb and rcfd-api; the files of F-743, F-744, F-753, F-754, F-757, F-1047, F-1252, F-1253, F-1262 and the sector and SST files of F-1067 | 0 failed, none edited | rules 3 and 7 | 0 | exact | unchanged default output |
+| BH `baseline_hashes` | pass, unedited | rule 3 | pass | exact | unchanged default output |
+| MP every tracked mutation patch applies | all | rule 16 | all | exact | code verification |
+
+Added mutation: MU5 the rotational faces keep the old level's partner in a BDF2 step (the state before the fix): S1.
