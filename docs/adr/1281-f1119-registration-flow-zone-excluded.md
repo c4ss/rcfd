@@ -164,3 +164,22 @@ through its test and not through the code under test. No limit changes; each old
 - **V1.** It asks for 500 settings rows a page. The reply then holds 473 rows, and `setup_graph` is `null`, which
   `docs/mcp-tools.md` states for a page that has used the size budget ("a smaller `limit` gives it more"). Corrected
   (`v1_corrected`): `limit` 1; the diagnostics are on every page.
+
+## Amendment 2 (2026-12-22): the switch of the registry entry, written before its runs
+
+D7 registered the switch `mesh.exclude.zones`, off when empty. With it X1 passed and X2 failed in three existing tests: `l4_...` and
+`n1_the_schema_check...` of `list_features_f1026` and `r2_...` of `list_features_f1114`. A switch off when `empty` is a
+collection whose entries are keys, and those tests ask the schema for `mesh.exclude.zones.{name}`, which a list of names does not have. A
+switch off at the value `[]` was tried next, first without and then with a reader that takes it; `r3_...` of `list_features_f1114` fails
+with it, because the JSON Schema gives no default for a list. Both trials are taken back; `features.rs` is not changed.
+
+The form that the existing tests hold for a plain list is an optional table:
+
+- **D7, corrected.** The switch is `mesh.exclude`, off when `absent`; the attachment stays `mesh.exclude.zones`. A table with an empty list
+  then counts as on, so every conflict of the entry also asks that `mesh.exclude.zones` is not empty, as `mesh_exclude.rs::check` does.
+- **V1, V3.** VC250 is given at the path of the switch, so V1 expects it at `mesh.exclude` (VC101 stays at `mesh.exclude.zones`), and V3
+  expects the switch `mesh.exclude`. The two tests are changed in those strings only; both had passed with the first form.
+- **D7e, added.** An empty list together with `[mesh.adapt]` gives no violation of `excluded_zones`; one zone gives one. Limit: equal; source: D7;
+  kind: code verification.
+
+All of X1, X2, X3, BH and the new tests are run again with the corrected entry.
