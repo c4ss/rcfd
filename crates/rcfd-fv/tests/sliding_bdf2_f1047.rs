@@ -1,4 +1,4 @@
-//! F-1047 (ADR 1286): BDF2 on the sliding mesh (`rcfd_fv::pimple::sliding_bdf2`). Checks U1 to U4 (uniform flow, the
+//! F-1047 (ADR 1286): BDF2 on the sliding mesh (`rcfd_fv::pimple::sliding_bdf2`). Checks U1 to U5 (uniform flow, the
 //! three-level mesh flux, the projected oldest flux), O1 to O3 (the order in time of a laminar rotor), V1 (the first step is
 //! the Euler step), W1 (the walls of the rotor) and the library part of R1 (refusals). Limits as registered in ADR 1286
 //! before this code ran; each test prints its numbers and `met` or `MISSED` before its assertion.
@@ -107,6 +107,11 @@ fn cell_sums(m: &Mesh, x: &[f64]) -> Vec<f64> {
     s
 }
 
+/// The faces that turn with the rotor, with their mesh flux.
+fn rotor_faces(m: &[f64], on: impl Fn(usize) -> bool) -> Vec<(usize, f64)> {
+    m.iter().copied().enumerate().filter(|x| on(x.0)).collect()
+}
+
 fn uniform_flow(name: &str, mut pair: Pair, u0: Vec3) -> bool {
     let g = match &pair {
         Pair::Annulus(_, cur) => geom_of(&cur.mesh),
@@ -123,19 +128,22 @@ fn uniform_flow(name: &str, mut pair: Pair, u0: Vec3) -> bool {
     let mut s = PimpleSolver::new(g, u, p, settings(0.01, BDF2));
     let mut history = SlidingHistory::new();
     let (mut angle, mut images, mut three) = (0.0, 0, 0);
-    let (mut eu, mut ep, mut gcl, mut div) = (0.0, 0.0, 0.0, 0.0);
+    let (mut eu, mut ep, mut gcl, mut div, mut em) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    let mut s0 = 0.0;
     let mut before: Option<(f64, Vec<f64>)> = None;
     for n in 0..24 {
         let dt = 0.022 * [1.0, 0.5, 1.5][n % 3];
-        angle += dt * [2.0, 3.0, 2.5, 1.5][n % 4];
+        let turn = dt * [2.0, 3.0, 2.5, 1.5][n % 4];
+        angle += turn;
         let v0 = s.geom.mesh.cell_volumes().to_vec();
-        let (geom, m3, older) = match &mut pair {
+        let (geom, m1, m3, older) = match &mut pair {
             Pair::Annulus(iface, cur) => {
                 let new = iface.mesh_at(angle).unwrap();
                 let mut st = sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt).unwrap();
+                let m1 = rotor_faces(&st.mesh_flux, |f| new.is_rotor_face(f));
                 let rule = PartCoupling::LargestTarget;
                 let older = history.annulus(&s, cur, &new, &mut st, rule, dt).unwrap();
-                let data = (st.geom.clone(), st.mesh_flux.clone(), older.clone());
+                let data = (st.geom.clone(), m1, st.mesh_flux.clone(), older.clone());
                 s.step_sliding_bdf2(dt, st, older, Vec::new()).unwrap();
                 *cur = new;
                 data
@@ -143,19 +151,25 @@ fn uniform_flow(name: &str, mut pair: Pair, u0: Vec3) -> bool {
             Pair::Sector(iface, cur) => {
                 let new = iface.mesh_turned(angle).unwrap();
                 let mut st = periodic_sliding_step(&s.geom, cur, &new, &s.phi, &s.u.values, dt).unwrap();
+                let m1 = rotor_faces(&st.mesh_flux, |f| new.is_rotor_face(f));
                 images += st.images;
                 let older = history.sector(&s, cur, &new, &mut st, PartCoupling::Off, dt).unwrap();
-                let data = (st.geom.clone(), st.mesh_flux.clone(), older.clone());
+                let data = (st.geom.clone(), m1, st.mesh_flux.clone(), older.clone());
                 s.step_sliding_periodic_bdf2(dt, st, older, Vec::new()).unwrap();
                 *cur = new;
                 data
             }
         };
         history.accept();
+        let s1 = turn.sin() / dt;
         if let (Some(o), Some((dt_old, v00))) = (&older, &before) {
             three += 1;
             let r = dt / dt_old;
             let (c0, c1, c2) = ((1.0 + 2.0 * r) / (1.0 + r), 1.0 + r, r * r / (1.0 + r));
+            let top = m1.iter().fold(0.0f64, |a, x| a.max(x.1.abs()));
+            for (f, m) in &m1 {
+                worst(&mut em, (m3[*f] - m * (c0 * s1 - c2 / r * s0) / s1).abs() / top);
+            }
             let v1 = geom.mesh.cell_volumes();
             let mean = v1.iter().sum::<f64>() / v1.len() as f64;
             for (c, x) in cell_sums(&geom.mesh, &m3).iter().enumerate() {
@@ -170,6 +184,7 @@ fn uniform_flow(name: &str, mut pair: Pair, u0: Vec3) -> bool {
                 worst(&mut div, x.abs() / top);
             }
         }
+        s0 = s1;
         before = Some((dt, v0));
         let mean = s.p.values.iter().sum::<f64>() / s.p.values.len() as f64;
         s.p.values.iter().for_each(|p| worst(&mut ep, (p - mean).abs()));
@@ -184,7 +199,12 @@ fn uniform_flow(name: &str, mut pair: Pair, u0: Vec3) -> bool {
     let mut ok = met("U1", eu <= 1e-10, format!("{name}: velocity {eu:.2e} (1e-10)"));
     ok &= met("U2", ep <= 1e-10, format!("{name}: pressure {ep:.2e} (1e-10)"));
     ok &= met("U3", gcl <= 1e-12, format!("{name}: three-level GCL {gcl:.2e} (1e-12)"));
-    ok & met("U4", div <= 1e-10, format!("{name}: oldest flux {div:.2e} (1e-10)"))
+    ok &= met("U4", div <= 1e-10, format!("{name}: oldest flux {div:.2e} (1e-10)"));
+    ok & met(
+        "U5",
+        em <= 1e-12,
+        format!("{name}: mesh flux of the rotor {em:.2e} (1e-12)"),
+    )
 }
 
 #[test]
