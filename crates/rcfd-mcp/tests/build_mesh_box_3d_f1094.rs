@@ -908,7 +908,7 @@ fn r1_a_refined_box_records_its_own_layers() {
     }
     let d = mesh_differences(nm.mesh.as_ref().unwrap(), &generator_mesh(&double));
     let record: Value = serde_json::from_slice(&nm.other[LAYERING]).unwrap();
-    let case = Case::load(&root.join(&rel)).expect("the refined case reads");
+    let case = Case::load(root.join(&rel)).expect("the refined case reads");
     let starts = Simulation::new(&case).map(|s| s.geom.n_cells());
     let good = d.is_empty()
         && record == json!({"axis": "x", "layers": 40, "piston_patch": "xmax"})
