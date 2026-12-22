@@ -28,7 +28,7 @@ use rcfd_fv::FvGeometry;
 use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
-use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh};
+use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, WRAP_A, WRAP_B};
 use rcfd_mesh::{Mesh, Patch, PatchKind, Zone};
 use std::sync::Arc;
 
@@ -192,6 +192,35 @@ pub(super) fn declares_sector(case: &Case) -> bool {
     pp::names(case)
         .iter()
         .any(|n| get_s(case, &format!("{}.{n}.type", pp::TABLE)) == "rotational")
+}
+
+/// The named sector pair that slides in `case` (ADR 1231 D2), if there is one.
+fn sliding_sector_name(case: &Case) -> Option<String> {
+    named(case).filter(|_| present(case) && declares_sector(case))
+}
+
+/// The patches the periodic sliding join itself makes in [`checked_mesh`] (F-1270, ADR 1312 D1), which may be empty at offset
+/// 0; none for a mesh that join did not make. The sector generator calls it with and without `[mesh.sliding]`.
+pub(crate) fn join_patches(case: &Case) -> &'static [&'static str] {
+    let generated = get_s(case, "mesh.source") != "file" && get_s(case, "mesh.generator") == SECTOR_GENERATOR;
+    if generated || sliding_sector_name(case).is_some() {
+        &[WRAP_A, WRAP_B]
+    } else {
+        &[]
+    }
+}
+
+/// The mesh `validate_case` checks (F-1270, ADR 1312 D3): a sliding named sector pair joined at offset 0 as `new_sliding`
+/// joins it, which `build_mesh` refuses; else `build_mesh`'s.
+pub(crate) fn checked_mesh(case: &Case) -> Result<Mesh, Vec<Diagnostic>> {
+    match sliding_sector_name(case) {
+        Some(n) if check(case).is_empty() => {
+            let me = |e: rcfd_core::Error| diag(TABLE, e.to_string());
+            let cur = named_sector_pair(case, &n)?.mesh_turned(0.0).map_err(me)?;
+            Ok(with_zone_sector(cur).map_err(|e| diag(TABLE, e))?.mesh)
+        }
+        _ => super::build_mesh(case),
+    }
 }
 
 /// The checks of the named form (ADR 1114 D3): `interface` names the one entry of `mesh.interfaces`.
