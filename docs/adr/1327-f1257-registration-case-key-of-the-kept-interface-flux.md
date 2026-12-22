@@ -82,3 +82,23 @@ design breaks, that step stops and the test is listed for the maintainer.
 ## What is not covered
 
 What ADR 1292 lists: the pressure pulse of a start from rest, the defect carried over a turning step, the order in time across rest and turning. Whether the combinations of D4 at rest equal a frozen run.
+
+## Amendment 1 (2026-12-22): the key is left out of the written case at its default; written before the corrected run
+
+The registered run on 8e4629b12 met K1, K2, Z, R1 to R4, B1, B2 and S1. **S2 missed** in two existing tests, both not edited:
+
+| Test | Row | Measured |
+| --- | --- | --- |
+| `sliding_deforming_case_f1044`, `d1_a_case_without_the_table_and_the_schema_keep_their_bytes` | written text and JSON of a case with `[mesh.sliding]` and without the key | the text and JSON digests differ from the record; the case hash is equal |
+| `inertia_inside_project_f1261`, `e1_cases_inside_the_project_keep_their_bytes` | the bytes of three `validate_case` reports | 0xc2b16647d5399529, recorded 0xe88cc0d1463206b2; the runs are equal |
+
+Cause: a case written out by the engine lists every key, so a sliding case without the key was written with `keep_interface_flux = false`. The runs and the case hash keep their bits, but the
+written case does not, and the item says "absent by default". So the tests are right and D1 was incomplete.
+
+**D1, completed.** The field also takes `write_omit_default()` (ADR 1109, amendment 4): at `false` the key is neither in the written text and JSON nor in the `required` list of the published schema. With `true` it is written.
+No test is edited and no limit changes. Row S1 becomes stricter by itself: in the first run the head differed by the property and its entry in `required`; now by the property alone.
+
+**New row W1**, in the same test file: a sliding case without the key and the same with the key `false` are written with equal text and JSON that do not contain the key; with `true` the text contains it and reads back
+as the same case. Limit: equal, exact; source: the acceptance ("absent by default").
+
+As the code changes, the corrected run repeats every row (K1 to W1, B2, S1, S2) and the mutations.
