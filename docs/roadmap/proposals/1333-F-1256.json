@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1333",
+  "item": "F-1256",
+  "base": "e35cf29f36914df3283ff0ae0c473d3eebde04f9",
+  "status": "done",
+  "note": "ADR 1333, 2026-12-22, done: a static solid case whose materials share nodes writes its report and .vtu instead of being refused. The nodal stress is averaged over each material alone; where materials meet the files show the one whose average has the largest von Mises stress, the first table if equal (documented on the case page). Two-material bars in series and in parallel: every element stress equals the closed form to 9.3e-16 (limit 1e-9), the nodal stress to 1.2e-15; cases of one material keep their bits. The library's nodal_average and [fatigue] keep their refusal.",
+  "follow_ups": []
+}

@@ -68,3 +68,49 @@ Two ignored records (`solid_case_excluded_sets_f1120.rs` `u1`, `solid_case_load_
 ## Not covered
 
 Shells (their stresses are per element). `[fatigue]` with two materials (D4). The per-material values as arrays of their own in the `.vtu`. A better stress at an interface than the volume-weighted average.
+
+## Amendment 1, 2026-12-22: the weights with unequal volumes
+
+Written after the first run, in which every row was met, and before the run of this row. All elements of the bars and of B1 have one volume, and the existing test of the weights (`sb_recover` X3) is on `nodal_average` alone,
+so nothing shows that D1 weighs by volume. No limit is changed; a check is added:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B3 | a2 | the body with its inner nodes moved, so that the element volumes differ by more than 10 %, two materials with Poisson ratio 0.3 under a displacement that is not linear: at every node the averages of D1 against `nodal_average` over `left` and over `right` | equal bits | the acceptance ("averaged per material") | equal | exact | code verification |
+
+## Addendum 1: results, 2026-12-22
+
+Release profile, on c4975335d of `f1255-f1256-solid-small` (with F-1255). Every row was met at the first run; B3 was added after it (Amendment 1) and run once, on
+`f1256-static-materials-meet`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| W1 | both files | both, for the three cases run | yes |
+| E1 | 1e-9 | 9.3e-16 | yes |
+| E2 | 1e-9 | 1.5e-16 | yes |
+| E3 | 1e-9 | 1.2e-15 | yes |
+| A1 | 1e-9 | nodes 1.2e-15; report 1.2e-15 | yes |
+| A2 | 1e-9; two values at the interface | 1.2e-15; 9 nodes with two values, the others one | yes |
+| A3 | equal bits | 855 of 855 values | yes |
+| N1 | >= 0.3 | 0.3250 | yes |
+| B1 | equal bits | 45 of 45 nodes with one table, 45 of 45 with two equal ones | yes |
+| B3 | equal bits | 45 of 45 nodes; largest volume 1.158 times the smallest | yes |
+| B2 | 0 failed | 0 in the files named and the lib tests of the four crates | yes |
+| Q1 | as stated | fmt and clippy clean, `docs_site` 2 of 2, every mutation patch applies, the proposal check passes, the process report names only `docs/adr/index.md` | yes |
+
+Mutation MU1: caught by A1 (6.5e-1 against 1e-9).
+
+**Alone.** So that F-1256 can land first, branch `f1256-static-materials-meet` holds it without F-1255. There the item's four tests, `sb_solid_case`, `si_solid_case_default_bits`, `si_solid_case_dynamic` and
+`solid_case_rigid_region_f1121` (green, since `[transient]` still refuses) pass and clippy is clean; the other files of B2 and `docs_site` were run on the joint branch only.
+
+Deviation: B3 moves all nodes of the body, not only the inner ones.
+
+Size (actual): done; 0; 0; 0; not measured
+
+**Decision by the rule: done.**
+
+### For the lead: roadmap entries
+
+Status proposed: done, in `docs/roadmap/proposals/1333-F-1256.json`. No follow-up.
+
+> ADR 1333, 2026-12-22, done: a static solid case whose materials share nodes writes its report and .vtu instead of being refused. The nodal stress is averaged over each material alone; where materials meet the files show the one whose average has the largest von Mises stress, the first table if equal (documented on the case page). Two-material bars in series and in parallel: every element stress equals the closed form to 9.3e-16 (limit 1e-9), the nodal stress to 1.2e-15; cases of one material keep their bits. The library's nodal_average and [fatigue] keep their refusal.
