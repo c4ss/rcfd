@@ -102,8 +102,8 @@ The headline items of each milestone:
 
 - FAN-01, the reference fan case, stalls. The steady rotating-frame solve of the reference fan does not reach the expected operating point. Several suspected causes have each been ruled out as the single cause, and the diagnosis is open. See [the fan milestone](milestone-fan.md).
 - The structural solver is partly built (crate `rcfd-fem`; plan approved on 2026-11-12, ADR 0270, 0290 and 0310). [The structural solver page](structural-solver.md) says what it covers and where its limits are; it has not been validated against a measured case.
-- Sliding-mesh transient solves, needed for rotor-stator interaction and broadband noise, are not available.
-- The desktop app is being rebuilt. The old egui interface was removed (F-449). The new one (an Electron app in `apps/studio-web`) runs from a checkout, with no installer yet; `docs/tutorials/desktop-assistant.md` shows how to start it.
+- Sliding-mesh transient solves, needed for rotor-stator interaction and broadband noise, run from a case file, laminar or with k-omega SST. No rotor-stator interaction is validated against a measurement.
+- The desktop app is being rebuilt. The old egui interface was removed (F-449). The new one (an Electron app in `apps/studio-web`) runs from a checkout. Its installers are built by a CI workflow (F-820), and none is released yet; `docs/tutorials/desktop-assistant.md` shows how to start it.
 
 ## What we are working on
 
