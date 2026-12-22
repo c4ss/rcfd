@@ -66,8 +66,15 @@ fn sst(text: &str, wall: &str) -> String {
     format!("{text}[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.005\nomega_initial = 5.0\nwall_omega = \"{wall}\"\n")
 }
 
+/// The case without the turbulence settings of its patches, which a laminar case may not have (ADR 1295 amendment 1).
+fn laminar(text: &str) -> String {
+    let turbulent = |l: &&str| l.starts_with("turbulence") || l.starts_with("k_value") || l.starts_with("omega_value");
+    text.lines().filter(|l| !turbulent(l)).map(|l| format!("{l}\n")).collect()
+}
+
 /// The whole mesh translates with the walls.
 fn translating(text: &str) -> String {
+    let text = laminar(text);
     format!(
         "{text}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\", \"ymax\"]\ndeformation = \"rigid\"\ndisplacement_expression_x = \"{V:?} [m/s] * t\"\n"
     )
@@ -75,6 +82,7 @@ fn translating(text: &str) -> String {
 
 /// The lower wall moves up by `0.15 (1 - cos(pi t))`.
 fn squeezed(text: &str) -> String {
+    let text = laminar(text);
     format!(
         "{text}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\"]\nfixed_patches = [\"ymax\"]\ndeformation = \"smoothing\"\ndisplacement_expression_y = \"0.15 [m] * (1 - cos(3.141592653589793 [1/s] * t))\"\n"
     )
@@ -190,7 +198,8 @@ fn e_refusals_of_the_call() {
         ok &= met("E", hit, format!("{what}: {d:?}"));
     };
     let body = "motion = \"six_dof\"\n[dynamic_mesh.six_dof]\nmass = 1.0\ninertia = [1.0, 1.0, 1.0]\n";
-    let rigid = |more: &str| format!("{plain}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\"]\n{more}");
+    let still = laminar(&plain);
+    let rigid = |more: &str| format!("{still}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"ymin\"]\n{more}");
     let six = case(&rigid(body));
     refused("six-DOF", run().set_dynamic_mesh_of(&six), "dynamic_mesh.enabled", "six-degree");
     let solved = "region_motion = \"flap\"\n[motions.flap]\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\norigin = [0.5, 0.1, 0.0]\ninertia = 0.5\n";
@@ -226,7 +235,7 @@ fn e_refusals_of_the_call() {
     };
     let layers = format!(
         "{}[dynamic_mesh]\nenabled = true\nmoving_patches = [\"xmax\"]\ndeformation = \"layering\"\ndisplacement_expression_x = \"0.1 [m/s^2] * t^2\"\n",
-        stack(&plain)
+        laminar(&stack(&plain))
     );
     let mut stacked = sim(&sst(&stack(&plain), "automatic"));
     refused(
@@ -237,16 +246,15 @@ fn e_refusals_of_the_call() {
     );
     let keps = format!("{plain}[turbulence]\nmodel = \"k_epsilon\"\nk_initial = 0.005\nepsilon_initial = 0.002\n");
     let keps = keps.replace("omega_value = 5.0", "epsilon_value = 0.002");
-    let other = moving.replace("omega_value = 5.0", "epsilon_value = 0.002");
     refused(
         "k-epsilon",
-        sim(&keps).set_dynamic_mesh_of(&case(&other)),
+        sim(&keps).set_dynamic_mesh_of(&case(&moving)),
         "turbulence.model",
         "k_omega_sst",
     );
     refused(
         "a laminar run",
-        sim(&plain).set_dynamic_mesh_of(&case(&moving)),
+        sim(&still).set_dynamic_mesh_of(&case(&moving)),
         "turbulence.model",
         "k_omega_sst",
     );
@@ -261,7 +269,7 @@ fn e_refusals_of_the_call() {
     );
     refused(
         "no dynamic mesh",
-        run().set_dynamic_mesh_of(&case(&plain)),
+        run().set_dynamic_mesh_of(&case(&still)),
         "dynamic_mesh.enabled",
         "no dynamic mesh",
     );
@@ -274,7 +282,8 @@ fn e_refusals_of_the_call() {
         "started",
     );
     // the case file still refuses the combination
-    let both = Case::parse_toml(&squeezed(&sst(&plain, "automatic"))).map(|_| ());
+    let table = &moving[moving.find("[dynamic_mesh]").unwrap()..];
+    let both = Case::parse_toml(&format!("{}{table}", sst(&plain, "automatic"))).map(|_| ());
     refused("the case file", both, "dynamic_mesh.enabled", "a turbulence model");
     // a refused call leaves the run as it was
     let (mut a, mut b) = (run(), run());

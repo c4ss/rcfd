@@ -11,6 +11,8 @@ use rcfd_core::settings::SettingsTree;
 use serde_json::Value;
 
 const ENABLED: &str = "dynamic_mesh.enabled";
+/// The turbulence settings of a patch whose names do not start with `turbulence`.
+const INLET_VALUES: [&str; 4] = ["k_value", "epsilon_value", "omega_value", "nutilde_value"];
 
 /// The case and the dynamic mesh of the run `sim` once it moves its mesh as the laminar case `moving` does.
 pub(super) fn moved(sim: &Simulation, moving: &Case) -> Result<(Case, DynMesh), Vec<Diagnostic>> {
@@ -79,7 +81,7 @@ fn stripped(data: &Value, piso: bool) -> Value {
         let patches = o.get_mut("boundaries").and_then(Value::as_object_mut);
         for p in patches.into_iter().flat_map(|b| b.values_mut()) {
             if let Some(p) = p.as_object_mut() {
-                p.retain(|k, _| !k.starts_with("turbulence"));
+                p.retain(|k, _| !k.starts_with("turbulence") && !INLET_VALUES.contains(&k.as_str()));
             }
         }
     }
