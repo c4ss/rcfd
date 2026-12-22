@@ -4,7 +4,9 @@ Status: **REGISTERED 2026-12-22, before any code of F-1278 and before any run; t
 in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
-([the rules](../process/agent-rules.md)). There is no brief file: the task came in the lead's message of 2026-12-22, after
+([the rules](../process/agent-rules.md)). The task has no brief file of its own: it came in the lead's
+message of 2026-12-22 as the continuation of `docs/adr/briefs/f1271-wall-velocity-consumers.md`
+([that brief](briefs/f1271-wall-velocity-consumers.md)), whose rules hold here, after
 [ADR 1313](1313-f1271-registration-the-wall-velocity-stress-in-loads-reports-and-wall-files.md) reported the defect. Branch
 `f1271-wall-velocity-consumers` at 8c5f32042. Scratch folder `E:/projects/cfd/w49i-work/f1271-wall-velocity-consumers-scratch`.
 
