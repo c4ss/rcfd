@@ -95,3 +95,52 @@ becomes an ignored `*_known_miss` test, and the item is **partial**.
 
 A run that spends its repeats below 1 and then grows waits up to 500 steps for the next one. Runs with two or more correctors at the Courant numbers of a fan get no run-time warning (F-1276). Library callers get nothing unless they ask.
 An overset run with an eddy viscosity does not exist. A measured case.
+
+## Addendum 1: results (2026-12-22)
+
+The one registered run is on e642139d3, release profile, Windows, the shared machine. No limit was changed after it. **Row T is not run**: it waits for a quiet machine.
+
+| Id | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| G | growth `<= 1000`, one warning after step 1 | rest step 35, turning 33, sliding 17, overset 27; growth 1.0 in each | yes |
+| G0 | error `> 1` | 2.6, 7.0, 4.4, 2.3 | yes |
+| B | no warning, a repeat, error decays | none; last estimates 0.49, 0.49, 0.96, 0.43; errors from 1e-11 to 1e-14 and less | yes |
+| V | 10 percent | 1.228 against 1.281; 1.162, 1.161; 1.020, 1.004; 1.163, 1.187 | yes |
+| R | 10 percent | 1.230 against 1.220; 1.398, 1.410; 1.734, 1.765; 2.467, 2.421 | yes |
+| M | `<= 1000`; `x < 0` | 1.0; -1.06 | yes |
+| I | bits | equal in the four runs, 3 or 4 estimates | yes |
+| K | 6 to 7; `<= 56`; none | 7; 56; none | yes |
+| T | `<= 5` percent | **not run** | open |
+| E | names the key | three of three | yes |
+| W1, W2 | one, step 2 to 40; none | step 4, 1.43 per step, in both; none | yes |
+| W3 | one, step 2 to 45; none with `off` | step 13, 1.05; the run diverges at step 25; none | yes |
+| W4 | one after step 1 | step 42, 1.17 | yes |
+| O | one at step 1; none; diverged after 1 | 3.52; none in both; diverged after 1, by the check | yes |
+| D | bits | equal in the five cases | yes |
+| S | listed | no tracked `*.toml` sets one corrector, so no shipped case can warn | recorded |
+| X | 0 failed | 0 failed; `baseline_hashes` unchanged | yes |
+
+**Mutations**, five of five caught: MU1 W2, W3 (no warning); MU2 G, W1; MU3 K (1000 estimates); MU4 R (0.615 against 1.220); MU5 O. MU1 is committed as a patch. The first mutation run was void: its copy was
+taken before the tests were committed, so every command failed for want of the test file; it was repeated on the right tree.
+
+One thing was settled while the code was written and is not in the design above: an overset estimate that cannot be evaluated counts as growth without bound instead of ending the step, so that `warn` cannot stop a run that
+`off` lets through. No check reaches that branch.
+
+Size (actual): partial; 0; 0; 0; 200000
+
+Decision: **waiting on T**, which the roadmap writes as partial. With T met it is done.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1316, 2026-12-22, partial until its timing is run: a run with one pressure corrector makes the pressure-lag estimate again when the lag number of a cell (dt times its viscous and outflow coefficients) has grown enough to carry it past 1, on a mesh at rest and on [dynamic_mesh], [mesh.sliding] and [mesh.overset] runs, and is warned of by name once. In four library runs whose viscosity grows by a tenth per step the warning comes before the velocity error has grown at all (limit a factor of 1000), and none comes below the limit; the same with a k-omega SST eddy viscosity that enters a channel at rest or translating with its mesh. The estimate on the overset rows is within 3 percent of the measured growth of the error. An overset case with one corrector was refused with a message that named no key; it now runs with the check. Fields are bit-identical with warn and off. The work is bounded: at most 5 repeated estimates and one more per 500 steps, 56 applications of the step map in 1000 steps. No tracked case file sets one corrector. Five of five mutations caught.
+
+> gap: Row T, the time of a 1000-step run with and without the estimates (limit 5 percent, median of 3), is written as an ignored test and not run: it needs a quiet machine.
+
+The same entries are in `docs/roadmap/proposals/1316-F-1273.json`. The finding of the fan probe has a proposal of its own, `docs/roadmap/proposals/1316-F-1276.json`, under the reserved id F-1276. It is the follow-up `two-corrector-courant-limit` of
+`1315-F-1272.json`: one item, to be entered once.
+
+> F-1276: The limit of two pressure correctors at the Courant numbers of a fan. Depends on F-1272. Every limit not stated here is registered in the ADR before the run. For the order case of ADR 1286 with nu 1e-5 the largest Courant number at which a run with the default of two pressure correctors stays bounded is found for Euler and BDF2, with piso and with pimple of 3 outer iterations, on the turning pair and on the mesh at rest (the probe of ADR 1315: stable at 6, growing at 11). The pre-run estimate SV301 is compared with it from both sides, also when the estimate rises during the run. Either SV301 or a run-time check warns by name above the limit, or the docs name the Courant number and the settings that raise it.
+
+> ADR 1316, 2026-12-22, entered from the probe of ADR 1315: with the default of two pressure correctors and nu 1e-5 the order case of ADR 1286 is stable at a Courant number of 6 and grows at 11 (pressure-lag estimate 1.4 to 1.9 with piso, 0.8 to 6 with 3 outer iterations). A mesh that resolves a blade tip reaches this, and the user gets no warning during the run: the run-time check looks at one corrector only, and SV301 looks once, at the start field.
