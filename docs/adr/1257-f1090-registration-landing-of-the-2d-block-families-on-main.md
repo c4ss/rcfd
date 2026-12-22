@@ -308,3 +308,10 @@ was seen and with its answer known; its worth is only that the list is now compl
 **Decision.** Open until HG is read. The registered rule asks for every row without an amendment, so read strictly this is
 **partial** on N1f (i) even with HG green; every check of the work itself is met. Whether a wrong file list in the set-up
 keeps the item open is the lead's decision. The proposal file says partial.
+
+## Note of the lead (2026-12-22): F-1090 done, once HG is green
+
+The one miss, N1f (i), is a list of changed files that left out ADR 0999 and its proposal, both of which came in with the old branch.
+It is a defect of the set-up and no part of the acceptance, no limit moved, and amendment 1 was committed in b0f7cedab before the lead
+repeated the check at that commit: exactly the 11 files. By `docs/process/lead-process.md`, "Status by the registered rule", F-1090 is
+**done** when the hosted gate HG, or the joint gate that holds the same commits, has 0 failures; until then partial.
