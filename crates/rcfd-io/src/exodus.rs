@@ -66,6 +66,8 @@ pub struct ExodusReport {
     pub node_sets: Vec<Entity>,
     /// Non-fatal notes: what was skipped, dropped or not read.
     pub notes: Vec<String>,
+    /// Elements of the file that are not in the mesh, counted by kind (ADR 1339).
+    pub dropped: Vec<(String, usize)>,
 }
 
 /// True for a file this reader should take: one that starts with `CDF`, or whose extension is `.exo` or `.e`.
@@ -755,6 +757,15 @@ fn read(data: &[u8], failed: &mut Option<MeshTopology>) -> Result<(Mesh, ExodusR
     let mut mesh = build_mesh_keeping(points, cells, surfaces, groups.into_iter().collect(), failed)?;
     for (name, ids) in node_sets {
         mesh.add_node_set(&name, ids)?;
+    }
+    // ADR 1339 D1: edge and face blocks are not read; their elements are counted
+    for (kind, short) in [("edge_block", "ed"), ("face_block", "fa")] {
+        let n: usize = (1..=nc.dim(&format!("num_{short}_blk")).unwrap_or(0))
+            .map(|i| nc.dim(&format!("num_{short}_in_blk{i}")).unwrap_or(0))
+            .sum();
+        if n > 0 {
+            report.dropped.push((kind.to_string(), n));
+        }
     }
     let not_read: Vec<&str> = nc
         .vars

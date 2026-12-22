@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test dropped_elements_f1024 dropped_elements_are_counted_in_the_result_and_the_sidecar
+diff --git a/crates/rcfd-io/src/fluent.rs b/crates/rcfd-io/src/fluent.rs
+index 6d2e6e7f6..b05dd94cb 100644
+--- a/crates/rcfd-io/src/fluent.rs
++++ b/crates/rcfd-io/src/fluent.rs
+@@ -736,7 +736,7 @@ pub fn read_bytes_keeping(src: &[u8], opt: &Options, failed: &mut Option<MeshTop
+         .cell_zones
+         .iter()
+         .map(|&(_, f, l)| (l + 1).saturating_sub(f.max(n_cells + 1)));
+-    for (kind, n) in [("face_on_no_cell", loose.count()), ("cell_without_faces", empty.sum())] {
++    for (kind, n) in [("face_on_no_cell", 0 * loose.count()), ("cell_without_faces", empty.sum())] {
+         if n > 0 {
+             report.dropped.push((kind.to_string(), n));
+         }

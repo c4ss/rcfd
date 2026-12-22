@@ -57,7 +57,8 @@ pub struct Coupling {
     pub vapour_kinetic: Vec<f64>,
     /// Enthalpy carried by that vapour per cell [J]: `dm (c_l T1 + L_v)`, the liquid at 0 K being the datum (ADR 0230 D4).
     pub vapour_enthalpy: Vec<f64>,
-    /// Momentum given to the parcels by breakup (the normal velocity) without a carrier counterpart [N s] (ADR 0230 D5).
+    /// Momentum given to the parcels by breakup (the normal velocity) without a carrier counterpart [N s] (ADR 0230 D5); zero with
+    /// [`crate::Tracker::return_breakup_momentum`].
     pub breakup_impulse: Vec3,
     /// Kinetic energy given to the parcels by breakup without a carrier counterpart [J] (ADR 0230 D5).
     pub breakup_energy: f64,

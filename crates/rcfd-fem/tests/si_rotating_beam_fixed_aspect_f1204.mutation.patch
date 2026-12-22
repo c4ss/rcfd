@@ -1,0 +1,23 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test si_rotating_beam_fixed_aspect_f1204 v1_to_v4_v6_to_v8_p1_to_p8_b1_to_b8_lag_frequencies_with_elements_of_one_shape
+diff --git a/crates/rcfd-fem/src/rotating.rs b/crates/rcfd-fem/src/rotating.rs
+index a1664c988..98aa46ee7 100644
+--- a/crates/rcfd-fem/src/rotating.rs
++++ b/crates/rcfd-fem/src/rotating.rs
+@@ -475,7 +475,7 @@ impl<'a> RotatingPart<'a> {
+     pub fn operator(&self, omega: f64) -> CsrMatrix {
+         let w2 = omega * omega;
+         let s = if self.options.stress_stiffening { 1.0 } else { 0.0 };
+-        let c = if self.options.spin_softening { 1.0 } else { 0.0 };
++        let c = 0.0;
+         let mut out = self.k.clone();
+         for ((v, g), mp) in out.val.iter_mut().zip(&self.kg1.val).zip(&self.m_perp.val) {
+             *v += w2 * (s * g - c * mp);
+@@ -491,7 +491,7 @@ impl<'a> RotatingPart<'a> {
+     /// `phi^T (s K_sigma,1 - c M_perp) phi / phi^T M phi`: at a mode at rest, the first-order slope `d omega^2 / d Omega^2`.
+     pub fn slope(&self, phi: &[f64]) -> f64 {
+         let s = if self.options.stress_stiffening { 1.0 } else { 0.0 };
+-        let c = if self.options.spin_softening { 1.0 } else { 0.0 };
++        let c = 0.0;
+         (s * quad(&self.kg1, phi) - c * quad(&self.m_perp, phi)) / quad(&self.m, phi)
+     }
+ 
