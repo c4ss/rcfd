@@ -426,7 +426,7 @@ impl Workspace {
                 } else {
                     let created = self.write_case(&nc, "start_run", reason.clone())?;
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
-                    validation = Some(self.gate(&path, !planned, Some(&created))?);
+                    validation = Some(self.gate(&path, Some(&created))?);
                     (path, set, plan, Some(created), timing, None)
                 }
             }
@@ -439,7 +439,7 @@ impl Workspace {
                 let set = set_of()?;
                 validation = match dry_run {
                     true => None,
-                    false => Some(self.gate(&path, !planned, None)?),
+                    false => Some(self.gate(&path, None)?),
                 };
                 let (timing, read) = if run_time.is_some() || dry_run {
                     let (case, raw) = self.read_case_text(&path)?;
@@ -565,7 +565,7 @@ impl Workspace {
                 ),
             ));
         }
-        let validation = self.gate(&path, false, None)?;
+        let validation = self.gate(&path, None)?;
         let rel = self.rel(&path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;

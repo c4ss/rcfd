@@ -1,8 +1,8 @@
 //! ADR 1250 (F-1034): immutable case revisions bound to their validation, and `start_run` gated on it. R1 every accepted
 //! case write keeps its revision; R3 `validate_case`'s result is stored with the revision; R4 `start_run` refuses a
 //! revision with an error-level diagnostic and queues nothing; R5 the 11 clean cases start with the base's bytes (ignored:
-//! it needs the base programs); R6 a revision leaves only through the trash; R7 the reply field is opt-in. R1b and R4b
-//! are known misses: each needs an edit of an existing test (ADR 1250, open questions 1 and 2). Through the `rcfd-mcp`
+//! it needs the base programs); R6 a revision leaves only through the trash; R7 the reply field is opt-in. R1b
+//! `define_region` keeps its revision; R4b `store: "none"` is gated too (both misses until Addendum 3). Through the `rcfd-mcp`
 //! binary with the real runner; needs `rcfd`, `rcfd-runner` and `rcfd-solid-run` next to it (one cargo build profile).
 
 mod common;
@@ -240,8 +240,7 @@ fn r1_every_accepted_write_keeps_its_revision() {
 }
 
 #[test]
-#[ignore = "ADR 1250 known miss: define_region keeps no revision (0 of 2); define_region_f1027 C4 forbids the new file"]
-fn r1b_define_region_keeps_its_revision_known_miss() {
+fn r1b_define_region_keeps_its_revision() {
     let dir = empty("f1034-r1b");
     seed_meshes(&dir);
     let mut m = mcp(&dir);
@@ -357,8 +356,7 @@ fn r4_start_run_refuses_a_revision_with_an_error() {
 }
 
 #[test]
-#[ignore = "ADR 1250 known miss: queued as before the gate; start_run_default_plan_adr0741's last control requires it"]
-fn r4b_a_text_that_is_no_document_is_refused_with_store_none_known_miss() {
+fn r4b_a_text_that_is_no_document_is_refused_with_store_none() {
     let dir = empty("f1034-r4b");
     let _runner = Runner::of(&dir);
     std::fs::write(dir.join("cases/none.toml"), "this is = [not a case\n").unwrap();
@@ -546,7 +544,7 @@ fn r5_clean_cases_start_with_the_same_bytes_as_the_base() {
 }
 
 #[test]
-#[ignore = "ADR 1250 R5, a record: needs the programs of the base 04f6fa9af in the folder F1034_BASE_BIN"]
+#[ignore = "ADR 1250 R5, a record: needs the programs of the base (Addendum 3: 5c9d1859b) in the folder F1034_BASE_BIN"]
 fn r5a_clean_cases_start_with_the_same_bytes_as_the_base() {
     against_the_base("f1034-r5a", true);
 }

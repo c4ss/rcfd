@@ -107,23 +107,11 @@ pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool) 
     })
 }
 
-/// Whether `text` is no TOML or JSON document at all.
-fn no_document(text: &str) -> bool {
-    if is_json_text(text) {
-        serde_json::from_str::<Value>(text).is_err()
-    } else {
-        toml::from_str::<Value>(text).is_err()
-    }
-}
-
 impl Workspace {
     /// The gate of `start_run`: keep the case file at `path` as a revision, validate it, store the result with it, and
     /// return the reply's `validation` `{revision, errors, warnings}`, or the refusal (1003) when an error-level
     /// diagnostic stands. `created`: the `new_case` result when this call made the case.
-    ///
-    /// `unplanned` (`store` `none`): a text that is no document at all is let through, as before the gate; the solver
-    /// refuses it (ADR 1250, open question 2).
-    pub(crate) fn gate(&self, path: &Path, unplanned: bool, created: Option<&Value>) -> Result<Value, RpcError> {
+    pub(crate) fn gate(&self, path: &Path, created: Option<&Value>) -> Result<Value, RpcError> {
         let root = self.project.root();
         let rel = self.rel(path);
         let bytes = atomic::read(path).map_err(perr)?;
@@ -134,7 +122,7 @@ impl Workspace {
         record(root, &rel, &hash, &report).map_err(perr)?;
         let (errors, warnings) = (count(&report, "error"), count(&report, "warning"));
         let summary = json!({"revision": hash, "errors": errors, "warnings": warnings});
-        if errors == 0 || (unplanned && no_document(text)) {
+        if errors == 0 {
             return Ok(summary);
         }
         let mut found: Vec<&Value> = report.diagnostics.iter().filter(|d| d["severity"] == "error").collect();

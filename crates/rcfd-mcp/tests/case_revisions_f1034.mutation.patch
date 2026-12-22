@@ -11,5 +11,5 @@ index 7b86d0c8f..fc8fd729f 100644
 +        let errors = report.diagnostics.iter().filter(|d| d["code"] == "VC100").count();
 +        let warnings = count(&report, "warning");
          let summary = json!({"revision": hash, "errors": errors, "warnings": warnings});
-         if errors == 0 || (unplanned && no_document(text)) {
+         if errors == 0 {
              return Ok(summary);
