@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1304",
+  "item": "F-1262",
+  "base": "aa1cd003142e89c6db441f4dfac64cbe8bff9245",
+  "status": "partial",
+  "note": "ADR 1304, 2026-12-22, partial by its own rule: with BDF2 on a sliding mesh a uniform decaying k and omega of k_omega_sst stays uniform. On the run US of ADR 1302 the sliding sector is uniform to 1.3e-14 (limit 1e-10; 2.98e-10 before) and equals the frozen one to 6.8e-15 (1e-12) at every step. The cause was isolated by runs that switch one thing at a time: the source volume of ADR 1286 D6 is exact only for a q linear in time, no source volume can be exact for a decaying one, and neither the solver's tolerance nor the start after Euler matters. Each cell now gets the second-order term -r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt. The order case keeps ratios of 3.970 (velocity), 3.717 (k) and 4.263 (omega) against 3.5, the k flux balance is 1.2e-16 (1e-10), Euler runs and the frozen BDF2 run keep their bits. Missed in the registered run: the added row V (variable steps), whose set-up made the flow itself diverge, with Euler and before this item too; met at 9.3e-15 after amendment 2. The two missed rows of F-1252 are met. Five of five mutations caught.",
+  "gap": "Every clause of the acceptance is met in the registered run; the added row V (variable steps) holds only after amendment 2, since its first set-up diverged. Found and not looked into: with nu_t 0.5 a uniform flow on the turning annulus diverges at steps of 0.0075 with Euler and BDF2; at 0.0015 to 0.0045 in turn the error grows to 5e-8 in 24 steps with Euler.",
+  "follow_ups": [
+    {
+      "title": "A uniform flow on the turning annulus diverges with a large eddy viscosity",
+      "deps": [
+        "F-1046",
+        "F-1262"
+      ],
+      "key": "sliding-high-viscosity-divergence",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The cause of the divergence recorded in ADR 1304 amendment 2 (uniform flow (1, 0.5, 0), annulus pair of ADR 1286 F1, k/omega 0.5, 3 outer iterations: velocity error of order 1 after 24 steps of 0.0075 with Euler and BDF2, 0 with the rotor at rest) is isolated by switching one part of the sliding step at a time. Either the uniform flow stays uniform within 1e-10 over 100 steps at those step sizes with Euler and BDF2, behind an opt-in if default bits would change, or the run is refused or warned of by name above a derived step limit that the ADR checks from both sides."
+    }
+  ]
+}

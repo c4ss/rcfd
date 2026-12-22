@@ -245,8 +245,7 @@ iterations a uniform k and omega then become non-uniform by about 1e-4, on a fro
 `set_option("periodic_partner", "new_level")` of `k_omega_sst` solves for the partner's value on every periodic pair, sliding or frozen,
 with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option acts on k and omega only: the momentum equation has
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
-`turbulence.periodic_seam.diffusivity`. With BDF2 on a sliding mesh a uniform k and omega stay uniform to
-about 3e-10 only, with and without the option.
+`turbulence.periodic_seam.diffusivity`.
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
 
@@ -273,7 +272,9 @@ solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple
   uniform with any step sizes and rotor speeds;
 - the face fluxes of both old levels are projected onto the new interface faces;
 - the walls of the rotor take the three-level mesh flux and pressure gradient;
-- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes.
+- the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes, and each cell gets
+  `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt`. That volume alone is exact only for a q that is linear in time; with the term, which is
+  of second order, a uniform decaying k and omega stay uniform to rounding (F-1262, ADR 1304).
 
 On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor) halving the step divides the time error by 3.9;
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
