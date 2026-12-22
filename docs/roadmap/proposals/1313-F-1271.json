@@ -2,18 +2,8 @@
   "form": 1,
   "adr": "1313",
   "item": "F-1271",
-  "base": "b601ed074d1d1975bccabe8e3c2e2ea3e4ae057c",
-  "status": "partial",
-  "note": "ADR 1313, 2026-12-22, partial: Simulation::set_wall_stress(WallStress::WallVelocity) takes the velocity gradient along a wall from the wall's own velocity (sixdof::wall_tilt, exact for rigid motions) in the force, moment and force_coefficient reports, the load of solved bodies, sliding rotors and rotating frames, and wall_shear and wall_y_plus of the output files. Between a turning and a resting cylinder (128 x 32) the report and the integral of the written wall shear are within 6.1e-4 of the closed-form torque over a fixed mesh and 4.4e-4 on a turning one (limit 1e-2). The default's written shear lacks 37.5 % there on every mesh, its report 1.6 %. On the shipped laminar fan passage the casing's written shear torque is 29.7 % too large by default, the reports are within 1.5 %, hub and blade shear are right; for a turbulent 120 mm fan the part is estimated at 0.9 %, and wall_shear is not written there. Defaults keep their bits; five of five mutations caught. The case key solver.wall_loads.stress was built, met the same limits, and is held on branch f1271-wall-loads-key: it changes the schema digest of an existing test.",
-  "gap": "No case key selects the option (nor for the wall of [cosim], which has the field FlowWall::wall_stress): the additive key changes BASE_SCHEMA in sliding_deforming_case_f1044.rs, test d1. The key is ready on branch f1271-wall-loads-key and needs the maintainer's word on that one test.",
-  "follow_ups": [
-    {
-      "title": "The initial angular velocity of a six-dof body that turns about one axis",
-      "deps": [
-        "F-1271"
-      ],
-      "key": "six-dof-single-axis-initial-speed",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. dynamic_mesh.six_dof.angular_velocity acts for rotation = \"about_axis\" and \"hinge\": the body starts at the component along the axis, or a non-zero value there is a located error that says what to write instead. Today the key is accepted and has no effect: the state's rate about the axis starts at zero and overwrites it (found in ADR 1313). Cases without the key keep their bits; an existing case that sets it with such a rotation is listed in the ADR with what changes."
-    }
-  ]
+  "base": "5daf52617fcccf866e9f2783c077cf5bae8da100",
+  "status": "done",
+  "note": "ADR 1313, 2026-12-22, done: solver.wall_loads.stress = \"wall_velocity\" (library: Simulation::set_wall_stress) takes the velocity gradient along a wall from the wall's own velocity in the force and moment reports, the load of solved bodies, sliding rotors and rotating frames, the wall of [cosim], and the written wall_shear and wall_y_plus. Between a turning and a resting cylinder (128 x 32) report and written wall shear are within 6.1e-4 of the closed-form torque over a fixed mesh and 4.4e-4 on a turning one (limit 1e-2). By default the written shear lacks 37.5 % there, the report 1.6 %. On the shipped laminar fan passage the casing's written shear torque is 29.7 % too large by default, the reports are within 1.5 %; for a turbulent 120 mm fan the part is estimated at 0.9 %. Key and setter agree bit for bit; defaults keep bits, hash and text; 6 of 6 mutations caught. The key was taken out once (amendment 1) because the schema digest BASE_SCHEMA of an existing test changed; no limit or clause was missed, the maintainer has since removed that row (second list, S6), and amendment 2 brought the key back.",
+  "follow_ups": []
 }

@@ -290,3 +290,40 @@ key with the wall of `[cosim]` and the unchanged defaults are each covered by a 
 rule above gives "partial" to a limit met only after an amendment, and X0 is such a row: it failed once, on `BASE_SCHEMA`. No limit was changed for it; the test
 row was withdrawn by the maintainer. The lead asked for the status by the acceptance, and the proposal's note will say so. The six-dof key
 `angular_velocity` is F-1278 (ADR 1330).
+
+## Addendum 2 (2026-12-22): results of amendment 2
+
+**Status: done.** Every row of amendment 2 is met in the one registered run (8c5f32042, `a1.log`; the two ignored record tests in `a3.log`). It replaces
+the "partial" and the roadmap entries of addendum 1, whose held key, options and open question are settled. X0's first failure was the schema
+digest `BASE_SCHEMA`, not a limit or a clause of the acceptance. The maintainer has since removed that row (second list, S6), and the lead ruled on 2026-12-22 that the status
+is done when these rows pass. Nothing of the acceptance stays open.
+
+| id | limit | result |
+|---|---|---|
+| KS steady, transient, body | 0 differing bits | 0, 0, 0 |
+| KN | loads differ; velocity differs with the body only | as stated |
+| KH | equal; both differ with the other value; read back to the same hash | as stated |
+| KC | equal | equal |
+| KV | an error at the key for three solvers, none without the key, unknown value refused | as stated |
+| KX `wall_velocity_consumers_f1271.rs` | pass | 12 passed, the records F and D among them; hash of the default `0x5e5cef0af9391379`, as recorded |
+| KX the other six files | pass | 43 passed, 0 failed; one record of ADR 1294 ignored, as always |
+
+**Mutation** MK: caught by KS, at its assertion that the solver holds the run's choice; the other three tests pass, as they should. The unmutated copy passed.
+
+**Additive edits.** The regenerated `inventory.json` and `docs/studio-coverage.md` are the merged files unchanged: 1050 case keys, 1486 rows, one of them new.
+
+**Other checks.** `build_mesh_f1088`, `build_mesh_same_transform_f1088`, `build_mesh_annulus_pipe_f1091`, `rules_w19c`, `w48v_adaptive_correctors`, `docs_site` and
+`motion_mesh_bits_f1065` pass (43 tests; their ignored tests were not run). rustfmt on the tracked files and clippy with all targets and `-D warnings`, both for `rcfd-fv`,
+`rcfd-post` and `rcfd-api`: clean. All 414 mutation patches apply. `process_report.py --check`: only `docs/adr/index.md` is not current, the lead's file. No time limit was missed.
+
+**Existing tests, goldens, hash tables**: none edited here.
+
+Size (agent): done; 2; 0; 0; 175000 (the bytes estimated, not counted)
+
+### For the lead: roadmap entries, in place of those of addendum 1
+
+> status: done
+
+> ADR 1313, 2026-12-22, done: solver.wall_loads.stress = "wall_velocity" (library: Simulation::set_wall_stress) takes the velocity gradient along a wall from the wall's own velocity in the force and moment reports, the load of solved bodies, sliding rotors and rotating frames, the wall of [cosim], and the written wall_shear and wall_y_plus. Between a turning and a resting cylinder (128 x 32) report and written wall shear are within 6.1e-4 of the closed-form torque over a fixed mesh and 4.4e-4 on a turning one (limit 1e-2). By default the written shear lacks 37.5 % there, the report 1.6 %. On the shipped laminar fan passage the casing's written shear torque is 29.7 % too large by default, the reports are within 1.5 %; for a turbulent 120 mm fan the part is estimated at 0.9 %. Key and setter agree bit for bit; defaults keep bits, hash and text; 6 of 6 mutations caught. The key was taken out once (amendment 1) because the schema digest BASE_SCHEMA of an existing test changed; no limit or clause was missed, the maintainer has since removed that row (second list, S6), and amendment 2 brought the key back.
+
+No follow-up: the six-dof key `angular_velocity` is F-1278 (ADR 1330), which the lead enters. The entry is in `docs/roadmap/proposals/1313-F-1271.json`.

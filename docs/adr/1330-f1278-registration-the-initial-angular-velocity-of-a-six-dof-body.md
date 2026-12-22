@@ -96,3 +96,31 @@ recorded number or met only after an amendment.
 
 `six_dof.velocity` for a hinge and along a locked axis; a start rate for library callers of `Body::new`; `[motions]`, which has its own
 `initial.angular_velocity`.
+
+## Addendum 1 (2026-12-22): B0 and B1 on the unchanged code
+
+Run on a scratch copy of 8c5f32042 with a target folder of its own (`b0.log`), before any code of this item. The other rows wait for the word on `d4()`.
+
+B0, on the ring of the checks: key `[0, 0, 1]`, inertia 1, no spring, 20 steps of 0.005 s.
+
+| `rotation` | rate at the start | rate after 20 steps | angle after 20 steps |
+|---|---|---|---|
+| `free` | 1 | 0.768 | 0.0863 |
+| `about_axis` | 0 | 0 | 0 |
+| `hinge` (pivot at the centre) | 0 | 0 | 0 |
+| `locked` | 1 | 0 | 0 |
+
+Without the key all four stay at 0. So the key acts for `free` only, as read in the code.
+
+B1: `motion_mesh_bits_f1065.rs`, copied without line 200, gives `D4 = 0x35bf92d05f348bbd`, the recorded hash, and its other eight tests pass. **Met**: option 1 keeps
+the constant and what the test guards. The tracked file is not edited; the edit is with the maintainer.
+
+### For the lead: roadmap entries
+
+> status: todo
+
+> ADR 1330, 2026-12-22, todo: registered; the defect is measured, the code waits for the maintainer's word on one existing test. dynamic_mesh.six_dof.angular_velocity acts for rotation = "free" only: with "about_axis" and "hinge" the body starts and stays at rest, with "locked" the value is dropped at the first step, all without a message. Decided by the documentation: it sets the start rate about the axis; a part across the axis and a non-zero value with "locked" are refused at the key. motion_mesh_bits_f1065.rs line 200 states the key in a case recorded with the body at rest; without that line the unchanged code gives the recorded hash D4.
+
+> Follow-up `six-dof-initial-velocity-of-constrained-body`: The initial velocity of a six-dof body on a hinge or along a locked axis. Every limit not stated here is registered in the ADR before the run. dynamic_mesh.six_dof.velocity is used or refused by name. Today it is overwritten without a message for rotation = "hinge", where the velocity of the centre of mass follows from the rate about the pivot, and its component along a locked world axis is set to zero (ADR 1330, by reading). It is first shown on a case; then a value that the freedoms of the body cannot have is a located error at the key that says what to write instead. Cases without the key keep their bits; tracked cases that state such a value are listed in the ADR.
+
+The same entries are in `docs/roadmap/proposals/1330-F-1278.json`.
