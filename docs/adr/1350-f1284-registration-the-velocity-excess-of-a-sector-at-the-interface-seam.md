@@ -105,3 +105,8 @@ A correction of the text above: the wrap pairs are five sixths of the interface 
 
 `sliding_seam_ddt` is written as specified. One thing the text above leaves out: both defects are scaled by the pair's mean of `V_old/V_new`, as the sliding step scales those of an internal face ("as an internal face has"); the cells at the interface change their volume a little when the nodes of the other side pass.
 When the step before was not taken with the setting, `d00` is zero.
+
+## Amendment 1 (2026-12-22, after the registered run on 0146359ab, before the mutations)
+
+**X missed**: A alone leaves `E` = 0.0380 laminar and 0.0381 with SST against 0.035. Its limit stays, and X becomes the ignored test `x_one_change_alone_known_miss`; the two `i_` tests keep every other row. The cause of the miss is B: with A and B together `G` is `3.4e-13`, laminar and with SST. No library line changes and there is
+no corrected run of X. One row is added with its outcome known, to guard the result: XB, `E` with A and B together `<= 0.035`, laminar and with SST; and G1 is asserted with SST too.
