@@ -194,6 +194,11 @@ pub trait TurbulenceModel: Send {
     fn interface_k_balance(&self) -> Option<f64> {
         None
     }
+    /// A copy of the model with its whole state, for a step that is taken more than once (F-1067, ADR 1283 D2). `None` (the
+    /// default): the model has none.
+    fn duplicate(&self) -> Option<Box<dyn TurbulenceModel>> {
+        None
+    }
     /// Explicit momentum source (acceleration per cell, ADR 0032) that a closure adds beyond the eddy viscosity, for
     /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
     fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
@@ -465,6 +470,7 @@ pub const SST_COEFFICIENTS: [(&str, f64, &str); 11] = [
 ];
 
 /// k-omega SST behind the interface.
+#[derive(Clone)]
 pub struct SstModel {
     /// The model.
     pub m: KOmegaSst,
@@ -572,6 +578,9 @@ impl TurbulenceModel for SstModel {
     }
     fn interface_k_balance(&self) -> Option<f64> {
         self.m.interface_k_balance()
+    }
+    fn duplicate(&self) -> Option<Box<dyn TurbulenceModel>> {
+        Some(Box::new(self.clone()))
     }
     /// `periodic_diffusivity` = `owner` | `pair` (F-295, ADR 0205 D3) and `linear_tolerance`, the relative tolerance of the k
     /// and omega solves (ADR 1273 D9); any other option is refused as by every model.

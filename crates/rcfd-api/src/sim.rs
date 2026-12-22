@@ -3102,7 +3102,7 @@ impl Simulation {
 
     /// Sub-iterate every step of the solved motion of a `[mesh.sliding]` run on the torque of the fluid (F-1067, ADR 1274),
     /// or step it explicitly with `None`, as a new run does. A step that does not converge within its cap stops the run
-    /// with the flow and the motion of its start. Refused for a run without a solved motion on `[mesh.sliding]` and for
+    /// with the flow, the turbulence state and the motion of its start. Refused for a run without a solved motion on `[mesh.sliding]` and for
     /// invalid settings.
     pub fn set_rotation_coupling(
         &mut self,

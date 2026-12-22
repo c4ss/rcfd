@@ -81,6 +81,7 @@ pub struct RotationStep {
 struct Start {
     geom: Arc<FvGeometry>,
     u: VectorField,
+    nu_face: Option<Vec<f64>>,
     state: PimpleState,
     history: Vec<StepInfo>,
     /// Lengths of the records that grow with every step.
@@ -88,10 +89,12 @@ struct Start {
 }
 
 impl Start {
-    fn of(s: &PimpleSolver) -> Start {
-        Start {
+    fn of(s: &mut PimpleSolver) -> Result<Start, String> {
+        s.closure.with(|c| c.save())?;
+        Ok(Start {
             geom: s.geom.clone(),
             u: s.u.clone(),
+            nu_face: s.nu_face.clone(),
             state: s.snapshot(),
             history: s.history.clone(),
             records: [
@@ -104,13 +107,15 @@ impl Start {
                 s.outer_fields.len(),
                 s.pressure_capture.as_ref().map_or(0, Vec::len),
             ],
-        }
+        })
     }
 
-    /// Put the solver back, its velocity's boundary conditions included.
+    /// Put the solver back, its velocity's boundary conditions and the state of a turbulence closure included.
     fn restore(&self, s: &mut PimpleSolver) -> Result<(), String> {
         s.geom = self.geom.clone();
         s.u = self.u.clone();
+        s.nu_face.clone_from(&self.nu_face);
+        s.closure.with(|c| c.rewind())?;
         s.restore(&self.state).map_err(|e| e.to_string())?;
         s.history.clone_from(&self.history);
         let n = &self.records;
@@ -138,8 +143,8 @@ impl Start {
 /// Fails, with the solver as it was and neither the source nor the join accepting a trial, when the test is not met within
 /// the cap (the message names the step, its time, the torque residual and the tolerance) and for an error of the source,
 /// the join or the flow step. Refuses before anything is touched invalid settings, a source that takes no fluid load and,
-/// with more than one iteration, `corrector_control` and `outer_scale_window`, whose schedules span steps; and a pose that
-/// is not a turn about an axis.
+/// with more than one iteration, `corrector_control` and `outer_scale_window`, whose schedules span steps; a turbulence
+/// closure that cannot keep its state; and a pose that is not a turn about an axis.
 pub fn step_implicit(
     source: &mut dyn MotionSource,
     join: &mut SlidingJoin,
@@ -158,7 +163,7 @@ pub fn step_implicit(
     if iterated && s.settings.outer_scale_window.is_some() {
         return Err("rotation coupling: the windowed outer scale (outer_scale_window) is not supported".into());
     }
-    let start = Start::of(s);
+    let start = Start::of(s).map_err(|e| format!("rotation coupling: {e}"))?;
     match iterate(source, join, s, dt, coupling, &start) {
         Ok(step) => {
             source.accept();
