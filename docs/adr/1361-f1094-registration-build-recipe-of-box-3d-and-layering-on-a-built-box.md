@@ -119,3 +119,8 @@ Until then K0 fails, because `box_3d` is listed and not built there; the other t
 ## Open questions for the maintainer
 
 1. **The edit of `inspect_mesh_families_f1158.rs` above.** (a) Approve it as written (recommended: the test's rule is that every build family is built there, and the item adds one). (b) Leave K0 failing; the item stays partial.
+
+## Amendment 1 (2026-12-22, before any compilation and any run): the sixth file of L1
+
+L1 names "a Gmsh name that does not exist". `Simulation::new` reads the mesh before it looks at the motion, so such a case stops at `mesh.file` and cannot test this item's refusal there. The sixth file is instead a Gmsh mesh that exists,
+`cad_export.msh` of the test data that `inspect_mesh_families_f1158.rs` uses. The missing name stays covered on the static path by `layering_ale_f259.rs` and `tree_wiring_f259.rs` (row D1). The limit, 6 of 6, does not change.
