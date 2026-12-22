@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-mcp --test refine_built_mesh_f1099 c2_the_coarse_mesh_takes_the_steps_of_the_file
+diff --git a/crates/rcfd-api/src/built.rs b/crates/rcfd-api/src/built.rs
+index 864f3acb5..8fb26c187 100644
+--- a/crates/rcfd-api/src/built.rs
++++ b/crates/rcfd-api/src/built.rs
+@@ -82,7 +82,6 @@ pub fn counted(case: &Case) -> Option<Built> {
+ /// then taken through every step the file would be.
+ pub fn mesh_in_place(case: &Case, recipe: &Case) -> Result<Mesh, Vec<Diagnostic>> {
+     let mesh = crate::sim::build_mesh(recipe)?;
+-    let mesh = crate::sim::finish_file_mesh(case, mesh)?;
+     let mesh = crate::mesh_exclude::apply(case, mesh)?;
+     crate::mesh_transform::apply(case, mesh)
+ }
