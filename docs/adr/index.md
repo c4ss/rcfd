@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (120)
+## Moving meshes, rotors and coupling (126)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -233,8 +233,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1273](1273-f1046-registration-sst-on-the-sliding-mesh.md) | F-1046 registration: k-omega SST on the sliding annulus and sector pairs | REGISTERED | 2026-12-21 | 1 | F-1046 | partial |
 | [1274](1274-f1067-registration-sub-iterated-coupling-of-a-solved-rotation.md) | F-1067 registration: sub-iterated coupling of a solved rotation on the sliding mesh | REGISTERED | 2026-12-21 | 1 | F-1067 | done |
 | [1283](1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md) | F-1067 registration: the checks of ADR 1274 run again with the implicit periodic partner, and the sub-iteration with k-omega SST | REGISTERED | 2026-12-22 | 1 | F-1067 | done |
+| [1286](1286-f1047-registration-bdf2-on-the-sliding-mesh.md) | F-1047 registration: BDF2 on the sliding mesh | REGISTERED | 2026-12-22 | 1 | F-1047 | todo |
+| [1290](1290-f1043-registration-sliding-rotor-with-deforming-walls.md) | F-1043 registration: a sliding rotor zone whose walls deform | REGISTERED | 2026-12-22 | 1 | F-1043 | todo |
+| [1291](1291-f1043-registration-zero-turn-step-explained-and-adr-1290-checks-run-again.md) | F-1043 registration: the step at zero turn explained, a rotor that stops and starts, and the checks of ADR 1290 run again | REGISTERED | 2026-12-22 | 1 | F-1043 | todo |
+| [1292](1292-f1251-registration-sliding-step-keeps-the-interface-flux-at-rest.md) | F-1251 registration: a sliding step that keeps the interface flux where the rotor has not turned | REGISTERED | 2026-12-22 | 1 | F-1251 | todo |
+| [1294](1294-f1044-registration-sliding-and-deforming-rotor-in-one-case.md) | F-1044 registration: rotation and wall deformation in one flow case, on the generator and on an imported mesh | REGISTERED | 2026-12-22 | 1 | F-1044 | todo |
+| [1295](1295-f1048-registration-sst-on-the-deforming-mesh-and-rotor.md) | F-1048 registration: k-omega SST on the deforming mesh and on the turning rotor with deforming walls | REGISTERED | 2026-12-22 | 1 | F-1048 | todo |
 
-## Structural solver (406)
+## Structural solver (412)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -643,7 +649,13 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1271](1271-f533-registration-fatigue-fields-of-the-solid-case-file.md) | F-533 registration: life, damage rate and safety factor at the nodes from the [fatigue] block of the solid case file | REGISTERED | 2026-12-21 | 1 | F-533 | done |
 | [1278](1278-f565-registration-random-response-in-the-case-file.md) | F-565 registration: the stress table, the correlated patterns and `type = "random"` of the random response in the solid case file | REGISTERED | 2026-12-22 | 1 | F-565 | done |
 | [1279](1279-f1120-registration-solid-element-sets-excluded-from-the-model.md) | F-1120 registration: element sets of a solid case excluded from the structural model | REGISTERED | 2026-12-22 | 1 | F-1120 | partial |
+| [1280](1280-f1121-registration-a-rigid-element-set-of-the-solid-case.md) | F-1121 registration: one key of the solid case file makes an element set rigid | REGISTERED | 2026-12-22 | 4 | F-1121 | todo |
 | [1282](1282-f1122-registration-a-load-only-element-set.md) | F-1122 registration: an element set of a solid case that carries loads and mass but no stiffness | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
+| [1284](1284-f1121-registration-adr-1280-checks-run-again-with-the-role-and-the-exclusion.md) | F-1121 registration: the checks of ADR 1280 run again, unamended, with the role of the key and rigid with excluded | REGISTERED | 2026-12-22 | 1 | F-1121 | todo |
+| [1285](1285-f1122-registration-load-only-with-excluded-and-rigid-sets.md) | F-1122 registration: load-only sets together with excluded and rigid sets, and the role `load_only` | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
+| [1287](1287-f1122-registration-load-only-with-rigid-element-sets.md) | F-1122 registration: a load-only set together with a rigid element set | REGISTERED | 2026-12-22 | 2 | F-1122 | done |
+| [1288](1288-f1040-registration-shell-sections-in-the-solid-case-file.md) | F-1040 registration: shell sections of the solid case file, thickness or layup per element set | REGISTERED | 2026-12-22 | 2 | F-1040 | todo |
+| [1293](1293-f1041-registration-ply-results-in-the-solid-case-file.md) | F-1041 registration: ply stresses, failure indices and the torque-free centrifugal key of a layup in the solid case file | REGISTERED | 2026-12-22 | 1 | F-1041 | todo |
 
 ## Parallel and GPU (2)
 
@@ -747,7 +759,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 | [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | done |
 
-## Command line, Python and API (11)
+## Command line, Python and API (12)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -762,6 +774,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1170](1170-f083-record-python-bindings-scoping.md) | F-083 Python bindings through PyO3 (scoping record) | RECORDED | 2026-12-16 | 0 | F-083 | done |
 | [1171](1171-f083-registration-a-pyo3-wheel-and-the-cavity-in-process.md) | F-083 registration: a PyO3 wheel and the cavity in-process | REGISTERED | 2026-12-16 | 2 | F-083 | done |
 | [1276](1276-f1117-registration-region-roles-per-physics.md) | F-1117 registration: the role of every region per physics, derived from the features attached | REGISTERED | 2026-12-21 | 3 | F-1117 | done |
+| [1281](1281-f1119-registration-flow-zone-excluded.md) | F-1119 registration: cell zones excluded from the flow, removed before the run, their cut faces a patch | REGISTERED | 2026-12-22 | 1 | F-1119 | todo |
 
 ## Claude and the MCP server (66)
 
@@ -834,7 +847,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1275](1275-f1075-registration-motions-connectors-and-techniques-in-list-features.md) | F-1075 registration: list_features gives the motion kinds and DOFs, the connector types with their parameters, and the techniques that take a motion | REGISTERED | 2026-12-21 | 1 | F-1075 | done |
 | [1277](1277-f1075-registration-adr-1275-checks-run-again-unamended.md) | F-1075 registration: the checks of ADR 1275 run again, unamended, on the corrected code | REGISTERED | 2026-12-21 | 1 | F-1075 | done |
 
-## Studio desktop app (78)
+## Studio desktop app (80)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -916,6 +929,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1094](1094-f996-registration-npm-test-with-every-binary-unamended.md) | F-996 registration: npm test with every binary, unamended | REGISTERED | 2026-12-05 | 2 | F-996 | partial |
 | [1147](1147-f1009-registration-show-view-names-case-plot-and-field.md) | F-1009 and F-1161 registration: show_view's description and docs/mcp-tools.md name plot {case} and field {case, field}; the section says the exported page draws the picture kinds | REGISTERED | 2026-12-16 | 2 | F-1009 | partial |
 | [1148](1148-f1012-registration-packaged-spec-clears-engine-env.md) | F-1012 registration: packaged-solid-run-f1003 starts its packaged Studio without the caller's engine variables | REGISTERED | 2026-12-16 | 2 | F-1012 | done |
+| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 1 | F-1164 | todo |
+| [1289](1289-f1164-registration-the-red-studio-web-job-g7-quiet-f995-and-the-following-canvas-panels.md) | F-1164 registration: the red studio-web job: runs G7, quiet-f995 on Linux and the two following-panel specs | REGISTERED | 2026-12-22 | 1 | F-995 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
