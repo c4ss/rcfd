@@ -204,3 +204,21 @@ D1: no file under `crates/`, no existing spec, golden or hash table is touched. 
 > F-1164: partial. The proposal is `docs/roadmap/proposals/1289-F-1164.json`. After the answers to questions 1 to 3, what is left is G4: G7 in 3 of 3 whole `npm test` runs.
 
 > F-1239: this branch's change of `Canvas.tsx` and `FieldViewport.tsx` replaces 99c0efc74 of `f1239-studio-flaky-tests`, which still lost 4 of 600 clicks; when that branch is merged, leave that commit out. a11y:280, run-control:197 and :268 and responsiveness:260 have none of the three causes and stay with F-1239.
+
+## Addendum 2: the three approved edits, and the checks to run again (2026-12-22, written before these runs)
+
+The maintainer approved option (a) of questions 1 to 3 on 2026-12-22, as decisions 18, 19 and 20. The edits are on branch
+`f1164-approved-edits`, from main at 5c9d1859b, one commit each: `runs.spec.ts:272` (18), `quiet-f995.spec.ts:198` (19),
+`canvas-f1150.spec.ts:250` (20). No other existing spec is edited.
+
+Each spec file is run whole, alone, 20 times, retries 0, on the engine and the Studio built from this branch. Kind: code
+verification. Source of the limits: K3 and K4 above, and the lead's order of 20 repeats.
+
+| # | Check | Limit | Estimate | Margin |
+| --- | --- | --- | --- | --- |
+| R1 | `runs.spec.ts`, the lead's machine (Windows); hosted ubuntu | 20 of 20 each | 20, 20 | at the limit |
+| R2 | `quiet-f995.spec.ts`, the same. On Windows edit 19 changes nothing; ubuntu is the check of the edit | 20 of 20 each | 20, 20 | at the limit |
+| R3 | `canvas-f1150.spec.ts`, the same | 20 of 20 each | 20, 20 | at the limit |
+| G4 | as registered: G7 in 3 whole `npm test` runs on the lead's machine | 3 of 3 | 3 | at the limit |
+
+G4 waits until the lead says that the machine is free. A failure is recorded and not repeated away.
