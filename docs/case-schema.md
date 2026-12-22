@@ -2604,6 +2604,9 @@ ADR 0172 (job 49J) changes three things here:
    divergence at about +3 % in `cd_eff`. The default is unchanged. The steady divergence guard's message names the
    limiter instead of "lower the relaxation factors" when the failing cell is such a wall cell.
 
+**SV303** (warning, `solver`, path `solver.periodic_partner`, fix `implicit`; ADR 1318) needs the case only: a solved motion
+with `coupling.scheme = "implicit"` turns the sector pair of `[mesh.sliding]` while `solver.periodic_partner` is `"lagged"`.
+
 ### Feature registry (F-1108)
 
 `crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
@@ -2880,9 +2883,11 @@ motion and flow within every step until the fluid torque is converged
 | `torque_scale` | 0 | that floor, N m on the whole rotor; set it where the torque passes through zero |
 | `max_iterations` | 20 | the flow solves of one step; a step that needs more stops the run |
 
-These keys are refused with the explicit scheme. On a sector pair the periodic partner is still lagged by one step, so a
-light rotor's decay is less accurate there than on the full annulus (an error of 4.85e-2 where 2.15e-2 is allowed, in
-[ADR 1283](adr/1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md)); the case key for its implicit treatment is F-1253.
+These keys are refused with the explicit scheme. On a sector pair set `solver.periodic_partner = "implicit"` as well. With the
+default, `"lagged"`, the velocity across the periodic seams is one iterate behind, and a light rotor's decay is less accurate
+than on the full annulus (an error of 4.85e-2 where 2.15e-2 is allowed, in
+[ADR 1283](adr/1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md)). The set-up rule
+`SV303` warns about it (see [the key](#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318)).
 
 `[connectors.<name>]` acts between the DOF `a` (`"<motion>.rotation"` of a solved motion, required) and `b` (a second
 one, or `"ground"`, the default). With `d = q_a - q_b` its load `L` acts as `+L` on `a` and `-L` on `b`.
@@ -3268,6 +3273,22 @@ per run (measured on a 48 x 48 PISO cavity).
 
 A second corrector removes the lag of smooth pressure errors, not of short pressure waves across thin cells (ADR 0214): in thin
 gaps and fine wall layers two or more correctors can still be unstable, which the consistent correctors below remove.
+
+## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
+
+What a cell at a periodic seam takes from its partner across the seam, in the transient `piso`/`pimple` solver
+([ADR 1318](adr/1318-f1253-registration-the-case-key-of-the-implicit-periodic-partner.md)):
+
+| Value | Meaning |
+| --- | --- |
+| `"lagged"` (default) | the rotated velocity of a rotationally periodic partner, and k and omega of any periodic partner, come from the last iterate, so the seam is one outer iteration behind the internal faces |
+| `"implicit"` | they are unknowns of the same solve: the velocity as in ADR 0664 and, with `turbulence.model = "k_omega_sst"`, k and omega as in ADR 1302 |
+
+The velocity of a translational partner is implicit with both values (ADR 0046). Use `"implicit"` on a sector with few outer
+iterations, and for a light solved rotor on a sector pair with an implicit coupling. Without a periodic pair the key changes
+nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a located error with steady algorithms,
+`compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
+`rsm` and `plugin`. The key at its default does not enter the case hash.
 
 ## Consistent pressure correctors (`[solver.consistent_correctors]`, ADR 0214, ADR 0223)
 

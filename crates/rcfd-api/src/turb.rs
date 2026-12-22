@@ -265,6 +265,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     check_algebraic_options(case, &mut out);
     check_viscous_stress(case, &mut out);
     check_periodic_seam(case, &mut out);
+    check_periodic_partner(case, &mut out);
     if !enabled(case) {
         for n in &names {
             let p = format!("boundaries.{n}.turbulence");
@@ -667,6 +668,37 @@ fn check_periodic_seam(case: &Case, out: &mut Vec<Diagnostic>) {
     ));
 }
 
+/// The key of the implicit periodic partner (F-1253, ADR 1318).
+pub const PERIODIC_PARTNER_KEY: &str = "solver.periodic_partner";
+
+/// Whether the run takes the partner across its periodic seams at the new level.
+pub fn implicit_partner(case: &Case) -> bool {
+    get_s(case, PERIODIC_PARTNER_KEY) == "implicit"
+}
+
+/// ADR 1318 D2: `implicit` is refused where the solver does not read it or the turbulence model would keep the lagged value.
+fn check_periodic_partner(case: &Case, out: &mut Vec<Diagnostic>) {
+    if !implicit_partner(case) {
+        return;
+    }
+    let algorithm = get_s(case, "solver.algorithm");
+    let model = get_s(case, "turbulence.model");
+    let why = if !matches!(algorithm.as_str(), "piso" | "pimple") {
+        format!("needs solver.algorithm = \"piso\" or \"pimple\", not \"{algorithm}\"")
+    } else if crate::vd::enabled(case) {
+        "is not available with variable density (fluid.density)".into()
+    } else if crate::vof::enabled(case) {
+        "is not available with VOF (multiphase.enabled)".into()
+    } else if get_s(case, "solver.time_advance") == "fractional_step" {
+        "is not available with solver.time_advance = \"fractional_step\"".into()
+    } else if matches!(model.as_str(), "k_epsilon" | "spalart_allmaras" | "rsm" | "plugin") {
+        format!("is not available with turbulence.model = \"{model}\", whose transported quantities would keep the lagged partner; laminar, k_omega_sst, smagorinsky, wale and mixing_length take it")
+    } else {
+        return;
+    };
+    out.push(diag(PERIODIC_PARTNER_KEY, format!("implicit {why} (ADR 1318)")));
+}
+
 /// `solver.viscous_stress = "full"` (ADR 0032) is available for the incompressible constant-density transient algorithms only.
 fn check_viscous_stress(case: &Case, out: &mut Vec<Diagnostic>) {
     if get_s(case, "solver.viscous_stress") != "full" {
@@ -940,6 +972,13 @@ impl TurbState {
         } else {
             None
         };
+
+        // F-1253, ADR 1318: the k and omega half of the implicit periodic partner (ADR 1302)
+        if implicit_partner(case) && is_sst(case) {
+            model
+                .set_option("periodic_partner", "new_level")
+                .map_err(|e| vec![diag(PERIODIC_PARTNER_KEY, e)])?;
+        }
 
         // coefficient overrides from the settings tree
         let mut errs = Vec::new();

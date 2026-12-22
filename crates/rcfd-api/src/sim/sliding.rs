@@ -194,6 +194,23 @@ pub(super) fn declares_sector(case: &Case) -> bool {
         .any(|n| get_s(case, &format!("{}.{n}.type", pp::TABLE)) == "rotational")
 }
 
+/// The solved motion of a sector pair whose coupling is implicit while the periodic partner is lagged (F-1253, ADR 1318 D3).
+pub(crate) fn lagged_sector_motion(case: &Case) -> Option<String> {
+    let sector = match named(case) {
+        Some(_) => declares_sector(case),
+        None => get_s(case, "mesh.source") != "file" && get_s(case, "mesh.generator") == SECTOR_GENERATOR,
+    };
+    let motion = get_s(case, MOTION);
+    let p = |k: &str| format!("motions.{motion}.{k}");
+    (present(case)
+        && sector
+        && !motion.is_empty()
+        && get_s(case, &p("kind")) == "solved"
+        && get_s(case, &p("coupling.scheme")) == "implicit"
+        && !crate::turb::implicit_partner(case))
+    .then_some(motion)
+}
+
 /// The checks of the named form (ADR 1114 D3): `interface` names the one entry of `mesh.interfaces`.
 fn check_named(case: &Case, name: &str) -> Vec<Diagnostic> {
     let names = crate::mesh_interfaces::names(case);
