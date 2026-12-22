@@ -105,3 +105,11 @@ something this design breaks, that step stops and the exact text goes to the lea
 ## Not covered
 
 Other pitches, a finer mesh, high Reynolds number; a named sector pair of a mesh file, which takes the same path; the order in time on the second set-up; the settings of U beyond their number; the lagged partner; giving the wrap pairs the kept or carried defect. The agreement is with the annulus's discrete solution, not with an exact one.
+
+## Note 1 (2026-12-22, code and tests written, before any build and any run)
+
+No limit changes. Details fixed while the tests were written:
+
+- The seam's diffusivity `pair` and the implicit partner are written in the sector's cases only; the annulus has no seam. The k and omega solves of D and S take the relative tolerance `1e-14` (`linear_tolerance`, which has no case key).
+- KC and KK are asserted as "above `1e-8`", so that the tests fail when a refusal of D4 is no longer needed. By D4 such a failure removes the refusal by an amendment; it is not a miss of the item.
+- The static refusal of `carry_interface_defect` cannot be tested on this branch, whose schema does not have the key; R2 tests the setter that F-1289's key calls. When both branches are merged, R1, R3 and the condition `sl_sector_as_annulus` need the row of `carry_interface_defect`.
