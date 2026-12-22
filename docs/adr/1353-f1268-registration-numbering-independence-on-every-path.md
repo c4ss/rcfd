@@ -176,3 +176,22 @@ What remains open is only whether the call reaches the smoothing of a case. **Ne
 | K5 | the smoothed run of K on the first file with the call against without it: the points of the last mesh, over the largest coordinate | `>= 1e-9` | as K3 for the layered step; the points follow from the prescribed motion and the smoothing alone, so without the reach they are equal bits | 1e-7, from X3 |
 
 No library line and no limit changes. The first line of the committed patch of MU8 names K5 from now on.
+
+## Amendment 5 (2026-12-22, after MU9, before the run of K6): the hinged body of K hardly moves
+
+MU2 to MU8 were caught. **MU9 was not caught by K1**, the row named for it: with the strong step cutting by the point numbers, K1 of the hinged body is met all the same.
+
+**Cause**, from a diagnostic on a temporary test file that is not committed, with and without MU9: in the ten steps the hinged body moves its wall by `1.1e-5` of the box, against `3.0e-2` for the prescribed rotation of the smoothed run. The initial speed of 0.4 rad/s that the set-up gives does not act. By reading: `Body::new` recomputes the angular velocity of a hinge
+or of a rotation about an axis from the rate of its angle, which starts at zero, so the key `dynamic_mesh.six_dof.angular_velocity` is dropped without a word. The volume between the two cuts is of second order in the motion, so here it is below rounding. The two files do number their points differently (72 of 378), though less than intended: the reader numbers
+the points by their first use in the elements, so the random order of the nodes in the file is undone and only the first corners of the hexahedra count.
+
+So K1 of the hinged body, though met, says little about the cut of the strong step, and its set-up is not the one registered. The dropped key is a fault of the library outside this item: it is not mended here, and the addendum names it as a follow-up.
+
+**New row**, one run, not run before, then MU9 against it. The body is that of K with a torsion spring (`torsion_stiffness = 40000`, `torsion_rest_angle = 0.1`, inertia 1000) in place of the initial speed, so it turns by about `0.1 (1 - cos(6.32 * 0.2)) = 0.07` rad:
+
+| Id | Check | Limit | Source | Estimate |
+| --- | --- | --- | --- | --- |
+| K6 | the turning hinged body from the two files with the call: velocity, pressure | `<= 1e-12` each | the acceptance, as K1 | 1e-14 |
+| K6 | its points have moved, over the largest coordinate | `>= 1e-2` | the smoothed run moves by 3.0e-2 | 2e-2 |
+
+If MU9 is not caught by K6 either, that is recorded as a mutation that no row catches. No library line and no limit changes.
