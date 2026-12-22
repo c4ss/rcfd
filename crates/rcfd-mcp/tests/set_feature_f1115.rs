@@ -119,8 +119,14 @@ impl Bench {
             .collect()
     }
 
-    /// All diagnostics of `validate_case`.
+    /// The diagnostics of `validate_case`: every page repeats the whole list (ADR 1360 amendment 4).
     fn validate(&mut self, case: &str) -> Vec<Value> {
+        let v = ok(&self.mcp.call("validate_case", json!({"case": case})));
+        v["diagnostics"].as_array().unwrap().clone()
+    }
+
+    /// The diagnostics of every page of `validate_case` added up (the records of T4 and T4b).
+    fn validate_pages(&mut self, case: &str) -> Vec<Value> {
         let mut out = Vec::new();
         let mut offset = 0;
         loop {
@@ -160,8 +166,9 @@ fn open_plane() -> String {
 }
 
 /// The toggles of T1 and T3: every switch form, flow and solid, TOML and JSON, the key absent and at off. `fixed`: with
-/// the set-ups corrected by ADR 1360 amendment 3.
-fn toggles(fixed: bool) -> Vec<Toggle> {
+/// the set-ups corrected by ADR 1360 amendment 3; `off_before`: the solid collection
+/// is a feature the file does not have (amendment 4).
+fn toggles(fixed: bool, off_before: bool) -> Vec<Toggle> {
     let t = |name, file, text: String, feature, args| Toggle {
         name,
         file,
@@ -250,8 +257,12 @@ fn toggles(fixed: bool) -> Vec<Toggle> {
             "solid collection",
             toml,
             s,
-            "loads",
-            json!({"regions": {"loads.q.set": "wetted"}, "params": {"loads.q": {"kind": "pressure", "pressure": 500.0}}}),
+            if off_before { "supports" } else { "loads" },
+            if off_before {
+                json!({"regions": {"supports.q.set": "root"}, "params": {"supports.q": {"component": "x", "stiffness": 1.0e5}}})
+            } else {
+                json!({"regions": {"loads.q.set": "wetted"}, "params": {"loads.q": {"kind": "pressure", "pressure": 500.0}}})
+            },
         ),
         t(
             "JSON in the writer's layout",
@@ -265,9 +276,13 @@ fn toggles(fixed: bool) -> Vec<Toggle> {
 }
 
 /// T1, N2 and T3.
-fn bytes_back(fixed: bool) {
-    let mut b = Bench::new(if fixed { "t1b" } else { "t1" });
-    let all = toggles(fixed);
+fn bytes_back(fixed: bool, off_before: bool) {
+    let mut b = Bench::new(match (fixed, off_before) {
+        (false, _) => "t1",
+        (_, false) => "t1b",
+        _ => "t1c",
+    });
+    let all = toggles(fixed, off_before);
     let (mut back, mut differ, mut kept, mut writes) = (0, 0, 0, 0);
     for t in &all {
         for f in ["cases/a.toml", "cases/a.json"] {
@@ -395,7 +410,7 @@ fn t4_diagnostics_are_those_of_validate_case() {
             .map(|r| r["path"].clone())
             .collect();
         let want: Vec<Value> = b
-            .validate(c)
+            .validate_pages(c)
             .into_iter()
             .filter(|d| match d["code"].as_str().unwrap() {
                 "VC240" | "VC250" => {
@@ -820,12 +835,18 @@ fn r1_edit_case_refuses_as_the_base_does() {
 #[test]
 #[ignore = "ADR 1360 amendment 3: record of a set-up defect; t1b is the corrected check"]
 fn t1_t3_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
-    bytes_back(false);
+    bytes_back(false, false);
 }
 
 #[test]
+#[ignore = "ADR 1360 amendment 4: record of a set-up defect; t1c is the corrected check"]
 fn t1b_t3b_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
-    bytes_back(true);
+    bytes_back(true, false);
+}
+
+#[test]
+fn t1c_t3c_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
+    bytes_back(true, true);
 }
 
 #[test]
@@ -877,9 +898,7 @@ fn about(all: &[Value], feature: &str, paths: &[Value]) -> Vec<Value> {
 
 /// T4b (ADR 1360 amendment 3): accepted calls against `validate_case` on the written file, refused calls against
 /// `validate_case` on the case written by hand.
-#[test]
-fn t4b_diagnostics_are_those_of_validate_case() {
-    let mut b = Bench::new("t4b");
+fn diagnostics(id: &str, b: &mut Bench, validate: fn(&mut Bench, &str) -> Vec<Value>) {
     let (c, h) = ("cases/a.toml", "cases/hand.toml");
     let cavity = "[mesh]\ngenerator = \"cavity_2d\"\nnx = 8\nny = 8\n\n[physics]\nnu = 0.01\n\n[boundaries.lid]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\n[boundaries.walls]\nvelocity = \"fixed\"\n";
     let heated = format!("{cavity}\n[energy]\nenabled = true\n");
@@ -904,12 +923,12 @@ fn t4b_diagnostics_are_those_of_validate_case() {
         let v = b.set(c, feature, true, &args);
         let regions = v["state"]["regions"].as_array().unwrap();
         let paths: Vec<Value> = regions.iter().map(|r| r["path"].clone()).collect();
-        let want = about(&b.validate(c), feature, &paths);
+        let want = about(&validate(b, c), feature, &paths);
         let got = v["diagnostics"].as_array().unwrap();
         equal += usize::from(*got == want);
         open += count(got, "VC240");
         println!(
-            "T4b {feature}: {} diagnostics, {} by validate_case",
+            "{id} {feature}: {} diagnostics, {} by validate_case",
             got.len(),
             want.len()
         );
@@ -928,20 +947,31 @@ fn t4b_diagnostics_are_those_of_validate_case() {
         let r = b.call(c, feature, true, &json!({}));
         let e = &r["structuredContent"]["error"];
         let got = about(e["data"]["diagnostics"].as_array().unwrap(), feature, &[]);
-        let want = about(&b.validate(h), feature, &[]);
+        let want = about(&validate(b, h), feature, &[]);
         named += usize::from(e["code"] == 1003 && !got.is_empty() && got == want && b.read(c) == text);
         requires += count(&got, "VC240");
         conflicts += count(&got, "VC250");
         println!(
-            "T4b {feature} refused: {} diagnostics, {} by validate_case",
+            "{id} {feature} refused: {} diagnostics, {} by validate_case",
             got.len(),
             want.len()
         );
     }
     let ok = equal == n && open >= 1 && named == m && requires >= 1 && conflicts >= 1;
     println!(
-        "T4b: accepted {equal} of {n} equal, VC240 {open} (limit all, at least 1); refused {named} of {m} equal, VC240 {requires}, VC250 {conflicts} (limit all, at least 1 each): {}",
+        "{id}: accepted {equal} of {n} equal, VC240 {open} (limit all, at least 1); refused {named} of {m} equal, VC240 {requires}, VC250 {conflicts} (limit all, at least 1 each): {}",
         verdict(ok)
     );
     assert!(ok);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 4: record of a set-up defect; t4c is the corrected check"]
+fn t4b_diagnostics_are_those_of_validate_case() {
+    diagnostics("T4b", &mut Bench::new("t4b"), Bench::validate_pages);
+}
+
+#[test]
+fn t4c_diagnostics_are_those_of_validate_case() {
+    diagnostics("T4c", &mut Bench::new("t4c"), Bench::validate);
 }
