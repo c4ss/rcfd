@@ -1,0 +1,133 @@
+# ADR 1311: F-1269 registration: the uniform flow that diverges at a large eddy viscosity is the pressure lag of one corrector
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1269 on the branch and before the registered run.** A probe on a scratch copy came first, as the
+brief asks; it is disclosed below with its numbers. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief
+`docs/adr/briefs/f1269-sliding-high-viscosity.md` ([the brief](briefs/f1269-sliding-high-viscosity.md)) under
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1269-sliding-high-viscosity` at cdffae37c.
+Scratch folder `E:/projects/cfd/w49i-work/f1269-sliding-high-viscosity-scratch`.
+
+Size (agent): done; 0; 0; 0; 160000
+
+## Why
+
+[ADR 1304](1304-f1262-registration-bdf2-sliding-uniform-decay.md) amendment 2 found that a uniform flow on the turning annulus diverges with `k/omega = 0.5` at steps of 0.0075, with
+Euler and BDF2, and not with the rotor at rest. The cause was not looked for.
+
+## The cause, isolated on a scratch copy (disclosed)
+
+**It is not the sliding step.** It is the pressure lag of a step with one pressure corrector, described in
+[ADR 0073](0073-wave34b-tg-order-floor-pimple-one-corrector.md) R5. The set-up uses `PimpleSettings::pimple(nu, 3)`, which has **one** corrector, with its relaxation replaced by
+`alpha_u = alpha_p = 1`. In that model a lagged pressure error is multiplied per outer iteration by `kappa = (lambda - lambda_d)/(c0/dt + lambda)`, with `|kappa| <= D = lambda_d dt/c0`
+for every mode `0 <= lambda <= 2 lambda_d`; without relaxation the step multiplies it by `kappa^n_outer`.
+
+Set-up of the table: the annulus pair at 1 rad/s, uniform flow, 3 outer iterations, step 0.0075, Euler, laminar with `nu = 0.501` unless said; one thing changed at a time. *Growth* is the
+measured factor per step of the largest velocity error once it is constant; *estimate* is the existing estimate of ADR 0073 (`pressure_lag_check`, with `moving_mesh_lag` on).
+*Seeded* means a pseudo-random start pressure of size 1e-9.
+
+| Changed | Growth | Estimate |
+| --- | --- | --- |
+| nothing (no turbulence model) | 62.8 | 66.6 |
+| rotor at rest, not seeded | none in 100 steps | 61.9 |
+| **rotor at rest, seeded** | 58.6 | 61.9 |
+| **one fixed ring, no interface, ordinary step, seeded** | about 50 | 48.2 |
+| the same ring with BDF2 | about 18 | 16.4 |
+| rotor speed 0.1; 4 rad/s | 54; 87 | 62.6; 86.9 |
+| outer iterations 1, 2, 4, 6 | 3.2 and rising, 14.3, 257, 4290 | 4.0, 16.5, 271, 4546 |
+| BDF2, seeded | 21.5 | 21.4 |
+| k-omega SST, BDF2, seeded | 25.9 | 26.0 |
+| no non-orthogonal correctors; no `ddt_correction`; upwind | 62.9; 63.3; 64 | 66.4; 66.6; 66.6 |
+| **two correctors; three** | none | 0.02; 0.00 |
+| relaxation 0.8 and 0.5 (the defaults of `pimple`) | none | 0.54 |
+| consistent correctors | none | 0.61 |
+
+So the interface, its diffusive flux, the velocity history turned with the rotor, the turbulence model, the non-orthogonal part, the carry-over and the convection scheme do not cause it. The rotor
+at rest looked stable only because its pressure stays exactly zero: nothing seeds the growth. The turning mesh supplies rounding errors. The BDF2 runs that looked stable in ADR 1304 are of the same kind.
+
+**How it depends on the step.** `D` is proportional to `nu_eff dt/h^2` over `c0` (1 for Euler, 1.5 for BDF2) and the factor per step is its cube here. The seeded runs give, for `nu = 0.501`:
+
+| | decays (estimate) | grows (estimate) |
+| --- | --- | --- |
+| Euler | 0.0010 (0.23), 0.0014 (0.60), 0.0016 (0.87) | 0.0018 (1.22), 0.0022 (2.16) |
+| BDF2 | 0.0018 (0.38), 0.0022 (0.68) | 0.0026 (1.10), 0.0032 (1.98) |
+
+The speed of the rotor enters weakly (54 to 87 per step between 0.1 and 4 rad/s).
+
+**Two correctors at the recorded steps.** SST, not seeded, 100 steps: at most 1.1e-14 for Euler and BDF2, with 0.005, 0.0025, 0.0075 in turn and with 0.0075. **Rows A below are therefore not blind**;
+neither are R and C. The steps of G, L and S, and all rows W, were not run.
+
+## Who is affected
+
+- **No default case.** `solver.n_correctors` is 2 by default. No case, bench case or example project with `[mesh.sliding]` in the repository sets it to 1.
+- A case with `[mesh.sliding]` and `solver.n_correctors = 1` **gets no warning today**: `solver.pressure_lag_check` (default `warn`) is set but skipped on a moving mesh, because
+  `PimpleSettings::moving_mesh_lag` stays off. This is the defect to correct.
+- Library callers of `PimpleSettings::pimple` who set the relaxation to 1. The committed row F1 of ADR 1286 with SST (BDF2, 0.005, 40 steps, limit 1e-5) is one; by the table it lies above the limit and
+  passes because its seed is at rounding. Its order rows (`nu_eff` 0.012) lie below. No test is edited.
+- The divergence at `8 q720` noted in ADR 1286 has `nu_eff` 0.012 and `D` below 1. It is **not** explained by this.
+
+## Design
+
+**D1. The opt-in that keeps the flow uniform exists**: two correctors (`PimpleSettings::n_correctors`, `solver.n_correctors`, there the default). Nothing is added.
+
+**D2. The warning.** A run with `[mesh.sliding]` makes the check of `solver.pressure_lag_check` on its sliding steps: the case path sets `moving_mesh_lag` when a check is set. It works on copies of the
+step's matrices and changes no field. `warn` emits the located `pressure_lag` warning, which names `solver.n_correctors` and `solver.dt`; `raise` stops the run. `set_sliding_time_scheme` moves the
+check to step 2 for BDF2, whose first step is Euler, and back to 1, as the case path does.
+
+**D3. The step limit.** The run is warned of when the estimate reaches 1. By the model that is `D = 1`, `dt* = c0/lambda_d`. With the largest `lambda_d` of a cell, `sum_f nu |S_f| / (d_f V)`, this gives a step
+`dt_s` below which no mode grows, without an estimate.
+
+**D4. By name.**
+
+| Case | Decision |
+| --- | --- |
+| two or more correctors | no check at run time, as today; the set-up rule SV301 estimates them before the run, for `[mesh.sliding]` too, on the joined mesh at rest |
+| annulus, sector, planar and deforming sliding runs | the flag is set in one place for all |
+| `[dynamic_mesh]`, `[mesh.overset]` | unchanged: no check |
+| the check looks once, at step 1 or 2 | unchanged; an eddy viscosity that grows later is not seen |
+| library settings | unchanged; the text of `PimpleSettings::pimple` and `docs/dynamic-mesh.md` name the limit |
+| schema | no key, no text changed |
+
+## Checks
+
+A, C, R, G, L, S in `crates/rcfd-turb/tests/sliding_lag_f1269.rs`; W, D in `crates/rcfd-api/tests/sliding_lag_f1269.rs`. The library set-up is that of ADR 1304 V with `alpha_u = alpha_p = 1`, 3 outer iterations.
+*err* is the largest velocity error over the cells.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | SST, two correctors, Euler and BDF2, steps 0.005, 0.0025, 0.0075 in turn and 0.0075: err at every one of 100 steps | `<= 1e-10` | acceptance | 1.1e-14 (probe) | 9000 | code verification |
+| C | the same four runs with one corrector (control) | err passes 1e-2 within 100 steps | ADR 1304 amendment 2 | passes by step 27 | 4 | code verification |
+| R | not the sliding step: rotor at rest, and one fixed ring with `step`, laminar, Euler 0.0075, seeded: growth from step 5 to 6; the ring with two correctors: err(8)/err(1) | `>= 10`; `<= 1` | the model: `D^3` with `D > 10^(1/3)`; decay | 58, 50; 0.06 (probe) | 5; 16 | code verification |
+| G | growth against the estimate, laminar, seeded, one corrector: Euler 0.003, BDF2 0.0045, `(err(12)/err(8))^(1/4)` | within 10 % | ADR 0073 B4a | 5 % | 2 | code verification |
+| L- | below the limit, seeded: Euler 0.0015, BDF2 0.00225 | estimate `< 1` and err(100) `<=` err(1) | D3 | 0.73, 0.73; 0.1 | 1.4 | code verification |
+| L+ | above it, seeded: Euler 0.0020, BDF2 0.0030 | estimate `>= 1` and err(40) `>= 10` err(10) | D3 | 1.6, 1.6; 1e6 | 1.6 | code verification |
+| S | `dt_s` of D3 from the mesh, Euler, seeded: the estimate at `dt_s` and err(100)/err(1) | `< 1`; `<= 1` | D3 | `dt_s` 0.0011, 0.3; 0.2 | 3 | code verification |
+| W1 | annulus case, `nu = 0.5`, `pimple`, 3 outer iterations, relaxation 1, `n_correctors = 1`, step 0.0075, default check | one `pressure_lag` warning, at step 1, naming `solver.n_correctors` and `solver.dt` | acceptance | one | exact | code verification |
+| W2 | the same at step 0.001; with two correctors at 0.0075; with `off` | no such warning | D2, D4 | none | exact | code verification |
+| W3 | the same as W1 with `raise` | stopped at step 1, state `diverged` | ADR 0077 | stopped | exact | code verification |
+| W4 | sector case with SST (`k/omega` 0.5), one corrector, 0.0075 | one warning at step 1 | D4 | one | exact | code verification |
+| W5 | W1 as a library run with BDF2 | one warning, at step 2 | D2 | one | exact | code verification |
+| W6 | two correctors: `pressure_lag_preflight` of the sliding case | an estimate, `< 1` | D4 | 0.02 | exact | code verification |
+| D | W1 for 5 steps, `warn` against `off`: u, p, flux | equal bits | rule 3 | equal | exact | unchanged default output |
+| X | unedited: `baseline_hashes`; `--lib` of rcfd-fv, rcfd-turb, rcfd-api; rcfd-turb `sliding_bdf2_sst_f1047`, `sst_bdf2_decay_f1262`; rcfd-api `sliding_case_f303`, `sliding_sector_case_f711`, `sliding_planar_case_f729`, `sliding_bdf2_f1047`, `sliding_sst_f1046`, `sst_bdf2_decay_f1262`, `w35b_lag_check`, `setup_warnings_w49j`; `docs_site` | 0 failed | rules 3 and 7 | 0 failed | exact | unchanged default output |
+
+*Checked for degeneracy:* C shows that the runs of A can fail; the estimates of L lie on both sides of 1 and its seeds do not vanish. One registered run of the two new files. No row compares with a measurement.
+
+### Mutations
+
+In a copy with a build folder of its own.
+
+- MU1 `moving_mesh_lag` not set by the case path: W1. Committed beside the api test.
+- MU2 the check left at step 1 for BDF2: W5.
+- MU3 the estimate with one outer iteration in place of those of the step: G.
+- MU4 the second corrector skipped in the step: A.
+
+## Decision rule
+
+Every row with a limit met in the one registered run and each mutation caught: **done**. A row that misses is recorded with its limit and becomes an ignored
+`*_known_miss` test, and the item is **partial**.
+
+## What is not covered
+
+The onset with two or more correctors across thin cells (ADR 0214; SV301 estimates it before the run); an eddy viscosity that grows after the checked step; the check on `[dynamic_mesh]` runs
+(ADR 0223 Q2); the divergence at `8 q720` of ADR 1286; agreement with a measured case.
