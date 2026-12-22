@@ -841,7 +841,7 @@ fn warnings(r: &Value) -> Vec<String> {
 }
 
 #[test]
-fn v1_v2_the_arrays_of_the_vtu() {
+fn v1_the_arrays_of_the_vtu() {
     let mut c = Checks(Vec::new());
     let dir = project("arrays");
     let of_aluminium = STRENGTHS.replace("orthotropic_materials.ud", "materials.aluminium");
@@ -893,7 +893,42 @@ fn v1_v2_the_arrays_of_the_vtu() {
     );
     met += usize::from(ok);
     c.holds("V1 the added arrays", met == 4, &format!("{met} of 4"));
+    c.finish();
+}
 
+#[test]
+fn v2_shells_beside_solids() {
+    let mut c = Checks(Vec::new());
+    let dir = project("beside");
+    let (_, arrays) = outputs(&dir, "box", &box_case("ply_stresses = true\n"));
+    let vtu = std::fs::read_to_string(dir.join("out.vtu")).unwrap();
+    let types = vtu.split_once("Name=\"types\"").unwrap().1.split_once('>').unwrap().1;
+    let types: Vec<&str> = types.split_once('<').unwrap().0.split_whitespace().collect();
+    // VTK_QUAD is 9, VTK_HEXAHEDRON 12
+    let count = |t: &str| types.iter().filter(|x| **x == t).count();
+    let right = |name: &str| {
+        let v = &arrays[name];
+        v.len() == 24
+            && v.chunks(3).zip(&types).all(|(s, t)| {
+                if *t == "9" {
+                    s.iter().all(|x| x.is_finite())
+                } else {
+                    s.iter().all(|x| x.is_nan())
+                }
+            })
+    };
+    let expected = names(&[1, 2], &[1, 2], &[]);
+    let ok = count("9") == 4 && count("12") == 4 && added(&arrays) == expected && expected.iter().all(|n| right(n));
+    c.holds("V2 shells beside solids", ok, &format!("types {types:?}, {expected:?}"));
+    c.finish();
+}
+
+/// V2 as first written (amendment 2): it takes the first four cells for the plate, and the importer puts the box first.
+#[test]
+#[ignore = "ADR 1293 amendment 2: the record of run 1 of V2; the test assumed another order of the cells"]
+fn v2_run_1_with_the_plate_first() {
+    let mut c = Checks(Vec::new());
+    let dir = project("run1");
     let (_, arrays) = outputs(&dir, "box", &box_case("ply_stresses = true\n"));
     let on_plate = |name: &str| {
         // four quadrilaterals of the plate, then four hexahedra

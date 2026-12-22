@@ -168,20 +168,29 @@ fn box_case(keys: &str) -> String {
     s + GRAVITY
 }
 
-/// Case, digest of the `.vtu`, digest of the report.
+/// Case, digest of the `.vtu`, digest of the report without the paths of its output files.
 const DIGESTS: [(&str, u64, u64); 4] = [
+    ("t", 0xc194_d2fe_4106_8a1d, 0x369b_7878_36c4_1277),
+    ("p", 0x1fcd_e4f4_9683_2896, 0x4e65_b9f2_d20d_3af8),
+    ("strip", 0x95c8_579c_0df7_f4ac, 0x53de_b8ec_6364_9118),
+    ("box", 0x7ef9_78f0_248f_4f5f, 0x8e1e_aa8f_304a_4832),
+];
+
+/// The same with the whole report, as recorded for run 1.
+const RUN_1: [(&str, u64, u64); 4] = [
     ("t", 0xc194_d2fe_4106_8a1d, 0x9700_923f_ea3d_266d),
     ("p", 0x1fcd_e4f4_9683_2896, 0xb2d5_7af7_182b_77ba),
     ("strip", 0x95c8_579c_0df7_f4ac, 0xa6fc_0500_fd79_2f56),
     ("box", 0x7ef9_78f0_248f_4f5f, 0xeaf1_1f12_4512_261e),
 ];
 
-#[test]
-fn b1_the_bytes_without_the_keys() {
-    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("f1041_bits_{}", std::process::id()));
+/// The digests of the four cases, the report by `of_report`; fails naming the cases with others than `digests`.
+fn compare(tag: &str, digests: &[(&str, u64, u64)], of_report: fn(&str) -> u64) {
+    let dir =
+        std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("f1041_bits_{tag}_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let mut other = Vec::new();
-    for (name, vtu, report) in DIGESTS {
+    for (name, vtu, report) in digests.iter().copied() {
         let (mesh, case) = match name {
             "t" => (panel(true), panel_case(false) + GRAVITY + SPIN + PULL),
             "p" => (panel(false), panel_case(true) + GRAVITY + SPIN + PULL),
@@ -193,12 +202,34 @@ fn b1_the_bytes_without_the_keys() {
         let output = "\n[output]\nvtu = \"out.vtu\"\nreport = \"out.json\"\n";
         std::fs::write(&path, case + output).unwrap();
         run_solid_case_any(&path, None).unwrap();
-        let of = |f: &str| fnv(&std::fs::read(dir.join(f)).unwrap());
-        let got = (of("out.vtu"), of("out.json"));
+        let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
+        let got = (fnv(read("out.vtu").as_bytes()), of_report(&read("out.json")));
         println!("(\"{name}\", 0x{:016x}, 0x{:016x}),", got.0, got.1);
         if got != (vtu, report) {
             other.push(name);
         }
     }
     assert!(other.is_empty(), "other bytes: {other:?}");
+}
+
+/// The digest of a report without the lines of the paths of its output files, which hold the folder of the run.
+fn without_paths(report: &str) -> u64 {
+    let kept: Vec<&str> = report
+        .lines()
+        .filter(|l| !l.contains("out.json") && !l.contains("out.vtu"))
+        .collect();
+    assert_eq!(kept.len() + 2, report.lines().count());
+    fnv(kept.join("\n").as_bytes())
+}
+
+#[test]
+fn b1_the_bytes_without_the_keys() {
+    compare("b1", &DIGESTS, without_paths);
+}
+
+/// B1 as first written (amendment 2): the digests of the whole reports, which hold the folder of the run.
+#[test]
+#[ignore = "ADR 1293 amendment 2: the record of run 1 of B1; the report states paths with the process id"]
+fn b1_run_1_with_the_paths() {
+    compare("run1", &RUN_1, |r| fnv(r.as_bytes()));
 }

@@ -196,3 +196,20 @@ Written after the code and the tests compile, before the first run of any check.
   where the digests are recorded, and the main test does not.
 - **The coupon of 20 plies** of V1 has its uppermost ply of a material with a tenth of the strengths, so that `critical_ply` is 20 in
   every cell by construction.
+
+## Amendment 2 (2026-12-22, after run 1 on fba406e90 and before the corrected run)
+
+Run 1 missed two rows, B1 and V2, each by a fault of its test. No limit and no line of the library changes. The first forms stay
+as ignored records.
+
+- **B1, the digests of the report.** All four `.vtu` digests equal those of the base commit. The four report digests do not: a
+  report states the paths of its two output files, and the test's folder has the process id and the target folder in its name, so
+  no two runs can agree. The lines of the two paths are left out of the digest, the digests of the reports are recorded again from
+  the base commit, and those of the `.vtu` stay.
+- **V2, the order of the cells.** The test took the first four cells for the plate. The importer puts the hexahedra first
+  (cell types 12 12 12 12 9 9 9 9), and the arrays of run 1 are NaN on the 12s and finite on the 9s. The corrected test takes the
+  plate from the cell types of the file.
+
+The corrected run is made on this branch with `lead-batch5-1222` merged (two documentation files, asked for by the lead): both test
+files of F-1041 whole, `solid_case_shell_sections_f1040`, and the tests that read the examples of `docs/`: `build_mesh_solid_f1097`,
+`case_hashes_w48u`, `docs_site`. The mutations are not repeated: each was caught by the row it names, and none of those rows changes.
