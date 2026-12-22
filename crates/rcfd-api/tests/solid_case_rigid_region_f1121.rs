@@ -702,6 +702,7 @@ fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected() {
 }
 
 #[test]
+#[ignore = "ADR 1280 addendum 3: record; the mesh has no element set 'all'; the corrected checks follow"]
 fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected_2() {
     let mut c = Checks(Vec::new());
     let m = block_mesh();
@@ -769,6 +770,93 @@ fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected_2() {
     less.add_node_set("less", nodes).unwrap();
     let a = files("c2_n2_key", &less, &block_of_one(KEY, PULL));
     let b = files("c2_n2_hand", &less, &block_of_one(&by_hand("r", "less", middle), PULL));
+    c.holds("N2", a != b, &format!("bytes differ: {}", a != b));
+    c.finish();
+}
+
+#[test]
+fn b1_modes_and_motion_corrected_3() {
+    let mut c = Checks(Vec::new());
+    let m = block_mesh();
+    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let spin = "[rotating]\naxis = [0.0, 0.0, 1.0]\nspeeds = [0.0, 100.0]\nmodes = 3\n";
+    let analyses = [
+        ("modal", "[analysis]\ntype = \"modal\"\nmodes = 3\n".into()),
+        ("prestressed_modal", format!("{PULL}[prestressed_modal]\nmodes = 3\n")),
+        ("rotating", spin.into()),
+        (
+            "harmonic",
+            format!("{PULL}[harmonic]\nmodes = 4\nfrequencies = [100.0, 1000.0]\n"),
+        ),
+    ];
+    for (name, tables) in &analyses {
+        let a = files(&format!("c3_b1_{name}_key"), &m, &block(1.0, KEY, tables));
+        let b = files(&format!("c3_b1_{name}_hand"), &m, &block(1.0, &hand, tables));
+        same(&mut c, &format!("B1 {name}"), &a, &b);
+    }
+    let march = format!("{PULL}[transient]\ntime_step = 1.0e-5\nsteps = 5\n");
+    let refusal = |tag: &str, rigid: &str| -> Vec<(String, String)> {
+        let (_, r) = try_run(tag, &m, &block(1.0, rigid, &march));
+        let d = r.map(|_| ()).expect_err("refused");
+        d.into_iter().map(|d| (d.path, d.message)).collect()
+    };
+    let (a, b) = (
+        refusal("c3_b1_transient_key", KEY),
+        refusal("c3_b1_transient_hand", &hand),
+    );
+    c.holds("B1 transient", a == b, &format!("refusals {a:?} equal: {}", a == b));
+    c.finish();
+}
+
+/// The mesh with the element set `all` (addendum 3).
+fn with_all(mut m: SolidMesh) -> SolidMesh {
+    let all = (0..m.n_elements()).collect();
+    m.add_element_set("all", all).unwrap();
+    m
+}
+
+#[test]
+fn b1_static_b2_b3_b4_n2_corrected_3() {
+    let mut c = Checks(Vec::new());
+    let m = with_all(block_mesh());
+    let hand = by_box("zone", 1.07) + &by_hand("r", "zone", centre());
+    let a = files("c3_b2_key", &m, &block_of_one(&format!("{KEY}{POINT}"), PULL));
+    let point = by_box("zone", 1.07) + &by_hand("r", "zone", [0.25, 0.5, 0.75]);
+    let b = files("c3_b2_hand", &m, &block_of_one(&point, PULL));
+    same(&mut c, "B2", &a, &b);
+    let dir = dir_of("c3_centre_one", &m);
+    let one = SolidCase::parse_toml_in(&block_of_one("", PULL), &dir).unwrap();
+    let middle = set_mass_properties(&one.build().unwrap().model, "region")
+        .unwrap()
+        .centre;
+    let a = files("c3_b1_static_key", &m, &block_of_one(KEY, PULL));
+    let zone = by_box("zone", 1.07) + &by_hand("r", "zone", middle);
+    let b = files("c3_b1_static_hand", &m, &block_of_one(&zone, PULL));
+    same(&mut c, "B1 static", &a, &b);
+    let (a, _) = solved("c3_b4_key", &m, &block(1.0, KEY, PULL));
+    let (b, _) = solved("c3_b4_hand", &m, &block(1.0, &hand, PULL));
+    let equal = a.iter().zip(&b).filter(|(x, y)| x.to_bits() == y.to_bits()).count();
+    c.holds(
+        "B4",
+        equal == a.len(),
+        &format!("{equal} of {} displacements bit-equal", a.len()),
+    );
+    let two = with_all(two_mesh());
+    for (end, region) in [("a", "b"), ("b", "a")] {
+        let face = by_hand(end, "xmax", [2.0, 0.5, 0.5]);
+        let key = format!("{face}[rigid_sets.{region}]\nelement_set = \"region\"\n");
+        let hand = format!("{}{face}{}", by_box("zone", 1.07), by_hand(region, "zone", middle));
+        let a = files(&format!("c3_b3_{region}_key"), &two, &block_of_one(&key, PULL));
+        let b = files(&format!("c3_b3_{region}_hand"), &two, &block_of_one(&hand, PULL));
+        same(&mut c, &format!("B3 the region as '{region}'"), &a, &b);
+    }
+    // N2: the region without its last node, as a node set of the mesh.
+    let mut less = with_all(block_mesh());
+    let mut nodes: Vec<usize> = (0..27 + 9).filter(|&i| less.nodes()[i][0] > 0.05).collect();
+    nodes.pop();
+    less.add_node_set("less", nodes).unwrap();
+    let a = files("c3_n2_key", &less, &block_of_one(KEY, PULL));
+    let b = files("c3_n2_hand", &less, &block_of_one(&by_hand("r", "less", middle), PULL));
     c.holds("N2", a != b, &format!("bytes differ: {}", a != b));
     c.finish();
 }
