@@ -21,8 +21,8 @@ Two strands. **Particles:** one-way Lagrangian tracking in the new crate `rcfd-p
 
 - **ADR 0796 answered** (2026-11-25): the form of the cavitation mass source stays, since decision D of ADR 0056 derives it for incompressible phases; the cap of the order stays as the registered rule of ADR 0762. The maintainer chose to remove the copy of the first source from the wiki and to keep the citation, because its arXiv page and its PDF do not agree on the licence.
 
-> [!warning] Contradiction
-> ADR 0796 (answer 3, 2026-11-25) removes the copy, but `wiki/raw/folden-aschmoneit-2023-cavitation-models.pdf` is still tracked (seen 2026-12-22 at d9f1af34a). The removal is the lead's to do ([[ref-folden-aschmoneit-2023-cavitation-models]]).
+> [!note]
+> ADR 0796 (answer 3, 2026-11-25) removes the copy of the paper; it was removed from `wiki/raw/` on 2026-12-22 ([[ref-folden-aschmoneit-2023-cavitation-models]]).
 
 - **VOF defaults since ADR 0114:** "The three VOF opt-ins of ADRs 0103, 0106 and 0108 become the library defaults together: component diagonal, full viscous stress, and height-function curvature with the ADR 0108 CSF fallback built in (F-055). The user lifted the bit-identical-default rule for this one change." New `multiphase` keys give the opt-outs; the final gate gave "2010 passed / 0 failed / 633 ignored with no hash re-recorded".
 - **F-055 stays partial** (ADR 0114): "The reworded F-055 bubble clause is a known miss: on 160 x 320, y_c(3) 1.079454 is 0.0004 below [1.0799, 1.0817] and V_c,max 0.241615 is 0.0001 below [0.2417, 0.2421], with phase volume met." The dam-break position clause "still lacks data". Its status moved during the chain: set done by ADR 0096 ("its reference values are now read and the bubble and dam break tests pass"), kept done "as the user decided" in ADR 0100 despite the refinement miss, and "stays partial" from ADR 0103 on.
