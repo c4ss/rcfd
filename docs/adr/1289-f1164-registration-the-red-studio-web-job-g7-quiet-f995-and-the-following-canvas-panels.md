@@ -290,3 +290,10 @@ every 30 s, is caught there).
 `runs-f1164.spec.ts`'s. (b) Let G7 look only after two reading periods (2800 ms) of noting, so that its own bound is in force and a
 Studio that does not read again fails; one more edit of the spec, with a new check. Recommendation: (a), since (b) would
 test the same promise twice.
+
+## Addendum 6: question 5 answered (a), and the comment corrected (2026-12-22)
+
+The maintainer took option (a) of question 5 on 2026-12-22 (third list, 3): G7 stays as approved. Two comments of
+`runs.spec.ts` that claimed more than the test checks now say what is true: the bound in time applies only to a look made at
+least `RUN_POLL_MS` + `FEED_POLL_MS` after the noting began, which did not happen in the 80 hosted runs of R4, and how recent the
+step is, is checked by `runs-f1164.spec.ts`. No line of code of the test is changed, so nothing is run again. G4 is still open.
