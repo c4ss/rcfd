@@ -856,6 +856,12 @@ pub enum Load {
         /// One gradient per node, K/m.
         gradient: Vec<f64>,
     },
+    /// A force of its own on each listed node, N (ADR 1282 D6); a node may be listed more than once.
+    #[non_exhaustive]
+    NodalForces {
+        /// The nodes and their forces.
+        values: Vec<(usize, Vec3)>,
+    },
 }
 
 impl Load {
@@ -931,6 +937,10 @@ impl Load {
     /// Gravity on the whole model.
     pub fn gravity(acceleration: Vec3) -> Load {
         Load::Gravity { acceleration }
+    }
+    /// A force of its own on each listed node (ADR 1282 D6).
+    pub fn nodal_forces(values: Vec<(usize, Vec3)>) -> Load {
+        Load::NodalForces { values }
     }
     /// The centrifugal load of a rotation about `axis` through `origin` at `omega`.
     pub fn centrifugal(axis: Vec3, origin: Vec3, omega: f64) -> Load {
@@ -1010,6 +1020,8 @@ pub struct SolidModel {
     incompatible_mode_trust_region: bool,
     /// ADR 0635 D2: the centrifugal load of a Shell4 layup takes the force of its first mass moment (default `false`).
     layup_first_moment_force: bool,
+    /// ADR 1282 D5: point masses (node, kg) without stiffness, in the order added (default none).
+    nodal_masses: Vec<(usize, f64)>,
 }
 
 impl SolidModel {
@@ -1028,7 +1040,42 @@ impl SolidModel {
             incompatible_mode_warm_start: false,
             incompatible_mode_trust_region: false,
             layup_first_moment_force: false,
+            nodal_masses: Vec::new(),
         }
+    }
+
+    /// Adds a point mass at a node (ADR 1282 D5): on the diagonal of the three translations in [`crate::mass::consistent`],
+    /// and in the gravity, centrifugal and Euler loads at the node's own position. It has no rotary inertia. The mass
+    /// properties of an element set ([`crate::mass::set_mass_properties`]) do not count it; the spin-softening and Coriolis
+    /// matrices refuse a model that has one. Refuses a node that does not exist and a mass that is not positive and finite.
+    pub fn add_nodal_mass(&mut self, node: usize, mass: f64) -> Result<()> {
+        let n_nodes = self.mesh.nodes().len();
+        if node >= n_nodes {
+            return Err(FemError::MissingNode {
+                role: "nodal mass",
+                node,
+                n_nodes,
+            });
+        }
+        positive_finite("nodal mass", mass)?;
+        self.nodal_masses.push((node, mass));
+        Ok(())
+    }
+
+    /// The point masses (node, kg), in the order added.
+    pub fn nodal_masses(&self) -> &[(usize, f64)] {
+        &self.nodal_masses
+    }
+
+    /// Refuses a model with point masses, for an operation that does not take them (ADR 1282).
+    pub(crate) fn refuse_nodal_masses(&self, operation: &str) -> Result<()> {
+        if self.nodal_masses.is_empty() {
+            return Ok(());
+        }
+        Err(FemError::InvalidValue {
+            key: "nodal mass",
+            reason: format!("{operation} does not take the nodal masses of the model (ADR 1282)"),
+        })
     }
 
     /// Whether the centrifugal load of a Shell4 layup takes the force of its first mass moment (ADR 0635 D2).
@@ -1740,6 +1787,18 @@ impl SolidModel {
                 }
                 for &g in gradient {
                     finite("gradient", g)?;
+                }
+            }
+            Load::NodalForces { values } => {
+                for (node, force) in values {
+                    if *node >= n {
+                        return Err(FemError::MissingNode {
+                            role: "nodal force",
+                            node: *node,
+                            n_nodes: n,
+                        });
+                    }
+                    finite_vec("force", *force)?;
                 }
             }
         }

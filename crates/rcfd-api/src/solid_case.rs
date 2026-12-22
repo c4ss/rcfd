@@ -52,6 +52,9 @@
 //! without these keys takes the path it took before.
 //!
 //! F-1120 (ADR 1279): `mesh.excluded_sets` lists element sets left out of the model with the nodes only they use.
+//!
+//! F-1122 (ADR 1282): `[load_only.<name>]` with `element_set` makes an element set carry loads and mass but no stiffness
+//! ([`load_only_schema`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
 use rcfd_core::settings::{Schema, SettingsTree};
@@ -107,6 +110,8 @@ pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
 mod nl_retry;
 pub use nl_retry::increment_warnings;
 mod random_keys;
+mod load_only;
+pub use load_only::load_only_schema;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -619,6 +624,8 @@ pub struct SolidSetup {
     pub time_random: Option<Part2Analysis>,
     /// The speed history of `[transient]` (ADR 1121); `None` without `[transient.speed_history]`.
     pub speed_history: Option<SpeedHistory>,
+    /// What the report says of `[load_only]` (ADR 1282); `None` without the table.
+    pub load_only: Option<Value>,
     text: String,
 }
 
@@ -807,11 +814,14 @@ impl SolidCase {
         // without them takes the path it took before.
         // ADR 0867 D1: the table `[nonlinear]` likewise, against its own schema.
         // F-1068 (ADR 1028 D2): `[mass_properties]` likewise, before the others.
-        let (without_mp, mp) = mass_props::split(&raw);
-        let (without_nl, nl) = split_nonlinear(without_mp.as_ref().unwrap_or(&raw));
+        // F-1122 (ADR 1282 D1): `[load_only]` likewise, before all.
+        let (without_lo, lo) = load_only::split(&raw);
+        let rest = without_lo.as_ref().unwrap_or(&raw);
+        let (without_mp, mp) = mass_props::split(rest);
+        let (without_nl, nl) = split_nonlinear(without_mp.as_ref().unwrap_or(rest));
         // F-842 (ADR 1270 D1): `nonlinear.indefinite_retry` is read from the raw file by its own reader, outside the schema.
         let nl = nl.map(nl_retry::without_retry);
-        let base = without_nl.as_ref().unwrap_or(without_mp.as_ref().unwrap_or(&raw));
+        let base = without_nl.as_ref().unwrap_or(without_mp.as_ref().unwrap_or(rest));
         let (main, ext) = split_intermediate(base);
         // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
         let ext = ext.map(without_campbell);
@@ -846,6 +856,9 @@ impl SolidCase {
         if let Some(nl) = &nl {
             collect_errors(&nonlinear_schema(), nl, "", &mut errs);
         }
+        if let Some(lo) = &lo {
+            collect_errors(&load_only_schema(), lo, "", &mut errs);
+        }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
             for e in &mut errs {
@@ -877,6 +890,7 @@ impl SolidCase {
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.excluded_sets_errors());
+        errs.extend(case.load_only_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1556,6 +1570,14 @@ impl SolidCase {
         }
         errs.extend(self.orthotropic_materials(&mut model));
         errs.extend(self.rate_materials(&mut model));
+        // F-1122 (ADR 1282 D2): the structure in place of the whole mesh.
+        let load_only = match self.load_only(&mut model) {
+            Ok(l) => l,
+            Err(e) => {
+                errs.extend(e);
+                return Err(errs);
+            }
+        };
         let mut constraint_sets = Vec::new();
         for name in sorted_names(&d["constraints"]) {
             let v = &d["constraints"][&name];
@@ -1595,13 +1617,14 @@ impl SolidCase {
             let set = str_at(v, "set");
             let path = format!("loads.{name}");
             let kind = str_at(v, "kind");
+            let mesh = load_only::load_mesh(load_only.as_ref(), &model);
             let missing = match kind {
-                "traction" | "pressure" => model.mesh().surface_set(set).is_none().then(|| {
-                    let known = list(model.mesh().surface_set_names().collect());
+                "traction" | "pressure" => mesh.surface_set(set).is_none().then(|| {
+                    let known = list(mesh.surface_set_names().collect());
                     format!("surface set '{set}' does not exist (surface sets: {known})")
                 }),
-                "nodal_force" => model.mesh().node_set(set).is_none().then(|| {
-                    let known = list(model.mesh().node_set_names().collect());
+                "nodal_force" => mesh.node_set(set).is_none().then(|| {
+                    let known = list(mesh.node_set_names().collect());
                     format!("node set '{set}' does not exist (node sets: {known})")
                 }),
                 _ => None,
@@ -1620,6 +1643,13 @@ impl SolidCase {
                     Load::centrifugal(vec3_of(&floats(v, "axis")), origin, f64_at(v, "speed"))
                 }
                 _ => Load::gravity(vec3_of(&floats(v, "acceleration"))),
+            };
+            let load = match load_only::mapped(load_only.as_ref(), load) {
+                Ok(l) => l,
+                Err(m) => {
+                    errs.push(diag(t, &format!("{path}.set"), m));
+                    continue;
+                }
             };
             if unloaded.is_some() {
                 named_loads.push((name.clone(), load.clone()));
@@ -1787,6 +1817,7 @@ impl SolidCase {
             advanced: self.advanced_analysis(),
             time_random,
             speed_history: self.speed_history()?,
+            load_only: load_only.map(|l| l.report),
             text: self.text.clone(),
         })
     }
@@ -2194,6 +2225,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    load_only::add_to_report(&mut r, setup);
     match outcome {
         SolidOutcome::Static { result, report } => {
             r.insert("analysis".into(), json!("static"));
@@ -2913,6 +2945,7 @@ fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outc
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    load_only::add_to_report(&mut r, setup);
     match outcome {
         IntermediateOutcome::Buckling(b) => {
             r.insert("analysis".into(), json!("buckling"));
@@ -4771,6 +4804,7 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    load_only::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
     match outcome {
@@ -5341,6 +5375,7 @@ fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &Ad
         "mesh".into(),
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
+    load_only::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!(analysis.table()));
     r.insert("unknowns".into(), json!(dofs.n_equations()));
     let AdvancedOutcome::DirectHarmonic(s) = outcome;
