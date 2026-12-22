@@ -438,8 +438,19 @@ fn r1_the_runs_agree() {
 // ---- zones, refusals, conditions ----
 
 #[test]
+#[ignore = "ADR 1281 amendment 1: defective set-up, a case reads no node sets of a native file; z1_corrected replaces it"]
 fn z1_the_other_zones_are_renumbered() {
     let dir = folder("z1");
+    zones_renumbered(|m| built(&text(&write(m, &dir, "z"), &["block"], "")));
+}
+
+#[test]
+fn z1_corrected() {
+    let case = parse(&text("unread.rcfdmesh", &["block"], ""));
+    zones_renumbered(|m| rcfd_api::mesh_exclude::apply(&case, m.clone()).unwrap());
+}
+
+fn zones_renumbered(reduce: impl Fn(&Mesh) -> Mesh) {
     let g = grid_a();
     let mut m = g.whole();
     let x4 = m.points()[4][0];
@@ -465,7 +476,7 @@ fn z1_the_other_zones_are_renumbered() {
     m.add_node_set("nodes", nodes).unwrap();
     m.add_node_set("core", core.to_vec()).unwrap();
     m.add_node_set("mixed", vec![0, core[0], core[1] + 1]).unwrap();
-    let r = built(&text(&write(&m, &dir, "z"), &["block"], ""));
+    let r = reduce(&m);
     let names = |z: &[rcfd_mesh::Zone]| z.iter().map(|z| z.name.clone()).collect::<Vec<_>>();
     let dx = 0.9 / 12.0;
     let across: Vec<usize> = (0..r.n_cells())
@@ -649,22 +660,34 @@ fn k2_k3_the_cut_patch_needs_its_boundary_and_the_zone_is_gone() {
 // ---- the defaults and the inventory ----
 
 #[test]
+#[ignore = "ADR 1281 amendment 1: defective set-up, finds the word in the path of the mesh file; d1_corrected replaces it"]
 fn d1_without_a_zone_nothing_changes() {
-    let dir = folder("d1");
+    defaults(false);
+}
+
+#[test]
+fn d1_corrected() {
+    defaults(true);
+}
+
+/// `strip`: the path of the mesh file is not searched.
+fn defaults(strip: bool) {
+    let dir = folder(if strip { "d1c" } else { "d1" });
     let m = grid_a().whole();
     let a = write(&m, &dir, "a");
     let plain = parse(&text(&a, &[], &ra()));
     let empty = parse(&format!("{}[mesh.exclude]\nzones = []\n", text(&a, &[], &ra())));
+    let trace = |t: String| {
+        let t = if strip { t.replace(&a, "") } else { t };
+        t.contains("exclude")
+    };
     let hash = |c: &Case| build_mesh(c).unwrap().content_hash();
     let whole = built(&text(&a, &[], "")).content_hash();
     report(
         "D1",
         &[
-            ("no trace in the text".into(), !plain.to_toml().contains("exclude")),
-            (
-                "no trace in the JSON".into(),
-                !plain.to_json_string().contains("exclude"),
-            ),
+            ("no trace in the text".into(), !trace(plain.to_toml())),
+            ("no trace in the JSON".into(), !trace(plain.to_json_string())),
             (
                 "the mesh as read".into(),
                 hash(&plain) == whole && whole == m.content_hash(),

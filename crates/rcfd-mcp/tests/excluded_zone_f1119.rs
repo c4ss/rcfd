@@ -55,11 +55,11 @@ fn cases(tag: &str) -> McpServer {
     server(&dir, Policy::default())
 }
 
-fn validate(s: &McpServer, case: &str) -> Value {
+fn validate(s: &McpServer, case: &str, limit: usize) -> Value {
     ok(&call(
         s,
         "validate_case",
-        json!({"case": format!("cases/{case}.toml"), "limit": 500}),
+        json!({"case": format!("cases/{case}.toml"), "limit": limit}),
     ))
 }
 
@@ -87,9 +87,19 @@ fn node(v: &Value, id: &str) -> Value {
 const AT: &str = "mesh.exclude.zones";
 
 #[test]
+#[ignore = "ADR 1281 amendment 1: defective set-up, 500 settings a page leave no room for setup_graph; v1_corrected replaces it"]
 fn v1_validate_case_takes_the_key() {
-    let s = cases("f1119-v1");
-    let v = validate(&s, "plain");
+    takes_the_key("f1119-v1", 500);
+}
+
+#[test]
+fn v1_corrected() {
+    takes_the_key("f1119-v1c", 1);
+}
+
+fn takes_the_key(tag: &str, limit: usize) {
+    let s = cases(tag);
+    let v = validate(&s, "plain", limit);
     let c = codes(&v);
     println!("V1 plain: {c:?}");
     assert_eq!(v["ok"], true);
@@ -102,12 +112,12 @@ fn v1_validate_case_takes_the_key() {
     );
     assert_eq!(node(&v, "patch:block")["state"], "mesh");
 
-    let c = codes(&validate(&s, "porous"));
+    let c = codes(&validate(&s, "porous", limit));
     println!("V1 porous: {c:?}");
     let named = |code: &str| c.contains(&(code.to_string(), "sources.p.cell_zone".to_string()));
     assert!(named("VC200") || named("VC220"));
 
-    let c = codes(&validate(&s, "moving"));
+    let c = codes(&validate(&s, "moving", limit));
     println!("V1 moving: {c:?}");
     assert!(c.contains(&("VC250".into(), AT.into())) && c.contains(&("VC101".into(), AT.into())));
 }
@@ -149,13 +159,13 @@ fn v3_list_features_holds_the_feature() {
 fn h1_the_zone_has_the_role_excluded() {
     let s = cases("f1119-h1");
     let excluded = json!({"flow": "excluded"});
-    assert_eq!(node(&validate(&s, "plain"), "cell_zone:block")["roles"], excluded);
+    assert_eq!(node(&validate(&s, "plain", 1), "cell_zone:block")["roles"], excluded);
     let zone = |case: &str| {
         let r = inspect(&s, case).into_iter();
         r.filter(|r| r["entity"] == "cell_zone").collect::<Vec<_>>()
     };
     assert_eq!(zone("plain")[0]["roles"], excluded);
-    let v = validate(&s, "solid");
+    let v = validate(&s, "solid", 1);
     let d: Vec<&Value> = v["diagnostics"]
         .as_array()
         .unwrap()
