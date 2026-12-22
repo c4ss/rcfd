@@ -1,0 +1,80 @@
+# ADR 1324: F-1215 registration: a CI job that builds the rcfd_py wheel and runs its cavity test on Windows and Linux
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1215 and before any run of its checks.** Results go in addenda
+at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. There is no brief file: the lead gave the task
+by message. It follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch
+`f1215-python-wheel-ci`, base d1659c0e4, scratch folder `E:/projects/cfd/w49i-work/f1215-python-wheel-ci-scratch`.
+
+Size (agent): done; 0; 0; 0; 150000
+
+## The acceptance (F-1215, `docs/roadmap.json`)
+
+> Every limit not stated here is registered in the ADR before the run. A job of .github/workflows builds the rcfd_py wheel with maturin on Windows and on Linux, installs it in a fresh environment of one Python version per platform, and runs python/rcfd-py/tests/test_cavity.py with a release rcfd; both rows of ADR 1171 (C1 bit for bit, C2 within 0.02 of Ghia 1982 Table I) pass on both platforms in one dispatched run, and the committed mutation patch of that test fails there.
+
+Clauses: (a1) the job builds the wheel with maturin on both platforms; (a2) a fresh environment, one Python version per platform;
+(a3) the test with a release `rcfd`; (a4) C1 and C2 pass on both platforms in one dispatched run; (a5) the committed mutation
+patch fails the test there. The task adds: (t1) dispatch only; (t2) actions pinned by commit, `contents: read`, pinned pip
+packages, no secrets; (t3) nothing uploaded; (t4) a wheel that is wrong on purpose turns the job red.
+
+## What was read
+
+[ADR 1171](1171-f083-registration-a-pyo3-wheel-and-the-cavity-in-process.md) in full; `python/rcfd-py/`: `pyproject.toml`,
+`Cargo.toml`, `tests/test_cavity.py`, `tests/test_cavity.mutation-record.patch`; the workflows `ci.yml` and `gate-weekly.yml` for
+the pins and the toolchain; the `actions/python-versions` manifest (Python 3.14.11 exists for Windows and Ubuntu 24.04, x64)
+and the PyPI file lists of maturin 1.16.0 and numpy 2.5.5 (binary wheels exist for both platforms). No local build was made.
+The wheel has never been built on Linux.
+
+## Design
+
+**D1. The file** `.github/workflows/python-wheel.yml`: `workflow_dispatch` only, one job with a matrix of `windows-latest` and
+`ubuntu-24.04`, `fail-fast: false`, `timeout-minutes: 60`. No input, no schedule, no trigger on a push or a pull request.
+
+**D2. The versions**: Rust 1.99.0 (the gate's), Python 3.14.11, maturin 1.16.0, numpy 2.5.5: those of ADR 1171's run. pip installs
+binary wheels only (`--only-binary :all:`).
+
+**D3. The steps**: `cargo build --release --locked -p rcfd-cli`; an environment for the build with maturin; `maturin build --release
+--locked`; a second, fresh environment with numpy, in which the wheel is installed with `--no-index`, so that it can come from
+nowhere else; the import; the test from the repository root as ADR 1171 ran it. A step after it requires `Ran 2 tests` in the
+log, since a discovery that finds fewer tests must not pass.
+
+**D4. The mutation**: `git apply` of the committed patch, then the two halves of its `# expect-fail:` line as two commands, in the
+build environment. The first (`pip install`) must succeed; the second (the test) must fail and its log must name
+`FAIL: test_c1_`. A build that fails is a red job, not a caught mutation.
+
+**D5. No upload and no cache**: no `upload-artifact`, no cache action, no publishing command. The test logs are in the job's log
+and summary as text. Without a cache every run compiles everything; that is accepted for a job started by hand.
+
+**D6. How it is started before it is on the default branch.** GitHub lists a workflow for dispatch when its file is on the
+default branch or when it has had a run. If the dispatch on `gate/f1215-python-wheel` is refused, one commit there adds a `push`
+trigger limited to that branch, with the job skipped for a push; this gives the workflow its first run at no cost. The trigger
+is removed before the registered run, which is then a dispatched run of the final file. It is said in the addendum if used.
+
+## Checks
+
+Each row holds on both platforms (suffix -W Windows, -L Linux). "The run" is one dispatched run.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| W1 | a1 | `maturin build` in the run | exit 0 and exactly one wheel, tagged `cp39-abi3`, for `win_amd64` or a `manylinux` tag of `x86_64` | ADR 1171 W1; F-1215 acceptance | holds; the Linux tag was never seen | exact | code verification |
+| W2 | a2 | the wheel installed in a fresh environment of Python 3.14.11 that has numpy only | exit 0 | ADR 1171 W2; F-1215 acceptance | holds | exact | code verification |
+| W3 | a2 | `python -I -c "import rcfd_py"` there | exit 0, from that environment's folder | ADR 1171 W3 | holds | exact | code verification |
+| C1 | a3, a4 | `test_c1_fields_are_float64_arrays_equal_to_the_cli` with the release `rcfd` of the same job | bit for bit; the one-ulp control unequal | ADR 1171 C1; F-1215 acceptance | holds; on Linux both programs are the same source, compiler and platform | exact | code verification |
+| C2 | a3, a4 | `test_c2_u_centreline_against_ghia_re100` | <= 0.02 | ADR 1171 C2; Ghia et al. (1982) Table I, Re = 100, via `cases/cavity/reference/ghia1982_u_centerline.csv` | 0.00316 (ADR 1171's result) | 6.3 | validation |
+| M1 | a5 | the committed patch in the run (D4) | the build succeeds, the test fails and names C1 | F-1215 acceptance; ADR 1171 M1 | holds; C2 fails too (1.013) | exact | code verification |
+| R1 | t4 | a second dispatched run, of a commit on the gate branch only that has the patch applied to `src/lib.rs` | both jobs red, at the test step | the task | holds | exact | code verification |
+| S1 | t1, t2, t3 | the final file, parsed as YAML: its triggers, permissions, `uses` lines and pip lines; and the run's artifact list | `workflow_dispatch` alone; `contents: read` alone; every `uses` a 40-digit commit; every package `==`; no `secrets`; 0 artifacts | the task | holds | exact | code verification |
+
+The equality of the Windows and the Linux numbers is not a check: C2's value on each is recorded.
+
+**Cost, estimated**: Windows 25 min, Linux 20 min of runner time per run (ADR 1171 measured 10 min 22 s for `rcfd` and 5 min 53 s for
+the wheel on a shared desktop). The measured minutes go in the addendum.
+
+**Decision rule.** Done if W1 to W3, C1, C2 and M1 hold on both platforms in one dispatched run and R1 and S1 hold. Partial if a
+row fails on one platform, with the measured number. A run that stops before the test starts because of a fault in the
+workflow file is not a measurement: the file is corrected, and every such run is listed. A run in which the test itself
+fails is a result and is not repeated to get another.
+
+**Not covered**: other Python versions (ADR 1171 did 3.9.13 on Windows), macOS, ARM, a published wheel, a schedule.
+`test_cavity.py` and its patch are not edited. No default of the solver can change: no source file is touched.
