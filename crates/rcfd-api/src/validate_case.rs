@@ -19,6 +19,9 @@
 //! F-1117 (ADR 1276) adds the role of every region per physics ([`participation`]) to the region nodes of the set-up graph,
 //! and VC260, a region with two roles in one physics.
 //!
+//! F-1118 (ADR 1301) adds VC261 to VC265, regions that do not take part in what the case uses them for
+//! ([`participation_checks`]).
+//!
 //! F-1247 (ADR 1299) adds MG004, a shell element set whose normals disagree ([`shell_normals`]).
 
 use crate::case::{locate_line, Case, Diagnostic};
@@ -72,6 +75,7 @@ pub struct Report {
 
 mod feature_rules;
 pub mod participation;
+pub(crate) mod participation_checks;
 pub mod setup_graph;
 mod shell_normals;
 
@@ -858,6 +862,9 @@ fn flow(input: &Input) -> Report {
         roles.mark_graph(&mut graph);
     }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
+    if mesh.is_some() {
+        participation_checks::flow(&case, &settings, input, &mut out);
+    }
     Report {
         kind: "flow",
         diagnostics: out,
@@ -981,6 +988,9 @@ fn solid(input: &Input) -> Report {
     })) {
         out.extend(roles.diagnostics(input));
         roles.mark_graph(&mut graph);
+    }
+    if built.is_some() {
+        participation_checks::solid(&case, input, &mut out);
     }
     Report {
         kind: "solid",
