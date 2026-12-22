@@ -1897,7 +1897,7 @@ Errors name the setting, for example `sources.bed.register: unknown register 'x'
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `initial.method` | `uniform` | `uniform` (the existing start, bit-identical), `potential` or `coarse` |
-| `initial.coarse_factor` | 2 | `coarse`: the cell counts of the generated mesh are divided by this factor (2 to 8) |
+| `initial.coarse_factor` | 2 | `coarse`: the cell counts of the generated mesh, or of the recipe of a built mesh file, are divided by this factor (2 to 8) |
 | `initial.coarse_iterations` | 200 | `coarse`: iteration cap of the coarse pre-solve |
 
 `potential` and `coarse` both apply to the steady `simple` / `simplec` algorithms. The start only changes the initial

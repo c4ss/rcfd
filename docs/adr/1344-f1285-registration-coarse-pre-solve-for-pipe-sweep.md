@@ -156,3 +156,10 @@ The pipe clause c5 of ADR 1343 is met by A1.
 Proposed status: done.
 
 > ADR 1344, 2026-12-22, done: initial.method = coarse takes pipe_sweep on the generator path and on a built pipe, dividing mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor; on a periodic and two open pipes the built file gives the generator path's bits at the start and after 5 iterations, and the start equals a transfer done by hand with 0 differing values; the families without the method keep their refusal texts (8 of 8), defaults keep their bits, 3 of 3 mutations caught.
+
+## Addendum 2 (2026-12-22): the schema doc of initial.coarse_factor names built meshes
+
+The lead decided this; it is not an answer of the maintainer: the text is in no golden, no generated page and no test, so it needs no approval. The second text of ADR 1343, addendum 1, is therefore made here, with the wording proposed there, in `crates/rcfd-api/src/schema.rs`; the row of `initial.coarse_factor`
+in `docs/case-schema.md` says the same. The first text, the description of `refine_case_mesh` with its golden, stays with the maintainer.
+
+Run after the edit, release, `rcfd-api` compiled anew: `baseline_hashes` 3 passed, `case_schema_page` 2, `ui_byte_identity_adr0730` 5, `ui_metadata_adr0730` 7, `docs_site` 2; 0 failed. The `docs_site` run was made before this addendum was written; it has no link.
