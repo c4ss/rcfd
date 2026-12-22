@@ -1457,7 +1457,8 @@ mod tests {
         use rcfd_mesh::sliding_periodic::PeriodicSlidingInterface;
         let case = Case::parse_toml(concat!(
             "[mesh]\ngenerator = \"annulus_3d_sector_cylindrical_interface\"\nsector_angle = 60.0\n",
-            "[mesh.sliding]\nangular_velocity = 1.0\n"
+            "[mesh.sliding]\nangular_velocity = 1.0\n",
+            "[solver]\nalgorithm = \"piso\"\nconvection = \"central\"\nnon_orthogonal_correctors = 6\ndt = 0.005\n"
         ));
         let case = case.unwrap_or_else(|d| panic!("{d:?}"));
         let angle = 60.0_f64.to_radians();

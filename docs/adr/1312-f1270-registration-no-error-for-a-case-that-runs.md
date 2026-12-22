@@ -116,3 +116,22 @@ Solid cases beyond class F; ignored tests; cases of the other crates' tests; a c
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1, 2026-12-22: the counts of the sweep, and a set-up of J3
+
+Written before any diagnostic of the sweep was read and before the registered run of J1 to J3. No limit is changed.
+
+**The brief** whose house rules hold for this branch is `docs/adr/briefs/f1034-land.md` ([the brief](briefs/f1034-land.md)); F-1270
+itself was issued by message.
+
+**Counts.** Class T: 2042 distinct cases from the 549 test programs of the four crates (none reached the 15 minutes), of them 65 built inside
+the programs `rcfd` and `rcfd-mcp` that the tests start; estimate 1500. The record of one (a run stopped by its test) is cut short; it is looked at by hand. Class F: 242 files, 233 tracked files and 9 cases written out from the texts in the
+Studio's tests and measuring scripts and in `python/tests`; estimate 250.
+
+**J3.** Its case text named no solver, and the default solver is refused with `[mesh.sliding]`, so the text did not parse when the lib tests
+ran as part of the sweep. It gains a `[solver]` table; nothing else of the test changes.
+
+**An existing test that this item's goal breaks.** The same runs show it: `crates/rcfd-api/tests/rotor_walls_f1250.rs` (ADR 1301, W3) records
+digests of the diagnostics of ten sliding cases, and those of the generated sector (`rotating` and `rest`, entries 2 and 7 of `RECORDED`) hold the two
+false MG002. Without them the digest is `0x29408f300d7c78bc`, the value recorded for the annulus. No form of a1 keeps the old digests. The
+test is not edited: its edit needs the maintainer's word (rule 2). It is left red, and named in the results.
