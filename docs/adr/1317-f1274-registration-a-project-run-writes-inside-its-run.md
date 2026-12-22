@@ -157,3 +157,18 @@ The tests were written and run on a copy of the base commit, for the digests and
 - Recorded, twice the same: E1 0x71b83afcae392b80, E2 0xdcac24429a971620.
 - Found beside it, not part of this item: a chain whose last stage does not converge and is accepted (`allow_unconverged`) ends with exit 0, and the runner
   records the run as `failed` ("the solver reported 'not_converged' (exit 5) but the process exited with 0").
+
+## Amendment 2 (2026-12-22, before the registered run)
+
+The branch takes in f1264-project-run-sandbox at 2748ed072 (ADR 1310 addenda 2 and 3, with f1306-approved-edits): the root of a run is now the nearest folder upwards with
+`rcfd-project.json`. Read against the rows, nothing built; no row and no limit changes:
+
+- W1, W2, W4, E1: the rule of the written names is about the run's output folder and asks no root. The tests' `project/` holds a manifest, so its root is what it was; `outside/` lies beside it.
+- L1: `validate_case` takes the workspace's folder, which always has the manifest, and the run now finds the same folder. The two still agree.
+- I1 gives `--root` itself.
+- S1: `list_inputs` takes the new root. A site places the files below `<mirror>/inputs/<id>`, inside the mirror's folder, with or without a manifest there.
+- E1, E2: the added key `response` (F-565) is in reports of `[random_vibration]` only, which no control has; the two recorded digests stay.
+
+B1 also runs `root_from_subfolder_f1264`, `validate_case_roots_f1264`, `approved_keys_f1306`, `mixing_plane_algorithm_f1306`, `feature_registry_f1230` and `solid_case_nl_transient_f1142`. Three
+tests are expected to fail until the maintainer answers on the patch of ADR 1310 addendum 3: `validate_case_shell_default_bits_f1247` (b1), `validate_case_shell_normals_f1247` (e1),
+`participation_checks_f1118` (e1). The hosted gate is one for F-1264, F-1265 and F-1274.
