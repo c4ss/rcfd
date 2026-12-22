@@ -117,7 +117,7 @@ The first target is a 120 mm axial computer fan. The aim is a parametric fan tha
 
 ### Studio, the new desktop application
 
-Studio treats a project as a folder holding many runs. You will be able to play a run back through time, run several in the background, and chat with Claude Code in a side panel, the Studio's only assistant: the local-model assistant of the old egui app was removed (F-838). The libraries underneath exist and are tested without a window: the project format, a background run service and a time-series store. The Studio is an Electron app that draws with three.js (WebGPU, or WebGL 2); see [the Studio plan](ui-restart-plan.md) and ADR 0800.
+Studio treats a project as a folder holding many runs. Today it plays a run back through time (F-810) and starts, queues, pauses and stops runs that go on in the background (F-807). Since 2026-11-26 it is meant as Claude's canvas ([ADR 0803](adr/0803-the-studio-as-claudes-canvas-record.md)): Claude Code, in its own terminal, does the work through the MCP server and shows results in the open Studio (`show_view`, F-976), and a person reads them there. It is the Studio's only assistant; the local-model assistant of the old egui app was removed (F-838). The Studio is an Electron app that draws with three.js (WebGPU, or WebGL 2); see [the guardrails](studio-guardrails.md), ADR 0800, and [the older plan](ui-restart-plan.md).
 
 ### Faster tests that stay strict
 
