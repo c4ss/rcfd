@@ -161,3 +161,70 @@ used elsewhere too, so the whole run is repeated: every crate of the workspace i
 folder of their own from now on.
 
 The corrected run is the full list of the registration, once.
+
+## Addendum 2: results (2026-12-22)
+
+The numbers are those of the corrected run (addendum 1; library code of 4eebd9ba0, tests of 48bbd7d03), made once after every crate
+of the workspace had been removed from the target folder. The rows met in the first run have the same numbers in both.
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| K | first run: 3 equal, then the set-up failed, 20 not measured; corrected run: `.vtu` and report equal, 24 of 24 | 24 of 24 | yes, in the corrected run |
+| KT | 24 of 24, in the corrected run | 24 of 24 | yes, in the corrected run |
+| KR | the two messages are equal: the mesh by hand misses the eigensolver's tolerance in the same digits | equal | yes |
+| C1 | 1.33e-5 (865.1093 Hz against 865.0978) | 1e-3 | yes |
+| C2 | 2.75e-14 | 1e-9 | yes |
+| N1 | 0.201 | >= 1e-3 | yes |
+| G1 | 1.39e-15 | 1e-8 | yes |
+| G2 | 1.11e-15 | 1e-8 | yes |
+| N2 | without `b` 0.155, without the masses 0.556 | >= 1e-8 | yes |
+| Y | 8 of 8 | 8 of 8 | yes |
+| L1 | refused at `solver` with its line, the message of the mesh by hand, no file | as stated | yes |
+| L2 | equal | equal | yes |
+| V1, V2 | as stated | as stated | yes |
+| X1 | all pass, unedited; first run: `nodal_mass_f1122` failed on a mutated binary (addendum 1); corrected run: passes | pass | yes, in the corrected run |
+
+**No combination gave a wrong result.** Only the two texts of D2 were wrong. **The role is no longer held**: the row of D1 breaks
+none of the tests of X1. The registry entry and the schema row stay out, as ADR 1282 records.
+
+**Mutations** (a copy with a target folder of its own, each made and run once, each log shows `rcfd-api` compiled again):
+
+| Id | Caught by | As registered |
+|---|---|---|
+| MU1 | V1, and V2 | yes |
+| MU2 | Y (3, 4 and 5) | yes |
+| MU3 | Y (1 and 2) | yes |
+| MU4 | KT | yes |
+| MU5 | K, and L2, C1, Y | yes |
+| MU6 | G1 (1.3e-5) and G2 (0.095), and C1, C2 | yes |
+| MU7 | G1 (0.13) | yes |
+
+MU6 passes K, since both sides of K use the same weights: K compares the exclusion alone, G and C the load-only part.
+
+**Rule 7.** `rustfmt --check` on the tracked `.rs` files of `rcfd-api` and `rcfd-mcp`: exit 0. Clippy of both with `--release --all-targets
+-- -D warnings`: exit 0. `git apply --check`: 379 of 379 patches.
+
+**Deviations.** (1) Addendum 1: the measure of the Tet10 modes, and the whole run repeated. (2) Clippy on the new tests was run
+before the first run and again before the corrected one.
+
+**What a user should know.** An exclusion that takes a part of a load-only set makes its mass and its loads smaller without a warning, as ADR 1279 D2
+says of every set. A static case that the exclusion leaves with a loose piece is refused at `solver`, which has a line only if the file has that
+table (D4).
+
+**Not run**: the ignored records; the other analyses of a combined case; rigid sets by element set (F-1121). The hosted gate is started
+after this addendum is committed; its result is the lead's to read.
+
+**Decision by the registered rule.** Every row is met and every mutation is caught. A correction of a faulty set-up leaves the decision to the lead.
+Proposed: **done**.
+
+Size (actual): done; 0; 0; 0; about 250000 (an estimate, not counted)
+
+## Open questions for the maintainer
+
+None. The question of ADR 1282 on the schema row and the registry entry stands; the role no longer depends on it.
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1285, 2026-12-22, done: load-only sets together with mesh.excluded_sets and with rigid sets over node sets of the case. The exclusion comes first: in six combinations on Hex8 and Tet10, static and modal, the .vtu bytes and the report equal those of a mesh made by hand without the excluded part (24 of 24); with half the block excluded the first frequency is within 1.3e-5 of the closed form (limit 1e-3); a rigid set on the shared nodes agrees with a model made by library calls to 1.4e-15 (limit 1e-8); 8 of 8 contradictory combinations are refused at key and line; validate_case and inspect_mesh give the role load_only, and VC260 where the set is also excluded or rigid; 7 of 7 mutations caught. Earlier miss, which stays on record: the first run did not reach 20 of the 24 comparisons, because its Tet10 modes missed the eigensolver's relative tolerance; the corrected set-up takes the backward measure.
