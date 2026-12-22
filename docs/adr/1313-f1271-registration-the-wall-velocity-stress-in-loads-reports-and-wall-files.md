@@ -171,3 +171,87 @@ What changes:
 - The key with its table, refusals, documentation and inventory row is kept on the local branch `f1271-wall-loads-key`.
 
 By the decision rule the verdict can now be **partial** at best, because the rows are met after an amendment and no case key selects the option.
+
+## Addendum 1 (2026-12-22): results
+
+**Verdict by the decision rule: partial.** Every row is met, after amendment 1: the case key is taken out, so the clause of the acceptance that a
+key selects the option is open. The registered run (5a2e3c957, with the key) and the run of the amendment (3bfac9967, with the setter) gave the
+same value in every row, digit for digit; they are also those of the exploratory run: same machine, same formulas.
+
+| id | limit | both runs |
+|---|---|---|
+| S1; S2 | `1e-2` | `6.03e-4`; `6.03e-4` (torque `-1.674505`, exact `-1.675516`) |
+| M1; M2 | `1e-2` | `4.32e-4`; `4.32e-4` (`-1.676241`) |
+| Q, S and M | equal bits | equal |
+| G blade, hub, casing; translation; plane wall | `1e-10`; 0; 0 | `2.1e-13`, `4.2e-14`, `2.6e-14`; 0; 0 |
+| GT | `1e-2` | `1.47e-4` (worst face `1.4e-1`, mean `1.7e-3` of `Omega`) |
+| H viscous, moment, second order, written shear | `1e-10` | `8.5e-13`, `8.9e-16`, `3.2e-14`, `4.2e-15` |
+| L1, key on; off | `1e-8` | `2.2e-15`; `1.9e-15` |
+| L2 | `1e-7` | `9.7e-11`; `9.2e-11` |
+| L3 | `1e-8` | `3.3e-15`; `2.3e-15` |
+| L4 | `1e-8` | `2.4e-11`; `3.3e-11` |
+| L5 | `1e-10` | `2.2e-16` |
+| LK, L1 to L5 | `>= 1e-3` | `3.5e-2`, `3.4e-2`, `3.2e-2`, `4.1e-2`, `4.2e-2` |
+| V | each | met (key, then setter) |
+| D | equal hash | equal |
+| F hub; casing | 0; `1e-2` | 0; `1.9e-4` |
+| X0 | pass | pass: 1904 passed, 0 failed, 538 ignored. `rcfd-fv` and `rcfd-post` were run whole at 5a2e3c957 (unchanged since), except that 67 heavy files that call no wall load (immersed, overset, multiphase, wave drive and the like) were stopped by hand after 8 s to free the machine: they did not finish and are left to the hosted gate. Five more were stopped the same way, do call a wall load, and were then run whole. With the key one test failed (amendment 1) |
+| NC1, S; M | `>= 0.3` | `0.375`; `0.374` |
+
+The tables of the exploratory measurement stand for the registered run too.
+
+**Mutations**, on a copy with a target folder of its own; the unmutated copy passed.
+
+| mutation | caught by |
+|---|---|
+| MU1 the written wall shear ignores the option (committed) | S2, M2, H |
+| MU2 the force reports ignore it | S1, M1, H, L1 to L4 |
+| MU3 the second-order report ignores it | H |
+| MU4 the sign of `wall_tilt` | G, GT, S, M, H, L5 |
+| MU5 four load sites on the owner cell | L1, L2, L3, L4, one each |
+
+All five were caught, by the rows the registration named and more.
+
+**The body of L1 and L2 turns freely**, not about one axis: with `rotation = "about_axis"` the key `dynamic_mesh.six_dof.angular_velocity` is
+accepted and has no effect, because the rate about the axis starts at zero and overwrites it (`sixdof.rs`, the projection of the single-axis state). Seen in
+the exploratory run, where such a body stayed at rest. Not changed here; proposed below.
+
+**One change of form**: the second-order report first chose its function before the call, which broke the context of `f1145_wall_force_report_component.mutation.patch`; it now
+evaluates the variant after the unchanged call. Changed before the registered run.
+
+**Checks of form.** rustfmt on the tracked files of `rcfd-fv`, `rcfd-post` and `rcfd-api`: clean. Clippy of the three with all targets and `-D
+warnings`: clean. All 409 mutation patches apply. `process_report.py --check`: only `docs/adr/index.md` is not current, the lead's file.
+
+**Existing tests, goldens, hash tables**: none edited, nothing additive.
+
+### Held: the case key
+
+`[solver.wall_loads] stress = "owner_cell" | "wall_velocity"`, with refusals, documentation, `schema_ui.toml` entry, inventory row and a test of its own, is one commit on
+the local branch `f1271-wall-loads-key` on top of 3bfac9967. Commit 575ac4368; its three tests, `ui_metadata_adr0730`, `case_schema_page`, `case_hashes_w48u` and `feature_registry_f1111` pass there (22 tests, `k1.log`). It breaks one existing test: `crates/rcfd-api/tests/sliding_deforming_case_f1044.rs`,
+`d1_a_case_without_the_table_and_the_schema_keep_their_bytes`, the row that compares the digest with `BASE_SCHEMA`. That constant holds the whole case schema of 970458bf0, so
+**every** later additive key breaks it. Options:
+
+1. D1 also removes `solver.wall_loads` before the digest: one line. The next key meets the same wall.
+2. D1 digests the `dynamic_mesh` section only, which is what F-1044 changed: the constant is recorded once more, and later keys elsewhere pass. **Recommended**: the
+   text, JSON and hash of whole cases are compared by the test's other rows and by `case_hashes_w48u`.
+3. No key: the option stays in the library.
+
+**Not covered**: as registered.
+
+Size (agent): partial; 1; 0; 1; 150000 (the bytes estimated, not counted)
+
+### Open questions for the maintainer
+
+Which of the three options for D1; with 1 or 2 the branch of the key can be merged as it is.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1313, 2026-12-22, partial: Simulation::set_wall_stress(WallStress::WallVelocity) takes the velocity gradient along a wall from the wall's own velocity (sixdof::wall_tilt, exact for rigid motions) in the force, moment and force_coefficient reports, the load of solved bodies, sliding rotors and rotating frames, and wall_shear and wall_y_plus of the output files. Between a turning and a resting cylinder (128 x 32) the report and the integral of the written wall shear are within 6.1e-4 of the closed-form torque over a fixed mesh and 4.4e-4 on a turning one (limit 1e-2). The default's written shear lacks 37.5 % there on every mesh, its report 1.6 %. On the shipped laminar fan passage the casing's written shear torque is 29.7 % too large by default, the reports are within 1.5 %, hub and blade shear are right; for a turbulent 120 mm fan the part is estimated at 0.9 %, and wall_shear is not written there. Defaults keep their bits; five of five mutations caught. The case key solver.wall_loads.stress was built, met the same limits, and is held on branch f1271-wall-loads-key: it changes the schema digest of an existing test.
+
+> gap: No case key selects the option (nor for the wall of [cosim], which has the field FlowWall::wall_stress): the additive key changes BASE_SCHEMA in sliding_deforming_case_f1044.rs, test d1. The key is ready on branch f1271-wall-loads-key and needs the maintainer's word on that one test.
+
+> Follow-up `six-dof-single-axis-initial-speed`: The initial angular velocity of a six-dof body that turns about one axis. Every limit not stated here is registered in the ADR before the run. dynamic_mesh.six_dof.angular_velocity acts for rotation = "about_axis" and "hinge": the body starts at the component along the axis, or a non-zero value there is a located error that says what to write instead. Today the key is accepted and has no effect: the state's rate about the axis starts at zero and overwrites it (found in ADR 1313). Cases without the key keep their bits; an existing case that sets it with such a rotation is listed in the ADR with what changes.
+
+The same entries are in `docs/roadmap/proposals/1313-F-1271.json`.
