@@ -265,3 +265,28 @@ Recorded with every repeat, without a limit: the solver's steps a second while G
 of looks. For this the hosted copy of the spec has one more line, a `console.log` in the `finally` of that poll; it is on the
 throwaway branch only, and nothing else in the copy differs. The run is made once; a job that breaks before a test
 starts is repeated and said so. G4 stays as registered, on the spec as edited here, and waits for the lead's word.
+
+## Addendum 5: result of R4 (2026-12-22)
+
+Hosted run 51047856519 (branch `gate/f1164-diag5`, commit ea8a2b492, the spec of f975df45b). The hosted copy had three added lines,
+not the one announced in Addendum 4: the `console.log`, and a counter of the looks (its declaration and its increment).
+
+| # | Limit | Value | Held |
+| --- | --- | --- | --- |
+| R4 | 40 of 40 on each | ubuntu 40 of 40, 590 to 735 steps a second; windows 40 of 40, 344 to 752 | yes |
+
+**What R4 does not show.** All 80 repeats passed at their first look, 611 to 1168 ms after the test began to note the
+runner's step. The window is 1400 ms, so the step "one reading period before" was in every repeat the first one noted, the step
+at the close of the Studio. The new lower bound was therefore never in force: what held was `shown > atClose.step` and
+`shown <= after`. As edited, G7 shows that the restarted Studio gives a step of the run made after the close, and not one ahead of
+the runner; it does not show that the step is recent, although the comment in the spec says so. I did not see this when I
+recommended (b), and the 20 of 20 of G3 will have had the same cause. No runner of R4 was above 1200 steps a second either,
+the speed at which edit (a) is thought to fail; the assertion as it acts does not depend on the rate.
+
+How recent the step is, is held by `runs-f1164.spec.ts` (G2: 20 s of looks, none older than 1400 ms; mutation M4, a Studio that reads
+every 30 s, is caught there).
+
+**Open question for the maintainer.** 5. G7's lower bound. (a) Keep the spec as approved; the age of the step is
+`runs-f1164.spec.ts`'s. (b) Let G7 look only after two reading periods (2800 ms) of noting, so that its own bound is in force and a
+Studio that does not read again fails; one more edit of the spec, with a new check. Recommendation: (a), since (b) would
+test the same promise twice.
