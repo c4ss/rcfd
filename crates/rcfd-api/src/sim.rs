@@ -3197,8 +3197,8 @@ impl Simulation {
     /// Keep the old flux and its Rhie-Chow defect on the interface faces of a `[mesh.sliding]` run in every step in which the
     /// rotor does not turn (F-1251, ADR 1292): a rotor at rest is then the run without the table. A new run does not. A rotor
     /// that starts after a rest gets a pressure pulse in its first turning step. Refused, with the run unchanged, for a run
-    /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. No case key
-    /// selects it.
+    /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. A case with
+    /// `mesh.sliding.keep_interface_flux = true` makes this call when it is built (F-1257, ADR 1327).
     pub fn set_sliding_keep_interface_flux(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("keeping the interface flux: the case has no [mesh.sliding]".into());
@@ -3207,6 +3207,20 @@ impl Simulation {
             rcfd_fv::motion_mesh::keep_interface_flux_available(&s.settings)?;
         }
         run.set_keep_interface_flux(on)
+    }
+
+    /// Give the new interface faces of every step of a `[mesh.sliding]` run the old Rhie-Chow defect of the faces they overlap
+    /// (F-1258, ADR 1340); a new run does not. With [`Self::set_sliding_keep_interface_flux`] on too, a rotor that starts after a rest
+    /// has no pressure pulse that grows as the step shrinks. Refused, with the run unchanged, for a run without `[mesh.sliding]`, the
+    /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+    pub fn set_sliding_carry_interface_defect(&mut self, on: bool) -> std::result::Result<(), String> {
+        let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
+            return Err("carrying the interface defect: the case has no [mesh.sliding]".into());
+        };
+        if on {
+            rcfd_fv::motion_mesh::carry_interface_defect_available(&s.settings)?;
+        }
+        run.set_carry_interface_defect(on)
     }
 
     /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,

@@ -118,6 +118,13 @@ pub fn schema() -> Schema {
                 .doc("The motion of [motions] that turns the rotor block (F-1069, ADR 1241): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the rotor walls and the connectors; its coupling is explicit, ADR 1233, or implicit, ADR 1274); its region is the pair's rotor zone (rotor on a generator) and its axis the pair's. Not with angular_velocity other than 0. Empty = angular_velocity"),
         )
         .field(
+            "keep_interface_flux",
+            Schema::boolean(false)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Keep the old flux and its Rhie-Chow defect on the interface faces in a step in which the rotor does not turn (F-1257, ADR 1327; the opt-in of ADR 1292): a rotor at rest is then the run without [mesh.sliding]. A turning step is the same with and without it; the first turning step after a rest gets a pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst; no effect with [dynamic_mesh.wall_displacement]. Not with the planar slider, solver.rhie_chow.step_consistent or time_advance = fractional_step. false = as before"),
+        )
+        .field(
             "pressure",
             Schema::object()
                 .optional()
@@ -374,6 +381,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     } else if ts != "euler" {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
+    out.extend(check_keep_interface_flux(case));
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
     if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
@@ -479,6 +487,37 @@ fn check_bdf2(case: &Case) -> Option<Diagnostic> {
         "solver.time_scheme",
         format!("solver.time_scheme = \"bdf2\" together with {what} is not available with [mesh.sliding] (ADR 1286); use time_scheme = \"euler\" or remove that setting"),
     ))
+}
+
+/// Path of the key that keeps the interface flux of a rotor at rest (F-1257, ADR 1327).
+const KEEP_INTERFACE_FLUX: &str = "mesh.sliding.keep_interface_flux";
+
+/// `keep_interface_flux = true` with what ADR 1292 D4 refuses (ADR 1327 D2), each at the key; the registry condition
+/// `sl_keep_interface_flux` says the same.
+fn check_keep_interface_flux(case: &Case) -> Vec<Diagnostic> {
+    if !super::get_b(case, KEEP_INTERFACE_FLUX) {
+        return Vec::new();
+    }
+    [
+        (is_planar(case), "the planar slider (mesh.generator = \"box_2d\")"),
+        (
+            super::get_b(case, "solver.rhie_chow.step_consistent"),
+            "solver.rhie_chow.step_consistent = true",
+        ),
+        (
+            get_s(case, "solver.time_advance") == "fractional_step",
+            "solver.time_advance = \"fractional_step\"",
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            KEEP_INTERFACE_FLUX,
+            format!("keep_interface_flux = true together with {what} is not available (ADR 1292); remove keep_interface_flux or that setting"),
+        )
+    })
+    .collect()
 }
 
 /// The turning walls that a case assigns to the solved motion `motion` by naming them in its `force_patches` (F-1224, ADR
@@ -1129,6 +1168,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if let Some(run) = sim.sliding.as_mut().filter(|_| coupling.is_some()) {
         run.set_coupling(coupling).map_err(|e| diag(MOTION, e))?;
     }
+    // F-1257, ADR 1327 D1: this key too
+    if super::get_b(case, KEEP_INTERFACE_FLUX) {
+        sim.set_sliding_keep_interface_flux(true)
+            .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
+    }
     Ok(sim)
 }
 
@@ -1402,6 +1446,22 @@ impl SlidingRun {
             }
             // deforming walls: the step at rest is the deforming-mesh step, which keeps the flux already (ADR 1292 D4)
             SlidingRun::Planar { .. } | SlidingRun::Deforming(_) => {}
+        }
+        Ok(())
+    }
+
+    /// Carry the interface defect over the turning steps, or not again (F-1258, ADR 1340).
+    pub(crate) fn set_carry_interface_defect(&mut self, on: bool) -> Result<(), String> {
+        let what = match self {
+            SlidingRun::Turning { join, .. } => {
+                join.set_carry_interface_defect(on);
+                return Ok(());
+            }
+            SlidingRun::Planar { .. } => "the planar slider",
+            SlidingRun::Deforming(_) => "deforming rotor walls",
+        };
+        if on {
+            return Err(format!("carrying the interface defect is not available with {what}"));
         }
         Ok(())
     }

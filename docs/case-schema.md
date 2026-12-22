@@ -590,6 +590,11 @@ sector pairs, laminar or with k-omega SST, with a constant speed or a motion of 
 at `solver.time_scheme`: the planar slider, `[mesh.sliding.radial_inlet]`, `turning_walls`, `[dynamic_mesh.wall_displacement]`, the consistent
 correctors, a named motion while any motion of the case has an `angle_expression`, and `"bdf2_bounded"`.
 
+A rotor at rest (F-1257, ADR 1327, ADR 1292): `keep_interface_flux` (a boolean of `[mesh.sliding]`, default `false`). With `true`, a step in which the rotor does not
+turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a rotor at 0 rad/s is the run without `[mesh.sliding]`. A turning step is the
+same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
+`"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
+
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
 with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments

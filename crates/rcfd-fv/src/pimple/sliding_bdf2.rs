@@ -25,6 +25,7 @@ use super::{PimpleSolver, StepInfo};
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
 use crate::sliding::{self, PartCoupling, SlidingStep};
+use crate::sliding_defect::InterfaceDefect;
 use crate::sliding_periodic::{self, PeriodicSlidingStep, Reimage};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::motion::mat_vec;
@@ -49,6 +50,8 @@ struct Level {
     defect: Vec<f64>,
     /// The boundary velocity of its start, a rotor's in the image of its end.
     wall: Vec<Vec3>,
+    /// The carried defect of its start on every interface face, wrap pairs too; empty without the opt-in of ADR 1340.
+    interface: Vec<f64>,
 }
 
 /// The step before, for the next BDF2 step of a sliding pair. A step's own level is pending until [`Self::accept`], so a step
@@ -137,6 +140,26 @@ impl SlidingHistory {
                 older.phi.clone_from(phi);
                 older.defect.clone_from(&l.defect);
             }
+        }
+    }
+
+    /// Carries the interface defect of the oldest level to the faces of the step (F-1258, ADR 1340 D6). Call it after
+    /// [`Self::annulus`] or [`Self::sector`], which began the step; `carried` are the defects of its old level on all its interface
+    /// faces, kept for the next step. `kept`: the step kept its interface faces, and so the oldest level has its defect.
+    pub fn carry_defect(
+        &mut self,
+        by: &InterfaceDefect,
+        carried: Vec<f64>,
+        kept: bool,
+        older: Option<&mut OlderLevel>,
+    ) {
+        if let (false, Some(l), Some(o)) = (kept, &self.last, older) {
+            if let Some(d) = by.carry(&l.interface) {
+                by.put(&d, &mut o.defect);
+            }
+        }
+        if let Some(l) = &mut self.pending {
+            l.interface = carried;
         }
     }
 
@@ -236,6 +259,7 @@ impl SlidingHistory {
             mesh_flux: p.mesh_flux.clone(),
             defect: p.old_defect.to_vec(),
             wall: wall.clone(),
+            interface: Vec::new(),
         });
         let faces = s.geom.mesh.n_faces();
         let (Some(l), Some(phi), [Some(ux), Some(uy), Some(uz)]) = (
