@@ -314,8 +314,7 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
                 message: "capped is an option of topology = \"h_slit\"; the span cells of the c_grid are capped already (see c_grid_grading)".into(),
             }]);
         }
-        let construction = get_s(case, "mesh.fan.c_grid_construction");
-        if construction == "offset_seam" {
+        if get_s(case, "mesh.fan.c_grid_construction") == "offset_seam" {
             if get_s(case, "mesh.fan.c_grid_grading") != "capped" {
                 return Err(vec![Diagnostic {
                     path: "mesh.fan.c_grid_grading".into(),
@@ -327,7 +326,7 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
                 .map(|s| s.mesh)
                 .map_err(to_diag);
         }
-        let mut opts = match construction.as_str() {
+        let mut opts = match get_s(case, "mesh.fan.c_grid_construction").as_str() {
             "smoothed" => CGridOptions {
                 radial_remap: true,
                 smoothing: true,
