@@ -168,3 +168,55 @@ correctors, `8e-16` with 6; its wall flux is zero, so not relative).
 Correction: QV runs with six non-orthogonal correctors, the value of ADR 0216 and of QB. Nothing else changes, no limit. The set-up as
 registered stays as the ignored `qv_two_correctors_known_miss`. Run: the new test file once more. The corrected value is known from
 the diagnosis. **Q3 of QV stays a miss of the registered run.**
+
+## Addendum 1: results (2026-12-22)
+
+"Registered" is the one run on e6ab58cab. After amendment 1 the new test file ran once more; every row but Q3 of QV gave the same
+digits.
+
+| Check | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| A every row of ADR 1290 | as there | T1 0 and 0 (velocity, pressure; both kinds of wall); the others the digits of ADR 1290's addendum 1 | yes |
+| J1 flux and defect put back, moving; fixed | `1e-12` | `4.0e-16`, `6.1e-15`; 0, 0 | yes |
+| J2 moving over fixed: velocity, pressure | 0.2 to 5 | 1.07, 0.52 | yes |
+| J3 order in the mesh, velocity: moving, fixed | 0.9 | 2.24, 2.27 | yes |
+| J3 pressure | 1.9 | 2.52, 2.73 | yes |
+| J4 order in mesh and step, velocity | 0.9 | 1.68, 1.70 | yes |
+| J4 pressure | 0.9 | 1.47, 1.71 | yes |
+| J5 exponent of the pressure in `dt` | -1.5 to -0.5 | -1.05, -1.03 | yes |
+| Q0 two switches | exact | QU at steps 21, 40 of 60; QB 160, 320 of 480; QV 40, 80 of 120 | yes |
+| Q1 uniform flow, P; P3: velocity, pressure | `1e-10` | `1.0e-14`, `6.3e-14`; `9.4e-15`, `5.1e-14` | yes |
+| Q2 volume balance, QU (P, P3), QB, QV | `1e-12` | `1.7e-14`, `7.3e-15`, `2.6e-14`, `1.8e-14` | yes |
+| Q3 flux through the interface, QB | `1e-10` | `3.4e-15` | yes |
+| **Q3, QV** | `1e-10` | **`4.81e-8`** | **no**; `1.41e-13` after amendment 1 |
+| Q4 breathing cylinder: `a a'/r`, its mean, swirl | `2e-2`, `1e-2`, `1e-2` | `8.558e-3`, `8.309e-3`, `8.98e-4` | yes |
+| X0 the existing suites, `baseline_hashes`, `docs_site` | pass | 0 failed, no existing test edited | yes |
+
+Q5, recorded, QV against sliding steps throughout, velocity and pressure: turning 0, 0; first step at rest `8.1e-5`, `1.0e-3`; at rest
+at most `3.4e-4`, `1.0e-3`; first step turning again `1.2e-4`, `6.4e-4`; the next `5.6e-5`, `1.7e-4`; last step `5.2e-7`,
+`4.0e-7`. The pressure is relative to that of the moving wall, so the same jump looks smaller than in J.
+
+Size of the jump at 0.1 s, moving wall: `1.9e-4`, `3.9e-3` (`k` = 2, `dt` = 0.005); `4.0e-5`, `6.7e-4` (4, 0.005); `2.2e-4`, `8.0e-3` (2, 0.0025);
+`5.8e-5`, `1.4e-3` (4, 0.0025).
+
+Mutations, nine of nine caught: MV1 by G1, G2, U1; MV2 by G2, Z2; MV3 by G2; MV4 by W2 alone; MV5 by W1, T2; MV6 by T1, T2, W2;
+MV7 by R3; MV8 by T1 and Q0; MV9 by Q1 and Q2 (volume balance `0.16`), and by no test of ADR 1290's file. MV9 is committed as a patch.
+
+Corrections and deviations: amendment 1. The diagnosis says the velocity stays within 8 % for 1 to 6 correctors; for one corrector it is
+8.3 %. No library code changed under this record.
+
+Size (actual): partial; 0; 0; 0; 200000
+
+Decision: **partial** by the registered rule, because Q3 of QV missed in the one registered run. What ADR 1290 left open is closed: its
+checks have a clean run, unamended, T1 among them, and T3 is explained. The miss is one of a new row's set-up; the code is that of
+ADR 1290's registered run. Whether an amendment that corrects a set-up alone stops "done" is the lead's rule to apply.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1291, 2026-12-22, partial by its own rule: every row of ADR 1290 was run again once, unamended and with unchanged limits, and met, zero turning (T1) with equal values. The difference between the sliding step at zero turn and the deforming-mesh step (T3, 1.9e-4 in velocity, up to 8.5e-3 in pressure) is one term, the old Rhie-Chow defect that step_sliding does not give to interface faces; with the old flux and defect put back the steps agree to 6.1e-15, and on a fixed joined mesh the existing step_sliding differs from step by as much, so no code was changed. The jump falls with the mesh (orders 2.2 and 2.5) and with mesh and step together (1.7 and 1.5), but on a given mesh its pressure part grows as 1/dt. A rotor that slows to rest and starts again while the wall moves keeps a uniform flow to 1.0e-14 (limit 1e-10) and every cell's volume balance to 2.6e-14 (1e-12) across both switches. One new row missed in the registered run: the interface mass of the run with turning walls, 4.8e-8 against 1e-10, because it was set up with two non-orthogonal correctors where ADR 0216 needs six; with six it is 1.4e-13 (amendment 1, no code changed). Nine of nine mutations caught.
+
+> gap: The interface mass row of the stop-and-start run with turning walls (ADR 1291 Q3) missed in the registered run by its set-up (two non-orthogonal correctors) and holds only after amendment 1. Refused with deforming rotor walls: sector and planar pairs, BDF2, turbulence models, solved rotation, fractional step, turning and shaft walls, radial inlet. The first turning step after a rest has a pressure pulse that grows as 1/dt.
+
+The same entries are in `docs/roadmap/proposals/1291-F-1043.json`.
