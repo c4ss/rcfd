@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_random_f565 a3_a4_n1_k2_k3_patterns
+diff --git a/crates/rcfd-api/src/solid_case/random_keys.rs b/crates/rcfd-api/src/solid_case/random_keys.rs
+index f0d82d7bf..ccf2df191 100644
+--- a/crates/rcfd-api/src/solid_case/random_keys.rs
++++ b/crates/rcfd-api/src/solid_case/random_keys.rs
+@@ -213,7 +213,7 @@ impl SolidCase {
+             })
+             .collect::<FemResult<Vec<_>>>()?;
+         let spectra = vec![spectrum; patterns.len()];
+-        let correlation = self.raw[TABLE].get("correlation").and_then(|v| matrix(v).ok());
++        let correlation = None;
+         Excitation::forces(patterns, spectra, correlation)
+     }
+ }
