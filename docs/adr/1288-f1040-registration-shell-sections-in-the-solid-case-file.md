@@ -1,0 +1,208 @@
+# ADR 1288: F-1040 registration: shell sections of the solid case file, thickness or layup per element set
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1040 and before any run of its checks.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1040-shell-sections-in-solid-case.md` ([the brief](briefs/f1040-shell-sections-in-solid-case.md)) and
+follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch
+`f1040-shell-sections-in-solid-case`, base 3e83c0e95 (the fixed commit of every comparison below), scratch folder
+`E:/projects/cfd/w49i-work/f1040-shell-sections-in-solid-case-scratch`.
+
+Size (agent): done; 0; 0; 1; 600000
+
+(Done expected. One question: the schema row and the registry entry, held by existing tests, see D9.)
+
+## The acceptance (F-1040, `docs/roadmap.json`)
+
+> Every limit not stated here is registered in the ADR before the run. Optional tables [shell_sections.<name>] of the solid case file name an element set of a mesh file read by the importer of gmsh-shell-and-solid-import, with either a thickness and a material or a layup (an ordered ply list of material, thickness and angle in degrees), and the optional orientation reference of layup-orientation-reference. The static, modal, buckling, prestressed modal and rotating analyses and the gravity and centrifugal loads run on them; the linear dynamic, harmonic and random analyses refuse a shell naming F-982 and F-983. Checks: for each of these analyses a case file gives the bits of the library set-up of the same model (limit 1e-12 relative, expected identical); the rotating layup strip of F-591 written as a case file gives its flap frequency within F-591's limit; a shell element set without a section, a section on a solid set or an unknown set, a non-positive thickness, an unknown ply material, and shells that share nodes with solid elements without a joint are each refused with the key and the line; a case without the tables gives the bytes it gave before; the solid-case tests pass unedited, and the schema golden changes only by added entries (additive golden edit).
+
+Clauses: (a1) the tables on the mesh of the F-1039 importer; (a2) thickness and material; (a3) a layup; (a4) the orientation;
+(a5) the five analyses equal the library set-up, with gravity and centrifugal loads; (a6) the refusals naming F-982 and F-983;
+(a7) the strip of F-591; (a8) the six listed refusals at key and line; (a9) no table, same bytes; (a10) the solid-case tests
+unedited and the schema golden at most added to.
+
+## What was read
+
+`crates/rcfd-api/src/solid_case.rs` (parsing, `build_on`, the reports, ADRs 0863, 0866, 0869, 0872 as they stand in it) and
+`solid_case/` (`load_only`, `excluded_sets`, `rigid_region`, `mass_props`); `crates/rcfd-io/src/gmsh_solid.rs`;
+`crates/rcfd-fem/src/`: `mesh.rs` (`BlockProperty`, `set_shell_orientation`), `laminate.rs`, `shell.rs` (`check_shell_model`,
+`model_element_mass`, `stresses`), `loads.rs` (`shell_body_vector`), `model.rs` (`check_elements`), `rotating.rs`;
+`crates/rcfd-post/src/solid_output.rs`; `validate_case.rs` and `validate_case/participation.rs`;
+[ADR 0502](0502-f591-registration-laminated-shell-body-loads-and-prestress.md) with `sa_laminate_body.rs`,
+[ADR 0931](0931-three-solver-gaps-of-a-rotating-turbine-on-an-imported-mesh-scoping-record.md) (D3),
+[ADR 0940](0940-f1038-registration-adr-0937-checks-again-with-a-probed-limit.md),
+[ADR 0991](0991-f1039-registration-gmsh-shell-and-solid-import.md),
+[ADR 1282](1282-f1122-registration-a-load-only-element-set.md). No external source: every formula used is the library's.
+
+Four facts found by reading shape the design:
+
+1. The constraints of the file hold `x`, `y`, `z` only. A shell node has three rotations, and the strip of F-591 is clamped in
+   six unknowns with `theta_x = 0` everywhere. Without a key for the rotations a7 cannot be written as a file (D5).
+2. A Layup block is taken on Shell4 only (`check_shell_model`), and the model still needs a material on its elements, which no
+   linear path of a layup reads: stiffness, mass, body loads and resultants take the plies (D3).
+3. The static report averages stresses at nodes with three unknowns and refuses six; the `.vtu` writer takes shells alone but
+   not shells beside solids (D7).
+4. The importer numbers the shell nodes in the order the elements use them.
+
+## Design
+
+**D1. The table**, read beside the schema and checked by a schema of its own (`shell_sections_schema`), as `[load_only.<name>]`
+(ADR 1282 D1) is, for the reason in D9:
+
+    [shell_sections.skin]
+    element_set = "skin"                       # required
+    thickness = "2 mm"                         # with material: a homogeneous section
+    material = "steel"
+    [shell_sections.spar]
+    element_set = "spar"
+    plies = [                                  # or: a layup, bottom ply first
+      { material = "ud", thickness = "0.5 mm", angle = 0.0 },     # angle in degrees, all three keys required
+      { material = "ud", thickness = "0.5 mm", angle = 90.0 },
+    ]
+    orientation = [1.0, 0.0, 0.0]              # optional (F-1038): angles from its projection on each facet
+
+**D2. The mesh.** With the table a `.msh` file is read by `gmsh_solid::read_file` (`read_file_with_prisms` with `mesh.prisms`)
+with the sets of the sections, in ascending order of the section names, as its shell groups; the other surface groups stay
+surface and node sets (ADR 0931 D3). A refusal of the importer that names a shell group is located at the `element_set` of its
+section, any other at `mesh.file`. A native mesh file (`.rcfdmesh`) already holds its shell blocks; its sets are taken as
+they are. Each section sets the property, and the orientation, of the blocks its set holds; it must hold them whole.
+
+**D3. The materials.** `material` and the plies name a `[materials.<name>]` or an `[orthotropic_materials.<name>]`. A material
+that a section names and whose `element_set` is not given in the file is a material of the sections only: it is not put on `all`.
+With `element_set` given it is also put there. A homogeneous section takes an isotropic elastic material, a ply an isotropic
+elastic or an orthotropic one (its own `axes` do not apply: the angle turns the ply). The set of a homogeneous section gets its
+material in the model. The set of a layup gets a stand-in, because the model wants one material per element: the ply's own
+material for one isotropic ply, else isotropic with `E1` of the first ply, `nu` = 0 and the mean density. Row L2 shows that it is
+not read: the library twin uses steel, as `sa_laminate_body.rs` does.
+
+**D4. The loads and analyses.** Gravity, centrifugal and nodal forces are the loads of today. `[rotating]` with `coriolis = true`
+gets `RotatingOptions::shells(true)`, without which the library refuses a shell on the whirl paths (ADR 0561).
+
+**D5. The rotations.** `constraints.<name>.rotations = ["x", "y", "z"]` holds the rotations of the set's nodes about these axes at
+zero; `components` may then be left out. Read beside the schema, as `rigid_sets.<name>.element_set` is. Refused on a node that no
+shell element has, for another value, for an empty list, and with `value` when `components` is absent.
+
+**D6. With the other keys**, each decided by name:
+
+| Key | Decision |
+|---|---|
+| `mesh.excluded_sets` | taken: the exclusion comes first, a section of a set excluded whole is left out (as the materials are), and an excluded solid no longer counts for shared nodes; row X1 |
+| `rigid_sets.<n>.set`, `.element_set` | taken: the nodes follow with their rotations; by `element_set` a shell set needs `reference`, since its centre of mass is not available (refused at that key today); row X2 |
+| `mesh.prisms`, `solver`, `supports`, `linear_constraints` | taken as they are, by the library's own checks |
+| `properties`, `materials.<n>.formulation` on a shell set | refused by today's checks at their key |
+| `mass_properties` on a shell set | refused by today's check at `mass_properties.sets` |
+| `harmonic`, `transient` (with its speed history), `direct_harmonic`, `radiated_sound`, `fatigue` | refused at the table, naming F-982 |
+| `random_vibration` (also as `analysis.type = "random"`) | refused at the table, naming F-983 |
+| `load_only`, `nonlinear` (static and transient), `time_stepping`, `cyclic`, `cyclic_modal`, `reduction`, `superelements` | refused at the table, naming ADR 1288: not checked with shells from a file |
+
+**D7. The output.** Every report gains `shell_sections`: per section its element set, elements by kind, thickness, plies and mass
+per area. The static report's displacement extremes are of the translations; `stress` is replaced by `shell_resultants`: the
+largest membrane force, moment and shear force component and the largest von Mises stress on the two faces, each with its
+element, from `shell::stresses`. The static `.vtu` is the library's shell file (`solid_vtu_string`); with solid elements beside the
+shells it holds the displacement and the rotation. Without the table no byte changes.
+
+**D8. The refusals**, each at its key with its line. At parsing: no `element_set`; both or neither of the two forms; one key of
+a pair missing; a thickness that is not positive; a ply without one of its keys; an unknown material name; a name that both
+material tables have; a material of another kind; an `orientation` that is not three finite numbers or is zero. At the build, by
+the mesh: an unknown set, a set with solid elements, a set that holds a block in part, an element in two sections, a layup on
+triangles, an element that also has a material by set, a shell set without a section (at `mesh.file`, also in a file without
+any table, where today the run refuses it without a line), a shell node that a solid element has, and a facet the library
+refuses (its normal along `orientation`, a degenerate facet).
+
+**D9. The schema and the registry, held.** By reading, a row for `shell_sections` in `schema()` or `intermediate_schema()` changes
+digests pinned in `solid_case_nl_transient_f1142.rs` (line 748), `solid_case_nonlinear_default_bits_f973.rs` (line 160),
+`solid_node_set_selectors_f1028.rs` (line 611) and `solid_rigid_modes_f1080.rs` (line 14), and an entry in the registry whose name
+has "shell" in it is refused by `feature_registry_f1113.rs` (line 294). None may be edited here. So the table is read beside
+the schema, no golden and no inventory row changes, and row H1 shows the failures on a scratch copy.
+
+**D10. The region state.** `inspect_mesh` and `validate_case` read the mesh through `SolidCase`, so a set with a section is an
+element set there, with the role `deformable`, which is right. `validate_case` would call it "named by no feature" (VC210), which
+is wrong: the set of a section is taken as named.
+
+The code is a module `crates/rcfd-api/src/solid_case/shell_sections.rs` with small hunks in `solid_case.rs`, `excluded_sets.rs` and
+`validate_case.rs`; no solver file changes. These choices are taken on the maintainer's standing instruction of 2026-11-11
+(take the recommendation).
+
+## The models
+
+**Panel** (rows L, X, W): the surface `z = 0.1 x^2` over `[0, 1] x [0, 0.5]`, 8 x 4 cells, its facets plane, written by the test as a
+Gmsh 2.2 file with the surface groups `skin` (`x < 0.5`) and `tip`, which share nodes. *Panel T*: thickness sections, steel 8 mm
+and aluminium 5 mm, the cells of `tip` cut into two triangles each. *Panel P*: quadrilaterals; `skin` the unsymmetric layup
+`[0/30/-45/90]` of four 2 mm plies of the orthotropic material of ADR 0496 with one ply of aluminium in place of the third, with
+`orientation = [1, 1, 0]`; `tip` aluminium 5 mm. The root `x = 0` is held in its six unknowns. The library twin is made in the test
+by the library alone: `gmsh_solid::read_file` with the groups, `set_block_property`, `set_shell_orientation`, `add_material`,
+`add_constraint`, `add_load` and the analysis.
+
+**Strip** (row F): ADR 0502 arithmetic 2 and 3: `[0/90]s`, `L` = 0.1, `W` = 0.02, `t` = 2 mm, 40 x 4 Shell4, root held in six
+unknowns, `theta_x = 0` at every node, axis z, speeds 0, `omega_0/2` and `omega_0 = 535.0652 rad/s`, 4 modes, `backward`,
+1e-12. Written as a case file with a layup of three plies' worth of angles 0, 90, 90, 0 and `rotations = ["x"]` on `all`.
+
+**Plate with a box** (rows X1, R): a 2 x 2 x 1 Hex8 box and a plate of 4 x 2 Shell4 that shares its edge nodes, as `.msh` and,
+where a shell set without a section is wanted, as a native file.
+
+## Checks
+
+The tests are `crates/rcfd-api/tests/solid_case_shell_sections_f1040.rs` and, for `inspect_mesh`,
+`crates/rcfd-mcp/tests/shell_sections_roles_f1040.rs`. A "largest relative difference" of a vector is the largest entry of the
+difference over the largest entry of the reference; the number of entries with other bits is printed. Tolerance rows are those
+of `docs/process/tolerances.md`.
+
+| # | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| L1 | a1, a2, a5 | Panel T, case against library: static under gravity, centrifugal and a nodal force (displacements, reactions); modal (6 eigenvalues and modes); buckling under an edge force (2 factors and modes); pre-stressed modal under gravity and centrifugal (4 eigenvalues and modes); rotating at 0, 20, 40 rad/s (the Campbell eigenvalues and modes); rotating with `coriolis` at the same speeds (the split frequencies): largest relative difference of each | `<= 1e-12` | acceptance of F-1040 | 0 (same calls) | exact | code verification |
+| L2 | a1, a3, a4, a5 | Panel P: the same six | `<= 1e-12` | acceptance of F-1040 | 0 (same calls) | exact | code verification |
+| L3 | D7 | static, both panels: the bytes of the `.vtu` against `solid_vtu_string` of the library result; the numbers of `displacement`, `reactions` and `shell_resultants` of the report against those computed in the test from the library result, largest relative difference | equal; `<= 1e-12` | D7; tolerances: only rounding separates the two | equal; 0 | exact | code verification |
+| F1 | a7 | Strip: the flap frequency of the case's Campbell table at `omega_0/2` and at `omega_0` against the Southwell form `f_0 sqrt(1 + S (Omega/omega_0)^2)`, `S` = 1.1933364, `f_0` = 85.1583 Hz | `<= 2e-2` each | acceptance of F-591, row F1 of ADR 0502 | 9.2e-4, 3.56e-3 | 5 | code verification |
+| F2 | a7 | Strip: the same table against `RotatingPart::campbell` of the library twin, largest relative difference of the eigenvalues; the flap track has the largest kinetic share in `u_z` of the four at each speed | `<= 1e-12`; 3 of 3 | acceptance of F-1040 | 0; 3 | exact | code verification |
+| R1 | a8 | refused at the key with its line, `.msh` and native where both can hold it: a shell set without a section (native, with a table for another set, and without any table); a section on a solid set (both); on an unknown set (both); thickness 0 and -1 mm; ply thickness 0; an unknown ply material; shells that share nodes with solids (both) | 11 of 11 | acceptance of F-1040 | 11 | exact | code verification |
+| R2 | D5, D8 | refused at the key with its line: unknown key; no `element_set`; both forms; neither; thickness without material; material without thickness; a ply without angle; a material name in both tables; an orthotropic material in a homogeneous section; a hyperelastic ply; `orientation` of two numbers; of zeros; along a facet normal; an element in two sections; a set that holds a block in part; a layup on triangles; a second material by set; `rotations` on a solid node; with a wrong value; `value` without `components` | 20 of 20 | D5 and D8 above | 20 | exact | code verification |
+| R3 | a6, D6 | refused at the table with its line: `harmonic`, `transient`, `direct_harmonic`, `radiated_sound`, `fatigue` with "F-982" in the message; `random_vibration` with "F-983"; `load_only`, `nonlinear`, `time_stepping`, `cyclic`, `cyclic_modal`, `reduction`, `superelements` | 13 of 13 | acceptance of F-1040; D6 | 13 | exact | code verification |
+| X1 | D6 | plate with a box and `mesh.excluded_sets = ["box"]`, a section on the plate and a section and its own material on a second plate that is excluded too: static displacement against the library on the plate alone, compared by node position | `<= 1e-8` | tolerances: same discrete problem by two routes | 1e-12 | 1e4 | code verification |
+| X2 | D6 | Panel T with the edge `x = 1` made rigid by `rigid_sets.<n>.set`, and with the set `tip` made rigid by `element_set` and `reference`: static displacements against the library's `Constraint::rigid_set`; without `reference` refused at that key | `<= 1e-12`; refused | as L1 | 0; refused | exact | code verification |
+| W1 | D7 | the report of each of the six runs of L1 has `shell_sections` with the elements, thickness and mass per area by hand; that of a box without the table has none | 6 of 6; 0 | D7 | 6; 0 | exact | code verification |
+| V1 | D10 | `validate_case` of Panel T: `skin` an element set of the graph in state `mesh` with role `deformable`, no VC210 for the element sets `skin` and `tip`, no error; with `tip` made rigid its role `rigid` | 4 of 4 | the brief ("must not become wrong") | 4 | exact | code verification |
+| V2 | D10 | `inspect_mesh` of Panel T: `skin` with 16 elements and role `deformable`; the same file without the table: `skin` is no element set | 2 of 2 | the brief | 2 | exact | code verification |
+| D1 | a9, a10 | unedited: `solid_case_nl_transient_f1142`, `solid_case_part2_default_bits_f435`, `solid_case_advanced_default_bits_f435`, `si_solid_case_default_bits`, `si_solid_case_dynamic_default_bits`, `solid_case_nonlinear_default_bits_f973`, `solid_case_hyperelastic_default_bits_f621`, `solid_case_split_campbell_default_bits_f1016`; `solid_nl_transient_f1144` (`rcfd-mcp`) | pass | rule 3 | pass | exact | unchanged default output |
+| D2 | a10 | the schema digests, unedited: `solid_node_set_selectors_f1028`, `solid_rigid_modes_f1080` and D1's first file | pass | rule 3 | pass | exact | unchanged default output |
+| D3 | a9 | `baseline_hashes`, `case_hashes_w48u`, unedited | pass | rule 3 | pass | exact | unchanged default output |
+| D4 | rule 7 | unedited: `rcfd-api`: `sb_solid_case`, `si_solid_case`, `si_solid_case_dynamic`, `solid_case_advanced_f435`, `solid_case_part2_f435`, `solid_case_load_only_f1122`, `solid_case_excluded_sets_f1120`, `solid_case_rigid_region_f1121`, `solid_case_rigid_excluded_f1121`, `solid_case_prisms_f1160`, `solid_case_random_f565`, `solid_case_fatigue_fields_f533`, `solid_case_reduction_keys_f889`, `validate_case_mesh_topology_landing_f1079`, `feature_registry_f1108`, `feature_registry_f1112`, `feature_registry_f1113`; `--lib` of `rcfd-api`; `docs_site` and `solid_cli_f405` (`rcfd-cli`); `solid_tools_f405`, `region_roles_f1117`, `validate_case_f1032` (`rcfd-mcp`) | pass | rule 7 | pass | exact | unchanged default output |
+| N1 | a4 | negative control of L2: the same file without `orientation`: largest relative difference of the static displacement from the library with it | `>= 1e-6` | L2, which it controls, times 1e6 | 1e-2 | 1e4 | code verification (negative control) |
+| N2 | a7 | negative control of F1: `stress_stiffening = false`, the flap frequency at `omega_0` against the Southwell form | `> 0.2` | row NF1 of ADR 0502 | 0.325 | 1.6 | code verification (negative control) |
+| H1 | a10, D9 | on a scratch copy with a row `shell_sections` in `intermediate_schema()`, then also a registry entry: which existing tests fail, by name | at least one, each named | the brief ("find out which existing tests break") | 5 files | 5 | code verification |
+
+No row is a validation: the acceptance claims no agreement with a measured case.
+
+**Mutations** (rule 16), each on a `git archive` copy, made and run once:
+
+| Id | Change | Must be caught by |
+|---|---|---|
+| MU1 | the angle of a ply is taken in radians | L2 |
+| MU2 | the plies are put in from the top | L2 |
+| MU3 | `orientation` is not passed on | L2 (committed as `solid_case_shell_sections_f1040.mutation.patch`) |
+| MU4 | the check of nodes shared with solids is removed | R1 |
+| MU5 | `rotations` holds the translation of the same letter | L1 |
+| MU6 | `harmonic` is not in the refused tables | R3 |
+| MU7 | the sets of the sections are not taken as named in `validate_case` | V1 |
+
+### The registered run
+
+`CARGO_TARGET_DIR` under the scratch folder, `CARGO_BUILD_JOBS=2`, release. Clippy on the new tests first. Built with `--no-run`
+(`rcfd-cli`, `rcfd-runner` and `rcfd-mcp` first), then each test once: the two new files, D1 to D4; H1 and the mutations;
+`rustfmt --check` on the tracked `.rs` files of `rcfd-api` and `rcfd-mcp`; clippy of both with `--all-targets -- -D warnings`;
+`git apply --check` on every tracked `*.mutation.patch`; `scripts/roadmap_proposals.py check`; `scripts/process_report.py --check`.
+Then one hosted gate, whose result the lead reads.
+
+## Decision rule
+
+**Done** if every row with a limit holds in the one run with no amendment and each mutation is caught by what it names. An
+amendment that only corrects a defective set-up is reported beside the result and leaves the decision to the lead.
+**Partial** if a row is missed or a mutation survives; a miss is kept as an ignored `*_known_miss` test. **Todo** if the run
+cannot be made. The held rows of D9 are no miss: the acceptance allows an added schema entry and does not ask for one.
+
+## What is not covered
+
+Ply stresses and failure indices (F-1041). A pressure on shells, moments as loads, a shell temperature. A joint of shells to
+solids at shared nodes. A layup on Shell3. The other membranes of Shell3 and Shell4. Stresses of solid elements beside shells in
+the static output. Warped facets. The tables D6 refuses. The table in the schema listing, the Studio inventory and the registry
+(D9).
