@@ -1,0 +1,177 @@
+# ADR 1294: F-1044 registration: rotation and wall deformation in one flow case, on the generator and on an imported mesh
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1044 and before any run of its checks.** The probe below used
+existing code only and is exploratory. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief
+`docs/adr/briefs/f1044-sliding-and-deforming-case.md` ([the brief](briefs/f1044-sliding-and-deforming-case.md)) under
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1044-sliding-and-deforming-case` at
+970458bf0 (the fixed commit of every comparison below). Scratch folder
+`E:/projects/cfd/w49i-work/f1044-sliding-and-deforming-case-scratch`.
+
+Size (agent): done; 0; 0; 0; 500000
+
+## Why
+
+F-1043 put the composed motion (the rotor turns, its walls also move in its frame) in the library. No case can ask for it: the
+check of `[mesh.sliding]` refuses `dynamic_mesh.enabled`.
+
+## What was read
+
+The brief, AGENTS.md and the rules, whole; ADR 1290 and 1291, whole; D5 to D7 of ADR 0931 by their lines;
+`docs/process/tolerances.md`; `docs/dynamic-mesh.md` and `docs/case-schema.md` where they name the two tables. Sources:
+`sim/sliding.rs`, `sim/sliding_turb.rs`, `validate_case/setup_graph.rs` of rcfd-api whole or nearly; the parts of `dynmesh.rs`, `sim.rs`, `exprs.rs`,
+`motion_history.rs`, `features.rs`, `feature_catalogue.rs`, `mesh_preview.rs` that touch either table; `motion_mesh/deforming.rs`,
+`sliding_deforming.rs`, `motion_mesh.rs` and `smoothing.rs` of rcfd-fv; `sliding/deforming.rs` of rcfd-mesh; the Gmsh reader's assembly.
+Tests: `feature_registry_f1111.rs`, `sliding_named_interface_f1031.rs`, `sliding_case_f303.rs`, `sliding_deforming_f1043.rs`. No external
+source: the method is that of ADR 1290.
+
+**Existing tests that expect the refusal.** One: `feature_registry_f1111.rs`, seed `sl_dynamic_mesh`: `[mesh.sliding]` with
+`dynamic_mesh.enabled = true` and nothing else is refused at `dynamic_mesh.enabled`. The same file fixes the number of conditions (135),
+of seeds (270) and of comparisons (7154), so a new condition in the registry breaks it, a changed one that agrees with the check does
+not. D1 and D6 follow from this.
+
+## Probe (exploratory, existing code, before this registration)
+
+On a scratch copy: `DeformingRotorJoin` from rcfd-fv on the generator's two blocks against the same blocks written as Gmsh 2.2 files and read back,
+wavy wall, six non-orthogonal correctors, rotor speed 1. Largest difference over the largest value:
+
+| Pair | `dt`, steps | velocity | pressure | interface against wall flux |
+| --- | --- | --- | --- | --- |
+| 144 x 8 x 1 and 120 x 8 x 1 | 0.005, 40 | `3.4e-14` | `4.3e-13` | `8.5e-14` |
+| the same | 0.02, 20 | `7.0e-15` | `6.2e-14` | `2.7e-13` |
+| 48 x 4 x 2 and 40 x 4 x 3 | 0.005, 40 | `2.8e-14` | **`1.5e-12`** | `1.7e-12` |
+| the same | 0.02, 20 | `9.4e-15` | `8.1e-14` | `1.1e-11` |
+
+The reader starts the loops of the faces at other corners, which moves face areas by a rounding unit; the wall's pressure gradient
+is a second difference in time of its normal velocity's flux, so the pressure carries that unit over `dt^2` (ADR 1290, amendment 1, found the same of a
+clock). The import check therefore needs a step that is not small: **`dt = 0.02`**. The rotor about x instead of z gives the same
+numbers. Two correctors with the conservative flux of ADR 1122 give `8.8e-16` in the last column. The rigid sliding case through the
+tree, generator against Gmsh file, `dt = 0.02`: `8.4e-15` and `7.0e-13`.
+
+## Design
+
+- **D1, the keys.** The dynamic mesh of the case is used, with one new optional table:
+
+  ```toml
+  [mesh.sliding]
+  angular_velocity = 1.0
+
+  [dynamic_mesh]
+  enabled = true
+  deformation = "smoothing"
+  moving_patches = ["inner"]
+
+  [dynamic_mesh.wall_displacement]
+  x = "0.1 * sin(4 [1/s] * t) * x"
+  y = "0.1 * sin(4 [1/s] * t) * y"
+  ```
+
+  `x`, `y`, `z` of the table are the components of `d(X, t)` of ADR 1290 D1, in m, as expressions of the variables `x, y, z` (the
+  position `X` of the wall point in the rotor frame, that is of the undeformed wall with the rotor at angle 0, in the coordinates
+  of the case's mesh) and `t`; empty is 0. The rotor frame's directions are those of the mesh at angle 0. A table of its own and
+  not `displacement_expression_x`, because that key is documented as an expression of `t` alone, its text in the schema may
+  not change, and the refusal of every other `dynamic_mesh` beside `[mesh.sliding]` must stay as it is.
+- **D2, the other keys of the section** keep their meaning: `moving_patches` are the deforming rotor walls; `fixed_patches` stay;
+  every other patch of the rotor block slides in its plane; `smoothing.*` as on a dynamic mesh. `mesh.sliding.rotor_walls = "rest"`
+  acts as in ADR 1290 D5. The interface is held by the technique.
+- **D3, the run.** `new_sliding` builds the pair as today, on the generator or from the declared pair of `mesh.interfaces`, and
+  wraps the `SlidingJoin` in `DeformingRotorJoin`. The simulation starts on the mesh displaced by `d(X, 0)`. The step is
+  `step_explicit` with the constant-speed source. Monitors as today. `DynMesh`, which moves the mesh of a run without
+  sliding, is not built.
+- **D4, refused, each at its key** (static where the case alone shows it, else when the simulation is built):
+
+  | Beside `[dynamic_mesh.wall_displacement]` | Key |
+  | --- | --- |
+  | no `[mesh.sliding]`; `enabled = false`; `deformation` other than `smoothing` | `dynamic_mesh.wall_displacement` |
+  | a sector pair (generator or declared), the planar pair; the message names `smoothing.rs:12` and the cyclic limit | `dynamic_mesh.wall_displacement` |
+  | an expression that does not compile or is no length | `dynamic_mesh.wall_displacement.x`, `.y`, `.z` |
+  | `motion = "six_dof"`; `region_motion`; the expressions of `t`; `follow_patches`; `rest_patches`; `[dynamic_mesh.force_reports]` | the key itself |
+  | BDF2; the fractional step (refused by `[mesh.sliding]` today) | `solver.time_scheme`; `solver.time_advance` |
+  | a turbulence model | `turbulence.model` |
+  | a motion of `[motions]`, solved or prescribed | `mesh.sliding.motion` |
+  | turning walls at rest, among them walls on a shaft; the radial inlet | `mesh.sliding.pressure.turning_walls`; `mesh.sliding.radial_inlet` |
+  | a moving or fixed patch that the mesh does not have or that has no rotor face; a moving patch with stator faces as well; a moving patch that is no rotor wall; a patch the interface consumed | `dynamic_mesh.moving_patches`, `.fixed_patches` |
+  | a displacement that is not zero, at the start or after the first step, at a point a moving patch shares with the interface | `dynamic_mesh.wall_displacement` |
+  | a displacement at the start that inverts a cell or is not finite | `dynamic_mesh.wall_displacement` |
+
+  A prescribed motion of `[motions]` is refused although F-1043 does not refuse it: the run's motion history records the torque of
+  the fluid, which `DeformingRotorJoin` does not give. Later in the run a step that moves an interface point or inverts a cell stops
+  the run with the key in its message and the fields of the last good step. `Simulation::set_sliding_time_scheme` refuses BDF2.
+- **D5, what else describes the case.** `run_mesh` (the mesh of `inspect_mesh` and the previews) is the mesh the run starts on, displaced. The
+  set-up graph needs no new edge kind: `mesh.sliding` moves the rotor zone, `dynamic_mesh` moves the patch. `total_second_order` force reports, for a
+  static mesh, are refused as on a dynamic mesh.
+- **D6, the registry.** The condition `sl_dynamic_mesh` gets "and no `[dynamic_mesh.wall_displacement]`". Rows for the refusals of D4 would
+  change the fixed counts of an existing test: not made, held for the lead.
+- **D7, code.** rcfd-api only: a module `sim/sliding_deforming.rs` (schema, static checks, set-up, the technique); hunks in `sim/sliding.rs`,
+  `dynmesh.rs`, `sim.rs`, `feature_registry.json`. No solver file changes.
+
+## Set-ups
+
+Pairs P3 (48 x 4 x 2 against 40 x 4 x 3, `lz` 0.4) and P (144 x 8 x 1 against 120 x 8 x 1, `lz` 0.1), r 1 to 1.5 to 2. `piso`, central, six non-orthogonal correctors (ADR 0216
+amendment 2 b, ADR 1291), tolerances `1e-13`, `nu` 0.1, `inner` a wall, `outer` with `p = 0` and zero-gradient velocity, ends symmetry, start
+`u = (0.5 x, -0.5 y, 0)`, `dt = 0.02`, 25 steps, rotor speed 1 unless said.
+
+- **Wavy**: `s = sin(4 t)`, `d = 0.1 s (1 + 0.5 cos 3 phi) r^`, on P3 also `0.03 s sin(pi z/0.4) cos(phi) z^`. **Displaced**: the same with `s = cos(4 t)`.
+- **Library run**: rcfd-fv only, blocks from `annulus_3d`, the displacement a Rust function with the operations of the expression in the
+  same order (else ADR 1290 amendment 1 applies), smoothing tolerance that of the key's default as `DynMesh` reads it.
+- **Gmsh**: both blocks in one ASCII 2.2 file, coordinates printed so that they read back to the same bits, physical volumes `rotor` and
+  `stator`, surfaces `inner`, `rotor_side`, `stator_side`, `outer`, `zmin`, `zmax`; declared in `mesh.interfaces.stage`. **GX**: the same with the
+  coordinates permuted `(x, y, z) -> (z, x, y)`, axis x. **GO**: the same as Gmsh, shifted by `(0.5, -0.25, 0.125)`, that point the origin.
+- **B**: ADR 1290's breathing cylinder on P through the tree, walls at rest, `a(t) = 1 + 0.1 (1 - cos 2 pi t)`, start `u = 0`, `dt = 1/800`, 200 steps, speeds 0 and 2;
+  `U_ref = 0.2 pi`.
+
+## Checks
+
+One registered run of `crates/rcfd-api/tests/sliding_deforming_case_f1044.rs`, after the code compiles and clippy is clean. Differences are the largest over the
+largest value of the reference, over every step, unless said.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| T1 P3 through the tree against the library run, velocity, pressure, face flux, points: wavy with turning walls, with walls at rest, with speed 0; displaced with turning walls | `<= 1e-12` | acceptance | 0 to 1e-14 | 100 | code verification |
+| T2 the same on P, wavy, turning walls | `<= 1e-12` | acceptance | 0 to 1e-14 | 100 | code verification |
+| I1 generator case against the Gmsh case, P3 and P, wavy, turning walls: cell centres, velocity, pressure | `<= 1e-12` | acceptance | 8e-14 (the probe) | 12 | code verification |
+| I2 the generator case against GX permuted back, P3 | `<= 1e-12` | acceptance (the declared axis) | 8e-14 (the probe) | 12 | code verification |
+| W1 GO and the generator case, P3, wavy: every wall point against `O + R(t) (X - O + d(X, t))` formed in the test, absolute | `<= 1e-12` | tolerances row 2 (rounding) | 1e-15 | 1000 | code verification |
+| M1 monitor `sliding_gcl`, every step of T1 and T2 | `<= 1e-12` | F-1043's acceptance | 2e-14 | 50 | code verification |
+| M2 the flux through the interface (monitor) against that through the wall, over the run's largest wall flux, every step of T1's three turning runs, T2, I1 | `<= 1e-10` | F-250's limit (ADR 1290 B5) | 1.1e-11 | 9 | code verification |
+| M3 M2 with two correctors and `[mesh.sliding.pressure] conservative_non_orth_flux = true` | `<= 1e-10` | the same | 1e-15 | 1e5 | code verification |
+| B1 B: largest `abs(u - a a'/r r^)` over cells and steps, over `U_ref`, both speeds | `<= 2e-2` | ADR 1290 B1 | 8.6e-3 | 2.3 | code verification |
+| Z1 a table whose expressions are empty, or `"0 [m]"`, against the case without a dynamic mesh, 10 steps: velocity, pressure, flux, points | equal bits | F-1043's acceptance (Z1 of ADR 1290) | equal | exact | code verification |
+| R1 every row of D4, generator and declared pair where both exist | refused at the key; the sector and planar messages name the cyclic limit | acceptance | refused | exact | code verification |
+| R2 a displacement that inverts a cell in step 5: steps done, message, fields | 4 steps; names the key and a cell; the bits after step 4 | ADR 1290 R2 | equal | exact | code verification |
+| R3 `[mesh.sliding]` with `dynamic_mesh.enabled` and no table: the diagnostics | the text of the fixed commit | acceptance ("this combination only") | equal | exact | unchanged default output |
+| V1 `validate_case` on the generator and the Gmsh case: diagnostics of severity error; the edges of the set-up graph from the two techniques; `run_mesh` against the start mesh, displaced | none; as D5; equal hash | the brief | as stated | exact | code verification |
+| D1 a case without the table: text, JSON and hash keep no trace of it; the schema of the fixed commit against the new one: entries removed or changed | none; none | acceptance | none | exact | unchanged default output |
+| D2 the committed Studio inventory against the regenerated one: rows removed or changed; rows added | none; the three of the table | acceptance; the maintainer's answer of 2026-12-17 | as stated | exact | unchanged default output |
+| X0 unedited: `baseline_hashes`; `--lib` of rcfd-api; every `sliding_*`, `motion_*`, `feature_registry_*`, `solved_rotation_*`, `region_motion_f1070`, `turning_wall_shaft_f1224`, `mesh_interfaces_f1030`, `mesh_exclude_f1119`, `case_schema_page` file of rcfd-api; `setup_graph_f1076`, `list_features_*` and the tool-list goldens of rcfd-mcp; `docs_site` | pass | rules 3 and 7 | pass | exact | unchanged default output |
+
+T1, T2 and Z1 compare calls of one step, so they show that the case hands over the right data, not that the step is right; W1 and
+B1 do not use the library's run. No row compares with a measurement; the acceptance claims none.
+
+### Mutations
+
+Each in a copy with a build folder of its own.
+
+- MV1 the time of the displacement one unit fixed at 0: T1. Committed as `sliding_deforming_case_f1044.mutation.patch`.
+- MV2 `x` and `y` swapped in the expression's position: T1, W1.
+- MV3 the run started on the undisplaced mesh: T1 (displaced).
+- MV4 the end planes held in place of sliding: T1.
+- MV5 the pair's declared axis replaced by z in the turning source: I2.
+- MV6 the refusal of a moving patch with stator faces left out: R1.
+- MV7 the refusal of a displacement at the interface left out: R1.
+- MV8 the refusal of `dynamic_mesh` lifted without the table: R3.
+- MV9 the walls at rest taken as turning: T1.
+
+## Decision rule
+
+Every row with a limit met in the one registered run, and each mutation caught: **done**. A row that misses is recorded as a miss with
+its limit, becomes an ignored `*_known_miss` test, and the item is **partial**, unless the miss is a fault of the test's set-up alone,
+corrected by an amendment committed before the corrected run with no limit changed, as the lead's note in ADR 1291 rules. A defect of the code
+found by the registered run makes it partial until a clean re-run.
+
+## What is not covered
+
+The fluid's load on the deforming walls, any structure, a motion of `[motions]` (F-1045); force reports on a deforming wall, which take
+the wall pressure as those of the sliding rotor do, without the wall's own acceleration; sector and planar pairs, BDF2, turbulence; restart
+files; the pressure pulse at a small `dt` (ADR 1291); a mesh whose wall is so finely resolved that the smoothing folds it.
