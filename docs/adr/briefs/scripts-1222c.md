@@ -13,6 +13,11 @@ The lead gave this work in a message; the agent filed the message here, word for
 
 /goal The four items meet their acceptances, and the replay shows that no test which once caught a fault would now be left out.
 
+## Reading list
+
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341
+
 ## Task
 
 The machine is at 100 % CPU with push runs, so next comes work that hardly needs it, in this order, each with its own ADR and commits on one new branch scripts-1222c off origin/main (new worktree):
