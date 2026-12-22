@@ -1864,6 +1864,11 @@ impl SolidCase {
         if !errs.is_empty() {
             return Err(errs);
         }
+        let speed_history = self.speed_history()?;
+        let refused = speed_history::prestress_errors(&self.text, &model, speed_history.as_ref());
+        if !refused.is_empty() {
+            return Err(refused);
+        }
         let shell_sections = self.shell_sections_report(model.mesh());
         let o = &d["output"];
         Ok(SolidSetup {
@@ -1881,7 +1886,7 @@ impl SolidCase {
             nl_transient: self.nl_transient_setup(),
             advanced: self.advanced_analysis(),
             time_random,
-            speed_history: self.speed_history()?,
+            speed_history,
             load_only: load_only.map(|l| l.report),
             shell_sections,
             ply_request: self.ply_request(),

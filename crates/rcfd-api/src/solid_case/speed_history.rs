@@ -5,17 +5,36 @@
 //! p)`, registration 2) scaled by `alpha(t_n)` at the
 //! step times (D3), and on opt-in the Coriolis matrix and the spin softening through
 //! [`rcfd_fem::transient::Integrator::with_rotation`] (D4). A case without the table takes the path it took before.
+//!
+//! F-1211 (ADR 1296): `prestress` adds the stiffness of the centrifugal pre-stress, `omega^2 K_sigma`, and the Euler term
+//! `rho alpha a x u` ([`rcfd_fem::transient::Integrator::with_prestress`]).
 
 use super::{diag, direction_ok, Diagnostic, SolidCase, TransientProblem};
 use rcfd_core::vec3::Vec3;
+use rcfd_fem::constraint::{check_rigid_body_motions, prescribed_equations};
 use rcfd_fem::loads::{angular_acceleration_load_vector, nodal_load_vector};
-use rcfd_fem::rotating::{coriolis_matrix, spin_softening_mass};
+use rcfd_fem::rotating::{coriolis_matrix, spin_softening_mass, RotatingOptions, RotatingPart};
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, TransientOptions};
 use rcfd_fem::{FemError, Load, SolidModel};
 use serde_json::Value;
 
 /// The keys of `[transient.speed_history]`.
-const KEYS: [&str; 6] = ["axis", "coriolis", "origin", "speeds", "spin_softening", "times"];
+const KEYS: [&str; 7] = [
+    "axis",
+    "coriolis",
+    "origin",
+    "prestress",
+    "speeds",
+    "spin_softening",
+    "times",
+];
+
+/// The tables `prestress` does not take, and why (ADR 1296 D6).
+const NOT_WITH_PRESTRESS: [(&str, &str); 3] = [
+    ("load_only", "its masses are in neither term"),
+    ("nonlinear", "the nonlinear path finds the stress stiffening itself"),
+    ("shell_sections", "the terms are for solid elements"),
+];
 
 /// A speed history about an axis through an origin (ADR 1121 D1, D5).
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +51,9 @@ pub struct SpeedHistory {
     pub coriolis: bool,
     /// The spin softening scaled by `omega(t)^2` (opt-in).
     pub spin_softening: bool,
+    /// The pre-stress of the centrifugal load scaled by `omega(t)^2` and the Euler term `rho alpha(t) a x u` (opt-in, ADR
+    /// 1296 D2). The spin softening is not part of it.
+    pub prestress: bool,
 }
 
 impl SpeedHistory {
@@ -101,10 +123,11 @@ pub(super) fn integrator(
     }
     loads.extend(speed_history_loads(model, history, dt, steps).map_err(Ok)?);
     let it = Integrator::new(model, &loads, options).map_err(Ok)?;
-    if !(history.coriolis || history.spin_softening) {
+    if !(history.coriolis || history.spin_softening || history.prestress) {
         return Ok(it);
     }
-    let c = match history.coriolis {
+    // ADR 1296 D1: the matrix of the Euler term is the Coriolis matrix per unit speed.
+    let c = match history.coriolis || history.prestress {
         true => Some(coriolis_matrix(model, history.axis, None).map_err(Ok)?),
         false => None,
     };
@@ -113,7 +136,12 @@ pub(super) fn integrator(
         false => None,
     };
     let coriolis = history.coriolis;
-    it.with_rotation(c.as_ref(), p.as_ref(), history.omega_table().map_err(Ok)?)
+    let it = it
+        .with_rotation(
+            c.as_ref().filter(|_| coriolis),
+            p.as_ref(),
+            history.omega_table().map_err(Ok)?,
+        )
         .map_err(|e| match e {
             FemError::InvalidValue { key: "rotation", .. } if coriolis => Err((|t: &str| {
                 diag(
@@ -130,7 +158,36 @@ pub(super) fn integrator(
                 )
             }) as fn(&str) -> Diagnostic),
             e => Ok(e),
-        })
+        })?;
+    let Some(euler) = c.filter(|_| history.prestress) else {
+        return Ok(it);
+    };
+    let options = RotatingOptions::new(1);
+    let part = RotatingPart::new(model, history.axis, history.origin, &options).map_err(Ok)?;
+    it.with_prestress(part.unit_geometric_stiffness(), &euler).map_err(Ok)
+}
+
+/// What of the built model `prestress` does not take (ADR 1296 D6), each a diagnostic at the key; empty without the key.
+pub(super) fn prestress_errors(text: &str, model: &SolidModel, history: Option<&SpeedHistory>) -> Vec<Diagnostic> {
+    if !history.is_some_and(|h| h.prestress) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut refuse = |why: &str| out.push(diag(text, "transient.speed_history.prestress", why));
+    if rcfd_fem::mpc::uses_transformation(model) {
+        refuse("not with linear constraints, rigid sets or supports (the transformation path, ADR 0393)");
+    } else if let Ok(Err(e)) = prescribed_equations(model, &[]).map(|fixed| check_rigid_body_motions(model, &fixed)) {
+        refuse(&format!(
+            "the static solve of the pre-stress needs a body held against rigid motion: {e}"
+        ));
+    }
+    if model.loads().iter().any(|l| matches!(l, Load::Centrifugal { .. })) {
+        refuse(
+            "not with a centrifugal load of the case's own: its stress would not stiffen the part; the speed history has \
+             the centrifugal load of its speed",
+        );
+    }
+    out
 }
 
 /// The tables taken out without `transient.speed_history` (D1); a file without it is returned as it is.
@@ -153,7 +210,7 @@ impl SolidCase {
             return Err(vec![diag(
                 t,
                 "transient.speed_history",
-                "a table with times, speeds, axis and optionally origin, coriolis, spin_softening",
+                "a table with times, speeds, axis and optionally origin, coriolis, spin_softening, prestress",
             )]);
         };
         let mut out = Vec::new();
@@ -229,6 +286,12 @@ impl SolidCase {
         };
         let coriolis = flag("coriolis");
         let spin_softening = flag("spin_softening");
+        let prestress = flag("prestress");
+        for (table, why) in NOT_WITH_PRESTRESS {
+            if prestress && self.given(table) {
+                out.push(diag(t, &key("prestress"), format!("not with [{table}]: {why}")));
+            }
+        }
         if !out.is_empty() {
             return Err(out);
         }
@@ -241,6 +304,7 @@ impl SolidCase {
             origin,
             coriolis,
             spin_softening,
+            prestress,
         }))
     }
 }
