@@ -31,6 +31,23 @@ and a message before anything listens (ADR 0739 Q9). To reach the service from a
 trusts; anyone who can reach the port can then use the service. The default address, `127.0.0.1:7878`, and every
 loopback address behave as before.
 
+## Cancelling a request
+
+The notification `{"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": <id>}}` cancels the request with that
+`id` on the same connection (F-1281, [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)). A
+cancelled request gets no response, not even an error.
+
+* A request that still waits for the ones before it is not started, whatever its method.
+* `mesh.check` and `run.check` stop while they run. Every other method finishes once it has started, and answers.
+* A cancel for an unknown or answered `id`, a second cancel and one without an `id` are ignored. A client must accept a
+  response that crossed its cancel.
+* For each cancel that took effect the service writes one JSON line to stderr after the work has ended: `event`
+  (`request_cancelled`), `id`, `method`, `tool` (null here), `state` (`waiting` or `running`), `ran_ms` and
+  `stopped_after_ms`.
+
+Requests of one connection are handled one at a time, in the order they came. `service.info` does not list the
+notification, because `methods` holds requests.
+
 ## Limits and sandbox
 
 `ServiceConfig` bounds cell count, steps per call, case runs per `design.*` call (`max_design_evaluations`) and event-log size.

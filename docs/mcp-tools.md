@@ -23,6 +23,13 @@ F-147, F-148):
 * The service resolves file paths against its sandbox root (`rcfd-mcp --root`). It refuses `..` and absolute paths outside the
   root with code 1004 and creates nothing. The limits `--max-cells`, `--max-steps`, `--max-run-seconds` and
   `--max-design-evaluations` apply to every tool that starts runs.
+* A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
+  [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
+  still waits is not started. A `read` tool stops while it runs. A project tool that writes stops until its first write, and
+  leaves the project folder as it was; after that it finishes and answers. Every other tool finishes once it has started. A
+  cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with
+  data files writes the case before it checks it, so it can be cancelled only before that. The server writes one JSON line per
+  cancel that took effect to stderr (`event: "request_cancelled"`, with `tool`, `state`, `ran_ms` and `stopped_after_ms`).
 
 ## Tool list
 
