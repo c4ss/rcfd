@@ -476,3 +476,29 @@ Each check is run once. A check whose set-up fails before its first value is rep
 **responsiveness.spec.ts:260: two proposals, open, not worked on.** (1) Print the processor's name in the test's pass line.
 (2) Add a probe of a fixed amount of work beside the probe of a fixed time. Both edit an existing spec and need the
 maintainer's approval.
+
+## Addendum 6: results of addendum 5 (2026-12-22)
+
+Run 51174760479, B = 4209df8d6, each check run once. The workflow is `ready.yml` in the scratch folder of addendum 2.
+
+| Check | windows-latest | ubuntu-24.04 | Rule |
+| --- | --- | --- | --- |
+| R1 `:259`, 120 pairs | A 7 failures, B 0 | not planned | met |
+| R2 seeded 300 ms | A 5 of 5 fail at the read of `runner.json`, B 5 of 5 pass | the same | met |
+| R3 tests of `rcfd-runner` | pass | one failure, `runner_wfix` f04 (below) | **not met on ubuntu** |
+| R3 the two mutations | both fail their test | both fail their test | met |
+| R4 cost, median of `ensure`, 200 pairs | A 28.7, B 28.8 ms; +0.1 [-0.0, +0.2] | A 32.0, B 32.0 ms; +0.0 [-0.0, +0.0] | met |
+| R4 record missing at the return | A 2, B 0 of 200 | A 0, B 0 of 200 | met |
+| R5 killed between lock and record, 10 | error in 12 to 22 ms | error in 31 to 64 ms | met |
+| R6 stays between lock and record, 3 | error after 10.02 to 10.03 s | error after 10.03 to 10.04 s | met |
+| R7 new spec; `commands.spec.ts`; mutation | 3 of 3; 3 of 3; fails | the same | met |
+
+- **R1.** Six failures of A are the missing file. In the seventh the file came between the test's two reads: the pid was read
+  as null and the record then held one. That is the same cause. Alone, A fails in 6 % and not in 25 %, so 120 passes of B by
+  chance have a probability of about 0.1 %, and 0 against 7 of 120 has 0.7 % (Fisher, one-sided).
+- **f04 on ubuntu is not this change.** It starts `serve` directly and never calls `ensure`. Run 51177737472, its rule written
+  before it: f04 alone in release fails 20 of 20 with A and 20 of 20 with B. The solver has done its 40000 steps before the
+  test looks, 3 s after the restart. The test is not edited; it is open.
+- **What `ensure` still does not promise.** A runner found alive at the call is answered at once, also when it is still
+  between its lock and its record, so the second of two simultaneous starts can return before the file is there. A start
+  that lost the race accepts any record, also one a killed runner left behind.
