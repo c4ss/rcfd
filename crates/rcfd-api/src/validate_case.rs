@@ -24,7 +24,7 @@ use crate::features::FeatureRegistry;
 use crate::rules;
 use crate::solid_case::SolidCase;
 use rcfd_core::settings::SettingsTree;
-use rcfd_mesh::mesh::{Mesh, MeshTopology, PatchKind};
+use rcfd_mesh::mesh::{Mesh, PatchKind};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -724,7 +724,6 @@ fn flow(input: &Input) -> Report {
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
     let mut mesh: Option<Mesh> = None;
-    let mut failed = None;
     let refused = if get("mesh.source") == "file" {
         (input.confine)("mesh.file", &get("mesh.file")).err()
     } else {
@@ -744,12 +743,13 @@ fn flow(input: &Input) -> Report {
             &settings,
         ));
     } else {
-        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh_keeping(&case, &mut failed))) {
+        match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
                 for d in ds {
                     out.push(coded("VC110", "mesh", d, input, &atts, &settings));
                 }
+                mg007(&settings, input, &mut out);
             }
             Err(e) => out.push(coded(
                 "VC110",
@@ -764,9 +764,6 @@ fn flow(input: &Input) -> Report {
                 &settings,
             )),
         }
-    }
-    if let Some(topo) = failed {
-        mg007(topo, input, &mut out);
     }
     let mut ctx = None;
     if let Some(m) = &mesh {
@@ -938,9 +935,7 @@ fn solid(input: &Input) -> Report {
             for d in ds {
                 out.push(coded("VS110", "solid_build", d, input, &atts, &settings));
             }
-            if let Ok(Some(topo)) = catch_unwind(AssertUnwindSafe(|| case.failed_topology())) {
-                mg007(topo, input, &mut out);
-            }
+            mg007(&settings, input, &mut out);
         }
         Err(e) => out.push(coded(
             "VS110",
@@ -1088,9 +1083,19 @@ fn mg006(pairs: &[(usize, usize, f64)], region: Option<String>, what: &str, out:
     out.push(v);
 }
 
-/// MG007 of a mesh whose read `Mesh::validate` refuses, from its topology (ADR 1298 D6).
-fn mg007(topo: MeshTopology, input: &Input, out: &mut Vec<Value>) {
-    let Some(f) = Mesh::faults(topo, MAX_FAULTY) else {
+/// MG007 of a case whose build failed, where the read of its mesh file fails `Mesh::validate` (ADR 1298 D6, amendment 1). The
+/// caller has confined the file to the project.
+fn mg007(settings: &Value, input: &Input, out: &mut Vec<Value>) {
+    if walk(settings, "mesh.source").and_then(Value::as_str) != Some("file") {
+        return;
+    }
+    let path = input
+        .base_dir
+        .join(walk(settings, "mesh.file").map(text_of).unwrap_or_default());
+    let faults = catch_unwind(AssertUnwindSafe(|| {
+        Mesh::faults(crate::sim::failed_topology(&path)?, MAX_FAULTY)
+    }));
+    let Ok(Some(f)) = faults else {
         return;
     };
     let (message, fix) = match f.first.first() {

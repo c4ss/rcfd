@@ -258,12 +258,12 @@ pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, GmshReport
 /// [`read_file_with_report`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
 pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<(Mesh, GmshReport)> {
     let data = std::fs::read(path)?;
-    assemble_tagged(parse(&data)?, failed).map(|(m, r, _)| (m, r))
+    assemble_with(parse(&data)?, &GmshOptions::default(), failed).map(|(m, r, _)| (m, r))
 }
 
 /// Parse a `.msh` file held in memory, with the reader's report.
 pub fn read_bytes_with_report(data: &[u8]) -> Result<(Mesh, GmshReport)> {
-    assemble_tagged(parse(data)?, &mut None).map(|(m, r, _)| (m, r))
+    assemble(parse(data)?)
 }
 
 /// Read a `.msh` file with the given options, with the reader's report (ADR 1009 D2).
@@ -620,10 +620,13 @@ pub(crate) fn group_names(raw: &Raw, e: &Elem, dim: i64) -> Vec<String> {
     }
 }
 
-/// The mesh of the parsed sections, also giving the node tag of each point of the mesh (ADR 0991 D2); `failed` as
-/// `Mesh::from_topology_keeping` fills it.
-pub(crate) fn assemble_tagged(raw: Raw, failed: &mut Option<MeshTopology>) -> Result<(Mesh, GmshReport, Vec<usize>)> {
-    assemble_with(raw, &GmshOptions::default(), failed)
+fn assemble(raw: Raw) -> Result<(Mesh, GmshReport)> {
+    assemble_tagged(raw).map(|(m, r, _)| (m, r))
+}
+
+/// [`assemble`], also giving the node tag of each point of the mesh (ADR 0991 D2).
+pub(crate) fn assemble_tagged(raw: Raw) -> Result<(Mesh, GmshReport, Vec<usize>)> {
+    assemble_with(raw, &GmshOptions::default(), &mut None)
 }
 
 /// [`assemble_tagged`] with the reader's options.

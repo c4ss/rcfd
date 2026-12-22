@@ -13,9 +13,8 @@ use rcfd_fem::laminate::single_isotropic;
 use rcfd_fem::recover::von_mises;
 use rcfd_fem::shell::check_shell_model;
 use rcfd_fem::{BlockProperty, Constraint, ElementKind, FemError, Material, Ply, SolidMesh, SolidModel, SolidResult};
-use rcfd_io::gmsh_solid::{read_file_keeping, SolidImportOptions};
+use rcfd_io::gmsh_solid::{read_file, read_file_with_prisms, SolidImportOptions};
 use rcfd_io::vtk::FeArray;
-use rcfd_mesh::mesh::MeshTopology;
 use rcfd_post::solid_output::{shell_vtu_string_with, solid_vtu_string};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -348,11 +347,7 @@ impl SolidCase {
 
     /// The solid mesh of a `.msh` file with the sets of the sections as shells (D2); a refusal of a shell group is at the
     /// first section that names it.
-    pub(super) fn read_with_shells(
-        &self,
-        path: &Path,
-        failed: &mut Option<MeshTopology>,
-    ) -> Result<SolidMesh, Diagnostic> {
+    pub(super) fn read_with_shells(&self, path: &Path) -> Result<SolidMesh, Diagnostic> {
         let sections = self.sections();
         let mut options = SolidImportOptions::default();
         for (_, v) in &sections {
@@ -362,7 +357,11 @@ impl SolidCase {
                 options.shell_groups.push(set);
             }
         }
-        let read = read_file_keeping(path, &options, self.prisms(), failed);
+        let read = if self.prisms() {
+            read_file_with_prisms(path, &options)
+        } else {
+            read_file(path, &options)
+        };
         read.map(|(mesh, _)| mesh).map_err(|e| {
             let m = e.to_string();
             let refused = |v: &Value| {
