@@ -122,3 +122,37 @@ and the log of each must name `rcfd-api`. Test, code, rows and limits do not cha
 F-1099's results are not touched by this: its registered and corrected runs were made in that folder before a second tree used it, and each of its mutations showed its own effect.
 
 Beside it, D2 of the design goes one step further: the paragraph of `docs/case-schema.md` said that the method takes generated meshes only, which F-1099 made untrue; it now names the built files too.
+
+## Addendum 1 (2026-12-22): results
+
+Corrected run on de97fa8b0 (amendment 3), release, `CARGO_BUILD_JOBS=2`, two test threads, in this branch's own target folder; the build log names `rcfd-io`, `rcfd-api`, `rcfd-workspace` and `rcfd-mcp`, all compiled from this worktree. The library code and T are those of 700a186a9, unchanged since.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | equal, 3 of 3 | equal at the start and after 5 iterations, 3 of 3 | yes |
+| A2 | as stated, 3 of 3 | counts 2, 2, 2; 2, 2, 3; 2, 2, 2; no other key; cells 320 to 40, 480 to 60, 1080 to 40 | yes |
+| A3 | 0 differing bits, 3 of 3 | 0 of 1280, 0 of 1920, 0 of 4320 values | yes |
+| A4 | equal texts, 6 of 6 | 6 of 6, the 5, 3, 4 pipe on both paths among them | yes |
+| N1 | equal texts, 8 of 8 | 8 of 8 | yes |
+| N2 | differ, 3 of 3 | both hashes differ, 3 of 3 | yes |
+| D1 | 0 failed, files unedited | 6 files, 0 failed (`baseline_hashes` 3 passed) | yes |
+| D2 (amendment 1) | 0 failed | 0 failed, `c3_both_paths_refuse_at_the_same_key` included | yes |
+
+**Mutations**, on a scratch copy of de97fa8b0; each log names `rcfd-api` as compiled: MU1 by A2, A3 and A4; MU2 by A1 and A4; MU3 by N1. 3 of 3 caught.
+
+**Beside it**: `rcfd-api --lib` 169 passed, 0 failed; clippy of `rcfd-api` and `rcfd-mcp`, all targets, `-D warnings`: clean; `rustfmt --check` of the changed files: clean; `docs_site`: 2 of 2 passed, with this addendum in the page.
+
+**Deviations**: the void first run (amendment 3); one more sentence in `docs/case-schema.md` than D2 of the design names.
+
+**Not run**: the hosted full gate. **Not claimed**: how many iterations the method saves on a pipe.
+
+Actual size: done; 0 further registrations; 0 heavy runs; 0 questions for the maintainer; the bytes read were not measured.
+
+**Decision by the rule: done.** Every row is met, every mutation is caught, and the edit the rule named is closed by amendment 1. The first run is not counted as a run of the checks, because it did not contain the code under test; if the lead reads rule 2 otherwise, the item is partial for that reason alone.
+The pipe clause c5 of ADR 1343 is met by A1.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1344, 2026-12-22, done: initial.method = coarse takes pipe_sweep on the generator path and on a built pipe, dividing mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor; on a periodic and two open pipes the built file gives the generator path's bits at the start and after 5 iterations, and the start equals a transfer done by hand with 0 differing values; the families without the method keep their refusal texts (8 of 8), defaults keep their bits, 3 of 3 mutations caught.
