@@ -179,6 +179,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
         return (exit::INVALID, v);
     };
     let q = check_mesh(&mesh);
+    rcfd_core::cancel::point();
     // ADR 0172 D2: the one list of set-up diagnostics (static rules, then SV301, SV302)
     let facts = facts.unwrap_or(crate::rules::SimFacts {
         lag: None,

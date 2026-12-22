@@ -7,6 +7,7 @@
 //! [`Service::call`], which is how the MCP server uses it.
 
 use crate::case::{Case, Diagnostic};
+use crate::requests::{self, Requests};
 use crate::runctl;
 use crate::schema::case_schema;
 use crate::sim::Simulation;
@@ -1911,6 +1912,48 @@ impl Service {
         Some(out)
     }
 
+    /// The reply line of one request, with its newline; `None` for a notification.
+    fn reply_line(self: &Arc<Self>, req: &Value) -> Option<Vec<u8>> {
+        if let Some(bytes) = self.monitors_get_line(req) {
+            // the document is written straight into the reply line, without a `Value` tree (ADR 0353)
+            return Some(bytes).filter(|b| !b.is_empty());
+        }
+        self.handle_request(req).map(|r| format!("{r}\n").into_bytes())
+    }
+
+    /// [`Service::serve_stream`] for a client that can cancel a request with the notification `$/cancelRequest {id}`
+    /// (F-1281, ADR 1370): a cancelled request gets no answer. A request that waits is not started; of the running ones
+    /// [`STOPPABLE`] stop, and every other counts as begun to write when it starts, so it finishes and is answered. The
+    /// answers and their order are those of `serve_stream`.
+    pub fn serve_stream_cancellable(
+        self: &Arc<Self>,
+        reader: impl std::io::Read + Send + 'static,
+        mut writer: impl Write,
+    ) -> std::io::Result<()> {
+        let mut requests = Requests::read(reader, requests::SERVE);
+        while let Some(request) = requests.next() {
+            let request = request?;
+            let reply = match &request.message {
+                Ok(req) => requests.work(&request, || {
+                    if !req["method"].as_str().is_some_and(|m| STOPPABLE.contains(&m)) {
+                        rcfd_core::cancel::begin_write();
+                    }
+                    self.reply_line(req)
+                }),
+                Err(e) => {
+                    let error = RpcError::new(code::PARSE, format!("parse error: {e}")).to_json();
+                    let r = json!({"jsonrpc": "2.0", "id": null, "error": error});
+                    Some(Some(format!("{r}\n").into_bytes()))
+                }
+            };
+            if let Some(bytes) = reply.flatten() {
+                writer.write_all(&bytes)?;
+                writer.flush()?;
+            }
+        }
+        Ok(())
+    }
+
     /// Serve one connection: newline-delimited JSON-RPC requests in, responses out.
     pub fn serve_stream(self: &Arc<Self>, reader: impl std::io::Read, mut writer: impl Write) -> std::io::Result<()> {
         for line in BufReader::new(reader).lines() {
@@ -1962,8 +2005,10 @@ impl Service {
                     let _ = stream.set_nodelay(true);
                     let svc = svc.clone();
                     std::thread::spawn(move || {
-                        if let Ok(r) = stream.try_clone() {
-                            let _ = svc.serve_stream(r, stream);
+                        if let (Ok(r), Ok(end)) = (stream.try_clone(), stream.try_clone()) {
+                            // the reader thread holds the socket too: shut it when the worker ends, also by a panic
+                            let _end = ShutOnDrop(end);
+                            let _ = svc.serve_stream_cancellable(r, stream);
                         }
                     });
                 }
@@ -1985,6 +2030,18 @@ impl Service {
                 let _ = h.join();
             }
         }
+    }
+}
+
+/// The methods a cancel stops while they run (F-1281, ADR 1370 D5): long, and they change nothing.
+const STOPPABLE: [&str; 2] = ["mesh.check", "run.check"];
+
+/// Shuts a connection when dropped.
+struct ShutOnDrop(TcpStream);
+
+impl Drop for ShutOnDrop {
+    fn drop(&mut self) {
+        let _ = self.0.shutdown(std::net::Shutdown::Both);
     }
 }
 

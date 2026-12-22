@@ -16,6 +16,7 @@ pub mod project;
 mod solid;
 
 use policy::{Access, Policy, ToolCall};
+use rcfd_api::requests::{self, Requests};
 use rcfd_api::service::{RpcError, Service};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
@@ -804,6 +805,12 @@ impl McpServer {
         if let Err(denied) = self.policy.authorize(&call) {
             return Ok(error_result(&denied));
         }
+        // ADR 1370 D5: a tool outside the project's changes the session or files as it goes, so its write counts as begun;
+        // a project tool is cancellable until its first write
+        let of_project = || self.project.is_some() && project::tools().iter().any(|t| t.name == name);
+        if tool.access != Access::Read && !of_project() {
+            rcfd_api::cancel::begin_write();
+        }
         Ok(match self.dispatch(tool.name, args) {
             Ok(v) => v,
             Err(e) => error_result(&e),
@@ -1113,6 +1120,32 @@ impl McpServer {
             other => return Some(fail(-32601, format!("unknown method '{other}'"))),
         };
         Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+    }
+
+    /// [`McpServer::serve`] for a client that can cancel a request with `notifications/cancelled` (F-1281, ADR 1370): a
+    /// cancelled request gets no answer, unless its write has already begun. The answers and their order are those of
+    /// `serve`.
+    pub fn serve_cancellable(
+        &self,
+        reader: impl std::io::Read + Send + 'static,
+        mut writer: impl Write,
+    ) -> std::io::Result<()> {
+        let mut requests = Requests::read(reader, requests::MCP);
+        while let Some(request) = requests.next() {
+            let request = request?;
+            let resp = match &request.message {
+                Ok(req) => requests.work(&request, || self.handle(req)).flatten(),
+                Err(e) => Some(
+                    json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": format!("parse error: {e}")}}),
+                ),
+            };
+            if let Some(r) = resp {
+                writeln!(writer, "{r}")?;
+                writer.flush()?;
+            }
+        }
+        self.svc.shutdown();
+        Ok(())
     }
 
     /// Serve newline-delimited JSON-RPC until the reader closes.

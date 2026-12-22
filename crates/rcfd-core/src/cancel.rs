@@ -1,0 +1,288 @@
+//! Cancelling a request while its work runs (F-1281, ADR 1370).
+//!
+//! A server that can be asked to cancel a request gives it a [`Token`] and does the work in [`run`]. Long work calls
+//! [`point`] now and then, which ends the work when the token was cancelled. Code that is about to change something that
+//! outlives the request calls [`begin_write`] first, the point of no return: after it a cancel has no effect. Both are
+//! one step of one atomic value, so a request is either cancelled with nothing written or written and answered.
+//!
+//! Without a token on the thread, which is every program but those servers, all of this does nothing.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::ops::{Deref, DerefMut};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+const OPEN: u8 = 0;
+const CANCELLED: u8 = 1;
+const BEGUN: u8 = 2;
+/// Loops look at the token at every step whose number has these bits zero.
+const EVERY: usize = 0xFFF;
+
+#[derive(Debug, Default)]
+struct Shared {
+    state: AtomicU8,
+    /// When the cancel took effect.
+    at: OnceLock<Instant>,
+}
+
+/// The state of one request: open, cancelled, or begun to write. Clones are the same token.
+#[derive(Debug, Clone, Default)]
+pub struct Token(Arc<Shared>);
+
+impl Token {
+    /// An open token.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn step(&self, to: u8) -> bool {
+        self.0
+            .state
+            .compare_exchange(OPEN, to, Ordering::SeqCst, Ordering::SeqCst)
+            .is_ok()
+    }
+
+    /// Cancel the request; true when this call did it, false when it was cancelled before or has begun to write.
+    pub fn cancel(&self) -> bool {
+        let now = Instant::now();
+        let done = self.step(CANCELLED);
+        if done {
+            let _ = self.0.at.set(now);
+        }
+        done
+    }
+
+    /// The point of no return; false when the request was cancelled before it.
+    pub fn begin_write(&self) -> bool {
+        self.step(BEGUN) || !self.is_cancelled()
+    }
+
+    /// Whether the cancel took effect.
+    pub fn is_cancelled(&self) -> bool {
+        self.0.state.load(Ordering::SeqCst) == CANCELLED
+    }
+
+    /// The time since the cancel took effect.
+    pub fn since_cancel(&self) -> Option<Duration> {
+        self.0.at.get().map(Instant::elapsed)
+    }
+
+    /// Whether `other` is this token.
+    pub fn same(&self, other: &Token) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// What the unwinding of a cancelled request carries.
+struct Stop;
+
+thread_local! {
+    static CURRENT: RefCell<Option<Token>> = const { RefCell::new(None) };
+}
+
+fn with_current<T>(f: impl FnOnce(&Token) -> T) -> Option<T> {
+    CURRENT.with(|c| c.borrow().as_ref().map(f))
+}
+
+fn stop() -> ! {
+    // no panic hook, so nothing is printed; the destructors run (ADR 1370 D3)
+    resume_unwind(Box::new(Stop))
+}
+
+/// Do the work of a request under `token`: its result, or `None` when it was cancelled. A panic of the work goes on,
+/// also when a cancel came before it.
+pub fn run<T>(token: &Token, work: impl FnOnce() -> T) -> Option<T> {
+    let before = CURRENT.with(|c| c.replace(Some(token.clone())));
+    let r = catch_unwind(AssertUnwindSafe(work));
+    CURRENT.with(|c| *c.borrow_mut() = before);
+    match r {
+        // the last step: from here a cancel is one that comes after the answer
+        Ok(v) => token.begin_write().then_some(v),
+        Err(e) if is_stop(&*e) => None,
+        Err(e) => resume_unwind(e),
+    }
+}
+
+fn is_stop(e: &(dyn Any + Send)) -> bool {
+    e.is::<Stop>()
+}
+
+/// End the work here when the request of this thread was cancelled.
+#[inline]
+pub fn point() {
+    if with_current(Token::is_cancelled) == Some(true) {
+        stop();
+    }
+}
+
+/// [`point`] at every 4096th step of a loop: `i` is the step's number.
+#[inline]
+pub fn step(i: usize) {
+    if i & EVERY == 0 {
+        point();
+    }
+}
+
+/// The point of no return of this thread's request, called before the first change that outlives it. Ends the work when
+/// the request was cancelled before it; after it a cancel has no effect.
+pub fn begin_write() {
+    if with_current(Token::begin_write) == Some(false) {
+        stop();
+    }
+}
+
+/// A large collection of small allocations. When it is dropped by the unwinding of a cancelled request, a thread of its
+/// own frees it and the request's thread goes on (ADR 1370 amendment 1); else it is dropped as usual.
+#[derive(Debug)]
+pub struct Aside<T: Send + 'static>(Option<T>);
+
+impl<T: Send + 'static> Aside<T> {
+    /// Hold `value`.
+    pub fn new(value: T) -> Self {
+        Aside(Some(value))
+    }
+
+    /// The value, no longer held.
+    pub fn take(mut self) -> T {
+        self.0.take().expect("held until taken")
+    }
+}
+
+impl<T: Send + 'static> Deref for Aside<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        self.0.as_ref().expect("held until taken")
+    }
+}
+
+impl<T: Send + 'static> DerefMut for Aside<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.0.as_mut().expect("held until taken")
+    }
+}
+
+impl<T: Send + 'static> Drop for Aside<T> {
+    fn drop(&mut self) {
+        if with_current(Token::is_cancelled) == Some(true) {
+            if let Some(v) = self.0.take() {
+                // a thread that cannot be started drops its closure, and the value with it, here
+                let _ = std::thread::Builder::new().spawn(move || drop(v));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{mpsc, Barrier};
+    use std::thread::ThreadId;
+
+    /// ADR 1370 U1: of a cancel and a point of no return at the same instant exactly one wins.
+    #[test]
+    fn u1_a_cancel_and_a_write_never_both_win() {
+        let n = 10_000;
+        let tokens: Vec<Token> = (0..n).map(|_| Token::new()).collect();
+        let gate = Barrier::new(2);
+        let (cancelled, begun): (Vec<bool>, Vec<bool>) = std::thread::scope(|s| {
+            let c = s.spawn(|| {
+                let one = |(i, t): (usize, &Token)| {
+                    gate.wait();
+                    // the lead of either side is swept, so that both win some
+                    (0..i % 64).for_each(|_| std::hint::spin_loop());
+                    t.cancel()
+                };
+                tokens.iter().enumerate().map(one).collect()
+            });
+            let one = |(i, t): (usize, &Token)| {
+                gate.wait();
+                (0..64 - i % 64).for_each(|_| std::hint::spin_loop());
+                run(t, begin_write).is_some()
+            };
+            let b = tokens.iter().enumerate().map(one).collect();
+            (c.join().unwrap(), b)
+        });
+        let one = cancelled.iter().zip(&begun).filter(|(c, b)| *c != *b).count();
+        let (c, b) = (
+            cancelled.iter().filter(|x| **x).count(),
+            begun.iter().filter(|x| **x).count(),
+        );
+        let met = one == n && c > 0 && b > 0;
+        println!(
+            "U1: exactly one won in {one} of {n} (limit all); the cancel {c}, the write {b} (limit 1 each): {}",
+            if met { "met" } else { "MISSED" }
+        );
+        assert!(met);
+    }
+
+    struct Tell(mpsc::Sender<ThreadId>);
+    impl Drop for Tell {
+        fn drop(&mut self) {
+            let _ = self.0.send(std::thread::current().id());
+        }
+    }
+
+    /// ADR 1370 U2: held memory is freed by another thread under a cancel, by the same one without.
+    #[test]
+    fn u2_a_cancel_frees_held_memory_aside() {
+        let me = std::thread::current().id();
+        let (tx, rx) = mpsc::channel();
+        let (open, cancelled) = (Token::new(), Token::new());
+        let held = |t: &Token| {
+            let tell = Tell(tx.clone());
+            run(t, || {
+                let _held = Aside::new(tell);
+                t.cancel_if_named(&cancelled);
+                point();
+            })
+        };
+        let plain = held(&open).is_some() && rx.recv().unwrap() == me;
+        let aside = held(&cancelled).is_none() && rx.recv().unwrap() != me;
+        println!(
+            "U2: without a cancel freed here: {plain}; with one freed aside: {aside}: {}",
+            if plain && aside { "met" } else { "MISSED" }
+        );
+        assert!(plain && aside);
+    }
+
+    impl Token {
+        fn cancel_if_named(&self, other: &Token) {
+            if self.same(other) {
+                self.cancel();
+            }
+        }
+    }
+
+    #[test]
+    fn a_swallowed_stop_still_ends_the_request_and_never_writes() {
+        let t = Token::new();
+        let mut wrote = false;
+        let r = run(&t, || {
+            t.cancel();
+            let swallowed = catch_unwind(point).is_err();
+            let refused = catch_unwind(AssertUnwindSafe(|| {
+                begin_write();
+                wrote = true;
+            }))
+            .is_err();
+            (swallowed, refused)
+        });
+        assert!(r.is_none() && !wrote);
+        // after the point of no return a cancel does nothing, and without a token nothing stops
+        let t = Token::new();
+        assert_eq!(
+            run(&t, || {
+                begin_write();
+                let c = t.cancel();
+                point();
+                c
+            }),
+            Some(false)
+        );
+        point();
+        begin_write();
+    }
+}

@@ -822,6 +822,7 @@ fn write_file(target: &Path, rel: &str, bytes: &[u8]) -> Result<bool, RpcError> 
         Err(e) => return Err(err(INTERNAL, format!("import_mesh: {rel}: {e}"))),
     }
     if let Some(dir) = target.parent() {
+        rcfd_api::cancel::begin_write();
         std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("import_mesh: {}: {e}", dir.display())))?;
     }
     atomic::write_new(target, bytes).map_err(|e| match e {
@@ -851,6 +852,7 @@ fn write_folder(target: &Path, rel: &str, files: &[(String, Vec<u8>)]) -> Result
             ))
         };
     }
+    rcfd_api::cancel::begin_write();
     std::fs::create_dir_all(target).map_err(|e| err(INTERNAL, format!("import_mesh: {rel}: {e}")))?;
     let mut done: Vec<PathBuf> = Vec::new();
     for (f, b) in files {

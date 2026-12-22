@@ -4,7 +4,7 @@
 
 use crate::mesh::{BoundarySpec, Mesh, PatchKind};
 use rcfd_core::vec3::Vec3;
-use rcfd_core::{Error, Result};
+use rcfd_core::{cancel, Error, Result};
 
 /// Point distribution along one direction.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -153,6 +153,7 @@ fn build_masked(g: MaskedGrid<'_>) -> Result<Mesh> {
     let mut points: Vec<Vec3> = Vec::with_capacity((nx + 1) * (ny + 1) * (nz + 1));
     for k in 0..=nz {
         for j in 0..=ny {
+            cancel::point();
             for i in 0..=nx {
                 points.push([g.xs[i], g.ys[j], g.zs[k]]);
             }
@@ -161,7 +162,7 @@ fn build_masked(g: MaskedGrid<'_>) -> Result<Mesh> {
     let exists = |i: isize, j: isize| {
         i >= 0 && j >= 0 && (i as usize) < nx && (j as usize) < ny && (g.mask)(i as usize, j as usize)
     };
-    let mut cells = Vec::new();
+    let mut cells = cancel::Aside::new(Vec::new());
     let mut specs: Vec<BoundarySpec> = g
         .kinds
         .iter()
@@ -173,6 +174,7 @@ fn build_masked(g: MaskedGrid<'_>) -> Result<Mesh> {
         .collect();
     for k in 0..nz {
         for j in 0..ny {
+            cancel::point();
             for i in 0..nx {
                 if !(g.mask)(i, j) {
                     continue;
@@ -583,6 +585,7 @@ pub fn cylinder_ogrid(n_theta: usize, n_r: usize, r_in: f64, r_out: f64, grading
             }
             fb.push(faces[4].clone());
             fb.push(faces[5].clone());
+            cancel::step(cells.len());
             cells.push(faces);
         }
     }
@@ -664,6 +667,7 @@ pub fn annulus_3d(
                 if k + 1 == n_z {
                     zmax.push(faces[5].clone());
                 }
+                cancel::step(cells.len());
                 cells.push(faces);
             }
         }
@@ -739,6 +743,7 @@ pub fn annulus_3d_sector(
                         patches[side].push(faces[side].clone());
                     }
                 }
+                cancel::step(cells.len());
                 cells.push(faces);
             }
         }
@@ -807,6 +812,7 @@ fn annulus_block(
                 if k + 1 == n_z {
                     hi.push(faces[5].clone());
                 }
+                cancel::step(cells.len());
                 cells.push(faces);
             }
         }
@@ -942,6 +948,7 @@ pub fn annulus_sector(
             }
             fb.push(faces[4].clone());
             fb.push(faces[5].clone());
+            cancel::step(cells.len());
             cells.push(faces);
         }
     }
@@ -1056,6 +1063,7 @@ pub fn circular_duct_ogrid(n: usize, n_r: usize, n_z: usize, radius: f64, core: 
                 if k + 1 == n_z {
                     outlet.push(faces[5].clone());
                 }
+                cancel::step(cells.len());
                 cells.push(faces);
             }
         }
@@ -1076,6 +1084,7 @@ pub fn circular_duct_ogrid(n: usize, n_r: usize, n_z: usize, radius: f64, core: 
                 if k + 1 == n_z {
                     outlet.push(faces[5].clone());
                 }
+                cancel::step(cells.len());
                 cells.push(faces);
             }
         }

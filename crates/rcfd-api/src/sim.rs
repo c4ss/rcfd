@@ -22,6 +22,7 @@ use crate::vd::{self, VdState};
 use crate::vof::{self, VofState};
 use crate::wall_motion;
 use crate::zone_sources::ZoneSources;
+use rcfd_core::cancel;
 use rcfd_core::expr::Compiled;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
@@ -702,7 +703,9 @@ fn sliding_sector_pair(
 /// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), then the case's `[mesh.transform]` (ADR 0155; without one, or with
 /// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    cancel::point();
     let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
+    cancel::point();
     crate::mesh_transform::apply(case, mesh)
 }
 
@@ -1573,7 +1576,9 @@ impl Simulation {
         if !open.is_empty() {
             return Err(open);
         }
+        cancel::point();
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?);
+        cancel::point();
         Self::from_geometry(case, geom)
     }
 
@@ -2068,6 +2073,7 @@ impl Simulation {
         let conv = solver_conv_scheme(case);
         let coupled_alg = alg == "coupled";
         let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
+        cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
         if !compressible && p_ref_cell >= n_cells {
@@ -2137,6 +2143,7 @@ impl Simulation {
             }};
         }
         let mut base_body: Option<BodyForce> = None;
+        cancel::point();
         let engine = if compressible {
             Engine::Compressible(Box::new(CompState::new(case, &geom)?))
         } else if vdens {
@@ -3689,7 +3696,9 @@ impl Simulation {
     pub fn pressure_lag_preflight_at(&self, dt: f64) -> Option<LagPreflight> {
         let s = self.lag_watch_solver()?;
         // ADR 0160 D6: the trial step gets the face viscosity the next step would set (a law's error: no estimate)
+        cancel::point();
         let nu = self.next_step_viscosity_of(s).ok()?;
+        cancel::point();
         let w = s.lag_preflight_with(dt, LAG_PREFLIGHT_ITERATIONS, nu.as_deref())?;
         let x = self
             .geom
