@@ -230,3 +230,9 @@ Decision: **partial** by the registered rule: G on the annulus, PA and S missed,
 > Follow-up `carry-interface-defect-case-key`: Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1340; a case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector pair, alone and beside keep_interface_flux; the settings that ADR 1340 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row.
 
 The same entries are in `docs/roadmap/proposals/1340-F-1258.json`.
+
+## Addendum 2 (2026-12-22): the follow-up takes an accuracy check
+
+The lead accepted F-1258 as partial and asked that the case key does not come without an accuracy check of a turning run with the option. The follow-up of addendum 1 is replaced by this one, and the proposal file with it:
+
+> Follow-up `carry-interface-defect-case-key`: Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1340; a case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector pair, alone and beside keep_interface_flux; the settings that ADR 1340 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row. An accuracy check comes with the key: on a turning run with a finer or exact reference, the error in velocity and pressure with the option is measured against that without it at three time steps at least, on the annulus and the sector pair, and the user page states the result, also when the option does not help.
