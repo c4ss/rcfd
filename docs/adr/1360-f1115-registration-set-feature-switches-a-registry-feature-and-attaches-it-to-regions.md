@@ -154,3 +154,49 @@ Of the corrected rows L1b, L2b, L3c, T2b, T3b, T5b, E1b, N1, N2, T6 and T7 are m
 `define_region_f1027::c9` (G1, unedited) failed on the branch: it holds `define_region` between `inspect_mesh` and `runner_config`, and D1 had put `set_feature` right after it. The place in D1 was the fault, not the test. `validate_case_f1032::v1` holds `validate_case` between `case_facts` and `refine_case_mesh` in the same way. **`set_feature` is
 listed right after `refine_case_mesh`, before `list_sites`**, where no test of the repository holds two tools together with a new one still in the list. The golden's entry moves to the same place among the added tools; its text does not change, and the limits of F1 stay. G1 gains every other test that reads the tool list of `rcfd-mcp` with a
 project: `build_mesh_f1088`, `list_features_f1026`, `inspect_mesh_f1023`, `inspect_mesh_list_f1023`, `validate_case_corrected_f1032`, `project_runs_w48f`, `solid_tools_f405`. Since the program changes, every row is run again on the commit that holds this change, for the decision rule's "on one commit".
+
+## Addendum 1: results (2026-12-22)
+
+Release profile, 2 build jobs, 2 test threads. The whole set ran on 8d74a83ee. The commit after it, 32814f501, gives a tuple type in `set_feature_f1115.rs` a name (clippy) and changes no program; L, T, E, N, R1, fmt and clippy were run again on it. The numbers are the same on both.
+
+| Row | Measured | Limit | Met |
+|---|---|---|---|
+| L1b | 74 of 74 features on, and the bytes back by `undo` | 74 of 74 | yes |
+| L2b | 74 of 74 off without `undo`, the other lines kept | 74 of 74 | yes |
+| L3c | 0 of 73 feature names in the tool's sources | 0 | yes |
+| T1c, N2 | 15 of 15 toggles byte-equal after off; 15 of 15 differ after on | all, at least 12 | yes |
+| T2b | four chains of four | all | yes |
+| T3c | 30 of 30 writes with one journal line, the revision of `new_hash`, at most one more revision | all | yes |
+| T4c | accepted 5 of 5 (one VC240); refused 3 of 3 (one VC240, four VC250) | all; amendment 3 | yes |
+| T5b | 9 of 9 wrong regions refused with 1003, the valid names, the nearest three, nothing written | all, at least 6 | yes |
+| T6, T7 | 7 of 7 refused, files as before; both without a write | all | yes |
+| E1b, N1 | settings 4 of 4, result bits 4 of 4; another value differs 4 of 4 | 4 of 4 | yes |
+| F1 | 81 to 82 entries: 1 added, 0 removed, 0 changed; without the added entry the golden is the base's byte for byte; the added entry (2597 bytes) equals the live one byte for byte; the four list tests pass | 1; 0; 0; pass | yes |
+| R1 | 31 of 31 replies equal the base's (be2bcb4f1) byte for byte, each with the code named, no file changed | all | yes |
+| G1, R2 | pass, unedited, among them `baseline_hashes` 3, `case_hashes_w48u` 1, `mesh_transform_w48u` 13, `default_f1` 2; lib tests: `rcfd-api` 169, `rcfd-workspace` 34, `rcfd-mcp` 18 | pass | yes, but see "Not run" |
+| Q1 | `fmt_check` and clippy without a finding; `docs_site` 2 of 2; all 437 tracked patches apply; `npm test` 922 passed, 89 skipped, 0 failed, with the inventory test against the engine; the proposal file is accepted; `process_report --check` names only the generated `docs/adr/index.md` and `docs/reference-data.md` as not current | as stated | yes |
+
+**Mutations, seven of seven caught, each by the check named:** M1 (T1: 4 of 15), M2 (T5: 0 of 9), M3 (E1: 2 of 4), M4 (L2: 66 of 74), M5 (T3: 0 of 30), M6 (T6: 5 of 7), M7 (T2, the altered `undo`). M1 is the committed patch.
+
+**Deviations.** Amendments 3 and 4 corrected set-up defects of the tests (among them the count of 70 features; the registry holds 74), after runs whose tests stay as ignored records. Amendment 5 moved the tool in the list, because my first place for it broke an existing test.
+
+**Not run.** `edit_case_refused_f978` has 5 tests, all ignored in the repository (they load every processor and are run once on purpose); I did not run them, so that part of R2 shows nothing. R1 covers the refusals of `edit_case` instead, except the two kinds amendment 2 names as not reachable. `w48v_case_hashes` is ignored in the repository too and was not run.
+
+**What the user should know.** (i) The bytes cannot come back when the file was edited in between, the journal line is gone, or the replaced text is over 4000 bytes and no kept revision holds the old file (mainly JSON not in the writer's layout). The reply then says `restored: false`. (ii) A feature that needs another one is switched on after it: a
+write that breaks a condition the case itself checks is refused, with the VC240 or VC250 in `data.diagnostics`.
+
+Size (actual): done, after the maintainer's yes to the golden entry; 0; 0; 2; not measured
+
+**Decision by the rule of amendment 2:** every row holds and the seven mutations are caught, but the maintainer has not answered on the golden entry. **The item is not done yet.** It is done with the yes to question 1; the entries below are written for that case and are not to be applied before it.
+
+## Open questions for the maintainer
+
+1. **The tools-list golden.** `tools_list_project_f270.json` gains one entry, `set_feature`, after `refine_case_mesh`; nothing else in it changes. (a) Yes to this entry (recommended: it equals what the server prints). (b) No: the tool is not merged. The text of the entry is in the golden on this branch and in the report to the lead.
+2. **Off for a feature that was on before the tool's first "on".** Example: a case has the load `p`, the tool adds the load `q`, then `loads` is switched off. (a) Off switches the whole feature off, `p` too, and the reply says `restored: false` (as built; recommended: "off" then always means off). (b) Off takes back only the tool's own
+   edit, so that `p` stays and the feature remains on. Not needed for the acceptance, which speaks of a case toggled on and then off.
+
+## For the lead: roadmap entries
+
+Status proposed, only after the yes to question 1: done. The same entry is in `docs/roadmap/proposals/1360-F-1115.json`. No follow-up items.
+
+> ADR 1360, 2026-12-22, done: the project tool set_feature {case, feature, enabled, regions, params} switches any feature of the registry on or off in a flow or solid case and attaches it to named regions, with one journal line and one revision. Nothing in its code names a feature: all 74 of the registry go on and off, and 15 of 15 toggles through the tool give the file's bytes back. Nine of nine wrong regions are refused with the valid names and the nearest three, nothing written; four toggled cases run with the bits of the cases written by hand; 31 of 31 refusals of edit_case equal the base's byte for byte. Where the bytes cannot come back (an edit in between, the journal line gone, an old text over 4000 bytes that no revision holds) the off value is written and the reply says restored: false. Seven of seven mutations caught.
