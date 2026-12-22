@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (117)
+## Moving meshes, rotors and coupling (120)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -230,8 +230,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1263](1263-f1224-registration-a-turning-wall-on-the-shaft-of-a-solved-rotation.md) | F-1224 registration: a turning wall on the shaft of a solved rotation | REGISTERED | 2026-12-21 | 1 | F-1224 | done |
 | [1266](1266-f1111-registration-registry-mesh-motion-interfaces-and-coupling.md) | F-1111 registration: mesh motion, interfaces and coupling in the feature registry, their requirements and conflicts taken from the checks the code makes today, with the mesh property each needs | REGISTERED | 2026-12-21 | 1 | F-1111 | partial |
 | [1269](1269-f1072-registration-a-dead-solver-or-a-failed-probe.md) | F-1072 registration: the intermittent failure of `s4a`: a solver that had ended, or a probe that failed | REGISTERED | 2026-12-21 | 1 | F-1072 | partial |
+| [1273](1273-f1046-registration-sst-on-the-sliding-mesh.md) | F-1046 registration: k-omega SST on the sliding annulus and sector pairs | REGISTERED | 2026-12-21 | 1 | F-1046 | todo |
+| [1274](1274-f1067-registration-sub-iterated-coupling-of-a-solved-rotation.md) | F-1067 registration: sub-iterated coupling of a solved rotation on the sliding mesh | REGISTERED | 2026-12-21 | 1 | F-1067 | todo |
+| [1283](1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md) | F-1067 registration: the checks of ADR 1274 run again with the implicit periodic partner, and the sub-iteration with k-omega SST | REGISTERED | 2026-12-22 | 1 | F-1067 | todo |
 
-## Structural solver (403)
+## Structural solver (406)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -638,6 +641,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1268](1268-f1061-registration-adr-1264-checks-again-with-mu4-named-for-the-warped-facet.md) | F-1061 registration: ADR 1264's checks and mutants again, with MU4 named for the warped facet | REGISTERED | 2026-12-21 | 2 | F-1061 | done |
 | [1270](1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md) | F-842 registration: the opt-in indefinite_retry of [nonlinear], the inertia and the retry flag of every accepted increment in the report, and the warning for nu > 0 | REGISTERED | 2026-12-21 | 1 | F-842 | done |
 | [1271](1271-f533-registration-fatigue-fields-of-the-solid-case-file.md) | F-533 registration: life, damage rate and safety factor at the nodes from the [fatigue] block of the solid case file | REGISTERED | 2026-12-21 | 1 | F-533 | done |
+| [1278](1278-f565-registration-random-response-in-the-case-file.md) | F-565 registration: the stress table, the correlated patterns and `type = "random"` of the random response in the solid case file | REGISTERED | 2026-12-22 | 1 | F-565 | todo |
+| [1279](1279-f1120-registration-solid-element-sets-excluded-from-the-model.md) | F-1120 registration: element sets of a solid case excluded from the structural model | REGISTERED | 2026-12-22 | 1 | F-1120 | todo |
+| [1282](1282-f1122-registration-a-load-only-element-set.md) | F-1122 registration: an element set of a solid case that carries loads and mass but no stiffness | REGISTERED | 2026-12-22 | 2 | F-1122 | todo |
 
 ## Parallel and GPU (2)
 
@@ -741,7 +747,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0793](0793-f895-registration-a-key-of-another-distribution-refused.md) | F-895 registration: `design_uq` and `design_sobol` refuse a key of another distribution in `dist` | REGISTERED | 2026-11-25 | 1 | F-895 | done |
 | [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | done |
 
-## Command line, Python and API (10)
+## Command line, Python and API (11)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -755,8 +761,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1079](1079-f1123-registration-analysis-setup-file.md) | F-1123 registration: an analysis set-up file, its schema, its reader and its checks | REGISTERED | 2026-12-05 | 1 | F-1123 | done |
 | [1170](1170-f083-record-python-bindings-scoping.md) | F-083 Python bindings through PyO3 (scoping record) | RECORDED | 2026-12-16 | 0 | F-083 | done |
 | [1171](1171-f083-registration-a-pyo3-wheel-and-the-cavity-in-process.md) | F-083 registration: a PyO3 wheel and the cavity in-process | REGISTERED | 2026-12-16 | 2 | F-083 | done |
+| [1276](1276-f1117-registration-region-roles-per-physics.md) | F-1117 registration: the role of every region per physics, derived from the features attached | REGISTERED | 2026-12-21 | 3 | F-1117 | todo |
 
-## Claude and the MCP server (64)
+## Claude and the MCP server (66)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -824,6 +831,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1261](1261-f1076-registration-setup-graph-in-validate-case.md) | F-1076 registration: the set-up graph in the reply of validate_case | REGISTERED | 2026-12-21 | 3 | F-1076 | done |
 | [1267](1267-f1076-registration-set-up-graph-one-run-on-the-merged-code.md) | F-1076 registration: one unamended run of the set-up graph on the merged code | REGISTERED | 2026-12-21 | 1 | F-1076 | done |
 | [1272](1272-f1076-registration-set-up-graph-one-run-on-the-fixed-base.md) | F-1076 registration: the set-up graph's rows run once on the fixed base | REGISTERED | 2026-12-21 | 1 | F-1076 | done |
+| [1275](1275-f1075-registration-motions-connectors-and-techniques-in-list-features.md) | F-1075 registration: list_features gives the motion kinds and DOFs, the connector types with their parameters, and the techniques that take a motion | REGISTERED | 2026-12-21 | 1 | F-1075 | todo |
+| [1277](1277-f1075-registration-adr-1275-checks-run-again-unamended.md) | F-1075 registration: the checks of ADR 1275 run again, unamended, on the corrected code | REGISTERED | 2026-12-21 | 1 | F-1075 | todo |
 
 ## Studio desktop app (78)
 
