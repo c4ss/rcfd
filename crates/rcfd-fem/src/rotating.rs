@@ -1305,15 +1305,15 @@ impl<'a> RotatingSector<'a> {
     /// [`RotatingPart::new`] of the sector (one static solve of the centrifugal load at 1 rad/s under the index-0 rows).
     /// Refuses a model without exactly one cyclic constraint and whatever [`RotatingPart::new`] refuses.
     pub fn new(model: &'a SolidModel, options: &RotatingOptions) -> Result<RotatingSector<'a>> {
-        // ADR 0459 D3, ADR 0462 D2: a sector of either material with other axes is refused before its frame.
-        crate::mat_ortho::check_cyclic_axes(model)?;
-        let (sectors, axis, origin) = Self::frame(model)?;
         if options.rigid_set_stiffening {
             return Err(FemError::InvalidValue {
                 key: "rigid_set_stiffening",
                 reason: "the stress stiffening of the rigid sets is not offered on a sector (ADR 1352)".to_string(),
             });
         }
+        // ADR 0459 D3, ADR 0462 D2: a sector of either material with other axes is refused before its frame.
+        crate::mat_ortho::check_cyclic_axes(model)?;
+        let (sectors, axis, origin) = Self::frame(model)?;
         let part = if options.stress_stiffening && options.free_sector_prestress {
             // ADR 0606 D3: the index-0 pre-stress of a free sector with its two rigid motions removed.
             let prestress = free_sector_unit_static(model, options)?.prestress;

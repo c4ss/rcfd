@@ -170,6 +170,11 @@ impl Prestress {
         Ok(out)
     }
 
+    /// Whether the pre-stress holds the term of a rigid set (ADR 1352).
+    pub(crate) fn has_rigid_sets(&self) -> bool {
+        !self.rigid_sets.is_empty()
+    }
+
     /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness (ADR 0508 D3, D4,
     /// F-558): the local end forces of every Beam2 element for the displacement `displacement` (one value per unknown of
     /// `model.dof_map()`, the static result the pre-stress comes from) and the Wagner coefficients `wagner = (beta_y, beta_z)`
