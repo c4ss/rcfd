@@ -20,7 +20,7 @@ file together.
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema, as `rotating.campbell` is). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -36,7 +36,7 @@ file together.
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
-| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set); read outside the schema, as `rotating.campbell` is) |
+| `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set)) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
 | `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
 | `[properties.<name>]` | `element_set` (required), `formulation` = `full` (default) / `bbar` / `incompatible` |
@@ -49,8 +49,8 @@ file together.
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`; read outside the schema, as `rotating.campbell` is) |
-| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix; the last four are read outside the schema, as `rotating.campbell` is) |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`) |
+| `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress`, `table` and `stress_table` (file names; the second with `stress = true`), `patterns` (load names) and `correlation` (a matrix) |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
@@ -413,7 +413,7 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
 - `indefinite_retry` (F-842, [ADR 1270](adr/1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md)): `true`
   repeats an attempt that a negative pivot refused once more with the indefinite tangent (ADR 0719), and reports the
   inertia of every accepted increment (below); default `false`. Refused with `indefinite_tangent = true` and with
-  `study = "transient"`. The key is read beside `nonlinear_schema()`, which does not list it.
+  `study = "transient"`.
 - `formulation`: `full` (default) or `incompatible`, the incompatible-mode Hex8 on every block of the mesh (each must be
   Hex8, and no material may set `formulation = "bbar"`).
 - `stabilisation`: with `formulation = "incompatible"`, the rule of the stabilisation of the modes: `off` (default),
@@ -570,7 +570,7 @@ This is a twelfth of the thin ring of ADR 0386; the files of the checks are unde
 `[transient.speed_history]` turns the part of a `[transient]` case with a speed that varies in time
 ([ADR 1121](adr/1121-f1073-registration-solid-transient-speed-history.md),
 [ADR 1296](adr/1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md)). The displacements are
-those in the frame that turns with the part. The table is read beside the schema, which does not list it.
+those in the frame that turns with the part.
 
 ```text
 [transient.speed_history]
@@ -771,8 +771,7 @@ the key is F-1016, [ADR 0920](adr/0920-f1016-registration-case-file-key-split-ca
 of `[cyclic]`. The report has `analysis` = `rotating_sector_split`, `sectors`, `harmonics`, `multiplicities` and per
 family `harmonic`, `multiplicity`, `unstable` and per speed `basis`, `stability` and `loss`; `table` is the family tables
 one after another, each the split Campbell table of the index with the first column `harmonic`. Refused at
-`rotating.campbell`: another value, `"split"` without `coriolis = true` and without `[cyclic]`. The key is read outside
-the schema of the file, so a schema listing does not show it yet.
+`rotating.campbell`: another value, `"split"` without `coriolis = true` and without `[cyclic]`.
 
 **`[random_vibration]`** is the random response by modal superposition of F-417
 ([ADR 0477](adr/0477-f417-registration-random-vibration-by-modal-superposition.md)): the lowest `modes` modes with the
