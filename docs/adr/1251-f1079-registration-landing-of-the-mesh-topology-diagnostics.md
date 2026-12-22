@@ -188,3 +188,13 @@ ADR 1082's two follow-ups unchanged).
 > Follow-up: title "validate_case MG004: inconsistent normals on shell element sets and coupling surfaces"; deps F-1079; acceptance "Every limit not stated here is registered in the ADR before the run. Once a solid case reads shell groups or a case names a coupling surface, validate_case reports MG004 (error) with the misoriented_edges count of rcfd_mesh::surface::diagnose for each shell element set and coupling surface; it fires on a seeded set with one flipped element at that set and on none of the evaluation set's meshes, the generator meshes or the shipped examples; defaults bit-identical; nothing is written."
 
 > Follow-up: title "validate_case MG007: every faulty cell of Mesh::validate counted"; deps F-1079; acceptance "Every limit not stated here is registered in the ADR before the run. Where a mesh read fails Mesh::validate, the readers give the topology read before the build, rcfd-mesh gives the fault of every cell by validate's own checks, and validate_case reports MG007 with the count and the first cells; on seeded meshes with a registered number of faulty cells the count equals it; Mesh::validate's result and message and the quality report are unchanged; defaults bit-identical; nothing is written."
+
+## Addendum 2: the two test files no longer share a folder between processes (lead, 2026-12-22)
+
+The hosted gate runs each test as its own process, several at a time. `validate_case_mesh_topology_f1079.rs` and
+`validate_case_mesh_topology_corrected_f1079.rs` each removed and rebuilt one fixed folder, so two of their tests could meet in
+it: gate run 50917491949 (F-842) failed only on t3 and t4 of the second file, with Windows error 32 (file in use). The folder
+name now has the process id, as in the other new tests. No check, limit or library code changed.
+
+Measured on one machine, every test of the second file as its own process, eight at a time: before the change 13 of 16 runs
+failed; after it 0 of 40, and 0 of 40 for the first file.
