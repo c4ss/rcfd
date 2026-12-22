@@ -3,20 +3,20 @@ type: source
 tags: [studio, coverage, generated]
 sources: []
 origin: docs/studio-coverage.md
-origin_commit: 975beadb
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-24
+updated: 2026-12-22
 status: stable
 ---
 
 # Studio capability coverage
 
-**Origin:** [docs/studio-coverage.md](../../docs/studio-coverage.md) at `origin/main` 709e302e (first read at 2e94e5ef; regenerated at the merge of F-451 for `rcfd duct-modes`)
+**Origin:** [docs/studio-coverage.md](../../docs/studio-coverage.md) at `origin/main` 709e302e (first read at 2e94e5ef; regenerated at the merge of F-451 for `rcfd duct-modes`) Re-read at d9f1af34a on 2026-12-22: the whole page, but for the ends of its longest name lists.
 **Kind:** generated status page (do not edit)
 
 ## Summary
 
-Lists what the rcfd engine can do and whether the Electron Studio can reach it, as guardrail G15 asks: every case-schema key, service method, MCP tool and CLI command has a UI path or a recorded, dated exemption that names the roadmap item expected to cover it (F-824, ADR 0800). `npm run capabilities` in `apps/studio-web` asks the binaries (`rcfd serve --stdio` for `service.info` and `settings.schema`, `rcfd-mcp` for `tools/list` with and without `--project`, and the `--help` of `rcfd`, `rcfd-runner`, `rcfd-mcp`), writes `apps/studio-web/capabilities/inventory.json`, and writes the page from the inventory and the hand-kept map `capabilities/coverage.json`. `tests/unit/capabilities.spec.ts` fails on an unmapped capability, a malformed entry, a stale page, or an inventory that differs from the engine (skipped with the reason when no `rcfd` binary is found).
+**At d9f1af34a the page is a plain inventory:** every service method, MCP tool, CLI command and option, case-schema key and monitor format key, read from the engine. The map to UI paths and exemptions is gone: guardrail G15 was retired on 2026-11-26 (ADR 0803) and its map went with ADR 0808 (F-981). What follows in this paragraph is the page as it was before. Lists what the rcfd engine can do and whether the Electron Studio can reach it, as guardrail G15 asks: every case-schema key, service method, MCP tool and CLI command has a UI path or a recorded, dated exemption that names the roadmap item expected to cover it (F-824, ADR 0800). `npm run capabilities` in `apps/studio-web` asks the binaries (`rcfd serve --stdio` for `service.info` and `settings.schema`, `rcfd-mcp` for `tools/list` with and without `--project`, and the `--help` of `rcfd`, `rcfd-runner`, `rcfd-mcp`), writes `apps/studio-web/capabilities/inventory.json`, and writes the page from the inventory and the hand-kept map `capabilities/coverage.json`. `tests/unit/capabilities.spec.ts` fails on an unmapped capability, a malformed entry, a stale page, or an inventory that differs from the engine (skipped with the reason when no `rcfd` binary is found).
 
 ## Key points
 
@@ -30,10 +30,14 @@ Lists what the rcfd engine can do and whether the Electron Studio can reach it, 
 - Engine-side gap proposals (each needs its own ADR and the maintainer, under G4): a `rcfd help --json` command list; an additive `optional_methods` member in `service.info`; `rcfd-mcp --list-tools [--project]`.
 - Open for the maintainer: granularity of the map (applied, reversible: methods/tools/commands one by one, case keys by top-level section, CLI options by command); unplanned capabilities pointing at their nearest item; whether the Studio offers in-memory service-session runs; building `rcfd-cli`, `rcfd-runner`, `rcfd-mcp` in the studio-web CI job (F-823) so a stale inventory fails CI.
 
+- **Counts at d9f1af34a:** 69 service methods, 82 MCP tools, 55 CLI commands, 224 CLI options, 1040 case schema keys, 6 monitor format keys, **1476 in all**. `rcfd solid` is among the commands. The counts of UI paths and exemptions above are history.
+- The three engine-side proposals (a command list as data, opt-in method groups, a tool list without a project folder) are still open; each needs its own ADR and the maintainer.
+- The keys of the [[solid-case-file]] that are read beside its schema are in no schema listing, so an inventory made from a schema cannot show them ([[adr-thread-solid-case-regions-and-shells]]).
+
 ## Contradictions with the wiki
 
 - The page does not mention structural or solid capabilities at all, so it does not settle whether a structural solver exists (see [[studio]]).
-- It counts 951 case schema keys; the settings surface brief in [[doc-impeccable-surfaces]] says "948 leaf keys" in "today's schema". Likely different dates; both within the repo docs.
+- It ~~counts 951~~ counted 951 case schema keys (1040 at d9f1af34a); the settings surface brief in [[doc-impeccable-surfaces]] says "948 leaf keys" in "today's schema". Likely different dates; both within the repo docs.
 
 ## Changes at 975beadb (F-339)
 

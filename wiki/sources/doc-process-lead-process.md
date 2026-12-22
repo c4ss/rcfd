@@ -3,15 +3,15 @@ type: source
 tags: [process, lead]
 sources: []
 origin: docs/process/lead-process.md
-origin_commit: 1f9c0da9
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-25
+updated: 2026-12-22
 status: stable
 ---
 
 # The lead's process
 
-**Origin:** [docs/process/lead-process.md](../../docs/process/lead-process.md) at `origin/main` ~~2e94e5ef~~ 8732f2ae (changed at 18475a78)
+**Origin:** [docs/process/lead-process.md](../../docs/process/lead-process.md) at `origin/main` ~~2e94e5ef~~ 8732f2ae (changed at 18475a78) Re-read at d9f1af34a on 2026-12-22: the difference since the last reading, in full; the unchanged text was not read again.
 **Kind:** process rules (version 1, 2026-11-18, with dated changes to ~~2026-11-21~~ 2026-11-23)
 
 ## Summary
@@ -38,6 +38,12 @@ What the [[lead]] agent does between the [[maintainer]] and the implementation a
 ## Contradictions with the wiki
 
 _None found at ingest._ ([[gate]] already says the gate runs on main, not before each merge; this page agrees.) At 18475a78: the wiki schema's "Steady-state ingest" (2026-11-22) lets subagents in a loop draft wiki edits for their own item; the lead process (2026-11-23) says agents do not edit the wiki. The newer rule is the maintainer's answer of 2026-11-23 and governs the repository's process; the schema's sentence is left for the maintainer to align (the schema is co-edited with the maintainer).
+
+## Changes at d9f1af34a
+
+- **Agents at work at once: at most 16** (the maintainer, 2026-12-16; 4 before), on one roadmap item or one family of items at a time.
+- **Issuing** starts the work as a background subagent of the lead's own session, with the brief's `/goal` line as its prompt, in place of a separate `claude -p` process (the maintainer's direction of 2026-11-25). A run cut off by the end of the session is started again with a note of what already ran, so that no registered run is made twice.
+- **Merging:** a merge that touches `docs/` also runs every test that reads a changed page (F-1156).
 
 ## Pages this source informs
 
