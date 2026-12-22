@@ -207,3 +207,12 @@ This holds for any `K_sigma` of so low a rank and is not a property of the new t
 | S1b (held) | - | negative control of S1a: the same without the key, first factor | differs `>= 1e-2` | 1 | code verification (negative control) |
 
 The registered K3 stays in both test files as an ignored record of a defective set-up. The library is that of the corrected run, so only the file with K3a and K3b is run again on the main branch, with `rustfmt` and clippy. K3 as registered counts as missed.
+
+## Amendment 5 (2026-12-22, after the registered held run on 3fa644223, before the runs below): two set-ups of the held run
+
+Met in that run: S2, S3, the rotating and pre-stressed parts of S1, and of S4 the five tests, each at its one digest. Two set-ups were defective; library, limits and rows do not change.
+
+- **S1a, S1b.** The case text gave a node set to `[rigid_sets.r]` without the reference point that form requires, and was refused before any solve. It gets `reference = [0.75, 0.125, 0.15]`.
+- **S4.** 19 tests in four files of `rcfd-mcp` (`case_revisions_f1034`, `structural_run_f990`, `validate_case_corrected_f1032`, `validate_case_f1032`) stopped because `rcfd-runner` was not beside `rcfd-mcp` in the new target folder. The run script did not build it. It is built first now, with `rcfd`, and these four files are run again.
+
+Then the proof of the digests: in a copy of the held tree with a target folder of its own, the five values are edited to those of the run, and the five test files must pass whole.
