@@ -117,3 +117,29 @@ Seven blades of the shipped h_slit chords and staggers on its hub radius are clo
 ## Amendment 3 (2026-12-22, before any compilation and any run): the registry family's `n` in S5
 
 The registry's cavity takes `n` as a list, one count per level. S5 builds `registry_cavity_2d` with {n [4], size 1}. Nothing else changes.
+
+## Amendment 4 (2026-12-22, before any compilation and any run): question 1 decided by the lead; the schema text; a correction
+
+**Question 1: (a). The lead decided this; it is not an answer of the maintainer.** The acceptance names `study.rs` only, so the decision rule stands. The design loop becomes F-1292. After the run, both paragraphs go into `docs/roadmap/proposals/1355-F-1101.json`. The first sentence of F-1101's note will be:
+
+> The design loop (design_run_study) is not covered: only studies run by rcfd study take a build parameter, and F-1292 adds it to the design loop.
+
+> Follow-up F-1292 (number given by the lead): Design variants of the design loop (design_run_study) that vary a build parameter build the mesh file of each variant. Deps: F-1101. Acceptance: Every limit not stated here is registered in the ADR before the run. A parameter target of a design study may be recipe:<mesh>.<param>; each candidate's mesh file is built through the builder interface of F-1101 (study::VariantMeshes) and named in the candidate's case, in process and in the --set entries of its run on the project's runner, which a repeated call adopts as today; a candidate whose mesh is not built is a failed evaluation that names the mesh file and the parameter, and is never run on another mesh; a design study of the cavity over nx on built meshes gives, per candidate, the bits of the same study over mesh.nx on the generator path. Studies without such a target keep their entries, stores and results byte for byte; baseline_hashes.rs and the case and mesh hash tables pass unedited.
+
+**The schema text, for the maintainer.** Not edited here. `crates/rcfd-api/src/study.rs`, the doc of `study.parameters.*.path`. Now:
+
+> Settings path the parameter overrides (as for --set)
+
+Proposed:
+
+> Settings path the parameter overrides (as for --set), or recipe:<mesh>.<param>, a build parameter of the case's built mesh
+
+**Goldens it moves: none found.** "Existing tests and goldens" above says that the change would move the schema goldens. That was written without looking, and it is wrong. The text was searched for in every tracked file: apart from this ADR it is in `study.rs` only. The callers of `case_schema()`, `settings.schema` and `rcfd schema` in the
+tests of the crates were read:
+
+- The digests over a schema (`solid_case_nl_transient_f1142.rs`, `solid_case_nonlinear_default_bits_f973.rs`, `solid_node_set_selectors_f1028.rs`, `solid_rigid_modes_f1080.rs`, `solid_case_elastic_bbar_f1010.rs`, `solid_keys_in_schema_f1074.rs`, `f616_superelement_case_default_bits.rs`) are of the solid schemas, which have no `study`.
+- `sliding_deforming_case_f1044.rs` no longer has its digest of the flow schema (the maintainer's answer of 2026-12-22).
+- `ui_cli_adr0730.rs` and `ui_byte_identity_adr0730.rs` compare with the live export. The Studio inventory holds the key's name and type, not its text.
+
+What does change is the output of `rcfd schema` and the reply of `settings.schema`, by this one text. That is why it still waits for the maintainer: (a) the text goes in with the next batch of approved text edits, and `case_schema_page`, the two `ui_*_adr0730` tests and `baseline_hashes` run with it (recommended); (b) it stays, and `docs/studies.md` alone
+describes the form.
