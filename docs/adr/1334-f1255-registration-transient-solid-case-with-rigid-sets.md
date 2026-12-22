@@ -73,3 +73,51 @@ It must fail once this item works. It is not edited here; the edit is in the res
 ## Not covered
 
 `[nonlinear]` with a rigid set. A start velocity. The Coriolis and softening terms with a rigid set. An output of the reference point's motion.
+
+## Addendum 1: results, 2026-12-22
+
+Release profile, on c4975335d. Every row was run once and met at the first run.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | 1e-9 each | strain energy 1.3e-14, kinetic energy 2.0e-14, last displacement 5.2e-15 | yes |
+| M1 | 1e-9 | below 1e-15 in both runs (`omega` = 4847.469912) | yes |
+| T1 | 1e-9 | `Omega` 0.2: 6.4e-15; 0.1: 3.0e-15 | yes |
+| T2 | 1e-10 | 1.5e-14; 1.1e-14 | yes |
+| T3 | 0.05 | 2.570e-3; 6.639e-4 | yes |
+| T4 | >= 1.9 | 1.9972 | yes |
+| T5 | 1e-9 | 7.3e-14; 7.0e-14 | yes |
+| T6 | as T1, T2, T5 | 0; 4.9e-15; 1.5e-13 | yes |
+| K1 | equal bytes, 3 of 3 | 3 of 3 | yes |
+| N1 | >= 1e-3 | 1.73 | yes |
+| B1 | 0 failed but the one named | the one named and no other | yes |
+| Q1 | as stated | as in ADR 1333; clippy and the proposal check again after the merge of `f1256-static-materials-meet` | yes |
+
+In T6 the region does turn: over its end section the x displacement of mode 1 goes from -8.0e-3 to a positive value.
+
+Mutation MU1: caught by M1's run, T6 and K1, each refused with "initial displacement ... is not admissible".
+
+**The edit of the existing test, for the maintainer.** `crates/rcfd-api/tests/solid_case_rigid_region_f1121.rs`, `b1_modes_and_motion_corrected_3`, lines 833 to 842 (the closure `refusal`, its two calls and the row on them) become
+
+```rust
+    let a = files("c3_b1_transient_key", &m, &block(1.0, KEY, &march));
+    let b = files("c3_b1_transient_hand", &m, &block(1.0, &hand, &march));
+    same(&mut c, "B1 transient", &a, &b);
+```
+
+Reason: the refusal it asserts is what F-1255 takes away; the row still says that key and hand-written table agree, now by the bytes of the files. Proved on a `git archive` copy: 8 passed, 0 failed, 8 ignored, the row "report.json
+459 bytes, result.vtu 5397 bytes equal: true". It is not made on the branch.
+
+Size (actual): done; 0; 0; 1; not measured
+
+**Decision by the rule: done, held** until the edit above is made.
+
+## Open questions for the maintainer
+
+1. The edit of `solid_case_rigid_region_f1121.rs` above. (a) make it; (b) keep `[transient]` refusing rigid sets, which drops the item. Recommendation (a).
+
+## For the lead: roadmap entries
+
+Status proposed: done, in `docs/roadmap/proposals/1334-F-1255.json`, once the edit is made. No follow-up.
+
+> ADR 1334, 2026-12-22, done: [transient] of the solid case runs with rigid sets, by set or by element_set, from rest and from a mode, instead of the refusal of the start vector's length; from a mode the start includes the motion of the reference points. A bar with a rigid region follows ADR 0866's T1 to T4 within their limits (amplitude 6.4e-15 of 1e-9, energy 1.5e-14 of 1e-10, period error 2.6e-3 of 0.05, order 1.997) and the exact step solution to 7.3e-14; from rest under a load 2.0e-14 (1e-9). Cases without a rigid set keep their bits. One existing test asserted the refusal (solid_case_rigid_region_f1121.rs, b1_modes_and_motion_corrected_3); its edit needs the maintainer's approval before the merge.
