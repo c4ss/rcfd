@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test solid_run_shells_f1040 s1_a_store_and_monitors_that_a_shell_case_leaves_out_are_named
+diff --git a/crates/rcfd-workspace/src/solid_run.rs b/crates/rcfd-workspace/src/solid_run.rs
+index 07c809d89..d94314c26 100644
+--- a/crates/rcfd-workspace/src/solid_run.rs
++++ b/crates/rcfd-workspace/src/solid_run.rs
+@@ -238,7 +238,7 @@ fn shell_warnings(r: &mut SolidRun, store: Option<&Path>) -> Vec<String> {
+         return Vec::new();
+     }
+     let mut out = Vec::new();
+-    if let Some(dir) = store {
++    if let Some(dir) = store.filter(|_| false) {
+         out.push(format!(
+             "--store-dir {}: no field store is written, it holds cells of volume elements and a case with shell sections has \
+              none for them; the fields are in the .vtu",

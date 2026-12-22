@@ -2314,6 +2314,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
             );
             if setup.shell_sections.is_some() {
                 r.insert("shell_resultants".into(), shell_sections::resultants(model, result)?);
+                shell_sections::warn_of_solids(&mut r, model);
             } else {
                 let f = solid_fields(model, result).map_err(|e| e.to_string())?;
                 let (vm, vm_node) = max_by_index(f.von_mises.iter().copied());
