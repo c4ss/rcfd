@@ -620,8 +620,8 @@ one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as 
 checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
 
 The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
-`annulus_3d_cylindrical_interface` only. `conservative_non_orth_flux = true` (default false) takes the face flux of the
-pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
+`annulus_3d_cylindrical_interface` and on a named full-annulus pair (below). `conservative_non_orth_flux = true`
+(default false) takes the face flux of the pressure equation last solved (ADR 1122 D1), so that with `non_orthogonal_correctors > 0` a step's continuity is the residual
 of its last pressure solve; it is refused with the gradient options of the pressure equation, the coupled non-orthogonal
 correction, the pressure fallback, the consistent correctors and an immersed body. `turning_walls` (patch names, default
 empty) lists stator walls at rest whose surface turns in itself (`velocity = "moving_wall"`, `velocity_value` 0,
@@ -914,7 +914,8 @@ more than 70 degrees non-orthogonal is refused before the run with the message o
 patch that does not fit is refused at its key. The generator's two blocks written to one file, with a zone `rotor` and the
 interface patches `rotor_side` (the rotor's outer wall) and `stator_side` (the stator's inner wall), are joined by an entry
 with `rotor_zone = "rotor"`, `rotor_patch = "rotor_side"`, `stator_patch = "stator_side"`, `axis = [0.0, 0.0, 1.0]` into the
-generator's mesh. Sector pairs and sliding (F-1031) are not covered.
+generator's mesh. The frozen join of a sector pair is not covered. `mesh.sliding.interface` makes the pair slide, sector pairs
+included (F-1031, F-1092; see "Sliding on a named interface pair" above).
 
 ### Cell zones excluded from the flow (`[mesh.exclude]`, F-1119, ADR 1281)
 

@@ -114,7 +114,8 @@ they come from [`[shell_sections.<name>]`](solid-case-file.md#shell-sections) (F
 - a physical name used for both a surface group and a volume group;
 - a surface element in two shell groups.
 
-Mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused too. A solid case with
+Mixed linear and quadratic volume elements, 27-node hexahedra and pyramids are refused too, and so are prisms unless the
+solid case sets `mesh.prisms = true` (6- and 15-node prisms, F-1160). A solid case with
 `[shell_sections.<name>]` tables uses this reader, with the element sets of the tables as the shell groups. A solid case
 without them, the flow case and the command line read Gmsh files as before.
 
@@ -131,8 +132,8 @@ recipe as JSON. Coordinates are stored as raw IEEE-754 bits. A flow case reads i
 as before. A solid case reads the solid mesh of a `mesh.file` with the extension `.rcfdmesh`; other extensions keep the
 rule that only Gmsh `.msh` files are read. A file of a newer major version, a truncated file and a container of another
 format are refused with a message that names the file and the byte or section. Block properties and shell orientation
-references of a solid mesh are not stored in version 1; they come from the case. No command writes the file yet: the
-mesh-build tool is F-1088.
+references of a solid mesh are not stored in version 1; they come from the case. The project
+tool `build_mesh` writes the file (F-1088, ADR 0988).
 
 ## Exodus II (F-1036)
 
