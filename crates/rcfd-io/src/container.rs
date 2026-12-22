@@ -223,6 +223,11 @@ impl<'a> Cursor<'a> {
 
 /// Decode and re-validate a mesh.
 pub fn mesh_from_bytes(b: &[u8]) -> Result<Mesh> {
+    mesh_from_bytes_keeping(b, &mut None)
+}
+
+/// [`mesh_from_bytes`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn mesh_from_bytes_keeping(b: &[u8], failed: &mut Option<MeshTopology>) -> Result<Mesh> {
     let mut c = Cursor { b, pos: 0 };
     let jl = u64::from_le_bytes(c.take(8)?.try_into().expect("8")) as usize;
     let meta: MeshMeta = serde_json::from_slice(c.take(jl)?).or_else(|e| bad(format!("mesh metadata: {e}")))?;
@@ -235,7 +240,7 @@ pub fn mesh_from_bytes(b: &[u8]) -> Result<Mesh> {
     let face_points = c.u64s(meta.n_face_points)?;
     let owner = c.u64s(meta.n_faces)?;
     let neighbour = c.u64s(meta.n_neighbour)?;
-    Mesh::from_topology(MeshTopology {
+    let topo = MeshTopology {
         points,
         face_offsets,
         face_points,
@@ -244,7 +249,8 @@ pub fn mesh_from_bytes(b: &[u8]) -> Result<Mesh> {
         patches: meta.patches,
         cell_zones: meta.cell_zones,
         face_zones: meta.face_zones,
-    })
+    };
+    Mesh::from_topology_keeping(topo, failed)
 }
 
 #[derive(Serialize, Deserialize)]

@@ -21,12 +21,13 @@
 //! Wedge15 with the deck's mid-edge nodes matched to their edges by geometry, as `gmsh_solid::read_file_with_prisms` does.
 //! The default entries refuse C3D6 and C3D15 as before.
 
-use crate::common::{build_mesh, cell_face_template, Shape, SurfaceGroup};
+use crate::common::{build_mesh_keeping, cell_face_template, Shape, SurfaceGroup};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
+use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -86,9 +87,14 @@ pub fn read_file(path: impl AsRef<Path>) -> Result<Mesh> {
 
 /// Read a CalculiX input deck, with the report.
 pub fn read_file_with_report(path: impl AsRef<Path>) -> Result<(Mesh, CalculixReport)> {
+    read_file_keeping(path, &mut None)
+}
+
+/// [`read_file_with_report`], keeping a mesh that `Mesh::validate` refuses in `failed` (`Mesh::from_topology_keeping`; ADR 1298 D4).
+pub fn read_file_keeping(path: impl AsRef<Path>, failed: &mut Option<MeshTopology>) -> Result<(Mesh, CalculixReport)> {
     let bytes = std::fs::read(path)?;
     let text = String::from_utf8(bytes).map_err(|e| Error::Io(format!("calculix: the deck is not UTF-8 text: {e}")))?;
-    read_str_with_report(&text)
+    read(&text, false, failed).map(|(m, r, _)| (m, r))
 }
 
 /// Read a CalculiX input deck from its text.
@@ -281,7 +287,7 @@ fn int(e: &str, line: usize, what: &str) -> Result<i64> {
 
 /// Read a CalculiX input deck from its text, with the report (ADR 0954).
 pub fn read_str_with_report(text: &str) -> Result<(Mesh, CalculixReport)> {
-    read(text, false).map(|(m, r, _)| (m, r))
+    read(text, false, &mut None).map(|(m, r, _)| (m, r))
 }
 
 /// What the opt-in path keeps of the deck for its solid mesh (ADR 1087 D4): each 3D element in cell order (number, line,
@@ -294,7 +300,7 @@ struct Deck {
 }
 
 /// The parse; `prisms` is `false` on every default entry, which then run the code of ADR 0954, 0959 and 0961 unchanged.
-fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
+fn read(text: &str, prisms: bool, failed: &mut Option<MeshTopology>) -> Result<(Mesh, CalculixReport, Deck)> {
     let mut report = CalculixReport::default();
     let mut coords: HashMap<i64, Vec3> = HashMap::new();
     let mut elements: Vec<Element> = Vec::new();
@@ -929,7 +935,7 @@ fn read(text: &str, prisms: bool) -> Result<(Mesh, CalculixReport, Deck)> {
         node_sets.push((s.name.clone(), kept));
     }
 
-    let mut mesh = build_mesh(points, cells, groups, zones.into_iter().collect())?;
+    let mut mesh = build_mesh_keeping(points, cells, groups, zones.into_iter().collect(), failed)?;
     for (name, ids) in node_sets {
         mesh.add_node_set(&name, ids)?;
     }
@@ -978,7 +984,7 @@ fn d2(a: Vec3, b: Vec3) -> f64 {
 /// element one) the Wedge6 mesh is upgraded to Wedge15 and each edge takes the element's mid-edge node nearest to its
 /// midpoint (ADR 0991 D4), the deck's order of the mid-edge nodes not used.
 pub fn read_str_with_prisms(text: &str) -> Result<(SolidMesh, CalculixReport)> {
-    let (flow, mut report, deck) = read(text, true)?;
+    let (flow, mut report, deck) = read(text, true, &mut None)?;
     let mut types: Vec<(String, usize)> = Vec::new();
     for (_, _, ty, _) in &deck.cells {
         match types.iter_mut().find(|(t, _)| t == ty) {

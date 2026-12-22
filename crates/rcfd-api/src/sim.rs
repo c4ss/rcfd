@@ -758,6 +758,31 @@ fn read_cgns_or_msh(path: &Path) -> rcfd_core::Result<Mesh> {
     }
 }
 
+/// The topology of a case's mesh file where its read fails `Mesh::validate` (F-1248, ADR 1298 amendment 1): the file read
+/// once more, by the tests of `build_untransformed_mesh` in their order; `None` where the read fails otherwise or succeeds.
+/// It serves a solid case too, whose readers build from the same cells.
+pub(crate) fn failed_topology(path: &Path) -> Option<rcfd_mesh::mesh::MeshTopology> {
+    let mut failed = None;
+    let kept = &mut failed;
+    // the refusal itself is the build's to report
+    let _ = if path.is_dir() {
+        rcfd_io::openfoam::read_dir_keeping(path, kept).is_ok()
+    } else if rcfd_io::recipe::is_recipe(path) {
+        rcfd_io::recipe::build_file_keeping(path, kept).is_ok()
+    } else if rcfd_io::native_mesh::has_magic(path) {
+        rcfd_io::native_mesh::read_file_keeping(path, kept).is_ok()
+    } else if starts_with_netcdf_magic(path) {
+        rcfd_io::exodus::read_file_keeping(path, kept).is_ok()
+    } else if is_calculix_deck(path) {
+        rcfd_io::calculix::read_file_keeping(path, kept).is_ok()
+    } else if rcfd_io::cgns::claims_file(path) {
+        rcfd_io::cgns::read_file_keeping(path, kept).is_ok()
+    } else {
+        rcfd_io::read_msh_keeping(path, kept).is_ok()
+    };
+    failed
+}
+
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
 fn build_untransformed_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let me = |e: Error| diag("mesh", e.to_string());
