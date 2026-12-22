@@ -141,3 +141,26 @@ The kinds in the table of checks were abbreviated to letters the process report 
 | N2 | unchanged default output |
 | D1 | unchanged default output |
 | D2 | unchanged default output |
+
+## Addendum 1 (2026-12-22, before any compilation and any run): the lead's decisions
+
+**On question 1, the lead decides; this is not an answer of the maintainer.** The same refusal on both paths does not meet the pipe clause of c5. F-1099 therefore stays partial whatever its run gives, and "Done" in the decision rule above can no longer be reached
+by option (a). Option (b) becomes the item F-1285, the coarse pre-solve for `pipe_sweep` on the generator path and on a built pipe (ADR 1344).
+
+**On question 2,** the two texts go to the maintainer with the next list. They are not edited here. The exact wording:
+
+1. `crates/rcfd-mcp/src/project.rs`, the description of `refine_case_mesh`, and its copy in `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`. Now:
+
+   > Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). Refused with the reason, nothing written: 1009 for a mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits, cells before and after, the runner's memory estimate after, and edit_case's result.
+
+   Proposed:
+
+   > Refine x2 (ADR 0737): double every cell count of the case's generator mesh (mesh.nx, mesh.ny, mesh.nz and the second block's _right counts), written through edit_case's rule (only if the file still has base_hash, else error 1200; comments kept). For a case on a mesh build_mesh wrote (ADR 1343), build the mesh again from its recipe with every count doubled, as meshes/<name>_x2.rcfdmesh with its recipe, and set mesh.file to it. Refused with the reason, nothing written: 1009 for any other mesh file; 1004 for a generator counted by other settings (axial_fan_sector) and a count over its maximum. Returns the edits (for a built mesh also counts and mesh), cells before and after, the runner's memory estimate after, and edit_case's result.
+
+2. `crates/rcfd-api/src/schema.rs`, the doc of `initial.coarse_factor`. Now:
+
+   > method = coarse: the cell counts of the generator are divided by this factor for the pre-solve
+
+   Proposed:
+
+   > method = coarse: the cell counts of the generator, or of the recipe of a built mesh file, are divided by this factor for the pre-solve
