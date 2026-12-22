@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1291",
+  "item": "F-1043",
+  "base": "611f8e9a4b76fe46a3bf93eb4871340a6dffe7e1",
+  "status": "partial",
+  "note": "ADR 1291, 2026-12-22, partial by its own rule: every row of ADR 1290 was run again once, unamended and with unchanged limits, and met, zero turning (T1) with equal values. The difference between the sliding step at zero turn and the deforming-mesh step (T3, 1.9e-4 in velocity, up to 8.5e-3 in pressure) is one term, the old Rhie-Chow defect that step_sliding does not give to interface faces; with the old flux and defect put back the steps agree to 6.1e-15, and on a fixed joined mesh the existing step_sliding differs from step by as much, so no code was changed. The jump falls with the mesh (orders 2.2 and 2.5) and with mesh and step together (1.7 and 1.5), but on a given mesh its pressure part grows as 1/dt. A rotor that slows to rest and starts again while the wall moves keeps a uniform flow to 1.0e-14 (limit 1e-10) and every cell's volume balance to 2.6e-14 (1e-12) across both switches. One new row missed in the registered run: the interface mass of the run with turning walls, 4.8e-8 against 1e-10, because it was set up with two non-orthogonal correctors where ADR 0216 needs six; with six it is 1.4e-13 (amendment 1, no code changed). Nine of nine mutations caught.",
+  "gap": "The interface mass row of the stop-and-start run with turning walls (ADR 1291 Q3) missed in the registered run by its set-up (two non-orthogonal correctors) and holds only after amendment 1. Refused with deforming rotor walls: sector and planar pairs, BDF2, turbulence models, solved rotation, fractional step, turning and shaft walls, radial inlet. The first turning step after a rest has a pressure pulse that grows as 1/dt.",
+  "follow_ups": []
+}

@@ -253,7 +253,7 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
-## A sliding rotor whose walls deform (F-1043, ADR 1290; library only)
+## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; library only)
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,
 given in the rotor frame: a rotor point is at `O + R(theta) (X - O + d)`. The other points of the rotor block follow by the
@@ -264,6 +264,19 @@ tangential velocity). A step that would invert a cell is refused, names the cell
 
 A uniform flow stays uniform to `1e-14` while a wavy wall moves and the rotor turns. A breathing cylinder gives
 `u_r = a a'/r` within `8.6e-3` of the largest wall speed, with and without rotation; the two runs differ by `1.7e-3`.
+
+**A rotor that stops or starts (ADR 1291).** With displaced walls a step without turning is the deforming-mesh step and a turning
+one is a sliding step, so the flow crosses from one to the other. A uniform flow stays uniform to `1e-14` and the interface keeps the
+mass across both switches. The two steps are not equal, though: the sliding step gives the interface faces no old Rhie-Chow defect,
+because they are new faces. One step of each from the same state, on 144 x 8 against 120 x 8 cells with `dt = 0.005`, differs by
+`1.9e-4` of the largest velocity and by `4e-3` to `8e-3` of the largest pressure. This is a property of `step_sliding`: against
+`step` on a fixed joined mesh it differs by as much. The difference falls with the mesh (orders 2.2 in velocity and 2.5 in pressure at a
+fixed time step, 1.7 and 1.5 with the step refined too), **but on a given mesh its pressure part grows as `1/dt`**: the first
+turning step after a rest carries a pressure pulse, `8e-3` at `dt = 0.0025`. Do not read a load from that one step. It then falls
+by about 1.6 a step. A rotor without displacement takes the sliding step throughout and has no switch.
+
+Converge the non-orthogonal correction if the mass through the interface matters: with two correctors it is off by `5e-8` of the wall
+flux, with six by `1e-13`.
 
 Refused by name: a sector or planar pair (the smoothing does not take rotationally periodic patches), BDF2, a turbulence model
 (its wall distance would be stale), the fractional step, a solved rotation, turning walls at rest, shaft walls and a radial
