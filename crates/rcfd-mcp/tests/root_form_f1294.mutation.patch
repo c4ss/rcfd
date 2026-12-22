@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test root_form_f1294 m1_the_server_refuses_a_root_it_would_drop
+diff --git a/crates/rcfd-api/src/case.rs b/crates/rcfd-api/src/case.rs
+index d015ff944..e8bd09057 100644
+--- a/crates/rcfd-api/src/case.rs
++++ b/crates/rcfd-api/src/case.rs
+@@ -725,7 +725,7 @@ pub fn root_option(args: &[String]) -> std::result::Result<Option<&Path>, String
+         Some(dir) if first == "--root" && !given.any(|(_, a)| a == "--root" || a.starts_with("--root=")) => {
+             Ok(Some(Path::new(dir)))
+         }
+-        _ => Err("--root needs one folder, given once as `--root <dir>`".into()),
++        other => Ok(other.map(Path::new)),
+     }
+ }
+ 
