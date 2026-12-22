@@ -109,7 +109,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 
-## Moving meshes, rotors and coupling (130)
+## Moving meshes, rotors and coupling (131)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -225,11 +225,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1243](1243-f1233-registration-remeshing-fast-piston-collapse-rule.md) | F-1233 registration: local remeshing keeps the mean ratio above 0.2 on the fast piston stroke | REGISTERED | 2026-12-18 | 4 | F-1233 | done |
 | [1258](1258-f1070-registration-a-named-motion-drives-a-dynamic-mesh.md) | F-1070 registration: a named motion drives a rigid or smoothed dynamic mesh | REGISTERED | 2026-12-21 | 1 | F-1070 | done |
 | [1259](1259-f1071-registration-a-rotating-frame-whose-speed-comes-from-a-motion.md) | F-1071 registration: a rotating frame whose speed comes from a motion, with the term -dOmega/dt x r | REGISTERED | 2026-12-21 | 3 | F-1071 | done |
-| [1260](1260-f1072-registration-motion-history-and-outcomes.md) | F-1072 registration: the motion history as a result, and its outcomes classified by fixed rules | REGISTERED | 2026-12-21 | 1 | F-1072 | partial |
+| [1260](1260-f1072-registration-motion-history-and-outcomes.md) | F-1072 registration: the motion history as a result, and its outcomes classified by fixed rules | REGISTERED | 2026-12-21 | 1 | F-1072 | done |
 | [1262](1262-f1209-registration-sliding-about-a-turned-axis.md) | F-1209 registration: sliding on a named interface pair about a turned axis, and the rotor rules about it | REGISTERED | 2026-12-21 | 1 | F-1209 | partial |
 | [1263](1263-f1224-registration-a-turning-wall-on-the-shaft-of-a-solved-rotation.md) | F-1224 registration: a turning wall on the shaft of a solved rotation | REGISTERED | 2026-12-21 | 1 | F-1224 | done |
 | [1266](1266-f1111-registration-registry-mesh-motion-interfaces-and-coupling.md) | F-1111 registration: mesh motion, interfaces and coupling in the feature registry, their requirements and conflicts taken from the checks the code makes today, with the mesh property each needs | REGISTERED | 2026-12-21 | 1 | F-1111 | partial |
-| [1269](1269-f1072-registration-a-dead-solver-or-a-failed-probe.md) | F-1072 registration: the intermittent failure of `s4a`: a solver that had ended, or a probe that failed | REGISTERED | 2026-12-21 | 1 | F-1072 | partial |
+| [1269](1269-f1072-registration-a-dead-solver-or-a-failed-probe.md) | F-1072 registration: the intermittent failure of `s4a`: a solver that had ended, or a probe that failed | REGISTERED | 2026-12-21 | 1 | F-1072 | done |
 | [1273](1273-f1046-registration-sst-on-the-sliding-mesh.md) | F-1046 registration: k-omega SST on the sliding annulus and sector pairs | REGISTERED | 2026-12-21 | 1 | F-1046 | partial |
 | [1274](1274-f1067-registration-sub-iterated-coupling-of-a-solved-rotation.md) | F-1067 registration: sub-iterated coupling of a solved rotation on the sliding mesh | REGISTERED | 2026-12-21 | 1 | F-1067 | done |
 | [1283](1283-f1067-registration-adr-1274-checks-again-with-the-implicit-periodic-partner-and-sst.md) | F-1067 registration: the checks of ADR 1274 run again with the implicit periodic partner, and the sub-iteration with k-omega SST | REGISTERED | 2026-12-22 | 1 | F-1067 | done |
@@ -241,8 +241,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1295](1295-f1048-registration-sst-on-the-deforming-mesh-and-rotor.md) | F-1048 registration: k-omega SST on the deforming mesh and on the turning rotor with deforming walls | REGISTERED | 2026-12-22 | 1 | F-1048 | partial |
 | [1297](1297-f1044-registration-a-run-that-does-not-depend-on-the-mesh-numbering.md) | F-1044 registration: deforming rotor walls that do not depend on how the mesh is numbered | REGISTERED | 2026-12-22 | 1 | F-1044 | done |
 | [1302](1302-f1252-registration-k-and-omega-with-the-true-seams-at-the-new-level.md) | F-1252 registration: k and omega solved with the true seams of a sector at the new level | REGISTERED | 2026-12-22 | 1 | F-1252 | partial |
-| [1303](1303-f1261-registration-the-solid-case-of-inertia-from-stays-inside-the-project.md) | F-1261 registration: the solid case of a motion's inertia_from stays inside the project | REGISTERED | 2026-12-22 | 2 | F-1261 | todo |
-| [1304](1304-f1262-registration-bdf2-sliding-uniform-decay.md) | F-1262 registration: BDF2 on the sliding mesh keeps a uniform decaying k and omega uniform | REGISTERED | 2026-12-22 | 1 | F-1262 | todo |
+| [1303](1303-f1261-registration-the-solid-case-of-inertia-from-stays-inside-the-project.md) | F-1261 registration: the solid case of a motion's inertia_from stays inside the project | REGISTERED | 2026-12-22 | 2 | F-1261 | done |
+| [1304](1304-f1262-registration-bdf2-sliding-uniform-decay.md) | F-1262 registration: BDF2 on the sliding mesh keeps a uniform decaying k and omega uniform | REGISTERED | 2026-12-22 | 1 | F-1262 | done |
+| [1311](1311-f1269-registration-uniform-flow-divergence-at-high-eddy-viscosity.md) | F-1269 registration: the uniform flow that diverges at a large eddy viscosity is the pressure lag of one corrector | REGISTERED | 2026-12-22 | 1 | F-1269 | done |
 
 ## Structural solver (415)
 
@@ -661,8 +662,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1288](1288-f1040-registration-shell-sections-in-the-solid-case-file.md) | F-1040 registration: shell sections of the solid case file, thickness or layup per element set | REGISTERED | 2026-12-22 | 2 | F-1040 | done |
 | [1293](1293-f1041-registration-ply-results-in-the-solid-case-file.md) | F-1041 registration: ply stresses, failure indices and the torque-free centrifugal key of a layup in the solid case file | REGISTERED | 2026-12-22 | 1 | F-1041 | done |
 | [1296](1296-f1211-registration-pre-stress-and-euler-stiffness-in-the-solid-speed-history.md) | F-1211 registration: the centrifugal pre-stress and the Euler stiffness term in the solid transient's speed history | REGISTERED | 2026-12-22 | 1 | F-1211 | done |
-| [1300](1300-f1074-registration-solid-case-reads-a-flow-runs-motion-history.md) | F-1074 registration: the solid case's speed history from the motion history of a flow run | REGISTERED | 2026-12-22 | 1 | F-1074 | todo |
-| [1305](1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md) | F-1246 registration: the wall stress of a curved wall that moves along itself | REGISTERED | 2026-12-22 | 1 | F-1246 | todo |
+| [1300](1300-f1074-registration-solid-case-reads-a-flow-runs-motion-history.md) | F-1074 registration: the solid case's speed history from the motion history of a flow run | REGISTERED | 2026-12-22 | 1 | F-1074 | partial |
+| [1305](1305-f1246-registration-the-wall-stress-of-a-wall-moving-along-itself.md) | F-1246 registration: the wall stress of a curved wall that moves along itself | REGISTERED | 2026-12-22 | 1 | F-1246 | done |
 
 ## Parallel and GPU (2)
 
@@ -692,11 +693,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0962](0962-f1137-registration-calculix-flow-case.md) | F-1137 registration: CalculiX .inp decks in the flow case, rcfd check-mesh and rcfd convert | REGISTERED | 2026-11-30 | 2 | F-1137 | done |
 | [0964](0964-f1139-registration-exodus-hdf5-refusal.md) | F-1139 registration: netCDF-4 (HDF5) Exodus files in the flow case sent to the Exodus reader's refusal | REGISTERED | 2026-11-30 | 3 | F-1139 | done |
 | [0987](0987-f1139-registration-adr-0964-checks-run-again-unamended.md) | F-1139 registration: ADR 0964's checks run again on main with K3 and G1 in their corrected form and no amendment | REGISTERED | 2026-12-04 | 1 | F-1139 | done |
-| [0999](0999-f1090-registration-build-recipes-of-the-2d-block-family.md) | F-1090 registration: build recipes of the 2-D block family (box_2d, channel_2d, channel_2d_interface, wedge_2d, nozzle_2d) in build_mesh | REGISTERED | 2026-12-05 | 1 | F-1090 | todo |
+| [0999](0999-f1090-registration-build-recipes-of-the-2d-block-family.md) | F-1090 registration: build recipes of the 2-D block family (box_2d, channel_2d, channel_2d_interface, wedge_2d, nozzle_2d) in build_mesh | REGISTERED | 2026-12-05 | 1 | F-1090 | done |
 | [1008](1008-f1091-registration-build-recipes-of-the-annulus-and-pipe-family.md) | F-1091 registration: build recipes of the annulus and pipe family for build_mesh | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1014](1014-f1091-registration-adr-1008-checks-run-again-unamended.md) | F-1091 registration: ADR 1008's checks run again, with A3b in place of A3 from the start, no amendment | REGISTERED | 2026-12-05 | 1 | F-1091 | done |
 | [1020](1020-f1098-registration-build-recipes-of-the-benchmark-registry.md) | F-1098 registration: the benchmark registry's mesh recipes as build_mesh families, and a registry case on a built file | REGISTERED | 2026-12-05 | 1 | F-1098 | done |
-| [1029](1029-f1096-registration-build-recipe-of-the-axial-fan-passage.md) | F-1096 registration: build recipe of the axial fan passage (h_slit and c_grid) from the mesh.fan parameters | REGISTERED | 2026-12-05 | 1 | F-1096 | todo |
+| [1029](1029-f1096-registration-build-recipe-of-the-axial-fan-passage.md) | F-1096 registration: build recipe of the axial fan passage (h_slit and c_grid) from the mesh.fan parameters | REGISTERED | 2026-12-05 | 1 | F-1096 | done |
 | [1073](1073-f1157-registration-type-13-refusal-text-without-a-run-of-spaces.md) | F-1157 registration: the Gmsh type-13 refusal text without its run of spaces | REGISTERED | 2026-12-05 | 1 | F-1157 | done |
 | [1074](1074-f1158-registration-inspect-mesh-on-every-build-family-and-solid-only-files.md) | F-1158 registration: inspect_mesh and list_meshes on every build family and on native files holding a solid mesh only | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
 | [1088](1088-f1158-registration-inspect-mesh-on-every-build-family-of-main.md) | F-1158 registration: inspect_mesh on every build family of main, the registry families included | REGISTERED | 2026-12-05 | 2 | F-1158 | done |
@@ -713,9 +714,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1237](1237-f1229-registration-inp-suffix-in-help.md) | F-1229 registration: the help of rcfd check-mesh and convert names the CalculiX suffix .inp | REGISTERED | 2026-12-18 | 2 | F-1229 | done |
 | [1239](1239-f1231-registration-hdf5-fill-value-of-unallocated-chunks.md) | F-1231 registration: the HDF5 reader gives the fill value of an unallocated chunk | REGISTERED | 2026-12-18 | 2 | F-1231 | done |
 | [1242](1242-f1232-registration-cgns-import-routes.md) | F-1232 registration: a .cgns mesh in the case tree, the command line and the project's mesh import | REGISTERED | 2026-12-18 | 2 | F-1232 | done |
-| [1253](1253-f1096-registration-axial-fan-passage-recipe-landed-on-main.md) | F-1096 registration: the build recipe of the axial fan passage (ADR 1029) landed on today's main | REGISTERED | 2026-12-21 | 3 | F-1096 | todo |
+| [1253](1253-f1096-registration-axial-fan-passage-recipe-landed-on-main.md) | F-1096 registration: the build recipe of the axial fan passage (ADR 1029) landed on today's main | REGISTERED | 2026-12-21 | 3 | F-1096 | done |
 | [1255](1255-f1157-registration-landing-the-type-13-refusal-text.md) | F-1157 registration: landing the Gmsh type-13 refusal text of ADR 1073 on today's main | REGISTERED | 2026-12-21 | 1 | F-1157 | done |
-| [1257](1257-f1090-registration-landing-of-the-2d-block-families-on-main.md) | F-1090 registration: landing the 2-D block families of build_mesh on today's main | REGISTERED | 2026-12-21 | 4 | F-1090 | todo |
+| [1257](1257-f1090-registration-landing-of-the-2d-block-families-on-main.md) | F-1090 registration: landing the 2-D block families of build_mesh on today's main | REGISTERED | 2026-12-21 | 4 | F-1090 | done |
 
 ## Post-processing and output (3)
 
@@ -1063,7 +1064,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1248](1248-f1243-registration-intermittent-d1b-and-t3.md) | F-1243 registration: the intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 | REGISTERED | 2026-12-20 | 2 | F-1243 | partial |
 | [1249](1249-f1244-registration-item-ids-of-any-length.md) | F-1244 registration: item ids of any length in the process scripts | REGISTERED | 2026-12-20 | 1 | F-1244 | partial |
 
-## Records with no item in the file name (281)
+## Records with no item in the file name (280)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1139,7 +1140,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0070](0070-wave33c-sst-near-wall-foundation.md) | Wave 33C, SST near-wall foundation (term audit, flat-plate and channel checks, grid convergence) | REGISTERED |  | 1 |  |
 | [0071](0071-wave33d-rotating-frame-foundation.md) | Wave 33D, rotating-frame (MRF) foundation checks | ACCEPTED |  | 1 |  |
 | [0072](0072-wave34a-shroud-leak-cgrid-quality.md) | Wave 34A, the moving-shroud wall leak and the C-grid passage mesh quality | REGISTERED |  | 1 | F-782 |
-| [0073](0073-wave34b-transient-floor-pimple-lag.md) | Wave 34B, Taylor-Green BDF2 order floor and PIMPLE one-corrector instability | ACCEPTED |  | 0 | F-301, F-344, F-530, F-535, F-885 |
+| [0073](0073-wave34b-transient-floor-pimple-lag.md) | Wave 34B, Taylor-Green BDF2 order floor and PIMPLE one-corrector instability | ACCEPTED |  | 0 | F-301, F-344, F-530, F-535, F-885, F-1269 |
 | [0074](0074-wave34c-symmetry-and-sst-convergence.md) | Wave 34C, Symmetry boundary term audit and the SST flat-plate convergence order | REGISTERED |  | 1 | F-712 |
 | [0075](0075-wave34d-rotating-machinery-data-and-mesh-study.md) | Wave 34D, rotating-machinery data, the F-126 attempt and a mesh study | ACCEPTED |  | 1 |  |
 | [0076](0076-wave35a-transient-seams-and-relaxation.md) | Wave 35A, closing the transient misses of wave 34B | ACCEPTED |  | 0 | F-344, F-443 |
@@ -1346,5 +1347,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1223](1223-engine-e3-registration-axisymmetric-valve-mesh.md) | Candidate E3 of ADR 1220 registration: an axisymmetric valve-port mesh generator (revolved sector with a rotationally cyclic pair) | REGISTERED | 2026-12-16 | 2 |  |
 | [1234](1234-flaky-tests-registration-three-tests-that-fail-at-random.md) | flaky tests registration: three tests that fail at random, each with its cause, a measured before and a measured after | REGISTERED | 2026-12-17 | 2 | F-1243 |
 | [1235](1235-ci-main-red-registration-script-self-tests-checkout-and-studio-skips.md) | CI main red registration: the script self-tests job's checkout, and the 15 skips of the Windows studio-web job | REGISTERED | 2026-12-17 | 1 |  |
-| [1306](1306-approved-edits-registration-held-test-golden-and-description-edits.md) | registration: the held edits of existing tests, goldens and descriptions that the maintainer approved on 2026-12-22 (F-1070, F-1076, F-1111, F-1072, F-1075, F-1117, F-1247, F-1248, F-1067, F-565, F-1119) | REGISTERED | 2026-12-22 | 1 |  |
-| [1311](1311-f1269-registration-uniform-flow-divergence-at-high-eddy-viscosity.md) | F-1269 registration: the uniform flow that diverges at a large eddy viscosity is the pressure lag of one corrector | REGISTERED | 2026-12-22 | 1 |  |
+| [1306](1306-approved-edits-registration-held-test-golden-and-description-edits.md) | registration: the held edits of existing tests, goldens and descriptions that the maintainer approved on 2026-12-22 (F-1070, F-1076, F-1111, F-1072, F-1075, F-1117, F-1247, F-1248, F-1067, F-565, F-1119) | REGISTERED | 2026-12-22 | 1 | F-565, F-1072, F-1075, F-1076, F-1111, F-1117 |
