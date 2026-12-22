@@ -137,3 +137,75 @@ A BDF2 run with the *lagged* partner keeps the defect, as its bits are the defau
 | MP every tracked mutation patch applies | all | rule 16 | all | exact | code verification |
 
 Added mutation: MU5 the rotational faces keep the old level's partner in a BDF2 step (the state before the fix): S1.
+
+## Addendum 1: results (2026-12-22)
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`). Release profile, Windows, a shared machine. The first registered run is on ad768aca9 (amendment 1), the corrected run on 33c3df324. After it the fix was moved into a block of its own, because its first form broke the
+context of F-757's mutation patch, and both files were run once more on eef9c3ff1. The third run printed the values of the second in every row of the table that I compared (V, S, O). The numbers below are of the corrected run.
+
+| Check | Limit | First run | Corrected run | Met |
+| --- | --- | --- | --- | --- |
+| V1 velocity; pressure | `1e-10` each | `9.8e-15`; `2.7e-14` | `1.1e-14`; `2.2e-14` | yes |
+| V2 | `>= 1e-5` | `7.96e-3` | `7.96e-3` | yes |
+| A3 k and omega; velocity | `1e-10` each | `1.3e-14`; `5.3e-15` | the same | yes |
+| A4 | `>= 1e-5` | `1.15e-4` | the same | yes |
+| S1 | `1e-8` | **`1.01e-2`** | `1.7e-13` | yes, after the fix |
+| S2 | `>= 1e-6` | `9.14e-3` | the same | yes |
+| S3 laminar velocity | `2e-2` | `1.03e-2` | `3.8e-4` | yes |
+| S3 SST velocity; k; omega | `2e-2` each | `1.01e-2`; `1.16e-2`; `6.6e-3` | `3.8e-4`; `2.0e-4`; `7.2e-5` | yes |
+| S4 laminar; SST | above 1 | **0.85; 0.85** | 23.4; 22.7 | yes, after the fix |
+| O1 laminar velocity | `>= 1.71` | 2.031 | 1.934 | yes |
+| O1 SST velocity; k; omega | `>= 1.71` each | 2.053; 1.825; 1.760 | 1.950; 1.824; 2.034 | yes |
+| O2 laminar velocity, against 1.961 | 0.1 lower at most | 0.070 higher | 0.027 lower | yes |
+| O2 SST velocity, k, against 1.974, 1.810 | 0.1 lower at most | both higher | 0.024 lower; 0.014 higher | yes |
+| O2 SST omega, against 2.159 | 0.1 lower at most | **0.40 lower** | **0.125 lower** | **no** |
+| O3 laminar; SST | `< 1.71` | 0.989; 0.990 | the same | yes |
+| A1, B1 | 0 differ | 0 in all five cases | 0 in all five | yes |
+| A2, B2 | more than 0 | 20000 to 36000 | the same size | yes |
+| B3 k and omega; velocity | `1e-10` each | `9.8e-15`; `6.7e-16` | the same | yes |
+| B4 | `1e-12` | `1.6e-15` | the same | yes |
+| B5 | `>= 1e-5` | `1.08e-4` | the same | yes |
+| C1 | 0 differ | 0 in three cases, the fourth not reached | 0 in all four | yes |
+| C2 Euler; explicit (2 steps, amendment 1) | more than 0 | run stopped | 38666 or more; 8662 or more | yes |
+| R1, BH | 0 failed | | 0 failed, none edited; `docs_site` passed too | yes |
+| MP | all apply | | 421 of 421 | yes |
+| Q | clean | | rustfmt and clippy clean | yes |
+
+**O2, omega: a miss.** Kept with its limit as the ignored `o2_the_order_of_omega_known_miss`; the test asserts O2 for velocity and k. What the numbers show: the full annulus, which has no seam, has the order 2.042 (diagnostic run), and the run with the key has 2.034. The lagged run
+has the higher order and the larger differences: `9.05e-2` and `2.03e-2`, against `7.30e-2` and `1.78e-2` with the key and `7.29e-2` and `1.77e-2` on the annulus. In the runs whose places were printed (before the fix) the largest differences lay in the wall cells of the rotor near its seam. So the lagged partner adds an
+error that falls faster than second order between these two step sizes, and O2 reads that as a better order. I infer this from the comparison with the annulus; I did not separate the lagged error itself.
+
+**Mutations**, five of five caught:
+
+| Mutation | Caught by |
+| --- | --- |
+| MU1 (committed) | the test of C1: the first step fails, so the comparison of bits is not reached |
+| MU2 (committed) | S1 `9.2e-3`, S4 1.00 |
+| MU3 | A3 `1.1e-4`, B3 `1.1e-4`, B4 `1.9e-4`, B2 |
+| MU4 | the test of C1: no sub-iteration |
+| MU5 | S1 `1.0e-2`, S4 0.85 |
+
+MU1 and MU4 are stopped by an assertion in front of C1's comparison. That the comparison can fail is shown by C2 alone.
+
+**Library change.** `crates/rcfd-fv/src/pimple.rs`: `rot_extrapolated` in the momentum predictor, its use on the rotational faces and in `rot.fix_rhs`, and two field comments. It changes a result only for BDF2 together with the implicit rotational partner.
+
+**Deviations.** The registration expected no library change. A diagnostic copy of the test was run twice, before and after the fix; it is in the scratch folder, not in the repository.
+
+Size, actual: partial; 0; 0; 1; about 700000.
+
+**Decision by the rule: partial.** Every row is met but O2 for omega, which is neither fixed nor refused. A refusal of the key would be wrong here: with it the sector gives the annulus's order and smaller differences than without it. Each of the three combinations runs, and the goal holds for (b) and (c) without exception.
+
+## Open questions for the maintainer
+
+1. **BDF2 with the lagged partner.** The default run of a sector with BDF2 keeps the seam error that amendment 1 describes (`9e-3` of the wall speed with one outer iteration, against `3.8e-4` with the key). (a) Leave it and say so in the documentation, which this change does; (b) give the lagged rotational partner the extrapolated velocity too, which
+   changes the bits of every BDF2 run with a rotational pair. Recommendation: (a) now; (b) only together with ADR 0664's question 1 on the default.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1332, 2026-12-22, partial by its own rule: the periodic partner key runs with BDF2 on a sliding sector, with k-omega SST on a dynamic mesh, and with BDF2 and the implicit coupling of a solved motion in one file, each equal to the library run bit for bit; free streams stay uniform to 1.3e-14. The run found a defect of BDF2 at rotational seams (the first outer iteration did not extrapolate the partner velocity in time), fixed where the partner is implicit: the sector equals the full annulus to 1.7e-13, before 1.0e-2. Defaults keep their bits.
+
+> gap: One row is missed: the observed order of omega with the key is 2.034 against 2.159 without it, 0.125 lower where 0.1 is allowed (ignored test o2_the_order_of_omega_known_miss). The full annulus has 2.042 and the lagged run has the larger differences. BDF2 with the lagged partner, the default, keeps the seam error.
+
+> Follow-up proposed (key bdf2-seam-order-against-annulus, phase 9, deps F-1279): The order in time of BDF2 on a sector judged against the full annulus. Acceptance: Every limit not stated here is registered in the ADR before the run. On the order case of ADR 1332 with k_omega_sst the observed orders of velocity, k and omega on the sector with the implicit partner differ from those of the full annulus by at most 0.1, and at each step size the differences of the lagged run that exceed the annulus's are recorded with their place.

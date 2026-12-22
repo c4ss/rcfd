@@ -442,7 +442,7 @@ fn o_order_in_time_on_the_sector() {
         ok &= met(
             "O2",
             with.iter().zip(&without).take(2).all(|(p, q)| *p >= q - 0.1),
-            format!("SST {sst}: {with:.3?} against {without:.3?} with the lagged partner (0.1 less at most)"),
+            format!("SST {sst}, velocity and k: {with:.3?} against {without:.3?} with the lagged partner (0.1 less at most)"),
         );
         ok &= met("O3", euler < 1.71, format!("SST {sst}: Euler {euler:.3} (below 1.71)"));
     }
