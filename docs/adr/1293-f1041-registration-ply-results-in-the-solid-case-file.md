@@ -213,3 +213,52 @@ as ignored records.
 The corrected run is made on this branch with `lead-batch5-1222` merged (two documentation files, asked for by the lead): both test
 files of F-1041 whole, `solid_case_shell_sections_f1040`, and the tests that read the examples of `docs/`: `build_mesh_solid_f1097`,
 `case_hashes_w48u`, `docs_site`. The mutations are not repeated: each was caught by the row it names, and none of those rows changes.
+
+## Addendum 1: results (2026-12-22)
+
+Run 1 on fba406e90: every row met but B1 (report digests) and V2, both set-up faults of the tests (amendment 2). Corrected run on
+603f14d92, with `lead-batch5-1222` (f644bfda9) merged: every row of the two test files met. The library is the same in both runs.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| P1 | 1e-10 | 2.7e-14, 4.2e-14, 3.7e-14, 5.7e-14 at 15, 30, 45, 60 degrees | yes |
+| P2 | 1e-10 | 2.8e-14, 5.3e-14, 4.6e-14, 7.5e-14 | yes |
+| P3 | 1e-10 | 3.0e-14, 2.3e-13, 5.6e-14, 8.2e-14 | yes |
+| P4 | 1e-10, 6 of 6 | 6 of 6, the largest 9e-16 | yes |
+| M1 | 1e-8 | 1.6e-14 from `membrane_force`, 1.6e-14 from the ply stresses | yes |
+| Q1 | 1e-12 | 2.1e-14 | yes |
+| Q2 | 1e-12 | 0 for the displacement, the buckling factors and the pre-stressed eigenvalues | yes |
+| L1 | 1e-12; same places | 0 in each of 32 arrays; the same places | yes |
+| L2 | all | 54 of 54 | yes |
+| V1 | 4 of 4 | 4 of 4 | yes |
+| V2 | holds | run 1 missed by its set-up; corrected: holds | yes, after amendment 2 |
+| R1, R2 | 9 of 9; 13 of 13 | 9 of 9; 13 of 13 | yes |
+| W1 | 4 of 4; 0 | 4 of 4; 0 | yes |
+| B1 | 8 of 8; equal | run 1: 4 of 4 `.vtu`, 0 of 4 reports (paths in the digest); corrected: 8 of 8; equal with the keys off | yes, after amendment 2 |
+| B2 | pass | all pass, unedited; `--lib` 167 (`rcfd-api`) and 32 (`rcfd-post`) | yes |
+| N1 | at least 0.1 | 1.000 | yes |
+| N2 | at least 1e-9 | 2.7e-5 | yes |
+
+After the merge also `build_mesh_solid_f1097`, `case_hashes_w48u`, `docs_site` and `solid_case_shell_sections_f1040`: pass.
+
+**Mutations: 8 of 8 caught**, each by the row it names (made in run 1): MU1 by L1 (0.44 to 0.80), MU2 by Q1 (1.0), MU3 by L2 (42 of
+54), MU4 by R1 (8 of 9), MU5 and MU6 by V1 (3 of 4 each), MU7 by W1 (1 of 4), MU8 by P2. The test that holds V1 also held the
+faulty V2 then, so for MU5 and MU6 the evidence is the row V1 and not the failure of the test.
+
+`rustfmt --check` and clippy (`--all-targets -- -D warnings`) of `rcfd-api` and `rcfd-post`: exit 0. `git apply --check`: 391 of 391
+patches. No existing test, golden or hash was edited, and no solver file changed.
+
+**Decision by the rule.** Every row with a limit holds and every mutation is caught, with one amendment after run 1 that corrects
+the set-up of two tests and no limit. The rule leaves that case to the lead; the proposal is **done**.
+
+Size (actual): done; 0 further registrations; 0 heavy runs; 0 questions; about 330000 bytes.
+
+## Open questions for the maintainer
+
+None new. The schema row and the registry entry stay held with those of `shell_sections` (ADR 1288).
+
+## For the lead: roadmap entries
+
+> F-1041: done.
+
+> ADR 1293, 2026-12-22, done: a layup of [shell_sections.<name>] with ply_stresses = true reports the stresses of every ply in its material axes at its bottom and top and, with [<material table>.<name>.strengths], the maximum-stress, Tsai-Hill and Tsai-Wu indices with reserve factors, as extremes with element, ply and set in the report and as cell arrays of the .vtu (the first 16 plies or vtu_plies, the smallest reserve factor over all); F-428's coupon at 15 to 60 degrees within 5.8e-14 for the stresses and 7.5e-14 for the Tsai-Hill failure stress (limit 1e-10), F-591's strip within 1.7e-14 (limit 1e-8), loads.<name>.torque_free gives F-709's load a torque of 2.2e-14 (limit 1e-12; 1 without it); 22 of 22 refusals at key and line, 8 of 8 mutations caught, the bytes of cases without the keys unchanged; amendment 2 corrected the set-up of two tests after run 1 and no limit. Held with ADR 1288: the schema row and the registry entry.
