@@ -128,3 +128,10 @@ leaves. An edit whose row misses is taken out again and its item keeps the statu
 
 The accuracy of a sub-iterated rotor from a case file beyond C1 (it is the library's, ADR 1283); restarts; the coupling of a dynamic mesh or a rotating frame
 under `[motions.<n>.coupling]`; `s4c` of `runner_w47b.rs`, which has the weakness of `s4a` and is not in the approval.
+
+## Amendment 1: `mx_alg` has no id in the file (written before the corrected run)
+
+The first run of B1 to B3 failed as a whole: `FeatureRegistry::parse` refuses the key `id` in an entry of a feature ("unknown key 'id'"), so the
+built-in registry did not load. Ids belong to the top-level lists, which other tests pin. The condition stands in the entry of `mixing_plane` without an
+id, as F-1230's own conflict does; its text is unchanged. B1 selects the one requirement of the feature without an id. No limit changes. B1 to B3 are run
+again on this text; the failed run is kept as the first one.
