@@ -125,6 +125,13 @@ pub fn schema() -> Schema {
                 .doc("Keep the old flux and its Rhie-Chow defect on the interface faces in a step in which the rotor does not turn (F-1257, ADR 1327; the opt-in of ADR 1292): a rotor at rest is then the run without [mesh.sliding]. A turning step is the same with and without it; the first turning step after a rest gets a pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst; no effect with [dynamic_mesh.wall_displacement]. Not with the planar slider, solver.rhie_chow.step_consistent or time_advance = fractional_step. false = as before"),
         )
         .field(
+            "carry_interface_defect",
+            Schema::boolean(false)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Give the new interface faces of every step the old Rhie-Chow defect of the faces they overlap, per area (F-1289, ADR 1356; the opt-in of ADR 1340). With keep_interface_flux too, a rotor that starts smoothly after a rest has no pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst. Not with the planar slider, [dynamic_mesh.wall_displacement], solver.rhie_chow.step_consistent or time_advance = fractional_step. false = the defect is dropped"),
+        )
+        .field(
             "pressure",
             Schema::object()
                 .optional()
@@ -382,6 +389,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
     out.extend(check_keep_interface_flux(case));
+    out.extend(check_carry_interface_defect(case));
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
     if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
@@ -515,6 +523,41 @@ fn check_keep_interface_flux(case: &Case) -> Vec<Diagnostic> {
         at(
             KEEP_INTERFACE_FLUX,
             format!("keep_interface_flux = true together with {what} is not available (ADR 1292); remove keep_interface_flux or that setting"),
+        )
+    })
+    .collect()
+}
+
+/// Path of the key that carries the interface defect over the turning steps (F-1289, ADR 1356).
+const CARRY_INTERFACE_DEFECT: &str = "mesh.sliding.carry_interface_defect";
+
+/// `carry_interface_defect = true` with what ADR 1340 D7 refuses (ADR 1356 D2), each at the key; the registry condition
+/// `sl_carry_interface_defect` says the same. A run with deforming walls never reaches the library's switch.
+fn check_carry_interface_defect(case: &Case) -> Vec<Diagnostic> {
+    if !super::get_b(case, CARRY_INTERFACE_DEFECT) {
+        return Vec::new();
+    }
+    [
+        (is_planar(case), "the planar slider (mesh.generator = \"box_2d\")"),
+        (
+            sliding_deforming::present(case),
+            "deforming rotor walls ([dynamic_mesh.wall_displacement])",
+        ),
+        (
+            super::get_b(case, "solver.rhie_chow.step_consistent"),
+            "solver.rhie_chow.step_consistent = true",
+        ),
+        (
+            get_s(case, "solver.time_advance") == "fractional_step",
+            "solver.time_advance = \"fractional_step\"",
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            CARRY_INTERFACE_DEFECT,
+            format!("carry_interface_defect = true together with {what} is not available (ADR 1340); remove carry_interface_defect or that setting"),
         )
     })
     .collect()
@@ -1168,6 +1211,11 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if super::get_b(case, KEEP_INTERFACE_FLUX) {
         sim.set_sliding_keep_interface_flux(true)
             .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
+    }
+    // F-1289, ADR 1356 D1: and this one
+    if super::get_b(case, CARRY_INTERFACE_DEFECT) {
+        sim.set_sliding_carry_interface_defect(true)
+            .map_err(|e| diag(CARRY_INTERFACE_DEFECT, e))?;
     }
     // F-1067, ADR 1314: the motion's implicit coupling
     if let Some(run) = sim.sliding.as_mut().filter(|_| coupling.is_some()) {
