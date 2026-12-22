@@ -186,3 +186,57 @@ the same zone and the mesh has none of that name, which the parser takes:
 | C1c | a1 | a frame on the cell zone `rotr`, its motion with `region = "rotr"`, no such zone in the mesh: the errors; the MO codes | at least one, all at `sources.frame.cell_zone`; 0 | "no condition is reported twice" | VC200 and VC120; 0 | exact | code verification |
 
 MU2 must be caught by C1c.
+
+## Addendum 1: results, 2026-12-22
+
+Release profile, all rows in one run on 55520ee78, except the mutations and the first run (Amendment 2).
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 26 of 26 | 23 of 26: three rows have a second error of the feature registry (F-1116), as on the base; kept as the ignored known miss of Amendment 2 | **no** |
+| C1b | 3 of 3 | 3 of 3 | yes |
+| C1c | errors only at the frame's key; 0 MO codes | as stated | yes |
+| C2 | 4 of 4 | 4 of 4 | yes |
+| N1 | 14 of 14 | 14 of 14; each seed builds and runs 2 steps (first run 12 of 14, Amendment 2) | yes |
+| N2 | 0 | 0 codes in 25 cases | yes |
+| G1 | 1003 and no run folder; a run that ends | 1003 with VC101, 0 folders; the case with MO102, MO104 and MO201 finishes | yes |
+| S1 | equal, 2041 of 2041; 0 MO errors | 2041 of 2041; 0. 3 warnings, below | yes |
+| S2 | 0 MO errors; each warning named and true | 296 cases, 129 with `[motions]` or `[connectors]`: 0; 3 warnings, the same three | yes, with the limit of the evidence below |
+| S3 | equal, 242 of 242; 0 MO errors | 242 of 242; 0; no MO code at all | yes |
+| B1 | 0 failed beyond the base's | 0 beyond it; `rotor_walls_f1250` fails on the two sector digests alone, with the values ADR 1312 measured (0x29408f300d7c78bc) | yes |
+| Q1 | as stated | fmt and clippy clean, `docs_site` 2 of 2, 413 of 413 mutation patches apply, the proposal check passes, the process report names only `docs/adr/index.md` | yes |
+
+**The three warnings on cases of existing tests are true.** `region_motion_f1070` (`f1`): MO101, `force_patches` is the outlet `xmax`. `motion_history_f1072` (`w1`): MO102, a solved rotor that no technique
+names, without connector or speed. `sst_dynamic_mesh_f1048` (`e`): MO102, the same for a flap.
+
+**What S1 to S3 do not show.** 74 cases of class T and 94 files of class F have no mesh where they were replayed (the test deleted its folder, or the file names a mesh that is not in the repository), so on
+those the MO checks did not act. S2 checks the errors while the test runs, with the folder there. It records errors only: the warnings of the 10 or so cases with motions whose folder is gone were not listed.
+No MO code can be an error in any of them, since the module writes only `warning` and `info`.
+
+### Mutations
+
+12 of 12 caught by the check named: MU1 N1, MU2 C1c, MU3 N2, MU4 N2, MU5 N1, MU6 N2, MU7 N2 (and N1), MU8 N2, MU9 N2, MU10 N2, MU11 N2 (and N1), MU12 C2. MU1 is the committed patch.
+
+### Deviations
+
+- The checks were made twice. On b00d18fea they gave the same numbers, but the patch of `participation_checks_f1118` no longer applied, since the call of this item stood in its context. The call was moved before the rotor
+  rules (55520ee78), which changes only the order in the list, and S1, S2, S3, B1, C, N and G1 were run again on that commit. The mutations ran on b00d18fea; the file they change is the same.
+- The first replay of the head was void: cargo had taken the base's build of `rcfd-api` for the head's (two source copies, one target folder), so base was compared with base. It was seen because the
+  binary did not hold the text of MO101. The sources were touched and rebuilt; only runs whose binary holds that text count.
+
+Size (actual): done; 0 (three amendments); 2; 2; not measured
+
+**Decision by the rule: done.** Every row but C1 holds on one commit and every mutation is caught; Amendment 2 fixed, before the corrected run, how C1's miss counts. The acceptance of the roadmap asks for
+MO001 to MO007 as errors under these codes. Read by the letter that is not met: the refused conditions keep their older codes, and MO004 and MO005 are warnings. The lead's goal allows the first; question 1 asks about the second.
+
+### Open questions for the maintainer
+
+1. MO004 and MO005 as warnings, where the catalogue says error. (a) warnings; (b) errors, which would refuse cases that run. Recommendation (a).
+2. Name the new codes in the description of the `validate_case` tool, its golden, and the row of `docs/mcp-tools.md`. (a) add this sentence; (b) leave it out. Recommendation (a): "On motions: MO004 a region that is not in the
+   mesh, MO005 an axis that misses its region, MO101 a solved motion without a wet wall, MO102 a motion that nothing moves, MO104 a driven rotation that nothing resists (warnings), MO201 a loop of springs without a damper (info)."
+
+### For the lead: roadmap entries
+
+Status proposed: done. The same entry is in `docs/roadmap/proposals/1319-F-1077.json`. No follow-up.
+
+> ADR 1319, 2026-12-22, done: validate_case gives MO004 (a region that is not in the mesh), MO005 (an axis that misses its region), MO101, MO102 and MO104 as warnings and MO201 as an info; MO001, MO002, MO003, MO006, MO007 and MO103 and the other cases of MO004 and MO005 keep the code of the check that refuses them (VC101, VC110, VC120, MG002), MO002 with the nearest three names. None of the new codes is an error, because the cases they name run. 14 of 14 seeds, 0 codes on 25 clean cases, 0 new errors on 2283 replayed cases, 12 of 12 mutations caught. Known miss: three refusals of a technique are repeated by the feature registry (F-1116), as before.
