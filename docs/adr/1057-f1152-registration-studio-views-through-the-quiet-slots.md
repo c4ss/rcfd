@@ -266,3 +266,45 @@ work stops here, F-1152 stays todo with this registration as its record.
    (a) This work owns those additions and files, and F-1153 uses the slots and `data-glance` after this merges
    (recommended: one set of slots, one mark for both readers); (b) F-1153 adds its own slots in `canvas/`. Recommended
    (a); not taken, since it sets what another agent's files may do.
+
+## Addendum 1 (2026-12-22): the answers, the base, the order; before any code
+
+**Answers.** The maintainer's answer of 2026-12-22 (third list, 6): the eleven edits X1 to X11 are allowed as listed and
+nothing else in those specs. Questions 2 and 3 are taken by their recommendations, (a) and (a), as the coordinator's
+brief of that day says. A twelfth edit is not covered: the work would stop at it and list it.
+
+**Base.** 39b40d6b8, which holds F-1153's changes of ADRs 1058 and 1063. The files D4 names are unchanged since
+ed53264a, and X1 to X11 still match their lines (X2's is now 136). ADR 1058 addendum 3, written with this one, registers
+F-1153's rest: the `data-glance` marks of `field/` that E1g needs, and the run ids on the Canvas. That code is committed
+first. **B1 compares with that commit** (named in the results), not with ed53264a; L3 checks the proposal against the
+roadmap of the head.
+
+**What the unchanged app gives.** A reading of 2026-12-22 with the specs of D3 and D5 on this base, with an engine of
+5c9d1859b (a diagnosis, no registered run): 14 findings over the 14 stops, and bare numbers at 11 of them. E0b found
+its registered controls. The reading shows bare numbers in places D4 does not name. They are added here, and to B1's
+list of files:
+
+- `project/HomeCounts.tsx`: the home's counts, through `SlotValue`.
+- `settings/SettingsSurface.tsx`: the count of the settings set in a section, through `SlotValue`.
+- `ui/Select.tsx`: an option can say `glance: true`, and its label is then in a `SlotGlance` (the Runs filter's counts,
+  whose text a model composes).
+- `commands/CommandPalette.tsx`: a key cap is in a `SlotGlance`. Its digit (`Ctrl+1`) is a key's name and no value; the
+  reader cannot tell the two apart, and the mark says that nothing formats it.
+- `runs/RunsView.tsx`: in the state changes of a run that did not fail, a reason goes into the same collapsed block as
+  the run's reason (it repeats that text at rest). A failed run's stay as they are.
+- `provenance/sources.ts`: the "Rounded" fact of a residual says 3 or 4 significant figures by the decade, as
+  `fmtGlance` rounds. It says 3 for every value now, which would be false from 1 to 1e4.
+- The style sheets of the changed elements (`runs/runs.css`, `commands/palette.css`).
+
+**E2e form.** E0b, E1w, E1g and E4b are soft assertions of one test after the visits, so that a miss of one does not
+stop the others in the serial file. Their limits are the registered ones.
+
+**B3.** Added, as they are new or changed since the registration and read a view this work changes: e2e
+`export-view-f993`, `export-view-f1006`, `runs-f1164`, `a11y`, `theme-surfaces`, `shell`, `field`, `quiet-f1153` and
+`quiet-f1153-r2`; every tracked `*.mutation.patch` must still pass `git apply --check` (P1 widened).
+
+**Engine.** The registered e2e runs use the engine of 39b40d6b8, built and tested (B2) by a hosted job on the throwaway
+branch `gate/f1152-engine`, since the local processor is fully used. No file under `crates/` changes here, so it is the
+engine of the head too. `CARGO_BUILD_JOBS` is 2 for what is built locally.
+
+The decision rule is unchanged. This addendum adds files and checks and loosens no limit.

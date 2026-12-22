@@ -396,3 +396,39 @@ and two amendments were needed.
 > Gap: Missing: 0 findings on what canvas/ and field/ draw (ADR 1058 E2o_a1: 9, each a text the engine wrote that the Canvas shows as it is: five process steps' texts and four layouts' titles naming a run id, which needs the engine's texts or the Canvas's treatment of them changed); the whole-page E2 of the seven views with 0 findings (32, mostly the case, mesh, table, run and plot panels drawn by F-1152's views), run after F-1152 is merged.
 
 > Follow-ups: none (Q5 (a) is a further registration under F-1153, rule 13).
+
+## Addendum 3 (2026-12-22): registration of F-1153's rest, the whole-page E2 with 0 findings; before any code
+
+The coordinator's brief of 2026-12-22 sets F-1153 back to partial until E2 is met on the whole page of the 7 canvas
+views, not on the masked reading. This registers that work. It is done beside F-1152 (ADR 1057 addendum 1), in the same
+branch, in commits of its own.
+
+**Base reading** (39b40d6b8, this spec's `whole` readings, an engine of 5c9d1859b, a diagnosis): 21 findings: 11 run ids
+(the run panel's list and field line, the tables), 4 mesh facts `p.mp-facts`, and 3 plot ticks (`0.1860070`), each found
+by two rules. The mesh facts and the ticks are drawn by F-1152's files and go with ADR 1057 D1 and D4.
+
+**R3, the marks of `field/`.** The numbers of the field view's caption, scale bar and legend, which already come from
+`fmtGlance` (D3, D4), get `data-glance=""` (`FieldViewport.tsx`, `Legend.tsx`). An attribute only: no text changes.
+ADR 1057's E1g reads them.
+
+**R4, run ids on the Canvas.** A new `ui/RunId.tsx`: `RunId({ id })` gives the id as it is, except inside a Canvas
+(`canvas/Canvas.tsx` provides a React context), where `r-<date>T<time>-` is said to readers only (`Quiet`) and the
+four last characters are shown. The element's text is the exact id in both cases. The four characters stay visible,
+unlike ADR 1063 R1's titles, because two runs of one case in a list would otherwise look the same. An id of another form
+is shown as it is. Used by `workspace/RunWorkspace.tsx` (the list and the field line) and `project/ProjectHome.tsx`
+(the runs table); on the Canvas the exact id is also the element's `title`. The Studio's own views do not change.
+
+| Id | Check | Limit | Source |
+|---|---|---|---|
+| U7 | `tests/unit/quiet-f1153-whole.spec.ts`: `RunId`'s markup outside and inside the Canvas, for `r-20261028T152641-3900` and for an id of another form | the text without tags is the id in all four; inside, only the first form is split, and its visible part is `3900` | R4 |
+| E2w | `tests/e2e/quiet-f1153-whole.spec.ts`: E2's 7 views, the whole page (`body`, no mask), `judgeWide` of `quiet-f1153.ts` | 0 findings | F-1153's acceptance; the brief of 2026-12-22 |
+| E2g | the same run: 7 views read, each root found; the run panel's list and the table of `v1-seven-kinds` hold the exact ids in their text | all hold | R4; the guard that nothing was emptied |
+| B5 | the existing specs that show a Canvas or a changed file, each once at the head: every e2e `canvas-*`, `quiet-f1153`, `quiet-f1153-r2`, `field`, `compare`, `workspace`, `provenance-f828`, `word-budget`; unit `quiet-f1153`, `quiet-f1153-r2` | pass; none edited but by ADR 1057's X1 to X11 | rule 2 |
+| M8 | mutation: the Canvas does not provide the context | caught by E2w | rule 16 |
+
+E2w is run once, after F-1152's code and edits are committed. Its engine is that of ADR 1057 addendum 1. The held
+`E2_known_miss` of `quiet-f1153.spec.ts` is an existing test and is not edited.
+
+**Decision.** F-1153 is done if U7, E2w, E2g and B5 are met and M8 is caught; partial otherwise, with the numbers.
+
+Not covered: run ids in panel titles a user writes, and the exported page.
