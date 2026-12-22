@@ -272,3 +272,39 @@ process checks. K1 is spent: DK now measures the edit itself. Two rows are added
 **Decision.** The registered rule, on these runs: done if every row is met and each mutation is caught, partial otherwise.
 No limit and no check is amended; the one change is the existing test the maintainer approved. While HG is not read the
 verdict is open.
+
+## Addendum 4: results on the merged code (2026-12-22)
+
+Every check of addendum 3 but HG ran once, on 3a604df25 (the code of eda3ebdc3), in the release profile, limits unchanged.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| P1, P2, P3 | 5 of 5; 8 of 8; 45 of 45 | 5; 8; 45; 0 bytes changed by a refusal | met |
+| V1 | 12 of 12, R7 changed gives false | 12, 0 writes, false | met |
+| E1, E2 | 0 differences on 29 cases | 0 and 0 on 29 | met |
+| E3, E3h | every pair equal, 12 of 12 R cases, 7 of 7 registered values | 27 and 2 pairs equal, 12, 7 | met |
+| DC, G0 | equal | equal | met |
+| G1 | 0 failed | 36 passed, 0 failed | met |
+| DE | 0 failed | 0 failed: `--lib` 18 and 33 passed, files 47, 10 and 9 | met |
+| DK | 0 failed | 9 passed, 0 failed: K0 18 names, F1 17 builds with 0 differing items, F3 21 of 21 | met |
+| B1 | pass | 3 passed, the file unedited | met |
+| MP | 3 of 3 fail | C6, S2 and F2 fail under their patches | met |
+| N1f | (i) 9 files; (ii) every patch applies | (i) 11 files against B2: the 9 and two more; (ii) 402 of 402 apply | (i) **missed**, (ii) met |
+| HG | 0 failed | not read when this was written | open |
+
+Every hash E3 and E3h print is the one of the first run. MV1 to MV7, each compiled and run once on a new copy, fail the same
+tests as in addendum 1, so 7 of 7 are caught. `w48v_case_hashes` again holds only an ignored record and ran nothing. rustfmt
+and clippy are clean; `docs_site` passes; `process_report.py --check` names only `docs/adr/index.md`, left to the lead.
+
+**N1f (i), the miss.** The two further files are ADR 0999 and `docs/roadmap/proposals/0999-F-1090.json`. They are the old
+branch's, which the brief had merged first (a15fdb2f8). The first base B already held them; main does not, so changing the
+base to B2 in addendum 3 needed a list of 11, and it was written with 9. The set-up of the check is wrong, not the work: no
+file is changed that should not be.
+
+**Amendment 1 (the corrected check, N1f').** `git diff --name-only 5c9d1859b75d6a5a2773bd6206312fc4a9718231 H`, H the head
+sent to the hosted gate, names exactly the 9 files of addendum 3, ADR 0999 and its proposal. It is written after the miss
+was seen and with its answer known; its worth is only that the list is now complete and checked at a fixed commit.
+
+**Decision.** Open until HG is read. The registered rule asks for every row without an amendment, so read strictly this is
+**partial** on N1f (i) even with HG green; every check of the work itself is met. Whether a wrong file list in the set-up
+keeps the item open is the lead's decision. The proposal file says partial.
