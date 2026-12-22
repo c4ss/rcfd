@@ -269,3 +269,10 @@ entry and not the existing tests, amendment 3 added a check that is stricter, an
 The registry entry says `done` from this commit. The role row `("excluded_zones", "excluded")` stays out: it needs the assert
 of `e2_every_role_feature_is_in_the_registry` (`participation.rs`, ADR 1276) changed from (2, 1) to (3, 1), which waits for the
 maintainer's word. The key together with `[mesh.sliding]` is refused, so F-1046 and F-1067 are not combined with it.
+
+## Note of the lead (2026-12-22): the example in the documentation
+
+The joint gate of the fourth batch (run 50957540796, shard 4) failed `c8_e2`, `c9b_e3` (`build_mesh_f1088.rs`) and `c7c_e1`
+(`build_mesh_same_transform_f1088.rs`): these tests build every TOML block of `docs/` whose mesh is the generated cavity, and the
+example of `[mesh.exclude]` in `docs/case-schema.md`, without a `[mesh]` table, was read as the default cavity, which has no zone
+`hub`. The refusal is right. The example now names a mesh file, as its text describes; no library line and no test changed.
