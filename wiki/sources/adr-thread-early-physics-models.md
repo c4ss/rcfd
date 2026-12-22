@@ -75,3 +75,4 @@ Each ADR here adds one physics model as a vertical slice under the same house ru
 - [[rcfd-fv]], [[rcfd-reactor]], [[fw-h]], [[aeroacoustics]], [[known-miss]], [[unverified]]
 - [[adr-thread-early-numerics-transient-accuracy]] (ADRs 0029, 0043, 0046), [[adr-thread-vof-multiphase-particles]]
 - [[roadmap-heat-materials-and-chemistry]], [[roadmap-compressible-flow-and-acoustics]], [[roadmap-numerics-and-solvers]]
+- December 2026: [[adr-thread-combustion-references]], [[adr-thread-engine-milestone]]

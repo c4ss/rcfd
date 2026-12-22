@@ -50,3 +50,4 @@ F-054 and F-129 ask for the temperature of a methane jet flame against a publish
 
 - [[doc-reference-data-f054-flame-references]], [[doc-reference-data-wave18b-combustion]], [[doc-reference-data-wave28b-chemistry]], [[doc-case-schema-chemistry]], [[chemical-kinetics-arrhenius]], [[rcfd-reactor]]
 - [[adr-thread-engine-milestone]] (stage 7 needs the same solver), [[roadmap-heat-materials-and-chemistry]]
+- [[adr-thread-early-physics-models]] (reactions and variable density as they were first built), [[doc-reference-data]]

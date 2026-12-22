@@ -43,3 +43,4 @@ Both ADRs are about flow that repeats in time. ADR 1112 begins the harmonic bala
 
 - [[doc-reference-data-f138-whitehead-cascade]], [[campbell-diagram]], [[harmonic-and-random-response]], [[fourier-analysis-and-spectra]]
 - [[adr-thread-moving-wall-loads-and-aerodamping]], [[adr-thread-turbomachinery-interfaces-and-blade-passages]], [[adr-thread-structural-rotordynamics]]
+- [[adr-thread-structural-dynamics-harmonic]] (the harmonic response of a solid, a different method), [[adr-thread-structural-modal-buckling-cyclic]] (the modes a flutter run needs)

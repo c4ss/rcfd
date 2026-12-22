@@ -59,3 +59,4 @@ What ADR 1220 recommends, none of it decided: the Thobois valve first and the TC
 
 - [[doc-reference-data-e1-valve]], [[rcfd-post]], [[rcfd-mesh]], [[mesh-generators]], [[dynamic-mesh]], [[adr-thread-layering-remeshing-ale]], [[adr-thread-combustion-references]]
 - [[roadmap-compressible-flow-and-acoustics]], [[roadmap-post-processing-and-output]]
+- [[adr-thread-early-physics-models]] (variable density, real gas, reactions)

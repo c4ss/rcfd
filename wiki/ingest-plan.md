@@ -12,14 +12,10 @@ How to compile rcfd's existing docs into this wiki. Follows the ingest loop in `
 
 ## Backlog after the slice of 2026-12-22
 
-The wiki was at 045708b9 (2026-11-25) and the repository at d9f1af34a. The first slice took moving meshes, mesh recipes and readers, case checking, and the fan; the second took the user documents that changed most, the solid case file and the structural entry points. The third took the feature registry, the Studio canvas, the re-runs of the structural partials, turbulence and validation, and nine threads whose ADRs had new answers. [[stale-report]] lists every changed file; this is the order to take the rest in. An ADR counts as open here when no source page links to it.
+The wiki was at 045708b9 (2026-11-25) and the repository at d9f1af34a. The first slice took moving meshes, mesh recipes and readers, case checking, and the fan; the second took the user documents that changed most, the solid case file and the structural entry points. The third took the feature registry, the Studio canvas, the re-runs of the structural partials, turbulence and validation, and nine threads whose ADRs had new answers. The fourth took speed, CGNS and HDF5, the import re-runs, the new physics records, twelve single ADRs that were left over, and a full reading of the structural re-runs and the feature registry. [[stale-report]] lists every changed file; this is the order to take the rest in. An ADR counts as open here when no source page links to it.
 
-1. **Speed:** ADRs 0943 and 1096 to 1099.
-2. **CGNS and HDF5 below the reader:** ADRs 1210 to 1213, 1217, 1218, 1239; import re-runs 0936, 0954, 0959, 0961, 0964, 0990, 1009, 1061, 1073, 1091, 1237.
-3. **New physics records:** cavitation and bubble column 1190, 1191, 1193 to 1196, combustion 1200 to 1203, engine 1220, 1222, 1223, harmonic balance 1112, flutter plan 0933, functional mock-up 1160, Python bindings 1170 and 1171.
-4. **Gate, tests and process:** ADRs 0802, 0804, 0806, 0809, 0812, 0814, 0818, 0934, 0998, 1004, 1038, 1069, 1072, 1080, 1101 to 1103, 1113, 1132 to 1134, 1136 to 1145, 1149, 1156, 1157, 1161, 1168, 1234 to 1236, 1240, 1244 to 1249.
-5. **What is left over:** 0794, 0795, 0798, 0799, 0861, 1013, 1015, 1030, 1033, 1048, 1050, 1164.
-6. **Second reading:** threads of December that were read by digest only and carry no numbers: [[adr-thread-structural-partials-rerun]], [[adr-thread-studio-canvas]], [[adr-thread-studio-reliability]], [[adr-thread-feature-registry]].
+1. **Gate, tests and process:** ADRs 0802, 0804, 0806, 0809, 0812, 0814, 0818, 0934, 0998, 1004, 1038, 1069, 1072, 1080, 1101 to 1103, 1113, 1132 to 1134, 1136 to 1145, 1149, 1156, 1157, 1161, 1168, 1234 to 1236, 1240, 1244 to 1249.
+2. **Second reading:** two threads of December that were read mostly by digest: [[adr-thread-studio-canvas]], [[adr-thread-studio-reliability]].
 
 Not part of any slice so far: a search for missing links between the new pages and the foundation pages, and [[open-gaps]].
 

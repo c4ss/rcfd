@@ -398,3 +398,13 @@ Append-only. Newest at the bottom. Entry header: `## [YYYY-MM-DD] <op> | <title>
 ## [2026-12-22] lint | copy of Folden and Aschmoneit (2023) removed
 
 - `raw/` file removed by the maintainer's answer of 2026-11-25 (ADR 0796, answer 3): the arXiv page and the PDF's first page do not agree on the licence. The citation stays on [[ref-folden-aschmoneit-2023-cavitation-models]].
+
+## [2026-12-22] ingest | December slice 4: speed, CGNS and HDF5, new physics records, left-overs, two second readings (d9f1af34a)
+
+- New threads: [[adr-thread-speed]], [[adr-thread-cgns-and-hdf5]], [[adr-thread-bubble-column-and-venturi]], [[adr-thread-combustion-references]], [[adr-thread-engine-milestone]], [[adr-thread-harmonic-balance-and-flutter-plan]], [[adr-thread-python-module-and-fmu]].
+- Threads extended: [[adr-thread-mesh-file-readers]] (eleven earlier runs), and one or two ADRs each on [[adr-thread-workspace-layer]], [[adr-thread-studio-electron]], [[adr-thread-structural-dynamics-harmonic]], [[adr-thread-structural-rotordynamics]], [[adr-thread-structural-modal-buckling-cyclic]], [[adr-thread-coupled-periodic-faces]], [[adr-thread-design-hypothesis-record]], [[adr-thread-immersed-solid]], [[adr-thread-acoustic-wave-solver]], [[adr-thread-sliding-mesh-rotor-stator]], [[adr-thread-overset]].
+- Read in full and given their numbers: [[adr-thread-structural-partials-rerun]] (66 ADRs, by four reading agents, each number checked against the ADR text by a script) and [[adr-thread-feature-registry]] (11 ADRs).
+- How read: of the other ADRs the result sections, amendments and addenda in full, the designs by digest; the exceptions are on each thread.
+- Contradictions recorded: the numbers F-1209 to F-1211 in the gap of F-054 ([[adr-thread-combustion-references]]); the gap of F-014 against ADRs 1210 and 1239 ([[adr-thread-cgns-and-hdf5]]); roadmap notes of F-555 and F-419 and ten merge notes on mutations against the ADRs ([[adr-thread-structural-partials-rerun]]).
+- Corrected: on [[adr-thread-feature-registry]], `switch_restore` is a function, not a field.
+- Not ingested: the backlog in [[ingest-plan]].
