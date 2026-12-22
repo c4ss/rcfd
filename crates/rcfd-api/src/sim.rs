@@ -50,6 +50,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod adapt;
+mod dynmesh_turb;
 mod overset;
 mod restart;
 mod sliding;
@@ -3175,6 +3176,18 @@ impl Simulation {
         run.set_keep_interface_flux(on)
     }
 
+    /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
+    /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
+    /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,
+    /// with the run unchanged, for another model, a six-degree-of-freedom body, a solved motion and layering. The case file
+    /// itself still refuses a dynamic mesh with a turbulence model.
+    pub fn set_dynamic_mesh_of(&mut self, moving: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
+        let (case, dynmesh) = dynmesh_turb::moved(self, moving)?;
+        self.case = case;
+        self.dynmesh = Some(dynmesh);
+        Ok(())
+    }
+
     /// The interface faces of the current joined mesh of a `[mesh.sliding]` run (F-303, ADR 0637); `None` without the table.
     pub fn sliding_interface_faces(&self) -> Option<&[usize]> {
         self.sliding.as_ref().map(|s| s.interface_faces())
@@ -4622,7 +4635,8 @@ impl Simulation {
                             p_iters: 0,
                         }
                     }
-                    Some(dm) => match dm.step(s, dt) {
+                    // F-1048, ADR 1295 D6: with the turbulence state of an SST run in the outer iterations
+                    Some(dm) => match sliding_turb::lend(s, &mut self.turb, |s| dm.step(s, dt)) {
                         Ok(i) => {
                             self.geom = s.geom.clone();
                             // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
