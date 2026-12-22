@@ -335,6 +335,9 @@ With BDF2 the defect of the oldest level is carried too. Refused by name: the pl
 the internal face in the same place carries on the full annulus, with implicit Euler and BDF2. The wrap pairs of the interface keep none, as the direct interface faces. It is
 refused with the fractional step and has no case key.
 
+Together with `rotational_periodic_implicit` and `coupled_non_orth` it makes a sliding sector the full annulus: on a 120-degree sector with BDF2 the velocity after 128 steps, a re-imaging among them, is that of the annulus to `3.4e-13` of the rotor speed, laminar and with
+k-omega SST. Without `coupled_non_orth` and this setting the difference is `2.8e-4`, most of it from the wrap pairs without the non-orthogonal correction.
+
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,

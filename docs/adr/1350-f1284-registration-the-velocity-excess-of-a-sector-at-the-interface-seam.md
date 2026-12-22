@@ -110,3 +110,69 @@ When the step before was not taken with the setting, `d00` is zero.
 
 **X missed**: A alone leaves `E` = 0.0380 laminar and 0.0381 with SST against 0.035. Its limit stays, and X becomes the ignored test `x_one_change_alone_known_miss`; the two `i_` tests keep every other row. The cause of the miss is B: with A and B together `G` is `3.4e-13`, laminar and with SST. No library line changes and there is
 no corrected run of X. One row is added with its outcome known, to guard the result: XB, `E` with A and B together `<= 0.035`, laminar and with SST; and G1 is asserted with SST too.
+
+## Addendum 1: results (2026-12-22)
+
+"Registered" is the one run on 0146359ab. After amendment 1 the file ran once more; every row gave the same digits.
+
+| Check | Limit | Registered run | Met |
+| --- | --- | --- | --- |
+| R0 `E_0`: laminar; SST | 0.035, 0.093; 0.035, 0.094, within 0.0006 | 0.0352, 0.0932; 0.0351, 0.0941 | yes |
+| M0 cells and starts | `1e-9`; `1e-12` | asserted, no number printed | yes |
+| **X** the best single change, A: laminar; SST | 0.035 | **0.0380; 0.0381** | **no** |
+| X1 orders of A against the annulus: laminar; SST u, k, omega | 0.1 each | 1.940 against 1.944; 1.957, 1.825, 2.040 against 1.960, 1.825, 2.042 | yes |
+| G1 A and B, laminar | `1e-8` | `3.4e-13` | yes |
+| G2 `N = 0` with B | `1e-8` | `3.3e-13` | yes |
+| G3 `N = 0` without B | above `1e-8` | `2.6e-4` | yes |
+| G4 A alone | above `1e-8` | `2.6e-4` | yes |
+| V refusal | as stated | as stated | yes |
+| B0 the unedited suites | 0 failed | 0 failed | yes |
+
+rustfmt and clippy of rcfd-fv and rcfd-turb are clean.
+
+**I and L.** `E` of the velocity and `G`; the share `s` is that of `2q - q`.
+
+| Run | laminar `4q - 2q`, `2q - q` | `s` | `G` | SST `4q - 2q`, `2q - q` | `s` | `G` |
+| --- | --- | --- | --- | --- | --- | --- |
+| as ADR 1341 | 0.0352, 0.0932 | | `2.8e-4` | 0.0351, 0.0941 | | `2.8e-4` |
+| A non-orthogonal correction | 0.0132, 0.0380 | 0.59 | `2.6e-4` | 0.0129, 0.0381 | 0.60 | `2.5e-4` |
+| Am its momentum part | 0.0344, 0.0785 | 0.16 | `2.6e-4` | 0.0336, 0.0776 | 0.18 | `2.5e-4` |
+| B defect on the side seams | 0.0316, 0.0855 | 0.08 | `2.0e-4` | 0.0316, 0.0860 | 0.09 | `2.1e-4` |
+| C interface defect carried | 0.0866, 0.2442 | -1.62 | `4.3e-4` | 0.0852, 0.2437 | -1.59 | `4.3e-4` |
+| D no re-imaging | 0.0456, 0.1235 | -0.33 | `3.0e-4` | 0.0455, 0.1256 | -0.34 | `2.9e-4` |
+| O six outer iterations | 0.0358, 0.0959 | -0.03 | `2.8e-4` | 0.0357, 0.0971 | -0.03 | `2.8e-4` |
+| P parts coupled | 0.0352, 0.0932 | 0.00 | `2.8e-4` | 0.0351, 0.0941 | 0.00 | `2.8e-4` |
+| **A and B** | `1.3e-10` for `2q - q` | 1.00 | `3.4e-13` | `1.3e-10` for `2q - q` | 1.00 | `3.3e-13` |
+
+**The cause.** The two differences named from the code are all there are: with both removed the sector is the annulus to the solvers' tolerance. The squares of the two parts add up: taking A away removes 83 % of `E_0^2`, taking B away 16 %. So the non-orthogonal correction missing on the wrap pairs is the main cause and the old defect missing on
+the side seams the rest. The rule of ADR 0661, which works on the share of `E`, calls B "ruled out" at 0.08; G1 against G4 shows that this is wrong here, and the word is not to be used for B.
+
+**W, where it sits** (laminar, `2q - q`). Of `E_0^2`, 36 % is in the rotor cells that own a wrap face (2 % of the cells) and 15 % in the stator cells at the side seams. With A alone 36 % is in the rotor's cells at the side seams, 20 % in those that own both kinds of face and 20 % in the stator's at the side seams. ADR 1341 named the stator cells at
+the seam from the one largest cell; the sum is larger on the rotor's side.
+
+**Why it stays.** The default run keeps both differences because defaults are bit-identical. No single change reaches 0.035, and the two opt-ins together remove the excess.
+
+**Where my expectations were wrong.** Am was to be near A; it has a sixth of `E_0`, so the pressure part of `coupled_non_orth`, which ADR 0667 could not show, matters most here. SST was not expected to agree in `G`; it does, so the k and omega equations have no difference of their own on these faces with the implicit partner. C and D raise the
+excess. For C the reason is in the registration: a wrap pair gets no defect where the annulus's interface face now does. For D I have none.
+
+**Mutations**, four of four caught. MU1 (committed): the run with step q diverges at step 109 of 128, which the test reports as cells that do not match, because the rotor stops with the solver; a diagnostic run in the scratch copy showed this. MU2: G1, G2 (above 3) and XB. MU3: G1 (`4.8e-4`), XB. MU4: G1 (`1.1e-4`), XB.
+
+**Deviations.** Amendment 1: X is an ignored known miss; the row XB (`E` with A and B `<= 0.035`: `1.3e-10`, met) and G1 with SST were added with their outcome known.
+
+Size (actual): done; 1; 0; 1; 350000
+
+**Decision by the rule: done, by the second way.** X is missed, G1 is met, so the differences are known to be complete, and I gives the share of each.
+
+## Open questions for the maintainer
+
+1. Should a sliding sector take both opt-ins by default? (a) no, a case key first (the follow-up below); (b) yes, with the changed default results listed. Recommendation: (a). The evidence is one mesh and one Reynolds number, and (b) changes recorded hashes.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1350, 2026-12-22, done: the velocity excess of a sliding sector with the implicit periodic partner over the full annulus on ADR 1341's order case has exactly two causes, both in the coupled faces: the missing non-orthogonal correction on the wrap pairs (ADR 0667's opt-in coupled_non_orth: 0.093 to 0.038 at the smallest step, 83 % of its square) and the old Rhie-Chow defect that the side seam pairs did not get on a moving mesh (new opt-in PimpleSettings::sliding_seam_ddt: 0.093 to 0.086 alone, 16 % of its square). With both on the sector equals the annulus to 3.4e-13 of the rotor speed after 128 steps, laminar and with k-omega SST (limit 1e-8). No single change meets 0.035, so the item is done by its second way: the cause measured and recorded; it stays in default runs because defaults are bit-identical. The outer iterations and the coupling of interface parts are ruled out; without a re-imaging step, or with the interface defect of ADR 1340 carried, the excess is larger. Four of four mutations caught. Library only, no case key.
+
+> Follow-up `sector-exact-coupled-faces-case-key`: Every limit not stated here is registered in the ADR before the run. An optional key of the case file, absent by default, switches on the two opt-ins of ADR 1350 (coupled_non_orth and sliding_seam_ddt) for a [mesh.sliding] sector whose periodic partner is implicit; a case with it equals the full annulus case within 1e-8 of the rotor speed on ADR 1341's order case, laminar and with k_omega_sst; the settings that either opt-in refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row.
+
+The same entries are in `docs/roadmap/proposals/1350-F-1284.json`.

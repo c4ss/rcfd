@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1350",
+  "item": "F-1284",
+  "base": "ae5ed9a882905264d6797388739e7a1656cd7de1",
+  "status": "done",
+  "note": "ADR 1350, 2026-12-22, done: the velocity excess of a sliding sector with the implicit periodic partner over the full annulus on ADR 1341's order case has exactly two causes, both in the coupled faces: the missing non-orthogonal correction on the wrap pairs (ADR 0667's opt-in coupled_non_orth: 0.093 to 0.038 at the smallest step, 83 % of its square) and the old Rhie-Chow defect that the side seam pairs did not get on a moving mesh (new opt-in PimpleSettings::sliding_seam_ddt: 0.093 to 0.086 alone, 16 % of its square). With both on the sector equals the annulus to 3.4e-13 of the rotor speed after 128 steps, laminar and with k-omega SST (limit 1e-8). No single change meets 0.035, so the item is done by its second way: the cause measured and recorded; it stays in default runs because defaults are bit-identical. The outer iterations and the coupling of interface parts are ruled out; without a re-imaging step, or with the interface defect of ADR 1340 carried, the excess is larger. Four of four mutations caught. Library only, no case key.",
+  "follow_ups": [
+    {
+      "title": "A case key for the coupled faces of a sliding sector that equal the annulus's",
+      "deps": [
+        "F-1284"
+      ],
+      "key": "sector-exact-coupled-faces-case-key",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the case file, absent by default, switches on the two opt-ins of ADR 1350 (coupled_non_orth and sliding_seam_ddt) for a [mesh.sliding] sector whose periodic partner is implicit; a case with it equals the full annulus case within 1e-8 of the rotor speed on ADR 1341's order case, laminar and with k_omega_sst; the settings that either opt-in refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row."
+    }
+  ]
+}
