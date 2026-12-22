@@ -177,3 +177,7 @@ same digests as the key of D4. Read from that branch: the digest of `intermediat
 If both are approved, whichever lands second records its values on top of the first and says so in its ADR. For this item that means: the five digests, and
 the base digest in S2 (`BASE[0]` of `solid_case_rigid_stiffening_key_f1254.rs`), are those of the tree the key is merged into. The values of the registered run are for
 the tree of be2bcb4f1 without part B. The check of S2 stays the same: the schema less the three keys equals the schema before them.
+
+## Amendment 2 (2026-12-22, before any build or run): target folders
+
+Every source tree has a `CARGO_TARGET_DIR` of its own: this branch, the held key branch and each copy (one per mutation, and that of the digest proof). The run script refuses a folder that another tree has used. No row changes.
