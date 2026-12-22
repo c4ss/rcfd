@@ -247,10 +247,12 @@ with implicit Euler, BDF2 or steady sweeps. The default is `lagged`. The option 
 its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`), and one diffusivity per pair is
 `turbulence.periodic_seam.diffusivity`.
 
-### One pressure corrector at a large eddy viscosity (F-1269, ADR 1311)
+### One pressure corrector at a large eddy viscosity or a large step (F-1269, F-1272; ADR 1311, 1315)
 
 With `solver.n_correctors = 1` and no relaxation (`alpha_u = alpha_p = 1`) an error of the pressure grows in every step longer than about
-`dt* = c0 / lambda_d`, `c0 = 1` for implicit Euler and 1.5 for BDF2, `lambda_d` the sum of `nu_eff |S_f| / (d_f V)` over the faces of a cell. This
+`dt* = c0 / lambda_d`, `c0 = 1` for implicit Euler and 1.5 for BDF2, `lambda_d` the sum over the faces of a cell of `nu_eff |S_f| / (d_f V)` and of
+the outflow relative to the mesh over `V`. In a nearly inviscid flow the limit is a Courant number of about 1.5 with Euler; the rotor of ADR 1286
+with `nu = 0.01` reaches it between 1.1 and 1.5. This
 is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test annulus with `nu_eff = 0.5` the limit is 0.0017 with Euler and
 0.0025 with BDF2, and at 0.0075 the error grows 20 to 80 times per step. The default of two correctors keeps a uniform flow uniform there.
 A `[mesh.sliding]` run with one corrector makes the check `solver.pressure_lag_check` at its first step (`warn` by default). It looks once, so an

@@ -1245,8 +1245,9 @@ impl PimpleSettings {
     /// PIMPLE defaults: several outer iterations with under-relaxation.
     ///
     /// One pressure corrector: with `alpha_u = alpha_p = 1` a lagged pressure error grows in every step longer than about
-    /// `c0/lambda_d` (`c0` 1 for Euler and 1.5 for BDF2, `lambda_d` the viscous part of the momentum diagonal per volume), on a
-    /// fixed and on a sliding mesh (ADR 0073, ADR 1311). Then use `n_correctors = 2` or the relaxation set here.
+    /// `c0/lambda_d` (`c0` 1 for Euler and 1.5 for BDF2, `lambda_d` the momentum diagonal per volume without its time term:
+    /// viscous coefficients and outflow), on a fixed and on a sliding mesh (ADR 0073, 1311, 1315). In a nearly inviscid flow that is
+    /// a Courant number of about 1.5. Then use `n_correctors = 2` or the relaxation set here.
     pub fn pimple(nu: f64, n_outer: usize) -> Self {
         PimpleSettings {
             n_outer,
