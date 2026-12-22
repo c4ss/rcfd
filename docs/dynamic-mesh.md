@@ -286,6 +286,9 @@ solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple
   uniform with any step sizes and rotor speeds;
 - the face fluxes of both old levels are projected onto the new interface faces;
 - the walls of the rotor take the three-level mesh flux and pressure gradient;
+- on a sector with `solver.periodic_partner = "implicit"` the seam faces take the partner of the velocity extrapolated in time, as an internal
+  face does, so the sector is the full annulus to rounding with one outer iteration (ADR 1332; with the seams' non-orthogonal correction and
+  without `ddt_correction`). With the lagged partner their central part is of first order in time on the first outer iteration;
 - the sources of k and omega are taken over `(1 + r) V0 - r V00`, `r` the ratio of the step sizes, and each cell gets
   `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt`. That volume alone is exact only for a q that is linear in time; with the term, which is
   of second order, a uniform decaying k and omega stay uniform to rounding (F-1262, ADR 1304).
@@ -294,12 +297,12 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
-## A sliding rotor at rest (F-1251, ADR 1292; library only)
+## A sliding rotor at rest (F-1251, ADR 1292; the case key F-1257, ADR 1327)
 
 A sliding step gives every interface face an interpolated old flux and no old Rhie-Chow defect, also when the rotor has not
 turned. A `[mesh.sliding]` run at 0 rad/s is therefore not the run on the frozen join (up to `5.6e-3` of the velocity in ADR
-1273). `Simulation::set_sliding_keep_interface_flux(true)`, or `SlidingJoin::set_keep_interface_flux(true)`, keeps both on a step in
-which the rotor does not turn. It is off by default and has no case key. A turning step is the same with and without it: every
+1273). `keep_interface_flux = true` in `[mesh.sliding]`, and in the library `Simulation::set_sliding_keep_interface_flux(true)` or
+`SlidingJoin::set_keep_interface_flux(true)`, keeps both on a step in which the rotor does not turn. It is off by default, and a case written out by the engine names the key only when it is `true`. A turning step is the same with and without it: every
 interface face then joins two cells that have moved against each other.
 
 **With the opt-in a rotor that starts after a rest gets a pressure pulse** in its first turning step, because the defect that
@@ -309,6 +312,22 @@ rest, or to compare with a frozen join.
 
 It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar
 slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+
+### The defect carried over a turning step (F-1258, ADR 1340; library only)
+
+`Simulation::set_sliding_carry_interface_defect(true)`, or `SlidingJoin::set_carry_interface_defect(true)`, gives every new interface face the old
+Rhie-Chow defect of the faces it overlaps, per area, in the stator's frame. The old flux and the mesh flux are those of a step without it. It is off by default,
+has no case key, and is independent of `keep_interface_flux`:
+
+- both on: a step at rest is the frozen join, and a rotor that starts after a rest takes the defect with it instead of dropping it. This is the choice for a
+  rotor that rests and turns;
+- carry alone: the defect is carried on every step, also at rest, where the old flux is still remapped, so a rotor at rest is not the frozen join.
+
+From a smooth start the pressure pulse of ADR 1292 halves with the step instead of doubling. From an abrupt start (2 rad/s at once) it stays bounded, at `4.1e-3` of the largest pressure for small steps,
+but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. Whether a turning run becomes more accurate was not checked.
+
+With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
+`coupled_ddt_correction`.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 

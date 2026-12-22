@@ -16,7 +16,7 @@
 
 use crate::ale::{move_mesh, set_follow_conditions};
 use crate::pimple::{PimpleSolver, StepInfo};
-use crate::sixdof::{patch_force_moment, patch_force_moment_wall_gradient, Body, Integrator};
+use crate::sixdof::{patch_force_moment_with, Body, Integrator, WallLoad};
 use rcfd_core::vec3::{self, Vec3};
 
 /// Relaxation of the sub-iteration.
@@ -328,28 +328,18 @@ pub fn strong_step_motion(
     let snap = flow.snapshot();
     let history0 = flow.history.clone();
     let lag0 = (flow.lag_estimates.len(), flow.lag_warnings.len());
-    let (mut f, mut m) = if prescribed && !wall_dpdn.is_empty() {
-        patch_force_moment_wall_gradient(
-            &flow.geom,
-            &flow.u,
-            &flow.p,
-            coupling.rho,
-            coupling.nu,
-            &coupling.force_patches,
-            about,
-            wall_dpdn,
-        )?
-    } else {
-        patch_force_moment(
-            &flow.geom,
-            &flow.u,
-            &flow.p,
-            coupling.rho,
-            coupling.nu,
-            &coupling.force_patches,
-            about,
-        )?
+    let load = |flow: &PimpleSolver, about: Vec3, dpdn: Option<&[f64]>| {
+        let load = WallLoad {
+            rho: coupling.rho,
+            nu: coupling.nu,
+            nu_face: None,
+            wall_dpdn: dpdn,
+            wall_stress: flow.settings.wall_stress,
+        };
+        patch_force_moment_with(&flow.geom, &flow.u, &flow.p, &load, &coupling.force_patches, about)
     };
+    let start = (prescribed && !wall_dpdn.is_empty()).then_some(wall_dpdn.as_slice());
+    let (mut f, mut m) = load(flow, about, start)?;
     let mut last_walls: Vec<f64> = Vec::new();
     let mut relax_f = Relaxer::new(strong.relaxation);
     let mut relax_m = Relaxer::new(strong.relaxation);
@@ -398,28 +388,7 @@ pub fn strong_step_motion(
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {
                 return Err("strong coupling: non-finite velocity".into());
             }
-            let (ft, mt) = if prescribed {
-                patch_force_moment_wall_gradient(
-                    &flow.geom,
-                    &flow.u,
-                    &flow.p,
-                    coupling.rho,
-                    coupling.nu,
-                    &coupling.force_patches,
-                    about,
-                    &last_walls,
-                )?
-            } else {
-                patch_force_moment(
-                    &flow.geom,
-                    &flow.u,
-                    &flow.p,
-                    coupling.rho,
-                    coupling.nu,
-                    &coupling.force_patches,
-                    about,
-                )?
-            };
+            let (ft, mt) = load(flow, about, prescribed.then_some(last_walls.as_slice()))?;
             if !ft.iter().chain(&mt).all(|x| x.is_finite()) {
                 return Err("strong coupling: non-finite force or moment".into());
             }

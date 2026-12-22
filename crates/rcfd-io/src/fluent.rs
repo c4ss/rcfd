@@ -76,6 +76,8 @@ pub struct Report {
     pub zones: Vec<ZoneInfo>,
     /// Sections that were skipped: (section index, how many times). Nothing is dropped silently.
     pub ignored_sections: Vec<(usize, usize)>,
+    /// Elements of the file that are not in the mesh, counted by kind (ADR 1339).
+    pub dropped: Vec<(String, usize)>,
 }
 
 #[derive(Debug)]
@@ -707,6 +709,7 @@ pub fn read_bytes_keeping(src: &[u8], opt: &Options, failed: &mut Option<MeshTop
         binary: st.binary,
         zones: Vec::new(),
         ignored_sections: st.ignored.iter().map(|(k, v)| (*k, *v)).collect(),
+        dropped: Vec::new(),
     };
     let mut kinds: Vec<Option<Option<PatchKind>>> = Vec::new();
     for z in &st.face_zones {
@@ -724,6 +727,19 @@ pub fn read_bytes_keeping(src: &[u8], opt: &Options, failed: &mut Option<MeshTop
             faces: z.faces.len(),
             kind: k.flatten(),
         });
+    }
+
+    // ADR 1339 D1: a boundary face on no cell is refused below; an interior one, and a declared cell without faces, is dropped
+    let faces = st.face_zones.iter().zip(&kinds).filter(|(_, k)| k.is_none());
+    let loose = faces.flat_map(|(z, _)| &z.faces).filter(|f| f.c0 == 0 && f.c1 == 0);
+    let empty = st
+        .cell_zones
+        .iter()
+        .map(|&(_, f, l)| (l + 1).saturating_sub(f.max(n_cells + 1)));
+    for (kind, n) in [("face_on_no_cell", loose.count()), ("cell_without_faces", empty.sum())] {
+        if n > 0 {
+            report.dropped.push((kind.to_string(), n));
+        }
     }
 
     let groups_of = |cells_n: usize| -> Vec<(String, Vec<usize>)> {

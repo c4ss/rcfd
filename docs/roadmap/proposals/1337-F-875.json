@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1337",
+  "item": "F-875",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "partial",
+  "note": "ADR 1337, 2026-12-22, partial: F-1204 met seven of eight comparisons with the published rotating cantilever (Banerjee and Kennedy 2014); the eighth misses by the last printed digit of the table. The milestone text that names this reference is ready in the ADR; it waits for the maintainer's answer on the acceptance of F-1204.",
+  "gap": "docs/milestones.json gives the milestone no published reference. One is recorded and compared (Banerjee and Kennedy 2014, F-971 and F-1204), with seven of eight rows met by ADR 1337; the text for the milestone is in that ADR. Closes when the maintainer has answered its question on the acceptance of F-1204 and the text is entered, or with measured data through F-1205.",
+  "follow_ups": []
+}

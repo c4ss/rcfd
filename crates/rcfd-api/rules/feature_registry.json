@@ -357,6 +357,9 @@
     {"id": "ov_sliding", "feature": "overset", "kind": "conflicts", "when": {"path": "mesh.sliding", "op": "ne", "value": null}, "enforced_by": "sim/overset.rs::check"},
     {"id": "ov_adapt", "feature": "overset", "kind": "conflicts", "when": {"path": "mesh.adapt", "op": "ne", "value": null}, "enforced_by": "sim/overset.rs::check"}
   ],
+  "conditions_f1257": [
+    {"id": "sl_keep_interface_flux", "feature": "sliding", "kind": "conflicts", "when": {"all": [{"path": "mesh.sliding.keep_interface_flux", "op": "eq", "value": true}, {"any": [{"all": [{"path": "mesh.source", "op": "ne", "value": "file"}, {"path": "mesh.generator", "op": "eq", "value": "box_2d"}]}, {"path": "solver.rhie_chow.step_consistent", "op": "eq", "value": true}, {"path": "solver.time_advance", "op": "eq", "value": "fractional_step"}]}]}, "enforced_by": "sim/sliding.rs::check_keep_interface_flux"}
+  ],
   "conditions": [
     {"id": "tu_energy", "feature": "turbulence", "kind": "conflicts", "when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "turb.rs::check"},
     {"id": "tu_nu", "feature": "turbulence", "kind": "requires", "when": {"path": "physics.nu", "op": "gt", "value": 0}, "enforced_by": "turb.rs::check"},
@@ -831,7 +834,8 @@
      "validation": {"status": "done", "items": ["F-386"]}},
     {"name": "rigid_sets", "case": "solid", "group": "F-1113",
      "switch": {"path": "rigid_sets", "off": "empty"},
-     "attachments": [{"path": "rigid_sets.{name}.set", "kinds": ["node_set"]}], "settings": ["rigid_sets"], "checked_by": ["solid_case.rs::dynamic_errors"],
+     "attachments": [{"path": "rigid_sets.{name}.set", "kinds": ["node_set"]},
+                      {"path": "rigid_sets.{name}.element_set", "kinds": ["element_set"]}], "settings": ["rigid_sets"], "checked_by": ["solid_case.rs::dynamic_errors"],
      "requires": [], "conflicts": [],
      "validation": {"status": "done", "items": ["F-403"]}},
     {"name": "supports", "case": "solid", "group": "F-1113",

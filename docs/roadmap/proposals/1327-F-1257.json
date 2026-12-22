@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1327",
+  "item": "F-1257",
+  "base": "93d10b05dc7a4a57042f6078362d100103ffe49c",
+  "status": "done",
+  "note": "ADR 1327, 2026-12-22, done: [mesh.sliding] keep_interface_flux = true runs from the case file and gives the bits of Simulation::set_sliding_keep_interface_flux after each of 12 steps in 26 cases (annulus and sector, laminar and k-omega SST, Euler and BDF2, at rest, turning, stopping and starting, solved and sub-iterated motion). A rotor at 0 rad/s equals the run without the table within 1e-12 in eight rows, four of them BDF2. Refused at the key: the planar slider, solver.rhie_chow.step_consistent, time_advance = fractional_step. Without the key the runs, the case hash and the written case keep their bits, and the case schema has one property more.",
+  "follow_ups": []
+}

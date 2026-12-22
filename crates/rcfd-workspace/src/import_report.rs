@@ -429,6 +429,18 @@ pub fn warnings(census: Option<&Result<Census, String>>, mesh: &Mesh, gmsh: bool
     out
 }
 
+/// The warning `dropped_elements` of a reader that counts by kind (ADR 1339 D2); `None` when nothing was dropped.
+pub fn dropped_elements(by_kind: &[(String, usize)]) -> Option<Value> {
+    let n: usize = by_kind.iter().map(|(_, k)| k).sum();
+    if n == 0 {
+        return None;
+    }
+    let by: Vec<Value> = by_kind.iter().map(|(t, k)| json!({"type": t, "elements": k})).collect();
+    let list: Vec<String> = by_kind.iter().map(|(t, k)| format!("{k} {t}")).collect();
+    Some(json!({"code": "dropped_elements", "elements": n, "by_type": by,
+        "message": format!("the reader dropped {n} elements that are not part of the mesh: {}", list.join(", "))}))
+}
+
 /// Add the keys of ADR 0990 D6 to an `import_mesh` result `v` already cut to the budget: the old keys are not touched;
 /// `warnings` is cut from the end while the text is over `budget`.
 pub fn add_new_fields(

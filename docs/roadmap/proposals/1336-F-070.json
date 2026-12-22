@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1336",
+  "item": "F-070",
+  "base": "7e7b983421b7d5f7914a096b1541cfe847a29e2d",
+  "status": "done",
+  "note": "ADR 1336, 2026-12-22, done: eight files written by rcfd (.vtu of a flow and of tetrahedra and prisms, .vtp of the walls, .pvd with three times, legacy .vtk, .pvtu) opened in ParaView 6.1.1 (the maker's public image, pinned by digest, no network): no error or warning, cells, points and bounds equal, every solver array equal bit for bit, cell sizes within 4.4e-15, the three times right, each file drawn. Three mutated files are caught. No writer changed. Example vtk_set_f070 and scripts/check_paraview_f070.py repeat it by hand; not in CI. Not covered: fe_vtu_string (ADR 0278), CGNS and EnSight (F-103), other ParaView versions.",
+  "follow_ups": []
+}

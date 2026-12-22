@@ -590,6 +590,11 @@ sector pairs, laminar or with k-omega SST, with a constant speed or a motion of 
 at `solver.time_scheme`: the planar slider, `[mesh.sliding.radial_inlet]`, `turning_walls`, `[dynamic_mesh.wall_displacement]`, the consistent
 correctors, a named motion while any motion of the case has an `angle_expression`, and `"bdf2_bounded"`.
 
+A rotor at rest (F-1257, ADR 1327, ADR 1292): `keep_interface_flux` (a boolean of `[mesh.sliding]`, default `false`). With `true`, a step in which the rotor does not
+turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a rotor at 0 rad/s is the run without `[mesh.sliding]`. A turning step is the
+same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
+`"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
+
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
 with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments
@@ -1388,6 +1393,28 @@ Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
 
+### Wall loads (`[solver.wall_loads]`)
+
+The optional table `[solver.wall_loads]` (F-1271, ADR 1313) has one key, `stress`: where the loads and the shear of a wall take the
+velocity gradient **along** the wall from.
+
+| `solver.wall_loads.stress` | meaning |
+| --- | --- |
+| `owner_cell` (default, also without the table) | the wall cell, half a cell inside the fluid; the arrays `wall_shear` and `wall_y_plus` have no such part at all |
+| `wall_velocity` | the velocity of the wall itself, exact for every rigid motion of a wall of any shape |
+
+It acts on the reports `force`, `moment` and `force_coefficient`, the fluid load of a solved motion or body, the wall of `[cosim]`,
+and `wall_shear` and `wall_y_plus` of `[postprocessing]`. The flow is the same, unless a solved motion follows the load.
+
+Use `wall_velocity` for a curved wall that turns in the frame of the run: a shaft, a turning cylinder, the casing of a fan in the
+rotating frame. On a cylinder turning at `Omega` in fluid at rest the stress is `mu (dv/dr - v/r)`, and the written `wall_shear` of the
+default lacks `v/r = Omega` on every mesh: 37.5 % of the stress between cylinders of radii 1 and 2. The default's reports are off by
+an error of first order in the wall cell (1.6 % there on 128 x 32 cells). A wall at rest in the frame of the run has the same
+`wall_shear` with both values. A curved wall that only translates is better served by the default (ADR 1305). With
+`wall_velocity_projection = "tangential"` the facets of an irregular surface mesh do not move rigidly, and single faces are less exact.
+
+`wall_velocity` is a located error with the compressible, multiphase and variable-density solvers.
+
 ## Landing on `solver.end_time` (ADR 0145)
 
 A fixed-step transient run (`solver.dt`, or the `solver.max_courant` controller without the keys below; incompressible,
@@ -1988,6 +2015,10 @@ Outputs:
 
 * `vorticity`, `q_criterion`, `p_total` and `mach` are cell arrays in `solution.vtu`
 * wall quantities are written to `wall_<patch>.vtp` (arrays `wall_shear`, `wall_y_plus`)
+* `wall_shear` is `rho nu` times the normal derivative of the velocity along the wall. A curved wall that turns in the frame of the run
+  (a shaft, the casing of a fan in the rotating frame) also has the part `rho nu Omega` from its own turning, which is left out: 37.5 % of the
+  stress between cylinders of radii 1 and 2 (ADR 1313). A wall at rest is right. With
+  `solver.wall_loads.stress = "wall_velocity"` it is included
 * each sample is written to `sample_<name>.csv` (columns `s,x,y,z,<fields>,inside` for lines, `x,y,z,<fields>,inside` for
   planes; `inside` is 0 and the values are empty for points outside the mesh)
 
@@ -2915,6 +2946,22 @@ region named by two motions (both are named); a connector end that is no solved 
 `kind` or `type`; `inertia` with `inertia_from`; `angular_velocity` with `angle_expression`; a motion that is fixed, or
 does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
 library (a table of fewer than two points, a floating DOF), at the entry it names.
+
+`validate_case` gives these refusals as VC101 (MO001 to MO003, MO005 to MO007 and MO103 of ADR 0941's catalogue; a wrong end of a
+connector with the `nearest` solved DOFs) and adds, for a case that loads (F-1077,
+[ADR 1319](adr/1319-f1077-registration-motion-diagnostics-in-validate-case.md)):
+
+| Code | Severity | Key | Given when |
+|---|---|---|---|
+| `MO004` | warning | `motions.<n>.region` | no technique names the motion and its region is no cell zone of the mesh |
+| `MO005` | warning | `motions.<n>.axis` | the axis line does not meet the box of the region (a sector about that axis is excepted) |
+| `MO101` | warning | `motions.<n>.force_patches` | a solved motion of the sliding pair or of the dynamic mesh is loaded by no wall |
+| `MO102` | warning | `motions.<n>` | nothing moves a solved motion: no fluid load, load connector, initial rate or spring off its rest, on it or on a motion connected to it |
+| `MO104` | warning | `motions.<n>` | a load that does not depend on the state drives a rotation, and no limit, brake, damper, spring to ground, load against the speed or fluid load holds it |
+| `MO201` | info | `connectors.<c>` | springs (`connectors`) form a closed loop between solved DOFs without a damper |
+
+None is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
+it, the `runaway` outcome below does.
 
 A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output
 directory for every motion it advances (F-1072, [ADR 1260](adr/1260-f1072-registration-motion-history-and-outcomes.md)):

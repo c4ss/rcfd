@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_defect_f1258 p_the_pulse_does_not_grow_when_the_step_is_halved
+diff --git a/crates/rcfd-fv/src/sliding_defect.rs b/crates/rcfd-fv/src/sliding_defect.rs
+index c3e2ddace..abea1f799 100644
+--- a/crates/rcfd-fv/src/sliding_defect.rs
++++ b/crates/rcfd-fv/src/sliding_defect.rs
+@@ -88,7 +88,7 @@ impl InterfaceDefect {
+             self.means
+                 .iter()
+                 .zip(&self.new_area)
+-                .map(|(parts, area)| area * parts.iter().map(|&(k, w)| w * (old[k] / self.old_area[k])).sum::<f64>())
++                .map(|(parts, area)| area * parts.iter().map(|&(k, w)| 0.0 * w * (old[k] / self.old_area[k])).sum::<f64>())
+                 .collect()
+         })
+     }

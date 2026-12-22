@@ -61,6 +61,16 @@ pub fn read_msh_keeping(
     path: impl AsRef<std::path::Path>,
     failed: &mut Option<rcfd_mesh::mesh::MeshTopology>,
 ) -> rcfd_core::Result<(rcfd_mesh::Mesh, Vec<String>)> {
+    read_msh_with_dropped(path, failed).map(|(m, notes, _)| (m, notes))
+}
+
+/// [`read_msh_keeping`], with the elements of a Fluent file that are not in the mesh, counted by kind (ADR 1339; always empty for
+/// a Gmsh file).
+#[allow(clippy::type_complexity)]
+pub fn read_msh_with_dropped(
+    path: impl AsRef<std::path::Path>,
+    failed: &mut Option<rcfd_mesh::mesh::MeshTopology>,
+) -> rcfd_core::Result<(rcfd_mesh::Mesh, Vec<String>, Vec<(String, usize)>)> {
     let path = path.as_ref();
     let bytes = std::fs::read(path)?;
     let first = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
@@ -74,9 +84,9 @@ pub fn read_msh_keeping(
             let list: Vec<String> = rep.ignored_sections.iter().map(|(i, n)| format!("{i} x{n}")).collect();
             notes.push(format!("Fluent sections not read: {}", list.join(", ")));
         }
-        Ok((mesh, notes))
+        Ok((mesh, notes, rep.dropped))
     } else {
-        gmsh::read_file_keeping(path, failed).map(|(m, r)| (m, r.notes))
+        gmsh::read_file_keeping(path, failed).map(|(m, r)| (m, r.notes, Vec::new()))
     }
 }
 

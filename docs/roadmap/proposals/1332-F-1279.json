@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1332",
+  "item": "F-1279",
+  "base": "e35cf29f36914df3283ff0ae0c473d3eebde04f9",
+  "status": "partial",
+  "note": "ADR 1332, 2026-12-22, partial by its own rule: the periodic partner key runs with BDF2 on a sliding sector, with k-omega SST on a dynamic mesh, and with BDF2 and the implicit coupling of a solved motion in one file, each equal to the library run bit for bit; free streams stay uniform to 1.3e-14. The run found a defect of BDF2 at rotational seams (the first outer iteration did not extrapolate the partner velocity in time), fixed where the partner is implicit: the sector equals the full annulus to 1.7e-13, before 1.0e-2. Defaults keep their bits.",
+  "gap": "One row is missed: the observed order of omega with the key is 2.034 against 2.159 without it, 0.125 lower where 0.1 is allowed (ignored test o2_the_order_of_omega_known_miss). The full annulus has 2.042 and the lagged run has the larger differences. BDF2 with the lagged partner, the default, keeps the seam error.",
+  "follow_ups": [
+    {
+      "key": "bdf2-seam-order-against-annulus",
+      "title": "The order in time of BDF2 on a sector judged against the full annulus",
+      "phase": 9,
+      "deps": [
+        "F-1279"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. On the order case of ADR 1332 with k_omega_sst the observed orders of velocity, k and omega on the sector with the implicit partner differ from those of the full annulus by at most 0.1, and at each step size the differences of the lagged run that exceed the annulus's are recorded with their place."
+    }
+  ]
+}

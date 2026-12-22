@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test keep_flux_partner_f1283 k_both_keys_are_the_library_run
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index e91da88d6..3261c6d7e 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -1165,7 +1165,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+             .map_err(|e| diag("solver.time_scheme", e))?;
+     }
+     // F-1257, ADR 1327 D1: this key too
+-    if super::get_b(case, KEEP_INTERFACE_FLUX) {
++    if super::get_b(case, KEEP_INTERFACE_FLUX) && !crate::turb::implicit_partner(case) {
+         sim.set_sliding_keep_interface_flux(true)
+             .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
+     }

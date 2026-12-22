@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_keys_in_schema_f1074 k1_every_key_is_in_the_schema
+diff --git a/crates/rcfd-api/src/solid_case/speed_history.rs b/crates/rcfd-api/src/solid_case/speed_history.rs
+index f9a1749b9..a82db28a1 100644
+--- a/crates/rcfd-api/src/solid_case/speed_history.rs
++++ b/crates/rcfd-api/src/solid_case/speed_history.rs
+@@ -55,10 +55,6 @@ pub(super) fn table() -> Schema {
+         )
+         .field("motion", name("The motion of the flow case; with file optional"))
+         .field("file", name("A file of a motion history, relative to the case file"))
+-        .field(
+-            "flow_case",
+-            name("With a file outside the folder of a run: its flow case"),
+-        )
+         .optional()
+ }
+ 

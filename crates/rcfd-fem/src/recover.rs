@@ -6,7 +6,8 @@
 //!   (ADR 0281) the stress is `D (eps - eps_th)`, the thermal strain is kept per point and the energy is the elastic one.
 //! * Nodal values (D3): per element by extrapolation from the points with a polynomial fitted to them
 //!   ([`extrapolation_matrix`], [`element_nodal_values`]), then averaged over the elements of a region weighted by element
-//!   volume ([`nodal_average`]); averaging across a material interface is refused.
+//!   volume ([`nodal_average`]); averaging across a material interface is refused, or gives one average per material
+//!   ([`nodal_average_per_material`], ADR 1333).
 //! * Invariants of a Voigt stress (D4): [`tensor_norm`], [`von_mises`], [`principal`] (values descending with orthonormal
 //!   directions) and the bare closed trigonometric form [`principal_values_trigonometric`].
 //!
@@ -490,6 +491,55 @@ pub fn nodal_average(
         .into_iter()
         .zip(weight)
         .map(|(s, w)| (w > 0.0).then(|| s.map(|x| x / w)))
+        .collect())
+}
+
+/// Nodal averages of per-point values, one per material that meets at the node (ADR 1333 D1): each over the elements of
+/// that material alone, weighted by their volumes, in the order of [`SolidModel::materials`]. Equal materials count as one,
+/// as in [`nodal_average`], and a node of one material has that function's value bit for bit. A node of no element has none.
+pub fn nodal_average_per_material(
+    model: &SolidModel,
+    field: &IntegrationPointField,
+    values: &[[f64; 6]],
+) -> Result<Vec<Vec<[f64; 6]>>> {
+    check_field(model, field, values)?;
+    let mesh = model.mesh();
+    let all = model.materials();
+    // the first table of equal values stands for the material
+    let first: Vec<usize> = all
+        .iter()
+        .enumerate()
+        .map(|(k, (_, m))| all.iter().position(|(_, o)| o == m).unwrap_or(k))
+        .collect();
+    let materials = model.material_indices()?;
+    // per node: (material, sum of w v, sum of w)
+    let mut sums: Vec<Vec<(usize, [f64; 6], f64)>> = vec![Vec::new(); mesh.nodes().len()];
+    for (e, &material) in materials.iter().enumerate() {
+        let m = first[material];
+        let w = field.element_volume(e);
+        let local = extrapolate(mesh.element_kind(e), &values[field.points_of(e)]);
+        for (&node, v) in mesh.element_nodes(e).iter().zip(&local) {
+            let at = &mut sums[node];
+            let k = at.iter().position(|s| s.0 == m).unwrap_or_else(|| {
+                at.push((m, [0.0; 6], 0.0));
+                at.len() - 1
+            });
+            let (_, sum, weight) = &mut at[k];
+            *weight += w;
+            for (sc, x) in sum.iter_mut().zip(v) {
+                *sc += w * x;
+            }
+        }
+    }
+    Ok(sums
+        .into_iter()
+        .map(|mut at| {
+            at.sort_by_key(|s| s.0);
+            at.into_iter()
+                .filter(|s| s.2 > 0.0)
+                .map(|(_, sum, w)| sum.map(|x| x / w))
+                .collect()
+        })
         .collect())
 }
 

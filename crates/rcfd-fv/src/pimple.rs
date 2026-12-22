@@ -248,7 +248,8 @@ pub struct PimpleSettings {
     /// one block system of the active velocity components (entries `coef R_kj`), its lagged value is removed from the
     /// right-hand side, and the three components are assembled from the same iterate and solved together (BiCGStab with
     /// ILU(0), `momentum_solver`); the correctors' `H` operator, the relaxation and the consistent correctors' `H1` count the
-    /// links. Acts only where a rotational link exists (no-op otherwise); the pressure-lag estimate and the adaptive corrector
+    /// links. On the first outer iteration of a BDF2 step the faces take the partner of the velocity extrapolated in time, as an
+    /// internal face does (F-1279, ADR 1332). Acts only where a rotational link exists (no-op otherwise); the pressure-lag estimate and the adaptive corrector
     /// count keep the lagged coupling. Default `false` (bit-identical).
     pub rotational_periodic_implicit: bool,
     /// F-744 (ADR 0667): the explicit non-orthogonal correction on the coupled (periodic) faces, in the pressure equation, its
@@ -281,7 +282,7 @@ pub struct PimpleSettings {
     /// flux and the deferred-correction state are extrapolated in time), give the translationally periodic faces the partner
     /// value of the extrapolated field in the velocity's boundary coefficients, as the fractional step does (ADR 0043 D1), so
     /// that the coupled face's deferred central part is the internal face's; the implicit links remove that value. Rotational
-    /// pairs keep the lagged partner. Not read without the extrapolation (implicit Euler, later outer iterations, the first
+    /// pairs do not read it: they do so with `rotational_periodic_implicit` (ADR 1332). Not read without the extrapolation (implicit Euler, later outer iterations, the first
     /// step of BDF2) or by the fractional step. Default `false` (bit-identical).
     pub periodic_partner_extrapolated: bool,
     /// F-771 (ADR 0691): the fractional step reads `PimpleSolver::body_force` (not the hook's `source_force`; the fractional
@@ -304,6 +305,10 @@ pub struct PimpleSettings {
     /// pressure equation does, and not only where it is zero to the last bit. The explicit non-orthogonal diffusion of the
     /// normal velocity on the plane is then there whatever the rounding of the face normal (F-1044, ADR 1297). Default off.
     pub rounded_symmetry: bool,
+    /// Where the loads read from this solver (body motions, motions of a sliding rotor and of a rotating frame) take the
+    /// velocity gradient along the wall from (F-1271, ADR 1313). No equation of the solver reads it. Default
+    /// [`WallStress::OwnerCell`](crate::sixdof::WallStress::OwnerCell).
+    pub wall_stress: crate::sixdof::WallStress,
 }
 
 /// The outer iterations of one step with `PimpleSettings::outer_pressure_tolerance` (F-536, ADR 0458 C2).
@@ -1224,6 +1229,7 @@ impl PimpleSettings {
             fractional_body_force: false,
             conservative_non_orth_flux: false,
             rounded_symmetry: false,
+            wall_stress: crate::sixdof::WallStress::OwnerCell,
         }
     }
 
@@ -2216,6 +2222,18 @@ impl PimpleSolver {
                 }
                 _ => Vec::new(),
             };
+            // F-1279 (ADR 1332 amendment 1): the same for the rotational pairs whose partner is implicit, with the partner
+            // velocity that their links remove
+            let rot_extrapolated = extrap.filter(|_| !rot.is_empty()).map(|r| {
+                let mut ue = self.u.clone();
+                for (c, v) in ue.values.iter_mut().enumerate() {
+                    for (x, h) in v.iter_mut().zip(&self.hist_u) {
+                        *x = (1.0 + r) * h.old[c] - r * h.older.as_ref().map_or(h.old[c], |o| o[c]);
+                    }
+                }
+                let bc = [0, 1, 2].map(|k| ue.boundary_coeffs(&g, k));
+                (ue.values, bc)
+            });
             // F-885 (ADR 0824, opt-in): the boundary values of the extrapolated field for the kept convection gradient
             let ub_extrapolated: Option<Vec<Vec3>> = match extrap {
                 Some(r)
@@ -2253,6 +2271,13 @@ impl PimpleSolver {
                             let i = f - n_int;
                             bc[i].b = bc_extrapolated[k][i].b;
                             bc[i].d = bc_extrapolated[k][i].d;
+                        }
+                    }
+                }
+                if let Some((_, e)) = &rot_extrapolated {
+                    for (p, _) in mesh.patches().iter().zip(&g.periodic_rot).filter(|x| x.1.is_some()) {
+                        for i in p.faces().map(|f| f - n_int) {
+                            (bc[i].b, bc[i].d) = (e[k][i].b, e[k][i].d);
                         }
                     }
                 }
@@ -2356,7 +2381,7 @@ impl PimpleSolver {
                 };
                 lk.fix_rhs(&mut m, &q_lag);
                 if !rot.is_empty() {
-                    rot.fix_rhs(&mut m, k, &u_iter);
+                    rot.fix_rhs(&mut m, k, rot_extrapolated.as_ref().map_or(&u_iter, |x| &x.0));
                 }
                 if let Some(sink) = &self.sink {
                     for c in 0..n {
