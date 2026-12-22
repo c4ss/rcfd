@@ -1,0 +1,45 @@
+# ADR 1323: F-1162 registration: errors_catalogue_adr0730 leaves out test sources by their path below crates/
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1162 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers [the brief](briefs/scripts-1222c.md) `docs/adr/briefs/scripts-1222c.md` (the lead's message of 2026-12-22, filed by the agent) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `scripts-1222c`, base d1659c0e4 (origin/main). Scratch folder `E:/projects/cfd/w49i-work/scripts-1222c-scratch`.
+
+Size (agent): done; 0; 1; 1; 40000
+
+## What was read
+
+AGENTS.md and the rules, whole; the item in `docs/roadmap.json`; `crates/rcfd-api/tests/errors_catalogue_adr0730.rs`, whole. No published source is needed.
+
+## The fault and the design
+
+`sources()` skips a file when its **full** path contains `tests`. In a checkout whose own path contains it, every file is skipped: the scan finds nothing and `found.len() > 10` fails. The name becomes the path below `crates/`, with `/`, and the
+same word is looked for in that. In a checkout whose path does not contain the word nothing changes: the part of the path above `crates/` then never matched. The test prints the codes it found, so that two copies can be compared.
+
+This edits an **existing test**, in the function that reads the sources and in one added print; no assertion changes. The item asks for exactly this, but rule 2 leaves the edit of an existing test to the maintainer: it is a commit of its own and is
+listed for the maintainer's answer.
+
+## Checks
+
+One cargo build, `cargo test --release -p rcfd-api --test errors_catalogue_adr0730` in the worktree. The copies below hold `crates/` and `docs/` of the head; for each, the one test file is compiled by `rustc` against the library of that build with
+`CARGO_MANIFEST_DIR` set to the copy, since that variable alone says where the test reads.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | the test file in the worktree (its path holds no `tests`) | all pass | acceptance | 5 pass | exact | code verification |
+| B | `every_rpc_code_of_any_crate_is_in_the_catalogue`, and the others of the file, in a copy under `.../with-tests-inside/` | pass | acceptance | pass | exact | code verification |
+| C | the printed set of codes and files of B against that of a copy under `.../plain/` and that of A | equal | acceptance | equal | exact | code verification |
+| D | the base's test file in both copies | fails in the first, passes in the second | negative control | as stated | exact | code verification |
+| E | the codes and files the base's test finds in the plain copy (the print added in scratch) against C | equal | rule 3 | equal | exact | unchanged default output |
+| M1 | the committed patch `errors_catalogue_adr0730.mutation.patch`: the full path is read again | in the copy under `with-tests-inside` the test fails; and, so that the push script catches it anywhere, the file's new test of the path rule fails in any checkout | acceptance; rule 16 | fails | exact | code verification |
+| F | `rustfmt --check` of the file; clippy of the one test target, `-D warnings` | clean | rule 7 | clean | exact | code verification |
+
+The new test `test_sources_are_told_by_the_path_below_crates` calls the path rule on a path whose root holds `tests` and whose part below `crates/` does not, and on one below `crates/x/src/tests/`.
+
+## Decision rule
+
+Done if every row is met. A missed row makes the item partial. If the maintainer refuses the edit the item stays todo.
+
+## Not covered
+
+Other tests that look for a word in a full path were not searched for.
