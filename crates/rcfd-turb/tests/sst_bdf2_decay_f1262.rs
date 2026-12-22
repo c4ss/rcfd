@@ -116,7 +116,7 @@ impl Run {
             s: PimpleSolver::new(g, u, p, st),
             join,
             model: Arc::new(Mutex::new(m)),
-            omega: if uniform.is_some() { 1.15 } else { 2.0 },
+            omega: if uniform.is_some() { 1.0 } else { 2.0 },
         }
     }
 
@@ -143,14 +143,28 @@ fn met(id: &str, ok: bool, what: String) -> bool {
     ok
 }
 
+/// The set-up of ADR 1304 amendment 2.
 #[test]
 fn v_decay_with_variable_steps_is_one_cell() {
-    let mut run = Run::new(Some([1.0, 0.5, 0.0]), 1e-3, (1.0, 2.0), BDF2);
+    assert!(decay([0.003, 0.0015, 0.0045], 0.95));
+}
+
+/// Measured 6.1e-2 against 1e-12: the flow diverges at the step 0.0075, with Euler too and before F-1262.
+#[test]
+#[ignore = "record of ADR 1304 amendment 2: defective set-up"]
+fn v_first_setup() {
+    assert!(decay([0.005, 0.0025, 0.0075], 1.15));
+}
+
+fn decay(steps: [f64; 3], speed: f64) -> bool {
+    let u0 = [1.0, 0.5, 0.0];
+    let mut run = Run::new(Some(u0), 1e-3, (1.0, 2.0), BDF2);
+    run.omega = speed;
     // [k, omega] of one cell at the last two levels
     let (mut now, mut old) = ([1.0, 2.0], [1.0, 2.0]);
     let (mut dt_old, mut worst) = (None, 0.0f64);
     for n in 0..24 {
-        let dt = [0.005, 0.0025, 0.0075][n % 3];
+        let dt = steps[n % 3];
         run.advance(1, dt);
         let (c0, rhs) = match dt_old {
             None => (1.0, now),
@@ -173,12 +187,15 @@ fn v_decay_with_variable_steps_is_one_cell() {
             }
         }
     }
-    assert!(now[0] < 0.99);
-    assert!(met(
+    assert!(now[0] < 0.995);
+    let du = (run.s.u.values.iter())
+        .map(|v| vec3::norm(vec3::sub(*v, u0)))
+        .fold(0.0, |a: f64, b| if b.is_nan() { f64::INFINITY } else { a.max(b) });
+    met(
         "V",
-        worst <= 1e-12,
-        format!("largest difference {worst:.2e} (1e-12)")
-    ));
+        worst <= 1e-12 && du <= 1e-10,
+        format!("largest difference {worst:.2e} (1e-12), velocity {du:.2e} (1e-10)"),
+    )
 }
 
 #[test]
