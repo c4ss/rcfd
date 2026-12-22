@@ -167,3 +167,61 @@ question, which leaves rigid sets out); a flow mesh cut in two where each half i
 The registered run on 317b232a3 met every row but Q1: `docs_site` failed on one link of this record, whose target for ADR 0942 was a file
 name that does not exist. That miss stands. The link target above is corrected; it is the only change to the text above this
 line, and no design, check, limit or code changes. The mutations had not been started. The whole run is made again on the corrected commit, then the mutations.
+
+## Addendum 1: results, 2026-12-22
+
+The whole run on d07fe3cf6 (after amendment 1); the first run on 317b232a3 gave the same values and missed Q1 by the link.
+
+| Id | Value | Limit | Verdict |
+|---|---|---|---|
+| P1 | 5 of 5 seeds; 0 of 5 counterparts | 5; 0 | met |
+| P2 | 3 of 3; clean set-up 0 | 3; 0 | met |
+| P3 | 2 of 2; 0 of 4 | 2; 0 | met |
+| P4 | 5 of 5; 0 of 4 | 5; 0 | met |
+| P5 | 3 of 3; 0 of 2 | 3; 0 | met |
+| P6 | 2 of 2 (3 and 1 paths); 0 of 2 | 2; 0 | met |
+| P7 | 12 of 12; none on the counterparts | 12 | met |
+| P8, P10 | line, region and message of all 20 diagnostics; 0 codes of ADR 0941 at their paths | all; 0 | met |
+| P9 | 0 VC264 with the solid case or its mesh refused; 9 files unchanged | 0; equal | met |
+| E1 | digests of 13 examples, 4 evaluation cases and 16 generator cases equal to the base; 0 new codes | equal; 0 | met |
+| W1 | 0 on 10 | 0 | met |
+| W2 | 1 | 1 | met |
+| W3 | 10 of 10 equal; the VC200 in 10 of 10 on the base with the attachment put back | equal | met |
+| B1 | rcfd-api lib 167 passed, 20 files; rcfd-mcp 10 files; `baseline_hashes` 3 passed, 1 ignored; all unedited | pass | met |
+| Q1 | formatting, clippy, `docs_site`, proposals, every tracked mutation patch applies; the process report fails on `docs/adr/index.md` only | as stated | met (missed in the first run) |
+
+Before the code ran, the test file ran on the base copy: every seed of P1 to P6 gave none of the new codes and every counterpart was
+free of errors. In doing so three case texts of P1 were corrected (a prescribed flow for the solid zones, an outlet for the mixing plane),
+because their counterparts had errors of their own; and the test then also demands no error of any kind on a counterpart.
+
+Mutations: MU0 (none) passes; MU1 to MU8 fail the test each names. MU1 fails P1, P5, P6, P8 and P9; MU2 P1, P6 and P8; MU3 P3 and P8; MU4 P4 and P8;
+MU5 P4 and P8; MU6 P5 and P8; MU7 P9; MU8 W1.
+
+**Found on the way.** (1) `inertia_from.solid_case` of a flow case is read without the project's sandbox (`motions.rs`, `inertia_from.rs`
+never ask `Case::sandbox`), so `validate_case` and a run open a file outside the project. VC264 confines its own reading (P9); the older reading
+is unchanged, a follow-up is proposed. (2) The brief's fact that no flow key `inertia_from` exists is out of date; `docs/solid-case-file.md`
+said the same and is corrected.
+
+**Not run**: the integration suites as a whole, which are left to the hosted gate; its result is read by the lead.
+
+Size (agent), actual: done; 0; 0; 1; 400000 (the bytes read are an estimate, not a count).
+
+**Decision by the registered rule**: F-1118 **done**, F-1250 **done**. For F-1118 two points are the lead's to weigh: clauses a6, the no-density half of
+a3 and part of a1, a2 and a5 rest on existing codes, as the brief directs; and coupling pairs are checked in the set-up file's own check (D6), which the tool
+`validate_case` does not call.
+
+## For the lead: roadmap entries
+
+F-1118:
+
+> Status: done
+> Note: ADR 1301, 2026-12-22, done: validate_case reports VC261 (a periodic, interface, mixing-plane or conjugate-heat entry with an excluded side), VC262 (a cyclic pair on a part that an exclusion cuts off from what holds the model), VC263 (a rigid region with no deformable neighbour that nothing holds), VC264 (a solved motion's inertia from excluded or load-only elements) and VC265 (a boundaries entry or source on an excluded zone), each on two or more seeded cases at its key, 17 of 17, and on none of 17 counterparts; analysis_setup::check reports VC261 and VC262 for the coupling pairs of a set-up file. The faults the builds already refuse in full keep VC110, VC120 or VS110, 12 of 12 seeds. Reports of 13 example cases, the evaluation set and 16 generator cases keep their bytes. 7 of 7 mutations caught. Held: the codes in the validate_case tool description, its golden and docs/mcp-tools.md.
+
+F-1250:
+
+> Status: done
+> Note: ADR 1301, 2026-12-22, done: no VC200 at mesh.sliding.rotor_walls for rotating and rest on the annulus, sector, planar and named-pair cases of ADR 1114 and on the named pair turned as in ADR 1262 (0 on 10 cases; 10 of 10 with the old attachment put back), their other diagnostics keep their bytes, and boundaries.nope still gives VC200. The cause was corrected by F-1111 (ADR 1266 D3); this adds the test. 1 of 1 mutation caught.
+
+Follow-up, deps F-1118, F-1068: The solid case of a motion's inertia_from stays inside the project.
+
+> Every limit not stated here is registered in the ADR before the run. With a sandbox set (Case::sandbox), motions.<name>.inertia_from.solid_case and the mesh and superelement files of that solid case are refused at the key when they lie outside the project, in validate_case and in a run, on at least two seeded cases each; the refusal does not quote the file's content; a case inside the project, and a case without a sandbox, keep their bytes.
