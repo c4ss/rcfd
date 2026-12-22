@@ -128,6 +128,18 @@ impl SlidingHistory {
         }
     }
 
+    /// Keeps the oldest flux and its defect on every face of a step whose data kept theirs
+    /// ([`SlidingStep::keep_interface_flux`], called before [`Self::annulus`] or [`Self::sector`]; ADR 1292 D4). The defect of
+    /// an interface face is the one the step before had, zero after a step that turned.
+    pub fn keep_interface_flux(&self, s: &PimpleSolver, older: &mut OlderLevel) {
+        if let (Some(l), Some(phi)) = (&self.last, &s.phi_hist.older) {
+            if phi.len() == older.phi.len() && l.defect.len() == older.defect.len() {
+                older.phi.clone_from(phi);
+                older.defect.clone_from(&l.defect);
+            }
+        }
+    }
+
     /// Makes `step`, the data of the step of size `dt` from `old` (the mesh `s` holds) to `new`, three-level: its mesh flux
     /// becomes `m3` and the oldest level is returned. `None`, and `step` unchanged, when the step before is not known. Call it
     /// before the wall conditions of the step are set, with the coupling rule `step` was built with.

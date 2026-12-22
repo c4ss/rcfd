@@ -253,6 +253,21 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
+## A sliding rotor at rest (F-1251, ADR 1292; library only)
+
+A sliding step gives every interface face an interpolated old flux and no old Rhie-Chow defect, also when the rotor has not
+turned. A `[mesh.sliding]` run at 0 rad/s is therefore not the run on the frozen join (up to `5.6e-3` of the velocity in ADR
+1273). `Simulation::set_sliding_keep_interface_flux(true)`, or `SlidingJoin::set_keep_interface_flux(true)`, keeps both on a step in
+which the rotor does not turn. It is off by default and has no case key. A turning step is the same with and without it: every
+interface face then joins two cells that have moved against each other.
+
+**With the opt-in a rotor that starts after a rest gets a pressure pulse** in its first turning step, because the defect that
+the rest has built up is dropped there; it grows as `1/dt`. Without the opt-in there is no such switch. Use it for a rotor that stays at
+rest, or to compare with a frozen join.
+
+It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar
+slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; library only)
 
 `motion_mesh::DeformingRotorJoin` is the sliding annulus join with a prescribed displacement `d(X, t)` of rotor wall points,

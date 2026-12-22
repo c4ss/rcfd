@@ -166,6 +166,7 @@ impl MeshTechnique for DeformingRotorJoin {
     fn step_data(&mut self, s: &mut PimpleSolver, pose: &Pose, dt: f64) -> Result<StepData, String> {
         self.pending = None;
         self.join.pending = None;
+        self.join.kept = false;
         check_solver(s)?;
         let Turn { angle, speed, .. } = pose
             .turn
