@@ -3,11 +3,15 @@
 //!
 //! The rule follows the readers of the engine: `mesh.file` when `mesh.source = "file"` (a mesh file or an OpenFOAM
 //! folder), `chemistry.mechanism` and `chemistry.thermo`, the `file` of every `tables.<name>`, the `file` of every
-//! `udf.<name>` (WebAssembly modules), and `restart.from` with `restart.source_case` when the case asks for a restart.
+//! `udf.<name>` (WebAssembly modules), and `restart.from` with `restart.source_case` when the case asks for a restart. Then
+//! the solid case of every `motions.<name>.inertia_from` with its mesh file and the files of its superelements (F-1274, ADR 1317
+//! D7), each file once.
 //! Each is resolved as its reader resolves it: an absolute path as it is, a relative one against the case's
-//! `base_dir`. A key that is empty is not an input. Nothing is read here.
+//! `base_dir`. A key that is empty is not an input. Only such
+//! a solid case is read here, and not when it lies outside the sandbox.
 
 use crate::case::Case;
+use crate::solid_case::SolidCase;
 use std::path::{Path, PathBuf};
 
 /// One file (or folder) a case reads.
@@ -56,20 +60,53 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
         keys.push("restart.from".into());
         keys.push("restart.source_case".into());
     }
-    keys.into_iter()
-        .filter_map(|key| {
-            let file = s(case, &key);
-            if file.is_empty() {
-                return None;
-            }
-            let path = if Path::new(&file).is_absolute() {
-                PathBuf::from(&file)
+    let input = |key: String, file: String| {
+        let path = if Path::new(&file).is_absolute() {
+            PathBuf::from(&file)
+        } else {
+            case.base_dir.join(&file)
+        };
+        CaseInput { key, file, path }
+    };
+    let mut out: Vec<CaseInput> = keys
+        .into_iter()
+        .map(|key| (s(case, &key), key))
+        .filter(|(file, _)| !file.is_empty())
+        .map(|(file, key)| input(key, file))
+        .collect();
+    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let mut add = |i: CaseInput| {
+        let new = !out.iter().any(|o| real(&o.path) == real(&i.path));
+        if new {
+            out.push(i);
+        }
+        new
+    };
+    for n in case.tree.names("motions").unwrap_or_default() {
+        let key = format!("motions.{n}.inertia_from.solid_case");
+        let file = s(case, &key);
+        if file.is_empty() {
+            continue;
+        }
+        let solid = input(key.clone(), file.clone());
+        let path = solid.path.clone();
+        if !add(solid) || crate::case::refused_file(case, &file, "file").is_some() {
+            continue;
+        }
+        // a solid case that cannot be read is refused by the run
+        let Ok(solid) = SolidCase::load(&path) else { continue };
+        // as the flow case would write them: a site puts them where the solid case looks
+        let folder = file.rfind(['/', '\\']).map_or("", |i| &file[..=i]);
+        for (k, f) in crate::inertia_from::files_read(&solid) {
+            let given = if Path::new(&f).is_absolute() {
+                f
             } else {
-                case.base_dir.join(&file)
+                format!("{folder}{f}")
             };
-            Some(CaseInput { key, file, path })
-        })
-        .collect()
+            add(input(format!("{key}:{k}"), given));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

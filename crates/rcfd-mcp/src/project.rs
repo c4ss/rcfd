@@ -754,9 +754,7 @@ impl ProjectTools {
         let text = std::str::from_utf8(&bytes).map_err(|e| err(format!("{rel} is not UTF-8 text ({e})")))?;
         let base = path.parent().unwrap_or(root).to_path_buf();
         let confine = |key: &str, file: &str| {
-            rcfd_workspace::meshes::resolve_mesh_file(root, &base, file)
-                .map(|_| ())
-                .map_err(|m| format!("{key}: {m}"))
+            rcfd_workspace::meshes::confine_as_run(root, &base, file).map_err(|m| format!("{key}: {m}"))
         };
         let input = rcfd_api::validate_case::Input {
             text,

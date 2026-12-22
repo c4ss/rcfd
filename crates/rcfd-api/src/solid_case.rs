@@ -2486,6 +2486,23 @@ pub const OUTPUT_KEYS: [&str; 7] = [
     "random_vibration.stress_table",
 ];
 
+/// Whether the name `file`, joined to the output folder of a run, leads outside that folder (F-1274, ADR 1317 D1): it has a
+/// drive or a root, or a `..` that climbs above the folder. Judged by the name alone.
+fn leads_outside(file: &str) -> bool {
+    use std::path::Component;
+    let mut depth = 0usize;
+    for c in Path::new(file).components() {
+        match c {
+            Component::Prefix(_) | Component::RootDir => return true,
+            Component::ParentDir if depth == 0 => return true,
+            Component::ParentDir => depth -= 1,
+            Component::Normal(_) => depth += 1,
+            Component::CurDir => {}
+        }
+    }
+    false
+}
+
 impl SolidCase {
     /// The files a run of this case writes in its output directory: the key and the name of each of [`OUTPUT_KEYS`] whose
     /// table the case has and whose name is not empty (F-1265, ADR 1310 D6).
@@ -2509,6 +2526,19 @@ impl SolidCase {
                 };
                 let file = v.as_str().filter(|f| !f.is_empty())?;
                 Some((key, file.to_string()))
+            })
+            .collect()
+    }
+
+    /// The names of [`SolidCase::output_files`] that lead outside the output folder of a project run, each at its key (F-1274,
+    /// ADR 1317 D3).
+    pub fn outputs_outside(&self) -> Vec<Diagnostic> {
+        self.output_files()
+            .into_iter()
+            .filter(|(_, file)| leads_outside(file))
+            .map(|(key, file)| {
+                let m = format!("'{file}' leads outside the run's output folder; use a name relative to that folder");
+                diag(&self.text, key, m)
             })
             .collect()
     }

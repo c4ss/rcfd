@@ -736,7 +736,7 @@ pub(crate) fn sandbox_contains(root: &Path, base: &Path, file: &str) -> std::res
 /// inside (F-1261, ADR 1303 D1, D2). Unlike [`sandbox_contains`] a `..` that stays inside is allowed, and a missing file is
 /// judged by its nearest existing folder. Links count where they lead; a UNC, device or other verbatim prefix is refused by
 /// name, without opening it, unless `root` lies on the same share.
-pub(crate) fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<String> {
+pub fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<String> {
     use std::path::{Component, Prefix};
     let root = match root.canonicalize() {
         Ok(r) => r,

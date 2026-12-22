@@ -134,3 +134,26 @@ gives by hand; a site whose own engine is older.
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-22, before the registered run)
+
+The tests were written and run on a copy of the base commit, for the digests and as their negative control. No limit is changed.
+
+- **No flow name can leave the run's folder already on the base, so D4 is not built.** The names of motions, stages and samples are names of
+  settings objects, and the settings refuse every such name with another character than letters, digits, `_` and `-` (`valid_name` in
+  `rcfd-core/src/settings.rs`: "invalid object name"). My table above took the joins for reachable. A wall patch can have any name in a mesh file, but wall files
+  exist for the incompressible solvers only, and these refuse a patch without a `boundaries` entry ("no boundary condition for mesh patch"), whose
+  name follows the same rule. W3 and the flow rows of W2 stay with their 8 seeds and hold these two refusals: the key is `motions`, `chain.stages`,
+  `postprocessing.samples` or `boundaries.<patch>`, and the words are those two. W2 gets a fifth row, a patch. The rest of the rows is as registered.
+- So `Simulation::new`, the chain and the service are unchanged, and nothing meets F-1034 in `sim.rs`. D1's rule is private to `solid_case.rs`.
+- E2: no flow name leads outside by hand either. Its four runs are `output.vtu` and `output.report`, each by `..` and by absolute path.
+- E1: the stage is `st-a`, because `/` is no character of a name.
+- MU2 and MU3 can be caught by W1 only. MU4 becomes: the settings accept any object name; MU5: a patch without a condition is accepted; both must be
+  caught by W3. MU9 is added: a solid case outside the sandbox is opened; I1 must catch it.
+- The second motion of I1 moves `stator`: two motions cannot move one region.
+- On the base: 8 of 8 seeds of `output.vtu` and `output.report` write outside the output folder, 4 of them outside the project; the cases with
+  `mass_properties.file` run and write no such file; L1 refuses the three files behind the inside link; `check --inputs` lists nothing for I1; the site
+  run of S1 fails because the solid case is not there.
+- Recorded, twice the same: E1 0x71b83afcae392b80, E2 0xdcac24429a971620.
+- Found beside it, not part of this item: a chain whose last stage does not converge and is accepted (`allow_unconverged`) ends with exit 0, and the runner
+  records the run as `failed` ("the solver reported 'not_converged' (exit 5) but the process exited with 0").

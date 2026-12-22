@@ -107,7 +107,7 @@ fn diag_text(d: &[Diagnostic]) -> String {
 }
 
 /// The parsed case of `args`: its text read from `--case-dir`'s point of view; with `--root`, the files it reads lie inside
-/// that folder (F-1264, ADR 1310 D2).
+/// that folder (F-1264, ADR 1310 D2) and the files it writes inside the output folder (F-1274, ADR 1317 D3).
 fn load(a: &Args) -> Result<SolidCase, Vec<Diagnostic>> {
     let case = a.case.as_ref().expect("checked by parse");
     let text = std::fs::read_to_string(case).map_err(|e| {
@@ -126,7 +126,11 @@ fn load(a: &Args) -> Result<SolidCase, Vec<Diagnostic>> {
     let outside = a
         .root
         .as_ref()
-        .map(|root| rcfd_api::inertia_from::files_outside(&parsed, root))
+        .map(|root| {
+            let mut d = rcfd_api::inertia_from::files_outside(&parsed, root);
+            d.extend(parsed.outputs_outside());
+            d
+        })
         .unwrap_or_default();
     if outside.is_empty() {
         Ok(parsed)

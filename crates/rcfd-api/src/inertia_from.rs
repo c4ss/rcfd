@@ -84,9 +84,9 @@ fn summary(diags: &[Diagnostic]) -> String {
         .join("; ")
 }
 
-/// The files the solid case `case` reads that lie outside `root`, each at its key: `mesh.file` and the `file` of each of its
-/// superelements (ADR 1303 D3, ADR 1310 D2).
-pub fn files_outside(case: &SolidCase, root: &Path) -> Vec<Diagnostic> {
+/// The files the solid case `case` reads, each with its key and as the case writes it: `mesh.file` and the `file` of each of
+/// its superelements.
+pub(crate) fn files_read(case: &SolidCase) -> Vec<(String, String)> {
     let settings = case.tree.to_json();
     let mut files = Vec::new();
     if settings["mesh"]["source"] == "file" {
@@ -97,8 +97,16 @@ pub fn files_outside(case: &SolidCase, root: &Path) -> Vec<Diagnostic> {
     }
     files
         .into_iter()
+        .map(|(key, f)| (key, f.as_str().unwrap_or_default().to_string()))
+        .collect()
+}
+
+/// The files the solid case `case` reads that lie outside `root`, each at its key (ADR 1303 D3, ADR 1310 D2).
+pub fn files_outside(case: &SolidCase, root: &Path) -> Vec<Diagnostic> {
+    files_read(case)
+        .into_iter()
         .filter_map(|(key, f)| {
-            let m = crate::case::outside_sandbox(root, &case.base_dir, f.as_str().unwrap_or_default())?;
+            let m = crate::case::outside_sandbox(root, &case.base_dir, &f)?;
             Some(at(key, m))
         })
         .collect()

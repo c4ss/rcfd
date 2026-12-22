@@ -157,6 +157,19 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
     Ok((path, rel))
 }
 
+/// Whether the file `file` of a case in `base` lies inside the project as a run judges it (F-1274, ADR 1317 D6):
+/// [`resolve_mesh_file`], and an existing file behind a link that leads inside.
+pub fn confine_as_run(root: &Path, base: &Path, file: &str) -> Result<(), String> {
+    let strict = resolve_mesh_file(root, base, file).map(|_| ());
+    if strict.is_err() && rcfd_api::case::outside_sandbox(root, base, file).is_none() {
+        let real = |p: &Path| p.canonicalize().ok();
+        if real(&base.join(file)).is_some_and(|p| Some(p) != real(root)) {
+            return Ok(());
+        }
+    }
+    strict
+}
+
 /// `p` without `.` and `..` components (`None` when a `..` would go above the start).
 fn normalise(p: &Path) -> Option<PathBuf> {
     let mut out = PathBuf::new();
