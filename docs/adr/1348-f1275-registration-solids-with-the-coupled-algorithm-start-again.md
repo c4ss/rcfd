@@ -120,3 +120,14 @@ Without `transient_coupled = true` the coupled algorithm refuses a source and a 
 | U2 | d | scratch copy with a line written to a file whenever one of the two refusals is made: the test programs of U1's files and `coupled_cht`, `cht_case` and D1's case files | 0 lines | as U1 | 0 | exact | unchanged default output |
 
 If either finds a case, the work stops and the case is reported to the lead.
+
+## Amendment 2, 2026-12-22: the case files D1's list leaves out
+
+Written after D1 (118 files, 0 different) and before the run of this row. No limit is changed. Clause (d) says every case file of the repository; D1's three places leave out the case files that lie beside tests, under `docs/investigations`, `bench`,
+`example-projects-linux` and elsewhere. None of D1's files has solids. Added:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| D2 | d | as D1, for every tracked `.toml` and `.json` file outside `docs/roadmap`, `docs/process`, `apps`, `scripts` and `wiki` that is no `Cargo.toml` (files that are no case give their read error); the number with solids is given; on the head with the probe of U2 | equal bytes, all; 0 lines of U2 | the acceptance; rule 3 | equal; 0 | exact | unchanged default output |
+
+The first form of `coupled_solids_start_f1275.rs` did not compile (a name was ambiguous); no row of it had run when it was corrected.
