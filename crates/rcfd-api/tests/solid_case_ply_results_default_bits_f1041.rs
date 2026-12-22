@@ -169,7 +169,12 @@ fn box_case(keys: &str) -> String {
 }
 
 /// Case, digest of the `.vtu`, digest of the report.
-const DIGESTS: [(&str, u64, u64); 4] = [("t", 0, 0), ("p", 0, 0), ("strip", 0, 0), ("box", 0, 0)];
+const DIGESTS: [(&str, u64, u64); 4] = [
+    ("t", 0xc194_d2fe_4106_8a1d, 0x9700_923f_ea3d_266d),
+    ("p", 0x1fcd_e4f4_9683_2896, 0xb2d5_7af7_182b_77ba),
+    ("strip", 0x95c8_579c_0df7_f4ac, 0xa6fc_0500_fd79_2f56),
+    ("box", 0x7ef9_78f0_248f_4f5f, 0xeaf1_1f12_4512_261e),
+];
 
 #[test]
 fn b1_the_bytes_without_the_keys() {
