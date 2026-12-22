@@ -205,3 +205,10 @@ The miss is one of set-up in a row beyond the acceptance; no limit and no librar
 > Follow-up `interface-defect-by-overlap`: Every limit not stated here is registered in the ADR before the run. Behind an opt-in the old Rhie-Chow defect of the interface faces, divided by the face area, is carried to the new faces as the mean over the old faces they overlap; the pressure pulse at a start from rest of ADR 1292 (6.8e-3 at dt 0.005, 1.4e-2 at 0.0025) no longer grows when the step is halved; the uniform-flow, GCL, continuity and interface-flux checks of ADR 0637 and ADR 0646 hold at their limits, and a run of at least six rotor pitches shows no growth of the defect; without the opt-in every result keeps its bits.
 
 The same entries are in `docs/roadmap/proposals/1292-F-1251.json`.
+
+## Note of the lead (2026-12-22): F-1251 done
+
+The proposal says partial by this registration's rule. By `docs/process/lead-process.md`, "Status by the registered rule", F-1251 is
+**done**: every row of the acceptance was met in the one registered run; the one miss, the number of iterations of check S on the
+annulus, is a row beyond the acceptance whose test expected iterations of a torque that is zero by symmetry; amendment 1 changed
+the torque scale of the test and no limit, before the corrected run, and the first set-up stays as an ignored known miss.
