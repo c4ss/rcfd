@@ -252,6 +252,13 @@ impl StudyDef {
 pub trait Evaluator: Sync {
     /// Results for `x` (parameter values in `def.params` order), one per condition of `def`, in order.
     fn evaluate(&self, def: &StudyDef, x: &[f64]) -> Vec<CondResult>;
+
+    /// The mesh that [`Evaluator::evaluate`] made for `x`, for the store and the ledger ([`Store::mesh`], ADR 1371 D5);
+    /// `None` (the default) unless a build parameter is a design parameter.
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        let _ = (def, x);
+        None
+    }
 }
 
 /// Evaluator from a closure evaluating one (candidate, condition) pair; conditions are independent.
@@ -450,7 +457,7 @@ impl<'a> Study<'a> {
     /// the store: every (record, condition) pair of the store without an entry gets one. Returns the number appended.
     pub fn set_ledger_sink(&mut self, sink: LedgerSink<'a>) -> Result<usize, String> {
         sink.check(&self.def)?;
-        let n = study_ledger::reconcile(&self.def, &sink, self.store.records())?;
+        let n = study_ledger::reconcile(&self.def, &sink, &self.store)?;
         self.sink = Some(sink);
         Ok(n)
     }
@@ -460,7 +467,7 @@ impl<'a> Study<'a> {
         let Some(sink) = &self.sink else {
             return Ok(());
         };
-        let entries = study_ledger::entries_of_records(&self.def, sink, &self.store.records()[range])
+        let entries = study_ledger::entries_of_records(&self.def, sink, &self.store, range)
             .map_err(|e| format!("ledger: {e}"))?;
         #[cfg(test)]
         self.test_event("ledger")?;
@@ -546,6 +553,11 @@ impl<'a> Study<'a> {
                 conditions,
             })
             .collect();
+        let meshes = to_run
+            .iter()
+            .enumerate()
+            .filter_map(|(j, x)| Some((base + j, ev.mesh_of(def, x)?)))
+            .collect();
         self.evaluated += recs.len();
         if let Some(a) = &mut self.allowance {
             *a -= recs.len();
@@ -555,7 +567,7 @@ impl<'a> Study<'a> {
         if n_new > 0 {
             self.test_event("store").map_err(Stop::Error)?;
         }
-        self.store.append(recs).map_err(Stop::Error)?;
+        self.store.append_with(recs, meshes).map_err(Stop::Error)?;
         if n_new > 0 {
             self.log_records(base..base + n_new).map_err(Stop::Error)?;
         }

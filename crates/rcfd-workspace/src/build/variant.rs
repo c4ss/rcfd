@@ -21,6 +21,8 @@ pub struct ProjectMeshes {
     ws: Workspace,
     /// One build at a time: two points may have one mesh.
     building: Mutex<()>,
+    /// What the `reason` of a mesh's journal line starts with.
+    maker: String,
 }
 
 /// A variant's mesh: its name for `build_mesh`, the value of `mesh.file`, and every parameter.
@@ -38,9 +40,15 @@ fn same(a: &Value, b: &Value) -> bool {
 impl ProjectMeshes {
     /// The builder for the cases of `ws`.
     pub fn new(ws: Workspace) -> ProjectMeshes {
+        ProjectMeshes::for_tool(ws, "rcfd study")
+    }
+
+    /// [`ProjectMeshes::new`] for the meshes that `maker` asks for (F-1292).
+    pub fn for_tool(ws: Workspace, maker: &str) -> ProjectMeshes {
         ProjectMeshes {
             ws,
             building: Mutex::new(()),
+            maker: maker.to_string(),
         }
     }
 
@@ -121,7 +129,7 @@ impl ProjectMeshes {
             for (p, x) in set {
                 params.insert(p.clone(), x.clone());
             }
-            let reason: String = format!("rcfd study: {what}")
+            let reason: String = format!("{}: {what}", self.maker)
                 .chars()
                 .take(crate::journal::MAX_REASON)
                 .collect();

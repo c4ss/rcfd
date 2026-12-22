@@ -70,7 +70,7 @@ values = [16, 32, 64]
   the file is left alone.
 * A wrong mesh name or parameter is a static error; nothing is written. `mesh.file` and `mesh.source` cannot be swept beside a build parameter.
 * The meshes stay after the study, and `--resume` uses them again.
-* The design loop (`design_run_study`) does not take build parameters.
+* The design loop takes the same path as a parameter target: [build parameters](design-loop.md#build-parameters-f-1292-adr-1371).
 
 ## Measured checks
 

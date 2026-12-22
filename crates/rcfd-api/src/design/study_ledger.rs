@@ -13,7 +13,7 @@
 //! [`Study::set_ledger_sink`]: super::study::Study::set_ledger_sink
 
 use super::ledger::{Entry, Fidelity, Ledger, Model, Outcome, Quantity, Verdict};
-use super::store::{CondResult, Record};
+use super::store::{CondResult, Record, Store};
 use super::study::{Evaluator, StudyDef};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -126,8 +126,29 @@ fn params_of(def: &StudyDef, sink: &LedgerSink, rec: &Record) -> Result<Vec<Quan
         .collect()
 }
 
+/// `settings` of an entry with the mesh of its record, when it has one (ADR 1371 D6).
+fn with_mesh(mut settings: Value, mesh: Option<&Value>) -> Value {
+    if let Some(m) = mesh {
+        settings["mesh"] = m.clone();
+    }
+    settings
+}
+
+/// `geometry_hash` of an entry: the content hash of its record's mesh; empty without one.
+fn hash_of(mesh: Option<&Value>) -> String {
+    mesh.and_then(|m| m["content_hash"].as_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
 /// The entries of one store record: one per condition, in condition order.
 pub fn entries_of(def: &StudyDef, sink: &LedgerSink, rec: &Record) -> Result<Vec<Entry>, String> {
+    entries_on(def, sink, rec, None)
+}
+
+/// [`entries_of`] for a record with the mesh `mesh` ([`Store::mesh`]): its content hash is the entries' `geometry_hash`,
+/// and `settings.mesh` holds the recipe, so the design can be built again from the entry alone (ADR 1371 D6).
+pub fn entries_on(def: &StudyDef, sink: &LedgerSink, rec: &Record, mesh: Option<&Value>) -> Result<Vec<Entry>, String> {
     let params = params_of(def, sink, rec)?;
     rec.conditions
         .iter()
@@ -139,7 +160,8 @@ pub fn entries_of(def: &StudyDef, sink: &LedgerSink, rec: &Record) -> Result<Vec
                 params: params.clone(),
                 evaluator: sink.evaluator.clone(),
                 evaluator_version: sink.evaluator_version.clone(),
-                settings: settings_of(def, &c.label),
+                geometry_hash: hash_of(mesh),
+                settings: with_mesh(settings_of(def, &c.label), mesh),
                 metrics: metrics_of(c, &sink.metric_units)?,
                 verdict: verdict_of(c),
                 reason: reason_of(c),
@@ -154,11 +176,16 @@ pub fn entries_of(def: &StudyDef, sink: &LedgerSink, rec: &Record) -> Result<Vec
         .collect()
 }
 
-/// The entries of several records, in record order.
-pub fn entries_of_records(def: &StudyDef, sink: &LedgerSink, recs: &[Record]) -> Result<Vec<Entry>, String> {
+/// The entries of the records of `store` at `range`, in record order.
+pub fn entries_of_records(
+    def: &StudyDef,
+    sink: &LedgerSink,
+    store: &Store,
+    range: std::ops::Range<usize>,
+) -> Result<Vec<Entry>, String> {
     let mut out = Vec::new();
-    for r in recs {
-        out.extend(entries_of(def, sink, r)?);
+    for r in &store.records()[range] {
+        out.extend(entries_on(def, sink, r, store.mesh(r.index))?);
     }
     Ok(out)
 }
@@ -172,8 +199,8 @@ pub fn pair_of(e: &Entry, study: &str) -> Option<(String, String)> {
     Some((s("store_key")?, s("condition")?))
 }
 
-/// Append the entries of every (record, condition) pair of `records` that the ledger does not hold yet; returns how many.
-pub fn reconcile(def: &StudyDef, sink: &LedgerSink, records: &[Record]) -> Result<usize, String> {
+/// Append the entries of every (record, condition) pair of `store` that the ledger does not hold yet; returns how many.
+pub fn reconcile(def: &StudyDef, sink: &LedgerSink, store: &Store) -> Result<usize, String> {
     let have: BTreeSet<(String, String)> = sink
         .ledger
         .read()?
@@ -182,8 +209,8 @@ pub fn reconcile(def: &StudyDef, sink: &LedgerSink, records: &[Record]) -> Resul
         .filter_map(|e| pair_of(e, &def.name))
         .collect();
     let mut missing = Vec::new();
-    for r in records {
-        for e in entries_of(def, sink, r)? {
+    for r in store.records() {
+        for e in entries_on(def, sink, r, store.mesh(r.index))? {
             let pair = pair_of(&e, &def.name).expect("an entry of this study");
             if !have.contains(&pair) {
                 missing.push(e);
@@ -270,12 +297,14 @@ impl Model for ConditionModel<'_> {
             c.status = "failed".into();
             c.message = format!("{} non-finite metric", c.message).trim().to_string();
         }
+        let mesh = self.evaluator.mesh_of(&one, &x);
         match metrics_of(&c, &self.metric_units) {
             Ok(metrics) => Outcome {
                 verdict: verdict_of(&c),
                 reason: reason_of(&c),
                 metrics,
-                settings: settings_of(self.def, &c.label),
+                geometry_hash: hash_of(mesh.as_ref()),
+                settings: with_mesh(settings_of(self.def, &c.label), mesh.as_ref()),
                 ..Default::default()
             },
             Err(e) => fail(e),

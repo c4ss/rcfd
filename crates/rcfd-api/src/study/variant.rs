@@ -34,7 +34,7 @@ fn mesh_name(case: &Case) -> Option<String> {
 }
 
 /// The value recorded for the build parameter that `path` (without [`PREFIX`]) names in `case`, or why there is none.
-pub(super) fn recorded(case: &Case, path: &str) -> Result<Value, String> {
+pub(crate) fn recorded(case: &Case, path: &str) -> Result<Value, String> {
     let Some((mesh, param)) = path.rsplit_once('.').filter(|(m, p)| !m.is_empty() && !p.is_empty()) else {
         return Err(format!("expected {PREFIX}<mesh>.<param>, got '{PREFIX}{path}'"));
     };
@@ -58,7 +58,7 @@ pub(super) fn recorded(case: &Case, path: &str) -> Result<Value, String> {
 }
 
 /// A sweep value as the recipe stores it: a whole number for a parameter recorded as an integer is an integer.
-pub(super) fn normalised(recorded: &Value, v: Value) -> Value {
+pub(crate) fn normalised(recorded: &Value, v: Value) -> Value {
     match v.as_f64() {
         Some(x) if (recorded.is_i64() || recorded.is_u64()) && x.fract() == 0.0 && x.abs() < 9.0e15 => json!(x as i64),
         _ => v,

@@ -54,6 +54,12 @@ impl CondResult {
         }
     }
 
+    /// The same failure of every condition of `def`: the candidate has no usable mesh (ADR 1371 D4).
+    pub fn all_failed(def: &super::study::StudyDef, message: &str) -> Vec<Self> {
+        let one = |c: &super::study::Condition| CondResult::failure(&c.label, "failed", message);
+        def.conditions.iter().map(one).collect()
+    }
+
     /// JSON form.
     pub fn to_json(&self) -> Value {
         let metrics: Map<String, Value> = self
@@ -171,6 +177,8 @@ pub struct Store {
     signature: String,
     records: Vec<Record>,
     by_key: HashMap<String, usize>,
+    /// The mesh of a record, by index: only of a study with a build parameter (ADR 1371 D5).
+    meshes: BTreeMap<usize, Value>,
 }
 
 impl Store {
@@ -181,6 +189,7 @@ impl Store {
             signature: signature.to_string(),
             records: Vec::new(),
             by_key: HashMap::new(),
+            meshes: BTreeMap::new(),
         }
     }
 
@@ -201,6 +210,7 @@ impl Store {
             signature: signature.to_string(),
             records: Vec::new(),
             by_key: HashMap::new(),
+            meshes: BTreeMap::new(),
         };
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
@@ -246,6 +256,9 @@ impl Store {
                     st.records.len()
                 ));
             }
+            if let Some(m) = v.get("mesh") {
+                st.meshes.insert(r.index, m.clone());
+            }
             st.by_key.insert(r.key.clone(), st.records.len());
             st.records.push(r);
         }
@@ -277,8 +290,19 @@ impl Store {
         self.records.len()
     }
 
+    /// The mesh that record `index` was evaluated on, when its study has a build parameter (ADR 1371 D5): `file`, `recipe`
+    /// (`family`, `params`), and unless it was not built `content_hash`, `cells` and `bytes`.
+    pub fn mesh(&self, index: usize) -> Option<&Value> {
+        self.meshes.get(&index)
+    }
+
     /// Append records (their `index` must continue the sequence and their keys must be new).
     pub fn append(&mut self, recs: Vec<Record>) -> Result<(), String> {
+        self.append_with(recs, BTreeMap::new())
+    }
+
+    /// [`Store::append`] with the meshes of the records, by index: the key `mesh` of a record's line.
+    pub fn append_with(&mut self, recs: Vec<Record>, meshes: BTreeMap<usize, Value>) -> Result<(), String> {
         if recs.is_empty() {
             return Ok(());
         }
@@ -309,7 +333,11 @@ impl Store {
                 text.push('\n');
             }
             for r in &recs {
-                text.push_str(&r.to_json().to_string());
+                let mut line = r.to_json();
+                if let Some(m) = meshes.get(&r.index) {
+                    line["mesh"] = m.clone();
+                }
+                text.push_str(&line.to_string());
                 text.push('\n');
             }
             f.write_all(text.as_bytes())
@@ -320,6 +348,7 @@ impl Store {
             self.by_key.insert(r.key.clone(), self.records.len());
             self.records.push(r);
         }
+        self.meshes.extend(meshes);
         Ok(())
     }
 }

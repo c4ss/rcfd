@@ -21,11 +21,13 @@
 //! start of the next evaluation and after the call, so after the store holds it; a study or variant made by the design tools
 //! one `design_created` line.
 
+use crate::build::variant::ProjectMeshes;
 use crate::journal::{append, put_list, Origin};
 use crate::runs::RunService;
 use crate::{err, Workspace, INTERNAL};
 use rcfd_api::case::Case;
 use rcfd_api::design::case_eval::{CaseEvaluator, CaseRun};
+use rcfd_api::design::meshes::{is_build, Builder};
 use rcfd_api::design::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
 use rcfd_api::design::store::CondResult;
 use rcfd_api::design::study::{Condition, Evaluator, StudyDef};
@@ -81,13 +83,19 @@ pub fn set_entry(path: &str, value: &Value) -> String {
 /// The entries of candidate `x` at `cond`: each parameter target (`scale * x + offset`) in parameter and target order,
 /// then the condition's settings in their order, as `CaseEvaluator::build_case` applies them.
 pub fn entries(def: &StudyDef, x: &[f64], cond: &Condition) -> Vec<String> {
+    entries_on(def, x, &[], cond)
+}
+
+/// [`entries`] of a candidate with a mesh of its own (F-1292, ADR 1371 D2): `mesh`, the settings that name it
+/// (`CaseEvaluator::mesh_settings`), stands for the build parameters, after the other targets.
+pub fn entries_on(def: &StudyDef, x: &[f64], mesh: &[(String, Value)], cond: &Condition) -> Vec<String> {
     let mut out = Vec::new();
     for (p, &v) in def.params.iter().zip(x) {
-        for t in &p.targets {
+        for t in p.targets.iter().filter(|t| !is_build(&t.path)) {
             out.push(set_entry(&t.path, &num(t.scale * v + t.offset)));
         }
     }
-    out.extend(cond.set.iter().map(|(path, v)| set_entry(path, v)));
+    out.extend(mesh.iter().chain(&cond.set).map(|(path, v)| set_entry(path, v)));
     out
 }
 
@@ -569,7 +577,11 @@ impl RunnerEvaluator<'_> {
             .in_process
             .build_case(def, x, Some(cond))
             .map_err(|m| Self::fail(label, m))?;
-        let set = entries(def, x, cond);
+        let mesh = self
+            .in_process
+            .mesh_settings(def, x)
+            .map_err(|m| Self::fail(label, m))?;
+        let set = entries_on(def, x, &mesh, cond);
         self.q
             .check_tree(&want, &set, "candidate's")
             .map_err(|m| Self::fail(label, m))?;
@@ -642,6 +654,10 @@ impl RunnerEvaluator<'_> {
 
 impl Evaluator for RunnerEvaluator<'_> {
     fn evaluate(&self, def: &StudyDef, x: &[f64]) -> Vec<CondResult> {
+        // ADR 1371 D3, D4: a candidate without a usable mesh of its own makes no run
+        if let Err(e) = self.in_process.mesh_ready(def, x) {
+            return CondResult::all_failed(def, &e);
+        }
         let variant = variant_name(def, x);
         if self.chain && def.conditions.len() > 1 {
             let mut out = Vec::with_capacity(def.conditions.len());
@@ -685,6 +701,10 @@ impl Evaluator for RunnerEvaluator<'_> {
                 Err(r) => r,
             })
             .collect()
+    }
+
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        self.in_process.mesh_of(def, x)
     }
 }
 
@@ -1008,6 +1028,10 @@ impl Evaluator for Journaled<'_> {
         self.recorder.flush(false);
         self.inner.evaluate(def, x)
     }
+
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        self.inner.mesh_of(def, x)
+    }
 }
 
 /// The MCP tool of a design method: the `who` of its journal lines.
@@ -1024,6 +1048,8 @@ fn tool_of(method: &str) -> String {
 pub struct RunnerSource<'w> {
     ws: &'w Workspace,
     runs: RunService,
+    /// The tool, for the journal lines of what it makes.
+    who: String,
     recorder: Recorder,
     made: Mutex<Vec<Made>>,
     chosen: Mutex<Option<Result<(), String>>>,
@@ -1037,6 +1063,7 @@ impl<'w> RunnerSource<'w> {
             ws,
             runs: ws.runs.by(&who, None),
             recorder: Recorder::new(ws.root(), ws.origin(&who, None), dir),
+            who,
             made: Mutex::new(Vec::new()),
             chosen: Mutex::new(None),
         }
@@ -1173,7 +1200,10 @@ impl EvaluatorSource for RunnerSource<'_> {
                 self.choose(Err(note));
                 // the in-process evaluator as the call makes it, with the journal lines
                 return Ok(Some(Box::new(Journaled {
-                    inner: Box::new(CaseEvaluator::new(study.base.clone(), study.limits, study.chain)),
+                    inner: Box::new(
+                        CaseEvaluator::new(study.base.clone(), study.limits, study.chain)
+                            .with_meshes(study.meshes.clone()),
+                    ),
                     recorder: &self.recorder,
                 })));
             }
@@ -1187,7 +1217,8 @@ impl EvaluatorSource for RunnerSource<'_> {
             inner: Box::new(RunnerEvaluator {
                 q: self.queue(study.base_path, Some(adoption)),
                 study: folder,
-                in_process: CaseEvaluator::new(study.base.clone(), study.limits, study.chain),
+                in_process: CaseEvaluator::new(study.base.clone(), study.limits, study.chain)
+                    .with_meshes(study.meshes.clone()),
                 chain: study.chain,
                 max_steps,
             }),
@@ -1214,6 +1245,14 @@ impl EvaluatorSource for RunnerSource<'_> {
             base: map.base.clone(),
             max_steps: map.max_steps.map(|m| m as u64),
         })))
+    }
+
+    fn meshes(&self) -> Result<Option<Builder>, RpcError> {
+        let mut ws = Workspace::open(self.ws.root()).map_err(|e| err(INTERNAL, e))?;
+        if let Some(a) = self.ws.actor() {
+            ws = ws.with_actor(a.clone());
+        }
+        Ok(Some(Arc::new(ProjectMeshes::for_tool(ws, &self.who))))
     }
 }
 
