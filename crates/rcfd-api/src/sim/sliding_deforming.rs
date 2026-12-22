@@ -289,7 +289,9 @@ impl Deformation {
             self.control,
             0.0,
         )
-        .map_err(|e| diag(TABLE, e))?;
+        .map_err(|e| diag(TABLE, e))?
+        // an imported mesh gives the run of the generator (ADR 1297)
+        .independent_of_numbering();
         Ok(DeformingRun {
             join,
             source,

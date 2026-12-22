@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_point_numbering_f1044 i_the_imported_mesh_with_an_axial_wave
+diff --git a/crates/rcfd-api/src/sim/sliding_deforming.rs b/crates/rcfd-api/src/sim/sliding_deforming.rs
+--- a/crates/rcfd-api/src/sim/sliding_deforming.rs
++++ b/crates/rcfd-api/src/sim/sliding_deforming.rs
+@@ -289,9 +289,7 @@
+             self.control,
+             0.0,
+         )
+-        .map_err(|e| diag(TABLE, e))?
+-        // an imported mesh gives the run of the generator (ADR 1297)
+-        .independent_of_numbering();
++        .map_err(|e| diag(TABLE, e))?;
+         Ok(DeformingRun {
+             join,
+             source,
