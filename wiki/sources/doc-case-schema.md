@@ -3,15 +3,15 @@ type: source
 tags: [interface, case, hub]
 sources: []
 origin: docs/case-schema.md
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
 # Case schema (hub)
 
-**Origin:** [docs/case-schema.md](../../docs/case-schema.md) at `origin/main` 2e94e5ef (3145 lines)
+**Origin:** [docs/case-schema.md](../../docs/case-schema.md) at `origin/main` 2e94e5ef (3145 lines) At d9f1af34a it has 3495 lines; a script found every section unchanged but `turbulence`, the mesh generators, `sources`, `dynamic_mesh` and the setup rules, whose changes were read in full, and one new section.
 **Kind:** reference page; split into one source page per top-level `##` section
 
 ## Summary
@@ -60,6 +60,7 @@ The reference for the [[case-file]]: every section and key, with its default, it
 | Wave 19C: `restart`, `chain`, setup rules | [[doc-case-schema-restart-chain-setup-rules]] |
 | Wave 20C: `study` | [[doc-case-schema-study]] |
 | Wave 20B: `dynamic_mesh` | [[doc-case-schema-dynamic-mesh]] |
+| `motions` and `connectors` (new at d9f1af34a) | [[doc-case-schema-motions-connectors]] |
 | Wave 21B: `regions` | [[doc-case-schema-regions]] |
 | Wave 22: `linear_solver` | [[doc-case-schema-linear-solver]] |
 | Wave 27C: viscoelastic and structural load export | [[doc-case-schema-viscoelastic-structural]] |

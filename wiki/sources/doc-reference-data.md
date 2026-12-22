@@ -3,15 +3,15 @@ type: source
 tags: [reference-data, validation, hub]
 sources: []
 origin: docs/reference-data.md
-origin_commit: 09647baa
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-23
+updated: 2026-12-22
 status: draft
 ---
 
 # Reference data audit (hub)
 
-**Origin:** [docs/reference-data.md](../../docs/reference-data.md) at origin/main 09647baa (~~2459 lines~~ at 2e94e5ef; ~~2507 lines~~ at 5b96a1f8; 2523 lines at 09647baa, generated from `docs/reference-data.d/*.part`; the one change since 5b96a1f8 is the new section F-883 from `docs/reference-data.d/0769-F-883.part`).
+**Origin:** [docs/reference-data.md](../../docs/reference-data.md) at origin/main 09647baa (~~2459 lines~~ at 2e94e5ef; ~~2507 lines~~ at 5b96a1f8; 2523 lines at 09647baa, generated from `docs/reference-data.d/*.part`; the one change since 5b96a1f8 is the new section F-883 from `docs/reference-data.d/0769-F-883.part`). At d9f1af34a (2831 lines) every section is unchanged by script comparison but for the four rows of ADR 0796 and the 20 new sections, which have a page each.
 **Kind:** repo doc: lookup record of where every benchmark value or published constant in a test, case or data file comes from and how well it was checked. Split into ~~147~~ ~~148~~ 149 section pages, one per top-level `##` section (148 since the F-878 section of 5b96a1f8, 149 since the F-883 section of 09647baa).
 
 ## Summary
@@ -192,6 +192,9 @@ Label vocabulary used throughout: "Verified" means the repo value agrees with th
 - [[doc-reference-data-f581-arrhenius-creep]] — F-581 Arrhenius temperature factor for creep (ADR 0558).
 - [[doc-reference-data-f653-beck-column]] — F-653 flutter of follower loads, Beck's column (ADR 0580).
 - [[doc-reference-data-f695-plate-hole]] — F-695 converged peak stress of the two-layer plate with a hole (ADR 0627).
+- [[doc-reference-data-f1013-dirlik]] — F-1013 Dirlik's broadband fatigue formula read against open sources (ADR 0919).
+- [[doc-reference-data-f406-flap-bound]] — F-406 the flap bound of the fan blade at speed (ADR 1118).
+- [[doc-reference-data-f971-rotating-cantilever]] — F-971 A rotating cantilever: Banerjee and Kennedy (2014), Table 1 (ADR 1119).
 
 ### Design loop, NACA 0012, cylinder and fan sections (latest)
 
@@ -201,6 +204,26 @@ Label vocabulary used throughout: "Verified" means the repo value agrees with th
 - [[doc-reference-data-f870-fan01-design-point]] — F-870 FAN-01 design point: the measurement, what its sources state, and the band of ADR 0762.
 - [[doc-reference-data-f878-fan01-lda-profiles]] — F-878 FAN-01 LDA profiles (ADR 0765): the published Zenodo v6 record, what it holds (two radial lines at x = 20 and 90 mm, 26 radii, three components), the settled datum, no stated LDA uncertainty, and the integrals of ADR 0765 (added at 5b96a1f8).
 - [[doc-reference-data-f883-fan01-wall-pressure]] — F-883 FAN-01 wall pressure behind the rotor (ADR 0769): the record's casing transducers, their time means, no stated uncertainty, and the measured static pressure for the identity of ADR 0765 (added at 09647baa).
+
+### Sections added after 2026-11-25 (read at d9f1af34a)
+
+- [[doc-reference-data-f894-normal-inverse]] — F-894 the inverse CDF of a normal distribution open on one side (closed form).
+- [[doc-reference-data-f886-formulas-read]] — F-886 three formulas read against their open sources (ADR 0796).
+- [[doc-reference-data-f126-nasa-lscc]] — F-126 the NASA Low-Speed Centrifugal Compressor, the public compressor case (ADR 1106).
+- [[doc-reference-data-f125-naca0012-rough-pipe]] — F-125 NACA 0012 correlations and rough-pipe friction read from open NTRS copies (ADR 1110).
+- [[doc-reference-data-f138-whitehead-cascade]] — F-138 bending force coefficient of a vibrating flat-plate cascade, for the aerodynamic damping check (ADR 1112).
+- [[doc-reference-data-f043-naca0012-sst]] — ADR 1125 (F-043): NACA 0012 references for the SST and BSL validation (McCroskey's correlations, the TMR's CFL3D SST values).
+- [[doc-reference-data-f242-bouncing-ball-fmu]] — ADR 1160 (F-242): the Reference FMUs' bouncing ball, its published standalone output.
+- [[doc-reference-data-f111-kadoya-air]] — ADR 1166 (F-111): Kadoya, Matsunaga and Nagashima's air viscosity, against the Sutherland miss.
+- [[doc-reference-data-f041-tmr-sa-flat-plate]] — ADR 1167 (F-041): the TMR SA flat-plate Cf on each grid of the nested family.
+- [[doc-reference-data-f207-synthetic-inflow]] — ADR 1181 (F-207): synthetic inflow targets and method constants.
+- [[doc-reference-data-f207-decaying-grid-turbulence]] — ADR 1182 (F-207, part P2): decaying grid turbulence of Comte-Bellot and Corrsin (AGARD HOM00).
+- [[doc-reference-data-f207-channel-les]] — ADR 1183 (F-207): inflow-outflow channel LES, inflow and log-law check.
+- [[doc-reference-data-f207-wale-constant]] — ADR 1184 (F-207): the WALE constant.
+- [[doc-reference-data-f127-airlift-column]] — ADR 1191 (F-127): gas-fraction profiles of an airlift bubble column (Mandalahalli, Wagner, Portela and Mudde).
+- [[doc-reference-data-f127-venturi-cavity]] — ADR 1192 (F-127): sheet-cavity length of an axisymmetric venturi against the cavitation number.
+- [[doc-reference-data-f054-flame-references]] — F-054, F-129 Published flame references: Sandia flame D, NIST-JANAF, adiabatic flame temperature (ADR 1201).
+- [[doc-reference-data-e1-valve]] — ADR 1221 (candidate E1 of ADR 1220): the Thobois/Graftieaux axisymmetric valve in a sudden expansion.
 
 ## Contradictions with the wiki
 
