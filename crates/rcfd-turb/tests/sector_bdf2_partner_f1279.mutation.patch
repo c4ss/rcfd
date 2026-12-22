@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --test sector_bdf2_partner_f1279 s_tight_the_sector_is_the_annulus
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index d7e1f4412..46996415f 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2168,7 +2168,7 @@ impl PimpleSolver {
+                 .collect();
+             // F-743 (ADR 0664, opt-in): the rotational partner links; when any exists the component solves are deferred to
+             // one block solve, so that every component is assembled from the iterate `u_iter`
+-            let rot = match (s.rotational_periodic_implicit, (0..3).find(|&k| g.active[k])) {
++            let rot = match (s.rotational_periodic_implicit && s.time_scheme != TimeScheme::Bdf2, (0..3).find(|&k| g.active[k])) {
+                 (true, Some(k0)) => {
+                     RotationalLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &self.u.boundary_coeffs(&g, k0))
+                 }
