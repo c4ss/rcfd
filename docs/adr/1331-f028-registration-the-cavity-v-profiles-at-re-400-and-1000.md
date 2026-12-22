@@ -77,3 +77,71 @@ partial; limit, meshes, points and schemes are not changed, and the missed row b
 of the test file itself is corrected and listed.
 
 **Not covered**: the printed original of the paper; a mesh finer than 128 at Re 1000; non-uniform meshes; SIMPLE at Re 400 and 1000.
+
+## Addendum 1: results (2026-12-22)
+
+Commits: 48e44ce70 and 59732598f (this registration; the second corrects the kind of row U and a sentence on the misprint, before any code), cdeda58be (the
+test), then the mutation patch and the `#[ignore]` of the Re 1000 test. The registered run was made once, at cdeda58be, in release, with 2 solver threads on a
+machine that was fully loaded by other work.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| V4 | <= 0.02 on n = 80 and n = 160 | **0.00194** and **0.00518**, both at x = 0.9453 | yes, margins 10 and 3.9 |
+| V10 | <= 0.02 on n = 128 | **0.01123** at x = 0.9453 | yes, margin 1.8 |
+| C | change < 1e-7 within 12000 iterations | 6 of 6 meshes, 217 to 1548 iterations | yes |
+| U | within 1e-4 of 0.00326, 0.00184, 0.00444 | 0.00323, 0.00184, 0.00443 | yes |
+| T | none | below | reported |
+| N | > 0.02 each | 0.226 against the Re 100 column, 0.161 against the Re 1000 column | yes |
+| M1 | caught | v error 0.06038, fails at V4 | yes |
+| Q1 | clean | `rustfmt --check` of the new file and clippy of `rcfd-fv` (all targets) clean; `docs_site` 2 passed; `process_report.py --check` names generated pages only | yes |
+
+**T, the mesh trend of v**
+
+| Re | n | Largest error | At x | RMS error | Largest error of u |
+|---|---|---|---|---|---|
+| 400 | 40 | 0.01232 | 0.8594 | 0.00874 | 0.01624 |
+| 400 | 80 | 0.00194 | 0.9453 | 0.00102 | 0.00323 |
+| 400 | 160 | 0.00518 | 0.9453 | 0.00260 | 0.00184 |
+| 1000 | 32 | 0.07824 | 0.9063 | 0.04629 | 0.07923 |
+| 1000 | 64 | 0.01337 | 0.9063 | 0.00721 | 0.01833 |
+| 1000 | 128 | 0.01123 | 0.9453 | 0.00578 | 0.00443 |
+
+The solution converges: the RMS difference of v between meshes falls from 0.00896 to 0.00215 at Re 400 (order 2.06) and from 0.03915 to
+0.01226 at Re 1000 (order 1.67).
+
+**The error against Ghia does not fall with the mesh, because the table has an error of its own there.** At x = 0.9453 the run passes through the table's value and
+goes on past it: at Re 1000 -0.33636, -0.38432, -0.40311 against -0.39188. Two open sources read after the runs show which side is right
+(`docs/reference-data.d/1331-F-028.part`); they set no limit:
+
+| Re 1000, x | Ghia | rcfd, n = 128 | Botella and Peyret, spectral (copy of the University of Bonn) | Erturk et al., 601 x 601, interpolated |
+|---|---|---|---|---|
+| 0.9063 | -0.5155 | -0.52076 | -0.526439 | -0.5257 |
+| 0.9453 | -0.39188 | -0.40311 | -0.410375 | -0.4092 |
+| 0.9531 | -0.33714 | -0.34812 | -0.355321 | -0.3544 |
+| 0.9609 | -0.27669 | -0.28687 | -0.293687 | -0.2929 |
+| 0.9688 | -0.21388 | -0.22183 | -0.227923 | -0.2273 |
+
+Against the spectral column rcfd is within 0.0073 at all 15 points; Ghia's own table is up to 0.0185 from it.
+
+**What follows for the limit.** An exact solution would score about 0.0185 of the allowed 0.02 at Re 1000. A finer mesh there would therefore come closer to the limit,
+not away from it: extrapolated from n = 64 and 128, v at x = 0.9453 is -0.409 with order 2 (error 0.017) and -0.415 with the order 1.35 observed at that point
+(error 0.023, above the limit). The pass holds for the registered meshes, those of the u comparison, and n = 256 was not run.
+
+**The misprint** (Re 400, x = 0.9063, not scored): rcfd gives -0.38467 (n = 80) and -0.38847 (n = 160) against the printed -0.23827, 0.146 and 0.150
+apart. On every other point of that column the error is at most 0.0052 on these meshes. Had the point been scored, V4 would have been missed.
+
+**Disclosures.** The Re 1000 test took 139 s, on the loaded machine; its time on an idle one was not measured, so by the registered rule it is
+`#[ignore]` as heavy. In the normal suite only Re 400 on n = 80 runs (6 to 13 s). `rustfmt --check` was run on the one new Rust file instead of `cargo fmt`.
+A web search for a second source of v was made after the results were known.
+
+**Not run**: `--lib` of `rcfd-fv` and `baseline_hashes` (no library file is changed), a hosted gate, n = 256.
+
+Size (agent), actual: done; 0; 1; 0; about 200000
+
+**Decision by the rule: done.** V4, V10, C, U, N and M1 hold. No limit, mesh, scheme or point was changed after the registration.
+
+## For the lead: roadmap entries
+
+Status proposed: F-028 done, gap removed. The proposal is `docs/roadmap/proposals/1331-F-028.json`.
+
+> ADR 1331, 2026-12-22, done: v on the horizontal centreline of the cavity against Ghia's Table II, limit 0.02 of the lid speed, on the meshes of the u comparison: Re 400 0.0019 (n = 80) and 0.0052 (n = 160) over 14 points, Re 1000 0.0112 (n = 128) over 15 points. The point Re 400, x = 0.9063 is a misprint of the table (ADR 0064) and was left out before the runs. At Re 1000 Ghia's table is itself up to 0.0185 from the spectral values of Botella and Peyret (secondary copy), and rcfd is within 0.0073 of them, so a finer mesh would come nearer to the limit; n = 256 was not run.
