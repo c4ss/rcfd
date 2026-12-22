@@ -58,3 +58,40 @@ writer is changed only by an amendment. A fault of the check script or of the ex
 
 **Not covered**: the graphical program with a mouse; other versions of ParaView; the finite-element files of F-377 (`fe_vtu_string`), whose own check stays open in ADR 0278;
 the CGNS and EnSight files of F-103; binary data. The check is not part of CI: the example and the script are kept so that it can be repeated.
+
+## Addendum 1: results (2026-12-22)
+
+Registration: c1cce3858, with the count of files corrected in 12b0d6859. ParaView 6.1.1, the pinned image, `--network none`, one folder mounted. All eight files were written by the code of the base.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| O | 8 of 8 | 8 of 8, no error or warning when opened | yes |
+| V | bit for bit | 24 comparisons of arrays, every value equal bit for bit | yes |
+| N | equal | cells, point coordinates and bounds equal in all 10 data sets | yes |
+| G | <= 1e-9 | worst 4.4e-15 (volumes), 2.2e-16 (areas) | yes |
+| T | 0.5, 2, 6 | 0.5, 2, 6, with U, p and speed equal at each | yes |
+| P | >= 2 %, >= 3 colours | 2.6 % (`wall_walls.vtp`) to 28.1 %; 157 colours or more. Four of the eight were looked at (`flow.vtu`, `wall_walls.vtp`, `tet.vtk`, `parts.pvtu`): the channel, its two walls, the box; the two pieces of `parts.pvtu` fill the same box, so their colours mix | yes |
+| M1 | V fails | 1.598987166613101 made 1.598987166613102: V of `p` fails, nothing else | yes |
+| M2 | O, V or N fails | O, N, V, G and P fail for `flow.vtk` | yes |
+| M3 | T fails | time 2 made 2.5: T fails | yes |
+| Q | clean | rustfmt and clippy of `rcfd-api` clean, `docs_site` passes, `process_report.py --check` names only `docs/adr/index.md` (generated) | yes |
+
+No writer was changed.
+
+**Corrections.** Example: `Case::parse_toml` for a function that does not exist; the tolerances 1e-14, the smallest a case accepts, for 1e-30. Script: `pvpython` sends `print` to the VTK output
+window that the script replaces, so the first run on the files showed no result line (exit status 0); the lines now go straight to the standard output, and the run was repeated. No limit was touched.
+
+ParaView also logs "bad X server connection" to the error output: the container has no display and it falls back to drawing off screen.
+
+**Disclosed.** Before the lead's conditions arrived I had begun to build an image of my own with ParaView from a distribution; it was removed with its build cache and never used. The container and the
+pinned image were removed after the runs. Four pictures were passed only by the numbers of P.
+
+Size (agent), actual: done; 1; 0; 0; about 90000
+
+**Decision by the rule: done.** O, V, N, G, T and P hold; M1 to M3 are caught.
+
+## For the lead: roadmap entries
+
+Status proposed: F-070 done, gap removed. The proposal is `docs/roadmap/proposals/1336-F-070.json`.
+
+> ADR 1336, 2026-12-22, done: eight files written by rcfd (.vtu of a flow and of tetrahedra and prisms, .vtp of the walls, .pvd with three times, legacy .vtk, .pvtu) opened in ParaView 6.1.1 (the maker's public image, pinned by digest, no network): no error or warning, cells, points and bounds equal, every solver array equal bit for bit, cell sizes within 4.4e-15, the three times right, each file drawn. Three mutated files are caught. No writer changed. Example vtk_set_f070 and scripts/check_paraview_f070.py repeat it by hand; not in CI. Not covered: fe_vtu_string (ADR 0278), CGNS and EnSight (F-103), other ParaView versions.
