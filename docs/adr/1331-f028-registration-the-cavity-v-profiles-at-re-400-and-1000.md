@@ -37,8 +37,8 @@ ivan-pi/caa6c6737d36a9140fbcf2ea59c78b3c; the file agrees with it at every point
 | Re 400, x = 0.5: 0.05186 or 0.05188 | two copies against one | **kept**, in the same way |
 
 Why the misprint can be told without a result of the solver: in the same column the neighbours are -0.44993 (x = 0.8594) and -0.22847 (x =
-0.9453). Between them the printed value would make v fall by 0.21 over 0.047 and then by 0.01 over 0.039, and rise again to a slope of 0.8 per
-unit length after it. The columns of Re 100 and 1000 have no such step. No value is put in its place: none of the copies has one.
+0.9453). With the printed value v would rise by 0.21 over the first 0.047, by 0.01 over the next 0.039, and by 0.036 over the 0.008 after that
+(x = 0.9531): slopes of 4.5, 0.25 and 4.6. The columns of Re 100 and 1000 have no such step. No value is put in its place: none of the copies has one.
 
 The walls x = 0 and 1 are boundary values (0) and prove nothing; they are not counted. This leaves **14 points at Re 400 and 15 at Re 1000**.
 
@@ -66,7 +66,7 @@ those of `cavity.rs`. No existing test, golden or library file is changed.
 | V4 | Re 400, n = 80 and n = 160: largest error of v over the 14 points | <= 0.02 on each | F-028 acceptance and note | 0.003 to 0.01 (u: 0.0033 and 0.0018) | 2 | validation |
 | V10 | Re 1000, n = 128: largest error of v over the 15 points | <= 0.02 | the same | 0.004 to 0.015; largest near the minimum of v at x = 0.9063 | 1.3 | validation |
 | C | every run converges | change < 1e-7 within 12000 iterations | ADR 0060 C6 | holds | exact | code verification |
-| U | the largest error of u on the same solutions, against the recorded 0.00326 (Re 400, n = 80), 0.00184 (n = 160) and 0.00444 (Re 1000, n = 128) | within 1e-4 | F-028 note; ADR 0060 addendum | 1e-5 | 10 | code verification: the runs are those of the u comparison |
+| U | that the runs are those of the u comparison: the largest error of u on the same solutions, against the recorded 0.00326 (Re 400, n = 80), 0.00184 (n = 160) and 0.00444 (Re 1000, n = 128) | within 1e-4 | F-028 note; ADR 0060 addendum | 1e-5 | 10 | code verification |
 | T | the largest and the RMS error of v on every mesh of both sequences, and the observed order of the RMS difference between meshes | none (reported) | the brief ("the mesh trend") | order 1.5 to 2 | n/a | solution verification |
 | N | negative control: the profile at Re 400, n = 80 against the Re 100 and the Re 1000 column | > 0.02 each | the rules | above 0.1 | 5 | code verification |
 | M1 | mutation: the linear-upwind face value without its gradient term (first-order upwind), committed as `cavity_v_profiles_f028.mutation.patch`; the Re 400 test must fail at V4 | caught | the rules | error 0.05 at n = 80 | 2.5 | code verification |
