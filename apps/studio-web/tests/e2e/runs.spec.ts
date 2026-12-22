@@ -254,9 +254,11 @@ test('G7: a run goes on when the Studio is closed and when it is killed; on each
   await until(() => (r.status(longRun!).step > atClose.step + 20 ? true : null), 30_000, 'the run to go on after the Studio closed');
   expect(alive(solverPid!)).toBe(true);
 
-  // F-1239 (ADR 1244): the runner's step every 20 ms from here, so that the step shown below is held to a time, the
-  // Studio's own period of reading an active run's progress (src/main/project/session.ts, poll: RUN_POLL_MS, looked at
-  // every FEED_POLL_MS), and not to a count of steps, which a solver of another speed passes in another time
+  // F-1239 (ADR 1244), F-1164 (ADR 1289): the runner's step every 20 ms from here, for a lower bound of the step shown below
+  // in time: the Studio's own period of reading an active run's progress (src/main/project/session.ts, poll: RUN_POLL_MS,
+  // looked at every FEED_POLL_MS). The bound applies only to a look made at least that period after this line; an earlier
+  // look is held to the step at the close alone. In the 80 hosted runs of ADR 1289 Addendum 5 every first look came
+  // earlier and passed. That the step shown is recent is checked by runs-f1164.spec.ts.
   const history: { at: number; step: number }[] = [{ at: Date.now(), step: atClose.step }];
   const noting = setInterval(() => {
     try {
@@ -275,7 +277,8 @@ test('G7: a run goes on when the Studio is closed and when it is killed; on each
   await expect(rowOf(p2, longRun)).toBeVisible();
   await expect.poll(() => shownRunnerState(p2, longRun!), { timeout: 10_000 }).toBe(r.status(longRun).state);
   await expect(rowOf(p2, longRun).getByRole('img', { name: 'Running', exact: true })).toBeVisible();
-  // the step shown is the runner's, between what status.json said one reading period before and just after reading the page
+  // the step shown is one after the close and not ahead of status.json just after reading the page; and, for a look late
+  // enough (above), not behind what status.json said one reading period before
   try {
     await expect
       .poll(
