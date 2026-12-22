@@ -12,7 +12,7 @@
 
 use crate::case::Case;
 use crate::solid_case::SolidCase;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// One file (or folder) a case reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +40,22 @@ pub fn refusal(case: &Case, input: &CaseInput) -> Option<String> {
         "restart.source_case" => crate::restart::source_case_errors(case).pop().map(|d| d.message),
         _ => crate::case::refused_file(case, &input.file, "file"),
     }
+}
+
+/// `p` with each `..` taken back by name: two names of one place are equal, two links to one file are not, for a site needs
+/// the file at both.
+fn plain(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Every file `case` reads, in a fixed order (mesh, chemistry, tables, user functions, restart).
@@ -74,9 +90,8 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
         .filter(|(file, _)| !file.is_empty())
         .map(|(file, key)| input(key, file))
         .collect();
-    let real = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
     let mut add = |i: CaseInput| {
-        let new = !out.iter().any(|o| real(&o.path) == real(&i.path));
+        let new = !out.iter().any(|o| plain(&o.path) == plain(&i.path));
         if new {
             out.push(i);
         }
