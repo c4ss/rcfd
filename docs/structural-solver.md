@@ -29,12 +29,13 @@ still partial by a missed check (F-378, F-381, F-383, F-384, F-386; see "Not the
 * A direct solve (envelope or sparse `L D L^T`), preconditioned conjugate gradients, reactions, strain and stress recovery, von
   Mises and principal stresses, strain energy.
 * The consistent mass matrix and the lowest natural frequencies and mode shapes.
-* Output to `.vtu`, and the [solid case file](solid-case-file.md), a TOML file of its own run by a library function.
+* Output to `.vtu`, and the [solid case file](solid-case-file.md), a TOML file of its own run by `rcfd solid`, the
+  MCP tool `solid_run` or a library function.
 
 Packages of the intermediate and advanced tiers (beams, shells, rotating parts, cyclic symmetry, dynamics, nonlinear materials
 and others) have been added one by one. Each is a roadmap item of the category "Structural solver"; the
-[detailed roadmap](ROADMAP.md) gives the status and the limits of each one. There is no CLI command and no MCP tool for the
-structural solver yet: it is used from Rust or through the solid case file.
+[detailed roadmap](ROADMAP.md) gives the status and the limits of each one. It is used from Rust or through
+the solid case file, which `rcfd solid` and the MCP tools `solid_check` and `solid_run` run (F-405).
 
 ## Shells under pressure on curved meshes
 
@@ -303,11 +304,12 @@ above (the fan-blade demonstration is F-387) are not repeated.
 
 Not built (todo):
 
-* No CLI subcommand and no MCP tool (F-405). No `[solid]` table in the flow case (F-404). The case file covers none of
-  the intermediate and advanced tiers (F-403, F-435; single keys F-533, F-565, F-605, F-616, F-621, F-625, F-652,
-  F-688, F-660, F-842, F-509).
-* No fan-rotor demonstration (F-406, F-436) and no public coupled benchmark (the elastic flag, F-434).
-* Shells on the linear dynamic paths (F-630). The existing smoothed-aggregation CG still refuses structures (F-640).
+* No `[solid]` table in the flow case (F-404). Single keys the case files do not have: F-605, F-625, F-652, F-688, F-660,
+  F-509.
+* The fan-rotor demonstration is partial (F-406), the one on the 120 mm fan is not started (F-436), and there is no
+  public coupled benchmark (the elastic flag, F-434).
+* Shells on the linear dynamic paths by default (F-982); they run on request (F-630). The existing smoothed-aggregation
+  CG still refuses structures (F-640).
 * Held or waiting: F-462, F-678, F-658, F-694 (default or schema changes), F-798 (6.35 roof), F-655 (heavy record).
 
 Built, but the item is partial (a registered check missed, or the maintainer has not closed it):

@@ -114,7 +114,8 @@ they come from [`[shell_sections.<name>]`](solid-case-file.md#shell-sections) (F
 - a physical name used for both a surface group and a volume group;
 - a surface element in two shell groups.
 
-Mixed linear and quadratic volume elements, 27-node hexahedra, prisms and pyramids are refused too. A solid case with
+Mixed linear and quadratic volume elements, 27-node hexahedra and pyramids are refused too, and so are prisms unless the
+solid case sets `mesh.prisms = true` (6- and 15-node prisms, F-1160). A solid case with
 `[shell_sections.<name>]` tables uses this reader, with the element sets of the tables as the shell groups. A solid case
 without them, the flow case and the command line read Gmsh files as before.
 
