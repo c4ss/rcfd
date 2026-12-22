@@ -78,3 +78,16 @@ fails is a result and is not repeated to get another.
 
 **Not covered**: other Python versions (ADR 1171 did 3.9.13 on Windows), macOS, ARM, a published wheel, a schedule.
 `test_cavity.py` and its patch are not edited. No default of the solver can change: no source file is touched.
+
+## Addendum 1 (2026-12-22): the first dispatched run stopped before the test; the crate's lock file corrected
+
+The temporary trigger of D6 was needed: the dispatch was refused (404, not on the default branch). Commit 62716739a added it,
+its push run 51073703024 was skipped (no job ran), and 5c44b82f5 removed it; the file is again that of 35b25a209.
+
+Run 51073823913, dispatched at 5c44b82f5, stopped at W1 on both platforms (Windows after 7 min 7 s, Linux after 3 min 14 s), before any
+test: `cannot update the lock file .../python/rcfd-py/Cargo.lock because --locked was passed`. The fault is not in the workflow but
+on main: 88eec15c5 (F-014, ADR 1212, 2026-12-16) gave `rcfd-io` the dependency `miniz_oxide = "=0.9.1"` and updated the root's
+lock file, not the one of `python/rcfd-py`, which is outside the root workspace. The design stays, `--locked` included. The
+correction, committed with this addendum and before the next run, is the one missing line `"miniz_oxide 0.9.1"` under `rcfd-io` in
+`python/rcfd-py/Cargo.lock`, written by hand as it stands in the root's file; the package itself was already listed there, so no
+crate or version is added. By the decision rule the stopped run is not a measurement.

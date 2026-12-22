@@ -62,7 +62,10 @@ sim.field("U"); sim.cell_centres()      # (n, 3) arrays
 `python/rcfd-py/tests/test_cavity.py` runs the Re = 100 cavity in-process and checks that the arrays equal the CLI's
 `solution.vtu` bit for bit and that u on the vertical centreline is within 2 % of the lid speed of Ghia et al. (1982); it
 needs `RCFD_BIN`, the path of a release `rcfd`. Run it from the repository root:
-`python -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py`. No CI job builds the wheel yet.
+`python -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py`. The workflow `.github/workflows/python-wheel.yml`
+([ADR 1324](adr/1324-f1215-registration-ci-job-for-the-python-wheel.md)) builds the wheel on Windows and Linux, runs this test
+in a fresh Python 3.14 environment and checks that the committed mutation is caught. It is started by hand
+(`gh workflow run python-wheel.yml --ref main`) and uploads nothing.
 
 ## Not delivered
 
