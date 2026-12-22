@@ -94,6 +94,10 @@ traction = [0.0, 0.0, "-100 kPa"]
 
 - Static: the `.vtu` of `rcfd_post::solid_output::write_solid_vtu` (displacement, nodal stress, von Mises, principal stresses
   and directions, reactions; element stress). Modal: the mesh with one point array `mode_<k>` per mode.
+- Where elements of two materials share a node, the nodal stress is averaged over each material alone, weighted by the element volumes, and
+  the arrays and the report show the material whose average has the largest von Mises stress there (the first in the order of the tables if
+  equal; [ADR 1333](adr/1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md)). The stress jumps across such an interface;
+  the element stress shows both sides. `[fatigue]` still refuses such a mesh.
 - The report (`format` = `rcfd-solid-report/1`): `mesh` counts, `unknowns`; static: `displacement` (largest magnitude and its
   node, componentwise minimum and maximum), `stress` (largest nodal and element von Mises), `reactions` (per constraint the sum
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
@@ -653,10 +657,8 @@ no effect on the result. `set` and `element_set` together are refused.
   Arithmetic 6); for a region that turns noticeably in its modes, use a stiff material instead.
 - A stiff material in the place of the key: a factor of 1e3 to 1e6 on Young's modulus approaches the rigid result as one over the
   factor. At 1e9 rounding can exceed what is gained, above all where the region is held by a slender part.
-- Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a plain static run refuses a mesh
-  where elements of two material tables meet (its nodal stress averages over one material), so there the region needs the table
-  of its neighbours; a modal run can refuse a rigid region that is held by springs far softer than its material (`K is not
-  symmetric`): give the region a lower modulus.
+- Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a modal run can refuse a rigid region that
+  is held by springs far softer than its material (`K is not symmetric`): give the region a lower modulus.
 - `validate_case` and `inspect_mesh` give the element set the role `rigid`. The role is by name: another set that lies inside the
   region is still shown as `deformable`. The key is not in a schema listing or `list_features`.
 - With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is
