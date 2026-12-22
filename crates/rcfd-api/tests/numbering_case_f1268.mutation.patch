@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test numbering_case_f1268 k1_k2_a_renumbered_file_gives_the_same_run
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test numbering_case_f1268 k5_the_call_reaches_the_smoothing
 diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
 index 419a36a6d..766590dec 100644
 --- a/crates/rcfd-api/src/dynmesh.rs

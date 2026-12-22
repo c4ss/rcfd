@@ -1,8 +1,9 @@
 //! ADR 1353, F-1268: `Simulation::set_independent_of_numbering` on runs from a case file. Rows K1 (a file and the same mesh with
 //! its nodes and the first corners of its hexahedra in a random order give the same steady, transient, smoothed and strongly
-//! coupled run), its control K2 with the corrected row K2b of amendment 3, K3 (the call reaches the layered step) and K4 (the
-//! coupled solver refuses it), with the limits registered before this file existed. The library rows are in
-//! `numbering_paths_f1268.rs` of rcfd-fv. The case texts are assembled, so `rules_w19c` E2 does not evaluate them.
+//! coupled run), its control K2 with the corrected row K2b of amendment 3, K3 and K5 (the call reaches the layered step and the
+//! smoothing, K5 by amendment 4) and K4 (the coupled solver refuses it). Each limit was registered before its row was written.
+//! The library rows are in `numbering_paths_f1268.rs` of rcfd-fv. The case texts are assembled, so `rules_w19c` E2 does not
+//! evaluate them.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -300,6 +301,32 @@ fn k3_the_call_reaches_the_layered_step() {
         d,
         APART
     ));
+}
+
+/// The points follow from the prescribed motion and the smoothing alone (ADR 1353, amendment 4).
+#[test]
+fn k5_the_call_reaches_the_smoothing() {
+    with_files("k5", |first, _| {
+        let text = case(first, &kinds()[2].1);
+        let points = |independent: bool| {
+            let mut s = simulation(&text);
+            if independent {
+                s.set_independent_of_numbering(true).unwrap();
+            }
+            for _ in 0..STEPS {
+                s.step();
+                assert!(s.failure().is_none(), "{:?}", s.failure());
+            }
+            s.geom.mesh.points().to_vec()
+        };
+        let d = off(&points(true), &points(false));
+        assert!(met(
+            "K5 the smoothed points with and without the call",
+            d >= APART,
+            d,
+            APART
+        ));
+    });
 }
 
 #[test]
