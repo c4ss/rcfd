@@ -1,0 +1,160 @@
+# ADR 1310: F-1264 and F-1265 registration: a project run reads inside its project, solid_run writes inside its root
+
+Status: **REGISTERED 2026-12-22, written before any code of F-1264 and F-1265 and before any run of their checks.** Results go in
+addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief
+`docs/adr/briefs/f1264-project-run-sandbox.md` ([the brief](briefs/f1264-project-run-sandbox.md)) and follows
+`docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1264-project-run-sandbox`, base
+2d22d2325, scratch folder `E:/projects/cfd/w49i-work/f1264-project-run-sandbox-scratch`.
+
+Size (agent): done; 0; 0; 0; 400000
+
+## The acceptances (from the brief), by clause
+
+**F-1264.** (a) A run started through the runner has the project as its `Case::sandbox`: each file key of
+[ADR 1303](1303-f1261-registration-the-solid-case-of-inertia-from-stays-inside-the-project.md)'s table, with `restart.from`,
+`restart.source_case` and the source of a mesh recipe behind a link, is refused at its key when it leads outside the project, on at
+least two seeded cases per key; (b) `rcfd run` started by hand without the option keeps its bytes; (c) cases inside the project keep
+theirs. From the brief: (d) the refusal says how to bring the file in; (e) no shipped example, evaluation case or Studio fixture depends on an
+outside file, or it is listed; (f) a case that validates runs, and one that does not is refused.
+
+**F-1265.** (g) `solid_run` refuses with 1004 at the key, before anything is written, a `mass_properties.file`,
+`random_vibration.table` or `random_vibration.stress_table` that leads outside the root, on at least two seeded cases each; (h) the list
+of output keys comes from one place in rcfd-api, and a test fails when an output key is missing from it; (i) files inside the root keep
+their bytes.
+
+## What was read
+
+rcfd-runner: `runner.rs` (`estimate`, `case_dir`, `program`, `solver_cmd`, the launch, `finalize`), `store.rs`, `mesh.rs`, `client.rs`,
+`site/remote.rs` (`list_inputs`), `site/agent.rs`. rcfd-cli: `main.rs` (`load_case`, `load_case_in`, `cmd_run`), `cmd_w19c.rs` (`check_inputs`, the
+chain). rcfd-workspace: `solid_run.rs`, `runs.rs`, `meshes.rs`. rcfd-mcp: `solid.rs`, `project.rs`. rcfd-api: `case.rs`, `chemistry.rs`,
+`exprs.rs`, `udf.rs`, `restart.rs`, `chain.rs`, `inputs.rs`, `inertia_from.rs`, `runctl.rs`, `sim.rs`, `sim/restart.rs`, `validate_case.rs`,
+`solid_case.rs` and its modules. rcfd-io: `recipe.rs`, `openfoam.rs`. The diff of branch `f1034-land`. No external source.
+
+**Where the command of a run is built.** One place: `Runner::solver_cmd`, used by the pre-launch check and by the launch. `start_run`, solid
+runs (`rcfd-solid-run`), chains, sweeps, studies, reruns, continued runs, the Studio and the agent of a site all reach it. A run on a
+site first lists its input files here, with `rcfd check --inputs` (`list_inputs`), before it uploads them: that is the second place that
+reads. `Store::mesh_of` also hashes the mesh file when a run is submitted.
+
+## Design
+
+**D1. An option, `--root <dir>`** (the name `rcfd serve` and `rcfd-mcp` use), of `rcfd run`, of `rcfd check --inputs` and of
+`rcfd-solid-run`. An environment variable would be a line shorter, but an older solver would ignore it without a word and read outside;
+an unknown option is refused. The runner passes the absolute project folder in `solver_cmd` and in `list_inputs`. It confines what the
+**case** names; files named on the command line (`--continue-from`, `--out`) are the caller's own. Without it nothing changes.
+
+**D2. The readers under `Case::sandbox`**, each asked with `case::outside_sandbox` (ADR 1303 D1, D2) before the file is read:
+
+| Key | Refused by | At |
+|---|---|---|
+| `mesh.file` of a flow case; the files of an OpenFOAM folder; `source.path` of a recipe | the mesh build | `mesh.file` |
+| `chemistry.mechanism`, `.thermo`, `tables.<n>.file`, `udf.<n>.file` | their readers | the key |
+| `restart.from`, `restart.source_case` | `restart::check`, at the load | the key |
+| what the source case itself names (its `mesh.file`, its data files) | `Simulation::new`, before the mesh is built | `restart.source_case` |
+| `motions.<n>.inertia_from.solid_case` and its files | already (ADR 1303) | the key |
+| `mesh.file`, `superelements.<n>.file` of a solid case | `rcfd-solid-run`, before the build | the key |
+
+**D3. The readers of chemistry, tables and udf refuse every `..` under a sandbox today** (`sandbox_contains`), also one that stays inside:
+a case in `cases/` with `../data/x.csv` runs now and would stop (c). They change to `outside_sandbox` with their own words kept. So the service and
+`validate_case` accept such a file now, which (f) needs. It is wider only for paths that stay inside the root. `sandbox_contains`
+stays for its test.
+
+**D4. How to bring the file in.** The runner appends to a reason that holds "outside the sandbox": the run reads only files inside the
+project; bring the file in with `import_mesh` (a mesh) or copy it into the project, and name it there. One function, used for the
+pre-launch check, the end of a run and the inputs of a site run.
+
+**D5. The mesh hash of a submitted run** is not taken of a mesh outside the project; the path is still recorded.
+
+**D6 (F-1265). One list.** `solid_case::OUTPUT_KEYS` names the seven output keys, and `SolidCase::output_files()` gives the key and the name
+of each one the case has; `solid_run` asks `in_sandbox` for each. Seven keys: `output.vtu`, `output.report`, `reduction.file`,
+`rotating.table`, `mass_properties.file`, `random_vibration.table`, `random_vibration.stress_table`.
+
+**Where F-1034 meets this.** Its gate is in `crates/rcfd-workspace/src/runs.rs` (`start_run`, `start_solid`: `self.gate(&path, ..)`), before the
+submit; this item is behind the submit, in the runner. No file of the two branches' logic is shared: `runs.rs`, `project.rs` and
+`revisions.rs` are not touched here. With both, `start_run` refuses an outside `mesh.file` at the gate, and the runner refuses what comes
+without a gate (reruns, sweeps, the command line, a file changed since). For this reason the test starts its runs with the runner's
+client, not with the tool.
+
+**(e), read before any run.** Over 280 tracked case files and snapshots: the six example projects name files only in `wind-tunnel` (four
+cases and four snapshots in each of two copies, `../meshes/naca0012-ogrid`, inside the project). `cases/channel/profile_inlet.toml` (no project) names
+a table beside it. The Studio's fixtures write `m.msh` beside the case, or generator cases. The evaluation projects of the tests name
+`../meshes/..` inside their folder. None depends on an outside file; T4 holds the examples.
+
+These choices are taken on the maintainer's standing instruction (take the recommended option).
+
+## Checks
+
+Test `crates/rcfd-mcp/tests/project_inputs_f1264.rs`: a folder with `project/` and `outside/`; every outside file is a good one, so only the
+place can refuse it. Seeds, for each key one by `../..` and one by absolute path: `mesh.file`, `chemistry.mechanism`,
+`chemistry.thermo`, `tables.t.file`, `udf.u.file`, `restart.from`, `restart.source_case`, `inertia_from.solid_case`, and of a solid case
+`mesh.file`, `superelements.half.file`; for the recipe two sources behind a junction or link to a folder outside (a mesh file, a mesh
+folder); for the source case also one inside whose `mesh.file` is outside. In all 23. The controls are the same cases with the files inside the project,
+named through `..`, and one behind a link that leads inside.
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| T1 | a, d | the 23 seeds as runs through the runner: state `failed`; the reason names the key, "outside the sandbox", and `import_mesh`; no `launched` event | 23 of 23 | acceptance | met | exact | code verification |
+| T2 | a | with `mem_mb` declared (no pre-launch check) the `../..` seeds of `mesh.file`, `restart.from`, solid `mesh.file`: `failed`, the same words, no step | 3 of 3 | acceptance | met | exact | code verification |
+| T3 | a | `rcfd check --inputs --root` on the flow seeds of `mesh.file`, recipe, tables, `restart.from`, `restart.source_case`: exit 3 with the key and "outside the sandbox", no hash; the same without `--root`: exit 0 | all | D1 | met | exact | code verification |
+| T4 | e | `rcfd check --inputs --root <its project>` on every case of the example projects | exit 0 for all | acceptance | met | exact | code verification |
+| V1 | f | tool `validate_case` on the 23 seeds: an error for each; on the controls whose files are not behind a link: no error for a missing or outside file, and their runs end `finished` | all | brief | met | exact | code verification |
+| E1 | c | the controls through the runner: digest of `residuals.jsonl` without times and of the files in `output/` that repeat on the base, against the base | equal | acceptance; [tolerances](../process/tolerances.md), bit-identity | equal | exact | unchanged default output |
+| E2 | b | `rcfd run` and `rcfd-solid-run` by hand without `--root` on the `../..` seeds: they run; digest of their output files as in E1, against the base | equal | acceptance | equal | exact | unchanged default output |
+
+Test `crates/rcfd-mcp/tests/solid_outputs_f1265.rs`:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| O1 | g | the three keys by `../..` and by absolute path, and the four older keys by `../..`: 1004, the message names the key, no file or folder is made in or outside the root | 10 of 10 | acceptance | met | exact | code verification |
+| O2 | h | every string key of the public schemas of the solid case is an output key of `OUTPUT_KEYS`, one of the two input keys, or in the test's list of names that are no file; the list and the schemas agree both ways | all | acceptance | met | exact | code verification |
+| O3 | h | every `fs::write(` and part-file write in the sources of the solid case names, in its statement or its function, only keys of `OUTPUT_KEYS`, and each of the seven is written somewhere | all | acceptance: keys read outside the schema | met | exact | code verification |
+| O4 | i | runs with the seven keys inside the root: accepted; the files found are the names of the list; their digest against the library's own run on the base | equal | acceptance | equal | exact | unchanged default output |
+
+Both:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B1 | b, c, i | unedited: `baseline_hashes`, the lib tests of rcfd-api, rcfd-runner, rcfd-workspace, rcfd-mcp; the tests of tables, udf, chemistry, F-1261, the service's folder, chains and restarts; of the runner W47b, wfix, run records, sites, continued runs; in rcfd-mcp of `validate_case`, `solid_run`, structural runs, project runs, recipes, run records, sites; `solid_run_f990`, `solid_run_shells_f1040` | pass, or fail the same way on the base | rule 3 | pass | exact | unchanged default output |
+| Q1 | rule 7 | `fmt_check.py` and clippy `-D warnings` of the touched crates, `docs_site` (once before the run, once in it), both proposals, every tracked `*.mutation.patch` applies, `process_report.py --check` (only `docs/adr/index.md` may be not current) | as stated | the rules | met | exact | code verification |
+
+**Mutations**, each on a `git archive` copy with a `CARGO_TARGET_DIR` of its own, run once:
+
+| Id | Change | Must be caught by |
+|---|---|---|
+| MU1 | `solver_cmd` passes no root | T1, T2 (committed as `project_inputs_f1264.mutation.patch`) |
+| MU2 | the mesh build does not ask | T1 |
+| MU3 | the source of a recipe is not asked for | T1 |
+| MU4 | `restart::check` does not ask | T1 |
+| MU5 | the files of the source case are not asked for | T1 |
+| MU6 | the tables' reader refuses every `..` again | E1 or V1 |
+| MU7 | the solid driver does not ask | T1 |
+| MU8 | `list_inputs`' command ignores the root (`check --inputs` drops it) | T3 |
+| MU9 | `mass_properties.file` is missing from the list | O1, O2 (committed as `solid_outputs_f1265.mutation.patch`) |
+| MU10 | `random_vibration.table` is missing from the list | O3 |
+
+Additive golden edits, in one commit of their own: the rows of `apps/studio-web/capabilities/inventory.json` (and the counts and the report made
+from it) for the option's help lines.
+
+### The registered run
+
+Release, `CARGO_BUILD_JOBS=2`, `CARGO_TARGET_DIR` under the scratch folder. The digests are recorded first, on a copy of the base. Then each test
+once, B1, Q1, the mutations, and one hosted gate read by the lead.
+
+## Decision rule
+
+F-1264 is **done** if T1 to T4, V1, E1, E2, B1 and Q1 hold in the one run and MU1 to MU8 are caught; F-1265 if O1 to O4, B1 and Q1 hold and MU9 and
+MU10 are caught; else **partial**, with the misses named. A miss is recorded as a miss. A faulty test set-up is amended openly without changing a
+limit, and the first test is kept as an ignored record.
+
+## Not covered
+
+Hard links; a link changed between the check and the reading; a case file submitted from outside the project (its text is copied into the
+run, and its input files are refused like any other outside file); links that lead inside, which a run accepts and `validate_case` refuses for
+`mesh.file` (`resolve_mesh_file` follows none); the solid case of `inertia_from`, which `check --inputs` does not list, so a site run
+does not carry it; where a project run of a solid case **writes** (its output names are joined to the run's folder and not asked);
+a site whose own runner is older. The runs on a site are tested through the command they use, not on a site.
+
+## Open questions for the maintainer
+
+None.
