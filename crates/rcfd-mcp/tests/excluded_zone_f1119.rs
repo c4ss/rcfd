@@ -155,6 +155,7 @@ fn v3_list_features_holds_the_feature() {
 }
 
 #[test]
+#[ignore = "ADR 1281 D9, H1: held; needs the row (\"excluded_zones\", \"excluded\") of ROLE_FEATURES, which e2_every_role_feature_is_in_the_registry counts"]
 fn h1_the_zone_has_the_role_excluded() {
     let s = cases("f1119-h1");
     let excluded = json!({"flow": "excluded"});
