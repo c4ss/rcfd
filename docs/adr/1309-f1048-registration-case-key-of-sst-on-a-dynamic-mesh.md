@@ -126,3 +126,58 @@ keeps the refusal.
 | P7 | AG from the case file: the channel that translates with its walls at -0.6, `piso` and `pimple` (2 outer), 20 steps, against the SST case at rest in the frame of the walls: velocity, pressure, k, omega, nu_t | `<= 1e-9`, relative | ADR 0033 G3, as AG | 7e-13 | 1.5e3 | code verification |
 
 3. **MP1 is asked again**, of P7. The decision rule reads "all of P met, P7 included, MP1 to MP3 caught".
+
+## Addendum 1: results (2026-12-22)
+
+The re-run rows were run twice, each run once and complete: on 7a704ce40, before the key and the merge, and on 72ec3f671, with both keys and the approved test edits. The values are equal but for the recorded times.
+
+| Row | Limit | Measured on 72ec3f671 | Met |
+| --- | --- | --- | --- |
+| F1; F2 | `<= 1e-10`; `<= 1e-12` | `<=` 1.86e-15; `<=` 1.70e-15 | yes |
+| F3 | `<= 5e-3` | 6.26e-5, 6.61e-4 | yes |
+| FC1; FC2; FC3 | `<= 1e-10`; `<= 1e-12`; `<= 1e-12` | 6.00e-14; 7.51e-15; 1.69e-14 | yes |
+| FC4 | `<= 1e-12` m; `>= 0.01` m | 0; 0.102 m | yes |
+| C1 | `<= 1e-2` | 2.74e-3 | yes |
+| C2 | `<= 3e-2` | 8.95e-3 | yes |
+| B1; B2 | `<= 1e-12`; `<= 1e-10` | 2.21e-14; 8.02e-16 | yes |
+| B3 | recorded | 9.214e-3 | recorded |
+| Z; K | equal bits; `<= 1e-12` | equal; 0 | yes |
+| AG, four cases | `<= 1e-9` | worst 6.5e-13 | yes |
+| AS | `<= 1e-12` m; `>= 0.1` m | 0; 0.141 m | yes |
+| FZ | recorded | 2.752696e-2 N/m, largest nu_t 1.574342e-3 m2/s | recorded |
+| E; X | refused; 0 failed | refused; 0 failed | yes |
+| P1 | equal bits | equal in the five cases | yes |
+| P2 | differ | velocity and omega differ in each | yes |
+| P3, P4 | refused at the key | refused | yes |
+| P5 | agrees | agrees | yes |
+| P6 | 0 failed | 0 failed | yes |
+| P7 (amendment 2) `piso`; `pimple` | `<= 1e-9` | 6.5e-13; 1.1e-13 | yes |
+
+**Mutations.** MU1 to MU6 caught by the rows named above, MP2 by P3, MP3 by P5. **MP1 was not caught by its registered row P1**; P7 catches it (1.3e-1 in velocity, 4.0 in pressure). MU1 to MU6, MP2 and MP3 ran on
+copies of the head before the merge; MP1 against P7 and the committed patch (MP2) ran on the final head, and both tests fail as they must.
+
+**Deviations.**
+
+1. P6 missed on the scratch copy for the schema digest (amendment 1) and is met on the head, where the approved edit removed the digest.
+2. In the run on 72ec3f671 the test file of P1 to P5 and P7 did not compile: the print of P7 had an invalid format string. No row of it had been measured on the branch then. The print alone was corrected (8e2601bf4) and the file was run once.
+   The other rows were not run again, since that commit changes nothing but this test file.
+
+Size (actual): done; 0; 0; 1; 600000
+
+**Decision.** Every row of the re-run met and MU1 to MU6 caught: **F-1048 is done.** All of P met, P7 included, MP1 to MP3 caught (MP1 by the row of amendment 2) and the key in: **F-1259 is done.**
+
+### For the lead: roadmap entries
+
+For F-1048:
+
+> status: done
+
+> ADR 1309, 2026-12-22, done: one clean run of every check of ADR 1295 with the corrected set-ups and unchanged limits. The free stream stays uniform to 1.9e-15 under the deformations of ADR 0033 G2 and to 6.0e-14 under the composed motion (1e-10) and equals the run at rest to 7.5e-15 (1e-12); the channel with moving interior points keeps its wall force within 2.7e-3 (1e-2); the breathing cylinder keeps its volume balance to 2.2e-14 (1e-12); a channel that translates with its mesh is the channel at rest to 6.5e-13 (1e-9). The case key is F-1259. Refused with SST: BDF2, six-DOF and solved motions, layering, remeshing.
+
+For F-1259:
+
+> status: done
+
+> ADR 1309, 2026-12-22, done: [dynamic_mesh] with turbulence.model = "k_omega_sst" runs from the case file (prescribed motion, rigid or smoothing, piso or pimple) with the bits of Simulation::set_dynamic_mesh_of in five cases, and a channel that translates is the channel at rest to 6.5e-13 (1e-9). Six-DOF, solved motions, layering, BDF2 and the other turbulence models stay refused at their key, and the feature registry fires exactly where the check refuses.
+
+The same entries are in `docs/roadmap/proposals/1309-F-1048.json` and `docs/roadmap/proposals/1309-F-1259.json`.

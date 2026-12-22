@@ -130,3 +130,46 @@ May these two existing test rows change, so that the key can be accepted as deci
 3. **The runs to come**, once, on the head that holds the merge, the key and the edits: the whole re-run of ADR 1286's table again, since the merge changes the fluid load of moving walls
    (F-1246, ADR 1305), and K1 to K6. All limits are unchanged. X0 then runs the two test files edited here in their edited form. K's rows K1 to K5 were all met on the copy, so they are not blind. The text of the schema of `mesh.sliding` says
    what runs.
+
+## Addendum 1: results (2026-12-22)
+
+The whole table was run twice, each run once and complete: on 7a704ce40, before the key and the merge, and on 72ec3f671, with both keys and the approved test edits. The re-run rows are equal in both.
+
+| Row | Limit | Measured on 72ec3f671 | Met |
+| --- | --- | --- | --- |
+| U1 annulus, 3-D annulus, 3-D sector | `<= 1e-10` | 1.46e-14, 1.45e-14, 8.90e-15 | yes |
+| U2 | `<= 1e-10` | 7.61e-14, 8.13e-14, 2.40e-14 | yes |
+| U3 | `<= 1e-12` | 3.00e-14, 1.55e-14, 1.87e-14 | yes |
+| U4 | `<= 1e-10` | 3.48e-15, 2.88e-15, 1.98e-15 | yes |
+| U5 | `<= 1e-12` | 2.08e-14, 1.67e-14, 1.36e-14 | yes |
+| O1; O3 | `>= 3.5`; `< 1` | 3.941; 0.058 | yes |
+| O2 | recorded | 2.320 | recorded |
+| S1 velocity, k, omega | reported | BDF2 3.970, 3.717, 4.263; Euler 2.321, 2.317, 2.331 | reported |
+| F1 k, omega | `<= 1e-5` | 1.040e-6, 7.881e-7 | yes |
+| V1 | equal bits | equal | yes |
+| W1 | `<= 1e-9` | 2.48e-12, 2.14e-12 | yes |
+| I1 to I4; R1 | as registered | as registered; refused | yes |
+| R2, B1, X0 | 0 failed | 0 failed | yes |
+| K1 | equal bits | equal in the seven cases | yes |
+| K2 | differ | velocity, pressure and flux differ in each | yes |
+| K3, K4 | refused at the key | refused | yes |
+| K5 | agrees | agrees | yes |
+| K6 | 0 failed | 0 failed | yes |
+
+Beside the registered rows: `sst_true_seams_f1252` with its former known miss, `sst_bdf2_decay_f1262` (both in rcfd-turb and rcfd-api) and `wall_velocity_stress_f1246`: 0 failed.
+
+**Mutations.** MV1 to MV8 caught by the rows named above, MK1 by K1, MK2 and MK3 by K5. They ran on copies of the head before the merge. The committed patch (MK1) was asked again on the final head: K1 fails.
+
+**Deviations.** K6 missed on the scratch copy for the schema digest (amendment 1) and is met on the head, where the approved edit removed the digest.
+
+Size (actual): done; 0; 0; 1; 600000
+
+**Decision.** Every row met, every mutation caught, the key in: **F-1047 is done.**
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1308, 2026-12-22, done: solver.time_scheme = "bdf2" runs with [mesh.sliding] from the case file and gives the bits of Simulation::set_sliding_time_scheme in seven cases (annulus and sector, laminar and k-omega SST, prescribed, solved and sub-iterated motion). One clean run of every check of ADR 1286 with unchanged limits: uniform flow uniform to 1.5e-14 in velocity and 8.1e-14 in pressure (1e-10), time error ratio 3.94 when the step halves (at least 3.5; Euler 2.32), with SST 3.97, Euler sliding runs keep their bits. Refused at the key with BDF2: planar slider, deforming, turning and shaft walls, radial inlet, consistent correctors, a named motion where any motion has an angle_expression.
+
+The same entries are in `docs/roadmap/proposals/1308-F-1047.json`.

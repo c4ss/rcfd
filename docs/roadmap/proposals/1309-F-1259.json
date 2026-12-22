@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1309",
+  "item": "F-1259",
+  "base": "d64ac466cf2ff10dea32a84e3d289627de49b060",
+  "status": "done",
+  "note": "ADR 1309, 2026-12-22, done: [dynamic_mesh] with turbulence.model = \"k_omega_sst\" runs from the case file (prescribed motion, rigid or smoothing, piso or pimple) with the bits of Simulation::set_dynamic_mesh_of in five cases, and a channel that translates is the channel at rest to 6.5e-13 (1e-9). Six-DOF, solved motions, layering, BDF2 and the other turbulence models stay refused at their key, and the feature registry fires exactly where the check refuses.",
+  "follow_ups": []
+}
