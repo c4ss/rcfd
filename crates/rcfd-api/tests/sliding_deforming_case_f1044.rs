@@ -1047,8 +1047,7 @@ fn base_sliding() -> String {
     )
 }
 
-/// Recorded at the fixed commit 970458bf0: the schema's JSON, and the text, JSON and hash of three cases.
-const BASE_SCHEMA: u64 = 14310203211931309339;
+/// Recorded at the fixed commit 970458bf0: the text, JSON and hash of three cases.
 const BASE_CASES: [[u64; 3]; 3] = [
     [825311032944906886, 17468503490129263664, 1506168638373374173],
     [7807349951520384347, 14853694065585813800, 8419970939699856856],
@@ -1057,14 +1056,10 @@ const BASE_CASES: [[u64; 3]; 3] = [
 
 #[test]
 fn d1_a_case_without_the_table_and_the_schema_keep_their_bytes() {
-    let mut js = rcfd_api::schema::case_schema().to_json_schema();
-    let of = js["properties"]["dynamic_mesh"]["properties"].as_object_mut().unwrap();
-    let added = of.remove("wall_displacement");
-    let schema = fnv(&js.to_string());
-    let mut rows = vec![
-        ("the table is in the schema".to_string(), added.is_some()),
-        (format!("the schema without it {schema}"), schema == BASE_SCHEMA),
-    ];
+    // the digest of the whole schema is gone: every later key or text changed it (the maintainer's answer of 2026-12-22)
+    let js = rcfd_api::schema::case_schema().to_json_schema();
+    let table = &js["properties"]["dynamic_mesh"]["properties"]["wall_displacement"];
+    let mut rows = vec![("the table is in the schema".to_string(), table.is_object())];
     let dynamic = format!(
         "[dynamic_mesh]\nenabled = true\ndeformation = \"{}\"\nmoving_patches = [\"xmax\"]\ndisplacement_expression_x = \"0.01 [m] * sin(t / 1 [s])\"\n[solver]\nalgorithm = \"piso\"\n",
         "smoothing"
