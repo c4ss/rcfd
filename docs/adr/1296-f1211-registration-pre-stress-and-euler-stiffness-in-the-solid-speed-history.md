@@ -162,3 +162,72 @@ Shells, beams, the transformation path and load-only sets (D6). The stress stiff
 load. Large rotations of the deformed part: the pre-stress is linear. The nonlinear transient has no speed history. A check for a
 speed beyond the loss of stiffness: the run then grows, as the equation does. The file form of the table (F-1074). The keys of the
 table in the schema listing, the registry and the Studio inventory (D2).
+
+## Amendment 1 (2026-12-22, after the run): the kind of row K1
+
+"record" is not one of the four kinds of the rules. K1 is no check and has no limit; its kind for the process report:
+
+| Id | Kind |
+|---|---|
+| K1 | solution verification (a record without a limit) |
+
+## Addendum 1: results (2026-12-22)
+
+One run on 03c1ddb4b, made once. The digests of B1 were recorded from the base commit before it. Every row with a limit is met.
+
+| # | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 1e-8 | 3.2e-12 | yes |
+| S2 | 1e-8 | 1.3e-12 | yes |
+| W1 | 1e-3 | 5.68e-5 | yes |
+| W2 | 3.9 to 4.1 | 3.9994 | yes |
+| A1 | 1e-10 | 4.3e-16 | yes |
+| A2 | above 0; 1e-10 | 6.25e-8; 3.7e-16 | yes |
+| T1 | 1e-8 each | displacement 1.9e-12, velocity 8.0e-12 | yes |
+| F1 | 50; 1; 8 | 50; 1; 8 | yes |
+| E1 | 9 of 9 | 9 of 9 | yes |
+| B1 | 2 of 2; equal | 2 of 2; equal with `prestress = false` | yes |
+| B2 | pass | all pass, unedited; `--lib` 167 (`rcfd-api`) and 17 (`rcfd-fem`) | yes |
+| N1 | at least 1e-2 | 0.53 | yes |
+| N2 | at least 0.05 each | 1.08; 0.160; 0.342 | yes |
+| N3 | at least 1e-6 | 7.4e-4 | yes |
+
+**K1**, the cost, rod of 40 x 4 x 4 (3075 equations), 100 steps, on a machine that other jobs were using:
+
+| Rule | Factorisations | Time |
+|---|---|---|
+| every change, all terms (D5) | 100 | 4.35 s |
+| every change, without the Euler term | 100 | 3.22 s |
+| `omega^2` frozen until it changes by 1 percent of its maximum, without the Euler term | 68 | 2.07 s |
+
+A factorisation with its step costs 0.03 to 0.04 s here. The first two rows do the same number of factorisations, so their difference
+is mostly noise of the machine, and the saving of the third (about a third) is no more accurate than that. The last displacements
+of the second and third run differ by 1.3e-12. **That is not the error of the frozen rule**: near the end of this ramp each step
+exceeds the 1 percent, so the frozen speed is exact there, and `rho_inf = 0` forgets the steps before. The set-up was
+unsuitable for the error, which stays unmeasured; the record is not repeated, as it has no limit and D5 does not rest on it. For
+this ramp a tolerance of 1 percent saves a third at the most, against an equation that is no longer the case's.
+
+**Mutations: 9 of 9 caught**, each by the row it names: MU1 and MU2 by W1 (and A1), MU3 by F1, MU4 by S2, MU5 by A1, MU6 by A1 (and
+W2), MU7 by E1, MU8 by B1, MU9 by T1.
+
+Clippy (`--all-targets -- -D warnings`) of `rcfd-api` and `rcfd-fem`: exit 0. `git apply --check`: 393 of 393 patches. In the run
+`rustfmt` did not start (exit 126, argument list too long); started again in parts on the same commit: exit 0. No existing test,
+golden or hash was edited.
+
+**Shared solver file changed**: `crates/rcfd-fem/src/transient.rs`. Without `with_prestress` the rotating path does the arithmetic it did (B1,
+`solid_speed_history_f1073`, `transient_rotation_f1073`), and without a speed history no changed line runs. The reduction to the free
+equations moved from a closure into the method `free_block`.
+
+**Decision by the rule.** Every row with a limit holds in the one run and every mutation is caught: **done**.
+
+Size (actual): done; 0 further registrations; 0 heavy runs; 0 questions; about 75000 bytes.
+
+## Open questions for the maintainer
+
+None new. The schema row and the registry entry of `prestress` are held with the six other keys of the table (ADR 1121 question 1).
+
+## For the lead: roadmap entries
+
+> F-1211: done.
+
+> ADR 1296, 2026-12-22, done: prestress = true in [transient.speed_history] adds omega(t)^2 K_sigma of F-396's centrifugal pre-stress and the Euler term rho alpha(t) a x u to the solid transient. At 300 rad/s the rod of F-1073 with a tip traction settles to the static result of F-396's K_eff within 3.2e-12 (limit 1e-8), without the spin softening within 1.3e-12; a point on springs under omega = 1 + t agrees with its equation in the fixed frame within 5.7e-5 (limit 1e-3), order 2; a case on an oblique axis agrees with an integration written in the test within 8.0e-12 (limit 1e-8). The unsymmetric envelope factorisation takes the skew term and is made again whenever omega or alpha changes. Refused at the key: shells, the transformation path, load-only sets, a centrifugal load of the case's own, a body not held, [nonlinear] (9 of 9). 9 of 9 mutations caught; the bytes of cases without the key unchanged. Held with F-1073: the schema row and the registry entry.
