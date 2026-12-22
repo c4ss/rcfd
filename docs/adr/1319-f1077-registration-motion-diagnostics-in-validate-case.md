@@ -175,3 +175,14 @@ of a dynamic mesh must be a wall (`velocity = "fixed"`, VC120 otherwise), so MO1
 Both codes fired as wanted in the first run; the two cases did not build.
 
 The decision rule counts C1's known miss as follows: the item is done if every other row holds, since the clause "each code is given or covered" is met by the three rows (C1b), and the repetition is F-1116's.
+
+## Amendment 3, 2026-12-22: a seed for MU2
+
+Written before any mutation was run. C1 cannot catch MU2: its case with a wrong region is refused by the parser, and the module gives nothing then. The condition acts where a frame and its motion name
+the same zone and the mesh has none of that name, which the parser takes:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1c | a1 | a frame on the cell zone `rotr`, its motion with `region = "rotr"`, no such zone in the mesh: the errors; the MO codes | at least one, all at `sources.frame.cell_zone`; 0 | "no condition is reported twice" | VC200 and VC120; 0 | exact | code verification |
+
+MU2 must be caught by C1c.
