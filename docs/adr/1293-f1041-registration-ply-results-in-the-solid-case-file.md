@@ -262,3 +262,10 @@ None new. The schema row and the registry entry stay held with those of `shell_s
 > F-1041: done.
 
 > ADR 1293, 2026-12-22, done: a layup of [shell_sections.<name>] with ply_stresses = true reports the stresses of every ply in its material axes at its bottom and top and, with [<material table>.<name>.strengths], the maximum-stress, Tsai-Hill and Tsai-Wu indices with reserve factors, as extremes with element, ply and set in the report and as cell arrays of the .vtu (the first 16 plies or vtu_plies, the smallest reserve factor over all); F-428's coupon at 15 to 60 degrees within 5.8e-14 for the stresses and 7.5e-14 for the Tsai-Hill failure stress (limit 1e-10), F-591's strip within 1.7e-14 (limit 1e-8), loads.<name>.torque_free gives F-709's load a torque of 2.2e-14 (limit 1e-12; 1 without it); 22 of 22 refusals at key and line, 8 of 8 mutations caught, the bytes of cases without the keys unchanged; amendment 2 corrected the set-up of two tests after run 1 and no limit. Held with ADR 1288: the schema row and the registry entry.
+
+## Note of the lead (2026-12-22): F-1041 done
+
+F-1041 is **done** by `docs/process/lead-process.md`, "Status by the registered rule": amendment 2 corrected the set-up of the tests
+of B1 and V2, moved no limit and was committed before the corrected run, the first forms stay as ignored records, no library
+line changed between the runs, and every clause of the acceptance is met. Held for the maintainer: the schema row and the registry
+entry, with those of the other tables read beside the schema.
