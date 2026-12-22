@@ -7,7 +7,7 @@
 
 use crate::motions::{
     connectors_schema, motions_schema, CONNECTORS, CONNECTOR_KEYS, DOF, MOTIONS, MOTION_KEYS, ROTATION_KEYS,
-    TRANSLATION, TRANSLATION_KEYS,
+    TRANSLATION,
 };
 use rcfd_core::settings::{Kind, Schema};
 use serde_json::{json, Value};
@@ -189,7 +189,10 @@ fn by_value(
 pub(crate) fn add(page: &mut Value, features: &[Value]) {
     let (common, kinds) = by_value(MOTIONS, &motions_schema(), "kind", &MOTION_KEYS);
     let names: Vec<&str> = kinds.iter().map(|(k, _)| k.as_str()).collect();
-    let paths = |keys: &[&str]| -> Vec<String> { keys.iter().map(|k| format!("{MOTIONS}.{{name}}.{k}")).collect() };
+    let refused: Vec<String> = ROTATION_KEYS
+        .iter()
+        .map(|k| format!("{MOTIONS}.{{name}}.{k}"))
+        .collect();
     page["motions"] = json!({
         "case_path": format!("{MOTIONS}.{{name}}"),
         "parameters": common,
@@ -197,8 +200,8 @@ pub(crate) fn add(page: &mut Value, features: &[Value]) {
             .map(|(k, p)| json!({"kind": k, "parameters": p, "validation": validation(k)}))
             .collect::<Vec<_>>(),
         "dofs": [
-            {"dof": DOF, "kinds": names, "not_with": paths(&TRANSLATION_KEYS), "validation": validation(DOF)},
-            {"dof": TRANSLATION, "kinds": ["solved"], "not_with": paths(&ROTATION_KEYS), "validation": validation(TRANSLATION)},
+            {"dof": DOF, "kinds": names, "not_with": [], "validation": validation(DOF)},
+            {"dof": TRANSLATION, "kinds": ["solved"], "not_with": refused, "validation": validation(TRANSLATION)},
         ],
     });
     let (common, types) = by_value(CONNECTORS, &connectors_schema(), "type", &CONNECTOR_KEYS);

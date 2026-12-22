@@ -33,20 +33,16 @@ pub(crate) const DOF: &str = "rotation";
 pub(crate) const TRANSLATION: &str = "translation";
 
 /// The keys of a solved motion that a translation refuses.
-pub(crate) const ROTATION_KEYS: [&str; 3] = ["inertia_from", "initial.angle", "initial.angular_velocity"];
-
-/// The keys of a solved motion that a rotation refuses (F-1070, ADR 1306).
-pub(crate) const TRANSLATION_KEYS: [&str; 3] = ["mass", "initial.position", "initial.velocity"];
+pub(crate) const ROTATION_KEYS: [&str; 2] = ["inertia_from", "initial"];
 
 /// A limit's bound at or beyond this size is no bound (ADR 1241 choice 3).
 const NO_BOUND: f64 = 1e300;
 
 /// The keys of a motion that belong to some kinds only (ADR 1241 choice 8).
-pub(crate) const MOTION_KEYS: [(&str, &[&str]); 8] = [
+pub(crate) const MOTION_KEYS: [(&str, &[&str]); 7] = [
     ("angular_velocity", &["prescribed"]),
     ("angle_expression", &["prescribed"]),
     ("inertia", &["solved"]),
-    ("mass", &["solved"]),
     ("inertia_from", &["solved"]),
     ("initial", &["solved"]),
     ("force_patches", &["solved"]),
@@ -99,11 +95,11 @@ pub fn motions_schema() -> Schema {
                 "origin",
                 Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
                     .unit("m")
-                    .doc("A point [x, y, z] of the rotation axis, in m; empty = the origin. For a translation the reference point (the centre of mass) at t = 0: the DOF's position is its coordinate along the unit axis, so it starts at axis . origin + initial.position"),
+                    .doc("A point [x, y, z] of the rotation axis, in m; empty = the origin. For a translation the reference point (the centre of mass) at t = 0: the DOF's position is its coordinate along the unit axis, so it starts at axis . origin"),
             )
             .field(
                 "dofs",
-                Schema::list(Schema::string("")).doc("The degrees of freedom; empty = [\"rotation\"], the rotation about axis; [\"translation\"], solved along axis, for dynamic_mesh.region_motion (F-1070, ADR 1258); a connector names it <motion>.rotation or <motion>.translation"),
+                Schema::list(Schema::string("")).doc("The degrees of freedom; empty = [\"rotation\"], the rotation about axis; [\"translation\"], solved along axis from rest, for dynamic_mesh.region_motion (F-1070, ADR 1258); a connector names it <motion>.rotation or <motion>.translation"),
             )
             .field(
                 "angular_velocity",
@@ -118,16 +114,7 @@ pub fn motions_schema() -> Schema {
                 Schema::float(0.0)
                     .at_least(0.0)
                     .unit("kg m^2")
-                    .doc("solved: the moment of inertia about the axis, kg m^2, of the whole rotor (also on a sector pair); not with inertia_from. For a translation the mass, kg (or mass)"),
-            )
-            .field(
-                "mass",
-                Schema::float(0.0)
-                    .at_least(0.0)
-                    .unit("kg")
-                    .hash_omit_default()
-                    .write_omit_default()
-                    .doc("solved translation: the mass, kg (F-1070, ADR 1306); not with inertia"),
+                    .doc("solved: the moment of inertia about the axis, kg m^2, of the whole rotor (also on a sector pair); not with inertia_from. For a translation the mass, kg"),
             )
             .field(
                 "inertia_from",
@@ -143,24 +130,7 @@ pub fn motions_schema() -> Schema {
                     .optional()
                     .doc("solved: the state at t = 0. Absent = at rest at angle 0")
                     .field("angle", Schema::float(0.0).doc("Angle at t = 0, rad"))
-                    .field("angular_velocity", rate("Angular velocity at t = 0 [rad/s]; the rotor walls start at it"))
-                    // F-1070, ADR 1306: left out of the hash and the text while zero
-                    .field(
-                        "position",
-                        Schema::float(0.0)
-                            .dim(Dimension::LENGTH)
-                            .hash_omit_default()
-                            .write_omit_default()
-                            .doc("translation: the distance [m] along the unit axis from origin to the reference point at t = 0, where the mesh as given is (ADR 1306)"),
-                    )
-                    .field(
-                        "velocity",
-                        Schema::float(0.0)
-                            .dim(Dimension::VELOCITY)
-                            .hash_omit_default()
-                            .write_omit_default()
-                            .doc("translation: the velocity [m/s] along the axis at t = 0 (ADR 1306)"),
-                    ),
+                    .field("angular_velocity", rate("Angular velocity at t = 0 [rad/s]; the rotor walls start at it")),
             )
             .field(
                 "force_patches",
@@ -385,30 +355,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     "a translation is solved; displacement_expression_x, _y, _z of [dynamic_mesh] prescribe one",
                 ));
             }
-            if holds(case, &entry, "inertia_from") {
-                out.push(at(
-                    p("inertia_from"),
-                    "inertia_from is for a rotation: a translation has its mass in mass or inertia",
-                ));
-            }
-            if ["initial.angle", "initial.angular_velocity"]
-                .iter()
-                .any(|k| get_f(case, &p(k)) != 0.0)
-            {
-                out.push(at(
-                    p("initial"),
-                    "angle and angular_velocity are for a rotation: a translation starts at position with velocity",
-                ));
-            }
-            if get_f(case, &p("mass")) != 0.0 && get_f(case, &p("inertia")) != 0.0 {
-                out.push(at(p("mass"), "a translation takes mass or inertia, not both"));
-            }
-        } else if kind == "solved" {
-            for k in TRANSLATION_KEYS {
-                if get_f(case, &p(k)) != 0.0 {
+            for k in ROTATION_KEYS {
+                if holds(case, &entry, k) {
                     out.push(at(
                         p(k),
-                        format!("{k} is for a translation, dofs = [\"{TRANSLATION}\"]; remove it"),
+                        format!(
+                            "{k} is for a rotation: a translation has its mass in inertia and starts at rest at origin"
+                        ),
                     ));
                 }
             }
@@ -673,10 +626,7 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
             continue;
         }
         let (axis, origin) = (axis(case, &n).unwrap_or([0.0; 3]), get_v(case, &p("origin"), [0.0; 3]));
-        let mass = get_f(case, &p("mass"));
-        let inertia = if mass != 0.0 {
-            mass
-        } else if !holds(case, &format!("{MOTIONS}.{n}"), "inertia_from") {
+        let inertia = if !holds(case, &format!("{MOTIONS}.{n}"), "inertia_from") {
             get_f(case, &p("inertia"))
         } else if resolve {
             let key = p("inertia_from");
@@ -694,11 +644,8 @@ fn system(case: &Case, resolve: bool) -> Result<Option<DofSystem>, Vec<Diagnosti
             name: n.clone(),
             region: (!region.is_empty()).then_some(region),
             dofs: vec![if translates(case, &n) {
-                // ADR 1258: the coordinate of the reference point along the unit axis; ADR 1306: from there
-                DofSpec::translation(TRANSLATION, axis, inertia).starting(
-                    vec3::dot(vec3::unit(axis), origin) + get_f(case, &p("initial.position")),
-                    get_f(case, &p("initial.velocity")),
-                )
+                // ADR 1258: the coordinate of the reference point along the unit axis, at rest
+                DofSpec::translation(TRANSLATION, axis, inertia).starting(vec3::dot(vec3::unit(axis), origin), 0.0)
             } else {
                 DofSpec::rotation(DOF, axis, origin, inertia).starting(start.0, start.1)
             }],
