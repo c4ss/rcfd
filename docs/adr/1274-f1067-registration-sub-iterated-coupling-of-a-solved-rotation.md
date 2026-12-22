@@ -257,3 +257,100 @@ the table treated the symptom. The cause named in amendment 1 is the start facto
 squares from the added inertia's factor `0.01/(0.01 + 0.04443) = 0.1837`, with the registered table `[0, 4]`. Arithmetic from the
 finite-volume model for step 1: trial speeds 1.134, 0.466 and the solution 0.27, none negative. No limit changes. The sector at
 `I = 0.1`, still not reached, runs as registered in a test of its own. The failed test stays as an ignored record.
+
+## Addendum 1: results (2026-12-22)
+
+Release profile, `CARGO_BUILD_JOBS=2`, a target folder of this job. The registered run (all 22 tests, the heavy record included,
+174 s) was made once at b5fff1256; the tests of amendment 1 once at 90eb1b90c; those of amendment 2 once at 8e94c2fb1. After
+these runs `Recorder::step_by` was reworded without a change of what it does: my first form had changed the line that the
+committed mutation patch of F-1072 needs, and that patch no longer applied. No other library code changed after the first run
+(a documentation comment apart). At the final state the whole test file, the files that use the recorder and the sliding
+run, `baseline_hashes`, clippy and rustfmt were run again: all pass, and the numbers of the new file equal those below to
+every printed digit.
+
+| Check | Limit | Measured (annulus; sector) | Met |
+| --- | --- | --- | --- |
+| E1 explicit, `I = 0.01`, 12 steps | `>= 10` | 43.6 at step 4, 1.3e9 at step 12 | yes |
+| E2 explicit, `I = 0.1`, 40 steps | `<= 1` | 1 (the start) | yes |
+| E3 explicit, `I` = 0.025; 0.042 | `>= 10`; `<= 1` | 8.1e9; 1 | yes |
+| C converged steps | all, `<= 20` | every step of every completed run; counts below | yes |
+| M the four relaxations | `<= 1e-8` | at most 4.2e-11 (sector) | yes |
+| S1 `I = 20` | `2.15e-2` | `1.286e-2`; `1.361e-2` | yes |
+| S1h | `9.7e-3` | `4.91e-3`; `5.46e-3` | yes |
+| DL `I = 0.01` | `2.15e-2` | `4.90e-3`; **`4.85e-2`** | annulus yes; **sector no** |
+| DL `I = 0.1` | `2.15e-2` | `3.07e-3`; not reached | annulus yes; sector not run as registered |
+| DL on the sector with the implicit partner (amendment 1, not blind), `I` = 0.01; 0.1 | `2.15e-2` | `4.82e-3`; `2.98e-3` | yes |
+| S2 `I = 0.01` | `2.45e-2` | `1.587e-2`; `1.624e-2` | yes |
+| S2 `I = 0.1` | `2.45e-2` | `1.575e-2`; `1.601e-2` | yes |
+| S2h, `I` = 0.01 and 0.1 | `1e-3` | `3.5e-5`, `1.5e-4`; `8.6e-5`, `3.1e-4` | yes |
+| S3 `I = 0.1` | `1.28e-2` | `7.75e-3`; `7.51e-3` | yes |
+| S3 `I = 0.01` | `1.28e-2` | stopped in step 1 as registered; amended: `7.83e-3` (amendment 1); `7.71e-3` (amendment 2) | **no** as registered; yes amended |
+| S3h, `I` = 0.01 and 0.1 | `1e-3` | `6.2e-5`, `1.5e-4`; `3.9e-4`, `5.8e-4` | yes (0.01 amended) |
+| X the implicit balance | `1e-8` | at most `5.4e-9`; `8.4e-9` | yes |
+| O against D10, Aitken and least squares alike | `9.91e-3` | `3.85e-3`; `4.11e-3` | yes |
+| Oh against the root with the fluid | `1e-3` | `3.1e-5`; `2.9e-4` | yes |
+| G interface mass; GCL | `1e-10`; `1e-12` | at most `2.0e-14`, `2.1e-14`; `8.7e-14`, `1.8e-14` | yes |
+| B1 one sub-iteration, 40 steps, three relaxations | bits equal | equal; equal | yes |
+| R1 the error at the cap | names step, time, iterations | "step 6 (t = 0.025 to ...): the torque did not converge in 5 iterations (torque residual 3.3e1 N m, ...)" | yes |
+| R2, R3 restored; five further steps | bits equal | equal | yes |
+| R4 refusals | refused, unchanged | seven of seven | yes |
+| H1 the case and its history against the library | bits, counts equal; residual | equal; at most `1.42e-8` N m (limit `1.68e-8`) | yes |
+| H2 the run stops at step 1 | as stated | registered (sector): stopped at step 1 by the sector's angle guard, not the cap; amended (annulus): by the cap | yes amended |
+| H3 no solved motion | refused | refused | yes |
+| DLc, S2c, S3c, Oc | fail their check | at least 0.166, 0.115, 0.122; `3.85e-3` | yes |
+| B, BH | equal, passing | 9 passed; 3 passed, 1 ignored | yes |
+| X0 existing files, unedited | pass | 0 failed: rcfd-api lib 162 and 17 files, rcfd-fv lib 117 and 8 files, `docs_site` 2 | yes |
+
+Iterations a step (mean, largest), tolerance 1e-8: Aitken and least squares 3.0 to 3.1 and 3 to 5 in S1, DL, S2, S3 and O at every
+inertia; the added-inertia factor 4.9 and 10 at `I = 0.01`, 4.3 and 7 at 0.1. At 1e-10 (M, `I = 0.01`): Aitken and least squares
+4.07 and 5, added inertia 9.4 and 12, fixed 0.2 12.7 and 16.
+
+The reading of "the decay of D10" for light rotors is the registration's: against the slowest mode of rotor and fluid
+together. `exp(-c t/I)` itself is checked at `I = 20` only, where it holds.
+
+Mutations, on the worktree, the file restored after each; nine of nine caught, each by what was expected:
+
+- MU1: every sub-iterated run (18 tests). MU2: 17 tests, M, S2 and R among them. MU3: 11, M, DL, S2, R, H among them.
+- MU4 (committed as `solved_rotation_implicit_f1067.mutation.patch`): R and H2. MU5: R. MU7: R.
+- MU6: M, DL, O and S3 with least squares. MU8: H1, H2. MU9: H1 and X on the sector.
+
+`rustfmt --check` passes on the 810 tracked `.rs` files of rcfd-fv and rcfd-api; `cargo clippy --release -p rcfd-fv -p rcfd-api
+--all-targets -- -D warnings` is clean.
+
+Deviations. Amendments 1 and 2. The probes of amendment 1. Mutations on the worktree. Not run: the known-miss records again.
+The case keys are held, as registered: `motions.<n>.coupling.scheme = "implicit"` is still refused, and the sub-iteration is
+reached by `Simulation::set_rotation_coupling` and the library only.
+
+Behaviour of existing cases: none changes. A run without `set_rotation_coupling` takes `step_explicit` as before.
+
+Size (actual): partial; 1; 1; 2; 600000
+
+Decision by the registered rule: **partial**. DL, which carries an acceptance clause, missed on the sector, and S3 at `I = 0.01`
+did not run as registered. Both have a named cause and pass with the corrected set-up, but one of the corrected checks was not
+blind. A run of the corrected set of checks under a registration of its own, without amendment (rule 13, as ADR 0952
+did for ADR 0950), would settle it.
+
+### Open questions for the maintainer
+
+1. The case keys of the implicit coupling. (a) Allow one edit of `crates/rcfd-api/tests/motions_connectors_f1069.rs`: remove the
+   refusal row "implicit coupling" (its count 18 becomes 17) and add to `ROWS` `motions.*.coupling.relaxation`, `.tolerance`,
+   `.max_iterations` and the two numbers ADR 0941 did not draw, a first factor (or an added inertia) and a torque floor;
+   (b) leave the coupling to the library. Recommendation: (a), together with ADR 1258's question 1, which asks for an edit of the
+   same list.
+2. The lagged periodic partner on a sector (ADR 0664 Q1 and Q2, still open). A solved rotor on a sector pair whose speed changes on
+   the time scale of the fluid gets a torque that is wrong by several percent and more with one outer iteration. (a) a case key
+   `solver.periodic_momentum = "implicit"` (golden, additive); (b) the implicit partner as the default, which changes results
+   and hashes; (c) nothing. Recommendation: (a) now. F-1066's explicit sector runs carry the same lag; their limits held
+   because their rotors were slow.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1274, 2026-12-22, partial: rcfd_fv::motion_coupling::step_implicit sub-iterates the step of a solved rotation on the sliding join to a torque tolerance with a fixed factor, the added-inertia factor I/(I + I_1), Aitken or least squares, and Simulation::set_rotation_coupling runs a case with it, its iterations and residual in the motion history; below the derived explicit bound I > 0.0338 kg m^2 the explicit run grows to 1e9 in 12 steps while the implicit run converges every step (3 to 5 iterations with Aitken or least squares), the balance speeds hold within F-1066's limits, a sprung rotor oscillates within 4.1e-3 of D10's frequency (limit 9.9e-3), a step at its cap stops with flow and motion restored bit for bit, and one sub-iteration equals the explicit run bit for bit; the light rotor's decay holds on the annulus (4.9e-3, limit 2.15e-2) and missed on the sector (4.85e-2) through the lagged periodic partner of ADR 0664, with whose implicit form it is 4.8e-3.
+
+> gap: The light rotor's decay missed on the sector pair (4.85e-2, limit 2.15e-2): the momentum predictor lags the periodic partner; it holds with rotational_periodic_implicit (ADR 0664). That check and the table torque at the light inertia passed only after ADR 1274's amendments: an unamended re-run is needed. No case key selects the implicit coupling: motions.<n>.coupling waits for the maintainer's word on an edit of motions_connectors_f1069.rs.
+
+> follow-up (key implicit-rotation-coupling-case-keys, phase 9, deps F-1067, F-1069, F-743): Case keys of the implicit coupling of a solved rotation and of the implicit periodic partner. Acceptance: Every limit not stated here is registered in the ADR before the run. motions.<n>.coupling takes scheme = implicit with relaxation, tolerance, max_iterations, the first factor and a torque floor, and a solver key selects the implicit rotational periodic partner of ADR 0664; a case with the keys equals the library run of ADR 1274 bit for bit on the annulus and the sector pair; invalid numbers are refused at their key; a solved motion with the implicit coupling on a sector pair without the implicit partner gives a warning that names the key; cases without the keys keep their bits and hashes.
+
+The same entries are in `docs/roadmap/proposals/1274-F-1067.json`.
