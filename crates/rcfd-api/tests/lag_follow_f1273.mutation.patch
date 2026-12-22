@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test lag_follow_f1273 w2_eddy_viscosity_that_enters_a_moving_mesh
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index 2cd06d5c5..c7e585b2d 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -2318,7 +2318,7 @@ impl Simulation {
+                 }
+                 s.pressure_lag_check = Some(c);
+                 // F-1273, ADR 1316: on every moving mesh, and again when the diffusion or the flow has grown
+-                s.moving_mesh_lag = true;
++                s.moving_mesh_lag = false;
+                 s.lag_follow = Some(Default::default());
+             }
+             s.amg_pressure = geom.n_cells() > 2000;
