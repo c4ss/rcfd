@@ -199,3 +199,22 @@ that `validate_case` and `inspect_mesh` still give `deformable` for the set.
 The moments of the block's weight and its rotary inertia (D5). The ten refused tables, `[mass_properties]` on a load-only set
 (it is no set of the structure, so it is refused as unknown), temperature loads, shells and beams as load-only elements. A
 bending frequency. The key in the schema listing, the Studio inventory, the registry and the roles (D1, D8).
+
+## Addendum 1: two rows of the first run stopped in their set-up; the corrected tests (2026-12-22)
+
+Written after the one run of every registered test (library code of a0430f3f0) and before any corrected run and any
+mutation. Every other row was met. The last member of R3 and the last member of W1 were **not measured**, because the test
+itself failed before it:
+
+- **R3, "a shell element"** (6 of 7 refusals met): the test gave its Shell4 block a thickness and wrote the mesh to a native mesh
+  file, which stores no block property (`rcfdmesh` format 1) and refuses to write one. No case was read.
+- **W1, "that of the case without the key has none"** (7 of 7 reports met): the test ran a static case with the bar and the block
+  as two materials that share nodes. Its report is refused today, by code this item does not touch (`nodal average`: a node
+  that joins two materials), so there was no report to look at.
+
+Corrections, in the test file only: the Shell4 block is written without a thickness, which the refusal does not need, as it
+comes before any stiffness; the case without the key is the modal analysis of the same mesh and materials, whose report
+averages no stress. The limits stay: 7 of 7, and 7 of 7 with 0. The old tests stay as ignored records and the corrected ones
+stand beside them with every member of the row. The library code is not changed. The corrected tests are run once.
+
+For the reader of a two-material case: with the key the static report is written, because the block is no longer in the mesh.
