@@ -123,3 +123,9 @@ first step; comparison with a measured or published turbulent load.
 ## Open question for the maintainer
 
 May the rows "six-DOF" and "a solved motion" leave `e_refusals_of_the_call`? Recommended: yes.
+
+## Addendum 1 (2026-12-22, before any run): what "no existing run changes" rests on
+
+The lead accepted the split into this branch and the held one, D2, and D4. The table "Which existing results change" and the sentence of D4 that no run that exists
+today changes are **by reading** the sources and tests, not by measurement. They count as shown only when the suites of row X have run unedited; the addendum of the
+registered run will say so, or name what changed.
