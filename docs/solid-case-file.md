@@ -654,7 +654,9 @@ no effect on the result. `set` and `element_set` together are refused.
 - **Rotating and pre-stressed analyses.** Without stress a rigid region has no stress stiffening of its own. Its mass acts in full
   (in the load, the inertia and the spin softening), but the rotations of the region miss the term by which a very stiff elastic
   region is stiffened by its own centrifugal load. The two differ there by a share of the square of the speed (ADR 1280,
-  Arithmetic 6); for a region that turns noticeably in its modes, use a stiff material instead.
+  Arithmetic 6); for a region that turns noticeably in its modes, use a stiff material instead. The library can add the term
+  (`Prestress::with_rigid_sets`, `RotatingOptions::rigid_set_stiffening`; F-1254,
+  [ADR 1352](adr/1352-f1254-registration-stress-stiffening-of-a-rigid-set.md)); no key of the case file sets it yet.
 - A stiff material in the place of the key: a factor of 1e3 to 1e6 on Young's modulus approaches the rigid result as one over the
   factor. At 1e9 rounding can exceed what is gained, above all where the region is held by a slender part.
 - Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a modal run can refuse a rigid region that

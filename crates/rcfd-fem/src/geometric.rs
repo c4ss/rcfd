@@ -92,6 +92,8 @@ pub struct Prestress {
     beam_wagner: [f64; 2],
     /// ADR 0508 (opt-in): the `t^2/12` rotation terms of the shell elements.
     shell_rotation: bool,
+    /// ADR 1352 (F-1254, opt-in): the second-order term of the forces on the rigid sets, on the mesh unknowns.
+    rigid_sets: Vec<(usize, usize, f64)>,
 }
 
 impl Prestress {
@@ -137,6 +139,7 @@ impl Prestress {
             beam_forces: None,
             beam_wagner: [0.0; 2],
             shell_rotation: false,
+            rigid_sets: Vec::new(),
         }
     }
 
@@ -151,7 +154,20 @@ impl Prestress {
                 .map(|f| f.iter().map(|r| r.map(|v| factor * v)).collect()),
             beam_wagner: self.beam_wagner,
             shell_rotation: self.shell_rotation,
+            rigid_sets: self.rigid_sets.iter().map(|&(i, j, v)| (i, j, factor * v)).collect(),
         }
+    }
+
+    /// The same pre-stress with the stress stiffening of the rigid sets of `model`: the second-order term of the forces that
+    /// act on them at the static `result`, the one the pre-stress comes from (ADR 1352, F-1254; [`crate::rigid_stiffening`]).
+    /// Opt-in: without it a rigid set, which has no stress, adds nothing to the geometric stiffness. A model without a rigid
+    /// set gives the pre-stress unchanged. Refused (`"rigid set"`): a node of a set in a linear constraint or in another
+    /// rigid set, a cyclic constraint, reactions of prescribed nodes that the balance of the set leaves open; (`"reactions"`)
+    /// a result without reactions.
+    pub fn with_rigid_sets(&self, model: &SolidModel, result: &SolidResult) -> Result<Prestress> {
+        let mut out = self.clone();
+        out.rigid_sets = crate::rigid_stiffening::triplets(model, result)?;
+        Ok(out)
     }
 
     /// The same pre-stress with the moment, shear-force and Wagner terms of the beam geometric stiffness (ADR 0508 D3, D4,
@@ -205,7 +221,7 @@ impl Prestress {
     }
 
     /// The same pre-stress with the stresses of every element `e` for which `keep(e)` is false set to zero (ADR 0486 D2): the
-    /// stress of one part of a model alone.
+    /// stress of one part of a model alone. The term of the rigid sets (ADR 1352) belongs to no element and is kept.
     pub fn masked<F: Fn(usize) -> bool>(&self, keep: F) -> Prestress {
         let mut stress = self.stress.clone();
         for e in 0..self.offsets.len().saturating_sub(1) {
@@ -230,6 +246,7 @@ impl Prestress {
             beam_forces,
             beam_wagner: self.beam_wagner,
             shell_rotation: self.shell_rotation,
+            rigid_sets: self.rigid_sets.clone(),
         }
     }
 
@@ -280,6 +297,13 @@ impl Prestress {
                 found: self.stress.len(),
             });
         }
+        let n = model.dof_map().n_equations();
+        if let Some(&(i, j, _)) = self.rigid_sets.iter().find(|t| t.0 >= n || t.1 >= n) {
+            return Err(FemError::InvalidValue {
+                key: "prestress",
+                reason: format!("the term of a rigid set is on unknowns {i} and {j} of a model with {n} unknowns"),
+            });
+        }
         Ok(())
     }
 }
@@ -300,7 +324,7 @@ pub(crate) fn assemble_geometric(
     threads: Option<usize>,
 ) -> Result<CsrMatrix> {
     prestress.check_fits(model)?;
-    assemble_with(model, threads, |ctx| {
+    let mut kg = assemble_with(model, threads, |ctx| {
         // ADR 0473 D6: a Beam2, Shell4 or Shell3 element takes the structural geometric stiffness.
         if crate::geometric_struct::is_structural(ctx.kind) {
             if prestress.has_structural_options() {
@@ -322,13 +346,39 @@ pub(crate) fn assemble_geometric(
             );
         }
         element_for(ctx.kind).geometric_stiffness(ctx.coords, prestress.of_element(ctx.element))
-    })
+    })?;
+    // ADR 1352: the opt-in term of the rigid sets, which can lie outside the pattern of the stiffness.
+    if !prestress.rigid_sets.is_empty() {
+        crate::nonlinear::add_triplets(&mut kg, &prestress.rigid_sets);
+    }
+    Ok(kg)
 }
 
-/// `K + K_sigma` on their common pattern (value by value).
+/// A copy of `a` on the pattern of `wide`, which holds that of `a`: the entries `a` does not have are zero. With as many entries
+/// in both the patterns are the same, and it is `a` itself.
+pub(crate) fn on_pattern_of(a: &CsrMatrix, wide: &CsrMatrix) -> CsrMatrix {
+    if a.col.len() == wide.col.len() {
+        return a.clone();
+    }
+    let mut out = wide.clone();
+    out.val.iter_mut().for_each(|v| *v = 0.0);
+    for i in 0..a.n {
+        let row = out.row_ptr[i]..out.row_ptr[i + 1];
+        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+            let at = out.col[row.clone()]
+                .binary_search(&a.col[k])
+                .expect("the wide pattern holds the entry");
+            out.val[row.start + at] = a.val[k];
+        }
+    }
+    out
+}
+
+/// `K + K_sigma` on their common pattern (value by value), or on that of `K_sigma` where the term of a rigid set lies outside the
+/// stiffness pattern (ADR 1352).
 pub(crate) fn add_on_pattern(k: &CsrMatrix, kg: &CsrMatrix) -> CsrMatrix {
-    debug_assert!(k.row_ptr == kg.row_ptr && k.col == kg.col);
-    let mut out = k.clone();
+    let mut out = on_pattern_of(k, kg);
+    debug_assert!(out.row_ptr == kg.row_ptr && out.col == kg.col);
     for (v, g) in out.val.iter_mut().zip(&kg.val) {
         *v += g;
     }

@@ -67,7 +67,7 @@ use crate::assemble::{assemble_with, point_stiffness};
 use crate::constraint::{check_rigid_body_motions, prescribed_equations, reduce};
 use crate::element::{element_for, ElementMatrix};
 use crate::error::{FemError, Result};
-use crate::geometric::{assemble_geometric, Prestress};
+use crate::geometric::{assemble_geometric, on_pattern_of, Prestress};
 use crate::mass::{consistent_with, element_mass};
 use crate::modal::{modal_analysis, ModalOptions, ModalResult};
 use crate::model::{Load, SolidModel, SolidResult};
@@ -209,6 +209,10 @@ pub struct RotatingOptions {
     /// `phi^T K_eff phi / phi^T M phi` of its own mode, `K_eff` the operator of that speed (ADR 1115 D4; default false: the
     /// eigensolver's values as before). Modes, residuals and their order are not changed.
     pub rayleigh_eigenvalues: bool,
+    /// Whether [`RotatingPart::new`] adds the stress stiffening of the rigid sets, the second-order term of the forces that
+    /// act on them at 1 rad/s ([`Prestress::with_rigid_sets`], ADR 1352; default false: a rigid set has none). Refused with
+    /// [`RotatingOptions::stress_stiffening`] off and on a sector. No effect where the caller gives the pre-stress.
+    pub rigid_set_stiffening: bool,
 }
 
 impl RotatingOptions {
@@ -228,6 +232,7 @@ impl RotatingOptions {
             beams: false,
             free_sector_prestress: false,
             rayleigh_eigenvalues: false,
+            rigid_set_stiffening: false,
         }
     }
     /// The same options with other modal options.
@@ -288,6 +293,11 @@ impl RotatingOptions {
     /// The same options with the eigenvalues of [`RotatingPart::modes`] reported as Rayleigh quotients or not (ADR 1115 D4).
     pub fn rayleigh_eigenvalues(mut self, on: bool) -> RotatingOptions {
         self.rayleigh_eigenvalues = on;
+        self
+    }
+    /// The same options with the stress stiffening of the rigid sets switched on or off (ADR 1352).
+    pub fn rigid_set_stiffening(mut self, on: bool) -> RotatingOptions {
+        self.rigid_set_stiffening = on;
         self
     }
 }
@@ -394,10 +404,23 @@ impl<'a> RotatingPart<'a> {
     pub fn new(model: &'a SolidModel, axis: Vec3, origin: Vec3, options: &RotatingOptions) -> Result<RotatingPart<'a>> {
         check_frame(axis, origin)?;
         check_model(model)?;
+        if options.rigid_set_stiffening && !options.stress_stiffening {
+            return Err(FemError::InvalidValue {
+                key: "rigid_set_stiffening",
+                reason:
+                    "the stress stiffening of the rigid sets is part of the stress stiffening, which is off (ADR 1352)"
+                        .to_string(),
+            });
+        }
         let prestress = if options.stress_stiffening {
             let copy = unit_centrifugal_model(model, axis, origin)?;
             let r = solve_static(&copy, &options.static_options)?;
-            Prestress::from_static(&copy, &r)?
+            let p = Prestress::from_static(&copy, &r)?;
+            if options.rigid_set_stiffening {
+                p.with_rigid_sets(&copy, &r)?
+            } else {
+                p
+            }
         } else {
             Prestress::uniform(model, [0.0; 6])?
         };
@@ -429,7 +452,12 @@ impl<'a> RotatingPart<'a> {
         };
         let kg1 = assemble_geometric(model, &prestress, threads)?;
         let m = consistent_with(model, threads)?;
-        let m_perp = spin_softening_mass(model, axis, threads)?;
+        let mut m_perp = spin_softening_mass(model, axis, threads)?;
+        // ADR 1352: the term of a rigid set can lie outside the stiffness pattern; `operator` adds value by value.
+        if kg1.col.len() != k.col.len() {
+            k = on_pattern_of(&k, &kg1);
+            m_perp = on_pattern_of(&m_perp, &kg1);
+        }
         Ok(RotatingPart {
             model,
             options: options.clone(),
@@ -1280,6 +1308,12 @@ impl<'a> RotatingSector<'a> {
         // ADR 0459 D3, ADR 0462 D2: a sector of either material with other axes is refused before its frame.
         crate::mat_ortho::check_cyclic_axes(model)?;
         let (sectors, axis, origin) = Self::frame(model)?;
+        if options.rigid_set_stiffening {
+            return Err(FemError::InvalidValue {
+                key: "rigid_set_stiffening",
+                reason: "the stress stiffening of the rigid sets is not offered on a sector (ADR 1352)".to_string(),
+            });
+        }
         let part = if options.stress_stiffening && options.free_sector_prestress {
             // ADR 0606 D3: the index-0 pre-stress of a free sector with its two rigid motions removed.
             let prestress = free_sector_unit_static(model, options)?.prestress;
