@@ -792,6 +792,11 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
 - `wake_geometric`: wake axial cells with one solved ratio from the trailing-edge spacing, no cap
 - `radial_wake_geometric`: both
 
+Which one to take (ADR 1367): for a blade that fits between straight seams, `smoothed`. It takes the default passage from 79.6 to
+56.7 degrees and the shipped example from 79.7 to 53.8, inside SV101 and SV102, with the same cells and wall layers. `pursuit` stays
+the default so that earlier cases keep their mesh. Where the wake leaves the straight seams (`mesh.fan.n_down` is refused), as on
+a 120 mm computer fan, `camber_seam_h` builds some blades, but no construction gets the angle much below the stagger there.
+
 Measured quality and robustness are in docs/meshing.md.
 
 ### Boundary-layer inflation (`mesh.wall_layers`, F-108)

@@ -339,6 +339,15 @@ registered set-ups:
 
 The default stays the 33A construction.
 
+**Taking the angle below 70 degrees, and where that ends ([ADR 1367](adr/1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md)).**
+On the default passage and the shipped example the faces above 70 degrees are all in the fan of lines from the nose to the front
+edge, which is 0.3 chords ahead of the blade and a whole pitch wide; `smoothed` relaxes them (79.6 to 56.7 and 79.7 to 53.8
+degrees, skewness below 1), at the price of a larger aspect ratio (177 to 436 and 77 to 129). On a strongly staggered blade there
+is a lower bound: the seams match node by node, so a walk along the grid lines from one blade to the next ends one pitch further
+round without moving downstream, and some face on the way has at least the stagger as its angle when the seams follow the blade. A
+120 mm fan with 70 to 78 degrees of stagger therefore cannot get below 70 on this topology, whatever the cell count; it needs
+seams that match with an offset, which the generator does not have.
+
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the
 blade spans 68 mm of the pitch and its wake drifts another 18 mm, so `pursuit` and `smoothed` refuse it (`mesh.fan.n_down`). The
