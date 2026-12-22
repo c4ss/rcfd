@@ -535,3 +535,29 @@ five repeats each are enough. Systems: ubuntu-24.04 and windows-latest, all chec
 
 Beside them, for the wording of a separate item and without a rule: `runner_wfix` f04 with 400000 steps in place of 40000,
 5 times on each system, on the throwaway branch only.
+
+## Addendum 8: results of addendum 7, and a race in its own test (2026-12-22)
+
+Run 51180483710, B = 36af7737f, workflow `gap.yml` in the scratch folder of addendum 2. Every rule is met on both systems.
+
+| Check | windows-latest | ubuntu-24.04 |
+| --- | --- | --- |
+| G1 found alive before its record, 10 | A 0, B 10 with the live runner's record | the same |
+| G2 lost the race, 5 | A 5 with the killed runner's record, B 5 with the winner's | the same |
+| G3 killed before its record, 5; stays, 2 | a new runner 32 to 39 ms after the kill; error after 10.01 to 10.02 s | 114 ms; 10.03 s |
+| G4 normal start, median | A 27.9, B 28.0 ms; +0.0 [-0.1, +0.1] | A 31.8, B 31.9 ms; +0.0 [-0.0, +0.0] |
+| G4 on a live runner, median | A 4.6, B 4.7 ms; +0.1 [+0.1, +0.1] | A 15.7, B 15.7 ms; 0.0 |
+| G4 B on a live runner of A (reported only) | 48 ms, `tasklist` | 15.7 ms |
+| G5 `runner.on-*` | only the live runner's, then none | never any |
+| G6 tests, clippy, fmt | pass | pass, f04 too on this machine |
+| G7 four mutations | each fails its test | each fails its test |
+| G8 `runner-lifetime.spec.ts`, whole, 3 | 3 of 3 | 3 of 3 |
+
+**A race in the new test.** Under the mutation `ensure_holder_f1239.old` on ubuntu, H2 and H3 failed as they should, but H1
+failed in its set-up: "Text file busy". The test copied its program and started the copy while a process started by a
+parallel test still held it open for writing. With the change in place it did not occur, but it would now and then. The test
+now makes a link on Unix; what it checks is unchanged.
+
+**Registration of its repeat, before the run.** `ensure_holder_f1239`, all its tests, 40 times on each system: 0 failures. The
+mutation `old` once on each: H2 and H3 fail and no other test does; the mutation `wait` once on each: H1, H2, H4 and H5 fail and
+no other. Clippy and fmt pass. Beside them, without a rule: `runner_wfix` f04 with 200000 steps, 5 times on each system.

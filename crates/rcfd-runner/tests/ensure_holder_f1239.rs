@@ -3,7 +3,7 @@
 //! record of a killed runner in place. H3: a start that lost the race waits for the winner's record and does not take the
 //! killed runner's. H4: a holder that never writes is an error after 10 s. H5: a holder that dies is replaced.
 //!
-//! The delay is made here: the holder is this test program, copied as `rcfd-runner` (the name the liveness query asks
+//! The delay is made here: the holder is this test program under the name `rcfd-runner` (the name the liveness query asks
 //! for), which takes the sign and the lock as `runner::serve` does and writes the record after a given time. Processes are
 //! killed only through the handles the test holds, or by the pid a start returned.
 
@@ -70,7 +70,13 @@ impl Proj {
     /// Start the holder; its pid.
     fn hold(&mut self, ms: u64, after: &str) -> u32 {
         let exe = self.dir.join(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-        std::fs::copy(std::env::current_exe().unwrap(), &exe).unwrap();
+        let this = std::env::current_exe().unwrap();
+        // Unix: a link, not a copy: a copy cannot be started while a process another test starts still holds it open for
+        // writing ("Text file busy")
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(this, &exe).unwrap();
+        #[cfg(not(unix))]
+        std::fs::copy(this, &exe).unwrap();
         let c = Command::new(exe)
             .args(["--exact", "holder_process"])
             .env(HOLDER, format!("{}|{ms}|{after}", self.dir.display()))
