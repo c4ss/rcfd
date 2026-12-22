@@ -272,8 +272,6 @@ Ctrl is Cmd on macOS.
   a checkout as in step 2.
 * No name field for a new project: New project… names it after its folder (`rcfd project init <dir> --name <name>` and
   the MCP tool `create_project` take a name).
-* No delete of a run, a result or a case: the engine has none, so the Studio offers none.
-* No picture of a case's mesh before a run (the removed `rcfd-studio` had one), no iso-surfaces and no streamlines.
 * No assistant inside the window: Claude Code, in its own terminal, is the only assistant (step 9). The local-model assistant of the removed
   `rcfd-gui` (provider presets `ollama`, `lm-studio`, `llama-cpp`, `vllm`, `openai`, `anthropic`, an API key in the OS
   keychain, read-only and Approve writes modes, and four quick actions: Assess mesh, Validate case, Suggest BCs, Explain
