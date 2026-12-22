@@ -1,5 +1,5 @@
-//! ADR 1360 (F-1115): switching the registry's features on and off in a case text, over all 70 of them. L1 on, then off by
-//! the recorded undo gives the bytes back; L2 the off form without it, every other line kept; L3b no feature is named in
+//! ADR 1360 (F-1115): switching the registry's features on and off in a case text, over all 74 of them (70 in the ignored records, ADR 1360 amendment 3). L1 on, then off by
+//! the recorded undo gives the bytes back; L2 the off form without it, every other line kept; L3c no feature is named in
 //! the sources of `set_feature`. The arguments are made from the registry and the schemas alone.
 
 use rcfd_api::feature_toggle::{apply, at, document, off_form, plan_on, undo_of, undone};
@@ -148,7 +148,7 @@ fn verdict(ok: bool) -> &'static str {
     }
 }
 
-fn every_feature(id: &str, check: impl Fn(&FeatureRegistry, &Feature) -> Result<(), String>) {
+fn every_feature(id: &str, count: usize, check: impl Fn(&FeatureRegistry, &Feature) -> Result<(), String>) {
     let reg = FeatureRegistry::builtin();
     let mut good = 0;
     for f in &reg.features {
@@ -157,9 +157,9 @@ fn every_feature(id: &str, check: impl Fn(&FeatureRegistry, &Feature) -> Result<
             Err(e) => println!("{id} {}: {e}", f.name),
         }
     }
-    let ok = good == 70 && reg.features.len() == 70;
+    let ok = good == count && reg.features.len() == count;
     println!(
-        "{id}: {good} of {} features (limit 70 of 70): {}",
+        "{id}: {good} of {} features (limit {count} of {count}): {}",
         reg.features.len(),
         verdict(ok)
     );
@@ -167,9 +167,8 @@ fn every_feature(id: &str, check: impl Fn(&FeatureRegistry, &Feature) -> Result<
 }
 
 /// L1: on, then off by the undo.
-#[test]
-fn l1_every_feature_on_and_back_to_the_same_bytes() {
-    every_feature("L1", |reg, f| {
+fn l1(id: &str, count: usize) {
+    every_feature(id, count, |reg, f| {
         let text = text_for(reg, f);
         let new = on(f, &text)?;
         let undo = undo_of(&text, &new).ok_or("no undo")?;
@@ -181,9 +180,8 @@ fn l1_every_feature_on_and_back_to_the_same_bytes() {
 }
 
 /// L2: on, then the registry's off form.
-#[test]
-fn l2_every_feature_off_without_the_undo_keeps_the_other_lines() {
-    every_feature("L2", |reg, f| {
+fn l2(id: &str, count: usize) {
+    every_feature(id, count, |reg, f| {
         let text = text_for(reg, f);
         let new = on(f, &text)?;
         let raw = document(&new, false).ok_or("the text does not parse")?;
@@ -206,8 +204,7 @@ fn l2_every_feature_off_without_the_undo_keeps_the_other_lines() {
 }
 
 /// L3b (ADR 1360 amendment 1): the sources of the tool name no feature.
-#[test]
-fn l3b_the_tool_names_no_feature() {
+fn l3(id: &str, count: usize) {
     let args = [
         "case",
         "feature",
@@ -243,12 +240,45 @@ fn l3b_the_tool_names_no_feature() {
         .iter()
         .map(|s| s.matches("name == \"regions\"").count() + s.matches("feature(\"regions\")").count())
         .sum::<usize>();
-    let ok = names.len() == 69 && found.is_empty() && compared == 0;
+    let ok = names.len() == count && found.is_empty() && compared == 0;
     println!(
-        "L3b: {} of {} names found {found:?} (limit 0 of 69); compared with \"regions\" {compared} times (limit 0): {}",
+        "{id}: {} of {} names found {found:?} (limit 0 of {count}); compared with \"regions\" {compared} times (limit 0): {}",
         found.len(),
         names.len(),
         verdict(ok)
     );
     assert!(ok);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; l1b is the corrected check"]
+fn l1_every_feature_on_and_back_to_the_same_bytes() {
+    l1("L1", 70);
+}
+
+#[test]
+fn l1b_every_feature_on_and_back_to_the_same_bytes() {
+    l1("L1b", 74);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; l2b is the corrected check"]
+fn l2_every_feature_off_without_the_undo_keeps_the_other_lines() {
+    l2("L2", 70);
+}
+
+#[test]
+fn l2b_every_feature_off_without_the_undo_keeps_the_other_lines() {
+    l2("L2b", 74);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; l3c is the corrected check"]
+fn l3b_the_tool_names_no_feature() {
+    l3("L3b", 69);
+}
+
+#[test]
+fn l3c_the_tool_names_no_feature() {
+    l3("L3c", 73);
 }

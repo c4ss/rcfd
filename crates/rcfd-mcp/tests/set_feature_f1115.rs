@@ -142,8 +142,26 @@ struct Toggle {
     args: Value,
 }
 
-/// The toggles of T1 and T3: every switch form, flow and solid, TOML and JSON, the key absent and at off.
-fn toggles() -> Vec<Toggle> {
+/// The call for the porous zone.
+fn porous(fixed: bool) -> Value {
+    let mut v = json!({"regions": ["stator"], "params": {"sources.{name}.permeability": 0.01}});
+    if fixed {
+        v["params"]["sources.{name}.model"] = json!("darcy_forchheimer");
+    }
+    v
+}
+
+/// The clean flow case with an outflow at the upstream side of the mixing plane.
+fn open_plane() -> String {
+    let wall = "[boundaries.rotor_interface]\nvelocity = \"fixed\"";
+    let open = "[boundaries.rotor_interface]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"";
+    assert!(flow().contains(wall));
+    flow().replace(wall, open)
+}
+
+/// The toggles of T1 and T3: every switch form, flow and solid, TOML and JSON, the key absent and at off. `fixed`: with
+/// the set-ups corrected by ADR 1360 amendment 3.
+fn toggles(fixed: bool) -> Vec<Toggle> {
     let t = |name, file, text: String, feature, args| Toggle {
         name,
         file,
@@ -193,7 +211,7 @@ fn toggles() -> Vec<Toggle> {
             toml,
             format!("{c}\n[sources.keep]\ntype = \"acceleration\"\n"),
             "porous",
-            json!({"regions": ["stator"], "params": {"sources.{name}.permeability": 0.01}}),
+            porous(fixed),
         ),
         t(
             "collection",
@@ -212,11 +230,21 @@ fn toggles() -> Vec<Toggle> {
         t(
             "two attachments",
             toml,
-            c.clone(),
+            if fixed { open_plane() } else { c.clone() },
             "mixing_plane",
-            json!({ "regions": planes }),
+            if fixed {
+                json!({"regions": planes, "params": {"mixing_plane.bands": 1}})
+            } else {
+                json!({ "regions": planes })
+            },
         ),
-        t("solid table", toml, s.clone(), "cyclic_modal", json!({})),
+        t(
+            "solid table",
+            toml,
+            s.clone(),
+            if fixed { "buckling" } else { "cyclic_modal" },
+            json!({}),
+        ),
         t("solid value", toml, s.clone(), "modal", json!({})),
         t(
             "solid collection",
@@ -237,10 +265,9 @@ fn toggles() -> Vec<Toggle> {
 }
 
 /// T1, N2 and T3.
-#[test]
-fn t1_t3_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
-    let mut b = Bench::new("t1");
-    let all = toggles();
+fn bytes_back(fixed: bool) {
+    let mut b = Bench::new(if fixed { "t1b" } else { "t1" });
+    let all = toggles(fixed);
     let (mut back, mut differ, mut kept, mut writes) = (0, 0, 0, 0);
     for t in &all {
         for f in ["cases/a.toml", "cases/a.json"] {
@@ -296,9 +323,8 @@ fn t1_t3_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
 }
 
 /// T2: chains of toggles.
-#[test]
-fn t2_chains_come_back_and_an_edit_between_is_kept() {
-    let mut b = Bench::new("t2");
+fn chains(fixed: bool) {
+    let mut b = Bench::new(if fixed { "t2b" } else { "t2" });
     let c = "cases/a.toml";
     let base = flow();
     let on = |r: &str| json!({ "regions": [r] });
@@ -324,7 +350,8 @@ fn t2_chains_come_back_and_an_edit_between_is_kept() {
     let edited =
         v["restored"] == false && v["state"]["on"] == false && b.read(c) == base.replace("nu = 0.01", "nu = 0.02");
     // a journal line whose undo gives other bytes than the old hash is not used
-    b.write(c, &base);
+    let unkept = format!("# no revision holds this text\n{base}");
+    b.write(c, if fixed { &unkept } else { &base });
     b.set(c, "mrf", true, &on("rotor"));
     let mut lines = b.journal();
     let last = lines.last_mut().unwrap();
@@ -342,6 +369,7 @@ fn t2_chains_come_back_and_an_edit_between_is_kept() {
 
 /// T4: the diagnostics of the reply are those of `validate_case` about the feature.
 #[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; t4b is the corrected check"]
 fn t4_diagnostics_are_those_of_validate_case() {
     let mut b = Bench::new("t4");
     let c = "cases/a.toml";
@@ -397,9 +425,8 @@ fn t4_diagnostics_are_those_of_validate_case() {
 }
 
 /// T5: a region that is missing or of another kind.
-#[test]
-fn t5_a_wrong_region_is_refused_with_the_valid_names() {
-    let mut b = Bench::new("t5");
+fn wrong_regions(fixed: bool) {
+    let mut b = Bench::new(if fixed { "t5b" } else { "t5" });
     let zones: &[&str] = &["rotor", "stator"];
     let patches: &[&str] = &[
         "casing",
@@ -412,6 +439,11 @@ fn t5_a_wrong_region_is_refused_with_the_valid_names() {
     let plane = |up: &str| json!({"regions": {"mixing_plane.upstream_patch": up, "mixing_plane.downstream_patch": "stator_interface"}});
     let load = |set: &str| json!({"regions": {"loads.q.set": set}, "params": {"loads.q.kind": "pressure"}});
     let one = |r: &str| json!({ "regions": [r] });
+    let (sets, elements, first): (&[&str], &[&str], &str) = if fixed {
+        (&["all", "root", "wetted"], &["all", "blade"], "all")
+    } else {
+        (&["root", "wetted"], &["blade"], "root")
+    };
     // (solid, feature, arguments, code, valid names of the kind, the nearest one)
     let calls: Vec<(bool, &str, Value, &str, &[&str], &str)> = vec![
         (false, "mrf", one("hub"), "VC220", zones, "rotor"),
@@ -427,9 +459,9 @@ fn t5_a_wrong_region_is_refused_with_the_valid_names() {
             "rotor_interface",
         ),
         (false, "boundary_conditions", one("hubb"), "VC200", patches, "hub"),
-        (true, "loads", load("blade"), "VC220", &["root", "wetted"], "root"),
-        (true, "loads", load("weted"), "VC200", &["root", "wetted"], "wetted"),
-        (true, "elastic_material", one("bladde"), "VC200", &["blade"], "blade"),
+        (true, "loads", load("blade"), "VC220", sets, first),
+        (true, "loads", load("weted"), "VC200", sets, "wetted"),
+        (true, "elastic_material", one("bladde"), "VC200", elements, "blade"),
     ];
     let n = calls.len();
     let mut good = 0;
@@ -563,9 +595,8 @@ fn solid_bytes(path: &Path, out: &Path) -> Vec<u8> {
 }
 
 /// E1 and N1: the toggled case, the same case by hand, and by hand with another value.
-#[test]
-fn e1_a_toggled_case_runs_with_the_bits_of_the_case_written_by_hand() {
-    let mut b = Bench::new("e1");
+fn same_bits(fixed: bool) {
+    let mut b = Bench::new(if fixed { "e1b" } else { "e1" });
     let flows = [
         (
             "mrf",
@@ -575,8 +606,8 @@ fn e1_a_toggled_case_runs_with_the_bits_of_the_case_written_by_hand() {
         ),
         (
             "porous",
-            json!({"regions": ["stator"], "params": {"sources.{name}.permeability": 0.01}}),
-            "\n[sources.stator]\ntype = \"porous\"\nzone = \"cell_zone\"\ncell_zone = \"stator\"\npermeability = 0.01\n",
+            porous(fixed),
+            "\n[sources.stator]\ntype = \"porous\"\nzone = \"cell_zone\"\ncell_zone = \"stator\"\npermeability = 0.01\nmodel = \"darcy_forchheimer\"\n",
             ("= 0.01\n", "= 0.02\n"),
         ),
         (
@@ -781,6 +812,135 @@ fn r1_edit_case_refuses_as_the_base_does() {
     let ok = equal == n && coded == n && same_files;
     println!(
         "R1: {equal} of {n} replies byte-equal to the base's, {coded} of {n} with the named code, files unchanged {same_files} (limit all): {}",
+        verdict(ok)
+    );
+    assert!(ok);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; t1b is the corrected check"]
+fn t1_t3_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
+    bytes_back(false);
+}
+
+#[test]
+fn t1b_t3b_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each() {
+    bytes_back(true);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; t2b is the corrected check"]
+fn t2_chains_come_back_and_an_edit_between_is_kept() {
+    chains(false);
+}
+
+#[test]
+fn t2b_chains_come_back_and_an_edit_between_is_kept() {
+    chains(true);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; t5b is the corrected check"]
+fn t5_a_wrong_region_is_refused_with_the_valid_names() {
+    wrong_regions(false);
+}
+
+#[test]
+fn t5b_a_wrong_region_is_refused_with_the_valid_names() {
+    wrong_regions(true);
+}
+
+#[test]
+#[ignore = "ADR 1360 amendment 3: record of a set-up defect; e1b is the corrected check"]
+fn e1_a_toggled_case_runs_with_the_bits_of_the_case_written_by_hand() {
+    same_bits(false);
+}
+
+#[test]
+fn e1b_a_toggled_case_runs_with_the_bits_of_the_case_written_by_hand() {
+    same_bits(true);
+}
+
+/// The VC240 and VC250 of `all` about `feature`, and its region faults at `paths`.
+fn about(all: &[Value], feature: &str, paths: &[Value]) -> Vec<Value> {
+    all.iter()
+        .filter(|d| match d["code"].as_str().unwrap_or_default() {
+            "VC240" | "VC250" => {
+                d["feature"] == feature || d["with"].as_array().is_some_and(|w| w.contains(&json!(feature)))
+            }
+            "VC200" | "VC220" => paths.contains(&d["path"]),
+            _ => false,
+        })
+        .cloned()
+        .collect()
+}
+
+/// T4b (ADR 1360 amendment 3): accepted calls against `validate_case` on the written file, refused calls against
+/// `validate_case` on the case written by hand.
+#[test]
+fn t4b_diagnostics_are_those_of_validate_case() {
+    let mut b = Bench::new("t4b");
+    let (c, h) = ("cases/a.toml", "cases/hand.toml");
+    let cavity = "[mesh]\ngenerator = \"cavity_2d\"\nnx = 8\nny = 8\n\n[physics]\nnu = 0.01\n\n[boundaries.lid]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\n[boundaries.walls]\nvelocity = \"fixed\"\n";
+    let heated = format!("{cavity}\n[energy]\nenabled = true\n");
+    let modal = format!("{}\n[analysis]\ntype = \"modal\"\n", solid());
+    let count = |ds: &[Value], code: &str| ds.iter().filter(|d| d["code"] == code).count();
+    let accepted = [
+        (flow(), "mrf", json!({"regions": ["rotor"]})),
+        (flow(), "energy", json!({})),
+        // the box of the cavity is no surface of revolution: only the simulation set-up checks that
+        (
+            cavity.to_string(),
+            "mrf",
+            json!({"params": {"sources.m.angular_velocity": 1.0}}),
+        ),
+        (solid(), "buckling", json!({})),
+        (solid(), "elastic_material", json!({"regions": ["blade"]})),
+    ];
+    let n = accepted.len();
+    let (mut equal, mut open) = (0, 0);
+    for (text, feature, args) in accepted {
+        b.write(c, &text);
+        let v = b.set(c, feature, true, &args);
+        let regions = v["state"]["regions"].as_array().unwrap();
+        let paths: Vec<Value> = regions.iter().map(|r| r["path"].clone()).collect();
+        let want = about(&b.validate(c), feature, &paths);
+        let got = v["diagnostics"].as_array().unwrap();
+        equal += usize::from(*got == want);
+        open += count(got, "VC240");
+        println!(
+            "T4b {feature}: {} diagnostics, {} by validate_case",
+            got.len(),
+            want.len()
+        );
+    }
+    // the case, the feature, what the call would add
+    let refused = [
+        (solid(), "cyclic_modal", "\n[cyclic_modal]\n"),
+        (heated, "adaptation", "\n[mesh.adapt]\n"),
+        (modal, "nonlinear", "\n[nonlinear]\n"),
+    ];
+    let m = refused.len();
+    let (mut named, mut requires, mut conflicts) = (0, 0, 0);
+    for (text, feature, added) in refused {
+        b.write(h, &(text.clone() + added));
+        b.write(c, &text);
+        let r = b.call(c, feature, true, &json!({}));
+        let e = &r["structuredContent"]["error"];
+        let got = about(e["data"]["diagnostics"].as_array().unwrap(), feature, &[]);
+        let want = about(&b.validate(h), feature, &[]);
+        named += usize::from(e["code"] == 1003 && !got.is_empty() && got == want && b.read(c) == text);
+        requires += count(&got, "VC240");
+        conflicts += count(&got, "VC250");
+        println!(
+            "T4b {feature} refused: {} diagnostics, {} by validate_case",
+            got.len(),
+            want.len()
+        );
+    }
+    let ok = equal == n && open >= 1 && named == m && requires >= 1 && conflicts >= 1;
+    println!(
+        "T4b: accepted {equal} of {n} equal, VC240 {open} (limit all, at least 1); refused {named} of {m} equal, VC240 {requires}, VC250 {conflicts} (limit all, at least 1 each): {}",
         verdict(ok)
     );
     assert!(ok);

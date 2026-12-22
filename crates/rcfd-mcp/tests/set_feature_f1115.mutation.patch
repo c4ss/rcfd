@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test set_feature_f1115 t1_t3_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test set_feature_f1115 t1b_t3b_on_and_off_give_the_bytes_back_with_one_line_and_one_revision_each
 diff --git a/crates/rcfd-workspace/src/set_feature.rs b/crates/rcfd-workspace/src/set_feature.rs
 index b62306584..453fef16c 100644
 --- a/crates/rcfd-workspace/src/set_feature.rs
