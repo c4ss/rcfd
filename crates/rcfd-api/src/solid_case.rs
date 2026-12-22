@@ -38,7 +38,8 @@
 //!
 //! F-435 part 2 (ADR 0872): `[viscoelastic_materials.<name>]` and `[creep_materials.<name>]` on `[time_stepping]` (the
 //! quasi-static time-stepping driver, ADR 0489), `[fatigue]` (a mean and an alternating case, ADR 0449), the option
-//! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477).
+//! `coriolis` of `[rotating]` (the split modes, ADR 0472) and `[random_vibration]` (ADR 0477). F-533 (ADR 1271):
+//! `fatigue.fields` writes the life, damage rate and safety factor at the nodes into the `.vtu`.
 //!
 //! F-1028 (ADR 0949): `node_sets.<name>.by` selects a node set by `box` (the default, `box_min` and `box_max`),
 //! `cylinder` (`origin`, `axis`, `radius`, `axial`), `radius_band` (`origin`, `axis`, `r_min`, `r_max`) or `surface` (the
@@ -96,8 +97,11 @@ mod nl_transient;
 pub use nl_transient::{nl_transient_vtu_string, run_nl_transient, NlTransientRun, NlTransientSetup};
 mod speed_history;
 pub use speed_history::{speed_history_loads, SpeedHistory};
+mod fatigue_fields;
 mod mass_props;
 pub use mass_props::{mass_properties_schema, MASS_PROPERTIES_FORMAT};
+mod nl_retry;
+pub use nl_retry::increment_warnings;
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -800,12 +804,16 @@ impl SolidCase {
         // F-1068 (ADR 1028 D2): `[mass_properties]` likewise, before the others.
         let (without_mp, mp) = mass_props::split(&raw);
         let (without_nl, nl) = split_nonlinear(without_mp.as_ref().unwrap_or(&raw));
+        // F-842 (ADR 1270 D1): `nonlinear.indefinite_retry` is read from the raw file by its own reader, outside the schema.
+        let nl = nl.map(nl_retry::without_retry);
         let base = without_nl.as_ref().unwrap_or(without_mp.as_ref().unwrap_or(&raw));
         let (main, ext) = split_intermediate(base);
         // F-1016 (ADR 0920 D1): `rotating.campbell` is read from the raw file by its own reader, outside the schema.
         let ext = ext.map(without_campbell);
         // F-1073 (ADR 1121 D1): `transient.speed_history` likewise, read from the raw file by its own reader.
         let ext = ext.map(speed_history::without_speed_history);
+        // F-533 (ADR 1271 D2): `fatigue.fields` likewise.
+        let ext = ext.map(fatigue_fields::without_fields);
         let main = main.as_ref().unwrap_or(base);
         // F-1160 (ADR 1153 D1): `mesh.prisms` is read from the raw file, outside the schema.
         let without_prisms = main["mesh"].get("prisms").map(|_| {
@@ -861,6 +869,7 @@ impl SolidCase {
             errs.extend(case.dynamic_errors());
             errs.extend(case.advanced_errors());
             errs.extend(case.part2_errors());
+            errs.extend(case.fatigue_fields_errors());
         }
         if case.nonlinear.is_some() {
             errs.extend(case.nonlinear_errors());
@@ -2250,6 +2259,16 @@ pub fn modal_vtu_string(model: &SolidModel, modal: &ModalResult) -> rcfd_core::R
 
 /// The `.vtu` text of the mesh of `model` with the named point arrays, three values per node.
 fn point_arrays_vtu(model: &SolidModel, names: &[String], values: &[Vec<f64>]) -> rcfd_core::Result<String> {
+    point_arrays_scalars_vtu(model, names, values, &[])
+}
+
+/// [`point_arrays_vtu`] with the point arrays `scalars`, one value per node, after the others (F-533).
+fn point_arrays_scalars_vtu(
+    model: &SolidModel,
+    names: &[String],
+    values: &[Vec<f64>],
+    scalars: &[(&str, Vec<f64>)],
+) -> rcfd_core::Result<String> {
     use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock};
     let mesh = model.mesh();
     let mut conns: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
@@ -2277,6 +2296,11 @@ fn point_arrays_vtu(model: &SolidModel, names: &[String], values: &[Vec<f64>]) -
             components: 3,
             values: v,
         })
+        .chain(scalars.iter().map(|(name, v)| FeArray {
+            name,
+            components: 1,
+            values: v,
+        }))
         .collect();
     fe_vtu_string(mesh.nodes(), &blocks, &point, &[])
 }
@@ -3143,6 +3167,7 @@ impl SolidCase {
             }
         }
         out.extend(self.nl_transient_errors(&n));
+        out.extend(self.retry_errors(&n));
         out
     }
 
@@ -3193,6 +3218,7 @@ impl SolidCase {
         let int = |k: &str, d: i64| n[k].as_i64().unwrap_or(d).max(0) as usize;
         let factor = str_at(&n, "factor").to_string();
         let mut options = NewtonOptions::new(int("steps", 1))
+            .indefinite_retry(self.indefinite_retry())
             .max_iterations(int("max_iterations", 20))
             .factor(if factor == "supernodal" {
                 DirectFactor::SupernodalNestedDissection
@@ -3518,6 +3544,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
         })
         .collect();
     r.insert("increments".into(), Value::Array(increments));
+    nl_retry::add_to_report(&mut r, o, &run.steps);
     Ok(Value::Object(r))
 }
 
@@ -5594,6 +5621,8 @@ pub enum Part2Analysis {
         frequency: f64,
         /// The curve, correction and equivalent stress.
         spec: FatigueSpec,
+        /// `fatigue.fields`: the life, damage rate and safety factor at the nodes in the `.vtu` (F-533, ADR 1271 D1).
+        fields: bool,
     },
     /// `[rotating]` with `coriolis = true`.
     Coriolis {
@@ -6221,6 +6250,7 @@ impl SolidCase {
                 alternating: Box::new(alternating),
                 frequency: f64_at(v, "frequency"),
                 spec,
+                fields: self.fatigue_fields(),
             }),
             (a, b) => {
                 errs.extend(a.err());
@@ -6340,6 +6370,7 @@ pub fn run_part2(setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             alternating,
             frequency,
             spec,
+            ..
         } => {
             let result = solve_static(mean, &StaticOptions::default()).map_err(err)?;
             let field = IntegrationPointField::from_result(mean, &result).map_err(err)?;
@@ -6566,7 +6597,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
 }
 
 /// The `.vtu` text of a run of ADR 0872: `displacement` of the last step end (time stepping); `mean_displacement`, `re_1`,
-/// `im_1` (fatigue); `None` for the other analyses.
+/// `im_1` (fatigue; with `fatigue.fields` then `life`, `damage_rate`, `safety_factor`); `None` for the other analyses.
 pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
     let model = &run.setup.model;
     match &run.outcome {
@@ -6578,15 +6609,22 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 &[node_array(model, &last.u)],
             ))
         }
-        Part2Outcome::Fatigue { mean, response, .. } => Some(point_arrays_vtu(
-            model,
-            &["mean_displacement".to_string(), "re_1".to_string(), "im_1".to_string()],
-            &[
-                node_array(model, mean.displacement_values()),
-                node_array(model, &response.re),
-                node_array(model, &response.im),
-            ],
-        )),
+        Part2Outcome::Fatigue { mean, response, field } => {
+            let scalars = match &run.setup.time_random {
+                Some(Part2Analysis::Fatigue { fields: true, .. }) => fatigue_fields::arrays(field),
+                _ => Vec::new(),
+            };
+            Some(point_arrays_scalars_vtu(
+                model,
+                &["mean_displacement".to_string(), "re_1".to_string(), "im_1".to_string()],
+                &[
+                    node_array(model, mean.displacement_values()),
+                    node_array(model, &response.re),
+                    node_array(model, &response.im),
+                ],
+                &scalars,
+            ))
+        }
         _ => None,
     }
 }

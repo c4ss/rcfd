@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_shell4_node_order_f1061 s2_strip_held_in_its_plane_with_shifted_facets
+diff --git a/crates/rcfd-fem/src/shell.rs b/crates/rcfd-fem/src/shell.rs
+index 1ba987b6e..942982a88 100644
+--- a/crates/rcfd-fem/src/shell.rs
++++ b/crates/rcfd-fem/src/shell.rs
+@@ -1398,7 +1398,7 @@ pub fn thermal_load_vector_with(
+             for &xi in &GAUSS {
+                 for &eta in &GAUSS {
+                     let q = point(&f.local, xi, eta);
+-                    let dt: f64 = (0..4).map(|i| q.n[i] * delta_t_nodal[i]).sum();
++                    let dt: f64 = (0..4).map(|i| q.n[i] * delta_t_nodal[0]).sum();
+                     let e = alpha * dt;
+                     let eps = [e, e, 0.0];
+                     let s = [

@@ -2525,6 +2525,7 @@ impl Simulation {
             if src.has_rotating_frame() {
                 s.settings.coupled_body_pair_mean = true;
             }
+            src.start_frames(s)?;
             // F-126 (ADR 1109): an MRF zone on piso / pimple (sources::check lets one through only with transient_coupled)
             s.conv_flux_offset = src.frame_flux.clone();
         }
@@ -3087,6 +3088,17 @@ impl Simulation {
         self.adapt.as_ref().and_then(|a| a.lattice.as_ref())
     }
 
+    /// The recorder of the motions the run advances (F-1072, ADR 1260); `None` for a run without one.
+    pub(crate) fn motion_recorder(&self) -> Option<&crate::motion_history::Recorder> {
+        self.sliding.as_ref().and_then(|s| s.history())
+    }
+
+    /// The histories of the motions the run advances, one row for the start and one per step (F-1072, ADR 1260); empty
+    /// for a run without one.
+    pub fn motion_histories(&self) -> &[crate::motion_history::MotionHistory] {
+        self.motion_recorder().map_or(&[], |r| r.histories())
+    }
+
     /// The interface faces of the current joined mesh of a `[mesh.sliding]` run (F-303, ADR 0637); `None` without the table.
     pub fn sliding_interface_faces(&self) -> Option<&[usize]> {
         self.sliding.as_ref().map(|s| s.interface_faces())
@@ -3166,6 +3178,12 @@ impl Simulation {
     /// The six-degree-of-freedom body of a `dynamic_mesh` run (`motion = six_dof`), if any.
     pub fn dynamic_body(&self) -> Option<&rcfd_fv::sixdof::Body> {
         self.dynmesh.as_ref().and_then(|d| d.body())
+    }
+
+    /// The state of the solved motion of a `dynamic_mesh` run (`region_motion`, F-1070, ADR 1258), if any: position, rate,
+    /// acceleration and the fluid torque or force of the last step.
+    pub fn dynamic_motion(&self) -> Option<rcfd_fv::motion_mesh::DofState> {
+        self.dynmesh.as_ref().and_then(|d| d.motion_state())
     }
 
     /// The fixed-flux pressure gradient of the moving walls of the last step of a `dynamic_mesh` run (ADR 0269 D2): one
@@ -4506,7 +4524,22 @@ impl Simulation {
                 if let Some(cat) = &mut self.catalogue {
                     cat.refresh(&self.geom, &mut s.u, &mut s.p, &s.phi);
                 }
+                // F-1071 (ADR 1259): the frames that a motion turns, at the speed of the end of this step
+                let frame_error = self.sources.as_mut().and_then(|x| x.begin_step(s, dt).err());
                 let i = match &mut self.dynmesh {
+                    None if frame_error.is_some() => {
+                        udf_error = frame_error;
+                        rcfd_fv::pimple::StepInfo {
+                            step: s.history.len() + 1,
+                            time: s.time,
+                            dt,
+                            courant: 0.0,
+                            continuity: 0.0,
+                            res_u: 0.0,
+                            res_p: 0.0,
+                            p_iters: 0,
+                        }
+                    }
                     Some(dm) => match dm.step(s, dt) {
                         Ok(i) => {
                             self.geom = s.geom.clone();
@@ -4672,6 +4705,12 @@ impl Simulation {
                 } else {
                     i
                 };
+                if let Some(x) = self.sources.as_mut().filter(|_| udf_error.is_none()) {
+                    for (n, angle, speed) in x.accept_step(dt) {
+                        self.monitors.push(&format!("frame_angle_{n}"), "rad", i.time, angle);
+                        self.monitors.push(&format!("frame_speed_{n}"), "rad/s", i.time, speed);
+                    }
+                }
                 if let Some(cm) = &self.components {
                     for (name, v) in cm.values() {
                         self.monitors.push(&name, "", i.time, v);

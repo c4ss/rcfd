@@ -33,7 +33,7 @@ file together.
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
 | `[prestressed_modal]` | `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` (default) / `backward` |
 | `[rotating]` | `axis` (3 numbers, required), `origin` (3 lengths, default 0), `speeds` (rad/s, required, increasing), `modes` (default 4), `tolerance`, `residual_test`, `stress_stiffening` and `spin_softening` (default `true`), `coriolis` (default `false`), `campbell` (`"split"`, on a cyclic case; [below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)), `orders` (default 1 to 4), `table` (default `campbell.csv`) |
-| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
+| `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths) |
@@ -49,7 +49,7 @@ file together.
 | `[viscoelastic_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio` (required), `density`, `expansion`, `shear_weights`, `bulk_weights`, `relaxation_times` (required, one per term); only with `[time_stepping]` ([below](#viscoelastic-and-creep-materials-fatigue-the-coriolis-option-and-random-vibration)) |
 | `[creep_materials.<name>]` | `element_set`, `youngs_modulus`, `poisson_ratio`, `coefficient`, `stress_exponent` (required), `time_exponent` (default 0), `density`, `expansion`, `activation` (J/mol, optional: the Arrhenius factor); only with `[time_stepping]` |
 | `[time_stepping]` | `time_step` (s), `steps` (both required), `max_creep_increment` (default 0 = no limit), `max_halvings` (5), `max_iterations` (20), `residual_tolerance`, `energy_tolerance` (1e-10), `temperature` (K, optional; required with a creep `activation`) |
-| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life` |
+| `[fatigue]` | `mean_loads`, `alternating_loads` (load names, required, not empty), `frequency` (rad/s, required), `fatigue_strength`, `fatigue_exponent` (required), `endurance`, `mean_stress` = `none` / `goodman` (default) / `gerber` / `soderberg` with `ultimate_strength` or `yield_strength`, `equivalent` = `von_mises` / `max_principal`, `design_life`, `fields` (default `false`; `true` writes the life, damage rate and safety factor at the nodes into the `.vtu`; read outside the schema, as `rotating.campbell` is) |
 | `[random_vibration]` | `modes` (6), `tolerance`, `residual_test`, `threads`, `damping_ratio` (required), `static_correction`, `excitation` = `force` / `base` with `direction`, `spectrum_frequencies` (Hz, increasing), `spectrum_values` (both required), `interpolation`, `set` (node set, required), `components`, `quantity`, `refinement`, `stress` |
 | `[mass_properties]` | `sets` (element sets, required, at least one), `axis` (3 numbers, optional), `origin` (3 lengths, default 0), `file` (default `mass_properties.json`) ([below](#mass-centre-of-mass-and-inertia-of-element-sets)) |
 
@@ -382,6 +382,10 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
   `supernodal` (the supernodal `L D L^T` after nested dissection).
 - `indefinite_tangent`: `true` accepts a regular tangent that is not positive definite (ADR 0694 D2); default `false`, where
   a negative pivot refuses the attempt.
+- `indefinite_retry` (F-842, [ADR 1270](adr/1270-f842-registration-inertia-and-retry-in-the-nonlinear-report.md)): `true`
+  repeats an attempt that a negative pivot refused once more with the indefinite tangent (ADR 0719), and reports the
+  inertia of every accepted increment (below); default `false`. Refused with `indefinite_tangent = true` and with
+  `study = "transient"`. The key is read beside `nonlinear_schema()`, which does not list it.
 - `formulation`: `full` (default) or `incompatible`, the incompatible-mode Hex8 on every block of the mesh (each must be
   Hex8, and no material may set `formulation = "bbar"`).
 - `stabilisation`: with `formulation = "incompatible"`, the rule of the stabilisation of the modes: `off` (default),
@@ -394,6 +398,11 @@ bit. It is run by `run_solid_case_any` (`run_solid_case_file` refuses it and nam
 The report has `analysis` = `nonlinear_static`, `unknowns`, `displacement` and `reactions` as a static report, `cauchy_stress`,
 `solver` (`name` = `newton` and the keys of the table) and `increments`: one object per converged increment, `step`,
 `load_factor`, `halvings`, `iterations`, `residuals` and `energies`.
+
+With `indefinite_retry = true` each increment also has `inertia`, the number `nu` of negative eigenvalues of the tangent at
+the accepted state (`null` if its factor refuses a pivot), and `retried`, whether the retry accepted it; `solver` has
+`indefinite_retry`. An accepted state with `nu > 0` is an equilibrium that is not shown to be stable: the report then has
+the list `warnings`, one text for each such increment and for each whose inertia is `null`. `rcfd solid` prints the same.
 
 `cauchy_stress` (F-1011, [ADR 1011](adr/1011-f1011-registration-cauchy-stress-in-the-nonlinear-static-output.md),
 [ADR 1256](adr/1256-f1011-registration-landing-the-cauchy-stress-of-the-nonlinear-static-output.md)) is the stress in the
@@ -614,6 +623,11 @@ stress give the life at every node. Refused: a request without a mean or an alte
 load that does not exist, a load in both cases, and the strength of another correction. The report has `analysis` =
 `fatigue`, `frequency_hz` and `largest_damage` (node, position, amplitude, mean, equivalent amplitude, life, damage per
 cycle and per second, and the safety factor with `design_life`); the `.vtu` has `mean_displacement`, `re_1` and `im_1`.
+With `fields = true` (F-533, [ADR 1271](adr/1271-f533-registration-fatigue-fields-of-the-solid-case-file.md)) the `.vtu` also
+has the point arrays `life` (cycles; `inf` for an infinite life), `damage_rate` (1/s, 0 for an infinite life) and, with
+`design_life`, `safety_factor`, each number that of the library's `FatigueField`; it requires `output.vtu`. A mean stress at
+or above the strength of the correction is refused at `fatigue` with the point (the node), the mean and the strength, with
+or without the key.
 
 **`coriolis = true` in `[rotating]`** adds the Coriolis matrix of the rotating frame (F-415,
 [ADR 0472](adr/0472-f415-registration-coriolis-split-campbell-modal-subspace.md)): at each speed the split modes on the modal

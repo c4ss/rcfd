@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1264",
+  "item": "F-1061",
+  "base": "17a6d9b70492ff8ae4e499152e71ade83be26af4",
+  "status": "partial",
+  "note": "ADR 1264, 2026-12-21, partial: the Shell4 strip of ADR 0937 with its facets shifted agrees with the unshifted mesh within limits from a rounding analysis (free strip 2.8e-7, worst-case limit 4e-4; held against in-plane rotation 4.9e-12, limit 8e-9; one facet's matrix 6.8e-16 and thermal load 4.7e-16, limit 2e-14); in 50 digits the difference is 6e-42, so no term depends on the node order and the 2.8e-7 is rounding amplified by the soft drilling mode at the clamped node; no library change; partial because one of four mutations was caught by another row than the one registered for it.",
+  "follow_ups": [],
+  "gap": "Every acceptance clause is met, but ADR 1264's rule asks each mutation to be caught by the row named for it, and MU4 (swapped gamma_eta tying rows) was caught by E3, not E1: on rectangular facets it leaves the matrix unchanged. A further registration naming E3 and repeating the unchanged run closes it."
+}

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1265",
+  "item": "F-1050",
+  "base": "17a6d9b70492ff8ae4e499152e71ade83be26af4",
+  "status": "partial",
+  "note": "ADR 1265, 2026-12-21, partial: rcfd_post::solid_aerodamp::drive_wall_mode moves a wall patch of a [cosim] case in a real or complex shape given per wall point; the oscillating cylinder at Stokes numbers 10 and 100 gives the closed-form added mass and damping within 3.3e-3 (transverse) and the torque within 2.9e-2 (rotation) after the time-step extrapolation (limit 3e-2), superposition 2.7e-6, amplitude 1.3e-5, complex shape 1.3e-6; two companion rows of the rotation missed.",
+  "follow_ups": [
+    {
+      "title": "Wall stress of a curved wall moving along itself: the transposed-gradient term from the wall velocity (opt-in)",
+      "deps": [
+        "F-1050"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in evaluation of the wall force takes the tangential part of the transposed velocity gradient from the wall's own velocity instead of the owner cell's gradient. On the set-ups of ADR 1265 the rotating cylinder at Stokes number 10 (64 x 48 cells) gives both parts of the torque at N = 50, 100 and 200 within 3e-2 of the discrete closed form, and the fast mesh (32 x 28) is within 5e-2; the transverse results stay within their limits of ADR 1265; without the option every result keeps its bits (baseline_hashes)."
+    }
+  ],
+  "gap": "Every clause of the acceptance met on its registered run; two registered companions of the rotation missed: the fast mesh (5.0e-2 and 7.8e-2 against the discrete form, limit 5e-2) and the added-mass part of two levels at Stokes number 10 (3.08e-2, 3.01e-2, limit 3e-2). Cause: patch_face_forces takes the tangential v/r of the transposed gradient from the owner cell, first order in the wall cell on a curved wall that moves along itself (follow-up)."
+}

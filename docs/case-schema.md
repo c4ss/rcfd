@@ -597,7 +597,9 @@ block, every step rejoined as above, with the same conditions, refusals and moni
 zone `rotor` of the run is the rotor block. The entry's own checks and its 70 deg pre-flight run first, at
 `mesh.interfaces.<name>`; an unknown name and a second entry are located errors. On a sliding generator the key is empty
 or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
-refused as before. The sector form is in the next paragraph.
+refused as before. The sector form is in the next paragraph. The axis may point anywhere (ADR 1262); where it is not along x, y
+or z, the end planes with `velocity = "symmetry"` are oblique, and a run agrees with the same run about z only with
+`solver.component_diagonal = "corrected"` and enough outer iterations of `pimple` (`solver.n_outer`).
 
 Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_pairs` (F-1029) holds a rotational
 entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
@@ -617,7 +619,11 @@ empty) lists stator walls at rest whose surface turns in itself (`velocity = "mo
 "tangential"`): their pressure gradient is that of the wall's centripetal acceleration (ADR 1122 D2) in place of a zero
 normal gradient. A name that is not a patch, a patch with rotor faces or another velocity condition is a located error.
 On a named interface pair (`mesh.sliding.interface`, F-1031), which runs as the full annulus, the table is accepted and
-acts in the same way (ADR 1154 addendum 4). Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
+acts in the same way (ADR 1154 addendum 4). Beside a solved motion (`mesh.sliding.motion`) a turning wall keeps its constant
+rate, unless the motion's `force_patches` names it (F-1224, ADR 1263): it is then on the shaft, takes the motion's speed of
+the end of each step for its velocity and its pressure gradient, and loads the motion with its fluid torque, as
+`force_patches = ["inner", "outer"]` does with the hub and the outer wall. Its `wall_rotation_rate` must then be 0 and its
+wall axis the pair's. Without the table the case is unchanged; with it at its defaults the run and the case hash are unchanged.
 
 `annulus_3d_sector_cylindrical_interface` (F-711, ADR 0646): the same rotor and stator blocks cut to a sector of
 `sector_angle` degrees (strictly between 0 and 180, required), `nx` and `nx_right` chords around, both of the same pitch,
@@ -1581,6 +1587,21 @@ imported mesh). A face belongs to the zone when both its cells do.
 | `acceleration` | `acceleration` [m/s^2] | constant acceleration in the zone |
 | `actuator_disk` | `thrust` [N] (signed), `direction` (required, non-zero), `profile` = `uniform` (default) \| `linear_r` (force density proportional to the distance from the disk axis; needs `disk_centre`), `disk_centre` [m], `disk_axis` (default `direction`), `torque` [N m] about `disk_axis` (0 = no swirl; needs `disk_centre`), `density` [kg/m^3] (0 = `physics.rho`), `distribution` = `smooth` (default) \| `cell` | actuator disk (ADR 0036): the total force `thrust` is spread over the cells of the zone as a body force; the integral is exactly `thrust` (and `torque`) to round-off. `smooth` spreads the loading over one cell layer around the zone so that edge cells carry no unbalanced half force; `cell` is the raw top-hat (a jet of order sqrt(a dx) forms at the disk edge, see ADR 0036 A4c). Momentum-theory helpers are in `rcfd_fv::actuator`. |
 | `lorentz` | `magnetic_field` [T] (required, non-zero, uniform), `conductivity` sigma [S/m] (required > 0), `applied_electric_field` [V/m] (default 0), `potential` = `none` (default) \| `solve` | MHD Lorentz force `J x B / rho` of a liquid conductor at low magnetic Reynolds number (ADR 0039), `J = sigma (E_ext - grad phi + u x B)`. `potential = none`: `grad phi = 0`, explicit part `J_c x B / rho` with `J_c = sigma E_ext` plus the implicit sink `sigma B^2/rho` (components of `u` perpendicular to `B`); `solve`: the potential equation `-div(sigma grad phi) = -div(sigma (E_ext + u x B))` is solved each iteration with the `boundaries.<patch>.electric*` conditions of the `electric` section (insulated by default; one cell is pinned when no patch fixes the potential). Output fields `lorentz_force_x/y/z` [m/s^2] and `current_density_x/y/z` [A/m^2]. Steady SIMPLE/SIMPLEC only; Joule heating, varying `B` and the induced field are not modelled (ADR 0039). Closed-form check: Hartmann channel flow, `crates/rcfd-api/tests/mhd.rs` |
+
+A `rotating_frame` source on `pimple` can take its speed from a motion of `[motions]` (F-1071, ADR 1259):
+
+| Key | Meaning |
+| --- | --- |
+| `sources.<n>.motion` | The motion that gives the frame its speed at the end of every step, about the motion's axis through its origin: prescribed (`angular_velocity` or `angle_expression`) or solved (the fluid torque on the walls that turn with the frame, read at the start of the step, and the connectors). In place of `angular_velocity`, `rotation_axis` and `rotation_origin`, which are refused beside it. Empty (default): `angular_velocity` |
+| `sources.<n>.laboratory_walls` | With `motion`: the walls at rest in the laboratory, surfaces of revolution about the axis, written `velocity = "fixed"` with value 0. The run gives them the velocity `-Omega x r` at the end of each step, and the static pressure has no normal gradient there. The other walls turn with the frame |
+
+The momentum equation gains `-dOmega/dt x r`, with `dOmega/dt` the time scheme's own difference of the frame's speeds, so
+fluid at rest in the laboratory stays at rest in time for any `Omega(t)`. A constant prescribed `angular_velocity` gives the
+run of `sources.<n>.angular_velocity` bit for bit. The monitors `frame_angle_<n>` (rad) and `frame_speed_<n>` (rad/s) hold the
+motion at the end of each step. An `mrf` zone with a motion is refused (MO006: a frozen rotor), and so is a motion with
+`simple` or `simplec`. A solved motion turns one frame, needs `centrifugal = true`, laminar flow and a constant viscosity;
+on a sector mesh the torque is multiplied by the number of sectors. A run whose frame speed varies writes no restart file
+and refuses `restart.from`. An inflow or outflow that is steady in the laboratory must be written in the frame by the user.
 
 MRF validation errors (path `sources.<name>...`):
 
@@ -2594,6 +2615,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.enabled` | bool, false | move the mesh |
 | `dynamic_mesh.motion` | `prescribed` (default), `six_dof` | source of the motion of the moving patches |
 | `dynamic_mesh.deformation` | `rigid` (default), `smoothing`, `layering`, `remeshing` | all points follow, or the interior is smoothed, or the layer next to the piston `xmax` of a `box_3d` mesh deforms and layers are removed and added (compressible; `piso` / `pimple` with `mesh.box_3d.section = "rectangles"` or `"triangles"`), or the piston `xmax` of the tetrahedral `box_3d` mesh of `[dynamic_mesh.remeshing]` moves with a band of `2 h0` behind it and local operators repair the cells after every step with a conservative remap (compressible only; F-305, ADR 1165, the library of F-247, ADR 0215) |
+| `dynamic_mesh.region_motion` | string, `""` | the motion of `[motions]` that moves the moving patches, with the optional table `[dynamic_mesh.region_coupling]` (F-1070, ADR 1258; see "A motion on a dynamic mesh"); empty = `dynamic_mesh.motion` |
 | `dynamic_mesh.moving_patches` | list of strings, `[]` | patches that carry the motion (required, except for a rigid prescribed motion, ADR 0183 P-B) |
 | `dynamic_mesh.follow_patches` | list of strings, `[]` | patches whose velocity is the mesh velocity (empty = the moving patches); their `velocity` must stay `"fixed"` and their `velocity_value` only sets the initial flux |
 | `dynamic_mesh.fixed_patches` | list of strings, `[]` | smoothing: patches whose points do not move; all other non-moving patches slide in their plane |
@@ -2776,20 +2798,22 @@ above.
 Two optional tables of named entries, absent from a case that does not write them (the data model of ADR 0941). A motion
 is a rotation of a region about an axis; a connector is a load between the solved rotations. `[mesh.sliding]` takes a
 motion with `motion = "<name>"` (the key `mesh.sliding.motion`, default empty) in place of `angular_velocity`; the two
-together are a located error. The other techniques (the dynamic mesh, the rotating frame) do not take a motion yet.
+together are a located error. A `rotating_frame` source takes one with `sources.<n>.motion` (F-1071, ADR 1259; see
+`sources`). A dynamic mesh takes one with
+`dynamic_mesh.region_motion = "<name>"` (F-1070, below).
 
 `[motions.<name>]`:
 
 | Key | Meaning |
 | --- | --- |
-| `region` | The cell zone the motion moves. For `[mesh.sliding]` it must be the pair's rotor zone: `rotor` on the two generators, the entry's `rotor_zone` on a named pair. Empty: a lumped inertia that moves no mesh |
+| `region` | The cell zone the motion moves. For `[mesh.sliding]` it must be the pair's rotor zone: `rotor` on the two generators, the entry's `rotor_zone` on a named pair. For a `rotating_frame` source it is empty or the source's `cell_zone`. Empty: a lumped inertia that moves no mesh |
 | `kind` | `"fixed"` (default), `"prescribed"` or `"solved"` |
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
-| `dofs` | Empty or `["rotation"]`: the one degree of freedom yet, named `<name>.rotation` by connectors |
+| `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
 | `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068) |
 | `[motions.<name>.initial]` | solved: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed |
-| `force_patches` | solved: the rotor walls whose fluid torque loads the motion; empty: all of them |
+| `force_patches` | solved: the walls whose fluid torque loads the motion: rotor walls, and turning walls of `[mesh.sliding.pressure]`, which then turn at the motion's speed (F-1224); empty: all the rotor walls (for a `rotating_frame` source the no-slip walls of its zone that are not `laboratory_walls`) |
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"`, the only one yet: the fluid torque of the start of the step (ADR 1233) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
@@ -2815,6 +2839,71 @@ region named by two motions (both are named); a connector end that is no solved 
 `kind` or `type`; `inertia` with `inertia_from`; `angular_velocity` with `angle_expression`; a motion that is fixed, or
 does not exist, named by `mesh.sliding.motion`; a motion on the planar slider; and every refusal of the connector
 library (a table of fewer than two points, a floating DOF), at the entry it names.
+
+A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output
+directory for every motion it advances (F-1072, [ADR 1260](adr/1260-f1072-registration-motion-history-and-outcomes.md)):
+one row for the start and one per step of `time_s`, `angle_rad`, `speed_rad_s`, `acceleration_rad_s2`,
+`fluid_torque_nm` (on the whole rotor, the torque the step was advanced under), `connector.<name>_nm` for each connector
+on the motion (its torque on this motion), `power_w` (fluid torque times speed), `coupling_iterations` and
+`coupling_residual_nm` (how far the fluid torque moved over the step). `motions/summary.json` holds the outcomes of each
+solved motion, each by a fixed rule, with the list `fired`:
+
+| Outcome | It fires when |
+| --- | --- |
+| `spin_up` | the start speed is at most half the final speed (the balance speed, an oscillation's mean, else the end speed) and the speed, once past half of it, stays there; the times to 0.5, 0.632, 0.9 and 0.95 of it |
+| `balance` | over the last fifth of the run the speed stays within 1 % of its mean and the mean net torque is within 1 % of the opposing torques; otherwise `steady` is false and `speed` is the predicted balance speed, or null |
+| `overspeed` | the speed reaches a bound of a `limit` connector on the speed; the events with their start, end and extreme speed |
+| `runaway` | at the end the net torque drives the motion, the speed rises beyond every earlier one, and no balance is predicted inside the range of the tables against speed (without one, within ten times the end speed) |
+| `oscillation` | in the last half of the run the speed crosses its mean upwards at least three times with an amplitude of 1 % or more; period, amplitude and mean |
+
+More than one can fire. A run that is too short for a rule can mislead it: a spin-up stopped before about a tenth of its
+time constant reads as a runaway.
+
+### A motion on a dynamic mesh (F-1070, ADR 1258)
+
+`dynamic_mesh.region_motion = "<name>"` moves the `moving_patches` of a rigid or smoothed mesh by a motion: a prescribed
+rotation, a solved rotation or a solved translation. The motion's `region` stays empty; its `force_patches` are the walls
+whose fluid load drives it (empty: the moving patches).
+
+For a translation `inertia` is the mass in kg and `origin` the reference point (the centre of mass) at `t = 0`, where it
+starts at rest. Its position is the coordinate of that point along the unit axis, so a spring's `rest` is such a
+coordinate too, and connector values are in m, N, N/m and N s/m.
+
+```toml
+[dynamic_mesh]
+enabled = true
+moving_patches = ["xmin"]
+fixed_patches = ["xmax"]
+deformation = "smoothing"
+region_motion = "piston"
+
+[dynamic_mesh.region_coupling]
+scheme = "strong"
+added_mass = 0.04
+force_scale = 0.02
+
+[motions.piston]
+kind = "solved"
+dofs = ["translation"]
+axis = [1.0, 0.0, 0.0]
+origin = [0.01, 0.0, 0.0]
+inertia = 0.01
+
+[connectors.spring]
+type = "spring"
+a = "piston.translation"
+stiffness = 1.97
+```
+
+The optional table `[dynamic_mesh.region_coupling]` has the keys, defaults and checks of
+`[dynamic_mesh.six_dof.coupling]`; absent, the coupling is loose. Its `added_mass` is in the unit of `inertia` (kg m^2 for
+a rotation). A body with one free degree of freedom gives the same run either way: the falling block and the pistons of
+ADR 0211 and ADR 0250 written with a motion and connectors equal their `six_dof` runs bit for bit.
+
+Located errors: `region_motion` with `motion = "six_dof"` or a key of `[dynamic_mesh.six_dof]`; an unknown or fixed motion;
+the compressible solver, layering or remeshing; a displacement or rotation expression beside it; a motion with a `region`;
+`region_coupling` without `region_motion`; the strong scheme with a prescribed motion or `rest_patches`. `mesh.sliding.motion`
+refuses a translation.
 
 ## Wave 21B: `regions` (F-216, ADR 0036)
 

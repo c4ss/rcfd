@@ -8,6 +8,10 @@
 //! harmonic still changes from cycle to cycle. From the in-phase part `Q_p` and the quadrature part `Q_q`: the added mass
 //! `Q_p/(w^2 q0)`, the damping `-Q_q/(w q0)`, the work per cycle `pi q0 Q_q` and the damping ratio `-W/(2 pi w^2 q0^2 m)` of
 //! a mode of modal mass `m` (ADR 0446 D1).
+//!
+//! [`drive_wall_mode`] (F-1050, ADR 1265) takes the shape per wall point of the fluid, real or complex ([`WallMode`]), and
+//! records the generalised force on that shape and on any further ones. With the fluid of a case (`[cosim]`,
+//! `rcfd_api::cosim_case::fluid_from_case`) the interior of the mesh follows by the case's smoothing.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::cosim::{Fluid, InterfaceMap};
@@ -344,4 +348,207 @@ pub fn drive_mode(fluid: &mut dyn Fluid, map: &InterfaceMap, motion: &ModeMotion
         last_face_forces: f_prev,
         face_work,
     })
+}
+
+/// A prescribed motion of the wall in a mode given per wall point of the fluid (F-1050, ADR 1265 D1), real or complex:
+/// `d_p(t) = amplitude [shape_p sin(omega t) + r(t) shape_imag_p cos(omega t)]`, the imaginary part of `(shape + i
+/// shape_imag) amplitude e^{i omega t}`. `r` rises smoothly from 0 to 1 over the first cycle, so that the wall starts at the
+/// reference.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WallMode {
+    /// The (real part of the) shape, one vector per wall point in the order of `Fluid::point_coordinates`.
+    pub shape: Vec<Vec3>,
+    /// The imaginary part of a complex shape.
+    pub shape_imag: Option<Vec<Vec3>>,
+    /// Amplitude `q0` of the mode coordinate.
+    pub amplitude: f64,
+    /// Angular frequency `w` [rad/s].
+    pub omega: f64,
+    /// Steps per cycle `N`.
+    pub steps_per_cycle: usize,
+    /// Number of cycles `C`.
+    pub cycles: usize,
+}
+
+impl WallMode {
+    /// The time step `2 pi/(w N)`.
+    pub fn dt(&self) -> f64 {
+        2.0 * PI / (self.omega * self.steps_per_cycle as f64)
+    }
+
+    /// The displacement of every wall point at `t_n = n dt`.
+    pub fn displacements(&self, n: usize) -> Vec<Vec3> {
+        let phase = self.omega * (n as f64 * self.dt());
+        let q = self.amplitude * phase.sin();
+        let Some(imag) = &self.shape_imag else {
+            return self.shape.iter().map(|s| vec3::scale(*s, q)).collect();
+        };
+        let ramp = if n < self.steps_per_cycle {
+            0.5 * (1.0 - (PI * n as f64 / self.steps_per_cycle as f64).cos())
+        } else {
+            1.0
+        };
+        let q_imag = self.amplitude * ramp * phase.cos();
+        self.shape
+            .iter()
+            .zip(imag)
+            .map(|(a, b)| vec3::add(vec3::scale(*a, q), vec3::scale(*b, q_imag)))
+            .collect()
+    }
+}
+
+/// The history of a wall driven by [`drive_wall_mode`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct WallModeHistory {
+    /// The motion.
+    pub mode: WallMode,
+    /// The generalised forces at `t_n = n dt`, `n = 1 ..= C N`, one history per shape: the mode's shape, its imaginary part
+    /// if it has one, then the further projections.
+    pub generalised: Vec<Vec<f64>>,
+    /// The face forces at the end of the last step.
+    pub last_face_forces: Vec<Vec3>,
+    /// Cumulative work of the face forces along the face displacements (trapezoidal in each step) at `t_0 ..= t_{C N}`.
+    pub face_work: Vec<f64>,
+}
+
+impl WallModeHistory {
+    /// The periodic response of the generalised force `k` (refused if not periodic within `tolerance`). For a real mode
+    /// `response(0, ..)` is the mode's added mass and damping.
+    pub fn response(&self, k: usize, tolerance: f64) -> Result<PeriodicResponse, String> {
+        let values = self.generalised.get(k).ok_or_else(|| {
+            format!(
+                "aerodynamic damping: no generalised force {k}, the history has {}",
+                self.generalised.len()
+            )
+        })?;
+        periodic_response(
+            values,
+            self.mode.steps_per_cycle,
+            self.mode.amplitude,
+            self.mode.omega,
+            tolerance,
+        )
+    }
+
+    /// The work of the fluid on the mode per cycle (negative when the fluid damps it): `pi q0 C_R` for a real shape, `pi q0
+    /// (C_R - P_I)` for a complex one, `C_R` the quadrature part on the real shape and `P_I` the in-phase part on the
+    /// imaginary one (ADR 1265 D1).
+    pub fn work_per_cycle(&self, tolerance: f64) -> Result<f64, String> {
+        let real = self.response(0, tolerance)?.work_per_cycle();
+        if self.mode.shape_imag.is_none() {
+            return Ok(real);
+        }
+        let imag = self.response(1, tolerance)?.harmonic.in_phase;
+        Ok(real - PI * self.mode.amplitude * imag)
+    }
+}
+
+/// Moves the wall of `fluid` in `mode`, given per wall point (ADR 1265 D1), and records the generalised force on the
+/// mode's shape, on its imaginary part and on every shape of `projections`. A real shape gives the numbers of
+/// [`drive_mode`] with the identity map. The fluid must start at rest with its wall at the reference position. Refuses a
+/// shape of the wrong length or non-finite, fewer than 8 steps per cycle or 2 cycles, a non-positive or non-finite
+/// amplitude or frequency; an error of the fluid stops the run naming the step.
+pub fn drive_wall_mode(
+    fluid: &mut dyn Fluid,
+    mode: &WallMode,
+    projections: &[Vec<Vec3>],
+) -> Result<WallModeHistory, String> {
+    finite_positive("the amplitude", mode.amplitude)?;
+    finite_positive("the frequency", mode.omega)?;
+    let n_points = fluid.point_coordinates().len();
+    let check = |what: String, shape: &[Vec3]| {
+        if shape.len() != n_points {
+            return Err(format!(
+                "aerodynamic damping: {what} has {} vectors for {n_points} wall points",
+                shape.len()
+            ));
+        }
+        if !shape.iter().flatten().all(|x| x.is_finite()) {
+            return Err(format!("aerodynamic damping: {what} is not finite"));
+        }
+        Ok(())
+    };
+    check("the mode shape".into(), &mode.shape)?;
+    if let Some(imag) = &mode.shape_imag {
+        check("the imaginary part of the mode shape".into(), imag)?;
+    }
+    for (k, shape) in projections.iter().enumerate() {
+        check(format!("projection {k}"), shape)?;
+    }
+    if mode.steps_per_cycle < 8 {
+        return Err(format!(
+            "aerodynamic damping: at least 8 steps per cycle are needed, got {}",
+            mode.steps_per_cycle
+        ));
+    }
+    if mode.cycles < 2 {
+        return Err(format!(
+            "aerodynamic damping: at least 2 cycles are needed, got {}",
+            mode.cycles
+        ));
+    }
+    let rows = (0..n_points).map(|p| vec![(p, 1.0)]).collect();
+    let map = InterfaceMap::new(rows, n_points, fluid.face_points())?;
+    let shapes: Vec<&Vec<Vec3>> = std::iter::once(&mode.shape)
+        .chain(&mode.shape_imag)
+        .chain(projections)
+        .collect();
+    let (dt, steps) = (mode.dt(), mode.steps_per_cycle * mode.cycles);
+    let mut generalised = vec![Vec::with_capacity(steps); shapes.len()];
+    let mut face_work = Vec::with_capacity(steps + 1);
+    face_work.push(0.0);
+    let mut f_prev = fluid.forces()?;
+    let mut d_prev = map.face_displacements(&mode.displacements(0))?;
+    for n in 1..=steps {
+        let at_step = |e: String| format!("aerodynamic damping: step {n}: {e}");
+        let points = mode.displacements(n);
+        let forces = fluid.advance(dt, &points).map_err(at_step)?;
+        let nodal = map.forces_to_nodes(&forces).map_err(at_step)?;
+        for (history, shape) in generalised.iter_mut().zip(&shapes) {
+            history.push(shape.iter().zip(&nodal).map(|(s, f)| vec3::dot(*s, *f)).sum());
+        }
+        let d = map.face_displacements(&points).map_err(at_step)?;
+        let work: f64 = (0..d.len())
+            .map(|i| {
+                vec3::dot(
+                    vec3::sub(d[i], d_prev[i]),
+                    vec3::scale(vec3::add(f_prev[i], forces[i]), 0.5),
+                )
+            })
+            .sum();
+        face_work.push(face_work[n - 1] + work);
+        d_prev = d;
+        f_prev = forces;
+    }
+    Ok(WallModeHistory {
+        mode: mode.clone(),
+        generalised,
+        last_face_forces: f_prev,
+        face_work,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_complex_wall_mode_starts_at_the_reference_and_is_exact_after_the_first_cycle() {
+        let mode = WallMode {
+            shape: vec![[1.0, 0.0, 0.0]],
+            shape_imag: Some(vec![[0.0, 2.0, 0.0]]),
+            amplitude: 0.5,
+            omega: 3.0,
+            steps_per_cycle: 16,
+            cycles: 3,
+        };
+        assert_eq!(mode.displacements(0), vec![[0.0; 3]]);
+        // the first step of the imaginary part is of second order in the step, not a jump
+        assert!(mode.displacements(1)[0][1] < 0.02);
+        for n in 16..=48 {
+            let phase = 2.0 * PI * n as f64 / 16.0;
+            let d = mode.displacements(n)[0];
+            assert!((d[0] - 0.5 * phase.sin()).abs() < 1e-14 && (d[1] - phase.cos()).abs() < 1e-14);
+        }
+    }
 }

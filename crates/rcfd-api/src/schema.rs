@@ -2172,6 +2172,20 @@ pub fn case_schema() -> Schema {
                             .hash_omit_default()
                             .write_omit_default(),
                     )
+                    .field(
+                        "motion",
+                        Schema::string("")
+                            .doc("rotating_frame with pimple: the motion of [motions] that gives the frame its speed at every step, about the motion's axis through its origin (F-1071, ADR 1259): prescribed (its angular_velocity or angle_expression) or solved (the fluid torque on the walls that turn with the frame and the connectors, explicit coupling); the momentum equation gains -dOmega/dt x r. In place of angular_velocity, rotation_axis and rotation_origin. An mrf zone refuses it (MO006). Empty = angular_velocity")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
+                    .field(
+                        "laboratory_walls",
+                        Schema::list(Schema::string(""))
+                            .doc("rotating_frame with motion: the walls at rest in the laboratory (surfaces of revolution about the motion's axis, written velocity = fixed with value 0): in the frame they move at -Omega x r at the end of each step, and the static pressure has no normal gradient there (ADR 1259). The other walls turn with the frame")
+                            .hash_omit_default()
+                            .write_omit_default(),
+                    )
                     .field("acceleration", vec3([0.0; 3], "Constant acceleration [m/s^2] for type = acceleration"))
                     .field(
                         "thrust",

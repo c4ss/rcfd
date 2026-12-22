@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1272",
+  "item": "F-1076",
+  "base": "0cf0230e6850b28cf7696a456eb378308973f460",
+  "status": "done",
+  "note": "ADR 1272, 2026-12-21, done: validate_case returns the additive field setup_graph (regions, motions, DOFs, connectors, techniques, pairs, coupling surfaces and linked solid cases as nodes; moves, drives, loads, joins and couples as edges); one unamended run on the base 0cf0230e6 meets every row: the expected graph on 26 of 26 seeded cases, the other fields equal on 356 of 356 pages of 53 cases, pages at most 35 999 bytes (limit under 36 000) at the default limit and at 500, nothing written, the tools-list golden unchanged, 8 of 8 mutations caught. Earlier misses: in ADR 1261 G2 (3 differences in the case ring) and P2 (3 pages of exactly 36 000 bytes), each once, through defects of the new code that were corrected; in ADR 1267 row X, two tests (feature_registry_f1112, feature_registry_f1113) that read F-1080's deliberately refused seed sd09.toml and failed on the base too, until the base renamed it (0249f177f).",
+  "follow_ups": []
+}

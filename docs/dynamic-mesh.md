@@ -212,6 +212,14 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   at `sqrt(k/(M + rho A L0))` to 0.13 percent (mass ratio 0.2), where without the fluid force it is 9.5 percent off, and its
   amplitude decays by about 5 percent per period at 100 steps per period (the lag of the explicit coupling).
 
+## A named motion on the mesh (F-1070, ADR 1258)
+
+`dynamic_mesh.region_motion = "<name>"` moves the patches by a motion of `[motions]` and its `[connectors]`, on a rigid or a
+smoothed mesh with PISO/PIMPLE. The six-DOF table stays; both are motion sources of the same step and share one strong
+coupling loop (`rcfd_fv::fsi::strong_step_motion`). A motion has one degree of freedom: a rotation about an axis, or a solved
+translation along one. Six free degrees of freedom, a body with two, Newmark and a gravity term need `six_dof`; with a motion
+the weight is a constant connector. The keys are in [case-schema.md](case-schema.md).
+
 ## Overset meshes (F-134, ADR 0219; library only)
 
 - **Composite mesh.** `rcfd_mesh::overset::compose` joins a background mesh and a component mesh into one mesh with no

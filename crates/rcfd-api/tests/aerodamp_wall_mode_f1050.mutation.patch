@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test aerodamp_wall_mode_f1050 s_m_w_superposition_amplitude_and_complex_shape
+diff --git a/crates/rcfd-post/src/solid_aerodamp.rs b/crates/rcfd-post/src/solid_aerodamp.rs
+index 914228896..872b5acc8 100644
+--- a/crates/rcfd-post/src/solid_aerodamp.rs
++++ b/crates/rcfd-post/src/solid_aerodamp.rs
+@@ -439,7 +439,7 @@ impl WallModeHistory {
+             return Ok(real);
+         }
+         let imag = self.response(1, tolerance)?.harmonic.in_phase;
+-        Ok(real - PI * self.mode.amplitude * imag)
++        Ok(real + PI * self.mode.amplitude * imag)
+     }
+ }
+ 
