@@ -223,3 +223,16 @@ that the sampler sees an over-subscription, stays as ADR 1234 left it. P5 needs 
 | G8 | c | the patch applies after P1's, and after all four; rustfmt and clippy clean | holds | rule 16 | holds | 1 | code verification |
 
 Decision: offered when R8, A8, M8 and G8 are met.
+
+## Addendum 3 (2026-12-22): results of addendum 2
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R8 | 5 of 5 fail with left 1 | 5 of 5, the recorded assertion and value | yes |
+| R9 | a count | 0 of 12 in L | yes, but no failure to read |
+| A8 | 0 failures | 0 of 5 with the look held (the log says 2 together where the sampler saw 1), 0 of 12 in L | yes |
+| M8 | each fails, with 3 and 1 | one slot more: 3 together, "over-subscribed"; one less: 1 together, "did not fill the two slots" | yes |
+| G8 | holds | the patch applies after P1 and after all four; 409 of 409 mutation patches still apply; rustfmt and clippy clean | yes |
+
+The cause is the one proposed, forced; the two failures seen after K are not themselves traced. The fault is the test's: the event log of a right runner says 2. The fifth patch,
+`docs/investigations/adr-1320/runner_w47b_s1_after_s9.patch`, is **offered** by the rule. It needs `runner_w47b_s9.patch` before it. Nothing is applied.
