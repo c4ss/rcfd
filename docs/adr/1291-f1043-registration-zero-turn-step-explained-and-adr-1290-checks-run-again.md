@@ -137,3 +137,34 @@ becomes an ignored `*_known_miss` test, and the item stays **partial**.
 
 As ADR 1290. Also: whether the jump matters for the load on a blade that starts from rest (the pressure pulse of one step grows as
 `1/dt` on a given mesh); a remedy in `sliding_step`, which would change existing results; 3-D orders of the jump.
+
+## Amendment 1 (2026-12-22, after the registered run, before the run it asks for)
+
+The registered run was made once, on e6ab58cab. Every row with a limit was met except one:
+
+**Q3 missed in QV**: the flux through the interface differs from that through the rotor's wall by `4.81e-8` of the largest wall flux,
+limit `1e-10`. QB met it with `3.4e-15`.
+
+Diagnosis (exploratory): a defect of the set-up. QV was registered with 2 non-orthogonal correctors, QB with 6. The final flux of a
+corrector carries the explicit non-orthogonal term of the last pressure, which the last solved equation did not have; the cells keep
+that divergence. ADR 0216 found this on the same pair (its amendment 2 (b); its A1 missed for it by the same limit) and set six
+correctors for its interface mass check, which ADR 1290's B took over. The largest value over the 120 steps of QV, as a flux
+(wall flux 0.253):
+
+| Correctors | rotor stops and starts | rotor held at 0.0123 rad, no switch |
+| --- | --- | --- |
+| 0 | `3.3e-16` | `3.6e-16` |
+| 1 | `1.3e-7` | `1.2e-7` |
+| 2 | `1.2e-8` | `6.7e-9` |
+| 3 | `2.3e-10` | `1.2e-10` |
+| 4 | `1.4e-11` | `7.5e-12` |
+| 6 | `3.6e-14` | `2.0e-14` |
+| 8 | `3.3e-16` | `3.9e-16` |
+
+It falls with every corrector, is there without any switch, and is largest in the first two steps, not at a switch (`1.2e-10` at
+rest, `1.3e-10` after the restart, with 2 correctors). A plain `SlidingJoin` step at constant speed has it as well (`3.9e-11` with 2
+correctors, `8e-16` with 6; its wall flux is zero, so not relative).
+
+Correction: QV runs with six non-orthogonal correctors, the value of ADR 0216 and of QB. Nothing else changes, no limit. The set-up as
+registered stays as the ignored `qv_two_correctors_known_miss`. Run: the new test file once more. The corrected value is known from
+the diagnosis. **Q3 of QV stays a miss of the registered run.**
