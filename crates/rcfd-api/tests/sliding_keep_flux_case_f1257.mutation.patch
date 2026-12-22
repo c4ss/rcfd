@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_keep_flux_case_f1257 k1_k2_the_key_is_the_library_run
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index d19dcb9de..52c85c2e8 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -1113,7 +1113,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+             .map_err(|e| diag("solver.time_scheme", e))?;
+     }
+     // F-1257, ADR 1327 D1: this key too
+-    if super::get_b(case, KEEP_INTERFACE_FLUX) {
++    if false && super::get_b(case, KEEP_INTERFACE_FLUX) {
+         sim.set_sliding_keep_interface_flux(true)
+             .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
+     }

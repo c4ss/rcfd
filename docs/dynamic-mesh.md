@@ -294,12 +294,12 @@ On a laminar rotor (annulus, three waves, steps of 2 and 1 degrees of the rotor)
 Euler's by 2.3. Not available with it: the planar slider, turning walls at rest, shaft walls, a radial inlet and an
 `angle_expression`.
 
-## A sliding rotor at rest (F-1251, ADR 1292; library only)
+## A sliding rotor at rest (F-1251, ADR 1292; the case key F-1257, ADR 1327)
 
 A sliding step gives every interface face an interpolated old flux and no old Rhie-Chow defect, also when the rotor has not
 turned. A `[mesh.sliding]` run at 0 rad/s is therefore not the run on the frozen join (up to `5.6e-3` of the velocity in ADR
-1273). `Simulation::set_sliding_keep_interface_flux(true)`, or `SlidingJoin::set_keep_interface_flux(true)`, keeps both on a step in
-which the rotor does not turn. It is off by default and has no case key. A turning step is the same with and without it: every
+1273). `keep_interface_flux = true` in `[mesh.sliding]`, and in the library `Simulation::set_sliding_keep_interface_flux(true)` or
+`SlidingJoin::set_keep_interface_flux(true)`, keeps both on a step in which the rotor does not turn. It is off by default, and a case written out by the engine names the key only when it is `true`. A turning step is the same with and without it: every
 interface face then joins two cells that have moved against each other.
 
 **With the opt-in a rotor that starts after a rest gets a pressure pulse** in its first turning step, because the defect that
