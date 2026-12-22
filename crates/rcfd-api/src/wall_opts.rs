@@ -10,7 +10,6 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_f, get_s};
-use rcfd_fv::sixdof::WallStress;
 use rcfd_turb::kepsilon::WallFunction;
 use rcfd_turb::sst::{SstVariant, SstWallMode};
 
@@ -19,33 +18,6 @@ use rcfd_turb::sst::{SstVariant, SstWallMode};
 pub const BUILD_HOOK_INSTALLED: bool = true;
 
 pub use rcfd_turb::model::{apply_kepsilon, apply_sst, WallOptions};
-
-/// The key `solver.wall_loads.stress` (F-1271, ADR 1313).
-pub fn wall_stress(case: &Case) -> WallStress {
-    match get_s(case, "solver.wall_loads.stress").as_str() {
-        "wall_velocity" => WallStress::WallVelocity,
-        _ => WallStress::OwnerCell,
-    }
-}
-
-/// `solver.wall_loads.stress = "wall_velocity"` with a solver that has no wall load or wall shear to take it.
-fn check_wall_stress(case: &Case, out: &mut Vec<Diagnostic>) {
-    if wall_stress(case) == WallStress::OwnerCell {
-        return;
-    }
-    for (on, what) in [
-        (crate::comp::enabled(case), "compressible"),
-        (crate::vof::enabled(case), "multiphase"),
-        (crate::vd::enabled(case), "variable-density"),
-    ] {
-        if on {
-            out.push(diag(
-                "solver.wall_loads.stress",
-                format!("the {what} solver has no force reports, body loads or wall shear that take \"wall_velocity\""),
-            ));
-        }
-    }
-}
 
 /// Reading the wall options from a case (the struct itself lives in `rcfd-turb`, which `rcfd-api` depends on).
 pub trait WallOptionsFromCase {
@@ -86,7 +58,6 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 /// Validation of the wall options (located errors).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    check_wall_stress(case, &mut out);
     let model = get_s(case, "turbulence.model");
     let (ke, sst) = (model == "k_epsilon", model == "k_omega_sst");
     let o = WallOptions::from_case(case);

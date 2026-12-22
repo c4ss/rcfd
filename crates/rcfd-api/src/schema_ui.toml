@@ -1075,9 +1075,6 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 [keys."solver.viscous_stress"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
-[keys."solver.wall_loads"]
-see = "case-schema.md#wall-loads-solverwall_loads"
-
 [keys."sources"]
 label = "Sources"
 help = "Extra forces in parts of the mesh: porous zones, rotating frames, fans."

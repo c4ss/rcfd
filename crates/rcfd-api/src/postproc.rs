@@ -287,7 +287,7 @@ pub fn wall_arrays(sim: &Simulation, patch: &str) -> Result<(Vec<Vec3>, Vec<f64>
     let case = &sim.case;
     let (rho, nu) = (get_f(case, "physics.rho"), get_f(case, "physics.nu"));
     let ub = sim.velocity().boundary_values(&sim.geom);
-    let shear = match crate::wall_opts::wall_stress(case) {
+    let shear = match sim.wall_stress() {
         WallStress::OwnerCell => derived::wall_shear,
         WallStress::WallVelocity => derived::wall_shear_wall_velocity,
     };

@@ -1,11 +1,12 @@
-//! F-1271 (ADR 1313): `solver.wall_loads.stress = "wall_velocity"`, the velocity gradient along a wall from the wall's own velocity in
-//! the force and torque reports, the written wall shear, the load of solved motions and bodies and the wall of `[cosim]`.
-//! The steady flow between a turning and a resting cylinder against its closed form, over a fixed mesh (S) and on a turning
-//! one (M); the gradient on rigid motions (G); every report component against the default plus the formula (H); the load
-//! each kind of motion was advanced under against the report (L1 to L5); a fan case (F, an ignored record); the default's
-//! bits (D, a record of one machine) and the refusals (V).
+//! F-1271 (ADR 1313): `Simulation::set_wall_stress(WallStress::WallVelocity)`, the velocity gradient along a wall from the wall's
+//! own velocity in the force and torque reports, the written wall shear, the load of solved motions and bodies; the wall of
+//! `[cosim]` has the same choice as a field. The steady flow between a turning and a resting cylinder against its closed form,
+//! over a fixed mesh (S) and on a turning one (M); the gradient on rigid motions (G); every report component against the
+//! default plus the formula (H); the load each kind of motion was advanced under against the report (L1 to L5); a fan case
+//! (F, an ignored record); the default's bits (D, a record of one machine) and the refusals (V).
 //!
-//! The limits, set-ups and mutations were registered in ADR 1313 before this file was committed.
+//! The limits, set-ups and mutations were registered in ADR 1313 before this file was committed; amendment 1 replaced the case
+//! key by the setter, with the same limits.
 
 use rcfd_api::case::Case;
 use rcfd_api::cosim_case::fluid_from_case;
@@ -22,7 +23,6 @@ use rcfd_post::integrals::{second_order_wall_terms, wall_force_and_moment, wall_
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-const KEY: &str = "wall_loads.stress = \"wall_velocity\"\n";
 const DEPTH: f64 = 0.1;
 /// The torque on the inner cylinder of `r = 1` that turns at 1 rad/s in the one of `r = 2`: `-4 pi mu L R1^2 R2^2/(R2^2 - R1^2)`,
 /// `mu = 1`.
@@ -54,6 +54,17 @@ fn sim(text: &str) -> Simulation {
     let c = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
     assert!(c.semantic_errors().is_empty(), "{:?}", c.semantic_errors());
     Simulation::new(&c).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// [`sim`] with the wall's own velocity (`on`) or without the call.
+fn sim_on(text: &str, on: bool) -> Simulation {
+    let mut s = sim(text);
+    assert_eq!(s.wall_stress(), WallStress::OwnerCell);
+    if on {
+        s.set_wall_stress(WallStress::WallVelocity).unwrap();
+        assert_eq!(s.wall_stress(), WallStress::WallVelocity);
+    }
+    s
 }
 
 fn step(s: &mut Simulation) {
@@ -102,7 +113,7 @@ wall_patches = ["cylinder"]
 "#;
 
 /// The ring `1 <= r <= 2`, `128 x 32` cells, its inner wall turning at 1 rad/s by its boundary condition.
-fn ring(key: &str) -> String {
+fn ring() -> String {
     format!(
         r#"
 [mesh]
@@ -127,13 +138,13 @@ convection = "central"
 max_iterations = 3000
 tolerance_u = 1e-10
 tolerance_p = 1e-10
-{key}{REPORTS}"#
+{REPORTS}"#
     )
 }
 
 /// The same ring turning as a whole, the inner wall with it, the outer one at rest on it; the time to the steady flow is
 /// about `(R2 - R1)^2/nu`.
-fn turning_ring(key: &str) -> String {
+fn turning_ring() -> String {
     format!(
         r#"
 [mesh]
@@ -159,7 +170,7 @@ dt = 0.02
 end_time = 100.0
 momentum_rel_tol = 1e-10
 pressure_rel_tol = 1e-10
-{key}[dynamic_mesh]
+[dynamic_mesh]
 enabled = true
 deformation = "rigid"
 moving_patches = ["cylinder"]
@@ -188,7 +199,7 @@ fn couette(id: &str, s: &Simulation, base: &Simulation) {
     );
     c.at_least(&format!("NC1 {id} the default's written wall shear"), off(w0), 0.3);
     let yp = |s: &Simulation| wall_arrays(s, "cylinder").unwrap().1[0];
-    println!("{id}: y+ {} with the key, {} without", yp(s), yp(base));
+    println!("{id}: y+ {} with the option, {} without", yp(s), yp(base));
     let bits = |s: &Simulation| {
         s.velocity()
             .values
@@ -203,23 +214,23 @@ fn couette(id: &str, s: &Simulation, base: &Simulation) {
 
 #[test]
 fn s_a_wall_that_turns_over_a_fixed_mesh() {
-    let run = |key: &str| {
-        let mut s = sim(&ring(key));
+    let run = |on: bool| {
+        let mut s = sim_on(&ring(), on);
         s.run(10_000);
         assert!(s.failure().is_none(), "{:?}", s.failure());
         s
     };
-    couette("S", &run(KEY), &run(""));
+    couette("S", &run(true), &run(false));
 }
 
 #[test]
 fn m_a_wall_that_turns_with_the_mesh() {
-    let run = |key: &str| {
-        let mut s = sim(&turning_ring(key));
+    let run = |on: bool| {
+        let mut s = sim_on(&turning_ring(), on);
         (0..100).for_each(|_| step(&mut s));
         s
     };
-    couette("M", &run(KEY), &run(""));
+    couette("M", &run(true), &run(false));
 }
 
 // ---- the gradient along the wall alone -----------------------------------------------------------------------------------
@@ -298,7 +309,7 @@ fn g_the_tilt_of_a_rigid_motion() {
     c.finish();
 }
 
-/// H: with the key every viscous report is the sum over the faces of `-rho nu |S| (s + n (n . s) + n x w)`, `s` the normal
+/// H: with the option every viscous report is the sum over the faces of `-rho nu |S| (s + n (n . s) + n x w)`, `s` the normal
 /// derivative the report uses, written out here; the written wall shear is `-rho nu (s_t + n x w)`.
 #[test]
 fn h_the_reports_against_the_formula() {
@@ -316,10 +327,8 @@ fn h_the_reports_against_the_formula() {
     }
     // a start that is not symmetric, a few iterations only
     let start = "[initial]\nvelocity_expression_x = \"1 [1/s] * y\"\nvelocity_expression_y = \"0.3 [1/s] * x\"\n";
-    let mut s = sim(&format!(
-        "{}{start}{tables}",
-        ring(KEY).replace("nu = 1.0", "nu = 0.02")
-    ));
+    let text = format!("{}{start}{tables}", ring().replace("nu = 1.0", "nu = 0.02"));
+    let mut s = sim_on(&text, true);
     s.run(5);
     let (g, u) = (&s.geom, s.velocity());
     let (w, d, x0) = ([0.0, 0.0, 1.0], [0.6, 0.0, 0.8], [0.3, 0.2, 0.0]);
@@ -362,19 +371,12 @@ fn h_the_reports_against_the_formula() {
 // ---- the load of the motions -------------------------------------------------------------------------------------------
 
 /// The torque a step was advanced under, from the speeds `speed` of a rotor of inertia `inertia`, against the report `torque` at
-/// the end of the step before (loose) or of the step itself (`strong`), with the key and without it.
-fn loads(
-    id: &str,
-    text: &dyn Fn(&str) -> String,
-    inertia: f64,
-    dt: f64,
-    strong: Option<f64>,
-    speed: &dyn Fn(&Simulation) -> f64,
-) {
+/// the end of the step before (loose) or of the step itself (`strong`), with the option and without it.
+fn loads(id: &str, text: &str, inertia: f64, dt: f64, strong: Option<f64>, speed: &dyn Fn(&Simulation) -> f64) {
     let mut c = Checks::default();
     let mut runs = Vec::new();
-    for key in [KEY, ""] {
-        let mut s = sim(&text(key));
+    for on in [true, false] {
+        let mut s = sim_on(text, on);
         let (mut held, mut before) = (Vec::new(), speed(&s));
         let mut torque = Vec::new();
         for n in 0..6 {
@@ -392,14 +394,14 @@ fn loads(
         };
         let worst = h.iter().zip(t).map(|(h, t)| (h / t - 1.0).abs()).fold(0.0, f64::max);
         c.at_most(
-            &format!("{id}{}", if key.is_empty() { " default" } else { "" }),
+            &format!("{id}{}", if on { "" } else { " default" }),
             worst,
             strong.unwrap_or(1e-8),
         );
         runs.push(held[5]);
     }
     c.at_least(
-        &format!("{id}: the key acts on the load"),
+        &format!("{id}: the option acts on the load"),
         (runs[0] / runs[1] - 1.0).abs(),
         1e-3,
     );
@@ -411,7 +413,7 @@ fn torque_report(patch: &str) -> String {
 }
 
 /// A body on the inner wall of the ring, free to turn about its axis from 1 rad/s.
-fn body(key: &str, mesh: &str, coupling: &str) -> String {
+fn body(mesh: &str, coupling: &str) -> String {
     format!(
         r#"
 [mesh]
@@ -437,7 +439,7 @@ dt = 0.005
 end_time = 100.0
 momentum_rel_tol = 1e-12
 pressure_rel_tol = 1e-12
-{key}[dynamic_mesh]
+[dynamic_mesh]
 enabled = true
 motion = "six_dof"
 moving_patches = ["cylinder"]
@@ -460,25 +462,18 @@ fn body_speed(s: &Simulation) -> f64 {
 #[test]
 fn l1_a_body_with_the_loose_coupling() {
     let rigid = "deformation = \"rigid\"\nrest_patches = [\"farfield\"]";
-    loads("L1", &|key| body(key, rigid, ""), 1.0, 0.005, None, &body_speed);
+    loads("L1", &body(rigid, ""), 1.0, 0.005, None, &body_speed);
 }
 
 #[test]
 fn l2_a_body_with_the_strong_coupling() {
     let smooth = "deformation = \"smoothing\"\nfixed_patches = [\"farfield\"]";
     let strong = "[dynamic_mesh.six_dof.coupling]\nscheme = \"strong\"\ntolerance = 1e-9\nforce_scale = 1.0\n";
-    loads(
-        "L2",
-        &|key| body(key, smooth, strong),
-        1.0,
-        0.005,
-        Some(1e-7),
-        &body_speed,
-    );
+    loads("L2", &body(smooth, strong), 1.0, 0.005, Some(1e-7), &body_speed);
 }
 
 /// The free rotor of ADR 1233 on the annulus: the lines of `[mesh]`, of the boundaries, of the source.
-fn rotor(key: &str, mesh: &str, region: &str, source: &str) -> String {
+fn rotor(mesh: &str, region: &str, source: &str) -> String {
     format!(
         r#"
 [mesh]
@@ -502,7 +497,7 @@ momentum_rel_tol = 1e-12
 pressure_rel_tol = 1e-12
 dt = 0.005
 end_time = 100.0
-{key}{source}[motions.rotor]
+{source}[motions.rotor]
 {region}kind = "solved"
 axis = [0.0, 0.0, 1.0]
 inertia = 1.0
@@ -521,14 +516,7 @@ fn monitor(s: &Simulation, name: &str, start: f64) -> f64 {
 fn l3_a_sliding_rotor() {
     let mesh = "generator = \"annulus_3d_cylindrical_interface\"\nnx = 48\nnx_right = 40\nny = 6\nnz = 1\nny_right = 4\nnz_right = 1\nr_in = 1.0\nr_interface = 1.5\nr_out = 2.0\nlz = 0.1\n[mesh.sliding]\nmotion = \"rotor\"\nrotor_walls = \"rotating\"";
     let speed = |s: &Simulation| *s.motion_histories()[0].speed.last().unwrap_or(&1.0);
-    loads(
-        "L3",
-        &|key| rotor(key, mesh, "region = \"rotor\"\n", ""),
-        1.0,
-        0.005,
-        None,
-        &speed,
-    );
+    loads("L3", &rotor(mesh, "region = \"rotor\"\n", ""), 1.0, 0.005, None, &speed);
 }
 
 #[test]
@@ -536,25 +524,23 @@ fn l4_a_rotating_frame() {
     let mesh = "generator = \"annulus_3d\"\nnx = 48\nny = 12\nnz = 1\nr_in = 1.0\nr_out = 2.0\nlz = 0.1";
     let source = "[sources.frame]\ntype = \"rotating_frame\"\nmotion = \"rotor\"\nlaboratory_walls = [\"outer\"]\n";
     let speed = |s: &Simulation| monitor(s, "frame_speed_frame", 1.0);
-    loads("L4", &|key| rotor(key, mesh, "", source), 1.0, 0.005, None, &speed);
+    loads("L4", &rotor(mesh, "", source), 1.0, 0.005, None, &speed);
 }
 
-/// L5: the wall of `[cosim]` takes the key, and its load from the wall's points is the one from the wall's faces.
+/// L5: the wall of `[cosim]` has the choice as a field, and its load from the wall's points is the one from the wall's faces.
 #[test]
 fn l5_the_wall_of_a_coupling() {
     let mut c = Checks::default();
-    let text = |key: &str| {
-        let t = turning_ring(key);
-        let t = t.replace("nx = 128", "nx = 48").replace("ny = 32", "ny = 12");
-        format!(
-            "{}[cosim]\npatch = \"cylinder\"\nfixed_patches = [\"farfield\"]\n",
-            &t[..t.find("[dynamic_mesh]").unwrap()]
-        )
-    };
-    let wall = |key: &str| fluid_from_case(&Case::parse_toml(&text(key)).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(wall("").wall_stress, WallStress::OwnerCell);
-    let mut fluid = wall(KEY);
-    assert_eq!(fluid.wall_stress, WallStress::WallVelocity);
+    let t = turning_ring()
+        .replace("nx = 128", "nx = 48")
+        .replace("ny = 32", "ny = 12");
+    let text = format!(
+        "{}[cosim]\npatch = \"cylinder\"\nfixed_patches = [\"farfield\"]\n",
+        &t[..t.find("[dynamic_mesh]").unwrap()]
+    );
+    let mut fluid = fluid_from_case(&Case::parse_toml(&text).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(fluid.wall_stress, WallStress::OwnerCell);
+    fluid.wall_stress = WallStress::WallVelocity;
     let turn = 1e-3_f64;
     let moved: Vec<Vec3> = fluid
         .point_coordinates()
@@ -664,10 +650,10 @@ fn d_the_default_keeps_its_bits_record() {
     let strong = "[dynamic_mesh.six_dof.coupling]\nscheme = \"strong\"\ntolerance = 1e-9\nforce_scale = 1.0\n";
     let small = |t: String| t.replace("nx = 128", "nx = 48").replace("ny = 32", "ny = 12");
     for text in [
-        small(ring("")),
-        small(turning_ring("")),
-        body("", rigid, ""),
-        body("", smooth, strong),
+        small(ring()),
+        small(turning_ring()),
+        body(rigid, ""),
+        body(smooth, strong),
     ] {
         let mut s = sim(&text);
         s.run(8);
@@ -685,23 +671,22 @@ fn d_the_default_keeps_its_bits_record() {
 const HASH_OF_THE_BASE: u64 = 0x5e5c_ef0a_f939_1379;
 
 #[test]
-fn v_the_key_is_refused_where_no_load_reads_it() {
-    for (table, what) in [
-        ("[multiphase]\nenabled = true\n", "multiphase"),
-        ("algorithm = \"compressible\"\n", "compressible"),
-        ("[fluid]\ndensity = \"ideal_gas\"\n", "variable-density"),
+fn v_refused_where_no_load_reads_it() {
+    let walls: String = ["xmin", "xmax", "ymin", "ymax"]
+        .map(|p| format!("[boundaries.{p}]\nvelocity = \"fixed\"\n"))
+        .concat();
+    let mesh = "[mesh]\ngenerator = \"box_2d\"\nnx = 6\nny = 6\nlx = 0.1\nly = 0.1\n";
+    let solver = "[solver]\nalgorithm = \"pimple\"\nconvection = \"upwind\"\ndt = 0.001\nend_time = 0.01\n";
+    let two_phases = "[multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 1e-3\nviscosity_2 = 1.8e-5\n[multiphase.initial]\nshape = \"half_space\"\nnormal = [0.0, 1.0, 0.0]\npoint = [0.0, 0.05, 0.0]\n";
+    let low_mach = "[fluid]\ndensity = \"ideal_gas\"\ngas_constant = 287.0\ngamma = 1.4\nmode = \"low_mach\"\nreference_pressure = 101325.0\n[energy]\nenabled = true\n[initial]\ntemperature = 300.0\npressure = 101325.0\n";
+    for text in [
+        include_str!("../../../cases/sod/sod.toml").to_string(),
+        format!("{mesh}{two_phases}{walls}{solver}"),
+        format!("{mesh}{low_mach}{walls}{solver}"),
     ] {
-        let at = |key: &str| {
-            let text = format!("[mesh]\ngenerator = \"box_2d\"\n[solver]\n{key}{table}");
-            let found = Case::parse_toml(&text).map_or_else(|e| e, |c| c.semantic_errors());
-            found.into_iter().find(|d| d.path == "solver.wall_loads.stress")
-        };
-        let refused = at(KEY);
-        assert!(
-            refused.as_ref().is_some_and(|d| d.message.contains(what)),
-            "{what}: {refused:?}"
-        );
-        assert!(at("").is_none());
+        let mut s = sim(&text);
+        let e = s.set_wall_stress(WallStress::WallVelocity).unwrap_err();
+        assert!(e.contains("not available with the compressible"), "{e}");
+        assert_eq!(s.wall_stress(), WallStress::OwnerCell);
     }
-    assert!(Case::parse_toml(&format!("[solver]\n{}", KEY.replace("wall_velocity", "points"))).is_err());
 }
