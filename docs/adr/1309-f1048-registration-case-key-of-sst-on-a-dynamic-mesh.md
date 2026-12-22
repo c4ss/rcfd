@@ -114,3 +114,15 @@ keeps the refusal.
    came with the merge of `approved-1222b`.
 3. **The runs to come**, once, on the head that holds the merge, the key and the edits: the whole re-run of ADR 1295's table again (the merge changes the fluid load of moving walls, F-1246) and P1 to P6. All limits are
    unchanged. P1 to P5 were all met on the copy, so they are not blind.
+
+## Amendment 2 (2026-12-22, after MP1 on the scratch copy, before the row below has run)
+
+1. **MP1 was not caught by P1.** The registration is wrong there: the run of the case file and the run of `set_dynamic_mesh_of` go through the same line of `Simulation::step`, so a step that does not lend the
+   state is wrong in both by the same bits. P1 says that the key gives the library run; it cannot say that this run is right. That is AG's and AS's part, which start from the library call.
+2. **One more row**, so that the case file has a check that does not share the line. It adds to the table and replaces nothing:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| P7 | AG from the case file: the channel that translates with its walls at -0.6, `piso` and `pimple` (2 outer), 20 steps, against the SST case at rest in the frame of the walls: velocity, pressure, k, omega, nu_t | `<= 1e-9`, relative | ADR 0033 G3, as AG | 7e-13 | 1.5e3 | code verification |
+
+3. **MP1 is asked again**, of P7. The decision rule reads "all of P met, P7 included, MP1 to MP3 caught".
