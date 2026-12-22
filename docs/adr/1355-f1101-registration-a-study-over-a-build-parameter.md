@@ -109,3 +109,7 @@ None needs an edit. The schema text of `study.parameters.*.path` ("Settings path
 
 The last byte of a native file lies in its recipe section, whose checksum the recipe check reads too, so MU4 would not be caught by it. In N2 (ii) the byte changed is the one in the middle of the file, which lies in the mesh sections. The planted file is then the 8-cell variant's own file with that byte
 changed, beside its right recipe: the recipe inside it reads and agrees, and only `verify` can tell. The limit does not change.
+
+## Amendment 2 (2026-12-22, before any compilation and any run): the fan of S5
+
+Seven blades of the shipped h_slit chords and staggers on its hub radius are closer together than in any case of the repository, and the generator may refuse them. S5 takes `n_blades` 4 and 5 instead; the shipped case has 5. The library code is written and committed (adfdf04f6), not compiled. The limit of V4 does not change.
