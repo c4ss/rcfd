@@ -3153,7 +3153,7 @@ impl Simulation {
     /// step after the call is an Euler step. Refused, with the run unchanged, for every other scheme, a run without
     /// `[mesh.sliding]`, and what is not checked with BDF2: the planar slider, turning walls at rest, shaft walls, a radial
     /// inlet, a motion with an `angle_expression`, step doubling, the adaptive corrector count, the consistent correctors and
-    /// the fractional-step advance. No case key selects it.
+    /// the fractional-step advance. A case with `solver.time_scheme = "bdf2"` makes this call when it is built (ADR 1308).
     pub fn set_sliding_time_scheme(&mut self, scheme: TimeScheme) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &mut self.engine) else {
             return Err("sliding time scheme: the case has no [mesh.sliding]".into());
@@ -3210,8 +3210,8 @@ impl Simulation {
     /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
     /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
     /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,
-    /// with the run unchanged, for another model, a six-degree-of-freedom body, a solved motion and layering. The case file
-    /// itself still refuses a dynamic mesh with a turbulence model.
+    /// with the run unchanged, for another model, a six-degree-of-freedom body, a solved motion and layering. A case file
+    /// with both tables is this run (F-1259, ADR 1309).
     pub fn set_dynamic_mesh_of(&mut self, moving: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
         let (case, dynmesh) = dynmesh_turb::moved(self, moving)?;
         self.case = case;

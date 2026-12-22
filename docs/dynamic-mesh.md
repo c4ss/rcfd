@@ -15,16 +15,16 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
 ## Limits and gaps
 
 * Euler time scheme only (PISO/PIMPLE) in the case tree. The library's moving-mesh step takes BDF2 as an opt-in since F-345
-  (ADR 0379; see "BDF2 on a moving mesh" below), and so does the sliding step since F-1047 (ADR 1286); `replace_mesh` stays
-  Euler-only.
+  (ADR 0379; see "BDF2 on a moving mesh" below); `[mesh.sliding]` takes it from the case file (F-1047, ADR 1286, ADR 1308; see "BDF2 on
+  the sliding mesh" below); `replace_mesh` stays Euler-only.
 * No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
-  annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and in the
-  library on a moving or deforming mesh (F-1048, ADR 1295; see "k-omega SST on a deforming mesh" below).
+  annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
+  on a mesh that moves or deforms by a prescribed motion (F-1048, ADR 1295; F-1259, ADR 1309; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
-  `mesh.generator = "annulus_3d_cylindrical_interface"` runs it from a case file (see docs/case-schema.md); laminar
-  constant-property piso / pimple with Euler only, no expression boundary values, no restart. A non-axisymmetric flow
+  `mesh.generator = "annulus_3d_cylindrical_interface"` runs it from a case file (see docs/case-schema.md); constant-property
+  piso / pimple, laminar or with k-omega SST, with Euler or BDF2 (below), no expression boundary values, no restart. A non-axisymmetric flow
   through the turning rotor (an m = 2 vortical field with every wall at rest) checks the rotor mesh flux: the sliding run
   against the static join, after whole rotor pitches, cell for cell. On a step where rotor and stator nodes coincide the
   interface drops its zero-area overlaps and its graph falls into parts; since F-710 (ADR 0638) the GCL closure and the
@@ -258,25 +258,27 @@ is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test ann
 A `[mesh.sliding]` run with one corrector makes the check `solver.pressure_lag_check` at its first step (`warn` by default). It looks once, so an
 eddy viscosity that grows later is not seen.
 
-## k-omega SST on a deforming mesh (F-1048, ADR 1295; library only)
+## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
 
 `step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,
 so the volume of the sources matters: over `V0` a uniform k and omega stay those of the mesh at rest. The wall distance is
 exact and renewed every step.
 
+- A case file with `turbulence.model = "k_omega_sst"` and `[dynamic_mesh]` runs with `motion = "prescribed"`, or a `region_motion` in a case
+  without a solved motion, `deformation` `rigid` or `smoothing`, and `piso` or `pimple`.
 - `Simulation::set_dynamic_mesh_of(&moving)` moves the mesh of an SST run (`pimple`) as the laminar case `moving` does. The two cases
-  may differ only in `[dynamic_mesh]` and the turbulence settings; for `piso` in `moving` the SST case has `n_outer = 1`, the same step. A
-  case file with both tables is still refused.
+  may differ only in `[dynamic_mesh]` and the turbulence settings; for `piso` in `moving` the SST case has `n_outer = 1`, the same step. The
+  case file with both tables gives the same bits.
 - `DeformingRotorJoin::set_turbulence_closure(true)` lets the turning rotor with deforming walls run with a lent closure. Without it the
   join refuses one, and it always refuses a face viscosity without a closure.
 
 Refused by name: BDF2, a six-degree-of-freedom body and a solved motion (their fluid load would leave out the turbulent wall shear),
 layering, remeshing and the other turbulence models.
 
-## BDF2 on the sliding mesh (F-1047, ADR 1286; library only)
+## BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308)
 
-The case key `solver.time_scheme` is refused with `[mesh.sliding]`. In the library `Simulation::set_sliding_time_scheme` (or
-`SlidingJoin::set_bdf2` with the solver's scheme) steps the annulus and the sector pair with BDF2, also with k-omega SST and a
+A case with `[mesh.sliding]` and `solver.time_scheme = "bdf2"`, and in the library `Simulation::set_sliding_time_scheme` (or
+`SlidingJoin::set_bdf2` with the solver's scheme), step the annulus and the sector pair with BDF2, also with k-omega SST and a
 solved, sub-iterated rotation. The first step is an Euler step. `rcfd_fv::pimple::sliding_bdf2` holds the method:
 
 - the mesh flux is the three-level one, closed on the interface against `(c0 V1 - c1 V0 + c2 V00)/dt`, so a uniform flow stays

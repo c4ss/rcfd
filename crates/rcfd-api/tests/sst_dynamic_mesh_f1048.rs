@@ -300,10 +300,6 @@ fn e_refusals_of_the_call() {
         "dynamic_mesh.enabled",
         "started",
     );
-    // the case file still refuses the combination
-    let table = &moving[moving.find("[dynamic_mesh]").unwrap()..];
-    let both = Case::parse_toml(&format!("{}{table}", sst(&plain, "automatic"))).map(|_| ());
-    refused("the case file", both, "dynamic_mesh.enabled", "a turbulence model");
     // a refused call leaves the run as it was
     let (mut a, mut b) = (run(), run());
     a.set_dynamic_mesh_of(&nu).unwrap_err();

@@ -287,7 +287,6 @@ fn r1_unchecked_combinations_are_refused() {
         ("the adaptive corrector count", solver("corrector_control = \"adaptive\"")),
         ("the consistent correctors", laminar.replace("[solver]\n", "[solver.consistent_correctors]\nenabled = true\n\n[solver]\n")),
         ("the fractional step", solver("time_advance = \"fractional_step\"").replace("\"pimple\"\nn_outer = 2", "\"piso\"")),
-        ("the case key", solver("time_scheme = \"bdf2\"")),
     ];
     for (what, t) in cases {
         assert_ne!(t, laminar, "{what}");
