@@ -3183,6 +3183,10 @@ impl Simulation {
         }
         run.set_bdf2(bdf2)?;
         s.settings.time_scheme = scheme;
+        // F-1269, ADR 1311 D2: the check looks at the first BDF2 step
+        if let Some(c) = &mut s.settings.pressure_lag_check {
+            c.start = if bdf2 { 2 } else { 1 };
+        }
         Ok(())
     }
 

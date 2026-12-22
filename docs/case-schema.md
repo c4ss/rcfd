@@ -3234,7 +3234,8 @@ record (`Simulation::steady_divergence`). The checks only read the state, so res
 `solver.pressure_lag_check` (`warn` default, `raise`, `off`) applies to `solver.algorithm = "piso"` and `"pimple"` (not
 the fractional step, not dynamic meshes; ADR 0073 B4, ADR 0077) with `solver.n_correctors = 1`, the regime of the ADR 0073
 model. With more correctors no estimate is made: in two-corrector runs at large diffusion numbers, including a fluid at
-rest, the estimate exceeded 1 where nothing grew (ADR 0077 amendment 3).
+rest, the estimate exceeded 1 where nothing grew (ADR 0077 amendment 3). A run with `[mesh.sliding]` makes the check on
+its sliding steps (ADR 1311).
 
 The check makes one estimate per run of the per-step amplification of the lagged pressure error (step 1; step 2 with
 `bdf2` and `bdf2_bounded`, whose first step is an implicit Euler step). The estimate costs about as much as 15 steps, once
