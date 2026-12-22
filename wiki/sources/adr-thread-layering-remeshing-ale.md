@@ -3,16 +3,16 @@ type: source
 tags: [adr-thread, moving-mesh, ale, layering, remeshing, compressible, case-tree]
 sources: []
 origin: docs/adr/ (ADR list below)
-origin_commit: 2e94e5ef
+origin_commit: d9f1af34a
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
 # ADR thread: layering, local remeshing, compressible ALE and their case-tree wiring
 
-**Origin:** the ADRs in the table below, `docs/adr/` at `origin/main` 2e94e5ef.
-**Kind:** ADR thread (registrations with result addenda), 6 ADRs, 2026-11-05 to 2026-11-12.
+**Origin:** the ADRs in the table below, `docs/adr/` at d9f1af34a (ADRs up to 0257 read at 2e94e5ef, unchanged since; 1165 and 1243 added on 2026-12-22).
+**Kind:** ADR thread (registrations with result addenda), 2026-11-05 to 2026-12-18.
 
 Topology-changing moving meshes and the compressible ALE path: the tree wiring of compressible ALE and of ADR 0090's piston layering (F-259), inverse-volume smoothing (F-290), compressible ALE boundaries and the mesh-speed time step (F-258), prism and incompressible layering (F-257), local remeshing on tetrahedral meshes (F-247), then the tree wiring of the rest (F-259, ADR 0257). See [[dynamic-mesh]].
 
@@ -22,7 +22,8 @@ Topology-changing moving meshes and the compressible ALE path: the tree wiring o
 - **Tree:** a transient compressible run moves its mesh under a prescribed `dynamic_mesh` motion, and `dynamic_mesh.deformation = "layering"` runs the piston stack on `mesh.generator = "box_3d"` (ADR 0191). Since ADR 0257 the tree runs prism layering (`[mesh.box_3d] section = "rectangles"` or `"triangles"`), layering with piso / pimple, characteristic conditions on moving faces and the opt-in `[dynamic_mesh.compressible] time_step = "mesh_speed"`.
 - **F-259 stays partial:** "Every registered check of the remainder is met; closing is the maintainer's decision" (roadmap gap). ADR 0191's decision record (2026-11-06): "F-259 stays partial". ADR 0257 Q5 recommends done.
 - **Held on 2026-11-18** (ADR 0257 answers): the mesh-speed time step as the default of moving compressible tree runs (ADR 0207 Q2, F-365): "Held. The default change is not approved now: it would move existing results and waits until the fan path needs it."
-- **Not in the tree:** local remeshing (F-305, todo; F-247 is library and compressible only); layer thresholds as keys (fixed at 0.4 and 1.6, ADR 0191 Q1 / ADR 0257 Q2).
+- **Local remeshing in the tree** (F-305 partial, ADR 1165): `dynamic_mesh.deformation = "remeshing"` with `[dynamic_mesh.remeshing]` (`generator`, `h0`). It is partial because the smallest mean ratio at $T = 4$ is `0.140` against the limit 0.2. F-1233 (done, ADR 1243) adds the opt-in `improvement_collapse = "made_edges"`, which gives `0.204` after steps and `0.212` after events; the default rule is unchanged.
+- **Not in the tree:** ~~local remeshing (F-305, todo; F-247 is library and compressible only)~~ (superseded by ADR 1165); layer thresholds as keys (fixed at 0.4 and 1.6, ADR 0191 Q1 / ADR 0257 Q2).
 
 ## ADRs
 
@@ -37,6 +38,8 @@ Topology-changing moving meshes and the compressible ALE path: the tree wiring o
 | [0213](../../docs/adr/0213-f257-registration-prism-layering-and-incompressible-layering.md) | 2026-11-07 | registration | F-257 | Prism layering and layering in the incompressible PIMPLE path | done in the library (`PimpleSolver::replace_mesh`, the first topology change in the PISO path) | 0257 |
 | [0215](../../docs/adr/0215-f247-registration-local-remeshing-on-unstructured-tetrahedral-meshes.md) | 2026-11-07 | registration | F-247 | Local remeshing on unstructured tetrahedral meshes | done in the library; A1 `3.69e-6` at $t = T$ (limit `2e-2`); conservation per event about `1e-15` (limit `1e-13`) | |
 | [0257](../../docs/adr/0257-f259-registration-tree-wiring-of-prism-and-incompressible-layering-and-moving-characteristic-faces.md) | 2026-11-12 | registration | F-259 | Tree runs prism and incompressible layering, moving characteristic faces, mesh-speed step | every check met, proposed done; default held 2026-11-18 | |
+| [1165](../../docs/adr/1165-f305-registration-remeshing-in-the-case-tree.md) | 2026-12-16 | registration | F-305 | Local remeshing in the case tree | partial; mean ratio `0.140` against 0.2 at $T = 4$ | 1243 |
+| [1243](../../docs/adr/1243-f1233-registration-remeshing-fast-piston-collapse-rule.md) | 2026-12-18 | registration | F-1233 | A collapse rule that takes the edges the improvement made | done; `0.204` after steps, `0.212` after events; opt-in | |
 
 ## Key numbers and limits
 
