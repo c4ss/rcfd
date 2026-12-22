@@ -311,8 +311,6 @@ function SelectedRun({
   const steady = d?.steady ?? null;
   const ended = row.state === 'finished' || row.state === 'failed' || row.state === 'cancelled';
   const reports = Object.entries(row.metrics);
-  // the reasons of a run that did not fail are shown with the run's own reason, not at rest
-  const reasons = row.state !== 'failed' && d?.reason ? d.history.filter((h) => h.reason) : [];
   return (
     <aside className="rv-run" aria-labelledby="rv-run-title" data-run={row.id}>
       <header className="rv-run-head">
@@ -437,24 +435,14 @@ function SelectedRun({
         <h3 id="rv-why" className="rv-block-title sr-only">
           {ended ? 'Why it ended' : row.state === 'queued' ? 'Why it is waiting' : `Why it is ${s ? markWord(s).toLowerCase() : row.state}`}
         </h3>
-        {/* G22: the runner's reason is data and stays; the Studio's own words for a normal state are said to readers */}
+        {/* G22: a failure's reason is shown; a normal state's, and the Studio's own words for it, are said to readers */}
         {row.state === 'failed' ? (
           <p className="rv-why rv-why--failed" data-words="exception">
             {d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
           </p>
         ) : d?.reason ? (
-          // F-1152 (G22 Layer 1): the reason of a normal state is audit data, one click away
-          <details className="rv-why-audit">
-            <summary aria-label="Why it ended">ⓘ</summary>
-            <p className="rv-why" data-words="data">
-              {d.reason}
-            </p>
-            {reasons.map((h, i) => (
-              <p key={i} className="rv-why rv-history-why" data-words="data">
-                {`${clock(h.t)} ${h.to}: ${h.reason}`}
-              </p>
-            ))}
-          </details>
+          // F-1152 (G22 Layer 1): the reason of a normal state is audit data: Log and events shows it with its state change
+          <Quiet>{d.reason}</Quiet>
         ) : (
           <Quiet>{d ? (row.state === 'running' ? 'Launched by the runner; the solver is working.' : 'The runner recorded no reason.') : 'Reading the run’s status…'}</Quiet>
         )}
@@ -469,7 +457,7 @@ function SelectedRun({
               <li key={`${h.t}-${i}`}>
                 <time dateTime={h.t}>{clock(h.t)}</time>
                 <span className="rv-history-to">{h.from === null ? `created ${h.to}` : `${h.from} to ${h.to}`}</span>
-                {h.reason && !reasons.includes(h) && <span className="rv-history-why">{h.reason}</span>}
+                {h.reason && (row.state === 'failed' ? <span className="rv-history-why">{h.reason}</span> : <Quiet> {h.reason}</Quiet>)}
               </li>
             ))}
           </ol>

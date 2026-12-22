@@ -259,11 +259,6 @@
   overflow-wrap: anywhere;
   max-width: 60ch;
 }
-.rv-why-audit > summary {
-  width: max-content;
-  cursor: pointer;
-  color: var(--role-text-2);
-}
 .rv-why--failed {
   color: var(--role-text-fail);
   font-weight: var(--font-weight-medium);

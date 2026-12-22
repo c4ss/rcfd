@@ -308,3 +308,20 @@ branch `gate/f1152-engine`, since the local processor is fully used. No file und
 engine of the head too. `CARGO_BUILD_JOBS` is 2 for what is built locally.
 
 The decision rule is unchanged. This addendum adds files and checks and loosens no limit.
+
+## Amendment 1 (2026-12-22): the reason of a run that did not fail; before the registered runs
+
+A development run of `provenance-f828.spec.ts` (B3) on the code of ab4768cbc missed: the spec pins the number of Tab
+stops, 32 in the Runs view and 41 with the budgets open, and D4's `<details className="rv-why-audit">` adds one (its
+summary; 33 and 42 measured). Keeping it would need a twelfth edit of an existing spec, which the maintainer's answer
+does not cover, and a summary that the keyboard cannot reach would be worse than none.
+
+**Changed.** The `<details>` is not made. The reason of a run that did not fail, and the reasons of its state changes,
+are said to readers at rest (`Quiet`), and are shown by the Log and events panel, which already lists each state change
+with its reason and is opened by the button that was there before: still one click away, with no new Tab stop. A failed
+run's reason stays as it is. This replaces that one clause of D4 and the matching line of addendum 1. No check, limit,
+spec or edit of the list X1 to X11 changes.
+
+**The rest of the development runs** before the registered ones, each on ab4768cbc's code with the engine of 5c9d1859b,
+so that nothing here is hidden: E0b, E1w, E1g and E4b once (0 findings, 0 bare numbers), ADR 1058's E2w once (0
+findings), and one run each of 13 specs of B3 and B5. All but the one above are named with their outcome in the results.
