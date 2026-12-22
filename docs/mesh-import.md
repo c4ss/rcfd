@@ -55,7 +55,7 @@ rcfd 2D generators do. `mesh.scale` applies to all three directions.
 
 ## Not done
 
-- HDF5 `.cas.h5` (the HDF5 container is not implemented); gzip.
+- HDF5 `.cas.h5` (the Fluent reader is not connected to the HDF5 reader that CGNS files use); gzip.
 - Periodic boundaries, hanging nodes, axisymmetric meshes, multi-region interfaces (non-conformal).
 - Reading the case setup (materials, boundary values, models) from a `.cas`; only the mesh is imported.
 - The binary section layout is implemented from memory of the public description and was not tested against a
@@ -145,8 +145,8 @@ element block of linear tetrahedra (`TETRA`, `TET4`) or hexahedra (`HEX`, `HEX8`
 A solid case reads a `mesh.file` with the extension `.exo` or `.e`; its node sets can be named by constraints and loads like
 the case's own. The project tools `import_mesh` and `inspect_mesh` read the file and list its blocks, side sets and node sets
 with their IDs as tags. Other element types (wedges, pyramids, shells, quadratic elements) and 2D models are refused with
-the block and the type named. A netCDF-4 file, which is an HDF5 file, is refused because rcfd has no HDF5 reader (ADR 0048
-D7), and so is the CDF5 form; write the file in classic or 64-bit-offset form instead. Distribution factors, number maps,
+the block and the type named. A netCDF-4 file, which is an HDF5 file, is refused because the Exodus reader is not connected
+to rcfd's HDF5 reader, and so is the CDF5 form; write the file in classic or 64-bit-offset form instead. Distribution factors, number maps,
 element attributes and results variables are not read; the reader's notes name them. Flow cases and the command line read
 Exodus files too (next section).
 
