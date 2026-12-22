@@ -447,19 +447,18 @@ fn f1g_modal_bits_gmsh_known_miss() {
     compare_bits("F1g", &MESHES[4..], numbers, &modal_tables);
 }
 
-/// Amendment 1, G1: the reader gives the cells at the cut another local node order, and nothing else differs.
-#[test]
-fn g1_the_gmsh_miss_is_the_local_node_order_at_the_cut() {
-    let mut c = Checks(Vec::new());
-    let a = mesh_of("g1_a", "gm", Form::Excluded);
-    let b = mesh_of("g1_b", "gm", Form::Without);
+fn gmsh_diagnosis(c: &mut Checks, row: &str, named: fn(&str) -> bool) {
+    let a = mesh_of(&format!("{row}_a"), "gm", Form::Excluded);
+    let b = mesh_of(&format!("{row}_b"), "gm", Form::Without);
     let sets = |m: &SolidMesh| {
         let nodes: Vec<_> = m
             .node_set_names()
+            .filter(|n| named(n))
             .map(|n| (n.to_string(), m.node_set(n).unwrap().to_vec()))
             .collect();
         let elements: Vec<_> = m
             .element_set_names()
+            .filter(|n| named(n))
             .map(|n| (n.to_string(), m.element_set(n).unwrap().to_vec()))
             .collect();
         (nodes, elements)
@@ -479,7 +478,7 @@ fn g1_the_gmsh_miss_is_the_local_node_order_at_the_cut() {
     }
     let same = a.nodes() == b.nodes() && a.n_elements() == b.n_elements() && sets(&a) == sets(&b);
     c.holds(
-        "G1 mesh",
+        &format!("{row} mesh"),
         same && other_nodes == 0 && !turned.is_empty() && turned.iter().all(|&x| x == H * BEAM as f64),
         &format!(
             "points and sets equal {same}, {other_nodes} cells of other nodes, cells turned (largest x) {turned:?}"
@@ -490,22 +489,53 @@ fn g1_the_gmsh_miss_is_the_local_node_order_at_the_cut() {
         let d: Vec<f64> = x.iter().zip(y).map(|(x, y)| x - y).collect();
         let d = largest(&d) / largest(y);
         c.holds(
-            name,
+            &format!("{row} {name}"),
             d <= 1e-8 && x.len() == y.len() && !x.is_empty(),
             &format!("{d:e} (limit 1e-8)"),
         );
     };
-    let of = |form, tables: &str| run_form("g1", "gm", form, tables).1;
+    let of = |form, tables: &str| run_form(row, "gm", form, tables).1;
     let tables = static_tables("gm");
     let (x, y) = (of(Form::Excluded, &tables), of(Form::Without, &tables));
-    close("G1 displacement", &numbers(&x)[0].1, &numbers(&y)[0].1);
+    close("displacement", &numbers(&x)[0].1, &numbers(&y)[0].1);
     let von_mises = |r: &CaseRun| match r {
         CaseRun::Solid(s) => s.report["stress"]["von_mises_max"].as_f64().unwrap(),
         _ => panic!("solid"),
     };
-    close("G1 largest von Mises stress", &[von_mises(&x)], &[von_mises(&y)]);
+    close("largest von Mises stress", &[von_mises(&x)], &[von_mises(&y)]);
     let (x, y) = (of(Form::Excluded, MODAL), of(Form::Without, MODAL));
-    close("G1 frequencies", &numbers(&x)[0].1, &numbers(&y)[0].1);
+    close("frequencies", &numbers(&x)[0].1, &numbers(&y)[0].1);
+}
+
+/// Amendment 1, G1: the reader gives the cells at the cut another local node order, and nothing else differs.
+#[test]
+#[ignore = "record of ADR 1279 G1: missed on 'sets equal' by the reader's patch defaultFaces; G1c replaces it"]
+fn g1_the_gmsh_miss_is_the_local_node_order_at_the_cut() {
+    let mut c = Checks(Vec::new());
+    gmsh_diagnosis(&mut c, "g1", |_| true);
+    c.finish();
+}
+
+/// Amendment 2, G1c: as G1; the reader's patch of unnamed boundary faces holds the cut only without the block.
+#[test]
+fn g1c_the_gmsh_miss_is_the_local_node_order_at_the_cut() {
+    let mut c = Checks(Vec::new());
+    gmsh_diagnosis(&mut c, "g1c", |n| n != "defaultFaces");
+    let a = mesh_of("g1c_p", "gm", Form::Excluded);
+    let b = mesh_of("g1c_q", "gm", Form::Without);
+    let faces = |m: &SolidMesh| m.surface_set("defaultFaces").unwrap().len();
+    let nodes = |m: &SolidMesh| m.node_set("defaultFaces").unwrap().to_vec();
+    let before = nodes(&a);
+    let more: Vec<[f64; 3]> = nodes(&b)
+        .iter()
+        .filter(|n| !before.contains(n))
+        .map(|&n| b.nodes()[n])
+        .collect();
+    c.holds(
+        "g1c defaultFaces",
+        faces(&b) == faces(&a) + 4 && more == [[3.0, 0.25, 0.25]],
+        &format!("{} and {} faces, more nodes {more:?}", faces(&a), faces(&b)),
+    );
     c.finish();
 }
 
