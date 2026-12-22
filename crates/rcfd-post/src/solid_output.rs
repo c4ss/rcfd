@@ -4,7 +4,8 @@
 //! Point arrays: `displacement` (3), the nodal-averaged `stress` (6, Voigt xx yy zz xy yz zx), `von_mises` (1) and
 //! `principal_stress` (3, descending) of that averaged tensor, `principal_direction_1`, `_2`, `_3` (3 each), and `reaction`
 //! (3, when the result carries reactions). Cell array: `stress` (6), the volume mean over each element's integration points.
-//! The stresses come from `rcfd_fem::recover` (ADR 0277); a node of no element gets NaN in the nodal stress arrays. The node
+//! The stresses come from `rcfd_fem::recover` (ADR 0277); where materials meet, the nodal stress is the average of the one
+//! with the largest von Mises stress (ADR 1333 D2); a node of no element gets NaN in the nodal stress arrays. The node
 //! orders of Tet4, Hex8 and Tet10 are VTK's (ADR 0278 D2, from the public VTK class documentation); the writer still maps
 //! through [`vtk_from_fem`] so that a kind with a different order is mapped in one place.
 //!
@@ -27,7 +28,7 @@
 use rcfd_core::{Error, Result};
 use rcfd_fem::beam::section_forces;
 use rcfd_fem::mesh::ElementKind;
-use rcfd_fem::recover::{nodal_average, principal, von_mises, IntegrationPointField};
+use rcfd_fem::recover::{nodal_average_per_material, principal, von_mises, IntegrationPointField};
 use rcfd_fem::shell::stresses as shell_stresses;
 use rcfd_fem::{FemError, SolidModel, SolidResult};
 use rcfd_io::vtk::{
@@ -67,7 +68,8 @@ pub fn vtk_from_fem(kind: ElementKind) -> Result<(u8, &'static [usize])> {
 pub struct SolidFields {
     /// 3 per node.
     pub displacement: Vec<f64>,
-    /// 6 per node: the volume-weighted nodal average of the stress (NaN for a node of no element).
+    /// 6 per node: the volume-weighted nodal average of the stress (NaN for a node of no element), over one material: where
+    /// materials meet, the one whose average has the largest von Mises stress, the first of equals (ADR 1333 D2).
     pub stress: Vec<f64>,
     /// 1 per node: von Mises of the nodal stress.
     pub von_mises: Vec<f64>,
@@ -85,8 +87,8 @@ fn length_error(key: &'static str, expected: usize, found: usize) -> Error {
     FemError::FieldLength { key, expected, found }.into()
 }
 
-/// The arrays of a solid result. Refuses a result whose unknowns do not match the model (`displacement` named), a node
-/// with other than 3 components, and a nodal average across a material interface (ADR 0277).
+/// The arrays of a solid result. Refuses a result whose unknowns do not match the model (`displacement` named) and a node
+/// with other than 3 components.
 pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFields> {
     let mesh = model.mesh();
     let n = mesh.nodes().len();
@@ -125,13 +127,16 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
         }
     };
     let field = IntegrationPointField::from_result(model, result)?;
-    let nodal = nodal_average(model, &field, field.stress(), None)?;
+    let nodal = nodal_average_per_material(model, &field, field.stress())?;
     let mut stress = Vec::with_capacity(6 * n);
     let mut vm = Vec::with_capacity(n);
     let mut ps = Vec::with_capacity(3 * n);
     let mut pd = Vec::with_capacity(9 * n);
-    for s in &nodal {
-        match s {
+    for of_materials in &nodal {
+        let governing = of_materials
+            .iter()
+            .reduce(|a, b| if von_mises(b) > von_mises(a) { b } else { a });
+        match governing {
             Some(s) => {
                 stress.extend_from_slice(s);
                 vm.push(von_mises(s));
