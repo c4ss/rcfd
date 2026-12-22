@@ -4,7 +4,7 @@ tags: [foundation, structural, fracture]
 sources: [ref-roylance-mit-3-11-mechanics-of-materials, adr-thread-structural-fracture]
 builds_on: [linear-elasticity]
 created: 2026-11-22
-updated: 2026-11-22
+updated: 2026-12-22
 status: draft
 ---
 
@@ -40,5 +40,5 @@ A crack concentrates stress at its tip, so a cracked part can fail at a load far
 
 ## How rcfd uses it
 
-- J-integral by the domain form, stress intensity `K = sqrt(J E/(1 - nu^2))`, and the Paris crack-growth life (F-429, ADR 0547, partial: one mutation not caught) ([[adr-thread-structural-fracture]]).
+- J-integral by the domain form, stress intensity `K = sqrt(J E/(1 - nu^2))`, and the Paris crack-growth life (F-429, ADR 0547, ~~partial~~ done, [0887](../../docs/adr/0887-f429-registration-adr-0547-checks-run-unamended.md)) ([[adr-thread-structural-fracture]]).
 - Interaction integral separating `K_I`, `K_II`, `K_III` on straight, circular, elliptical and closed fronts (F-632, ADR 0605, done) ([[adr-thread-structural-fracture]]).

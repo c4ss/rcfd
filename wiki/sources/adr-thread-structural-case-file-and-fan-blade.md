@@ -19,6 +19,7 @@ How a user reaches [[rcfd-fem]] without writing Rust: the [[solid-case-file]] ru
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-386 (ADR 0849), F-593 (ADR 0876). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - **Entry points, as of 2026-12-22.** The solid case file is run by the library, by `rcfd solid <file>` and by the MCP tools `solid_check` and `solid_run` (F-405 done, ADR 0873), and inside a project by `start_run` through the driver `rcfd-solid-run`, whose result the Studio shows in a structural layout (F-990 done, ADR 0840). The Studio's packages and installers carry that driver (F-1003 done, ADR 0868). A `[solid]` table in the flow case is still todo (F-404).
 - **F-386 is done** (ADR 0849): the miss of the iterative route on the Tet10 cantilever is the floor of the residual in double precision, so its limit was amended from 1e-10 to 1e-9 and is met.
 - **What the file can ask now** is on [[adr-thread-solid-case-analyses-and-materials]] (analyses, materials) and [[adr-thread-solid-case-regions-and-shells]] (regions, meshes, shells).
@@ -39,10 +40,10 @@ How a user reaches [[rcfd-fem]] without writing Rust: the [[solid-case-file]] ru
 
 | ADR | Date | Kind | Item | Question | Outcome | Superseded by |
 |---|---|---|---|---|---|---|
-| [0438](../../docs/adr/0438-f386-registration-solid-case-file.md) | 2026-11-14 | registration (hub) | F-386 | A solid case file of its own and the library entry that runs it | partial; A14 missed (residual floor 5.7e-10 to 6.2e-10 against 1e-10) | 0443 |
+| [0438](../../docs/adr/0438-f386-registration-solid-case-file.md) | 2026-11-14 | registration (hub) | F-386 | A solid case file of its own and the library entry that runs it | partial; A14 missed (residual floor 5.7e-10 to 6.2e-10 against 1e-10) | 0443; item done by [0849](../../docs/adr/0849-f386-registration-tet10-residual-floor.md) |
 | [0443](../../docs/adr/0443-f526-registration-iterative-solid-case-and-box-bound.md) | 2026-11-14 | registration | F-526 | Iterative solve of a solid case file to its tolerance, and the box bound | ADR partial (amendment after a run); item done | |
 | [0500](../../docs/adr/0500-f387-registration-fan-blade-static-and-modal-demonstration.md) | 2026-11-14 | registration (demonstration) | F-387 | Fan blade: static response to centrifugal and pressure load, modes at rest; user page | done (S0 after amendment 1) | 0505 |
-| [0505](../../docs/adr/0505-f593-registration-library-fan-blade-mesher-in-rcfd-fem-builders.md) | 2026-11-14 | registration + maintainer answers | F-593 | Library fan-blade mesher; case-file keys proposed | partial (library half done); keys approved 2026-11-18 | |
+| [0505](../../docs/adr/0505-f593-registration-library-fan-blade-mesher-in-rcfd-fem-builders.md) | 2026-11-14 | registration + maintainer answers | F-593 | Library fan-blade mesher; case-file keys proposed | partial (library half done); keys approved 2026-11-18 | item done by [0876](../../docs/adr/0876-f593-registration-adr-0852-checks-run-unamended.md) |
 | [0780](../../docs/adr/0780-f842-registration-inertia-and-retry-in-the-solid-case-output.md) | 2026-11-23 | registration, stopped before code | F-842 | The inertia and the retry of the nonlinear driver in the solid case's output | todo (a third outcome of its decision rule, accepted by the lead); no check run; Q1 open | |
 | [0785](../../docs/adr/0785-f616-registration-case-file-keys-for-superelements-and-interface-enrichment.md) | 2026-11-23 | registration + amendments 1 and 2 (both before any library line) | F-616 | Case-file keys for superelements (ADR 0469, ADR 0536) and interface enrichment (ADR 0532) | done; B1 to B4 and R3 equal the library in bits; 8 of 8 mutations caught; Q1 answered (a), F-889 entered | |
 | [0840](../../docs/adr/0840-f990-registration-structural-runs-in-a-project.md) | 2026-11-27 | registration | F-990 | Structural runs in a project, their records, and a layout that shows them | done |  |

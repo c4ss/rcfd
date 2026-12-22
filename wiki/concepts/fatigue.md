@@ -39,5 +39,5 @@ A part can fail under a cyclic stress far below its static strength: tiny cracks
 ## How rcfd uses it
 
 - High-cycle fatigue: Basquin, power and log-log table S-N curves with an endurance limit, Goodman, Gerber and Soderberg corrections, harmonic amplitude, rainflow, linear and narrow-band damage (F-413, ADR 0449, done) ([[adr-thread-structural-fatigue-and-radiated-sound]]).
-- Dirlik damage rate from the spectral moments `m0, m1, m2, m4` (F-566, ADR 0497, partial) ([[adr-thread-structural-fatigue-and-radiated-sound]]).
+- Dirlik damage rate from the spectral moments `m0, m1, m2, m4` (F-566, ADR 0497, ~~partial~~ done, [0882](../../docs/adr/0882-f566-registration-adr-0497-checks-run-unamended.md)) ([[adr-thread-structural-fatigue-and-radiated-sound]]).
 - The solid case file has a `[fatigue]` table with mean and alternating loads and writes life, damage rate and safety factor as fields (ADRs 0872 and 1271) ([[adr-thread-solid-case-analyses-and-materials]]). The broadband life of a random stress (F-605), approved 2026-11-18, is still todo ([[adr-thread-structural-fatigue-and-radiated-sound]]).

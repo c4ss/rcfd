@@ -19,6 +19,7 @@ Two post-processing families on top of the dynamic results of [[rcfd-fem]]: `rcf
 
 ## Current state
 
+- **Done since, where the text below still says partial (added 2026-12-22):** F-566 (ADR 0882). The re-runs are on [[adr-thread-structural-partials-rerun]].
 - **Fatigue:** F-413 (ADR 0449) done: Basquin, power and log-log table curves with an endurance limit, Goodman, Gerber and Soderberg corrections (a mean at or above the strength refused, no compressive credit by default), the closed-form von Mises amplitude of a harmonic tensor, rainflow and Miner damage. F-534 (ADR 0453) added the rainflow residue guard and the Gerber compressive-mean message (done). Broadband Dirlik damage from `m0, m1, m2, m4` (F-566, ADR 0497) is partial by one uncaught mutation (M10) and amended checks; the moments $C_1$, $C_4$ (F-589, ADR 0516) are done.
 - **Case-file wiring:** a `[fatigue]` section with outputs `damage_rate` and `life` (F-605) was **approved** by the maintainer on 2026-11-18 under the additive-golden-edit class rule and "may be issued" (ADR 0516, answers section); F-605 is still todo in the roadmap.
 - **Radiated sound:** F-418 (ADR 0468) partial: every limit met, but E1 at $k a = 10$ missed its one-ulp probe condition. F-551 (ADR 0488, radiation reactance by analytic face integrals of `1/R`) partial: mutation MU7 (NaN guard) not caught; its sources are "cited from memory, not re-read" (roadmap gap).
@@ -31,7 +32,7 @@ Two post-processing families on top of the dynamic results of [[rcfd-fem]]: `rcf
 | [0453](../../docs/adr/0453-f534-registration-rainflow-residue-guard-gerber-message.md) | 2026-11-14 | registration | F-534 | Rainflow residue guard, Gerber compressive-mean message | done | |
 | [0468](../../docs/adr/0468-f418-registration-radiated-power-rayleigh-integral.md) | 2026-11-14 | registration | F-418 | ERP and the Rayleigh integral of a baffled plane | partial; E1 one-ulp probe 751 not 1000 | 0488 |
 | [0488](../../docs/adr/0488-f551-registration-radiation-impedance-analytic-self-face-integrals.md) | 2026-11-14 | registration | F-551 | Radiation reactance and surface pressure by analytic face integrals of `1/R` | partial; MU7 not caught | (F-579, other half) |
-| [0497](../../docs/adr/0497-f566-registration-broadband-fatigue-dirlik-from-spectral-moments.md) | 2026-11-14 | registration | F-566 | Dirlik damage rate from m0, m1, m2, m4 | ADR done by its rule; item partial (M10, amended C2, C6) | |
+| [0497](../../docs/adr/0497-f566-registration-broadband-fatigue-dirlik-from-spectral-moments.md) | 2026-11-14 | registration | F-566 | Dirlik damage rate from m0, m1, m2, m4 | ADR done by its rule; item partial (M10, amended C2, C6) | item done by [0882](../../docs/adr/0882-f566-registration-adr-0497-checks-run-unamended.md) |
 | [0516](../../docs/adr/0516-f589-registration-first-and-fourth-spectral-moments-of-a-random-stress-component-for-broadband-fatigue.md) | 2026-11-14 | registration | F-589 | First and fourth spectral moments of a random stress component | done; answers of 2026-11-18 approve F-605 | |
 
 ## Key numbers and limits
