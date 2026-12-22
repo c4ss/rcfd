@@ -8,7 +8,7 @@ mod common;
 #[allow(dead_code)]
 mod cases;
 
-use cases::*;
+use cases::{algorithm, duct, split, three, MRF};
 use common::*;
 use rcfd_project::Project;
 use serde_json::{json, Value};
@@ -102,7 +102,7 @@ fn r4_what_cannot_run_is_not_started() {
     let list = [
         ("simple", algorithm(&duct(8), "simple"), "solver.frozen_flow"),
         ("pimple", algorithm(&duct(8), "pimple"), "solver.frozen_flow"),
-        ("reference_cell", cavity(60, 50, 0), "solver.p_ref_cell"),
+        ("reference_cell", cases::cavity(60, 50, 0), "solver.p_ref_cell"),
         ("split", split(), "solids.slab.zone"),
         ("mrf", duct(8) + MRF, "sources.rotor.type"),
     ];
