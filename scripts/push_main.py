@@ -157,7 +157,7 @@ def subject_branches(subject):
 def branch_items(branch):
     """The items the head of a branch name gives: its leading run of `f<digits>-` segments. `f855-edit-lock-f2-lockbusy` is
     F-855 alone (finding 18 of F-851: the `-f2-` inside a name is not an item)."""
-    m = re.match(r"(?:f\d{1,4}-)+", branch)
+    m = re.match(r"(?:f\d+-)+", branch)
     return sorted({f"F-{int(n):03d}" for n in re.findall(r"f(\d+)-", m.group(0))}) if m else []
 
 
@@ -190,7 +190,7 @@ def adrs_in_files(files):
         m = re.match(r"docs/adr/(\d{4})-([^/]+)\.md$", f)
         if m:
             adrs.add(m.group(1))
-            items.update(f"F-{int(n):03d}" for n in re.findall(r"(?:^|-)f(\d{1,4})(?=-)", m.group(2)))
+            items.update(f"F-{int(n):03d}" for n in re.findall(r"(?:^|-)f(\d+)(?=-)", m.group(2)))
     return sorted(adrs), sorted(items)
 
 

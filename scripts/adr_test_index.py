@@ -43,7 +43,7 @@ import re
 import subprocess
 import sys
 
-ITEM_IN_STEM = re.compile(r"(?:^|_)f(\d{2,4})(?=_|$)")
+ITEM_IN_STEM = re.compile(r"(?:^|_)f(\d{2,})(?=_|$)")
 ADR_FILE = re.compile(r"^(\d{4})((?:-f\d+)*)-")
 ADR_REF = re.compile(r"\bADRs? (\d{4})(?:\s*(?:-|to|–)\s*(\d{4}))?")
 RS_TOKEN = re.compile(r"[\w./\\-]*\w\.rs\b")
