@@ -296,7 +296,7 @@ fn m1_m2_map_shows_the_rules_of_check() {
     let steady = "algorithm = \"simplec\"\nmax_iterations = 60\ntolerance_u = 0.02";
     let case = write(&d, "again.toml", &channel(steady, ""));
     for mode in ["flow", "extended"] {
-        let head = ["map", "--axis", "solver.tolerance_p=0.5,1e-15", "--warm-start", mode];
+        let head = ["map", "--axis", "solver.tolerance_p=0.5,1e-14", "--warm-start", mode];
         let (v, _) = both(&head, &case, &d);
         println!(
             "M2 {mode}: {} {} {}",

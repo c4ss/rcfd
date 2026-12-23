@@ -38,39 +38,51 @@ impl PointRules {
     }
 
     /// Each diagnostic once: two points share one when the rule id, the path and the count of that pair within the point agree.
-    /// The order is that of the lowest point, and there the one of its list.
+    /// The entries of each point stand in the order of its own list; of those free to stand next, the lowest point's comes first.
     pub fn grouped(&self) -> Vec<PointRule> {
         let all = self.lock();
-        let mut out: Vec<(usize, Vec<usize>, PointRule)> = Vec::new();
+        let mut found: Vec<(usize, Vec<usize>, PointRule)> = Vec::new();
+        // the list of each point as indices into `found`
+        let mut lists: Vec<Vec<usize>> = Vec::new();
         for (&i, list) in all.iter() {
+            let mut row = Vec::new();
             for (k, d) in list.iter().enumerate() {
                 let same = |x: &RuleDiagnostic| x.id == d.id && x.path == d.path;
                 let nth = list[..k].iter().filter(|x| same(x)).count();
-                match out.iter_mut().find(|(n, _, g)| *n == nth && same(&g.rule)) {
-                    Some((_, points, g)) => {
-                        if g.rule.message != d.message {
-                            g.message_of = points.first().copied();
-                        }
-                        points.push(i);
-                    }
-                    None => out.push((
-                        nth,
-                        vec![i],
-                        PointRule {
-                            rule: d.clone(),
-                            points: None,
-                            message_of: None,
-                        },
-                    )),
+                let at = found.iter().position(|(n, _, g)| *n == nth && same(&g.rule));
+                let at = at.unwrap_or_else(|| {
+                    let new = PointRule {
+                        rule: d.clone(),
+                        points: None,
+                        message_of: None,
+                    };
+                    found.push((nth, Vec::new(), new));
+                    found.len() - 1
+                });
+                let (_, points, g) = &mut found[at];
+                if g.rule.message != d.message {
+                    g.message_of = points.first().copied();
                 }
+                points.push(i);
+                row.push(at);
             }
+            lists.push(row);
         }
-        out.into_iter()
-            .map(|(_, points, mut g)| {
-                g.points = (points.len() < all.len()).then_some(points);
-                g
-            })
-            .collect()
+        let mut out = Vec::new();
+        while let Some(first) = lists.iter().find_map(|l| l.first().copied()) {
+            // free: it stands behind no other entry in any list; there is always one, since all lists follow one order
+            let free = |g: usize| lists.iter().all(|l| l.iter().position(|&x| x == g).unwrap_or(0) == 0);
+            let next = lists.iter().filter_map(|l| l.first().copied()).find(|&g| free(g));
+            let next = next.unwrap_or(first);
+            for l in &mut lists {
+                l.retain(|&x| x != next);
+            }
+            let (_, points, g) = &found[next];
+            let mut g = g.clone();
+            g.points = (points.len() < all.len()).then(|| points.clone());
+            out.push(g);
+        }
+        out
     }
 }
 
@@ -88,4 +100,50 @@ pub fn to_json(rules: &[PointRule], key: &str, name: &dyn Fn(usize) -> Value) ->
         v
     };
     json!(rules.iter().map(one).collect::<Vec<_>>())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rules::Severity;
+
+    fn rule(id: &str, message: &str) -> RuleDiagnostic {
+        RuleDiagnostic {
+            id: id.into(),
+            severity: Severity::Warning,
+            category: "solver".into(),
+            path: "p".into(),
+            message: message.into(),
+            fix: None,
+        }
+    }
+
+    /// The order of ADR 1400 amendment 1, the points, and the text that differs.
+    #[test]
+    fn each_point_keeps_its_order() {
+        let r = PointRules::default();
+        for (i, ids) in ["AC", "BD", "AB", "", "CD"].iter().enumerate() {
+            r.start(i);
+            let text = |c: char| if c == 'C' { format!("C{i}") } else { c.to_string() };
+            r.file(i, ids.chars().map(|c| rule(&c.to_string(), &text(c))).collect());
+        }
+        let g = r.grouped();
+        let ids: String = g.iter().map(|x| x.rule.id.as_str()).collect();
+        assert_eq!(ids, "ACBD");
+        assert_eq!(g[1].points, Some(vec![0, 4]));
+        assert_eq!((g[1].rule.message.as_str(), g[1].message_of), ("C0", Some(0)));
+        assert_eq!(g[0].message_of, None);
+    }
+
+    /// The same pair twice in one point stays two entries; an entry of all points names none.
+    #[test]
+    fn a_repeated_pair_and_all_points() {
+        let r = PointRules::default();
+        for i in 0..2 {
+            r.file(i, vec![rule("A", "x"), rule("A", "y")]);
+        }
+        let g = r.grouped();
+        assert_eq!(g.len(), 2);
+        assert!(g.iter().all(|x| x.points.is_none() && x.message_of.is_none()));
+    }
 }
