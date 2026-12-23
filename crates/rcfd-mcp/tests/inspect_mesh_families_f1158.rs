@@ -299,10 +299,10 @@ fn f1_flow_families_report_the_file_own() {
                 .recipe_counts
                 .iter()
                 .all(|(k, v)| rc.get(k).and_then(Value::as_u64) == Some(*v))
-            && pv["lattice"].is_null()
+            && pv["lattice"].is_null() == (family != "cavity_2d")
             && pv["layer_stack"].is_null() == (family != "box_3d")
             && pv["interface_blocks"].is_null()
-            && nm.provided.lattice.is_none()
+            && nm.provided.lattice.is_none() == (family != "cavity_2d")
             && nm.provided.layer_stack.is_none() == (family != "box_3d")
             && nm.provided.interface_blocks.is_none()
             && reply_pairs(&pv["periodic_pairs"]) == want_pairs
