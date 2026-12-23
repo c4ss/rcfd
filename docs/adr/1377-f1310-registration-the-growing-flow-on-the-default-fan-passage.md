@@ -258,3 +258,183 @@ If both K1 and K2 stop the mode, what stays open is which part of the mismatch f
 
 **The maintainer's own fan case**, `example-projects/axial-fan/cases/fan01-passage-upwind.toml`: `c_grid`, `simplec`, `upwind`, SST, `alpha_p` and `velocity_correction` at their defaults, so the same settings as here on another mesh. Its shipped run ended `not_converged` after 1500 iterations with residuals of 4.7e-6 and 7.9e-7.
 U1 is that case as shipped, U2 with `face_flux`, 1500 iterations each, with the same measure. Reported without a limit. Nothing in the project is changed.
+
+## Addendum 2 (2026-12-23): the cause is the pressure mode of `simplec`, which `face_flux` removes
+
+**The cause.** With `simplec`, `alpha_p` = 1 and `velocity_correction = "gradient"`, all defaults of the shipped fan case, the cell velocity is corrected with the full gradient of the pressure change and the face flux with its orthogonal part only (ADR 0084). On the 73 degree faces of the default passage the difference feeds a pressure change that flips its sign in every iteration and grows by 2 to 3 % each time. It is H1, in the reading H1b.
+One changed key, `solver.velocity_correction = "face_flux"`, stops it, and the run converges after 2397 iterations. The skewed faces behind the trailing plane, the long span cells and the size jump are not the cause.
+
+**The maintainer's own fan case is not affected.** `example-projects/axial-fan/cases/fan01-passage-upwind.toml` (`c_grid`, SST) runs with the same solver settings, but nothing grows there: the change per iteration stands still at a small cycle of two iterations (table U below). `face_flux` does not remove that cycle and changes the pressure rise by 7e-6 of itself, so the case gains nothing from the key. What keeps it at `not_converged` is another matter.
+The span cells of the `c_grid` are capped already. But if only the default of `span_grading` were switched, that case would be **refused**.
+
+Platform of all flow runs: `ubuntu-24.04`, x86_64, four threads, one binary (harness 272fc2bc4, built in run 51226791064). V is in matrix 1. Matrix 1 is run 51226791064, matrix 2 is 51231340272, matrix 3 is 51239316682, W is 51241290264.
+
+### The runs, one change each, on the default mesh (138192 cells)
+
+"Factor" is the growth of the alternating part of the pressure change per iteration, with its 95 % interval; "class" is the registered class on the velocity residual, with its rate. 600 iterations unless stated.
+
+| Run | The change | Factor | Mode | Class, rate |
+|---|---|---|---|---|
+| G | none | 1.0204 [1.0121, 1.0288] | growing | grows, 1.031 |
+| **K1** | `velocity_correction = "face_flux"` | 0.9928 [0.9926, 0.9930] | **stopped** | settles |
+| **K2** | `alpha_p = 0.5` | 0.9927 [0.9926, 0.9929] | **stopped** | settles |
+| K2a | `alpha_p = 0.95` | 0.9874 [0.9874, 0.9875] | **stopped** | settles |
+| **K5** | two non-orthogonal correctors, compensated | 0.9927 [0.9926, 0.9929] | **stopped** | settles |
+| K3 | skew-corrected pressure gradient | 1.0338 [1.0297, 1.0380] | growing | grows, 1.039 |
+| G1 | `n_mid = 1`: skewness 0.75 | 1.0117 [1.0094, 1.0140] | growing, guard trips at 241 | grows, 1.034 |
+| C1 | `n_mid = 1` and capped | 1.0004 [1.0003, 1.0005] | growing | stalls |
+| T | `trunc_te = 0.03`: skewness 3.1 | 1.0000 [0.9998, 1.0002], again with 1800 iterations | undecided twice, so **not stopped** | grows, 1.021 |
+| K4 | flux term on seams and outlet | 1.0228 [1.0159, 1.0296] | growing | grows, 1.028 |
+| K6 | `simple`, 0.7 and 0.3 | no window | trips at 144 | grows, 1.135 |
+| K7 | `alpha_u = 0.7` | no window | trips at 118 | grows, 1.126 |
+| K8 | linear solves to 1e-8 | 1.0265 [1.0211, 1.0320] | growing | grows, 1.033 |
+| K9 | pseudo-time 1/20 s | 1.0254 [1.0193, 1.0316] | growing | grows, 1.033 |
+| K10 | centrifugal term off | 1.0250 [1.0197, 1.0303] | growing | grows, 1.030 |
+| R0 | frame and shroud at rest | 1.0234 [1.0172, 1.0297] | growing | grows, 1.011 |
+
+In K1, K2 and K5 no alternation is left: what falls by 0.7 % per iteration is the ordinary slow part of the solution. K5 stops the mode, but its continuity stays at 4.4e-4, so it is no remedy.
+
+T stands at a ceiling in both judged windows, with changes of 49 m/s per iteration. Before that it grows, by 1.0214 per iteration from 50 to 100, where G has 1.0297 (read from the records afterwards, not a registered window). So the shape of the cells sets how fast the mode grows; it does not decide whether there is one.
+
+**Where it starts (A3).** In G, and in every growing run with `n_mid` 3 except K6 and K7, the change is largest inside the blade passage near the hub, cells (36, 7 to 8, 8), r = 0.105 m, z = 0.370 m. In K6 and K7 it is one or two cells away in the same passage. The band behind the trailing plane holds 0.0002 of it. In G1 and C1 it is in the last columns before the outlet, (67, 20, 11) and (67, 20, 19).
+
+### Each rival
+
+| | Verdict | By |
+|---|---|---|
+| H1 the period-two pressure mode | **holds**; one of its registered predictions missed, see below | K1 stops it, K3 does not; successive changes have a product of -1.000 |
+| H1a it is the relaxation alone | refuted | K1 stops it with `alpha_p` still at 1 |
+| H1b it is the unequal correction of cell and face | **holds** | K1 |
+| H2 the skewness behind the trailing plane | refuted | K3 and G1 grow; the place is another |
+| H3 the long span cells as such | refuted | C1 grows; the capped passage grows (D3) |
+| H4 the jump of the cell size | refuted | the capped passage has the larger jump and grows more slowly |
+| H5 the lagged rotation source | refuted | K9 grows; `2 Omega V / a` is at most 0.30, above 1.1 in no cell |
+| H6 the pressure field of the rotation | refuted | K10 and R0 grow |
+| H7 the flux term on seams and outlet | refuted | K4 grows |
+| H8 loose linear solves | refuted | K8 grows |
+| H9 the omitted non-orthogonal part, as stated | refuted | it says K1 does not stop the mode, and K1 does |
+| H10 no steady state exists | refuted | K1 converges |
+
+**What stays open.** K1, K2 and K5 each stop the mode alone. K2 only damps an overshoot of any origin. K1 and K5 both act on the same mismatch, one by making the cell follow the face, the other by giving the pressure equation the part that the face lacks. So the omitted non-orthogonal part feeds the mode, but only through the unequal correction.
+That the mode sits at the 73 degree faces was not shown apart: no run changed the angle and nothing else. Capping lowers the angle and shortens the cells together.
+C1 at 61.1 degrees still grows, by 0.04 %.
+
+**The converged solution itself is unstable under these settings (W).** The first W started from the state of K1 at its tolerance and ended at once: that state meets the tolerance under the shipped settings too, so both settings have the same solution, and the run shows no growth or decay. W was therefore repeated from iteration 2000 of K1, before the tolerance (a deviation from the registered start).
+With the settings of G the alternating part falls to 2.8e-10 Pa in 20 iterations and then grows by **1.02777 per iteration, the same in all ten blocks**, to 1.4e-3 Pa at the 600th, seven powers of ten, in the cells (37, 7 to 8, 8). So it is no matter of the start: no initial state, however good, would keep this run at the solution. 1.0278 lies inside the interval of G.
+The velocity residual was still falling to 1.9e-10 there while the pressure change had already grown more than a thousandfold.
+
+### The capped passage to convergence (A5)
+
+| Run on the default passage, cap 3000 | End | Torque, N m | Rise, Pa |
+|---|---|---|---|
+| D3: capped, shipped settings | **not converged**, 3000 | -1.905e-3 | -4.002 |
+| capped with `face_flux` | converged after 2407 | -4.665971e-2 | -7.070700 |
+| geometric with `face_flux` | converged after 2397 | -4.662307e-2 | -6.821156 |
+
+**Capping does not cure the default passage.** The alternating part grows by 0.18 to 0.21 % per iteration from iteration 300 to 1500. From about 1850 on it stands still: every iteration moves the velocity by up to 30 m/s, in a flow driven at 1 m/s and 6 m/s, back and forth in the same cells (36 to 37, 7, 7). The torque there is 4 % of the converged value, and steady to three digits. The reason is the same mode, since the one change to `face_flux` makes this passage converge.
+
+Two measures read this run wrongly. In 300 iterations the class said "settles"; over 3000 it says "grows, 1.0026". The measure of amendment 2 says "stopped", because its last 200 iterations lie where the mode has reached its ceiling (factor 1.000000, an interval of 1e-9 below 1). It is not stopped: `A` is 102 Pa there, against 2.9 Pa at iteration 150. The measure has no word for a mode at its ceiling.
+
+Converged, the capped and the geometric passage differ by 0.08 % in torque and 3.7 % in pressure rise.
+
+### Whether the solver says so (A4)
+
+**It reports a result.** G through `rcfd run` with the shipped cap of 6000 iterations: the run is not stopped. It ends with exit code 5 and "warning: stopped after 6000 iterations without meeting the tolerances"; the report says "Converged false".
+It writes the field, the monitors and a report that lists a torque of **+0.186 N m** (the converged value is -0.0466) and an inlet pressure of -9.44 Pa. In the last 1000 iterations the torque swings between -2.37 and +2.25 N m. No message says that the residuals grew: the velocity residual was lowest near iteration 70 (3.7e-3) and passed ten times that at 172. The only hints come before the run, that the angle exceeds 70 degrees and the skewness 4.
+The capped run D3 is the more dangerous one: its wrong torque stands still to three digits. This is proposed as an item of its own, below.
+
+### The maintainer's fan case (U)
+
+4920 cells, skewness 1.58, 78.4 degrees, 1500 iterations.
+
+| | Residual u, p | Rise, Pa | Alternating part, last 200 | Largest change of velocity |
+|---|---|---|---|---|
+| U1 as shipped | 4.673e-6, 7.927e-7 | 41.56520 | 1.000000, steady at 3.1e-4 | 1.48e-2 m/s, cell 215 |
+| U2 with `face_flux` | 4.520e-6, 9.012e-7 | 41.56547 | 1.000004, steady at 2.5e-4 | 1.48e-2 m/s, cell 215 |
+
+U1 repeats the residuals of the shipped record. The cell is at the hub near the outlet, r = 0.124 m, z = 0.371 m. The harness used a speed limit of 60 m/s, which fits the shipped case (shroud at 6 m/s) but not this fan (38.9 m/s); it printed "no window", and the numbers above come from the recorded values with a limit of 389 m/s. The harness is corrected.
+
+### The shipped case (B1)
+
+`cases/axial_fan_sector`, 13332 cells, the only shipped fan case on this topology.
+
+| | Converged after | Torque, N m | Rise, Pa |
+|---|---|---|---|
+| as it is | 356 | -4.703422e-2 | -7.683905 |
+| capped | 358 | -4.663908e-2 | -8.009385 |
+| change | | 0.84 % smaller | 4.2 % larger |
+
+The mode is absent in both. `cases/axial_fan_cgrid` and both example projects are on the `c_grid`: no change of value, but see below.
+
+### What making `capped` the default would move (B2)
+
+Measured with the schema default switched and nothing else, `windows-latest`, runs 51231339982 and 51239316429.
+
+1. **The settings hash does not move, though the mesh does.** `cases/axial_fan_sector`: settings `718b37f2008dc997`, toml `32af5fd5bbdd8b1f` and json `49b680695777f5df` stay; the mesh goes from `61ca579595e43d14` to `f91a93dfa0018741` (13332 cells in both). An old and a new run count as the same set-up, and an old snapshot builds the new mesh in silence. The way out is that of amendment 1: leave the key out only while it is `geometric`, or make a new, always written value the default. Either needs a rule for old snapshots without the key.
+2. **Every `c_grid` case is refused** at `mesh.fan.span_grading`, the maintainer's fan case among them. `cases/axial_fan_cgrid`: mesh `961115a048c56c94`, then refused. The refusal would have to look at whether the key was written.
+3. **Shipped results**: those of table B1.
+4. **Tests that fail** (34 tests in 14 suites, of 39 suites run). The first nine files are in rcfd-api, the last five in rcfd-workspace:
+
+| Test file | Failing | Why |
+|---|---|---|
+| `case_hashes_w48u` | h1 | the mesh hashes above |
+| `span_grading_f1266` | c, n1 | they state that the default is `geometric` |
+| `default_passage_runaway_f1310` | p1 | skewness of the default 7.567, then 1.597 |
+| `case_facts_estimate_cgrid_adr0846` | s1, s2, n1 | `c_grid` refused |
+| `case_facts_estimate_files_adr0844` | a2, a3b, a4 | `c_grid` refused |
+| `fan01_validation` | h3 | `c_grid` refused |
+| `fan_cgrid_case` | q6d, s1, s3, r1 and the example case | `c_grid` refused |
+| `participation_checks_f1118` | e1 | digests of the reports: examples `06c1c1a01c0cb92f`, then `588e2fbb4c1bead2`; generators `365e9b67a61b8194`, then `6ad3c1c482706f38`; no new code |
+| `seam_flux_w33a` | d2, d3, d4 | `c_grid` refused |
+| `build_mesh_axial_fan_f1096` | e1, e2, e3, f1, f3, f4 | `c_grid` refused |
+| `flow_category_regions_f1100` | c1, c2, r1, v1 | `c_grid` refused |
+| `shipped_store_adr0748` | both | `c_grid` refused |
+| `shipped_store_f834` | sf2 | `c_grid` refused |
+| `store_plan_f834` | sf3 | `c_grid` refused |
+
+No test of rcfd-cli or rcfd-mcp fails. `baseline_hashes` passes. The registration expected more of the listed tests to move; those not named here pass. Tests marked as ignored were not run in the copy, so what the heavy FAN-01 records would do is not measured.
+
+### Recommendation
+
+**Against making `capped` the default as a cure of this run-away.** The registered rule says so twice: D3 does not converge, and one solver setting that keeps the solution cures both meshes. W shows that it keeps the solution. `capped` stays a choice for a better mesh.
+For a user of the `h_slit` passage the remedy today is `velocity_correction = "face_flux"`. Whether it should be the default, or be advised by a rule on steep passages, is proposed below; nothing is switched here. Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+### Checks
+
+| Row | Result |
+|---|---|
+| P1 | met: 7.567 and 1.597 |
+| P2 | fell away with amendment 2 |
+| P3 | met: the control of both matrices equals run 51223915043 in every recorded value over 300 iterations |
+| N1 | met |
+| **F** | **missed** at iteration 300, 12.4 % against 10 % (addendum 1). It compares platforms, and no statement above does |
+| **A1** | **missed by the letter**: H1 predicts that T grows as fast as G. It grows at the same place, at 0.72 of the pace. All other predictions of H1 are met, and each other rival has at least one that missed |
+| **law of K2a** | **missed**: factor 0.987 against 0.927 plus or minus 0.02. One overshoot `m` for the whole mesh does not describe the mode |
+| A2, A3 | met |
+| A4 | met: stated; it reports a result, and an item is proposed |
+| A5 | met: the reason is named by a run |
+| B1, B2 | met |
+| X | met on `windows-latest`: 39 suites of rcfd-api, rcfd-workspace, rcfd-cli and rcfd-mcp, 0 failed, among them the three named |
+| MU1, MU2 | both caught, by p1 and by n1 |
+
+One run was made that no table registers: `n_mid = 1` with `face_flux`. The mode is stopped (0.9927), as with `n_mid` 3.
+
+Size (actual): partial; 0; 4; 1; 450000
+
+**Decision by the rule: partial.** F, one prediction under A1 and the law of K2a missed as registered. The cause itself is named by runs that change one thing each, and W shows it on the solution. F weighs nothing on it: all comparisons are within one platform. Whether these misses should hold the item open is the lead's to judge.
+
+**Held:** nothing. No existing test, golden, hash or default was changed. Added: `crates/rcfd-api/tests/default_passage_runaway_f1310.rs` and its mutation patch.
+
+**Not covered:** a change of the angle alone; other topologies; turbulence, but for the one example fan; the 120 mm fan at 81 degrees; the ignored heavy tests under a switched default.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1377, 2026-12-23, partial: the flow on the default h_slit passage runs away through the period-two pressure mode of simplec (ADR 0084): cell velocity and face flux are corrected with different gradients on 73 degree faces. velocity_correction = "face_flux" alone stops it and the run converges (torque -0.04662 N m); the converged solution is unstable under the shipped settings, 1.0278 per iteration. Skewness behind the trailing plane, long span cells, size jump, rotation source, seams and linear solves are refuted, each by its own run. span_grading = "capped" only slows the mode: that run ends in a two-iteration cycle with 4 % of the torque, and converges with face_flux. Recommended against capped as the default; nothing was switched. The FAN-01 c_grid example is not affected.
+
+> Gap: No limit of the cause itself is open. Missed as registered: the hosted run differs from the Windows run by 12.4 % at iteration 300 (limit 10 %); one prediction of the cause (truncated trailing edge grows as fast; it has 0.72 of the pace); the damping law for alpha_p 0.95. The maintainer decides on the default.
+
+> Follow-up: A steady run whose residuals have grown says so. Deps: F-1310. Acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1377: the default h_slit fan passage grows from iteration 100 on, runs to its cap of 6000 iterations, exits with code 5 and reports a torque of +0.186 N m where the converged value is -0.0466; the capped passage ends in a two-iteration cycle that moves the velocity by 30 m/s per iteration, with a torque steady to three digits and 4 % of the converged value. Neither run says so. The end of such a run, its report and its metrics name the growth or the cycle, the iteration at which it began and the cell of the largest change. Both runs above get the message, no converging run of the suite does, and the FAN-01 c_grid example with its small standing cycle is judged explicitly. The advice names velocity_correction = "face_flux" where simplec runs with the gradient correction; the closing advice of the steady guard to lower the relaxation factors is checked against ADR 1377, where alpha_u 0.7 made the growth faster (1.126 against 1.031 per iteration). What a run computes stays bit for bit.
+
+> Follow-up: simplec on steep meshes: face_flux advised by a rule, or the default. Deps: F-1310. Acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1377: on the default h_slit passage (73.4 degrees) simplec with velocity_correction = "gradient" leaves its own converged solution by 1.0278 per iteration, and "face_flux" converges; on the capped passage (61.1 degrees) the same holds, more slowly. A setup rule names the key before the run on meshes where the mode can grow, with a threshold from registered runs, among them passages that converge without it (the shipped sector at 69.6 degrees) and turbulent ones. For the maintainer's decision, nothing is switched: the ADR lists what making face_flux the default would move, with old and new values, and the iterations to convergence of every shipped steady case under both, and recommends for or against. Default bits stay.

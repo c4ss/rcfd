@@ -544,7 +544,8 @@ fn run_one_variant() {
         res.push(st.res_u);
         parts.0.push(alt_rms);
         parts.1.push(smooth_rms);
-        parts.2.push(speed);
+        // the limit of 60 m/s is ten times the shroud's 6 m/s; the shroud of the example fan runs at 38.91 m/s
+        parts.2.push(if mesh == "U" { speed * 6.0 / 38.91 } else { speed });
         sums.push((share, alternation, cu));
         if st.index % 50 == 0 || st.done {
             println!(
