@@ -322,7 +322,7 @@ fn run_stage(
             )
         }
     };
-    let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    let q = crate::dynmesh::check_case_mesh(scase, &sim.geom.mesh);
     if !q.is_ok() {
         return fail(extra, exit::BAD_MESH, format!("mesh error: {}", q.errors.join("; ")));
     }

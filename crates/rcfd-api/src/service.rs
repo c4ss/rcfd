@@ -15,7 +15,6 @@ use crate::schema::case_schema;
 use crate::sim::Simulation;
 use crate::workflow::{self, Task, TaskState, Workflow};
 use rcfd_core::vec3::Vec3;
-use rcfd_mesh::quality::check_mesh;
 use rcfd_post::monitors::monitor_json_schema;
 use rcfd_post::render::{overlay_vectors, render_scalar, RenderOptions};
 use serde_json::{json, Map, Value};
@@ -675,7 +674,7 @@ impl Service {
                 let case = lock(&s.inner).case.clone();
                 self.check_case_paths(&case)?;
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
-                let q = check_mesh(&mesh);
+                let q = crate::dynmesh::check_case_mesh(&case, &mesh);
                 Ok(json!({
                     "ok": q.is_ok(),
                     "report": serde_json::to_value(&q).unwrap_or(Value::Null),

@@ -173,6 +173,7 @@ fn run_case_inner(
         file(crate::rules::setup_diagnostics(case, &facts, &sim.geom.mesh, &q));
     }
     if !q.is_ok() {
+        let q = crate::dynmesh::name_limit_key(case, q);
         return CaseRun::failed(exit::BAD_MESH, "failed", format!("mesh error: {}", q.errors.join("; ")));
     }
     let rd = crate::rules::check_case(case, Some(&crate::rules::mesh_context(&q)));
