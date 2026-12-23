@@ -2,7 +2,8 @@
 //! (the service, the project tools, the MCP server, and the exit codes of rcfd, rcfd-runner and rcfd-mcp), each with
 //! one recovery line, and agrees with the tables of the docs and of `rcfd --help`.
 //!
-//! The codes are read from the sources, so a code added there without a catalogue entry fails here.
+//! The codes are read from the sources, so a code added there without a catalogue entry fails here. Test sources are left
+//! out by their path below `crates/` (F-1162, ADR 1323).
 
 use rcfd_api::errors::{lookup, lookup_rpc, Surface, CATALOGUE};
 use std::collections::BTreeSet;
@@ -16,6 +17,16 @@ fn read(rel: &str) -> String {
     std::fs::read_to_string(crates().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
 }
 
+/// The path of `p` below the folder `crates`, with `/` (F-1162, ADR 1323: the checkout's own path decides nothing).
+fn below(p: &Path, crates: &Path) -> String {
+    p.strip_prefix(crates).unwrap().display().to_string().replace('\\', "/")
+}
+
+/// Test code asserts codes, it does not give them.
+fn is_test_source(p: &Path, crates: &Path) -> bool {
+    below(p, crates).contains("tests")
+}
+
 fn sources(dir: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut stack = vec![crates().join(dir)];
@@ -25,12 +36,10 @@ fn sources(dir: &str) -> Vec<(String, String)> {
             if p.is_dir() {
                 stack.push(p);
             } else if p.extension().and_then(|x| x.to_str()) == Some("rs") {
-                let name = p.display().to_string();
-                // test code asserts codes, it does not give them
-                if name.contains("tests") {
+                if is_test_source(&p, &crates()) {
                     continue;
                 }
-                out.push((name, std::fs::read_to_string(&p).unwrap()));
+                out.push((below(&p, &crates()), std::fs::read_to_string(&p).unwrap()));
             }
         }
     }
@@ -54,6 +63,16 @@ fn numbers_after(text: &str, pattern: &str) -> Vec<i64> {
         }
     }
     out
+}
+
+#[test]
+fn test_sources_are_told_by_the_path_below_crates() {
+    let crates = Path::new("copies").join("with-tests-inside").join("crates");
+    assert!(!is_test_source(&crates.join("x").join("src").join("lib.rs"), &crates));
+    assert!(is_test_source(
+        &crates.join("x").join("src").join("tests").join("a.rs"),
+        &crates
+    ));
 }
 
 #[test]
@@ -97,6 +116,7 @@ fn every_rpc_code_of_any_crate_is_in_the_catalogue() {
             }
         }
     }
+    println!("codes found: {found:?}");
     assert!(found.len() > 10, "the scan found the codes");
     let missing: Vec<String> = found
         .iter()
