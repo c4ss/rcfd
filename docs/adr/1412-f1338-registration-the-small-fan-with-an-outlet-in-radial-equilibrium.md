@@ -1,0 +1,98 @@
+# ADR 1412: F-1338 registration: the small 120 mm fan with an outlet in radial equilibrium, mesh study and stall point
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1338 and before any of its runs.** Two meshes were probed beforehand without a flow; that is disclosed below. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1338-fan-radial-outlet.md` ([the brief](briefs/f1338-fan-radial-outlet.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 7. Branch `f1338-fan-radial-outlet`, base 5f1b4f3c2 (B). Scratch folder `E:/projects/cfd/w49i-work/f1338-scratch`. The page [on fan flow](../fan-flow.md) of this item was committed before this file, as the lead allowed (4452717e1).
+
+Size (agent): done; 0; 9; 0; 250000
+
+**No validation.** No measured data of these fans exist. This item changes no solver code, no default, no shipped case and no recorded number.
+
+## What is known
+
+- [ADR 1402](1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md): with one outlet pressure the steady run of `ComputerFan::rom_reference()` cycles. With `radial_equilibrium_outlet` it settles after about 800 iterations on mesh C: torque 2.90296e-3 N m, static rise 15.597 Pa, total rise 29.415 Pa, efficiency 0.592, backflow 1.3 %. One mesh, one point, `upwind`.
+- [ADR 1381](1381-f1312-registration-first-flow-of-the-computer-fan.md): the same fan with one outlet pressure settles on none of its meshes. On mesh H, which has faces of 81 degrees, setting G (gradient correction) diverged after 12 iterations and F (`face_flux`) did not. `ComputerFan::default()` settled at its design point on mesh M: torque 0.012556 N m, total rise 47.79 Pa, static rise 4.08 Pa, efficiency 0.788, backflow 0.8 %.
+- There, 15 % of the torque of the default fan on M did not come from the walls, and in the cycle of the small fan 39 to 65 %. The cause was the `upwind` scheme.
+- ADR 1397 (F-1324, branch `f1324-fan-convection-scheme`) compares schemes on the default fan. Its runs end now; its results were not read for this registration.
+
+## Meshes
+
+Mesh H of ADR 1381 is of **another type** (`h_slit`) than C and M (C-grid with `offset_seam`). Three meshes give an order and a band only if they are one family, so C, M and H cannot. The band comes from C, M and a finer mesh F with the counts that ADR 1397 uses for the default fan. H runs beside them, as the acceptance asks, and shows what the type of the mesh does.
+
+Counts: `n_up`, `n_chord`, `n_down`, `n_side`, `n_nose`, `n_core`, `n_span`, `n_gap`, `n_bl`; growth 1.2.
+
+| Mesh | Counts | First cell [m] | Cells | Ratio in length to the one before |
+|---|---|---|---|---|
+| C | 10, 28, 14, 10, 3, 2, 21, 9, 3 | 7e-5 | 43305 | |
+| M | 14, 40, 20, 14, 4, 2, 30, 12, 4 | 5e-5 | 121572 | 1.411 |
+| F | 20, 56, 28, 20, 6, 3, 42, 17, 5 | 3.5e-5 | 341600 | 1.411 |
+| H | defaults of `h_slit` | 5e-5 | 138192 | (another type) |
+
+Probed with `rcfd run --check-only`: M and F of `rom_reference` are accepted without a warning.
+
+## The runs
+
+The case of ADR 1381 (steady, `simplec`, k-omega SST, 3000 rpm, start from the uniform inflow) with the outlet of ADR 1402: `radial_equilibrium_outlet`, area average 0, `radial_frame_rate` that of the frame.
+
+| Run | Fan, point | Mesh | Otherwise |
+|---|---|---|---|
+| `design/C` | `rom_reference`, 0.01836835 m^3/s | C | the control: the run `radial` of ADR 1402 again, now with the balance of the angular momentum |
+| `design/M`, `design/F` | the same | M, F | |
+| `design/H` | the same | H | `velocity_correction = "face_flux"`, because G diverged there; on C and M both gave the same means |
+| `stall/C`, `stall/M` | the same, 0.0113036 m^3/s | C, M | |
+| `design/C/far` | as `design/C` | C | outlet 80 mm behind the frame, `n_down` 24: the mesh of the run `far` of ADR 1402 |
+| `default/M` | `ComputerFan::default()`, 0.065025 m^3/s | M of ADR 1381, 102420 cells | the only change against ADR 1381 is the outlet |
+| `design/M/scheme` | `rom_reference`, design | M | the scheme that ADR 1397 favours, see below |
+
+**The scheme** is taken by a rule, so that no result of this item can choose it: the winner of ADR 1397; without a winner, what it calls the better arm; if none settles there on M, `tvd_minmod`. A change of the relaxation that ADR 1397 needs for it comes along and is named. The run starts from the solution of `design/M` (restart file), as the runs there do. It waits for the addendum of ADR 1397; the others do not.
+
+**Length.** A run stops at 3000 iterations if it is settled then. Otherwise it goes on to 6000 iterations or 330 minutes. A run that the time cuts before 2000 iterations is continued once from its restart file. Below 1e-9 a run is done. Each run is made once.
+
+Hosted, `ubuntu-24.04`, four threads, a temporary workflow on `gate/f1338-fan-radial-outlet`, at most six jobs at a time. Time from ADR 1381: about 0.6 s per iteration on C, 1.5 on M and H, 4.5 on F.
+
+## Definitions
+
+- **Settled, not settled, diverged; torque, total rise, static rise, efficiency, backflow, false part of the torque**: as in ADR 1381. Values are means over the last 1000 iterations; the last value below 1e-9. The scale of the static rise is the model's total rise: 32.64 Pa at the design point, 45.87 Pa towards stall, 69.32 Pa for the default fan.
+- **Error band** of `rom_reference` at the design point, if C, M and F settle: the grid convergence index as ADR 1397 registers it. With `r` = 1.411, `d1 = f_M - f_F`, `d2 = f_C - f_M`: order `p = ln(d2/d1)/ln r`, at most 2, and `1.25 abs(d1/f_F) / (r^p - 1)`. If `d2/d1 <= 1` there is no order and the index is `3 abs(d1/f_F) / (r^2 - 1)`. Source: NASA Glenn, "Examining Spatial (Grid) Convergence", NPARC tutorial, as read and cited there. The band of the static rise is given in Pa as well.
+- **"Matters"**, for the place of the outlet, the scheme and the outlet of the default fan: a change of more than 3 % in torque, total rise or efficiency, or of the static rise by more than 3 % of its scale. Source: 3 % is the band that ADR 1397 asks of a mesh; a choice that moves the result by more belongs in the error of the number.
+
+## Checks
+
+`crates/rcfd-api/tests/fan_radial_outlet_f1338.rs`; what is needed of the harness of ADR 1402 is repeated there, and that file is not edited.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| R1 every run: verdict, torque, static and total rise, efficiency, backflow, false part | stated for 9 of 9 | acceptance | below | none | solution verification |
+| G1 the error band of torque, total rise, static rise and efficiency | stated, or which of C, M, F did not settle | acceptance | 2 to 6 %; static rise 1 to 3 Pa | none | solution verification |
+| H1 H against M | stated | acceptance; no part of the band | torque 20 to 40 % lower | none | solution verification |
+| F1 `design/C/far` against `design/C`: does the place matter | stated by the definition | acceptance | static rise 0.5 Pa lower; no | none | solution verification |
+| S1 `design/M/scheme` against `design/M`: does the scheme matter; false part of both | stated by the definition | the lead's addition 1 | static rise by 1 to 3 Pa; yes | none | solution verification |
+| D1 `default/M` against ADR 1381: does the outlet matter | stated by the definition | addition 2 | static rise +1 Pa; no | none | solution verification |
+| C1 `design/C` against ADR 1402: torque, static and total rise | `<= 1e-3` relative | both stand still to 1e-5; same case and mesh | 1e-5 | 100 | code verification |
+| C2 the case text of `design/C` and `design/C/far` against the harness of ADR 1402: the first byte for byte equal to its `radial`, the second equal to its `far` but for the keys of the outlet | equal | rule 3 | equal | exact | unchanged default output |
+| A1 mass balance; efficiency of every settled run | `<= 1e-3`; above 0, at most 1 | ADR 1381, A2 and A3 | 1e-7; 0.6 | 1e4; 0.4 | solution verification |
+| P1 every case is accepted, survives a round trip and differs from `design/C` in the keys of its row and in no other | as said | the table of runs | as said | exact | code verification |
+| P2 the index on the example of the NASA page (0.97050, 0.96854, 0.96178, ratio 2) | order 1.786170, index 0.103083 % | the published digits | equal | exact | code verification |
+| P3 the criterion and the two rules on made-up numbers: settled, drifting, swinging, residual too high; "matters" just above and just below; no order when the differences grow | as said | negative controls of R1, G1, F1, S1, D1 | as said | exact | code verification |
+
+P1 to P3 stay in the suite. The flow runs are one ignored test, chosen by the environment. C2 compares files that the two harnesses write in the hosted job; for `far` the differing lines are printed.
+
+**Mutations** (hosted, on a copy): MU1 the outlet keeps its rate at 0, P1 must fail (committed); MU2 the index leaves out 1.25, P2 must fail; MU3 "matters" compares the static rise with itself in place of the scale, P3 must fail.
+
+## What I expect
+
+C, M, F settle; the static rise grows with the finer mesh, to about 17 Pa, because less false swirl reaches the outlet. H settles with a much lower torque. Towards stall C settles and M may not. Least certain: `stall/M` and G1 of the static rise, a small difference of large numbers. The default fan hardly notices, since its backflow was 0.8 %.
+
+## Decision rule
+
+**Done** if R1, G1, H1, F1, S1 and D1 are stated for the runs named in them, C1, C2, A1 and P1 to P3 are met, and the page on fan flow carries the results. A run that does not settle is a result, not a miss; if C, M or F is one, G1 is met by naming it, and no band is given. **Partial** otherwise, with what is missing named. Nothing is tuned.
+
+Beside this the addendum proposes, and does not build, whether a set-up rule should warn when a rotating case has one uniform outlet pressure, and lists the tracked cases on which it would fire.
+
+## Not covered
+
+Validation; a fan curve; the default fan on C and F or towards stall with this outlet; a fan that blows into a free room; a transient run; the wall cells (ADR 1397 varies them); transition.
+
+## Open questions
+
+None.
