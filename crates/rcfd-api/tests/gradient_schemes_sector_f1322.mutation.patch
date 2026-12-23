@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gradient_schemes_sector_f1322 g1_the_order_case_with_the_linear_schemes
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index 224860315..aea8e374e 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -1026,9 +1026,9 @@ impl CoupledNonOrth {
+         partner: impl Fn(&CoupledFace) -> (f64, Vec3),
+     ) -> FvMatrix {
+         let mut own_scheme = vec![false; geom.mesh.n_faces()];
+-        self.faces.iter().for_each(|e| own_scheme[e.f] = true);
+         let mut m = convection_masked(geom, flux, cells, bc, scheme, Some(grad), &own_scheme);
+-        for e in &self.faces {
++        own_scheme.clear();
++        for e in self.faces.iter().take(own_scheme.len()) {
+             let (value, slope) = partner(e);
+             let own = cells[e.r];
+             let (up, ho) = if flux[e.f] >= 0.0 {

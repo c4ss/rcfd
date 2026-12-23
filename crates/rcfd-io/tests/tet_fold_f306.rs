@@ -54,6 +54,7 @@ fn curvature_remesh(s: &TriSurface, theta: f64, h_min: f64, h_max: f64) -> TriSu
 fn no_pass() -> TetOptions {
     TetOptions {
         quality_sweeps: 0,
+        limit_face_angle: false,
         ..Default::default()
     }
 }

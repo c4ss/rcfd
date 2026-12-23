@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sector_as_annulus_case_f1293 k1_k2_the_key_is_the_two_settings
 diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
-index f75792f56..40249eb93 100644
+index fd0f0f3c6..b9dc13438 100644
 --- a/crates/rcfd-api/src/sim/sliding.rs
 +++ b/crates/rcfd-api/src/sim/sliding.rs
-@@ -1283,7 +1283,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+@@ -1377,7 +1377,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
      // F-1293, ADR 1357 D1: the two opt-ins of ADR 1350
      if let Some(s) = sim.pimple_solver_mut().filter(|_| sector_as_annulus(case)) {
          s.settings.coupled_non_orth = true;
 -        s.settings.sliding_seam_ddt = true;
 +        s.settings.sliding_seam_ddt = false;
+         // F-1322, ADR 1394 D3: and the schemes with a gradient
+         s.settings.coupled_convection = true;
      }
-     Ok(sim)
- }

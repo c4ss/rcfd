@@ -100,6 +100,19 @@ impl RuleDiagnostic {
         }
         v
     }
+
+    /// The diagnostic that [`RuleDiagnostic::to_json`] wrote; `None` for another object.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let text = |k: &str| v[k].as_str().map(String::from);
+        Some(RuleDiagnostic {
+            id: text("id")?,
+            severity: Severity::parse(v["severity"].as_str()?)?,
+            category: text("category")?,
+            path: text("path")?,
+            message: text("message")?,
+            fix: v.get("fix").cloned(),
+        })
+    }
 }
 
 impl std::fmt::Display for RuleDiagnostic {
@@ -592,7 +605,9 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     let broken = crate::sim::sector_not_annulus(case);
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
+    mt.extend(crate::level::diagnostics(case));
     mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
+    mt.extend(crate::turbulence_range::unlimited_scheme(case).map(unlimited_turbulence_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -635,8 +650,8 @@ fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic
     }
 }
 
-/// SV307 (F-1327, ADR 1398 amendment 5), emitted by code from the case alone: the angle expression at `path` stops the run at a
-/// later step.
+/// SV307 (F-1327, ADR 1398 amendments 5 and 7), emitted by code from the case alone: the motion at `path` stops the run at a step
+/// after the first.
 fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
     RuleDiagnostic {
         id: "SV307".into(),
@@ -645,6 +660,26 @@ fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
         path,
         message,
         fix: None,
+    }
+}
+
+/// SV309 (F-1340, ADR 1415 D4), emitted by code from the case alone: the turbulence equations take a convection scheme without a
+/// limiter.
+fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV309".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: "turbulence.convection".into(),
+        message: format!(
+            "turbulence.convection = \"{scheme}\" has no limiter: beside a steep fall, such as that of omega off a wall, a \
+             face value can be below zero, the cell falls to the smallest value the model allows, and the quantity can then run \
+             away. Omega of k_omega_sst did so with linear_upwind in a sliding annulus and in a steady channel (ADR 1415). Set \
+             turbulence.convection = \"tvd_van_leer\", which changed the wall drag of that channel by 1.0 % and 3.5 % on two \
+             meshes on which linear_upwind converged, or \"upwind\", the default (1.5 % and 4.3 %); from the one mesh to the \
+             other the drag changed by 48 %"
+        ),
+        fix: Some(json!({"path": "turbulence.convection", "value": "tvd_van_leer"})),
     }
 }
 
@@ -799,14 +834,63 @@ pub fn linear_upwind_wall_rule(r: &WallRisk) -> Option<RuleDiagnostic> {
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302) need from a built simulation, taken while the simulation is at hand
+/// Level of the computed setup rule SV305 (ADR 1385): the share of the velocity beside a symmetry-type plane that the averaged
+/// component diagonal may take away.
+pub const SV305_LEVEL: f64 = 0.01;
+
+/// The computed setup rule SV305 (F-1223, ADR 1385): the averaged component diagonal slows the flow along symmetry-type planes.
+/// The fix `corrected` is given only where the case accepts it.
+pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.component_diagonal";
+    if s.da.is_nan() || s.da < SV305_LEVEL {
+        return None;
+    }
+    let names: Vec<String> = s
+        .patches
+        .iter()
+        .filter(|p| p.2 >= SV305_LEVEL)
+        .map(|(name, kind, _)| format!("'{name}' ({kind})"))
+        .collect();
+    let size = if s.da >= 0.5 {
+        "more than half".to_string()
+    } else {
+        format!("about {:.0} %", 100.0 * s.da)
+    };
+    let remedy = match s.refused_by {
+        None => format!("Set {KEY} = \"corrected\", which removes it"),
+        Some(by) => format!(
+            "This case cannot use the remedy as it is: {KEY} = \"corrected\" is refused with {by}. Either give up {by} and set \
+             the corrected diagonal, or keep {by} and take the velocity beside these patches, and the pressure drop and the \
+             forces that follow from it, as no more accurate than the size above"
+        ),
+    };
+    Some(RuleDiagnostic {
+        id: "SV305".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "the flow along {} is slowed as by a partial wall: these conditions fix one velocity component only, and {KEY} = \
+             \"averaged\" then brakes the others too, here {size} of the velocity in the cells beside them (an \
+             estimate; warning level {} %, ADR 1385). Smaller time steps and finer cells do not remove it. {remedy}",
+            names.join(", "),
+            100.0 * SV305_LEVEL
+        ),
+        fix: s.refused_by.is_none().then(|| json!({"path": KEY, "value": "corrected"})),
+    })
+}
+
+/// What the dynamic set-up rules (SV301, SV302, SV305, SV306) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct SimFacts {
-    /// The pre-run pressure-lag estimate (SV301), at the settled step.
+    /// The pre-run pressure-lag estimate for SV301 at the settled step; it stops early when SV301 is out of the question
+    /// (ADR 1408).
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
+    /// The false sink of the averaged component diagonal beside symmetry-type planes (SV305).
+    pub symmetry_sink: Option<crate::sim::SymmetrySink>,
     /// The steep faces of a steady `simplec` run with the gradient correction (SV306, ADR 1393).
     pub steep: Option<crate::steep_faces::SteepFaces>,
 }
@@ -815,20 +899,23 @@ impl SimFacts {
     /// The facts of `sim` now (a continued run's restarted state, a fresh run's initial state).
     pub fn of(sim: &crate::sim::Simulation) -> Self {
         SimFacts {
-            lag: sim.pressure_lag_preflight(),
+            lag: sim.pressure_lag_settled(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
+            symmetry_sink: sim.symmetry_sink(),
             steep: sim.steep_faces("simplec"),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, then SV306 (ADR 0172 D2, ADR 1393): they need a built simulation or its mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, then SV306 (ADR 0172 D2, ADR 1385, ADR 1393): they need a built simulation or its
+/// mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }
+    out.extend(facts.symmetry_sink.as_ref().and_then(symmetry_sink_rule));
     out.extend(facts.steep.and_then(|s| s.rule()));
     out
 }

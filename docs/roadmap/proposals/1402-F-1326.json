@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1402",
+  "item": "F-1326",
+  "base": "574e7d907d0358b66eaa5e172e5d7dfe9c9f48e0",
+  "status": "done",
+  "note": "ADR 1402, 2026-12-23, done: the steady cycle of the small 120 mm fan (rom_reference, design point, mesh C) belongs to the outlet condition. With radial_equilibrium_outlet in place of one uniform pressure the run settles after about 800 iterations; the outlet twice as far away does not stop it (static rise still swings by 16.1 Pa against 17.0), nor do tvd_minmod or wall_omega = low_re. The largest swing sits near the hub, 18 mm before the outlet, wherever the outlet is. The settled flow is another one: static rise 15.6 Pa against a mean of 6.7 to 6.9, backflow 1.3 percent against 36. One mesh, one operating point; no validation, no default changed.",
+  "follow_ups": [
+    {
+      "title": "The small 120 mm fan with an outlet in radial equilibrium: mesh study and stall point",
+      "deps": [
+        "F-1326"
+      ],
+      "key": "fan-radial-outlet-study",
+      "acceptance": "ComputerFan::rom_reference() of ADR 1381 with radial_equilibrium_outlet (area average, in the frame's rate) at the design point on its meshes C, M and H and towards stall on C and M. For each run whether it settles by the criterion of ADR 1381, torque, static and total rise, efficiency and the backflow at the outlet. If the three design runs settle, an error band by a rule registered before the runs. One run with the outlet twice as far away says how much the place of this outlet matters. The page on fans says which outlet to use for a flow that swirls and how the cycle shows in the monitors. No validation: no measured data of this fan exist."
+    }
+  ]
+}

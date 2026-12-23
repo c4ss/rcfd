@@ -616,6 +616,7 @@ impl Workspace {
         file.insert("view".into(), view.clone());
         let bytes = serde_json::to_vec_pretty(&Value::Object(file)).map_err(|x| err(INTERNAL, x.to_string()))?;
         let path = self.project.root().join(CURRENT);
+        rcfd_api::cancel::begin_write();
         std::fs::create_dir_all(path.parent().expect("has a parent"))
             .map_err(|x| err(INTERNAL, format!("{CURRENT}: {x}")))?;
         rcfd_project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;
@@ -2137,6 +2138,7 @@ impl Workspace {
         };
         let bytes = page.into_bytes();
         let path = self.project.root().join(&rel);
+        rcfd_api::cancel::begin_write();
         std::fs::create_dir_all(path.parent().expect("has a parent"))
             .map_err(|x| err(INTERNAL, format!("{EXPORTS}: {x}")))?;
         rcfd_project::atomic::atomic_write(&path, &bytes).map_err(project_error)?;

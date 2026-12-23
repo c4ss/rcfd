@@ -657,22 +657,44 @@ Three further commands of the lead. None of them has been run on this repository
 
 ### 7.6 The full gate on Linux
 
-Windows is the platform of record: only a Windows gate counts as green (ADR 0653). The CI job on Linux runs the unit tests only, so the integration tests run on Linux when somebody asks for it (ADR 1380, F-1311):
+Windows is the platform of record: only a Windows gate counts as green in the ledger and for the daily run (ADR 0653). A full gate on Linux runs beside it (ADR 1418, F-1343; the maintainer's answer of 2026-12-23, items 35 and 36):
+
+- **weekly**, Sundays 10:00 UTC on `main`, by `.github/workflows/gate-linux.yml`. It is skipped when the last green Linux gate tested the same commit;
+- **before a release**: `release.yml` runs it on the pushed tag, and the draft release waits for it ([releasing](releasing.md));
+- **by hand**: `gh workflow run gate-linux.yml --ref main`, or for a branch
 
 ```
 gh workflow run gate.yml --ref <branch> -f os=ubuntu-24.04 -f shards=4
+```
+
+**What it costs.** Four shards on `ubuntu-24.04`. Run 51401412178 (2026-12-23, commit 76098cc06) took 103 minutes and 323 machine minutes; its longest job had used 103 of its 340 minutes. Each shard builds for itself, 17 to 23 minutes of that. So the weekly run costs about 5.5 machine hours, and so does each release.
+
+**Its first run was red**, 5 failures in 8183 tests. ADR 1418, addendum 1, has the cause of each. Four of them return in every run until they are settled.
+
+**When it is red.** It reports as the Windows gate does: a red run, the failed tests in the job summary, the logs in `gate-ubuntu-24.04-<sha>-shard-K` and the attribution in `gate-attribution-ubuntu-24.04-<sha>-shard-K`. It opens no issue. A new failure is not put on the list below: it is read by hand, and a defect of the product becomes an item. To sort many failures at once:
+
+```
 gh run download <run> -p "gate-ubuntu-*" -D <folder>     # one folder per shard; rename them s1 to s4
 python -I scripts/f1191_linux_classes.py classify <folder> <checkout of the run's commit> > failures.tsv
 ```
 
-Compare the crate, binary and test of its rows with `docs/investigations/f1311-linux-gate/failures.tsv`. The script calls every failure whose test name or message speaks of bits, hashes or digests a hash; read each new row by hand, since a refusal of the
-product can be among them. It does not list a test that ran out of time (`TIMEOUT` in `times.tsv`).
+The script calls every failure whose test name or message speaks of bits, hashes or digests a hash; read each row by hand, since a refusal of the product can be among them. It does not list a test that ran out of time (`TIMEOUT` in `times.tsv`).
 
-Run 51252952823 (2026-12-23, commit 410e47451) took 100 minutes with four shards and 358 machine minutes. Each shard builds for itself (17 to 23 minutes) and runs its failed tests a second time (1 to 3 minutes). Of 8051 tests 130 failed: 122 compare bits with a
-record made on Windows, 7 record an outcome decided by rounding or by a path separator, and 1 was a defect of the product. The run is therefore red as long as those tests are in it. `docs/investigations/f1311-linux-gate/skip-list.tsv` proposes the 129 rows
-that a Linux gate would leave out; it is not in force, and no script reads it.
+**The list.** `docs/investigations/f1311-linux-gate/skip-list.tsv` names the tests that this gate skips: records of bits made on Windows (part A), and tests that record an outcome decided by rounding or by a path separator, each until the item it names is done (part B). `gate_test.py --linux-skip FILE` reads it. A listed test is not started. Shard 1's log
+says `test NAME ... skipped on Linux: REASON`, `times.tsv` says `skipped`, and the line `gate_test: linux-skip ...` in the summary gives the count; it is in none of the counts of passed, failed and ignored. The option acts on Linux only: on another system it says so and every test runs.
 
-Recommended: with such a list in force, one run a week and one before a release. Without it, one run before a release, read by comparison as above. No schedule is set.
+**How a row leaves the list.**
+
+1. The test is renamed, removed or ignored: the row is deleted in the same change. Otherwise `scripts/test_gate_linux_f1343.py` fails in CI, and the gate itself ends before its first test, naming every such row.
+2. The test is repaired, or its item in part B is done. A selected Linux run of its binary does not read the list, so it runs the listed test:
+
+   ```
+   gh workflow run gate.yml --ref <branch> -f os=ubuntu-24.04 -f only="rcfd-fem/si_eas_hg7"
+   ```
+
+   If the test passes there, delete its row. To check the whole list, give all its binaries: `grep -v '^#' <list> | tail -n +2 | awk -F'\t' '{print $1"/"$2}' | sort -u`. Nothing else notices that a listed test has begun to pass.
+
+A row is added only on the maintainer's word for that test, quoted with its date in the column `approved`.
 
 ## 8. The Electron Studio's npm tests (CI job `studio-web`)
 

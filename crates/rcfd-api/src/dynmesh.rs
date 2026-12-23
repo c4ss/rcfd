@@ -33,7 +33,7 @@ use rcfd_fv::motion_mesh::{
     TimeFn,
 };
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
-use rcfd_fv::sixdof::{quat_from_axis_angle, Body, BodySpec, BodyState, Integrator, Rotation};
+use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
 use rcfd_fv::FvGeometry;
 use rcfd_linalg::SolveControl;
@@ -58,6 +58,29 @@ pub const TIME_STEP: &str = "dynamic_mesh.compressible.time_step";
 
 /// Path of the optional table of local remeshing (F-305, ADR 1165 D1).
 pub const REMESHING: &str = "dynamic_mesh.remeshing";
+
+/// The key that repairs a tetrahedral mesh with a face above 85 degrees (F-1328, ADR 1405 D9).
+const LIMIT_FACE_ANGLE: &str = "dynamic_mesh.remeshing.limit_face_angle";
+
+/// [`rcfd_mesh::quality::check_mesh`] of the mesh of `case`, with [`name_limit_key`].
+pub fn check_case_mesh(case: &Case, mesh: &rcfd_mesh::Mesh) -> rcfd_mesh::quality::QualityReport {
+    name_limit_key(case, rcfd_mesh::quality::check_mesh(mesh))
+}
+
+/// When the mesh of `case` misses the angle limit and the case makes it with the tetrahedral mesher without the repair, the
+/// error of its report names the key (ADR 1405 D10).
+pub(crate) fn name_limit_key(
+    case: &Case,
+    mut q: rcfd_mesh::quality::QualityReport,
+) -> rcfd_mesh::quality::QualityReport {
+    let limit = rcfd_mesh::quality::Thresholds::default().non_orthogonality_error;
+    if q.max_non_orthogonality > limit && remeshing_written(case) && !get_b(case, LIMIT_FACE_ANGLE) {
+        if let Some(e) = q.errors.iter_mut().find(|e| e.starts_with("max non-orthogonality")) {
+            e.push_str(&format!("; {LIMIT_FACE_ANGLE} = true repairs such faces"));
+        }
+    }
+    q
+}
 
 /// True when the case writes the table `[dynamic_mesh.remeshing]`.
 pub(crate) fn remeshing_written(case: &Case) -> bool {
@@ -87,7 +110,11 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     };
     let tm = tetrahedralize(
         &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
-        &opt,
+        // F-1328, ADR 1405 D9
+        &TetOptions {
+            limit_face_angle: get_b(case, LIMIT_FACE_ANGLE),
+            ..opt
+        },
     )
     .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
     // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
@@ -440,7 +467,7 @@ pub fn schema() -> Schema {
         .field("inertia", nums("Principal moments [Ixx, Iyy, Izz] or the six components [xx, yy, zz, xy, xz, yz] about the centre of mass, kg m^2"))
         .field("position", nums("Initial centre of mass [x, y, z], m (empty = the origin)"))
         .field("velocity", nums("Initial velocity along the world's axes [m/s] (empty = at rest). A part along a locked axis is refused, and so is any velocity of a hinged body but the one that follows from its rate about the pivot (F-1307, ADR 1396)"))
-        .field("angular_velocity", nums("Initial angular velocity [rad/s] (empty = zero)"))
+        .field("angular_velocity", nums("Initial angular velocity along the body's axes, which are the world's without orientation_axis [rad/s] (empty = zero). With about_axis and hinge the start rate about the axis; a part across the axis, and any value with locked, are refused (F-1278, ADR 1330)"))
         .field("orientation_axis", nums("Axis of the initial orientation (empty = identity)"))
         .field("orientation_angle", Schema::float(0.0).doc("Angle of the initial orientation, rad"))
         .field("translation_locked", Schema::list(Schema::boolean(false)).doc("Locked world axes [x, y, z] (empty = all free)"))
@@ -534,6 +561,13 @@ pub fn schema() -> Schema {
                     "improvement_collapse",
                     Schema::enumeration("cavity_edges", &["cavity_edges", "made_edges"])
                         .doc("Which edges refuse a collapse that would improve a poor cell when they are longer than 2 h0: cavity_edges = every edge of the cells it leaves (default, ADR 0215 amendment 2); made_edges = only the edges the collapse makes, so a long edge already in the cavity does not hold a poor cell (F-1233, ADR 1243)"),
+                )
+                .field(
+                    "limit_face_angle",
+                    Schema::boolean(true)
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed (default). false = the mesh as the mesher leaves it"),
                 ),
         )
 }
@@ -640,7 +674,39 @@ fn six_dof_body(case: &Case) -> Result<Body, Vec<Diagnostic>> {
     if vec3::norm(oa) > 0.0 {
         st.q = quat_from_axis_angle(oa, get_f(case, &p("orientation_angle")));
     }
+    if st.w != vec3::ZERO {
+        // F-1278, ADR 1330 E2: `Body` derives the rate of a single-axis rotation from `theta_dot`
+        st.theta_dot = start_rate(spec.rotation, &st).map_err(|e| vec![d(START_RATE, e)])?;
+    }
     Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])
+}
+
+const START_RATE: &str = "dynamic_mesh.six_dof.angular_velocity";
+
+/// F-1278, ADR 1330 E1 to E4: the start rate about the axis (0 for a free rotation, which takes the vector `st.w` itself), or why
+/// the body cannot turn as `st.w` says, and what to write instead.
+fn start_rate(rotation: Rotation, st: &BodyState) -> Result<f64, String> {
+    let (kind, axis) = match rotation {
+        Rotation::Free => return Ok(0.0),
+        Rotation::Locked => {
+            return Err("with rotation = \"locked\" the body cannot turn; set rotation = \"free\", \"about_axis\" or \"hinge\", or leave the key out".into())
+        }
+        Rotation::AboutAxis { axis } => ("about_axis", vec3::unit(axis)),
+        Rotation::Hinge { axis, .. } => ("hinge", vec3::unit(axis)),
+    };
+    let r = quat_matrix(st.q);
+    let world = r.map(|row| vec3::dot(row, st.w));
+    let rate = vec3::dot(axis, world);
+    let along = vec3::scale(axis, rate);
+    if vec3::norm(vec3::sub(world, along)) <= 1e-6 * vec3::norm(st.w) {
+        return Ok(rate);
+    }
+    // back to the body's axes; no "-0.0" in the message
+    let keep = [0, 1, 2].map(|j| (0..3).map(|i| r[i][j] * along[i]).sum::<f64>() + 0.0);
+    Err(format!(
+        "with rotation = \"{kind}\" the body turns about its axis only, and {:?} rad/s has a part across it; write {keep:?}",
+        st.w
+    ))
 }
 
 /// F-1307, ADR 1396 D1: why the body cannot start with the velocity `v` of its case, and what to write instead. Up to `1e-6 |v|`,
@@ -900,8 +966,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     // F-1307, ADR 1396: last, and only for a body whose other keys are in order
     if out.is_empty() && motion == "six_dof" {
         let v = floats(case, "dynamic_mesh.six_dof.velocity");
-        if let (&[x, y, z], Ok(body)) = (&v[..], six_dof_body(case)) {
-            out.extend(start_velocity(&body, [x, y, z]).map(|e| d("dynamic_mesh.six_dof.velocity", e)));
+        match (six_dof_body(case), &v[..]) {
+            (Ok(body), &[x, y, z]) => {
+                out.extend(start_velocity(&body, [x, y, z]).map(|e| d("dynamic_mesh.six_dof.velocity", e)));
+            }
+            // F-1278, ADR 1330 E3, E4; the other faults of the body are found when it is built for the run
+            (Err(e), _) => out.extend(e.into_iter().filter(|e| e.path == START_RATE)),
+            _ => {}
         }
     }
     out
@@ -1845,7 +1916,32 @@ pub fn failure_message(step: usize, time: f64, e: &str) -> String {
 mod tests {
     use super::*;
 
-    /// A1 of ADR 1396: a hinge that starts with a rate, which no case can give before F-1278.
+    /// T1 of ADR 1330: the body of a case text under a constant moment, against `theta = w0 t + M t^2 / (2 I)`.
+    #[test]
+    fn t1_start_rate_and_a_constant_moment() {
+        let mut worst = 0.0f64;
+        for (kind, inertia) in [("about_axis", 1.5), ("hinge", 2.0)] {
+            let text = format!("[dynamic_mesh.six_dof]\nmass = 2.0\ninertia = [1.0, 1.0, 1.5]\nposition = [0.5, 0.0, 0.0]\nrotation = \"{kind}\"\naxis = [0.0, 0.0, 1.0]\npivot = [0.0, 0.0, 0.0]\nangular_velocity = [0.0, 0.0, 2.0]\n");
+            let case = Case::parse_toml(&text).unwrap();
+            for scheme in [Integrator::Rk4, Integrator::Newmark] {
+                for moment in [0.0, 3.0] {
+                    let mut body = six_dof_body(&case).unwrap();
+                    assert_eq!(body.state.theta_dot, 2.0);
+                    for n in 1..=200 {
+                        body.advance(0.005, scheme, (vec3::ZERO, [0.0, 0.0, moment])).unwrap();
+                        let t = 0.005 * f64::from(n);
+                        let (rate, angle) = (2.0 + moment * t / inertia, 2.0 * t + moment * t * t / (2.0 * inertia));
+                        worst = worst.max((body.state.theta_dot / rate - 1.0).abs());
+                        worst = worst.max((body.state.theta / angle - 1.0).abs());
+                    }
+                }
+            }
+        }
+        println!("T1: angle and rate off by {worst:e} (at most 1e-12)");
+        assert!(worst <= 1e-12);
+    }
+
+    /// A1 of ADR 1396: the velocity of a hinge that starts with a rate.
     #[test]
     fn a1_the_velocity_of_a_turning_hinge() {
         let mut spec = BodySpec::new(1.0, [1.0; 3]);

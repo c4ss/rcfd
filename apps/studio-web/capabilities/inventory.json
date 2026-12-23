@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1061,
+    "case_key": 1064,
     "monitor_format_key": 6,
-    "total": 1497
+    "total": 1500
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -680,6 +680,7 @@
     {"id":"case:dynamic_mesh.remeshing.generator","kind":"case_key","source":"settings.schema","type":"string","enum":["tetrahedral"]},
     {"id":"case:dynamic_mesh.remeshing.h0","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:dynamic_mesh.remeshing.improvement_collapse","kind":"case_key","source":"settings.schema","type":"string","enum":["cavity_edges","made_edges"]},
+    {"id":"case:dynamic_mesh.remeshing.limit_face_angle","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:dynamic_mesh.rest_patches","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:dynamic_mesh.rotation_angle_expression","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.rotation_axis","kind":"case_key","source":"settings.schema","type":"array"},
@@ -794,7 +795,7 @@
     {"id":"case:mesh.exclude.zones","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.exit_height","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.axial_extent","kind":"case_key","source":"settings.schema","type":"number"},
-    {"id":"case:mesh.fan.c_grid_construction","kind":"case_key","source":"settings.schema","type":"string","enum":["pursuit","smoothed","camber_seam","camber_seam_h","offset_seam"]},
+    {"id":"case:mesh.fan.c_grid_construction","kind":"case_key","source":"settings.schema","type":"string","enum":["pursuit","smoothed","camber_seam","camber_seam_h","offset_seam","offset_seam_refinable"]},
     {"id":"case:mesh.fan.c_grid_grading","kind":"case_key","source":"settings.schema","type":"string","enum":["capped","radial_geometric","wake_geometric","radial_wake_geometric"]},
     {"id":"case:mesh.fan.camber_pos","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.family","kind":"case_key","source":"settings.schema","type":"string","enum":["naca4","circular_arc"]},
@@ -1303,6 +1304,8 @@
     {"id":"case:solver.gradient_secondary_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen","venkatakrishnan"]},
     {"id":"case:solver.h_operator","kind":"case_key","source":"settings.schema","type":"string","enum":["default","from_solution","previous_iterate"]},
     {"id":"case:solver.high_resolution_beta","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.independent_of_numbering","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.level_without_value","kind":"case_key","source":"settings.schema","type":"string","enum":["relaxed","start_mean"]},
     {"id":"case:solver.linear_upwind_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen"]},
     {"id":"case:solver.max_courant","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.max_courant_rms","kind":"case_key","source":"settings.schema","type":"number"},

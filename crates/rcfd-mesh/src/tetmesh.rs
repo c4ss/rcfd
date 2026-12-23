@@ -4,7 +4,8 @@
 //! conforming Steiner insertion on missing surface edges and faces, flood-fill classification of the inside, and
 //! Delaunay refinement (circumcentre insertion) for radius-edge ratio and size, bistellar flips. Opt-in quality pass
 //! (`TetOptions::quality_sweeps`, ADR 0104): constrained circumcentre insertion, interior-vertex smoothing and flips,
-//! which removes the slivers and most radius-edge failures left next to the surface. Deterministic.
+//! which removes the slivers and most radius-edge failures left next to the surface. A finished mesh with a face above the
+//! 85 degree limit of `check_mesh` is repaired round that face (`TetOptions::limit_face_angle`, ADR 1405). Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
 use crate::predicates::{insphere, orient3d};
@@ -12,6 +13,8 @@ use crate::surface::{diagnose, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
+
+mod face_angle;
 
 const NONE: usize = usize::MAX;
 /// Outward-oriented faces of a positively oriented tetrahedron, indexed by the opposite vertex.
@@ -41,6 +44,10 @@ pub struct TetOptions {
     /// tetrahedra over the radius-edge bound, interior-vertex smoothing and flips of interior tetrahedra with volume
     /// quality below 0.06. 0 (the default) leaves the output unchanged.
     pub quality_sweeps: usize,
+    /// Repair a finished mesh that has a face above 85 degrees non-orthogonality, the error limit of
+    /// [`crate::quality::check_mesh`] (ADR 1405). A mesh within the limit is not touched, nor is one made without `refine`.
+    /// `false` leaves the mesh as the refinement and the quality pass made it.
+    pub limit_face_angle: bool,
 }
 
 impl Default for TetOptions {
@@ -53,6 +60,7 @@ impl Default for TetOptions {
             sliver_q: 0.03,
             max_steiner_factor: 100,
             quality_sweeps: 0,
+            limit_face_angle: true,
         }
     }
 }
@@ -76,6 +84,11 @@ pub struct TetReport {
     pub flat_split: usize,
     /// Interior vertices moved by the quality pass.
     pub moves: usize,
+    /// Regions filled again because of a face above the 85 degree limit (ADR 1405).
+    pub angle_changes: usize,
+    /// Faces above the 85 degree limit that are left, every face if `to_mesh` refuses the mesh (0 when `limit_face_angle` is
+    /// off or the mesh was not refined).
+    pub angle_left: usize,
 }
 
 /// A tetrahedral mesh with its conforming boundary surface.
@@ -96,6 +109,7 @@ struct Cavity {
     faces: Vec<(usize, usize)>,
 }
 
+#[derive(Clone)]
 struct Del {
     pts: Vec<Vec3>,
     tets: Vec<[usize; 4]>,
@@ -623,6 +637,7 @@ fn sorted3(a: usize, b: usize, c: usize) -> [usize; 3] {
     k
 }
 
+#[derive(Clone)]
 struct SubSurf {
     tris: Vec<[usize; 3]>,
     tags: Vec<u32>,
@@ -690,12 +705,15 @@ fn midpoint(a: Vec3, b: Vec3) -> Vec3 {
     scale(add(a, b), 0.5)
 }
 
+#[derive(Clone)]
 struct Ctx {
     d: Del,
     s: SubSurf,
     dirty: bool,
     split_boundary: bool,
     budget: usize,
+    /// No refinement point nearer to a vertex than a Delaunay mesh would allow (ADR 1405 D5, `crowded`).
+    spaced: bool,
     rep: TetReport,
 }
 
@@ -710,6 +728,18 @@ impl Ctx {
         self.s.split_edge(a, b, mi);
         self.dirty = true;
         Ok(())
+    }
+
+    /// With `spaced`: `c`, meant to remove cell `t`, lies nearer to a vertex of its cavity than the shortest edge and the
+    /// circumradius of `t`. In a Delaunay mesh no vertex is nearer than the circumradius.
+    fn crowded(&self, t: usize, c: Vec3, cav: &Cavity) -> bool {
+        self.spaced && {
+            let q = self.d.tp(t);
+            let l = shortest_edge(&q).min(circumsphere(q).1 * (1.0 - 1e-9));
+            cav.tets
+                .iter()
+                .any(|&x| self.d.tp(x).iter().any(|&p| norm(sub(p, c)) < l))
+        }
     }
 
     fn recover(&mut self) -> Result<()> {
@@ -904,6 +934,9 @@ impl Ctx {
             if self.rep.steiner_surface + self.rep.steiner_interior >= self.budget {
                 return merr("Steiner point budget exhausted during the quality pass");
             }
+            if self.crowded(t, c, &cav) {
+                continue;
+            }
             self.d.commit(c, &cav, 1);
             self.rep.steiner_interior += 1;
             n += 1;
@@ -1076,6 +1109,34 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
     if dg.enclosed_volume <= 0.0 {
         return merr("surface encloses non-positive volume (inside-out orientation)");
     }
+    let ctx = build(surface, opt, false)?;
+    let mut m = finish(&ctx)?;
+    if !opt.limit_face_angle || !opt.refine || m.faces_above_limit() == 0 {
+        return Ok(m);
+    }
+    // ADR 1405 D5: repair a mesh refined with spaced points, else this mesh, else return it as it is
+    for spaced in [true, false] {
+        let tried = if spaced {
+            build(surface, opt, true)
+        } else {
+            Ok(ctx.clone())
+        };
+        let repaired = tried.and_then(|mut c| {
+            c.limit_face_angle(opt.sliver_q);
+            finish(&c)
+        });
+        if let Ok(r) = repaired {
+            if r.faces_above_limit() == 0 {
+                return Ok(r);
+            }
+        }
+    }
+    m.report.angle_left = m.faces_above_limit();
+    Ok(m)
+}
+
+/// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
+fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
     let mut used: Vec<usize> = surface.tris.iter().flatten().copied().collect();
     used.sort_unstable();
     used.dedup();
@@ -1096,6 +1157,7 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         dirty: true,
         split_boundary: opt.split_boundary,
         budget: opt.max_steiner_factor * used.len() + 10000,
+        spaced,
         rep: TetReport {
             input_points: used.len(),
             ..Default::default()
@@ -1139,7 +1201,11 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
             break;
         }
     }
-    // compact
+    Ok(ctx)
+}
+
+/// The inside cells with their vertices numbered again, checked.
+fn finish(ctx: &Ctx) -> Result<TetMesh> {
     let d = &ctx.d;
     let mut cells = Vec::new();
     for t in 0..d.tets.len() {
@@ -1177,7 +1243,7 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         points: points.clone(),
         cells,
         surface: TriSurface { points, tris, tags },
-        report: ctx.rep,
+        report: ctx.rep.clone(),
     };
     m.check_output()?;
     Ok(m)
@@ -1418,6 +1484,9 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
                 Ok(cv) => cv,
                 Err(_) => continue,
             };
+            if ctx.crowded(t, c, &cav) {
+                continue;
+            }
             if cav.tets.iter().all(|&x| ctx.d.inside[x] == 1) {
                 if ctx.rep.steiner_surface + ctx.rep.steiner_interior >= ctx.budget {
                     return merr("Steiner point budget exhausted during refinement");

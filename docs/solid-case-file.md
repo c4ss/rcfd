@@ -659,8 +659,10 @@ no effect on the result. `set` and `element_set` together are refused.
   [ADR 1352](adr/1352-f1254-registration-stress-stiffening-of-a-rigid-set.md)); no key of the case file sets it yet.
 - A stiff material in the place of the key: a factor of 1e3 to 1e6 on Young's modulus approaches the rigid result as one over the
   factor. At 1e9 rounding can exceed what is gained, above all where the region is held by a slender part.
-- Limits of every rigid set, by `set` too: `[transient]` and `[nonlinear]` refuse a model with one; a modal run can refuse a rigid region that
-  is held by springs far softer than its material (`K is not symmetric`): give the region a lower modulus.
+- `[transient]` starts from rest or from a mode with rigid sets too
+  ([ADR 1334](adr/1334-f1255-registration-transient-solid-case-with-rigid-sets.md)); its `.vtu` and `modal_coordinate` are over the nodes of the mesh.
+- Limits of every rigid set, by `set` too: `[nonlinear]` refuses a model with one; a modal run can refuse a rigid region that is held by springs far softer than its material (`K is not
+  symmetric`): give the region a lower modulus.
 - `validate_case` and `inspect_mesh` give the element set the role `rigid`. The role is by name: another set that lies inside the
   region is still shown as `deformable`. The key is not in a schema listing or `list_features`.
 - With [`mesh.excluded_sets`](#element-sets-excluded-from-the-model): the exclusion comes first. A set that is excluded whole is

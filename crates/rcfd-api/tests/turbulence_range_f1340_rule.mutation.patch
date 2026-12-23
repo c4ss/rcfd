@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_range_f1340 w_the_rule_names_the_four_schemes_without_a_limiter
+diff --git a/crates/rcfd-api/src/turbulence_range.rs b/crates/rcfd-api/src/turbulence_range.rs
+index 947105477..61752ef56 100644
+--- a/crates/rcfd-api/src/turbulence_range.rs
++++ b/crates/rcfd-api/src/turbulence_range.rs
+@@ -14,7 +14,7 @@ use serde_json::{json, Value};
+ pub const FACTOR: f64 = 1e3;
+ 
+ /// The schemes of `turbulence.convection` that have no limiter: a face value can be outside the values of the cells beside it.
+-pub const UNLIMITED: [&str; 4] = ["central", "blended", "linear_upwind", "quick"];
++pub const UNLIMITED: [&str; 3] = ["central", "blended", "linear_upwind"];
+ 
+ /// Whether `case` solves transport equations of a turbulence model with a scheme without a limiter.
+ pub fn unlimited_scheme(case: &Case) -> Option<String> {

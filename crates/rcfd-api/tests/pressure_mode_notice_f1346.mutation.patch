@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --lib pressure_mode
+diff --git a/crates/rcfd-api/src/pressure_mode.rs b/crates/rcfd-api/src/pressure_mode.rs
+index 92a45886b..ac3e3d1f9 100644
+--- a/crates/rcfd-api/src/pressure_mode.rs
++++ b/crates/rcfd-api/src/pressure_mode.rs
+@@ -62,7 +62,7 @@ impl Judge {
+         if self.streak >= SLOW.0 && swing >= SLOW.1 * low {
+             return Some((swing / low, since));
+         }
+-        let rising = self.streak > STEEP.0 && swing >= RISING * self.recent[0];
++        let rising = swing >= RISING * self.recent[0];
+         (rising && swing >= STEEP.1 * lowest.0).then(|| (swing / lowest.0, lowest.1))
+     }
+ }

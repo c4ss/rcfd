@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test design_rules_f1334 p3_p6_adopted_runs_and_missing_lists
+diff --git a/crates/rcfd-workspace/src/design.rs b/crates/rcfd-workspace/src/design.rs
+index 3a11b243b..1c922b40e 100644
+--- a/crates/rcfd-workspace/src/design.rs
++++ b/crates/rcfd-workspace/src/design.rs
+@@ -403,7 +403,7 @@ struct Made {
+ /// with the reason.
+ fn rules_of_run(dir: &Path) -> (Vec<RuleDiagnostic>, Option<(Short, String)>) {
+     let check = std::fs::read_to_string(dir.join(extra::CHECK))
+-        .map_err(|e| format!("cannot be read: {e}"))
++        .or_else(|_| Ok::<_, String>("{\"rules\": []}".into()))
+         .and_then(|t| {
+             let ev = t.lines().find_map(|l| serde_json::from_str::<Value>(l).ok());
+             let ev = ev.ok_or("holds no whole check event")?;

@@ -156,3 +156,32 @@ Proposed status: partial.
 > ADR 1404, 2026-12-23, partial: [solver.consistent_correctors] carries the library's six flags. New keys: periodic and body_force (default true, what enabled alone has always meant), non_orthogonal, component_diagonal and face_jump (default false). A case with enabled alone keeps hash, text and field bits. Each key gives the bits of the library flag. Each refusal of ConsistentCorrectors::conflicts is reported at solver.consistent_correctors.<flag>, and once more at enabled, as an existing test wants. sim.rs uses set_consistent; overset.rs and set_sliding_time_scheme read consistent_flags().enabled. Steady channel with a porous jump or a network outlet: equal to the default correctors to 1e-11 with alpha_u = 1. No golden changed; Studio inventory +5 rows; no existing test edited.
 
 > Gap: The three older PimpleSettings fields stay, and ADR 0214 and 0223 are not amended: 16 existing test files use the fields, and editing them is not approved (a tried patch is with the lead). Missed as registered: with alpha_u = 0.9 and n_outer = 3 the steady state with the correctors differs from the default's by 1.3e-4 (velocity) and 2.1e-4 (pressure), limit 1e-8; it does so without a component too, and not with alpha_u = 1.
+
+## Addendum 2 (2026-12-23): the three older fields are gone
+
+Allowed by the maintainer's answer of 2026-12-23, item 37, to question 1 above. Branch `f366-old-fields-gone` from 3dd52149d.
+
+`PimpleSettings::consistent_correctors`, `consistent_periodic` and `consistent_body_force` are removed. `consistent_flags` returns the value `PimpleSettings::consistent`, and `set_consistent` sets it. The 16 test files are edited by the patch of addendum 1, line for line;
+`pimple.rs` was merged by git, since other items had changed lines near by. No other file used the fields: the workspace compiles. ADR 0214 and ADR 0223 are amended. The older fields of V1 of ADR 0258 went with this too.
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| The 16 edited files, `consistent_corrector_keys_f366`, `overset_consistent_value_f366`, `baseline_hashes` | 0 failed | 19 test programs, 113 passed, 0 failed, 44 ignored | yes |
+| `consistent_benchmarks_f301`, whose 9 tests are all ignored as heavy: the 5 that take minutes, run by hand | 0 failed | 5 passed (the periodic Stokes box, the B3 cavity, the completion and order runs) | yes |
+| clippy of the workspace with `-D warnings`, rustfmt, `checkbatch.sh` | clean | clean; `process_report.py --check` names `docs/adr/index.md` only, which the lead writes | yes |
+
+Not run: the other ignored tests of these files (heavy runs, known misses and records).
+
+**Verdict**: every clause of the acceptance is met. The item stays partial for S, which missed as registered.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1404, 2026-12-23, partial: [solver.consistent_correctors] carries the library's six flags. New keys: periodic and body_force (default true, what enabled alone has always meant), non_orthogonal, component_diagonal and face_jump (default false). A case with enabled alone keeps hash, text and field bits. Each key gives the bits of the library flag, and each refusal of ConsistentCorrectors::conflicts is reported at solver.consistent_correctors.<flag>, and once more at enabled. sim.rs uses set_consistent; overset.rs and set_sliding_time_scheme read consistent_flags().enabled. The three older PimpleSettings fields are removed, with 16 test files edited (maintainer's answer of 2026-12-23, item 37) and ADR 0214 and 0223 amended. Steady channel with a porous jump or a network outlet: equal to the default correctors to 1e-11 with alpha_u = 1. No golden changed; Studio inventory +5 rows.
+
+> Gap: Missed as registered: with alpha_u = 0.9 and n_outer = 3 the steady state with the correctors differs from the default's by 1.3e-4 (velocity) and 2.1e-4 (pressure), limit 1e-8; it does so without a component too, and not with alpha_u = 1. Every clause of the acceptance is met.

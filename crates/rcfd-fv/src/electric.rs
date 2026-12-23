@@ -98,12 +98,27 @@ pub fn solve_with_source_opt(
     max_sweeps: usize,
     gradient: Option<GradientOptions>,
 ) -> (Vec<f64>, usize) {
+    let first = sigma.iter().position(|&s| s > 0.0).filter(|_| pin_reference);
+    solve_pinned(geom, phi, sigma, source, first.as_slice(), ctl, max_sweeps, gradient)
+}
+
+/// [`solve_with_source_opt`] with the conducting cells `pins` held at `phi = 0`, one per conducting region without a fixed
+/// potential (F-1330).
+#[allow(clippy::too_many_arguments)]
+pub fn solve_pinned(
+    geom: &FvGeometry,
+    phi: &mut ScalarField,
+    sigma: &[f64],
+    source: Option<&[f64]>,
+    pins: &[usize],
+    ctl: &SolveControl,
+    max_sweeps: usize,
+    gradient: Option<GradientOptions>,
+) -> (Vec<f64>, usize) {
     let sf = face_conductivity(geom, sigma);
     let mut fixed: Vec<Option<f64>> = sigma.iter().map(|&s| (s <= 0.0).then_some(0.0)).collect();
-    if pin_reference {
-        if let Some(c) = sigma.iter().position(|&s| s > 0.0) {
-            fixed[c] = Some(0.0);
-        }
+    for &c in pins {
+        fixed[c] = Some(0.0);
     }
     let any_fixed = fixed.iter().any(|f| f.is_some());
     let zero = vec![0.0; geom.mesh.n_faces()];

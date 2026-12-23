@@ -28,6 +28,7 @@ use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
 use crate::rules;
 use crate::solid_case::SolidCase;
+use rcfd_core::cancel;
 use rcfd_core::settings::SettingsTree;
 use rcfd_mesh::mesh::{Mesh, PatchKind};
 use serde_json::{json, Map, Value};
@@ -83,6 +84,7 @@ mod shell_normals;
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
     let mut report = if input.solid { solid(input) } else { flow(input) };
+    cancel::point();
     feature_rules::append(input, &mut report);
     report
 }
@@ -775,8 +777,10 @@ fn flow(input: &Input) -> Report {
             )),
         }
     }
+    // a cancelled request ends here: the catch above took its unwinding for a panic (ADR 1370 D3)
+    cancel::point();
     let mut ctx = None;
-    let mut steep = None;
+    let (mut slowed, mut steep) = (None, None);
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -793,11 +797,15 @@ fn flow(input: &Input) -> Report {
                 &settings,
             )),
         }
+        cancel::point();
         if sem_empty {
-            match catch_unwind(AssertUnwindSafe(|| {
-                crate::sim::Simulation::new(&case).map(|s| s.steep_faces("simplec"))
-            })) {
-                Ok(Ok(s)) => steep = s,
+            // SV305 (ADR 1385 D2) and SV306 (ADR 1393) need the built simulation
+            let built = || crate::sim::Simulation::new(&case).map(|s| (s.symmetry_sink(), s.steep_faces("simplec")));
+            match catch_unwind(AssertUnwindSafe(built)) {
+                Ok(Ok((sink, faces))) => {
+                    slowed = sink.as_ref().and_then(rules::symmetry_sink_rule);
+                    steep = faces.and_then(|s| s.rule());
+                }
                 Ok(Err(ds)) => {
                     for d in ds {
                         out.push(coded("VC120", "simulation", d, input, &atts, &settings));
@@ -818,9 +826,12 @@ fn flow(input: &Input) -> Report {
             }
         }
     }
-    // SV306 needs the simulation (ADR 1393)
-    let steep = steep.and_then(|s| s.rule());
-    for r in rules::check_case(&case, ctx.as_ref()).into_iter().chain(steep) {
+    cancel::point();
+    for r in rules::check_case(&case, ctx.as_ref())
+        .into_iter()
+        .chain(slowed)
+        .chain(steep)
+    {
         let mut v = diag(
             &r.id,
             r.severity.name(),
@@ -861,8 +872,10 @@ fn flow(input: &Input) -> Report {
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
+        cancel::point();
         topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);
     }
+    cancel::point();
     let mut graph = setup_graph::flow(&settings, mesh.as_ref());
     if let Some(m) = &mesh {
         let roles = participation::derive(&settings, participation::RegionMesh::Flow(m));

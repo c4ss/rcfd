@@ -275,3 +275,9 @@ Proposed status: done; this replaces the entry of addendum 1.
 ## Addendum 3 (2026-12-23): the switch patch proved on a scratch copy
 
 With the whole patch applied to a copy, unignored tests, release: `rcfd-api` `case_hashes_w48u` 1, `cgrid_case_w34a` 2, `fan_cgrid_case` 5 and `c_grid_angle_f1267` 4 passed; `rcfd-workspace` `shipped_store_adr0748` 2; `rcfd-cli` `tutorials` 5 and `docs_site` 2; 0 failed. The hashes are those listed in addendum 1; nothing beyond the list moved in these files or in the ones tried for addendum 1. Not run: the full gate and the slow, ignored tutorial runs. The patch stays unapplied until the maintainer decides.
+
+## Addendum 4 (2026-12-23): the shipped case uses the key
+
+Approved: the maintainer's answer of 2026-12-23, item 28 (as the lead's list of that day records it). The switch patch of addendum 3 is applied unchanged in commit b1bbf6018.
+`case_hashes_w48u`, `cgrid_case_w34a`, `fan_cgrid_case`, `c_grid_angle_f1267`, `shipped_store_adr0748`, `store_plan_f834`, `build_mesh_axial_fan_f1096` and `tutorials` pass on the merged tree with the
+hashes of addendum 1. The item was done before and stays **done**.

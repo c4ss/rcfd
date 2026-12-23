@@ -43,6 +43,7 @@ pub fn keep(root: &Path, bytes: &[u8]) -> Result<String, ProjectError> {
     let hash = hash_bytes(bytes);
     let path = path_of(root, &hash);
     let dir = root.join(DIR);
+    rcfd_api::cancel::begin_write();
     std::fs::create_dir_all(&dir).map_err(|source| ProjectError::Io {
         op: "create directory",
         path: dir,
@@ -107,20 +108,56 @@ pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool) 
     })
 }
 
+/// A case checked by the gate and not yet kept.
+pub(crate) struct Checked {
+    rel: String,
+    bytes: Vec<u8>,
+    report: Report,
+}
+
+impl Checked {
+    /// Whether the gate refuses it: an error-level diagnostic stands.
+    pub(crate) fn refuses(&self) -> bool {
+        count(&self.report, "error") > 0
+    }
+}
+
 impl Workspace {
     /// The gate of `start_run`: keep the case file at `path` as a revision, validate it, store the result with it, and
     /// return the reply's `validation` `{revision, errors, warnings}`, or the refusal (1003) when an error-level
     /// diagnostic stands. `created`: the `new_case` result when this call made the case.
+    ///
+    /// The check comes first and writes nothing (F-1281, ADR 1370 D6): a cancel during it leaves the folder as it was.
     pub(crate) fn gate(&self, path: &Path, created: Option<&Value>) -> Result<Value, RpcError> {
-        let root = self.project.root();
+        self.pass(&self.check_revision(path, atomic::read(path).map_err(perr)?)?, created)
+    }
+
+    /// The first half of [`Workspace::gate`]: the check of a case at `path` with the content `bytes`; writes nothing.
+    pub(crate) fn check_revision(&self, path: &Path, bytes: Vec<u8>) -> Result<Checked, RpcError> {
         let rel = self.rel(path);
-        let bytes = atomic::read(path).map_err(perr)?;
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
-        let hash = keep(root, &bytes).map_err(perr)?;
-        let report = check(root, path, &bytes, text, is_json_text(text));
-        record(root, &rel, &hash, &report).map_err(perr)?;
-        let (errors, warnings) = (count(&report, "error"), count(&report, "warning"));
+        let report = check(self.project.root(), path, &bytes, text, is_json_text(text));
+        Ok(Checked { rel, bytes, report })
+    }
+
+    /// Where the case `nc`, not yet written, can be checked: its path, or `None` when the check needs a file that writing
+    /// the case makes (a data file, the folder), or when the case is there already and writing it refuses.
+    pub(crate) fn checkable(&self, nc: &crate::create::NewCase) -> Option<PathBuf> {
+        let path = self.project.resolve(&nc.rel).ok()?;
+        let there = |rel: &str| self.project.root().join(rel).is_file();
+        let ready = path.parent().is_some_and(Path::is_dir) && nc.companions.iter().all(|(rel, _)| there(rel));
+        (ready && std::fs::symlink_metadata(&path).is_err()).then_some(path)
+    }
+
+    /// The second half of [`Workspace::gate`]: keep the checked bytes as a revision, store the check with it, and pass or
+    /// refuse.
+    pub(crate) fn pass(&self, checked: &Checked, created: Option<&Value>) -> Result<Value, RpcError> {
+        let Checked { rel, bytes, report } = checked;
+        let root = self.project.root();
+        let hash = keep(root, bytes).map_err(perr)?;
+        record(root, rel, &hash, report).map_err(perr)?;
+        let (errors, warnings) = (count(report, "error"), count(report, "warning"));
         let summary = json!({"revision": hash, "errors": errors, "warnings": warnings});
         if errors == 0 {
             return Ok(summary);

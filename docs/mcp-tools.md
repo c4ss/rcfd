@@ -23,6 +23,24 @@ F-147, F-148):
 * The service resolves file paths against its sandbox root (`rcfd-mcp --root`). It refuses `..` and absolute paths outside the
   root with code 1004 and creates nothing. The limits `--max-cells`, `--max-steps`, `--max-run-seconds` and
   `--max-design-evaluations` apply to every tool that starts runs.
+* A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
+  [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
+  still waits is not started. A `read` tool stops at the next place in its work that looks for a cancel. A project tool that
+  writes stops in the same way until its first write, and leaves the project folder as it was; after that it finishes and
+  answers.
+* The tools that change the session or files as they go finish and answer once they have started. Cancelled only while they
+  wait: `create_case`, `set_setting`, `load_mesh`, `run`, `export_vtk`, `create_workflow`, `edit_workflow`,
+  `run_workflow_task`, `run_headless`, `design_create_study`, `design_create_variant`, `design_run_operating_map`,
+  `design_run_study`, `design_evaluate`, `design_record`, `design_ledger_append`, `design_ledger_export`, `design_uq`,
+  `design_sobol`, `solid_run`, `create_project`. To end a `run_headless` early, give it a `stop_file` and create that file.
+* Two kinds of work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh `.msh`,
+  OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), and the build of a solid case
+  (`solid_check`, `validate_case`). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
+  no answer, and the calls behind it wait until then. The pressure-lag estimate in the check of a transient case (rule SV301)
+  does look (F-1303, [ADR 1384](adr/1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md)).
+* A cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with
+  data files writes the case before it checks it, so it can be cancelled only before that. The server writes one JSON line per
+  cancel that took effect to stderr (`event: "request_cancelled"`, with `tool`, `state`, `ran_ms` and `stopped_after_ms`).
 
 ## Tool list
 
@@ -97,6 +115,11 @@ Repeating a call is safe:
 - `design_evaluate` returns a stored candidate without running (`cached: true`, `evaluations_run: 0`).
 - `design_run_operating_map` returns the stored table when the case, the points and the options are unchanged.
 - `design_record` refuses a candidate that already has a record.
+
+`design_evaluate`, `design_run_study` and `design_run_operating_map` add `rules`, the diagnostics of `rcfd check` for the cases the call
+ran, with `points` where they differ. A reply without it means that none fired in the cases this call ran; stored answers are not
+evaluated again. `rules_incomplete` names cases whose list is not whole
+([design-loop.md](design-loop.md#rule-diagnostics-in-the-replies-adr-1407)).
 
 Metric values must be finite numbers. An unknown or missing parameter, a value outside its bounds, a name with separators or a
 leading dot, and a base case that changed since the study was created are located errors (-32602).

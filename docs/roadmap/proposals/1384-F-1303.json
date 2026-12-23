@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1384",
+  "item": "F-1303",
+  "base": "9eafbf359a9fe6bd5ce891ecd217b317dde4fc5e",
+  "status": "done",
+  "note": "ADR 1384, 2026-12-23, done: a cancelled check of 1.5 million cells (1225 x 1225) stops within 1 s wherever the cancel comes. Steady, 20 cancels spread over the check: the longest stop 0.36 s; transient: 0.79 s over three runs (F-1281 measured up to 2.2 s and 117 s). The longest time between two looks at the cancel plus the longest unwinding is 0.40 s steady and 0.69 s transient. The pressure-lag estimate, the pressure solves and the AMG build now look for a cancel, and large lists of the mesh build are freed on another thread. Replies of uncancelled checks have the bytes of the base (58 of 58, and 9 of 9 that carry SV301), baseline_hashes passes unedited, and looking costs below 0.01 % of the time.",
+  "follow_ups": []
+}

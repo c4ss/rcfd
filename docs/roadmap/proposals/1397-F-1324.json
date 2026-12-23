@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1397",
+  "item": "F-1324",
+  "base": "b29d1dccf039c1dc1b86d32b0b690c068d9dd442",
+  "status": "partial",
+  "note": "ADR 1397, 2026-12-23, partial: with tvd_minmod, or with linear_upwind and the Barth-Jespersen limiter, the torque balance of ComputerFan::default() at 0.0650 m3/s closes to 0.4 to 1.0 % of the rotor torque on meshes of 36675, 102420 and 287438 cells, where upwind leaves 11 to 21 %. All these runs settle with the default relaxation. By the registered rule tvd_minmod is the scheme to use: total rise 51.1 Pa, static rise 8.6 Pa, wall torque 0.01308 N m, efficiency 0.81 on the finest mesh. The grid convergence index is 2.5 % for the torque but 8.2 % for the total rise and 5.7 % for the efficiency, limit 3 %. Halving the wall cell moves these three by at most 1.1 %, low_re by 0.01 %. The uniform outlet pressure is a further error of the static rise, 3.7 Pa with upwind. At 0.0555 m3/s the static rise is 16.6 Pa on 102420 cells; at 0.0459 m3/s the run cycles. No validation, no measured data exist.",
+  "gap": "The total rise and the efficiency are not mesh-converged to 3 % (index 8.2 and 5.7 %), because the values do not run one way over the three meshes, the finest of which has 70.8 degrees; wall cells explain at most 40 % of the change. The false part of the torque does not fall with the registered order 1.5.",
+  "follow_ups": [
+    {
+      "title": "The pressure rise of the 120 mm fan independent of the mesh to 3 %",
+      "deps": [
+        "F-1324"
+      ],
+      "key": "fan-mesh-independence",
+      "acceptance": "ComputerFan::default() at the design point of ADR 1397 with tvd_minmod, three meshes of one family in which layers, growth and y+ change with one constant ratio and every angle stays at or below 70 degrees: total rise, wall torque and efficiency run one way, and their grid convergence index is at most 3 % on the finest; or the cause that prevents it is named by runs with one change each (wall cells, angle, tip gap)."
+    }
+  ]
+}

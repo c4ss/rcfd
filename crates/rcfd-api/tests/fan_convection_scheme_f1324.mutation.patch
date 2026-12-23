@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_convection_scheme_f1324 p1_every_run_is_a_case_file_with_its_own_settings
+diff --git a/crates/rcfd-api/tests/fan_convection_scheme_f1324.rs b/crates/rcfd-api/tests/fan_convection_scheme_f1324.rs
+index 8d6a1d3b8..e2b7c2fed 100644
+--- a/crates/rcfd-api/tests/fan_convection_scheme_f1324.rs
++++ b/crates/rcfd-api/tests/fan_convection_scheme_f1324.rs
+@@ -129,7 +129,6 @@ impl<'a> Run<'a> {
+             "T" => s["convection"] = json!("tvd_minmod"),
+             "L" => {
+                 s["convection"] = json!("linear_upwind");
+-                s["linear_upwind_limiter"] = json!("barth_jespersen");
+             }
+             n => panic!("unknown arm {n}"),
+         }

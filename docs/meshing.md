@@ -71,6 +71,17 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   quality 0.06. The surface and the volume are unchanged. With `quality_sweeps: 10` the curvature-remeshed cylinder in a box
   gives minimum dihedral 17.7 degrees and radius-edge fraction 1.0 from the STL file, 16.3 degrees and 0.997 from the in-code
   surface.
+* The 85 degree limit (F-1328, ADR 1405). `check_mesh` rejects a mesh with a face above 85 degrees non-orthogonality; its error
+  names the worst face, its cells or patch, and its centre. By default `tetrahedralize` repairs such a mesh; `false` in
+  `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
+  misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
+  the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
+  `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
+  The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
+  its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
+  restart file of the old mesh is refused on the new one.
+* The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
+  last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry
   welded from an STL file and built in code remeshes to different surfaces; the tetrahedral mesher does not depend on the
   numbering (ADR 0104 D0 to D2).
@@ -358,10 +369,45 @@ stacks `h1 g^q` are exact. Things to know:
 
 * It is for blades with a large positive stagger, such as a 120 mm fan. On the default passage take `smoothed`. A blade on which
   the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
-* The result depends on the counts. Start from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2,
-  `n_span` 30, `n_gap` 12, `n_bl` 4; coarser meshes come out above 70 degrees. Run `rcfd check-mesh` on yours.
+* The result depends on the counts (F-1319, [ADR 1417](adr/1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md)). Start
+  from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2, `n_span` 30, `n_gap` 12, `n_bl` 4 with a first
+  cell of 5e-5 m. For a coarser or finer mesh multiply all counts by one factor and divide the first cell by it. At 21 factors from
+  0.70 to 1.20, both 120 mm fans of the library stay below 70 degrees, with one exception: at 0.88 `n_side` rounds down to 12
+  and `ComputerFan::default()` has 70.2; with 13 it has 66.3. So round `n_side` up. At 1.3 times that fan is at 70.2 again.
+* What breaks the limits is one count that is too small beside the others: `n_side` 12 or `n_down` 12 with `n_chord` 40.
+* For a mesh study take these three; each is 1.41 times as fine as the one before, and both fans stay below 70 degrees and a
+  skewness of 4 on all of them:
+
+  | `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | first cell |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 10 | 21 | 14 | 10 | 3 | 1 | 21 | 8 | 3 | 7.07e-5 m |
+  | 14 | 30 | 20 | 14 | 4 | 2 | 30 | 12 | 4 | 5e-5 m |
+  | 20 | 42 | 28 | 20 | 6 | 3 | 42 | 17 | 6 | 3.54e-5 m |
+
+* Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
+* The largest angle grows as the mesh is refined. For a new study take the next construction.
+* `offset_seam` can give another largest angle on another operating system, `offset_seam_refinable` does not: a layer whose cells
+  have only just come unfolded may be left as it is, and that hangs on the last digit. The coarsest mesh of the table above has
+  62.8 degrees on Windows and 68.1 on Linux on the default fan.
+
+**Offset seams for refinement (F-1347, [ADR 1422](adr/1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md), `mesh.fan.c_grid_construction = "offset_seam_refinable"`).**
+The same topology, seam and wall stacks as `offset_seam`, with four changes: the free rows are graded where the nodes are placed
+instead of being divided again afterwards; cells near the upstream end of the seam, where six cells meet at a point, weigh more in
+the energy; the offset never overshoots a square crossing; the layers are placed from the tip to the hub. Both 120 mm fans have 52
+to 57 degrees and a skewness below 3 on these meshes, from 43539 to 1165069 cells:
+
+| `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | growth | first cell |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 11 | 30 | 16 | 11 | 3 | 2 | 23 | 9 | 3 | 1.2752 | 6.67e-5 m |
+| 15 | 42 | 22 | 15 | 4 | 2 | 32 | 13 | 4 | 1.1876 | 4.71e-5 m |
+| 21 | 60 | 30 | 21 | 6 | 3 | 45 | 18 | 6 | 1.1292 | 3.33e-5 m |
+| 30 | 85 | 42 | 30 | 8 | 4 | 64 | 25 | 8 | 1.0897 | 2.36e-5 m |
+
+Each is 1.41 times as fine as the one before. The growth falls with the refinement, `1.2^(1/l)` for the counts of F-1300 times `l`,
+so that the wall stack keeps its height. With a constant growth it becomes higher on finer meshes, and above about twice those
+counts it folds at the trailing edge of the default fan's hub and is refused.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the
@@ -477,4 +523,5 @@ between the sixth and seventh free cells of two pressure-side lines in the tip-g
 
 * [mesh-quality.md](mesh-quality.md): the quality report, its measures and the library mesh editing operations.
 * [mesh-import.md](mesh-import.md): meshes read from files instead of generated.
+* [fan-flow.md](fan-flow.md): the outlet and the monitors of a flow through a fan passage.
 * [milestone-fan.md](milestone-fan.md): how the fan passage meshes fit the fan milestone.

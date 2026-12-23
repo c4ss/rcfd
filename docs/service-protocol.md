@@ -31,6 +31,28 @@ and a message before anything listens (ADR 0739 Q9). To reach the service from a
 trusts; anyone who can reach the port can then use the service. The default address, `127.0.0.1:7878`, and every
 loopback address behave as before.
 
+## Cancelling a request
+
+The notification `{"jsonrpc": "2.0", "method": "$/cancelRequest", "params": {"id": <id>}}` cancels the request with that
+`id` on the same connection (F-1281, [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)). A
+cancelled request gets no response, not even an error.
+
+* A request that still waits for the ones before it is not started, whatever its method.
+* `mesh.check` and `run.check` stop while they run. Every other method finishes once it has started, and answers.
+* One part of their work has no place of its own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh
+  `.msh`, OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps). A cancel that comes
+  meanwhile takes effect when that part has ended: there is still no response, and the requests behind it wait until then.
+  The pressure-lag estimate of a transient case in `run.check` (rule SV301) does look (F-1303,
+  [ADR 1384](adr/1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md)).
+* A cancel for an unknown or answered `id`, a second cancel and one without an `id` are ignored. A client must accept a
+  response that crossed its cancel.
+* For each cancel that took effect the service writes one JSON line to stderr after the work has ended: `event`
+  (`request_cancelled`), `id`, `method`, `tool` (null here), `state` (`waiting` or `running`), `ran_ms` and
+  `stopped_after_ms`.
+
+Requests of one connection are handled one at a time, in the order they came. `service.info` does not list the
+notification, because `methods` holds requests.
+
 ## Limits and sandbox
 
 `ServiceConfig` bounds cell count, steps per call, case runs per `design.*` call (`max_design_evaluations`) and event-log size.
@@ -118,6 +140,9 @@ one call may start is bounded by `max_design_evaluations` (default 1000).
 - `design.compare {dir, indices | candidates}`
 - `design.propose {dir}`
 - `design.list_study {dir}`
+
+`design.run_map`, `design.run_study` and `design.evaluate` add `rules` to their result when a rule of `rcfd check` fired in a case the call
+ran (`docs/design-loop.md`, ADR 1407).
 
 The design ledger (ADR 0121):
 

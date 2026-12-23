@@ -50,6 +50,7 @@ pub fn claim(runs_dir: &Path, now: SystemTime) -> Result<(String, PathBuf)> {
 /// the number of clashes met. Small spaces exist for the forced-contention check (ADR 0122 R2).
 #[doc(hidden)]
 pub fn claim_with(runs_dir: &Path, stamp: &str, bits: u32) -> Result<(String, PathBuf, u32)> {
+    rcfd_core::cancel::begin_write();
     let space = 1u32 << bits.min(16);
     let start = (random_u64() % u64::from(space)) as u32;
     for i in 0..space {

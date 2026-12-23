@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test six_dof_initial_rate_f1278
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index 4171b1857..69174a3cf 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -642,7 +642,7 @@ fn six_dof_body(case: &Case) -> Result<Body, Vec<Diagnostic>> {
+     }
+     if st.w != vec3::ZERO {
+         // F-1278, ADR 1330 E2: `Body` derives the rate of a single-axis rotation from `theta_dot`
+-        st.theta_dot = start_rate(spec.rotation, &st).map_err(|e| vec![d(START_RATE, e)])?;
++        let _ = start_rate(spec.rotation, &st).map_err(|e| vec![d(START_RATE, e)])?;
+     }
+     Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])
+ }
