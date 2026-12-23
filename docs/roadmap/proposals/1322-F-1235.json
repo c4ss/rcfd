@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1322",
+  "item": "F-1235",
+  "base": "d1659c0e4aef8b587d275a364ef6a18152b6dffd",
+  "status": "done",
+  "note": "ADR 1322, 2026-12-22, done: a changed *.mutation.patch under a crate selects no Rust binary beside the readers the scan finds; over the 1981 first-parent commits since 2026-11-12 the fourteen tests of ADR 1133 are still selected and every binary no longer selected is explained; over ADR 1157's 40 merges the patches alone leave median and mean at 37.1 % and 44.7 % (ADR 1236: 37.1 % and 44.7 %), and for the symbol graph give 36.4 % and 28.3 % (36.4 % and 41.0 %).",
+  "follow_ups": []
+}
