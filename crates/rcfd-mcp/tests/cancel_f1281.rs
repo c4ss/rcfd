@@ -402,6 +402,7 @@ fn m7_a_dead_client_leaves_no_server() {
     if ended.is_none() {
         let _ = child.kill();
     }
+    let _ = child.wait();
     let note = dir.join("notes/late.md").exists();
     let met = ended.is_some_and(|t| t <= 4.0) && !note;
     println!(

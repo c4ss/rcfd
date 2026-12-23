@@ -161,3 +161,87 @@ The mask looked for run ids of the form `r-00000000-000000-xxxx`; the true form 
 
 X9 survived M5. It removes the points of no return at the edit lock and at the temp file, but the lock makes its folder through `atomic::mkdirs`, which has one of its own and is called first. So under X9 the first point of no return still comes before any change. X9 stays recorded as survived. **X10** is X9 without the one in `mkdirs` too, so that the first is at the journal, after the file was replaced; M5 must fail.
 X10 shows whether M5 can see a torn write; it does not take the place of X9 in the decision rule.
+
+## Addendum 1, 2026-12-23: results
+
+Run on 32ec3a453 and, for B2 corrected, M7 again and clippy, on the later commits, which change tests and this file only. Release profile, 2 build jobs, 2 test threads. Other work ran on the machine all the time (4 to 6 cargo processes, load 34 to 100 %).
+
+| Row | Measured | Limit | Met |
+|---|---|---|---|
+| U1 | exactly one won in 10 000 of 10 000; cancel 4645, write 5355 | all; 1 each | yes |
+| U2 | freed aside under a cancel, here without | as stated | yes |
+| M1 | 5 of 5; stops 201, 438, 150, 346 and 10 ms | 1000 ms | yes |
+| M2 | 5 of 5; stops 182, 314, 450, 176 and 159 ms; no path changed | 1000 ms; none | yes |
+| M3 | stop 2.2 ms; no cancel file, no journal line; the run finished | 1000 ms | yes |
+| M4 | all parts | as stated | yes |
+| M5 | 31 absent, 169 written, 0 torn | 10, 10, 0 | yes |
+| M6 | five answers in order, exit code 0 | as stated | yes |
+| M7 | the server ended after 2.71 s; run again after a clippy correction (`child.wait()`): 2.72 s; note not written | 4 s | yes |
+| M8 | 2 of 2 | 2 | yes |
+| S1 | 2 of 2 connections; stops 181, 308, 155 and 365 ms | 1000 ms | yes |
+| S2 | both | as stated | yes |
+| N1 | every uncancelled call answered, 2.8 to 20.4 s | an answer | yes |
+| D1 | 21 tools, 21 listed | equal | yes |
+| M9 | build 0.233 s, estimate 2.334 s; ended at 0.087 s | 1.400 s | yes |
+| G2 | longest stop 3030 ms at 25 600 cells, the true gap at most 141 ms more; load 94 % before, 51 % after | recorded | above 1000 ms |
+| B1, B3 | 3 of 3 sessions equal: 34, 50 and 36 answers | equal | yes |
+| B2 | first run failed on its set-up (amendment 5); corrected: 10 of 10 replies, 5 refusals, 74 paths, none different | equal | yes, corrected |
+| G1 | the 17 named test files and the lib tests of the 7 crates pass, unedited | pass | yes |
+| P1 | pairs 0.957, 1.034, 0.992, 1.062, 0.977; median 0.992; load 34 % before, 63 % after | information (chosen value 1.05) | decides nothing |
+| Q1 | fmt no diffs; clippy clean after one correction in the test of M7; `docs_site` passes; every tracked mutation patch applies but the F-1034 one; the proposal check says only `unknown-item`, because F-1281 is not in the roadmap of this base; `process_report.py --check`: only `docs/adr/index.md` is not current | as stated | but the F-1034 patch and the proposal check |
+
+**Clause d at 1.5 million cells** (amendment 4). Everything here is measured, nothing scaled.
+
+| Cells a side | Check without the estimate | Estimate E | Stop of one cancel inside it |
+|---|---|---|---|
+| 160 | 0.59 s | 2.36 s | 1.19 s |
+| 320 | 2.55 s | 9.96 s | 5.60 s |
+| 640 | 11.66 s | 45.07 s | 28.1 s |
+| 1225 | 43.86 s | 172.41 s | 117.1 s |
+
+E and the stop at 1225 cells a side are far above 1000 ms: **clause d is not met for transient checks**.
+
+**Found beside the registered rows: the steady check at 1225 cells a side does not keep 1 s either.** One cancel at 0.3 of the call stopped after 2078 ms. Nine more, spread over the call, stopped after 1031, 873, 2176, 1699, 1121, 380, 1640, 908 and 44 ms; at 800 cells a side the same nine gave 163 to 691 ms. The machine was 48 to 80 % loaded. So 7 of 10 are above 1 s at the size this ADR first registered for M1.
+M1, M2 and S1 pass at 800 cells a side, the size amendment 4 chose for the length of the tests; they say nothing about 1.5 million cells. I have not looked for the places.
+
+**Mutations.**
+
+| Mutation | Test | Caught |
+|---|---|---|
+| X1 | M1, M9 | yes, both |
+| X2 | U1, M5 | yes, both |
+| X3 | M4 | yes |
+| X4 | M1 | yes |
+| X5 (committed) | M2 | yes |
+| X6 | M5 | survived, as amendment 2 expected |
+| X7 | M6 | yes |
+| X8 | M3 | yes |
+| X9 | M5 | **survived** (amendment 6: a point of no return in `mkdirs` stood) |
+| X10 (amendment 6) | M5 | yes, 84 of 200 torn |
+| F-1034's at its new place | `r4_start_run_refuses_a_revision_with_an_error` | yes; the test fails because the server ends on an `expect` in `start_run` ("the check refuses"), not on its own comparison |
+
+**Decision by the rule: partial.** Clause d is not met on large checks, and X9, which the rule asks to be caught, survived.
+
+**Not run:** the ignored records of the existing test files; stops of writes at 1.5 million cells. **Deviations:** the size of the big case (amendment 4), B2 corrected (amendment 5), X10 (amendment 6).
+
+**Size, actual:** partial; 0 further registrations; 2 heavy runs (P1, the 1.5 million cell measurements); 1 question for the maintainer; bytes read not counted.
+
+## Open questions for the maintainer
+
+1. `crates/rcfd-mcp/tests/case_revisions_f1034.mutation.patch` no longer applies, because the code it changes moved into `revisions.rs::pass`. (a) Replace it with the same mutation at the new place, which the same test catches (recommended); (b) take it out. Until the answer the item does not land.
+
+## For the lead: roadmap entries
+
+> F-1281: partial.
+
+> Note: ADR 1370, 2026-12-23, partial: rcfd-mcp accepts notifications/cancelled and rcfd serve $/cancelRequest for a waiting request, for a running read and for a write until its first change; a cancelled request gets no answer, a cancelled write leaves the project folder byte for byte as before (5 of 5 tools), and the engine records each stop. At 640 000 cells every steady check and write stopped within 0.45 s (limit 1 s), over MCP, stdio and TCP. A client that never cancels gets the bytes of the base (3 recorded sessions, 10 starts), and baseline_hashes passes unedited. The 1 s is not kept at 1.5 million cells: a transient check stopped after 117 s, because its pressure-lag estimate (172 s, measured) has no place that looks for a cancel, and a steady check after up to 2.2 s.
+
+> Gap: At 1.5 million cells the work does not stop within 1 s. Transient check: a cancel inside the pressure-lag estimate waits for its end (estimate 172 s, one stop 117 s, both measured); F-1303 closes this. Steady check: stops of 0.04 to 2.2 s, 7 of 10 above 1 s; no item covers this yet. Mutation X9 survived; X10, its corrected form, is caught. case_revisions_f1034.mutation.patch no longer applies and waits for the maintainer's answer.
+
+> Follow-up F-1301, ADR 1372: Every cancel in the Studio reaches the engine. Deps F-1281. Acceptance: Every cancel in the Studio reaches the engine. The start of a project server can be aborted at any point and leaves no process and no lock. Creating and duplicating a case and the run-control actions use the one progress and cancel mechanism. For every operation over the threshold of F-832, listed in the ADR, a test cancels it part way and finds the project folder byte for byte as before.
+
+> Follow-up F-1303: Cancel inside the pressure-lag estimate. Deps F-1281. Acceptance: A cancelled run.check of a transient case of 1.5 million cells stops within 1 s, wherever the cancel comes; baseline_hashes passes unedited.
+
+> Follow-up F-1304: Cancel a running run_headless. Deps F-1281. Acceptance: A cancel of a running run_headless ends the run at the next step as stop_file does: the files already written stay and no answer is sent. An uncancelled run_headless gives the same answer and files as before, byte for byte.
+
+> Follow-up F-1305: Cancel solid_run until its first write. Deps F-1281. Acceptance: A cancel of solid_run before its first write leaves the folder byte for byte as before and stops within a time registered in the ADR before the run, a single matrix factorisation excepted and named. An uncancelled solid_run gives the same answer and files as before.
