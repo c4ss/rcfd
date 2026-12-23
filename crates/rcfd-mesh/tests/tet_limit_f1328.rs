@@ -6,7 +6,7 @@ use rcfd_mesh::predicates::orient3d;
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface::{box_surface, cube, cylinder, icosphere, torus, TriSurface};
 use rcfd_mesh::surface_remesh::{remesh, RemeshOptions, SizeField};
-use rcfd_mesh::tetmesh::{tetrahedralize, TetMesh, TetOptions};
+use rcfd_mesh::tetmesh::{tet_quality, tetrahedralize, TetMesh, TetOptions};
 use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::BTreeMap;
 
@@ -220,11 +220,34 @@ fn b1_a_mesh_within_the_limit_is_not_touched() {
             assert_eq!(tet_digest(&off), tet_digest(&on), "{}", r.name);
             assert_eq!(off.report, on.report, "{}", r.name);
         } else {
-            assert!(on.report.angle_changes > 0, "{}: {:?}", r.name, on.report);
+            assert_ne!(tet_digest(&off), tet_digest(&on), "{}", r.name);
         }
     }
     println!("B1: {within} members within the limit without the repair");
     assert!(within >= 7);
+}
+
+/// S2: the repair keeps the size asked for: circumradius at most 1.5 h (T6 of ADR 0030) or what it was without the repair.
+#[test]
+fn s2_the_repair_keeps_the_size() {
+    for r in set_r() {
+        let Some(h) = r.size else { continue };
+        let s = remeshed(&r.built, r.remesh);
+        let of = |on| {
+            let m = tets_with(&s, r.size, on);
+            (tet_quality(&m, 2.0).max_circumradius, m.cells.len())
+        };
+        let (off, on) = (of(false), of(true));
+        println!(
+            "S2 {}: circumradius over h {:.3} -> {:.3}, cells {} -> {}",
+            r.name,
+            off.0 / h,
+            on.0 / h,
+            off.1,
+            on.1
+        );
+        assert!(on.0 <= (1.5 * h).max(off.0), "{}: {} for h {h}", r.name, on.0);
+    }
 }
 
 /// The error text of a mesh above the limit against the face found by a loop of its own; true for an inner face.
@@ -309,8 +332,7 @@ fn other_library(mut s: TriSurface, seed: &mut u64) -> TriSurface {
     s
 }
 
-fn sweep(name: &str, surface: impl Fn(&mut u64) -> TriSurface) {
-    let mut seed = 0x1328;
+fn sweep(name: &str, mut seed: u64, surface: impl Fn(&mut u64) -> TriSurface) {
     let (mut over, mut touched) = (Vec::new(), 0);
     for k in 0..100 {
         let s = surface(&mut seed);
@@ -328,19 +350,36 @@ fn sweep(name: &str, surface: impl Fn(&mut u64) -> TriSurface) {
     assert!(touched > 10, "the sweep no longer reaches the repair");
 }
 
+fn p1_elsewhere(seed: &mut u64) -> TriSurface {
+    let c = other_library(cylinder(0.5, 1.0, 16, 4), seed);
+    remeshed(&hole_in_box(c), Some([0.5, 0.1, 1.0]))
+}
+
+fn long_cylinder_elsewhere(seed: &mut u64) -> TriSurface {
+    other_library(cylinder(0.5, 4.0, 24, 8), seed)
+}
+
 /// L3, V1: p1 under 100 other C libraries.
 #[test]
 fn l3_the_last_digit_does_not_decide_p1() {
-    sweep("L3", |seed| {
-        let c = other_library(cylinder(0.5, 1.0, 16, 4), seed);
-        remeshed(&hole_in_box(c), Some([0.5, 0.1, 1.0]))
-    });
+    sweep("L3", 0x1328, p1_elsewhere);
 }
 
 /// L4, V1: the long cylinder under 100 other C libraries.
 #[test]
 fn l4_the_last_digit_does_not_decide_the_long_cylinder() {
-    sweep("L4", |seed| other_library(cylinder(0.5, 4.0, 24, 8), seed));
+    sweep("L4", 0x1328, long_cylinder_elsewhere);
+}
+
+/// H3 and H4: the same with another start of the generator, held out until the code was final (ADR 1405 amendment 3).
+#[test]
+fn h3_held_out_p1() {
+    sweep("H3", 0x1405, p1_elsewhere);
+}
+
+#[test]
+fn h4_held_out_long_cylinder() {
+    sweep("H4", 0x1405, long_cylinder_elsewhere);
 }
 
 /// The first form of L3: each point moved by itself, so that points above each other part. No C library does that, and one

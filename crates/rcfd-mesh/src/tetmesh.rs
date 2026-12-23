@@ -711,7 +711,7 @@ struct Ctx {
     dirty: bool,
     split_boundary: bool,
     budget: usize,
-    /// No refinement point nearer to a vertex than the shortest edge of its cell (ADR 1405 D5).
+    /// No refinement point nearer to a vertex than a Delaunay mesh would allow (ADR 1405 D5, `crowded`).
     spaced: bool,
     rep: TetReport,
 }
@@ -729,10 +729,12 @@ impl Ctx {
         Ok(())
     }
 
-    /// With `spaced`: `c`, meant to remove cell `t`, lies nearer to a vertex of its cavity than the shortest edge of `t`.
+    /// With `spaced`: `c`, meant to remove cell `t`, lies nearer to a vertex of its cavity than the shortest edge and the
+    /// circumradius of `t`. In a Delaunay mesh no vertex is nearer than the circumradius.
     fn crowded(&self, t: usize, c: Vec3, cav: &Cavity) -> bool {
         self.spaced && {
-            let l = shortest_edge(&self.d.tp(t));
+            let q = self.d.tp(t);
+            let l = shortest_edge(&q).min(circumsphere(q).1 * (1.0 - 1e-9));
             cav.tets
                 .iter()
                 .any(|&x| self.d.tp(x).iter().any(|&p| norm(sub(p, c)) < l))

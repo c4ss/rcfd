@@ -38,6 +38,16 @@ fn face_cos([a, b, c]: [Vec3; 3], centre: Vec3, behind: Option<Vec3>) -> f64 {
     }
 }
 
+impl Region {
+    /// The vertices of the boundary, in order.
+    fn vertices(&self) -> Vec<usize> {
+        let mut v: Vec<usize> = self.hull.iter().flat_map(|h| h.0).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+}
+
 impl Ctx {
     fn walled(&self, t: usize, i: usize) -> bool {
         let (v, f, n) = (self.d.tets[t], FACE[i], self.d.nb[t][i]);
@@ -181,6 +191,57 @@ impl Ctx {
         out
     }
 
+    /// The cells to remove for a new point at `p` near the cells `pair`: these, and each cell behind a face that `p` does not
+    /// see or would make a cell of volume quality below `floor` with. `None` if a wall is not seen or the region grows large.
+    fn seen_from(&self, pair: &[usize], p: Vec3, floor: f64) -> Option<Vec<usize>> {
+        let mut cells = pair.to_vec();
+        let mut k = 0;
+        while k < cells.len() {
+            let t = cells[k];
+            k += 1;
+            for i in 0..4 {
+                let n = self.d.nb[t][i];
+                let walled = self.walled(t, i);
+                if !walled && cells.contains(&n) {
+                    continue;
+                }
+                let [a, b, c] = self.d.face_pts(t, i);
+                let q = vol_q_pts(&[a, c, b, p]);
+                if walled && q <= 0.0 || cells.len() > 60 {
+                    return None;
+                }
+                if !walled && q < floor {
+                    cells.push(n);
+                }
+            }
+        }
+        cells.sort_unstable();
+        Some(cells)
+    }
+
+    /// Places for a new point near the cells `pair`, set off from each of their faces along its normal (ADR 1405 amendment 3).
+    fn places(&self, pair: &[usize]) -> Vec<Vec3> {
+        let mut out = Vec::new();
+        for &t in pair {
+            for i in 0..4 {
+                let [a, b, c] = self.d.face_pts(t, i);
+                let n = cross(sub(b, a), sub(c, a));
+                let l2 = [sub(b, a), sub(c, b), sub(a, c)]
+                    .iter()
+                    .map(|&e| dot(e, e))
+                    .sum::<f64>();
+                let l = (l2 / 3.0).sqrt() / norm(n);
+                // inwards from a wall, to both sides of an inner face
+                for s in [-1.0, -0.5, -0.25, 1.0, 0.5, 0.25] {
+                    if s < 0.0 || !self.walled(t, i) {
+                        out.push(add(centroid(&[a, b, c]), scale(n, s * l)));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// True if face `j` of `x` holds the vertex `a` and bounds the inside.
     fn walled_at(&self, x: usize, j: usize, a: usize) -> bool {
         self.d.inside[x] != 1 || (self.d.tets[x][j] != a && self.walled(x, j))
@@ -189,27 +250,24 @@ impl Ctx {
     /// The best way to fill a region round face `i` of `t` again, if one lowers the worst angle of its region.
     fn best_refill(&self, t: usize, i: usize, floor: f64) -> Option<Refill> {
         let mut best: Option<Refill> = None;
+        let mut take = |r: &Region, cos: f64, new: Vec<Cell>, point: Option<Vec3>| {
+            if cos > r.cos + 1e-9 && best.as_ref().map_or(true, |b| cos > b.cos) {
+                best = Some(Refill {
+                    cos,
+                    old: r.cells.clone(),
+                    new,
+                    point,
+                });
+            }
+        };
         for cells in self.regions(t, i) {
             let r = self.region(cells);
-            let mut take = |cos: f64, new: Vec<Cell>, point: Option<Vec3>| {
-                if cos > r.cos + 1e-9 && best.as_ref().map_or(true, |b| cos > b.cos) {
-                    best = Some(Refill {
-                        cos,
-                        old: r.cells.clone(),
-                        new,
-                        point,
-                    });
-                }
-            };
-            let mut verts: Vec<usize> = r.hull.iter().flat_map(|h| h.0).collect();
-            verts.sort_unstable();
-            verts.dedup();
+            let verts = r.vertices();
             for &a in &verts {
                 if let Some((cos, new)) = self.fill(&r, a, self.d.pts[a], floor) {
-                    take(cos, new, None);
+                    take(&r, cos, new, None);
                 }
             }
-            let apex = self.d.pts.len();
             let mean = centroid(&verts.iter().map(|&v| self.d.pts[v]).collect::<Vec<_>>());
             let (mut mass, mut sum) = (0.0, [0.0; 3]);
             for &x in &r.cells {
@@ -219,27 +277,46 @@ impl Ctx {
                 sum = add(sum, scale(centroid(&q), w));
             }
             for start in [mean, scale(sum, 1.0 / mass)] {
-                let Some(mut now) = self.fill(&r, apex, start, floor) else {
-                    continue;
-                };
-                let mut p = start;
-                let mut step = 0.25 * verts.iter().map(|&v| norm(sub(self.d.pts[v], p))).fold(0.0, f64::max);
-                for _ in 0..8 {
-                    for k in 0..3 {
-                        for s in [step, -step] {
-                            let mut q = p;
-                            q[k] += s;
-                            if let Some(x) = self.fill(&r, apex, q, floor).filter(|x| x.0 > now.0) {
-                                (now, p) = (x, q);
-                            }
-                        }
-                    }
-                    step *= 0.5;
+                if let Some((cos, new, p)) = self.search(&r, start, floor) {
+                    take(&r, cos, new, Some(p));
                 }
-                take(now.0, now.1, Some(p));
+            }
+        }
+        let mut pair = vec![t];
+        if !self.walled(t, i) {
+            pair.push(self.d.nb[t][i]);
+        }
+        for start in self.places(&pair) {
+            if let Some(cells) = self.seen_from(&pair, start, floor) {
+                let r = self.region(cells);
+                if let Some((cos, new, p)) = self.search(&r, start, floor) {
+                    take(&r, cos, new, Some(p));
+                }
             }
         }
         best
+    }
+
+    /// Fill `r` from a new point near `start`, moved by a pattern search to lower the worst angle.
+    fn search(&self, r: &Region, start: Vec3, floor: f64) -> Option<(f64, Vec<Cell>, Vec3)> {
+        let apex = self.d.pts.len();
+        let mut now = self.fill(r, apex, start, floor)?;
+        let mut p = start;
+        let far = |&v: &usize| norm(sub(self.d.pts[v], p));
+        let mut step = 0.25 * r.vertices().iter().map(far).fold(0.0, f64::max);
+        for _ in 0..8 {
+            for k in 0..3 {
+                for s in [step, -step] {
+                    let mut q = p;
+                    q[k] += s;
+                    if let Some(x) = self.fill(r, apex, q, floor).filter(|x| x.0 > now.0) {
+                        (now, p) = (x, q);
+                    }
+                }
+            }
+            step *= 0.5;
+        }
+        Some((now.0, now.1, p))
     }
 
     /// Fill regions again until no face is above the limit or nothing helps (ADR 1405 D3, D4).
