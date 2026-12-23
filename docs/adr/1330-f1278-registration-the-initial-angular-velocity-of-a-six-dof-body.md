@@ -157,3 +157,8 @@ with the static checks, before the one of ADR 1396.
 X also takes `six_dof_start_velocity_f1307`, `strong_coupling_case_f350`, `wall_loads_key_f1271`, `baseline_hashes`, the unit tests of rcfd-api and `docs_site`. The mutations are MW1 to MW5 as registered; MW1 must also fail T1, V and S1.
 
 **Decision rule**, added: a tracked test other than D4 that fails stops the work, and its exact text goes to the lead. If all is met the item is *done, held*: it lands with the maintainer's word.
+
+## Amendment to addendum 2 (2026-12-23, after the first run of the new tests, before the corrected run of S1)
+
+Every row of the new tests was met in its one run but S1: its loose part with `about_axis` gave 2.3e-9, and then the case with the strong coupling was refused, since that coupling takes no `rest_patches`. A defect of the set-up.
+*Corrected*, S1c: with the strong coupling the mesh is smoothed with the outer wall in `fixed_patches`, for both routes. Limit, steps and bodies stay.
