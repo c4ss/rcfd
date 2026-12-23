@@ -278,7 +278,7 @@ fn write_channels() {
         let t = degrees.to_radians().tan();
         let m = channel([40, 10, 1], [4.0, 1.0, 0.1], [Grading::Uniform; 3], true).unwrap();
         let m = warp(&m, |p| [p[0] + t * p[1], p[1], p[2]]).unwrap();
-        rcfd_io::openfoam::write_dir(&m, &dir.join(format!("chan{degrees}"))).unwrap();
+        rcfd_io::openfoam::write_dir(&m, dir.join(format!("chan{degrees}"))).unwrap();
     }
 }
 
