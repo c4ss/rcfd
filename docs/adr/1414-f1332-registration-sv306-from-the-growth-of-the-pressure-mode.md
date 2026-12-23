@@ -104,3 +104,11 @@ The kinds of the table of checks, in the words of rule 14. No limit changes.
 ## Sources read (2026-12-23)
 
 The Arnoldi method, cited from memory above, was then read: Y. Saad, "Arnoldi Method", in Z. Bai and others (editors), *Templates for the Solution of Algebraic Eigenvalue Problems*, SIAM 2000, online edition at netlib, sections "Basic Algorithm" (equations 122 to 124: `A V_m = V_m H_m + h_(m+1,m) v_(m+1) e_m*`) and "Variants" (a second orthogonalisation is enough). It agrees with what is derived above.
+
+## Amendment 2 (2026-12-23, before any flow of H and before the estimates of the cases it changes)
+
+**The set-up of H had a fault.** The generator `wedge_2d` takes angles up to 60 degrees; the four ramps of 65 and 63 degrees are refused. They become ramps of **59 degrees**, with the viscosities and the other settings registered. H stays at 24 cases. When this was written the estimates of the four ramps of 50 and 57 degrees under a fixed wall were already printed. They stay as they are.
+
+**D1 is already missed.** The small cases of P, N and R are in, for both forms. Three cases of P are silent: the ramps of 58 and 60 degrees under a symmetry plane at viscosity 0.1 and the sheared channel at 0.001. The limit is two. It is not changed, so stage 1 cannot end with "separates". The other registered runs are made all the same: they show whether the estimate is better than today's rule, which the lead needs to know to decide.
+
+**Diagnosis, not a check and no third form.** For the three silent cases the flow is run from the start with each iteration's change recorded, as in ADR 1377: is the growth of period two, and what is `g` later in the run? This says whether another mode is at work or the frozen flux hides this one.
