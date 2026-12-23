@@ -1563,6 +1563,8 @@ pub struct Simulation {
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
+    /// Whether a steady run stands without having settled (F-1350, ADR 1426).
+    standing: crate::rotor_outlet::Standing,
     /// The watch of the turbulence quantities (F-1340, ADR 1415).
     range: crate::turbulence_range::RangeWatch,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
@@ -2903,6 +2905,7 @@ impl Simulation {
             steady_guard,
             steady_diverged: None,
             growth: Default::default(),
+            standing: Default::default(),
             range: Default::default(),
             mode: Default::default(),
             start_speed: 0.0,
@@ -5346,7 +5349,9 @@ impl Simulation {
         if self.last.is_none() {
             // the first iteration, also after a restart or a warm start
             self.growth = Default::default();
+            self.standing = Default::default();
         }
+        self.standing.push(step.res_u, step.res_p);
         if !self.growth.observe(step.index, step.res_u, step.res_p) {
             return;
         }
@@ -5422,6 +5427,18 @@ impl Simulation {
     /// The growth of the residuals a steady run is in (F-1315, ADR 1387); `None` for a converged run and for every other one.
     pub fn residual_growth(&self) -> Option<&crate::residual_growth::Growth> {
         self.growth.found().filter(|_| !self.converged)
+    }
+
+    /// The outlet with one pressure behind a rotor that may keep this steady run from settling (F-1350, ADR 1426), at its present
+    /// state; `None` for a run that has a diagnosis of its own.
+    pub fn rotor_outlet(&self) -> Option<crate::rotor_outlet::Finding> {
+        if self.converged || self.diverged() || self.failure.is_some() {
+            return None;
+        }
+        if self.residual_growth().is_some() || self.turbulence_runaway().is_some() {
+            return None;
+        }
+        crate::rotor_outlet::find(&self.case, &self.geom.mesh, self.flux(), self.standing.level()?)
     }
 
     /// Refresh the thermocapillary stress of every `marangoni` patch from the current temperature field (the
@@ -6121,6 +6138,9 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
+        if let Some(f) = self.rotor_outlet() {
+            summary.push(("Not settled".to_string(), f.message()));
+        }
         let values: Vec<ReportValue> = self.report_values().into_iter().filter_map(|(_, v)| v.ok()).collect();
         rcfd_post::monitors::html_report(&get_s(&self.case, "title"), &summary, &self.monitors, &values)
     }
@@ -6165,6 +6185,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(f) = self.done.then(|| self.rotor_outlet()).flatten() {
+            v["rotor_outlet"] = f.to_json();
         }
         v
     }

@@ -134,7 +134,7 @@ fn rotor(omega: f64, raw_omega: Option<&Value>, axis_written: bool, r: Option<f6
 }
 
 /// The cells of a source's zone (ADR 1083 D4); `None` for a register or a missing zone.
-fn zone_cells(src: &Value, mesh: &Mesh) -> Option<Vec<usize>> {
+pub(crate) fn zone_cells(src: &Value, mesh: &Mesh) -> Option<Vec<usize>> {
     match text_of(src.get("zone")).as_str() {
         "all" => Some((0..mesh.n_cells()).collect()),
         "box" => {
@@ -154,7 +154,7 @@ fn zone_cells(src: &Value, mesh: &Mesh) -> Option<Vec<usize>> {
 /// The cell zone, the origin and the unit axis of the sliding rotor: the entry of `mesh.interfaces` that
 /// `mesh.sliding.interface` names on a mesh file (ADR 1262 D1), else the generator's zone `rotor` about +z through the
 /// origin (ADR 1083 D4). `None` for an entry without a usable axis.
-fn sliding_frame(settings: &Value) -> Option<(String, [f64; 3], [f64; 3])> {
+pub(crate) fn sliding_frame(settings: &Value) -> Option<(String, [f64; 3], [f64; 3])> {
     let name = text_of(walk(settings, "mesh.sliding.interface"));
     if text_of(walk(settings, "mesh.source")) != "file" || name.is_empty() {
         return Some(("rotor".into(), [0.0; 3], [0.0, 0.0, 1.0]));

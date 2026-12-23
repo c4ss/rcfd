@@ -1800,7 +1800,15 @@ impl Service {
                 let mut g = lock(sim);
                 if g.is_done() {
                     let converged = g.is_converged() || !g.is_steady();
+                    let outlet = g.rotor_outlet();
                     drop(g);
+                    if let Some(f) = outlet {
+                        // F-1350, ADR 1426: said at the end, as `runctl::drive` does
+                        let m = f.message();
+                        lock(&s.inner).log.push_back(format!("warning: {m}"));
+                        self.events
+                            .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
+                    }
                     s.set_state(RunState::Finished { converged });
                     self.events.emit(&s.id, "finished", json!({"converged": converged}));
                     return;
