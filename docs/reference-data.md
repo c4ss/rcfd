@@ -2829,3 +2829,15 @@ measurements themselves are attributed to Graftieaux et al. 2001 (TR) and Thoboi
 | Swirl number S(x) | TR Eq. 2, p. 3 | E2 |
 | Tumble number N_T-R = 8G/(m V_o B); N_T-FEV = 2 pi N R_MPR / C_A; omega_Y = L_Y/I_Y with L_Y, I_Y over cells | TH Eq. 2 to 6, pp. 3 and 7; Eq. 6 as printed has a minus sign where I_Y needs a plus | E2 |
 | C_f = Q/(A_in.seat V_o), C_d = Q/(A_v V_o), V_o = sqrt(2 DeltaP/rho) | TH Eq. 1, p. 3 | E2 |
+
+## F-028 v on the horizontal centreline of the cavity at Re 400 and 1000 (ADR 1331)
+
+Recorded 2026-12-22 for [ADR 1331](adr/1331-f028-registration-the-cavity-v-profiles-at-re-400-and-1000.md). Since this ADR a test does use Ghia's v columns for Re
+400 and 1000 (`crates/rcfd-fv/tests/cavity_v_profiles_f028.rs`); the statements above that none does (wave 6a, wave 31C) describe the time before it.
+The last two sources were read after the runs, to judge the result; no limit rests on them, and no copy is kept.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| v, Re 400 and 1000 | Ghia, Ghia and Shin (1982), Table II, `validation-data/reference/w31c_ghia1982_v_centerline_read.csv` (three secondary copies, ADR 0064) | compared at 14 and 15 interior points, limit 0.02 of the lid speed. Not used: Re 400, x = 0.9063 (-0.23827), a misprint; rcfd gives -0.3847 (n = 80) and -0.3885 (n = 160) there |
+| v, Re 1000, next to spectral values | University of Bonn, NaSt3DGP applications page, https://www.ins.uni-bonn.de/media/public/u/griebel/NaSt3DGP/applications.html, second table (read): columns Ghia et al. and Botella and Peyret, Computers and Fluids 27 (1998) 421-433, origin of x at the other wall (secondary copy; the paper was not read) | Ghia against the spectral values: 0.0185 at x = 0.9453, 0.0182 at 0.9531, 0.0170 at 0.9609, 0.0140 at 0.9688, 0.0109 at 0.9063. This copy also has Ghia's value at x = 0.9063 as -0.5155 |
+| v, Re 1000, on 601 x 601 points | Erturk, Corke and Gokcol, Int. J. Numer. Meth. Fluids 48 (2005) 747-774, arXiv:cs/0411047v3, Table 7 (read) | v(0.955) = -0.3400, v(0.940) = -0.4417, v(0.910) = -0.5263; agrees with the spectral column within 0.0012 where interpolated to Ghia's points from 0.8594 to 0.9688 |
