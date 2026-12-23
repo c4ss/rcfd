@@ -5,5 +5,14 @@
   "base": "8c35a729f732a7215144d81be2bc848c7c9c2572",
   "status": "done",
   "note": "ADR 1365, 2026-12-22, done: mesh.fan.span_grading = \"capped\" brings the default h_slit passage from a skewness of 7.57 to 1.60 and from 73.4 to 61.1 degrees with the same 138192 cells, wall layers and smallest cell; defaults keep their bits. On 300 iterations of the shipped flow the default passage runs away and the capped one does not. A 120 mm fan stays at 81 to 82 degrees with this topology.",
-  "follow_ups": []
+  "follow_ups": [
+    {
+      "title": "The flow on the default h_slit fan passage runs away: the cause, and whether capped span cells should be the default",
+      "deps": [
+        "F-1266"
+      ],
+      "key": "h-slit-default-passage-runs-away",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1365 F1: the axial_fan_sector passage with every key of mesh.fan at its default (138192 cells), run with the shipped set-up, has growing residuals from iteration 100 on, a torque of 1.6 N m and a pressure rise of 174 Pa at iteration 300; with span_grading = capped the velocity residual falls (torque -0.036 N m, pressure rise -7.7 Pa at iteration 300, not converged). The ADR names the cause, shown by runs that change one thing at a time: at least the skewness of the faces behind the trailing plane, the cell size jump along the span and the solver settings are separated, and the cells where the error grows first are located. Whether the solver stops the growing run with a clear message or reports a result is stated; if it reports one, that is proposed as an item of its own. The capped run is taken to convergence, or the reason why it does not converge is given. For the maintainer's decision, nothing is switched by this item: the ADR lists what making capped the default of mesh.fan.span_grading would move (every shipped case, example project, test, golden and registered hash that uses the h_slit passage without the key, with old and new values) and the change of torque and pressure rise on each shipped fan case, and recommends for or against. Default bits stay."
+    }
+  ]
 }

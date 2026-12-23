@@ -232,3 +232,42 @@ To avoid a guess per run, the passage is found by this rule, fixed here before a
 | P5 | 4 | 0.12, 0.08 | 30, 15 |
 
 W5, W5b, W5c, their limits, MU5 and the decision are those of amendment 2. If none is built by both, W5 is recorded as not run and the item stays partial.
+
+## Addendum 2 (2026-12-23): W5 met, and the switch of the shipped case as one patch
+
+Run once on 9a2ad6c6e, release, own target folder, after the set-up failure of amendment 3. The search built P1 to P3; `pursuit` refuses P1 and P2 (the line family is folded at the hub), `smoothed` builds them. P3 is the first both build: six blades, chords 0.085 and 0.06, staggers 30 and 15 degrees, 9888 cells.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| W5 | `<= 1e-12` m, layers 0 to 12 and every radius | 0 | yes |
+| W5b | `>= 1e-5` m | 4.4e-2 m | yes |
+| W5c | step 0 | 0 | yes |
+
+Without a limit: above the tip the same lines part by up to 4.1e-4 m; angle 78.96 to 52.34 degrees, skewness 0.60 to 0.66.
+
+**MU5** on a scratch copy: caught by W5, 6.1e-4 m against 1e-12; W5b and W5c stay met.
+
+**Decision by amendment 2: done.** W2 stays recorded as missed with its limit unchanged. What holds is the narrower statement: the wall lines are those of `pursuit` from the hub to the blade tip, on three passages, one of them chosen before it was run.
+
+Addendum 1 missed one test among those the switch of the shipped case would break: `rcfd-cli` `tutorials` asks for SV101 in the check output that `docs/tutorials/gallery.md` shows. It also did not say that `unknown_construction_is_rejected` in `cgrid_case_w34a` would go on passing for a wrong reason (a duplicate key).
+
+**The switch, not applied**, waits for the maintainer: one patch, handed to the lead, with the case key, the head comment, the two hash places, both tests of `cgrid_case_w34a` and the page `docs/tutorials/gallery.md`. No Studio test names the case. The patch applies to 9a2ad6c6e and is **not yet proved**: its hashes are those measured for addendum 1 on a copy with the case key alone, and the run of the edited tests waits for the machine.
+
+What a user of the shipped case sees, to the case's own tolerance (A2):
+
+| | Now | After |
+| --- | --- | --- |
+| largest non-orthogonality | 79.7 degrees, `rcfd check` warns SV101 | 53.8 degrees, no warning |
+| iterations | 358 | 352 |
+| torque on the blade | -4.906e-2 N m | -5.014e-2 N m (2.2 percent larger) |
+| pressure rise | -6.171 Pa | -6.198 Pa (0.4 percent larger) |
+
+Which torque is nearer the truth is not known; the case is a smoke case.
+
+Size (actual): done; 2; 0; 1; not measured
+
+### For the lead: roadmap entries
+
+Proposed status: done; this replaces the entry of addendum 1.
+
+> ADR 1367, 2026-12-23, done: mesh.fan.c_grid_construction = "smoothed", which exists since ADR 0072, brings the shipped C-grid case from 79.7 to 53.8 degrees and the default passage from 79.6 to 56.7 with a skewness below 1, equal cell counts and, from the hub to the blade tip, equal wall layers; tests now hold it. The first form of that last row asked for every layer and missed: above the tip, where there is no wall, the lines part by up to 0.7 mm. The ADR states the lower bound of matching seams, about the stagger, which keeps a 120 mm fan above 70 degrees (F-1300).
