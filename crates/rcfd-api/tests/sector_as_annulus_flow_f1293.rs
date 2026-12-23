@@ -264,6 +264,12 @@ struct Gap {
     turbulence: Vec<f64>,
 }
 
+/// Numbers for a printed line.
+fn sci(v: &[f64]) -> String {
+    let all: Vec<String> = v.iter().map(|x| format!("{x:.3e}")).collect();
+    format!("[{}]", all.join(", "))
+}
+
 fn less_mean(s: &PimpleSolver) -> Vec<f64> {
     let v = s.geom.mesh.cell_volumes();
     let mean = s.p.values.iter().zip(v).map(|(p, v)| p * v).sum::<f64>() / v.iter().sum::<f64>();
@@ -315,16 +321,18 @@ fn d_the_sector_with_the_key_is_the_annulus_on_a_second_mesh_and_reynolds_number
             "D1",
             with.u <= LIMIT && with.turbulence.iter().all(|x| *x <= LIMIT),
             format!(
-                "SST {sst}: G {:.3e}, k and omega {:.3e?} (1e-8 each)",
-                with.u, with.turbulence
+                "SST {sst}: G {:.3e}, k and omega {} (1e-8 each)",
+                with.u,
+                sci(&with.turbulence)
             ),
         );
         ok &= met(
             "D2",
             without.u > LIMIT,
             format!(
-                "SST {sst}, without the key: G {:.3e} (more than 1e-8), k and omega {:.3e?}",
-                without.u, without.turbulence
+                "SST {sst}, without the key: G {:.3e} (more than 1e-8), k and omega {}",
+                without.u,
+                sci(&without.turbulence)
             ),
         );
         println!(
@@ -424,8 +432,8 @@ fn u_other_settings_recorded() {
     };
     let [a, b] = [Pair::Key, Pair::Sector].map(owner);
     println!(
-        "U SST, the owner's diffusivity on the seams: G {:.3e}, k and omega {:.3e?} with the key; {:.3e}, {:.3e?} without (recorded)",
-        a.u, a.turbulence, b.u, b.turbulence
+        "U SST, the owner's diffusivity on the seams: G {:.3e}, k and omega {} with the key; {:.3e}, {} without (recorded)",
+        a.u, sci(&a.turbulence), b.u, sci(&b.turbulence)
     );
 }
 
