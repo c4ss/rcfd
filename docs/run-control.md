@@ -175,6 +175,10 @@ The exit code is that of the first stage that did not end with 0 (a steady stage
 solving on an error-level rule and reports warnings as `warning` events. For a chain, `rcfd check` checks the base case; each stage is
 checked when it starts.
 
+A transient run with `solver.time_scheme = "bdf2"` is not second order in time with every setting. Which settings were measured,
+how to check your own run with three step sizes, and which two keys help is under "Order in time" in the
+[case schema](case-schema.md).
+
 ## Output policy and statistics (F-116)
 
 Settings of the case, honoured by `rcfd run` and by `run.headless` with an `out_dir`:

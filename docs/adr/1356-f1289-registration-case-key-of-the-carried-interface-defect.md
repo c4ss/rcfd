@@ -213,3 +213,13 @@ Decision: **partial** by the registered rule: A0 missed on both pairs.
 > gap: Missed: A0, the error of the reference over the smallest error it judges: 0.27 and 0.35 on the annulus, 0.21 and 0.21 on the sector (velocity, pressure; limit 0.1). So whether the key makes a turning run more accurate is not known. The reference (pimple, two outer iterations) converges with the first order in time only, and changes more from 64 to 128 cells than from 32 to 64.
 
 > Follow-up `carry-defect-accuracy-reference` (The accuracy of a turning run with the carried interface defect, against a reference that converges; after F-1289): Every limit not stated here is registered in the ADR before the run. A reference for check A of ADR 1356 that is shown to converge before any pair is compared with it: its own error, from three levels in time and three in space with the observed orders, is at most 0.1 of the smallest error it judges, for velocity and pressure, on the annulus and the sector. It is found first why the reference of ADR 1356 (one conformal block, pimple with two outer iterations and no under-relaxation) changes more from 64 to 128 cells than from 32 to 64 at a fixed step and converges only with the first order in time with BDF2; if that is a fault of the solver and not of the outer iterations, it becomes an item of its own. Then check A runs once with its set-ups, measure and rule of the statement unchanged, and the user page states the result, also when the option does not help.
+
+## Addendum 2 (2026-12-23, from ADR 1382): check A compared runs that share a known fault
+
+Every run of check A, the references and the pairs, has symmetry planes in z and the default `solver.component_diagonal = "averaged"`. That default brakes the flow in the plane at `4 nu / (3 dz^2)`, 1.33 per second here (ADR 0650, ADR 1382). On a block like the reference, with 144 cells around instead of 720, the velocity is off by 20 % and the pressure by 34 % at 32 steps per rotor cell, and this does not fall with the step.
+
+- **What it explains**: the first order in time of the reference and its larger change from 64 to 128 cells (amendment 5). The guess there, that two outer iterations do not converge, is refuted.
+- **What it means for A**: the numbers of A0, AN, AT and A1 stand as measured, but they belong to the braked flow. They say nothing on the accuracy for the real one. "Not known" stays the right word, and no statement is withdrawn.
+- **What does not change**: K, R, B, S and W compare runs of the same settings with each other. F-1289 stays partial.
+
+A runs again only in stage 2 of F-1313, with `"corrected"` in every run.

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1382",
+  "item": "F-1313",
+  "base": "a018fda6e63f2ad11378ad60760305f2980f22ca",
+  "status": "partial",
+  "note": "ADR 1382, 2026-12-23, stage 1 done, the item partial: the reference of ADR 1356 is first order in time, and changes more from 64 to 128 cells than from 32 to 64, because of the known default solver.component_diagonal = averaged between its symmetry planes. The predictor uses each component's own diagonal, the correctors their mean, which brakes the flow in the plane at 4 nu / (3 dz^2) (measured 0.997 of it). Two outer iterations, the face flux, the first BDF2 step and the start flow are not the cause. With corrected, BDF2 has order 1.99 and 2.00 (velocity, pressure), a settled step no longer depends on the number of correctors (2.1e-14 against 1.9e-3), and the change between meshes falls by 0.26 and 0.25 per halving. The averaged reference is off by 20 % in the velocity and 34 % in the pressure at 32 steps. BDF2 with the case defaults misses second order: 1.79 on Taylor-Green with 32 cells, 1.47 on the block; docs/case-schema.md no longer promises it and says how to check a run. step_consistent costs 0 to 6 % in time, no pressure iterations, and was stable wherever the default was; as a default it would move 3 of 12 baseline hashes. No library line and no default changed.",
+  "gap": "Stage 2 is open: a reference with component_diagonal = corrected whose own error is at most 0.1 of the smallest error it judges, then check A of ADR 1356 once on the annulus and the sector, with corrected in every run. BDF2 with the case defaults stays below second order on Taylor-Green with 32 cells (1.79 against 1.9), from the default face flux and one outer iteration.",
+  "follow_ups": []
+}
