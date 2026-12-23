@@ -331,3 +331,33 @@ The lead accepted F-1268 as partial and asked for two more rows, each registered
 **Mutations.** MU9 against K7c. MU11, new: `Simulation::set_independent_of_numbering` leaves the cut of the compressible solver as it is, against K8a.
 
 Before the run only these are looked at, on a temporary test file: that the two cases are accepted, and how many edges between levels change their order. No step is taken. If a row misses, its limit stays, it becomes a known miss and the item stays partial.
+
+## Addendum 3 (2026-12-23): K7 and K8 are met, F-1268 is done
+
+One run on 311d5a2ae of the whole case file: 8 passed, 0 failed, 1 ignored (the known miss of K2). The rows K1 to K6 are met as before.
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| K7a without the call every coupling converges | converged | 10 steps on both files, none stopped at the cap | yes |
+| K7b without the call: velocity | at least `1e-9` | 1.726e-4 | yes |
+| K7c with the call: velocity; pressure | `1e-12` | 1.1e-15; 2.7e-15 | yes |
+| K8a with the call: velocity; pressure; density | `1e-12` | 9.5e-15; 2.8e-15; 2.0e-15 | yes |
+| K8b without the call: velocity | at least `1e-9` | 5.5e-8 | yes |
+
+Before the run, as amendment 7 allows: both cases are accepted, and 31 of the 315 edges between levels have the other order in the second file (none in the files of K). **MU9 is caught by K7c** (2.0e-8 in the velocity), so now from a case file too, **MU11 by K8a** (2.3e-8). Clippy is clean. No library line changed.
+
+This closes two gaps that addendum 1 names: a case file now shows the cut, and a compressible case runs through the call. The two sentences on them in the follow-up `numbering-independence-case-key` are fulfilled and withdrawn.
+
+Size (actual): done; 5; 1; 0; about 750000
+
+Decision: **done**, by the lead's word that both rows met make it so. This is a decision after the registered run, not its rule: by the rule of the registration the item was partial. The misses of K2 (hinged body), MU8 and MU9 stay on record as they are.
+
+### For the lead: roadmap entries (these replace those of addendum 1)
+
+> status: done
+
+> ADR 1353, 2026-12-23, done by the lead's decision after two more rows (amendment 7): opt-ins in the library, no case key, default runs bit for bit as before. SimpleSettings::rounded_symmetry (new) takes the symmetry-plane coefficient below 1e-12 as zero in the steady solver, PimpleSettings::set_independent_of_numbering does it with the mean cut EdgeCut::Mean in the transient solver with a sliding, periodic sliding, layered or smoothed mesh and in the strong coupling, MovingMesh::set_independent_of_numbering in the smoothing, CompressibleSolver::edge_cut in the compressible step; Simulation::set_independent_of_numbering asks for all of it. A tilted box and rotors with inclined edges give the same result for two random renumberings with random first corners within 4.8e-13 (limit 1e-12) and differ by 1.8e-5 to 9.5e-3 without the opt-in. The list of recorded results a changed default would move: none of baseline_hashes; 9 tests for the planes, 14 for the cut, 15 for both. On record: control K2 has no value for one hinged body, whose coupling does not converge without the opt-in (K7, a body that converges, differs by 1.7e-4 without it and by 1.1e-15 with it); mutations MU8 and MU9 were not caught by the row first named for them, later rows catch them. A compressible case through Simulation::set_independent_of_numbering agrees within 9.5e-15 and differs by 5.5e-8 without. Not covered: smoothing inside RotorDeformation, another order of cells or faces, variable-density, VOF, coupled, overset.
+
+> Follow-up `numbering-independence-case-key` (A case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor; after F-1268): Every limit not stated here is registered in the ADR before the run. An optional key, absent by default, calls Simulation::set_independent_of_numbering; a case with it gives the bits of the library run, the solvers that ADR 1353 refuses give located errors, a case without it keeps its bits. The smoothing inside RotorDeformation takes the planes by the same switch: a rotor tilted in its reference position and deformed gives the same result within 1e-12 for two renumberings.
+
+> Follow-up `numbering-independence-default`: as in addendum 1.
