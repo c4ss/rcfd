@@ -53,6 +53,7 @@ use crate::nonlinear::{self, Contribution, NewtonOptions};
 use crate::solve::PIVOT_TOLERANCE;
 use crate::thermal::{FieldAt, TemperatureFieldHistory};
 use crate::transient::{LoadHistory, LoadTable, Method, Rayleigh};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 use rcfd_linalg::CsrMatrix;
@@ -1381,6 +1382,7 @@ impl Integrator {
         };
         let mut w = 0.0;
         for e in 0..mesh.n_elements() {
+            step(e);
             let nodes = mesh.element_nodes(e);
             let coords: Vec<Vec3> = nodes.iter().map(|&nd| mesh.nodes()[nd]).collect();
             let ue: Vec<f64> = crate::assemble::element_dofs(&dofs, nodes)
@@ -1496,6 +1498,7 @@ impl Integrator {
         };
         let mut out = Vec::with_capacity(mesh.n_elements());
         for e in 0..mesh.n_elements() {
+            step(e);
             if crate::hex8x::opted(mesh, e) != Some(crate::mesh::SolidFormulation::Incompatible) {
                 out.push(None);
                 continue;

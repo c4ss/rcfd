@@ -9,6 +9,7 @@ use crate::material::{
     finite_material, positive_material, HyperelasticEnergy, MaterialAxes, PronyTerm, TimeTemperatureShift,
 };
 use crate::mesh::SolidMesh;
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 
 /// Numbering of the unknowns: (node, component) to equation. The only place that knows how many unknowns a node has.
@@ -51,6 +52,7 @@ impl DofMap {
         }
         let mut counts = vec![3; mesh.nodes().len()];
         for e in 0..mesh.n_elements() {
+            step(e);
             if matches!(mesh.element_kind(e), Beam2 | Shell4 | Shell3) {
                 for &n in mesh.element_nodes(e) {
                     counts[n] = 6;

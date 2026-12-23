@@ -1154,7 +1154,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1380](1380-f1311-registration-the-integration-tests-on-linux.md) | F-1311 registration: the integration tests on Linux | REGISTERED | 2026-12-23 | 1 | F-1311 | done |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | done |
 
-## Records with no item in the file name (288)
+## Records with no item in the file name (289)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1443,6 +1443,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1384](1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md) | F-1303 registration: a check of 1.5 million cells stops within 1 s of a cancel | REGISTERED | 2026-12-23 | 3 |  |
 | [1408](1408-f1335-registration-the-pre-run-pressure-lag-estimate-stops-when-settled.md) | F-1335 registration: the pre-run pressure-lag estimate stops when its question is settled | REGISTERED | 2026-12-23 | 1 |  |
 | [1413](1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md) | F-1339 registration: the outlet for a fan that blows into a free room | REGISTERED | 2026-12-23 | 1 |  |
+| [1416](1416-f1305-registration-cancel-solid-run-until-its-first-write.md) | F-1305 registration: a cancel ends solid_run until its first write | REGISTERED | 2026-12-23 | 1 |  |
 | [1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md) | F-1343 registration: a full gate on Linux, weekly and before a release | REGISTERED | 2026-12-23 | 1 |  |
 | [1421](1421-f1346-registration-the-pressure-mode-near-the-steep-faces-and-a-notice-during-the-run.md) | F-1346 registration: the pressure mode near the steep faces, and a notice during the run |  |  | 3 |  |
 | [1422](1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md) | F-1347 registration: an offset-seam fan passage whose largest angle does not grow with refinement | REGISTERED | 2026-12-23 | 1 |  |
