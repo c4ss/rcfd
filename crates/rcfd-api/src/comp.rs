@@ -8,9 +8,11 @@
 use crate::case::{Case, Diagnostic};
 use crate::dynmesh::DynMesh;
 use crate::sim::{conv_scheme, get_b, get_f, get_i, get_s, get_v};
+use rcfd_core::expr::Compiled;
+use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
-use rcfd_fv::compressible_bc::TotalInlet;
+use rcfd_fv::compressible_bc::{MsdWall, TotalInlet};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
@@ -21,7 +23,7 @@ pub fn enabled(case: &Case) -> bool {
     get_s(case, "solver.algorithm") == "compressible"
 }
 
-fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
+pub(crate) fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         path: path.into(),
         line: None,
@@ -57,7 +59,7 @@ pub fn settings_of(case: &Case) -> CompSettings {
     }
 }
 
-fn state_of(case: &Case, which: &str) -> Prim {
+pub(crate) fn state_of(case: &Case, which: &str) -> Prim {
     Prim {
         rho: get_f(case, &format!("compressible.initial.{which}.density")),
         u: get_v(case, &format!("compressible.initial.{which}.velocity"), [0.0; 3]),
@@ -91,6 +93,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             let p = format!("boundaries.{n}.compressible_bc");
             if get_s(case, &p) != "auto" {
                 out.push(diag(&p, "compressible_bc needs solver.algorithm = \"compressible\""));
+            }
+            let p = format!("boundaries.{n}.sponge_form");
+            if get_s(case, &p) != "none" {
+                out.push(diag(&p, "a sponge layer needs solver.algorithm = \"compressible\""));
             }
         }
         return out;
@@ -143,6 +149,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(diag(&p, "expected 3 components [x, y, z] (or an empty list for zero)"));
         }
     }
+    if let Err(e) = InitialField::compile(case) {
+        out.extend(e);
+    }
+    crate::sponge_opts::check(case, &names, &mut out);
     for n in &names {
         let b = format!("boundaries.{n}");
         if get_s(case, &format!("{b}.compressible_bc")) == "fixed" {
@@ -223,6 +233,41 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
                 out.push(diag(&p, format!("reflection_value must lie in [0, 1], got {s}")));
             }
         }
+        "impedance" => {
+            positive("pressure_value", "ambient static pressure [Pa]", out);
+            let p = format!("{b}.impedance_value");
+            let z = get_f(case, &p);
+            if !(z.is_finite() && z >= 0.0) {
+                out.push(diag(
+                    &p,
+                    format!("impedance needs a specific acoustic impedance impedance_value >= 0 [Pa s/m], got {z}"),
+                ));
+            }
+        }
+        "mass_spring_damper" => {
+            positive("pressure_value", "ambient static pressure [Pa]", out);
+            let w = msd_wall(case, b);
+            for (key, x) in [("wall_mass", w.m), ("wall_stiffness", w.k), ("wall_damping", w.r)] {
+                if !(x.is_finite() && x >= 0.0) {
+                    out.push(diag(
+                        &format!("{b}.{key}"),
+                        format!("{key} must be finite and >= 0, got {x}"),
+                    ));
+                }
+            }
+            if w.m == 0.0 && w.k == 0.0 && w.r == 0.0 {
+                out.push(diag(
+                    &format!("{b}.compressible_bc"),
+                    "mass_spring_damper needs at least one of wall_mass, wall_stiffness and wall_damping",
+                ));
+            }
+            if crate::dynmesh::enabled(case) {
+                out.push(diag(
+                    &format!("{b}.compressible_bc"),
+                    "a mass_spring_damper wall is not available on a moving mesh (dynamic_mesh); impedance is",
+                ));
+            }
+        }
         "farfield" => {
             positive("pressure_value", "free-stream static pressure [Pa]", out);
             positive("temperature_value", "free-stream static temperature [K]", out);
@@ -235,8 +280,74 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
     }
 }
 
+/// The wall of `compressible_bc = "mass_spring_damper"` on the boundary `b` (ADR 0243, ADR 1429 D2).
+fn msd_wall(case: &Case, b: &str) -> MsdWall {
+    let f = |key: &str| get_f(case, &format!("{b}.{key}"));
+    MsdWall {
+        p: f("pressure_value"),
+        r: f("wall_damping"),
+        m: f("wall_mass"),
+        k: f("wall_stiffness"),
+    }
+}
+
+/// The expressions of `compressible.initial.mode = "expression"` (ADR 1429 D5): density, pressure and the velocity
+/// components, `None` where the left state holds.
+struct InitialField([Option<Compiled>; 5]);
+
+impl InitialField {
+    /// `None` for the other modes; located errors for an expression that does not compile to its dimension or that stands
+    /// beside another mode.
+    fn compile(case: &Case) -> Result<Option<Self>, Vec<Diagnostic>> {
+        let on = get_s(case, "compressible.initial.mode") == "expression";
+        let mut ctx = crate::exprs::constants_context(case);
+        for n in ["x", "y", "z"] {
+            ctx.add_var(n, Dimension::LENGTH);
+        }
+        let mut errs = Vec::new();
+        let field = [
+            ("density_expression", Dimension::DENSITY),
+            ("pressure_expression", Dimension::PRESSURE),
+            ("velocity_expression_x", Dimension::VELOCITY),
+            ("velocity_expression_y", Dimension::VELOCITY),
+            ("velocity_expression_z", Dimension::VELOCITY),
+        ]
+        .map(|(key, dim)| {
+            let p = format!("compressible.initial.{key}");
+            if !on {
+                if !get_s(case, &p).trim().is_empty() {
+                    errs.push(diag(
+                        &p,
+                        format!("{key} needs compressible.initial.mode = \"expression\""),
+                    ));
+                }
+                return None;
+            }
+            crate::exprs::compile_bc(case, &p, dim, &ctx).unwrap_or_else(|e| {
+                errs.extend(e);
+                None
+            })
+        });
+        match (errs.is_empty(), on) {
+            (false, _) => Err(errs),
+            (true, true) => Ok(Some(Self(field))),
+            (true, false) => Ok(None),
+        }
+    }
+
+    /// The state at `x`.
+    fn at(&self, left: &Prim, x: Vec3) -> Prim {
+        let v = |i: usize, default: f64| self.0[i].as_ref().map_or(default, |e| e.eval(&x));
+        Prim {
+            rho: v(0, left.rho),
+            p: v(1, left.p),
+            u: [v(2, left.u[0]), v(3, left.u[1]), v(4, left.u[2])],
+        }
+    }
+}
+
 /// Mean outward unit normal of a patch.
-fn patch_normal(geom: &FvGeometry, patch: &str) -> Vec3 {
+pub(crate) fn patch_normal(geom: &FvGeometry, patch: &str) -> Vec3 {
     let mesh = &geom.mesh;
     let sf = mesh.face_area_vectors();
     let mut sum = [0.0; 3];
@@ -279,6 +390,10 @@ fn characteristic_bc(case: &Case, geom: &FvGeometry, patch: &str) -> Option<Comp
             p,
             sigma: get_f(case, &format!("{b}.reflection_value")),
         },
+        "impedance" => CompBc::Impedance {
+            p,
+            z: get_f(case, &format!("{b}.impedance_value")),
+        },
         "farfield" => {
             let t = get_f(case, &format!("{b}.temperature_value"));
             let a = (gamma * r * t).sqrt();
@@ -294,7 +409,7 @@ fn characteristic_bc(case: &Case, geom: &FvGeometry, patch: &str) -> Option<Comp
     })
 }
 
-fn get_v_ok(case: &Case, path: &str) -> bool {
+pub(crate) fn get_v_ok(case: &Case, path: &str) -> bool {
     case.tree
         .get(path)
         .ok()
@@ -347,7 +462,12 @@ impl CompState {
             _ => 0,
         };
         let split = get_f(case, "compressible.initial.split_position");
-        let init = move |x: Vec3| if riemann && x[axis] >= split { right } else { left };
+        let field = InitialField::compile(case)?;
+        let init = move |x: Vec3| match &field {
+            Some(f) => f.at(&left, x),
+            None if riemann && x[axis] >= split => right,
+            None => left,
+        };
         let mut solver = CompressibleSolver::new((**geom).clone(), Gas { gamma }, settings_of(case), init)
             .map_err(|e| vec![diag("compressible.initial", e.to_string())])?;
         for p in geom.mesh.patches() {
@@ -363,7 +483,13 @@ impl CompState {
         }
         for n in case.tree.names("boundaries").unwrap_or_default() {
             let b = format!("boundaries.{n}");
-            let bc = match get_s(case, &format!("{b}.compressible_bc")).as_str() {
+            let kind = get_s(case, &format!("{b}.compressible_bc"));
+            if kind == "mass_spring_damper" && geom.mesh.patches().iter().any(|p| p.name == n) {
+                solver
+                    .set_msd_wall(&n, Some(msd_wall(case, &b)))
+                    .map_err(|e| vec![diag(&format!("{b}.compressible_bc"), e.to_string())])?;
+            }
+            let bc = match kind.as_str() {
                 "slip" => CompBc::Slip,
                 "extrapolate" => CompBc::Extrapolate,
                 "fixed" => CompBc::Fixed(boundary_state(case, &n)),
@@ -374,6 +500,12 @@ impl CompState {
             };
             // unknown patch names are reported by the caller
             let _ = solver.set_bc(&n, bc);
+        }
+        // after the walls: a wall is not set on a solver with a sponge (ADR 1429 D4)
+        if let Some(sponge) = crate::sponge_opts::build(case, geom, solver.gas)? {
+            solver
+                .set_sponge_with_walls(sponge)
+                .map_err(|e| vec![diag("boundaries", e.to_string())])?;
         }
         let n = geom.n_cells();
         let mut st = CompState {

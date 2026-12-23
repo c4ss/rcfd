@@ -30,7 +30,7 @@ For every check with its limit and measured value read [ADR 0066](adr/0066-wave3
 * A steady RANS run gives no tonal pressure history.
 
 An acoustic impedance boundary, quiet boundary and acoustic wave solver are not part of this wave. The impedance and
-quiet boundaries were added later as library code (section "Impedance and quiet boundaries of the compressible solver");
+quiet boundaries were added later (section "Impedance and quiet boundaries of the compressible solver");
 a linear acoustic wave solver with sponge layers and the modal analysis of duct fields were added as library code in
 ADR 0351 (section "Acoustic wave solver and duct modes"). None of them runs inside a CFD run; the wave solver can be driven
 from a section sampled into an `rcfd-surface-series` file (ADR 0372, section "Driving the wave solver from a sampled
@@ -132,11 +132,13 @@ comparison on a held-out second data set, with a reported error band. Until then
   intensity p^2/(rho0 c0) assumption needs the far field for dipoles (dipole check in the far field only).
 * Output: `Report::to_json` (`rcfd-spectrum` v1), `bands_csv`, `narrowband_csv`.
 
-## Impedance and quiet boundaries of the compressible solver (F-243, ADR 0233; library only)
+## Impedance and quiet boundaries of the compressible solver (F-243, ADR 0233)
 
 The density-based compressible solver (`rcfd-fv` `compressible.rs`) has an acoustic wall with a real specific impedance and
-two quiet (non-reflecting) boundaries. They are reachable from Rust (`CompressibleSolver::set_bc`), not yet from a case file,
-the CLI or the MCP tools. Every check with its limit and measured value is in
+two quiet (non-reflecting) boundaries. In a case file they are `compressible_bc = "impedance"` with `impedance_value` and
+`compressible_bc = "nonreflecting"` with `reflection_value = 0` ([case-schema.md](case-schema.md), F-330, ADR 1429: the tube
+from a case file is within `5.5e-4` of the closed form for `z/(rho c)` = 1/3, 1 and 3); in Rust
+`CompressibleSolver::set_bc`. Every check with its limit and measured value is in
 [ADR 0233](adr/0233-f243-registration-impedance-and-quiet-boundary.md).
 
 | Boundary | What it imposes | Reflection of a plane wave at the angle theta from the normal |
@@ -173,7 +175,7 @@ Limits:
   changes the match.
 * No wave-equation solver and no modal export exist.
 
-## Frequency-dependent wall: the mass-spring-damper wall (F-332, ADR 0243; library only)
+## Frequency-dependent wall: the mass-spring-damper wall (F-332, ADR 0243)
 
 A wall whose impedance depends on frequency needs memory in the time domain. `MsdWall { p, r, m, k }` (`rcfd-fv`
 `compressible_bc.rs`) is the simplest such wall: per unit area a plate of mass `m` [kg/m^2] on a spring `k` [Pa/m] and a
@@ -185,7 +187,8 @@ impedance is
 and a plane wave at normal incidence is reflected with `(Z - rho c)/(Z + rho c)`, a complex number: below the resonance
 `omega0 = sqrt(k/m)` the wall is a spring, above it a mass, at the resonance it is the damper alone. It is opt-in
 (`CompressibleSolver::set_msd_wall(patch, Some(wall))`, which replaces the patch's `CompBc` while it is set); without it
-the solver produces the same bits as before. It is reachable from Rust, not yet from a case file. Every check with its
+the solver produces the same bits as before. In a case file it is `compressible_bc = "mass_spring_damper"` with `wall_mass`,
+`wall_stiffness` and `wall_damping` ([case-schema.md](case-schema.md), F-330, ADR 1429). Every check with its
 limit and measured value is in [ADR 0243](adr/0243-f332-registration-mass-spring-damper-wall.md).
 
 How it works: every face of the patch carries the displacement `xi` and the velocity `v` of the wall
@@ -226,16 +229,19 @@ Limits:
 * The mesh face does not move: the wall velocity is a transpiration velocity (displacements small against the cell size
   and the wavelength). Mass crosses the face and returns when the wall returns, so the totals of the solver are not
   conserved to round-off with a wall.
-* Checked at normal incidence only; gas at rest; Cartesian grids.
-* Not together with a sponge layer, and not on moving meshes (`step_ale`, `replace_mesh` and `set_sponge` return an
-  error while a wall is set).
+* Checked at normal incidence and at 30 degrees (ADR 1429: magnitude within 0.26 percent, phase within 1.0e-3 rad); gas at rest; Cartesian
+  grids.
+* Together with a sponge layer only through `CompressibleSolver::set_sponge_with_walls`, after the walls (F-330, ADR 1429;
+  a case file does this by itself): the step then advances the gas, the memories of the sponge and the wall with the same
+  stage weights. `set_sponge` still returns an error while a wall is set.
+* Not on moving meshes (`step_ale` and `replace_mesh` return an error while a wall is set).
 
-## Sponge layer of the compressible solver (F-331, ADR 0237; library only)
+## Sponge layer of the compressible solver (F-331, ADR 0237)
 
 A sponge layer is a band of cells in front of a boundary in which the solution is driven back to a reference state, so
 that waves are absorbed before they reach the boundary. It is opt-in (`CompressibleSolver::set_sponge`, `rcfd-fv`
-`sponge.rs`); without it the solver produces the same bits as before. It is reachable from Rust, not yet from a case
-file. Every check with its limit and measured value is in
+`sponge.rs`); without it the solver produces the same bits as before. In a case file it is `sponge_form`, `sponge_thickness`
+and `sponge_reflection` of the boundary behind it ([case-schema.md](case-schema.md), F-330, ADR 1429). Every check with its limit and measured value is in
 [ADR 0237](adr/0237-f331-registration-sponge-layer-of-the-compressible-solver.md).
 
 | Form | What it does | Reflection of a plane wave at the angle theta |
@@ -247,8 +253,9 @@ How to size a layer: choose the thickness `L` (40 cells in the checks; the layer
 wavelength), the exponent 2 and the two-way attenuation `R0` at normal incidence, and take the peak rate from
 `rate_max_for_reflection(L, c, R0, 2.0)` = `3 c ln(1/R0)/(2 L)`. `SpongeLayer` holds the plane, the thickness and the
 profile `rate_max (d/L)^2`; `Sponge::planar(geom, reference, &layer, matched)` builds the rates. With `R0 = 1e-6` the
-matched form leaves `1e-3` of a wave at 60 degrees even in front of a rigid wall. Keep `rate_max dt` well below 2.5 (the
-source is explicit and `max_dt` does not know it; the checks run at 0.10).
+matched form leaves `1e-3` of a wave at 60 degrees even in front of a rigid wall. The
+source is explicit; `max_dt` keeps the step at `1/rate` of the fastest cell or below (`sponge_dt_limit`, ADR 1429; the checks
+run at `rate_max dt` = 0.10, where that does not bind).
 
 Which form: the plain form for a flow that leaves through the layer (it damps vortices as well, and its reference may
 have a velocity) and for waves near normal incidence; the matched form for sound arriving obliquely on a medium at rest.
@@ -319,8 +326,7 @@ What it does not do:
   enough to remove it within one or two periods reflects far more than 1 percent at 45 and 60 degrees. Start with a
   quiet layer or set the memories.
 * Three layers meeting in a corner of a three-dimensional box are not built.
-* As before: reference at rest, explicit source, not together with a mass-spring-damper wall, Cartesian grids only
-  checked; on moving meshes only attached to the mesh (next section).
+* As before: reference at rest, explicit source, Cartesian grids only checked; not reachable from a case file; on moving meshes only attached to the mesh (next section).
 
 ### The sponge on a moving mesh (F-341, ADR 0265; library only)
 

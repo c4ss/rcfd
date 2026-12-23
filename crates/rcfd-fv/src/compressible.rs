@@ -211,15 +211,27 @@ impl CompressibleSolver {
     /// Set or clear the sponge layer (F-331, ADR 0237; [`crate::sponge`]). The sponge is checked against the mesh
     /// ([`Sponge::validate`]) and its memory starts at zero. Without a sponge [`Self::step`] is unchanged. While a sponge
     /// is set, [`Self::replace_mesh`] returns an error, [`Self::step_ale`] returns one unless the sponge is attached to the
-    /// mesh ([`Self::set_sponge_frame`], F-341, ADR 0265), and [`Self::max_dt`] does not know the
-    /// sponge: `rate dt` must stay well below 2.5.
+    /// mesh ([`Self::set_sponge_frame`], F-341, ADR 0265), and [`Self::max_dt`] is at most
+    /// [`Self::sponge_dt_limit`]. Refused while a mass-spring-damper wall is set; [`Self::set_sponge_with_walls`] is the
+    /// call for both.
     pub fn set_sponge(&mut self, sponge: Option<Sponge>) -> Result<()> {
         if sponge.is_some() && self.msd.is_some() {
             return Err(Error::Numerical(
-                "set_sponge: a sponge together with a mass-spring-damper wall is not built (ADR 0243 D6); clear the wall first"
+                "set_sponge: the solver has a mass-spring-damper wall; use set_sponge_with_walls for a sponge beside it, or clear the wall first"
                     .into(),
             ));
         }
+        self.put_sponge(sponge)
+    }
+
+    /// Set a sponge on a solver that may have mass-spring-damper walls (F-330, ADR 1429 D4): [`Self::set_sponge`] without its
+    /// refusal. The walls are set first ([`Self::set_msd_wall`] refuses a solver with a sponge). [`Self::step`] then advances
+    /// the state, the memories of the sponge and the state of the walls with the same stage weights.
+    pub fn set_sponge_with_walls(&mut self, sponge: Sponge) -> Result<()> {
+        self.put_sponge(Some(sponge))
+    }
+
+    fn put_sponge(&mut self, sponge: Option<Sponge>) -> Result<()> {
         if let Some(s) = &sponge {
             s.validate(self.u.len())?;
         }
@@ -350,7 +362,7 @@ impl CompressibleSolver {
             })?;
             if self.sponge.is_some() {
                 return Err(Error::Numerical(
-                    "set_msd_wall: a mass-spring-damper wall together with a sponge is not built (ADR 0243 D6); clear the sponge first"
+                    "set_msd_wall: the solver has a sponge; clear it, set the wall and then the sponge with set_sponge_with_walls"
                         .into(),
                 ));
             }
@@ -494,14 +506,39 @@ impl CompressibleSolver {
         Ok((faces, xd, vd))
     }
 
+    /// The largest step of the explicit sponge source (F-330, ADR 1429 D7): `1/s` with `s` the largest over the cells of
+    /// `(rate + rate_2) max(1, along) + shift`, so that no Euler stage passes the reference state; infinite without a
+    /// sponge or with rates that are all zero.
+    pub fn sponge_dt_limit(&self) -> f64 {
+        let Some(sp) = &self.sponge else {
+            return f64::INFINITY;
+        };
+        let (along, shift) = match sp.form {
+            SpongeForm::MatchedShifted(o) => (o.along.max(1.0), o.shift),
+            _ => (1.0, 0.0),
+        };
+        let mut s_max = 0.0f64;
+        for (c, &r1) in sp.rate.iter().enumerate() {
+            let r = r1 + self.sponge_rate2.get(c).copied().unwrap_or(0.0);
+            if r > 0.0 {
+                s_max = s_max.max(r * along + shift);
+            }
+        }
+        if s_max > 0.0 {
+            1.0 / s_max
+        } else {
+            f64::INFINITY
+        }
+    }
+
     /// Primitive state of every cell.
     pub fn primitives(&self) -> Vec<Prim> {
         self.u.iter().map(|c| to_prim(self.gas, c)).collect()
     }
 
     /// Largest stable explicit step for the current state (`cfl` times the
-    /// cell-wise limit `V / (sum_f (|u.n| + a)|S| / 2)`); while a mass-spring-damper wall is set, not above
-    /// [`Self::msd_dt_limit`].
+    /// cell-wise limit `V / (sum_f (|u.n| + a)|S| / 2)`); while a mass-spring-damper wall or a sponge is set,
+    /// not above [`Self::msd_dt_limit`] and [`Self::sponge_dt_limit`].
     pub fn max_dt(&self) -> f64 {
         let mesh = &self.geom.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
@@ -525,6 +562,12 @@ impl CompressibleSolver {
             .map(|c| 2.0 * vol[c] / sum[c])
             .fold(f64::INFINITY, f64::min)
             * self.settings.cfl;
+        // F-330 (ADR 1429 D7): so does the rate of a sponge
+        let dt = if self.sponge.is_some() {
+            dt.min(self.sponge_dt_limit())
+        } else {
+            dt
+        };
         // F-332 (ADR 0243 D5): a mass-spring-damper wall limits the step as well
         if self.msd.is_some() {
             dt.min(self.msd_dt_limit())
@@ -563,10 +606,15 @@ impl CompressibleSolver {
             }
         }
         let vol = mesh.cell_volumes();
-        Ok((0..mesh.n_cells())
+        let dt = (0..mesh.n_cells())
             .map(|c| 2.0 * vol[c] / sum[c])
             .fold(f64::INFINITY, f64::min)
-            * self.settings.cfl)
+            * self.settings.cfl;
+        Ok(if self.sponge.is_some() {
+            dt.min(self.sponge_dt_limit())
+        } else {
+            dt
+        })
     }
 
     /// The normal mesh speed of every face in the last [`Self::step_ale`] (`W_f / (dt |S_f|)`), while no [`Self::step`] and
@@ -1060,6 +1108,9 @@ impl CompressibleSolver {
 
     /// Advance one step of size `dt`.
     pub fn step(&mut self, dt: f64) -> Result<()> {
+        if self.sponge.is_some() && self.msd.is_some() {
+            return self.step_walled_sponged(dt);
+        }
         if self.sponge.is_some() {
             return self.step_sponged(dt);
         }
@@ -1239,12 +1290,7 @@ impl CompressibleSolver {
         let Some(st) = self.msd.as_ref() else {
             return Err(Error::Numerical("step_walled: no wall is set".into()));
         };
-        let lim = self.msd_dt_limit();
-        if dt > lim * (1.0 + 1e-12) {
-            return Err(Error::Numerical(format!(
-                "step: the step {dt} is above the stability limit {lim} of the mass-spring-damper wall (ADR 0243 D5); use max_dt()"
-            )));
-        }
+        self.check_wall_step(dt)?;
         let n = self.u.len();
         let nb = st.xi.len();
         let rhs = |u: &[Cons], xi: &[f64], v: &[f64]| -> Result<(Vec<Cons>, Vec<f64>, Vec<f64>)> {
@@ -1308,6 +1354,96 @@ impl CompressibleSolver {
         if let Some(st) = self.msd.as_mut() {
             st.xi = x_new;
             st.v = v_new;
+        }
+        self.time += dt;
+        self.steps += 1;
+        Ok(())
+    }
+
+    /// The refusal of a step above [`Self::msd_dt_limit`] (ADR 0243 D5).
+    fn check_wall_step(&self, dt: f64) -> Result<()> {
+        let lim = self.msd_dt_limit();
+        if dt > lim * (1.0 + 1e-12) {
+            return Err(Error::Numerical(format!(
+                "step: the step {dt} is above the stability limit {lim} of the mass-spring-damper wall (ADR 0243 D5); use max_dt()"
+            )));
+        }
+        Ok(())
+    }
+
+    /// [`Self::step`] with a sponge and mass-spring-damper walls together (F-330, ADR 1429 D4): the residual of a stage has
+    /// the wall faces of `step_walled` and the source of `step_sponged`, and the conserved state, the memories of the sponge
+    /// and the wall state `(xi, v)` are advanced with the same stage weights, in the operations of those two steps.
+    fn step_walled_sponged(&mut self, dt: f64) -> Result<()> {
+        /// Everything the step advances, or its rates.
+        struct Stage {
+            u: Vec<Cons>,
+            mem: SpongeMemories,
+            xi: Vec<f64>,
+            v: Vec<f64>,
+        }
+        /// `a x + b y + c r` on everything.
+        fn mix(a: f64, x: &Stage, b: f64, y: &Stage, c: f64, r: &Stage) -> Stage {
+            let s = |x: &[f64], y: &[f64], r: &[f64]| -> Vec<f64> {
+                (0..x.len()).map(|i| a * x[i] + b * y[i] + c * r[i]).collect()
+            };
+            Stage {
+                u: (0..x.u.len())
+                    .map(|i| std::array::from_fn(|k| a * x.u[i][k] + b * y.u[i][k] + c * r.u[i][k]))
+                    .collect(),
+                mem: SpongeMemories {
+                    q: s(&x.mem.q, &y.mem.q, &r.mem.q),
+                    r: s(&x.mem.r, &y.mem.r, &r.mem.r),
+                    m: (0..x.mem.m.len())
+                        .map(|i| std::array::from_fn(|k| a * x.mem.m[i][k] + b * y.mem.m[i][k] + c * r.mem.m[i][k]))
+                        .collect(),
+                },
+                xi: s(&x.xi, &y.xi, &r.xi),
+                v: s(&x.v, &y.v, &r.v),
+            }
+        }
+        self.check_wall_step(dt)?;
+        let (Some(sp), Some(st)) = (self.sponge.as_ref(), self.msd.as_ref()) else {
+            return Err(Error::Numerical(
+                "step_walled_sponged: a sponge and a wall are needed".into(),
+            ));
+        };
+        let rhs = |s: &Stage| -> Result<Stage> {
+            let (faces, xi, v) = self.msd_faces(&s.u, &s.xi, &s.v)?;
+            let mut u = self.residual_walled(&s.u, Some(&faces))?;
+            let mem = match &sp.form {
+                SpongeForm::MatchedShifted(o) => {
+                    sponge::add_source_shifted(&self.geom, self.gas, sp, o, &self.sponge_rate2, &s.u, &s.mem, &mut u)
+                }
+                _ => SpongeMemories {
+                    q: sponge::add_source(&self.geom, self.gas, sp, &s.u, &s.mem.q, &mut u),
+                    ..Default::default()
+                },
+            };
+            Ok(Stage { u, mem, xi, v })
+        };
+        let s0 = Stage {
+            u: self.u.clone(),
+            mem: self.sponge_memories(),
+            xi: st.xi.clone(),
+            v: st.v.clone(),
+        };
+        let s1 = mix(1.0, &s0, 0.0, &s0, dt, &rhs(&s0)?);
+        let new = match self.settings.rk {
+            RkScheme::Euler => s1,
+            RkScheme::Rk2 => mix(0.5, &s0, 0.5, &s1, 0.5 * dt, &rhs(&s1)?),
+            RkScheme::Rk3 => {
+                let s2 = mix(0.75, &s0, 0.25, &s1, 0.25 * dt, &rhs(&s1)?);
+                mix(1.0 / 3.0, &s0, 2.0 / 3.0, &s2, 2.0 / 3.0 * dt, &rhs(&s2)?)
+            }
+        };
+        self.u = new.u;
+        self.sponge_q = new.mem.q;
+        self.sponge_r = new.mem.r;
+        self.sponge_m = new.mem.m;
+        if let Some(st) = self.msd.as_mut() {
+            st.xi = new.xi;
+            st.v = new.v;
         }
         self.time += dt;
         self.steps += 1;

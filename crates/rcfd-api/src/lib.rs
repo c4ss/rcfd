@@ -75,6 +75,7 @@ pub mod sim;
 pub mod solid_case;
 pub mod solid_parallel;
 pub mod sources;
+mod sponge_opts;
 pub mod stats;
 pub mod steep_faces;
 pub mod study;

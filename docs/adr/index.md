@@ -72,7 +72,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1202](1202-f054-registration-one-step-methane-flame-temperature.md) | F-054 registration: the one-step methane mechanism's complete-combustion temperature | REGISTERED | 2026-12-16 | 2 | F-054 | partial |
 | [1203](1203-f129-registration-a-documented-flamelet-table-file.md) | F-129 registration: a documented flamelet table file, its writer and its reader | REGISTERED | 2026-12-16 | 1 | F-129 | partial |
 
-## Compressible flow and acoustics (16)
+## Compressible flow and acoustics (17)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -92,6 +92,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0783](0783-f451-registration-the-rcfd-duct-modes-command.md) | F-451 registration: the `rcfd duct-modes` command (its arguments and output, the bit-for-bit check against the library on the X1 field of ADR 0351, the two located errors with their texts, the mutations) | REGISTERED | 2026-11-23 | 1 | F-451 | done |
 | [1033](1033-f480-registration-axial-velocity-in-the-surface-series-format.md) | F-480 registration: the axial velocity in the surface-series format, and the one-section split of the wave drive | REGISTERED | 2026-12-05 | 1 | F-480 | done |
 | [1159](1159-f221-registration-the-surviving-mutations-on-the-current-head.md) | F-221 registration: the surviving mutations MU3 and MU6 on the current head | REGISTERED | 2026-12-16 | 2 | F-221 | partial |
+| [1429](1429-f330-registration-case-keys-of-the-impedance-boundary-sponge-and-spring-wall.md) | F-330 registration: case keys for the compressible impedance boundary, the sponge layer and the mass-spring-damper wall | REGISTERED | 2026-12-23 | 1 | F-330 | todo |
 
 ## Multiphase and particles (16)
 

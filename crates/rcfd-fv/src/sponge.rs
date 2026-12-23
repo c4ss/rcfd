@@ -18,7 +18,8 @@
 //! damping of the momentum along the layer (`along`, a fraction of the layer rate; it is a mismatch and reflects about
 //! `1.3 along` of a pulse arriving at 60 degrees, DR12).
 //!
-//! The source is explicit: `rate dt` must stay well below 2.5 (SSP-RK3).
+//! The source is explicit: `rate dt` must stay well below 2.5 (SSP-RK3); `CompressibleSolver::max_dt` keeps it at 1 or
+//! below (F-330, ADR 1429 D7).
 
 use crate::geometry::FvGeometry;
 use crate::riemann::{to_prim, Cons, Gas, Prim};
