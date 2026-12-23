@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1323",
+  "item": "F-1162",
+  "base": "d1659c0e4aef8b587d275a364ef6a18152b6dffd",
+  "status": "done",
+  "note": "ADR 1323, 2026-12-23, done: errors_catalogue_adr0730 tells test sources by their path below crates/; in a copy whose path contains 'tests' the file passes where the earlier one failed, and it finds the same 30 entries of code and file as in a copy without the word and as the earlier test did there; the mutation that reads the full path again is caught in any checkout by a new test of the path rule. The maintainer allowed the edit of the existing test (answer of 2026-12-05, 32 a).",
+  "follow_ups": []
+}
