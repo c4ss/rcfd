@@ -1066,6 +1066,22 @@ pub fn case_schema() -> Schema {
                 .doc("PIMPLE outer iterations per time step"),
         )
         .field(
+            "outer_tolerance",
+            Schema::float(0.0)
+                .range(0.0, 1.0)
+                .doc("End the outer iterations of a pimple time step by a tolerance (F-692, ADR 1388; ADR 0458): once the largest pressure change of an iteration is at most this fraction of a first iteration's change (outer_scale_window), one last iteration is run and the step ends; solver.n_outer, which must then be above 1, is the cap. 0 (default) = off, exactly n_outer iterations. Use it where the coupling of pressure and velocity must be converged in every step, for example for second order in time with bdf2 (docs/case-schema.md says what it costs). Every iteration event then has outer_iterations and outer_cap (the step ended at the cap without meeting the tolerance), and finish a summary. Needs solver.algorithm = pimple; not with variable density, VOF or mesh.overset (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "outer_scale_window",
+            Schema::int(18)
+                .at_least(1.0)
+                .doc("What solver.outer_tolerance is a fraction of (F-692, ADR 1388; ADR 0617): the largest first-iteration pressure change of this many time steps, the present one included. Default 18: in a periodic flow of 100 steps a period the scale then never falls below half of its largest value, where a step's own change vanishes twice a period. 1 = the change of the step itself. Another value than 18 needs solver.outer_tolerance; a rotation with coupling.scheme = implicit needs 1 (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "n_correctors",
             Schema::int(2)
                 .range(1.0, 10.0)

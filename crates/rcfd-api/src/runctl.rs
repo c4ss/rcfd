@@ -542,6 +542,11 @@ pub fn drive(
             body["correctors"] = json!(n);
             body["corrector_cap"] = json!(capped);
         }
+        if let Some((n, capped)) = lock_sim(sim).outer_status() {
+            // ADR 1388 D5: only with solver.outer_tolerance
+            body["outer_iterations"] = json!(n);
+            body["outer_cap"] = json!(capped);
+        }
         if opts.status_monitors {
             // opt-in (ADR 0130 D5): the report values this step appended to the monitor store
             let m: serde_json::Map<String, Value> = lock_sim(sim)
@@ -613,6 +618,10 @@ pub fn drive(
     }
     if let Some(g) = growth {
         body["residual_growth"] = g.to_json(true);
+    }
+    if let Some(c) = lock_sim(sim).outer_summary() {
+        // ADR 1388 D5: only with solver.outer_tolerance
+        body["outer_iterations"] = c;
     }
     if outcome.state == "diverged" {
         // machine-readable record of the guard trip (ADR 0077)
