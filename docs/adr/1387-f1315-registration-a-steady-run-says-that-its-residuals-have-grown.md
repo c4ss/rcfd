@@ -96,3 +96,57 @@ The small case of A6 is found by trying, with the measure as fixed here; what wa
 - The residuals of energy, turbulence and scalars; the monitors; transient runs; the inner steps of the adaptive loop of `[mesh.adapt]`.
 - A continued run looks only at its own iterations.
 - Whether `face_flux` should be the default: F-1316.
+
+## Addendum 1 (2026-12-23): the results
+
+**A steady run that has left its solution now says so, in `rcfd run`, in its result record and in the MCP answers, and every shipped steady case keeps its bytes.** The passage of ADR 1377 is told at iteration 199, 158 after its lowest residual; before, it ran on to iteration 6000 in silence.
+
+What it says, at the end of that run:
+
+> warning: the pressure residual has grown: lowest 1.28e-2 at iteration 41, largest since 6.42e-1 at iteration 591, 50 times; the run has left its solution or never reached one, so its reported numbers (forces, pressure drop, fields) are not a solution; the mesh has faces of up to 73.4 degrees, where simplec can leave its solution: try solver.velocity_correction = "face_flux" (ADR 0084, ADR 1377)
+
+Code as in commit 478daa86b. Flow runs: `ubuntu-24.04`, x86_64, four threads, run 51257655646. Tests: `windows-latest`, run 51257655834, and 51262007650 for one test (below).
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| A1 the 12 recorded histories that grow | all called grown; G within 300 of its lowest value | 12 of 12; G at 199, lowest at 41: 158 | yes |
+| A2 the recorded ones that settle or cycle | none called grown | 0 of 11; also not C1 | yes |
+| A3 the shipped steady cases, base and branch | no message; equal bytes | 22 cases, 0 messages, all files equal | yes |
+| A4 G by `rcfd run`, cap 600 | as registered | exit 5; event at 199, 158 after the lowest value; all words in the reason, the `finish` object, the last warning and the report page; `monitors.json`, `monitors.csv` and `solution.vtu` equal to the base | yes |
+| A5 G with `steady_divergence_guard = "residual_growth"` | exit 6, `diverged`, ended at the iteration of A4 | exit 6, `diverged`, ended at 199 | yes |
+| A6 the small case: `run_headless`, `read_status_stream`, session status and log; `read_metrics`, `run_status` | the sentence in each | in each | yes |
+| A7 the advice | only with all three conditions | present at 73.4 and 55.0 degrees; absent at 54.9, with `simple`, `coupled` and `face_flux` | yes |
+| N1, N2 | as registered | as registered | yes |
+| X | 0 failed | 374 passed, 0 failed, 13 ignored in 33 test binaries, this item's own tests in `rcfd-api` and `rcfd-cli` included | yes |
+
+**A3 in detail.** `packed_bed` (1700 iterations) and the FAN-01 example (1500) end with exit code 5 as before and get no message; the other cases converge or end by themselves. The 22 are every case that is not `piso` or `pimple`; `sod` and `wedge` among them are transient, so 20 are steady. `cases/cavity/adapt_re100` is one of these, but the watch does not see the inner steps of its adaptive loop: for it the row shows only that nothing changed.
+
+**A4 in detail.** Against the base the status stream has one more event (the warning), and in the `finish` event a longer `reason` and the new object; the report page has one more row. Nothing else in them differs but the wall times and the sequence numbers after the new event.
+
+**The small case.** Looked for with the measure as registered: small fan passages (refused by the mesh checks), the lid-driven cavity with both relaxation factors at 1 or near it, and a ramp of 40 to 60 degrees with viscosities from 0.01 to 1. The cavity and the steep ramp are high from the first iteration and are **not** called grown, as "Not covered" says. Three of the tried cases ended with exit code 6 by the guard that exists; the others converge or reach the cap. None of them falls first and grows afterwards.
+What is used: the ramp of 60 degrees, viscosity 0.5, 800 cells, taken to 1e-7 with `face_flux` and continued with `gradient`. It falls to 1.3e-10 and then leaves the solution, as W did in ADR 1377.
+
+**Changed from the registered design**
+
+- Factors of 10000 and more are written as 8.3e5 and not in full.
+- The first hosted run (51253917552) was made with the code before this change of the text and before the advice became a function of its own. Its rows A3 and A5 gave the same results; the numbers above are those of the final code.
+- The first run of the MCP test failed: the test read the exit code at the wrong place of the `wait_run` answer. The test was corrected (478daa86b, no product code) and passed in run 51262007650.
+- With the opt-in stop the reason says everything, so no separate warning event is sent.
+
+**Mutations.** MU1 (committed): caught by n1 and n2. MU2: caught by a5 and a6.
+
+**With F-1281** (2ebcb16e6): `git merge-tree` of the two branches gives no conflict. `runctl.rs` is changed at the end of `drive` only: the warning during the run uses the list of run-time warnings that `drive` reads already.
+
+**Additive golden edits.** `apps/studio-web/capabilities/inventory.json`, one line: the `enum` of `case:solver.steady_divergence_guard` is `["on","off","residual_growth"]`, it was `["on","off"]`. `docs/studio-coverage.md` does not change. The vitest check of the inventory was not run. No golden pins the record of a run that has grown.
+
+**Not covered, beside the registered list.** The advice of the steady guard (ADR 0077) to lower the relaxation factors, which ADR 1377 found to make this growth faster, is not changed. A run that this guard ends keeps the guard's own reason, without the new sentence. A run ended by `max_steps` or by a stop request after it has grown gets the sentence by the same code; that was not measured.
+
+Size (actual): done; 0; 1; 0; 300000
+
+**Decision by the rule: done.**
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1387, 2026-12-23, done: a steady run whose velocity or pressure residual has been above ten times its lowest held level for 50 iterations says so in words, with both iterations, the factor and that the numbers are not a solution: a warning event during the run, then the reason and residual_growth of the finish event, the last warning of rcfd run, the report page, run_headless, read_status_stream, run_status and read_metrics. It names velocity_correction = "face_flux" only for simplec with the gradient correction on faces of 55 degrees or more. The default passage of ADR 1377 is told at iteration 199, 158 after its lowest residual; 12 of 12 recorded growing runs are found, none of the 11 that settle or cycle, none of the 22 shipped cases run, whose files stay equal byte for byte. Ending the run early is opt-in: solver.steady_divergence_guard = "residual_growth" (exit code 6). Not reported: growth below ten times and residuals high from the start.
