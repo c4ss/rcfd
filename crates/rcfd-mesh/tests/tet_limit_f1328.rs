@@ -227,7 +227,8 @@ fn b1_a_mesh_within_the_limit_is_not_touched() {
     assert!(within >= 7);
 }
 
-/// S2: the repair keeps the size asked for: circumradius at most 1.5 h (T6 of ADR 0030) or what it was without the repair.
+/// S2: the repair keeps the size asked for, by T6 of ADR 0030: circumradius at most 1.5 h (or what it was without the repair),
+/// 0.3 to 3 times the cells of regular tetrahedra of edge h.
 #[test]
 fn s2_the_repair_keeps_the_size() {
     for r in set_r() {
@@ -247,6 +248,13 @@ fn s2_the_repair_keeps_the_size() {
             on.1
         );
         assert!(on.0 <= (1.5 * h).max(off.0), "{}: {} for h {h}", r.name, on.0);
+        let nominal = s.enclosed_volume() / (h.powi(3) / (6.0 * 2f64.sqrt()));
+        let n = on.1 as f64;
+        assert!(
+            n >= 0.3 * nominal && n <= 3.0 * nominal,
+            "{}: {n} cells, nominal {nominal:.0}",
+            r.name
+        );
     }
 }
 
