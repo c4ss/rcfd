@@ -142,3 +142,9 @@ None.
 Proposed status: done.
 
 > ADR 1409, 2026-12-23, done: solver.independent_of_numbering (default false, not in hash or text) makes the call Simulation::set_independent_of_numbering when a case is built, on every route, [mesh.adapt] and the coarse pre-solve too. Key and call give the same bits on seven kinds of run; a case without the key keeps hash, text, field bits and restart file. Located errors at the key: coupled, variable density, VOF, [mesh.overset], [cosim]. RotorDeformation has the same switch (DeformingRotorJoin::with_independent_smoothing): a rotor tilted in its reference position and deformed agrees to 2.2e-13 for two renumberings, 7e-6 in the cell centres without it. The call now refuses rotor walls already displaced and a [mesh.adapt] run before its loop. Restart: entry only when on, a missing one means off, a run goes on with its own value and the report names the difference. Studio inventory +1 row; no existing test edited.
+
+## Addendum 2 (2026-12-23): two older mutation patches
+
+`checkbatch.sh` found that two patches of ADR 1294 and ADR 1297 (`sliding_deforming_case_f1044.mutation.patch`, `sliding_point_numbering_f1044.mutation.patch`) no longer applied to `sim/sliding_deforming.rs`. The patches stay as they are; the code was
+rearranged so that they apply (`Deformation::run` takes the switch after building the run without the key). Afterwards, on that code: every row of `numbering_key_f1309.rs` met, B0 equal to the base for all sets, and `baseline_hashes`, `sliding_deforming_case_f1044`,
+`sliding_point_numbering_f1044`, `sst_dynamic_mesh_f1048`, `sliding_case_f303` pass (41 passed, 0 failed). The other programs of X and the mutations ran on the code before it.

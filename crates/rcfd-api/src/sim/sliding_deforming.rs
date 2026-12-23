@@ -285,8 +285,19 @@ fn check_held(d: &Displacement, held: &[Vec3], t: f64) -> Result<(), String> {
 impl Deformation {
     /// The run of `join`, which holds the start mesh, turned by `source`.
     pub(super) fn run(self, join: SlidingJoin, source: Prescribed) -> Result<DeformingRun, Vec<Diagnostic>> {
+        let independent = self.independent;
+        let run = self.without_the_key(join, source)?;
+        if !independent {
+            return Ok(run);
+        }
+        let join = run.join.with_independent_smoothing().map_err(|e| diag(TABLE, e))?;
+        Ok(DeformingRun { join, ..run })
+    }
+
+    /// [`run`](Self::run) of a case without `solver.independent_of_numbering`.
+    fn without_the_key(self, join: SlidingJoin, source: Prescribed) -> Result<DeformingRun, Vec<Diagnostic>> {
         let d = self.displacement.clone();
-        let mut join = DeformingRotorJoin::new(
+        let join = DeformingRotorJoin::new(
             join,
             self.moving,
             Box::new(move |x, t| d.at(x, t)),
@@ -298,9 +309,6 @@ impl Deformation {
         .map_err(|e| diag(TABLE, e))?
         // an imported mesh gives the run of the generator (ADR 1297)
         .independent_of_numbering();
-        if self.independent {
-            join = join.with_independent_smoothing().map_err(|e| diag(TABLE, e))?;
-        }
         Ok(DeformingRun {
             join,
             source,
