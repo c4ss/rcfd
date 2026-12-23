@@ -1,0 +1,121 @@
+# ADR 1395: F-1317 registration: restart files of laminar runs that hold their whole state
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1317 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1317-laminar-restart-state.md` ([the brief](briefs/f1317-laminar-restart-state.md)) under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1317-laminar-restart-state` at d73ce1749. Scratch folder `E:/projects/cfd/w49i-work/f1317-scratch`.
+
+Size (agent): done; 0; 0; 0; 400000
+
+## Acceptance, by clause
+
+- **a** a steady `simplec` run in a rotating frame, stopped and continued, gives the bits of the uninterrupted run;
+- **b** the same with `solver.bulk_velocity`;
+- **c** a steady run with scalars, chemistry, radiation or another state that the file does not hold writes none and says which;
+- **d** files written before stay readable;
+- added by the lead: **e** the table of every carried state by run type; **f** the size of today's silent difference, one run per gap; **g** an old file is continued as today and says in words what is missing; files of runs without a gap keep their bytes; **h** what an older program says to a new file.
+
+## The state carried between iterations, read from the source at d73ce1749
+
+"file": in the restart file today. "rebuilt": made anew, exactly, from what is in the file and from the case, before it is read. "**gap**": read by the next iteration or step, not in the file. "report": not in the file, read by monitors, warnings or stopping rules only, not by the fields.
+
+**Steady laminar (`simple`, `simplec`)**, `crates/rcfd-fv/src/simple.rs`, `Simulation::step`:
+
+| State | Today | Read by |
+| --- | --- | --- |
+| `u`, `p`, `phi`, iteration number, `T` | file | everything |
+| `wall_grad`, wall pressure gradient of the last iteration | **gap** with `simplec` in a rotating frame or with another source that sets `wall_pressure_trapezoid` | wall pressure of the next iteration |
+| `body_ratio` (`rAU / rAtU`) | **gap** with `simplec` and any body force: `physics.body_force`, buoyancy, a source, the driver, a user momentum source | wall pressure where the velocity is fixed. With `simple` it is 1 exactly |
+| `driver.accel` | **gap** with `solver.bulk_velocity` | the body force of the next iteration |
+| `pseudo_control`: scale and last residual | **gap** with `solver.pseudo_control` | the pseudo time step |
+| `jump_state`, the relaxed jump per face | **gap** with fans, porous jumps, exchangers with a loss | the gradient correction |
+| lumped components: `dp_used` (fan), `p_used` (fan boundary, network) | **gap** with a relaxation below 1; the network always | the jump, the patch pressure |
+| boundary catalogue: `p_old` (vent, total pressure, radial equilibrium), `p_t` and `prev` (target mass flow), `first` | **gap** | the relaxed patch pressures |
+| boundary catalogue: the boundary velocity under the condition of the last iteration | **gap** | dynamic pressure, swirl and normal speed of the next refresh |
+| `rheology.prev`, face viscosity | **gap** with `rheology.relax` below 1 | the relaxed viscosity |
+| the iteration number of a prescribed flow (`frozen_iter`) | **gap** in the count, not in the field | the iteration cap |
+| scalars and species | **gap** | their equations; chemistry; the heat release |
+| P1 radiation: `G` | **gap** (start value of its solve) | the energy equation. Rosseland carries nothing |
+| electric potential | **gap** (start value of its solve) | Joule heat |
+| two-way particles: relaxed forces and heat; mixing plane: installed values and count of exchanges | **gap** | momentum, energy; the two patches |
+| face viscosity of a law, conductivity, heat sources, body forces, sinks, frame flux, thermocapillary stress, the bodies of zone sources | rebuilt | |
+| the memory of a user function (WebAssembly) | cannot be known | the function itself, if it keeps values |
+| `history`, divergence guard, growth watch, monitors and stopping windows, clipped cells | report | |
+| test-only: `dc_state` | not reached by a case | |
+| an adapting mesh | no file today | |
+
+**Transient laminar (`piso`, `pimple`)**, `crates/rcfd-fv/src/pimple.rs`: energy, scalars, chemistry, solids, statistics, rheology, catalogue conditions, user functions, particles, the fractional step, a sliding or overset mesh and a turning frame write no file today.
+
+| State | Today | Read by |
+| --- | --- | --- |
+| `u`, `p`, `phi`, time, step number, old levels and their steps, last step record | file | everything; the Courant step |
+| the step controller (`dt_next`, counts) | file | the next step |
+| rotating frame and porous sources, expression conditions | rebuilt in every outer iteration or step | |
+| lumped components, as above | **gap** | the jump, the patch pressure |
+| the adaptive corrector count: count, estimate schedule, mode, growth monitor, `last_dt` | **gap** with `solver.corrector_control = "adaptive"` | the number of correctors |
+| mixing plane | **gap** | the two patches; the count of steps starts anew too |
+| a dynamic mesh: points, mesh motion, body | **gap**: the file is written on the moved mesh and refused, or *transferred*, when it is read | everything |
+| pressure-lag estimates | report | warnings, or a stop with `raise`; they are made anew |
+| `outer_firsts`, `start_projected`, `fs_q`, `ale`, `seam_ddt` | not reached by a run that writes a file | |
+
+**Turbulent files** (ADR 1383) hold the first three gaps. They share the controllers, components and catalogue conditions; ADR 1383 D5 left those out.
+
+**Known before this registration**: the probe of ADR 1383, up to 2e-15 in a rotating frame with `simplec`. No size of any other gap is known.
+
+## Design
+
+**D1, hold what is small, refuse what is another equation.** The file gets the state of the solver and of its boundary conditions: `wall_grad`, `body_ratio`, `accel`, the two controllers, `jump_state`, the component values, the catalogue state with its boundary velocity, the last viscosity, the number of a prescribed flow. Written only when the case reads it, so a run without a gap writes the bytes of today. Refused, by name: scalars or species, chemistry, P1 radiation, an electric potential, phase change, two-way particles, a mixing plane, an adapting mesh, a dynamic mesh.
+
+- *Rosseland radiation* carries nothing, so its file is exact today and stays; refusing it would take away something that works.
+- *Prescribed flow with solids* (steady): its temperature is in the file; it stays and gets its number.
+- *User functions* (steady): a file is written, as today. Nearly every compiled module has a memory, so refusing would end restarts for all of them, and whether a module keeps values cannot be seen. The page says that such a module must not. Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+**D2, the same kind.** The new sections are additions to `rcfd-sim-checkpoint`, version 1. ADR 1383 made a new kind because an older program would have dropped the whole turbulence state. Here an older program that reads a new file does what it does with its own files: it goes on with today's difference. A refusal would be worse for the user. It cannot say anything; the page does.
+
+**D3, reading.** A section that is there is checked for its length and refused by name if it is wrong, with the simulation unchanged. A state that this case reads and the file lacks starts anew, as today, and gives one `warning` event of `kind = "restart_state_missing"` that names it, also on the error stream of `rcfd run`; the report of `restart_from` gets `missing`. The same words serve a file of an older rcfd and a file of a case without that setting. A section that the case does not read is ignored.
+
+**D4, saying why no file is written.** The driver's message gets the reason. Where a file was written until now (the refusals of D1), the warning is given at the end of a run that ends by itself too; for all other runs the message and its occasions stay as they are. `supports_checkpoint` and `save_checkpoint` follow the same rule for these laminar runs.
+
+**D5, turbulent files** get the same additional sections, since they share the code. A turbulent run without these settings writes the bytes of today.
+
+**D6, continuing with changed settings**: a chain, the design loop on the runner and `--continue-from` with another speed now start from the lagged state too. They reach the same solution by other iterates than before. This is what the item asks for; it is no default of a fresh run.
+
+## Checks
+
+A **bits** row is that of ADR 1383: 12 iterations or steps, a file, 12 more; a new simulation loads the file and makes the last 12; `u`, `p`, `T`, the flux, time and number have equal bits after loading and at the end. "Row 1" is "Bit-identity" of [the tolerance table](../process/tolerances.md).
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B1 | a | `simplec` in a rotating frame on the sector with cyclic seams of ADR 1383 | 0 differing bits | acceptance; row 1 | 0 | exact | code verification |
+| B2 | b | `simplec` and `simple` with `solver.bulk_velocity` | 0 | acceptance; row 1 | 0 | exact | code verification |
+| B3 | c, e | steady, each gap that is held: buoyancy; `physics.body_force`; `pseudo_control` ser and ser2; fan, porous jump, fan boundary, network; vent, total pressure, radial equilibrium, target mass flow; `rheology.relax` below 1; prescribed flow with solids; Rosseland | 0 | row 1 | 0 | exact | code verification |
+| B4 | e | transient: components; the adaptive corrector count | 0 | row 1 | 0 | exact | code verification |
+| B5 | e | k-omega SST, steady, with the target mass flow and with a fan | 0 | row 1 | 0 | exact | code verification |
+| N1 | e | negative control: each new section removed, one at a time: the continued run differs from the uninterrupted one | differs, each | the table above | differs | exact | code verification (negative control) |
+| N2 | d | each new section with a wrong length: refused with its name, simulation unchanged | refused | D3 | refused | exact | code verification |
+| R1 | c | each refusal of D1 that a small case can reach: `supports_restart` and `supports_checkpoint` false, `save_restart` and `save_checkpoint` give an error with the name, the driver writes no file and gives the warning with the name, for a run that is interrupted and for one that ends by itself | refused | acceptance | refused | exact | code verification |
+| O1 | d, g | files written by the program of d73ce1749 for B1, B2 and one of B3: the new program continues them; bits of its result against the old program's | 0 | acceptance ("stay readable"; "as today"); row 1 | 0 | exact | unchanged default output |
+| O2 | g | the same: exactly one warning, which names the missing state; none for a new file and none for an old file of a run without a gap | as said | acceptance | as said | exact | code verification |
+| O3 | g | files of runs without a gap (cavity `simplec`, `simple`; buoyancy with `simple`; transient `piso` BDF2; k-omega SST in a rotating frame), old program against new | equal bytes | acceptance; row 1 | equal | exact | unchanged default output |
+| O4 | h | the old program given new files of B1, B2, B3: exit code, words, and its result against its own file's | read, no word, 0 differing bits | D2; row 1 | 0 | exact | code verification |
+| P1 | a, b | through `rcfd run --max-steps`, then `--continue-from`, `--restart-from`, `rcfd restart`, and a chain of two stages, for B1 and B2: the final `restart.rcfd` against the uninterrupted run's | equal bytes | acceptance; row 1 | equal | exact | code verification |
+| M1 | f | today's difference, program of d73ce1749, one run per gap, refused ones included: 40 iterations, a file, then the largest difference of `u` and `p` over their largest value (`T` or the scalar where it is the gap) after 1, 10 and 40 more, and after both runs have met 1e-10 or made 2000 iterations | measured | brief (2) | 1e-15 to 1 | none | solution verification |
+| H | d | `baseline_hashes` (shared solver files change) | unchanged | rule 3 | unchanged | exact | unchanged default output |
+| X | d | unedited, 0 failed: `runctl`, `restart_w19c`, `turbulent_restart_f1314` (three crates), `chain_w19c` (two), `interpolate`, `timectl_tree`, `end_time_snap_w48z`, `fractional_tree`, `particle_run`, `w19c_run_control`, `run_control`, `max_steps_f287`, `continue_f287`, `design_f287`, `residual_growth_f1315`, `docs_site`, unit tests of `rcfd-api` and `rcfd-fv` | 0 failed | rule 7 | 0 | exact | unchanged default output |
+
+O1, O3 and O4 need the old program, so they run here once and are recorded. A fixture from the old program for B1 keeps O2 in the suite.
+
+**Mutations**: MU1 `body_ratio` not restored (B1, B3 buoyancy); MU2 `accel` not restored (B2); MU3 `pseudo_control` not restored (B3); MU4 the boundary velocity of the catalogue not restored (B3); MU5 no warning for a missing state (O2); MU6 a steady run with scalars writes a file (R1). MU1 is committed.
+
+If an existing test asserts what this item changes, I stop with its exact text.
+
+## Decision rule
+
+**Done** if every row but M1 is met. **Partial** if a bits row misses for a state that is not named in the acceptance; that state is then refused or named on the page, never left silent. A gap found later that the table lacks is added by an amendment.
+
+## Not covered
+
+Engines without a restart file (compressible, variable density, coupled, VOF); restart files of runs with scalars, chemistry, P1 radiation, particles or a mixing plane; transient runs with energy; stopping windows of `convergence` conditions, which start anew; the transfer to another mesh.
+
+## Open questions for the maintainer
+
+None.
