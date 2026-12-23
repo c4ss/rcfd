@@ -74,14 +74,14 @@ fn renumbered(mesh: &Mesh, seed: u64) -> Mesh {
     Mesh::from_topology(t).unwrap()
 }
 
-/// The blocks of ADR 1294's pair P3, the cells of the rotor tilted against the planes `zmin` and `zmax` (ADR 1409, TR).
+/// The blocks of ADR 1294's pair P3, the cells of the rotor tilted against the planes `zmin` and `zmax` (ADR 1409, TR with amendment 1).
 fn blocks() -> [Mesh; 2] {
     let block = |n: [usize; 3], a, b| annulus_3d(n[0], n[1], n[2], a, b, 0.4, 0.0, Grading::Uniform).unwrap();
     let rotor = block([48, 4, 2], 1.0, 1.5);
     let tilted = |&[x, y, z]: &Vec3| {
         let (r, s) = (x.hypot(y), z / 0.4);
-        let angle = y.atan2(x) + 0.3 * (1.5 - r) / 0.5 * s;
-        let to = r + 0.12 * s * (PI * (r - 1.0) / 0.5).sin();
+        let angle = y.atan2(x) + 0.15 * (1.5 - r) / 0.5 * s;
+        let to = r - 0.08 * s * (PI * (r - 1.0) / 0.5).sin();
         [to * angle.cos(), to * angle.sin(), z]
     };
     let points = rotor.points().iter().map(tilted).collect();

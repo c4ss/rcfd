@@ -323,11 +323,11 @@ fn blocks() -> [Mesh; 2] {
     [block([48, 4, 2], 1.0, 1.5), block([40, 4, 3], 1.5, 2.0)]
 }
 
-/// The reference position of the tilted rotor (ADR 1409, TR): the interface and the end planes stay.
+/// The reference position of the tilted rotor (ADR 1409, TR with amendment 1): the interface and the end planes stay.
 fn tilted([x, y, z]: Vec3) -> Vec3 {
     let (r, s) = (x.hypot(y), z / 0.4);
-    let angle = y.atan2(x) + 0.3 * (1.5 - r) / 0.5 * s;
-    let to = r + 0.12 * s * (PI * (r - 1.0) / 0.5).sin();
+    let angle = y.atan2(x) + 0.15 * (1.5 - r) / 0.5 * s;
+    let to = r - 0.08 * s * (PI * (r - 1.0) / 0.5).sin();
     [to * angle.cos(), to * angle.sin(), z]
 }
 
