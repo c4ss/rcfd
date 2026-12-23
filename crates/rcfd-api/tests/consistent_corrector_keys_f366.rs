@@ -550,6 +550,7 @@ lz = 0.1
 motion = "rotor"
 [motions.rotor]
 region = "rotor"
+kind = "prescribed"
 axis = [0.0, 0.0, 1.0]
 angular_velocity = 1.0
 [physics]
