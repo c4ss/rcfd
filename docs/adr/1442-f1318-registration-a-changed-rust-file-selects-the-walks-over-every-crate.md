@@ -70,3 +70,14 @@ On a scratch copy, one run of the new test file each: M1 the walks only where th
 ## Not covered
 
 A test that walks Rust files without the literal, or that names the extension in another way. A `.rs` file outside `crates/` (`python/rcfd-py`), which `policy` does not walk either. The `cargo test` runs that push_main's own crate rule plans. That `policy` finds unsafe code: its own business, not run here. The full gate, which selects nothing, stays the backstop.
+
+## Amendment 1 (2026-12-23), after the runs of R1, R2, C1, C2, E1 and U1
+
+U1 is missed as written: three files stop at `import yaml`, not two. The third, `test_gate_linux_f1343.py`, came after ADR 1322, whose count I copied without looking. The limit of U1 stays and its miss is recorded. Two rows are added, written before their runs:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| U1b | - | the files that fault in U1, run on a copy of the base (ddd3c321a) | each stops there with the same fault, so no test that passes at the base fails at the head | rule 7; ADR 1322, U1 | the same three | exact | unchanged default output |
+| E2 | e | the head's tree, one changed `src/lib.rs` (or `main.rs`) at a time, for each crate: binaries and seconds selected by B and by the head | reported | the lead's message: the cost per change | at most 8 more | none (reported) | solution verification |
+
+The decision rule reads U1b in place of U1.
