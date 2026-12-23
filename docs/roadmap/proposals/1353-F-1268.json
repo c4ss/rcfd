@@ -8,14 +8,6 @@
   "gap": "Missed: control K2 of the hinged body has no value, since without the opt-in its strong coupling does not converge (it does with it); MU8 and MU9 were not caught by the row named for them, K5 and V1, written after, catch them. The renumbered case files show the planes only, not the cut. No case row for the compressible run. Not covered: smoothing inside RotorDeformation, another order of cells or faces, variable-density, VOF, coupled, overset. No case key.",
   "follow_ups": [
     {
-      "title": "The initial angular velocity of a hinged body or a body about an axis is used or refused",
-      "deps": [
-        "F-1268"
-      ],
-      "key": "six-dof-initial-angular-velocity",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. Today dynamic_mesh.six_dof.angular_velocity is dropped without a word when rotation is hinge or about_axis (Body::new recomputes it from the rate of the angle, which starts at zero; ADR 1353 amendment 5). The component along the axis becomes the initial rate of the angle, and a component across the axis is a located error. A hinged body without load turns by the rate times the time to rounding, for both integrators and both couplings; the same for about_axis. Cases without the key or with zeros keep their bits. Existing tests and cases that set the key on such a body are listed with what changes for them before the change is made."
-    },
-    {
       "title": "Numbering independence by default: the decision and the recorded results it moves",
       "deps": [
         "F-1268"
