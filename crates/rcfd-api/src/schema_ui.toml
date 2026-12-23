@@ -945,6 +945,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 [keys."solver.high_resolution_beta"]
 advanced = "Tunes one convection scheme only, when solver.convection picks it."
 
+[keys."solver.independent_of_numbering"]
+see = "case-schema.md#a-run-that-does-not-depend-on-the-mesh-numbering-solverindependent_of_numbering-f-1309-adr-1409"
+advanced = "Makes a result independent of the order of the nodes in the mesh file; the difference is small without it."
+
 [keys."solver.linear_upwind_limiter"]
 see = "case-schema.md#limited-linear-upwind-extrapolation-solverlinear_upwind_limiter"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."

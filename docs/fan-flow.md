@@ -5,9 +5,32 @@ with swirl, how to see from the monitors that a run cycles because of its outlet
 design from.
 
 Everything here was measured on two 120 mm fans of the library, `ComputerFan::rom_reference()` (small hub, small flow) and
-`ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and `upwind`. No measured data of either fan exist, so nothing here
-is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md) and
+`ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and, where nothing else is said, `upwind`. No measured data of either fan exist, so nothing here
+is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md),
+[ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md) and
 [ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md).
+
+## Use `tvd_minmod`, not `upwind`
+
+```toml
+[solver]
+convection = "tvd_minmod"
+```
+
+`upwind` makes swirl that no wall supplies. In `ComputerFan::default()` at 0.065 m^3/s that false part was 11 to 21 percent of the
+torque; with `tvd_minmod` it is 0.7 to 1.0 percent, and the run still settles with the default relaxation. The pressure residual
+then stops falling near 1e-4, so judge the run by its monitors and not by a tight tolerance.
+
+What `ComputerFan::default()` gives with it:
+
+| Flow [m^3/s] | Cells | Static rise [Pa] | Total rise [Pa] | Torque [N m] | Total efficiency |
+|---|---|---|---|---|---|
+| 0.065 | 287438 | 8.6 | 51.1 | 0.0131 | 0.81 |
+| 0.065 | 102420 | 7.3 | 49.7 | 0.0130 | 0.79 |
+| 0.0555 | 102420 | 16.6 | 58.4 | 0.0136 | 0.76 |
+
+At 0.0459 m^3/s the run cycles and gives no number. The static rise is what a data sheet calls static pressure: static at the
+outlet less total at the inlet. These runs had one outlet pressure, which falsifies the static rise; read on.
 
 ## Use an outlet in radial equilibrium when the flow swirls
 
@@ -76,6 +99,8 @@ Two mistakes to avoid:
 |---|---|
 | Static pressure rise of either fan with one outlet pressure | It hangs on the outlet. In the small fan it was 7 Pa with one outlet and 15.6 Pa with the other. |
 | The 15.6 Pa of the small fan | One coarse mesh, one operating point, one scheme. |
+| Total rise and efficiency with `tvd_minmod` | On three meshes they do not settle to one value: the uncertainty from the mesh is 8 and 6 percent. For the torque it is 2.5 percent. |
+| The static rise in the table for `tvd_minmod` | 3.9 Pa of uncertainty from the mesh, and in addition the error of one outlet pressure. |
 | Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
 | Any number from the mesh type `h_slit` | It gave 27 percent less torque than the C-grid with `c_grid_construction = "offset_seam"`. |
 | The operating point near stall | Most runs there did not settle, all with one outlet pressure. |

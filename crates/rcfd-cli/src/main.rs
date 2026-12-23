@@ -1094,7 +1094,7 @@ fn cmd_serve(args: &[String]) -> u8 {
         }
     }
     if flag(args, "--stdio") {
-        let r = svc.serve_stream(std::io::stdin(), std::io::stdout());
+        let r = svc.serve_stream_cancellable(std::io::stdin(), std::io::stdout());
         svc.shutdown();
         return if r.is_ok() { OK } else { FAIL };
     }

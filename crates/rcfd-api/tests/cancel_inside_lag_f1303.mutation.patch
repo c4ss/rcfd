@@ -1,0 +1,115 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test cancel_inside_lag_f1303 a4_a_cancel_inside_the_estimate_does_not_wait_for_it
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index da3c971..d04d4a8 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -3373,7 +3373,6 @@ impl PimpleSolver {
+                 let Some(m0) = &ctx.mats[k] else {
+                     continue;
+                 };
+-                point();
+                 let mut m = m0.clone();
+                 m.b.iter_mut().for_each(|b| *b = 0.0);
+                 let uk: Vec<f64> = u.iter().map(|v| v[k]).collect();
+@@ -3409,7 +3408,6 @@ impl PimpleSolver {
+             let gamma = face_interpolate(g, r_c);
+             let split = split_cells(s.component_diagonal, &diag_k, n);
+             for corr in 0..n_corr {
+-                point();
+                 let mut hby_a = vec![[0.0; 3]; n];
+                 for k in 0..3 {
+                     if let Some(m) = &used[k] {
+@@ -3448,7 +3446,6 @@ impl PimpleSolver {
+                         crate::pressure::solve_pressure_src(g, &gamma, pbc_h, &phi_h, &mut p_new, &controls, q);
+                     }
+                 }
+-                point();
+                 let bvn = boundary_values_pbc(g, pbc_h, &p_new);
+                 let gn = green_gauss(g, &p_new, &bvn, 0);
+                 for c in 0..n {
+@@ -3561,7 +3558,6 @@ impl PimpleSolver {
+         let least = LagStop::least_part(wv, n0);
+         let mut logs = Vec::with_capacity(iterations);
+         for _ in 0..iterations {
+-            point();
+             let mut next = self.lag_map(ctx, n_corr, &e, &pbc_h, hom.as_ref(), lf);
+             let nn = norm(&mut next);
+             if !(nn.is_finite() && nn > 0.0) {
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index 3bc56c4..2248603 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -14,7 +14,6 @@ use crate::field::{ScalarField, VectorField};
+ use crate::fvmatrix::FvMatrix;
+ use crate::geometry::FvGeometry;
+ use crate::gradient::least_squares;
+-use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
+ use rcfd_core::vec3::{self, Vec3};
+ use rcfd_linalg::{
+     cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
+@@ -500,9 +499,7 @@ fn solve_pressure_inner(
+             (Some(_), Some(_)) => Some(boundary_values_pbc(geom, bc, p)),
+             _ => None,
+         };
+-        point();
+         let (pm, extras) = assemble(grad.as_deref(), bv_opts.as_deref().map(|bv| (&*p, bv)));
+-        point();
+         if pass == 0 {
+             res0 = residual(&pm, &extras, p);
+             if want_parts {
+diff --git a/crates/rcfd-linalg/src/amg.rs b/crates/rcfd-linalg/src/amg.rs
+index e05cdb6..90c58c1 100644
+--- a/crates/rcfd-linalg/src/amg.rs
++++ b/crates/rcfd-linalg/src/amg.rs
+@@ -388,7 +388,6 @@ impl Amg {
+     }
+ 
+     fn cycle(&self, l: usize, b: &[f64], x: &mut [f64]) {
+-        point();
+         let lev = &self.levels[l];
+         let n = lev.a.n;
+         let (Some(p), Some(r)) = (&lev.p, &lev.r) else {
+diff --git a/crates/rcfd-linalg/src/solvers.rs b/crates/rcfd-linalg/src/solvers.rs
+index 5388e85..ad289bd 100644
+--- a/crates/rcfd-linalg/src/solvers.rs
++++ b/crates/rcfd-linalg/src/solvers.rs
+@@ -3,7 +3,6 @@
+ use crate::matrix::{CsrMatrix, FusedLdu, LduMatrix};
+ use crate::precond::Preconditioner;
+ use crate::vecops::{axpy, dot, norm2};
+-use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
+ 
+ /// Square linear operator.
+ pub trait LinearOperator: Sync {
+@@ -106,7 +105,6 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
+     let mut rz = dot(&r, &z);
+     let mut it = 0;
+     while it < c.max_iter {
+-        point();
+         a.apply(&p, &mut q);
+         let pq = dot(&p, &q);
+         if pq == 0.0 {
+@@ -166,7 +164,6 @@ pub fn bicgstab<A: LinearOperator>(
+     let (mut rho, mut alpha, mut omega) = (1.0, 1.0, 1.0);
+     let mut it = 0;
+     while it < c.max_iter {
+-        point();
+         let rho_new = dot(&r0, &r);
+         if rho_new == 0.0 || omega == 0.0 {
+             break;
+@@ -253,7 +250,6 @@ pub fn gmres<A: LinearOperator>(
+     let mut it = 0;
+     let (mut w, mut zt) = (vec![0.0; n], vec![0.0; n]);
+     while it < c.max_iter {
+-        point();
+         residual(a, b, x, &mut r);
+         let beta = norm2(&r);
+         res = beta;
+@@ -272,7 +268,6 @@ pub fn gmres<A: LinearOperator>(
+         g[0] = beta;
+         let mut k = 0;
+         while k < restart && it < c.max_iter {
+-            point();
+             m.apply(&v[k], &mut zt);
+             a.apply(&zt, &mut w);
+             for j in 0..=k {

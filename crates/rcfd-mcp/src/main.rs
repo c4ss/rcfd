@@ -110,7 +110,7 @@ fn main() -> ExitCode {
     if let Some(p) = project {
         server = server.with_project(p);
     }
-    match server.serve(std::io::stdin(), std::io::stdout()) {
+    match server.serve_cancellable(std::io::stdin(), std::io::stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("error: {e}");

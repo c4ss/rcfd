@@ -679,11 +679,10 @@ A sector, of the generator or named, turns backwards by a motion (F-1327, ADR 13
 `angle_expression` or a solved motion, over any number of pitches and with any reversals; the run is the mirror image of the
 run of the mirrored geometry that turns the other way. The constant `angular_velocity` is refused below zero; write the speed of
 -2 rad/s as `angle_expression = "-2 [rad/s] * t"`, which runs with `time_scheme = "euler"`. `sliding_image` is then negative: it
-counts the whole pitches towards zero. In one step the rotor may pass one image at most: a constant speed, a prescribed
-motion or the planar slider that goes further is a located error at the key that gives the motion, as is an angle that is not
-finite. The check looks at a fixed `solver.dt` only: at the first 100 000 steps of a constant speed and of the slider, and at the
-first 1000 of an `angle_expression`; from there to step 100 000 the warning `SV307` names the step and time at which the run would
-stop, and how to avoid it. A solved motion that goes further stops the run at that step.
+counts the whole pitches towards zero. In one step the rotor may pass one image at most, and its angle must be finite; a run stops at
+the step that breaks this. With a constant speed, a prescribed motion or the planar slider, and a fixed `solver.dt`, it is known before the
+run: where the first step already breaks it, the case is refused at the key that gives the motion; where a later one of the first
+100 000 steps does, the warning `SV307` names the step and time at which the run would stop, and how to avoid it, and the run starts.
 
 Two faults of earlier versions, both mended by F-1327, stopped runs that only turned forwards. "Interface pre-flight: no interface faces":
 a step ended on a whole pitch, or on a whole period of the planar slider, and rounding put the angle just below it, as happens where a whole
@@ -1228,7 +1227,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   in 16 instead of stalling at 1700 iterations), so it is opt-in. It acts only in cells whose component diagonals differ: a
   case without such conditions gives the same bits with either value, transient 3-D cases included (ADR 1386), and it also
   works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
-  restart report then has a field `component_diagonal` with both values.
+  restart report then has a field `component_diagonal` with both values. A file that names no value was computed with
+  `averaged`, or is older than the entry and does not record the value; the report says so.
   **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
   still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
@@ -2745,7 +2745,7 @@ it warns on some that settle and can miss one that does not. If the steady diver
 correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
 made this growth faster (ADR 1377).
 
-**SV307** (warning, `solver`, at `motions.<name>.angle_expression`; ADR 1398) needs the case only: the prescribed motion of a sector pair passes more than one image in a step, or is not finite, after the first 1000 and within the first 100 000 steps
+**SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 ### Feature registry (F-1108)
@@ -2820,7 +2820,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.remeshing.generator` | `tetrahedral` (default, the only value) | optional table `[dynamic_mesh.remeshing]` (F-305, ADR 1165), needed by and only allowed with `deformation = "remeshing"`: the `box_3d` mesh becomes the Delaunay tetrahedral mesh of the box `[0, lx] x [0, ly] x [0, lz]` whose surface is cut into `nx x ny x nz` squares, with size `h0` and 3 quality sweeps (ADR 0215 M0); patches `xmin`, `xmax`, `ymin`, `ymax`, `zmin`, `zmax`, all walls. A case without the table keeps its mesh, text and hash |
 | `dynamic_mesh.remeshing.h0` | float, 0 | target edge length in m (`> 0`, a located error otherwise): an event runs when a cell's mean ratio falls below 0.3 or an edge leaves `[0.5 h0, 2 h0]` (ADR 0215 S1). Refused with remeshing (located): another solver than `compressible`, another generator or a mesh file, `moving_patches` other than `["xmax"]`, a y or z displacement or a rotation, `fixed_patches`, `[mesh.box_3d] section`, a `[mesh.transform]` rotation |
 | `dynamic_mesh.remeshing.improvement_collapse` | `cavity_edges` (default), `made_edges` | which edges refuse, when longer than `2 h0`, a collapse that would raise the mean ratio of a poor cell: `cavity_edges` counts every edge of the cells the collapse leaves (ADR 0215 amendment 2); `made_edges` counts only the edges the collapse makes, so a long edge that was already there does not hold a poor cell (F-1233, ADR 1243: on ADR 1165's piston with the stroke `T = 4` the default leaves a cell at a mean ratio of 0.140). A case without the key runs as before |
-| `dynamic_mesh.remeshing.limit_face_angle` | bool, `false` | repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check (F-1328, ADR 1405): the cells round such a face are filled again, the surface stays; a mesh within the limit is not changed. With `false` the mesh stays as the mesher leaves it, and the error of the mesh check names this key |
+| `dynamic_mesh.remeshing.limit_face_angle` | bool, `true` | repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check (F-1328, ADR 1405): the cells round such a face are filled again, the surface stays; a mesh within the limit is not changed. With `false` the mesh stays as the mesher leaves it, and the error of the mesh check names this key |
 | `dynamic_mesh.wall_displacement.x`, `.y`, `.z` | expression strings, `""` | optional table `[dynamic_mesh.wall_displacement]` (F-1044, ADR 1294): the displacement in m, in the rotor frame, of the `moving_patches`, walls of the rotor of `[mesh.sliding]`, as expressions of `x, y, z` (the undeformed position with the rotor at angle 0) and `t`. Only with `[mesh.sliding]` on a full annulus (generator or one declared pair), `enabled = true` and `deformation = "smoothing"`; zero at the interface points. Not with a sector or planar pair, BDF2, the fractional step, a turbulence model, `mesh.sliding.motion`, `turning_walls`, `radial_inlet`, `six_dof`, `region_motion`, the expressions of `t` above, `follow_patches`, `rest_patches` or `[dynamic_mesh.force_reports]`: each is a located error. See `docs/dynamic-mesh.md` |
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |
@@ -3514,6 +3514,28 @@ Located errors at `solver.rhie_chow.step_consistent` with steady algorithms, com
 `time_advance = "fractional_step"` (its face coefficient is uniform, so it would change nothing) and lumped components (face jumps).
 The table absent or `step_consistent = false` leaves every earlier result bit for bit, and neither enters the case hash or the
 written case text.
+
+## A run that does not depend on the mesh numbering (`solver.independent_of_numbering`, F-1309, ADR 1409)
+
+Two mesh files with the same points and cells, but with the nodes in another order, should give the same result. By default they may not: where cells are
+tilted against a `symmetry` plane, the last bit of a rounded face normal decides whether a term is taken, and the volume swept by a moving face is cut along a
+diagonal chosen by the node numbers. The differences are small, but far above rounding (`docs/dynamic-mesh.md`, ADR 1353).
+
+```toml
+[solver]
+independent_of_numbering = true
+```
+
+takes the forms without that choice; two such files then agree but for rounding. The key makes the library call
+`Simulation::set_independent_of_numbering` when the run is built. Default `false`: a case without the key keeps its result.
+
+* It acts with `simple`, `simplec`, `piso`, `pimple` and `compressible`, on a fixed, adapted (`[mesh.adapt]`), sliding or dynamic mesh, and in the coarse
+  pre-solve of `initial.method`. The deforming rotor walls of `[dynamic_mesh.wall_displacement]` take most of it without the key; the key adds the smoothing
+  of the rotor, which matters when the rotor's cells are tilted against its end planes before it deforms.
+* Located errors at the key: `algorithm = "coupled"`, variable density (`fluid.density`), VOF (`multiphase.enabled`), `[mesh.overset]` and `[cosim]`.
+* Restart: a restart file has the entry `independent_of_numbering` when its run had the key on; a file without the entry, from an older version too, means off.
+  A run continued from a file of the other value goes on with its own value, and the restart report has a field `independent_of_numbering` with `file` and
+  `run`. The result then still depends on the numbering through the part computed without the key.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 

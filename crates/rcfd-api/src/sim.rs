@@ -22,6 +22,7 @@ use crate::vd::{self, VdState};
 use crate::vof::{self, VofState};
 use crate::wall_motion;
 use crate::zone_sources::ZoneSources;
+use rcfd_core::cancel;
 use rcfd_core::expr::Compiled;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
@@ -703,7 +704,9 @@ fn sliding_sector_pair(
 /// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), then the case's `[mesh.transform]` (ADR 0155; without one, or with
 /// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    cancel::point();
     let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
+    cancel::point();
     crate::mesh_transform::apply(case, mesh)
 }
 
@@ -1580,7 +1583,9 @@ impl Simulation {
         if !open.is_empty() {
             return Err(open);
         }
+        cancel::point();
         let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?);
+        cancel::point();
         Self::from_geometry(case, geom)
     }
 
@@ -2075,6 +2080,7 @@ impl Simulation {
         let conv = solver_conv_scheme(case);
         let coupled_alg = alg == "coupled";
         let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
+        cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
         if !compressible && p_ref_cell >= n_cells {
@@ -2144,6 +2150,7 @@ impl Simulation {
             }};
         }
         let mut base_body: Option<BodyForce> = None;
+        cancel::point();
         let engine = if compressible {
             Engine::Compressible(Box::new(CompState::new(case, &geom)?))
         } else if vdens {
@@ -2871,6 +2878,11 @@ impl Simulation {
             };
             sc.update_algebraic(&ctx);
         }
+        // F-1309, ADR 1409 D2: the key is the library's call
+        if crate::numbering_opt::on(case) {
+            sim.set_independent_of_numbering(true)
+                .map_err(|e| diag(crate::numbering_opt::KEY, e))?;
+        }
         sim.apply_initial_method(case)?;
         if crate::particles::enabled(case) {
             if sim.dynmesh.is_some() {
@@ -3310,7 +3322,9 @@ impl Simulation {
     /// mesh numbers its points and where the loops of its faces start, but for rounding (F-1268, ADR 1353); a new run may
     /// depend on it. For a steady (`simple`, `simplec`), transient (`piso`, `pimple`) or compressible run, with a sliding or
     /// dynamic mesh too; call it after [`Self::set_dynamic_mesh_of`]. Refused, with the run unchanged, for the coupled,
-    /// variable-density and VOF solvers and for overset meshes.
+    /// variable-density and VOF solvers, for overset meshes, for rotor walls that are already displaced and for a
+    /// `[mesh.adapt]` run that has not adapted yet, which builds its solvers from the case. A case with
+    /// `solver.independent_of_numbering = true` makes this call when it is built, so these two run with it (F-1309, ADR 1409).
     pub fn set_independent_of_numbering(&mut self, on: bool) -> std::result::Result<(), String> {
         let refused = |what: &str| {
             Err(format!(
@@ -3319,6 +3333,17 @@ impl Simulation {
         };
         if self.overset.is_some() {
             return refused("overset meshes");
+        }
+        let key = crate::numbering_opt::KEY;
+        if self.adapt_pending() {
+            return refused(&format!(
+                "[mesh.adapt] by a call before the mesh has adapted: write {key} = {on} in the case"
+            ));
+        }
+        if let Some(run) = &mut self.sliding {
+            if let Err(what) = run.set_independent_smoothing(on) {
+                return refused(&format!("{what} by a call: write {key} = true in the case"));
+            }
         }
         match &mut self.engine {
             Engine::Steady(s) => s.settings.rounded_symmetry = on,
@@ -3335,6 +3360,18 @@ impl Simulation {
             d.set_independent_of_numbering(on);
         }
         Ok(())
+    }
+
+    /// Whether [`Self::set_independent_of_numbering`] is on.
+    pub fn independent_of_numbering(&self) -> bool {
+        use rcfd_mesh::motion::EdgeCut;
+        match &self.engine {
+            Engine::Steady(s) => s.settings.rounded_symmetry,
+            // not `rounded_symmetry`, which a deforming rotor sets by itself (ADR 1297)
+            Engine::Transient(s) => s.settings.edge_cut == EdgeCut::Mean,
+            Engine::Compressible(c) => c.solver.edge_cut == EdgeCut::Mean,
+            Engine::Coupled(_) | Engine::VarDensity(_) | Engine::Vof(_) => false,
+        }
     }
 
     /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
@@ -3800,7 +3837,9 @@ impl Simulation {
     fn lag_preflight_until(&self, dt: f64, level: Option<f64>) -> Option<LagPreflight> {
         let s = self.lag_watch_solver()?;
         // ADR 0160 D6: the trial step gets the face viscosity the next step would set (a law's error: no estimate)
+        cancel::point();
         let nu = self.next_step_viscosity_of(s).ok()?;
+        cancel::point();
         let all = LAG_PREFLIGHT_ITERATIONS;
         let (w, iterations) = match level {
             Some(l) => s.lag_preflight_below(dt, all, nu.as_deref(), l)?,

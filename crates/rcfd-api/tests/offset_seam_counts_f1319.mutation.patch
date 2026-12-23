@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test offset_seam_counts_f1319 q_three_sets_keep_the_limits
+diff --git a/crates/rcfd-mesh/src/fan_offset.rs b/crates/rcfd-mesh/src/fan_offset.rs
+index 3b836745e..573c40d64 100644
+--- a/crates/rcfd-mesh/src/fan_offset.rs
++++ b/crates/rcfd-mesh/src/fan_offset.rs
+@@ -30,7 +30,7 @@ type P2 = [f64; 2];
+ type Quad = (u8, usize, usize, [(usize, f64); 4]);
+ 
+ /// The largest angle [deg] by which the offset may overshoot a square crossing (ADR 1368 D3).
+-const OVERSHOOT_DEG: f64 = 20.0;
++const OVERSHOOT_DEG: f64 = 0.0;
+ /// The largest angle [deg] of [`walk_angle`] that is built.
+ const WALK_LIMIT_DEG: f64 = 70.0;
+ /// Master radii between two blade stations.

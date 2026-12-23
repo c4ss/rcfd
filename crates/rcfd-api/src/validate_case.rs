@@ -28,6 +28,7 @@ use crate::case::{locate_line, Case, Diagnostic};
 use crate::features::FeatureRegistry;
 use crate::rules;
 use crate::solid_case::SolidCase;
+use rcfd_core::cancel;
 use rcfd_core::settings::SettingsTree;
 use rcfd_mesh::mesh::{Mesh, PatchKind};
 use serde_json::{json, Map, Value};
@@ -83,6 +84,7 @@ mod shell_normals;
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
     let mut report = if input.solid { solid(input) } else { flow(input) };
+    cancel::point();
     feature_rules::append(input, &mut report);
     report
 }
@@ -775,6 +777,8 @@ fn flow(input: &Input) -> Report {
             )),
         }
     }
+    // a cancelled request ends here: the catch above took its unwinding for a panic (ADR 1370 D3)
+    cancel::point();
     let mut ctx = None;
     let mut steep = None;
     if let Some(m) = &mesh {
@@ -793,6 +797,7 @@ fn flow(input: &Input) -> Report {
                 &settings,
             )),
         }
+        cancel::point();
         if sem_empty {
             match catch_unwind(AssertUnwindSafe(|| {
                 crate::sim::Simulation::new(&case).map(|s| s.steep_faces("simplec"))
@@ -818,6 +823,7 @@ fn flow(input: &Input) -> Report {
             }
         }
     }
+    cancel::point();
     // SV306 needs the simulation (ADR 1393)
     let steep = steep.and_then(|s| s.rule());
     for r in rules::check_case(&case, ctx.as_ref()).into_iter().chain(steep) {
@@ -861,8 +867,10 @@ fn flow(input: &Input) -> Report {
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
         pairs(m, &mut out);
+        cancel::point();
         topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);
     }
+    cancel::point();
     let mut graph = setup_graph::flow(&settings, mesh.as_ref());
     if let Some(m) = &mesh {
         let roles = participation::derive(&settings, participation::RegionMesh::Flow(m));

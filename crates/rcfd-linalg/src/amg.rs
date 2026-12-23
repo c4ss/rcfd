@@ -11,6 +11,7 @@ use crate::matrix::CsrMatrix;
 use crate::precond::Preconditioner;
 use crate::solvers::{SolveControl, SolveStats};
 use crate::vecops::norm2;
+use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 
 /// AMG setup and cycling parameters.
 #[derive(Debug, Clone, Copy)]
@@ -211,6 +212,7 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, diag: &[f64]) -> f64 {
     let mut y = vec![0.0; n];
     let mut rho = 1.0;
     for _ in 0..15 {
+        point();
         let nx = norm2(&x);
         x.iter_mut().for_each(|v| *v /= nx);
         a.matvec(&x, &mut y);
@@ -240,7 +242,9 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
             }
         }
     }
+    point();
     let (agg, nc) = aggregate(a, &strong);
+    point();
     if nc == 0 || nc as f64 > 0.85 * n as f64 {
         return None;
     }
@@ -284,7 +288,9 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
             }
         }
     }
+    point();
     let rho = spectral_radius_dinv_a(&fm, &fdiag);
+    point();
     let omega = (4.0 / 3.0) / rho;
     let mut row_ptr = vec![0usize; n + 1];
     let mut cols: Vec<usize> = Vec::new();
@@ -310,8 +316,13 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         row_ptr[i + 1] = cols.len();
     }
     let p = CsrMatrix::rect(n, nc, row_ptr, cols, vals);
+    point();
     let r = p.transpose();
-    let ac = r.matmul(&a.matmul(&p));
+    point();
+    let ap = a.matmul(&p);
+    point();
+    let ac = r.matmul(&ap);
+    point();
     Some((p, r, ac))
 }
 
@@ -321,6 +332,7 @@ impl Amg {
         let mut levels: Vec<Level> = Vec::new();
         let mut cur = a.clone();
         loop {
+            point();
             let diag_pos = diag_positions(&cur);
             if cur.n <= settings.max_coarse || levels.len() + 1 >= settings.max_levels {
                 levels.push(Level {
@@ -376,6 +388,7 @@ impl Amg {
     }
 
     fn cycle(&self, l: usize, b: &[f64], x: &mut [f64]) {
+        point();
         let lev = &self.levels[l];
         let n = lev.a.n;
         let (Some(p), Some(r)) = (&lev.p, &lev.r) else {

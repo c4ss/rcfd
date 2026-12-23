@@ -564,6 +564,7 @@ impl Workspace {
             }
         }
         if let Some(dir) = mesh_path.parent() {
+            rcfd_api::cancel::begin_write();
             std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("build_mesh: {}: {e}", dir.display())))?;
         }
         atomic::write_new(mesh_path, &built.bytes).map_err(|e| write_error(mesh_rel, e))?;
