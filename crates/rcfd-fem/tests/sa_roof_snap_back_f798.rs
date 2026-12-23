@@ -251,6 +251,12 @@ fn peak(path: &[(f64, f64)], i: usize, sign: f64) -> f64 {
 
 /// The trace of ADR 1391 with the arc length `step` times `0.03 sqrt(2 c)`.
 fn follow(name: &str, model: &SolidModel, crown: usize, step: f64) -> Roof {
+    let last = TABLE_9D[TABLE_9D.len() - 1].0 * P_MAX;
+    follow_until(name, model, crown, step, &mut |p| p >= last)
+}
+
+/// The same trace, ended by `done` on the load of a converged point.
+fn follow_until(name: &str, model: &SolidModel, crown: usize, step: f64, done: &mut dyn FnMut(f64) -> bool) -> Roof {
     let start = Instant::now();
     let lin = solve_static(model, &StaticOptions::default()).unwrap();
     let c: f64 = lin.displacement_values().iter().map(|x| x * x).sum();
@@ -259,8 +265,7 @@ fn follow(name: &str, model: &SolidModel, crown: usize, step: f64) -> Roof {
         .load_scale(c)
         .max_points(1200)
         .newton(NewtonOptions::new(1));
-    let last = TABLE_9D[TABLE_9D.len() - 1].0 * P_MAX;
-    let mut stop = |p: &PathPoint| P_0 * p.load_factor >= last;
+    let mut stop = |p: &PathPoint| done(P_0 * p.load_factor);
     let trace = trace(model, &[], &[], &options, &[], &mut stop).unwrap();
     let qz = model.dof_map().equation(crown, 2).expect("crown u_z");
     let path: Vec<(f64, f64)> = trace
@@ -453,9 +458,35 @@ fn heavy_shell4_meshes_12_24_48() {
 }
 
 #[test]
-#[ignore = "ADR 1391 registered record (Shell3 on 12, 24, 48); run once with --ignored"]
-fn heavy_shell3_meshes_12_24_48() {
+#[ignore = "ADR 1391 known miss (Shell3 on 12, 24, 48): row C of the lower limit, differences 0.033 and 0.245"]
+fn heavy_shell3_meshes_12_24_48_known_miss() {
     heavy("Shell3", true);
+}
+
+/// ADR 1391 amendment 1: the lower limit load of Shell3 on mesh 96 against the recorded values of meshes 24 and 48.
+#[test]
+#[ignore = "ADR 1391 amendment 1, registered record (Shell3 on 96, about an hour); run once with --ignored"]
+fn c3d_shell3_mesh_96_lower_limit() {
+    const P_24: f64 = -385.2860;
+    const P_48: f64 = -385.0407;
+    let mut ck = Checks::new();
+    let (m, crown) = roof_shell(96, true, E_R, false);
+    let mut below = false;
+    let f = follow_until("Shell3 96 x 96", &m, crown, 1.0, &mut |p| {
+        let done = below && p > 0.0;
+        below |= p < 0.0;
+        done
+    });
+    let (d_1, d_2) = ((P_48 - P_24).abs(), (f.lower - P_48).abs());
+    ck.holds(
+        "C3d-1 the differences over 24, 48, 96 shrink",
+        d_2 < d_1,
+        &format!("{d_1:.4e}, {d_2:.4e}"),
+    );
+    ck.at_most("C3d-2 mesh 96 against 48", rel(f.lower, P_48), 5e-3);
+    ck.record("Shell3 96: P_U over 585.9, less 1", f.upper / reference().upper - 1.0);
+    ck.record("Shell3 96: P_L over -386.4, less 1", f.lower / reference().lower - 1.0);
+    ck.finish();
 }
 
 /// The fast rows F4 and F3 on mesh 16.
