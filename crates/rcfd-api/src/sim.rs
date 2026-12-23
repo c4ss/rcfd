@@ -1525,6 +1525,8 @@ pub struct Simulation {
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
+    /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
+    mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
     start_speed: f64,
     /// Pressure-lag warnings of the transient solver already handed out (ADR 0077 part C).
@@ -2858,6 +2860,7 @@ impl Simulation {
             steady_guard,
             steady_diverged: None,
             growth: Default::default(),
+            mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
             corrector_reported: 0,
@@ -5219,6 +5222,7 @@ impl Simulation {
         self.done = summary.done;
         self.converged = summary.converged;
         self.watch_growth(&summary);
+        self.watch_pressure_mode(&summary);
         self.last = Some(summary);
         summary
     }
@@ -5259,6 +5263,28 @@ impl Simulation {
         let mut w = g.to_json(false);
         w["kind"] = json!("residual_growth");
         self.landing_warnings.push(w);
+    }
+
+    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction and hands
+    /// out one warning when its period-two mode grows. Reads only.
+    fn watch_pressure_mode(&mut self, step: &StepSummary) {
+        let Engine::Steady(s) = &self.engine else { return };
+        // with the opt-in stop of ADR 1387 the reason of the end says it
+        if s.reconstructed_correction || get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
+            return;
+        }
+        if self.last.is_none() {
+            // the first iteration, also after a restart or a warm start
+            self.mode = Default::default();
+        }
+        if self.mode.observe(step.index, &s.p.values, &self.geom) {
+            self.landing_warnings.extend(self.mode.found().map(|n| n.to_json()));
+        }
+    }
+
+    /// The period-two pressure mode, if it was noticed in this steady run (F-1346, ADR 1421).
+    pub fn pressure_mode(&self) -> Option<&crate::pressure_mode::Notice> {
+        self.mode.found()
     }
 
     /// The growth of the residuals a steady run is in (F-1315, ADR 1387); `None` for a converged run and for every other one.

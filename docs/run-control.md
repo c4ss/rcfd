@@ -155,8 +155,9 @@ it is largest, its `position` and the nearest `patch`. `solver.velocity_correcti
 same converged solution.
 
 The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
-them, or in the last 10 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
-is not reported, nor is any on a mesh without faces of 45 degrees. The run goes on, and its state, results and exit code are
+them, or in the last 11 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
+is not reported, nor is any on a mesh without faces of 45 degrees, or with
+`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same key. The run goes on, and its state, results and exit code are
 those it would have had.
 
 Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
