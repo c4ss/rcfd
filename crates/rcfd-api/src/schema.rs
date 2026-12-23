@@ -1104,12 +1104,47 @@ pub fn case_schema() -> Schema {
             "consistent_correctors",
             Schema::object()
                 .optional()
-                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one; it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. Not with time_advance = fractional_step, non_orthogonal_correctors > 0, component_diagonal = corrected, lumped components (their face jumps), steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
+                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223, ADR 0258). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one; it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. The other keys accept one combination each and do nothing without enabled; non_orthogonal_correctors > 0, component_diagonal = corrected and lumped components are refused until their key is true, and then need a fixed mesh without periodic pressure faces (F-366, ADR 1404). Not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
                 .field(
                     "enabled",
                     Schema::boolean(false)
                         .doc("Use the consistent pressure correctors (default false)")
                         .hash_omit_default(),
+                )
+                .field(
+                    "periodic",
+                    Schema::boolean(true)
+                        .doc("Accept periodic pressure faces: the compensation also acts on them (ADR 0223 E2). false = a located error on a mesh with periodic patches")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "body_force",
+                    Schema::boolean(true)
+                        .doc("Accept body forces: physics.body_force, buoyancy, a momentum UDF, sources other than porous, bulk_velocity, two-way particles (ADR 0223 E3). false = a located error with any of them")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "non_orthogonal",
+                    Schema::boolean(false)
+                        .doc("Accept solver.non_orthogonal_correctors > 0: the compensation also carries the explicit non-orthogonal part (ADR 0258 X1). Not with solver.gradient_equations.pressure, periodic patches, a dynamic mesh or mesh.sliding")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "component_diagonal",
+                    Schema::boolean(false)
+                        .doc("Accept solver.component_diagonal = corrected (ADR 0258 X2). Not with periodic patches, a dynamic mesh or mesh.sliding")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "face_jump",
+                    Schema::boolean(false)
+                        .doc("Accept lumped components: the compensation leaves out the pressure jump of a fan, porous jump or heat exchanger (ADR 0258 X3). Not with periodic patches, a dynamic mesh or mesh.sliding")
+                        .hash_omit_default()
+                        .write_omit_default(),
                 )
                 .hash_omit_default(),
         )
