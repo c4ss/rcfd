@@ -81,3 +81,77 @@ F1 and F3 need the old binary, so they run here once and are recorded; the suite
 ## Not covered
 
 Spalart-Allmaras and the models with six equations; transfer of k and omega to another mesh; a start of a turbulent run from a laminar file; compressible, VOF, variable-density and coupled engines, which have no restart file; statistics. The laminar file's gaps found here (the lagged wall quantities, the driver's acceleration, dropped scalars) are reported, not repaired.
+
+## Addendum 1 (2026-12-23): results
+
+Local, Windows, release, 2 threads. The registered text above is unchanged. "Set-up corrected" marks a case that was faulty in its first run; the first run is described under the table.
+
+| Id | Limit | Result | Met |
+|---|---|---|---|
+| B1 | 0 differing bits | 0 for all nine (792 cells, wall cells in the log layer) | yes |
+| B2 | 0 | 0 for all nine, with implicit partner, pair diffusivity and Courant-controlled step | yes |
+| B3 | 0 | 0, steady and transient (20 097 cells, seam offset by nine nodes) | yes |
+| B4, driver | 0 | 0 (set-up corrected) | yes |
+| B4, energy | 0 | **cannot be made**: a case with a k-epsilon or SST model and `energy.enabled` is refused ("no turbulent heat flux model"), before and after this item | **no** |
+| B5 | 0 | 0 for the three models, steady, Euler, BDF2 and bounded BDF2 | yes |
+| N1 | every array that is read has an effect, the records none | steady: as registered. Transient: more arrays without effect than D1 lists, see below | yes for a steady run; **D1 was wrong for a transient one** |
+| N2 | refused by name, nothing changed | every section missing or of a wrong length, and version 2, after a repair of the code | yes |
+| F1 | equal bytes | equal, steady and transient cavity, 7 steps | yes |
+| F2 | equal bits | equal here. The committed test allows 1e-12, because the file comes from one machine and another may round its first 5 iterations differently | yes |
+| F3 | refused, the file named | refused with exit 1 in 12 of 12. The file is named in 8; the 4 with `--interpolate-checkpoint` name the case of `--interpolate-case` and not the checkpoint | **in part** |
+| P1 | equal bytes | equal, 7 of 7: three ways steady, three transient, the chain | yes |
+| P2 | equal line | equal, and `restart.rcfd` equal in bytes | yes |
+| P3 | bits | the files of the two runs are equal in bytes | yes |
+| P4 | cold, with the reason | cold, names `k_omega_sst`; the laminar control still continues | yes |
+| R1 | refused with the reason | 5 pairs of file and case, the older reader, the interpolation, and 5 runs that write none | yes |
+| `baseline_hashes` | unchanged | unchanged; no file of `rcfd-fv` is touched | yes |
+
+**First run of the tests, and what was changed.**
+
+- *A defect of the code, found by N2.* A transient file without an old level, or without the step size, was accepted in silence and continued as a run of lower order. The reader now takes a level exactly when its step size is there, and refuses the rest by name.
+- *Faulty cases.* The viscosity put the wall cells below the log layer, so `wall_nut` was zero and its control could not act; it is now 1e-5. For the hysteresis control 1.3e-4 was chosen among nine values as the one where cells lie inside the dead band when the file is written; at the other eight `wall_log` has no effect within 12 steps. The channel named a generator without periodic sides, and the energy cases a key that does not exist.
+- *The energy equation.* With the refusal above the code for a temperature in a turbulent file could never run. It is removed; a run with both would write no file and say why.
+
+**D1 corrected for a transient run.** A transient sweep takes the new eddy viscosity as it is, so it does not read `started` or the old `wall_nut`; the SST sweep does not read the old `nut` either; each step drops the `oldest` level before it could read it. These arrays are in the file and have no effect there. The test holds the exact list for both models. A steady run reads all of them.
+
+**Mutations**
+
+Each on a `git archive` copy with its own target folder, against the rows named in the registration.
+
+| Id | Rows run | Caught |
+|---|---|---|
+| MU1 `nut` not restored | B1; B5 | yes; yes, three models |
+| MU2 `wall_nut` not restored | B1 | yes |
+| MU3 `started` not restored | B1; B5 | yes; yes, three models |
+| MU4 lagged wall quantities not restored | B1 | yes (the committed one) |
+| MU5 the old kind for the new file | the kind row | yes |
+| MU6 a fixed step size for the old level | B2 | **not at first**; yes after a correction of the row |
+| MU7 `wall_log` not restored | B1, hysteresis | yes |
+| MU8 `start_from` without its rule | P4 | yes |
+
+MU6 survived because the step of the "Courant" row stood at its cap all the time. The row now has a cap out of reach and first checks that the step changes between the last step before the file and the next; its bits are equal and MU6 fails it. The hysteresis case of B1 got the viscosity of the control before MU7 ran, for the same reason: without cells in the dead band it cannot see `wall_log`.
+
+**What users have to know.** In [run control](../run-control.md#checkpoints), [the case schema](../case-schema.md) and [the design loop](../design-loop.md). Still refused, each by name: every other model, Spalart-Allmaras included; laminar file into turbulent run and the reverse; a file of another model or mesh; a transient file into a steady run; `--interpolate-checkpoint`; steady runs with scalars, chemistry, solids, radiation, an electric potential, phase change, two-way particles, a mixing plane or an adapting mesh; transient runs with those, statistics, rheology, catalogue boundaries, user functions, particles, a moving, sliding or overset mesh, or a fractional step. Transition variables do not exist in this code.
+
+**Left as they are, for the lead**
+
+- `crates/rcfd-api/tests/runctl.rs`, `unsupported_runs_say_so_instead_of_writing_a_checkpoint`, asserts that the older `supports_checkpoint` refuses k-epsilon. It stays true: that older pair is not extended.
+- The MCP description of `continue_from` (`crates/rcfd-mcp/src/lib.rs`, line 258) still says "checkpoint file (steady SIMPLE/SIMPLEC without turbulence)". It is in the goldens `tools_list_default.json` and `tools_list_project_f270.json`. Proposed: "checkpoint file (steady or transient, laminar, k_epsilon or k_omega_sst)".
+
+Checks: `rcfd-api` 12 further test files (restart, chains, step control, interpolation, default bits) and its unit tests, `rcfd-cli` 4 (with `docs_site`), `rcfd-runner`, `rcfd-workspace` and `rcfd-mcp` one each, all green; rustfmt and clippy with `-D warnings` clean for the five touched crates; every tracked mutation patch applies.
+
+Size (actual): partial; 0 further registrations; 0 heavy runs; 0 questions; the bytes read were not measured.
+
+**Decision by the rule: partial.** The rule asks for every row. B4 lacks its energy half, which the code does not allow, and F3 its file name in the interpolation, which an older program cannot learn. No bits row fails, and every path and model that the acceptance names is covered.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1383, 2026-12-23, partial: a run with k_epsilon or k_omega_sst that is stopped, saved and continued gives the bits of the uninterrupted run: steady simplec and transient pimple (Euler, BDF2, bounded BDF2, Courant-controlled step), in a rotating frame, with cyclic seams, implicit partner and pair diffusivity, and with the offset seam of ADR 1368; every variant and wall treatment of the case tree. k_omega_wilcox has it in the library. Checked through rcfd run --continue-from and --restart-from, rcfd restart, a chain, the runner and run.headless; the design loop on the runner still starts such a condition cold. The file has a kind of its own, rcfd-turbulent-checkpoint, which an older rcfd refuses; files of laminar runs keep their bytes. Refused by name: Spalart-Allmaras and all other models, another mesh or model, laminar into turbulent and the reverse, --interpolate-checkpoint. 8 of 8 mutations caught, one after a correction of its row.
+
+> Proposed new item: "Restart files of laminar runs that hold their whole state". A steady `simplec` run in a rotating frame continues to 2e-15 and not to the bit, because the wall-pressure terms of the last iteration are not in the file; the acceleration of `solver.bulk_velocity` is lost; and a steady file of a run with scalars, chemistry or radiation is written without them and without a word. The turbulent file of F-1314 has the first two and refuses the third.
+
+## Open questions for the maintainer
+
+None.
