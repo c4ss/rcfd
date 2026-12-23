@@ -1,0 +1,89 @@
+# ADR 1388: F-692 registration: the case keys of the outer-iteration criterion and its window
+
+Status: **REGISTERED 2026-12-23, written before any code of F-692 and before any run of its checks.** Results go in addenda at the end; nothing above them is
+changed after a run.
+
+Brief: `docs/adr/briefs/f692-outer-criterion-keys.md`. Rules: `docs/process/agent-rules.md`, version 7. Deps: F-536, F-550. Written by Claude Opus 5.6
+(`claude-opus-5-6`). Branch `f692-outer-criterion-keys` from a018fda6e, scratch folder `E:/projects/cfd/w49i-work/f692-outer-criterion-keys-scratch`.
+
+Size (agent): done; 0; 0; 0; 200000
+
+## What was read
+
+ADR 0458 (the criterion), 0617 (the window; its questions 1 and 2 and the maintainer's answer of 2026-11-18), 0451 (the channel), 1318 (the pattern of a key), and ADR 1382 on
+its branch with the log of its Taylor-Green test. Code: `pimple.rs`, `motion_coupling.rs`, `stepctl.rs`, `overset.rs`, `sim.rs`, `sim/restart.rs`, `runctl.rs`, `cosim_case.rs`. Nothing was run.
+
+## Design
+
+- **D1. The keys.** `solver.outer_tolerance`, a number from 0 to 1, default 0 = off: exactly `solver.n_outer` outer iterations. A value `tol` above 0 is
+  `PimpleSettings::outer_pressure_tolerance = Some(tol)`, and `n_outer` is then the cap. `solver.outer_scale_window`, a whole number of at least 1, default 18, is
+  `outer_scale_window`, read only with the tolerance. The default 18 is the recommendation of ADR 0617, questions 1 and 2 (the library default stays `None`); taken on
+  the maintainer's standing instruction of 2026-11-11 (take the recommendation). 1 is the scale of ADR 0458 and is handed over as `None`, the same bits (ADR 0617 W1).
+- **D2. Hash and text.** Both keys are left out of the hash and of the written text at their defaults.
+- **D3. Refused at the key**: the tolerance with an algorithm other than `pimple` (`piso` has one outer iteration), variable density, VOF, `[mesh.overset]` (its own outer loop does not
+  read the criterion), and `n_outer = 1`, the default, where the cap leaves nothing to end. The window other than 18 without the tolerance.
+- **D4. The window's history when a step is taken again or a run goes on from a file.** The history of the scale is not in `PimpleState`, and a field added there would
+  break four existing tests that build one. So today a repeated step would enter its trial into the history, and a restart would lose it. Without a change, step
+  doubling, a co-simulation and a restart would give other bits than they should. Therefore: each entry carries its step number; `restore` drops the entries after the restored step; two
+  more than needed are kept, since step doubling goes at most two steps past its start; the restart file gets a section `outer_firsts`, written only when there are entries. The library
+  coupling `step_implicit` goes on refusing the window (ADR 1274 R4, a test on main); the case refuses it at the key and names the way out, `outer_scale_window = 1`.
+- **D5. Reported**, only with the key: `outer_iterations` and `outer_cap` (the step ended at the cap without meeting the tolerance) in every `iteration` status event, and
+  `outer_iterations` with `steps`, `mean`, `max`, `at_cap` in `finish`. Without it a user cannot see that the cap is too low.
+- **D6. Documentation**: a section in `docs/case-schema.md` with the cost measured below; `docs/dynamic-mesh.md` says twice that there is no key. The sentence on the order of `bdf2` belongs to F-1313.
+
+## Set-ups
+
+- **FQ**, the channel of ADR 0451 (30 x 16 cells, `N` = 16 steps in a period, 6 periods) with the settings KW of ADR 0617 (consistent correctors, tolerance 1e-3, cap 50, window 18). The case is
+  a TOML file with a native mesh file, both written to a folder and read with `Case::load`. The inflow is an expression of `t`. *Library call*: `PimpleSolver::new` on the mesh in memory, with the settings written out,
+  no `Simulation`; the inflow of each step is the value on the patch of the case's run, which must be the formula of ADR 0451 to 1e-9 of its largest value. One setting of KW has no case key, the absolute
+  tolerance of the momentum solver: both runs have the default.
+- **FC**, the same channel with 120 x 40 cells, at `N` = 25, 50, 100, one period each: an ignored record.
+- **TG**, Taylor-Green from a case text alone: `box_2d`, periodic, side `2 pi`, `nu` 0.1, `linear_upwind`, `bdf2`, linear solvers at 1e-12, `t = 1`, `dt` = 0.1, 0.05, 0.025, 0.0125, 16 and 32 cells a side. It differs from ADR 1382
+  in one point: a case can only start with a uniform pressure, here 0. Order: `log2(d2/d3)` of the relative L2 differences of the velocity at neighbouring steps. *Settled*: tolerance 1e-8, cap 50, window 18; an order counts only if no step ended at the cap.
+
+**What is not blind**: ADR 1382 measured 2.021 on 16 cells with the library setting, without a window and with the exact start pressure, 1.023 without `step_consistent`, 1.80 on 32 cells with one outer iteration, and 7 outer iterations a step.
+
+## Checks
+
+In `crates/rcfd-api/tests/outer_criterion_keys_f692.rs`, but L, in `crates/rcfd-fv/tests/outer_scale_restore_f692.rs`. Each is run once.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| B1 FQ, 96 steps: velocity, pressure, flux and the outer record of the case file against the library call | 0 values differ | acceptance | 0 | exact | code verification |
+| B2 FC, three levels, the same (ignored record) | 0 values differ | acceptance (the channel of ADR 0451) | 0 | exact | code verification |
+| B3 FQ without the keys, and with the window 1 | each differs from B1 | negative control of B1: both keys act | many | exact | code verification (negative control) |
+| O1 TG settled with `step_consistent`, 16 and 32 cells: order | `>= 1.9` | the lead's order; tolerances.md, observed order | 2.02, 2.01 | 0.1 | solution verification |
+| O2 TG settled without `step_consistent`, 16 cells | `< 1.9` | negative control of O1 | 1.02 | 0.9 | solution verification (negative control) |
+| O3 TG with `step_consistent` and no tolerance (one outer iteration), 32 cells | `< 1.9` | negative control of O1: the new key is needed | 1.80 | 0.1 | solution verification (negative control) |
+| H content hash and written text of a case without the keys and with both at their defaults; the hash with each other value; the text read back | equal, no key in the text; different; the same hash | acceptance; D2 | as stated | exact | unchanged default output |
+| V the refusals of D3 and D4 and the values -0.1, 1.5, window 0 | each at its key | D1, D3 | all | exact | code verification |
+| R FQ to step 10, restart file, a new run from it to step 24, against the run without a stop | 0 values differ, records equal | D4 | 0 | exact | code verification |
+| R0 the restart file of FQ without the keys | no section `outer_firsts` | D4 | none | exact | unchanged default output |
+| L library, window 3: after 1 full and 2 half steps and a `restore`, twice, the next 6 steps against a solver that took no trials | 0 values differ, records equal | D4 | 0 | exact | code verification |
+| E events of a run with the key: every `iteration` has the count of the record, `finish` the summary; without the key neither | equal; absent | D5 | as stated | exact | code verification |
+| I the inventory made from the built programs, against a018fda6e | 0 rows removed or changed, 2 added | the approval of 2026-11-18 | 2 | exact | unchanged default output |
+| X `outer_scale_f550`, `outer_criterion_f536`, the unit tests of rcfd-fv and rcfd-api, the tests that read the schema, the inventory, restart files or status events, `docs_site` | 0 failed, no existing file edited | rules 3, 7 | 0 | exact | unchanged default output |
+| BH `baseline_hashes`, `case_hashes_w48u` | pass, unedited | rule 3 | pass | exact | unchanged default output |
+| Q rustfmt, clippy with `-D warnings`, the tracked mutation patches, the proposal check, `process_report.py --check` | clean; the last may name `docs/adr/index.md` | rules 7, 9 | clean | exact | code verification |
+
+**Measured, no limit**: C, the cost. TG with `step_consistent`, 16 and 32 cells, at the tolerances 1e-2, 1e-3, 1e-4, 1e-6, 1e-8 and with 1 and 2 outer iterations: order, `d3`, mean and largest number of outer iterations a step. An ignored record; the docs quote it.
+
+### Mutations
+
+- MU1 the tolerance is not handed over: B1 and O1. Committed as `outer_criterion_keys_f692.mutation.patch`.
+- MU2 the window is not handed over: B1.
+- MU3 `restore` keeps the entries: L.
+- MU4 the section is not read: R.
+- MU5 the keys enter the hash at their defaults: H.
+
+## Decision rule
+
+**done** when every row is met in its one run and every mutation is caught. A row that misses keeps the item partial, with its limit. An existing test that breaks stops the work, and its text goes to the lead.
+
+## Not covered
+
+Runs with a solved flow and turbulence: the criterion looks at the pressure alone. The choice of a tolerance for other flows. The overset loop. The implicit rotation coupling with a window above 1. The Studio's or the runner's display of the counts.
+
+## Open questions for the maintainer
+
+None.
