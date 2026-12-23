@@ -90,3 +90,11 @@ First run on the commit "the case key solver.independent_of_numbering": **met** 
 switch: the radial tilt takes the centres of the interface cells away from the interface, which leaves 9.5e-2 across it, and the interface is then 70.4 degrees non-orthogonal, above the limit of 70 (ADR 0112). A defect of the set-up.
 
 *Corrected TR*: the rotor points move by the angle `0.15 q s` and **inwards**, the radius by `-0.08 s sin(pi (r - 1)/0.5)`; all else as registered. TC, TC0, every limit, control and mutation and the decision rule stay. K1 and K2 are run again whole, since TC is in their test.
+
+## Amendment 2 (2026-12-23, after the mutation runs, before the runs it adds)
+
+**MU5 is not caught by H1** as registered: H1 compares two cases of one build, and both hash the key. MU1 to MU4 are caught. The comparison B0 does see it, but only by hand. So one row is added, with a value taken from the base build (log of B0, set-up `piso`), and MU5 is run again against it:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| H3 content hash of the `piso` case of B0 without the key and with the key `false` | `0x79a2203079f5dba6`, the value of ccc79032e | acceptance | equal | exact | unchanged default output |
