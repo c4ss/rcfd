@@ -592,6 +592,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     let broken = crate::sim::sector_not_annulus(case);
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
+    mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -631,6 +632,19 @@ fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic
              equal, or accept the difference, measured on one mesh: {size}"
         ),
         fix: (path == crate::turb::PERIODIC_SEAM_KEY).then(|| json!({"path": path, "value": "pair"})),
+    }
+}
+
+/// SV307 (F-1327, ADR 1398 amendment 5), emitted by code from the case alone: the angle expression at `path` stops the run at a
+/// later step.
+fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV307".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path,
+        message,
+        fix: None,
     }
 }
 

@@ -637,8 +637,8 @@ Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_
 entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
 each block must hold a rotational periodic pair whose two patches are in that block (one entry whose patches span both
 blocks, or one entry per block), both of one pitch, else a located error at `mesh.interfaces.<name>`; the rotor sector
-turns forwards only (`angular_velocity >= 0`, checked at parse), is re-imaged one pitch back whenever its angle passes
-one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as for the sector generator. F-1030's own
+takes `angular_velocity >= 0` (checked at parse; for the other sense see the sector generator below), is re-imaged one pitch
+back whenever its angle passes one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as for the sector generator. F-1030's own
 checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
 
 The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
@@ -674,6 +674,22 @@ optional table `[mesh.sliding.coincidences]` with `coupled = true` (F-730, ADR 0
 `periodic_sliding_step_coupled` (ADR 0641) and writes the monitor `sliding_flux_residual` (the remapped old flux's
 divergence); off coincidences the run is the same bit for bit. The full annulus is coupled at coincidences always (F-710) and
 refuses the table. Without the table, choose the step so that the turned angle avoids multiples of the coincidence spacing.
+
+A sector, of the generator or named, turns backwards by a motion (F-1327, ADR 1398): `mesh.sliding.motion` with an
+`angle_expression` or a solved motion, over any number of pitches and with any reversals; the run is the mirror image of the
+run of the mirrored geometry that turns the other way. The constant `angular_velocity` is refused below zero; write the speed of
+-2 rad/s as `angle_expression = "-2 [rad/s] * t"`, which runs with `time_scheme = "euler"`. `sliding_image` is then negative: it
+counts the whole pitches towards zero. In one step the rotor may pass one image at most: a constant speed, a prescribed
+motion or the planar slider that goes further is a located error at the key that gives the motion, as is an angle that is not
+finite. The check looks at a fixed `solver.dt` only: at the first 100 000 steps of a constant speed and of the slider, and at the
+first 1000 of an `angle_expression`; from there to step 100 000 the warning `SV307` names the step and time at which the run would
+stop, and how to avoid it. A solved motion that goes further stops the run at that step.
+
+Two faults of earlier versions, both mended by F-1327, stopped runs that only turned forwards. "Interface pre-flight: no interface faces":
+a step ended on a whole pitch, or on a whole period of the planar slider, and rounding put the angle just below it, as happens where a whole
+number of steps makes a pitch; sectors since F-711 (2026-11-16), the slider since F-729 (2026-12-05). An index error with
+`time_scheme = "bdf2"` on a sector, at a step into the next image, for a few step sizes that are a simple fraction of the pitch (3/80 or
+7/160 of it), since F-1047 (2026-12-22). A run that ended was not touched by either; its result stays the same, bit for bit.
 
 Planar periodic slider (F-729, ADR 1035): `[mesh.sliding]` on `mesh.generator = "box_2d"` with `periodic_x = true` cuts the
 periodic channel at `y = ly / 2` into a slider (the upper half, `nx` x `ny / 2` cells, cell zone `rotor`) and a stator (the
@@ -2728,6 +2744,9 @@ it warns on some that settle and can miss one that does not. If the steady diver
 correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
 made this growth faster (ADR 1377).
 
+**SV307** (warning, `solver`, at `motions.<name>.angle_expression`; ADR 1398) needs the case only: the prescribed motion of a sector pair passes more than one image in a step, or is not finite, after the first 1000 and within the first 100 000 steps
+of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
+
 ### Feature registry (F-1108)
 
 `crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
@@ -2980,7 +2999,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `kind` | `"fixed"` (default), `"prescribed"` or `"solved"` |
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
 | `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
-| `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
+| `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian, of either sign and sense also on a sector pair (F-1327, ADR 1398) |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068). Under the service sandbox (`--root`) and in `validate_case` that file, its mesh file and its superelement files must lie inside the root (F-1261) |
 | `mass` | solved translation: the mass in kg, in place of `inertia` (F-1070, [ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) |
 | `[motions.<name>.initial]` | solved rotation: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed. Solved translation: `position` (m, along the unit axis from `origin`) and `velocity` (m/s) at `t = 0` (ADR 1306) |

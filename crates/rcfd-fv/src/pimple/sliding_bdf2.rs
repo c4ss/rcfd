@@ -244,7 +244,8 @@ impl SlidingHistory {
         let turned = |mut v: Vec<Vec3>| {
             if let Some(ri) = p.reimage {
                 for (i, x) in v.iter_mut().enumerate() {
-                    if own[s.geom.n_internal + i] < ri.n_rotor_cells {
+                    // the values of the level before last may have more wrap faces, last and not read (ADR 1398 D6)
+                    if own.get(s.geom.n_internal + i).is_some_and(|&c| c < ri.n_rotor_cells) {
                         *x = mat_vec(&ri.rotation, *x);
                     }
                 }
