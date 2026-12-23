@@ -96,3 +96,26 @@ Validation; a fan curve; the default fan on C and F or towards stall with this o
 ## Open questions
 
 None.
+
+## Addendum 1 (2026-12-23): should a set-up rule warn about one outlet pressure in a rotating case?
+
+Written while the runs go; none of their results is used. Nothing is built.
+
+**What the rule would see.** The rules for rotor set-ups are `crates/rcfd-api/rules/rotor_rules.json` (RP101 to RP105), with facts that `rotor_rules.rs` computes from the mesh. A rule RP106 needs one new fact: outlets with `pressure = "fixed"` (or `pressure_outlet` with `pressure_average = "none"`) that are normal to the axis of a rotor, span a range of radii and lie downstream of its zone or in it. Proposed text: "the flow behind a rotor swirls, and its pressure grows with the radius; this outlet holds one pressure over all radii. If the run does not settle or air enters through the outlet, try `radial_equilibrium_outlet`."
+
+**On what it would fire** (by reading the tracked files; no rule was run):
+
+| Files | Known about the flow |
+|---|---|
+| `cases/axial_fan_cgrid/axial_fan_cgrid.toml`, `cases/axial_fan_sector/axial_fan_sector.toml` | laminar smoke cases at 20 rad/s |
+| `example-projects/axial-fan/cases/fan01-passage-upwind.toml` and its copy in `example-projects-linux` | the shipped fan example; no cycle is reported for it |
+| seeds a0, a1, a2, t1, t2, t3, t4 in `crates/rcfd-mcp/tests/rotor_rules_f1033` | tests that compare the diagnostics |
+| seeds b05, b06 in `validate_case_f1032`, and the same two in `validate_case_corrected_f1032` | the same |
+
+It would not fire on `cases/rotating_channel` (no outlet) or on the sliding annulus cases (no such outlet). The seeds are existing tests: a new finding in them may need the maintainer's yes.
+
+**For it.** The set-up gives no other sign, and in ADR 1402 it cost a run that never settles.
+
+**Against it.** Two fans are known. One cycles (ADR 1402); the other, `ComputerFan::default()`, settles with one pressure (ADR 1381). Before a run nothing in the case tells them apart: the cause is air that comes back through the outlet, and that is known only from the flow. So the rule would warn on all four shipped fan cases without a known fault in any.
+
+**Recommendation: no set-up rule now.** Put the hint where the evidence is, in the diagnosis of a run that does not settle: a rotor, one outlet pressure, and air coming in through that outlet. It fires on no case before a run and needs no edit of an existing test as far as I can see. One result can turn this: if D1 finds that the outlet matters for the default fan too, a set-up that settles also gives a wrong number, only a warning before the run reaches the user, and RP106 is worth its false alarms. The addendum with the results says which of the two holds.
