@@ -506,5 +506,98 @@ fn run_one_fan() {
         rise / model.dp_s,
         model.eta_t
     );
+    budget(&sim, &tag, excess);
     sim.export_vtu(&out, &tag).unwrap();
+}
+
+/// Where the torque that does not come from the walls arises (addendum 1 of ADR 1381). Every momentum equation is multiplied by
+/// the arm `z x x_P` of its cell and all are summed, with the face fluxes, velocities and pressures of the solver. A flux that
+/// two cells share then leaves its value times the difference of their arms, which has no counterpart at a wall; the Coriolis
+/// sources should add up to the flux of `omega r^2` through the ends. [N m] of the whole fan; `rest` is the viscous part, the
+/// residual and the arms at the walls.
+fn budget(sim: &Simulation, tag: &str, excess: f64) {
+    let g = &sim.geom;
+    let m = &g.mesh;
+    let (cc, cf, sf, vol) = (
+        m.cell_centres(),
+        m.face_centres(),
+        m.face_area_vectors(),
+        m.cell_volumes(),
+    );
+    let (own, nei) = (m.owner(), m.neighbour());
+    let (u, phi) = (&sim.velocity().values, sim.flux());
+    let p = &sim.simple_solver().unwrap().p.values;
+    let k = BLADES * RHO;
+    let about_z = |x: [f64; 3], v: [f64; 3]| x[0] * v[1] - x[1] * v[0];
+    let r2 = |x: [f64; 3]| x[0] * x[0] + x[1] * x[1];
+    let mix = |w: f64, a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|i| w * a[i] + (1.0 - w) * b[i]);
+    // axial bins: before, within and behind the blade
+    let (z0, z1) = m
+        .patch("blade")
+        .unwrap()
+        .faces()
+        .fold((f64::MAX, f64::MIN), |(a, b), f| (a.min(cf[f][2]), b.max(cf[f][2])));
+    let bin = |z: f64| usize::from(z >= z0) + usize::from(z > z1);
+    let [mut upwind, mut linear, mut pressure, mut coriolis] = [[[0.0; 3]; 2]; 4];
+    let mut turned = vec![0.0; g.n_cells()];
+    for f in 0..g.n_internal {
+        let (o, n, w, b) = (own[f], nei[f], g.weights[f], bin(cf[f][2]));
+        let arms = |v: [f64; 3]| about_z(cc[o], v) - about_z(cc[n], v);
+        upwind[0][b] -= k * phi[f] * arms(if phi[f] > 0.0 { u[o] } else { u[n] });
+        linear[0][b] -= k * phi[f] * arms(mix(w, u[o], u[n]));
+        pressure[0][b] -= k * (w * p[o] + (1.0 - w) * p[n]) * arms(sf[f]);
+        turned[o] += phi[f] * r2(cf[f]);
+        turned[n] -= phi[f] * r2(cf[f]);
+    }
+    for pair in g.periodic_pairs().unwrap() {
+        for (f, h, w) in [(pair.f, pair.g, pair.w), (pair.g, pair.f, 1.0 - pair.w)] {
+            // the partner's velocity in the sector of `f`: turned by the angle between the two faces
+            let (a, c) = (own[f], own[h]);
+            let turn = cf[f][1].atan2(cf[f][0]) - cf[h][1].atan2(cf[h][0]);
+            let (s, co) = turn.sin_cos();
+            let v = u[c];
+            let other = [co * v[0] - s * v[1], s * v[0] + co * v[1], v[2]];
+            let b = bin(cf[f][2]);
+            upwind[1][b] -= k * phi[f] * about_z(cc[a], if phi[f] > 0.0 { u[a] } else { other });
+            linear[1][b] -= k * phi[f] * about_z(cc[a], mix(w, u[a], other));
+            pressure[1][b] -= k * (w * p[a] + (1.0 - w) * p[c]) * about_z(cc[a], sf[f]);
+            turned[a] += phi[f] * r2(cf[f]);
+        }
+    }
+    for f in ["inlet", "outlet"].iter().flat_map(|n| m.patch(n).unwrap().faces()) {
+        turned[own[f]] += phi[f] * r2(cf[f]);
+    }
+    let mut at_wall = vec![false; g.n_cells()];
+    for f in ["blade", "hub", "shroud"]
+        .iter()
+        .flat_map(|n| m.patch(n).unwrap().faces())
+    {
+        at_wall[own[f]] = true;
+    }
+    for c in 0..g.n_cells() {
+        // what the fluxes turn, less what the source at the cell centre gives
+        let radial = u[c][0] * cc[c][0] + u[c][1] * cc[c][1];
+        coriolis[usize::from(at_wall[c])][bin(cc[c][2])] += k * omega() * (turned[c] - 2.0 * vol[c] * radial);
+    }
+    let sum = |x: &[[f64; 3]; 2]| x.iter().flatten().sum::<f64>();
+    for (name, x, halves) in [
+        ("momentum, upwind", &upwind, ["inside", "seam"]),
+        ("momentum, linear", &linear, ["inside", "seam"]),
+        ("pressure", &pressure, ["inside", "seam"]),
+        ("Coriolis", &coriolis, ["cells off the walls", "cells at walls"]),
+    ] {
+        println!(
+            "BUDGET {tag}: {name} {:.4e} N m; before, within, behind the blade: {} {:.7?}, {} {:.7?}",
+            sum(x),
+            halves[0],
+            x[0],
+            halves[1],
+            x[1]
+        );
+    }
+    let parts = sum(&upwind) + sum(&pressure) + sum(&coriolis);
+    println!(
+        "BUDGET {tag}: parts {parts:.4e}, not from the walls {excess:.4e}, rest {:.4e} N m",
+        excess - parts
+    );
 }
