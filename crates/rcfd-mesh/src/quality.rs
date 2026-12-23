@@ -282,8 +282,10 @@ pub fn check_mesh_with(mesh: &Mesh, th: &Thresholds) -> QualityReport {
     }
     if r.max_non_orthogonality > th.non_orthogonality_error {
         r.errors.push(format!(
-            "max non-orthogonality {:.1} deg exceeds {:.1}",
-            r.max_non_orthogonality, th.non_orthogonality_error
+            "max non-orthogonality {:.1} deg exceeds {:.1}: {}",
+            r.max_non_orthogonality,
+            th.non_orthogonality_error,
+            worst_face(mesh, &m.non_orthogonality)
         ));
     } else if r.max_non_orthogonality > th.non_orthogonality_warn {
         let n = m
@@ -315,6 +317,23 @@ pub fn check_mesh_with(mesh: &Mesh, th: &Thresholds) -> QualityReport {
         ));
     }
     r
+}
+
+/// The face with the largest of `values` (the first of equals): its number, its cells or patch, its centre (ADR 1405).
+fn worst_face(mesh: &Mesh, values: &[f64]) -> String {
+    let f = (0..values.len()).fold(0, |w, f| if values[f] > values[w] { f } else { w });
+    let o = mesh.owner()[f];
+    let place = if f < mesh.n_internal_faces() {
+        format!("between cells {o} and {}", mesh.neighbour()[f])
+    } else {
+        let patch = mesh.patches().iter().find(|p| p.faces().contains(&f));
+        format!("of cell {o} on patch {}", patch.map_or("none", |p| p.name.as_str()))
+    };
+    let c = mesh.face_centres()[f];
+    format!(
+        "the worst is face {f} {place}, centre ({:.6e}, {:.6e}, {:.6e})",
+        c[0], c[1], c[2]
+    )
 }
 
 fn cap(v: f64) -> f64 {
