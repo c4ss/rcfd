@@ -168,6 +168,53 @@ A checkpoint is available for:
 Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
 writing one, and `--continue-from` fails with exit 1.
 
+What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md)):
+
+| Run | File | Continued run |
+| --- | --- | --- |
+| steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, a mixing plane, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
+| transient, also with components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
+| steady with scalars or species (chemistry too), P1 radiation, an electric potential or two-way particles | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
+| the same, where a species with chemistry or a scalar with `source_udf` has no fixed value on any boundary or in any zone and no zone source with a `linear_coefficient` above 0 | written, with the same note | the level is only kept if the source of the chemistry or user function sets it; the messages say so |
+| steady with a scalar or species that has none of these: only its start sets its level | none | - |
+| any run with a dynamic mesh; an adapting mesh | none | - |
+
+- A run whose file lacks a state says so once, when it ends or stops: a `warning` event of `kind = "restart_state_not_held"` with the
+  names and what each starts from. A run that writes no file gives the reason in the same place.
+- The run that continues from a file without a state that its case reads gives one `warning` of `kind = "restart_state_missing"`, also
+  on the error stream of `rcfd run`; the report of `--restart-from` has the names in `missing`. This is also how a file of an rcfd from
+  before F-1317 is continued: as before, now with the words.
+- A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
+  with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
+- A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.
+- An rcfd from before F-1317 reads a new file without a word, ignores the new state and gives the result it gives with its own file.
+
+How far runs that an rcfd from before F-1317 continued were off, one small case each, stopped after 40 iterations or steps (largest
+difference of velocity or pressure over its largest value):
+
+| Setting | 1 later | 40 later | Converged |
+| --- | --- | --- | --- |
+| rotating frame, `simplec` | 3e-16 | 8e-16 | 1e-15 |
+| `solver.bulk_velocity` | 1e-2 | 2e-3 | 3e-16 |
+| buoyancy, `simplec` | 0.8 | 4e-5 | 5e-11 |
+| `physics.body_force`, `simplec` | 3e-2 | 1e-6 | 1e-11 |
+| `solver.pseudo_control` | 8e-3 | 6e-5 | 2e-11 |
+| fan | 0.3 | 6e-3 | 3e-12 |
+| porous jump | 5e-2 | 5e-4 | 4e-11 |
+| fan boundary | 3e-5 | 2e-9 | 2e-15 |
+| network outlet | 0.9 | 6e-6 | 3e-11 |
+| vent | 0.3 | 9e-5 | 1e-11 |
+| total pressure inlet | 3e-2 | 5e-6 | 1e-13 |
+| target mass flow | 5 | 1e-2 | 1e-13 |
+| radial equilibrium | 0.4 | 2e-5 | 1e-11 |
+| `rheology.relax` below 1 | 1e-4 | 4e-8 | 2e-15 |
+| fan, transient | 0.7 | 3e-2 | not steady |
+| mixing plane | 0.2 | 6e-5 | 2e-10 |
+| mixing plane, transient | 7e-2 | 1e-4 | 4e-15 (200 later) |
+
+A steady run that had converged after it was continued is right; one that ended at its iteration cap soon after is off by about the
+middle column, and a transient run with a fan is off for good.
+
 A checkpoint of a run with a turbulence model also holds the state of the model: its two fields, the eddy viscosity of the cells and
 wall faces, the branch of the hysteresis wall treatment, the old time levels, and for a steady run the wall-pressure terms of the
 last iteration and the acceleration of `solver.bulk_velocity`. A continued run gives the bits of the uninterrupted one, in a rotating
@@ -179,8 +226,8 @@ before F-1314 refuses it ("not an rcfd simulation checkpoint"). What it does not
 - coefficients, variant, wall options and schemes come from the case and are not compared with those of the file;
 - a steady run with scalars, chemistry, solids, radiation, an electric potential, phase change, two-way particles, a mixing plane or
   an adapting mesh writes none; a transient one none with a sliding, moving or overset mesh either;
-- the controllers of `solver.pseudo_control` and `solver.corrector_control = "adaptive"`, and the relaxed values of `bc_kind`
-  boundaries and lumped components, start anew, as in a laminar run: such a run converges to the same solution, not bit for bit.
+- a file of an rcfd from before F-1317 lacks the controllers of `solver.pseudo_control` and `solver.corrector_control = "adaptive"` and
+  the relaxed values of `bc_kind` boundaries and components: they start anew, with a warning. New files hold them.
 
 The design loop on the runner does not use such a file as a warm start: the next condition starts cold and says so.
 
@@ -309,6 +356,8 @@ Task kinds: `check_mesh`, `validate`, `set {path, value}`, `initialize`, `solve 
 `rcfd workflow run <case> [--template t | --workflow file] [--task id] [--no-prerequisites] [--max-steps n]`
 exits with the code of the failing task: 4 (mesh check), 3 (validation), the run code of a failing solve
 (5 when it stopped at the step cap), 1 otherwise.
+It lists the setup rules that `rcfd check` shows for the cases its `solve` tasks run, each once, on standard error or in the field
+`rules` of `--json` and of the reply of `workflow.run`; the key `tasks` names the solve tasks when an entry does not apply to all of them.
 
 ## Parametric studies
 

@@ -10370,9 +10370,10 @@
     "deps": [
       "F-823"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The studio-web job keeps a Playwright trace of each failed test (retain-on-failure) and uploads it as an artifact; the effect of tracing on the timing specs is measured over a registered number of runs and stays within a registered bound; a11y.spec.ts:427's failure, where it occurs, is diagnosed from its trace.",
-    "note": ""
+    "gap": "responsiveness.spec.ts, the spec that fails most often on windows, has no trace: 20 paired runs could not show that one costs its frame limit under 5 % (interval to +18 ms, bound 7.5 ms). The Playwright step is 21 % longer on windows with traces (limit 10 %; 15 to 18 % on the same processor; longest job 39 of 60 min). Both wait for the maintainer. a11y.spec.ts:427 did not fail in 30 runs of the file and 6 of the suite, so there was nothing to diagnose.",
+    "note": "ADR 1373, 2026-12-23, partial: the studio-web job keeps a Playwright trace of each failed test but those of TRACE_OFF, with DOM snapshots of the Studio's window (Playwright alone does not record an Electron window; tests/support/trace.ts joins it to the recorder). run-control.spec.ts: over 40 paired runs on each system the trace adds at most 0.79 ms to the received and 1.44 ms to the shown times (bounds 1.0 and 2.5 ms). scripts/check_studio_artifacts.py reads every file, inside zip files too, and stops the upload on a token, a dump of the environment, the commit's author or a personal home folder; words in pictures are not seen. The report no longer holds the commit author's name and address. The artifact also has the processor's name, long-tasks.json and p2.json; kept 7 days."
   },
   {
     "id": "F-993",
@@ -11815,9 +11816,9 @@
       "F-1096",
       "F-976"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. flow_category (crates/rcfd-workspace/src/view.rs:1065) gives internal_flow_and_turbomachinery for a case whose mesh file provides a rotor cell zone with a rotational periodic pair or records the family axial_fan_sector, with the reason naming the region; every case that has a category today keeps it and its reason text (the generator test stays for legacy cases); the built fan examples get the category of their generator originals. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key studio-flow-category-by-regions) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key studio-flow-category-by-regions) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1366, 2026-12-23, done: flow_category gives internal_flow_and_turbomachinery for a case whose mesh file records the family axial_fan_sector, or holds a cell zone with the word rotor in its name together with a rotational periodic pair, of the file or made by the case's mesh.periodic_pairs; the reason names the zone, the pair and which of the two made it. All 240 shipped case files and run snapshots keep category and reason (table written by the code before); 9 of 9 look-alikes keep today's; 6 of 6 mutations caught. What can change: a run of a rotor passage on a mesh file with a free stream, and with no setting that decides earlier, had external_aerodynamics and now has internal_flow_and_turbomachinery, as its generator original has; no shipped case is one."
   },
   {
     "id": "F-1101",
@@ -11827,9 +11828,9 @@
       "F-1088",
       "F-1090"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A study of crates/rcfd-api/src/study.rs may name a build parameter of a case's recipe (recipe:<mesh>.<param>) as a variable; each variant builds its mesh file through build_mesh and names it in the variant's case; a mesh-convergence study of the cavity over nx on built meshes gives, per variant, the bits of the same study over mesh.nx on the generator path; a study over generator keys keeps its results. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key studies-over-build-parameters) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key studies-over-build-parameters) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1355, 2026-12-22, done: The design loop (design_run_study) is not covered: only studies run by rcfd study take a build parameter, and F-1292 adds it to the design loop. A study parameter may be recipe:<mesh>.<param>, a build parameter of the case's built mesh; each variant's mesh is built by build_mesh, named by a hash of its values, checked before use and named in the point's case. The convergence study of the cavity gives the bits of the study over mesh.nx on the generator path; nine variants of the flow families equal the meshes built directly; a variant that does not build is a failed point that names its file and parameter. Studies without such a parameter keep their files byte for byte. Five of five mutations caught."
   },
   {
     "id": "F-1102",
@@ -12471,8 +12472,9 @@
     "title": "errors_catalogue_adr0730 leaves out test sources by their path below crates/, not by the checkout's path",
     "phase": 8,
     "deps": [],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. every_rpc_code_of_any_crate_is_in_the_catalogue passes in a copy of the repository whose path contains 'tests' and finds the same set of codes as in a copy whose path does not; a mutation that reads the full path again is caught."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. every_rpc_code_of_any_crate_is_in_the_catalogue passes in a copy of the repository whose path contains 'tests' and finds the same set of codes as in a copy whose path does not; a mutation that reads the full path again is caught.",
+    "note": "ADR 1323, 2026-12-23, done: errors_catalogue_adr0730 tells test sources by their path below crates/; in a copy whose path contains 'tests' the file passes where the earlier one failed, and it finds the same 30 entries of code and file as in a copy without the word and as the earlier test did there; the mutation that reads the full path again is caught in any checkout by a new test of the path rule. The maintainer allowed the edit of the existing test (answer of 2026-12-05, 32 a)."
   },
   {
     "id": "F-1163",
@@ -12841,8 +12843,9 @@
     "deps": [
       "F-083"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_py gives check diagnostics equal to `rcfd check --json` for the case files of example-projects/quick-start/cases, the report values and monitors of a run equal bit for bit to the CLI's monitors.json of the same case, and attribute access to every settings section of the schema whose values equal Case.get of the same dotted path for those cases."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_py gives check diagnostics equal to `rcfd check --json` for the case files of example-projects/quick-start/cases, the report values and monitors of a run equal bit for bit to the CLI's monitors.json of the same case, and attribute access to every settings section of the schema whose values equal Case.get of the same dotted path for those cases.",
+    "note": "ADR 1378, 2026-12-23, done: rcfd_py gives check (what rcfd check --json prints), the monitors and reports of a run, Case.get, and every section of the settings by attribute. The mirror is one class that asks the schema when a name is read, so a new key needs no edit; a name that is no Python name is an item, case.settings.restart[\"from\"]. In the dispatched run 51222564437 of python-wheel.yml, on Windows and Linux, all equal the rcfd of the same commit bit for bit: check for the four quick-start cases, which give no diagnostic, and for five faulty ones; the monitors.json of the four cases; all 1052 keys of the schema. 6 of 6 mutations caught, among them a schema key missing from the mirror. Values are typed and checked by the schema; there are no .pyi stubs."
   },
   {
     "id": "F-1217",
@@ -13041,8 +13044,9 @@
     "deps": [
       "F-1219"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py places a changed *.mutation.patch under a crate without a Rust binary, beside the binaries of the sources its scan finds reading it (its check is push_main.verify_patch and the pull-request check's job mutations, selected by pr_check.select_patches); a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 % and, for the symbol graph, 36.4 % and 41.0 %."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py places a changed *.mutation.patch under a crate without a Rust binary, beside the binaries of the sources its scan finds reading it (its check is push_main.verify_patch and the pull-request check's job mutations, selected by pr_check.select_patches); a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 % and, for the symbol graph, 36.4 % and 41.0 %.",
+    "note": "ADR 1322, 2026-12-22, done: a changed *.mutation.patch under a crate selects no Rust binary beside the readers the scan finds; over the 1981 first-parent commits since 2026-11-12 the fourteen tests of ADR 1133 are still selected and every binary no longer selected is explained; over ADR 1157's 40 merges the patches alone leave median and mean at 37.1 % and 44.7 % (ADR 1236: 37.1 % and 44.7 %), and for the symbol graph give 36.4 % and 28.3 % (36.4 % and 41.0 %)."
   },
   {
     "id": "F-1236",
@@ -13051,8 +13055,9 @@
     "deps": [
       "F-1219"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a changed .rs file directly under a crate's tests/ its own test binary and a .rs file under tests/<folder>/ the binaries of the roots that declare that module, beside the readers its scan finds, in place of the crate rule; a file under src/, benches/ or examples/ and a root named by a manifest's [[test]] path keep the crate rule; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 %."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py gives a changed .rs file directly under a crate's tests/ its own test binary and a .rs file under tests/<folder>/ the binaries of the roots that declare that module, beside the readers its scan finds, in place of the crate rule; a file under src/, benches/ or examples/ and a root named by a manifest's [[test]] path keep the crate rule; a replay over every first-parent commit since 2026-11-12 still selects ADR 1133's fourteen tests with no miss; over ADR 1157's 40 merges the median and mean share are reported beside ADR 1236's 37.1 % and 44.7 %.",
+    "note": "ADR 1322, 2026-12-22, done: a changed test file selects the binaries it is compiled into (mod, path attributes and include, followed to the root from any crate) and the tests that walk Rust sources, in place of its crate; the crate rule stays where no root is found, a src/ source reaches the file, or the file is deleted. Every join in the compiler's own dependency files is found (237, 0 missing); fourteen of fourteen tests selected over 1981 commits, no recorded failure lost; with F-1235 the 40 merges of ADR 1157 give median 36.4 % and mean 37.9 % (ADR 1236: 37.1 % and 44.7 %). Six of six mutations of the two items caught."
   },
   {
     "id": "F-1237",
@@ -13355,8 +13360,9 @@
     "deps": [
       "F-1044"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. Opt-ins for the steady and transient solvers and for plain sliding, periodic sliding, layering and smoothing meshes take a symmetry-plane coefficient below 1e-12 as zero (PimpleSettings::rounded_symmetry of ADR 1297, also in the steady solver) and the mean cut of ADR 1297 (EdgeCut::Mean). A tilted mesh between symmetry planes and a rotor with inclined edges, each against two random renumberings with random first corners of the face loops, give the same result within 1e-12 with the opt-in and differ without it. A list of the baseline hashes that a changed default would move goes to the maintainer; no default changes in the item."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Opt-ins for the steady and transient solvers and for plain sliding, periodic sliding, layering and smoothing meshes take a symmetry-plane coefficient below 1e-12 as zero (PimpleSettings::rounded_symmetry of ADR 1297, also in the steady solver) and the mean cut of ADR 1297 (EdgeCut::Mean). A tilted mesh between symmetry planes and a rotor with inclined edges, each against two random renumberings with random first corners of the face loops, give the same result within 1e-12 with the opt-in and differ without it. A list of the baseline hashes that a changed default would move goes to the maintainer; no default changes in the item.",
+    "note": "ADR 1353, 2026-12-23, done by the lead's decision after two more rows (amendment 7): opt-ins in the library, no case key, default runs bit for bit as before. SimpleSettings::rounded_symmetry (new) takes the symmetry-plane coefficient below 1e-12 as zero in the steady solver, PimpleSettings::set_independent_of_numbering does it with the mean cut EdgeCut::Mean in the transient solver on moving meshes and in the strong coupling, with switches of their own for the smoothing and the compressible step; Simulation::set_independent_of_numbering asks for all of it. A tilted box and rotors with inclined edges agree for two random renumberings within 4.8e-13 (limit 1e-12) and differ by 1.8e-5 to 9.5e-3 without. The list of recorded results a changed default would move: none of baseline_hashes; 9 tests for the planes, 14 for the cut, 15 for both. On record: control K2 has no value for one hinged body (no convergence without the opt-in; K7 replaces it), and later rows than the named ones catch mutations MU8 and MU9. Not covered: smoothing inside RotorDeformation, another order of cells or faces, variable-density, VOF, coupled, overset."
   },
   {
     "id": "F-1264",
@@ -13385,8 +13391,9 @@
     "deps": [
       "F-1096"
     ],
-    "status": "todo",
-    "acceptance": "The axial_fan_sector passage with every key of mesh.fan at its default (h_slit, 138192 cells; skewness 7.57 and non-orthogonality 73.4 degrees by check-mesh in ADR 1253) is brought by an opt-in key to a maximum skewness of at most 4 and a maximum non-orthogonality of at most 70 degrees (the limits of rules SV102 and SV101), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "The axial_fan_sector passage with every key of mesh.fan at its default (h_slit, 138192 cells; skewness 7.57 and non-orthogonality 73.4 degrees by check-mesh in ADR 1253) is brought by an opt-in key to a maximum skewness of at most 4 and a maximum non-orthogonality of at most 70 degrees (the limits of rules SV102 and SV101), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run.",
+    "note": "ADR 1365, 2026-12-22, done: mesh.fan.span_grading = \"capped\" brings the default h_slit passage from a skewness of 7.57 to 1.60 and from 73.4 to 61.1 degrees with the same 138192 cells, wall layers and smallest cell; defaults keep their bits. On 300 iterations of the shipped flow the default passage runs away and the capped one does not. A 120 mm fan stays at 81 to 82 degrees with this topology."
   },
   {
     "id": "F-1267",
@@ -13395,8 +13402,9 @@
     "deps": [
       "F-1096"
     ],
-    "status": "todo",
-    "acceptance": "The shipped example cases/axial_fan_cgrid (79.7 degrees by check-mesh in ADR 1253) and the c_grid passage with every other key at its default (79.6 degrees) are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees with the skewness still at most 4 (the limits of rules SV101 and SV102), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "The shipped example cases/axial_fan_cgrid (79.7 degrees by check-mesh in ADR 1253) and the c_grid passage with every other key at its default (79.6 degrees) are brought by an opt-in key to a maximum non-orthogonality of at most 70 degrees with the skewness still at most 4 (the limits of rules SV101 and SV102), or the ADR names the faces that prevent it with their measured values; defaults keep their bits; every other limit is registered in the ADR before the run.",
+    "note": "ADR 1367, 2026-12-23, done: mesh.fan.c_grid_construction = \"smoothed\", which exists since ADR 0072, brings the shipped C-grid case from 79.7 to 53.8 degrees and the default passage from 79.6 to 56.7 with a skewness below 1, equal cell counts and, from the hub to the blade tip, equal wall layers; tests now hold it. The first form of that last row asked for every layer and missed: above the tip, where there is no wall, the lines part by up to 0.7 mm. The ADR states the lower bound of matching seams, about the stagger, which keeps a 120 mm fan above 70 degrees (F-1300)."
   },
   {
     "id": "F-1269",
@@ -13523,8 +13531,10 @@
     "deps": [
       "F-1258"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1340; a case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector pair, alone and beside keep_interface_flux; the settings that ADR 1340 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row. An accuracy check comes with the key: on a turning run with a finer or exact reference, the error in velocity and pressure with the option is measured against that without it at three time steps at least, on the annulus and the sector pair, and the user page states the result, also when the option does not help."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [mesh.sliding], absent by default, switches on the opt-in of ADR 1340; a case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector pair, alone and beside keep_interface_flux; the settings that ADR 1340 refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row. An accuracy check comes with the key: on a turning run with a finer or exact reference, the error in velocity and pressure with the option is measured against that without it at three time steps at least, on the annulus and the sector pair, and the user page states the result, also when the option does not help.",
+    "gap": "Missed: A0, the error of the reference over the smallest error it judges: 0.27 and 0.35 on the annulus, 0.21 and 0.21 on the sector (velocity, pressure; limit 0.1). So whether the key makes a turning run more accurate is not known. The reference (pimple, two outer iterations) converges with the first order in time only, and changes more from 64 to 128 cells than from 32 to 64.",
+    "note": "ADR 1356, 2026-12-23, partial by its own rule: [mesh.sliding] carry_interface_defect (a boolean, absent by default) switches on the carried Rhie-Chow defect of ADR 1340 from a case file. A case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector, alone and beside keep_interface_flux, laminar and SST, Euler and BDF2, with solved motions too. The planar slider, deforming rotor walls, the step-consistent Rhie-Chow form and the fractional step are refused at the key. A case without it keeps its bits, its hash and its schema apart from the new key. With solver.periodic_partner = \"implicit\" it is allowed: the sector stays within 6.2e-4 of the full ring (limit 2e-2) and is nearer to it than without the key (0.79 to 0.83 times). The accuracy of a turning run was measured with and without the key at four time steps on both pairs, but the reference was not good enough to judge it, and the user page says that it is not known."
   },
   {
     "id": "F-1278",
@@ -13623,8 +13633,9 @@
       "F-1072",
       "F-1084"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with dynamic_mesh.region_motion, solved rotation, rigid or smoothed mesh, explicit or strong coupling, writes results/motions/<name>.csv and summary.json with the columns and rules of ADR 1260, and read_metrics returns the summary; coupling_iterations and coupling_residual_nm are those of the run's coupling records. For the sprung flap of ADR 1362 the recorded history equals the one its test makes, row by row to round-off, and the summary has runaway at 0.7 times the slope of the moment and not at 1.3 times. A solved translation is recorded with its own units or refused by name in the registration. Flow, mesh and motion keep their bits; a run without a motion writes exactly the files it wrote before; the files that a dynamic-mesh run with a motion gains are named."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with dynamic_mesh.region_motion, solved rotation, rigid or smoothed mesh, explicit or strong coupling, writes results/motions/<name>.csv and summary.json with the columns and rules of ADR 1260, and read_metrics returns the summary; coupling_iterations and coupling_residual_nm are those of the run's coupling records. For the sprung flap of ADR 1362 the recorded history equals the one its test makes, row by row to round-off, and the summary has runaway at 0.7 times the slope of the moment and not at 1.3 times. A solved translation is recorded with its own units or refused by name in the registration. Flow, mesh and motion keep their bits; a run without a motion writes exactly the files it wrote before; the files that a dynamic-mesh run with a motion gains are named.",
+    "note": "ADR 1363, 2026-12-22, done: a run with a solved dynamic_mesh.region_motion, rotation or translation, explicit or strong coupling, writes motions/<name>.csv and motions/summary.json, and read_metrics returns the summary. For the sprung flap of ADR 1362 the recorded history equals the one its test makes (time to 1.8e-14, every other column to the bit); it is runaway at 0.7 times the slope and has no outcome at 1.3 times. The spin-up rule gained a clause: the final speed is at least 0.5 (end of the run) or 0.01 (balance, oscillation) of the largest speed; both shares are chosen, not derived. Of 459 outcome lines that the existing tests make, one changed, that flap's false spin_up. Existing files keep their bytes. A translation has columns in m, m/s and N. The coupling columns equal the coupling records on a turning plate, over the load and over the residual itself (limit 1e-12). The first form of that check (K2) missed on a residual that was itself round-off; it stays recorded as a known miss. Six of six mutations caught. Prescribed motions on a dynamic mesh are not recorded."
   },
   {
     "id": "F-1294",
@@ -13644,5 +13655,108 @@
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. With --root given as a relative path, rcfd-mcp and rcfd serve refuse exactly what they refuse with the same folder given as an absolute path, and accept exactly what they accept then, for every tool and file key that takes a path; results are bit for bit the same; without --root nothing changes. The solid tools judge each path where the system opens it, on Windows also a path with a drive and no slash, output names included. Each of the causes has a check that fails when only the others are corrected.",
     "note": "ADR 1375, 2026-12-23, done: rcfd-mcp and rcfd serve make a relative --root absolute once, at the start, so they refuse and accept what they do with the same folder given as an absolute path; solid_check and solid_run judge each file a case names, output names included, where the system opens it, also a Windows path with a drive and no slash. Table of 44 tool arguments and 9 file keys, five forms of the root, one to three levels up, absolute and by a link: 1335 of 1335 replies equal and refused, nothing written outside; inside 100 of 100, .vtu equal in every byte; rcfd serve by stdio and TCP 800 of 800; the README's and the plugin's command lines 149 of 149; the drive form 57 of 57. Each of the three causes has a mutation that its own check catches. An absolute root and no root behave as before. Existing suites of rcfd-mcp and rcfd-cli and the service tests of rcfd-api pass; the full Windows gate of the merge is green (run 51219077974), and the folder-limit tests pass on Linux (run 51226570725). Left to F-1297: links before .. on Unix, and the project edit hook, which takes .. out by name."
+  },
+  {
+    "id": "F-1300",
+    "title": "Fan passage seams that match with an offset along the seam",
+    "phase": 1,
+    "deps": [
+      "F-1267"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Behind an opt-in key, rom_reference() and ComputerFan::default() reach at most 70 degrees of non-orthogonality and a skewness of at most 4 on a mesh that a case file can build; the seam pairs conserve (mass and momentum flux sums across the seam at round-off); a uniform flow and a solid-body swirl stay as exact as on the matching seam; default bits stay; the smallest cell, wall distance, cell count and ratios are rows. The lower bound of the angle as a function of the offset is stated first and the mesh checked against it. Every place that assumes seam nodes matching one to one is listed as safe, refused by name or changed.",
+    "note": "ADR 1368, 2026-12-23, done: mesh.fan.c_grid_construction = \"offset_seam\" builds a fan passage whose periodic seams match with an offset along the blade, taken from pitch and stagger. ComputerFan::default() comes to 67.4 degrees and a skewness of 1.41 (102420 cells), rom_reference() to 59.0 and 2.29 (121572 cells); matching seams stood at 81 and could not go below the stagger. Seam nodes and faces are exact rotation images, the fluxes of every pair cancel to 2e-17, a uniform flow is exact to 3e-15 and a solid-body swirl errs 0.6 times as much as with matching seams. The solver is unchanged. It does not hold on coarse counts (72.5 degrees at 15000 cells), and no flow with a blade was run."
+  },
+  {
+    "id": "F-1297",
+    "title": "A .. after a link means the folder the system opens, in every place that judges a path",
+    "phase": 8,
+    "deps": [
+      "F-1306"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. One function holds the rule: a path is resolved as the system does it, links first, then the .. after them; every place on main that judges a path by name uses it (the solid tools, the project tools, an analysis set-up, the edit hook). A path that leaves the root by such a form is refused, a link that stays inside is accepted, an accepted case keeps its bits; negative controls and a mutation caught, on Linux and Windows.",
+    "note": "ADR 1374, 2026-12-23, done: one function, rcfd_project::paths::parent, says which folder a .. names to the system: after a link, on Unix, the folder above the link's target; by name elsewhere and on Windows. solid_check and solid_run (files read and names written), the mesh and part files of a project case (validate_case, inspect_mesh, check_case_mesh), the cases of an analysis set-up and the rule for a missing file use it; the edit hook refuses when either reading lies in cases/, runs/ or designs/, also for a Windows path with a drive and no slash. Ten seeds judged against the system itself: every row met on Linux (hosted) and Windows; a link that stays inside is accepted, its .vtu equal in every byte to the run without a root. Five mutations caught. On Windows no tool reply changes. Existing suites: 0 failed on Windows; on Linux three digest tests fail as on the base. Not run: macOS, and the rest of rcfd-api's test files. rcfd run and restart with --root, on the branch of F-1296: 12 of 12 on both systems (ADR 1359 addendum 4)."
+  },
+  {
+    "id": "F-1292",
+    "title": "Design variants of the design loop (design_run_study) that vary a build parameter build the mesh file of each variant",
+    "phase": 7,
+    "deps": [
+      "F-1101"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A parameter target of a design study may be recipe:<mesh>.<param>; each candidate's mesh file is built through the builder interface of F-1101 (study::VariantMeshes) and named in the candidate's case, in process and in the --set entries of its run on the project's runner, which a repeated call adopts as today; a candidate whose mesh is not built is a failed evaluation that names the mesh file and the parameter, and is never run on another mesh; a design study of the cavity over nx on built meshes gives, per candidate, the bits of the same study over mesh.nx on the generator path. Studies without such a target keep their entries, stores and results byte for byte; baseline_hashes.rs and the case and mesh hash tables pass unedited.",
+    "note": "ADR 1371, 2026-12-23, done: The design tools do not write to the ledger: the recipe and hash of a candidate's mesh are in the study's store, only the library puts them into a ledger, and F-1302 adds it to the tools. A parameter of a design study may be recipe:<mesh>.<param>, a build parameter of the base case's built mesh; each candidate has a mesh file of its own, built by build_mesh, checked and named in its case and in the entries of its runs. A study of a fan passage over blade angle and chord (11 candidates, three generations of nsga2) and one of the cavity over nx equal the same studies on the generator path bit for bit, and all 11 passages were built again from the ledger lines alone. A candidate whose mesh does not build, fails the mesh checks or is another file's is recorded as failed by name, makes no run and is never scored. Studies without such a parameter keep entries, stores and results byte for byte. Five of five mutations caught."
+  },
+  {
+    "id": "F-1302",
+    "title": "The design tools write to the ledger",
+    "phase": 7,
+    "deps": [
+      "F-1292"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. design_run_study, design_evaluate and design_record take one optional argument that names a design ledger file and gives the unit of every parameter and of every metric that is an objective, a constraint or recorded; a missing unit, or a path outside the sandbox, is refused by name before anything is evaluated or written. With the argument, every (record, condition) pair of the study's store has exactly one entry in the ledger, also for records stored before the argument was given and after a repeated call, and each entry equals the one that the library's LedgerSink writes for the same study, but for the time stamp, with geometry_hash and settings.mesh for a study with a build parameter, whose mesh can be built again from the entry alone. Without the argument the three tools give the same results, study.json, evaluations.jsonl, entries of runs and journal lines, byte for byte, as before. The goldens that change are crates/rcfd-mcp/tests/golden/tools_list_default.json and crates/rcfd-mcp/tests/golden/tools_list_project_f270.json, only in the input schema and description of these three tools; the exact text of each edit, and of any other pinned list found to change, is given to the maintainer before it is made."
+  },
+  {
+    "id": "F-1310",
+    "title": "The flow on the default h_slit fan passage runs away: the cause, and whether capped span cells should be the default",
+    "phase": 1,
+    "deps": [
+      "F-1266"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1365 F1: the axial_fan_sector passage with every key of mesh.fan at its default (138192 cells), run with the shipped set-up, has growing residuals from iteration 100 on, a torque of 1.6 N m and a pressure rise of 174 Pa at iteration 300; with span_grading = capped the velocity residual falls (torque -0.036 N m, pressure rise -7.7 Pa at iteration 300, not converged). The ADR names the cause, shown by runs that change one thing at a time: at least the skewness of the faces behind the trailing plane, the cell size jump along the span and the solver settings are separated, and the cells where the error grows first are located. Whether the solver stops the growing run with a clear message or reports a result is stated; if it reports one, that is proposed as an item of its own. The capped run is taken to convergence, or the reason why it does not converge is given. For the maintainer's decision, nothing is switched by this item: the ADR lists what making capped the default of mesh.fan.span_grading would move (every shipped case, example project, test, golden and registered hash that uses the h_slit passage without the key, with old and new values) and the change of torque and pressure rise on each shipped fan case, and recommends for or against. Default bits stay."
+  },
+  {
+    "id": "F-1308",
+    "title": "Numbering independence by default: the decision and the recorded results it moves",
+    "phase": 9,
+    "deps": [
+      "F-1268"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The maintainer decides on the list of ADR 1353, addendum 1: no default changes, the planes alone, or the planes and the cut. For the chosen default the named recorded results are recorded again with the approval of each, no other test changes, baseline_hashes stays as it is, the old behaviour stays available, and the user page and the changelog say what moves and by how much."
+  },
+  {
+    "id": "F-1309",
+    "title": "A case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor",
+    "phase": 9,
+    "deps": [
+      "F-1268"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key, absent by default, calls Simulation::set_independent_of_numbering; a case with it gives the bits of the library run, the solvers that ADR 1353 refuses give located errors, a case without it keeps its bits. The smoothing inside RotorDeformation takes the planes by the same switch: a rotor tilted in its reference position and deformed gives the same result within 1e-12 for two renumberings."
+  },
+  {
+    "id": "F-1319",
+    "title": "An offset-seam fan passage that keeps 70 degrees on coarser meshes",
+    "phase": 1,
+    "deps": [
+      "F-1300"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. ComputerFan::default() and rom_reference() with c_grid_construction = offset_seam stay at or below 70 degrees and a skewness of 4 on at least three registered sets of counts between 40000 and 200000 cells, or the ADR names the faces that prevent it (thin end-wall cells warped over long span cells are the known candidate) with their measured values; the mesh of the counts of F-1300 keeps its hash."
+  },
+  {
+    "id": "F-1318",
+    "title": "A changed src/ file selects the scan of every crate's Rust files for unsafe code",
+    "phase": 8,
+    "deps": [
+      "F-1236"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py selects rcfd-gpu's test policy, which reads the .rs files of every crate by a path the scan cannot see, for a changed .rs file under src/ of a crate that rcfd-gpu does not depend on, as ADR 1322 D4 does for a changed test file; the readers that ADR 1322 D4 finds by the literal \"rs\" are selected with it or left out with a reason stated for each; a replay over every first-parent commit since 2026-11-12 drops no binary and still selects ADR 1133's fourteen tests; the median and mean share are reported beside those of ADR 1322."
+  },
+  {
+    "id": "F-1313",
+    "title": "The accuracy of a turning run with the carried interface defect, against a reference that converges",
+    "phase": 9,
+    "deps": [
+      "F-1289"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A reference for check A of ADR 1356 that is shown to converge before any pair is compared with it: its own error, from three levels in time and three in space with the observed orders, is at most 0.1 of the smallest error it judges, for velocity and pressure, on the annulus and the sector. It is found first why the reference of ADR 1356 (one conformal block, pimple with two outer iterations and no under-relaxation) changes more from 64 to 128 cells than from 32 to 64 at a fixed step and converges only with the first order in time with BDF2; if that is a fault of the solver and not of the outer iterations, it becomes an item of its own. Then check A runs once with its set-ups, measure and rule of the statement unchanged, and the user page states the result, also when the option does not help."
   }
 ]

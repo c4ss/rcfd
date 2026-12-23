@@ -12,3 +12,4 @@ nonlinear analysis of shells", Finite Elem. Anal. Des. 40 (2004) 1551-1569. Its 
 | Measured, quarter `24 x 24`: Shell4 `585.75`, `-385.07`, `17.012`, `14.433`; Shell3 `584.84`, `-385.29`, `17.017`, `14.465` | computed | ADR 1391 |
 | Measured, quarter `48 x 48`: Shell4 `584.74`, `-384.87`; Shell3 `584.54`, `-385.04` | computed | ADR 1391 |
 | Measured, Shell3 `96 x 96`: `584.42`, `-384.76`; the lower value still moves by `0.28` per halving of the mesh (`0.25` before), a known miss of the convergence row | computed | ADR 1391 |
+| Measured, Shell4 `96 x 96`: `584.46`, `-384.67`. First-order extrapolation of the lower limit load from meshes 24, 48, 96: `-384.40` (Shell4), `-384.37` (Shell3), an observation | computed | ADR 1391 addendum 3 |

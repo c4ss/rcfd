@@ -47,7 +47,10 @@ Options:
 * `--warm-start extended` restarts each point from the previous one with the extended warm start (ADR 0209 D4: velocity,
   pressure, the temperature and the k-epsilon or k-omega SST fields, steady SIMPLE and SIMPLEC only; ADR 0235 B). The default,
   `--warm-start flow`, carries velocity and pressure only and runs a case with energy or turbulence cold.
-* `--json` prints the table.
+* `--json` prints the table and the field `rules`.
+
+The setup rules that `rcfd check` shows for the points are listed once each, on standard error (not with `--quiet`) or in `rules`, with
+the points when a diagnostic does not apply to every point, in the form of [a study](studies.md). `map.json` and `map.csv` do not hold them.
 
 The exit code is 0 when all points converged, 5 otherwise, 2 for usage errors and 3 for an invalid axis path or value.
 
@@ -318,7 +321,9 @@ the server process. Their arguments, the study folder and the store are the same
   Studio's run list (ADR 0123, ADR 0133; not checked again by F-274's tests).
 * The result adds `evaluator` (`runner`), `runs` (at most 50 objects {`run`, `variant`, `condition`, `state`} of the runs this
   call made or adopted, with `continue_from` for a continued run and `adopted: true` for an adopted one), `runs_total` (the runs
-  it submitted) and `runs_adopted`.
+  it submitted) and `runs_adopted`. A continued run whose start file lacks a state between iterations that its case reads (a file
+  of an rcfd from before F-1317, or scalars) has the names in `start_lacks`, and its condition says it in its message; the
+  `solver_version` that identifies a run does not tell such runs apart, so an adopted one says it too (ADR 1395).
 
 Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-runs-that-continue-from-a-previous-run-with-a-step-cap.md)):
 

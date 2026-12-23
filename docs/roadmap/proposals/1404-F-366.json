@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1404",
+  "item": "F-366",
+  "base": "889575fa5a3978d5d37344d9eb70e4f17755df62",
+  "status": "partial",
+  "gap": "The three older PimpleSettings fields stay, and ADR 0214 and 0223 are not amended: 16 existing test files use the fields, and editing them is not approved (a tried patch is with the lead). Missed as registered: with alpha_u = 0.9 and n_outer = 3 the steady state with the correctors differs from the default's by 1.3e-4 (velocity) and 2.1e-4 (pressure), limit 1e-8; it does so without a component too, and not with alpha_u = 1.",
+  "note": "ADR 1404, 2026-12-23, partial: [solver.consistent_correctors] carries the library's six flags. New keys: periodic and body_force (default true, what enabled alone has always meant), non_orthogonal, component_diagonal and face_jump (default false). A case with enabled alone keeps hash, text and field bits. Each key gives the bits of the library flag. Each refusal of ConsistentCorrectors::conflicts is reported at solver.consistent_correctors.<flag>, and once more at enabled, as an existing test wants. sim.rs uses set_consistent; overset.rs and set_sliding_time_scheme read consistent_flags().enabled. Steady channel with a porous jump or a network outlet: equal to the default correctors to 1e-11 with alpha_u = 1. No golden changed; Studio inventory +5 rows; no existing test edited.",
+  "follow_ups": []
+}

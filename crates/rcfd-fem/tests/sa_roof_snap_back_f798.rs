@@ -168,6 +168,12 @@ fn grid_conn(ni: usize, nj: usize, tri: bool) -> Vec<usize> {
 /// The quarter roof of Shell4 (or Shell3) `n x n` with Young's modulus `e`; `clamped` also holds the hinge rotations
 /// (NC2). Returns the model and the apex node.
 fn roof_shell(n: usize, tri: bool, e: f64, clamped: bool) -> (SolidModel, usize) {
+    roof_loaded(n, tri, e, clamped, 0)
+}
+
+/// The same roof with the quarter load on the crown (`patch = 0`), or spread evenly over the `patch x patch` elements at the
+/// crown by the trapezoidal rule (ADR 1391 amendment 2).
+fn roof_loaded(n: usize, tri: bool, e: f64, clamped: bool, patch: usize) -> (SolidModel, usize) {
     let mut nodes = Vec::new();
     for j in 0..=n {
         for i in 0..=n {
@@ -191,6 +197,11 @@ fn roof_shell(n: usize, tri: bool, e: f64, clamped: bool) -> (SolidModel, usize)
     mesh.add_node_set("hinge", (0..=n).map(|j| idx(n, j)).collect())
         .unwrap();
     mesh.add_node_set("apex", vec![idx(0, 0)]).unwrap();
+    for j in 0..=patch {
+        for i in 0..=patch {
+            mesh.add_node_set(&format!("patch {i} {j}"), vec![idx(i, j)]).unwrap();
+        }
+    }
     let mut m = SolidModel::new(mesh);
     m.add_material("all", Material::isotropic_elastic(e, NU_R, 1.0, 0.0).unwrap())
         .unwrap();
@@ -204,7 +215,18 @@ fn roof_shell(n: usize, tri: bool, e: f64, clamped: bool) -> (SolidModel, usize)
     for c in 0..held {
         m.add_constraint(Constraint::displacement("hinge", c, 0.0)).unwrap();
     }
-    m.add_load(Load::nodal_force("apex", [0.0, 0.0, -P_QUARTER])).unwrap();
+    if patch == 0 {
+        m.add_load(Load::nodal_force("apex", [0.0, 0.0, -P_QUARTER])).unwrap();
+    } else {
+        let share = |i: usize| if i == 0 || i == patch { 0.5 } else { 1.0 } / patch as f64;
+        for j in 0..=patch {
+            for i in 0..=patch {
+                let f = -P_QUARTER * share(i) * share(j);
+                m.add_load(Load::nodal_force(&format!("patch {i} {j}"), [0.0, 0.0, f]))
+                    .unwrap();
+            }
+        }
+    }
     (m, idx(0, 0))
 }
 
@@ -305,6 +327,16 @@ fn follow_until(name: &str, model: &SolidModel, crown: usize, step: f64, done: &
         path,
         pivots,
     }
+}
+
+/// The same trace, ended when the load is positive again after the lower limit (ADR 1391 amendment 1).
+fn follow_past_lower(name: &str, model: &SolidModel, crown: usize) -> Roof {
+    let mut below = false;
+    follow_until(name, model, crown, 1.0, &mut |p| {
+        let done = below && p > 0.0;
+        below |= p < 0.0;
+        done
+    })
 }
 
 /// The deflection at the load `p` of the rising branch: the root of the cubic through the four points around it.
@@ -471,12 +503,7 @@ fn c3d_shell3_mesh_96_lower_limit_known_miss() {
     const P_48: f64 = -385.0407;
     let mut ck = Checks::new();
     let (m, crown) = roof_shell(96, true, E_R, false);
-    let mut below = false;
-    let f = follow_until("Shell3 96 x 96", &m, crown, 1.0, &mut |p| {
-        let done = below && p > 0.0;
-        below |= p < 0.0;
-        done
-    });
+    let f = follow_past_lower("Shell3 96 x 96", &m, crown);
     let (d_1, d_2) = ((P_48 - P_24).abs(), (f.lower - P_48).abs());
     ck.holds(
         "C3d-1 the differences over 24, 48, 96 shrink",
@@ -544,4 +571,55 @@ fn nc_controls_miss_the_table() {
         &format!("P_U {:.4e}", clamped.upper),
     );
     ck.finish();
+}
+
+/// ADR 1391 amendment 2: the limit loads on `meshes`, the patch load 42.33 wide (`n / 6` elements) or the point load. The
+/// signed steps and the drift `D = (4 s_2 - s_1) / 3` of the lower limit are records; no limit rests on them.
+fn diagnose(name: &str, tri: bool, patch: bool, meshes: &[usize]) {
+    let lower: Vec<f64> = meshes
+        .iter()
+        .map(|&n| {
+            let (m, crown) = roof_loaded(n, tri, E_R, false, if patch { n / 6 } else { 0 });
+            follow_past_lower(&format!("{name} {n} x {n}"), &m, crown).lower
+        })
+        .collect();
+    let steps: Vec<f64> = lower.windows(2).map(|p| p[1] - p[0]).collect();
+    println!("{name}: P_L {lower:.4?}, steps {steps:.4?}");
+    if let [s_1, s_2] = steps[..] {
+        println!("{name}: D {:.4}", (4.0 * s_2 - s_1) / 3.0);
+    }
+    assert!(
+        lower.iter().all(|p| p.is_finite()),
+        "{name}: a lower limit on every mesh"
+    );
+}
+
+#[test]
+#[ignore = "ADR 1391 amendment 2, record; the runs A0 and A2 are this test on a copy with another SHEAR_STABILISATION"]
+fn diag_shell3_point_12_24_48() {
+    diagnose("Shell3 point", true, false, &[12, 24, 48]);
+}
+
+#[test]
+#[ignore = "ADR 1391 amendment 2, record L3; run once with --ignored"]
+fn diag_shell3_patch_12_24_48() {
+    diagnose("Shell3 patch", true, true, &[12, 24, 48]);
+}
+
+#[test]
+#[ignore = "ADR 1391 amendment 2, record L4; run once with --ignored"]
+fn diag_shell4_patch_12_24_48() {
+    diagnose("Shell4 patch", false, true, &[12, 24, 48]);
+}
+
+#[test]
+#[ignore = "ADR 1391 amendment 2, record on mesh 96 (up to an hour); run once with --ignored"]
+fn diag_shell3_patch_96() {
+    diagnose("Shell3 patch", true, true, &[96]);
+}
+
+#[test]
+#[ignore = "ADR 1391 amendment 2, record K2 on mesh 96 (up to an hour); run once with --ignored"]
+fn diag_shell4_point_96() {
+    diagnose("Shell4 point", false, false, &[96]);
 }

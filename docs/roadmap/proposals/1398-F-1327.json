@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1398",
+  "item": "F-1327",
+  "base": "a1bccf8029384dafac41f703b27afb70b2c685ed",
+  "status": "done",
+  "note": "ADR 1398, 2026-12-23, done: a motion turns a periodic rotor sector backwards, by any amount and with reversals, prescribed (angle_expression, Euler) or solved (Euler and BDF2). The run equals the mirrored geometry turned forwards within 1.1e-14 in velocity and 2.9e-12 in pressure, and the full annulus within 8.4e-14; a rotor at rest whose angle is -5e-162 runs on Windows and Linux. Two older faults also stopped ordinary runs that only turned forwards and are mended: \"no interface faces\", where a step ended on a whole pitch or period and rounding put the angle just below it (sectors since F-711, 2026-11-16; the planar slider since F-729, 2026-12-05); and an index error with BDF2 on a sector at a step into the next image, for a few step sizes that are a simple fraction of the pitch (since F-1047, 2026-12-22). Of 27 forward runs 13 stopped on the old program; the 14 that ended keep every bit. The check refuses a motion that passes more than one image in a step, a constant speed within 100 000 steps, an expression within 1000; later steps of an expression are the warning SV307, which names the step, the time and how to avoid it. A constant negative angular_velocity stays refused (question 37 of the maintainer). 8 of 8 mutations caught.",
+  "follow_ups": [
+    {
+      "title": "A step that diverged is an error of step_explicit",
+      "deps": [
+        "F-1065"
+      ],
+      "key": "step-explicit-diverged",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd_fv::motion_mesh::step_explicit returns Ok today when the flow has diverged, and the clock of the solver stands still. It returns an error that names the step, the time and the divergence, and the caller's mesh and angle stay those of the last good step; the implicit step (step_implicit) and the dynamic mesh are looked at for the same and mended or shown right; a case run in the service still ends with the message it has today; runs that do not diverge keep every bit. At least two mutations."
+    },
+    {
+      "title": "No growth after a reversal with the implicit periodic partner on uneven nodes",
+      "deps": [
+        "F-1327",
+        "F-1293"
+      ],
+      "key": "implicit-partner-uneven-reversal",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The path of M4 of ADR 1398 (a rotor of 60 degrees sectors at 2 rad/s that reverses on pitch boundaries, uneven nodes along the interface, solver.periodic_partner = implicit with the settings of ADR 1357) grows without bound from step 232 on, just after its first reversal; the full annulus on the same nodes grows in the same way, uniform nodes and the lagged partner do not. The cause is found and shown by a test that switches it alone on and off. Then either the growth is gone, the annulus and the sector staying bounded over at least ten reversals and equal within 1e-8, or the limit is refused or warned about at the key with the measured bound. Defaults keep every bit. At least two mutations."
+    }
+  ]
+}
