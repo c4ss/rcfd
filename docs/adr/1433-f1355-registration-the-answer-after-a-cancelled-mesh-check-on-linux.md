@@ -43,3 +43,26 @@ If D1 does not show the gap on the base (median below 100 ms), it is run once mo
 **Decision rule.** Done if D1 or D1b names the cause and L1 to L3, W1 and Q1 hold on one commit with the committed mutation caught. If the guess is refuted, the ADR says so and the item stays open, or an amendment registers the next guess. Else partial.
 
 **Not covered.** The hosted runner itself: only a gate run there shows S1 passing on it. Other allocators, macOS. The memory held until the freeing is done.
+
+## Amendment 1 (2026-12-23, after D1, before the code of the fix)
+
+D1 ran once in WSL (nobody else's work in WSL; load average 1.3 to 3.0 of 16). **The cause is confirmed** by the registered rule:
+
+| | Stop, shortest to longest | Gap, median | Gap, longest | Longest next answer |
+|---|---|---|---|---|
+| base | 428 to 814 ms | 120.5 ms | 216.2 ms | 904.5 ms |
+| freeing left out | 2 to 22 ms | 0.3 ms | 3.0 ms | 22.7 ms |
+
+The freeing holds up more than the gap: it also makes the stop itself some 100 times longer, since the worker frees the rest of its lists while it unwinds. Up to five threads free at once then, all in one arena.
+
+- **D2. Free in slices.** An `Aside` of a list frees 4096 of its items, then sleeps 1 ms, and so on. All freeing threads of the process share one lock for the length of a slice, so at most one of them is in the allocator, and in each pause none need be. The items are taken from the list one by one (`IntoIterator`), so no new crate and no unsafe code. The lists of the mesh build use it. An `Aside` made by `Aside::new` frees its value as it does now.
+  A mesh of 640 000 cells has about 3 million items in these lists, so the pauses add about 0.7 s to the time until all memory is back. That also holds for an uncancelled check in a server, which leaves the same lists at the end of the build (ADR 1384 D3).
+- **More checks.**
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L2b | the median gap of L1. L2 alone is weak: the base itself met it here | at most 24 ms, a fifth of the base's 120.5 ms | the rule of D1, turned round | 3 ms | 8 | code verification |
+| U1 | fast test, `crates/rcfd-core/tests/aside_f1355.rs`: two lists of 12 288 items left at the same time under a token | every item freed on another thread; the two lists never mix within a slice of 4096; at least 1 ms between two slices of a list; without a token freed here | D2 | met | exact | code verification |
+| R1 | peak working set and time of an uncancelled `mesh.check` through `rcfd serve` on Windows, base and fix, three pairs | recorded, no limit | – | – | – | code verification |
+
+- **Mutations**, each must fail U1: V1, the whole list is freed at once as before (committed as `aside_f1355.mutation.patch`); V2, no common lock; V3, no pause.
