@@ -7,6 +7,8 @@
 //! [`Service::call`], which is how the MCP server uses it.
 
 use crate::case::{Case, Diagnostic};
+use crate::point_rules::{self, PointRules};
+use crate::rules::RuleDiagnostic;
 use crate::runctl;
 use crate::schema::case_schema;
 use crate::sim::Simulation;
@@ -350,6 +352,9 @@ pub fn base64(data: &[u8]) -> String {
     }
     out
 }
+
+/// What a headless run gives: its outcome, its events and the set-up diagnostics (none when it continues a run).
+type Headless = (runctl::RunOutcome, Vec<Value>, Option<Vec<RuleDiagnostic>>);
 
 impl Service {
     /// New service with the given configuration.
@@ -1190,7 +1195,7 @@ impl Service {
             }
             "run.headless" => {
                 let s = self.session(p)?;
-                let (out, events) = self.headless(&s, p)?;
+                let (out, events, _) = self.headless(&s, p)?;
                 Ok(
                     json!({"outcome": out.to_json(), "ok": out.exit_code == runctl::exit::OK, "events": events, "status": self.status(&s)}),
                 )
@@ -1227,7 +1232,7 @@ impl Service {
 
     /// Run a session's simulation under the run-control driver (F-121): limits, stop file,
     /// continue-from, checkpoints, status stream. Blocks until the run ends.
-    fn headless(&self, s: &Arc<Session>, p: &Value) -> Rpc<(runctl::RunOutcome, Vec<Value>)> {
+    fn headless(&self, s: &Arc<Session>, p: &Value) -> Rpc<Headless> {
         self.require_idle(s)?;
         let opt_path = |key: &str| -> Rpc<Option<PathBuf>> {
             p.get(key)
@@ -1278,6 +1283,7 @@ impl Service {
         // settled step, SV302), as `rcfd run` shows them: a `warning` event after `start`; `info` gains `warnings` only when
         // there are any. A rule error does not refuse a headless call (it never did).
         let mut info = json!({"driver": "service", "continue_from": cont.as_ref().map(|c| c.display().to_string())});
+        let mut rules = None;
         {
             let g = lock(&sim);
             if g.iteration() == 0 {
@@ -1287,6 +1293,7 @@ impl Service {
                 if w.as_array().is_some_and(|a| !a.is_empty()) {
                     info["warnings"] = w;
                 }
+                rules = Some(all);
             }
         }
         let cap = self.cfg.max_steps_per_call;
@@ -1376,7 +1383,7 @@ impl Service {
             let g = lock(&sim);
             runctl::write_results(&g, &dir).map_err(|e| RpcError::new(code::INTERNAL, e.to_string()))?;
         }
-        Ok((outcome, events))
+        Ok((outcome, events, rules))
     }
 
     /// Execute the planned tasks of `workflow.run`.
@@ -1405,8 +1412,10 @@ impl Service {
                 }
             }
         };
-        let mut results = Vec::new();
+        let mut results: Vec<Value> = Vec::new();
         let mut ok = true;
+        // ADR 1400: the set-up diagnostics of the cases the solve tasks run, by the index of the task in `results`
+        let rules = PointRules::default();
         for id in plan {
             let task = lock(&s.inner)
                 .workflow
@@ -1415,7 +1424,7 @@ impl Service {
                 .ok_or_else(|| RpcError::params(format!("task '{id}' vanished")))?;
             self.events
                 .emit(&s.id, "workflow_task", json!({"id": id, "state": "running"}));
-            let r = self.execute_task(&s, &task, p);
+            let r = self.execute_task(&s, &task, p, &|list| rules.file(results.len(), list));
             let (good, message, result) = match r {
                 Ok((m, v)) => (true, m, v),
                 Err((m, v)) => (false, m, v),
@@ -1442,7 +1451,8 @@ impl Service {
             }
         }
         let summary = self.with_workflow(&s, |w| Ok(w.summary()))?;
-        Ok(json!({"ok": ok, "ran": results, "workflow": summary}))
+        let rules = point_rules::to_json(&rules.grouped(), "tasks", &|i| results[i]["id"].clone());
+        Ok(json!({"ok": ok, "ran": results, "workflow": summary, "rules": rules}))
     }
 
     fn execute_task(
@@ -1450,6 +1460,7 @@ impl Service {
         s: &Arc<Session>,
         task: &Task,
         call: &Value,
+        file: &dyn Fn(Vec<RuleDiagnostic>),
     ) -> Result<(String, Value), (String, Value)> {
         let sid = json!(s.id);
         let fail = |e: RpcError| (e.message.clone(), e.data.clone().unwrap_or(Value::Null));
@@ -1521,7 +1532,10 @@ impl Service {
                     hp.as_object_mut().map(|o| o.remove("max_steps"));
                 }
                 // the sim built by an earlier initialize task is continued, not rebuilt
-                let (out, events) = self.headless(s, &hp).map_err(fail)?;
+                let (out, events, rules) = self.headless(s, &hp).map_err(fail)?;
+                if let Some(list) = rules {
+                    file(list);
+                }
                 let body =
                     json!({"outcome": out.to_json(), "last_events": events.iter().rev().take(3).collect::<Vec<_>>()});
                 let msg = format!("{} after {} iterations ({})", out.state, out.iterations, out.reason);

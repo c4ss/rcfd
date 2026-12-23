@@ -215,3 +215,7 @@ R3 is run on the temperature with prescribed flow, solid 300.0003 K and fluid 30
 ## Amendment 4 (2026-12-23, after the first run of the new tests)
 
 The first run met every row but the second half of A8 (10 of 11 tests, `log/10-new`): currents that cancel in a cut-off conductor. Its potential grew to 1e103 V in 50 iterations and was 0 everywhere after 200, so today's program has the same fault there, and I had only assumed that it was sound. The limit stays. The code now holds one cell of each such region at 0 V, which a potential without a reference allows; the currents and the heat do not depend on it. A cut-off conductor without a current keeps its bits. With that all 11 pass (`log/13-new`); the potential of the row lies between -0.13 V and 2.0 V, limit 2.88 V.
+
+## Amendment 5 (2026-12-23, on merging a71c80fc5)
+
+The two warnings are now `SV310` (the mean of the start is held; amendment 3 said `SV305`) and `SV311` (the relaxation keeps another mean; `SV306`), because `SV305` to `SV309` are taken by other items. Only the names change.

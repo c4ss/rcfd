@@ -44,6 +44,7 @@ use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::pressure::CoupledNonOrth;
 use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
@@ -206,6 +207,8 @@ pub struct KOmegaSst {
     /// The periodic pairs when k and omega take the partner's value at the new level (F-1252, ADR 1302); `None`: the value of
     /// the last sweep.
     implicit_pairs: Option<Vec<PeriodicPair>>,
+    /// Whether k and omega treat the periodic faces as internal ones in a scheme with a gradient (F-1322, ADR 1394).
+    coupled_scheme: bool,
     /// The sliding step in progress (F-1046, ADR 1273); `None` on every mesh at rest.
     moving: Option<moving::SstMoving>,
 }
@@ -277,6 +280,7 @@ impl KOmegaSst {
             time: None,
             seam_pairs: None,
             implicit_pairs: None,
+            coupled_scheme: false,
             moving: None,
         })
     }
@@ -449,6 +453,23 @@ impl KOmegaSst {
         let cells = fld.values.clone();
         let bc = fld.boundary_coeffs(g);
         let bvals = fld.boundary_values(g);
+        if self.coupled_scheme && self.convection.needs_gradient() {
+            // F-1322 (ADR 1394 D2): the periodic faces as internal ones, in the gradient, the convection and the diffusion
+            let cn = CoupledNonOrth::build(g, |pi| fld.bc(pi).is_coupled());
+            let grad = cn.scalar_gradient(g, &cells, &bvals);
+            let mut m = cn.scalar_convection(g, phi, &cells, &bc, self.convection, &grad);
+            m.add(&laplacian_opt(
+                g,
+                gamma_f,
+                &bc,
+                Some(&grad),
+                &cells,
+                &bvals,
+                self.gradient,
+            ));
+            cn.add_scalar_rhs(&mut m.b, gamma_f, &grad);
+            return m;
+        }
         let grad = if self.convection.needs_gradient() {
             Some(least_squares(g, &cells, &bvals))
         } else {

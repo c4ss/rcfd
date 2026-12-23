@@ -209,6 +209,19 @@ impl KOmegaSst {
         Ok(())
     }
 
+    /// Library option `periodic_scheme` (F-1322, ADR 1394 D2): with `internal` a convection scheme of k and omega that needs a
+    /// gradient takes every periodic face as an internal one, in the convection, the gradient and the non-orthogonal part of the
+    /// diffusion; `central` (the default) keeps the central value there and no non-orthogonal part. Without a gradient scheme
+    /// neither changes anything.
+    pub(crate) fn set_periodic_scheme(&mut self, value: &str) -> std::result::Result<(), String> {
+        self.coupled_scheme = match value {
+            "central" => false,
+            "internal" => true,
+            other => return Err(format!("periodic_scheme = '{other}': use central or internal")),
+        };
+        Ok(())
+    }
+
     /// The implicit couplings of `pairs` for the relative flux `phi` and the diffusivity `gamma`: what the periodic condition
     /// puts on the right side with the partner's last value.
     fn pair_links(&self, pairs: &[PeriodicPair], phi: &[f64], gamma: &[f64]) -> Vec<Link> {

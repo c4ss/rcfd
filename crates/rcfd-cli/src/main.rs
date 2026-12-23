@@ -610,6 +610,9 @@ fn cmd_run(args: &[String]) -> u8 {
                 );
             }
         }
+        if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
+            cmd_w19c::print_rule_lines(&label, &ev["rules"]);
+        }
         say(&match code {
             runctl::exit::OK => format!("{label}: ok, {} cells", ev["cells"]),
             runctl::exit::BAD_MESH => format!("{label}: mesh failed its quality check"),
@@ -1293,6 +1296,7 @@ fn cmd_workflow(args: &[String]) -> u8 {
             if flag(rest, "--json") {
                 println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
             } else {
+                cmd_w19c::eprint_point_rules(path, &r["rules"], "tasks");
                 for t in r["ran"].as_array().into_iter().flatten() {
                     println!(
                         "{:<16} {:<7} {}",

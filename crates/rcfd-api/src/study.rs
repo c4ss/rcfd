@@ -16,6 +16,7 @@
 //! `parallel` setting.
 
 use crate::case::{Case, Diagnostic};
+use crate::point_rules::{self, PointRule, PointRules};
 use crate::runctl::{self, exit, RunOptions};
 use crate::sim::Simulation;
 use rcfd_core::settings::Schema;
@@ -698,6 +699,8 @@ pub struct StudyOutcome {
     pub exit_code: u8,
     /// The rows, by point index (only completed ones).
     pub rows: Vec<Row>,
+    /// The set-up diagnostics of the points run in this launch, each once (ADR 1400).
+    pub rules: Vec<PointRule>,
 }
 
 impl StudyOutcome {
@@ -707,16 +710,24 @@ impl StudyOutcome {
             "format": "rcfd-study", "points": self.points, "run": self.run, "skipped": self.skipped,
             "failed": self.failed, "state": self.state, "exit_code": self.exit_code,
             "table": out_dir.join("table.json").display().to_string(),
+            "rules": point_rules::to_json(&self.rules, "points", &|i| json!(i)),
         })
     }
 }
 
 /// Run one design point. Never panics.
 pub fn run_point(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>) -> Row {
-    run_point_on(base, plan, point, dir, None)
+    run_point_on(base, plan, point, dir, None, None)
 }
 
-fn run_point_on(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>, maker: Option<&variant::Maker>) -> Row {
+fn run_point_on(
+    base: &Case,
+    plan: &Plan,
+    point: &Point,
+    dir: Option<&Path>,
+    maker: Option<&variant::Maker>,
+    rules: Option<&PointRules>,
+) -> Row {
     let mut row = Row {
         point: point.index,
         parameters: point.values.clone(),
@@ -729,7 +740,7 @@ fn run_point_on(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>, mak
         message: String::new(),
     };
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_point_inner(base, plan, point, dir, maker, &mut row)
+        run_point_inner(base, plan, point, dir, maker, rules, &mut row)
     }));
     if let Err(p) = caught {
         let msg = p
@@ -751,8 +762,12 @@ fn run_point_inner(
     point: &Point,
     dir: Option<&Path>,
     maker: Option<&variant::Maker>,
+    rules: Option<&PointRules>,
     row: &mut Row,
 ) {
+    if let Some(r) = rules {
+        r.start(point.index);
+    }
     let case = variant::placed(base, plan, point, maker)
         .and_then(|f| Ok((point_case_on(base, plan, point, f.as_deref())?, f)))
         .and_then(|(c, f)| {
@@ -780,6 +795,13 @@ fn run_point_inner(
         }
     };
     let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    if let Some(r) = rules {
+        let facts = crate::rules::SimFacts::of(&sim);
+        r.file(
+            point.index,
+            crate::rules::setup_diagnostics(&case, &facts, &sim.geom.mesh, &q),
+        );
+    }
     if !q.is_ok() {
         row.exit_code = exit::BAD_MESH;
         row.message = format!("mesh error: {}", q.errors.join("; "));
@@ -934,11 +956,12 @@ fn run_study_on(
     };
     flush(&store.lock().unwrap_or_else(|e| e.into_inner()).0);
     let next = AtomicUsize::new(0);
+    let rules = PointRules::default();
     let worker = || loop {
         let k = next.fetch_add(1, Ordering::SeqCst);
         let Some(&i) = pending.get(k) else { break };
         let dir = write.then(|| point_dir(&opts.out_dir, i));
-        let row = run_point_on(base, &plan, &points[i], dir.as_deref(), maker.as_ref());
+        let row = run_point_on(base, &plan, &points[i], dir.as_deref(), maker.as_ref(), Some(&rules));
         let mut g = store.lock().unwrap_or_else(|e| e.into_inner());
         (g.1)(&json!({
             "event": "point", "point": i, "status": row.status, "exit_code": row.exit_code, "state": row.state,
@@ -975,6 +998,7 @@ fn run_study_on(
         state,
         exit_code,
         rows,
+        rules: rules.grouped(),
     })
 }
 

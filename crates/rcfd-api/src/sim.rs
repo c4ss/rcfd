@@ -66,7 +66,7 @@ pub(crate) use adapt::{check as adapt_check, schema as adapt_schema};
 pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
-    check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, schema as sliding_schema,
+    check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, late_stop, schema as sliding_schema,
     sector_not_annulus,
 };
 pub use sliding::{
@@ -1556,6 +1556,8 @@ pub struct Simulation {
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
+    /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
+    start_speed: f64,
     /// Pressure-lag warnings of the transient solver already handed out (ADR 0077 part C).
     lag_reported: usize,
     /// Estimates of the adaptive corrector count already looked at for cap warnings (ADR 0156 D4).
@@ -2349,14 +2351,14 @@ impl Simulation {
                 }
                 s.corrector_control = Some(c);
             }
-            // ADR 0223 E5: the consistent correctors with their periodic and body-force extensions (validated below)
-            if get_b(case, "solver.consistent_correctors.enabled") {
-                s.consistent_correctors = true;
-                s.consistent_periodic = true;
-                s.consistent_body_force = true;
+            // ADR 1404 D2: the consistent correctors (validated below)
+            if let Some(flags) = crate::consistent_opts::flags(case) {
+                s.set_consistent(flags);
             }
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
+            // ADR 1388 D1: the outer-iteration criterion (checked in `outer_opts::check`)
+            (s.outer_pressure_tolerance, s.outer_scale_window) = crate::outer_opts::settings(case);
             // ADR 0077 part C: one pressure-lag estimate per run (warn by default; read-only); amendment 3: one corrector only,
             // the regime of the ADR 0073 model; not with the adaptive count, which supersedes it (ADR 0156 D5)
             let lag = get_s(case, "solver.pressure_lag_check");
@@ -2712,23 +2714,35 @@ impl Simulation {
                 return Err(diag("solver.corrector_control", format!("adaptive {w}")));
             }
         }
-        if get_b(case, "solver.consistent_correctors.enabled") {
-            // ADR 0223 E5: the combinations the consistent correctors refuse (ADR 0214 F0), as located errors
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
-                Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
-            } else if get_s(case, "solver.time_advance") == "fractional_step" {
-                Some("is not available with solver.time_advance = \"fractional_step\" (ADR 0214)")
-            } else if get_i(case, "solver.non_orthogonal_correctors") > 0 {
-                Some("is not available with solver.non_orthogonal_correctors > 0 (ADR 0214)")
-            } else if get_s(case, "solver.component_diagonal") == "corrected" {
-                Some("is not available with solver.component_diagonal = \"corrected\" (ADR 0214)")
-            } else if components.is_some() {
-                Some("is not available with lumped components (their face jumps; ADR 0214)")
-            } else {
-                None
+        // ADR 0193 K3 R4, ADR 1404 D3: what gives the flow a body force
+        let body = base_body.is_some()
+            || energy
+                .as_ref()
+                .is_some_and(|e| e.buoyancy && vec3::norm(e.gravity) > 0.0)
+            || udf_momentum.is_some()
+            || sources.as_ref().is_some_and(|s| s.has_force())
+            || get_f(case, "solver.bulk_velocity") != 0.0
+            || crate::particles::two_way(case);
+        if let Some(flags) = crate::consistent_opts::flags(case) {
+            // ADR 0223 E5, ADR 1404 D3: the combinations the consistent correctors refuse, as located errors
+            let solver = match &engine {
+                Engine::Transient(s) if matches!(alg.as_str(), "piso" | "pimple") => Some(s),
+                _ => None,
             };
-            if let Some(w) = why {
-                return Err(diag("solver.consistent_correctors.enabled", format!("true {w}")));
+            let ctx = solver.map(|s| rcfd_fv::pimple::ConsistentContext {
+                fractional: s.settings.fractional.is_some(),
+                non_orth_correctors: s.settings.non_orth_correctors,
+                gradient_pressure: gradient_selected(case, "pressure").is_some(),
+                component_diagonal: s.settings.component_diagonal,
+                body_force: body,
+                face_jump: components.is_some(),
+                periodic_faces: (0..geom.mesh.patches().len())
+                    .any(|i| geom.periodic_partner[i].is_some() && s.p.bc(i).is_coupled()),
+                moving_mesh: dynmesh.is_some() || sliding::present(case),
+            });
+            let errs = crate::consistent_opts::refusals(&flags, ctx.as_ref());
+            if !errs.is_empty() {
+                return Err(errs);
             }
         }
         if get_b(case, "solver.rhie_chow.step_consistent") {
@@ -2777,14 +2791,6 @@ impl Simulation {
                 _ => {}
             }
             // ADR 0193 K3 R2 to R4
-            let body = base_body.is_some()
-                || energy
-                    .as_ref()
-                    .is_some_and(|e| e.buoyancy && vec3::norm(e.gravity) > 0.0)
-                || udf_momentum.is_some()
-                || sources.as_ref().is_some_and(|s| s.has_force())
-                || get_f(case, "solver.bulk_velocity") != 0.0
-                || crate::particles::two_way(case);
             check_pressure_interpolation(
                 case,
                 matches!(engine, Engine::Steady(_)) && !frozen,
@@ -2882,6 +2888,7 @@ impl Simulation {
             steady_guard,
             steady_diverged: None,
             growth: Default::default(),
+            start_speed: 0.0,
             lag_reported: 0,
             corrector_reported: 0,
             landing_warnings: Vec::new(),
@@ -2942,6 +2949,15 @@ impl Simulation {
         post_diags.extend(crate::decomp::check_mesh(case, &sim.geom.mesh));
         if !post_diags.is_empty() {
             return Err(post_diags);
+        }
+        if let Engine::Steady(s) = &sim.engine {
+            let walls = s.u.boundary_values(&sim.geom);
+            sim.start_speed =
+                s.u.values
+                    .iter()
+                    .chain(&walls)
+                    .map(|v| vec3::norm(*v))
+                    .fold(0.0, f64::max);
         }
         Ok(sim)
     }
@@ -3335,7 +3351,7 @@ impl Simulation {
                     "solver.error_tolerance",
                 ),
                 (s.settings.corrector_control.is_some(), "the adaptive corrector count"),
-                (s.settings.consistent_correctors, "the consistent correctors"),
+                (s.settings.consistent_flags().enabled, "the consistent correctors"),
                 (s.settings.fractional.is_some(), "the fractional-step advance"),
             ];
             if let Some((_, what)) = unchecked.iter().find(|x| x.0) {
@@ -3574,7 +3590,14 @@ impl Simulation {
         if let ("residual_growth", Some(g)) = (d.kind, self.growth.found()) {
             return Some(format!("steady divergence guard: {}", g.message(true)));
         }
-        let limiter_hint = self.steady_guard_hint(d.cell);
+        // ADR 1393: on steep faces lower relaxation factors are no advice, neither for simplec nor for simple
+        let steep = || {
+            let faces = self.steep_faces("simplec").or_else(|| self.steep_faces("simple"));
+            faces.is_some_and(|s| s.count > 0)
+        };
+        let limiter_hint = self
+            .steady_guard_hint(d.cell)
+            .or_else(|| steep().then_some(crate::steep_faces::GUARD_ADVICE));
         let mut m = d.message_with_hint(Some(self.geom.mesh.cell_centres()), limiter_hint);
         let conv = get_s(&self.case, "solver.convection");
         if conv == "linear_upwind" || conv == "tvd_van_leer" {
@@ -3697,6 +3720,26 @@ impl Simulation {
             }
             _ => None,
         }
+    }
+
+    /// The outer iterations of the last step, and whether it ended at the cap `solver.n_outer` without meeting
+    /// `solver.outer_tolerance` (F-692, ADR 1388 D5); `None` without the key.
+    pub fn outer_status(&self) -> Option<(usize, bool)> {
+        let r = self.pimple_solver()?.outer_record.last()?;
+        Some((r.used, !r.met))
+    }
+
+    /// Run summary of `solver.outer_tolerance` (ADR 1388 D5): `steps`, `mean` and `max` of the outer iterations of a step, and
+    /// `at_cap`, the steps that ended at the cap. A step taken again counts once, as it was taken last.
+    pub fn outer_summary(&self) -> Option<serde_json::Value> {
+        let record = &self.pimple_solver()?.outer_record;
+        let steps: std::collections::BTreeMap<usize, _> = record.iter().map(|r| (r.step, r)).collect();
+        let max = steps.values().map(|r| r.used).max()?;
+        let sum: usize = steps.values().map(|r| r.used).sum();
+        Some(serde_json::json!({
+            "steps": steps.len(), "mean": sum as f64 / steps.len() as f64, "max": max,
+            "at_cap": steps.values().filter(|r| !r.met).count(),
+        }))
     }
 
     /// Run summary of the adaptive corrector count (ADR 0156 D4): `mode`, `steps`, `mean`, `max`, `last`, `estimates`,
@@ -3896,6 +3939,14 @@ impl Simulation {
         matches!(self.engine, Engine::Steady(_))
             && get_s(&self.case, "solver.convection") == "linear_upwind"
             && get_s(&self.case, "solver.linear_upwind_limiter") == "none"
+    }
+
+    /// The steep faces of the mesh (SV306, ADR 1393) if the steady incompressible solver runs `algorithm` with the gradient
+    /// correction of the velocity.
+    pub fn steep_faces(&self, algorithm: &str) -> Option<crate::steep_faces::SteepFaces> {
+        let Engine::Steady(s) = &self.engine else { return None };
+        (get_s(&self.case, "solver.algorithm") == algorithm && !s.reconstructed_correction)
+            .then(|| crate::steep_faces::SteepFaces::of(&self.geom.mesh, self.start_speed, s.settings.nu))
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).

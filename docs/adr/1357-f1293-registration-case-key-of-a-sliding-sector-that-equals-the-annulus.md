@@ -258,3 +258,7 @@ None.
 > Follow-up `sector-wrap-pairs-old-defect` (The kept flux and the carried defect on the wrap pairs of a sliding sector; after F-1293, F-1289): Every limit not stated here is registered in the ADR before the run. The wrap pairs of a sliding sector get the old Rhie-Chow defect that the interface faces in the same place have on the full annulus, with keep_interface_flux and with carry_interface_defect, each switched on by its own key. With sector_as_annulus = true beside either key the sector equals the full annulus with the same key within 1e-8 of the rotor speed on the set-ups KC and KK of ADR 1357, laminar and with k_omega_sst, and the two refusals of ADR 1357 D4 are lifted; if it does not, the refusals stay and the measured difference and its cause are recorded. Without sector_as_annulus every bit stays.
 
 The same entries are in `docs/roadmap/proposals/1357-F-1293.json`.
+
+## Addendum 2 (2026-12-23): `due_for` of the flow test changed by F-1322
+
+F-1322 ([ADR 1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md)) gives the periodic faces the convection schemes with a gradient as on internal faces. `due_for` in `sector_as_annulus_flow_f1293.rs` therefore no longer expects `SV304` for `linear_upwind`, `quick` and the schemes of k and omega; it still does for the limited schemes of the velocity. The lead decided this, before the file was on main. The results above are those of the old treatment.

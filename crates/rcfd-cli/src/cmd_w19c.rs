@@ -104,6 +104,52 @@ fn print_rules(label: &str, d: &[RuleDiagnostic]) {
     }
 }
 
+/// One rule diagnostic of a `check` event as the line of `rcfd check`.
+fn rule_line(label: &str, r: &Value) -> String {
+    let s = |k: &str| r[k].as_str().unwrap_or("");
+    format!(
+        "{label}: {} [{}/{}] {}: {}",
+        s("id"),
+        s("severity"),
+        s("category"),
+        s("path"),
+        s("message")
+    )
+}
+
+/// The rule diagnostics of a `check` event on standard output, one line each: the plain form of `rcfd check` and of
+/// `rcfd run --check-only` (F-1320, ADR 1390).
+pub fn print_rule_lines(label: &str, rules: &Value) {
+    for r in rules.as_array().into_iter().flatten() {
+        println!("{}", rule_line(label, r));
+    }
+}
+
+/// The field `rules` of a study, a map or a workflow run on standard error (F-1329, ADR 1400 D5), with the points or tasks (`key`)
+/// of a diagnostic that does not apply to all of them.
+pub fn eprint_point_rules(label: &str, rules: &Value, key: &str) {
+    let name = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
+    for r in rules.as_array().into_iter().flatten() {
+        let mut notes = Vec::new();
+        if let Some(p) = r[key].as_array() {
+            notes.push(format!("{key} {}", p.iter().map(name).collect::<Vec<_>>().join(", ")));
+        }
+        if !r["message_of"].is_null() {
+            notes.push(format!(
+                "message of {} {}",
+                key.trim_end_matches('s'),
+                name(&r["message_of"])
+            ));
+        }
+        let tail = if notes.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", notes.join("; "))
+        };
+        eprintln!("{}{tail}", rule_line(label, r));
+    }
+}
+
 /// Evaluate the setup rules for `case` with the mesh quality `q`; print them to stderr. Returns the
 /// warning objects for the status stream, or the exit code 3 when a rule reports an error.
 pub fn rules_gate(case: &Case, q: &QualityReport, label: &str) -> Result<Value, u8> {
@@ -123,6 +169,8 @@ pub fn validate_rules(case: &Case, label: &str) -> u8 {
         .map(|m| rules::mesh_context(&rcfd_mesh::quality::check_mesh(m)));
     let d = rules::check_case(case, ctx.as_ref());
     print_rules(label, &d);
+    // ADR 1400 D8
+    eprintln!("{label}: warnings computed from the built simulation (such as SV301) are not evaluated here; `rcfd check` shows them");
     if rules::has_errors(&d) {
         INVALID
     } else {
@@ -292,18 +340,7 @@ pub fn cmd_check(args: &[String]) -> u8 {
     }
     let rules_v = ev["rules"].clone();
     if !json_out {
-        if let Some(rs) = rules_v.as_array() {
-            for r in rs {
-                println!(
-                    "{path}: {} [{}/{}] {}: {}",
-                    r["id"].as_str().unwrap_or(""),
-                    r["severity"].as_str().unwrap_or(""),
-                    r["category"].as_str().unwrap_or(""),
-                    r["path"].as_str().unwrap_or(""),
-                    r["message"].as_str().unwrap_or("")
-                );
-            }
-        }
+        print_rule_lines(path, &rules_v);
         println!(
             "{path}: {}",
             match code {

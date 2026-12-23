@@ -606,13 +606,17 @@ impl TurbulenceModel for SstModel {
     }
     /// `periodic_diffusivity` = `owner` | `pair` (F-295, ADR 0205 D3) and `linear_tolerance`, the relative tolerance of the k
     /// and omega solves (ADR 1273 D9), and `periodic_partner` = `lagged` | `new_level`, the value k and omega take across the
-    /// periodic seams (F-1252, ADR 1302); any other option is refused as by every model.
+    /// periodic seams (F-1252, ADR 1302), and `periodic_scheme` = `central` | `internal` (F-1322, ADR 1394); any other option is
+    /// refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }
         if name == "periodic_partner" {
             return self.m.set_periodic_partner(value);
+        }
+        if name == "periodic_scheme" {
+            return self.m.set_periodic_scheme(value);
         }
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));

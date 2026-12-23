@@ -366,24 +366,24 @@ fn balanced_currents_in_a_cut_off_region_are_solved() {
 fn the_check_names_what_holds_the_level() {
     let found = |text: &str| -> Vec<(String, String)> {
         let d = check_case(&at_tolerance(text), None).into_iter();
-        d.filter(|d| d.id == "SV305" || d.id == "SV306")
+        d.filter(|d| d.id == "SV310" || d.id == "SV311")
             .map(|d| {
                 assert!(d.message.contains("F-1330"), "{}", d.message);
-                assert_eq!(d.fix.is_some(), d.id == "SV306");
+                assert_eq!(d.fix.is_some(), d.id == "SV311");
                 (d.id, d.path)
             })
             .collect()
     };
     let one = |id: &str, path: &str| vec![(id.to_string(), path.to_string())];
-    assert_eq!(found(&scalar("")), one("SV305", "scalars.c"));
+    assert_eq!(found(&scalar("")), one("SV310", "scalars.c"));
     assert_eq!(
         found(&channel(V_IN, P_OUT, NU, &simplec(), C)),
-        one("SV305", "scalars.c")
+        one("SV310", "scalars.c")
     );
-    assert_eq!(found(&scalar("relax = 0.9\n")), one("SV306", "scalars.c"));
-    assert_eq!(found(&start_mean(&scalar("relax = 0.9\n"))), one("SV305", "scalars.c"));
-    assert_eq!(found(&energy("0.9", &simplec(), "")), one("SV306", "energy"));
-    assert_eq!(found(&solid("1.0", "400.0")), one("SV305", "energy"));
+    assert_eq!(found(&scalar("relax = 0.9\n")), one("SV311", "scalars.c"));
+    assert_eq!(found(&start_mean(&scalar("relax = 0.9\n"))), one("SV310", "scalars.c"));
+    assert_eq!(found(&energy("0.9", &simplec(), "")), one("SV311", "energy"));
+    assert_eq!(found(&solid("1.0", "400.0")), one("SV310", "energy"));
     let sink = "[zone_sources.s]\ntarget = \"c\"\nkind = \"source\"\nzone = \"box\"\nbox_min = [-9.0, -9.0, -9.0]\nbox_max = [9.0, 9.0, 9.0]\nlinear_coefficient = 1.0\n";
     for text in [
         channel(V_IN, P_OUT, NU, &simplec(), &format!("{C}{INLET}")),

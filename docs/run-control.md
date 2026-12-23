@@ -62,6 +62,9 @@ rcfd check <case> [--json] [--set path=json]...
 | `--restart-from f` | start from the solution in restart file `f`; on another mesh the fields are transferred (`--method`, default `gradient`; `--source-case` for files that do not embed their mesh). `rcfd restart <case> --from f` is the same; its `--mesh m` replaces the case mesh by a mesh file. Not combinable with `--continue-from` (which restores the exact state) |
 | `--no-chain` | ignore `chain.sequence` and run the base case alone |
 
+The plain output of `--check-only` lists the set-up rules that fired, one line each, as `rcfd check` does (not with
+`--quiet`); with `--json` or `--status-json` they are in the `check` event.
+
 `--hostfile` is rejected with exit 2: there is no distributed-memory run yet (F-100).
 
 Results (`solution.vtu`, `monitors.json`, `monitors.csv`, `report.html`) are written to `--out`
@@ -103,7 +106,8 @@ within one launch) and `wall_s`. Events:
   `correctors` (the pressure correctors of the step's final outer iteration) and `corrector_cap` (how many estimates so far
   ended at the cap of 10); a `fixed` run's events have neither key. The run service copies both into the step's
   `residuals.jsonl` line (top-level, same names; ADR 0160), only when the event has them, so the lines of every other run
-  are unchanged
+  are unchanged. With `solver.outer_tolerance` above 0 (ADR 1388) it also has `outer_iterations` (the outer iterations of the
+  step) and `outer_cap` (the step ended at `solver.n_outer` without meeting the tolerance); these two stay in the event
 - `checkpoint`: `path`, `iteration`, `why` (`periodic`, `interrupted`, `time_limit`, `step_limit`, `converged`, ...)
 - `snapshot`: `path`, `index`, `time` (a numbered result file, see Output policy)
 - `warning`: `message` (for example a run that cannot be checkpointed). A setup-rule warning also has `rule` (id), `path` and
@@ -120,7 +124,8 @@ within one launch) and `wall_s`. Events:
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
-  `[step, correctors, rho, cap_bound, triggered]` per estimate).
+  `[step, correctors, rho, cap_bound, triggered]` per estimate). With `solver.outer_tolerance` above 0 it also has
+  `outer_iterations` (ADR 1388): `steps`, `mean`, `max` and `at_cap` (steps that ended at the cap).
 
 ### A steady run whose residuals have grown (ADR 1387)
 
@@ -351,6 +356,8 @@ Task kinds: `check_mesh`, `validate`, `set {path, value}`, `initialize`, `solve 
 `rcfd workflow run <case> [--template t | --workflow file] [--task id] [--no-prerequisites] [--max-steps n]`
 exits with the code of the failing task: 4 (mesh check), 3 (validation), the run code of a failing solve
 (5 when it stopped at the step cap), 1 otherwise.
+It lists the setup rules that `rcfd check` shows for the cases its `solve` tasks run, each once, on standard error or in the field
+`rules` of `--json` and of the reply of `workflow.run`; the key `tasks` names the solve tasks when an entry does not apply to all of them.
 
 ## Parametric studies
 

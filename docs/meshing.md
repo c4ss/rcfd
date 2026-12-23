@@ -477,4 +477,5 @@ between the sixth and seventh free cells of two pressure-side lines in the tip-g
 
 * [mesh-quality.md](mesh-quality.md): the quality report, its measures and the library mesh editing operations.
 * [mesh-import.md](mesh-import.md): meshes read from files instead of generated.
+* [fan-flow.md](fan-flow.md): the outlet and the monitors of a flow through a fan passage.
 * [milestone-fan.md](milestone-fan.md): how the fan passage meshes fit the fan milestone.

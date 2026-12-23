@@ -283,7 +283,7 @@ fn source_key(case: &Case, section: &str, name: &str) -> String {
     keys.into_iter().next().unwrap_or_else(|| format!("{section}.{name}"))
 }
 
-/// SV305 (the mean of the start is held) and SV306 (the relaxation keeps another mean), one per equation without a level.
+/// SV310 (the mean of the start is held) and SV311 (the relaxation keeps another mean), one per equation without a level.
 pub(crate) fn diagnostics(case: &Case) -> Vec<RuleDiagnostic> {
     if !applies(case) {
         return Vec::new();
@@ -305,7 +305,7 @@ pub(crate) fn diagnostics(case: &Case) -> Vec<RuleDiagnostic> {
             )
         };
         out.push(RuleDiagnostic {
-            id: if held { "SV305" } else { "SV306" }.into(),
+            id: if held { "SV310" } else { "SV311" }.into(),
             severity: Severity::Warning,
             category: "solver".into(),
             path,

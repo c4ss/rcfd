@@ -445,7 +445,11 @@ fn r1b_a_run_that_cannot_be_continued_gives_the_reason() {
             cavity(&simplec(), "[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\n"),
             "fixed value",
         ),
-        ("scalar, sink of 0", closed_scalar(0.0), "linear sink"),
+        (
+            "scalar, sink of 0",
+            closed_scalar(0.0).replace("\nvalue = 1.0", "\nvalue = 0.0"),
+            "linear sink",
+        ),
         ("dynamic mesh", PISTON.to_string(), "dynamic mesh"),
     ] {
         for (said, _, exists) in stopped_and_ended(&t, &dir) {

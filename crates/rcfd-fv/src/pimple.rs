@@ -64,7 +64,8 @@ pub struct PimpleSettings {
     /// Apply the transient Rhie-Chow correction.
     pub ddt_correction: bool,
     /// Consistent split of the momentum matrix when its diagonal differs between the velocity components,
-    /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`.
+    /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`. Only cells whose
+    /// diagonals differ take the split (ADR 1386 D1): a case without such cells gives the bits of `false`.
     pub component_diagonal: bool,
     /// Reference cell and value for a pressure level that is otherwise undetermined.
     pub p_ref: (usize, f64),
@@ -137,6 +138,10 @@ pub struct PimpleSettings {
     /// correctors, the component diagonal, face jumps, each with periodic pressure faces), whose periodic steady identity is met
     /// (ADR 0360). They need no term beyond the extension's own and E2's. Default `false`: refused as in ADR 0258.
     pub consistent_periodic_extensions: bool,
+    /// With the consistent correctors: accept the component diagonal on a moving mesh too
+    /// (`ConsistentRefusal::ComponentDiagonalMovingMesh`; ADR 1386 D3). It needs no term of its own: the compensation cancels at
+    /// the pressure that drove it whatever `HbyA` is (ADR 0258 X2). Default `false`: refused as in ADR 0258.
+    pub consistent_moving_component_diagonal: bool,
     /// Make the pressure-lag check (`pressure_lag_check`) and the adaptive corrector count (`corrector_control`) also on a
     /// moving-mesh step (`step_ale`, `step_ale_with_walls`, `step_sliding`; ADR 0223 E0), on that step's own frozen matrices (the
     /// moved geometry, the relative flux, the step's wall conditions made homogeneous), exactly as on a fixed mesh. Default `false`:
@@ -273,6 +278,13 @@ pub struct PimpleSettings {
     /// stays. A control for the effect of the pressure part. Read only with `coupled_non_orth`. Default `false`
     /// (bit-identical).
     pub coupled_non_orth_without_pressure: bool,
+    /// F-1322 (ADR 1394): with `coupled_non_orth` and a convection scheme that needs a gradient, treat the coupled (periodic) faces
+    /// in the convection too as the internal faces between the owner and the partner cell's image: the gradient takes the partner
+    /// cell as the point of every coupled face, and the faces take the scheme's own value in place of the central one
+    /// (`pressure::CoupledNonOrth::vector_convection`). A limited gradient takes its bounds from the partner cell. Not read by
+    /// the other schemes, nor by the fractional step. Refused (panics) with the options that keep the convection's gradient or its
+    /// limiter over the outer iterations. Default `false` (bit-identical).
+    pub coupled_convection: bool,
     /// F-754 (ADR 0675): with `ddt_correction`, give the coupled (periodic) faces the transient Rhie-Chow term the internal
     /// faces carry, the partner cell in the place of the neighbour (its old velocity rotated into the owner's frame on a
     /// rotational pair) and the pair mean of `rAU`. Not read on a moving mesh. In the fractional step (F-757, ADR 0687) it is
@@ -552,6 +564,16 @@ impl ConsistentCorrectors {
             None => Ok(()),
         }
     }
+}
+
+/// The cells whose momentum diagonals `diag` (one list per active component, the others empty) are not all bit-equal: there
+/// the split `(a_P - a_k) u_k` of ADR 0010 acts. Elsewhere it is only the rounding error of the mean of equal numbers and is
+/// left out, as in the steady and the variable-density kernel (ADR 1386 D1). All `false` unless `on`.
+pub(crate) fn split_cells(on: bool, diag: &[Vec<f64>; 3], n: usize) -> Vec<bool> {
+    let act: Vec<&Vec<f64>> = diag.iter().filter(|d| !d.is_empty()).collect();
+    (0..n)
+        .map(|c| on && act.iter().any(|d| d[c].to_bits() != act[0][c].to_bits()))
+        .collect()
 }
 
 /// The settings a set of consistent-corrector flags is validated against (ADR 0258 V2).
@@ -1247,6 +1269,7 @@ impl PimpleSettings {
             consistent_body_force: false,
             consistent: ConsistentCorrectors::default(),
             consistent_periodic_extensions: false,
+            consistent_moving_component_diagonal: false,
             moving_mesh_lag: false,
             rhie_chow_step_consistent: false,
             fractional_step_consistent: false,
@@ -1270,6 +1293,7 @@ impl PimpleSettings {
             rotational_periodic_implicit: false,
             coupled_non_orth: false,
             coupled_non_orth_without_pressure: false,
+            coupled_convection: false,
             coupled_ddt_correction: false,
             sliding_seam_ddt: false,
             fractional_periodic_implicit: false,
@@ -1531,7 +1555,7 @@ pub struct PimpleSolver {
     pub outer_fields: Vec<OuterField>,
     /// F-550 (ADR 0617 S4): the first-iteration pressure changes of the last completed steps (only with the criterion and
     /// `outer_scale_window`).
-    outer_firsts: std::collections::VecDeque<f64>,
+    outer_firsts: std::collections::VecDeque<(usize, f64)>,
 }
 
 /// One pressure solve of a step, as captured by [`PimpleSolver::pressure_capture`] (F-466, ADR 0363 D1). With
@@ -1894,12 +1918,17 @@ impl PimpleSolver {
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
         let flags = self.settings.consistent_flags();
         // ADR 0360 D2: with the opt-in, the combinations with periodic faces whose identity is met are accepted
-        flags
-            .validate_extended(
-                &self.consistent_context(&flags),
-                self.settings.consistent_periodic_extensions,
-            )
-            .err()
+        self.consistent_refusals(&flags).first().copied()
+    }
+
+    /// The refusals of `flags` with the settings of this step, less those an opt-in accepts (ADR 0360 D2, ADR 1386 D3).
+    fn consistent_refusals(&self, flags: &ConsistentCorrectors) -> Vec<ConsistentRefusal> {
+        let s = &self.settings;
+        let mut out = flags.conflicts_extended(&self.consistent_context(flags), s.consistent_periodic_extensions);
+        if s.consistent_moving_component_diagonal {
+            out.retain(|r| *r != ConsistentRefusal::ComponentDiagonalMovingMesh);
+        }
+        out
     }
 
     /// First cell with a non-finite velocity component.
@@ -2122,7 +2151,7 @@ impl PimpleSolver {
                 && (self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
             {
                 use ConsistentRefusal as R;
-                let found = cf.conflicts_extended(&self.consistent_context(&cf), s.consistent_periodic_extensions);
+                let found = self.consistent_refusals(&cf);
                 let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
                 found
                     .iter()
@@ -2267,6 +2296,9 @@ impl PimpleSolver {
                 );
                 CoupledNonOrth::build(&g, |pi| self.u.bc(pi).is_coupled())
             });
+            // F-1322 (ADR 1394, opt-in): the faces, the values and the (limited) gradients of the convection
+            type Slopes = [Option<Vec<Vec3>>; 3];
+            let mut cn_conv: Option<(&CoupledNonOrth, Vec<Vec3>, Slopes)> = None;
             let cn_grads: Option<[Option<Vec<Vec3>>; 3]> = match &cn_u {
                 Some(cn) if s.convection.needs_gradient() || s.non_orth_correctors > 0 => {
                     let cells: [Vec<f64>; 3] = [0, 1, 2].map(|k| match (extrap, &self.hist_u[k].older) {
@@ -2277,7 +2309,23 @@ impl PimpleSolver {
                     });
                     let values: Vec<Vec3> = (0..n).map(|c| [cells[0][c], cells[1][c], cells[2][c]]).collect();
                     let bvals: [Vec<f64>; 3] = [0, 1, 2].map(|k| ub.iter().map(|v| v[k]).collect());
-                    Some(cn.vector_gradients(&g, &values, &cells, &bvals))
+                    let grads = cn.vector_gradients(&g, &values, &cells, &bvals);
+                    if s.coupled_convection && s.convection.needs_gradient() {
+                        assert!(
+                            !(s.outer_frozen_convection_gradient || s.outer_frozen_limiter),
+                            "coupled_convection: not supported with outer_frozen_convection_gradient or outer_frozen_limiter"
+                        );
+                        let mut own = grads.clone();
+                        if let (Some(kind), ConvScheme::LinearUpwind) = (s.linear_upwind_limiter, s.convection) {
+                            for (k, gr) in own.iter_mut().enumerate() {
+                                let Some(gr) = gr else { continue };
+                                let psi = cn.vector_limiter(&g, &values, k, &bvals[k], gr, kind);
+                                gr.iter_mut().zip(&psi).for_each(|(v, f)| *v = vec3::scale(*v, *f));
+                            }
+                        }
+                        cn_conv = Some((cn, values, own));
+                    }
+                    Some(grads)
                 }
                 _ => None,
             };
@@ -2410,14 +2458,19 @@ impl PimpleSolver {
                     }
                     _ => None,
                 };
-                let mut m = convection(
-                    &g,
-                    &phi_conv,
-                    &conv_cells,
-                    &bc,
-                    s.convection,
-                    limited.as_deref().or(grad_c),
-                );
+                let mut m = match &cn_conv {
+                    Some((cn, values, grads)) => {
+                        cn.vector_convection(&g, &phi_conv, values, k, &bc, s.convection, grads)
+                    }
+                    None => convection(
+                        &g,
+                        &phi_conv,
+                        &conv_cells,
+                        &bc,
+                        s.convection,
+                        limited.as_deref().or(grad_c),
+                    ),
+                };
                 // ADR 0204 K3: the gradient options of the momentum Laplacian, with the values the gradient was computed from
                 // (F-744, ADR 0667: with `coupled_non_orth` the partner-point gradient)
                 let lap_grad = match &cn_grads {
@@ -2673,6 +2726,9 @@ impl PimpleSolver {
                     .collect()
             });
 
+            // ADR 1386 D1: the cells the component-consistent split acts in
+            let split = split_cells(s.component_diagonal, &diag_k, n);
+
             // ---- pressure correctors ---------------------------------------
             for corr in 0..n_corr {
                 let mut hby_a = vec![[0.0; 3]; n];
@@ -2684,7 +2740,7 @@ impl PimpleSolver {
                             rot.fix_h(&mut h, k, &self.u.values);
                         }
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
@@ -3044,7 +3100,10 @@ impl PimpleSolver {
                     outer_first = change;
                     // F-550 (ADR 0617 S2): the windowed scale (only with `outer_scale_window`)
                     outer_scale = match s.outer_scale_window {
-                        Some(_) => self.outer_firsts.iter().fold(change, |m, &d| m.max(d)),
+                        Some(w) => {
+                            let before = self.outer_firsts.iter().rev().take(w.max(1) - 1);
+                            before.fold(change, |m, e| m.max(e.1))
+                        }
                         None => change,
                     };
                 }
@@ -3144,11 +3203,12 @@ impl PimpleSolver {
                 scale: if outer_ratio.is_nan() { f64::NAN } else { outer_scale },
             });
             if let Some(w) = s.outer_scale_window {
-                // ADR 0617 S4: the history of the window (the `w - 1` steps before the next one)
+                // ADR 0617 S4: the history of the window (the `w - 1` steps before the next one), and two entries more for
+                // a `restore` after step doubling's two half steps (ADR 1388 D4)
                 if !outer_ratio.is_nan() {
-                    self.outer_firsts.push_back(outer_first);
+                    self.outer_firsts.push_back((self.step_no, outer_first));
                 }
-                while self.outer_firsts.len() > w.max(1) - 1 {
+                while self.outer_firsts.len() > w.max(1) + 1 {
                     self.outer_firsts.pop_front();
                 }
             }
@@ -3271,6 +3331,7 @@ impl PimpleSolver {
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
             let gamma = face_interpolate(g, r_c);
+            let split = split_cells(s.component_diagonal, &diag_k, n);
             for corr in 0..n_corr {
                 let mut hby_a = vec![[0.0; 3]; n];
                 for k in 0..3 {
@@ -3278,7 +3339,7 @@ impl PimpleSolver {
                         let cells: Vec<f64> = u.iter().map(|v| v[k]).collect();
                         let h = ctx.links[k].h_operator(m, &cells);
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * u[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
@@ -4072,7 +4133,21 @@ impl PimpleSolver {
         self.diverged = None;
         self.correctors.reset_schedule();
         self.ale_bdf2 = None;
+        // ADR 1388 D4: a step that is taken back leaves the history of the outer scale
+        self.outer_firsts.retain(|e| e.0 <= st.step_no);
         Ok(())
+    }
+
+    /// The history of the scale of `PimpleSettings::outer_scale_window`: the step number and the first-iteration pressure change
+    /// of the last steps, oldest first. It is not part of [`PimpleState`]; a restart hands it over beside the state (F-692,
+    /// ADR 1388 D4). Empty without the window.
+    pub fn outer_scale_history(&self) -> Vec<(usize, f64)> {
+        self.outer_firsts.iter().copied().collect()
+    }
+
+    /// Set the history of [`outer_scale_history`](Self::outer_scale_history), after [`restore`](Self::restore).
+    pub fn set_outer_scale_history(&mut self, history: Vec<(usize, f64)>) {
+        self.outer_firsts = history.into();
     }
 
     /// Start afresh from the given fields at time `time` with an empty history, as

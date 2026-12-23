@@ -29,6 +29,9 @@ use std::path::Path;
 
 /// The kind of a file without a turbulence state.
 const KIND: &str = "rcfd-sim-checkpoint";
+/// The `solver.component_diagonal` of a file without the entry `component_diagonal`. Files from before the entry were computed
+/// with it, so it does not follow the default (ADR 1386 amendment 2).
+const OLD_DIAGONAL: &str = "averaged";
 /// The kind of a file with the state of a two-equation model, and its version.
 const KIND_TURBULENT: &str = "rcfd-turbulent-checkpoint";
 const VERSION_TURBULENT: u64 = 1;
@@ -363,6 +366,9 @@ impl Simulation {
         if !not_held.is_empty() {
             meta["not_held"] = json!(names_of(&not_held));
         }
+        if self.component_diagonal() != OLD_DIAGONAL {
+            meta["component_diagonal"] = json!(self.component_diagonal());
+        }
     }
 
     /// The sections of [`lagged`](Self::lagged) in a file; an error for one of a wrong length.
@@ -569,6 +575,12 @@ impl Simulation {
                 if let Some(t) = &self.timectl {
                     c.put_f64s("stepctl", &t.ctl.to_f64s());
                 }
+                // ADR 1388 D4: only with solver.outer_tolerance and a window; pairs of step number and change
+                let firsts = s.outer_scale_history();
+                if !firsts.is_empty() {
+                    let flat: Vec<f64> = firsts.iter().flat_map(|&(n, d)| [n as f64, d]).collect();
+                    c.put_f64s("outer_firsts", &flat);
+                }
             }
             _ => {
                 return Err(Error::Other(
@@ -623,6 +635,10 @@ impl Simulation {
                     unreachable!("checked by transient_restartable")
                 };
                 s.restore(&st)?;
+                if c.get("outer_firsts").is_some() {
+                    let flat = c.get_f64s("outer_firsts")?;
+                    s.set_outer_scale_history(flat.chunks_exact(2).map(|e| (e[0] as usize, e[1])).collect());
+                }
                 if let Some(t) = &mut self.timectl {
                     if c.get("stepctl").is_some() {
                         t.ctl.restore_f64s(&c.get_f64s("stepctl")?).map_err(Error::Other)?;
@@ -779,7 +795,9 @@ impl Simulation {
     ///   the file, else the mesh of `source_case`. `conservative_overlap` on a mesh pair that is not
     ///   made of box cells falls back to `conservative` (reported).
     ///
-    /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details).
+    /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details). It has the field
+    /// `component_diagonal` when the file's state was computed with another `solver.component_diagonal` than this run's
+    /// (`file` and `run`; ADR 1386 D4).
     pub fn restart_from(&mut self, path: &Path, method: RemapMethod, source_case: Option<&Case>) -> Result<Value> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
@@ -811,6 +829,7 @@ impl Simulation {
             if !missing.is_empty() {
                 report["missing"] = json!(missing);
             }
+            self.note_diagonal(&meta, &mut report);
             return Ok(report);
         }
         // fields of the file
@@ -915,7 +934,24 @@ impl Simulation {
             en.solver.t.values = t;
         }
         self.reset_run_state();
+        self.note_diagonal(&meta, &mut report);
         Ok(report)
+    }
+
+    /// `solver.component_diagonal` of this run.
+    pub(super) fn component_diagonal(&self) -> String {
+        super::get_s(&self.case, "solver.component_diagonal")
+    }
+
+    /// The field `component_diagonal` of [`restart_from`](Self::restart_from)'s report, when the two differ.
+    fn note_diagonal(&self, meta: &Value, report: &mut Value) {
+        let (file, run) = (
+            meta["component_diagonal"].as_str().unwrap_or(OLD_DIAGONAL),
+            self.component_diagonal(),
+        );
+        if file != run {
+            report["component_diagonal"] = json!({"file": file, "run": run});
+        }
     }
 }
 

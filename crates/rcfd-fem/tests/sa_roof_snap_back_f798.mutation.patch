@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_roof_snap_back_f798 f4_shell4_16_against_table_9d
+diff --git a/crates/rcfd-fem/src/shell.rs b/crates/rcfd-fem/src/shell.rs
+index 1ba987b..b8e6339 100644
+--- a/crates/rcfd-fem/src/shell.rs
++++ b/crates/rcfd-fem/src/shell.rs
+@@ -530,7 +530,7 @@ pub fn homogeneous_section(material: &Material, thickness: f64) -> SectionStiffn
+     SectionStiffness {
+         membrane: plane_matrix(e, nu, t),
+         coupling: None,
+-        bending: plane_matrix(e, nu, t * t * t / 12.0),
++        bending: plane_matrix(e, nu, t * t * t / 11.0),
+         shear: ShearStiffness::Isotropic(SHEAR_FACTOR * g * t),
+         drilling: [g, t],
+     }
