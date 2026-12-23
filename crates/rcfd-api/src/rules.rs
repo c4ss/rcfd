@@ -766,14 +766,62 @@ pub fn linear_upwind_wall_rule(r: &WallRisk) -> Option<RuleDiagnostic> {
     })
 }
 
-/// What the dynamic set-up rules (SV301, SV302) need from a built simulation, taken while the simulation is at hand
+/// Level of the computed setup rule SV305 (ADR 1385): the share of the velocity beside a symmetry-type plane that the averaged
+/// component diagonal may take away.
+pub const SV305_LEVEL: f64 = 0.01;
+
+/// The computed setup rule SV305 (F-1223, ADR 1385): the averaged component diagonal slows the flow along symmetry-type planes.
+/// The fix `corrected` is given only where the case accepts it.
+pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.component_diagonal";
+    if s.da.is_nan() || s.da < SV305_LEVEL {
+        return None;
+    }
+    let names: Vec<String> = s
+        .patches
+        .iter()
+        .filter(|p| p.2 >= SV305_LEVEL)
+        .map(|(name, kind, _)| format!("'{name}' ({kind})"))
+        .collect();
+    let size = if s.da >= 0.5 {
+        "more than half".to_string()
+    } else {
+        format!("up to about {:.0} %", 100.0 * s.da)
+    };
+    let remedy = match s.refused_by {
+        None => format!("Set {KEY} = \"corrected\", which removes it"),
+        Some(by) => format!(
+            "This case cannot use the remedy as it is: {KEY} = \"corrected\" is refused with {by}. Either give up {by} and set \
+             the corrected diagonal, or keep {by} and take the velocity beside these patches, and the pressure drop and the \
+             forces that follow from it, as no more accurate than the size above"
+        ),
+    };
+    Some(RuleDiagnostic {
+        id: "SV305".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "the flow along {} is slowed as by a partial wall: these conditions fix one velocity component only, and {KEY} = \
+             \"averaged\" then brakes the others too, here {size} of the velocity in the cells beside them (an estimate and an \
+             upper bound; warning level {} %, ADR 1385). Smaller time steps and finer cells do not remove it. {remedy}",
+            names.join(", "),
+            100.0 * SV305_LEVEL
+        ),
+        fix: s.refused_by.is_none().then(|| json!({"path": KEY, "value": "corrected"})),
+    })
+}
+
+/// What the dynamic set-up rules (SV301, SV302, SV305) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct SimFacts {
     /// The pre-run pressure-lag estimate (SV301), at the settled step.
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
+    /// The false sink of the averaged component diagonal beside symmetry-type planes (SV305).
+    pub symmetry_sink: Option<crate::sim::SymmetrySink>,
 }
 
 impl SimFacts {
@@ -782,17 +830,19 @@ impl SimFacts {
         SimFacts {
             lag: sim.pressure_lag_preflight(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
+            symmetry_sink: sim.symmetry_sink(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301 then SV302 (ADR 0172 D2): they need a built simulation or its mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, then SV305 (ADR 0172 D2): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }
+    out.extend(facts.symmetry_sink.as_ref().and_then(symmetry_sink_rule));
     out
 }
 

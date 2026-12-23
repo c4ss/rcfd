@@ -1201,7 +1201,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   kernel; MRF zones always use it. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
   a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
-  in 16 instead of stalling at 1700 iterations), so it is opt-in.
+  in 16 instead of stalling at 1700 iterations), so it is opt-in. Where `averaged` slows the flow noticeably the case gets
+  the warning [SV305](#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385).
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
   the algorithm default).
@@ -2664,6 +2665,32 @@ ADR 0172 (job 49J) changes three things here:
 
 **SV303** (warning, `solver`, path `solver.periodic_partner`, fix `implicit`; ADR 1318) needs the case only: a solved motion
 with `coupling.scheme = "implicit"` turns the sector pair of `[mesh.sliding]` while `solver.periodic_partner` is `"lagged"`.
+
+#### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
+
+**SV305** (warning, `solver`, path `solver.component_diagonal`, fix `corrected`) says that the flow along some patches is slowed
+as by a partial wall. A `symmetry`, `shear`, `partial_slip` or `marangoni` patch fixes one velocity component only. With
+`solver.component_diagonal = "averaged"` the segregated kernels then brake the other components too, at the rate `s` (1/s) of
+the difference between the mean of the component diagonals and the smallest one: `4 nu / (3 dz^2)` in a cell between two such
+planes a distance `dz` apart, divided by `alpha_u` in a steady run. Smaller time steps and finer cells do not remove it.
+
+The rule estimates the size, `Da = s / (1/T + K)`, and warns from `Da = 0.01`, one percent of the velocity beside the plane.
+`T` is the volume of the domain over its inflow at the start, in a transient run at most `end_time`. `K` is the drag that is
+there anyway: porous zones and the laminar friction of the no-slip walls. It is an upper bound, and it names each patch that
+reaches the level.
+
+* It reads the value in force, so a case with `corrected` never gets it.
+* It applies to `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. It stays silent where the key does not
+  act: MRF zones (always corrected), VOF, `coupled`, `compressible`, `time_advance = "fractional_step"`, a prescribed flow.
+* `corrected` is refused with `solver.consistent_correctors.enabled`, `[mesh.adapt]` and `[mesh.overset]`. The warning then has
+  no fix. It names the setting and the choice: give that setting up, or take the results beside these patches as no more
+  accurate than the size given.
+* `validate_case`, `rcfd check`, `rcfd run`, `run.check`, `run.headless` and the chain show it. `rcfd validate` builds no
+  simulation and does not.
+* A run looks once more at its end and gives the warning then if the start did not. In a turbulent flow the eddy viscosity
+  beside the plane can grow by decades after the start, and no check before the run sees that.
+* The openings of the `bc_kind` catalogue that prescribe a flow direction also act on single components. They are left out:
+  there the flow through the face sets the difference, not a partial wall.
 
 ### Feature registry (F-1108)
 

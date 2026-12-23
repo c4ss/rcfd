@@ -776,6 +776,7 @@ fn flow(input: &Input) -> Report {
         }
     }
     let mut ctx = None;
+    let mut slowed = None;
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -793,8 +794,10 @@ fn flow(input: &Input) -> Report {
             )),
         }
         if sem_empty {
-            match catch_unwind(AssertUnwindSafe(|| crate::sim::Simulation::new(&case).map(|_| ()))) {
-                Ok(Ok(())) => {}
+            // ADR 1385 D2: SV305 needs the built simulation
+            let built = || crate::sim::Simulation::new(&case).map(|s| s.symmetry_sink());
+            match catch_unwind(AssertUnwindSafe(built)) {
+                Ok(Ok(s)) => slowed = s.as_ref().and_then(rules::symmetry_sink_rule),
                 Ok(Err(ds)) => {
                     for d in ds {
                         out.push(coded("VC120", "simulation", d, input, &atts, &settings));
@@ -815,7 +818,7 @@ fn flow(input: &Input) -> Report {
             }
         }
     }
-    for r in rules::check_case(&case, ctx.as_ref()) {
+    for r in rules::check_case(&case, ctx.as_ref()).into_iter().chain(slowed) {
         let mut v = diag(
             &r.id,
             r.severity.name(),

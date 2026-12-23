@@ -447,6 +447,15 @@ pub struct Sources {
 }
 
 impl Sources {
+    /// Add the drag (1/s) of the porous zones at the velocity `u` to `out`; no other source and no side effect (ADR 1385).
+    pub(crate) fn porous_drag(&self, u: &[Vec3], out: &mut [f64]) {
+        for it in &self.items {
+            if let Kind::Porous { inv_k, c2 } = &it.kind {
+                fvs::porous_sink(self.nu, *inv_k, *c2, u, &it.zone, out);
+            }
+        }
+    }
+
     /// Build from the case; `None` when no source is configured. `fields` are the initial fields for `field` registers.
     pub fn from_case(
         case: &Case,

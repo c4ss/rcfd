@@ -127,15 +127,17 @@ the duct, MRF, rotating-frame, slip-wall and packed-bed tests included).
 
 ## Options
 
-1. Keep `averaged` as the default (today). No hash moves. Users must know to set `corrected` with symmetry-type boundaries, and
-   the failure is silent.
+1. Keep `averaged` as the default (today). No hash moves. Users must know to set `corrected` with symmetry-type boundaries;
+   since option 3 is in place the failure is no longer silent.
 2. Make `corrected` the default. One registered baseline (`packed_bed`) moves and must be re-registered by an explicit decision.
    Every shipped case other than `packed_bed` is bit-identical. Three tests that assert today's default or its defect need
    rewording. The lumped heat-exchanger channel stops converging and would need a diagnosis (or the key set to `averaged` in
    that case) first. The update below withdraws the diagnosis part of this option; the two tests would still need an absolute
    stationarity criterion.
-3. Keep `averaged` but warn (a run-time diagnostic) when a segregated kernel meets a symmetry-type boundary with the averaged
-   diagonal (not implemented).
+3. Keep `averaged` but warn when a segregated kernel meets a symmetry-type boundary with the averaged diagonal. Implemented as
+   `SV305` ([ADR 1385](adr/1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md), F-1223), from an
+   estimate of the size, so that a coarse free-stream top stays silent. See
+   [the rule](case-schema.md#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385).
 
 ## Update 2026-10-19 (wave 35B, ADR 0077 part D): the heat-exchanger channel is not a convergence regression
 
