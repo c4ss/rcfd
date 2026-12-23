@@ -288,3 +288,34 @@ Size (actual): partial; 2 amendments; 0 heavy runs; 1 question; the bytes read w
 > gap: One line of an existing test, turbulent_restart_f1314.rs line 473, asserts the section list that clause a changes and fails until its new text is approved. Transient runs with energy or scalars still write no restart file, and a user function that keeps values in its own memory is continued without them; the page says so.
 
 > Proposed new item: "A steady scalar without a fixed value keeps its mean".
+
+## Amendment 3 (2026-12-23, by the lead's word after addendum 1; before the code and the runs below)
+
+**The mixing plane is held in the file, steady and transient; it is no longer refused, nor written without its state.** The lead: "do not refuse. The file loses nothing that a user could not judge, and a lost checkpoint is worse", with the state in the file as the first choice if it is small. Read from `crates/rcfd-api/src/mixing_run.rs`, it is:
+
+| Section | Content | Length |
+| --- | --- | --- |
+| `mixing.u` | the velocity installed on the downstream patch | 3 per face of that patch |
+| `mixing.p` | the pressure installed on the upstream patch | 1 per face of that patch |
+| `mixing.count` | the relative change of the last exchange, the number of exchanges, the completed iterations or steps modulo `mixing_plane.every` | 3 |
+
+The bands, faces and relaxation come from the case. The count is needed for the next exchange to fall on the same step (the solver's own record starts anew at a restart) and for the two exchanges that convergence asks for. A file without the sections is continued as before, with one warning. Refused stay the scalar without any fixed value and the dynamic mesh. A turbulent run with a mixing plane still writes none (ADR 1383).
+
+This replaces row C5 (kept with the note) and the judgement on C7 (refused); their numbers stay.
+
+**`lagged.body_ratio` with `solver.bulk_velocity` stays in the file.** It is read: the wall pressure is extrapolated with `body_ratio` times the body force normal to the wall (`simple.rs`, `iterate`). In the case of row B2 the driver is parallel to both walls, so that product is zero. It is not zero when `solver.bulk_direction` or a wall is inclined to the other. Row BR shows it.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| MX1 | e | bits row, 12 + 12: mixing plane with steady `simplec`, transient `pimple` and transient `piso` (BDF2), each with `every` 1 and 5 (12 is no multiple of 5) | 0 | row 1 | 0 | exact | code verification |
+| MX2 | e | each of the three sections removed: the continued run differs in at least one of these cases; with a wrong length: refused by name, simulation unchanged | as said | D3 | as said | exact | code verification (negative control) |
+| MX3 | d, g, h | files of the program of d73ce1749, steady and transient, continued by the new program: 0 differing fields against the old program's continuation, one warning that names the mixing plane; the old program reads new files, exit 0, 0 differing fields against its own file | 0; one | acceptance; row 1 | 0; one | exact | unchanged default output |
+| BR | b, e | `simplec`, `solver.bulk_velocity` with `bulk_direction = [1.0, 0.2, 0.0]` between the same walls: bits row; and without `lagged.body_ratio` the continued run differs | 0; differs | row 1 | 0; differs | exact | code verification |
+| R1b' | c | R1b for the scalar without a fixed value and the dynamic mesh only | refused | amended clause c | refused | exact | code verification |
+| X' | d | row X and the whole suite of F-1317 again, with the line below | 0 failed | rule 7 | 0 | exact | unchanged default output |
+
+**The line of the existing test.** `crates/rcfd-api/tests/turbulent_restart_f1314.rs` is on neither `main` nor `origin/main` (checked); it came with batch 18, which has not landed. The lead lets me make the one change of addendum 1 at line 473, because it follows the extended format. A dated note goes into ADR 1383.
+
+**Mutations**: MU8 the steps modulo `every` not restored (MX1); MU9 the installed values not restored (MX1).
+
+Decision rule: **done** if MX1 to X' are met.
