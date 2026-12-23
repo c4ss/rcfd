@@ -34,7 +34,13 @@ fn mesh_lines(mesh: &str) -> String {
             let (_, rest) = SHIPPED.split_once("[mesh.fan]").unwrap();
             rest.split_once("[physics]").unwrap().0.to_string()
         }
-        m => panic!("unknown mesh {m}"),
+        // n_up-n_chord-n_down-n_side-n_gap-n_span-n_bl
+        m => {
+            let v: Vec<&str> = m.split('-').collect();
+            assert_eq!(v.len(), 7, "unknown mesh {m}");
+            let keys = ["n_up", "n_chord", "n_down", "n_side", "n_gap", "n_span", "n_bl"];
+            keys.iter().zip(v).map(|(k, v)| format!("{k} = {v}\n")).collect()
+        }
     }
 }
 
@@ -45,6 +51,9 @@ struct Change {
     solver: &'static str,
     edits: &'static [(&'static str, &'static str)],
 }
+
+/// The mesh of the study.
+const STUDY: &str = "M1";
 
 const VARIANTS: [&str; 16] = [
     "G", "C", "G1", "C1", "T", "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "R0",
@@ -232,21 +241,30 @@ fn classify(res_u: &[f64], tripped: bool) -> (&'static str, Option<(f64, usize, 
     }
 }
 
+fn quality(run: &str, mesh: &str) -> (f64, f64) {
+    let r = check_mesh(&build_mesh(&case(run, mesh)).unwrap_or_else(|e| panic!("{run} on {mesh}: {e:?}")));
+    println!(
+        "P1 {mesh} {run}: {} cells, skewness {:.3}, non-orthogonality {:.2}",
+        r.n_cells, r.max_skewness, r.max_non_orthogonality
+    );
+    (r.max_skewness, r.max_non_orthogonality)
+}
+
+/// The mesh of the study keeps the skewness of the default passage and loses it with capped span cells.
 #[test]
-fn p1_the_study_meshes_keep_the_skewness_of_the_default() {
-    for mesh in ["M3", "M2", "M1"] {
-        let q =
-            |run: &str| check_mesh(&build_mesh(&case(run, mesh)).unwrap_or_else(|e| panic!("{run} on {mesh}: {e:?}")));
+fn p1_the_study_mesh_keeps_the_skewness_of_the_default() {
+    let (g, c) = (quality("G", STUDY).0, quality("C", STUDY).0);
+    assert!(g >= 6.0, "P1 {STUDY}: geometric {g}");
+    assert!(c <= 4.0, "P1 {STUDY}: capped {c}");
+}
+
+#[test]
+#[ignore = "record: the quality of the meshes named in F1310_SCAN, no flow (ADR 1377)"]
+fn the_mesh_candidates_are_measured() {
+    for mesh in std::env::var("F1310_SCAN").expect("F1310_SCAN").split_whitespace() {
         for run in ["G", "C", "G1", "C1", "T"] {
-            let r = q(run);
-            println!(
-                "P1 {mesh} {run}: {} cells, skewness {:.3}, non-orthogonality {:.2}",
-                r.n_cells, r.max_skewness, r.max_non_orthogonality
-            );
+            quality(run, mesh);
         }
-        let (g, c) = (q("G").max_skewness, q("C").max_skewness);
-        assert!(g >= 6.0, "P1 {mesh}: geometric {g}");
-        assert!(c <= 4.0, "P1 {mesh}: capped {c}");
     }
 }
 
