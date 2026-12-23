@@ -325,7 +325,8 @@ a case written out by the engine names the key only when it is `true`, and it is
 
 From a smooth start the pressure pulse of ADR 1292 halves with the step instead of doubling. From an abrupt start (2 rad/s at once) it stays bounded, at `4.1e-3` of the largest pressure for small steps,
 but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. Whether a turning run becomes more accurate is
-measured by the check A of ADR 1356; its result is not here yet.
+not known: ADR 1356 measured the error of a laminar turning run with and without the key at four time steps, on the annulus and the sector, but the finer run it was
+measured against had itself an error of 0.2 to 0.35 of the errors to be judged. Do not choose the key for accuracy.
 
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.

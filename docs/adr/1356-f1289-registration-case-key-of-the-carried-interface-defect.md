@@ -134,3 +134,22 @@ Every row but A is through. **A of the annulus stopped before it printed a numbe
 exactly at its middle angle. The cells nest as registered, and the rounding to the nearest reference cell picks the right ones. The match with the frozen join is within `1.8e-15` and stays as it is.
 
 **Change**, in the test alone: the check allows `0.05` of a reference cell. It guards the bookkeeping and is no row. No set-up, measure, limit or rule of the statement changes. A then has its one registered run.
+
+## Amendment 5 (2026-12-23, after the registered run of A): A0 missed on both pairs, the accuracy is not known
+
+In the registered run of A (a254d7271) AN and AT were met on both pairs and **A0 missed on both**: the error of the reference is 0.268 (velocity) and 0.345 (pressure) of the smallest error it judges on the annulus, 0.207 and 0.212 on the sector, against 0.1. By the rule of the registration and of amendment 2 there is no word, and the user page says "not known". The limits stay; A0 becomes the ignored
+`a0_the_reference_judges_known_miss`, and the two records keep AN, AT and the measured A1.
+
+**Cause**, from a diagnostic outside the registered run, on a temporary test file that is not committed: the references of the annulus against each other alone, in the measure of A (velocity, pressure), none against a run of the pair.
+
+| Changed | From, to | Velocity | Pressure |
+| --- | --- | --- | --- |
+| time | 8 to 16 steps, 64 cells across | 3.25e-2 | 7.19e-2 |
+| time | 16 to 32 steps, 64 cells across | 1.63e-2 | 3.58e-2 |
+| space | 32 to 64 cells across, 8 steps | 1.48e-2 | 3.24e-2 |
+| space | 64 to 128 cells across, 8 steps | 4.21e-2 | 8.07e-2 |
+
+The reference converges with the first order in time, not the second, and at a fixed step it changes more from 64 to 128 cells than from 32 to 64. The third of the distance that A0 takes for its error assumes the second order, so the true error of the reference is larger than A0 says: at 16 steps about the distance to 32 steps, 1.6e-2 in the velocity, more than half of what it was to judge.
+A finer reference of the same kind does not mend this. That its two outer iterations of `pimple` do not converge would explain both, but it has not been tried.
+
+Nothing of the key, its checks or the library changes.
