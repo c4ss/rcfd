@@ -64,3 +64,46 @@ Mutations: MU1 (committed) `run --check-only` does not call the printing (P1); M
 
 One set-up was wrong; no limit and no product code changes. **P2**, the error rule: the SV005 case (a step longer than the run) is refused when the case is read, so no rule is evaluated and both commands show the same located message. The same holds for SV001, SV004, SV006, SV008, SV009, SV012
 and SV013, tried by hand. The family is now shown by **SV011** (non-orthogonality above 85 degrees), which needs the mesh: a uniform channel of 16 x 20 cells sheared by 86 degrees, written as a polyMesh. The script U gets the same case. MU1 and MU2 were caught by P1 and P3 as registered, but P2 also failed there for this reason; it is judged by the corrected run.
+
+## Addendum 1: results (2026-12-23)
+
+Final run at the commit before this one. B1 is from acbd655df, whose product code is the same.
+
+| Row | Result | Verdict |
+|---|---|---|
+| P1 | 24 shipped cases and the family cases: the plain text equals that of `rcfd check`, the ids those of `--json`, the exit codes agree; 6 shipped cases show SV101 | met |
+| P2 | first run: SV005 did not reach the rules (amendment 1); corrected run 6 of 6 (SV011 with exit 4, SV105, SV203, SV301, SV305, MT101), and the refused case shows none | met |
+| P3, P4 | as registered | met |
+| U1, U2, U3 | 32 cases, 226 comparisons, 0 differences; 12 cases gained rule lines | met |
+| N1 | the base does not show SV305, the branch does | met |
+| B1 | 0 failed, no existing test edited | met |
+| H1 | **one code conflict**, `validate_case.rs`; P in the merged tree 0 failed | **missed**, see below |
+| MU1, MU2 | caught by P1, P2, P3/P4; by P3 | 2 of 2 |
+
+**H1.** The conflict is between the commits of F-1223 (SV305 in `validate_case`) and those of F-1281 (`cancel::point()`) in the held stack; merging the base of this branch alone gives the same one. The commits of F-1320 add none. It is resolved by keeping both: `cancel::point();` and then the loop over `rules::check_case(..).into_iter().chain(slowed)`. The first merge also had a conflict in `docs/run-control.md` beside the held `--setup` row; the new sentence was moved below the table and that conflict is gone. Besides P, `w19c_run_control`, `run_control` and `symmetry_sink_cli_f1223` pass in the merged tree.
+
+**The table (a4)**, plain output on one case with a static warning (SV105) and a computed one (SV305):
+
+| Command | Shows | State |
+|---|---|---|
+| `rcfd check` | both, standard output | as before |
+| `rcfd run --check-only` | both, standard output | **repaired** |
+| `rcfd restart --check-only` | both, standard output | **repaired** (the same code) |
+| `rcfd run`, `rcfd restart`, also with `--quiet` | both, standard error | as before |
+| `rcfd run` of a chain | both, standard error; `--check-only` checks the base case | as before |
+| `rcfd validate` | SV105 only, standard error | the computed rules need the built simulation, which it does not report on |
+| `rcfd study` | **none**, nor in its tables | drops them: only rule errors are kept, and the points' warning events go nowhere |
+| `rcfd map` | **none**, nor in its tables | drops them, for the same reason |
+| `rcfd workflow run` | **none**, nor with `--json` | drops them: the task results carry no rule list |
+| `rcfd check-mesh` | mesh-quality warnings; no case rule | not its task |
+| `rcfd solid` (the column of ADR 1270) | its three warnings, standard error, the same as `--json` | as before; the set-up rules are for flow cases |
+
+`study`, `map` and `workflow run` are not repaired here: their points run in parallel or through the service, and showing a warning needs a place in the result tables or in the task results, a change of output format that needs its own registration.
+
+**Verdict: partial**, by the decision rule, for H1 alone. Every clause of the acceptance about this item's own output is met.
+
+Size (actual): partial; 0; 2; 0; 120000
+
+### For the lead: roadmap entries
+
+> F-1320: partial. ADR 1390, 2026-12-23: the plain output of rcfd run --check-only and rcfd restart --check-only lists the rule diagnostics (SV and MT codes) in the form of rcfd check; --json, --status-json, --quiet, exit codes and runs without --check-only keep their bytes (32 cases, 226 comparisons). The registered merge check found one code conflict with the held stack, from F-1223, resolved by keeping both sides. rcfd study, rcfd map and rcfd workflow run still drop rule warnings.
