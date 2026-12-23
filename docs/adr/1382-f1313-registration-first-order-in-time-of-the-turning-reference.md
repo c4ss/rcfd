@@ -316,3 +316,55 @@ No follow-up: the default is F-738, the warning F-1223. F-1315 is not needed for
 **Not covered**: whether the key helps with `"averaged"`; any case with a wall that turns, with turbulence, or on unstructured meshes.
 
 Size (agent): S; 3; 1; 0; 250000
+
+## Addendum 2: results of stage 2 (2026-12-23)
+
+**Answer.** The reference converges and its error is 0.4 to 0.6 % of what it judges. Every row is met. By the registered rule the word is, for each pair and field, *makes no difference that this mesh can show*. The record ran once, at 7fc12cb48, from the committed file, in 2323 s on 2 threads (39 minutes; 32 expected).
+
+| Check | Limit | Annulus: velocity, pressure | Sector: velocity, pressure | Met |
+| --- | --- | --- | --- | --- |
+| R0 | 1 to 1.5 | in the ordinary run | | yes |
+| R1 space: differences | | 1.282e-3, 3.206e-4; 8.943e-4, 2.278e-4 | 1.324e-3, 3.304e-4; 2.134e-3, 5.586e-4 | |
+| R1 space: order | 1.5 to 2.5 | 2.00, 1.97 | 2.00, 1.93 | yes |
+| R1 time: differences | | 4.796e-5, 1.179e-5; 4.646e-5, 1.135e-5 | 2.931e-5, 7.106e-6; 2.578e-5, 6.129e-6 | |
+| R1 time: order | 1.5 to 2.5 | 2.02, 2.03 | 2.04, 2.07 | yes |
+| R2 the bound | 4.5e-4, 7.5e-4; 4.2e-4, 9.2e-4 | 1.23e-4, 9.30e-5 | 1.20e-4, 2.06e-4 | yes |
+| A0 the bound over the smallest error | 0.02 | 0.0053, 0.0040 | 0.0056, 0.0060 | yes |
+| AN Euler, BDF2 | at least 2 | 3.37, 3.37 | 4.04, 4.07 | yes |
+| AT smallest change | 1e-6 | 9.7e-4, 2.4e-3 | 1.1e-3, 6.4e-3 | yes |
+| AD averaged against corrected | at least 1e-2 | 0.198 | 0.197 | yes |
+
+**A1**, `e1 / e0` against the reference (`e0` in brackets):
+
+| Pair, scheme, field | 4 steps | 8 | 16 | 32 |
+| --- | --- | --- | --- | --- |
+| Annulus, Euler, velocity | 1.0014 (2.51e-2) | 1.0011 (2.36e-2) | 1.0008 (2.32e-2) | 1.0006 (2.31e-2) |
+| Annulus, BDF2, velocity | 1.0010 (2.32e-2) | 1.0008 (2.31e-2) | 1.0006 (2.31e-2) | 1.0005 (2.31e-2) |
+| Annulus, Euler, pressure | 0.9880 (3.50e-2) | 0.9812 (2.75e-2) | 0.9734 (2.51e-2) | 0.9708 (2.43e-2) |
+| Annulus, BDF2, pressure | 0.9914 (2.41e-2) | 0.9767 (2.39e-2) | 0.9721 (2.38e-2) | 0.9713 (2.38e-2) |
+| Sector, Euler, velocity | 1.0007 (3.03e-2) | 1.0004 (2.41e-2) | 1.0001 (2.21e-2) | 0.9999 (2.16e-2) |
+| Sector, BDF2, velocity | 1.0005 (2.24e-2) | 1.0003 (2.17e-2) | 1.0001 (2.15e-2) | 0.9999 (2.15e-2) |
+| Sector, Euler, pressure | 0.9969 (7.64e-2) | 0.9574 (5.23e-2) | 0.8742 (4.54e-2) | 0.8373 (4.34e-2) |
+| Sector, BDF2, pressure | 0.9909 (4.13e-2) | 0.8665 (4.33e-2) | 0.8231 (4.24e-2) | 0.8228 (4.17e-2) |
+
+**F**, the range of the same ratio against the frozen join: annulus velocity 0.851 to 0.996, pressure 0.705 to 0.984; sector velocity 0.962 to 0.999, pressure 0.768 to 1.000.
+
+**The word hides something, and the rule stays.** *Helps* asks for 0.98 in every run. The pressure on the sector reaches 0.82 to 0.96 in six of eight runs, but 0.997 and 0.991 at 4 steps, so the word is *makes no difference*. A rule that looked only at fine steps would say *helps* there. I do not change it after the numbers; the user page gives the word, the ranges and this exception. The likely reason for the sector is that its wrap pairs get no old defect (ADR 1340 D3); that was not tested.
+
+**Against the braked runs of ADR 1356**: the ratios are close (sector pressure 0.880 to 0.999 there), so the brake did not decide the sign of anything. That is a comparison after the fact, not a check.
+
+**Mutation**: with `2^p` as the divisor R0 fails (0.646 at order 1.5).
+
+**Q and U** of stage 1 stay missed.
+
+Size (actual): S; 3; 1; 0; about 200000
+
+Decision: the clauses of the acceptance of F-1313 are met; two registered rows of stage 1 (Q, U) are missed, so I propose **partial**.
+
+### For the lead: roadmap entries of stage 2
+
+> status: partial
+
+> ADR 1382, 2026-12-23, both stages done. Stage 1: the reference of ADR 1356 was first order in time because of the known default solver.component_diagonal = averaged between its symmetry planes, which brakes the flow in the plane at 4 nu / (3 dz^2); with corrected, BDF2 has order 1.99 and 2.00 there. BDF2 with the case defaults misses second order (1.79 on Taylor-Green with 32 cells, 1.47 on the block), and docs/case-schema.md no longer promises it. Stage 2, corrected in every run: a reference of 1440 x 256 cells with orders 1.93 to 2.07 in space and time over three levels each; its error is 0.004 to 0.006 of the smallest error it judges. Check A of ADR 1356 then ran once. By its registered rule [mesh.sliding] carry_interface_defect makes no difference that this mesh can show, on the annulus and the sector, for velocity (error ratio 1.000 to 1.001) and pressure (0.97 to 0.99 on the annulus, 0.82 to 1.00 on the sector). The pressure on the sector gains 4 to 18 % from 8 steps per rotor cell on, but less than 1 % at 4 steps, so the word is not helps. docs/dynamic-mesh.md states this. No library line and no default changed.
+
+> gap: Missed rows of stage 1: Q, a settled step with the default component_diagonal = averaged depends on the number of correctors (1.9e-3 against 1e-8; the default is F-738, the warning F-1223); U, BDF2 with the case defaults stays below second order on Taylor-Green with 32 cells (1.79 against 1.9) and on the block (1.47). The clauses of the acceptance are met.

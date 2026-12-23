@@ -334,9 +334,20 @@ a case written out by the engine names the key only when it is `true`, and it is
 - carry alone: the defect is carried on every step, also at rest, where the old flux is still remapped, so a rotor at rest is not the frozen join.
 
 From a smooth start the pressure pulse of ADR 1292 halves with the step instead of doubling. From an abrupt start (2 rad/s at once) it stays bounded, at `4.1e-3` of the largest pressure for small steps,
-but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. Whether a turning run becomes more accurate is
-not known: ADR 1356 measured the error of a laminar turning run with and without the key at four time steps, on the annulus and the sector, but the finer run it was
-measured against had itself an error of at least 0.2 to 0.35 of the errors to be judged. Do not choose the key for accuracy.
+but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. What it does to the
+accuracy of a turning run was measured on one laminar flow between walls at rest, annulus and 60 degree sector, Euler and BDF2, at 4 to 32 steps per rotor cell, with
+`solver.component_diagonal = "corrected"` (ADR 1382). The reference is a finer run without an interface whose own error is at most 0.6 % of the errors it judges. By the rule fixed
+before the run, the key **makes no difference that this mesh can show**, for velocity and for pressure, because not every run gained 2 % and none lost 2 %. The ratios of the error with the key to that without it:
+
+| | Velocity | Pressure |
+| --- | --- | --- |
+| Annulus | 1.001 | 0.97 to 0.99 |
+| Sector | 1.000 to 1.001 | 0.82 to 1.00 |
+
+So the velocity does not become more accurate. The error of the pressure on the sector falls by 13 to 18 % with BDF2 at 8 steps per rotor cell or more, and with Euler by 4 % at 8 steps, 13 % at 16 and 16 % at 32;
+at 4 steps it changes by less than 1 %. Against the frozen join on the same mesh, which has its own error, the ratios are 0.85 to 1.00 for the velocity and 0.70 to 1.00 for the pressure. With the default
+`"averaged"` between symmetry planes the effect on the accuracy is not known: on such a thin mesh the velocity itself was off by about 20 %
+([the page on that key](component-diagonal-default.md)).
 
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.
