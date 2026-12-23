@@ -19,6 +19,7 @@
 pub mod adjoint;
 pub mod bayes;
 pub mod case_eval;
+pub mod case_rules;
 pub mod cmaes;
 pub mod fan_objective;
 pub mod fan_rom_eval;

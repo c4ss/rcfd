@@ -100,6 +100,19 @@ impl RuleDiagnostic {
         }
         v
     }
+
+    /// The diagnostic that [`RuleDiagnostic::to_json`] wrote; `None` for another object.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let text = |k: &str| v[k].as_str().map(String::from);
+        Some(RuleDiagnostic {
+            id: text("id")?,
+            severity: Severity::parse(v["severity"].as_str()?)?,
+            category: text("category")?,
+            path: text("path")?,
+            message: text("message")?,
+            fix: v.get("fix").cloned(),
+        })
+    }
 }
 
 impl std::fmt::Display for RuleDiagnostic {
