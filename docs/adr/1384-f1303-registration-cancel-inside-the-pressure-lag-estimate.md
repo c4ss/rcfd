@@ -108,3 +108,9 @@ A6 ran once and met its limit (58 of 58 replies equal), but none of its replies 
 - **A10** (clause c, code verification, limit: equal bytes, source: the lead's message). Base against branch, a cavity with PIMPLE and one corrector (the unstable set-up of ADR 0077 C2) at 32, 64 and 96 cells a side and Courant numbers 4, 6 and 8: the reply of `check_case_headless`, and the `pressure_lag` event of a run of two steps, which holds the estimate at full precision. At least 6 of the 9 replies must carry SV301 and at least 6 of the 9 runs an event, or the check says nothing. Script `a10.py` in the scratch folder.
 
 A10 decides like A6.
+
+## Amendment 3 (2026-12-23, after the run of A10, before the corrected run)
+
+A10 ran once. All 9 run events are equal and hold the estimate (2.25 to 32.57), but none of the 9 equal replies carries SV301, where at least 6 were registered: that rule is made only for two correctors or more, and the set-up has one. The reply half of A10 is defective. The corrected set-up:
+
+- **A10b.** Base against branch, `check_case_headless` of `example-projects/wind-tunnel/cases/cylinder-re100.toml` with `nx = 64`, `ny` 192, 256 and 320, and `dt` 1/128, 1/64 and 1/32. ADR 0160 P2 finds SV301 on the one with 256 and 1/64. Limit: all 9 replies equal in bytes, and at least 3 of them with SV301. Script `a10b.py`. A10b decides in place of the reply half of A10.
