@@ -127,3 +127,129 @@ T settles on all three meshes with residuals that stand between 1e-6 and 1e-4. L
 ## Not covered
 
 Validation; transition (the chord Reynolds number is 2e4 to 4.5e4); frame, struts, bell mouth and the finite hub; another scheme for k and omega; the length of the domain; `rom_reference` (F-1326); unsteady flow; a change of a default.
+
+## Addendum 1 (2026-12-23): steps 1 and 2, design point
+
+Hosted run [51278715129](https://github.com/c4ss/rcfd/actions/runs/51278715129), harness `crates/rcfd-api/tests/fan_convection_scheme_f1324.rs`: the 8 runs of step 1, each made once. Steps 3 and 4 (y+, wall treatment, two lower flows) run as [51342676281](https://github.com/c4ss/rcfd/actions/runs/51342676281) and follow in addendum 2; the decision below does not depend on them.
+
+**The answer first.** With either scheme the torque balance closes to better than 1 % where `upwind` leaves 11 to 21 %, and every run settles with the default relaxation. **The numbers of the fan are still not known to 3 %**: from mesh M to mesh F they move again, and the registered index misses its limit for the pressure rise and the efficiency.
+
+### 1. Did the flow settle?
+
+Yes, all eight, with the default relaxation, so step 2 (K1 to K3) did not run. F-1315's message is absent everywhere.
+
+| Run | Iterations | End | Largest range of the four monitors over the last 1000 | Residuals u, p at the end |
+|---|---|---|---|---|
+| T on C, M, F | 4000, 4000, 3497 | count, count, time | 1.1e-5 | 6e-5, 1.1e-4; 3e-5, 1e-4; 1.7e-5, 8e-5 |
+| L on C, M, F | 4000, 4000, 2908 | count, count, time | 3e-6 | 2e-7, 4e-7; 5e-7, 3e-6; 5e-12, 9e-12 |
+
+T stands with the pressure residual at 1e-4, as limited schemes do. The criterion of ADR 1381 (both residuals at most 1e-4) would be met by L everywhere and by T on F, and missed by T on C (1.1e-4) and, by a hair, on M (1.0e-4).
+
+**From rest** (R1): T0 and L0 on C agree with T and L to 2e-6 or better in torque, total rise and efficiency.
+
+### 2. The numbers
+
+Whole fan, 0.065025 m^3/s, 3000 rpm.
+
+| Scheme | Mesh | Total rise [Pa] | Static rise [Pa] | Wall torque [N m] | Efficiency | False part [N m] | Share | y+ on the blade, largest and mean |
+|---|---|---|---|---|---|---|---|---|
+| T | C | 50.13 | 7.04 | 0.013243 | 0.784 | 1.380e-4 | 1.04 % | 6.4, 2.2 |
+| | M | 49.73 | 7.30 | 0.012978 | 0.793 | 1.071e-4 | 0.83 % | 5.4, 1.6 |
+| | F | **51.11** | **8.59** | **0.013085** | **0.808** | 0.923e-4 | 0.71 % | 4.2, 1.1 |
+| L | C | 47.23 | 6.00 | 0.012515 | 0.781 | 0.838e-4 | 0.67 % | 6.5, 2.2 |
+| | M | 49.63 | 7.90 | 0.012802 | 0.802 | 0.563e-4 | 0.44 % | 5.4, 1.6 |
+| | F | 52.13 | 9.70 | 0.013175 | 0.819 | 0.693e-4 | 0.53 % | 4.2, 1.1 |
+| upwind | C | 46.94 | 3.23 | 0.012401 | 0.783 | 25.76e-4 | 20.8 % | 6.1, 2.3 |
+| | M | 47.79 | 4.08 | 0.012556 | 0.788 | 18.79e-4 | 15.0 % | 5.1, 1.6 |
+| | F | 48.36 | 5.27 | 0.012630 | 0.792 | 13.65e-4 | 10.8 % | 4.0, 1.1 |
+
+**A fault of the harness, without effect on T and L:** its line for the `upwind` start averages over the last 1000 iterations, and those starts had only 1000 in all, so on C and F the average holds the start-up. The table gives the last iteration instead, where residuals are 1e-10 and below; C and M then equal ADR 1381 in every digit. The harness is left as it ran.
+
+**Order and index** by the registered rule (ratio 1.41, index on F):
+
+| Quantity | T: order, index | L: order, index | upwind: order, index |
+|---|---|---|---|
+| Total rise | none (turns back), **8.2 %** | none (differences grow), **14.6 %** | 1.1, 3.1 % |
+| Wall torque | none (turns back), 2.5 % | none (differences grow), **8.6 %** | 2.1, 0.7 % |
+| Efficiency | none (differences grow), **5.7 %** | 0.7, **9.4 %** | none (differences grow), 1.8 % |
+| Static rise | none (differences grow), 3.9 Pa, 7.6 % of the total | 0.2, 38 Pa (no use: order near zero) | none, 3.6 Pa |
+
+The small index of `upwind` is no merit: its numbers change little from mesh to mesh, with 11 % of the torque still false on the finest. This index does not see that; the balance does.
+
+**Why no order.** Not shown by a run. Three things change from M to F besides the size: the angle (67.4 to 70.8 degrees), the layers (4 to 5), and y+, whose mean falls from 1.6 to 1.1. Row Y1 separates the last one.
+
+### 3. The false part
+
+Parts in 1e-3 N m, from the budget of ADR 1381; "scheme and rest" is what is left after pressure and Coriolis source.
+
+| Run | False part | Scheme and rest | Pressure | Coriolis source |
+|---|---|---|---|---|
+| T on C, M, F | 0.138, 0.107, 0.092 | 0.127, 0.077, 0.053 | 0.008, 0.003, 0.001 | 0.003, 0.027, 0.038 |
+| L on C, M, F | 0.084, 0.056, 0.069 | -0.004, 0.024, 0.029 | 0.006, 0.003, 0.001 | 0.082, 0.029, 0.040 |
+
+The order of the false part from C to F is 0.58 for T and 0.28 for L, limit 1.5: **missed**. What the scheme makes has become as small as what the Coriolis source at the cell centre leaves, and that part does not fall from M to F. For T, the scheme's own part falls with order 1.3. The way out of the row (at most 0.5 % on both M and F) fails too: L has 0.44 and 0.53 %, T 0.83 and 0.71 %.
+
+### 4. The winner
+
+By the rule both arms qualify (settled on C, M, F; B1 met), and the smaller largest index decides: **T, `tvd_minmod`** (8.2 against 14.6 %). It is not better in everything: L closes the balance more tightly and converges deeper. On F the two differ by 2.0 % in total rise, 1.1 Pa in static rise, 0.7 % in torque and 1.3 % in efficiency.
+
+### 5. What a user of the default 120 mm fan should set
+
+Set `solver.convection = "tvd_minmod"` and nothing else, on mesh M (`n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2, `n_span` 30, `n_gap` 12, `n_bl` 4, `growth` 1.2, `first_cell_height` 5e-5, `topology` `c_grid`, `c_grid_construction` `offset_seam`), about 1.9 hours on four threads with the `upwind` start; mesh F for the best number, about 5.5 hours. The start from `upwind` is not needed: on C a start from rest gives the same answer (not tried on M and F).
+
+| At 0.065 m^3/s | F-1312 (`upwind`, M) | Now: best number (T, F) | Numerical uncertainty (index, F) | T on M less T on F |
+|---|---|---|---|---|
+| Total rise | 47.8 Pa | **51.1 Pa** | +/- 4.2 Pa (8.2 %) | -2.7 % |
+| Static rise, the "pressure" of a data sheet | 4.1 Pa | **8.6 Pa** | +/- 3.9 Pa (45 %) | -1.3 Pa |
+| Shaft torque (walls) | 0.01256 N m | **0.01308 N m** | +/- 0.0003 (2.5 %) | -0.8 % |
+| Efficiency, total | 0.79 | **0.81** | +/- 0.05 (5.7 %) | -1.9 % |
+| Torque not from the walls | 15 % | 0.7 % | | |
+
+The uncertainty is that of the mesh only. It holds neither the turbulence model nor transition, frame or inlet, and **no measurement of this fan exists**. Torque can be used at the 3 % level of this ADR; total rise and efficiency only as given; the static rise at this flow is not a number to design with. `upwind` should not be used for this fan: on F its torque is 3.5 % and its static rise 3.3 Pa below T, and its own index hardly warns of it.
+
+ADR 1381 left open whether the numerics cause the 27 % by which the torque lies below the reduced-order model. Mostly not: the blade torque is now 0.756 of the model's (T on F) after 0.725.
+
+### 6. Without a flow
+
+| Scheme on mesh C, swirl-free inflow | False torque [N m] | of it at the seam |
+|---|---|---|
+| `upwind` (S2) | 3.34e-3 | 1.98e-4 |
+| T (S1) | 1.4e-5 | 2e-6 |
+| L (S1) | 3.4e-6 | 2e-6 |
+| `linear_upwind` without limiter, `central`, `quick`, the other `tvd_*` (S3) | 2.7e-6 to 1.0e-5 | 2e-6 |
+| `high_resolution`, `compressive`, `bounded_central` (S3) | 2.0e-4 to 2.1e-4 | 1.98e-4 |
+| `blended`, factor 0.75 (S3) | 8.4e-4 | 5e-5 |
+
+The three bounded names keep `upwind` at the seam and pay for it there. The unlimited value at the seam did no harm in the eight runs.
+
+### 7. Checks and expectations
+
+| Id | Result | Met |
+|---|---|---|
+| C1 | both arms settle on C, M, F | yes |
+| B1 | T 0.83 %, L 0.44 %, limit 2 % | yes |
+| B2 | T 0.58, L 0.28, limit 1.5; way out not open | **no** |
+| G1 | T: torque 2.5 %, total rise 8.2 %, efficiency 5.7 %, limit 3 % | **no** (torque alone yes) |
+| G2 | stated above | stated |
+| R1 | 2e-6, limit 5e-3 | yes |
+| Y1, Y2, Q1 | addendum 2 | open |
+| K | not needed | - |
+| A1 | mass at most 3.1e-11; efficiency 0.78 to 0.82 | yes |
+| S1, S2, S3 | 1.4e-5 and 3.4e-6, limit 2.5e-4; 3.3e-3, limit 1e-3; stated | yes |
+| P1 to P3; MU1 to MU3 | passed; all three caught | yes |
+
+Expectations: T settles with standing residuals: right. L may cycle on F: **wrong**, it converges best there. Torque about 0.013, total rise 50 Pa: right. Efficiency 0.77 to 0.80: a little low. Static rise a few Pa: it doubled. Order of the false part 1.3 to 2: **wrong**. G1 the least certain: right.
+
+**Decision by the rule: partial.** B2 and G1 are missed. No limit was moved and no run repeated.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1397, 2026-12-23, partial: with tvd_minmod, or with linear_upwind and the Barth-Jespersen limiter, the torque balance of ComputerFan::default() at 0.0650 m3/s closes to 0.4 to 1.0 % of the rotor torque on meshes of 36675, 102420 and 287438 cells, where upwind leaves 11 to 21 %. All runs settle with the default relaxation, and a start from rest gives the same answer on the coarse mesh. By the registered rule tvd_minmod is the scheme to use: total rise 51.1 Pa, static rise 8.6 Pa, wall torque 0.01308 N m, efficiency 0.81 on the finest mesh. The grid convergence index is 2.5 % for the torque but 8.2 % for the total rise and 5.7 % for the efficiency, limit 3 %, and the false part falls with order 0.6, not 1.5. No validation, no measured data exist.
+
+> Gap: The total rise and the efficiency are not mesh-converged to 3 % (index 8.2 and 5.7 %), because the values do not run one way over the three meshes, and the false part of the torque does not fall with the registered order 1.5.
+
+## Open questions for the maintainer
+
+None. That `tvd_minmod` is the recommendation although `linear_upwind` with its limiter closes the balance better follows from the rule registered before the runs.
