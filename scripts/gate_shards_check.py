@@ -6,7 +6,7 @@ Each DIR holds the logs of one shard (`test.log` and `times.tsv`, as gate.yml up
 - the shards are exactly 1 to N for one N,
 - every shard states the same total M and the same digest of the split,
 - the parts m sum to M,
-- each shard's times hold as many result rows (not `ignored`) as its m.
+- each shard's times hold as many result rows (not `ignored`, not `skipped`: ADR 1418) as its m.
 A shard that did not finish has too few rows and fails. Exit status 0 when all hold, 1 otherwise; the reasons are printed.
 """
 import os
@@ -33,7 +33,7 @@ def read_shard(folder):
             lines = h.read().splitlines()[1:]
         for ln in lines:
             f = ln.split("\t")
-            if len(f) >= 3 and f[2] != "ignored":
+            if len(f) >= 3 and f[2] not in ("ignored", "skipped"):
                 rows += 1
     return int(k), int(n), int(m), int(total), digest, rows
 

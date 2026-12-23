@@ -51,6 +51,7 @@ is never moved or reused: a broken release is followed by a new one with a highe
 | CI `script self-tests` | same | the gate runner's time-limit rule, the limit scanner and the release-notes check work | |
 | CI `studio-web` | same, on Linux and Windows | the Electron Studio (`apps/studio-web/`) installs from its lock file, type-checks, builds, and passes its unit and Playwright tests on the packaged app; `THIRD_PARTY_LICENSES.md` matches both lock files ([test process](test-process.md) section 7) | anything about the Rust engine; macOS; installers and signing (F-820) |
 | `Full gate` workflow | daily on main (skipped when the last green Windows gate tested the same commit, ADR 0653) and on demand | fmt, clippy and every non-ignored test plus the doc-tests pass, one process per test (`scripts/gate_test.py`) | the about 660 `#[ignore]` tests; CUDA tests (no device: they skip and count as passed); wgpu tests where the runner offers no adapter (same); the 12 tests that need fetched validation data (they skip and count as passed, [test process](test-process.md) section 6.3); macOS |
+| `Linux gate` workflow | weekly (Sundays 10:00 UTC), on demand, and as a job of the `Release` workflow | the same full gate on Ubuntu 24.04 (ADR 1418) | the tests of `docs/investigations/f1311-linux-gate/skip-list.tsv`, which it skips by name because their recorded values hold on Windows only ([test process](test-process.md) section 7.6); the ignored tests |
 | `Studio installers` workflow | on demand and on a version tag | the Studio's NSIS (Windows) and AppImage and .deb (Linux) installers build from a clean checkout with the engine's release binaries inside, Electron is on a supported major; on Windows, a silent per-user install, the same build installed again over it with the user's settings kept, the upgraded app starting, using its shipped engine with no variable set and starting its service with the first project, and a silent uninstall that keeps the settings (`apps/studio-web/scripts/check-nsis-upgrade.ps1`); the installers are workflow artifacts (30 days), not release binaries (ADR 0801 Addendum 19) | an upgrade from an older release (the check installs the same build twice until there is one); the Linux packages installing or starting; signing (off until the maintainer provides a certificate); macOS |
 | `Studio Linux test (Docker)` workflow | weekly (Sundays 04:00 UTC, WebGL 2 on the software rasteriser) and on demand | the Studio's unit and e2e tests on Ubuntu 24.04 with the engine's binaries (which the CI `studio-web` job does not build, so its engine specs skip), Chromium's sandbox on (`apps/studio-web/docker/linux-test`) | anything that needs a GPU: the runner has none, so Linux is recorded as "WebGL 2 on software rendering" (the ADR lists the specs that fail without the software rasteriser) |
 
@@ -64,7 +65,7 @@ Not yet: once the Windows builds are signed, the Studio is to tell the user when
 that points at the release page (ADR 0801 Addendum 19, Q-F820-3 (c)); nothing is downloaded or installed by itself.
 Until then the release notes are the only notice.
 
-GitHub switches off scheduled workflows in a public repository after 60 days without a push, so the weekly gate stops by itself
+GitHub switches off scheduled workflows in a public repository after 60 days without a push, so the scheduled gates stop by themselves
 in a quiet period, and so does the weekly Studio Linux test. Start them by hand before a release, and re-enable them in
 the Actions tab if they were switched off.
 
@@ -100,18 +101,19 @@ Every step has a check; do not go on until it holds. `X.Y.Z` is the new version,
    `gh workflow run gate.yml --ref main` and follow it with `gh run list --workflow gate.yml --limit 1`, or run the gate procedure of
    [the test process](test-process.md) on a `git archive <sha>` copy. Check: the gate ran on `<sha>`, finished, and reports
    0 failed (in the workflow: a green job and its summary). A gate on any other commit does not count: the version change alone
-   alters version strings in outputs. If it fails, fix on `main` and start again at step 3; nothing has been tagged.
+   alters version strings in outputs. The Linux gate runs again on the tag and holds the draft back (step 7); to learn of a
+   failure before the tag exists, start it now too: `gh workflow run gate-linux.yml --ref main`. If a gate fails, fix on `main` and start again at step 3; nothing has been tagged.
 6. **Tag and push the tag:**
 
        git tag -a vX.Y.Z -m "rcfd X.Y.Z" <sha>
        git push origin vX.Y.Z
 
    Check: `git rev-parse vX.Y.Z^{commit}` prints `<sha>`.
-7. **Publish.** The `Release` workflow checks the tag again and opens a draft release with the CHANGELOG section as notes. Add one
+7. **Publish.** The `Release` workflow runs the full gate on Linux on the tag, about 100 minutes; then it checks the tag again and opens a draft release with the CHANGELOG section as notes. Add one
    line with the gate result and the link to its run, then publish the draft. Check: `gh release view vX.Y.Z` shows it published, on
    `<sha>`.
 
-If the `Release` workflow fails (step 7), nothing is published. Delete the tag (`git push origin :refs/tags/vX.Y.Z`, then
+If the `Release` workflow fails (step 7), nothing is published. If only a machine was lost, run the failed jobs again (`gh run rerun <run> --failed`). Otherwise delete the tag (`git push origin :refs/tags/vX.Y.Z`, then
 `git tag -d vX.Y.Z`), fix the cause on `main` and start again at step 3. A published release is never edited to point elsewhere.
 
 ## Where to go next
