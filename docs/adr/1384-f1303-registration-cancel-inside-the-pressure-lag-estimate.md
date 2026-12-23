@@ -193,3 +193,23 @@ A4 by amendment 6 ran once on the merged tree (e68f380a1) and met its limit, but
 A4b ran once with and once without the looks, at 100 % load. It met its limit (longest stop 110 ms, limit 3475 ms) and Y1 failed it (16 529 ms, limit 3274 ms), but it took 169 s, and rule 7 asks for at most about two minutes in a test of the suite.
 
 - **A4c.** The same test on 80 x 80 cells with `dt = 0.8`. SV301 gives the same amplification, 1.78, so all 60 iterations are made on a quarter of the cells. Limit and count stay. A4c takes the place of A4b. Y1 must fail it.
+
+## Addendum 2: results on the merged tree (2026-12-23)
+
+`lead-batch20-1223` (3dd52149d) and the merged F-1281 branch are in. The code checked is e68f380a1; after it only the test file of A4 and the records changed. The machine was at 100 % load.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| A4 by amendment 6 | a quarter of the estimate a check makes | longest stop 248 ms (limit 362), 16 of 20 stopped | yes |
+| the same with Y1 | must miss | 1395 ms (limit 411) | caught |
+| A4b (amendment 7) | the same | 110 ms (limit 3475), 19 of 20; took 169 s | yes |
+| the same with Y1 | must miss | 16 529 ms (limit 3274) | caught |
+| A4c (amendment 8), the test in the suite | the same | 20 ms (limit 309), 19 of 20; took 16 s | yes |
+| the same with Y1 | must miss | 1118 ms (limit 370) | caught |
+| A5 and the lib tests of `rcfd-core`, `-linalg`, `-mesh`, `-fv`, `-api` | pass | 57, 23, 82, 119 and 178 pass | yes |
+| A7, its named test files, and `lag_stop_f1335`, `tet_limit_key_f1328` | pass | all pass; `cancel_f1281` 9 of 9 | yes |
+| Q1 | as registered | fmt and clippy of eight crates clean, `docs_site` passes, every tracked mutation patch applies, the F-1034 one now too (ADR 1370 addendum 3) | yes |
+
+Not run again: A1 to A3, A6 and A8 to A10b at 1.5 million cells (amendment 6 gives the reason), and Y2, whose code did not change.
+
+The follow-up in addendum 1 is F-1335, done under ADR 1408, and is taken out of the proposal file. The decision stays done.
