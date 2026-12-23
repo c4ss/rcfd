@@ -127,3 +127,49 @@ It would not fire on `cases/rotating_channel` (no outlet) or on the sliding annu
 > A steady run with a rotor that does not settle names one outlet pressure as a possible cause. Every limit not stated here is registered in the ADR before the run. When the diagnosis of a steady run that has not settled is formed, and the case has a rotating frame, an `mrf` zone or a sliding rotor, an outlet with one pressure over all radii and air that enters through that outlet, the diagnosis says so and names `radial_equilibrium_outlet`. It says so for the run `base` of ADR 1402 (one pressure, cycles) and not for its run `radial`, nor for a run that settles, nor for a case without a rotor. No shipped case gets a new message, no default changes, no existing test is edited.
 
 **The scheme of `design/M/scheme` is `tvd_minmod`**, by the rule registered above: it is the winner of ADR 1397 (addendum 1, section 4, commit 0ab6ce5ce). It needs no change of the relaxation there. The run starts from the restart file of `design/M` when that run has ended.
+
+## Addendum 3 (2026-12-23): the seven runs that have ended
+
+Hosted run 51326642646. `design/F` still goes there, and `design/M/scheme` was started today (run 51379826742). So the error band (G1), the scheme (S1) and the decision are open, and a last addendum gives them. No measured data of these fans exist; nothing here is a validation.
+
+| Run | Verdict, iterations | Torque [N m] | Total rise [Pa] | Static rise [Pa] | Efficiency | Backflow | False part of the torque |
+|---|---|---|---|---|---|---|---|
+| `design/C` | settled, 3000 | 2.90296e-3 | 29.415 | 15.597 | 0.592 | 1.3 % | 0.53 |
+| `design/M` | settled at 6000, not yet at 3000 | 3.01764e-3 | 28.861 | 15.878 | 0.559 | 5.5 % | 0.37 |
+| `design/H` | settled, converged at 2161 | 1.41909e-3 | 16.356 | 2.125 | 0.674 | 0.02 % | 2.37 |
+| `design/C/far` | settled, 3000 | 3.03402e-3 | 32.918 | 18.160 | 0.634 | 0 | 0.59 |
+| `stall/C` | **not settled**, 6000 | 3.27786e-3 | 44.856 | 24.042 (23.81 to 24.33) | 0.492 | 0 | 0.30 |
+| `stall/M` | settled, 3000 | 3.37920e-3 | 47.294 | 27.608 | 0.504 | 0 | 0.22 |
+| `default/M` | settled, converged at 713 | 1.254351e-2 | 48.236 | 7.732 | 0.796 | 0 | 0.12 |
+
+| id | Limit | Result | Met |
+|---|---|---|---|
+| R1 | stated for 9 of 9 | 7 of 9 | open |
+| G1 | stated | waits for `design/F` | open |
+| H1 | stated | against M: torque 53 % lower, total rise 43 % lower, static rise 2.1 against 15.9 Pa | stated |
+| F1 | stated by the definition | **matters**: torque +4.5 %, total rise +11.9 %, efficiency +7.1 %, static rise +2.56 Pa (7.9 % of the scale) | stated |
+| S1 | stated by the definition | waits for `design/M/scheme` | open |
+| D1 | stated by the definition | **matters**: static rise 7.73 against 4.08 Pa, +3.65 Pa (5.3 % of the scale, limit 2.08 Pa); torque -0.1 %, total rise +0.9 %, efficiency +1.0 % | stated |
+| C1 | `<= 1e-3` | below 2e-5 for all three | yes |
+| C2 | equal | equal; `far` differs in the keys of the outlet only | yes |
+| A1 | `<= 1e-3`; 0 to 1 | at most 2e-8; 0.50 to 0.80 | yes, for 7 |
+| P1 to P3 | as said | pass; MU1 to MU3 caught | yes |
+
+### Where my expectations failed
+
+- **F1, the place of the outlet.** I expected 0.5 Pa less static rise and no effect that matters. It is 2.56 Pa more, and every number moves by more than its limit. Why was not examined. Two things differ between the runs: with the near outlet 1.3 % of the flow comes back, with the far one none; and the part of the torque that no wall supplies grows from 0.53 to 0.59.
+- **D1, the default fan.** I expected no effect that matters, because its backflow was only 0.8 %. A run that settles with one outlet pressure can still give a wrong static rise.
+- **H1.** Expected 20 to 40 % less torque; it is 53 %.
+- **Towards stall** I expected C to settle and M perhaps not. It is the other way round.
+
+### What the place of the outlet means for a figure that a user reads off
+
+The static rise of the small fan on mesh C is 15.6 Pa with the outlet of ADR 1402 and 18.2 Pa with one 80 mm behind the frame. The difference is 16 % of the figure and is caused by the user's choice of the domain, not by the fan. The step from mesh C to M moves the same figure by 0.28 Pa only. So a small change under refinement says nothing about this error. Which place is right for a fan in a case is not answered here; F-1339 asks it. Until then a static rise needs the place of its outlet beside it, and two fans may be compared only with the outlet at the same place.
+
+### Mesh type H
+
+`h_slit` settles best of all and gives the worst answer: half the torque, a seventh of the static rise, and a torque balance in which 2.4 times the torque of the walls comes from no wall. Its efficiency, 0.67, is the highest of the design runs of this fan, so it even looks good. **Nobody should design with it.** The page on fan flow says so.
+
+### The set-up rule
+
+Addendum 1 named the case that would turn its recommendation, and D1 is that case. The lead reopened the rule: F-1345, ADR 1419, warning RP106. The hint in the diagnosis (addendum 2) stays a follow-up of this item.
