@@ -3,8 +3,9 @@
 # seam_lo / seam_hi, solved laminar in the relative frame (rotating_frame source).
 #
 # SCOPE: a smoke case for the geometry, the mesh and the plumbing, not a prediction of fan performance. This small mesh (S of ADR 0068,
-# about 11 500 cells) has a maximum non-orthogonality of about 79 deg (rule SV101 warns above 70 deg); the larger registered set-ups
-# miss the quality gates of ADR 0065/0068 (docs/meshing.md).
+# about 11 500 cells), built with the smoothed construction (ADR 0072, ADR 1367), has a maximum non-orthogonality of about 54 deg; the
+# default construction gives about 80 deg, where rule SV101 warns (above 70 deg). The larger registered set-ups miss the quality gates of
+# ADR 0065/0068 (docs/meshing.md).
 title = "axial fan, single periodic passage on a C-grid mesh (laminar smoke case)"
 
 [mesh]
@@ -12,6 +13,7 @@ generator = "axial_fan_sector"
 
 [mesh.fan]
 topology = "c_grid"
+c_grid_construction = "smoothed"
 n_blades = 5
 r_hub = 0.10
 r_tip = 0.30

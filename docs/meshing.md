@@ -387,6 +387,27 @@ stacks `h1 g^q` are exact. Things to know:
 * Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
+* The largest angle grows as the mesh is refined. For a new study take the next construction.
+* `offset_seam` can give another largest angle on another operating system, `offset_seam_refinable` does not: a layer whose cells
+  have only just come unfolded may be left as it is, and that hangs on the last digit. The coarsest mesh of the table above has
+  62.8 degrees on Windows and 68.1 on Linux on the default fan.
+
+**Offset seams for refinement (F-1347, [ADR 1422](adr/1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md), `mesh.fan.c_grid_construction = "offset_seam_refinable"`).**
+The same topology, seam and wall stacks as `offset_seam`, with four changes: the free rows are graded where the nodes are placed
+instead of being divided again afterwards; cells near the upstream end of the seam, where six cells meet at a point, weigh more in
+the energy; the offset never overshoots a square crossing; the layers are placed from the tip to the hub. Both 120 mm fans have 52
+to 57 degrees and a skewness below 3 on these meshes, from 43539 to 1165069 cells:
+
+| `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | growth | first cell |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 11 | 30 | 16 | 11 | 3 | 2 | 23 | 9 | 3 | 1.2752 | 6.67e-5 m |
+| 15 | 42 | 22 | 15 | 4 | 2 | 32 | 13 | 4 | 1.1876 | 4.71e-5 m |
+| 21 | 60 | 30 | 21 | 6 | 3 | 45 | 18 | 6 | 1.1292 | 3.33e-5 m |
+| 30 | 85 | 42 | 30 | 8 | 4 | 64 | 25 | 8 | 1.0897 | 2.36e-5 m |
+
+Each is 1.41 times as fine as the one before. The growth falls with the refinement, `1.2^(1/l)` for the counts of F-1300 times `l`,
+so that the wall stack keeps its height. With a constant growth it becomes higher on finer meshes, and above about twice those
+counts it folds at the trailing edge of the default fan's hub and is refused.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the

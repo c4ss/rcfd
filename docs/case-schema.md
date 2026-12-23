@@ -154,7 +154,8 @@ Wall treatment: automatic.
 Wall-resolved meshes (y+ about 1) and wall-function-like meshes (y+ 30 to 300) both work. The least accurate range is y+
 between about 3 and 20, and `validate_case` of the assistant warns with a y+ estimate.
 
-Convection of k and omega uses `turbulence.convection` (`upwind` is the safe choice; `linearUpwind` diverged in tests).
+Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
+limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
 
 Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; the other inlet specifications derive
 `omega = epsilon/(beta* k)`.
@@ -817,6 +818,9 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   offset along the blade, chosen from pitch and stagger, and the wake strip ends inside the domain (`n_down` is split between it and
   an outlet block). `front_gap` is ignored, `c_grid_grading` must stay `capped`, `n_side` must be at least `n_bl + 2` and `n_down` at
   least 2. A blade on which no offset helps is refused at this key. The quality depends on the counts: see docs/meshing.md.
+- `offset_seam_refinable` (F-1347, ADR 1422): `offset_seam` with other rules for the placement of the nodes. Its largest angle is
+  smaller and does not grow as the mesh is refined. `offset_seam` can give another largest angle on another operating system;
+  `offset_seam_refinable` does not. Options and refusals are those of `offset_seam`.
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -2748,6 +2752,10 @@ made this growth faster (ADR 1377).
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
+**SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
+
 ### Feature registry (F-1108)
 
 `crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
@@ -2825,7 +2833,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |
 | `dynamic_mesh.six_dof.inertia` | list, `[]` | 3 principal moments or 6 components `xx yy zz xy xz yz`, kg m^2 |
-| `dynamic_mesh.six_dof.position`, `.velocity`, `.angular_velocity` | list of 3, `[]` | initial centre of mass, velocity, angular velocity. The velocity is along the world's axes. A part along an axis of `translation_locked` is a located error, and so is any velocity of a `hinge` but the one its centre of mass has from the rate about the pivot (F-1307, ADR 1396); the message gives the vector to write |
+| `dynamic_mesh.six_dof.position`, `.velocity`, `.angular_velocity` | list of 3, `[]` | initial centre of mass, velocity, angular velocity. The angular velocity is along the body's axes, which are the world's without `orientation_axis`; with `about_axis` and `hinge` it is the start rate about `axis`, and a part across the axis, or any value with `locked`, is a located error that says what to write (F-1278, ADR 1330). The velocity is along the world's axes. A part along an axis of `translation_locked` is a located error, and so is any velocity of a `hinge` but the one its centre of mass has from the rate about the pivot (F-1307, ADR 1396); the message gives the vector to write |
 | `dynamic_mesh.six_dof.orientation_axis`, `.orientation_angle` | list of 3, `[]`; float, 0 | initial orientation (empty axis = identity) |
 | `dynamic_mesh.six_dof.translation_locked` | list of bool, `[]` | locked world axes (empty = none) |
 | `dynamic_mesh.six_dof.rotation` | `locked` (default), `free`, `about_axis`, `hinge` | rotational freedom |

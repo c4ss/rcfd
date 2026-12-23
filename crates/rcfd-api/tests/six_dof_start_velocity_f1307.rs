@@ -75,8 +75,8 @@ fn refused(text: &str) -> (String, String) {
 
 #[test]
 fn r1_a_hinge() {
-    let turning = "[0.0, 1.0, 0.0]\nangular_velocity = [0.0, 0.0, 2.0]";
-    for v in ["[0.0, 1.0, 0.0]", "[0.0, 0.0, 1.0]", "[1e-9, 0.0, 0.0]", turning] {
+    // that a hinge with a rate takes the agreeing velocity is row V of ADR 1330, in six_dof_initial_rate_f1278.rs
+    for v in ["[0.0, 1.0, 0.0]", "[0.0, 0.0, 1.0]", "[1e-9, 0.0, 0.0]"] {
         let (e, vector) = refused(&ring("hinge", 1.0, &format!("velocity = {v}")));
         assert!(
             e.contains("rotation = \"hinge\"") && e.ends_with("or leave the key out"),

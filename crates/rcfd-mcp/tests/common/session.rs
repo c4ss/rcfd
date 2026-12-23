@@ -17,6 +17,8 @@ pub const LONG: Duration = Duration::from_secs(300);
 pub const STOP_MS: f64 = 1000.0;
 /// The shortest uncancelled time a check of a cancel part way takes, in seconds.
 pub const SHORTEST_S: f64 = 1.5;
+/// How often a sample is taken again whose request had answered before its cancel was sent (ADR 1370 amendment 7).
+pub const RETAKES: usize = 3;
 
 pub struct Session {
     child: Child,
@@ -165,6 +167,27 @@ impl Drop for Session {
 pub struct Cut {
     pub met: bool,
     pub stopped_ms: f64,
+    /// The request had answered before its cancel was sent, which tells nothing about a stop: the seconds it took.
+    pub early: Option<f64>,
+}
+
+/// [`cut`] of a request that changes nothing, taken again with the new time when it had answered before its cancel, at
+/// most [`RETAKES`] times.
+pub fn cut_again(
+    s: &mut Session,
+    what: &str,
+    mut whole: f64,
+    ping: (&str, Value),
+    send: impl Fn(&mut Session, &Value),
+) -> Cut {
+    let mut taken = 0;
+    loop {
+        let c = cut(s, &format!("{what} {taken}"), whole, ping.clone(), &send);
+        match c.early {
+            Some(t) if taken < RETAKES => (whole, taken) = (t, taken + 1),
+            _ => return c,
+        }
+    }
 }
 
 /// Send one request (by `send`) that takes `whole` seconds uncancelled, cancel it at 0.3 of that, and send `ping`
@@ -178,15 +201,26 @@ pub fn cut(
     send: impl FnOnce(&mut Session, &Value),
 ) -> Cut {
     let (id, after) = (json!(format!("cut {what}")), json!(format!("after {what}")));
+    let began = Instant::now();
     send(s, &id);
     std::thread::sleep(Duration::from_secs_f64(0.3 * whole));
-    s.cancel(&id);
     let t0 = Instant::now();
+    s.cancel(&id);
     s.send(&after, ping.0, ping.1);
     let next = s
         .answer(&after, LONG)
         .map(|(at, _)| at.duration_since(t0).as_secs_f64() * 1e3);
-    let answered = s.answered(&id);
+    let answer = s.answered(&id).then(|| s.answer(&id, LONG).unwrap().0);
+    if let Some(at) = answer.filter(|at| *at < t0) {
+        let took = at.duration_since(began).as_secs_f64();
+        println!("  {what}: answered after {took:.2} s, before its cancel at 0.3 of {whole:.2} s");
+        return Cut {
+            met: false,
+            stopped_ms: f64::NAN,
+            early: Some(took),
+        };
+    }
+    let answered = answer.is_some();
     let rec = s.record(&id);
     let stopped = rec
         .first()
@@ -205,6 +239,7 @@ pub fn cut(
     Cut {
         met,
         stopped_ms: stopped,
+        early: None,
     }
 }
 

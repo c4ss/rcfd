@@ -1,0 +1,22 @@
+diff --git a/crates/rcfd-runner/tests/runner_w47b.rs b/crates/rcfd-runner/tests/runner_w47b.rs
+index 1058ed0fc..e20bb11a4 100644
+--- a/crates/rcfd-runner/tests/runner_w47b.rs
++++ b/crates/rcfd-runner/tests/runner_w47b.rs
+@@ -437,6 +437,9 @@ fn s4c_clean_shutdown_and_restart_adopts() {
+     let st = p.wait_state(&ids[0], Duration::from_secs(60), |s| {
+         s.state == RunState::Running && s.step >= 5
+     });
++    // ADR 1320: held between two steps until the next runner is up, so that it cannot end before the test looks
++    p.client.pause(&ids[0]).unwrap();
++    p.wait_state(&ids[0], Duration::from_secs(60), |s| s.state == RunState::Paused);
+     let t0 = Instant::now();
+     p.client.shutdown(Duration::from_secs(10)).unwrap();
+     let dt = t0.elapsed().as_secs_f64();
+@@ -446,6 +449,7 @@ fn s4c_clean_shutdown_and_restart_adopts() {
+     assert_eq!(p.status(&ids[1]).state, RunState::Queued);
+     assert!(p.events(&ids[0]).iter().any(|e| e["event"] == "runner_shutdown"));
+     p.client.ensure_runner().unwrap();
++    p.client.resume(&ids[0]).unwrap();
+     for id in &ids {
+         assert_eq!(
+             p.client.wait(id, Duration::from_secs(300)).unwrap().state,
