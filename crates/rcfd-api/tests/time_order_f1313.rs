@@ -8,6 +8,7 @@ use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::ale::move_mesh;
+use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::field::{ScalarField, VectorField};
@@ -253,6 +254,11 @@ end_time = 1000.0
 
 /// The block of ADR 1356's reference with `radial` cells across, as its case builds it.
 fn block_sim(radial: usize) -> Simulation {
+    block_sim_deep(radial, 1)
+}
+
+/// [`block_sim`] with `deep` cells in z.
+fn block_sim_deep(radial: usize, deep: usize) -> Simulation {
     let (m, c, q) = (3.0, 0.1, "((R^2 - 1) * (4 - R^2))");
     let (ur, ut) = (
         format!("{:?} * {q}^2 / R * cos({m:?} * T)", c * m),
@@ -264,6 +270,7 @@ fn block_sim(radial: usize) -> Simulation {
     };
     let text = BLOCK
         .replace("@NY@", &radial.to_string())
+        .replace("nz = 1", &format!("nz = {deep}"))
         .replace("@UX@", &place(format!("1 [m/s] * ({ur} * cos(T) - ({ut}) * sin(T))")))
         .replace("@UY@", &place(format!("1 [m/s] * ({ur} * sin(T) + ({ut}) * cos(T))")));
     let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
@@ -490,7 +497,7 @@ fn halved(fine: &Run, coarse: &Run) -> Vec<Fields> {
 }
 
 #[test]
-#[ignore = "record of ADR 1382, run once: B on 32, 64 and 128 cells across at 8 steps (minutes)"]
+#[ignore = "not run: ADR 1382 amendment 4 has k_meshes_record in its place"]
 fn b_meshes_record() {
     let flows = [32, 64, 128].map(developed);
     for (name, a) in DEVELOPED_FROM {
@@ -541,7 +548,7 @@ fn k_turning_record() {
 }
 
 #[test]
-#[ignore = "record of ADR 1382, run once: B turning as a whole (minutes)"]
+#[ignore = "not run: ADR 1382 amendment 4 has k_turning_record in its place"]
 fn bt_turning_record() {
     for (name, a) in DEVELOPED_FROM {
         block_order(&format!("turning, {name}"), a, Start::Cold, true);
@@ -848,6 +855,62 @@ fn k2_order_with_the_corrected_diagonal() {
     assert!(ok);
 }
 
+// ---- N (ADR 1382, amendment 3) ---------------------------------------------------------------------------------------
+
+/// The velocity distance between 2 and 6 correctors after two settled steps (Euler, then BDF2) of the averaged diagonal, on
+/// the block with two cells in z whose ends are a periodic pair or symmetry planes.
+fn ends(radial: usize, periodic: bool) -> f64 {
+    let run = |correctors: usize| {
+        let mut sim = block_sim_deep(radial, 2);
+        let s = sim.pimple_solver_mut().unwrap();
+        let mut set = s.settings.clone();
+        apply(&mut set, Arm { correctors, ..CONV });
+        (set.n_outer, set.outer_pressure_tolerance) = (200, Some(1e-10));
+        let mut own = None;
+        if periodic {
+            let mut mesh = (*s.geom.mesh).clone();
+            mesh.set_periodic("zmin", "zmax").unwrap();
+            let g = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+            let mut u = VectorField::uniform("U", &g, [0.0; 3]);
+            u.values.clone_from(&s.u.values);
+            for wall in ["inner", "outer"] {
+                u.set_bc(&g, wall, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            }
+            let p = ScalarField::uniform("p", &g, 0.0);
+            own = Some(PimpleSolver::new(g, u, p, set.clone()));
+        }
+        s.settings = set;
+        let s = own.as_mut().unwrap_or(s);
+        (0..2).for_each(|_| {
+            s.step(PITCH / 4.0);
+        });
+        assert!(s.diverged.is_none() && outer_word(s).0, "the steps did not settle");
+        (state(s), s.geom.mesh.cell_volumes().to_vec())
+    };
+    let (two, six) = (run(2), run(6));
+    apart(&two.0, &six.0, &two.1)[0]
+}
+
+/// N1, N2: without a condition on one component alone the averaged diagonal is every component's own.
+#[test]
+fn n_the_correctors_agree_without_symmetry_planes() {
+    let mut ok = true;
+    for radial in [16, 32] {
+        let (p, s) = (ends(radial, true), ends(radial, false));
+        ok &= met(
+            "N1",
+            p <= 1e-8,
+            format!("{radial} cells, periodic in z: {p:.3e} (1e-8)"),
+        );
+        ok &= met(
+            "N2",
+            s >= 1e-6,
+            format!("{radial} cells, symmetry planes: {s:.3e} (at least 1e-6)"),
+        );
+    }
+    assert!(ok);
+}
+
 // ---- C, L -------------------------------------------------------------------------------------------------------------
 
 /// `steps` steps: seconds, pressure iterations, and whether the run stopped or passed twice the start's largest speed.
@@ -877,8 +940,8 @@ fn block_go(a: Arm, dt: f64, steps: usize) -> (f64, usize, bool) {
 fn c_cost_record() {
     type Go<'a> = &'a dyn Fn(bool) -> (f64, usize, bool);
     let tg = |rc| go(&mut tg_start(32, 0.0, bdf2(1, rc)), 0.0125, 80);
-    let user = |rc| block_go(bdf2(1, rc), PITCH / 16.0, 96);
-    let base = |rc| block_go(bdf2(2, rc), PITCH / 16.0, 96);
+    let user = |rc| block_go(split(bdf2(1, rc)), PITCH / 16.0, 96);
+    let base = |rc| block_go(split(bdf2(2, rc)), PITCH / 16.0, 96);
     let all: [(&str, Go); 3] = [("TG 32 user", &tg), ("B user", &user), ("B base", &base)];
     for (name, f) in all {
         let (mut t, mut p) = ([Vec::new(), Vec::new()], [0; 2]);
@@ -923,7 +986,7 @@ fn l_stable_where_the_default_is() {
     for outer in [1, 2] {
         for pitches in [1.0 / 32.0, 0.125, 0.5, 1.0, 2.0, 4.0] {
             row(format!("B, {outer} outer, dt {pitches} P"), &|rc| {
-                block_go(bdf2(outer, rc), pitches * PITCH, 24)
+                block_go(split(bdf2(outer, rc)), pitches * PITCH, 24)
             });
         }
     }
