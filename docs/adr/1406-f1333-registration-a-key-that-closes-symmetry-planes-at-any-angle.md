@@ -73,3 +73,124 @@ Planes that turn during a run: SV308 looks at the start only, the key acts alway
 ## Open question for the maintainer
 
 Shall `"closed"` become the default? Recommended: yes. Results change only where a plane that is meant to be closed leaks. The list and the patch come with the addendum.
+
+## Addendum 1 (2026-12-23): the results
+
+**With the key a symmetry or slip plane is closed at any angle in every solver that takes one, except that relaxed `pimple` keeps a dependence on the angle of about 1e-5.** The default stays open and keeps every bit.
+
+Hosted run 51305583207: tests on `windows-latest`, shipped cases on `ubuntu-24.04`, at commit 089a7f175. The one commit after it changes the page only.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| Z1 flux through the plane | `<= 1e-14` | at most 2.6e-16, all arms, angles, C3 and R | yes |
+| Z2 balance over all patches | `<= 1e-9` | at most 6.2e-15 | yes |
+| Z3 key open, 45 degrees | `>= 1e-3` | 3.75 % of the flow is lost | yes |
+| T1 `simplec`, `simple`, `piso`, variable density, k-epsilon, SST, energy, scalar, `shear`, `partial_slip` | `<= 1e-7` | at most 1.0e-11 | yes |
+| T1 `pimple`, `alpha_u` 0.9 | `<= 1e-7` | 1.5e-5, 2.1e-5, 6.1e-6 at 30, 45, 77 degrees | **no** |
+| T2 3-D, three solvers | `<= 1e-7` | at most 8.5e-11 | yes |
+| T3 `averaged` at 0, 30, 45 degrees | falls; `<= 1e-7` | 0.169, 0.054, 1.3e-13 | yes |
+| T4 after 0.25 s, `dt` 0.05 and 0.025 | printed | `piso` 3.2e-2, 1.6e-2; `pimple` 1.1e-4, 7.9e-5 | - |
+| W1 wedge of 2 degrees at 0.1 | finite | finite, speed 1.4 | yes |
+| K1, K3 default and aligned planes | equal bits | equal; key not in hash and text; result files equal to the base binary | yes |
+| K2 27 case files, at most 300 steps each | equal | every file equal | yes |
+| P1 `coupled` | refused by name | as said | yes |
+| S1, S2 SV308 | as said | as said; silent on all tracked cases | yes |
+| X suites | 0 failed | 4953 passed (`rcfd-api` 2708, `rcfd-fv` 1369, `rcfd-cli`, `rcfd-mcp`, `rcfd-workspace` and `rcfd-runner` 876), 1 failed in `rcfd-api` | **no** |
+| M flipped default | complete list | below | yes |
+
+**Mutations**: flag ignored: 14 tests fail; slip kinds left out: 3; rule silent: 1; default closed: 4. All caught.
+
+### What is missed
+
+**T1, `pimple`.** The flux of a relaxed outer iteration depends on `alpha_u` even when converged (F-885, ADR 0811), and the lagged cross terms of a tilted plane make that depend on the angle. Shown by two comparisons that were not registered: with `alpha_u = alpha_p = 1` the difference is 8e-14, with the library option `alpha_free_face_flux` 4e-13; more outer iterations do not help. The plane itself is closed. The registered test is kept, ignored, with its limit.
+
+**X, `rotor_walls_f1250`, `w1_w3_the_values_of_rotor_walls_are_no_patches`.** It records a digest of the warnings of ten cases. The "named pair, turned" stands at 30 degrees, its end planes are open, and SV308 says so. Two digests go from `0x09612b07b5ecb5a5` (no warning) to `0x9acf8bb801eb5fac`. No flow moves. Not edited; the choices:
+
+1. The turned case gets `oblique_symmetry = "closed"` (`held-1-rotor_walls_f1250.patch`, one line). Tried: all ten digests are as recorded. **Recommended**: the case does have open planes.
+2. SV308 is left out of what the test compares.
+3. The default becomes `"closed"`: the test passes untouched.
+
+### Corrections to the registration
+
+* D1 says the key holds for VOF. A case with `multiphase.enabled` takes no symmetry or slip patch at all, so there is nothing for it to act on. The library setting of ADR 1194 is untouched.
+* The registration left the height of R open. At 0.1, `simplec` ran away, and does so with a plain wall outside as well, so the key is not the cause; at 1 it converges. The test uses 1. A follow-up is proposed.
+* W1 asks for "finite", which is too weak: at diffusion numbers 10 and 1000 the wedge stays finite but reaches speeds of 7e8 and 1e7. It runs away, with the key open too (3e8, 6e4). The key does not cure thin wedges.
+* The energy arm cannot meet its stop test at 1e-11, its residual stands on round-off. It is taken as steady when a step moves T by less than 1e-10 K.
+* K2 was run for at most 300 steps a case.
+
+### Who was hit, and since when
+
+Since the first commit, f71f6e2cb (2026-10-13), for `symmetry`; e75d64707 of the same day widened the test for "along an axis" from exact zero to 1e-12. Slip walls since they exist, 606cfec24 (2026-10-15).
+
+By reading, all callers of `pressure_bc`: `simple`, `simplec`, `piso`, `pimple`, the fractional step, moving and sliding meshes, the face-consistent and the immersed start, overset, the mixing plane, and the report of open boundaries. Not run with the key: overset, immersed start, fractional step, mixing plane.
+
+| Boundary | Hit |
+|---|---|
+| `symmetry` | yes; not in variable density, which closes it itself (ADR 0005) |
+| `shear`, `partial_slip`, `marangoni` | yes, variable density too |
+| walls, inlets with a given velocity | no, their coefficient is zero at any angle |
+| sector planes | periodic pairs are coupled and not touched; a sector cut with `symmetry` is hit |
+| `freestream`, `directed`, `zero_gradient` | open by intent |
+| moving and sliding meshes | yes, and a plane can become oblique **during** a run |
+| density-based solver, VOF cases | no |
+
+**Shipped cases: none**, so no shipped result is wrong. Tests with such a plane, from the record of the flipped run; the flow through the plane is over largest speed times area:
+
+| Test | Plane | Flow through it, open | What moves with `closed` |
+|---|---|---|---|
+| `sliding_turned_axis_f1209` | `zmin`, `zmax` at 30 degrees | up to 4.9e-3 in and out, net 1e-16 | S1 differences 2.323e-11 to 2.290e-11 and 9.77e-14 to 9.81e-14; passes |
+| `region_motion_f1070`, hinged plate | `ymax`, one face, turned up to 0.13 degrees by the motion | up to 1.7e-2 net | frequency ratio 1.000403 to 1.001204, H1 4.0e-4 to 1.2e-3 (limit 2e-2); passes |
+| `rotor_walls_f1250` | as the first | not run, only checked | the two digests above |
+| `motion_diagnostics_f1077` | `inner`, a curved patch | nothing moves in it | nothing |
+| `variable_density`, `real_gas`, `postprocessing` | nozzle walls at 4.4 degrees | closed already | nothing |
+
+In `rcfd-fv` the wedges of F-127 have such planes on purpose (`cavitation_venturi_sheet_f127` by reading; `oblique_symmetry_pressure_f127`, `per_component_rau_f127`, `wedge_diagnosis_f127`, `wedge_thin_angle_f127`), and so have the nozzles of the variable-density solver, which are closed already. They set the library, not the key.
+
+### The list for the maintainer
+
+If `"closed"` becomes the default (`flip.patch`):
+
+* Shipped cases: none moves. `baseline_hashes`: none moves.
+* Existing tests that fail: none in `rcfd-api` (2705 passed). None in `rcfd-cli`, `rcfd-mcp`, `rcfd-workspace`, `rcfd-runner`, `rcfd-post` (1277 passed). `rcfd-fv` does not read the schema.
+* The library field `VectorField::oblique_closed` need not change with the key. Tried all the same (`gate/fliplib.patch`), three existing tests of `rcfd-fv` that state that default fail: `k0_option_off_reproduces_adr_1193_k` (open faces 320, 0, 320, 171, 6900, 6900 become 0), `nc_qr_option_off_diverges` (stays finite), `w0_reproduces_adr_1192_v1` (1.128e-2, 5.343e-2 become 7.743e-3, 1.874e-2). Recommended: leave the library as it is.
+* `rotor_walls_f1250` passes again without an edit.
+* New tests of this item that state the old default and are turned round: K1, Z3, P1, S1.
+* Users: every case with an oblique plane gives another result. **Its case hash stays the same**, because the default is left out of the hash. The counter `NUMERIC_DEFAULTS` of ADR 1386 is made for this.
+
+Recommended: yes. Not taken by standing instruction, since the lead reserves it for the maintainer. Patches, outside the branch, in `E:/projects/cfd/w49i-work/f1333-oblique-symmetry-closed-scratch`: `gate/flip.patch`, `held-1-rotor_walls_f1250.patch`.
+
+### Should a run report flow through a closed boundary?
+
+Yes, at the end of a run, not in `rcfd check`: SV308 says there what can be known. The hinged plate shows the need: its plane is aligned at the start and leaks later. One pass over the boundary faces at the end; the work is the swept flux of moving walls, one warning in the status stream and the goldens that list warnings. About 120000 tokens. Proposed below, not built.
+
+**Additive golden edits**: one row and the counts in `apps/studio-web/capabilities/inventory.json` (1056 to 1057 keys) and `docs/studio-coverage.md`.
+
+Size (actual): partial; 0 further registrations; 0; 1; 330000
+
+**Decision: partial** by the registered rule: T1 is missed in one solver, and X has one failure. Nothing recorded is changed. The rule says that nothing is merged if X moves a recorded value: the merge waits for the answer on `rotor_walls_f1250`.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1406, 2026-12-23, partial. solver.oblique_symmetry = "closed" closes symmetry and slip planes at any angle in simple, simplec, piso, pimple and variable density, with k-epsilon, SST, energy and scalars, in 2-D, 3-D and on a curved patch: flux through the plane at most 3e-16, turned and aligned runs equal to 1e-10. The default stays "open" and keeps every bit; coupled refuses by name. The warning SV308 names every open plane before a run. No shipped case has one; the fault is as old as the first commit. With the default flipped no existing test fails. Relaxed pimple misses T1 (2.1e-5 against 1e-7). Open to the maintainer: make "closed" the default (recommended).
+
+Gap:
+
+> T1 is missed by pimple with alpha_u below 1: turned and aligned differ by up to 2.1e-5 (limit 1e-7), because the flux of a relaxed outer iteration depends on alpha_u (F-885). One existing test, rotor_walls_f1250 w1_w3, fails because SV308 rightly warns on its turned pair; the one-line edit is held for the maintainer.
+
+Follow-up `oblique-symmetry-default`, "oblique_symmetry = "closed" becomes the default", deps F-1333:
+
+> Only after the maintainer's yes. flip.patch of ADR 1406 is applied; the four tests of oblique_symmetry_f1333 that state the old default are turned round; no other test, golden or hash moves, which ADR 1406 measured and which is measured again on the merged tree. The case hash does not change with the flip although the result of a case with an oblique plane does: the counter NUMERIC_DEFAULTS of ADR 1386 is raised if it is merged by then. The page of the key says so.
+
+Follow-up `closed-boundary-flow-report`, "The end of a run reports flow through a closed boundary", deps F-1333:
+
+> At the end of a run, and in run.headless, a warning names each wall, symmetry or slip patch whose flux, less the flux swept by a moving wall, exceeds 1e-9 of the flow through the domain, with the amount. It is silent on every shipped case. It catches a plane that a motion turns after the start, which SV308 does not see, shown on the hinged plate of region_motion_f1070 with the key open. The exit code does not change. Cost: one pass over the boundary faces per run, and one new warning in the status stream; goldens that list warnings are named before the edit.
+
+Follow-up `simplec-thin-symmetry-layer`, "simplec in a thin layer between two symmetry planes", deps F-1331:
+
+> Measured in ADR 1406: an annulus one cell and 0.1 high between two aligned symmetry planes runs away in simplec with component_diagonal corrected, also with a plain wall outside and no oblique plane; 1 high it converges in 125 iterations, and piso runs in both. The cause is found by a registered comparison, with the ratio of the component diagonals as first candidate; then a cure behind a key, or a set-up rule that names the layer. Defaults keep their bits.
+
+Follow-up `alpha-free-flux-case-key`, "pimple's flux free of alpha_u as a case key", deps F-885, F-1333:
+
+> The library option alpha_free_face_flux of ADR 0811 gets a case key, default off and out of the hash. With it the channel of ADR 1406 turned by 30, 45 and 77 degrees equals the aligned one within 1e-7 in pimple with alpha_u 0.9; ADR 1406 measured 4e-13 at 30 degrees through the library. t1_pimple_known_miss then has a passing counterpart.

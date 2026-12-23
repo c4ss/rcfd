@@ -1,0 +1,44 @@
+{
+  "form": 1,
+  "adr": "1406",
+  "item": "F-1333",
+  "base": "3684111790c63674025bbd7eb763ec730d8d4414",
+  "status": "partial",
+  "note": "ADR 1406, 2026-12-23, partial. solver.oblique_symmetry = \"closed\" closes symmetry and slip planes at any angle in simple, simplec, piso, pimple and variable density, with k-epsilon, SST, energy and scalars, in 2-D, 3-D and on a curved patch: flux through the plane at most 3e-16, turned and aligned runs equal to 1e-10. The default stays \"open\" and keeps every bit; coupled refuses by name. The warning SV308 names every open plane before a run. No shipped case has one; the fault is as old as the first commit. With the default flipped no existing test fails. Relaxed pimple misses T1 (2.1e-5 against 1e-7). Open to the maintainer: make \"closed\" the default (recommended).",
+  "gap": "T1 is missed by pimple with alpha_u below 1: turned and aligned differ by up to 2.1e-5 (limit 1e-7), because the flux of a relaxed outer iteration depends on alpha_u (F-885). One existing test, rotor_walls_f1250 w1_w3, fails because SV308 rightly warns on its turned pair; the one-line edit is held for the maintainer.",
+  "follow_ups": [
+    {
+      "title": "oblique_symmetry = \"closed\" becomes the default",
+      "deps": [
+        "F-1333"
+      ],
+      "key": "oblique-symmetry-default",
+      "acceptance": "Only after the maintainer's yes. flip.patch of ADR 1406 is applied; the four tests of oblique_symmetry_f1333 that state the old default are turned round; no other test, golden or hash moves, which ADR 1406 measured and which is measured again on the merged tree. The case hash does not change with the flip although the result of a case with an oblique plane does: the counter NUMERIC_DEFAULTS of ADR 1386 is raised if it is merged by then. The page of the key says so."
+    },
+    {
+      "title": "The end of a run reports flow through a closed boundary",
+      "deps": [
+        "F-1333"
+      ],
+      "key": "closed-boundary-flow-report",
+      "acceptance": "At the end of a run, and in run.headless, a warning names each wall, symmetry or slip patch whose flux, less the flux swept by a moving wall, exceeds 1e-9 of the flow through the domain, with the amount. It is silent on every shipped case. It catches a plane that a motion turns after the start, which SV308 does not see, shown on the hinged plate of region_motion_f1070 with the key open. The exit code does not change. Cost: one pass over the boundary faces per run, and one new warning in the status stream; goldens that list warnings are named before the edit."
+    },
+    {
+      "title": "simplec in a thin layer between two symmetry planes",
+      "deps": [
+        "F-1331"
+      ],
+      "key": "simplec-thin-symmetry-layer",
+      "acceptance": "Measured in ADR 1406: an annulus one cell and 0.1 high between two aligned symmetry planes runs away in simplec with component_diagonal corrected, also with a plain wall outside and no oblique plane; 1 high it converges in 125 iterations, and piso runs in both. The cause is found by a registered comparison, with the ratio of the component diagonals as first candidate; then a cure behind a key, or a set-up rule that names the layer. Defaults keep their bits."
+    },
+    {
+      "title": "pimple's flux free of alpha_u as a case key",
+      "deps": [
+        "F-885",
+        "F-1333"
+      ],
+      "key": "alpha-free-flux-case-key",
+      "acceptance": "The library option alpha_free_face_flux of ADR 0811 gets a case key, default off and out of the hash. With it the channel of ADR 1406 turned by 30, 45 and 77 degrees equals the aligned one within 1e-7 in pimple with alpha_u 0.9; ADR 1406 measured 4e-13 at 30 degrees through the library. t1_pimple_known_miss then has a passing counterpart."
+    }
+  ]
+}
