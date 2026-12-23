@@ -679,11 +679,10 @@ A sector, of the generator or named, turns backwards by a motion (F-1327, ADR 13
 `angle_expression` or a solved motion, over any number of pitches and with any reversals; the run is the mirror image of the
 run of the mirrored geometry that turns the other way. The constant `angular_velocity` is refused below zero; write the speed of
 -2 rad/s as `angle_expression = "-2 [rad/s] * t"`, which runs with `time_scheme = "euler"`. `sliding_image` is then negative: it
-counts the whole pitches towards zero. In one step the rotor may pass one image at most: a constant speed, a prescribed
-motion or the planar slider that goes further is a located error at the key that gives the motion, as is an angle that is not
-finite. The check looks at a fixed `solver.dt` only: at the first 100 000 steps of a constant speed and of the slider, and at the
-first 1000 of an `angle_expression`; from there to step 100 000 the warning `SV307` names the step and time at which the run would
-stop, and how to avoid it. A solved motion that goes further stops the run at that step.
+counts the whole pitches towards zero. In one step the rotor may pass one image at most, and its angle must be finite; a run stops at
+the step that breaks this. With a constant speed, a prescribed motion or the planar slider, and a fixed `solver.dt`, it is known before the
+run: where the first step already breaks it, the case is refused at the key that gives the motion; where a later one of the first
+100 000 steps does, the warning `SV307` names the step and time at which the run would stop, and how to avoid it, and the run starts.
 
 Two faults of earlier versions, both mended by F-1327, stopped runs that only turned forwards. "Interface pre-flight: no interface faces":
 a step ended on a whole pitch, or on a whole period of the planar slider, and rounding put the angle just below it, as happens where a whole
@@ -2744,7 +2743,7 @@ it warns on some that settle and can miss one that does not. If the steady diver
 correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
 made this growth faster (ADR 1377).
 
-**SV307** (warning, `solver`, at `motions.<name>.angle_expression`; ADR 1398) needs the case only: the prescribed motion of a sector pair passes more than one image in a step, or is not finite, after the first 1000 and within the first 100 000 steps
+**SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 ### Feature registry (F-1108)
