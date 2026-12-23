@@ -192,6 +192,14 @@ above (the fan-blade demonstration is F-387) are not repeated.
   moment: 5.9e-4 at 16 elements, against -19.2 percent without warping (F-598). It is on the static solve, the modes
   and the pre-stressed modes (F-626), takes monosymmetric sections (F-627), load height of point and line loads
   (F-643, F-663, F-670) and a pre-stress on its harmonic and transient paths (F-661, F-667, F-668).
+  Since F-678 (ADR 1389) the mass of a section whose shear centre is not its centroid is consistent with the stiffness:
+  the coupled frequency of a fork-supported monosymmetric I is within 4.2e-6 of the closed form at 16 elements, before
+  5.2e-4. **Results that change:** frequencies, modes, harmonic and transient responses of sections with a shear-centre
+  offset (`monosymmetric_i`, `with_shear_centre`). The frequencies of this beam moved by about 5e-4 with 16 elements per
+  half-wave of the mode, 2e-3 to 3e-3 with 8 and 1.3e-4 with 32, up or down; near a resonance the response moves more (0.5
+  percent at 0.9 of the first frequency, 16 elements). Static and buckling results, and all sections without an offset,
+  keep their bits. A `TransientState` saved from a
+  `WarpingTransient` holds no mark of its mass: do not continue one of such a section that was saved before, start it again.
 * Shell4: flat facet, MITC4 shear, drilling penalty. Simply supported plate 16 x 16: 7.5e-4 of Navier at t/a = 0.01,
   1.26e-3 at 0.001 (F-392). Rotating plane-stress disc against the closed form (F-524). An opt-in ANDES membrane lets
   Shell4 share edges with ANDES Shell3: mixed patch 2.1e-14, against 2.1e-1 with the default Shell4 (F-549).
