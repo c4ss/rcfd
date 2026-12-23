@@ -1092,7 +1092,7 @@ z) and `right` above. Each state has `density`, `velocity` (vector) and `pressur
 `mode = expression` (F-330, ADR 1429) takes the field at the cell centres from expressions of x, y and z:
 `compressible.initial.density_expression`, `compressible.initial.pressure_expression` and
 `compressible.initial.velocity_expression_x` (`_y`, `_z`), each with the dimension of its quantity; where one is empty,
-`left` holds. The expressions may use the names of `[expressions]`.
+`left` holds. The expressions may use the named expressions of the case.
 
 Boundaries: `compressible_bc` = `auto` | `slip` | `extrapolate` | `fixed` | `total_inlet` | `pressure_outlet` |
 `farfield` | `nonreflecting` (these four are the characteristic conditions of ADR 0006, below) | `impedance` |
@@ -1134,12 +1134,13 @@ keeps its own `compressible_bc`.
 - `boundaries.<name>.sponge_reflection`, between 0 and 1, default 1e-6: the part of a wave at normal incidence that is left
   after two crossings; it sets the damping rate.
 
-The gas in the layer relaxes to `compressible.initial.left`, also when the initial field comes from expressions. The layer is the
-whole slab of the mesh within `sponge_thickness` of the plane of the patch, also beside the patch where the domain is
-wider. The rate of the layer limits the time step. `validate` rejects, at the key: a thickness that is not positive or
-that stands without a form, a reflection outside (0, 1), `matched` with a `compressible.initial.left` that moves, a sponge
-with `mode = riemann` or `dynamic_mesh`, and two forms in one case. When the mesh is known the run rejects a patch that is not
-planar, a layer that holds no cell centre or leaves no cell free, and `matched` layers on patches that are not parallel.
+The gas in the layer relaxes to the `left` state of `compressible.initial`, also when the initial field comes from
+expressions. The layer is the whole slab of the mesh within `sponge_thickness` of the plane of the patch, also beside
+the patch where the domain is wider. The rate of the layer limits the time step. `validate` rejects, at the key: a
+thickness that is not positive or that stands without a form, a reflection outside (0, 1), `matched` with a `left`
+state that moves, a sponge with `mode = riemann` or `dynamic_mesh`, and two forms in one case. When the mesh is known
+the run rejects a patch that is not planar, a layer that holds no cell centre or leaves no cell free, and `matched`
+layers on patches that are not parallel.
 
 ```toml
 [boundaries.xmin]

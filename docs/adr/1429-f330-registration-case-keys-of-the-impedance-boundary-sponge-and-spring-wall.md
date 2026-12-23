@@ -110,3 +110,56 @@ The first run met I, S1 to S3, M2f, M2s, C1, C0, W, V2, L1, L2, L3 and L5. Three
 - **V, two forms.** The test expected the error at `xmax`; boundaries are read in the order of their names, `xmax` before `xmin`, so the error stands at `boundaries.xmin.sponge_form` and names `xmax`. Corrected expectation.
 
 **S0 is a miss and stays one**: 0.8904 against `>= 0.9`. The set-up ran as registered; the estimate 0.93 was wrong for it. The row becomes the ignored record `s0_rigid_wall_without_a_sponge_known_miss` with its limit.
+
+## Addendum 1 (2026-12-23): results
+
+Machine: Windows, release build, shared with other work. The first run of the fast rows was at c7e87ebf1, the corrected one (amendment 1) at f3e563086 and, for V, the commit after it; M2 and O30 ran once (214 s and 426 s, two threads each).
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| I1, I2, I3 | `<= 1e-2` | `5.35e-4`, `2.13e-5`, `5.46e-4` (R = -0.499465, -0.000021, +0.499454, the values of ADR 0233) | yes |
+| S1, S2, S3 | `<= 1e-2` | `9.0e-7`, `1.0e-6`, `1.0e-6` | yes |
+| **S0** rigid wall without a sponge | `>= 0.9` | **0.8904** | **no** |
+| M2 magnitude; phase | `<= 2e-2`; `<= 2e-2` rad | `2.86e-4`; `2.34e-4` | yes |
+| M2f | the same | `7.0e-5`; `5.0e-3` | yes |
+| M2s | the same | `7.0e-5`; `5.0e-3` | yes |
+| O30 magnitude; phase | `<= 5e-2`; `<= 5e-2` rad | `2.57e-3`; `1.01e-3` (0.781367, -1.093220 rad) | yes |
+| O30n | `>= 0.1` rad | 0.1275 | yes |
+| C1 difference of R to 0.5; D | `<= 1e-2`; `<= 1e-2` | `5.86e-3`; `5.0e-7` | yes |
+| C0 D | `>= 0.2` | 0.486 | yes |
+| W five set-ups | `<= 1e-12` | 0 in all five | yes |
+| V, V2, V3 | an error at the key; accepted | 29 bad cases and 4 with the mesh located; 7 good cases accepted | yes |
+| H1, H2 | equal; differs, reads back | 12 keys as stated | yes |
+| H3 `case_hashes_w48u`, unedited | pass | pass | yes |
+| L1 | bit for bit | equal for the three forms | yes |
+| L2 | `1/s`; below the CFL step | `4.289e-4` s, shifted `1.937e-4` s, exact; CFL step `1.000e-3` s | yes |
+| L3 | finite; `<= 2.05` | finite; 0.996 | yes |
+| L4 (1000 steps) | bit for bit | equal for 9 pairs of form and scheme in both limits | yes |
+| L5 | refused | refused | yes |
+| X | 0 failed, no file edited | `rcfd-fv` 19 programs, 252 passed; `rcfd-api` 48 programs with `baseline_hashes`, 519 passed and one failed at first, see below, then passed; `rcfd-cli` 3 programs with `docs_site`, 6 passed; ignored heavy tests not run; Studio unit tests 581 passed | yes |
+| Q | clean | clean; `process_report.py --check` names `docs/adr/index.md` only, which the lead writes | yes |
+
+**The miss.** S0 is the control that a rigid wall without a layer sends the pulse back: 0.89 of it returns to the probe, not 0.9. The estimate came from NC0 of ADR 0237 (0.933). The pulse is eight cells wide on either side and loses height on its way; why this set-up loses more than NC0 was not studied. The control still tells a layer (`1e-6`) from none by six orders, and C0 does the same in set-up C. The limit stays, the record `s0_rigid_wall_without_a_sponge_known_miss` is ignored.
+
+**The one failure in X** was `case_schema_page`: the new text of the page wrote the names of two tables that the test lists as not named on the page, and asks to take them off that list. The list is part of an existing test, so the page was reworded instead; the test then passed unedited. The Studio unit tests needed a built page (`npm run build`): five failed without it, none with it. The Studio end-to-end tests, which need the packaged program, were not run.
+
+**What the rows do not show.** In M2s no wave reaches the layer within the run, so its numbers equal those of M2f: the row shows that the merged step carries the wall correctly; that the layer works beside a wall is shown by C1. NaN and infinity in a number are stopped at the key by the reader of the settings ("expected number"), before the checks of D1 to D3.
+The pair of matched layers that are not parallel is found with the mesh (V2), not by `validate` alone, because the normal of a patch is known only then.
+
+**Mutations.** 7 of 7 caught. MU1 by W, M2f, M2s and V; MU2 by L2 and L3; MU3 by C1, M2s and L4; MU4 by L4 and C1; MU5 by S, W, C1, M2s and V2; MU6 by I and W; MU7 by H1. The registration also expected MU3 in W; W cannot see it, because both of its solvers run the same library step. The first runs of MU4 (one of its two programs), MU5 and MU6 stopped in the compiler when the machine ran out of virtual memory; they were repeated and only the repeats are counted.
+
+**What is there now.** Keys `impedance_value`, `wall_mass`, `wall_stiffness`, `wall_damping`, `sponge_form`, `sponge_thickness`, `sponge_reflection` on a boundary, two values of `compressible_bc`, `compressible.initial.mode = "expression"` with five expressions; `CompressibleSolver::set_sponge_with_walls`, `sponge_dt_limit`, and the sponge in `max_dt` and `max_dt_moving`. `case_hashes_w48u.rs` and every other existing test file are unedited.
+
+Additive golden edit: `apps/studio-web/capabilities/inventory.json` (and `docs/studio-coverage.md`, written from it) has 12 rows more (1063 to 1075 case keys, 1499 to 1511 in all); in two rows values are appended to an enumeration (`compressible_bc`, `compressible.initial.mode`); none is removed.
+
+**Verdict by the rule**: partial, because of S0 alone. By parts: impedance (I) all rows met; mass-spring-damper wall (M2, M2f, M2s, O30, O30n, C1, C0, L4) all rows met; sponge (S1 to S3, L1 to L3) all rows met but its control S0. Every clause of the acceptance is met.
+
+### Open questions for the maintainer
+
+1. S0 has missed its registered limit by 0.0096 while every clause of the acceptance is met. (a) leave the item partial; (b) accept the item as done with S0 as a recorded known miss, as ADR 0237 did for controls that "do not decide the acceptance". Recommendation: (b).
+
+### For the lead: roadmap entries
+
+Proposed status: partial (by the registered rule; see open question 1).
+
+> ADR 1429, 2026-12-23, partial: every clause of the acceptance is met; one control beside it, S0, missed its registered limit (a rigid wall without a sponge returns 0.8904 of the pulse, limit >= 0.9). Built: compressible_bc impedance (impedance_value) and mass_spring_damper (wall_mass, wall_stiffness, wall_damping), sponge_form plain or matched with sponge_thickness and sponge_reflection on a boundary, compressible.initial.mode expression (needed to state a pulse or a tone in a case), CompressibleSolver::set_sponge_with_walls with one step for wall and sponge, the sponge rate in max_dt. All keys are outside hash and text at their defaults; case_hashes_w48u.rs is unedited. From case files: tube R within 5.5e-4 for z/(rho c) 1/3, 1, 3; sponge tube 1.0e-6; wall M at its resonance 2.9e-4 and 2.3e-4 rad; the same wall at 30 degrees 2.6e-3 and 1.0e-3 rad; wall and sponge in one run 5.9e-3. Studio inventory: 12 rows added, two enumerations longer. Not with dynamic_mesh (sponge, spring wall), no key for the shifted sponge form. Seven mutations caught.
