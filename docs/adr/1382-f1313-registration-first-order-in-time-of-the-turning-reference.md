@@ -140,3 +140,27 @@ S1 to S4 and D1 are met. U is missed on both cases: 1.791 on TG, 1.465 on B. Eul
 **The users' passage** changes by the lead's word: it states what was measured, with cell counts and settings, and takes back the unconditional "second order" of docs/case-schema.md by the same measure. `step_consistent = true` alone does not restore the order at the case defaults (TG 32: 1.80; B: 1.47), so the passage may not promise that.
 
 The registered size stays: partial; 1; 1; 0.
+
+## Amendment 2 (2026-12-23, after the run of Q; before the code and the runs of K below; X has not run)
+
+By the lead's word Q ran before X. **Q is missed**: 2 against 6 correctors differ in the velocity by 2.3e-4, 5.8e-4, 1.9e-3 at 16, 32, 64 cells and `P`/4, and by 6.5e-7, 1.9e-6, 1.1e-5 at `P`/32. Settled to 1e-8 or to 1e-12, with 0 or 6 passes for the non-orthogonal part, the numbers are the same: Q-b and Q-c are out. (At `P`/32 the tolerance 1e-12 is not reached in 200 iterations; at 1e-8 it settles.)
+
+**Cause, by reading** (`pimple.rs`, `a_p /= n_active`): the predictor solves component `k` with its own diagonal `a_k`, the correctors form `H_k / a_P` with the mean `a_P`. My argument in amendment 1, that the settled step has one solution, holds only where all `a_k` are equal. The symmetry planes at the two ends of the block act on `u_z` alone. For the velocity in the plane that is a false sink of `(a_P - a_k) / V = (1/3) 4 nu / dz^2` = 1.33 per second (`dz` = 0.1). It does not go with `dt`. This is the default `component_diagonal = "averaged"`, known since ADR 0010 and ADR 0074 (docs/component-diagonal-default.md); `"corrected"` removes it.
+
+**What it explains**: each corrector goes one step from the right velocity towards that of the equation with the sink, so more correctors carry more of it, and how much is left out depends on `dt nu / h^2`: first order in time, growing with refinement, the same for Euler and BDF2, untouched by outer iterations, face flux and start. Six correctors then converge, cleanly, to the flow **with** the sink, and D1 was met by an arm that is wrong.
+
+**K** (component_diagonal corrected, all else as in the arms named; the records of B stay as they are):
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | a | Q with corrected, settled to 1e-8 and 1e-10, 2 against 3 and 6 correctors, 16, 32, 64 cells, `P`/4 and `P`/32: velocity, at the tighter tolerance that settles | `<= 1e-8` | as Q | 1e-9 | 10 | code verification |
+| K2 | a | B, conv + rc, corrected, developed with the true older level: `p` of velocity and pressure | `>= 1.9` | tolerances.md, observed order | 2.0 | 0.1 | solution verification |
+| K3 | a | the sink: decay rate of the kinetic energy over six `P`, six correctors, averaged less corrected, over twice 1.33 per second | in [0.8, 1.2] | derived above; the class "observed order" has no row for it, so it is a reading and decides nothing | 1.0 | 0.2 | code verification |
+
+Measured beside them, no limit: base and user, corrected, from the cold start (what a user gets with that one key); base at 32, 64, 128 cells, corrected (the growth with refinement); and the distance between averaged and corrected runs of base at 32 steps, the size of the error in the reference of ADR 1356.
+
+**Decision, added**: if K1 and K2 are met, the first order and the growth on B come from the averaged diagonal, a fault of the solver's default that is known and has a key; no new library item is proposed for it, but the lead is told which records of this item's parents carry it, and stage 2 uses the key. If K1 is met and K2 is not, the rest is named by the arms of V1 to V5 run again with the key. If K1 is missed, the cause is not this one.
+
+The registered meshes, turning, stability and cost records run with the averaged default as registered; the meshes and the turning block also with the key.
+
+Size, against the registration: one further amendment.
