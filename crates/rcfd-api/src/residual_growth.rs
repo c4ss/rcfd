@@ -14,6 +14,21 @@ pub const FACTOR: f64 = 10.0;
 /// Smallest face angle, degrees, at which `simplec` was seen to leave its solution (ADR 0084).
 pub const STEEP_FACES: f64 = 55.0;
 
+/// What to try when a run has grown, only where a measurement supports it: `simplec` with the gradient correction on a mesh
+/// whose steepest face has at least [`STEEP_FACES`] degrees.
+pub fn advice(algorithm: &str, velocity_correction: &str, steepest: impl FnOnce() -> f64) -> Option<String> {
+    if algorithm != "simplec" || velocity_correction != "gradient" {
+        return None;
+    }
+    let angle = steepest();
+    (angle >= STEEP_FACES).then(|| {
+        format!(
+            "the mesh has faces of up to {angle:.1} degrees, where simplec can leave its solution: try \
+             solver.velocity_correction = \"face_flux\" (ADR 0084, ADR 1377)"
+        )
+    })
+}
+
 /// Numbers of a growth that was found.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Growth {
@@ -49,15 +64,19 @@ impl Growth {
         } else {
             "the numbers so far are not a solution"
         };
+        let times = if self.factor() < 1e4 {
+            format!("{:.0}", self.factor())
+        } else {
+            format!("{:.1e}", self.factor())
+        };
         let advice = self.advice.as_ref().map_or(String::new(), |a| format!("; {a}"));
         format!(
-            "the {name} residual has grown: lowest {:.2e} at iteration {}, largest since {:.2e} at iteration {}, {:.0} times; \
+            "the {name} residual has grown: lowest {:.2e} at iteration {}, largest since {:.2e} at iteration {}, {times} times; \
              the run has left its solution or never reached one, so {numbers}{advice}",
             self.lowest.0,
             self.lowest.1,
             self.largest.0,
             self.largest.1,
-            self.factor()
         )
     }
 
@@ -213,6 +232,25 @@ mod tests {
         let mut spike = vec![1e-6; 600];
         spike[300..349].fill(1.0);
         none("spike of 49", spike);
+    }
+
+    #[test]
+    fn a7_the_advice_needs_simplec_the_gradient_correction_and_steep_faces() {
+        let a = advice("simplec", "gradient", || 73.4).unwrap();
+        assert!(a.contains("73.4 degrees") && a.contains("face_flux"), "{a}");
+        assert!(advice("simplec", "gradient", || 55.0).is_some());
+        for (algorithm, correction, angle) in [
+            ("simple", "gradient", 73.4),
+            ("coupled", "gradient", 73.4),
+            ("simplec", "face_flux", 73.4),
+            ("simplec", "gradient", 54.9),
+        ] {
+            assert_eq!(
+                advice(algorithm, correction, || angle),
+                None,
+                "{algorithm} {correction} {angle}"
+            );
+        }
     }
 
     #[test]

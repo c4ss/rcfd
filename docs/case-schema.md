@@ -3322,7 +3322,7 @@ read the state, so results are bit-identical to runs without the key.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
-`solver.steady_divergence_guard` (`on` default, `off`) applies to `solver.algorithm = "simple"`, `"simplec"` and
+`solver.steady_divergence_guard` (`on` default, `off`, `residual_growth`) applies to `solver.algorithm = "simple"`, `"simplec"` and
 `"coupled"` (ADR 0077). After every iteration the guard checks any non-finite residual, continuity, cell velocity, cell
 pressure or face flux (always, also with `off`). With `on`, from the second iteration, the guard also checks:
 
@@ -3342,6 +3342,10 @@ iteration with state `diverged`, exit code 6, the located message as reason and 
 (`divergence`, see `docs/run-control.md`). A simulation stepped directly (GUI, library) keeps iterating and exposes the
 record (`Simulation::steady_divergence`). The checks only read the state, so results are bit-identical with `on` and
 `off`.
+
+`residual_growth` does what `on` does and also ends the run when a flow residual has been above ten times its lowest level for
+50 iterations (kind `residual_growth`, ADR 1387). With `on` and `off` such a run goes on and only says so
+([run control](run-control.md)).
 
 ## Pressure-lag check of PIMPLE (`solver.pressure_lag_check`)
 

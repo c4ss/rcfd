@@ -5113,16 +5113,12 @@ impl Simulation {
         if !self.growth.observe(step.index, step.res_u, step.res_p) {
             return;
         }
-        let steep = (get_s(&self.case, "solver.algorithm") == "simplec"
-            && get_s(&self.case, "solver.velocity_correction") == "gradient")
-            .then(|| rcfd_mesh::quality::check_mesh(&self.geom.mesh).max_non_orthogonality)
-            .filter(|&a| a >= crate::residual_growth::STEEP_FACES);
-        self.growth.advise(steep.map(|a| {
-            format!(
-                "the mesh has faces of up to {a:.1} degrees, where simplec can leave its solution: try \
-                 solver.velocity_correction = \"face_flux\" (ADR 0084, ADR 1377)"
-            )
-        }));
+        let advice = crate::residual_growth::advice(
+            &get_s(&self.case, "solver.algorithm"),
+            &get_s(&self.case, "solver.velocity_correction"),
+            || rcfd_mesh::quality::check_mesh(&self.geom.mesh).max_non_orthogonality,
+        );
+        self.growth.advise(advice);
         let Some(g) = self.growth.found() else { return };
         if get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" && self.steady_diverged.is_none() {
             self.steady_diverged = Some(rcfd_fv::simple::SteadyDivergence {
