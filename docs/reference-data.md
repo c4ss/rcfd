@@ -2842,6 +2842,18 @@ The last two sources were read after the runs, to judge the result; no limit res
 | v, Re 1000, next to spectral values | University of Bonn, NaSt3DGP applications page, https://www.ins.uni-bonn.de/media/public/u/griebel/NaSt3DGP/applications.html, second table (read): columns Ghia et al. and Botella and Peyret, Computers and Fluids 27 (1998) 421-433, origin of x at the other wall (secondary copy; the paper was not read) | Ghia against the spectral values: 0.0185 at x = 0.9453, 0.0182 at 0.9531, 0.0170 at 0.9609, 0.0140 at 0.9688, 0.0109 at 0.9063. This copy also has Ghia's value at x = 0.9063 as -0.5155 |
 | v, Re 1000, on 601 x 601 points | Erturk, Corke and Gokcol, Int. J. Numer. Meth. Fluids 48 (2005) 747-774, arXiv:cs/0411047v3, Table 7 (read) | v(0.955) = -0.3400, v(0.940) = -0.4417, v(0.910) = -0.5263; agrees with the spectral column within 0.0012 where interpolated to Ghia's points from 0.8594 to 0.9688 |
 
+## F-969 laminar step of expansion ratio 2 at Re_D 800: two primary sources and their inlets (ADR 1379)
+
+Recorded 2026-12-23 for [ADR 1379](adr/1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md). Erturk's paper and the MFIX-Exa tutorial were read that day
+from open copies; the rows above that say Erturk's original was not read describe the time before. Lengths are in step heights h; Re_D = U_mean 2 h_i / nu. All are computed values, none is measured.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Reattachment x_r/h at Re_D 800 with an inlet channel of 20 h, outlet at 300 h, 101 points across the channel | E. Erturk, Comput. Fluids 37 (2008) 633, Table 5 p. 646 and Table 8 p. 649; set-up section 3, p. 636 (read) | 11.834; upper wall: separation 9.476, reattachment 20.553; `crates/rcfd-api/tests/bfs_step_re800_f969.rs` (M1) |
+| Reattachment without an inlet channel (Gartling's problem: the parabola on the upper half of the plane of the step, outlet at 60 h) | MFIX-Exa documentation, NETL, tutorial "Steady flow over a backward-facing step", commit 8cacffdb, table "Lower-wall eddy vs. mesh resolution" (read; its own runs) | L_1 = 4.9546, 5.8432, 6.0420, 6.0869, 6.0951 channel heights on 16, 32, 64, 128, 256 cells across the channel; Richardson 6.097, that is 12.194 h (M2) |
+| The values of other authors at Re_D 800: Gartling 12.20, Gresho et al. 12.20, Keskar and Lyn 12.19, Grigoriev and Dargush 12.18, Guj and Stella 12.05, Kim and Moin 11.90, Barton 11.51, Rogers and Kwak 11.48 | quoted in Erturk's Table 8, p. 649 (read there; the originals not read) | the same as in arXiv:2507.16509, Table 2, for these eight |
+| Why the published values spread by 6 % | Erturk, section 4: Gartling used no inlet channel; Cruchaga's runs without a channel agree with Gartling, those with one with Erturk | the two groups are compared apart, each with its inlet |
+
 ## F-678 consistent mass of warping sections with a shear-centre offset (ADR 1389)
 
 Recorded 2026-12-23 for [ADR 1389](adr/1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md). It replaces the *measured* values of
