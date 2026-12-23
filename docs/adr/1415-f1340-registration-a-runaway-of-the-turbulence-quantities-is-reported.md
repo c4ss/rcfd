@@ -1,0 +1,90 @@
+# ADR 1415: F-1340 registration: a runaway of the turbulence quantities is reported
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1340 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1340-omega-runaway.md) (`docs/adr/briefs/f1340-omega-runaway.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1340-omega-runaway` at 0305e74f5, scratch folder `E:/projects/cfd/w49i-work/f1340-scratch`.
+
+Size (agent): done; 0; 0; 0; 450000
+
+## The acceptance, by clause
+
+(a) The cause of the runaway of omega on the annulus of ADR 1394 amendment 2 is found by one-change runs, among them the undershoot to the floor, the explicit part of the convection, the wall value of omega and the time step. (b) A warning of the case check names the scheme, what to use instead and what that costs in accuracy, measured on one case; or the cause is removed behind an opt-in. (c) A run, steady or transient, whose turbulence quantities leave a registered range says so. (d) This fires on no tracked case, changes no bit of a run that stays in range, and a run that ends with a message today keeps it. (e) First, who can meet it: the tracked cases and tests with a scheme without a limiter for the turbulence equations, and whether they stay bounded. (f) No existing test or golden is edited; if one pins an output that would change, I stop with its text.
+
+## What was read
+
+ADRs 1394 and 1387 (the watch of growing residuals); in the code `sst.rs`, `model.rs`, `turb.rs`, the run loop of `runctl.rs` and `service.rs`, the guards and the status in `sim.rs`, `residual_growth.rs`, `rules.rs`. Nothing was built or run for this item. **Not blind**: ADR 1394 has the history of the run, with omega at its floor of 1e-10 by step 4, 171 at step 22, 2.6e10 at step 23 and 1e80 at step 32.
+
+## Who can meet it (clause e), from a search of the tracked files
+
+The schemes without a limiter are `central`, `blended`, `linear_upwind` and `quick`. The default of `turbulence.convection` is `upwind`, so only who sets the key can meet it.
+
+- Tracked case files (`*.toml`): **none** sets the key.
+- Tests that set it in a case: `sector_as_annulus_flow_f1293` (every scheme, 20 steps), `gradient_schemes_case_f1322` (every scheme, no flow run with a runaway expected), `gradient_schemes_sector_f1322` (every scheme, 20 steps; `quick` 60 steps; the ignored known miss, which runs away), `gradient_equations_f291` (`linear_upwind`), `physics_schema` (`tvd_van_leer`, limited).
+- Tests that set it on the library's model: in rcfd-turb `f286_transient_sst`, `f294_transient_kepsilon`, `f294_transient_sa`, `f295_seam_diffusivity`, `flat_plate_sst`, `sst_deforming_f1048`, `validation_flat_plate_wall_law`, `w34c_sst_plate_hypotheses`; in rcfd-api `gradient_equations_f291`, `gradient_options_f256`, `fan01_diagnosis_w35c`, `gradient_schemes_sector_f1322`.
+
+Row T measures whether they stay bounded.
+
+## Stage 1: the cause, by one-change runs
+
+In a scratch copy, not committed. The annulus of ADR 1394 amendment 2, k-omega SST, `linear_upwind` for all, 60 steps. For each run: the first step at which omega is at its floor, the first step at which its largest value is above 1e4, the cell and what is beside it, the largest value.
+
+| Id | One change | It asks |
+| --- | --- | --- |
+| X0 | none | the start |
+| XC | no cross-diffusion source in a cell whose omega is at the floor | is the source `2 sigma / omega grad k . grad omega` at the floor what jumps |
+| XF | the floor 1e-3 for 1e-10 | does the jump scale with one over the floor |
+| XE | the face value of omega, extrapolated, not below zero | is the explicit part of the convection what undershoots |
+| XW, XK | `upwind` for omega alone; for k alone | which equation |
+| XV | `wall_omega = "low_re"` | the wall value of omega |
+| XT | half and a quarter of the time step, same end time | the time step |
+| XO | Euler; 10 outer iterations | the time scheme and the coupling |
+
+**What I expect.** The cross-diffusion source divides by omega. A cell at 1e-10 with a gradient of omega beside it gets a source of the order of 1e10, which is the size of the jump at step 23. The undershoot comes from the extrapolation across the steep fall of omega off the wall. An amendment names the cause before any library code.
+
+## Stage 2: the design
+
+**D1. A warning, not an opt-in.** A limited scheme that keeps omega from undershooting exists already and is one word in the case. A second way to the same would be a new key without a new ability. If stage 1 shows that a limited scheme does not cure the cause, this is decided again in the amendment.
+
+**D2. The range.** After every iteration or step of a run with a turbulence model, each transported quantity `q` has a reference `Q` and an upper limit `1e3 Q`. With `U` the largest speed in the cells and on the boundaries, `y` the smallest distance of a wall cell from its wall, `L` the diagonal of the mesh, and `start` the largest value at the start of the run and on the boundaries now:
+
+| Quantity | `Q` | Why |
+| --- | --- | --- |
+| k | `max(start, U^2)` | k is made from the mean flow's energy |
+| omega | `max(start, U / y)` | omega follows the strain, at most `U / y`; the wall value of the model is a boundary value |
+| epsilon | `max(start, U^3 / y)` | `k omega` of the two above |
+| nuTilda | `max(start, U L)` | the largest velocity times the largest length |
+
+`U`, `Q` and the limits are the largest seen so far in the run, so that a flow that slows down does not trip it. The factor 1e3 leaves room for a transient; a runaway passes any factor within a few steps. A value that is not finite is outside too. Lower limits are not used: the models clip there themselves and a stable run may touch them. Quantities of other names (the Reynolds stresses, a plugin's) are checked for finite values only.
+
+**D3. What the run does.** The first time a quantity is outside: one `warning` event with the quantity, the value, the limit, the cell, its place and the step; at the end the sentence is added to the reason of the outcome, as ADR 1387 does for grown residuals, and the status and the report carry it. **The run is not stopped and its state and exit code do not change.** That is how a run that ends with a message today keeps that message: a stop at the runaway would take the place of a later one. A run that ends as `diverged` or `failed` keeps its reason to the letter. The watch reads and never writes the fields.
+
+**D4. The warning of the case check**, `SV309` (SV308 is used by a branch that has not landed), at `turbulence.convection`, needs the case only: a model with transport equations and one of the four schemes. It names `tvd_van_leer`, the measured cost of row A, and says what was seen. It has a fix.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| X | a | the runs of stage 1 | recorded; the amendment names a cause whose removal alone keeps omega below 1e4 over the 60 steps | acceptance | as expected above | none | code verification |
+| R1 | c | that annulus by a case and `runctl::drive`: one `warning`, at the first step at which a quantity is outside; the reason names quantity, value, cell and step; the state is what it was | exact | D3 | step 23 or 24 | exact | code verification |
+| R2 | c, d | the same with `tvd_van_leer`: no warning, the reason of the base | exact | D3 | none | exact | code verification (negative control) |
+| R3 | c | a steady run with one cell of each of k, omega, epsilon, nuTilda set outside, and one set to NaN, between two iterations: named | exact | D2 | named | exact | code verification |
+| R4 | d | a run that runs away and later ends by the Courant guard: reason and state equal to the base's program | equal text | brief (2) | equal | exact | unchanged default output |
+| R5 | c | the same as R1 in a session of the service: one `warning` event | exact | D3 | one | exact | code verification |
+| T | d, e | every test of `crates/*/tests` that runs a turbulence model, not ignored, in a copy whose watch also runs beside the library's models and writes its largest `value / limit` to a file | no value above 1, except where a test runs away on purpose, each named | brief (2) | 1e-2 | 1e2 | unchanged default output |
+| B1 | d | the output files, the standard output and the exit code of base and head for in-range cases: SST, k-epsilon, Spalart-Allmaras; steady and transient; `upwind`, `linear_upwind` and `tvd_van_leer` | equal bytes, but for the new `SV309` | rule 3 | equal | exact | unchanged default output |
+| B2 | d, f | unedited: `baseline_hashes`, `case_hashes_w48u`, the tests listed above, those that read the rules, the schema or the outcome, `--lib` of rcfd-api and rcfd-turb, `docs_site` | 0 failed | rule 3 | 0 | exact | unchanged default output |
+| W | b | `SV309` for the 14 schemes and every model, laminar runs included; its fix silences it | exactly as D4 | acceptance | as stated | exact | code verification |
+| A | b | a developing channel, 20 by 1, uniform inlet, `nu` 1e-4, SST, steady, 40 x 16, 80 x 32 and 160 x 64 cells: the drag of the wall and the largest k at the outlet with `upwind`, `tvd_van_leer` and `linear_upwind` (`quick` too, if `linear_upwind` runs away) | recorded: the difference of `tvd_van_leer` from `linear_upwind` on each mesh, beside the change of `linear_upwind` from mesh to mesh; every run converged | none | below 1 % | none | solution verification |
+| Q | | rustfmt, clippy, `process_report.py --check` | clean, but for generated pages | rules 7, 9 | clean | exact | code verification |
+
+### Mutations
+
+In a copy: MA the factor 1e30: R1. MB `SV309` leaves out `quick`: W. MC the watch looks at k only: R1, R3. MD the sentence is added to a `diverged` run too: R4's committed part. MA and MB are committed beside their tests.
+
+## Decision rule
+
+**done** when every row with a limit is met in its one registered run, the cause is registered before the library code, X and A are recorded and A is in the text of `SV309`, and every mutation is caught. A row that misses becomes an ignored `*_known_miss`, and the item is **partial**. If T finds a tracked run outside the range, the range is not widened to fit: the case is diagnosed and the item is partial unless the case really runs away.
+
+## Not covered
+
+A stop at the runaway, for the reason in D3; a limiter for the four schemes; lower limits; runs of the library without `Simulation`, which have no place to report to.
