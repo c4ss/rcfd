@@ -49,7 +49,7 @@ fn sheared(d: &Path) -> String {
     let m = channel([16, 20, 1], [2.0, 1.0, 1.0], [Grading::Uniform; 3], true).unwrap();
     let t = 86f64.to_radians().tan();
     let m = warp(&m, |p| [p[0] + t * p[1], p[1], p[2]]).unwrap();
-    rcfd_io::openfoam::write_dir(&m, &d.join("mesh")).unwrap();
+    rcfd_io::openfoam::write_dir(&m, d.join("mesh")).unwrap();
     let file = d.join("mesh").display().to_string().replace('\\', "/");
     format!(
         "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = 0.01\n\

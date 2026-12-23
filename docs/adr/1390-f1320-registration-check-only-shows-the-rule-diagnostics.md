@@ -107,3 +107,5 @@ Size (actual): partial; 0; 2; 0; 120000
 ### For the lead: roadmap entries
 
 > F-1320: partial. ADR 1390, 2026-12-23: the plain output of rcfd run --check-only and rcfd restart --check-only lists the rule diagnostics (SV and MT codes) in the form of rcfd check; --json, --status-json, --quiet, exit codes and runs without --check-only keep their bytes (32 cases, 226 comparisons). The registered merge check found one code conflict with the held stack, from F-1223, resolved by keeping both sides. rcfd study, rcfd map and rcfd workflow run still drop rule warnings.
+
+After the final run one needless borrow in the test was removed for clippy; P passes again (3 of 3).
