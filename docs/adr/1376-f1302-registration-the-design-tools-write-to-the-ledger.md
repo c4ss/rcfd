@@ -119,3 +119,48 @@ The test is right and is not edited. `ledger` is a path in all other tools and s
 All tests of `rcfd-mcp` and the Studio's were searched for others that build calls from a schema's properties: only `args_for` of the same file does (its set has no `design_ledger`). The others compare entries or read named properties, and are in G1, or look at tools that this item leaves alone.
 
 The code changes, so c, T, B1, B2, G1 and G2 run once more on the corrected commit, and the mutations for the first time. The base's outputs of B1 are made again with the branch's.
+
+## Addendum 1: results (2026-12-23)
+
+All rows and mutations below are on 4e5f2d3a9 (amendment 2), one run each. The code of amendment 2 compiled at the first try; clippy is clean with `-D warnings`.
+
+| # | Limit | Measured | |
+|---|---|---|---|
+| V1 | equal, 6 of 6 lines; 6 | 6 of 6; the reply says 6 | met |
+| V2 | equal, 6 of 6 lines | 6 of 6 | met |
+| V3 | as stated | (i) 6 lines, equal; (ii) 0 appended, bytes unchanged; (iii) equal; (iv) 1 appended, 6 entries, 1 skipped line | met |
+| V4 | 6 entries, 4 and 2; equal | 6; appended 4, 2 and 0 by the three calls; equal by kind | met |
+| V5 | equal, 3 of 3; as stated | 3 of 3; the failed one by name, the others with their hash | met |
+| V6 | equal, 1 of 1 | 1 of 1: `d4a9d27e350991e3` both times, bytes equal | met |
+| V7 | equal | stores and replies equal; no key without the argument | met |
+| N1 | 13 of 13 | 13 of 13 | met |
+| N2 | 3 of 3 | 3 of 3 | met |
+| G1 | 0 failed; as stated | 0 failed: `--lib` 19 and the 15 files; as parsed JSON the goldens differ in the three `inputSchema.properties.design_ledger` only | met |
+| G2 | only golden comparisons, named | 7 failed, named below | met |
+| B1 | equal bytes | equal: 9 files, 17 runs and 34 journal lines on each side | met |
+| B2 | 0 failed | 0 failed: `rcfd-api` 3, 1, 1 and `--lib` 169; `rcfd-workspace` 8 and `--lib` 35; `rcfd-mcp` 30 | met |
+
+**G2, the tests that fail on the branch until the goldens are edited**: `default_f1` `f1_tools_list_without_project_is_the_golden_plus_create_project`; `design_uq_sobol_f339` `g1_the_list_without_a_project_is_the_golden_with_two_tools_added` and
+`g2_the_project_list_gains_the_same_two_tools`; `inspect_mesh_list_f1023` `c11_tool_list_gains_only_inspect_mesh_against_the_golden` (its part C11d); `project_list_f270` `a2_tools_list_with_project_is_the_golden_with_the_f271_changes`;
+`solid_tools_f405` `g2_project_list_after_amendment_2`; `tool_list_f275` `c5l_project_list_has_no_session_only_tool`. With the patch all of them pass (G1).
+
+**Mutations**: five of five caught, each by the rows named for it. MU1: N1. MU2: V3, and V1, V2, V4, V5. MU3: V4. MU4: N2. MU5: V5, V6. MU2 says less than planned: it breaks the library function that also writes the test's reference, so those rows stopped at a missing reference file, not at a difference between two ledgers.
+
+**Misses of the first form**, which stay misses: V5 on 6d9fec294, a fault of the test (amendment 1); G1 on 18f4c11b6, the name `ledger` that an existing test already gives as a path (amendment 2).
+
+**Beyond the acceptance.** A ledger that holds entries of another study of the same name is refused (D5, N2). The acceptance does not ask for it; the lead accepted it.
+
+Beside the run: `docs_site` 2 passed; rustfmt 0 differences on every tracked `.rs` file; every committed mutation patch applies; `process_report` names only `docs/adr/index.md`, which the lead writes. The proposal check gives `unknown-item`, since this branch's roadmap has no F-1302 yet; the same file named for an item that exists passes.
+
+**What the rows do not show.** The units are the caller's word: a wrong one is written as given. The studies are a coarse cavity and one coarse passage; no fan study was logged. The ignored tests of B2 and G1 were ignored before this item.
+
+**Deviations.** Amendments 1 and 2, and with them a second run of c, T, B1, B2, G1 and G2. The mutations ran in two parts, MU5 after a pause that the lead asked for. The base's copy and binaries in B1 are those of the first run, its outputs are new.
+
+Size (actual): partial; 0 further registrations, 2 amendments; 0 heavy runs; 1 question; about 85000 bytes of diff.
+
+**Decision**, by the registered rule: **partial**. Every row is met and every mutation is caught; the only gap is the goldens' edit, which waits for the maintainer (question 1, for `design_ledger`). The branch is not merged before it, since the 7 tests above would fail. With a yes, `goldens.patch` is applied as it is and the item is done.
+
+### For the lead: roadmap entries
+
+- Status: `partial`; gap and note as in `docs/roadmap/proposals/1376-F-1302.json`. No follow-up.
+- `goldens.patch`: in the scratch folder, sha256 `683e1af01d2408a96fd552e374b3e5c9d87fce685311f700fd4c0dd75f779c2d`.
