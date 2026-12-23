@@ -138,3 +138,10 @@ Size (actual): done; 0; 0; 0; 300000 (the bytes read are an estimate)
 ### For the lead: roadmap entries
 
 > F-1297, status done, note: as in `docs/roadmap/proposals/1374-F-1297.json`.
+
+## Sources read (2026-12-23)
+
+The Open Group Base Specifications Issue 7, 2018 edition (IEEE Std 1003.1-2017), Base Definitions, section 4.13 "Pathname Resolution", https://pubs.opengroup.org/onlinepubs/9699919799/basedefs/V1_chap04.html, read after the results. It says what the
+registration cites: unless the link is the last component and the function acts on the link itself, "the system shall prefix the remaining pathname, if any, with the contents of the symbolic link", and "dot-dot shall refer to the parent directory of its predecessor directory"; in the root directory
+"dot-dot may refer to the root directory itself". So D1 takes the parent of a link's target, and a root as its own parent. For Windows no page was read; its rows rest on the system's own answer in the tests, and "no reply of a tool changed" there rests on D1 looking at links on Unix only and on
+the existing suites.
