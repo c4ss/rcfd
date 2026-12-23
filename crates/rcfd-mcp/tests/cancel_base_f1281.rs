@@ -328,8 +328,12 @@ fn b1_a_recorded_session_has_the_bytes_of_the_base() {
     assert!(ok == [true; 3]);
 }
 
-/// `text` with run ids, times and trash tokens replaced by one letter each.
-fn masked(text: &str) -> String {
+/// The form of a run id the first B2 looked for, and the true one (amendment 5).
+const DASHED: &str = "r-00000000-000000-xxxx";
+const RUN_ID: &str = "r-00000000T000000-xxxx";
+
+/// `text` with run ids of the form `id` and times replaced by one word each.
+fn masked(text: &str, id: &str) -> String {
     let b = text.as_bytes();
     let like = |i: usize, form: &str| {
         form.len() <= b.len() - i
@@ -341,9 +345,9 @@ fn masked(text: &str) -> String {
     };
     let (mut out, mut i) = (Vec::new(), 0);
     while i < b.len() {
-        if like(i, "r-00000000-000000-xxxx") {
+        if like(i, id) {
             out.extend(b"RUN");
-            i += 22;
+            i += id.len();
         } else if like(i, "0000-00-00T00:00:00") {
             out.extend(b"TIME");
             i += 19;
@@ -371,7 +375,7 @@ fn anonymous(v: &mut Value) {
 }
 
 /// What the starts left: the masked paths, with the bytes of every file but the runner's and the runs' results.
-fn left(dir: &Path) -> BTreeMap<String, Vec<String>> {
+fn left(dir: &Path, id: &str) -> BTreeMap<String, Vec<String>> {
     let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (p, bytes) in tree(dir) {
         let runner = p.starts_with(".rcfd/runner") || p.starts_with(".rcfd/locks") || p.starts_with(".rcfd/journal");
@@ -391,10 +395,10 @@ fn left(dir: &Path) -> BTreeMap<String, Vec<String>> {
                     }
                     Err(_) => l.to_string(),
                 });
-                masked(&lines.collect::<Vec<_>>().join("\n"))
+                masked(&lines.collect::<Vec<_>>().join("\n"), id)
             }
         };
-        out.entry(masked(&p)).or_default().push(text);
+        out.entry(masked(&p, id)).or_default().push(text);
     }
     // the order of the run folders within one second is their random suffix
     out.values_mut().for_each(|v| v.sort());
@@ -402,14 +406,28 @@ fn left(dir: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 #[test]
-#[ignore = "ADR 1370 B2, a record: needs the programs of the base in the folder F1281_BASE_BIN"]
+#[ignore = "ADR 1370 B2 as first registered, a defective set-up (amendment 5): no mask for run ids, a case without boundaries"]
 fn b2_an_uncancelled_start_run_leaves_the_files_of_the_base() {
-    let (seed, work) = seed("f1281-b2");
+    let made = json!({"mesh": {"generator": "cavity_2d", "nx": 8, "ny": 8}, "solver": {"max_iterations": 5}});
+    assert!(starts_equal("B2", "f1281-b2", DASHED, made));
+}
+
+#[test]
+#[ignore = "ADR 1370 B2, amendment 5, a record: needs the programs of the base in the folder F1281_BASE_BIN"]
+fn b2_corrected_an_uncancelled_start_run_leaves_the_files_of_the_base() {
+    let made = json!({"mesh": {"generator": "cavity_2d", "nx": 8, "ny": 8}, "solver": {"max_iterations": 5},
+        "boundaries": {"lid": {"velocity": "fixed", "velocity_value": [1.0, 0.0, 0.0]}, "walls": {"velocity": "fixed"}}});
+    assert!(starts_equal("B2 corrected", "f1281-b2c", RUN_ID, made));
+}
+
+/// The ten starts of B2 by both programs: whether replies, states and files are equal and five starts are refused.
+fn starts_equal(row: &str, folder: &str, id: &str, made: Value) -> bool {
+    let (seed, work) = seed(folder);
     let d = work.to_string_lossy().to_string();
     let starts = [
         json!({"case": "cases/small.toml", "validation": true}),
         json!({"case": "cases/small.toml", "set": ["physics.nu=0.02"], "store": "none"}),
-        json!({"new_case": {"name": "made", "settings": {"mesh": {"generator": "cavity_2d", "nx": 8, "ny": 8}, "solver": {"max_iterations": 5}}}, "validation": true}),
+        json!({"new_case": {"name": "made", "settings": made}, "validation": true}),
         json!({"new_case": {"name": "inlet", "example": "channel/profile_inlet.toml"}, "set": ["solver.max_iterations=5"]}),
         json!({"case": "cases/solid.toml", "validation": true}),
         // refused: by the check, by the plan, because the case exists, because it is no case
@@ -445,13 +463,13 @@ fn b2_an_uncancelled_start_run_leaves_the_files_of_the_base() {
                 state = w["result"]["structuredContent"]["state"].clone();
             }
             // the state of a run just queued is the runner's to change at any time
-            let text = masked(&r.to_string()).replace("running", "queued");
+            let text = masked(&r.to_string(), id).replace("running", "queued");
             replies.push((text, state));
         }
         drop(to);
         child.wait().unwrap();
         let _ = rcfd_runner::client::Client::new(&work, exe(&bin, "rcfd-runner")).shutdown(Duration::from_secs(10));
-        (replies, left(&work))
+        (replies, left(&work, id))
     });
     let replies = b.0.iter().zip(&h.0).filter(|(x, y)| x == y).count();
     for (x, y) in b.0.iter().zip(&h.0).filter(|(x, y)| x != y) {
@@ -462,12 +480,12 @@ fn b2_an_uncancelled_start_run_leaves_the_files_of_the_base() {
     let refused = h.0.iter().filter(|(r, _)| r.contains("\"isError\":true")).count();
     let met = replies == starts.len() && other.is_empty() && refused == 5;
     println!(
-        "B2: {replies} of {} replies equal, {refused} of them refusals (5); of {} paths left, differing {other:?} (limit none): {}",
+        "{row}: {replies} of {} replies equal, {refused} of them refusals (5); of {} paths left, differing {other:?} (limit none): {}",
         starts.len(),
         paths.len(),
         verdict(met)
     );
-    assert!(met);
+    met
 }
 
 #[test]
@@ -514,8 +532,9 @@ fn p1_the_points_cost_little() {
 
 #[test]
 fn the_mask_hides_ids_and_times_only() {
-    assert_eq!(masked("runs/r-20260101-000000-0a1f/x"), "runs/RUN/x");
-    assert_eq!(masked("\"2026-01-01T00:00:00.123Z\" 5"), "\"TIME\" 5");
-    assert_eq!(masked("r-2026 0.02"), "r-2026 0.02");
+    assert_eq!(masked("runs/r-20260101-000000-0a1f/x", DASHED), "runs/RUN/x");
+    assert_eq!(masked("\"2026-01-01T00:00:00.123Z\" 5", RUN_ID), "\"TIME\" 5");
+    assert_eq!(masked("r-2026 0.02", RUN_ID), "r-2026 0.02");
+    assert_eq!(masked("runs/r-20260101T000000-0a1f/x", RUN_ID), "runs/RUN/x");
     assert!(differ(&BTreeMap::new(), &BTreeMap::new()).is_empty());
 }
