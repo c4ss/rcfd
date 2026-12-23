@@ -77,7 +77,11 @@ fn a6_the_answers_of_the_project_tools_hold_the_sentence() {
     loop {
         let w = ok(&m.call("wait_run", json!({"run": id, "timeout_s": 30})));
         if w["terminal"] == true {
-            assert_eq!((&w["state"], &w["exit_code"]), (&json!("finished"), &json!(5)), "{w}");
+            assert_eq!(
+                (&w["state"], &w["status"]["exit_code"]),
+                (&json!("finished"), &json!(5)),
+                "{w}"
+            );
             break;
         }
         assert!(t0.elapsed() < Duration::from_secs(300), "run {id} did not end: {w}");
