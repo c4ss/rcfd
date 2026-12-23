@@ -370,7 +370,8 @@ At another pitch the limited schemes cannot agree. They limit each Cartesian com
 **The sector becomes the annulus, not more accurate in general.** Against an exact solution, the steady swirl between the walls, `linear_upwind` has a largest error of `1.80e-3` of the rotor speed on 48 and 40 x 8 cells and `4.29e-4` on twice as many each way, on the annulus and on the sector alike.
 With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % more. Second order in all of them.
 
-`linear_upwind` for k and omega has no limiter. In one run of ADR 1394 omega ran away on the full annulus itself, with no message, and the sector was then not equal to it. `tvd_van_leer` stayed bounded in the same run.
+**Do not use `linear_upwind` for k and omega** (`turbulence.convection`) without watching omega. It has no limiter, and omega can run away on the full annulus too, so this has nothing to do with the sector. In one run of ADR 1394 omega fell to its floor within 4 steps, jumped from 171 to 2.6e10 at step 23
+and reached 1e80 by step 32, and no message was given. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 

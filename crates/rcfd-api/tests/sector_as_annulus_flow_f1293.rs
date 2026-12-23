@@ -474,8 +474,10 @@ impl Setting {
     }
 }
 
+/// ADR 1394: the gradient schemes hold too, but for the velocity not the limited ones, whose pitch here is 60 degrees.
 fn due_for(scheme: &str, path: &'static str) -> Option<&'static str> {
-    (!["upwind", "central", "blended"].contains(&scheme)).then_some(path)
+    let limited = !["upwind", "central", "blended", "linear_upwind", "quick"].contains(&scheme);
+    (limited && path == "solver.convection").then_some(path)
 }
 
 /// A laminar case with these solver lines.

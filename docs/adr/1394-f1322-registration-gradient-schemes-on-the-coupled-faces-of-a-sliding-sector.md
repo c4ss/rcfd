@@ -145,3 +145,11 @@ By rule 2 the part stays, with its limit, as the ignored test `g2_linear_upwind_
 **G2b, the corrected set-up**: the same 60 steps, with `linear_upwind` for the velocity and `tvd_van_leer` for k and omega, `<= 1e-8` each, with its control C1. Not blind: the diagnosis gave `G` 6.7e-13 and an annulus whose omega stays between 4.7 and 162. `linear_upwind` for k and omega is covered over 20 steps by G3 and over the order case by G1.
 
 By the decision rule above a missed row makes the item **partial**. That rule is not changed here.
+
+## Addendum 1 (2026-12-23): D5 is applied
+
+The lead decided D5: `crates/rcfd-api/tests/sector_as_annulus_flow_f1293.rs` came with F-1293, was never on main, and waits with that item in an unlanded batch, so the lead can approve the edit. I checked that the file is on neither `main` nor `origin/main`. `due_for` now has exactly the text of D5; nothing else in the file changed.
+
+With the old text, W1 failed for `linear_upwind` and `quick` and for the 11 gradient schemes of k and omega, where the warning is now silent, and W5 failed because there is no message to read. Both are the reason registered. **W4 did not fail, against what I registered in D5 and in row B**: it compares the warning with the measured difference and does not read `due_for`.
+
+The edit loosens an expectation, so a planted fault must show that the test still catches a warning that is missing where it is due: MG, `SV304` silent for `tvd_minmod` at 60 degrees. W1 of that file must fail.
