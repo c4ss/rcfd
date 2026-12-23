@@ -864,8 +864,8 @@ fn no_the_opt_in_is_inert_where_it_lifts_nothing() {
     // (ii) runs accepted before: PC with E2 (the older fields), the DN duct with X1 (the value)
     let e2 = |ext: bool| {
         let mut s = fb_settings();
-        s.consistent_correctors = true;
-        s.consistent_periodic = true;
+        s.consistent.enabled = true;
+        s.consistent.periodic = true;
         s.consistent_periodic_extensions = ext;
         s
     };

@@ -203,7 +203,7 @@ fn settings() -> PimpleSettings {
         c.tol_rel = 1e-13;
         c.max_iter = 5000;
     }
-    s.consistent_correctors = true;
+    s.consistent.enabled = true;
     s
 }
 

@@ -110,29 +110,8 @@ pub struct PimpleSettings {
     /// `non_orth_correctors > 0`; the pressure-lag estimate keeps the plain pressure operator (ADR 0204 Q4). Not used by the
     /// fractional step.
     pub gradient_pressure: Option<GradientOptions>,
-    /// Consistent (SIMPLEC-type) pressure correctors (ADR 0214 F0): every corrector, with `p_prev` the pressure that drove it,
-    /// uses `rAtU = V/(a_P - H1)` (`H1` the component-averaged off-diagonal magnitudes) in the pressure equation, the flux
-    /// correction and the cell velocity, the cell term `-(rAU - rAtU) grad(p_prev)` and the face compensation
-    /// `(rAtU - rAU)_f snGrad(p_prev) |S|`, so that a converged state is that of the default. It removes the over-correction of a
-    /// pressure error by about the cell diffusion number that makes two correctors unstable across thin cells (ADR 0214 M1, M2).
-    /// Also on the moving-mesh step and in the pressure-lag estimate. Refused (the step stops through the divergence guard) with
-    /// the fractional step, non-orthogonal correctors, the component diagonal, a face jump, periodic faces unless
-    /// `consistent_periodic`, and a body force unless `consistent_body_force` (ADR 0223). Default `false` (bit-identical).
-    pub consistent_correctors: bool,
-    /// With `consistent_correctors`: accept periodic (coupled) pressure faces (ADR 0223 E2). Each coupled face gets the compensation
-    /// `coupled_gamma(interp(rAtU - rAU))_f |S| (p_prev,q - p_prev,o) / span` of the steady SIMPLEC (ADR 0102), and the implicit
-    /// periodic link coefficients of the momentum matrix count in `H1` of their row (ADR 0113 F1), so that a seam cell has the
-    /// `rAtU` of the same cell of the unsplit mesh. Default `false`: periodic faces are refused as in ADR 0214.
-    pub consistent_periodic: bool,
-    /// With `consistent_correctors`: accept body forces (`body_force` and the hook's `source_force`; ADR 0223 E3). The body-force
-    /// term of the face flux keeps `interp(rAU)` except on fixed-velocity, non-periodic boundary faces, where it takes `interp(rAtU)`,
-    /// the coefficient of the pressure equation's Neumann term there; the cell velocity keeps `rAU b`. Default `false`: body forces
-    /// are refused as in ADR 0214. Face jumps stay refused.
-    pub consistent_body_force: bool,
-    /// The consistent-corrector flags as one value (ADR 0258 V1): `enabled`, `periodic` and `body_force` are read together with
-    /// the three fields above (either sets the flag, see [`PimpleSettings::consistent_flags`]); the flags of the further
-    /// combinations (`non_orthogonal`, `component_diagonal`, `face_jump`) exist only here. Default: every flag `false`
-    /// (bit-identical). Set it with [`PimpleSettings::set_consistent`], which also writes the three fields above.
+    /// The consistent-corrector flags (ADR 0214 F0, 0223, 0258 V1; see [`ConsistentCorrectors`]). Default: every flag `false`
+    /// (bit-identical).
     pub consistent: ConsistentCorrectors,
     /// With the consistent correctors: accept the combinations of `ConsistentRefusal::PERIODIC_EXTENSIONS` (non-orthogonal
     /// correctors, the component diagonal, face jumps, each with periodic pressure faces), whose periodic steady identity is met
@@ -440,11 +419,11 @@ fn max_velocity_change(a: &[Vec3], b: &[Vec3]) -> (f64, usize) {
 /// does nothing. [`ConsistentCorrectors::conflicts`] names the combinations that are not supported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ConsistentCorrectors {
-    /// Use the consistent correctors (as `PimpleSettings::consistent_correctors`, ADR 0214 F0).
+    /// Use the consistent correctors (ADR 0214 F0).
     pub enabled: bool,
-    /// Accept periodic (coupled) pressure faces (as `PimpleSettings::consistent_periodic`, ADR 0223 E2).
+    /// Accept periodic (coupled) pressure faces (ADR 0223 E2).
     pub periodic: bool,
-    /// Accept body forces (as `PimpleSettings::consistent_body_force`, ADR 0223 E3).
+    /// Accept body forces (ADR 0223 E3).
     pub body_force: bool,
     /// Accept non-orthogonal correctors (`PimpleSettings::non_orth_correctors > 0`; ADR 0258 X1): the compensation of the old
     /// pressure also carries the explicit non-orthogonal part, `(rAtU - rAU)_f k_f . grad(p_prev)_f`, as the steady SIMPLEC of
@@ -1055,7 +1034,7 @@ pub enum LagAction {
 /// removes the lag of smooth pressure errors (the ADR 0073 model, where it starts from a projected velocity), but on a collocated mesh
 /// not that of short pressure waves across thin cells: the cell update leaves the Rhie-Chow part of such a wave and the next corrector
 /// amplifies it again by about the cell diffusion number (ADR 0214 M1, M2), so a step with two or more correctors can still be unstable
-/// (thin gaps, fine wall layers). The consistent correctors (`PimpleSettings::consistent_correctors`) remove that instability.
+/// (thin gaps, fine wall layers). The consistent correctors (`PimpleSettings::consistent`) remove that instability.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LagCheck {
     /// Check at step `start` and then every `every` steps (0 = step `start` only).
@@ -1305,9 +1284,6 @@ impl PimpleSettings {
             linear_upwind_limiter: None,
             gradient_momentum: None,
             gradient_pressure: None,
-            consistent_correctors: false,
-            consistent_periodic: false,
-            consistent_body_force: false,
             consistent: ConsistentCorrectors::default(),
             consistent_periodic_extensions: false,
             consistent_moving_component_diagonal: false,
@@ -1347,24 +1323,14 @@ impl PimpleSettings {
         }
     }
 
-    /// The consistent-corrector flags in effect (ADR 0258 V1): the value `consistent` with `enabled`, `periodic` and `body_force`
-    /// each also set by its older field (`consistent_correctors`, `consistent_periodic`, `consistent_body_force`).
+    /// The consistent-corrector flags in effect (ADR 0258 V1).
     pub fn consistent_flags(&self) -> ConsistentCorrectors {
-        ConsistentCorrectors {
-            enabled: self.consistent.enabled || self.consistent_correctors,
-            periodic: self.consistent.periodic || self.consistent_periodic,
-            body_force: self.consistent.body_force || self.consistent_body_force,
-            ..self.consistent
-        }
+        self.consistent
     }
 
-    /// Set every consistent-corrector flag from one value (ADR 0258 V1): stores it and writes the three older fields from it, so
-    /// that [`consistent_flags`](Self::consistent_flags) returns exactly `flags`.
+    /// Set every consistent-corrector flag (ADR 0258 V1).
     pub fn set_consistent(&mut self, flags: ConsistentCorrectors) {
         self.consistent = flags;
-        self.consistent_correctors = flags.enabled;
-        self.consistent_periodic = flags.periodic;
-        self.consistent_body_force = flags.body_force;
     }
 
     /// PIMPLE defaults: several outer iterations with under-relaxation.
@@ -2842,7 +2808,7 @@ impl PimpleSolver {
                 if let Some(bf) = body {
                     // balanced-force face value of the body acceleration, like the pressure gradient
                     let gbf = gamma_bf.as_deref().unwrap_or(&gamma_p);
-                    // ADR 0223 E3 (reached only with `consistent_body_force`): with the consistent correctors the fixed-velocity
+                    // ADR 0223 E3 (reached only with the flag `body_force`): with the consistent correctors the fixed-velocity
                     // faces take the coefficient of the pressure equation's Neumann term there, interp(rAtU)
                     let wall_t = gamma_t.as_deref();
                     for f in 0..mesh.n_faces() {
@@ -3992,7 +3958,7 @@ fn consistent_split(
         phi_hby_a[f] += dr_f[f] * vec3::norm(sf[f]) * pbc.coeffs[i].gradient(p_prev[own[f]]);
     }
     if pbc.coupled.iter().any(|c| c.is_some()) {
-        // ADR 0223 E2: periodic faces (reached only with `consistent_periodic`), the steady SIMPLEC's form (ADR 0102): the pair
+        // ADR 0223 E2: periodic faces (reached only with the flag `periodic`), the steady SIMPLEC's form (ADR 0102): the pair
         // mean of the coefficient and the partner-cell difference over the summed distances, as the pressure equation has them
         let dr_c = crate::pressure::coupled_gamma(g, pbc, &dr_f);
         for f in n_int..mesh.n_faces() {
