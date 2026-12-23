@@ -71,3 +71,11 @@ Mutations: MU1 (committed) a point files only the static rules (S1 with SV301); 
 ## What is not covered
 
 The cost of the computed rules per point is not limited; `rcfd run` pays the same once per run. The stages of a chain within a point: a study or map point runs the base case, as before.
+
+## Amendment 1, 2026-12-23, written after the first run at 08be800f2 and before the corrected one
+
+T gave 4 of 6; U, B1 and the mutations were not reached (the run was stopped for the lead's pause). No limit changes.
+
+- **S2 missed, a defect of the code.** With SV203 at every point and SV105 at points 1 and 2 the list was SV203, SV105, where `rcfd check` shows SV105, SV203 for point 1. Codes and points were right. D2 left the order of the entries open and the code took that of the first appearance. **New rule of D2:** the lists of the points are merged so that the entries of each point stand in the order of its own list; among the entries free to stand next, the one of the lowest point comes first.
+- **M2, a wrong set-up.** The second point asked for `solver.tolerance_p = 1e-15`, below the smallest value the setting accepts, so it was refused and not repeated cold. It asks for 1e-14 now. The run with `--warm-start extended` was not reached.
+- S1, S5, W1, W2, V1 and the family cases of M1 were met; all rows are judged by the corrected run.
