@@ -109,3 +109,13 @@ Size (actual): partial; 0; 2; 0; 120000
 > F-1320: partial. ADR 1390, 2026-12-23: the plain output of rcfd run --check-only and rcfd restart --check-only lists the rule diagnostics (SV and MT codes) in the form of rcfd check; --json, --status-json, --quiet, exit codes and runs without --check-only keep their bytes (32 cases, 226 comparisons). The registered merge check found one code conflict with the held stack, from F-1223, resolved by keeping both sides. rcfd study, rcfd map and rcfd workflow run still drop rule warnings.
 
 After the final run one needless borrow in the test was removed for clippy; P passes again (3 of 3).
+
+## Addendum 2: landing without F-1223 (2026-12-23), written before its run
+
+The lead lands this item before F-1223, which waits for the maintainer. Branch `f1320-landing` holds the commits of F-1320 alone on `lead-batch19-1223` (8d8971643). SV305 does not exist there, so:
+
+- the SV305 row of P2 is taken out of the test; the lead's agent keeps it as a patch, to be put back when F-1223 lands. SV301 stays as the computed rule, so P2 asks for 5 of 5;
+- P3, P4, N1 and the short run of U3 use the SV105 case instead of the SV305 case;
+- U compares 8d8971643 with this branch; MU1 and MU2 are run again. H1 is not repeated: its result and the verdict stand.
+
+No limit changes otherwise.

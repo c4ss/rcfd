@@ -34,13 +34,9 @@ fn channel(ymax: &str, solver: &str, tail: &str) -> String {
 const WALL: &str = "velocity = \"fixed\"";
 const STEADY: &str = "algorithm = \"simplec\"\nmax_iterations = 3";
 
-/// The SV305 case; the key is written out, so that the case does not hang on the default.
-fn symmetry() -> String {
-    channel(
-        "velocity = \"symmetry\"",
-        &format!("{STEADY}\ncomponent_diagonal = \"averaged\""),
-        "",
-    )
+/// The SV105 case.
+fn loose() -> String {
+    channel(WALL, &format!("{STEADY}\ntolerance_u = 0.1"), "")
 }
 
 /// A channel of 16 x 20 cells sheared by 86 degrees, read from a polyMesh in `d`.
@@ -137,9 +133,8 @@ fn p2_one_case_per_code_family() {
     let mean = "[reports.mean]\ntype = \"volume_average\"\nfield = \"ux\"\nconductivity = 1.0\n";
     let rows = [
         ("SV011", sheared(&d)),
-        ("SV105", channel(WALL, &format!("{STEADY}\ntolerance_u = 0.1"), "")),
+        ("SV105", loose()),
         ("SV203", channel(WALL, STEADY, mean)),
-        ("SV305", symmetry()),
         (
             "MT101",
             channel(WALL, STEADY, "[mesh.transform]\nrotate_z_deg = 5.0\n[reports.spot]\ntype = \"probe\"\nfield = \"ux\"\npoint = [1.0, 0.5, 0.0]\n"),
@@ -174,7 +169,7 @@ fn p2_one_case_per_code_family() {
 fn p3_p4_quiet_json_and_restart() {
     let d = tmp("options");
     let f = d.join("case.toml");
-    std::fs::write(&f, symmetry()).unwrap();
+    std::fs::write(&f, loose()).unwrap();
     let case = f.to_str().unwrap();
     let verdict = format!("{case}: ok, 200 cells\n");
     let run = |tail: &[&str]| out(&rcfd(&[&["run", case, "--check-only"], tail].concat()));
@@ -183,7 +178,7 @@ fn p3_p4_quiet_json_and_restart() {
     let (event, rest) = json.split_once('\n').unwrap();
     assert_eq!(rest, verdict, "P3 --json");
     let event: Value = serde_json::from_str(event).unwrap();
-    assert_eq!(event["rules"][0]["id"], "SV305");
+    assert_eq!(event["rules"][0]["id"], "SV105");
     let status = run(&["--status-json"]);
     assert_eq!(status.lines().count(), 1, "P3 --status-json");
     assert_eq!(serde_json::from_str::<Value>(&status).unwrap(), event);
@@ -195,6 +190,6 @@ fn p3_p4_quiet_json_and_restart() {
     let o = rcfd(&["restart", case, "--from", from.to_str().unwrap(), "--check-only"]);
     assert_eq!(o.status.code(), Some(0));
     assert_eq!(out(&o), out(&rcfd(&["check", case])), "P4");
-    assert_eq!(ids(&out(&o), case), ["SV305"]);
+    assert_eq!(ids(&out(&o), case), ["SV105"]);
     let _ = std::fs::remove_dir_all(&d);
 }
