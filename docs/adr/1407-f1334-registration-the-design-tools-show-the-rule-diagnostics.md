@@ -97,3 +97,33 @@ The script now runs both sides in a folder of one name, one after the other, and
 ## Amendment 3, 2026-12-23, written after the corrected run of U and before its repetition
 
 U gave 0 differences in 825 comparisons, but its candidate for `design_evaluate` lay outside the bounds in eight of the nine cases, so there both sides refused it and the row compared refusals. The candidate now lies inside the bounds of every case; U runs once more. No limit and no product code changes.
+
+## Addendum 1: results (2026-12-23)
+
+Product code of the commit "F-1334: format"; base 3cb7dd40b. The later commits change the test, the docs of this item and the scripts.
+
+| Row | Result | Verdict |
+|---|---|---|
+| E1, E5 | SV105, SV203, MT101, SV301: for each point the ids of `rcfd check`, in order, each once; study, evaluate and map | met |
+| E2, E3 | SV105 with the points 1 and 2, SV105 with the condition `loose` of both candidates; SV203 without `points` | met |
+| E4 | first run: the test compared with a wrong value (amendment 1); corrected: SV011 (error) and SV306 with their points, the record failed with the text of the base | met |
+| E6, E7 | no `rules` for the clean case and for stored answers; equal with one and three workers | met |
+| P1, P2, P7 | as E1 to E6 on the runner, no `rules_incomplete`; outside the project in process | met |
+| P3 | two runs continued from the run before, then all four adopted: the ids of `rcfd check` | met |
+| P4, P5, P6 | without `rules`, cut and missing `check.json`: SV105 with `run_start`; without both files: no `rules`, each point with `none`, the reason names the file | met |
+| U1, U2, O1 | 9 cases, 58 runs per side: 907 comparisons, 0 differences (amendments 2 and 3: the script, not the products); the base has neither field | met |
+| G1, B1 | 0 failed, no existing test, golden or mutation patch edited | met |
+| X1 | merges with fd8da18c3 without a conflict; T, G1, the test of F-1302 and the design tests of `rcfd-api` pass there. `tools_list_default.json` and `tools_list_project_f270.json` wait for the maintainer with F-1302 as before | met |
+| MU1 to MU4 | caught by P5; by E1 and E4; by P1 and P3; by E3, P1 and P4 | 4 of 4 |
+
+**Verdict: done.**
+
+- An error rule that stops a case after a good mesh could not be shown: the case refuses all others when it is read (amendment 1).
+- A run of an older rcfd that is adopted has the shorter list only if its `check.json` lacks `rules`; the reply says so.
+- Studio (a6): no code in `apps/` reads these replies.
+
+Size (actual): done; 0; 4; 0; 130000
+
+### For the lead: roadmap entries
+
+> F-1334: done. ADR 1407, 2026-12-23: design.run_study, design.evaluate and design.run_map (and their MCP tools) list the rule diagnostics of rcfd check for the cases the call ran, each once and with the points or conditions where they differ, in the field rules; without it no rule fired. In a project the list is read from the run's check.json, and rules_incomplete names each case whose list is not whole. Every other field, store, table, ledger and journal keeps its bytes (907 comparisons, 0 differences); four of four mutations caught.

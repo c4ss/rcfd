@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1407",
+  "item": "F-1334",
+  "base": "3cb7dd40bcaffd1ce87c1caa239a5b31d26d0ce7",
+  "status": "done",
+  "note": "ADR 1407, 2026-12-23, done: design.run_study, design.evaluate and design.run_map (and their MCP tools) list the rule diagnostics of rcfd check for the cases the call ran, each once and with the points or conditions where they differ, in the field rules; without it no rule fired. In a project the list is read from the run's check.json, and rules_incomplete names each case whose list is not whole. Every other field, store, table, ledger and journal keeps its bytes (907 comparisons, 0 differences). Four of four mutations caught."
+}
