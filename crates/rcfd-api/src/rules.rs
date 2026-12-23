@@ -789,7 +789,8 @@ pub fn linear_upwind_wall_rule(r: &WallRisk) -> Option<RuleDiagnostic> {
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone, Copy)]
 pub struct SimFacts {
-    /// The pre-run pressure-lag estimate (SV301), at the settled step.
+    /// The pre-run pressure-lag estimate for SV301 at the settled step; it stops early when SV301 is out of the question
+    /// (ADR 1408).
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
@@ -801,7 +802,7 @@ impl SimFacts {
     /// The facts of `sim` now (a continued run's restarted state, a fresh run's initial state).
     pub fn of(sim: &crate::sim::Simulation) -> Self {
         SimFacts {
-            lag: sim.pressure_lag_preflight(),
+            lag: sim.pressure_lag_settled(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
             steep: sim.steep_faces("simplec"),
         }

@@ -110,3 +110,8 @@ A1 and A2 are ignored records, each run once. Heavy runs: A1 (about 8 minutes) a
 **Decision rule.** Done if A1 to A8 and Q1 hold on one commit and all three mutations are caught; else partial.
 
 **Not covered.** The time of an estimate that warns or lies near the threshold: it is today's. The run-time watch, which could use the same rule. Device solves.
+
+## Amendment 1 (2026-12-23, before any registered run)
+
+- The arithmetic above counts 78 set-ups. The logs hold 73: 4 cavities, 21 cylinders and 48 census texts. The table and the conclusions come from these 73.
+- A2 also walks the folders the census leaves out, so it takes every TOML file of the checkout outside `target`, `node_modules`, `.git` and `.claude`.
