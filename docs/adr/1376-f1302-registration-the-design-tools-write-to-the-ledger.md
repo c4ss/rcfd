@@ -106,3 +106,16 @@ T ran once on 6d9fec294: V1 to V4, V6, V7, N1 and N2 met, **V5 missed**. Its thr
 "condition 'base': failed: meshes/cavity_vd1e2ae3772299a2c.rcfdmesh (recipe:cavity.nx = 0) is not built: ...". The row asks for a reason that names the mesh file. The test looked in it for the text of `settings.mesh.file`, which is `../meshes/cavity_vd1e2ae3772299a2c.rcfdmesh`: the entry gives the path from the case's folder, the reason the one from the project. A fault of the test, not of the code.
 
 The test now looks for the file's name without its folders, which holds the hash of the candidate's parameters. The limit of V5 does not change, and no code outside the test does. V5 runs once more, on the commit of this amendment; the other rows of T are not run again.
+
+## Amendment 2: the argument is named `design_ledger` (2026-12-23, before the corrected runs)
+
+V5 (its second run) and B2 are met on 18f4c11b6, B1 on 6d9fec294. G2 failed as expected in 7 tests that compare a golden, and in one more. **G1 is missed**, 1 test failed, and that miss of the first form stays in the record: `design_tests::t1_permissions` of the library's own tests (`crates/rcfd-mcp/src/design_tests.rs`, line 118). It fails with and without the patch.
+The test gives each `design_*` tool those of one set of arguments that its schema has, and the set holds `"ledger": "l.jsonl"`, the file of the `design_ledger_*` tools. The three study tools now had an argument of that name too, an object, and refused the text.
+"No test file needs an edit as far as reading shows" was wrong: the reading covered the tests that read a golden, not this one.
+
+The test is right and is not edited. `ledger` is a path in all other tools and stays so. In D1, D2, D5, D6 and D7 the argument, the reply's key and the names in the refusals become `design_ledger`. Its content, the descriptions, all rules, rows, limits and mutations stay. The acceptance gives no name.
+`goldens.patch` is made again with that name. The first one, already with the maintainer, is void and kept as `goldens-v1.patch`; question 1 is now asked for the property `design_ledger`.
+
+All tests of `rcfd-mcp` and the Studio's were searched for others that build calls from a schema's properties: only `args_for` of the same file does (its set has no `design_ledger`). The others compare entries or read named properties, and are in G1, or look at tools that this item leaves alone.
+
+The code changes, so c, T, B1, B2, G1 and G2 run once more on the corrected commit, and the mutations for the first time. The base's outputs of B1 are made again with the branch's.
