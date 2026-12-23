@@ -663,7 +663,11 @@ mod tests {
                 let v = [phi.values[u], phi.values[d]];
                 let coupled = gradient_scheme_value(scheme, v, grad[u], to_face, to_down, lambda);
                 let interior = face_value(&g, f, forward, scheme, &phi.values, Some(&grad));
-                assert_eq!(coupled.to_bits(), interior.to_bits(), "I1: {scheme:?}, face {f}, {forward}");
+                assert_eq!(
+                    coupled.to_bits(),
+                    interior.to_bits(),
+                    "I1: {scheme:?}, face {f}, {forward}"
+                );
                 n += 1;
             }
         }
