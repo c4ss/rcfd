@@ -6,6 +6,7 @@ ADR: 1396
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
+Size (lead): done; 0; 0; 0; 26720
 
 Written down by the agent from the lead's message of 2026-12-23, which is the order.
 
