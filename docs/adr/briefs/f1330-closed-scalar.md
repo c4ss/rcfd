@@ -18,11 +18,11 @@ miss meets the goal.
 
 ## Reading list
 
-- AGENTS.md
-- docs/process/agent-rules.md
-- docs/adr/1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md, addendum 1, the finding
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341
+- docs/adr/1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md 40500
 
-The base is the final tip of f1317-laminar-restart-state.
+In ADR 1395 the finding is in addendum 1. The base is the final tip of f1317-laminar-restart-state.
 
 ## Task, in the lead's words
 
