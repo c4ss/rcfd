@@ -293,6 +293,15 @@ fn r5_the_service_says_it_once() {
     );
     let log = call("log.tail", json!({"session": s, "lines": 2000})).to_string();
     assert_eq!(log.matches("omega has run away").count(), 1, "{log}");
+    let polled = call("events.poll", json!({"after": 0, "session": s, "limit": 5000}));
+    let events = polled["events"].as_array().unwrap();
+    let w: Vec<_> = events
+        .iter()
+        .filter(|e| e["data"]["kind"] == "turbulence_range")
+        .collect();
+    assert_eq!(w.len(), 1, "{polled}");
+    assert_eq!(w[0]["kind"], "warning");
+    said("event", w[0]["data"]["message"].as_str().unwrap());
 }
 
 #[test]
