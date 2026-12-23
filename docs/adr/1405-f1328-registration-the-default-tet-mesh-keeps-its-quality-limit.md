@@ -136,3 +136,15 @@ First run: L1 met (worst 84.996, p1, unchanged), L3 met (0 of 100, 32 repaired),
 - **W1 set-up.** The test took the worst face of the thin box for one between two cells; it is on the patch `wall`. The corrected test reads both kinds: the thin box for a boundary face, and the first member of R whose worst face without the repair is between two cells.
 
 The corrected run is made once, on both systems, with the code committed.
+
+## Amendment 3 (2026-12-23): after the second run on Windows
+
+At commit 02118dc9b. L1 met (worst 84.996), L3 met (0 of 100), W1 met; **L4 missed** again and B1 stopped. No limit changes.
+
+- **L4, cause.** One kind of place resists. Two flat cells lie on one facet of the cylinder and have their common tip on the next facet; the face between them is at 86.221 degrees, in 17 trials of the sweep. Filling one of the fixed regions of D3 from its mean fails, because the mean does not see all faces of the region.
+- **D3 extended: the region follows from the point.** For each face of the two cells a point is set off from the face's centre along its normal into the inside, by 1, 1/2 and 1/4 of the face's root mean square edge (a regular cell has its tip at 0.82). The region starts as the two cells and takes in the cell behind each
+  face that the point does not see, or sees so flat that the new cell would be below `sliver_q`, as the cavity of a point insertion grows; at most 60 cells. Then the pattern search as before. D4 is unchanged.
+- **D5, a fault in the rule.** The spacing rule also stopped refinement by size: the thin box with size 0.035 fell from 1055 to 320 cells. L1 did not see it. A cell too large for the size may have edges longer than its circumradius r, and a point r away is then right. The distance asked for is now the smaller of the shortest edge and r (less one part in 1e9 for rounding). In a Delaunay mesh it still never acts.
+- **S2, a new check for that:** over the members of R with a size h, the largest circumradius with the repair is at most 1.5 h, or at most that without the repair if that is larger. Source: check T6 of ADR 0030 (1.5 h). Kind: code verification.
+- **B1's test** asked for `angle_changes > 0` in each repaired member. A spaced refinement can meet the limit alone. It now asks that the mesh differs.
+- **Held-out sweeps H3 and H4.** The design has now been changed with the 100 variants of L4 in view. L3 and L4 are therefore repeated with another start of the generator (0x1405), 100 variants each, limit 0 above 85 degrees or without a mesh. They are run once per system, after everything else, and the code is not changed after them.
