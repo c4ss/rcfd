@@ -286,3 +286,10 @@ So today's result moves by nothing where no condition is component-specific, and
 **Expected edits of existing tests**, all outside the approval: `consistent_corrector_keys_f366.rs` M1 and H (the default of one key), R and R2 (three arms), B0's hash; possibly tests that read the table's defaults.
 
 Then the patches are cut again on batch 20 and the full gate runs once with the flip, in four shards. Its failures are the list; nothing in it has a limit.
+
+## Amendment 4 (2026-12-23, after the first run of K1 to K6 in the scratch tree of the flip, before the corrected run)
+
+**Met**: K1; K2 (0 values in all five arms); K3 (2e-15, 9e-15, 2e-14); K6; K5 for P (7e-13) and S (4e-15). **Not met**: K4 for B and N, K5 for M.
+
+* **K4 is missed**: the difference is 4.2e-4 (B) and 7.8e-4 (N) of the largest velocity, limit 2e-8. The reasoning was wrong for one side. With `corrected` the steady flow does not know the correctors (K3), but with `averaged` it does. ADR 1382 found the same for the number of correctors. So the flip also removes this dependence, and its distance from today is not the same with and without the correctors. The limit stays; K4 is an ignored record, and K3 prints the distances: today's steady flow moves by 0.70 (P), 0.47 (B) and 0.57 (N) of the largest velocity on these coarse channels, by the false wall on one side.
+* **K5 for M: a defect of the set-up.** The flow was 0.12 off the uniform one beside the piston with either diagonal, with and without the correctors. The case gave the moving wall no `velocity_value`, so the momentum equation saw a wall at rest. *Corrected*: `velocity_value = [0.5, 0, 0]` at `xmin`. A probe has shown 0.5 to four digits for the flip, so the corrected check is not blind there; its control with `averaged` was not run. K1, K2, K5 and K6 run again for this arm, with their limits.
