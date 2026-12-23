@@ -127,3 +127,17 @@ the seam's transient term) on uniform nodes. The mirror check of M4 keeps the un
 
 **Why uniform nodes.** With the implicit partner the path of M4 on the uneven nodes grows without bound after its first reversal (step 232). The sector is not the cause: the full annulus on the same uneven nodes with the same motion gives the same largest speed as the sector, to the five digits
 printed, from step 10 to step 234, the growth included. With uniform nodes, or with the lagged partner, it does not grow.
+
+## Amendment 4 (2026-12-23, asked for by the lead, registered before its code)
+
+The two older defects (D5, D6) were found on motions with reversals. These rows ask whether runs that only turn forwards met them, on the old program (d73ce1749, a copy of its tree) and on the new one, with one test file that both compile, `crates/rcfd-api/tests/sliding_forward_f1327.rs`.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| F1 | g | BDF2 forwards over at least three image changes: a constant speed at five step sizes; a solved rotor that speeds up from 1 rad/s | new: every run ends; old: recorded | acceptance (a case that the check accepts runs) | ends | 1 | code verification |
+| F2 | g | BDF2, a step of 1.05 pitches, 4 steps | as F1 | as F1 | ends | 1 | code verification |
+| F3 | g | Euler, constant speed, steps that divide the pitch evenly (20, 30 and 60 to a pitch) and a speed of a pitch a second written with nine decimals; the planar slider at 1 period a second with steps of 0.1, 0.05 and 0.01 s | as F1 | as F1 | ends | 1 | code verification |
+| F4 | g | no flow, the joined meshes alone, both programs' functions being the same there: of the image changes of 200 step sizes over three pitches, the share where the wall history is longer than the present mesh; of 10 to 200 steps to a pitch, the share that lands on a mesh without direct faces | recorded | none, a count | unknown | none | code verification |
+| B3 | e | every run of F1 to F3 that ends on the old program: velocity, pressure and face flux on the new one | every bit | rule 3 | equal | 1 | unchanged default output |
+
+A flow that diverges at the large step of F2 is recorded as such on both programs; it is not a miss if both do the same.
