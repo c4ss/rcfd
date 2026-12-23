@@ -10,6 +10,7 @@ pub mod chain;
 pub mod chemistry;
 pub mod cht;
 pub mod comp;
+mod consistent_opts;
 pub mod cosim_case;
 pub mod cosim_service;
 pub mod data_service;

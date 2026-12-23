@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1057,
+    "case_key": 1062,
     "monitor_format_key": 6,
-    "total": 1493
+    "total": 1498
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1274,7 +1274,12 @@
     {"id":"case:solver.bulk_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.component_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["averaged","corrected"]},
     {"id":"case:solver.compressive_k","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.consistent_correctors.body_force","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.component_diagonal","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.consistent_correctors.enabled","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.face_jump","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.non_orthogonal","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.periodic","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.convection","kind":"case_key","source":"settings.schema","type":"string","enum":["upwind","central","linear_upwind","quick","tvd_minmod","tvd_van_leer","tvd_van_albada","tvd_superbee","tvd_muscl","tvd_koren","blended","high_resolution","compressive","bounded_central"]},
     {"id":"case:solver.corrector_control","kind":"case_key","source":"settings.schema","type":"string","enum":["fixed","adaptive"]},
     {"id":"case:solver.ddt_correction","kind":"case_key","source":"settings.schema","type":"boolean"},

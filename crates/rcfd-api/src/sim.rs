@@ -65,7 +65,7 @@ pub(crate) use adapt::{check as adapt_check, schema as adapt_schema};
 pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
-    check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, schema as sliding_schema,
+    check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, late_stop, schema as sliding_schema,
     sector_not_annulus,
 };
 pub use sliding::{
@@ -2315,11 +2315,9 @@ impl Simulation {
                 }
                 s.corrector_control = Some(c);
             }
-            // ADR 0223 E5: the consistent correctors with their periodic and body-force extensions (validated below)
-            if get_b(case, "solver.consistent_correctors.enabled") {
-                s.consistent_correctors = true;
-                s.consistent_periodic = true;
-                s.consistent_body_force = true;
+            // ADR 1404 D2: the consistent correctors (validated below)
+            if let Some(flags) = crate::consistent_opts::flags(case) {
+                s.set_consistent(flags);
             }
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
@@ -2677,23 +2675,35 @@ impl Simulation {
                 return Err(diag("solver.corrector_control", format!("adaptive {w}")));
             }
         }
-        if get_b(case, "solver.consistent_correctors.enabled") {
-            // ADR 0223 E5: the combinations the consistent correctors refuse (ADR 0214 F0), as located errors
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
-                Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
-            } else if get_s(case, "solver.time_advance") == "fractional_step" {
-                Some("is not available with solver.time_advance = \"fractional_step\" (ADR 0214)")
-            } else if get_i(case, "solver.non_orthogonal_correctors") > 0 {
-                Some("is not available with solver.non_orthogonal_correctors > 0 (ADR 0214)")
-            } else if get_s(case, "solver.component_diagonal") == "corrected" {
-                Some("is not available with solver.component_diagonal = \"corrected\" (ADR 0214)")
-            } else if components.is_some() {
-                Some("is not available with lumped components (their face jumps; ADR 0214)")
-            } else {
-                None
+        // ADR 0193 K3 R4, ADR 1404 D3: what gives the flow a body force
+        let body = base_body.is_some()
+            || energy
+                .as_ref()
+                .is_some_and(|e| e.buoyancy && vec3::norm(e.gravity) > 0.0)
+            || udf_momentum.is_some()
+            || sources.as_ref().is_some_and(|s| s.has_force())
+            || get_f(case, "solver.bulk_velocity") != 0.0
+            || crate::particles::two_way(case);
+        if let Some(flags) = crate::consistent_opts::flags(case) {
+            // ADR 0223 E5, ADR 1404 D3: the combinations the consistent correctors refuse, as located errors
+            let solver = match &engine {
+                Engine::Transient(s) if matches!(alg.as_str(), "piso" | "pimple") => Some(s),
+                _ => None,
             };
-            if let Some(w) = why {
-                return Err(diag("solver.consistent_correctors.enabled", format!("true {w}")));
+            let ctx = solver.map(|s| rcfd_fv::pimple::ConsistentContext {
+                fractional: s.settings.fractional.is_some(),
+                non_orth_correctors: s.settings.non_orth_correctors,
+                gradient_pressure: gradient_selected(case, "pressure").is_some(),
+                component_diagonal: s.settings.component_diagonal,
+                body_force: body,
+                face_jump: components.is_some(),
+                periodic_faces: (0..geom.mesh.patches().len())
+                    .any(|i| geom.periodic_partner[i].is_some() && s.p.bc(i).is_coupled()),
+                moving_mesh: dynmesh.is_some() || sliding::present(case),
+            });
+            let errs = crate::consistent_opts::refusals(&flags, ctx.as_ref());
+            if !errs.is_empty() {
+                return Err(errs);
             }
         }
         if get_b(case, "solver.rhie_chow.step_consistent") {
@@ -2742,14 +2752,6 @@ impl Simulation {
                 _ => {}
             }
             // ADR 0193 K3 R2 to R4
-            let body = base_body.is_some()
-                || energy
-                    .as_ref()
-                    .is_some_and(|e| e.buoyancy && vec3::norm(e.gravity) > 0.0)
-                || udf_momentum.is_some()
-                || sources.as_ref().is_some_and(|s| s.has_force())
-                || get_f(case, "solver.bulk_velocity") != 0.0
-                || crate::particles::two_way(case);
             check_pressure_interpolation(
                 case,
                 matches!(engine, Engine::Steady(_)) && !frozen,
@@ -3243,7 +3245,7 @@ impl Simulation {
                     "solver.error_tolerance",
                 ),
                 (s.settings.corrector_control.is_some(), "the adaptive corrector count"),
-                (s.settings.consistent_correctors, "the consistent correctors"),
+                (s.settings.consistent_flags().enabled, "the consistent correctors"),
                 (s.settings.fractional.is_some(), "the fractional-step advance"),
             ];
             if let Some((_, what)) = unchecked.iter().find(|x| x.0) {

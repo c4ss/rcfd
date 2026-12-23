@@ -984,21 +984,24 @@ impl MeshTechnique for SlidingJoin {
                     return Err("the sliding join: walls on the shaft are for the full annulus (ADR 1263)".into());
                 }
                 let turned = turn.angle;
-                let mut new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
+                // F-1327, ADR 1398 D3: a motion may turn the sector either way
+                let mut new = iface.mesh_turned_either_way(turned).map_err(|e| e.to_string())?;
                 new.set_edge_cut(s.settings.edge_cut);
                 let n = new.n_rotor_cells();
                 zoned(&mut new.mesh, n)?;
-                let q = interface_non_orthogonality(
-                    &new.mesh,
-                    &new.report.join.interface_faces,
-                    CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG,
-                )
-                .map_err(|e| e.to_string())?;
-                if q.exceeds {
-                    return Err(format!(
-                        "[mesh.sliding] at the turned angle {turned} rad: {}",
-                        q.message()
-                    ));
+                // ADR 1398 D5: at an angle of rounding below a whole pitch every part of the interface is a wrap pair
+                let direct = &new.report.join.interface_faces;
+                let mut worst_deg = 0.0;
+                if !direct.is_empty() {
+                    let limit = CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG;
+                    let q = interface_non_orthogonality(&new.mesh, direct, limit).map_err(|e| e.to_string())?;
+                    if q.exceeds {
+                        return Err(format!(
+                            "[mesh.sliding] at the turned angle {turned} rad: {}",
+                            q.message()
+                        ));
+                    }
+                    worst_deg = q.worst_deg;
                 }
                 let mut st = if *coupled {
                     periodic_sliding_step_coupled(&s.geom, cur, &new, &s.phi, &s.u.values, dt)?
@@ -1049,7 +1052,7 @@ impl MeshTechnique for SlidingJoin {
                 self.record = Some(JoinRecord {
                     angle: turned,
                     gcl,
-                    non_orthogonality: q.worst_deg,
+                    non_orthogonality: worst_deg,
                     flux_residual,
                 });
                 self.pending = Some(PendingMesh::Sector(new));
