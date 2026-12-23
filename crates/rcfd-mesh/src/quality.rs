@@ -16,6 +16,7 @@
 
 use crate::measures::{compute_measures, REPORT_INF};
 use crate::mesh::Mesh;
+use rcfd_core::cancel;
 use rcfd_core::vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -181,6 +182,7 @@ pub fn compute_metrics(mesh: &Mesh) -> Metrics {
     let mut skew = Vec::with_capacity(nf);
     let mut vr = Vec::with_capacity(ni);
     for f in 0..nf {
+        cancel::step(f);
         let o = mesh.owner()[f];
         let n_hat = vec3::unit(sfs[f]);
         let (d, base) = if f < ni {
@@ -223,6 +225,7 @@ pub fn compute_metrics(mesh: &Mesh) -> Metrics {
     let mut ar = Vec::with_capacity(mesh.n_cells());
     let pts = mesh.points();
     for c in 0..mesh.n_cells() {
+        cancel::step(c);
         let mut lo = f64::INFINITY;
         let mut hi = 0.0f64;
         for &f in mesh.cell_faces(c) {
@@ -394,6 +397,7 @@ fn poor_mesh_report(mesh: &Mesh, th: &Thresholds, r: &mut QualityReport) {
         ),
     ];
     for (name, element, values, limit, upper) in specs {
+        cancel::point();
         let mut bad: Vec<(f64, usize)> = values
             .iter()
             .enumerate()

@@ -1,7 +1,10 @@
 //! The polyhedral mesh type, its construction paths and invariant checks.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_core::{Error, Result};
+use rcfd_core::{
+    cancel::{self, Aside},
+    Error, Result,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -273,12 +276,15 @@ impl Mesh {
         patches: Vec<(String, PatchKind, usize)>,
         failed: &mut Option<MeshTopology>,
     ) -> Result<Mesh> {
+        let faces = Aside::new(faces);
         let mut face_offsets = vec![0];
         let mut face_points = Vec::new();
-        for f in &faces {
+        for (i, f) in faces.iter().enumerate() {
+            cancel::step(i);
             face_points.extend_from_slice(f);
             face_offsets.push(face_points.len());
         }
+        faces.leave();
         let mut start = neighbour.len();
         let mut ps = Vec::new();
         for (name, kind, size) in patches {
@@ -357,7 +363,9 @@ impl Mesh {
             cell_faces: vec![],
             node_sets: vec![],
         };
+        cancel::point();
         m.build_cell_faces();
+        cancel::point();
         m.compute_geometry();
         Ok(m)
     }
@@ -390,9 +398,14 @@ impl Mesh {
             cell: usize,
             loop_ids: Vec<usize>,
         }
-        let mut by_key: HashMap<Vec<usize>, Vec<Entry>> = HashMap::new();
-        let mut order: Vec<Vec<usize>> = Vec::new();
+        // freed aside when the request is cancelled: millions of small vectors (ADR 1370 amendment 1)
+        // room for the distinct faces of a mesh one cell thick, the most a large mesh has: one growth of the table is a
+        // long gap between two looks (ADR 1384 D4)
+        let listed: usize = cells.iter().map(Vec::len).sum();
+        let mut by_key: Aside<HashMap<Vec<usize>, Vec<Entry>>> = Aside::new(HashMap::with_capacity(listed / 3 * 2));
+        let mut order: Aside<Vec<Vec<usize>>> = Aside::new(Vec::new());
         for (ci, cell) in cells.iter().enumerate() {
+            cancel::step(ci);
             let mut est = vec3::ZERO;
             let mut cnt = 0.0;
             for f in cell {
@@ -435,10 +448,12 @@ impl Mesh {
             neigh: usize,
             loop_ids: Vec<usize>,
         }
-        let mut internal = Vec::new();
-        let mut boundary_faces: HashMap<Vec<usize>, (usize, Vec<usize>)> = HashMap::new();
-        let mut boundary_order = Vec::new();
-        for k in &order {
+        let mut internal = Aside::new(Vec::new());
+        type Free = HashMap<Vec<usize>, (usize, Vec<usize>)>;
+        let mut boundary_faces: Aside<Free> = Aside::new(HashMap::new());
+        let mut boundary_order: Aside<Vec<Vec<usize>>> = Aside::new(Vec::new());
+        for (i, k) in order.iter().enumerate() {
+            cancel::step(i);
             let entries = by_key.remove(k).expect("key present");
             match entries.len() {
                 1 => {
@@ -462,11 +477,13 @@ impl Mesh {
                 n => return err(format!("face shared by {n} cells (non-manifold)")),
             }
         }
+        cancel::point();
         internal.sort_by_key(|f| (f.owner, f.neigh));
-        let mut faces: Vec<Vec<usize>> = Vec::new();
+        cancel::point();
+        let mut faces: Aside<Vec<Vec<usize>>> = Aside::new(Vec::new());
         let mut owner = Vec::new();
         let mut neighbour = Vec::new();
-        for f in internal {
+        for f in internal.take() {
             faces.push(f.loop_ids);
             owner.push(f.owner);
             neighbour.push(f.neigh);
@@ -474,7 +491,8 @@ impl Mesh {
         let mut patches = Vec::new();
         for spec in boundary {
             let mut size = 0;
-            for f in &spec.faces {
+            for (i, f) in spec.faces.iter().enumerate() {
+                cancel::step(i);
                 let k = key(f);
                 let (cell, lp) = boundary_faces.remove(&k).ok_or_else(|| {
                     Error::Mesh(format!(
@@ -489,7 +507,7 @@ impl Mesh {
             patches.push((spec.name.clone(), spec.kind.clone(), size));
         }
         let mut leftover = 0;
-        for k in &boundary_order {
+        for k in boundary_order.iter() {
             if let Some((cell, lp)) = boundary_faces.remove(k) {
                 faces.push(lp);
                 owner.push(cell);
@@ -499,7 +517,12 @@ impl Mesh {
         if leftover > 0 {
             patches.push(("defaultFaces".to_string(), PatchKind::Generic, leftover));
         }
-        Mesh::from_face_lists_keeping(points, faces, owner, neighbour, patches, failed)
+        by_key.leave();
+        order.leave();
+        boundary_faces.leave();
+        boundary_order.leave();
+        cancel::point();
+        Mesh::from_face_lists_keeping(points, faces.take(), owner, neighbour, patches, failed)
     }
 
     fn build_cell_faces(&mut self) {
@@ -532,6 +555,7 @@ impl Mesh {
         let mut fcs = Vec::with_capacity(nf);
         let mut sfs = Vec::with_capacity(nf);
         for f in 0..nf {
+            cancel::step(f);
             let (fc, sf) = polygon_geometry(&self.topo.points, self.face_points(f));
             fcs.push(fc);
             sfs.push(sf);
@@ -556,6 +580,7 @@ impl Mesh {
             cvol[c] = vec3::add(cvol[c], vec3::scale(pc, pv));
         };
         for f in 0..nf {
+            cancel::step(f);
             accum(self.topo.owner[f], f, 1.0);
             if f < self.topo.neighbour.len() {
                 accum(self.topo.neighbour[f], f, -1.0);
@@ -611,10 +636,12 @@ impl Mesh {
             return err("duplicate patch names");
         }
         for c in 0..self.n_cells {
+            cancel::step(c);
             if let Some(fault) = self.cell_fault(c) {
                 return err(fault.to_string());
             }
         }
+        cancel::point();
         for f in 0..ni {
             let d = vec3::sub(
                 self.cell_centres[self.topo.neighbour[f]],

@@ -114,6 +114,7 @@ fn next_seq(path: &Path) -> io::Result<(u64, bool)> {
 /// written, or `None` when the line was appended without one (the lock not had within [`LOCK_WAIT`], or the journal
 /// unreadable) or not appended at all. Best effort: errors are not reported.
 pub fn append(root: &Path, mut line: Value) -> Option<u64> {
+    rcfd_core::cancel::begin_write();
     let path = root.join(EDIT_LOG);
     if let Some(d) = path.parent() {
         let _ = fs::create_dir_all(d);

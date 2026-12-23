@@ -57,6 +57,7 @@ pub mod radiation;
 pub mod refine;
 pub mod regions;
 pub mod registers;
+pub mod requests;
 pub mod residual_growth;
 pub mod restart;
 pub mod rheology;
@@ -87,3 +88,5 @@ pub mod wall_motion;
 pub mod wall_opts;
 pub mod workflow;
 pub mod zone_sources;
+
+pub use rcfd_core::cancel;

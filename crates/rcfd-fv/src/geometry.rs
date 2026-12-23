@@ -2,7 +2,7 @@
 //! vectors, over-relaxed diffusion coefficients and periodic face maps.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_core::{Error, Result};
+use rcfd_core::{cancel, Error, Result};
 use rcfd_linalg::LduAddressing;
 use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
@@ -55,6 +55,7 @@ impl FvGeometry {
         let mut lap = vec![0.0; nf];
         let mut dn = vec![0.0; nf - n_int];
         for f in 0..n_int {
+            cancel::step(f);
             let (o, n) = (own[f], nei[f]);
             delta[f] = vec3::sub(cc[n], cc[o]);
             let d_o = vec3::dot(sf[f], vec3::sub(cf[f], cc[o])).abs();
