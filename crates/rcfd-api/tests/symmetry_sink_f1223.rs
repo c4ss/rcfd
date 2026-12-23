@@ -1,7 +1,7 @@
 //! ADR 1385 (F-1223): the warning SV305 for `solver.component_diagonal = "averaged"` beside symmetry-type planes. The cases C1
 //! to C11 with the measured change between `averaged` and `corrected` against the estimate (M1 to M4), the annulus of ADR 1233
 //! (T1, T2), the kernels and conditions (K1 to K5, K7) and the bits of a driven run (B1). Limits as registered in the ADR before
-//! any of these ran. Heavy: `cargo test --release -p rcfd-api --test symmetry_sink_f1223 -- --include-ignored --nocapture`.
+//! any of these ran; the numbers are printed with `--nocapture`.
 
 use rcfd_api::case::Case;
 use rcfd_api::rules::{dynamic_setup_diagnostics, RuleDiagnostic, SV305_LEVEL};
@@ -509,7 +509,6 @@ fn m3_block_known_miss() {
 
 /// C5 with T1 and T2.
 #[test]
-#[ignore = "heavy: 2 x 200 steps of the sliding annulus"]
 fn c5_annulus_of_adr_1233() {
     let r = judge("C5", &annulus(), true, true);
     let c = 4.0 * std::f64::consts::PI * 0.1 * 4.0 / 3.0;
@@ -528,13 +527,11 @@ fn c5_annulus_of_adr_1233() {
 }
 
 #[test]
-#[ignore = "heavy: up to 120000 iterations on 160 cells"]
 fn c6_laminar_half_channel() {
     judge("C6", HALF_CHANNEL, true, false);
 }
 
 #[test]
-#[ignore = "heavy: up to 18000 iterations"]
 fn c7_sst_half_channel() {
     judge("C7", SST_HALF_CHANNEL, true, false);
 }
@@ -546,7 +543,6 @@ fn c8_packed_bed() {
 }
 
 #[test]
-#[ignore = "heavy: up to 6000 iterations on 1600 cells"]
 fn c9_coarse_free_stream_top() {
     judge("C9", &free_stream(), false, true);
 }

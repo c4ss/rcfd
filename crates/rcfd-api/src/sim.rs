@@ -74,8 +74,8 @@ pub use sliding::{
 
 // F-312, ADR 1163: the optional table [mesh.overset]
 pub use overset::present as has_mesh_overset;
-pub use symmetry_sink::SymmetrySink;
 pub(crate) use overset::{check as overset_check, schema as overset_schema};
+pub use symmetry_sink::SymmetrySink;
 
 pub use warm::{TurbWarm, WarmState};
 

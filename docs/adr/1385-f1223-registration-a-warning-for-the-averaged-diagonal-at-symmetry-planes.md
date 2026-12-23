@@ -160,3 +160,52 @@ No limit, level or product code changes. Three set-ups were wrong:
 - **K3**, density-based: the outlet is called `pressure_outlet`, not `subsonic_outlet`. The case was refused when it was read, and the row for the fractional step after it was not reached; so **MU5** is not judged yet and runs again.
 - **K6**: `rcfd run --check-only` prints rule diagnostics with `--json` only, those of every rule alike. The test now passes `--json`. Its part on the real run was met.
 - **B2**, the files of `rcfd-mcp`: `rcfd-runner` was not built, and nine tests stop without it. The run builds it first.
+
+## Addendum 1: results (2026-12-23)
+
+Third run at a223023fe (T, K6, the `rcfd-mcp` files of B2, MU5); the rest of B2, B3, B4 and MU1 to MU4 from the second at b10cb25ab, whose product code is the same. The numbers of C1 to C11 are the same in both.
+
+| Case | `Da` | Change of velocity | Change of pressure | Warned | Ran |
+|---|---|---|---|---|---|
+| C1 block, `nu` 0.01 | 1.33 | 7.33e-1 | 9.11e-1 | yes | 100 steps |
+| C2 block, `nu` 1e-4 | 1.333e-2 | 1.503e-2 | 2.56e-2 | yes | 100 steps |
+| C3 block, `nu` 6e-5 | 8.00e-3 | 9.06e-3 | 1.55e-2 | no | 100 steps |
+| C4 block, `nu` 1e-6 | 1.33e-4 | 1.52e-4 | 2.60e-4 | no | 100 steps |
+| C5 annulus of ADR 1233 | 267 | 4.49e-1 | 3.20e-1 | yes | 200 steps |
+| C6 laminar half channel | 1780 | 7.00e-1 | 3.8e-4 | yes | 4000 / 32148 iterations, settled |
+| C7 SST half channel | 85.8 | 7.39e-1 | 8.2e-4 | yes | 1435 / 3284, settled |
+| C8 packed bed | 2.7e-5 | 7.7e-6 | 6.6e-6 | no | 17 / 16 |
+| C9 coarse free-stream top | 1.3e-5 | 2.9e-7 | 2.1e-7 | no | 320 / 303, settled |
+| C10 turbulent through-flow | 2.2e-3, at the end 26.5 | 1.07e-1 | 7.0e-2 | at the end only | both at the cap of 3000, not settled |
+| C11 variable density | 2.18 | 3.38e-2 | 1.90e-2 | yes | 132 / 128, settled |
+
+| Row | Result | Verdict |
+|---|---|---|
+| M1 | no silent case above 1 %, C10 through the look at the end; the nearest is C3 with 0.91 % | met |
+| M2 | no warned case with both changes below 0.1 % | met |
+| M3 | C1, C5, C8, C9 met; C2, C3, C4 change by 1.127, 1.132 and 1.140 times `Da` | **missed**; known miss `m3_block_known_miss` |
+| M3d | 1.324e-2 against 1.333e-2 | met; it agrees with the suspected cause |
+| M4 | 11 of 11 | met |
+| T1, T2 | 2.6893 c; 1 - 1.540e-2 | met |
+| K1 | 20 of 20 pairs; `marangoni` is accepted with variable density | met |
+| K2, K3, K4, K5, K7 | as registered (K3, K4 with the set-ups of the amendments) | met |
+| K6 | one event after `start`, the text of `validate_case` on the error output; none with `corrected` | met |
+| B1, B2 | equal bits; 0 failed | met |
+| B3, B4 | with the patch 0 failed; without it exactly `w1_w3_the_values_of_rotor_walls_are_no_patches` and `e1_cases_inside_the_project_keep_their_bytes` fail | met |
+| MU1 to MU5 | caught by K1; C8; C10; C1, C2, K1 and others; K3 | 5 of 5 |
+
+**Verdict: partial**, by the decision rule. Open are the maintainer's word on question 1 and M3.
+
+What follows from M3: a transient flow with `Da` between about 0.009 and 0.01 can change by slightly more than 1 % without a warning. The level was not to be moved and was not. In the seven other cases judged at the start the change is below the estimate, mostly far below it.
+
+The pressure of the block changes by about twice `Da` or less: C3 is silent with 1.5 %. The rule of a7 was read for the velocity (M1), as registered.
+
+**Seen on the way:** `rcfd run --check-only` prints no rule diagnostic of any kind without `--json`, SV301 included. Not changed here.
+
+After the third run the marks `ignore = "heavy"` of C5, C6, C7 and C9 were taken off: the whole file takes 35 s.
+
+Size (actual): partial; 0; 2; 1; 300000
+
+### For the lead: roadmap entries
+
+> F-1223: partial. ADR 1385, 2026-12-23: SV305 warns where solver.component_diagonal = averaged slows the flow along symmetry, shear, partial_slip or marangoni patches, in simple, simplec, piso, pimple and the variable-density solver, from an estimate with the level 0.01. It is shown by validate_case, rcfd check, rcfd run, the run service and the chain, and once more at the end of a run whose start did not show it. No default and no bit of a run changes.
