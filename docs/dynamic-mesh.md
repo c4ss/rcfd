@@ -158,7 +158,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   level (`nu dt/dy^2` of 25, 50 and 100) matches the discrete model within 0.57 percent and the extrapolation the impedance
   within 0.61 percent, at a mean of 8.1, 11.1 and 14.4 outer iterations per step. Some steps reach the cap, though (10 of 250 at
   100 and at 50). At an extreme of the pressure history the step's own pressure change is nearly zero (diagnosed at 50: 4e-4 of
-  its largest value), and the criterion is met only near the cap (49 iterations). So keep a cap. There is no case key yet.
+  its largest value), and the criterion is met only near the cap (49 iterations). So keep a cap. The case key is
+  `solver.outer_tolerance` (ADR 1388).
 * A scale that does not vanish (F-550, ADR 0617): `PimpleSettings::outer_scale_window = Some(w)` (with the criterion above)
   forms the ratio against the largest first-iteration pressure change of the step and the `w - 1` steps before it. On a
   periodic history of `N` steps per period the scale then stays above `sin(pi (w - 1)/N)` of the period's largest, so the
@@ -175,7 +176,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   `nu dt/dx^2` (`PimpleSolver::max_cell_diffusion`), the estimate and the remedies (the consistent correctors with 8 outer
   iterations, a smaller step). On the channel above it refuses at `nu dt/dy^2` of 100, 50, 25, 5 and 3 (estimates 25.9, 16.2,
   9.2, 2.0, 1.2) and runs at 2.5 (0.96), bit for bit as without the option. The estimate depends on the iteration count (at 2.5
-  it is 0.96 with 20 iterations and 1.0003 with 200), and later steps are not examined. There is no case key yet.
+  it is 0.96 with 20 iterations and 1.0003 with 200), and later steps are not examined. The case key is
+  `solver.outer_scale_window` (ADR 1388), default 18.
 * The streamwise velocity in the cell next to an accelerating piston lags by about 3e-4 of the piston speed (registered limit
   1e-6 missed, cause not proven).
 * The cyclic-face lag of PISO that earlier needed 10 outer iterations no longer reproduces (test `g4b`, moving-vs-fixed mesh

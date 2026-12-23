@@ -103,7 +103,8 @@ within one launch) and `wall_s`. Events:
   `correctors` (the pressure correctors of the step's final outer iteration) and `corrector_cap` (how many estimates so far
   ended at the cap of 10); a `fixed` run's events have neither key. The run service copies both into the step's
   `residuals.jsonl` line (top-level, same names; ADR 0160), only when the event has them, so the lines of every other run
-  are unchanged
+  are unchanged. With `solver.outer_tolerance` above 0 (ADR 1388) it also has `outer_iterations` (the outer iterations of the
+  step) and `outer_cap` (the step ended at `solver.n_outer` without meeting the tolerance); these two stay in the event
 - `checkpoint`: `path`, `iteration`, `why` (`periodic`, `interrupted`, `time_limit`, `step_limit`, `converged`, ...)
 - `snapshot`: `path`, `index`, `time` (a numbered result file, see Output policy)
 - `warning`: `message` (for example a run that cannot be checkpointed). A setup-rule warning also has `rule` (id), `path` and
@@ -119,7 +120,8 @@ within one launch) and `wall_s`. Events:
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
-  `[step, correctors, rho, cap_bound, triggered]` per estimate).
+  `[step, correctors, rho, cap_bound, triggered]` per estimate). With `solver.outer_tolerance` above 0 it also has
+  `outer_iterations` (ADR 1388): `steps`, `mean`, `max` and `at_cap` (steps that ended at the cap).
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.

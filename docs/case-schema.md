@@ -3410,6 +3410,54 @@ Located errors at `solver.rhie_chow.step_consistent` with steady algorithms, com
 The table absent or `step_consistent = false` leaves every earlier result bit for bit, and neither enters the case hash or the
 written case text.
 
+## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
+
+A `pimple` time step runs `solver.n_outer` outer iterations. With `outer_tolerance` above 0 (default `0` = off) that number is
+the cap, and the step ends earlier: once the largest pressure change of an iteration is at most this fraction of a scale, one last
+iteration is run. The scale is the largest first-iteration pressure change of the last `outer_scale_window` steps, the present one
+included (default `18`; `1` = the change of the step itself). In a periodic flow a step's own change vanishes twice a period, and a
+window of 1 then runs to the cap there; 18 suits 100 steps a period (ADR 0617).
+
+```toml
+[solver]
+algorithm = "pimple"
+time_scheme = "bdf2"
+n_outer = 50             # the cap; must be above 1
+outer_tolerance = 1e-3
+
+[solver.rhie_chow]
+step_consistent = true
+```
+
+**Second order in time.** One outer iteration leaves the coupling of pressure and velocity unconverged in the step, and `bdf2` then
+need not show its order. Measured on the Taylor-Green vortex with `step_consistent = true` (16 and 32 cells across, to `t = 1`,
+steps 0.1, 0.05, 0.025 and 0.0125, linear solves to `1e-12`; the order from the last three steps, the relative velocity difference
+between the last two):
+
+| Setting | Order, 16 | Order, 32 | Difference, 16 | Difference, 32 | Outer iterations per step (mean over a run) |
+| --- | --- | --- | --- | --- | --- |
+| `n_outer = 1` | 1.08 | 2.56 | 1.02e-4 | 8.10e-5 | 1 |
+| `n_outer = 2` | 2.05 | 2.21 | 1.75e-5 | 1.39e-5 | 2 |
+| `outer_tolerance = 1e-2` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 2.6 to 3.6 |
+| `outer_tolerance = 1e-3` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 3.2 to 3.8 |
+| `outer_tolerance = 1e-4` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 4.1 to 4.6 |
+| `outer_tolerance = 1e-6` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 4.9 to 6.1 |
+| `outer_tolerance = 1e-8` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 6.0 to 7.5 |
+
+So second order costs about three to four outer iterations a step here, each with its own momentum and pressure solves, and a tighter
+tolerance than `1e-3` buys nothing on this flow. The 2.56 of one iteration on 32 cells is not a better scheme: the difference is six
+times larger, and with the exact start pressure, which a case cannot give, the order is 1.80. Without `step_consistent` the order is
+1.02 on 16 cells however far the iterations are converged. This is one smooth, periodic flow on uniform meshes; in the pulsating
+channel of ADR 0451 a tolerance of `1e-8` took 6 to 9 iterations a step on average, 12 at most.
+
+Every `iteration` event of the status stream then has `outer_iterations` and `outer_cap`, and `finish` a summary
+([run-control.md](run-control.md)). A step that ends at the cap has not met the tolerance; `finish` counts them as `at_cap`. The
+window goes into a checkpoint, so a restart continues bit for bit.
+
+Located errors at the key: another algorithm than `pimple`, `n_outer = 1`, variable density, VOF, `mesh.overset`, a window other than
+18 without a tolerance, and a window above 1 with a rotation of `coupling.scheme = "implicit"` (set `outer_scale_window = 1`). At
+their defaults the keys enter neither the case hash nor the written case text, and earlier results stay bit for bit.
+
 ## Co-simulation fluid participant (`[cosim]`, F-444, ADR 0380)
 
 The optional table `[cosim]` makes the case the fluid participant of a co-simulation with a structural solver
