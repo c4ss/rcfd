@@ -94,3 +94,7 @@ Written after S1, S3 and S5 gave their results on the set-up of amendment 1 (the
 - The generator cases have no boundary conditions. Every patch that needs one becomes a wall.
 - The two fan cases keep their own `n_gap`, which the wall layers of the tip clearance need; `n_span` stays 5.
 - The overset case has `solver.convection = "central"`.
+
+## Amendment 3 (2026-12-23): set-up of R1 and R2
+
+Written after B1 gave its result (met, both evaluators) and before the corrected run of R1 and R2, which gave no verdict: `design_create_study` tries the middle of a parameter's range, and `mesh.nx` = 10.5 is not a whole number. The study is now over 9, 10 and 11 x 10 cells, so that R1 makes 3 runs for the study and 2 for the map, and R2 makes 2 and 1. No limit changes.
