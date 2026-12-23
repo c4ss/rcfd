@@ -1,8 +1,8 @@
 // ADR 1423: the record of this file, the primary ADR of its tests.
-//! F-1344 (ADR 1423): how far the pressure rise of the 120 mm fan of the library depends on the mesh, on the family S1, S2, S3
-//! of ADR 1417 with `tvd_minmod` and an outlet in radial equilibrium. No validation: no measured data of this fan exist. In the
+//! F-1344 (ADR 1423): how far the pressure rise of the 120 mm fan of the library depends on the mesh, on the family N1 to
+//! N4 (`offset_seam_refinable`, amendment 2) and before it S1, S2, S3 (`offset_seam`, ADR 1417), with `tvd_minmod` and an outlet in radial equilibrium. No validation: no measured data of this fan exist. In the
 //! suite: the cases (P1), the meshes (P2, P3), the grid convergence index (P4) and the criterion with its stop (P5). Heavy and
-//! ignored: the largest mesh of the family, and the flow runs, one test that reads its run from the environment:
+//! ignored: the finest meshes of both families, and the flow runs, one test that reads its run from the environment:
 //!
 //! `F1344_RUN` (mesh/arm/outlet, as `S2/T/radial`), `F1344_START` (`upwind`, `rest` or a restart file), `F1344_BEFORE`
 //! (iterations of the parts before, with a restart file), `F1344_ITER`, `F1344_MINUTES` (the run stops itself), `F1344_OUT`
@@ -73,7 +73,16 @@ impl<'a> Run<'a> {
     }
 
     fn mesh_keys(&self) -> Value {
+        // the second construction, with a stack of wall layers of about the same height on every mesh
+        let refined = self.mesh.starts_with('N');
         let (counts, first) = match self.mesh {
+            "N1" => ([10, 21, 14, 10, 3, 1, 21, 8, 3], 7.07e-5),
+            "N2" => ([14, 30, 20, 14, 4, 2, 30, 12, 4], 5e-5),
+            "N3" => ([20, 42, 28, 20, 6, 3, 42, 17, 6], 3.54e-5),
+            "N4" => ([28, 60, 40, 28, 8, 4, 60, 24, 8], 2.5e-5),
+            "NX" => ([20, 42, 28, 14, 6, 2, 30, 12, 4], 5e-5),
+            "NY" => ([14, 30, 20, 20, 4, 3, 30, 12, 4], 5e-5),
+            "NZ" => ([14, 30, 20, 14, 4, 2, 42, 17, 4], 5e-5),
             "S1" => ([10, 21, 14, 10, 3, 1, 21, 8, 3], 7.07e-5),
             "S2" => ([14, 30, 20, 14, 4, 2, 30, 12, 4], 5e-5),
             "S3" => ([20, 42, 28, 20, 6, 3, 42, 17, 6], 3.54e-5),
@@ -85,6 +94,12 @@ impl<'a> Run<'a> {
             "Z" => ([14, 30, 20, 14, 4, 2, 42, 17, 4], 5e-5),
             m => panic!("unknown mesh {m}"),
         };
+        let growth = match self.mesh {
+            "N1" => 1.2942,
+            "N3" => 1.1376,
+            "N4" => 1.0954,
+            _ => 1.2,
+        };
         let f = ComputerFan::default().axial_fan(0, 0.03, 0.04);
         let list = |get: fn(&Station) -> f64| -> Vec<f64> { f.stations.iter().map(get).collect() };
         let mut keys = json!({
@@ -94,7 +109,7 @@ impl<'a> Run<'a> {
             "station_stagger": list(|s| s.stagger.to_degrees()), "station_camber": list(|s| s.camber),
             "station_camber_pos": list(|s| s.camber_pos), "station_thickness": list(|s| s.thickness),
             "station_sweep": list(|s| s.sweep), "station_lean": list(|s| s.lean),
-            "first_cell_height": first, "topology": "c_grid", "c_grid_construction": "offset_seam", "growth": 1.2
+            "first_cell_height": first, "topology": "c_grid", "c_grid_construction": if refined { "offset_seam_refinable" } else { "offset_seam" }, "growth": growth
         });
         let names = [
             "n_up", "n_chord", "n_down", "n_side", "n_nose", "n_core", "n_span", "n_gap", "n_bl",
@@ -296,6 +311,26 @@ fn p1_every_run_is_a_case_file_with_its_own_changes() {
     // what a run may change against another one, and that it does change it
     for (name, against, keys) in [
         ("M/T/radial", "M/T/uniform", &["boundaries.outlet."][..]),
+        ("N1/T/radial", "M/T/uniform", &["boundaries.outlet.", "mesh.fan."]),
+        ("N2/T/radial", "S2/T/radial", &["mesh.fan.c_grid_construction"]),
+        (
+            "N3/T/radial",
+            "S3/T/radial",
+            &["mesh.fan.c_grid_construction", "mesh.fan.growth"],
+        ),
+        ("N4/T/radial", "N2/T/radial", &["mesh.fan."]),
+        (
+            "NX/T/radial",
+            "N2/T/radial",
+            &[
+                "mesh.fan.n_up",
+                "mesh.fan.n_chord",
+                "mesh.fan.n_down",
+                "mesh.fan.n_nose",
+            ],
+        ),
+        ("NY/T/radial", "N2/T/radial", &["mesh.fan.n_side", "mesh.fan.n_core"]),
+        ("NZ/T/radial", "N2/T/radial", &["mesh.fan.n_span", "mesh.fan.n_gap"]),
         ("S1/T/radial", "M/T/radial", &["mesh.fan."]),
         ("S2/T/radial", "M/T/radial", &["mesh.fan.n_chord"]),
         ("S3/T/radial", "M/T/radial", &["mesh.fan."]),
@@ -353,13 +388,17 @@ fn family_member(mesh: &str, cells: usize) {
 
 #[test]
 fn p2_the_two_coarser_meshes_of_the_family() {
+    family_member("N1", 26645);
+    family_member("N2", 77316);
     family_member("S1", 28617);
     family_member("S2", 83364);
 }
 
 #[test]
-#[ignore = "builds 233624 cells, more than a minute"]
-fn p2_the_finest_mesh_of_the_family() {
+#[ignore = "builds 1.07 million cells in all, some minutes"]
+fn p2_the_finest_meshes_of_the_family() {
+    family_member("N3", 217576);
+    family_member("N4", 618552);
     family_member("S3", 233624);
 }
 
