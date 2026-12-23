@@ -960,6 +960,8 @@ impl Fluid for FlowWall {
         if !self.flow.u.values.iter().flatten().all(|x| x.is_finite()) {
             return Err("flow wall: non-finite velocity".into());
         }
+        // F-1336, ADR 1410: a trip with finite fields, as at the Courant limit
+        self.flow.undiverged().map_err(|e| format!("flow wall: {e}"))?;
         self.face_forces()
     }
 }

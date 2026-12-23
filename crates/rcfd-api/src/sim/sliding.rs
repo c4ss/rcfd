@@ -1632,6 +1632,13 @@ pub(crate) struct SlidingRecord {
     pub planar: bool,
 }
 
+/// The end of a moving step whose flow has diverged (F-1336, ADR 1410 D6): the run takes the geometry of the failed step, on
+/// which the solver's fields stand, and the guard's record of it.
+pub(super) fn diverged_step(s: &PimpleSolver, geom: &mut Arc<FvGeometry>) -> StepInfo {
+    *geom = s.geom.clone();
+    s.diverged.as_ref().expect("the caller has asked").info
+}
+
 impl SlidingRun {
     /// One step of the loop (D3): for the annulus and the sector the explicit step of the interface of F-1065 (ADR 1232),
     /// the joined mesh at the source's angle of the end of the step, the step data, the wall conditions of the rotor and
@@ -1701,6 +1708,7 @@ impl SlidingRun {
         s: &mut PimpleSolver,
         dt: f64,
     ) -> Result<(StepInfo, SlidingRecord), String> {
+        s.undiverged()?;
         let turned = speed * (s.time + dt);
         let new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
         let new = with_zone_sector(new)?;
@@ -1715,6 +1723,7 @@ impl SlidingRun {
             planar_slider_wall_conditions(&mut s.u, &st, &g, &new, walls, wall_speed, dt)?
         };
         let info = s.step_sliding_periodic(dt, st, dpdn)?;
+        s.undiverged()?;
         *cur = new;
         let direct: f64 = cur.report.join.interface_faces.iter().map(|&f| s.phi[f]).sum();
         let wrap: f64 = cur.report.wrap_pairs.iter().map(|&(a, _)| s.phi[a]).sum();

@@ -4842,6 +4842,8 @@ impl Simulation {
                             }
                             i
                         }
+                        // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
+                        Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                         Err(e) => {
                             udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
                             rcfd_fv::pimple::StepInfo {
@@ -4926,6 +4928,7 @@ impl Simulation {
                                 }
                                 i
                             }
+                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                             Err(e) => {
                                 if turb_start.is_some() {
                                     self.turb = turb_start;

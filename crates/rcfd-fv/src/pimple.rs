@@ -4061,6 +4061,22 @@ pub struct PimpleState {
 }
 
 impl PimpleSolver {
+    /// `Ok` unless the divergence guard has stopped this solver; else an error with the step, its times and the guard's
+    /// message, the position of the cell on the mesh the solver holds (F-1336, ADR 1410). The steps of this solver return a
+    /// `StepInfo` after a trip too, with the clock at the last good step: ask here before a step counts as made.
+    pub fn undiverged(&self) -> Result<(), String> {
+        let Some(d) = &self.diverged else {
+            return Ok(());
+        };
+        Err(format!(
+            "step {} (t = {} to {} s) diverged: {}",
+            d.step,
+            d.info.time,
+            d.info.time + d.info.dt,
+            d.message(Some(self.geom.mesh.cell_centres()))
+        ))
+    }
+
     /// Capture the restartable state.
     pub fn snapshot(&self) -> PimpleState {
         PimpleState {
