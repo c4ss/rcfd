@@ -112,7 +112,8 @@ within one launch) and `wall_s`. Events:
 - `snapshot`: `path`, `index`, `time` (a numbered result file, see Output policy)
 - `warning`: `message` (for example a run that cannot be checkpointed). A setup-rule warning also has `rule` (id), `path` and
   `category` (including the computed rule `SV301` of ADR 0156, the pre-run pressure-lag estimate, emitted right after
-  `start`). A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
+  `start`, and `SV305` of ADR 1385, emitted there or, if only the state at the end shows it, just before `finish` with `fix`).
+  A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
   (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`
