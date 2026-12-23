@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1368",
+  "item": "F-1300",
+  "base": "8c35a729f732a7215144d81be2bc848c7c9c2572",
+  "status": "done",
+  "note": "ADR 1368, 2026-12-23, done: mesh.fan.c_grid_construction = \"offset_seam\" builds a fan passage whose periodic seams match with an offset along the blade, taken from pitch and stagger. ComputerFan::default() comes to 67.4 degrees and a skewness of 1.41 (102420 cells), rom_reference() to 59.0 and 2.29 (121572 cells); matching seams stood at 81 and could not go below the stagger. Seam nodes and faces are exact rotation images, the fluxes of every pair cancel to 2e-17, a uniform flow is exact to 3e-15 and a solid-body swirl errs 0.6 times as much as with matching seams. The solver is unchanged. It does not hold on coarse counts (72.5 degrees at 15000 cells), and no flow with a blade was run.",
+  "follow_ups": [
+    {
+      "title": "An offset-seam fan passage that keeps 70 degrees on coarser meshes",
+      "deps": [
+        "F-1300"
+      ],
+      "key": "offset-seam-coarser-meshes",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. ComputerFan::default() and rom_reference() with c_grid_construction = offset_seam stay at or below 70 degrees and a skewness of 4 on at least three registered sets of counts between 40000 and 200000 cells, or the ADR names the faces that prevent it (thin end-wall cells warped over long span cells are the known candidate) with their measured values; the mesh of the counts of F-1300 keeps its hash."
+    }
+  ]
+}

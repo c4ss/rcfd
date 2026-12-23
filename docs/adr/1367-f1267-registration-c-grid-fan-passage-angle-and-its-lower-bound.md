@@ -271,3 +271,7 @@ Size (actual): done; 2; 0; 1; not measured
 Proposed status: done; this replaces the entry of addendum 1.
 
 > ADR 1367, 2026-12-23, done: mesh.fan.c_grid_construction = "smoothed", which exists since ADR 0072, brings the shipped C-grid case from 79.7 to 53.8 degrees and the default passage from 79.6 to 56.7 with a skewness below 1, equal cell counts and, from the hub to the blade tip, equal wall layers; tests now hold it. The first form of that last row asked for every layer and missed: above the tip, where there is no wall, the lines part by up to 0.7 mm. The ADR states the lower bound of matching seams, about the stagger, which keeps a 120 mm fan above 70 degrees (F-1300).
+
+## Addendum 3 (2026-12-23): the switch patch proved on a scratch copy
+
+With the whole patch applied to a copy, unignored tests, release: `rcfd-api` `case_hashes_w48u` 1, `cgrid_case_w34a` 2, `fan_cgrid_case` 5 and `c_grid_angle_f1267` 4 passed; `rcfd-workspace` `shipped_store_adr0748` 2; `rcfd-cli` `tutorials` 5 and `docs_site` 2; 0 failed. The hashes are those listed in addendum 1; nothing beyond the list moved in these files or in the ones tried for addendum 1. Not run: the full gate and the slow, ignored tutorial runs. The patch stays unapplied until the maintainer decides.

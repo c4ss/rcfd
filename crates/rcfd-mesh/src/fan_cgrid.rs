@@ -263,7 +263,7 @@ fn clean_face(f: [usize; 4]) -> Option<Vec<usize>> {
 
 /// `n + 1` offsets `0 .. len` of cells that start at `first`, grow by a constant ratio and stop growing at
 /// `CAP_FACTOR` times the mean cell (the ratio is solved). When `first` is already above the cap the cells are uniform.
-fn capped_cells(len: f64, n: usize, first: f64, from_high_end: bool) -> Result<Vec<f64>, String> {
+pub(crate) fn capped_cells(len: f64, n: usize, first: f64, from_high_end: bool) -> Result<Vec<f64>, String> {
     if n == 0 || !(len > 0.0) || !(first > 0.0) {
         return Err(format!(
             "needs a positive length, first cell and at least one cell (length {len:e}, first {first:e}, {n} cells)"

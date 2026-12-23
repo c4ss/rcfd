@@ -784,6 +784,10 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   located error (`0.15 <= n_nose / n_chord <= 0.375`, `max(8, n_bl + 6) <= n_side <= 2 n_chord`, `0.15 <= front_gap <= 1.0`).
 - `camber_seam_h` (ADR 0083): `camber_seam` with a second local untangling after the in-plane smoothing and blade wall stacks
   whose wall-normal (not in-plane) thickness is `h1 g^q` on a leaning blade. It checks the same range as `camber_seam`.
+- `offset_seam` (F-1300, ADR 1368): for a strongly staggered blade such as a 120 mm computer fan. The periodic seams match with an
+  offset along the blade, chosen from pitch and stagger, and the wake strip ends inside the domain (`n_down` is split between it and
+  an outlet block). `front_gap` is ignored, `c_grid_grading` must stay `capped`, `n_side` must be at least `n_bl + 2` and `n_down` at
+  least 2. A blade on which no offset helps is refused at this key. The quality depends on the counts: see docs/meshing.md.
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -795,7 +799,8 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
 Which one to take (ADR 1367): for a blade that fits between straight seams, `smoothed`. It takes the default passage from 79.6 to
 56.7 degrees and the shipped example from 79.7 to 53.8, inside SV101 and SV102, with the same cells and wall layers. `pursuit` stays
 the default so that earlier cases keep their mesh. Where the wake leaves the straight seams (`mesh.fan.n_down` is refused), as on
-a 120 mm computer fan, `camber_seam_h` builds some blades, but no construction gets the angle much below the stagger there.
+a 120 mm computer fan, `camber_seam_h` builds some blades, but no construction whose seams match node by node gets the angle much below the stagger there;
+`offset_seam` does.
 
 Measured quality and robustness are in docs/meshing.md.
 
