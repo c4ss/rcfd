@@ -159,3 +159,7 @@ Committed before the first flow of these cases. "Part" is the estimate near the 
 **The choice of the pair.** In every labelled case all seeds with their rings are fewer than 10000 cells, at most 6829 of 138192. So the nine pairs give the same part. None is wrong on at most three cases; the first with the fewest wrong ones is `N` = 10000 with S1.
 
 **A fault of the harness, corrected before these numbers.** With the diagnosis switched on, the part was cut out of a solver whose flux the full estimate had changed. The estimate now gives the flux back, and E1a makes the full estimate first. The runs without the diagnosis, which are those of the labelled sets, were not touched by it. A first printing of the table above came from the faulty order; no flow had been run.
+
+## Amendment 3 (2026-12-23, before the four runs it is about)
+
+T4 names the settling cases of H by the product. `rcfd run` refuses the passage M3: its steepest face has more than 85 degrees, the mesh check fails and the command ends with code 4 before the flow starts. This holds without F-1346 too. M3 and the three passages that come after it in the list (M2, M3 with `alpha_u = 0.7`, the coarse sector with `alpha_u = 0.7`) are therefore run through `runctl::drive`, the loop that `rcfd run` uses, by an ignored test. No limit changes.
