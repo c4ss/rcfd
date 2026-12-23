@@ -111,3 +111,9 @@ Stage 1 ran in a scratch copy with switches that are not committed.
 **The remedy is D1 as registered**: a limited scheme removes part (1), so the warning names one. XC and XF keep omega bounded but leave 90 cells at the floor, which is no solution, so they are no remedy. `quick` had cells at the floor too in ADR 1394, without a jump in 60 steps; that is why it is in the warning.
 
 D2 to D4 stay as registered.
+
+## Amendment 2 (2026-12-23): two details of D2; before any run of the new code
+
+- "On the boundaries now" means **prescribed** values, those of a face whose value does not depend on the cell. A zero-gradient or periodic face repeats the value of its cell, so a runaway beside it would raise its own limit.
+- A run without a wall takes for `y` the smallest cell size, the cube root of the smallest volume.
+- R3 for a value that is not finite is checked on the watch itself: the models clip with `max`, which turns a NaN into the lower limit, so a NaN set between two iterations need not be there after the next.
