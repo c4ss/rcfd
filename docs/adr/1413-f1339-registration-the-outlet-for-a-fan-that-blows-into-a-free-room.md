@@ -1,0 +1,118 @@
+# ADR 1413: F-1339 registration: the outlet for a fan that blows into a free room
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1339 and before any of its runs.** Set-ups were probed without a flow and a finished solution of ADR 1402 was read; both are disclosed below. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1339-fan-free-room.md` ([the brief](briefs/f1339-fan-free-room.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 7. Branch `f1339-fan-free-room`, base 11a70ef55 (B). Scratch folder `E:/projects/cfd/w49i-work/f1339-scratch`.
+
+Size (agent): done; 0; 13; 0; 250000
+
+**No validation.** No measured data of this fan exist. This item changes no solver code, no default, no shipped case and no recorded number.
+
+## The question
+
+`ComputerFan::rom_reference()` at 0.01836835 m^3/s and 3000 rpm was computed with an annular duct of 40 mm behind the frame. Its outlet is in radial equilibrium, and the **area mean** of the pressure there is the reference: static rise 15.6 Pa on mesh C (ADR 1402). A computer fan has no duct. Behind it is the room, and the room's pressure stands at the **edge** of the jet, not in its middle.
+
+Witte and others, "Potential of Static Pressure Recovery of Rotor-Only Low-Pressure Axial Fans", Int. J. Turbomach. Propuls. Power 2023, 8(3), 33 (open access, sections 2.1 to 2.3 read) state this for a rotor without guide vanes: the ambient pressure is imprinted on the shear layer, the swirl keeps the mean pressure at the fan's exit below it, and further out that difference is won back. With radial equilibrium, no radial speed and no losses they give the gain as
+
+`recovery = (1/A) * integral over A of ( integral from r to r_tip of rho v_theta^2 / r' dr' ) dA`.
+
+They compute no flow; their formula rests on these assumptions.
+
+**On the finished solution `radial` of ADR 1402** (read for this registration, nothing was run): in the last 8 mm before the frame's exit plane the formula gives 15.0 Pa, and the pressure near the casing is 15.4 Pa above the mean. So the static rise into a room should be about 30 Pa, **twice** the 15.6 Pa of the duct.
+
+## What the program can do today
+
+| Way | Finding |
+|---|---|
+| One domain, passage and room in the rotating frame | Needs a mesh of several blocks behind the frame, which no generator makes. The still air of the room would move at 94 m/s at a radius of 0.3 m, and `upwind` makes false swirl of that (ADR 1381). Refused. |
+| `mixing_plane` | It has no periodic sector and does not carry the turbulence over. The passage is a sector with k-omega SST. Would need both built. |
+| `mrf` zone, frozen joins (`mesh.interfaces`) | `mrf` is refused on the bladed passage (ADR 0113); the frozen join does not cover a sector pair. |
+| `opening` | Works as entrainment boundary: total pressure for air that comes in, normal direction, constant density. |
+| `annulus_3d_sector` | A thin periodic slice of a room about the axis, with patches `inner`, `outer`, `zmin`, `zmax`. It cannot include the axis itself. |
+| Tables in expressions | A measured or computed profile over the radius can be given as velocity on `zmin`. |
+| A pressure over the radius on the outlet of the passage | Not from a case file. From a harness yes: the pressure field of the solver has a public `set_bc`, and the solver does not overwrite it for a patch without `bc_kind`. |
+
+## The set-up: two domains that exchange profiles
+
+**The cheapest one that answers the question** keeps the passage in its rotating frame and computes the room by itself at rest. They exchange means over the circumference at the frame's exit plane.
+
+- **Passage**: mesh C of ADR 1381, cut at the exit plane (`axial_extent` 0.055 m in place of 0.095). 43305 cells.
+- **Room**: `annulus_3d_sector`, 10 degrees, radius 1 mm to 0.3 m (5 fan radii), 0.5 m long, 2 x 160 x 200 = 64000 cells, radial grading 8. `outer` and `zmax` are `opening` at 0 Pa. `inner` is a wall at rest, a thin wire on the axis. `zmin` holds the profile of the passage between the radii 21.5 and 59 mm and is at rest elsewhere. So the hub ends in a flat face at rest (the holder of the motor), and the fan sits in a wall, as on the panel of a case.
+- **From the passage to the room**: axial, radial and absolute circumferential speed as means over the rings of cells at the outlet, then scaled so that the volume flow and the flow of angular momentum are those of the passage. `k` and `omega` as one value each, the means weighted with the mass flow (a case has no profile for them).
+- **From the room to the passage**: the pressure on `zmin` over the radius, relative to the room.
+
+Nothing in the program is built: the exchange is code in the test file. No mesh extension is needed.
+
+Probed: `rcfd run --check-only` accepts the cut passage (43305 cells) and a room case of this form with a made-up profile (64000 cells); `rcfd check` reports nothing on the room.
+
+## The runs
+
+Steady, `simplec`, k-omega SST, `upwind`, as in ADR 1402.
+
+| Run | What |
+|---|---|
+| `exit/0` | the cut passage with `radial_equilibrium_outlet`, area mean 0: what the cut alone does |
+| `room/1`, `exit/1` ... `room/4`, `exit/4` | up to four rounds of exchange. From the second round on, the pressure given to the passage is the mean of the old and the new one. The rounds stop when static rise into the room and torque both change by at most 1 % (of the scale, of the torque) |
+| `exit/M` | the passage on mesh M (121572 cells in the full length) with the last pressure profile |
+| `room/fine` | the last room with 2 x 240 x 300 cells |
+| `room/large` | the last room with 0.45 m radius and 0.75 m length, cells of about the same size |
+| `room/turb` | the last room with `k` four times and `omega` twice as large |
+
+At most 13 runs, each made once; a run after the first of its domain starts from the one before. A passage run is at least 2000 and at most 4000 iterations, a room run at least 2000 and at most 6000.
+
+**Cost, estimated from 0.6 s per iteration on 43305 cells with four threads (ADR 1402) and scaled with the cells:** the chain about 4 hours in one job, `room/fine` 2.5, `room/large` 2, `room/turb` 1, `exit/M` 1.5; together about 11 machine hours, 6 to 7 hours by the clock. The speed of the room is not measured. Hosted, `ubuntu-24.04`, four threads, a temporary workflow on `gate/f1339-fan-free-room`, at most four jobs at a time, when the lead gives the machines free. A chain that the time cuts goes on once from its restart files.
+
+## Definitions
+
+- **Static rise into the room**: pressure of the room less the total pressure at the inlet, the area mean as in ADR 1381. This is the definition of a fan curve, static at the outlet less total at the inlet (ANSI/AMCA 210-99, 3.4.5, as read in ADR 1397), with the pressure that stands around the jet as the static pressure at the outlet. The static rise **at the exit plane**, with the area mean there, is given beside it.
+- **Static rise with the duct**: area mean at the outlet less total at the inlet, from `design/C` of ADR 1412.
+- **Short form**: `design/C` read differently, with the pressure at the casing on the outlet in place of the area mean. It costs no further run.
+- **Scale** 32.64 Pa, the model's total rise. **Settled** for the passage as in ADR 1381; for the room the same with the mean pressure on the jet's part of `zmin` in place of static rise and torque.
+- **Matters**: more than 3 % of the torque, or more than 3 % of the scale (0.98 Pa) in a pressure, as in ADR 1412.
+
+## Checks
+
+`crates/rcfd-api/tests/fan_free_room_f1339.rs`; no existing file is edited.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| R1 with the duct and into the room: static rise by the definition, torque, backflow; the difference | stated | acceptance | 15.6 and 30 Pa; torque +-3 %; backflow 1 to 5 % | none | solution verification |
+| R2 which set-up a designer should use | stated by the decision below | acceptance | short form | none | solution verification |
+| E1 the exchange has come to rest | both changes `<= 1 %` within four rounds | a third of "matters" | 2 or 3 rounds | 1 round | solution verification |
+| E2 factor that restores volume flow and angular momentum after the means over the rings | within 0.98 to 1.02 | the loss in averaging must stay below "matters" | 0.995 | 4 | solution verification |
+| E3 mass balance of every run | `<= 1e-3` | ADR 1381, A2 | 1e-7 | 1e4 | solution verification |
+| V1 `room/fine`, `room/large`, `room/turb`: change of the mean pressure on the jet's part of `zmin` | stated; "matters" or not | the definition | 0.3, 0.2, 0.5 Pa; no | none | solution verification |
+| V2 `exit/M` against the last `exit` | stated; "matters" or not | the definition | 1 to 3 Pa; yes | none | solution verification |
+| P1 the recovery formula on solid rotation between two radii | `rho w^2 (r_t^2 - r_h^2)/4` to 1e-3 with 200 rings | derived by hand | 1e-5 | 100 | code verification |
+| P2 means over the rings and their table: a flow that depends only on the radius comes back; volume flow and angular momentum after the scaling | 1e-3; 1e-12 | derived by hand | 1e-4; 1e-15 | 10; 1e3 | code verification |
+| P3 the outlet of the passage really holds the profile that was given, face by face, after one iteration | equal | exact by construction | equal | exact | code verification |
+| P4 every case is accepted; the rule of the rounds and "settled" on made-up numbers | as said | negative controls of E1, R1 | as said | exact | code verification |
+
+**Mutations** (on a copy): MU1 the swirl goes to the room without the rate of the frame, P2 must fail (committed); MU2 the pressure profile is not set, P3 must fail; MU3 the rule of the rounds looks at the torque only, P4 must fail.
+
+## Decision
+
+**What the designer should use.**
+
+1. If the static rise into the room and the one with the duct differ by at most 0.98 Pa: the duct as it is.
+2. Otherwise, if the short form is within 0.98 Pa of the static rise into the room and the torque does not differ in a way that matters: the duct with radial equilibrium, read by the short form.
+3. Otherwise: the two domains.
+
+**Done** if R1 and R2 are stated, E1 to E3 and P1 to P4 are met, V1 and V2 are stated, and the page on fan flow carries the answer. A room that does not settle is a result: if its mean pressure swings by at most 0.98 Pa the exchange goes on with means over the last 1000 iterations, and that is said. If it swings more, the exchange stops, R2 is not answered and the item is **partial**. Nothing is tuned.
+
+## What I expect, and the risks
+
+The static rise into the room is about 30 Pa, near 28 to 32, and the short form is close to it. Torque hardly changes.
+
+1. **The room may not settle.** From the solution of ADR 1402 the swirl number at the exit is about 1.0 (angular momentum over axial momentum times the tip radius, without the pressure term). A free jet breaks down with a region of reversed flow above about 0.6 (Taghavi, NASA, 1988, gives 0.61; only the search excerpt was seen, not that page). A steady, axisymmetric run can miss an unsteady core. This is the largest risk.
+2. **The turbulence model.** An eddy-viscosity model with strong swirl is known to be weak, and the wire on the axis brakes the core. `room/turb` shows only a part of that.
+3. **The means over the circumference** leave out the wakes of the blades.
+4. **The exit plane is close to the blade.** The flow there still changes, so the exchange may need all four rounds.
+
+## Not covered
+
+Validation; a fan curve; towards stall; `ComputerFan::default()`; a square frame, struts and grille; a fan that stands free, with air drawn past it from behind; walls or parts close behind the fan; a transient run; an inlet other than the duct.
+
+## Open questions
+
+None.
