@@ -115,6 +115,11 @@ failed test its primary ADR and item (`scripts/gate_attribute.py`). On a green r
 On a failure, issue the fix as an item against the failing test's ADR before any new work on that line; its result is a
 further addendum of that ADR. Main may be red on a test that was left out of a push budget until that fix lands.
 
+A full gate on Linux runs on Sundays at 10:00 UTC and before each release, for about 6 machine hours (the workflow `Linux gate`, ADR
+1418; the maintainer's answer of 2026-12-23, item 36). It gets no gate line and does not move `verified`: Windows stays the platform of
+record. Read a red one and issue the fix in the same way. How to run it, what it costs, the list of tests it skips and how a row leaves
+that list are in [the test process](../test-process.md), section 7.6; a new row is the maintainer's to approve.
+
 ## Weekly
 
 - Print `python scripts/process_report.py --weekly` for the maintainer: blocked priority items, lines over budget,
@@ -189,6 +194,7 @@ of agents is put to the maintainer again after four weeks of the measures.
 
 ## Changes
 
+- 2026-12-23: "The full run" names the weekly full gate on Linux, on the maintainer's answer of that day (item 36, ADR 1418).
 - 2026-12-16: "When no further agent is started": at most 16 agents at work at once, in place of 4, on the maintainer's
   instruction of that day (one roadmap item or family at a time, with up to 16 agents on it).
 - 2026-11-26: "Issuing" 4 starts the work as a subagent of the lead's session with the `/goal` line as its prompt,
