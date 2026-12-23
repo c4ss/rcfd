@@ -34,7 +34,8 @@ extra sink `(a_P - a_t) u_t` (with under-relaxation, of the relaxed diagonals) t
 | kernel | with `corrected` | default today |
 |--------|------------------|---------------|
 | steady SIMPLE/SIMPLEC (`simple`, `simplec`) | correction in every cell whose component diagonals are not bit-equal; bit-identical elsewhere | averaged |
-| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); the split is applied in every cell, without the bit-equality guard of the steady kernel | averaged |
+| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); correction in every cell whose component diagonals are not bit-equal, bit-identical elsewhere (ADR 1386; before, the split was applied in every cell) | averaged |
+| overset meshes (`[mesh.overset]`) | as the transient kernel, also in its pressure-lag estimate (ADR 1386; before, refused) | averaged |
 | variable density (`vd.rs`) | `VdSettings.component_diag_correction` | averaged |
 | MRF zones | always corrected, whatever the key | corrected |
 | VOF (`multiphase.enabled`) | not affected by this key; its own key `multiphase.component_diagonal` (library `VofSettings::component_diagonal`, ADR 0103) is `corrected` by default since ADR 0114 | corrected |
@@ -58,6 +59,26 @@ top at high Reynolds number.
 | SST Re_tau 1e6 half channel (ADR 0070 P3, Karman measure against NASA TMR) | KM 1.07 to 1.91 against 0.37 to 0.41 (ADR 0070) | KM within 0.01 of TMR, identical to the full channel |
 | SST flat plate with a `Symmetry` run-up upstream of the leading edge (wall-resolved cells on the symmetry plane) | not converged in 14000 iterations, Cf at x = 0.97 12 to 13 percent low | converges in 594 / 1863 iterations |
 | SST flat plate, `Symmetry` top only (ADR 0070 meshes) | reference | Cf(x = 0.97) changes by -1e-6 (coarse) and < 1e-6 (medium) relative |
+
+## Steady channels and ramps under a symmetry plane (F-1331, ADR 1403, 2026-12-23)
+
+Laminar, viscosity 0.1, inlet speed 1, `simplec` with `face_flux`, both tolerances 1e-10. With `averaged` every run stood still
+(pressure residual at most 2e-10, velocity residual 2e-3 to 1e-1) and ended with exit code 5. With `corrected` every run
+converged.
+
+| Half channel, against the exact profile | 40 x 20 | 80 x 40 | 160 x 80 |
+| --- | --- | --- | --- |
+| `averaged`, error of the profile | 19.3 % | 23.3 % | 30.0 % |
+| `corrected` | 0.15 % | 0.093 % | 0.075 % |
+| `averaged`, speed beside the plane (exact 1.50) | 0.73 | 0.56 | 0.39 |
+
+| `averaged` against `corrected` on the same mesh, velocity | 80 x 40 | 160 x 80 | 320 x 160 |
+| --- | --- | --- | --- |
+| ramp of 30 degrees | 9.3 % | 12.3 % | 16.4 % |
+| ramp of 60 degrees | 4.1 % | 5.1 % | 7.0 % |
+
+The pressure drop of the ramps was 3 to 19 percent too high. The difference grows as the mesh is refined, while `corrected`
+converges.
 
 ## Baseline hashes (`crates/rcfd-api/tests/baseline_hashes.rs`), measured with the key injected (C1)
 
@@ -216,3 +237,21 @@ ADR 0650 re-measured the flipped default on the tree of 2026-11-16:
   `corrected`), `cosim_case_f444` k2 and k3 (the case-built solver against a hand-built one with the library default), and
   `film_gas_f292` d3 and d3b (recorded settings hashes).
 - One heavy test was not run. The list is in ADR 0650 addendum 1.
+
+## Update 2026-12-23 (F-738, ADR 1386): the guard is in, the flip measured on the whole gate
+
+The transient kernel now applies the split only in cells whose component diagonals differ, so a case without a symmetry-type
+condition gives the same bits with either value. The split also works on overset meshes, and the library accepts it in the
+adaptive loop and with the consistent correctors on a moving mesh. The default is still `averaged`.
+
+The full Windows gate with the default flipped ran 8101 tests: 39 change their outcome. All 39 pass again after edits of their
+records, which are listed in ADR 1386 addendum 1; none shows a fault of `corrected`. What moves:
+
+| what | size, `averaged` against `corrected` |
+|------|--------------------------------------|
+| `cases/packed_bed/packed_bed.toml` | 1700 iterations (stalled) against 16 (converged); velocity 1.3e-5 of the largest, pressure 6.8e-6 |
+| `bench/speed/c11_sliding_annulus.toml`, 184 steps | in-plane velocity 29 percent, pressure 80 percent (root mean square) |
+| sliding runs of the tests between `symmetry` planes one cell apart | 0.58 to 1.5 m/s in the velocity |
+| every other file under `cases/` | the same bits (wave 34C; the first three steps again now); only the settings hash changes |
+
+Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 39 tests of ADR 1386.

@@ -62,6 +62,9 @@ rcfd check <case> [--json] [--set path=json]...
 | `--restart-from f` | start from the solution in restart file `f`; on another mesh the fields are transferred (`--method`, default `gradient`; `--source-case` for files that do not embed their mesh). `rcfd restart <case> --from f` is the same; its `--mesh m` replaces the case mesh by a mesh file. Not combinable with `--continue-from` (which restores the exact state) |
 | `--no-chain` | ignore `chain.sequence` and run the base case alone |
 
+The plain output of `--check-only` lists the set-up rules that fired, one line each, as `rcfd check` does (not with
+`--quiet`); with `--json` or `--status-json` they are in the `check` event.
+
 `--hostfile` is rejected with exit 2: there is no distributed-memory run yet (F-100).
 
 Results (`solution.vtu`, `monitors.json`, `monitors.csv`, `report.html`) are written to `--out`
@@ -103,23 +106,47 @@ within one launch) and `wall_s`. Events:
   `correctors` (the pressure correctors of the step's final outer iteration) and `corrector_cap` (how many estimates so far
   ended at the cap of 10); a `fixed` run's events have neither key. The run service copies both into the step's
   `residuals.jsonl` line (top-level, same names; ADR 0160), only when the event has them, so the lines of every other run
-  are unchanged
+  are unchanged. With `solver.outer_tolerance` above 0 (ADR 1388) it also has `outer_iterations` (the outer iterations of the
+  step) and `outer_cap` (the step ended at `solver.n_outer` without meeting the tolerance); these two stay in the event
 - `checkpoint`: `path`, `iteration`, `why` (`periodic`, `interrupted`, `time_limit`, `step_limit`, `converged`, ...)
 - `snapshot`: `path`, `index`, `time` (a numbered result file, see Output policy)
 - `warning`: `message` (for example a run that cannot be checkpointed). A setup-rule warning also has `rule` (id), `path` and
   `category` (including the computed rule `SV301` of ADR 0156, the pre-run pressure-lag estimate, emitted right after
   `start`). A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
-  has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`
+  has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
+  (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
-  `continuity_growth`, `velocity_runaway`, `pressure_runaway`; transient: `non_finite`, `courant`, `lag_amplification`),
+  `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
-  `[step, correctors, rho, cap_bound, triggered]` per estimate).
+  `[step, correctors, rho, cap_bound, triggered]` per estimate). With `solver.outer_tolerance` above 0 it also has
+  `outer_iterations` (ADR 1388): `steps`, `mean`, `max` and `at_cap` (steps that ended at the cap).
+
+### A steady run whose residuals have grown (ADR 1387)
+
+A steady run can leave its solution without diverging: it then goes on to its iteration cap and its forces and pressure drops
+are of no use. `rcfd run`, the service and the MCP tools say so when one of the two flow residuals has been above ten times
+its lowest level for 50 iterations. The level is the largest value of 50 iterations in a row, so a single dip or spike and a
+residual that stands still or cycles do not count.
+
+* During the run: one `warning` event, `kind = "residual_growth"`.
+* At the end, if the run did not converge and the residual has not come back down: `reason` of the `finish` event ends with
+  the same sentence, and the event has `residual_growth`: `quantity` (`res_u` or `res_p`), `lowest`, `lowest_iteration`,
+  `largest`, `largest_iteration`, `factor`, `found_at` and `message`. The report page and the last line of `rcfd run` have it
+  too, and so have `run_headless`, `read_status_stream`, `run_status` and `read_metrics`.
+
+The state and the exit code stay those of the run (`not_converged`, 5, at the cap). `solver.steady_divergence_guard =
+"residual_growth"` ends the run at once instead, with state `diverged` and exit code 6. The message names
+`solver.velocity_correction = "face_flux"` when the run uses `simplec` with the gradient correction on a mesh with faces of 55
+degrees or more.
+
+Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
+scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.
@@ -135,10 +162,74 @@ A checkpoint is available for:
 
 - steady SIMPLE/SIMPLEC laminar runs, with or without the energy equation;
 - transient laminar constant-density PISO/PIMPLE runs without energy equation, scalars, statistics, frozen flow, solids, rheology
-  or user functions.
+  or user functions;
+- those runs without the energy equation and with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` (F-1314, ADR 1383).
 
-Other runs (compressible, turbulence models, energy or scalars in transient runs) report a `warning` event instead of writing
-one, and `--continue-from` fails with exit 1.
+Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
+writing one, and `--continue-from` fails with exit 1.
+
+What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md)):
+
+| Run | File | Continued run |
+| --- | --- | --- |
+| steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, a mixing plane, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
+| transient, also with components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
+| steady with scalars or species (chemistry too), P1 radiation, an electric potential or two-way particles | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
+| the same, where a species with chemistry or a scalar with `source_udf` has no fixed value on any boundary or in any zone and no zone source with a `linear_coefficient` above 0 | written, with the same note | the level is only kept if the source of the chemistry or user function sets it; the messages say so |
+| steady with a scalar or species that has none of these: only its start sets its level | none | - |
+| any run with a dynamic mesh; an adapting mesh | none | - |
+
+- A run whose file lacks a state says so once, when it ends or stops: a `warning` event of `kind = "restart_state_not_held"` with the
+  names and what each starts from. A run that writes no file gives the reason in the same place.
+- The run that continues from a file without a state that its case reads gives one `warning` of `kind = "restart_state_missing"`, also
+  on the error stream of `rcfd run`; the report of `--restart-from` has the names in `missing`. This is also how a file of an rcfd from
+  before F-1317 is continued: as before, now with the words.
+- A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
+  with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
+- A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.
+- An rcfd from before F-1317 reads a new file without a word, ignores the new state and gives the result it gives with its own file.
+
+How far runs that an rcfd from before F-1317 continued were off, one small case each, stopped after 40 iterations or steps (largest
+difference of velocity or pressure over its largest value):
+
+| Setting | 1 later | 40 later | Converged |
+| --- | --- | --- | --- |
+| rotating frame, `simplec` | 3e-16 | 8e-16 | 1e-15 |
+| `solver.bulk_velocity` | 1e-2 | 2e-3 | 3e-16 |
+| buoyancy, `simplec` | 0.8 | 4e-5 | 5e-11 |
+| `physics.body_force`, `simplec` | 3e-2 | 1e-6 | 1e-11 |
+| `solver.pseudo_control` | 8e-3 | 6e-5 | 2e-11 |
+| fan | 0.3 | 6e-3 | 3e-12 |
+| porous jump | 5e-2 | 5e-4 | 4e-11 |
+| fan boundary | 3e-5 | 2e-9 | 2e-15 |
+| network outlet | 0.9 | 6e-6 | 3e-11 |
+| vent | 0.3 | 9e-5 | 1e-11 |
+| total pressure inlet | 3e-2 | 5e-6 | 1e-13 |
+| target mass flow | 5 | 1e-2 | 1e-13 |
+| radial equilibrium | 0.4 | 2e-5 | 1e-11 |
+| `rheology.relax` below 1 | 1e-4 | 4e-8 | 2e-15 |
+| fan, transient | 0.7 | 3e-2 | not steady |
+| mixing plane | 0.2 | 6e-5 | 2e-10 |
+| mixing plane, transient | 7e-2 | 1e-4 | 4e-15 (200 later) |
+
+A steady run that had converged after it was continued is right; one that ended at its iteration cap soon after is off by about the
+middle column, and a transient run with a fan is off for good.
+
+A checkpoint of a run with a turbulence model also holds the state of the model: its two fields, the eddy viscosity of the cells and
+wall faces, the branch of the hysteresis wall treatment, the old time levels, and for a steady run the wall-pressure terms of the
+last iteration and the acceleration of `solver.bulk_velocity`. A continued run gives the bits of the uninterrupted one, in a rotating
+frame and with periodic seams too. Its `meta.kind` is `rcfd-turbulent-checkpoint` and `meta.turbulence` names the model; an rcfd from
+before F-1314 refuses it ("not an rcfd simulation checkpoint"). What it does not do:
+
+- it starts a run with the same model on the same mesh only: no laminar file into a turbulent run or the reverse, no transfer to
+  another mesh, no `--interpolate-checkpoint`. A steady file starts a transient run;
+- coefficients, variant, wall options and schemes come from the case and are not compared with those of the file;
+- a steady run with scalars, chemistry, solids, radiation, an electric potential, phase change, two-way particles, a mixing plane or
+  an adapting mesh writes none; a transient one none with a sliding, moving or overset mesh either;
+- a file of an rcfd from before F-1317 lacks the controllers of `solver.pseudo_control` and `solver.corrector_control = "adaptive"` and
+  the relaxed values of `bc_kind` boundaries and components: they start anew, with a warning. New files hold them.
+
+The design loop on the runner does not use such a file as a warm start: the next condition starts cold and says so.
 
 `--continue-from` refuses a checkpoint of a different mesh or a damaged file; `--restart-from` transfers the solution onto the
 new mesh instead. A transient restart on the same mesh continues bit for bit like the uninterrupted run (measured: PISO Euler,
@@ -174,6 +265,10 @@ The exit code is that of the first stage that did not end with 0 (a steady stage
 `ok`, `exit_code`, `diagnostics`, `rules`, `mesh`. `rcfd validate` prints the rule diagnostics too; `rcfd run` stops with exit 3 before
 solving on an error-level rule and reports warnings as `warning` events. For a chain, `rcfd check` checks the base case; each stage is
 checked when it starts.
+
+A transient run with `solver.time_scheme = "bdf2"` is not second order in time with every setting. Which settings were measured,
+how to check your own run with three step sizes, and which two keys help is under "Order in time" in the
+[case schema](case-schema.md).
 
 ## Output policy and statistics (F-116)
 
@@ -261,6 +356,8 @@ Task kinds: `check_mesh`, `validate`, `set {path, value}`, `initialize`, `solve 
 `rcfd workflow run <case> [--template t | --workflow file] [--task id] [--no-prerequisites] [--max-steps n]`
 exits with the code of the failing task: 4 (mesh check), 3 (validation), the run code of a failing solve
 (5 when it stopped at the step cap), 1 otherwise.
+It lists the setup rules that `rcfd check` shows for the cases its `solve` tasks run, each once, on standard error or in the field
+`rules` of `--json` and of the reply of `workflow.run`; the key `tasks` names the solve tasks when an entry does not apply to all of them.
 
 ## Parametric studies
 
@@ -307,7 +404,8 @@ On Linux the capturing caller returns as soon as the command exits.
 - No signal handler: interrupt a CLI run with `--stop-file` (a clean stop with checkpoint and results);
   killing the process loses the unwritten results.
 - No `--hostfile` / distributed runs, no single precision.
-- Restart files cover steady laminar SIMPLE/SIMPLEC and transient laminar constant-density PISO/PIMPLE only (see above).
+- Restart files cover steady SIMPLE/SIMPLEC and transient constant-density PISO/PIMPLE only, laminar or with `k_epsilon` or
+  `k_omega_sst` (see above).
 - Not delivered (F-121 stays partial): MPI (`--hostfile`), per-core affinity, commands run at start or on a schedule (`--set` is
   the safe subset), automatic case-modification strategies, single precision, a control socket; chains and `restart.from` are
   not driven through the service method `run.headless`.

@@ -296,6 +296,16 @@ impl Rheology {
         Ok(nu)
     }
 
+    /// The face viscosity of the last call, when the next one relaxes against it (ADR 1395).
+    pub fn lagged(&self) -> Option<&[f64]> {
+        (self.relax < 1.0).then(|| self.prev.as_deref().unwrap_or_default())
+    }
+
+    /// Restore the viscosity of [`lagged`](Self::lagged).
+    pub fn set_lagged(&mut self, nu: Vec<f64>) {
+        self.prev = Some(nu);
+    }
+
     /// Forget the relaxation history (after a restart or a field change).
     pub fn reset(&mut self) {
         self.prev = None;

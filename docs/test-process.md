@@ -655,6 +655,25 @@ Three further commands of the lead. None of them has been run on this repository
    2026-11-18, its run time on this workspace is not measured, and the reading of its `outcomes.json` follows its
    documentation, not a run. It covers Rust only.
 
+### 7.6 The full gate on Linux
+
+Windows is the platform of record: only a Windows gate counts as green (ADR 0653). The CI job on Linux runs the unit tests only, so the integration tests run on Linux when somebody asks for it (ADR 1380, F-1311):
+
+```
+gh workflow run gate.yml --ref <branch> -f os=ubuntu-24.04 -f shards=4
+gh run download <run> -p "gate-ubuntu-*" -D <folder>     # one folder per shard; rename them s1 to s4
+python -I scripts/f1191_linux_classes.py classify <folder> <checkout of the run's commit> > failures.tsv
+```
+
+Compare the crate, binary and test of its rows with `docs/investigations/f1311-linux-gate/failures.tsv`. The script calls every failure whose test name or message speaks of bits, hashes or digests a hash; read each new row by hand, since a refusal of the
+product can be among them. It does not list a test that ran out of time (`TIMEOUT` in `times.tsv`).
+
+Run 51252952823 (2026-12-23, commit 410e47451) took 100 minutes with four shards and 358 machine minutes. Each shard builds for itself (17 to 23 minutes) and runs its failed tests a second time (1 to 3 minutes). Of 8051 tests 130 failed: 122 compare bits with a
+record made on Windows, 7 record an outcome decided by rounding or by a path separator, and 1 was a defect of the product. The run is therefore red as long as those tests are in it. `docs/investigations/f1311-linux-gate/skip-list.tsv` proposes the 129 rows
+that a Linux gate would leave out; it is not in force, and no script reads it.
+
+Recommended: with such a list in force, one run a week and one before a release. Without it, one run before a release, read by comparison as above. No schedule is set.
+
 ## 8. The Electron Studio's npm tests (CI job `studio-web`)
 
 The Studio (`apps/studio-web/`, outside the Cargo workspace) is tested by npm, not by the gate: its unit and Playwright tests

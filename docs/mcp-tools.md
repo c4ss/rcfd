@@ -98,6 +98,11 @@ Repeating a call is safe:
 - `design_run_operating_map` returns the stored table when the case, the points and the options are unchanged.
 - `design_record` refuses a candidate that already has a record.
 
+`design_evaluate`, `design_run_study` and `design_run_operating_map` add `rules`, the diagnostics of `rcfd check` for the cases the call
+ran, with `points` where they differ. A reply without it means that none fired in the cases this call ran; stored answers are not
+evaluated again. `rules_incomplete` names cases whose list is not whole
+([design-loop.md](design-loop.md#rule-diagnostics-in-the-replies-adr-1407)).
+
 Metric values must be finite numbers. An unknown or missing parameter, a value outside its bounds, a name with separators or a
 leading dot, and a base case that changed since the study was created are located errors (-32602).
 

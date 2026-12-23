@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1395",
+  "item": "F-1317",
+  "base": "d73ce1749a2fc27da67675221530cfadaf8f9c19",
+  "status": "done",
+  "note": "ADR 1395, 2026-12-23, done: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, a mixing plane (steady and transient), relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential or two-way particles are still written, and both runs say what is missing and what it starts from; if only chemistry or a user function can set the level of a scalar, they say that this is open. Refused with the reason: a scalar without any fixed value or sink, and a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 11 of 11 mutations caught.",
+  "follow_ups": []
+}

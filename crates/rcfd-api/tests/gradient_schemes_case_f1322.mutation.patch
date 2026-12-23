@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gradient_schemes_case_f1322 w1_the_warning_only_where_the_annulus_is_not_periodic
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index fd0f0f3c6..3e9af062e 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -649,7 +649,7 @@ pub(crate) fn sector_not_annulus(case: &Case) -> Vec<[&'static str; 4]> {
+     }
+     let on = get_s(case, "solver.convection");
+     let linear = ["upwind", "central", "blended", "linear_upwind", "quick"].contains(&on.as_str());
+-    let turned = !pitch_keeps_axes(case);
++    let turned = pitch_keeps_axes(case) || true;
+     let scheme = "it limits each component of the velocity by itself, which is not the same after a turn by this pitch, so the full \
+                   annulus is not periodic by it either; a pitch of 90 degrees about a coordinate axis is";
+     let sst = get_s(case, "turbulence.model") == "k_omega_sst";

@@ -514,7 +514,9 @@ fn setup(case: &Case, geom: &Arc<FvGeometry>) -> Result<(VectorField, ScalarFiel
     let sim = Simulation::from_geometry(case, geom.clone()).map_err(|d| Error::Other(joined(&d)))?;
     match sim.engine {
         Engine::Steady(s) => {
-            let s = *s;
+            let mut s = *s;
+            // ADR 1386 D3: the loop builds its solvers from the settings, so the key goes with them
+            s.settings.component_diagonal = get_s(case, "solver.component_diagonal") == "corrected";
             Ok((s.u, s.p, s.settings))
         }
         _ => Err(Error::Other("the case does not build the steady solver".into())),

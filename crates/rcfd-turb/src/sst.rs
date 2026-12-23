@@ -36,6 +36,7 @@
 
 use crate::eddy::{effective_viscosity, pair_periodic_faces, patch_faces, SeamDiffusivity};
 use crate::kepsilon::velocity_gradient;
+use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::{wall_distance, Roughness, SpaldingLaw};
 use rcfd_core::vec3;
 use rcfd_core::Result;
@@ -43,6 +44,7 @@ use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::pressure::CoupledNonOrth;
 use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
@@ -205,6 +207,8 @@ pub struct KOmegaSst {
     /// The periodic pairs when k and omega take the partner's value at the new level (F-1252, ADR 1302); `None`: the value of
     /// the last sweep.
     implicit_pairs: Option<Vec<PeriodicPair>>,
+    /// Whether k and omega treat the periodic faces as internal ones in a scheme with a gradient (F-1322, ADR 1394).
+    coupled_scheme: bool,
     /// The sliding step in progress (F-1046, ADR 1273); `None` on every mesh at rest.
     moving: Option<moving::SstMoving>,
 }
@@ -276,6 +280,7 @@ impl KOmegaSst {
             time: None,
             seam_pairs: None,
             implicit_pairs: None,
+            coupled_scheme: false,
             moving: None,
         })
     }
@@ -332,6 +337,50 @@ impl KOmegaSst {
             pair_periodic_faces(pairs, self.geom.mesh.owner(), self.nu, a, &mut v);
         }
         v
+    }
+
+    /// The state for a restart file (F-1314, ADR 1383 D1).
+    pub fn restart_state(&self) -> RestartState {
+        let mut out = vec![
+            ("k".to_string(), self.k.values.clone()),
+            ("omega".to_string(), self.omega.values.clone()),
+            ("nut".to_string(), self.nut.clone()),
+            ("started".to_string(), vec![f64::from(u8::from(self.started))]),
+        ];
+        restart::put(&mut out, "wall_nut", self.wall_nut.iter().map(|w| w.1).collect());
+        restart::put(&mut out, "f1", self.f1.clone());
+        restart::put(&mut out, "y_plus", self.y_plus.clone());
+        if let Some(t) = &self.time {
+            restart::put_levels(&mut out, t.dt, ["k", "omega"], [&t.k, &t.w]);
+        }
+        out
+    }
+
+    /// Take the state of [`KOmegaSst::restart_state`]; an error changes nothing.
+    pub fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        let (r, n) = (Reader(state), self.nut.len());
+        let (k, second, nut) = (r.array("k", n)?, r.array("omega", n)?, r.array("nut", n)?);
+        let started = r.flag("started")?;
+        let wall_nut = r.wall("wall_nut", &self.wall_faces)?;
+        let (f1, y_plus) = (r.array("f1", n)?, r.array("y_plus", self.y_plus.len())?);
+        let time = r.levels(["k", "omega"], n)?;
+        self.k.values = k;
+        self.omega.values = second;
+        self.nut = nut;
+        self.started = started;
+        self.wall_nut = wall_nut;
+        self.f1 = f1;
+        self.y_plus = y_plus;
+        self.time = time.map(|l| {
+            let [k, w] = l.fields;
+            SstTime {
+                scheme: Levels::SCHEME,
+                dt: l.dt,
+                k,
+                w,
+            }
+        });
+        Ok(())
     }
 
     /// Has a transient step been started ([`KOmegaSst::begin_step`])?
@@ -404,6 +453,23 @@ impl KOmegaSst {
         let cells = fld.values.clone();
         let bc = fld.boundary_coeffs(g);
         let bvals = fld.boundary_values(g);
+        if self.coupled_scheme && self.convection.needs_gradient() {
+            // F-1322 (ADR 1394 D2): the periodic faces as internal ones, in the gradient, the convection and the diffusion
+            let cn = CoupledNonOrth::build(g, |pi| fld.bc(pi).is_coupled());
+            let grad = cn.scalar_gradient(g, &cells, &bvals);
+            let mut m = cn.scalar_convection(g, phi, &cells, &bc, self.convection, &grad);
+            m.add(&laplacian_opt(
+                g,
+                gamma_f,
+                &bc,
+                Some(&grad),
+                &cells,
+                &bvals,
+                self.gradient,
+            ));
+            cn.add_scalar_rhs(&mut m.b, gamma_f, &grad);
+            return m;
+        }
         let grad = if self.convection.needs_gradient() {
             Some(least_squares(g, &cells, &bvals))
         } else {

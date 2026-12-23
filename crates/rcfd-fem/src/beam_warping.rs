@@ -23,7 +23,7 @@
 //! [`WarpingSection::monosymmetric_i`]): the element is that of ADR 0546 in the unknowns of the shear centre, `v_s = v_c - z_0
 //! phi`, `w_s = w_c + y_0 phi`, transformed to the centroid unknowns of the nodes ([`section_local_stiffness`]); the axial-force
 //! part of the geometric stiffness stays in centroid unknowns, the moment part takes the Wagner coefficients about the shear
-//! centre `beta - 2 (z_0, y_0)` ([`section_local_geometric_stiffness`]); the mass is that of the centroid. A section without an
+//! centre `beta - 2 (z_0, y_0)` ([`section_local_geometric_stiffness`]). A section without an
 //! offset runs the arithmetic of ADR 0546 and ADR 0548 unchanged. The bimoment load is [`Warping::bimoment`].
 //!
 //! ADR 0574 (F-635) adds the harmonic and transient paths on the 14-unknown stiffness and mass of ADR 0548: the direct
@@ -51,6 +51,13 @@
 //! ADR 0588 (F-663) adds the distributed load height ([`Warping::line_load_point`]): a force per unit length `q` applied along
 //! a point `p` of the section adds the consistent `(1/2) int (q . (p - s)) phi^2 dx` on the Hermite twist of each element of
 //! its set to the geometric stiffness; without an entry a line load acts at the shear centre, as before.
+//!
+//! ADR 1389 (F-678) makes the mass of a section with a shear-centre offset consistent with the fields of its stiffness
+//! ([`section_local_mass`]): inside the element the centroid moves by `v_c = v_s + z_0 phi`, `w_c = w_s - y_0 phi`. Before, the
+//! translation of the centroid was interpolated by itself from its nodal values and the section rotations, an error of order
+//! `l^2` in the frequencies of coupled modes (`5e-4` at 16 elements over the span). It changes the modes and the harmonic and
+//! transient responses of these sections and nothing else; a [`crate::transient::TransientState`] saved before holds no mark
+//! of the mass it was made with and should not be continued.
 
 use crate::assemble::{element_dofs, point_stiffness};
 use crate::beam::{self, GAUSS4_W, GAUSS4_X};
@@ -1359,7 +1366,7 @@ fn hermite_mass_block(l: f64) -> [[f64; 4]; 4] {
 
 /// The 14 x 14 consistent mass in local axes (ADR 0548 D4): [`crate::beam::local_mass`] in the 14-unknown order with its
 /// torsion pair `rho I_p L/6 [2, 1; 1, 2]` replaced by `rho I_p int H_i H_j dx` on the Hermite twist, `I_p = I_y + I_z`. No
-/// warping inertia `rho C_w`.
+/// warping inertia `rho C_w`. For a section whose shear centre is its centroid; [`section_local_mass`] takes an offset.
 pub fn local_mass(length: f64, section: &BeamSection, material: &Material) -> ElementMatrix {
     let mut m = embed_without_twist(&beam::local_mass(length, section, material));
     let rho_ip = material.density() * (section.i_y() + section.i_z());
@@ -1367,7 +1374,72 @@ pub fn local_mass(length: f64, section: &BeamSection, material: &Material) -> El
     m
 }
 
-/// The global 14 x 14 consistent mass of a warping element.
+/// The 14 x 14 consistent mass of a warping element of the section `ws` in local axes and the centroid unknowns (ADR 1389):
+/// [`local_mass`] when the section has no shear-centre offset (the same call); otherwise `int rho (A (u^2 + v_c^2 + w_c^2) +
+/// (I_y + I_z) phi^2 + I_y theta_y^2 + I_z theta_z^2) dx` on the fields of [`section_local_stiffness`], `v_c = v_s + z_0 phi` and
+/// `w_c = w_s - y_0 phi` at every point. Four-point Gauss (exact, degree 6). No warping inertia `rho C_w`.
+pub fn section_local_mass(
+    length: f64,
+    section: &BeamSection,
+    material: &Material,
+    ws: &WarpingSection,
+) -> ElementMatrix {
+    if !ws.has_offset() {
+        return local_mass(length, section, material);
+    }
+    let [y_0, z_0] = ws.shear_centre;
+    let (a, i_y, i_z) = (section.area(), section.i_y(), section.i_z());
+    let rho = material.density();
+    let mut m = ElementMatrix::zeros(14);
+    for (x, w) in GAUSS4_X.iter().zip(GAUSS4_W) {
+        let xi = 0.5 * (x + 1.0);
+        let wl = 0.5 * w * length * rho;
+        let fields = beam::field_rows(length, section, material, xi);
+        // The rows of (u, v_s, w_s, theta_y, theta_z) over the shear-centre unknowns, then over the centroid unknowns: the
+        // nodal v_s = v_c - z_0 phi, w_s = w_c + y_0 phi.
+        let row = |f: &[f64; 12]| {
+            let mut r = [0.0; 14];
+            for (i, v) in f.iter().enumerate() {
+                r[index_of(i)] = *v;
+            }
+            for o in [0, 7] {
+                r[o + 3] = -z_0 * r[o + 1] + y_0 * r[o + 2];
+            }
+            r
+        };
+        let u = row(&fields[0]);
+        let mut v_c = row(&fields[1]);
+        let mut w_c = row(&fields[2]);
+        let theta_y = row(&fields[4]);
+        let theta_z = row(&fields[5]);
+        let mut phi = [0.0; 14];
+        let (h, _, _) = hermite(length, xi);
+        for (&t, h) in TWIST.iter().zip(h) {
+            phi[t] = h;
+            v_c[t] += z_0 * h;
+            w_c[t] -= y_0 * h;
+        }
+        let terms = [
+            (a, &u),
+            (a, &v_c),
+            (a, &w_c),
+            (i_y + i_z, &phi),
+            (i_y, &theta_y),
+            (i_z, &theta_z),
+        ];
+        let values = m.values_mut();
+        for (c, r) in terms {
+            for i in 0..14 {
+                for j in 0..14 {
+                    values[i * 14 + j] += wl * c * (r[i] * r[j]);
+                }
+            }
+        }
+    }
+    m
+}
+
+/// The global 14 x 14 consistent mass of a warping element whose shear centre is its centroid ([`local_mass`]).
 pub fn element_mass(
     coords: &[Vec3],
     section: &BeamSection,
@@ -1476,7 +1548,7 @@ fn mass_aug(model: &SolidModel, lay: &Layout, threads: Option<usize>) -> Result<
     let m = crate::mass::consistent_with(model, threads)?;
     augmented(&m, model, lay, |w, mat| {
         (
-            local_mass(w.length, &w.section, mat),
+            section_local_mass(w.length, &w.section, mat, &w.warping),
             beam::local_mass(w.length, &w.section, mat),
         )
     })

@@ -195,6 +195,9 @@ pub struct SimpleSettings {
     /// result does not depend on how the mesh is numbered (F-1268, ADR 1353), as
     /// [`crate::pimple::PimpleSettings::rounded_symmetry`] does for a transient run. Default off.
     pub rounded_symmetry: bool,
+    /// Start value of [`SimpleSolver::component_diag_correction`] (`solver.component_diagonal = "corrected"`, ADR 0010), for a
+    /// loop that builds its solvers from the settings alone ([`crate::adaptive`]; ADR 1386 D3). Default off.
+    pub component_diagonal: bool,
 }
 
 impl SimpleSettings {
@@ -226,6 +229,7 @@ impl SimpleSettings {
             },
             linear: LinearOptions::default(),
             rounded_symmetry: false,
+            component_diagonal: false,
         }
     }
 }
@@ -401,6 +405,17 @@ impl PseudoController {
             law: PseudoLaw::Symmetric,
             ..Self::new(max_scale)
         }
+    }
+
+    /// The state a restart file holds: the scale and the last residual (ADR 1395).
+    pub fn to_f64s(&self) -> Vec<f64> {
+        vec![self.scale, self.prev]
+    }
+
+    /// Take the state of [`to_f64s`](Self::to_f64s).
+    pub fn restore_f64s(&mut self, v: [f64; 2]) {
+        self.scale = v[0];
+        self.prev = v[1];
     }
 
     /// Update the scale from the residual `r` of the iteration just finished.
@@ -733,6 +748,7 @@ impl SimpleSolver {
     pub fn new(geom: Arc<FvGeometry>, u: VectorField, p: ScalarField, settings: SimpleSettings) -> Self {
         let bu = u.boundary_values(&geom);
         let phi = face_flux(&geom, &u.values, &bu);
+        let component_diag_correction = settings.component_diagonal;
         SimpleSolver {
             geom,
             settings,
@@ -774,7 +790,7 @@ impl SimpleSolver {
             conv_flux_offset: None,
             coupled_offdiag_in_h1: false,
             cyclic_partner_in_h1_test_only: false,
-            component_diag_correction: false,
+            component_diag_correction,
             iteration: 0,
             wall_grad: Vec::new(),
             body_ratio: Vec::new(),
@@ -1487,6 +1503,16 @@ impl SimpleSolver {
     pub fn set_lagged_state(&mut self, wall_grad: Vec<f64>, body_ratio: Vec<f64>) {
         self.wall_grad = wall_grad;
         self.body_ratio = body_ratio;
+    }
+
+    /// The relaxed pressure jump per face (fans, porous jumps); empty before the first iteration with one (ADR 1395).
+    pub fn jump_state(&self) -> &[f64] {
+        &self.jump_state
+    }
+
+    /// Restore the relaxed pressure jump taken with [`jump_state`](Self::jump_state).
+    pub fn set_jump_state(&mut self, jump: Vec<f64>) {
+        self.jump_state = jump;
     }
 
     /// Capture the restartable state.
