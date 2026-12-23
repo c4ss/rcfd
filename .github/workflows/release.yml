@@ -1,4 +1,4 @@
-# On a pushed tag vX.Y.Z: check the tag against the repository and open a DRAFT GitHub release whose notes are the CHANGELOG
+# On a pushed tag vX.Y.Z: run the full gate on Linux (ADR 1418), then check the tag against the repository and open a DRAFT GitHub release whose notes are the CHANGELOG
 # section of that version. The maintainer publishes the draft by hand (docs/releasing.md). No binaries, nothing published elsewhere.
 name: Release
 
@@ -14,7 +14,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # About 100 minutes in four shards. The Windows gate of the commit was run before the tag (docs/releasing.md, step 5).
+  linux:
+    permissions:
+      actions: read
+      contents: read
+      issues: write # asked for by gate.yml's job `issues`, which a call never runs
+    uses: ./.github/workflows/gate.yml
+    with:
+      os: ubuntu-24.04
+      shards: "4"
+
   draft:
+    needs: linux # no draft without a green gate
     name: draft release
     runs-on: ubuntu-24.04
     timeout-minutes: 10
