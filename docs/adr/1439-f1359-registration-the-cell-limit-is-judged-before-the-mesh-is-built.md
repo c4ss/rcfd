@@ -78,3 +78,11 @@ Done when S1, S3, S4, S5, E1, R1, R2 and B1 are met, every mutation is caught an
 - `settings.validate`, `mesh.check` and `design_create_variant` build without a limit, as today. `start_run` and `rcfd run` have none.
 - A case below the limit in cells can still need more memory than the machine has.
 - `case.facts` can refuse a case with excluded zones whose run is below the limit, since it asks `cell_estimate`; found here, not changed.
+
+## Amendment 1 (2026-12-23): set-up of S1, S3, S4 and S5
+
+Written after a first run of `cell_limit_before_build_f1359` in `rcfd-api` that failed by its set-up, and before the corrected run. No limit changes. The first run gave no verdict on any row, and its canary kept S3 from making the 5000 x 5000 calls.
+
+- The service has no method `session.initialize`; the acceptance's name stands for the method `run.initialize` (and the calls that initialise by themselves: `run.start`, `run.headless`, `step`), which all go through `Service::initialize`. S1, S3 and S5 use `run.initialize`.
+- A factorial study with one level takes the middle of the range, not its lower end (240 cells in place of 110). The range is now centred on the wanted count.
+- `mesh.sliding.rotor_walls` has the values `rotating` and `rest`; S4's planar pair now has `rest`.
