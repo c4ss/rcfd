@@ -60,6 +60,13 @@ const PIMPLE: &str = "algorithm = \"pimple\"\nn_outer = 2\nconvection = \"upwind
 const KE: &str = "model = \"k_epsilon\"\nk_initial = 0.01\nepsilon_initial = 0.01\n";
 const SST: &str = "model = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 10.0\n";
 
+const HYSTERESIS: &str = "wall_treatment = \"hysteresis\"\n";
+
+/// With this viscosity some wall cells are inside the dead band of the hysteresis when the file is written.
+fn in_the_dead_band(t: &str) -> String {
+    t.replace("nu = 1e-5", "nu = 1.3e-4")
+}
+
 fn text(turbulence: &str, solver: &str) -> String {
     let table = if turbulence.is_empty() {
         String::new()
@@ -167,12 +174,15 @@ fn b1_steady_runs_in_a_turning_frame_with_seams() {
         ("realizable", format!("{KE}variant = \"realizable\"\n")),
         ("scalable", format!("{KE}wall_function = \"scalable\"\n")),
         ("enhanced", format!("{KE}wall_function = \"enhanced\"\n")),
-        ("hysteresis", format!("{KE}wall_treatment = \"hysteresis\"\n")),
+        ("hysteresis", format!("{KE}{HYSTERESIS}")),
         ("sst", SST.to_string()),
         ("bsl", format!("{SST}sst_variant = \"bsl\"\n")),
         ("low_re", format!("{SST}wall_omega = \"low_re\"\n")),
     ] {
-        let t = text(&model, STEADY);
+        let mut t = text(&model, STEADY);
+        if id == "hysteresis" {
+            t = in_the_dead_band(&t);
+        }
         bad.extend(bits_row(&format!("B1 {id}"), &|| sim(&t), 12));
     }
     assert!(bad.is_empty(), "{bad:#?}");
@@ -188,6 +198,23 @@ fn b2_transient_runs_in_a_turning_frame_with_seams() {
         }
     }
     let bdf2 = format!("{PIMPLE}time_scheme = \"bdf2\"\n");
+    // the cap `dt` is out of reach, so the step follows the flow; the row says nothing about the old step if it stands still
+    let courant = text(
+        SST,
+        &format!("{bdf2}max_courant = 0.5\n").replace("dt = 0.02", "dt = 5.0"),
+    );
+    let mut s = sim(&courant);
+    let times: Vec<f64> = (0..13)
+        .map(|_| {
+            steps(&mut s, 1);
+            s.time()
+        })
+        .collect();
+    let [last, next] = [times[11] - times[10], times[12] - times[11]];
+    assert!(
+        (next / last - 1.0).abs() > 1e-6,
+        "the step stands still: {last} and {next}"
+    );
     let pair = format!("{SST}[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n");
     for (id, t) in [
         (
@@ -195,7 +222,7 @@ fn b2_transient_runs_in_a_turning_frame_with_seams() {
             text(SST, &format!("{bdf2}periodic_partner = \"implicit\"\n")),
         ),
         ("pair diffusivity", text(&pair, &bdf2)),
-        ("Courant", text(SST, &format!("{bdf2}max_courant = 0.5\n"))),
+        ("Courant", courant.clone()),
     ] {
         bad.extend(bits_row(&format!("B2 {id}"), &|| sim(&t), 12));
     }
@@ -323,8 +350,7 @@ fn without_effect(id: &str, t: &str) -> Vec<String> {
 
 #[test]
 fn n1_every_section_that_a_sweep_reads_is_needed() {
-    // with this viscosity some wall cells are inside the dead band of the hysteresis when the file is written
-    let steady_ke = text(&format!("{KE}wall_treatment = \"hysteresis\"\n"), STEADY).replace("nu = 1e-5", "nu = 1.3e-4");
+    let steady_ke = in_the_dead_band(&text(&format!("{KE}{HYSTERESIS}"), STEADY));
     assert_eq!(without_effect("steady k_epsilon", &steady_ke), ["turb.change"]);
     assert_eq!(
         without_effect("steady sst", &text(SST, STEADY)),
