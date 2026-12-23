@@ -157,6 +157,34 @@ pub fn cell_estimate(case: &Case) -> Option<u64> {
     estimate(case).or_else(|| other_generator_cells(case))
 }
 
+/// The cells `Simulation::new` gives the case, before a mesh is built (F-1359, ADR 1439 D1): [`cell_estimate`], with
+/// `[mesh.overset]` also the cells of the component's O-grid. None where that is not sure: no estimate, a `[cosim]` case,
+/// which is not run, and excluded zones, whose cells the run does not have.
+pub fn run_cells(case: &Case) -> Option<u64> {
+    if crate::cosim_case::present(case) || !crate::mesh_exclude::zones(case).is_empty() {
+        return None;
+    }
+    let component = if sim::has_mesh_overset(case) {
+        int(case, "mesh.overset.n_theta").saturating_mul(int(case, "mesh.overset.n_r"))
+    } else {
+        0
+    };
+    cell_estimate(case).map(|n| n.saturating_add(component))
+}
+
+/// The refusal of more than `max_cells` cells, before and after the build. `usize::MAX` = no limit.
+pub fn over_limit(cells: u64, max_cells: usize) -> Option<String> {
+    (cells > max_cells as u64).then(|| format!("mesh has {cells} cells, limit is {max_cells}"))
+}
+
+/// [`over_limit`] by [`run_cells`]; None where there is no estimate (the caller then builds and counts).
+pub fn run_over_limit(case: &Case, max_cells: usize) -> Option<String> {
+    if max_cells == usize::MAX {
+        return None;
+    }
+    run_cells(case).and_then(|n| over_limit(n, max_cells))
+}
+
 /// The generators [`estimate`] does not name (ADR 0844, from the code of each generator).
 fn other_generator_cells(case: &Case) -> Option<u64> {
     let (nx, ny, nz) = (int(case, "mesh.nx"), int(case, "mesh.ny"), int(case, "mesh.nz"));

@@ -723,10 +723,12 @@ pub fn case_schema() -> Schema {
                     "pressure_outlet",
                     "farfield",
                     "nonreflecting",
+                    "impedance",
+                    "mass_spring_damper",
                 ],
             )
             .doc(
-                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value. auto: extrapolate on outlet patches, slip elsewhere",
+                "Compressible solver condition: slip = wall / symmetry, extrapolate = supersonic outflow, fixed = free-stream or inflow state from velocity_value, pressure_value (static, Pa) and density_value (or temperature_value through the ideal gas law). Characteristic conditions (ADR 0006): total_inlet = subsonic inflow from total_pressure_value, temperature_value (total) and flow_direction; pressure_outlet = static pressure_value, switches to extrapolation when the outflow is supersonic; farfield = Riemann-invariant free stream from mach_value, flow_angle, pressure_value and temperature_value; nonreflecting = pressure outlet relaxed with reflection_value. Acoustic walls about the ambient pressure pressure_value: impedance = locally reacting wall p - pressure_value = impedance_value * u_n (ADR 0233); mass_spring_damper = the same with a mass, a spring and a damper per area, wall_mass, wall_stiffness, wall_damping (ADR 0243). auto: extrapolate on outlet patches, slip elsewhere",
             ),
         )
         .field(
@@ -751,6 +753,60 @@ pub fn case_schema() -> Schema {
             Schema::float(0.02).at_least(0.0).doc(
                 "Relaxation weight sigma in [0, 1] of a nonreflecting outlet: 1 = fixed static pressure (fully reflecting), 0 = no pressure imposed (waves leave freely). Waves slower than the time scale dx/(sigma a) are reflected, so low values pass short pulses and hold the pressure only slowly",
             ),
+        )
+        .field(
+            "impedance_value",
+            Schema::float(-1.0)
+                .dim(Dimension::PRESSURE / Dimension::VELOCITY)
+                .doc("compressible_bc = impedance: specific acoustic impedance z [Pa s/m] of the wall, >= 0. A plane wave at normal incidence returns with (z - rho c)/(z + rho c): 0 = pressure release, rho c = no reflection, large = rigid. -1 = unset, an error (F-330, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_mass",
+            Schema::float(0.0)
+                .dim(Dimension::DENSITY * Dimension::LENGTH)
+                .doc("compressible_bc = mass_spring_damper: mass per area m [kg/m^2] of the wall, >= 0 (ADR 0243, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_stiffness",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE / Dimension::LENGTH)
+                .doc("compressible_bc = mass_spring_damper: spring stiffness per area k [Pa/m] of the wall, >= 0; the undamped resonance is sqrt(k/m) (ADR 0243, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_damping",
+            Schema::float(0.0)
+                .dim(Dimension::PRESSURE / Dimension::VELOCITY)
+                .doc("compressible_bc = mass_spring_damper: damper per area r [Pa s/m] of the wall, >= 0; the impedance of the wall is r + i (omega m - k/omega) (ADR 0243, ADR 1429)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_form",
+            Schema::enumeration("none", &["none", "plain", "matched"])
+                .doc("Compressible solver: sponge layer of thickness sponge_thickness in front of this planar patch, which absorbs waves before they reach the patch (ADR 0237, ADR 1429). The state in the layer relaxes to compressible.initial.left. plain: every conserved variable relaxes; quiet for waves at normal incidence, also in a flow. matched: a perfectly matched layer for sound about a gas at rest, quiet at oblique incidence too. The patch keeps its own compressible_bc")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_thickness",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("Thickness [m] of the sponge layer (sponge_form), > 0: about 20 cells or more, and for plain several wavelengths")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_reflection",
+            Schema::float(1e-6)
+                .doc("Part of a wave at normal incidence that is left after it has crossed the sponge layer twice, in (0, 1); it sets the damping rate of the layer")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "inlet",
@@ -1022,7 +1078,7 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("relaxed", &["relaxed", "start_mean"])
                 .hash_omit_default()
                 .write_omit_default()
-                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
+                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401), and of a scalar with equation = poisson in a transient piso or pimple run (F-1352, ADR 1430): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
         )
         .field(
             "wall_loads",
@@ -1872,6 +1928,14 @@ pub fn case_schema() -> Schema {
                     .doc("Static pressure"),
             )
     };
+    let initial_expression = |what: &str| {
+        Schema::string("")
+            .doc(&format!(
+                "{what} of the initial field as an expression of x, y, z (mode = expression); empty = the left state"
+            ))
+            .hash_omit_default()
+            .write_omit_default()
+    };
     let compressible = Schema::object()
         .doc("Density-based explicit compressible Euler solver (solver.algorithm = compressible)")
         .field(
@@ -1919,12 +1983,17 @@ pub fn case_schema() -> Schema {
         .field(
             "initial",
             Schema::object()
-                .doc("Initial condition: a uniform state, or a Riemann problem (Sod-style) with different states left and right of a plane")
+                .doc("Initial condition: a uniform state, a Riemann problem (Sod-style) with different states left and right of a plane, or a field from expressions")
                 .field(
                     "mode",
-                    Schema::enumeration("uniform", &["uniform", "riemann"])
-                        .doc("uniform: the left state everywhere; riemann: left state where the coordinate is below split_position, right state elsewhere"),
+                    Schema::enumeration("uniform", &["uniform", "riemann", "expression"])
+                        .doc("uniform: the left state everywhere; riemann: left state where the coordinate is below split_position, right state elsewhere; expression: density_expression, pressure_expression and velocity_expression_x/y/z at the cell centres, the left state where one is empty (ADR 1429)"),
                 )
+                .field("density_expression", initial_expression("Density [kg/m^3]"))
+                .field("pressure_expression", initial_expression("Static pressure [Pa]"))
+                .field("velocity_expression_x", initial_expression("x velocity [m/s]"))
+                .field("velocity_expression_y", initial_expression("y velocity [m/s]"))
+                .field("velocity_expression_z", initial_expression("z velocity [m/s]"))
                 .field(
                     "split_axis",
                     Schema::enumeration("x", &["x", "y", "z"]).doc("Coordinate that splits the left and right state"),

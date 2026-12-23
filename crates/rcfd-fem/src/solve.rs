@@ -11,6 +11,7 @@ use crate::error::{FemError, Result};
 use crate::loads::{nodal_load_vector, NodalForceAt};
 use crate::model::DofMap;
 use crate::model::{SolidModel, SolidResult, SolverStats};
+use rcfd_core::cancel::{point, Aside};
 use rcfd_linalg::precond::{BlockJacobi, IcBreakdown, IcOptions, IncompleteCholesky, PrecondError};
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
 // ADR 0447 (F-431): the sparse L D L^T after approximate minimum degree.
@@ -381,6 +382,7 @@ pub fn smoothed_aggregation(
             (nodes[n], c)
         })
         .unzip();
+    point();
     let modes = rigid_body_modes(&points, &components);
     // ADR 0370 D2: the geometric aggregation takes the point of each node block.
     if settings.aggregation != Aggregation::Greedy {
@@ -483,7 +485,7 @@ fn preconditioned_cg(
         tolerance,
         max_iterations,
     });
-    let m: Box<dyn Preconditioner> = match preconditioner {
+    let m: Box<dyn Preconditioner + Send> = match preconditioner {
         CgPreconditioner::BlockJacobi => {
             Box::new(
                 BlockJacobi::new(a, &node_blocks(free, dofs)).map_err(|e| FemError::Solver {
@@ -577,6 +579,8 @@ fn preconditioned_cg(
             Box::new(amg)
         }
     };
+    // a multigrid of a large model takes long to free (ADR 1416 amendment 3)
+    let m = Aside::new(m);
     let target = tolerance * norm2(b);
     let mut x = vec![0.0; b.len()];
     let mut used = 0;
@@ -588,12 +592,12 @@ fn preconditioned_cg(
             max_iter: max_iterations - used,
         };
         let s = if report.restarts == 0 {
-            cg(a, b, &mut x, m.as_ref(), &control)
+            cg(a, b, &mut x, &**m, &control)
         } else {
             // ADR 0282 amendment 2 (D5'): a restart is a step of iterative refinement; the correction of the true
             // residual `r` is iterated from zero, so its roundings are those of the correction, and `x` is rounded once.
             let mut delta = vec![0.0; b.len()];
-            let s = cg(a, &r, &mut delta, m.as_ref(), &control);
+            let s = cg(a, &r, &mut delta, &**m, &control);
             for (xi, di) in x.iter_mut().zip(&delta) {
                 *xi += di;
             }
@@ -609,6 +613,7 @@ fn preconditioned_cg(
         a.residual(b, &x, &mut r);
         let true_res = norm2(&r);
         if true_res <= target {
+            m.leave();
             return Ok((x, used));
         }
         if !s.converged || report.restarts == MAX_RESTARTS || used >= max_iterations {

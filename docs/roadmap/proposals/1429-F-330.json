@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1429",
+  "item": "F-330",
+  "base": "7dcfefaa898058b92ff42b7c1d9751a433fabe61",
+  "status": "partial",
+  "note": "ADR 1429, 2026-12-23, partial: every clause of the acceptance is met; one control beside it, S0, missed its registered limit (a rigid wall without a sponge returns 0.8904 of the pulse, limit >= 0.9). Built: compressible_bc impedance (impedance_value) and mass_spring_damper (wall_mass, wall_stiffness, wall_damping), sponge_form plain or matched with sponge_thickness and sponge_reflection on a boundary, compressible.initial.mode expression (needed to state a pulse or a tone in a case), CompressibleSolver::set_sponge_with_walls with one step for wall and sponge, the sponge rate in max_dt. All keys are outside hash and text at their defaults; case_hashes_w48u.rs is unedited. From case files: tube R within 5.5e-4 for z/(rho c) 1/3, 1, 3; sponge tube 1.0e-6; wall M at its resonance 2.9e-4 and 2.3e-4 rad; the same wall at 30 degrees 2.6e-3 and 1.0e-3 rad; wall and sponge in one run 5.9e-3. Studio inventory: 12 rows added, two enumerations longer. Not with dynamic_mesh (sponge, spring wall), no key for the shifted sponge form. Seven mutations caught.",
+  "gap": "The negative control S0 of ADR 1429 missed by 0.0096 (0.8904 against >= 0.9), kept as the ignored test s0_rigid_wall_without_a_sponge_known_miss. The maintainer may accept the item as done with it (open question 1).",
+  "follow_ups": [
+    {
+      "title": "Sponge layer and spring wall of a case on a moving mesh",
+      "deps": [
+        "F-330"
+      ],
+      "acceptance": "a case with [dynamic_mesh] selects the frame of its sponge layer (attached to the mesh, as in ADR 0265); the moving-mesh tube check of ADR 0265 runs from a case file within that ADR's limits; the mass-spring-damper wall is either built on a moving mesh and checked against its fixed-mesh result under a rigid motion or stays a located error; a case without the new keys keeps hash, text and results; every limit not stated here is registered in the ADR before the run.",
+      "phase": 1,
+      "key": "acoustic-keys-moving-mesh"
+    }
+  ]
+}

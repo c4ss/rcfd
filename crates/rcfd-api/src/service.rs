@@ -160,6 +160,8 @@ pub struct ServiceConfig {
     pub root: Option<PathBuf>,
     /// Refuse to build simulations with more cells than this.
     pub max_cells: usize,
+    /// The same limit for the runs a `design.*` call makes on a project's runner (F-1359, ADR 1439 D5); `None` = none.
+    pub runner_max_cells: Option<usize>,
     /// Largest `max_steps` / `count` accepted in one run or step request.
     pub max_steps_per_call: usize,
     /// Event log capacity.
@@ -175,6 +177,7 @@ impl Default for ServiceConfig {
         ServiceConfig {
             root: None,
             max_cells: 2_000_000,
+            runner_max_cells: None,
             max_steps_per_call: 10_000_000,
             event_capacity: 20_000,
             max_run_seconds: None,
@@ -1668,14 +1671,15 @@ impl Service {
     fn initialize(&self, s: &Arc<Session>) -> Rpc<()> {
         let case = lock(&s.inner).case.clone();
         self.check_case_paths(&case)?;
-        let sim = Simulation::new(&case).map_err(RpcError::validation)?;
-        if sim.geom.n_cells() > self.cfg.max_cells {
-            return Err(RpcError::new(
-                code::LIMIT,
-                format!("mesh has {} cells, limit is {}", sim.geom.n_cells(), self.cfg.max_cells),
-            ));
+        // F-1359 (ADR 1439 D2): by the estimate first, so that nothing is built for a case over the limit
+        if let Some(m) = crate::mesh_preview::run_over_limit(&case, self.cfg.max_cells) {
+            return Err(RpcError::new(code::LIMIT, m));
         }
+        let sim = Simulation::new(&case).map_err(RpcError::validation)?;
         let n = sim.geom.n_cells();
+        if let Some(m) = crate::mesh_preview::over_limit(n as u64, self.cfg.max_cells) {
+            return Err(RpcError::new(code::LIMIT, m));
+        }
         let mut inner = lock(&s.inner);
         inner.sim = Some(Arc::new(Mutex::new(sim)));
         inner.log.push_back(format!("initialised simulation with {n} cells"));
@@ -1800,7 +1804,15 @@ impl Service {
                 let mut g = lock(sim);
                 if g.is_done() {
                     let converged = g.is_converged() || !g.is_steady();
+                    let outlet = g.rotor_outlet();
                     drop(g);
+                    if let Some(f) = outlet {
+                        // F-1350, ADR 1426: said at the end, as `runctl::drive` does
+                        let m = f.message();
+                        lock(&s.inner).log.push_back(format!("warning: {m}"));
+                        self.events
+                            .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
+                    }
                     s.set_state(RunState::Finished { converged });
                     self.events.emit(&s.id, "finished", json!({"converged": converged}));
                     return;

@@ -1089,9 +1089,14 @@ Selecting the algorithm switches to the explicit density-based Euler solver (no 
 Initial condition `compressible.initial`: `mode = uniform` uses `left` everywhere;
 `mode = riemann` uses `left` for coordinates below `split_position` along `split_axis` (x, y or
 z) and `right` above. Each state has `density`, `velocity` (vector) and `pressure`.
+`mode = expression` (F-330, ADR 1429) takes the field at the cell centres from expressions of x, y and z:
+`compressible.initial.density_expression`, `compressible.initial.pressure_expression` and
+`compressible.initial.velocity_expression_x` (`_y`, `_z`), each with the dimension of its quantity; where one is empty,
+`left` holds. The expressions may use the named expressions of the case.
 
 Boundaries: `compressible_bc` = `auto` | `slip` | `extrapolate` | `fixed` | `total_inlet` | `pressure_outlet` |
-`farfield` | `nonreflecting` (the last four are the characteristic conditions of ADR 0006, below). `auto` keeps the solver
+`farfield` | `nonreflecting` (these four are the characteristic conditions of ADR 0006, below) | `impedance` |
+`mass_spring_damper` (the acoustic walls below). `auto` keeps the solver
 default by mesh patch kind: outlet patches extrapolate, all others are slip walls. `fixed` needs `density_value`,
 `pressure_value` (positive) and optionally `velocity_value` (`temperature_value` may replace `density_value`).
 
@@ -1110,6 +1115,46 @@ characteristics normal to the face, a boundary face state whose physical flux is
 `validate` errors name the key: a missing or non-positive total/static pressure or temperature, a
 `flow_direction` that is not 3 components, a `reflection_value` outside [0, 1], a negative
 `mach_value`.
+
+Acoustic walls (F-330, ADR 1429; the walls themselves are of ADR 0233 and ADR 0243, described in
+[acoustics.md](acoustics.md)). Both act about the ambient pressure `pressure_value` (> 0), which holds a gas at rest in
+place; gas may cross the face, because the wall velocity is a transpiration velocity:
+
+| `compressible_bc` | keys | meaning |
+|---|---|---|
+| `impedance` | `impedance_value` [Pa s/m], >= 0, no default | `p - pressure_value = impedance_value * u_n`. A plane wave at normal incidence returns with `(z - rho c)/(z + rho c)`: 0 = pressure release, `rho c` = no reflection, large = rigid. |
+| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. Not with `dynamic_mesh`. |
+
+Sponge layer (F-330, ADR 1429; ADR 0237): a layer of cells in front of a patch absorbs waves before they reach it. The patch
+keeps its own `compressible_bc`.
+
+- `boundaries.<name>.sponge_form`: `none` (default), `plain` (every conserved variable relaxes; quiet at normal incidence,
+  also in a flow) or `matched` (a perfectly matched layer for sound about a gas at rest; quiet at oblique incidence too).
+- `boundaries.<name>.sponge_thickness` [m], > 0: about 20 cells or more, and for `plain` several wavelengths.
+- `boundaries.<name>.sponge_reflection`, between 0 and 1, default 1e-6: the part of a wave at normal incidence that is left
+  after two crossings; it sets the damping rate.
+
+The gas in the layer relaxes to the `left` state of `compressible.initial`, also when the initial field comes from
+expressions. The layer is the whole slab of the mesh within `sponge_thickness` of the plane of the patch, also beside
+the patch where the domain is wider. The rate of the layer limits the time step. `validate` rejects, at the key: a
+thickness that is not positive or that stands without a form, a reflection outside (0, 1), `matched` with a `left`
+state that moves, a sponge with `mode = riemann` or `dynamic_mesh`, and two forms in one case. When the mesh is known
+the run rejects a patch that is not planar, a layer that holds no cell centre or leaves no cell free, and `matched`
+layers on patches that are not parallel.
+
+```toml
+[boundaries.xmin]
+compressible_bc = "slip"
+sponge_form = "matched"
+sponge_thickness = 0.2
+
+[boundaries.xmax]
+compressible_bc = "mass_spring_damper"
+pressure_value = 101325.0
+wall_mass = 0.5
+wall_stiffness = 2.0e5
+wall_damping = 200.0
+```
 
 Unsupported combinations that `validate` rejects, each with the key and line:
 
@@ -1491,6 +1536,10 @@ The check of a case and the start of a run say so in a warning, `SV310` or `SV31
 
 With `radiation.model = "p1"` the temperature belongs to the lower rows whatever the factor. Chemistry, particles, a heat exchanger, a user source, and
 P1 beside a wall that is not `symmetry` may set the level by themselves; such an equation is left alone, without a warning.
+
+In a transient run (`piso`, `pimple`) this concerns only a scalar with `equation = "poisson"`, which has no time derivative (F-1352, ADR 1430). The same table and the same
+warnings apply: with `relax` 1 every step keeps the volume mean of the start. Its sources and gradients must cancel at every time; if they do not at the start,
+the case is refused at their key, and if they stop cancelling later, the run ends at that step and names the key.
 
 A set-up without a steady solution is an error at its key: sources and prescribed fluxes that do not cancel in a closed domain; any of them in a domain with
 through-flow whose inlet has no value; P1 without absorption between symmetry planes only; a current into a conductor that no `potential` boundary touches.

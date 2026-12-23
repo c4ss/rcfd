@@ -113,6 +113,12 @@ fn is_stop(e: &(dyn Any + Send)) -> bool {
     e.is::<Stop>()
 }
 
+/// The token of this thread's request, for the worker threads of its work: they may leave their loops when it was
+/// cancelled, and the request's thread then ends the work at its next [`point`].
+pub fn current() -> Option<Token> {
+    with_current(Token::clone)
+}
+
 /// End the work here when the request of this thread was cancelled.
 #[inline]
 pub fn point() {

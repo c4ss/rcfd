@@ -183,11 +183,34 @@ impl CandidateMeshes {
         made.get(&file).map(|m| m.record.clone())
     }
 
-    fn make(&self, file: &str, set: &[(String, Value)], what: &str) -> Made {
-        let mut params: Map<String, Value> = self.step.params.clone();
+    /// The refusal of candidate `x`'s mesh by its recipe's counts, before it is built (F-1359, ADR 1439 D4). What
+    /// [`Self::record`] then gives has the count and no hash. None where the counts give no estimate.
+    pub fn over_limit(&self, def: &StudyDef, x: &[f64], max_cells: usize) -> Option<String> {
+        if max_cells == usize::MAX || !crate::mesh_exclude::zones(&self.base).is_empty() {
+            return None;
+        }
+        let (file, set, _) = self.place(def, x).ok()?;
+        let params = self.params(&set);
+        let cells = crate::mesh_preview::cell_estimate(&built::generator_case(&self.step.family, &params)?)?;
+        let message = crate::mesh_preview::over_limit(cells, max_cells)?;
+        let record = json!({"file": file, "recipe": {"family": self.step.family, "params": params}, "cells": cells});
+        let failure = Some(message.clone());
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        made.insert(file, Made { record, failure });
+        Some(message)
+    }
+
+    /// The recipe's parameters with a candidate's values.
+    fn params(&self, set: &[(String, Value)]) -> Map<String, Value> {
+        let mut params = self.step.params.clone();
         for (p, v) in set {
             params.insert(p.clone(), json!({"value": v, "default": false}));
         }
+        params
+    }
+
+    fn make(&self, file: &str, set: &[(String, Value)], what: &str) -> Made {
+        let params = self.params(set);
         let mut record = json!({"file": file, "recipe": {"family": self.step.family, "params": params}});
         let failure = self.build(file, set, what, &mut record).err();
         Made { record, failure }

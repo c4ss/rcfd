@@ -624,6 +624,12 @@ pub fn drive(
     {
         outcome.reason = format!("{}; {}", outcome.reason, r.message());
     }
+    // F-1350, ADR 1426: a run that has not settled names one outlet pressure behind a rotor as a possible cause
+    let outlet = lock_sim(sim).rotor_outlet();
+    let outlet = outlet.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(f) = &outlet {
+        outcome.reason = format!("{}; {}", outcome.reason, f.message());
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -653,6 +659,9 @@ pub fn drive(
     }
     if let Some(r) = runaway {
         body["turbulence_runaway"] = r.to_json();
+    }
+    if let Some(f) = outlet {
+        body["rotor_outlet"] = f.to_json();
     }
     if let Some(c) = lock_sim(sim).outer_summary() {
         // ADR 1388 D5: only with solver.outer_tolerance
