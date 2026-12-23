@@ -93,6 +93,21 @@ Two mistakes to avoid:
 * **Do not take a settled run as proof of the outlet.** `ComputerFan::default()` settles at its design point with one outlet
   pressure. That alone does not show that its pressure rise is right.
 
+## Three static rises for one fan
+
+You will meet three figures for `ComputerFan::default()` at 0.065 m^3/s and 3000 rpm. They differ because the runs differ:
+
+| Static rise | Mesh | Scheme | Outlet | Run |
+|---|---|---|---|---|
+| 8.6 Pa | F, 287438 cells | `tvd_minmod` | one pressure | `design/F/T/none`, [ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md), addendum 1 |
+| 7.3 Pa | M, 102420 cells | `tvd_minmod` | one pressure | `design/M/T/none`, the same |
+| 7.7 Pa | M, 102420 cells | `upwind` | radial equilibrium | `default/M` of F-1338, quoted in ADR 1397, addendum 2 |
+
+The first two differ in the mesh. The third agrees with them by chance: with `upwind` and one pressure the same mesh gave 4.1 Pa, and a
+better scheme and a better outlet each raise it. No run has had both yet. **None of them is a design figure until F-1344 has ended**: it
+runs the better scheme with the better outlet on three meshes
+([ADR 1423](adr/1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md)).
+
 ## Which numbers are not yet good for design
 
 | Number | Why not |
