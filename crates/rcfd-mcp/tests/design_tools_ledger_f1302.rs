@@ -102,7 +102,7 @@ fn arg(file: &str, param: &str, unit: &str) -> Value {
 /// One server of the tools: `rcfd-mcp --project`, or one in process without a project.
 enum Server {
     Project(Mcp),
-    Plain(McpServer),
+    Plain(Box<McpServer>),
 }
 
 struct Proj {
@@ -152,7 +152,7 @@ impl Proj {
             Policy::default(),
         );
         Proj {
-            server: Server::Plain(s),
+            server: Server::Plain(Box::new(s)),
             dir,
             _runner: None,
         }
@@ -305,7 +305,7 @@ fn v2_v7_a_study_without_a_project_and_without_the_argument() {
     let store = |d: &str| std::fs::read(p.at(d).join("evaluations.jsonl")).unwrap();
     let stores = store("designs/a") == store("designs/b") && store("designs/b") == store("designs/c");
     let plain = without.get("ledger").is_none() && without["evaluations_run"] == 3;
-    let replies = with.to_string() == without.to_string();
+    let replies = with == without;
     let v7 = had && stores && plain && replies;
     println!(
         "V7 stores equal {stores}, replies equal {replies}, no key without the argument {plain}: {}",
