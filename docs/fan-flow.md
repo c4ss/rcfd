@@ -1,0 +1,92 @@
+# Fan flow: the outlet, the monitors and which numbers to use
+
+This page is for you if you run the flow through one blade passage of a fan. It says which outlet to set when the flow leaves
+with swirl, how to see from the monitors that a run cycles because of its outlet, and which results are not yet good enough to
+design from.
+
+Everything here was measured on two 120 mm fans of the library, `ComputerFan::rom_reference()` (small hub, small flow) and
+`ComputerFan::default()`, steady, at 3000 rpm, with k-omega SST and `upwind`. No measured data of either fan exist, so nothing here
+is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md) and
+[ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md).
+
+## Use an outlet in radial equilibrium when the flow swirls
+
+Air that turns presses outward: the pressure at the casing must be higher than at the hub. An outlet with one pressure,
+`pressure = "fixed"`, does not allow that difference. The air then comes back into the passage along the hub. In the small fan the
+difference was about 30 Pa, as large as the total pressure rise.
+
+`radial_equilibrium_outlet` lets the pressure rise with the radius as the swirl demands. For a passage that is solved in the
+rotating frame of the blade, turning at 3000 rpm about z:
+
+```toml
+[boundaries.outlet]
+bc_kind = "radial_equilibrium_outlet"
+radial_reference = "area_average"
+bc_pressure = 0.0
+radial_frame_rate = 314.1592653589793
+
+[sources.frame]
+type = "rotating_frame"
+rotation_axis = [0.0, 0.0, 1.0]
+angular_velocity = 314.1592653589793
+centrifugal = true
+```
+
+* `radial_frame_rate` must be the `angular_velocity` of the frame, in rad/s. Its default 0 is wrong here: the outlet would then
+  use the swirl seen from the blade instead of the swirl in the room.
+* `centrifugal = true` is needed, so that the pressure is the static pressure.
+* `radial_reference = "area_average"` makes `bc_pressure` the mean over the outlet. The static pressure rise then keeps its
+  meaning. The default, `hub`, sets the pressure at the hub instead.
+* Leave out `velocity` and `pressure` on this patch. The kind sets them.
+
+All keys are in the [case schema](case-schema.md).
+
+This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow, and which outlet
+fits it has not been examined here.
+
+## How the cycle shows in the monitors
+
+Record the mean pressure at the inlet and the outlet, the moment on the blade and the hub, and the mass flow. A steady run of the
+small fan with one outlet pressure looked like this, and more iterations did not change it:
+
+| What you see | One outlet pressure | Radial equilibrium |
+|---|---|---|
+| Residuals of velocity and pressure | stay between 1e-3 and 1e-2 | fall to 1e-6 |
+| Static pressure rise | swings by 17 Pa, always by the same amount, every 164 iterations | stands still after about 800 iterations |
+| Torque | swings by 4.5 percent or less | stands still |
+| Mass flow in and out | balanced | balanced |
+| Flow back through the outlet | 9 to 61 percent of the net flow | 1.3 percent |
+
+The number to watch is the pressure rise. The torque hardly moves and the mass flow is balanced, so both can look settled while the
+pressure rise is not.
+
+What did not help: more iterations, the outlet twice as far away, `tvd_minmod` instead of `upwind`, `velocity_correction =
+"face_flux"`, `wall_omega = "low_re"`. The period changes with the mesh and the scheme (from 58 to 194 iterations were seen in the small fan).
+
+Two mistakes to avoid:
+
+* **Do not take the mean of the cycle as the result.** An iteration is not a time step. The mean static rise of the cycle was
+  about 7 Pa; the settled run gave 15.6 Pa.
+* **Do not take a settled run as proof of the outlet.** `ComputerFan::default()` settles at its design point with one outlet
+  pressure. That alone does not show that its pressure rise is right.
+
+## Which numbers are not yet good for design
+
+| Number | Why not |
+|---|---|
+| Static pressure rise of either fan with one outlet pressure | It hangs on the outlet. In the small fan it was 7 Pa with one outlet and 15.6 Pa with the other. |
+| The 15.6 Pa of the small fan | One coarse mesh, one operating point, one scheme. |
+| Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
+| Any number from the mesh type `h_slit` | It gave 27 percent less torque than the C-grid with `c_grid_construction = "offset_seam"`. |
+| The operating point near stall | Most runs there did not settle, all with one outlet pressure. |
+| Anything compared with a real fan | Neither fan has been measured. |
+
+What you can use today: the comparison of two designs that were run with the same outlet, the same kind of mesh and the same scheme,
+as a hint and not as a proof. No study has tested yet how well such a ranking holds.
+
+## Where to go next
+
+* [Case schema](case-schema.md): every key of the outlet and of the frame.
+* [Meshing](meshing.md): how the passage meshes are built, and their quality.
+* [Fan project breakdown](fan-project-breakdown.md): what is still missing on the way to a computer fan that predicts.
+* [Fan measurement protocol](fan-measurement-protocol.md): what to measure on a real fan.
