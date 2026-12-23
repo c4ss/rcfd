@@ -235,3 +235,26 @@ Size (actual): done; 2; 0; 0; not measured
 Proposed status: done.
 
 > ADR 1368, 2026-12-23, done: mesh.fan.c_grid_construction = "offset_seam" builds a fan passage whose periodic seams match with an offset along the blade, taken from pitch and stagger. ComputerFan::default() comes to 67.4 degrees and a skewness of 1.41 (102420 cells), rom_reference() to 59.0 and 2.29 (121572 cells); matching seams stood at 81 and could not go below the stagger. Seam nodes and faces are exact rotation images, the fluxes of every pair cancel to 2e-17, a uniform flow is exact to 3e-15 and a solid-body swirl errs 0.6 times as much as with matching seams. The solver is unchanged. It does not hold on coarse counts (72.5 degrees at 15000 cells), and no flow with a blade was run.
+
+## Addendum 2 (2026-12-23): S1, S2 and P2 in a test file of their own, the two offsets side by side
+
+On the lead's word, to shorten the suite. `crates/rcfd-api/tests/offset_seam_f1300.rs` is not on main yet, so no accepted test is edited.
+
+- S1, S2 with P2 and the ignored A2 moved to `crates/rcfd-api/tests/offset_seam_flow_f1300.rs`. What both files use (vectors, seam pairs, the native mesh file) is in `offset_seam_common/mod.rs`.
+- In S1 and in S2 the matching mesh and the one with nine nodes run at the same time, each on a thread of its own. Meshes, cells, iterations, settings and limits are unchanged. The lines are still printed in the order of the offsets.
+
+**The same numbers.** Every S1, S2 and P2 value, printed to three to five digits, equals that of the corrected run: S1 3.22e-15 and 2.66e-15; S2 1.0238e-1 and 6.0856e-2 at most, ratios 0.594 and 0.599; P2 1.96e-17 and 1.81e-17 at worst.
+
+**Time**, with two test threads on the shared machine, one run each and so no measurement: 410 s for S1, S2 and N2 before, 232 s for S1 and S2 now. The other file takes 69 s.
+
+**Mutations.** None of the five in addendum 1 had been run against S1 or S2: they were caught by Q, P1, W1 and F2. That was a gap, and three were run now, on a scratch copy:
+
+| Mutation of `fan_offset.rs` | S1 | S2 with P2 |
+| --- | --- | --- |
+| MU5: one line of seam nodes moved by 1e-9 m (the fifth of addendum 1) | passes; the error stays 3e-15 | caught by P2: 1.4e-9 against 1e-12 |
+| MU7: the same by 1e-6 m | caught, but by the solver, which refuses the mesh as not periodic | not run |
+| MU6: every second layer of the offset mesh sheared by up to 0.3 mm along the axis (69 to 81 degrees) | passes; a uniform flow is exact on it | **not caught**: ratios 0.592 and 0.603 |
+
+So P2 is sharp. The ratio of S2 is blunt: a clearly worse mesh errs hardly more, and the limit of 1.1 is far away. What shows that it can miss is A2: the older construction on the same blade errs 2.34 m/s, 23 times the matching mesh of S2. The limit of S1 was not reached by any mutation. No limit is changed; the verdict of F-1300 stays.
+
+Clippy of both files, `-D warnings`: clean. The committed mutation patch is untouched.
