@@ -1,0 +1,109 @@
+# ADR 1422: F-1347 registration: an offset-seam fan passage whose largest angle does not grow with refinement
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1347 and before any run of its checks.** The study below was made first, with a changed copy of the generator in the scratch folder, and is disclosed. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1347-seam-angle-refined.md` ([the brief](briefs/f1347-seam-angle-refined.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 7. Branch `f1347-seam-angle-refined` at b29d1dccf. Scratch folder `E:/projects/cfd/w49i-work/f1347-scratch`.
+
+Size (agent): done; 1; 1; 2; 250000
+
+## Where the largest angle sits
+
+`offset_seam` as it is ([ADR 1368](1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md)), the counts M of [ADR 1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md) times `l`, growth 1.2. "Default" is `ComputerFan::default()`, "rom" is `rom_reference()`; degrees; `(column, row, layer)` in the C block.
+
+| `l` | Default: cells, angle, place, column of `u_s` | Rom: cells, angle, place, columns of `u_s`, `u_p` |
+|---|---|---|
+| 0.75 | 46579, 68.0, (40, 5, 31) | 55699, 57.4, (39, 3, 0), 1 and 41 |
+| 1 | 102420, 67.4, (19, 11, 0), 20 | 121572, 59.0, (51, 4, 0), 1 and 54 |
+| 1.33 | 242192, 70.2, (26, 16, 0), 27 | 288784, 62.1, (71, 17, 0), 1 and 71 |
+| 1.6 | 411238, 72.1, (31, 18, 0), 32 | 490164, 65.1, (86, 20, 0), 1 and 86 |
+| 2 | refused as folded | 976632, 67.1, (98, 10, 0), 1 and 108 |
+
+From M on it is in the hub layer, for the default fan always in the column beside `u_s`, in the outer rows; for rom beside or near `u_p`. In the plane `u_s` and `u_p` are one point, the upstream end of the seam, and six cells meet there where a regular grid has four.
+
+## Why it grows
+
+One layer (the hub, default fan) was built alone and measured before and after each step of the generator. Four causes, each separate:
+
+1. **The free rows are divided again after the nodes have been placed.** The energy places the lines for rows of equal height; `fill_c_block` then moves the nodes along each line so that the rows grow from the wall stack. Lines beside the corner are longer than their neighbours, so the same row lands at another share of the length and the rows tilt. The placed nodes have 56.1, 57.9 and 59.9 degrees at `l` 0.75, 1 and 1.6; after the division 63.9, 66.7 and 71.4. The first height of the free rows is that of the wall stack and does not follow the mesh in the same proportion, so the tilt grows. This is the largest part.
+2. **The energy does not see the corner.** With six cells at a point the best map there is `z^(2/3)`: its derivative is unbounded, so cells next to the point are longer than others by a factor that grows as they shrink. The sum of `mu^3` over the cells is a mean over the area. The few cells at the corner lose weight with refinement, and the sum buys a small gain everywhere with a large angle there.
+3. **The offset is chosen too long at the hub.** ADR 1368 lets it overshoot a square crossing by 20 degrees at the hub, which was the best value while cause 1 was in place. It shears every cell between the blades at the hub to corners of about 40 degrees.
+4. **The minimiser can stop at a layer that has only just come unfolded** (from about `l` = 2). Its corners are then nearly zero, the gradient is huge, the first step is below the tolerance, and it returns an energy twice that of the neighbouring layers (8.8e4 against 4.6e4 at r = 42 mm). And a start at the hub, where the offset is longest, ends in a tangle whose corners are all positive (138 degrees).
+
+More iterations are not the answer: at `l` = 1 and 1.6 the energy falls by less than 6e-4 of itself between 3000 iterations and full convergence (10500 to 23400), and the angle by at most 0.1 degrees.
+
+## The new construction
+
+`mesh.fan.c_grid_construction = "offset_seam_refinable"`, `rcfd_mesh::fan_offset::build_refinable_offset_seam_mesh`. Topology, seam, wall stacks, first cell and patches are those of `offset_seam`. The changes, one per cause:
+
+- **D1** The wanted heights of the free rows are those of the graded division, faded to equal rows along the wake strip as `fill_c_block` does, for the start and for the wanted side ratio of every cell. The nodes are then not divided again.
+- **D2** Each cell's `mu^3` gets the weight `max(1, n/d)^(1/2)`, `n` the rows of the C block in a master layer, `d` the larger of the distances of its centre, in cells, from the nearer of `u_s` and `u_p` along the block's edge and from the edge itself, for the C block and the front block. The outlet block has weight 1. The weight has an integral over the area, so it does not dominate as the mesh is refined.
+- **D3** The offset is the largest one that does not overshoot (0 degrees instead of 20).
+- **D4** Master layers go from the tip to the hub, and the phase that unfolds a layer ends when the smallest corner determinant is above its smoothing length `eps`, not merely above zero.
+
+The derivation of the energy and its source are in ADR 1368. The exponent 2/3 is the angle count: six right angles of the map onto `2 pi`.
+
+**`offset_seam` is not touched.** Its meshes are known, cited in four studies and hashed; a changed default is not proposed.
+
+## Study of the new construction (disclosed)
+
+A family with a constant ratio: M times `l = 0.75 * 2^(k/2)`, `k` = 0 to 3, by the rule of ADR 1417, and here also the growth, `1.2^(1/l)`, so that the wall stack keeps its height while its cells shrink. With a constant growth of 1.2 the stack becomes 1.5 times as high from M to `l` = 2.12 and folds at the trailing edge of the default fan's hub; both constructions refuse that.
+
+| Mesh | Counts | Growth, first cell [m] |
+|---|---|---|
+| R1 | 11, 30, 16, 11, 3, 2, 23, 9, 3 | 1.2752, 6.67e-5 |
+| R2 | 15, 42, 22, 15, 4, 2, 32, 13, 4 | 1.1876, 4.71e-5 |
+| R3 | 21, 60, 30, 21, 6, 3, 45, 18, 6 | 1.1292, 3.33e-5 |
+| R4 | 30, 85, 42, 30, 8, 4, 64, 25, 8 | 1.0897, 2.36e-5 |
+
+(`n_up`, `n_chord`, `n_down`, `n_side`, `n_nose`, `n_core`, `n_span`, `n_gap`, `n_bl`)
+
+| | R1 | R2 | R3 | R4 |
+|---|---|---|---|---|
+| Default: cells, angle, skewness | 43539, 52.2, 1.52 | 115109, 52.2, 1.39 | 320724, 51.5, 1.90 | 910885, 52.5, 2.33 |
+| Rom: the same | 55699, 53.5, 2.26 | 149039, 54.6, 2.22 | 411444, 56.2, 2.55 | 1165069, 56.2, 2.34 (before the second half of D4) |
+
+What was tried for the weight: exponent 0 (default 57.6 to 62.6 and rom 55.2 to 65.3 degrees between `l` 0.75 and 1.78), 1 (53.6 to 54.4, 56.2 to 57.7, but skewness up to 3.49) and 2 (worse in the plane). For the overshoot: 0, 5, 10, 20 (57.2, 59.1, 60.7, 64.3 at the hub, exponent 0). `mu^4` in place of `mu^3` lowers all angles by 3 to 4 degrees and leaves the growth. Not taken.
+
+Also seen: the new construction on M has 52.3 (default) and 54.2 degrees (rom), and 52.1 on the default fan's mesh F of [ADR 1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md), where `offset_seam` has 70.8.
+
+## Checks
+
+`crates/rcfd-api/tests/offset_seam_refinable_f1347.rs`, meshes built from a case. The flow runs are an ignored test of the same file.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Q1 | R1 to R4, both fans: largest non-orthogonality | `<= 70` degrees | acceptance, SV101 | 56.3 | 14 degrees | code verification |
+| Q2 | the same: largest skewness | `<= 4` | acceptance, SV102 | 2.6 | 1.4 | code verification |
+| Q3 | the same: angle across the seam pairs | `<= 70` | row Q3 of ADR 1368 | 50, not probed | 20 | code verification |
+| Q4 | the same: aspect ratio; errors of the quality report | `<= 1000`; none | SV103 | 260; none | 3.8 | code verification |
+| Q5 | cells of R1; cells of R4; ratio in length between neighbours, the cube root of that of the cells | 40000 to 60000; `>= 600000`; 1.35 to 1.48 | acceptance; the band of row Q6 of ADR 1417 | 43539, 55699; 910885; 1.38 to 1.42 | 8 %; 34 %; 2 % | code verification |
+| Q6 | **growth**: the largest angle of R2, R3 and R4 less that of R1, both fans | `<= 5` degrees | acceptance ("a registered amount"); half of what `offset_seam` gains from `l` 0.75 to 2 for rom (9.7) | 0.3; 2.8 | 2.2 degrees | code verification |
+| Q7 | M: the largest angle of `offset_seam` less that of the new construction, default fan; and the new one on F of ADR 1397, both fans | `>= 8` degrees; `<= 62` | that the option does what it is for; 62 leaves 8 to SV101 | 15.1; 52 and 57 | 7; 5 degrees | code verification |
+| W1 | **held out**: the family rule at `l` 0.6, 0.85, 0.95, 1.2, 1.35, 1.7, and growth 1.2 at 0.88, 1.15, 1.3, both fans: Q1 and Q2 | 18 of 18 | whether it holds between the meshes; 0.88 is the miss of ADR 1417 | 18 of 18 | | code verification |
+| P1 | the estimate of cells before meshing and the count of the mesh; the message for an option that the construction does not have (`c_grid_grading`); the tip-gap advice of F-1325 | equal; as for `offset_seam` | ADRs 1368 and 1399 | equal | exact | code verification |
+| F1 | **flow**: default fan, design flow 0.065025 m^3/s, 3000 rpm, one passage, M, `tvd_minmod` (arm T of ADR 1397, its case unchanged), from rest, 3000 iterations: relative difference of rotor torque and of total rise between the two constructions | `<= 3 %` each | acceptance; row G1 of ADR 1397, and the spread of C, M and F there (2.0 and 2.7 %): a mesh of equal size may differ by what a change of size does, not by more | 1 to 2 % | none | solution verification |
+| F2 | both runs settled by the criterion of ADR 1397 over the last 1000 iterations; mass balance | as there; `<= 1e-3` | ADR 1397, A1 | settled | none | solution verification |
+| F3 | static rise, efficiency, false part of the torque, seconds per iteration | stated | what the fan studies ask next | | none | solution verification |
+| H1 | mesh hashes of `offset_seam`: C, M and F of ADR 1397 and S1, both fans, on the base and on the tip | equal | acceptance | equal | exact | unchanged default output |
+| H2 | `offset_seam_f1300`, `offset_seam_flow_f1300`, `offset_seam_counts_f1319`, `baseline_hashes`, `case_hashes_w48u`, `docs_site`, unedited | 0 failed | rules 3 and 7 | 0 | exact | unchanged default output |
+
+In the suite: R1 and R2 of all rows, Q7 on M, P1. R3, R4, F and W1 are ignored because of their time and run once for this record.
+
+**Mutations** of `fan_offset.rs`, each puts one cause back: MU1 the free rows are divided again (cause 1); MU2 the weight is 1 (cause 2); MU3 the overshoot is 20 degrees (cause 3). MU1 and MU3 must fail Q7 on M; MU2 must fail Q6 on R4 of rom. MU1 is committed beside the test. If Q7 lets MU3 pass, that is reported as a hole in the table, not repaired by a new limit.
+
+The flow runs are local, two threads, one after the other; about two hours each.
+
+## Decision rule
+
+Every row met in its one registered run and the mutations caught as said: **done**. Otherwise **partial**, the missed row an ignored `*_known_miss` test with its limit intact. No count, scale, exponent or limit is exchanged after the run.
+
+## Not covered
+
+- Validation, and whether the pressure rise of the default fan becomes mesh independent on the new meshes: that takes a family of flow runs (follow-up).
+- Other blades. Both fans are strongly staggered.
+- `offset_seam` keeps its growth; the page on meshing says so.
+- A stack that becomes too high for the trailing edge is still refused.
+
+## Open questions
+
+None that needs the maintainer. The name of the value and the choice of a new value instead of a change of `offset_seam` were taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
