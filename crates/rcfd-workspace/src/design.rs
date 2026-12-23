@@ -27,11 +27,13 @@ use crate::runs::RunService;
 use crate::{err, Workspace, INTERNAL};
 use rcfd_api::case::Case;
 use rcfd_api::design::case_eval::{CaseEvaluator, CaseRun};
+use rcfd_api::design::case_rules::{CaseRules, Short};
 use rcfd_api::design::meshes::{is_build, Builder};
 use rcfd_api::design::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
-use rcfd_api::design::store::CondResult;
+use rcfd_api::design::store::{key_of, CondResult};
 use rcfd_api::design::study::{Condition, Evaluator, StudyDef};
 use rcfd_api::design::tools::{call_with, EvaluatorSource, MapRun, StudyRun};
+use rcfd_api::rules::{RuleDiagnostic, Severity};
 use rcfd_api::runctl::exit;
 use rcfd_api::service::{RpcError, Service};
 use rcfd_project::records::hash_bytes;
@@ -239,6 +241,17 @@ pub fn start_from(restart: &Path, next: &Case) -> StartFrom {
     }
 }
 
+/// The names of the states between two iterations that `next` reads and the restart file `restart` lacks (F-1317, ADR 1395): a
+/// run that continues from it starts them anew and reaches the same solution by other iterates. A file of an rcfd before that
+/// ADR lacks them all, and `solver_version` does not tell the two apart, so an adopted run says it too.
+pub fn start_lacks(restart: &Path, next: &Case) -> Vec<String> {
+    let lacks = rcfd_api::sim::Simulation::new(next)
+        .ok()
+        .and_then(|s| s.restart_lacks(restart).ok())
+        .unwrap_or_default();
+    lacks.into_iter().map(String::from).collect()
+}
+
 /// What a run must record to be the evaluation of a study's candidate at a condition (ADR 0201 S1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunKey {
@@ -315,6 +328,14 @@ impl RunIndex {
         }
     }
 
+    /// Only the runs made under the numerical defaults `n` (`rcfd_project::records::NUMERIC_DEFAULTS`): with other defaults the
+    /// same case text gives another result, so such a run is no evaluation of a study now (ADR 1386 D4).
+    pub fn with_defaults(mut self, n: u64) -> RunIndex {
+        self.runs
+            .retain(|(rec, _)| rcfd_project::records::numeric_defaults_of(&rec.settings) == n);
+        self
+    }
+
     /// The number of runs read.
     pub fn len(&self) -> usize {
         self.runs.len()
@@ -381,6 +402,47 @@ struct Made {
     continue_from: Option<String>,
     state: String,
     adopted: bool,
+    /// What the restart file it continued from lacks ([`start_lacks`]).
+    start_lacks: Vec<String>,
+}
+
+/// The set-up diagnostics of an ended run from its folder (ADR 1407 D3, D4): the `rules` of its pre-launch check, the list of
+/// `rcfd check`; when that file does not give them, the set-up warnings of the `start` event of its status stream, or nothing,
+/// with the reason.
+fn rules_of_run(dir: &Path) -> (Vec<RuleDiagnostic>, Option<(Short, String)>) {
+    let check = std::fs::read_to_string(dir.join(extra::CHECK))
+        .map_err(|e| format!("cannot be read: {e}"))
+        .and_then(|t| {
+            let ev = t.lines().find_map(|l| serde_json::from_str::<Value>(l).ok());
+            let ev = ev.ok_or("holds no whole check event")?;
+            let rules = ev["rules"].as_array().ok_or("has no field rules")?;
+            let list: Option<Vec<RuleDiagnostic>> = rules.iter().map(RuleDiagnostic::from_json).collect();
+            list.ok_or_else(|| "has a rule entry of an unknown form".to_string())
+        });
+    let why = match check {
+        Ok(list) => return (list, None),
+        Err(m) => format!("{} {m}", extra::CHECK),
+    };
+    // the first line of the stream; the warnings as `rules::warnings_json` writes them
+    let start = std::fs::File::open(dir.join(extra::SOLVER_STREAM)).ok().and_then(|f| {
+        let line = std::io::BufRead::lines(std::io::BufReader::new(f)).next()?.ok()?;
+        serde_json::from_str::<Value>(&line).ok()
+    });
+    let start = start.filter(|v| v["event"] == "start");
+    let Some(warnings) = start.as_ref().and_then(|v| v["info"]["warnings"].as_array()) else {
+        let why = format!("{why}; {} has no start event with warnings", extra::SOLVER_STREAM);
+        return (Vec::new(), Some((Short::None, why)));
+    };
+    let text = |w: &Value, k: &str| w[k].as_str().unwrap_or_default().to_string();
+    let list = warnings.iter().map(|w| RuleDiagnostic {
+        id: text(w, "rule"),
+        severity: Severity::Warning,
+        category: text(w, "category"),
+        path: text(w, "path"),
+        message: text(w, "message"),
+        fix: None,
+    });
+    (list.collect(), Some((Short::RunStart, why)))
 }
 
 /// What the two evaluators share: the run service, the base case file, the list of the runs they made, and for a study the
@@ -391,6 +453,8 @@ struct Queue<'s> {
     base_path: PathBuf,
     made: &'s Mutex<Vec<Made>>,
     adoption: Option<Adoption>,
+    /// Takes the set-up diagnostics of the runs (ADR 1407 D3).
+    rules: Arc<CaseRules>,
 }
 
 /// One run waited for: its result, its id, the iteration it started at (the restart file's, ADR 0200 S7, amendment 1) and,
@@ -411,6 +475,23 @@ impl Queue<'_> {
     /// `runs/<id>/output/restart.rcfd`, the restart file run `id` leaves.
     fn restart_file(&self, id: &str) -> PathBuf {
         self.run_dir(id).join(extra::OUTPUT).join("restart.rcfd")
+    }
+
+    /// Record what run `id` started without ([`start_lacks`] of the restart file of run `from`), and the note for its message.
+    fn note_lacks(&self, id: Option<&String>, from: &str, next: &Case) -> Option<String> {
+        let lacks = start_lacks(&self.restart_file(from), next);
+        if lacks.is_empty() {
+            return None;
+        }
+        let note = format!(
+            "the run continued without {} (not in the restart file)",
+            lacks.join(", ")
+        );
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = made.iter_mut().rev().find(|m| Some(&m.run) == id) {
+            m.start_lacks = lacks;
+        }
+        Some(note)
     }
 
     /// The base case file read as `rcfd run` reads it, with `set` applied as `rcfd run --set` applies it.
@@ -512,10 +593,23 @@ impl Queue<'_> {
         }
     }
 
-    /// Wait for run `id`, queued with `launch` and continued at `start_iteration` (0 for a cold run), and read what [`Ran`]
-    /// holds.
-    fn ran(&self, id: String, launch: &LaunchSettings, start_iteration: u64) -> Result<Ran, String> {
-        let (metrics, reason) = self.wait_end(&id)?;
+    /// Wait for run `id` of `case` (its key and index in [`CaseRules`]), queued with `launch` and continued at
+    /// `start_iteration` (0 for a cold run), and read what [`Ran`] holds; its set-up diagnostics are filed.
+    fn ran(
+        &self,
+        id: String,
+        launch: &LaunchSettings,
+        start_iteration: u64,
+        case: (&str, usize),
+    ) -> Result<Ran, String> {
+        let ended = self.wait_end(&id);
+        match rules_of_run(&self.run_dir(&id)) {
+            (list, None) => self.rules.file(case.0, case.1, list),
+            (list, Some((from, why))) => self
+                .rules
+                .file_short(case.0, case.1, list, from, format!("run {id}: {why}")),
+        }
+        let (metrics, reason) = ended?;
         let continued = launch.continue_from.is_some();
         let no_result = metrics.get("solver_finish").filter(|f| f.is_object()).is_none();
         let load_failure =
@@ -604,7 +698,14 @@ impl RunnerEvaluator<'_> {
 
     /// Queue the run of a prepared condition, continued from `cont` (a run and the iteration of its restart file), and wait
     /// for it.
-    fn run_one(&self, set: &[String], variant: &str, label: &str, cont: Option<(String, u64)>) -> Result<Ran, String> {
+    fn run_one(
+        &self,
+        set: &[String],
+        variant: &str,
+        label: &str,
+        cont: Option<(String, u64)>,
+        case: (&str, usize),
+    ) -> Result<Ran, String> {
         let (cont, start) = cont.map_or((None, 0), |(r, i)| (Some(r), i));
         let launch = self.launch(cont);
         let id = self
@@ -612,20 +713,23 @@ impl RunnerEvaluator<'_> {
             .queue(set, &launch, &self.tags(variant, label), Self::made(variant, label))?;
         // a runner that cannot start is reported by the wait
         let _ = self.q.runs.ensure_runner();
-        self.q.ran(id, &launch, start)
+        self.q.ran(id, &launch, start, case)
     }
 
-    /// Condition `cond` of a chained candidate (ADR 0200 S6): after the run of the condition before (`prev`, when it was
+    /// Condition `i` of a chained candidate (ADR 0200 S6): after the run of the condition before (`prev`, when it was
     /// usable) has ended, continued from it when its restart file fits, else cold; the condition's result and its run.
     fn chained(
         &self,
         def: &StudyDef,
         x: &[f64],
-        cond: &Condition,
+        i: usize,
         variant: &str,
         prev: Option<&str>,
     ) -> (CondResult, Option<String>) {
+        let cond = &def.conditions[i];
         let label = &cond.label;
+        let key = key_of(x);
+        let case = (key.as_str(), i);
         let (want, set) = match self.prepare(def, x, cond) {
             Ok(v) => v,
             Err(r) => return (r, None),
@@ -637,17 +741,21 @@ impl RunnerEvaluator<'_> {
                 StartFrom::Cold(n) => (None, n),
             },
         };
-        let mut ran = match self.run_one(&set, variant, label, cont) {
+        let continued = cont.is_some();
+        let mut ran = match self.run_one(&set, variant, label, cont, case) {
             Ok(r) => r,
             Err(m) => return (Self::fail(label, m), None),
         };
         if let Some(why) = ran.load_failure.take() {
             // rcfd run could not load the restart file (an engine or a turbulence model it does not fit): once more, cold
             note = Some(format!("cold start: {why}"));
-            ran = match self.run_one(&set, variant, label, None) {
+            ran = match self.run_one(&set, variant, label, None, case) {
                 Ok(r) => r,
                 Err(m) => return (Self::fail(label, m), None),
             };
+        }
+        if let (Some(p), true) = (prev, continued && note.is_none()) {
+            note = self.q.note_lacks(ran.run.as_ref(), p, &want);
         }
         let mut r = cond_result_from(label, &ran.metrics, &ran.reason, ran.start_iteration);
         if ran.start_iteration > 0 && r.status == PointStatus::NotConverged.name() {
@@ -660,6 +768,8 @@ impl RunnerEvaluator<'_> {
 
 impl Evaluator for RunnerEvaluator<'_> {
     fn evaluate(&self, def: &StudyDef, x: &[f64]) -> Vec<CondResult> {
+        let key = key_of(x);
+        (0..def.conditions.len()).for_each(|i| self.q.rules.start(&key, i));
         // ADR 1371 D3, D4: a candidate without a usable mesh of its own makes no run
         if let Err(e) = self.in_process.mesh_ready(def, x) {
             return CondResult::all_failed(def, &e);
@@ -668,8 +778,8 @@ impl Evaluator for RunnerEvaluator<'_> {
         if self.chain && def.conditions.len() > 1 {
             let mut out = Vec::with_capacity(def.conditions.len());
             let mut prev: Option<String> = None;
-            for c in &def.conditions {
-                let (r, run) = self.chained(def, x, c, &variant, prev.as_deref());
+            for i in 0..def.conditions.len() {
+                let (r, run) = self.chained(def, x, i, &variant, prev.as_deref());
                 prev = if r.ok { run } else { None };
                 out.push(r);
             }
@@ -699,8 +809,9 @@ impl Evaluator for RunnerEvaluator<'_> {
         queued
             .into_iter()
             .zip(&def.conditions)
-            .map(|(q, c)| match q {
-                Ok(id) => match self.q.ran(id, &launch, 0) {
+            .enumerate()
+            .map(|(i, (q, c))| match q {
+                Ok(id) => match self.q.ran(id, &launch, 0, (&key, i)) {
                     Ok(ran) => cond_result_from(&c.label, &ran.metrics, &ran.reason, ran.start_iteration),
                     Err(m) => Self::fail(&c.label, m),
                 },
@@ -738,7 +849,7 @@ impl RunnerMapEvaluator<'_> {
         };
         let id = self.q.queue(set, &launch, &RunTags::default(), made)?;
         let _ = self.q.runs.ensure_runner();
-        self.q.ran(id, &launch, start)
+        self.q.ran(id, &launch, start, ("", point.index))
     }
 }
 
@@ -747,6 +858,7 @@ impl PointEvaluator for RunnerMapEvaluator<'_> {
 
     fn run(&self, point: &MapPoint, warm: Option<&String>) -> PointResult<String> {
         self.recorder.flush(false);
+        self.q.rules.start("", point.index);
         // the point's case as `CaseMapEvaluator::run` builds it
         let mut want = self.base.clone();
         for (path, v) in &point.set {
@@ -782,6 +894,9 @@ impl PointEvaluator for RunnerMapEvaluator<'_> {
                 Ok(r) => r,
                 Err(m) => return PointResult::failed(m),
             };
+        }
+        if let (Some(p), true) = (warm, warm_applied) {
+            note = self.q.note_lacks(ran.run.as_ref(), p, &want);
         }
         let Some(run) = case_run(&ran.metrics, &ran.reason, ran.start_iteration) else {
             let why = if ran.reason.is_empty() {
@@ -1113,13 +1228,14 @@ impl<'w> RunnerSource<'w> {
         *self.chosen.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
     }
 
-    fn queue(&self, base_path: &Path, adoption: Option<Adoption>) -> Queue<'_> {
+    fn queue(&self, base_path: &Path, adoption: Option<Adoption>, rules: &Arc<CaseRules>) -> Queue<'_> {
         Queue {
             runs: &self.runs,
             root: self.ws.root().to_path_buf(),
             base_path: base_path.to_path_buf(),
             made: &self.made,
             adoption,
+            rules: rules.clone(),
         }
     }
 
@@ -1133,7 +1249,7 @@ impl<'w> RunnerSource<'w> {
             )
         })?;
         Ok(Adoption {
-            index: RunIndex::read(&self.ws.runs),
+            index: RunIndex::read(&self.ws.runs).with_defaults(rcfd_project::records::NUMERIC_DEFAULTS),
             case: self
                 .in_project(base_path)
                 .unwrap_or_else(|| base_path.display().to_string()),
@@ -1195,6 +1311,9 @@ fn run_object(m: &Made) -> Value {
     if m.adopted {
         o["adopted"] = json!(true);
     }
+    if !m.start_lacks.is_empty() {
+        o["start_lacks"] = json!(m.start_lacks);
+    }
     o
 }
 
@@ -1208,7 +1327,8 @@ impl EvaluatorSource for RunnerSource<'_> {
                 return Ok(Some(Box::new(Journaled {
                     inner: Box::new(
                         CaseEvaluator::new(study.base.clone(), study.limits, study.chain)
-                            .with_meshes(study.meshes.clone()),
+                            .with_meshes(study.meshes.clone())
+                            .with_rules(study.rules.clone()),
                     ),
                     recorder: &self.recorder,
                 })));
@@ -1221,7 +1341,7 @@ impl EvaluatorSource for RunnerSource<'_> {
         let max_steps = study.max_steps.and(study.limits.max_steps).map(|m| m as u64);
         Ok(Some(Box::new(Journaled {
             inner: Box::new(RunnerEvaluator {
-                q: self.queue(study.base_path, Some(adoption)),
+                q: self.queue(study.base_path, Some(adoption), &study.rules),
                 study: folder,
                 in_process: CaseEvaluator::new(study.base.clone(), study.limits, study.chain)
                     .with_meshes(study.meshes.clone()),
@@ -1245,7 +1365,7 @@ impl EvaluatorSource for RunnerSource<'_> {
         self.ensure_runner()?;
         self.choose(Ok(()));
         Ok(Some(Box::new(RunnerMapEvaluator {
-            q: self.queue(map.base_path, None),
+            q: self.queue(map.base_path, None, &map.rules),
             recorder: &self.recorder,
             prefix: map.prefix.to_vec(),
             base: map.base.clone(),

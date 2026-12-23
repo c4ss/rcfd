@@ -558,6 +558,44 @@ impl Components {
         }))
     }
 
+    /// Whether a component makes a pressure jump at faces ([`face_jump`](Self::face_jump) gives one).
+    pub fn has_jump(&self) -> bool {
+        let loss = |l: &(f64, f64)| l.0 > 0.0 || l.1 > 0.0;
+        self.items.iter().any(|it| match &it.kind {
+            Kind::Fan { .. } | Kind::Jump { .. } => true,
+            Kind::Hx { loss: l, ntu, .. } => {
+                let secondary = ntu.as_ref().and_then(|m| m.secondary.as_ref());
+                loss(l) || secondary.is_some_and(|s| loss(&s.loss))
+            }
+            _ => false,
+        })
+    }
+
+    /// The value each fan, fan boundary and network relaxes against, by name; empty before the first evaluation (ADR 1395).
+    pub fn restart_state(&self) -> Vec<(String, Vec<f64>)> {
+        self.items
+            .iter()
+            .filter_map(|it| match &it.kind {
+                Kind::Fan { dp_used: v, .. } | Kind::FanBoundary { p_used: v, .. } => {
+                    Some((it.name.clone(), v.iter().copied().collect()))
+                }
+                Kind::Network { p_used, .. } => Some((it.name.clone(), vec![*p_used])),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Restore one value of [`restart_state`](Self::restart_state).
+    pub fn restore_state(&mut self, name: &str, value: f64) {
+        for it in self.items.iter_mut().filter(|it| it.name == name) {
+            match &mut it.kind {
+                Kind::Fan { dp_used: v, .. } | Kind::FanBoundary { p_used: v, .. } => *v = Some(value),
+                Kind::Network { p_used, .. } => *p_used = value,
+                _ => {}
+            }
+        }
+    }
+
     /// Pressure jumps of the fans and porous jumps for the current flux; `None` without any. The jump sits on the
     /// internal faces of the downstream boundary of each zone: a fan raises the kinematic pressure by `dp/rho`, a porous
     /// jump resists with `K_f |phi|` (`dp = (mu/alpha) t v + C2 t rho v |v|/2`, `v = phi/|S_f|`, linear part implicit).

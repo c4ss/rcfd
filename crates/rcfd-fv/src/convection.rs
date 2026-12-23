@@ -163,6 +163,38 @@ fn face_value(
     }
 }
 
+/// The face value of a scheme that needs a gradient ([`ConvScheme::needs_gradient`]): the values of the upwind and the downwind
+/// cell, the upwind cell's gradient `g`, the vectors from the upwind centre to the face centre and to the downwind centre, and
+/// the interpolation weight `lambda` of the downwind cell.
+///
+/// Only the coupled faces of a sliding sector take it (ADR 1394). It repeats the formulas of [`face_value`] on purpose, so that the
+/// interior path stays as it was; the test `the_coupled_faces_take_the_interior_formulas` holds the two together, bit for bit.
+pub(crate) fn gradient_scheme_value(
+    scheme: ConvScheme,
+    [pu, pd]: [f64; 2],
+    g: Vec3,
+    to_face: Vec3,
+    to_down: Vec3,
+    lambda: f64,
+) -> f64 {
+    match scheme {
+        ConvScheme::Quick => {
+            let p_uu = pd - 2.0 * vec3::dot(g, to_down);
+            0.375 * pd + 0.75 * pu - 0.125 * p_uu
+        }
+        ConvScheme::Tvd(lim) => {
+            let diff = pd - pu;
+            let r = if diff.abs() < 1e-300 {
+                0.0
+            } else {
+                2.0 * vec3::dot(g, to_down) / diff - 1.0
+            };
+            pu + lim.psi(r) * lambda * diff
+        }
+        _ => pu + vec3::dot(g, to_face),
+    }
+}
+
 /// Assemble `div(F phi)`.
 ///
 /// * `flux` – volumetric (or mass) flux through every face, positive out of
@@ -180,7 +212,8 @@ pub fn convection(
 }
 
 /// [`convection`] with the deferred correction removed on the faces where `face_mask` is true (internal faces: the
-/// high-order correction; periodic faces: the central correction). Test-only diagnostic of ADR 0175.
+/// high-order correction; periodic faces: the central correction): a diagnostic of ADR 0175, and the first part of
+/// [`crate::pressure::CoupledNonOrth::vector_convection`] (ADR 1394).
 #[doc(hidden)]
 pub fn convection_masked(
     geom: &FvGeometry,
@@ -591,5 +624,53 @@ mod tests {
             }
             r *= 1.7;
         }
+    }
+
+    /// ADR 1394, row I1: `gradient_scheme_value`, which the coupled faces take, is `face_value` on every interior face, to the bit.
+    #[test]
+    fn the_coupled_faces_take_the_interior_formulas() {
+        use rcfd_mesh::gen::annulus_sector;
+        use TvdLimiter as L;
+        let m = annulus_sector(9, 7, 1.0, 2.0, 1.1, Grading::Expansion(3.0), 0.1).unwrap();
+        let g = FvGeometry::new(Arc::new(m)).unwrap();
+        let wave = |x: Vec3| (3.0 * x[0]).sin() * (4.0 * x[1]).cos() + 0.3 * x[0];
+        let phi = ScalarField::from_fn("phi", &g, wave);
+        let grad = least_squares(&g, &phi.values, &phi.boundary_values(&g));
+        let tvd = [
+            L::Minmod,
+            L::VanLeer,
+            L::VanAlbada,
+            L::Superbee,
+            L::Muscl,
+            L::Koren,
+            L::Gamma(0.5),
+            L::Compressive(1.0),
+            L::BoundedCentral,
+        ];
+        let schemes = [ConvScheme::LinearUpwind, ConvScheme::Quick];
+        let (cf, cc) = (g.mesh.face_centres(), g.mesh.cell_centres());
+        let mut n = 0;
+        for scheme in schemes.into_iter().chain(tvd.map(ConvScheme::Tvd)) {
+            assert!(scheme.needs_gradient());
+            for (f, forward) in (0..g.n_internal).flat_map(|f| [(f, true), (f, false)]) {
+                let (o, d, w) = (g.mesh.owner()[f], g.mesh.neighbour()[f], g.weights[f]);
+                let (u, d, to_down, lambda) = if forward {
+                    (o, d, g.delta[f], 1.0 - w)
+                } else {
+                    (d, o, vec3::scale(g.delta[f], -1.0), w)
+                };
+                let to_face = vec3::sub(cf[f], cc[u]);
+                let v = [phi.values[u], phi.values[d]];
+                let coupled = gradient_scheme_value(scheme, v, grad[u], to_face, to_down, lambda);
+                let interior = face_value(&g, f, forward, scheme, &phi.values, Some(&grad));
+                assert_eq!(
+                    coupled.to_bits(),
+                    interior.to_bits(),
+                    "I1: {scheme:?}, face {f}, {forward}"
+                );
+                n += 1;
+            }
+        }
+        assert!(n > 2000, "I1: {n} values");
     }
 }

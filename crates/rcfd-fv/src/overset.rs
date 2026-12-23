@@ -860,6 +860,11 @@ fn factor_ok(a: f64) -> bool {
     a > 0.0 && a <= 1.0
 }
 
+/// The diagonal of each component's momentum matrix (empty for an inactive one), when a component split needs it.
+fn diagonals(mats: &[Option<FvMatrix>]) -> [Vec<f64>; 3] {
+    std::array::from_fn(|k| mats[k].as_ref().map_or_else(Vec::new, |m| m.a.diag.clone()))
+}
+
 fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_in: bool) -> Option<&'static str> {
     match s.time_scheme {
         TimeScheme::ImplicitEuler => {}
@@ -888,8 +893,7 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
     ) {
         return Some("overset: upwind, central or blended convection only");
     }
-    if s.component_diagonal
-        || s.amg_pressure
+    if s.amg_pressure
         || s.linear.device != LinearDevice::Cpu
         || s.fractional.is_some()
         || s.full_viscous_stress
@@ -897,7 +901,7 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         || s.linear_upwind_limiter.is_some()
         || s.gradient_momentum.is_some()
         || s.gradient_pressure.is_some()
-        || s.consistent_correctors
+        || s.consistent_flags().enabled
         || s.coupled_body_pair_mean
     {
         return Some("overset: a setting outside the overset path (ADR 0219 S2)");
@@ -983,7 +987,7 @@ impl OversetSolver {
     /// `PimpleSolver::new`. Refused (`Err`): a time scheme other than implicit Euler (BDF2 is switched on afterwards, by
     /// [`set_time_scheme`](Self::set_time_scheme)), `n_outer != 1` (outer iterations are
     /// switched on afterwards, by [`set_outer_iterations`](Self::set_outer_iterations)), no corrector,
-    /// non-orthogonal correctors, a convection scheme other than upwind, central or blended, the component diagonal, AMG
+    /// non-orthogonal correctors, a convection scheme other than upwind, central or blended, AMG
     /// pressure, a linear device other than the CPU, the fractional step, the full viscous stress, the
     /// adaptive correctors, the limiter, the gradient options, the consistent correctors, the pair mean, periodic patches,
     /// and a geometry that is not the coupling's composite.
@@ -1865,6 +1869,10 @@ impl OversetSolver {
             };
             let mut psys: Option<PressureSystem> = None;
 
+            // ADR 1386 D3: the component-consistent split of ADR 0010, in the cells of `split`
+            let diag_k = diagonals(&mats);
+            let split = crate::pimple::split_cells(s.component_diagonal, &diag_k, n);
+
             // ---- pressure correctors (M6 to M8) ------------------------------------------------------------------
             for corr in 0..s.n_correctors {
                 let mut hby_a = vec![[0.0; 3]; n];
@@ -1873,7 +1881,11 @@ impl OversetSolver {
                         let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
                         let h = m.a.h_operator(&cells, &m.b);
                         for c in 0..n {
-                            hby_a[c][k] = h[c] / a_p[c];
+                            hby_a[c][k] = if split[c] {
+                                (h[c] + (a_p[c] - diag_k[k][c]) * cells[c]) / a_p[c]
+                            } else {
+                                h[c] / a_p[c]
+                            };
                         }
                     }
                 }

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1391",
+  "item": "F-798",
+  "base": "90e3237ad524efb7b5bbba1441f9d4dfb4c1fb59",
+  "status": "partial",
+  "note": "ADR 1391, 2026-12-23, partial: test-only. The path of the isotropic hinged roof of thickness 6.35 read from Sze, Liu and Lo (2004), Table 9d (36 pairs, two equal transcriptions), and traced by arc length through both limit points and the snap-back on quarter models. On the table's own 24 x 24 mesh: upper limit load Shell4 2.6e-4 and Shell3 1.8e-3 below 585.9, lower limit load 3.4e-3 and 2.9e-3 short of -386.4 (limit 2 percent); rising-branch deflections within 4.5e-3 and 6.4e-3 (limit 2 percent); the deflections at the two turns of the snap-back within 1.3e-3. Step-size and control rows met, 5 of 5 mutations caught. Every clause of the acceptance is met; one registered extra row is not: the differences of the Shell3 lower limit load do not shrink over meshes 12, 24, 48 (0.03, 0.25), nor over 24, 48, 96 (0.25, 0.28). ADR 1391, 2026-12-23, amendment 2, still partial: the drift of the lower limit load of the 6.35 roof is not special to Shell3. On mesh 96 the step of Shell4 is 0.202 after 0.201, that of Shell3 0.283 after 0.245. Neither suspect is the cause: with the shear stabilisation of Shell3 off the drift measure is 1.23 of its value, with the load spread over a patch 1.12 (Shell3) and 1.09 (Shell4). The steps are consistent with an error of first order in the mesh size, by which both elements extrapolate to -384.4, 0.5 percent short of the tabulated -386.4; what causes that term is not found.",
+  "gap": "Every clause of the acceptance is met, but the lower limit load is not shown to settle: over meshes 24, 48, 96 it moves by 0.25 and 0.28 (Shell3) and by 0.20 and 0.20 (Shell4), 5e-4 to 7e-4 of it per halving. Neither the shear stabilisation of Shell3 nor the point load is the cause. The steps look like a first-order error common to both elements; its cause is not found.",
+  "follow_ups": []
+}

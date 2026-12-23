@@ -610,6 +610,9 @@ fn cmd_run(args: &[String]) -> u8 {
                 );
             }
         }
+        if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
+            cmd_w19c::print_rule_lines(&label, &ev["rules"]);
+        }
         say(&match code {
             runctl::exit::OK => format!("{label}: ok, {} cells", ev["cells"]),
             runctl::exit::BAD_MESH => format!("{label}: mesh failed its quality check"),
@@ -634,7 +637,7 @@ fn cmd_run(args: &[String]) -> u8 {
             return INVALID;
         }
     };
-    let q = check_mesh(&sim.geom.mesh);
+    let q = rcfd_api::dynmesh::check_case_mesh(&case, &sim.geom.mesh);
     if !q.is_ok() {
         for e in &q.errors {
             eprintln!("{label}: mesh error: {e}");
@@ -911,7 +914,12 @@ fn cmd_check_mesh(args: &[String]) -> u8 {
             return FAIL;
         }
     };
-    let q = check_mesh(&mesh);
+    // a case that `read_mesh` could build a mesh of loads again; its error may name a key (ADR 1405 D10)
+    let is_case = Path::new(path).extension().is_some_and(|e| e == "toml" || e == "json");
+    let q = match Case::load(path) {
+        Ok(case) if is_case => rcfd_api::dynmesh::check_case_mesh(&case, &mesh),
+        _ => check_mesh(&mesh),
+    };
     if flag(args, "--json") {
         println!("{}", serde_json::to_string_pretty(&q).unwrap_or_default());
     } else {
@@ -1293,6 +1301,7 @@ fn cmd_workflow(args: &[String]) -> u8 {
             if flag(rest, "--json") {
                 println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
             } else {
+                cmd_w19c::eprint_point_rules(path, &r["rules"], "tasks");
                 for t in r["ran"].as_array().into_iter().flatten() {
                     println!(
                         "{:<16} {:<7} {}",

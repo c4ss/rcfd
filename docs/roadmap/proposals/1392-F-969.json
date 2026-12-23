@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1392",
+  "item": "F-969",
+  "base": "3dbcbd3671e919e08a295efc11f54697af7693c5",
+  "status": "done",
+  "note": "ADR 1392, 2026-12-23, done: the laminar step at Re_D 800 now runs in the gate. SIMPLEC with the existing opt-in AMG pressure solve, each mesh started from the coarser solution, takes 959 s (Windows) and 966 s (Linux) beside two other long tests, against 1800 s; ADR 1379's run took 3170 s and 2607 s alone. x_r/h is 11.797 at 64 cells per step height, inside 11.48 to 12.20, order 1.80, GCI 0.53 %, steady to 1e-7 on all three meshes, the same on both systems. The answer did not move: within 5.3e-5 h of ADR 1379 on each mesh, and 6.7e-10 between the two routes at a tight end on the coarse mesh. With ADR 1379's agreement with each published source, every clause of the acceptance is met. No library source changed and there is no row in gate_limits.tsv.",
+  "follow_ups": []
+}

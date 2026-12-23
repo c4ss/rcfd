@@ -14,7 +14,7 @@ use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::fsi::Relaxation;
 use rcfd_fv::motion_coupling::RotationCoupling;
-use rcfd_fv::motion_mesh::{MotionSource, Prescribed, SolvedRotation, SolvedSource, SolvedTranslation};
+use rcfd_fv::motion_mesh::{MotionSource, Prescribed, SolvedRotation, SolvedSource, SolvedTranslation, TimeFn};
 use rcfd_fv::region_dof::{
     Argument, ConnectorKind, ConnectorSpec, ControlLaw, DofRef, DofSpec, DofSystem, Engage, ExtraConnectorSpec,
     ExtraKind, Extrapolation, LimitAction, LimitOn, Measure, MotionSpec,
@@ -884,7 +884,7 @@ pub(crate) fn check_sliding(
     if sector && kind == "prescribed" && get_f(case, &p("angular_velocity")) < 0.0 {
         out.push(at(
             p("angular_velocity"),
-            "the rotor sector turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)",
+            "the rotor sector takes a constant angular_velocity >= 0 only; to turn it backwards give the same motion as an angle_expression, for a speed of -2 rad/s angle_expression = \"-2 [rad/s] * t\" (ADR 1398)",
         ));
     }
     out
@@ -907,6 +907,22 @@ pub(crate) struct Drive {
 /// The `force_patches` of motion `name` (empty: not written, or no such motion).
 pub(crate) fn force_patches(case: &Case, name: &str) -> Vec<String> {
     strings(case, &format!("{MOTIONS}.{name}.force_patches"))
+}
+
+/// The key that gives the angle of the prescribed motion `name`, and the angle [rad] as a function of time (F-1327, ADR 1398
+/// D4); `None` for another kind or an expression that does not compile (a located error elsewhere).
+pub(crate) fn prescribed_angle(case: &Case, name: &str) -> Option<(String, TimeFn<f64>)> {
+    let p = |f: &str| format!("{MOTIONS}.{name}.{f}");
+    if get_s(case, &p("kind")) != "prescribed" {
+        return None;
+    }
+    let speed = get_f(case, &p("angular_velocity"));
+    Some(
+        match crate::dynmesh::compile_t(case, &p("angle_expression"), Dimension::NONE).ok()? {
+            Some(c) => (p("angle_expression"), Box::new(move |t| c.eval(&[0.0, 0.0, 0.0, t]))),
+            None => (p("angular_velocity"), Box::new(move |t| speed * t)),
+        },
+    )
 }
 
 /// The prescribed motion `name` about `axis` through `origin`: its expression, or its constant speed.

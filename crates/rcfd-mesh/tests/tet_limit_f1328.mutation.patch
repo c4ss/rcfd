@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --test tet_limit_f1328 l1_the_registered_set_keeps_the_limit
+diff --git a/crates/rcfd-mesh/src/tetmesh.rs b/crates/rcfd-mesh/src/tetmesh.rs
+index 782ee24ef..6dbb245f5 100644
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -1110,7 +1110,7 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
+     }
+     let ctx = build(surface, opt, false)?;
+     let mut m = finish(&ctx)?;
+-    if !opt.limit_face_angle || !opt.refine || m.faces_above_limit() == 0 {
++    if true || !opt.limit_face_angle || !opt.refine || m.faces_above_limit() == 0 {
+         return Ok(m);
+     }
+     // ADR 1405 D5: repair a mesh refined with spaced points, else this mesh, else return it as it is

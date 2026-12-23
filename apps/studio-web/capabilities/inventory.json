@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1056,
+    "case_key": 1062,
     "monitor_format_key": 6,
-    "total": 1492
+    "total": 1498
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -680,6 +680,7 @@
     {"id":"case:dynamic_mesh.remeshing.generator","kind":"case_key","source":"settings.schema","type":"string","enum":["tetrahedral"]},
     {"id":"case:dynamic_mesh.remeshing.h0","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:dynamic_mesh.remeshing.improvement_collapse","kind":"case_key","source":"settings.schema","type":"string","enum":["cavity_edges","made_edges"]},
+    {"id":"case:dynamic_mesh.remeshing.limit_face_angle","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:dynamic_mesh.rest_patches","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:dynamic_mesh.rotation_angle_expression","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.rotation_axis","kind":"case_key","source":"settings.schema","type":"array"},
@@ -1273,7 +1274,12 @@
     {"id":"case:solver.bulk_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.component_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["averaged","corrected"]},
     {"id":"case:solver.compressive_k","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.consistent_correctors.body_force","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.component_diagonal","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.consistent_correctors.enabled","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.face_jump","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.non_orthogonal","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:solver.consistent_correctors.periodic","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.convection","kind":"case_key","source":"settings.schema","type":"string","enum":["upwind","central","linear_upwind","quick","tvd_minmod","tvd_van_leer","tvd_van_albada","tvd_superbee","tvd_muscl","tvd_koren","blended","high_resolution","compressive","bounded_central"]},
     {"id":"case:solver.corrector_control","kind":"case_key","source":"settings.schema","type":"string","enum":["fixed","adaptive"]},
     {"id":"case:solver.ddt_correction","kind":"case_key","source":"settings.schema","type":"boolean"},
