@@ -73,3 +73,32 @@ None.
 
 Every row was met on the commit of the code. One text was wrong all the same, and no row looked at it: for a body with one locked axis the message ended with "write [0.0, 0.5, 0.0] or leave the key out", but without the key that body
 starts at rest. *Corrected*: "or leave the key out" stands only where leaving it out gives the same start, that is for a hinge and where the vector is zero. R1 and R2 also check this, and run once more with A1, U, Z and clippy.
+
+## Addendum 1: results (2026-12-23)
+
+Status: **done.** Every row was met in the registered run on 2c9581a17, and R1, R2, A1, U and Z again after amendment 1. Actual size: done; 1 amendment; 0; 0 questions; bytes not measured.
+
+| Check | Result | Met |
+| --- | --- | --- |
+| B0, unchanged code | hinge with `[0, 1, 0]`: starts with 0 and stays; x locked with `[1, 0.5, 0]`: starts with `[0, 0.5, 0]` for the three other kinds; no message | recorded |
+| R1, R2 | each refused at the key with its reason; the vector of the message is accepted and is the start velocity | yes |
+| A1 | accepted: `v0` and 5e-7 off; refused: 5e-6 off, `-v0`, zero | yes |
+| U | velocity off by 2.0e-9 at most, path by 1.3e-9 (limit 1e-6) | yes |
+| Z | 0 differing bits for the four kinds | yes |
+| X | with the new tests 284 passed, 0 failed; `ui_byte_identity_adr0730` and `ui_cli_adr0730` were run too; no existing test edited | yes |
+| Q | rustfmt and clippy clean; the tracked patches apply | yes |
+
+**Mutations**: 4 of 4 caught. MV1 by R1 and R2 (also after amendment 1), MV2 by A1, MV3 by R1, R2 and A1, MV4 by A1.
+
+**What F-1278 changes here.** With its start rate `body.state.v` is the velocity that belongs to `angular_velocity`, and an agreeing `velocity` passes. Its rate has to be set in `six_dof_body`, which now builds the body for the check and
+for the run. Row R1 has a hinge with `[0, 1, 0]` and `angular_velocity = [0, 0, 2]`, refused today because the rate is dropped; that is the agreeing value, so F-1278 must turn that one entry into an accepted case.
+
+### Open questions for the maintainer
+
+None of its own. F-1278 still waits for the word on line 200 of `motion_mesh_bits_f1065.rs` (ADR 1330).
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1396, 2026-12-23, done: dynamic_mesh.six_dof.velocity is compared with the velocity the body really starts with; beyond 1e-6 of its size it is a located error at the key that gives the vector to write. Shown first on a case: a hinge given 1 m/s started at rest, and a part along a locked world axis was set to zero, without a message. For a hinge the start velocity follows from the rate about the pivot; angular_velocity does not act there before F-1278, so today any velocity other than zero is refused, also one that agrees with angular_velocity. The rule reads the body, so the agreeing value is accepted once F-1278 sets the rate (shown on the library body, not on a case). Free axes keep their velocity; cases without the key, [] and zero keep their bits. No tracked case states the key; no existing test edited.
