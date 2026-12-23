@@ -117,7 +117,7 @@ Code as in commit 478daa86b. Flow runs: `ubuntu-24.04`, x86_64, four threads, ru
 | A6 the small case: `run_headless`, `read_status_stream`, session status and log; `read_metrics`, `run_status` | the sentence in each | in each | yes |
 | A7 the advice | only with all three conditions | present at 73.4 and 55.0 degrees; absent at 54.9, with `simple`, `coupled` and `face_flux` | yes |
 | N1, N2 | as registered | as registered | yes |
-| X | 0 failed | 374 passed, 0 failed, 13 ignored in 33 test binaries, this item's own tests in `rcfd-api` and `rcfd-cli` included | yes |
+| X | 0 failed | 375 passed, 0 failed, 13 ignored in 33 test binaries, this item's own tests in `rcfd-api` and `rcfd-cli` included | yes |
 
 **A3 in detail.** `packed_bed` (1700 iterations) and the FAN-01 example (1500) end with exit code 5 as before and get no message; the other cases converge or end by themselves. The 22 are every case that is not `piso` or `pimple`; `sod` and `wedge` among them are transient, so 20 are steady. `cases/cavity/adapt_re100` is one of these, but the watch does not see the inner steps of its adaptive loop: for it the row shows only that nothing changed.
 
