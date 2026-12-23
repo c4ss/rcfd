@@ -119,3 +119,11 @@ It would not fire on `cases/rotating_channel` (no outlet) or on the sliding annu
 **Against it.** Two fans are known. One cycles (ADR 1402); the other, `ComputerFan::default()`, settles with one pressure (ADR 1381). Before a run nothing in the case tells them apart: the cause is air that comes back through the outlet, and that is known only from the flow. So the rule would warn on all four shipped fan cases without a known fault in any.
 
 **Recommendation: no set-up rule now.** Put the hint where the evidence is, in the diagnosis of a run that does not settle: a rotor, one outlet pressure, and air coming in through that outlet. It fires on no case before a run and needs no edit of an existing test as far as I can see. One result can turn this: if D1 finds that the outlet matters for the default fan too, a set-up that settles also gives a wrong number, only a warning before the run reaches the user, and RP106 is worth its false alarms. The addendum with the results says which of the two holds.
+
+## Addendum 2 (2026-12-23): the lead's answer to addendum 1, and the scheme of the ninth run
+
+**The lead decided:** no set-up rule now. The hint in the diagnosis becomes a follow-up of this item. Its acceptance, to go into the proposal file with the results:
+
+> A steady run with a rotor that does not settle names one outlet pressure as a possible cause. Every limit not stated here is registered in the ADR before the run. When the diagnosis of a steady run that has not settled is formed, and the case has a rotating frame, an `mrf` zone or a sliding rotor, an outlet with one pressure over all radii and air that enters through that outlet, the diagnosis says so and names `radial_equilibrium_outlet`. It says so for the run `base` of ADR 1402 (one pressure, cycles) and not for its run `radial`, nor for a run that settles, nor for a case without a rotor. No shipped case gets a new message, no default changes, no existing test is edited.
+
+**The scheme of `design/M/scheme` is `tvd_minmod`**, by the rule registered above: it is the winner of ADR 1397 (addendum 1, section 4, commit 0ab6ce5ce). It needs no change of the relaxation there. The run starts from the restart file of `design/M` when that run has ended.
