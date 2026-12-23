@@ -117,8 +117,11 @@ fn plain() -> Warping {
     Warping::new().block(0, mono().1)
 }
 
-/// The three cases of ADR 0597: name, load point, `lambda_ref`, `omega_ref`, and `omega` as predicted by ADR 1389.
-const CASES: [(&str, Option<[f64; 2]>, f64, f64, f64); 3] = [
+/// Name, load point, `lambda_ref`, `omega_ref`, and `omega` as predicted by ADR 1389.
+type Case = (&'static str, Option<[f64; 2]>, f64, f64, f64);
+
+/// The three cases of ADR 0597.
+const CASES: [Case; 3] = [
     ("S", None, 135.747863965, 166.799139498357, OMEGA_S),
     ("C", Some([0.0, 0.0]), 163.396623703, 161.354294924654, 161.053479097847),
     (
