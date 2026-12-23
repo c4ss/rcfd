@@ -1,0 +1,104 @@
+# ADR 1401: F-1330 registration: a steady scalar without a fixed value keeps its mean
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1330 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1330-closed-scalar.md` ([the brief](briefs/f1330-closed-scalar.md)) under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1330-closed-scalar` at c5e303f3e, the final tip of F-1317. Scratch folder `E:/projects/cfd/w49i-work/f1330-scratch`.
+
+Size (agent): done; 0; 0; 0; 300000
+
+## Acceptance, by clause
+
+- **a** a steady run with a passive scalar in a closed domain without any fixed value keeps the volume mean of its start to round-off and converges, or is refused with the reason before it starts;
+- **b** runs with a fixed value keep their bits;
+- added by the lead: **c** `rcfd check` says it at the key; **d** the energy equation with all walls adiabatic, P1 radiation and the electric potential are looked at for the same drift, and shown sound or treated the same; **e** an existing test or golden that would change is reported with its text.
+
+## What is known, from ADR 1395 and from the source
+
+One run (ADR 1395, `log/03-measure.log`): the lid-driven cavity with `[scalars.c]`, diffusivity 0.1, start 0.5, nothing else. The scalar went to -5.6e31 in 2000 iterations and beyond the range of numbers in 20000. The exact solution is 0.5 in every cell.
+
+From `crates/rcfd-fv/src/scalar.rs` and `crates/rcfd-api/src`:
+
+- The sweep is conservative, so in a closed domain the columns of its matrix add up to zero: the matrix is singular, whatever the flux. The default of `scalars.<n>.relax` is 1, so nothing is added to the diagonal, and a singular system goes to the linear solver (BiCGStab with ILU(0)) once per iteration.
+- With `relax` below 1 the matrix is regular, and the sum over the cells of diagonal times value is kept. That is a weighted mean, not the volume mean.
+- The normalised residual divides by the variation of the field. The solution without a source is uniform, so numerator and denominator are both rounding: the run cannot meet its tolerance, whatever the level. ADR 1395 saw this in row C1 too.
+- A net source, or gradients at the walls that do not add up to zero, has no steady solution at all.
+
+**The other equations, by reading:**
+
+| Equation | Level without a fixed value | To be shown |
+| --- | --- | --- |
+| energy, steady, all walls adiabatic | the same sweep; `energy.relax` is 0.9 by default and may be 1 | runs E1 to E3 |
+| P1 radiation | the absorption adds `a V` to every diagonal, so the matrix is regular if `a > 0`, reflecting walls included | `a = 0` with scattering is accepted (`radiation.rs`, check); with reflecting walls only, the matrix is then singular, though `G` does not act on the temperature; run E4 |
+| electric potential, `[electric]` | a case without a patch of `electric = "potential"` is refused. A conducting region cut off by insulating solids still has no level | run E5 |
+| electric potential of a `lorentz` source | the first conducting cell is held if no patch has a potential | the same cut-off region, by reading |
+| temperature of solids in a prescribed flow | as energy | run E3 |
+
+## Stage 1: diagnosis, before the design is fixed
+
+On the program of the base, one run each, 5000 iterations or convergence. Recorded: volume mean, smallest and largest value, residual, and the final state of the linear solver where it can be read. A reason is not named as the cause before the run that tells it from its rival.
+
+| Run | Case | It tells |
+| --- | --- | --- |
+| D1 | the cavity above, `relax` 1 | the drift again |
+| D2 | the same, `relax` 0.9 | whether the singular matrix is the cause: then no drift |
+| D3 | D1 with `equation = "diffusive"` (symmetric matrix, CG) | whether BiCGStab is needed for the drift |
+| D4 | D1 with a start that varies in x between 0 and 1 | drift of the mean from a start that is not uniform |
+| D5 | a channel with an inlet and an outlet, neither with a fixed scalar | whether an open domain without an inlet value drifts too |
+| D6 | D2 with a uniform source | the size of the drift that a missing balance gives |
+| D7 | the channel of row C1 of ADR 1395: inlet value 1, nothing else fixed, start 0.5 | the noise of both residuals at a uniform solution that has a fixed value |
+| E1 | the cavity with energy, all walls adiabatic, start 300 K, `energy.relax` 0.9 | energy, default |
+| E2 | E1 with `energy.relax` 1 | energy, singular |
+| E3 | solid beside fluid, prescribed flow, all walls adiabatic, 0.9 and 1 | solids |
+| E4 | P1, all walls reflecting: `a` 1e-3, and `a` 0 with scattering 1 | P1 |
+| E5 | two conducting parts with an insulating solid between them, potential on one side only | electric |
+
+## Design, to be settled by an amendment after stage 1 and before any code
+
+**D1, which scalars.** Steady, transported (not algebraic, not the balance species). Whether a value or a sink of the case sets the level is decided by `weakest_level` of ADR 1395 (amendments 4 and 5), which the restart file uses too. This item treats its class `Start`, nothing that can set the level. A scalar of the class `Open`, where chemistry or a user function may set it, is left as it is.
+
+**D2, closed domain, sources in balance: the mean is kept.** Such a scalar is solved to its solution of the same mean: the singular system is made regular in a way that does not change the solution, and the volume mean of the start is restored after each sweep by a uniform shift. This applies to these scalars only.
+
+**D2a, a run that has reached the answer says so.** The residual of a uniform solution is rounding over rounding, so the run never ends as converged, whatever its level; a scalar with one fixed value has the same fault (row C1 of ADR 1395: residual near 5e-3 at the exact solution). The residual itself is not changed, neither its value nor its record. Added is a second way to count a scalar as converged: its backward residual of ADR 0023, `sum|b - A x| / sum(sum|a||x| + |b|)`, which does not divide by the variation, is at the level of rounding. A case that converges today meets the old test first or at the same iteration, unless the new one is met earlier; then it would end earlier with other bits. So the new test counts only when the variation of the field is itself at the level of rounding, that is when the old residual has no meaning. Its two thresholds are fixed by an amendment after stage 1, from the noise of runs D2 and D7, before the code.
+
+**D3, sources not in balance: refused** before the run, at the key, with the net source in the message.
+
+**D4, open domain without an inlet value**: decided by D5. If it drifts it is refused or gets the treatment of D2; if not, it stays. `rcfd check` warns at `scalars.<n>.boundaries` in either case.
+
+**D5, the other equations**: an equation that drifts gets D2 and D3; one that does not is shown by its run and stays as it is, bits included.
+
+**D6, transient runs** are not changed: the time derivative makes the matrix regular and keeps the volume mean.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 | a | D1 and D4 with the new program: relative change of the volume mean, at every iteration | <= 1e-12 | tolerance table, "only rounding separates the two" | 1e-15 | 1000 | code verification |
+| A2 | a | the same: largest distance of a cell from the start's mean when the run ends, over the mean | <= 1e-8 | tolerance table, "Same discrete problem by two routes" | 1e-12 | 1e4 | code verification |
+| A3 | a | the same: the run ends converged, before its iteration cap | converged | acceptance | converged | exact | code verification |
+| R1 | a, lead | a run that has reached a uniform answer ends as converged: D1 with the new program and D7 | converged, with every cell within 1e-8 of the answer | the lead's word; tolerance table, "Same discrete problem by two routes" | converged; 1e-12 | exact; 1e4 | code verification |
+| R2 | b, lead | cases that converge today, with a scalar, species or energy (at least six, among them the existing tests of `scalars.rs`, `user_scalars.rs`, `zone_sources.rs`): number of iterations, every recorded residual and the end fields, old program against new | 0 differing bits, equal iteration count | the lead's word; "Bit-identity" | 0 | exact | unchanged default output |
+| R3 | lead | negative control: a nearly uniform scalar that has not reached its answer (D1's start with a deviation of 1e-6 in one cell) does not count as converged while a cell is further than 1e-8 of the mean away | not converged | row R1 | not converged | exact | code verification (negative control) |
+| A4 | a | a scalar with sources in balance (`source_expression` of zero mean, `equation = "poisson"`), against the closed form cos(pi x): order over three meshes | 1.5 to 2.5 | tolerance table, "Observed order of accuracy" | 2 | 0.5 | code verification |
+| A5 | a, c | net source: `rcfd check` and `rcfd run` refuse it at the key, with the net source, before the first iteration | refused | acceptance | refused | exact | code verification |
+| A6 | c | `rcfd check` for D1 and D5: the message is at the key of the scalar and says that no value is fixed and what the run does | as said | the lead's word | as said | exact | code verification |
+| B1 | b | a scalar with a fixed value on a patch, in a zone, with a sink only, and the balance species: old program against new, 50 iterations | 0 differing bits | acceptance; "Bit-identity" | 0 | exact | unchanged default output |
+| B2 | b | transient closed scalar, old against new | 0 | the same | 0 | exact | unchanged default output |
+| E | d | each equation of the table: sound (mean within 1e-12 of the start, or level set by the equation), or A1 to A3 for it | as said | the lead's word | - | - | code verification |
+| S | e | every existing test, golden and shipped case with a steady scalar, species or energy equation without a fixed value, listed and run unedited | unchanged; if one would change I stop with its text | rule 2 | see below | exact | unchanged default output |
+| H | b | `baseline_hashes` | unchanged | rule 3 | unchanged | exact | unchanged default output |
+
+**Read for S**: none of the shipped TOML cases has a scalar without a fixed value; two test inputs of `rcfd-mcp` (`f05.toml`, `f07.toml` of `validate_case_feature_rules_f1116`) have energy and no fixed temperature, and are validated only. In Rust tests a scalar without a fixed value appears in `cht_case.rs` (609), `f249_warm.rs` (372), `udf_hooks_w38a.rs` (484, 533) and `turbulent_restart_f1314.rs` (618); from the source each asserts a refusal, and the first three hold on the text of a message (`scalars`, "no 'scalar_source' export"); the runs of S must confirm them. A new warning in the answer of `rcfd check` can also reach a golden.
+
+**Mutations**: MU1 the mean is not restored; MU2 the second convergence test is gone (R1); MU5 the second test counts whatever the variation (R3 or R2); MU3 a net source is not refused; MU4 the scalar with a sink counts as one without a level.
+
+## Decision rule
+
+**Done** if every row is met. **Partial** if an equation of clause d drifts and cannot be treated here; it is then named on the page and in `rcfd check`.
+
+## Not covered
+
+Compressible, variable-density and coupled flow; a species whose level is set by chemistry alone; how fast such a run converges.
+
+## Open questions for the maintainer
+
+None.
