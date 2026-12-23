@@ -738,7 +738,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1257](1257-f1090-registration-landing-of-the-2d-block-families-on-main.md) | F-1090 registration: landing the 2-D block families of build_mesh on today's main | REGISTERED | 2026-12-21 | 4 | F-1090 | done |
 | [1343](1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md) | F-1099 registration: refine_case_mesh, the coarse pre-solve and the cell estimates of a built mesh from its recipe | REGISTERED | 2026-12-22 | 2 | F-1099 | todo |
 | [1365](1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md) | F-1266 registration: capped span cells bring the default h_slit fan passage inside the quality limits | REGISTERED | 2026-12-22 | 2 | F-1266 | todo |
-| [1367](1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md) | F-1267 registration: the opt-in that brings the C-grid fan passages below 70 degrees exists already, and the lower bound on a 120 mm fan | REGISTERED | 2026-12-22 | 2 | F-1267 | todo |
+| [1367](1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md) | F-1267 registration: the opt-in that brings the C-grid fan passages below 70 degrees exists already, and the lower bound on a 120 mm fan | REGISTERED | 2026-12-22 | 3 | F-1267 | todo |
 
 ## Post-processing and output (4)
 
@@ -987,7 +987,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (111)
+## Quality, docs and validation (112)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1097,13 +1097,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1247](1247-f1242-registration-the-two-stale-mutation-patches-and-the-check-that-every-patch-applies.md) | F-1242 registration: the two stale mutation patches and the check that every patch applies | REGISTERED | 2026-12-20 | 1 | F-1242 | done |
 | [1248](1248-f1243-registration-intermittent-d1b-and-t3.md) | F-1243 registration: the intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 | REGISTERED | 2026-12-20 | 2 | F-1243 | partial |
 | [1249](1249-f1244-registration-item-ids-of-any-length.md) | F-1244 registration: item ids of any length in the process scripts | REGISTERED | 2026-12-20 | 1 | F-1244 | partial |
+| [1323](1323-f1162-registration-test-sources-by-their-path-below-crates.md) | F-1162 registration: errors_catalogue_adr0730 leaves out test sources by their path below crates/ | REGISTERED | 2026-12-22 | 2 | F-1162 | todo |
 | [1326](1326-f854-registration-repeated-runs-on-windows-latest.md) | F-854 registration: the repeated runs of the two wall-clock tests on windows-latest | REGISTERED | 2026-12-22 | 1 | F-854 | done |
 | [1335](1335-f760-registration-the-25-test-files-read-against-their-describing-adr.md) | F-760 registration: the 25 test files read against the ADR that describes each | REGISTERED | 2026-12-22 | 1 | F-760 | done |
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-1204 | partial |
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-875 | partial |
 | [1362](1362-f1084-registration-a-sprung-flap-in-a-stream-against-its-own-moment-curve.md) | F-1084 registration: a sprung flap in a stream against the solver's own moment curve | REGISTERED | 2026-12-22 | 3 | F-1084 | todo |
 
-## Records with no item in the file name (288)
+## Records with no item in the file name (289)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1392,6 +1393,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1350](1350-f1284-registration-the-velocity-excess-of-a-sector-at-the-interface-seam.md) | F-1284 registration: the velocity excess of a sector at the interface seam | REGISTERED | 2026-12-22 | 1 |  |
 | [1358](1358-f1294-registration-check-uses-root-and-no-command-ignores-it.md) | F-1294 registration: `rcfd check` uses `--root`, and no command ignores it | REGISTERED | 2026-12-22 | 2 |  |
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 |  |
+| [1368](1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md) | F-1300 registration: fan passage seams that match with an offset along the seam | REGISTERED | 2026-12-22 | 1 |  |
 | [1371](1371-f1292-registration-the-design-loop-varies-a-build-parameter.md) | F-1292 registration: the design loop varies a build parameter, with a mesh of its own for each candidate | REGISTERED | 2026-12-22 | 1 |  |
 | [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 |  |
 | [1375](1375-f1306-registration-the-root-as-an-absolute-path.md) | F-1306 registration: the root as an absolute path | REGISTERED | 2026-12-23 | 1 |  |
