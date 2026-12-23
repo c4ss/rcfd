@@ -502,3 +502,75 @@ Run 51174760479, B = 4209df8d6, each check run once. The workflow is `ready.yml`
 - **What `ensure` still does not promise.** A runner found alive at the call is answered at once, also when it is still
   between its lock and its record, so the second of two simultaneous starts can return before the file is there. A start
   that lost the race accepts any record, also one a killed runner left behind.
+
+## Addendum 7: registration of the two gaps of addendum 6 (2026-12-22, before any run)
+
+**The rules.** (1) `ensure` on a runner that is alive and has not written its record waits for it, at most 10 s, with the
+error of addendum 5 ("a runner holds the project's lock, but ... was not written in 10 s"). If that runner dies while it is
+awaited, the lock is free and another is started, as after a shutdown. (2) A record counts only when it names the live
+runner of the project, in every path of `ensure`. No existing test is edited.
+
+**How a record is tied to the holder, without a change of `runner.json`.** Unix: `runner.lock` holds the holder's pid, and
+the record must name the same. Windows: the held lock cannot be read, so the runner now takes one more file before the lock,
+`.rcfd/runner.on-<pid>`, held as long as the process lives (the way of ADR 0229 D3 for solvers, `sys::alive_file`). A record
+counts when the file of its pid is held. The runner removes its own at its end and those of killed runners at its start. A
+runner of an older version has no such file: its record is judged by `sys::pid_alive`, and in its own gap between lock
+and record it is answered at once, as before. The last point also keeps the unit test S2 of ADR 0229 true, in which the
+test itself holds the lock and no runner is there. The start time and a token in the record were not needed.
+
+**Seeds and sides.** A is 09f29f984, B is the commit with this addendum. On the throwaway branch only, both also exist with
+two delays read from the environment, one before the lock and one between lock and record. The seeds decide the outcome, so
+five repeats each are enough. Systems: ubuntu-24.04 and windows-latest, all checks on both.
+
+| Check | It passes when |
+| --- | --- |
+| G1 real runner 1.5 s between lock and record, then `ensure`; 5 without and 5 with the record of a killed runner in place | A returns 10 of 10 without the live runner's record, B 10 of 10 with it |
+| G2 `ensure` whose runner loses the race to another, which writes after 2 s; the record of a killed runner in place; 5 | A returns 5 of 5 with the killed runner's record, B 5 of 5 with the winner's |
+| G3 the runner found alive is killed before its record, 5 of B; it stays for 60 s, 2 of B | a new runner and its record within 3 s; the error after 10 to 13 s |
+| G4 cost, A and B alternating: 100 pairs of a normal start, 200 pairs of `ensure` on a live runner | medians' difference at most 25 ms for the start and 5 ms on a live runner; B with a live runner of A is reported only |
+| G5 `.rcfd/runner.on-*`: after a kill and a new start, and after a clean shutdown, 5 of B | windows: only the live runner's, then none; ubuntu: never any |
+| G6 all tests of `rcfd-runner`; `adopt_f288` and `runner_stdio_w48l` of `rcfd-mcp`; clippy; fmt | pass, except `runner_wfix` f04 on ubuntu (addendum 6) |
+| G7 the four mutations of the F-1239 tests of `rcfd-runner` | each fails its test |
+| G8 `runner-lifetime.spec.ts`, whole file, 3 of B | `:240` and `:259` pass 3 of 3; other failures are listed |
+
+Beside them, for the wording of a separate item and without a rule: `runner_wfix` f04 with 400000 steps in place of 40000,
+5 times on each system, on the throwaway branch only.
+
+## Addendum 8: results of addendum 7, and a race in its own test (2026-12-22)
+
+Run 51180483710, B = 36af7737f, workflow `gap.yml` in the scratch folder of addendum 2. Every rule is met on both systems.
+
+| Check | windows-latest | ubuntu-24.04 |
+| --- | --- | --- |
+| G1 found alive before its record, 10 | A 0, B 10 with the live runner's record | the same |
+| G2 lost the race, 5 | A 5 with the killed runner's record, B 5 with the winner's | the same |
+| G3 killed before its record, 5; stays, 2 | a new runner 32 to 39 ms after the kill; error after 10.01 to 10.02 s | 114 ms; 10.03 s |
+| G4 normal start, median | A 27.9, B 28.0 ms; +0.0 [-0.1, +0.1] | A 31.8, B 31.9 ms; +0.0 [-0.0, +0.0] |
+| G4 on a live runner, median | A 4.6, B 4.7 ms; +0.1 [+0.1, +0.1] | A 15.7, B 15.7 ms; 0.0 |
+| G4 B on a live runner of A (reported only) | 48 ms, `tasklist` | 15.7 ms |
+| G5 `runner.on-*` | only the live runner's, then none | never any |
+| G6 tests, clippy, fmt | pass | pass, f04 too on this machine |
+| G7 four mutations | each fails its test | each fails its test |
+| G8 `runner-lifetime.spec.ts`, whole, 3 | 3 of 3 | 3 of 3 |
+
+**A race in the new test.** Under the mutation `ensure_holder_f1239.old` on ubuntu, H2 and H3 failed as they should, but H1
+failed in its set-up: "Text file busy". The test copied its program and started the copy while a process started by a
+parallel test still held it open for writing. With the change in place it did not occur, but it would now and then. The test
+now makes a link on Unix; what it checks is unchanged.
+
+**Registration of its repeat, before the run.** `ensure_holder_f1239`, all its tests, 40 times on each system: 0 failures. The
+mutation `old` once on each: H2 and H3 fail and no other test does; the mutation `wait` once on each: H1, H2, H4 and H5 fail and
+no other. Clippy and fmt pass. Beside them, without a rule: `runner_wfix` f04 with 200000 steps, 5 times on each system.
+
+## Addendum 9: the repeat of addendum 8 (2026-12-22)
+
+Run 51185322519 on 1f401b03e, workflow `repeat.yml` in the scratch folder of addendum 2. Every rule is met.
+
+- `ensure_holder_f1239` passes 40 of 40 on windows-latest and 40 of 40 on ubuntu-24.04. Clippy and fmt pass on both.
+- The mutation `old` fails H2 and H3 only, `wait` fails H1, H2, H4 and H5 only, on both systems.
+- `runner_wfix` f04, measured for a separate item: 3 s after the restart the solver is at step 21000 to 30000 on windows and
+  36000 to 54000 on ubuntu, by the machine. With the test's 40000 steps the run is over on the faster ubuntu machines (20 of
+  20 failures in addendum 6) and not on the slower one (it passed in addendum 8). With 200000 steps 5 of 5 pass on each
+  system, 13 to 36 s each; with 400000, 5 of 5 on each, 35 to 54 s. The test is not edited.
+
+What stays: a runner of an older version found between its lock and its record is answered at once on Windows.
