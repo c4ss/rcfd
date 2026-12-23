@@ -65,7 +65,7 @@ pub(crate) use adapt::{check as adapt_check, schema as adapt_schema};
 pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
-    check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, schema as sliding_schema,
+    check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, late_stop, schema as sliding_schema,
     sector_not_annulus,
 };
 pub use sliding::{

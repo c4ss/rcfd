@@ -363,13 +363,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     let named = named(case);
     // ADR 1114 D2: a named pair is a full annulus pair, or a sector pair when declared (ADR 1231 D2); every other case
     // keeps its generator's name and messages
-    let generator = if named.is_some() && declares_sector(case) {
-        SECTOR_GENERATOR.to_string()
-    } else if named.is_some() {
-        GENERATOR.to_string()
-    } else {
-        get_s(case, "mesh.generator")
-    };
+    let generator = pair_generator(case, named.is_some());
     if let Some(n) = &named {
         out.extend(check_named(case, n));
     } else if get_s(case, "mesh.source") == "file" {
@@ -482,76 +476,151 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
-/// The steps of a case that [`check_images`] looks at.
-const IMAGE_STEPS: usize = 100_000;
+/// The generator whose pair a case slides on: that of its kind for a named pair (`named`).
+fn pair_generator(case: &Case, named: bool) -> String {
+    if named && declares_sector(case) {
+        SECTOR_GENERATOR.to_string()
+    } else if named {
+        GENERATOR.to_string()
+    } else {
+        get_s(case, "mesh.generator")
+    }
+}
 
-/// A periodic rotor moves over at most one period in a step (ADR 0634 R2, ADR 1398 D2). Where the motion is known before the
-/// run, a constant speed or a prescribed motion with a fixed `solver.dt`, a case whose steps go further is refused at the key
-/// that gives the motion (F-1327, ADR 1398 D4). `generator` as [`check`] reads it.
-fn check_images(case: &Case, generator: &str, named: bool) -> Vec<Diagnostic> {
+/// The steps of a case whose motion is looked at before the run.
+const IMAGE_STEPS: usize = 100_000;
+/// The steps of an angle expression in which a motion that is too fast is an error; later it is a warning (ADR 1398 amendment 5).
+const EXPRESSION_STEPS: usize = 1000;
+
+/// A motion of a periodic rotor that is known before the run (F-1327, ADR 1398 D4).
+struct KnownMotion {
+    /// The key that gives it.
+    key: String,
+    /// The angle [rad] or the way [m] at a time.
+    turned: TimeFn<f64>,
+    /// The pitch [rad] or the period [m].
+    period: f64,
+}
+
+/// The step at which a run stops, because its rotor moves over more than one period in it or its position is not finite.
+struct Stop {
+    step: usize,
+    /// The time before and after the step.
+    from: f64,
+    to: f64,
+    why: String,
+}
+
+/// The motion of a periodic pair with a constant speed or a prescribed motion and a fixed `solver.dt`. `generator` as [`check`]
+/// reads it.
+fn known_motion(case: &Case, generator: &str, named: bool) -> Option<KnownMotion> {
     use crate::periodic_pairs as pp;
     // a controlled step is not known before the run
     if crate::timectl::requested(case) || get_f(case, "solver.max_courant") != 0.0 {
-        return Vec::new();
+        return None;
     }
     let period = if generator == PLANAR_GENERATOR {
-        Some(get_f(case, "mesh.lx"))
+        get_f(case, "mesh.lx")
     } else if generator != SECTOR_GENERATOR {
-        None
+        return None;
     } else if named {
-        pp::names(case)
+        let pair = pp::names(case)
             .iter()
             .map(|n| format!("{}.{n}", pp::TABLE))
-            .find(|n| get_s(case, &format!("{n}.type")) == "rotational")
-            .map(|n| get_f(case, &format!("{n}.angle")).to_radians().abs())
+            .find(|n| get_s(case, &format!("{n}.type")) == "rotational")?;
+        get_f(case, &format!("{pair}.angle")).to_radians().abs()
     } else {
-        Some(get_f(case, "mesh.sector_angle").to_radians())
+        get_f(case, "mesh.sector_angle").to_radians()
     };
-    let Some(period) = period.filter(|p| p.is_finite() && *p > 0.0) else {
-        return Vec::new();
-    };
-    let constant = |key: String| -> Option<(String, TimeFn<f64>)> {
+    if !(period.is_finite() && period > 0.0) {
+        return None;
+    }
+    let constant = |key: String| -> (String, TimeFn<f64>) {
         let speed = get_f(case, &key);
-        Some((key, Box::new(move |t| speed * t)))
+        (key, Box::new(move |t| speed * t))
     };
     let motion = get_s(case, MOTION);
-    let turned = if generator == PLANAR_GENERATOR {
+    let (key, turned) = if generator == PLANAR_GENERATOR {
         constant(format!("{PLANAR}.slide_velocity"))
     } else if motion.is_empty() {
         constant("mesh.sliding.angular_velocity".into())
     } else {
-        crate::motions::prescribed_angle(case, &motion)
+        crate::motions::prescribed_angle(case, &motion)?
     };
-    let Some((key, turned)) = turned else {
+    Some(KnownMotion { key, turned, period })
+}
+
+impl KnownMotion {
+    /// The first of the `steps` first steps of `dt` to `end` at which the run stops, and whether they reach `end`.
+    fn stop(&self, dt: f64, end: f64, steps: usize) -> (Option<Stop>, bool) {
+        let (mut t, mut image) = (0.0, 0);
+        for step in 1..=steps {
+            if t >= end - 1e-12 {
+                return (None, true);
+            }
+            let (d, last) = super::fixed_step(t, dt, end);
+            let (from, to) = (t, t + d);
+            t = to;
+            let x = (self.turned)(t);
+            let why = match reduced_either_way(x, self.period) {
+                Err(_) => format!("the rotor's position at t = {t} s is {x}: it must be finite"),
+                Ok((k, _)) if (k - image).abs() > 1 => format!("the step of {d} s to t = {t} s moves the rotor over {} periods of {}; a periodic rotor moves over at most one in a step (ADR 0634, ADR 1398): choose a smaller solver.dt or a slower motion", (k - image).abs(), self.period),
+                Ok((k, _)) => {
+                    image = k;
+                    if last {
+                        return (None, true);
+                    }
+                    continue;
+                }
+            };
+            return (Some(Stop { step, from, to, why }), false);
+        }
+        (None, t >= end - 1e-12)
+    }
+}
+
+/// `x > 0` rounded down to four significant digits.
+fn rounded_down(x: f64) -> f64 {
+    let unit = 10f64.powi(3 - x.log10().floor() as i32);
+    (x * unit).floor() / unit
+}
+
+/// A periodic rotor moves over at most one period in a step (ADR 0634 R2, ADR 1398 D2). Where the motion is known before the
+/// run, a case whose steps go further is refused at the key that gives the motion (F-1327, ADR 1398 D4); for an angle
+/// expression only in the first [`EXPRESSION_STEPS`], see [`late_stop`].
+fn check_images(case: &Case, generator: &str, named: bool) -> Vec<Diagnostic> {
+    let Some(m) = known_motion(case, generator, named) else {
         return Vec::new();
     };
+    let expression = m.key.ends_with("angle_expression");
+    let steps = if expression { EXPRESSION_STEPS } else { IMAGE_STEPS };
     let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
-    let (mut t, mut image) = (0.0, 0);
-    for _ in 0..IMAGE_STEPS {
-        if t >= end - 1e-12 {
-            break;
-        }
-        let (d, last) = super::fixed_step(t, dt, end);
-        t += d;
-        let x = turned(t);
-        let Ok((k, _)) = reduced_either_way(x, period) else {
-            return vec![at(
-                &key,
-                format!("the rotor's position at t = {t} s is {x}: it must be finite"),
-            )];
-        };
-        if (k - image).abs() > 1 {
-            return vec![at(
-                &key,
-                format!("the step of {d} s to t = {t} s moves the rotor over {} periods of {period}; a periodic rotor moves over at most one in a step (ADR 0634, ADR 1398): choose a smaller solver.dt or a slower motion", (k - image).abs()),
-            )];
-        }
-        image = k;
-        if last {
-            break;
-        }
+    let stop = m.stop(dt, end, steps).0;
+    stop.map(|s| at(&m.key, s.why)).into_iter().collect()
+}
+
+/// The key of an angle expression with which the run of `case` stops after its first [`EXPRESSION_STEPS`] steps, and what to say
+/// about it (ADR 1398 amendment 5, the warning `SV307`).
+pub(crate) fn late_stop(case: &Case) -> Option<(String, String)> {
+    if !present(case) {
+        return None;
     }
-    Vec::new()
+    let named = named(case).is_some();
+    let m = known_motion(case, &pair_generator(case, named), named)?;
+    let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
+    let s = m.stop(dt, end, IMAGE_STEPS).0.filter(|s| s.step > EXPRESSION_STEPS)?;
+    let mut fix = format!("set solver.end_time to {} or less", rounded_down(s.from));
+    // a step that keeps this place, and is then tried on the whole run
+    let way = ((m.turned)(s.to) - (m.turned)(s.from)).abs();
+    let smaller = rounded_down((s.to - s.from) * m.period / way);
+    if way.is_finite() && smaller > 0.0 && matches!(m.stop(smaller, end, IMAGE_STEPS), (None, true)) {
+        fix += &format!(", or solver.dt to {smaller}");
+    }
+    let what = format!(
+        "the run would stop at step {}, at t = {} s: {}. To avoid it, {fix}",
+        s.step, s.to, s.why
+    );
+    Some((m.key, what))
 }
 
 /// `solver.time_scheme = "bdf2"` with what is not checked with it (F-1047, ADR 1286, ADR 1308 D2); the registry condition

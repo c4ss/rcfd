@@ -1,8 +1,9 @@
 //! F-1327 (ADR 1398): cases whose motion turns a rotor sector backwards. M3: the same motion as an expression and as a solved
 //! rotor. A1: a sector with `sector_as_annulus = true` against the full annulus. N1: a named pair, and k-omega SST. K1: the check
-//! and the run agree. Limits as registered in ADR 1398 before this file existed; every number is printed before its assertion.
+//! and the run agree. K2, K3, T1: a motion that gets too fast late in the run is a warning. Limits as registered in ADR 1398 before this file existed; every number is printed before its assertion.
 
 use rcfd_api::case::Case;
+use rcfd_api::rules::check_case;
 use rcfd_api::sim::Simulation;
 use rcfd_api::validate_case::{validate, Input};
 use rcfd_core::vec3::{self, Vec3};
@@ -454,5 +455,128 @@ fn k1_the_check_and_the_run_agree() {
         ok &= met("K1", good, format!("{what}: check {found:?}, run {end}"));
     }
     let _ = std::fs::remove_dir_all(&dir);
+    assert!(ok);
+}
+
+// ---------------------------------------------------------------- K2, K3, T1 (ADR 1398 amendment 5)
+
+/// The paths and messages of the warnings `SV307` of a case that has no error.
+fn late(text: &str) -> Vec<[String; 2]> {
+    let case = Case::parse_toml(text).unwrap_or_else(|d| panic!("{d:#?}\n{text}"));
+    let found = check_case(&case, None).into_iter().filter(|d| d.id == "SV307");
+    found.map(|d| [d.path, d.message]).collect()
+}
+
+/// The number that follows `before` in `text`.
+fn number_after(text: &str, before: &str) -> f64 {
+    let rest = text
+        .split_once(before)
+        .unwrap_or_else(|| panic!("no '{before}' in: {text}"))
+        .1;
+    let word = rest.split([' ', ',', ':']).next().unwrap();
+    word.trim_end_matches('.')
+        .parse()
+        .unwrap_or_else(|_| panic!("'{word}' in: {text}"))
+}
+
+#[test]
+fn k2_a_motion_that_gets_too_fast_late_is_named_before_the_run() {
+    let text = |dt: f64, end: f64| {
+        let how = by_angle("-2000 * max(0, t / 1 [s] - 1.0005)");
+        mesh(true) + &moved("", &how) + &flow(EULER, dt, end, "")
+    };
+    let found = late(&text(1e-3, 1.2));
+    println!("K2: {found:?}");
+    let [path, message] = &found[0];
+    let (step, t) = (
+        number_after(message, "at step ") as usize,
+        number_after(message, "at t = "),
+    );
+    let (end, dt) = (
+        number_after(message, "solver.end_time to "),
+        number_after(message, "solver.dt to "),
+    );
+    let mut s = build(&text(1e-3, 1.2), Path::new("."));
+    let mut steps = 0;
+    while !s.is_done() && s.failure().is_none() {
+        s.step();
+        steps += 1;
+    }
+    let said = s.failure().unwrap_or("done").to_string();
+    println!("K2: the run ends at its step {steps}: {said}");
+    let mut ok = met(
+        "K2",
+        found.len() == 1 && path == "motions.rotor.angle_expression",
+        format!("{} warning at {path}", found.len()),
+    );
+    ok &= met(
+        "K2",
+        step == steps && step > 1000 && said.contains(&format!("{t}")),
+        format!("step {step} and t = {t} named"),
+    );
+    ok &= met(
+        "K2",
+        late(&text(1e-3, end)).is_empty(),
+        format!("no warning with end_time = {end}"),
+    );
+    ok &= met(
+        "K2",
+        late(&text(dt, 1.2)).is_empty(),
+        format!("no warning with dt = {dt}"),
+    );
+    assert!(ok);
+}
+
+#[test]
+fn k3_who_is_warned() {
+    let text = |e: &str, dt: f64, end: f64| mesh(true) + &moved("", &by_angle(e)) + &flow(EULER, dt, end, "");
+    let smooth = "0.2 - 5 * max(0, 0.2 - t / 1 [s])^2 + 5 * max(0, t / 1 [s] - 0.4)^2";
+    let found = late(&text(smooth, 0.005, 1000.0));
+    println!("K3: {found:?}");
+    let one = found.len() == 1
+        && found[0][0] == "motions.rotor.angle_expression"
+        && number_after(&found[0][1], "at step ") > 1000.0;
+    let mut ok = met("K3", one, "the case of the two tests".into());
+    for e in [
+        "-2 [rad/s] * t",
+        "2 [rad/s] * t",
+        "-5e-162 * t / 1 [s]",
+        "-52 [rad/s] * t",
+    ] {
+        ok &= met(
+            "K3",
+            late(&text(e, 0.02, 0.1)).is_empty(),
+            format!("no warning for {e}"),
+        );
+    }
+    assert!(ok);
+}
+
+#[test]
+fn t1_the_look_ahead_is_quick() {
+    let text = |how: &str, end: f64| mesh(true) + &moved("", how) + &flow(EULER, 0.005, end, "");
+    let least = |f: &dyn Fn()| {
+        let time = |_| {
+            let t = std::time::Instant::now();
+            f();
+            t.elapsed().as_secs_f64()
+        };
+        (0..5).map(time).fold(f64::INFINITY, f64::min)
+    };
+    let wave = by_angle("2 * sin(3 * t / 1 [s]) + 0.1 * exp(-t / 1 [s])");
+    let constant = "kind = \"prescribed\"\nangular_velocity = 1.0\n".to_string();
+    let mut ok = true;
+    for (what, how) in [("an expression", wave), ("a constant speed", constant)] {
+        let (long, short) = (text(&how, 1e6), text(&how, 0.005));
+        let parse = |x: &str| least(&|| drop(Case::parse_toml(x).unwrap()));
+        let errors = parse(&long) - parse(&short);
+        let (a, b) = (Case::parse_toml(&long).unwrap(), Case::parse_toml(&short).unwrap());
+        let warnings = least(&|| drop(check_case(&a, None))) - least(&|| drop(check_case(&b, None)));
+        ok &= met(
+            "T1",
+            errors.max(warnings) <= 0.1,
+            format!("{what}: errors {errors:.4} s, warnings {warnings:.4} s (0.1)"),
+        );
+    }
     assert!(ok);
 }
