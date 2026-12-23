@@ -79,3 +79,31 @@ T gave 4 of 6; U, B1 and the mutations were not reached (the run was stopped for
 - **S2 missed, a defect of the code.** With SV203 at every point and SV105 at points 1 and 2 the list was SV203, SV105, where `rcfd check` shows SV105, SV203 for point 1. Codes and points were right. D2 left the order of the entries open and the code took that of the first appearance. **New rule of D2:** the lists of the points are merged so that the entries of each point stand in the order of its own list; among the entries free to stand next, the one of the lowest point comes first.
 - **M2, a wrong set-up.** The second point asked for `solver.tolerance_p = 1e-15`, below the smallest value the setting accepts, so it was refused and not repeated cold. It asks for 1e-14 now. The run with `--warm-start extended` was not reached.
 - S1, S5, W1, W2, V1 and the family cases of M1 were met; all rows are judged by the corrected run.
+
+## Addendum 1: results (2026-12-23)
+
+Run at e573995a8, base 92dd56582.
+
+| Row | Result | Verdict |
+|---|---|---|
+| S1, S3, N1 | SV105, SV203, MT101, SV301: for each of three points the ids of `rcfd check`, each once, plain and `--json`; the clean case shows none and has `rules` empty | met |
+| S2, S4, S6 | first run: wrong order (amendment 1); corrected: SV105 with points 1 and 2 before SV203, as `rcfd check`; equal with one and three workers; the line of `--resume` | met |
+| S5 | SV011 (error) with point 1 | met |
+| M1, M2 | as S1 to S3; a point repeated cold, with `flow` and `extended`: once | met |
+| W1, W2 | the ids of `rcfd check`; SV105 with the task `second` | met |
+| V1, Q1 | as registered | met |
+| U1, U2, N1 | 7 cases in study, map and workflow run, 24 shipped cases in validate: 339 comparisons, 0 differences; the base shows no rule | met |
+| B1 | 0 failed, no existing test or golden edited | met |
+| MU1, MU2, MU3 | caught by S1; by S1, S2 and M1; by W1 | 3 of 3 |
+
+**Verdict: done.**
+
+Left as D9 says: the design tools of the service and of `rcfd-mcp` (`design.*`) still keep only rule errors. The reply of `workflow.run`, and with it the MCP tool `run_workflow_task`, has the new field.
+
+When F-1223 lands, SV305 reaches study, map and workflow run without a change here if it is part of `rules::setup_diagnostics`; the line of `rcfd validate` names SV301 as an example only.
+
+Size (actual): done; 0; 2; 0; 120000
+
+### For the lead: roadmap entries
+
+> F-1329: done. ADR 1400, 2026-12-23: rcfd study, rcfd map and rcfd workflow run list the rule diagnostics of rcfd check for the cases they run, each once and with the points or tasks where they differ, on standard error and in the new field rules of --json (workflow.run too). rcfd validate says that computed warnings are shown by rcfd check. Tables, exit codes and existing fields keep their bytes (339 comparisons, 0 differences); three of three mutations caught. The design tools of the service still keep only rule errors.
