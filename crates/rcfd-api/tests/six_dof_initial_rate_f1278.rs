@@ -236,7 +236,16 @@ fn s1_the_same_start_by_a_named_motion() {
                 "region_motion = \"flap\"\n{}[motions.flap]\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\ninertia = {inertia:?}\n[motions.flap.initial]\nangular_velocity = 1.0\n",
                 table("dynamic_mesh.region_coupling")
             ));
-            let (mut a, mut b) = (start(&six), start(&motion));
+            // the strong coupling takes no walls at rest (amendment to addendum 2)
+            let mesh = |text: String| {
+                if coupling.is_empty() {
+                    return text;
+                }
+                let rigid = "rest_patches = [\"farfield\"]\ndeformation = \"rigid\"";
+                assert!(text.contains(rigid));
+                text.replace(rigid, "fixed_patches = [\"farfield\"]\ndeformation = \"smoothing\"")
+            };
+            let (mut a, mut b) = (start(&mesh(six)), start(&mesh(motion)));
             let mut worst = 0.0f64;
             for _ in 0..20 {
                 step(&mut a);
