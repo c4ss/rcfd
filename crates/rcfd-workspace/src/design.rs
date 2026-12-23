@@ -678,6 +678,10 @@ impl RunnerEvaluator<'_> {
             .in_process
             .build_case(def, x, Some(cond))
             .map_err(|m| Self::fail(label, m))?;
+        // ADR 1439 D5: over the runner's cell limit no run is submitted
+        if let Some(m) = run_over_limit(&want, self.in_process.limits.max_cells) {
+            return Err(Self::fail(label, m));
+        }
         let mesh = self
             .in_process
             .mesh_settings(def, x)
@@ -686,10 +690,6 @@ impl RunnerEvaluator<'_> {
         self.q
             .check_tree(&want, &set, "candidate's")
             .map_err(|m| Self::fail(label, m))?;
-        // ADR 1439 D5: over the runner's cell limit no run is submitted
-        if let Some(m) = run_over_limit(&want, self.in_process.limits.max_cells) {
-            return Err(Self::fail(label, m));
-        }
         Ok((want, set))
     }
 
