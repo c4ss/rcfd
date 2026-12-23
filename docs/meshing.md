@@ -371,8 +371,9 @@ stacks `h1 g^q` are exact. Things to know:
   the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
 * The result depends on the counts (F-1319, [ADR 1417](adr/1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md)). Start
   from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2, `n_span` 30, `n_gap` 12, `n_bl` 4 with a first
-  cell of 5e-5 m. For a coarser or finer mesh multiply all counts by one factor and divide the first cell by it. Between 0.75 and
-  1.17 times, both 120 mm fans of the library stay below 70 degrees; at 1.3 times `ComputerFan::default()` is at 70.2.
+  cell of 5e-5 m. For a coarser or finer mesh multiply all counts by one factor and divide the first cell by it. At 20 factors from
+  0.70 to 1.20, both 120 mm fans of the library stay below 70 degrees, with one exception: at 0.88 `n_side` rounds down to 12
+  and `ComputerFan::default()` has 70.2; with 13 it has 66.3. So round `n_side` up. At 1.3 times that fan is at 70.2 again.
 * What breaks the limits is one count that is too small beside the others: `n_side` 12 or `n_down` 12 with `n_chord` 40.
 * For a mesh study take these three; each is 1.41 times as fine as the one before, and both fans stay below 70 degrees and a
   skewness of 4 on all of them:
