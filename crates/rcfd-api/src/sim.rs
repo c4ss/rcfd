@@ -3270,6 +3270,37 @@ impl Simulation {
         run.set_carry_interface_defect(on)
     }
 
+    /// Take the symmetry planes, the smoothing and the volumes swept by the faces so that the result does not depend on how the
+    /// mesh numbers its points and where the loops of its faces start, but for rounding (F-1268, ADR 1353); a new run may
+    /// depend on it. For a steady (`simple`, `simplec`), transient (`piso`, `pimple`) or compressible run, with a sliding or
+    /// dynamic mesh too; call it after [`Self::set_dynamic_mesh_of`]. Refused, with the run unchanged, for the coupled,
+    /// variable-density and VOF solvers and for overset meshes.
+    pub fn set_independent_of_numbering(&mut self, on: bool) -> std::result::Result<(), String> {
+        let refused = |what: &str| {
+            Err(format!(
+                "a run that does not depend on the mesh numbering is not available with {what}"
+            ))
+        };
+        if self.overset.is_some() {
+            return refused("overset meshes");
+        }
+        match &mut self.engine {
+            Engine::Steady(s) => s.settings.rounded_symmetry = on,
+            Engine::Transient(s) => s.settings.set_independent_of_numbering(on),
+            Engine::Compressible(c) => {
+                use rcfd_mesh::motion::EdgeCut;
+                c.solver.edge_cut = if on { EdgeCut::Mean } else { EdgeCut::ByNumber };
+            }
+            Engine::Coupled(_) => return refused("the coupled solver"),
+            Engine::VarDensity(_) => return refused("the variable-density solver"),
+            Engine::Vof(_) => return refused("the VOF solver"),
+        }
+        if let Some(d) = &mut self.dynmesh {
+            d.set_independent_of_numbering(on);
+        }
+        Ok(())
+    }
+
     /// Move the mesh of this k-omega SST run, which has not started, as the laminar case `moving` moves its own (F-1048,
     /// ADR 1295 D6). `moving` is the case of this run with a `[dynamic_mesh]` table and without the turbulence model; its
     /// other settings must be equal, but it may say `piso` when this run has `n_outer = 1`, which is the same step. Refused,

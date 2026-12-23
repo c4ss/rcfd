@@ -191,6 +191,10 @@ pub struct SimpleSettings {
     pub pressure_solver: SolveControl,
     /// Linear-solver device of the pressure equation (ADR 0038); default CPU.
     pub linear: LinearOptions,
+    /// The momentum equation takes the coefficient `1 - n_k^2` of a symmetry plane or slip wall as zero below 1e-12, so the
+    /// result does not depend on how the mesh is numbered (F-1268, ADR 1353), as
+    /// [`crate::pimple::PimpleSettings::rounded_symmetry`] does for a transient run. Default off.
+    pub rounded_symmetry: bool,
 }
 
 impl SimpleSettings {
@@ -221,6 +225,7 @@ impl SimpleSettings {
                 max_iter: 2000,
             },
             linear: LinearOptions::default(),
+            rounded_symmetry: false,
         }
     }
 }
@@ -927,7 +932,10 @@ impl SimpleSolver {
             }
             n_active += 1.0;
             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
-            let bc = self.u.boundary_coeffs(&g, k);
+            let mut bc = self.u.boundary_coeffs(&g, k);
+            if s.rounded_symmetry {
+                crate::bc::round_fixed_values(&mut bc);
+            }
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
                 let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();

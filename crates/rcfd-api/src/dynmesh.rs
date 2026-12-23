@@ -22,7 +22,7 @@ use rcfd_core::expr::{Compiled, Expr};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::ale::{move_mesh, set_follow_conditions};
+use rcfd_fv::ale::{move_mesh_cut, set_follow_conditions};
 use rcfd_fv::compressible::{CompressibleSolver, Cons};
 use rcfd_fv::fsi::{
     relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, CouplingStep, Relaxation,
@@ -1577,7 +1577,7 @@ impl DynMesh {
             return Err("layering with piso / pimple needs the extruded layer stack (mesh.box_3d.section)".into());
         };
         stack.set_piston(*x0 + dx).map_err(|e| e.to_string())?;
-        let st = move_mesh(&s.geom, stack.points(), dt)?;
+        let st = move_mesh_cut(&s.geom, stack.points(), dt, s.settings.edge_cut)?;
         let old = s.geom.mesh.clone();
         let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
@@ -1713,6 +1713,11 @@ impl DynMesh {
     /// True for `deformation = "layering"`.
     pub(crate) fn layered(&self) -> bool {
         self.layers.is_some()
+    }
+
+    /// The smoothing of the mesh does not depend on how the mesh is numbered (F-1268, ADR 1353 D5).
+    pub(crate) fn set_independent_of_numbering(&mut self, on: bool) {
+        self.tech.set_independent_of_numbering(on);
     }
 
     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).

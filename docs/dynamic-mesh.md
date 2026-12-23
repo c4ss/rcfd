@@ -377,6 +377,14 @@ diffusion of the normal velocity is taken only where the rounded face normal is 
 takes the mean of both diagonals (`rcfd_mesh::motion::EdgeCut::Mean`) and the plane by a tolerance (`PimpleSettings::rounded_symmetry`) in the steps with a
 displacement. A case with `[dynamic_mesh.wall_displacement]` always does.
 
+Every other run may depend on the numbering in the same two ways, and a smoothed mesh in a third: the smoothing equation treats its sliding patches
+as the flow treats a symmetry plane. `Simulation::set_independent_of_numbering(true)` (ADR 1353) asks for all of it in a steady, transient or compressible run, with a sliding,
+layered or smoothed mesh too; it is off by default and has no case key. In the library the switches are `SimpleSettings::rounded_symmetry`,
+`PimpleSettings::set_independent_of_numbering`, `MovingMesh::set_independent_of_numbering`, `PeriodicSlidingMesh::set_edge_cut` and `CompressibleSolver::edge_cut`.
+The coupled, variable-density and VOF solvers and overset meshes refuse the call.
+Without it the strong coupling of a body may not converge where a smoothed mesh is tilted against a symmetry plane: on the hinged body of ADR 1353 it stops at 20
+iterations by default and converges with the call.
+
 Converge the non-orthogonal correction if the mass through the interface matters: with two correctors it is off by `5e-8` of the wall
 flux, with six by `1e-13`.
 
