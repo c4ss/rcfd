@@ -6,7 +6,7 @@ ADR: 1418
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): not stated; not stated; not stated; not stated; 47763
+Size (lead): not stated; not stated; not stated; not stated; 48277
 
 Filed by the agent with the lead's words; the lead's message gave no size. The last value of the size is the sum of the reading list, which the agent wrote.
 
