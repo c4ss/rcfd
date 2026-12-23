@@ -221,3 +221,40 @@ The limit stays and F is missed. By amendment 1 no further run starts until the 
 2. All runs go on D itself: 300 iterations take 8 minutes there, so no coarser mesh and no proof of likeness is needed. P2 falls away with it. 600 iterations for each run of the table.
 3. Beside the class: the *mode*, the mean growth per iteration of the largest change of the pressure over the last 100 iterations with a normalised product below -0.9. Above 1 the mode grows, whatever the class says. No such iterations: the mode is absent.
 4. D3 stays, and the capped passage is also run with the decisive change of the settings.
+
+## Amendment 2 (2026-12-23): the programme goes on, with its own control and an exact measure of the mode
+
+Written on the lead's decision of 2026-12-23, after the two runs of addendum 1 and before any other flow run.
+
+**Row F stays missed**: 12.4 % against 10 % at iteration 300, equal in every digit up to 200. Its limit is not narrowed. The programme goes on all the same, because every variant is compared with the default run of the same platform and the same binary (run 51223915043, or its repeat, which each matrix contains), not with the Windows numbers.
+Agreement across platforms is therefore not needed for the cause. How the miss bears on the status is judged at the end.
+
+**All flow runs are on D**, 600 iterations unless stated. P2 falls away: there is no coarser mesh whose growth must be shown to be the same. P1 and P3 are applied to D: P1 is the quality of D and its capped twin; P3 compares the control of a matrix with run 51223915043 over 300 iterations.
+
+**The measure of the mode**, reported beside the class:
+
+- *Field*: the pressure `p` of every cell of the mesh, unweighted, after each iteration `n`. `d(n) = p(n) - p(n-1)`.
+- *Alternating part*: `a(n) = (d(n) - d(n-1)) / 2`, *smooth part* `s(n) = (d(n) + d(n-1)) / 2`. A change that flips its sign every iteration is wholly in `a`, a steady drift wholly in `s`. `A(n)` and `S(n)` are their root mean squares over the cells.
+- *Window*: the last 200 iterations of the run. If `A` has fallen below 1e-6 of `A(10)` before, the 200 iterations up to that one, and none before 11: below it `A` shows the tolerance of the linear solves. If the run trips or a speed passes 60 m/s (ten times the shroud's), the 100 iterations before that: from there the growth is no longer that of a small change.
+- *Factor*: the window is cut in 10 blocks of equal length; in each the slope of `ln A` over `n` is fitted; `g` is the exponential of the mean slope. Its interval is the mean slope plus and minus 2.262 standard errors of the ten slopes (95 %, 9 degrees of freedom).
+- **Stopped**: the whole interval of `g` below 1, and the same for the factor of `S`. **Growing**: the whole interval of `g` above 1. **Undecided**: 1 lies inside; the run is made once more with 1800 iterations and judged on its own last 200; if 1 still lies inside, it is *not stopped*.
+- **Slower is not stopped.** A run with `g` below the control's and not below 1 is called *slowed*, with both numbers. Only *stopped* counts as "stops it" in the table of rivals.
+
+Tests of the measure, in the suite: synthetic changes with factors 1.002, 0.998 and 1.03 on top of a decaying drift give growing, stopped and growing, with the factor inside its interval; a mode that ends at a floor is judged before the floor.
+
+**The registered class of the capped run was wrong.** It says "settles", because the velocity residual falls; the largest change of the velocity grew at the same time by 0.22 % per iteration. The class is still reported, and this is stated wherever it stands.
+
+**Two readings of H1.** An overshooting pressure update has the factor `1 - alpha_p m` with `m` above 2. The control's 1.028 gives `m` = 2.028, the capped passage's 1.0022 gives `m` = 2.002.
+
+| | Reading | Test |
+|---|---|---|
+| H1a | the overshoot comes from the relaxation: `alpha_p` = 1 is too much for this pressure equation, whatever the velocity does | K1 (`face_flux`, `alpha_p` 1) does not stop it |
+| H1b | it comes from the coupling: the cell velocity is corrected with another gradient than the face flux | K1 stops it with `alpha_p` still at 1 |
+
+A smaller `alpha_p` damps an overshoot of any origin, so K2 (0.5) alone cannot tell the two apart. K2a, `alpha_p = 0.95`, tests the law itself: predicted factor 0.927, `|1 - 0.95 * 2.028|`, accepted within 0.02 (a threshold of this protocol).
+If both K1 and K2 stop the mode, what stays open is which part of the mismatch feeds it, the non-orthogonal faces or the width of the cell gradient, since `face_flux` removes both; C1 and K5 bear on it, and the addendum says how far.
+
+**Order.** First matrix, at most 12 jobs at a time: the control G; the four deciding runs K1, K2, K3, G1; K2a; the capped passage to convergence (D3, cap 3000) and the same with `face_flux`; V; `cases/axial_fan_sector` as it is and capped (B1, 2000). Second matrix: the control again, C1, T, K4 to K10, R0, W. H1 to H10 are judged when both are in.
+
+**The maintainer's own fan case**, `example-projects/axial-fan/cases/fan01-passage-upwind.toml`: `c_grid`, `simplec`, `upwind`, SST, `alpha_p` and `velocity_correction` at their defaults, so the same settings as here on another mesh. Its shipped run ended `not_converged` after 1500 iterations with residuals of 4.7e-6 and 7.9e-7.
+U1 is that case as shipped, U2 with `face_flux`, 1500 iterations each, with the same measure. Reported without a limit. Nothing in the project is changed.
