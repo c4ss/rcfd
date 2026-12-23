@@ -228,3 +228,71 @@ The lead's word on addendum 1: a repair that is on by default changes meshes tha
 | K4 | R with default options against `limit_face_angle: false`: digests; the existing mesher tests, unedited | equal; pass | the lead's message | equal | 1 | unchanged default output |
 
 Mutation M5: the case key is not handed to the mesher; K2 must fail. It is committed beside the new test file of the case key.
+
+## Addendum 2 (2026-12-23): the repair is opt-in
+
+Release, Windows, on the merge with the lead branch at 84d148ea8.
+
+| Id | Result | Met |
+|---|---|---|
+| K1 | mesh hash equal to the library's default without the key and with `false`; one case hash; the key is not written | yes |
+| K2 | worst face 87.737 to 84.078 degrees; the case hashes differ | yes |
+| K3 | the error names face 6710, its cell, patch and centre, then the key; no key with `true` or without the table; `rcfd check-mesh` and `rcfd run` show the same text | yes |
+| K4 | digests of R equal; every existing mesher test passes unedited | yes |
+
+M5 (the key not handed to the mesher): K2 and K3 fail. Committed as `tet_limit_key_f1328.mutation.patch`. The Studio inventory gained one row, `case:dynamic_mesh.remeshing.limit_face_angle`, and its counts; no other row changed. In `study.rs` and `dynmesh.rs` the code was placed so that the mutation patches of F-1329 and F-305 still apply.
+
+### The switch to on by default: patches outside the branch, not applied
+
+In this order. They change a default and existing tests, so the maintainer decides.
+
+| Patch | What | Alone |
+|---|---|---|
+| `01-option-lines.patch` | `limit_face_angle: false,` in the options of `tetmesh_check_f324.rs`, `tetmesh_fold_f306.rs` (`rcfd-mesh`) and `tet_fold_f306.rs` (`rcfd-io`); no recorded value changes | needed only with the switch; could go in alone without effect |
+| `02-switch-the-default.patch` | the default of `TetOptions` and of the case key; the docs; K1 to K4 turned round | the switch; needs 01 |
+| `03-p1-runs-on-linux.patch` | removes the Linux ignore of `p1_pipeline_cylinder_in_box` | no: without 02 p1 fails on Linux at 86.06 degrees |
+| `04-linux-pair-of-p1.patch` | the Linux pair of `p1_in_code` in `w41d_tet_quality.rs` | no: without 02 the old pair is right, with 02 it is wrong |
+
+So 02, 03 and 04 belong in one commit. No row of a schema golden, of the inventory or of `baseline_hashes` changes. The case hash of a case without the key stays the same although its mesh changes when it was above the limit; a case with `false` gets a new hash.
+
+With all four applied on Windows, the same tests pass (`rcfd-mesh`, `rcfd-io`, `rcfd-fem` and `rcfd-api` as above, `baseline_hashes` unedited) and clippy is clean. On Linux, 03 and 04 rest on run 51307593821 of the code of addendum 1, where the repair was on.
+
+**Meshes that change with the switch.** No shipped case. Of the meshes in the existing tests (Windows, worst angle in degrees and cells):
+
+| Mesh | Size | Sweeps | Before | After |
+|---|---|---|---|---|
+| box 10 x 1 x 1 | 0.035 | 0 | 88.23, 1055 | 84.12, 987 |
+| box 20 x 2 x 2 | 0.025 | 0 | 87.39, 3095 | 84.65, 3029 |
+| box 20 x 2 x 2 | 0.025 | 3 | 87.74, 3381 | 84.08, 3135 |
+| the box of `n1_b` | 0.05 | 0 | 88.11, 3915 | 84.64, 3872 |
+| F12, plate | 0.035 | 0 | 89.90, 11292 | 84.97, 10920 |
+| F5, box 10 x 1 x 1 | 0.0333 | 0 | 89.72, 1156 | 84.81, 1075 |
+| the STL surface of `n1s` | default | 0 | 88.26, 6866 | 77.64, 6856 |
+| F13, plate | 0.035 | 3 | 89.73, 13383 | 82.54, 11710 |
+| F2, box 10 x 1 x 1 | 0.025 | 1 | 88.51, 3486 | 84.83, 3088 |
+| F3, box 10 x 1 x 1 | 0.025 | 2 | 86.90, 3941 | 84.23, 3367 |
+| F4, box 10 x 1 x 1 | 0.025 | 3 | 85.50, 4485 | 84.68, 3645 |
+| F9, box 10 x 1 x 1 | 0.035 | 1 | 87.03, 1125 | 80.62, 1028 |
+| p1 on Linux | default | 0 | 86.06, 1100 | 82.10, 1093 |
+
+The members of R above the limit change as addendum 1 says. Not repaired, so unchanged: F1 (89.70 degrees) and the fan blade of `sb_fan_blade` (89.76, made without `refine`). Tests that record one of these meshes: `c6`, `n1_a10`, `n1_a20`, `n1_b`, `n1s`, and `w0` on Linux.
+
+**Cost of the switch** (best of five, Windows, seconds, off and on). Within the limit there is no clear difference: p1 0.119 and 0.111, torus 0.761 and 0.793, sphere 0.107 and 0.125. Repaired: long cylinder 0.338 and 0.688, thin box 0.026 and 0.077, p1 at a hundredth of the size 0.042 and 0.087, sphere in a box 0.016 and 0.038.
+
+The decision stays **partial**: L3 is missed on Linux with the option on, and by default a mesh can still be above the limit.
+
+Size (agent), actual, with this addendum: partial; 1; 0; 2; 420000
+
+## Open questions for the maintainer, replacing those of addendum 1
+
+1. **On by default?** (a) Apply the four patches in their order. (b) Keep the repair opt-in. Recommendation: (a); it changes only meshes that `check_mesh` rejects. Until then p1 stays ignored on Linux.
+
+### For the lead: roadmap entries, replacing those of addendum 1
+
+> Status: partial.
+
+> Note: ADR 1405, 2026-12-23, partial: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees can be repaired, opt-in: TetOptions::limit_face_angle, or limit_face_angle = true in [dynamic_mesh.remeshing] of a case; by default every mesh keeps its bits. With it the worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh; two of 800 last-digit variants still miss. check_mesh names the worst face, and for a case the key.
+
+> Gap: The repair is off by default, so a default mesh can still be above 85 degrees and p1 stays ignored on Linux; four patches for the switch wait for the maintainer (ADR 1405 addendum 2). With the repair, two of 800 last-digit variants miss: one p1 on Linux keeps a face at 85.89 degrees; one long cylinder on Windows gives no mesh.
+
+> Follow-up: The tet mesher repairs where the refinement runs away. Deps: F-1328. Acceptance: when the first refinement ends without a mesh, the spaced one is tried; when no filling keeps the volume quality, one with positive cells that meets the limit is taken; no surveyed mesh within the limit changes; the two known misses of ADR 1405 pass, and a new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on Windows and Linux.
