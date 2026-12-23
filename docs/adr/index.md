@@ -266,7 +266,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1357](1357-f1293-registration-case-key-of-a-sliding-sector-that-equals-the-annulus.md) | F-1293 registration: `[mesh.sliding] sector_as_annulus`, the case key of a sliding sector that equals the full annulus | REGISTERED | 2026-12-22 | 1 | F-1293 | todo |
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 | F-1298 | todo |
 
-## Structural solver (419)
+## Structural solver (420)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -689,6 +689,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1333](1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md) | F-1256 registration: the nodal stress per material in a plain static solid case | REGISTERED | 2026-12-22 | 1 | F-1256 | done |
 | [1352](1352-f1254-registration-stress-stiffening-of-a-rigid-set.md) | F-1254 registration: the stress stiffening of a rigid set | REGISTERED | 2026-12-22 | 1 | F-1254 | partial |
 | [1389](1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md) | F-678 registration: consistent mass of warping sections with a shear-centre offset | REGISTERED | 2026-12-23 | 1 | F-678 | todo |
+| [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 1 | F-798 | todo |
 
 ## Parallel and GPU (2)
 
