@@ -152,6 +152,20 @@ impl<T: Send + 'static> Aside<T> {
     pub fn take(mut self) -> T {
         self.0.take().expect("held until taken")
     }
+
+    /// The normal end of the value's use: under a token a thread of its own frees it, because a cancel that comes
+    /// meanwhile would wait for the freeing (ADR 1384 D3); without a token it is dropped here.
+    pub fn leave(mut self) {
+        let held = self.0.take();
+        if with_current(|_| ()).is_some() {
+            free_aside(held);
+        }
+    }
+}
+
+/// Free `value` on a thread of its own. A thread that cannot be started drops its closure, and the value with it, here.
+fn free_aside<T: Send + 'static>(value: T) {
+    let _ = std::thread::Builder::new().spawn(move || drop(value));
 }
 
 impl<T: Send + 'static> Deref for Aside<T> {
@@ -171,8 +185,7 @@ impl<T: Send + 'static> Drop for Aside<T> {
     fn drop(&mut self) {
         if with_current(Token::is_cancelled) == Some(true) {
             if let Some(v) = self.0.take() {
-                // a thread that cannot be started drops its closure, and the value with it, here
-                let _ = std::thread::Builder::new().spawn(move || drop(v));
+                free_aside(v);
             }
         }
     }
@@ -249,6 +262,35 @@ mod tests {
             if plain && aside { "met" } else { "MISSED" }
         );
         assert!(plain && aside);
+    }
+
+    /// ADR 1384 A5: a value left at its normal end is freed by another thread under a token, by this one without.
+    #[test]
+    fn a5_a_left_value_is_freed_aside_only_under_a_token() {
+        let me = std::thread::current().id();
+        let (tx, rx) = mpsc::channel();
+        let held = Aside::new(Tell(tx.clone()));
+        let aside = run(&Token::new(), || held.leave()).is_some() && rx.recv().unwrap() != me;
+        Aside::new(Tell(tx)).leave();
+        let here = rx.recv().unwrap() == me;
+        println!("A5: under a token freed aside: {aside}; without one here: {here}");
+        assert!(aside && here);
+    }
+
+    /// ADR 1384 A8, a timing: the cost of one look.
+    #[test]
+    #[ignore = "ADR 1384 A8, a record: a timing"]
+    fn a8_the_time_of_a_look() {
+        let time = || {
+            let t0 = Instant::now();
+            for _ in 0..10_000_000 {
+                std::hint::black_box(point)();
+            }
+            t0.elapsed().as_secs_f64() / 1e7 * 1e9
+        };
+        let without = time();
+        let with = run(&Token::new(), time).unwrap();
+        println!("A8: one look takes {with:.2} ns under a token and {without:.2} ns without");
     }
 
     impl Token {

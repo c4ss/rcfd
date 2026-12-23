@@ -33,11 +33,11 @@ F-147, F-148):
   `run_workflow_task`, `run_headless`, `design_create_study`, `design_create_variant`, `design_run_operating_map`,
   `design_run_study`, `design_evaluate`, `design_record`, `design_ledger_append`, `design_ledger_export`, `design_uq`,
   `design_sobol`, `solid_run`, `create_project`. To end a `run_headless` early, give it a `stop_file` and create that file.
-* Three kinds of work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh `.msh`,
-  OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), the pressure-lag estimate in the
-  check of a transient case (rule SV301), and the build of a solid case (`solid_check`,
-  `validate_case`). A cancel that comes meanwhile takes
-  effect when that work has ended: the call still gets no answer, and the calls behind it wait until then.
+* Two kinds of work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh `.msh`,
+  OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), and the build of a solid case
+  (`solid_check`, `validate_case`). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
+  no answer, and the calls behind it wait until then. The pressure-lag estimate in the check of a transient case (rule SV301)
+  does look (F-1303, [ADR 1384](adr/1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md)).
 * A cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with
   data files writes the case before it checks it, so it can be cancelled only before that. The server writes one JSON line per
   cancel that took effect to stderr (`event: "request_cancelled"`, with `tool`, `state`, `ran_ms` and `stopped_after_ms`).

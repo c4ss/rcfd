@@ -13,6 +13,7 @@ use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
+use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{
     cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
@@ -498,7 +499,9 @@ fn solve_pressure_inner(
             (Some(_), Some(_)) => Some(boundary_values_pbc(geom, bc, p)),
             _ => None,
         };
+        point();
         let (pm, extras) = assemble(grad.as_deref(), bv_opts.as_deref().map(|bv| (&*p, bv)));
+        point();
         if pass == 0 {
             res0 = residual(&pm, &extras, p);
             if want_parts {

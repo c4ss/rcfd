@@ -14,6 +14,12 @@ Filed by the agent with the lead's words; the lead's message gave no size and no
 
 /goal Meet it. First find by profile, not by guess, where the time between two looks at the token goes at 1.5 million cells, for the steady check and the pressure-lag estimate; list the places with their longest gap. If an estimate of 172 s is itself needlessly slow, say so and propose an item, do not mix it in.
 
+## Reading list
+
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341
+- docs/adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md 33630
+
 ## Task
 
 F-1303, deps F-1281, ADR 1384, branch and worktree f1303-cancel-in-lag-estimate on top of F-1281's tip.

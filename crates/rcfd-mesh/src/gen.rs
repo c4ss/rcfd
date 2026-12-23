@@ -163,15 +163,12 @@ fn build_masked(g: MaskedGrid<'_>) -> Result<Mesh> {
         i >= 0 && j >= 0 && (i as usize) < nx && (j as usize) < ny && (g.mask)(i as usize, j as usize)
     };
     let mut cells = cancel::Aside::new(Vec::new());
-    let mut specs: Vec<BoundarySpec> = g
-        .kinds
-        .iter()
-        .map(|(n, k)| BoundarySpec {
-            name: (*n).to_string(),
-            kind: k.clone(),
-            faces: vec![],
-        })
-        .collect();
+    let kinds = g.kinds.iter().map(|(n, k)| BoundarySpec {
+        name: (*n).to_string(),
+        kind: k.clone(),
+        faces: vec![],
+    });
+    let mut specs: cancel::Aside<Vec<BoundarySpec>> = cancel::Aside::new(kinds.collect());
     for k in 0..nz {
         for j in 0..ny {
             cancel::point();
@@ -208,7 +205,10 @@ fn build_masked(g: MaskedGrid<'_>) -> Result<Mesh> {
         }
     }
     specs.retain(|s| !s.faces.is_empty());
-    Mesh::from_cell_faces(points, &cells, &specs)
+    let mesh = Mesh::from_cell_faces(points, &cells, &specs);
+    cells.leave();
+    specs.leave();
+    mesh
 }
 
 const BOX_KINDS: [(&str, PatchKind); 6] = [

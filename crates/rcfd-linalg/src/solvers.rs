@@ -3,6 +3,7 @@
 use crate::matrix::{CsrMatrix, FusedLdu, LduMatrix};
 use crate::precond::Preconditioner;
 use crate::vecops::{axpy, dot, norm2};
+use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 
 /// Square linear operator.
 pub trait LinearOperator: Sync {
@@ -105,6 +106,7 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
     let mut rz = dot(&r, &z);
     let mut it = 0;
     while it < c.max_iter {
+        point();
         a.apply(&p, &mut q);
         let pq = dot(&p, &q);
         if pq == 0.0 {
@@ -164,6 +166,7 @@ pub fn bicgstab<A: LinearOperator>(
     let (mut rho, mut alpha, mut omega) = (1.0, 1.0, 1.0);
     let mut it = 0;
     while it < c.max_iter {
+        point();
         let rho_new = dot(&r0, &r);
         if rho_new == 0.0 || omega == 0.0 {
             break;
@@ -250,6 +253,7 @@ pub fn gmres<A: LinearOperator>(
     let mut it = 0;
     let (mut w, mut zt) = (vec![0.0; n], vec![0.0; n]);
     while it < c.max_iter {
+        point();
         residual(a, b, x, &mut r);
         let beta = norm2(&r);
         res = beta;
@@ -268,6 +272,7 @@ pub fn gmres<A: LinearOperator>(
         g[0] = beta;
         let mut k = 0;
         while k < restart && it < c.max_iter {
+            point();
             m.apply(&v[k], &mut zt);
             a.apply(&zt, &mut w);
             for j in 0..=k {
