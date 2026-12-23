@@ -114,3 +114,8 @@ All rows met: `done` is proposed. A missed row stays recorded with its cause, an
 ## Open questions
 
 None for the maintainer. For the lead: D2 reads "typed" as values typed and checked by the schema, not as static types, because the acceptance asks for attribute access; if stubs are wanted, they are an item of their own.
+
+## Amendment 1 (2026-12-23, before any compilation and any run): S1 reads the mirror's part of the source
+
+S1 forbids every string literal of `src/lib.rs` that is a name in the schema. `mesh` is one, and it is also a member of the document of `check` (D6), where it names no setting. So S1 reads the text from `struct Settings` to
+the function `check`, which is the whole mirror, without its comments; the limit stays: none. Its control stays, and it must also find the two marks and at least one literal between them, so that a moved function cannot make the row empty.
