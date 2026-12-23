@@ -183,6 +183,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
     let facts = facts.unwrap_or(crate::rules::SimFacts {
         lag: None,
         unlimited_linear_upwind: false,
+        symmetry_sink: None,
         steep: None,
     });
     let rules = crate::rules::setup_diagnostics(case, &facts, &mesh, &q);
@@ -339,6 +340,9 @@ pub fn drive(
             .is_some_and(|ws| ws.iter().any(|w| w["rule"] == "SV301"));
         LagWatch::new(&lock_sim(sim), pre_run)
     };
+    // ADR 1385 D5: SV305 once more on the state at the end, if the state at the start did not give it
+    let sink_rule = |g: &Simulation| g.symmetry_sink().as_ref().and_then(crate::rules::symmetry_sink_rule);
+    let slowed_at_start = sink_rule(&lock_sim(sim)).is_some();
     let finish = |state: &'static str, code: u8, reason: String| {
         let g = lock_sim(sim);
         RunOutcome {
@@ -612,6 +616,14 @@ pub fn drive(
     if let Some(g) = &growth {
         outcome.reason = format!("{}; {}", outcome.reason, g.message(true));
     }
+    // F-1340, ADR 1415 D3: likewise a run whose turbulence quantities ran away; one that ends with its own message keeps it
+    let runaway = lock_sim(sim).turbulence_runaway().cloned();
+    if let Some(r) = runaway
+        .as_ref()
+        .filter(|_| !matches!(outcome.state, "diverged" | "failed"))
+    {
+        outcome.reason = format!("{}; {}", outcome.reason, r.message());
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -622,6 +634,14 @@ pub fn drive(
             ));
         }
     }
+    if !slowed_at_start && !matches!(outcome.state, "diverged" | "failed") {
+        if let Some(d) = sink_rule(&lock_sim(sim)) {
+            let mut w = crate::rules::warnings_json(std::slice::from_ref(&d))[0].clone();
+            w["message"] = json!(format!("found on the state at the end of the run: {}", d.message));
+            w["fix"] = d.fix.unwrap_or(Value::Null);
+            sink(&event("warning", &mut seq, outcome.elapsed_s, w));
+        }
+    }
     let mut body = outcome.to_json();
     body["ok"] = json!(outcome.exit_code == exit::OK);
     if let Some(c) = lock_sim(sim).corrector_summary() {
@@ -630,6 +650,9 @@ pub fn drive(
     }
     if let Some(g) = growth {
         body["residual_growth"] = g.to_json(true);
+    }
+    if let Some(r) = runaway {
+        body["turbulence_runaway"] = r.to_json();
     }
     if let Some(c) = lock_sim(sim).outer_summary() {
         // ADR 1388 D5: only with solver.outer_tolerance

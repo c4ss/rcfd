@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1421",
+  "item": "F-1346",
+  "base": "3cf34367b689c23ee355ade109388675eba7b7fe",
+  "status": "done",
+  "note": "ADR 1421, 2026-12-23, done: a steady simple or simplec run says once, with a warning event and a log line, that its pressure swings with a period of two iterations and grows: the iteration, the cell, the nearest patch and the cure, solver.velocity_correction = \"face_flux\". Right on all 38 held-out cases that count; the ramps of 58 and 60 degrees at 0.1 are noticed at 61 and 37, before the guard; no shipped or settling case; results, exit codes and hashes unchanged. The estimate of ADR 1414 on the cells around the steep faces was measured and refused: wrong on 17 of 55 labelled cases against 11 for today's SV306, because on the fan passages the mode sits in cells of 30 to 45 degrees and not on the steep faces. SV306 stays as it is."
+}

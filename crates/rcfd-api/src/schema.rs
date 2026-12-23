@@ -1018,6 +1018,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("gradient", &["gradient", "face_flux"]).doc("Cell velocity correction of the steady simple/simplec solver after the pressure solve (ADR 0084): gradient (default) subtracts rAtU times the Green-Gauss gradient of the new pressure; face_flux keeps the old-pressure gradient and adds the reconstruction of the face flux correction (only the pressure change the face fluxes carry). Both give the same converged solution; face_flux removes the period-two pressure mode that makes simplec diverge on strongly non-orthogonal meshes (uniformly sheared cells from 55 to 60 degrees at alpha_p = 1). Any other algorithm is an error"),
         )
         .field(
+            "level_without_value",
+            Schema::enumeration("relaxed", &["relaxed", "start_mean"])
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
+        )
+        .field(
             "wall_loads",
             Schema::object()
                 .optional()

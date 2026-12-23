@@ -830,16 +830,9 @@ fn b1_modes_and_motion_corrected_3() {
         same(&mut c, &format!("B1 {name}"), &a, &b);
     }
     let march = format!("{PULL}[transient]\ntime_step = 1.0e-5\nsteps = 5\n");
-    let refusal = |tag: &str, rigid: &str| -> Vec<(String, String)> {
-        let (_, r) = try_run(tag, &m, &block(1.0, rigid, &march));
-        let d = r.map(|_| ()).expect_err("refused");
-        d.into_iter().map(|d| (d.path, d.message)).collect()
-    };
-    let (a, b) = (
-        refusal("c3_b1_transient_key", KEY),
-        refusal("c3_b1_transient_hand", &hand),
-    );
-    c.holds("B1 transient", a == b, &format!("refusals {a:?} equal: {}", a == b));
+    let a = files("c3_b1_transient_key", &m, &block(1.0, KEY, &march));
+    let b = files("c3_b1_transient_hand", &m, &block(1.0, &hand, &march));
+    same(&mut c, "B1 transient", &a, &b);
     c.finish();
 }
 

@@ -197,7 +197,6 @@ translation_locked = [true, true, true]
 rotation = "about_axis"
 axis = [0.0, 0.0, 1.0]
 position = [0.5, 0.1, 0.0]
-angular_velocity = [0.0, 0.0, 0.5]
 torsion_stiffness = 2.0
 torsion_damping = 0.1
 "#

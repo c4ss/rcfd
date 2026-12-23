@@ -88,6 +88,8 @@ pub struct Radiation {
     beta: f64,
     index: f64,
     rho_cp: f64,
+    /// Nothing sets the incident radiation of P1.
+    undetermined: bool,
 }
 
 impl Radiation {
@@ -102,6 +104,7 @@ impl Radiation {
             gf(case, "radiation.refractive_index"),
         );
         let rho_cp = gf(case, "physics.rho") * gf(case, "physics.cp");
+        let mut undetermined = false;
         let model = if gs(case, "radiation.model") == "p1" {
             let walls: Vec<WallRadiation> = geom
                 .mesh
@@ -117,6 +120,7 @@ impl Radiation {
                         .then(|| gf(case, &format!("boundaries.{}.emissivity", p.name))),
                 })
                 .collect();
+            undetermined = a == 0.0 && walls.iter().all(|w| w.emissivity.is_none());
             Model::P1(Box::new(P1Solver::new(geom.clone(), t, a, s, n, walls)))
         } else {
             Model::Rosseland
@@ -126,6 +130,7 @@ impl Radiation {
             beta: a + s,
             index: n,
             rho_cp,
+            undetermined,
         })
     }
 
@@ -148,6 +153,29 @@ impl Radiation {
                 rad::iterate_with_implicit(en, phi, &imp, &exp)
             }
         }
+    }
+
+    /// Does the medium emit in every cell what it absorbs, so that radiation leaves the temperature `t` as it is? The limit is
+    /// that of a uniform field (F-1330) for the fourth power.
+    pub(crate) fn balanced(&self, t: &[f64]) -> bool {
+        match &self.model {
+            Model::Rosseland => true,
+            Model::P1(p) => p.g.values.iter().zip(t).all(|(g, t)| {
+                let emitted = 4.0 * rad::SIGMA * self.index * self.index * t.powi(4);
+                (g - emitted).abs() <= 4e-9 * emitted
+            }),
+        }
+    }
+
+    /// P1 without absorption and without a wall that emits: nothing sets the incident radiation (F-1330).
+    pub(crate) fn refusal(&self) -> Option<Diagnostic> {
+        self.undetermined.then(|| Diagnostic {
+            path: "radiation.absorption_coefficient".into(),
+            line: None,
+            message: "with an absorption coefficient of 0 and only symmetry or periodic patches nothing sets the incident radiation of \
+                      P1; set a positive coefficient, or a wall with an emissivity (F-1330)"
+                .into(),
+        })
     }
 
     /// Incident radiation `G` (P1 only).

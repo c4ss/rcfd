@@ -213,3 +213,11 @@ A4b ran once with and once without the looks, at 100 % load. It met its limit (l
 Not run again: A1 to A3, A6 and A8 to A10b at 1.5 million cells (amendment 6 gives the reason), and Y2, whose code did not change.
 
 The follow-up in addendum 1 is F-1335, done under ADR 1408, and is taken out of the proposal file. The decision stays done.
+
+## Amendment 9 (2026-12-23, after a failure of M1 of ADR 1370 at full load, before the runs of the corrected test)
+
+A4 has the weakness of ADR 1370 amendment 7 in a mild form: its 20 cancels are spread over a time measured once, and at least 10 must meet a running check. If the load falls by more than half in between, fewer do. A check that ended before its cancel now gives the new time, and the same place is tried again, three times at most. The limit on the stop, a quarter of the estimate, and the count of 10 do not move. A1 and A2 are records with one take by registration and stay; A2b has the retakes. A4 is run 5 times under a load that is switched on and off; Y1 (the committed patch) must be caught again.
+
+## Addendum 3 (2026-12-23): results of amendment 9
+
+A4 passed 5 of 5 runs under the switched load, without a retake. With the measured time multiplied by 4 on purpose (a temporary edit, not committed) it took the late places again and passed: 20 of 20 cancels stopped the check, the longest after 12 ms (limit 319 ms). Y1 (committed) is caught: longest stop 1680 ms, limit 348 ms.

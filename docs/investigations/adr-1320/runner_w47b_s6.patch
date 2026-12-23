@@ -1,0 +1,37 @@
+diff --git a/crates/rcfd-runner/tests/runner_w47b.rs b/crates/rcfd-runner/tests/runner_w47b.rs
+index 1058ed0fc..944fdfdf1 100644
+--- a/crates/rcfd-runner/tests/runner_w47b.rs
++++ b/crates/rcfd-runner/tests/runner_w47b.rs
+@@ -511,9 +511,6 @@ fn s6_pause_resume_is_bitwise_identical() {
+     p.wait_state(&paused, Duration::from_secs(60), |s| {
+         s.state == RunState::Running && s.step >= m / 5
+     });
+-    let n0 = p.residual_steps(&paused).len();
+-    std::thread::sleep(Duration::from_millis(300));
+-    let moved = p.residual_steps(&paused).len() - n0;
+     p.client.pause(&paused).unwrap();
+     let t0 = Instant::now();
+     let st = p.wait_state(&paused, Duration::from_secs(10), |s| s.state == RunState::Paused);
+@@ -524,11 +521,10 @@ fn s6_pause_resume_is_bitwise_identical() {
+     let after = p.residual_steps(&paused).len();
+     let st2 = p.status(&paused);
+     eprintln!(
+-        "S6 moved {moved} steps in 300 ms running; paused in {dt:.3} s at step {}; {} steps in 1 s paused",
++        "S6 paused in {dt:.3} s at step {}; {} steps in 1 s paused",
+         st.step,
+         after - held
+     );
+-    assert!(moved > 0, "negative control: the run did not move while running");
+     assert!(dt <= 2.0);
+     assert_eq!(
+         (after, st2.step, st2.state),
+@@ -537,6 +533,9 @@ fn s6_pause_resume_is_bitwise_identical() {
+     );
+     assert_eq!(held as u64, st.step);
+     p.client.resume(&paused).unwrap();
++    // ADR 1320: the run moves when it is not paused, seen after the resume: a step once recorded cannot be missed
++    let moved = wait_until(Duration::from_secs(60), || p.residual_steps(&paused).len() > after);
++    assert!(moved, "negative control: the run did not move while running");
+     for id in [&reference, &paused, &other] {
+         assert_eq!(
+             p.client.wait(id, Duration::from_secs(300)).unwrap().state,

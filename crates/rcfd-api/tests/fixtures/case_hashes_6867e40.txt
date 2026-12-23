@@ -1,6 +1,6 @@
 # ADR 0155 R0: written by case_hashes_w48u.rs on the base code (RCFD_W48U_RECORD=1), 41 lines
 # control [mesh.transform]: mesh.transform: unknown setting 'transform' (known: fan, source, generator, nx, ny, nx_right, ny_right, nz, nz_right, lz, r_interface, sector_angle, isotropic_interface, lx, ly, depth, r_in, r_out, grading, periodic_x, periodic_y, periodic_z, core_fraction, ramp_start, throat_height, exit_height, ramp_angle, wall_layers, first_layer_height, target_y_plus, layer_growth, layer_walls, layer_reference_velocity, layer_reference_length, layer_u_tau, file, scale)
-cases/axial_fan_cgrid/axial_fan_cgrid.toml	valid	settings 127babbde665c974	toml 7b9d4779520455de	json 03e8f262e6603768	mesh 961115a048c56c94 cells 11536
+cases/axial_fan_cgrid/axial_fan_cgrid.toml	valid	settings ea670721d35b4c8f	toml bb7a4956b3e6b1d9	json 85a4e3a2808988f1	mesh 301c95cd01e05077 cells 11536
 cases/axial_fan_sector/axial_fan_sector.toml	valid	settings 718b37f2008dc997	toml 32af5fd5bbdd8b1f	json 49b680695777f5df	mesh 61ca579595e43d14 cells 13332
 cases/backward_step/case.json	invalid at description,id,mesh.generator,mesh.note,mesh.params,physics.regime,physics.reynolds_step_height,reference,roadmap
 cases/cavity/case.json	invalid at boundary_conditions,description,id,mesh.params,physics.regime,physics.reynolds,reference,roadmap

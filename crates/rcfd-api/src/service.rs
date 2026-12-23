@@ -1828,6 +1828,20 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
             }
+            let ran_away = lock(sim).turbulence_runaway().filter(|r| r.step == step.index).cloned();
+            if let Some(r) = ran_away {
+                // F-1340, ADR 1415: said once, as `runctl::drive` does
+                let m = r.message();
+                lock(&s.inner).log.push_back(format!("warning: {m}"));
+                self.events
+                    .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
+            }
+            let mode = lock(sim).pressure_mode().filter(|n| n.iteration == step.index).cloned();
+            if let Some(n) = mode {
+                // F-1346, ADR 1421: said once, as `runctl::drive` does
+                lock(&s.inner).log.push_back(format!("warning: {}", n.message()));
+                self.events.emit(&s.id, "warning", n.to_json());
+            }
             if let Some(m) = lock(sim).steady_divergence_message() {
                 // the steady divergence guard (ADR 0077 amendment 3): the background run ends as on non-finite residuals
                 s.set_state(RunState::Failed(m.clone()));

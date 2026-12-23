@@ -154,7 +154,8 @@ Wall treatment: automatic.
 Wall-resolved meshes (y+ about 1) and wall-function-like meshes (y+ 30 to 300) both work. The least accurate range is y+
 between about 3 and 20, and `validate_case` of the assistant warns with a y+ estimate.
 
-Convection of k and omega uses `turbulence.convection` (`upwind` is the safe choice; `linearUpwind` diverged in tests).
+Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
+limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
 
 Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; the other inlet specifications derive
 `omega = epsilon/(beta* k)`.
@@ -817,6 +818,9 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   offset along the blade, chosen from pitch and stagger, and the wake strip ends inside the domain (`n_down` is split between it and
   an outlet block). `front_gap` is ignored, `c_grid_grading` must stay `capped`, `n_side` must be at least `n_bl + 2` and `n_down` at
   least 2. A blade on which no offset helps is refused at this key. The quality depends on the counts: see docs/meshing.md.
+- `offset_seam_refinable` (F-1347, ADR 1422): `offset_seam` with other rules for the placement of the nodes. Its largest angle is
+  smaller and does not grow as the mesh is refined. `offset_seam` can give another largest angle on another operating system;
+  `offset_seam_refinable` does not. Options and refusals are those of `offset_seam`.
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -1224,7 +1228,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   kernel; MRF zones always use it. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
   a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
-  in 16 instead of stalling at 1700 iterations), so it is opt-in. It acts only in cells whose component diagonals differ: a
+  in 16 instead of stalling at 1700 iterations), so it is opt-in. Where `averaged` slows the flow noticeably the case gets
+  the warning [SV305](#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385). `corrected` acts only in cells whose component diagonals differ: a
   case without such conditions gives the same bits with either value, transient 3-D cases included (ADR 1386), and it also
   works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
   restart report then has a field `component_diagonal` with both values. A file that names no value was computed with
@@ -1471,6 +1476,28 @@ uses. Effects:
 Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 10) still fails through a transverse mode of
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
+
+### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
+
+Without a boundary value (`fixed`; for the temperature also `convection`), a zone source of `kind = "fixed_value"` or a positive `linear_coefficient`, the
+equations of a steady run (`simple`, `simplec`, `coupled`) leave the level of a scalar, species or temperature open: only its start sets it.
+The check of a case and the start of a run say so in a warning, `SV310` or `SV311`.
+
+| relaxation factor (`scalars.<name>.relax`, `species.<name>.relax`, `energy.relax`) | what the run keeps |
+| --- | --- |
+| 1 | the volume mean of the start; for the temperature its heat content |
+| below 1, `solver.level_without_value = "relaxed"` (default) | a mean weighted with the matrix. From a uniform start nothing changes; from a start that varies it ends elsewhere: a solid at 400 K with three times the heat capacity beside fluid at 300 K ends at 390 K where 375 K keeps the heat |
+| below 1, `solver.level_without_value = "start_mean"` | the mean of the start, as with 1 |
+
+With `radiation.model = "p1"` the temperature belongs to the lower rows whatever the factor. Chemistry, particles, a heat exchanger, a user source, and
+P1 beside a wall that is not `symmetry` may set the level by themselves; such an equation is left alone, without a warning.
+
+A set-up without a steady solution is an error at its key: sources and prescribed fluxes that do not cancel in a closed domain; any of them in a domain with
+through-flow whose inlet has no value; P1 without absorption between symmetry planes only; a current into a conductor that no `potential` boundary touches.
+Fix a value, balance the sources, or run the case in time.
+
+A scalar or temperature without sources counts as converged when its cells and boundary values agree to 1e-9 of the largest magnitude. The residual in the
+history stays large there, since it divides by the variation of the field.
 
 ### Wall loads (`[solver.wall_loads]`)
 
@@ -2748,6 +2775,43 @@ made this growth faster (ADR 1377).
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
+**SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
+
+#### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
+
+**SV305** (warning, `solver`, path `solver.component_diagonal`, fix `corrected`) says that the flow along some patches is slowed
+as by a partial wall. A `symmetry`, `shear`, `partial_slip` or `marangoni` patch fixes one velocity component only. With
+`solver.component_diagonal = "averaged"` the segregated kernels then brake the other components too, at the rate `s` (1/s) of
+the difference between the mean of the component diagonals and the smallest one: `4 nu / (3 dz^2)` in a cell between two such
+planes a distance `dz` apart, divided by `alpha_u` in a steady run. Smaller time steps and finer cells do not remove it.
+
+The rule estimates the size, `Da = s / (1/T + K)`, and warns from `Da = 0.01`, one percent of the velocity beside the plane.
+`T` is the volume of the domain over its inflow at the start, in a transient run at most `end_time`. `K` is the drag that is
+there anyway: porous zones and the laminar friction of the no-slip walls. `Da` is an estimate: the measured change was up to
+1.13 times as large in a transient flow, and much smaller in most others. The warning names each patch that reaches the level.
+
+* It reads the value in force, so a case with `corrected` never gets it.
+* It applies to `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. It stays silent where the key does not
+  act: MRF zones (always corrected), VOF, `coupled`, `compressible`, `time_advance = "fractional_step"`, a prescribed flow.
+* `corrected` is refused with `[mesh.adapt]`, and with `solver.consistent_correctors.enabled` unless its flag
+  `component_diagonal` is true and the case has neither periodic patches nor a moving mesh. The warning then has
+  no fix. It names the setting and the choice: give that setting up, or take the results beside these patches as no more
+  accurate than the size given.
+* `validate_case`, `rcfd check`, `rcfd run`, `run.check`, `run.headless` and the chain show it. `rcfd validate` builds no
+  simulation and does not.
+* A run looks once more at its end and gives the warning then if the start did not. In a turbulent flow the eddy viscosity
+  beside the plane can grow by decades after the start, and no check before the run sees that.
+* The openings of the `bc_kind` catalogue that prescribe a flow direction also act on single components. They are left out:
+  there the flow through the face sets the difference, not a partial wall.
+
+**SV310** (warning, `solver`, path `energy`, `scalars.<name>` or `species.<name>`; ADR 1401) needs the case only: nothing fixes the level of this equation in a steady run, and the
+run keeps the mean of its start.
+
+**SV311** (warning, the same paths, fix `solver.level_without_value = "start_mean"`; ADR 1401): nothing fixes the level, and the relaxation keeps a mean weighted with the matrix instead of that of the start;
+see [the section on such equations](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401).
+
 ### Feature registry (F-1108)
 
 `crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
@@ -2825,7 +2889,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |
 | `dynamic_mesh.six_dof.inertia` | list, `[]` | 3 principal moments or 6 components `xx yy zz xy xz yz`, kg m^2 |
-| `dynamic_mesh.six_dof.position`, `.velocity`, `.angular_velocity` | list of 3, `[]` | initial centre of mass, velocity, angular velocity. The velocity is along the world's axes. A part along an axis of `translation_locked` is a located error, and so is any velocity of a `hinge` but the one its centre of mass has from the rate about the pivot (F-1307, ADR 1396); the message gives the vector to write |
+| `dynamic_mesh.six_dof.position`, `.velocity`, `.angular_velocity` | list of 3, `[]` | initial centre of mass, velocity, angular velocity. The angular velocity is along the body's axes, which are the world's without `orientation_axis`; with `about_axis` and `hinge` it is the start rate about `axis`, and a part across the axis, or any value with `locked`, is a located error that says what to write (F-1278, ADR 1330). The velocity is along the world's axes. A part along an axis of `translation_locked` is a located error, and so is any velocity of a `hinge` but the one its centre of mass has from the rate about the pivot (F-1307, ADR 1396); the message gives the vector to write |
 | `dynamic_mesh.six_dof.orientation_axis`, `.orientation_angle` | list of 3, `[]`; float, 0 | initial orientation (empty axis = identity) |
 | `dynamic_mesh.six_dof.translation_locked` | list of bool, `[]` | locked world axes (empty = none) |
 | `dynamic_mesh.six_dof.rotation` | `locked` (default), `free`, `about_axis`, `hinge` | rotational freedom |
