@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test links_f1297
+diff --git a/crates/rcfd-project/src/paths.rs b/crates/rcfd-project/src/paths.rs
+index 9812a42af..dad538161 100644
+--- a/crates/rcfd-project/src/paths.rs
++++ b/crates/rcfd-project/src/paths.rs
+@@ -119,7 +119,7 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
+         Component::RootDir => Some(path.to_path_buf()),
+         Component::Normal(_) => {
+             // only the last name matters: above `a/b`, `b` no link, is `a` wherever `a` leads
+-            if cfg!(unix) && path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
++            if false && path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                 let target = path.canonicalize().ok()?;
+                 return Some(target.parent().map_or_else(|| target.clone(), Path::to_path_buf));
+             }
