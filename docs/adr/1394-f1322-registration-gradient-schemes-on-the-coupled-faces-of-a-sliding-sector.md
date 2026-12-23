@@ -98,3 +98,28 @@ In a copy with a build folder of its own: MF the coupled faces keep the central 
 ## Not covered
 
 A limiter that turns with the flow, which would make the limited schemes periodic at every pitch and change their results; the full viscous stress and the consistent correctors; the interface flux kept and the defect carried (F-1323); other models than k-omega SST; static sectors, for which no case key sets D1.
+
+## Amendment 1 (2026-12-23): the cause, from stage 1; before any library code on this branch
+
+Stage 1 ran in a scratch copy with switches that are not committed. D, 20 steps, with the key; `G`, and with SST k and omega over their largest value:
+
+| Run | `linear_upwind` | `quick` | SST, `linear_upwind` for all: `G`; k; omega |
+| --- | --- | --- | --- |
+| X0 no change | 2.9e-3 | 1.7e-3 | 2.6e-3; 3.4e-3; 6.9e-3 |
+| XF the reconstruction to the face alone | 6.7e-4 | 2.8e-4 | 6.4e-4; 2.3e-3; 7.9e-3 |
+| XP the gradient at the cells beside the face alone | 2.8e-3 | 1.7e-3 | 2.6e-3; 3.7e-3; 7.3e-3 |
+| XFP both | **3.6e-13** | **3.9e-13** | 2.4e-8; 2.2e-5; 7.4e-7 |
+| XFP and T, the non-orthogonal part of the diffusion of k and omega | the same | the same | **3.4e-13; 6.7e-13; 7.1e-13** |
+
+**The cause.** For the velocity it is the reconstruction to the face, 77 to 84 % of the difference, and the gradient beside the face, which is the rest and shows only when the reconstruction is right. Both are needed. For k and omega T is needed too. No other cause is left.
+
+**The limiter** (L, the annulus alone, 20 steps). Turned by 60 degrees it differs from itself by 1.7e-3 (`linear_upwind` with the Barth-Jespersen limiter) and 4.4e-3 to 6.8e-3 (the nine limited schemes); by 90 degrees by at most 5.2e-13. `linear_upwind` and `quick`: at most 4.2e-13 at both. So the limited schemes cannot meet clause (a) at 60 or 120 degrees, whatever the coupled faces do, because the annulus itself is not periodic by the pitch there.
+
+With F, P and T the sector is 3.8e-3 to 6.8e-3 from the annulus with the limited schemes at 60 degrees, and 1.0e-3 with the limiter: as far as the annulus is from itself. `SV304` gives these sizes.
+
+The remedy is D1 to D4 as registered, with two additions:
+
+- `solver.gradient_equations.turbulence` gives the diffusion of k and omega gradient options that the coupled faces do not take. With a gradient scheme for k and omega this leaves 3.8e-5 of the largest k (`gradient_face_correction`) or 4.1e-6 (`gradient_secondary_limiter`). `SV304` names the selector in that case, and W1 covers it.
+- For a named pair the pitch is read from the case: every rotational entry of `mesh.periodic_pairs` needs an angle that is a multiple of 90 degrees and an axis along a coordinate.
+
+**Rows G, L and N are no longer blind** for the runs above. Their limits stay. G1, G2 beyond 20 steps, G4, E, K1, K2, W1 and B have not run.
