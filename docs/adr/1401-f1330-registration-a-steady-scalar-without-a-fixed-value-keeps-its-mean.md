@@ -159,3 +159,44 @@ A1 to A3 also for D3, and for E1, E2, E3 and E3b (row E), the last against the h
 R3 now reads: a start of 0.5 with one cell at 0.5 (1 + 1e-6) does not count as converged while its range is above 1e-9. R2 and B1 stay. **Mutations** MU2: the uniform test is gone (R1). MU5: the uniform test leaves out the boundary faces (D7 would count as converged at its start). MU6: `relax` is not limited (A1).
 
 Risk for clause e: steady energy tests with adiabatic walls and a heat source or heat flux would now be refused, or end earlier. Row S runs them unedited; if one changes I stop with its text.
+
+## Amendment 2 (2026-12-23, by the lead's word; no code of F-1330 written)
+
+Default results stay bit for bit unless the maintainer says otherwise. So the design of amendment 1 is split.
+
+**(a) Repaired without a key: today's answer means nothing.** **(b) Left as it is, with a warning and an opt-in key: today's run ends at a plausible answer that is off.**
+
+**How the code tells them apart: by the set-up, never by a result.** For a steady scalar or temperature without a level (D1), before the first iteration:
+
+| Set-up | Today | Class | What the code does |
+| --- | --- | --- | --- |
+| relaxation factor of its equation exactly 1, no net source | the matrix is singular; drift, 0, 0 K or NaN whatever the start | a | the mean of the start is held (D2) |
+| closed domain with a net source, any relaxation | grows without end; no steady solution exists | a | refused at the key (D3 i) |
+| open domain without a value, with a source or gradient, any relaxation | no steady solution can be stated | a | refused at the key (D3 ii) |
+| P1 with `a = 0` and no emitting wall | NaN | a | refused (D3 iii) |
+| net current into a cut-off conductor | 1e17 V | a | refused (D3 iv) |
+| relaxation factor below 1, no net source | regular matrix; ends uniform, or balanced, at a mean weighted with the matrix diagonal | b | bits unchanged; warning; key |
+
+The factor 1 is the test because `relax` adds (1 - r) / r of the diagonal: nothing at 1, and a definite amount below it. Class b includes P1 with `a = 1e-3` of E4 (2.2e-8 in 5000 iterations, `energy.relax` 0.9) and D5 with a factor below 1. The remainder of D3 (i) is taken out only where the mean is held.
+
+**The key**: `solver.level_without_value`, values `relaxed` (default: class b as today) and `start_mean` (class b is treated like class a). It is left out of the case hash and of written cases at its default. It does nothing where a value, a linear sink or an open source sets the level.
+
+**The warning of class b** in `rcfd check`, at the same keys as clause c: nothing fixes the level; the relaxation keeps a mean weighted with the matrix diagonal, not the volume mean, or for the temperature not the heat; the key that holds the mean of the start. Class a gets the warning that the mean of the start is held.
+
+**The uniform test (D2a)** applies whatever the class: it ends runs earlier that today go to the iteration limit. The bits up to there stay. Tracked cases whose count changes are listed; a recorded count or an existing test that moves stops this item with its text, and so does a refusal that hits one.
+
+### Rows changed or added
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1' | a | A1 to A3 for D1, D3, D4 (`relax` 1), D5, E2, E3 and E3b (`relax` 1) at the default of the key; for D4b, E1, E3b (`relax` 0.9) and E4 with `a` 1e-3 with `start_mean` | as A1 to A3 | the lead's word | as A1 | as A1 | code verification |
+| B3 | b | class b at the default: D2, D4b, E1, E3, E3b (`relax` 0.9), old program against new, up to the iteration at which the new one ends | 0 differing bits | "Bit-identity" | 0 | exact | unchanged default output |
+| B4 | b | the case hash and the written case of a case without the key: old against new | equal | rule 3 | equal | exact | unchanged default output |
+| A9 | c | the two warnings: class a and class b, each at its key, once; none for a scalar with a value, a linear sink or chemistry | as said | the lead's word | as said | exact | code verification |
+| W | lead | a table for the maintainer: what moves if `start_mean` were the default, old and new end values, for D4b, E3b and every tracked case of class b | measured | the lead's word | - | none | solution verification |
+| L | lead | every tracked steady case and test in class a or b or touched by the uniform test, found by a temporary log in the set-up while the suites run, not by reading | listed | the lead's word | - | none | unchanged default output |
+| T1 | lead | transient closed cavity, `equation = "poisson"`, no value, start 0.5, today's program, 200 steps: one run | measured | the lead's word | falls to 0 | none | solution verification |
+
+**Mutations**: MU7 class b is treated as class a (B3); MU8 the key does nothing (A1').
+
+**Follow-up to propose** after T1: "A transient Poisson scalar without a fixed value keeps its mean". Acceptance: a transient run with `equation = "poisson"` and no value keeps the volume mean of its start to 1e-12 in every step, or is refused at the key if its source does not balance; runs with a value keep their bits.
