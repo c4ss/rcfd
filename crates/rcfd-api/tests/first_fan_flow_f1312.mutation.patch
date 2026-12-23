@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test first_fan_flow_f1312 p2_every_run_is_a_case_file_with_its_own_setting
+diff --git a/crates/rcfd-api/tests/first_fan_flow_f1312.rs b/crates/rcfd-api/tests/first_fan_flow_f1312.rs
+--- a/crates/rcfd-api/tests/first_fan_flow_f1312.rs
++++ b/crates/rcfd-api/tests/first_fan_flow_f1312.rs
+@@ -131,7 +131,7 @@ impl<'a> Run<'a> {
+         });
+         match self.setting {
+             "G" => {}
+-            "F" => s["velocity_correction"] = json!("face_flux"),
++            "F" => {}
+             n => panic!("unknown setting {n}"),
+         }
+         s
