@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-cli --test check_only_rules_f1320 p1_every_shipped_case_shows_what_rcfd_check_shows
+diff --git a/crates/rcfd-cli/src/main.rs b/crates/rcfd-cli/src/main.rs
+--- a/crates/rcfd-cli/src/main.rs
++++ b/crates/rcfd-cli/src/main.rs
+@@ -611,7 +611,6 @@
+             }
+         }
+         if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
+-            cmd_w19c::print_rule_lines(&label, &ev["rules"]);
+         }
+         say(&match code {
+             runctl::exit::OK => format!("{label}: ok, {} cells", ev["cells"]),

@@ -56,7 +56,7 @@ COMMANDS:
                                  human text goes to stderr (format: docs/run-control.md)
         --status-file <file>     also write the status stream to a file
         --status-every <n>       iteration events every n steps (default 10; first 5 and last always)
-        --continue-from <file>   restart from a checkpoint (steady SIMPLE/SIMPLEC without turbulence)
+        --continue-from <file>   restart from a checkpoint (steady or transient, laminar, k_epsilon or k_omega_sst)
         --interpolate-case <case> --interpolate-checkpoint <file> [--interpolate-mode conservative|nonconservative]
                                  initialise from a solution of another mesh (the source case and a checkpoint
                                  written for it); not combinable with --continue-from
@@ -610,6 +610,9 @@ fn cmd_run(args: &[String]) -> u8 {
                 );
             }
         }
+        if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
+            cmd_w19c::print_rule_lines(&label, &ev["rules"]);
+        }
         say(&match code {
             runctl::exit::OK => format!("{label}: ok, {} cells", ev["cells"]),
             runctl::exit::BAD_MESH => format!("{label}: mesh failed its quality check"),
@@ -813,6 +816,10 @@ fn cmd_run(args: &[String]) -> u8 {
             outcome.iterations
         ),
         _ => eprintln!("{}: {} (exit {})", outcome.state, outcome.reason, outcome.exit_code),
+    }
+    // F-1315, ADR 1387: the last line of a run whose residuals have grown
+    if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", g.message(true));
     }
     outcome.exit_code
 }

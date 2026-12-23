@@ -978,6 +978,35 @@ impl CorrectorRecord {
         self.fired = false;
     }
 
+    /// The state a restart file holds (ADR 1395): the count in use, the schedule and the growth monitor (`NaN` for none), and the
+    /// mode of the last estimate.
+    pub fn restart_state(&self) -> (Vec<f64>, Vec<f64>) {
+        let n = |x: Option<usize>| x.map_or(f64::NAN, |v| v as f64);
+        let state = vec![
+            self.current as f64,
+            n(self.last_estimate),
+            n(self.last_trigger),
+            self.growth_run as f64,
+            self.last_change.unwrap_or(f64::NAN),
+            f64::from(u8::from(self.fired)),
+            self.last_dt.unwrap_or(f64::NAN),
+        ];
+        (state, self.mode.clone().unwrap_or_default())
+    }
+
+    /// Take the state of [`restart_state`](Self::restart_state).
+    pub fn restore_state(&mut self, v: [f64; 7], mode: Vec<f64>) {
+        let some = |x: f64| (!x.is_nan()).then_some(x);
+        self.current = v[0] as usize;
+        self.last_estimate = some(v[1]).map(|x| x as usize);
+        self.last_trigger = some(v[2]).map(|x| x as usize);
+        self.growth_run = v[3] as usize;
+        self.last_change = some(v[4]);
+        self.fired = v[5] != 0.0;
+        self.last_dt = some(v[6]);
+        self.mode = (!mode.is_empty()).then_some(mode);
+    }
+
     /// Forget the schedule (a restored or reinitialised state): the next step at or after `start` estimates afresh.
     fn reset_schedule(&mut self) {
         self.last_estimate = None;
@@ -1518,7 +1547,7 @@ pub struct PimpleSolver {
     pub outer_fields: Vec<OuterField>,
     /// F-550 (ADR 0617 S4): the first-iteration pressure changes of the last completed steps (only with the criterion and
     /// `outer_scale_window`).
-    outer_firsts: std::collections::VecDeque<f64>,
+    outer_firsts: std::collections::VecDeque<(usize, f64)>,
 }
 
 /// One pressure solve of a step, as captured by [`PimpleSolver::pressure_capture`] (F-466, ADR 0363 D1). With
@@ -3039,7 +3068,10 @@ impl PimpleSolver {
                     outer_first = change;
                     // F-550 (ADR 0617 S2): the windowed scale (only with `outer_scale_window`)
                     outer_scale = match s.outer_scale_window {
-                        Some(_) => self.outer_firsts.iter().fold(change, |m, &d| m.max(d)),
+                        Some(w) => {
+                            let before = self.outer_firsts.iter().rev().take(w.max(1) - 1);
+                            before.fold(change, |m, e| m.max(e.1))
+                        }
                         None => change,
                     };
                 }
@@ -3139,11 +3171,12 @@ impl PimpleSolver {
                 scale: if outer_ratio.is_nan() { f64::NAN } else { outer_scale },
             });
             if let Some(w) = s.outer_scale_window {
-                // ADR 0617 S4: the history of the window (the `w - 1` steps before the next one)
+                // ADR 0617 S4: the history of the window (the `w - 1` steps before the next one), and two entries more for
+                // a `restore` after step doubling's two half steps (ADR 1388 D4)
                 if !outer_ratio.is_nan() {
-                    self.outer_firsts.push_back(outer_first);
+                    self.outer_firsts.push_back((self.step_no, outer_first));
                 }
-                while self.outer_firsts.len() > w.max(1) - 1 {
+                while self.outer_firsts.len() > w.max(1) + 1 {
                     self.outer_firsts.pop_front();
                 }
             }
@@ -4068,7 +4101,21 @@ impl PimpleSolver {
         self.diverged = None;
         self.correctors.reset_schedule();
         self.ale_bdf2 = None;
+        // ADR 1388 D4: a step that is taken back leaves the history of the outer scale
+        self.outer_firsts.retain(|e| e.0 <= st.step_no);
         Ok(())
+    }
+
+    /// The history of the scale of `PimpleSettings::outer_scale_window`: the step number and the first-iteration pressure change
+    /// of the last steps, oldest first. It is not part of [`PimpleState`]; a restart hands it over beside the state (F-692,
+    /// ADR 1388 D4). Empty without the window.
+    pub fn outer_scale_history(&self) -> Vec<(usize, f64)> {
+        self.outer_firsts.iter().copied().collect()
+    }
+
+    /// Set the history of [`outer_scale_history`](Self::outer_scale_history), after [`restore`](Self::restore).
+    pub fn set_outer_scale_history(&mut self, history: Vec<(usize, f64)>) {
+        self.outer_firsts = history.into();
     }
 
     /// Start afresh from the given fields at time `time` with an empty history, as

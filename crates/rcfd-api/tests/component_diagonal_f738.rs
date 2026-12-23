@@ -226,29 +226,18 @@ fn r1_the_restart_report_names_a_changed_diagonal() {
         sim.save_restart(&f).unwrap();
         files.push((json!(d), f));
     }
-    // a file of an earlier version: without the entry
-    let c = Container::read_file(&files[0].1).unwrap();
-    let mut old = Container::new();
-    for n in c.names() {
-        let mut b = c.get(n).unwrap().to_vec();
-        if n == "meta" {
-            let mut m: Value = serde_json::from_slice(&b).unwrap();
-            assert_eq!(
-                m.as_object_mut().unwrap().remove("component_diagonal"),
-                Some(json!("averaged"))
-            );
-            b = m.to_string().into_bytes();
-        }
-        old.put(n, b);
+    // `averaged` leaves no entry, as in a file of an earlier version, and a missing entry always means `averaged`
+    for (file, path) in &files {
+        let c = Container::read_file(path).unwrap();
+        let meta: Value = serde_json::from_slice(c.get("meta").unwrap()).unwrap();
+        let want = (file == "corrected").then_some(file);
+        assert_eq!(meta.get("component_diagonal"), want, "R1: file {file}");
     }
-    let f = dir.join("old.rcfd");
-    old.write_file(&f).unwrap();
-    files.push((Value::Null, f));
     for (file, path) in &files {
         for run in ["averaged", "corrected"] {
             let mut sim = Simulation::new(&case(&short, Some(run))).unwrap();
             let rep = sim.restart_from(path, RemapMethod::Gradient, None).unwrap();
-            let differs = file.as_str().unwrap_or("averaged") != run;
+            let differs = file != run;
             println!("R1: file {file}, run {run}: {}", rep["component_diagonal"]);
             assert_eq!(rep["restart"], "exact");
             let want = if differs {

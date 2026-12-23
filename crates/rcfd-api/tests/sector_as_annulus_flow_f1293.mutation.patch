@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sector_as_annulus_flow_f1293 d_the_sector_with_the_key
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index f75792f56..125b07cea 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -1282,7 +1282,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+     }
+     // F-1293, ADR 1357 D1: the two opt-ins of ADR 1350
+     if let Some(s) = sim.pimple_solver_mut().filter(|_| sector_as_annulus(case)) {
+-        s.settings.coupled_non_orth = true;
++        s.settings.coupled_non_orth = false;
+         s.settings.sliding_seam_ddt = true;
+     }
+     Ok(sim)

@@ -192,6 +192,14 @@ above (the fan-blade demonstration is F-387) are not repeated.
   moment: 5.9e-4 at 16 elements, against -19.2 percent without warping (F-598). It is on the static solve, the modes
   and the pre-stressed modes (F-626), takes monosymmetric sections (F-627), load height of point and line loads
   (F-643, F-663, F-670) and a pre-stress on its harmonic and transient paths (F-661, F-667, F-668).
+  Since F-678 (ADR 1389) the mass of a section whose shear centre is not its centroid is consistent with the stiffness:
+  the coupled frequency of a fork-supported monosymmetric I is within 4.2e-6 of the closed form at 16 elements, before
+  5.2e-4. **Results that change:** frequencies, modes, harmonic and transient responses of sections with a shear-centre
+  offset (`monosymmetric_i`, `with_shear_centre`). The frequencies of this beam moved by about 5e-4 with 16 elements per
+  half-wave of the mode, 2e-3 to 3e-3 with 8 and 1.3e-4 with 32, up or down; near a resonance the response moves more (0.5
+  percent at 0.9 of the first frequency, 16 elements). Static and buckling results, and all sections without an offset,
+  keep their bits. A `TransientState` saved from a
+  `WarpingTransient` holds no mark of its mass: do not continue one of such a section that was saved before, start it again.
 * Shell4: flat facet, MITC4 shear, drilling penalty. Simply supported plate 16 x 16: 7.5e-4 of Navier at t/a = 0.01,
   1.26e-3 at 0.001 (F-392). Rotating plane-stress disc against the closed form (F-524). An opt-in ANDES membrane lets
   Shell4 share edges with ANDES Shell3: mixed patch 2.1e-14, against 2.1e-1 with the default Shell4 (F-549).
@@ -264,6 +272,10 @@ above (the fan-blade demonstration is F-387) are not repeated.
   6.2e-4, and modes about a nonlinear equilibrium (F-424); a follower-only reference load and an opt-in unsymmetric
   envelope LU (F-572); a hyperelastic sphere through its pressure maximum (F-649). Hinged cylindrical roof, Shell4 16
   x 16: limit load 2222.4 N against the published 2226.3 N of Sze, Liu and Lo (2004), 1.8e-3 below (F-610).
+  The roof of half that thickness through both limit loads and its snap-back, 24 x 24: limit loads within 3.4e-3 of the
+  published ones, deflections within 6.5e-3 (Shell4, Shell3; F-798, partial).
+  The lower limit load still moves by 5e-4 to 7e-4 per halving of the mesh at 96 x 96, in both elements; cause not found.
+  The model is a quarter, so an unsymmetric bifurcation is not seen.
 * Flutter and buckling about a nonlinear state with the full unsymmetric contribution tangents (F-676, F-677); a
   follower tip force on Beam2 (F-665); the pencil eigensolver reports normwise backward errors (F-664).
 * Linear transient on the transformation path and with prescribed motion histories (F-490, F-545). Nonlinear
@@ -310,7 +322,7 @@ Not built (todo):
   public coupled benchmark (the elastic flag, F-434).
 * Shells on the linear dynamic paths by default (F-982); they run on request (F-630). The existing smoothed-aggregation
   CG still refuses structures (F-640).
-* Held or waiting: F-462, F-678, F-658, F-694 (default or schema changes), F-798 (6.35 roof), F-655 (heavy record).
+* Held or waiting: F-462, F-678, F-658, F-694 (default or schema changes), F-655 (heavy record).
 
 Built, but the item is partial (a registered check missed, or the maintainer has not closed it):
 

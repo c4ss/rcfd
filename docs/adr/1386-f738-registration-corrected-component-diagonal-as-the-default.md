@@ -208,3 +208,15 @@ Decision: **partial**, by the registered rule: the checks of group b are met, E1
 > ADR 1386, 2026-12-23, partial: solver.component_diagonal = corrected is ready to be the default, and the default is unchanged. The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit with either value; the split also works on overset meshes, in the library's adaptive loop and with the consistent correctors on a moving mesh; restart reports name a changed value, and runs can record the numerical defaults they were made under. The full Windows gate with the default flipped changes 39 of 8101 tests: 19 are covered by the maintainer's answer of 2026-11-17, 20 are not. All pass after the edits kept as patches. The transient_sources t3d test passes with the flip. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. One registered check is missed, an overset plug whose set-up is not exact with either value.
 
 > gap: The default is still averaged: the maintainer decides on the flip and on the edits of 20 tests that the answer of 2026-11-17 does not cover. Until then a case file with [mesh.adapt] or the consistent correctors still refuses corrected.
+
+## Amendment 2 (2026-12-23, at the merge with batch 19, written before any run of the merged tree)
+
+F-1314 (ADR 1383) and F-1317 (ADR 1395) rebuilt the restart file, and their tests hold the keys and the bytes of files without a gap. D4's entry `meta.component_diagonal` is therefore written only when it says something new:
+
+* **Written** only when the run's value is not `averaged`, in one place for both writers and for files with and without a turbulence state. A run with today's default writes the file of F-1314 and F-1317 byte for byte.
+* **Read:** a missing entry means `averaged`, always. That is true of every file without it: before this item `averaged` was the default, a run that wrote `corrected` left no entry (such a file is read as `averaged`, and the report then names a difference that is not there), and from now on `corrected` is entered.
+* **The rule is tied to the word `averaged`, not to the default** (`OLD_DIAGONAL` in `sim/restart.rs`). If it followed the default, the flip would turn every older file into a `corrected` one without a word.
+* **After the flip** the files of all cases that do not write `averaged` have the entry `corrected`; a case that writes `averaged` leaves none. An older file continued under the new default is reported as `{"file": "averaged", "run": "corrected"}`. Tests that hold the keys or the bytes of a default file then change; they are listed with the other edits outside the approval.
+* An rcfd from before this item ignores the entry.
+
+The report's `file` is now `averaged` for an older file, not null. R1 checks this and that `averaged` leaves no entry; its limit, "in exactly the cases of D4", is unchanged.

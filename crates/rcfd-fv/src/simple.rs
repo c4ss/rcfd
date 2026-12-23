@@ -407,6 +407,17 @@ impl PseudoController {
         }
     }
 
+    /// The state a restart file holds: the scale and the last residual (ADR 1395).
+    pub fn to_f64s(&self) -> Vec<f64> {
+        vec![self.scale, self.prev]
+    }
+
+    /// Take the state of [`to_f64s`](Self::to_f64s).
+    pub fn restore_f64s(&mut self, v: [f64; 2]) {
+        self.scale = v[0];
+        self.prev = v[1];
+    }
+
     /// Update the scale from the residual `r` of the iteration just finished.
     pub fn update(&mut self, r: f64) {
         if !r.is_finite() {
@@ -1492,6 +1503,16 @@ impl SimpleSolver {
     pub fn set_lagged_state(&mut self, wall_grad: Vec<f64>, body_ratio: Vec<f64>) {
         self.wall_grad = wall_grad;
         self.body_ratio = body_ratio;
+    }
+
+    /// The relaxed pressure jump per face (fans, porous jumps); empty before the first iteration with one (ADR 1395).
+    pub fn jump_state(&self) -> &[f64] {
+        &self.jump_state
+    }
+
+    /// Restore the relaxed pressure jump taken with [`jump_state`](Self::jump_state).
+    pub fn set_jump_state(&mut self, jump: Vec<f64>) {
+        self.jump_state = jump;
     }
 
     /// Capture the restartable state.

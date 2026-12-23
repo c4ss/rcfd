@@ -48,6 +48,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "conditions_f1140",
     "conditions_f1257",
     "conditions_f1289",
+    "conditions_f1293",
 ];
 
 /// The validation statuses (the roadmap's).
@@ -455,6 +456,7 @@ impl FeatureRegistry {
         merge_group_conditions(&doc, "conditions_f1140", "F-1110", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1257", "F-1111", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1289", "F-1111", &mut features)?;
+        merge_group_conditions(&doc, "conditions_f1293", "F-1111", &mut features)?;
         Ok(FeatureRegistry { features, not_features })
     }
 

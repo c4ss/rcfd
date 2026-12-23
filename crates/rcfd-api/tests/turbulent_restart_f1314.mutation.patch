@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulent_restart_f1314 b1_steady_runs_in_a_turning_frame_with_seams
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index 486e3efcd..01ef29c06 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -361,7 +361,7 @@ impl Simulation {
+                     s.restore(&before)?;
+                     return Err(io(format!("checkpoint: {e}")));
+                 }
+-                s.set_lagged_state(lagged.0, lagged.1);
++                let _ = lagged;
+                 if let (Some(d), Some(a)) = (&mut s.driver, accel) {
+                     d.accel = a;
+                 }

@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1377",
+  "item": "F-1310",
+  "base": "ee62a9bc5f37f3dc52f8a22f6e44bf118c7e3612",
+  "status": "partial",
+  "note": "ADR 1377, 2026-12-23, partial: the flow on the default h_slit passage runs away through the period-two pressure mode of simplec (ADR 0084): cell velocity and face flux are corrected with different gradients on 73 degree faces. velocity_correction = \"face_flux\" alone stops it and the run converges (torque -0.04662 N m); the converged solution is unstable under the shipped settings, 1.0278 per iteration. Skewness behind the trailing plane, long span cells, size jump, rotation source, seams and linear solves are refuted, each by its own run. span_grading = \"capped\" only slows the mode: that run ends in a two-iteration cycle with 4 % of the torque, and converges with face_flux. Recommended against capped as the default; nothing was switched. The FAN-01 c_grid example is not affected.",
+  "gap": "No limit of the cause itself is open. Missed as registered: the hosted run differs from the Windows run by 12.4 % at iteration 300 (limit 10 %); one prediction of the cause (truncated trailing edge grows as fast; it has 0.72 of the pace); the damping law for alpha_p 0.95. The maintainer decides on the default.",
+  "follow_ups": [
+    {
+      "title": "A steady run whose residuals have grown says so",
+      "deps": [
+        "F-1310"
+      ],
+      "key": "steady-run-says-that-it-grew",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1377: the default h_slit fan passage grows from iteration 100 on, runs to its cap of 6000 iterations, exits with code 5 and reports a torque of +0.186 N m where the converged value is -0.0466; the capped passage ends in a two-iteration cycle that moves the velocity by 30 m/s per iteration, with a torque steady to three digits and 4 % of the converged value. Neither run says so. The end of such a run, its report and its metrics name the growth or the cycle, the iteration at which it began and the cell of the largest change. Both runs above get the message, no converging run of the suite does, and the FAN-01 c_grid example with its small standing cycle is judged explicitly. The advice names velocity_correction = \"face_flux\" where simplec runs with the gradient correction; the closing advice of the steady guard to lower the relaxation factors is checked against ADR 1377, where alpha_u 0.7 made the growth faster (1.126 against 1.031 per iteration). What a run computes stays bit for bit."
+    },
+    {
+      "title": "simplec on steep meshes: face_flux advised by a rule, or the default",
+      "deps": [
+        "F-1310"
+      ],
+      "key": "simplec-face-flux-on-steep-meshes",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1377: on the default h_slit passage (73.4 degrees) simplec with velocity_correction = \"gradient\" leaves its own converged solution by 1.0278 per iteration, and \"face_flux\" converges; on the capped passage (61.1 degrees) the same holds, more slowly. A setup rule names the key before the run on meshes where the mode can grow, with a threshold from registered runs, among them passages that converge without it (the shipped sector at 69.6 degrees) and turbulent ones. For the maintainer's decision, nothing is switched: the ADR lists what making face_flux the default would move, with old and new values, and the iterations to convergence of every shipped steady case under both, and recommends for or against. Default bits stay."
+    }
+  ]
+}
