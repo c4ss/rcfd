@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_beam_warping_mass_f678 h_harmonic
+diff --git a/crates/rcfd-fem/src/beam_warping.rs b/crates/rcfd-fem/src/beam_warping.rs
+index 8da2407..e53828b 100644
+--- a/crates/rcfd-fem/src/beam_warping.rs
++++ b/crates/rcfd-fem/src/beam_warping.rs
+@@ -2034,7 +2034,11 @@ fn reduced_dynamic(
+         });
+     }
+     let k = stiffness_aug(model, &lay, threads)?;
+-    let m = mass_aug(model, &lay, threads)?;
++    let mut centred = layout(model, warping)?;
++    for section in centred.section_of.iter_mut().flatten() {
++        section.shear_centre = [0.0; 2];
++    }
++    let m = mass_aug(model, &centred, threads)?;
+     fixed.extend(lay.restrained.iter().map(|&eq| (eq, 0.0)));
+     let zero = vec![0.0; lay.dofs.n_equations()];
+     let kr = reduce(&k, &zero, &fixed)?;
