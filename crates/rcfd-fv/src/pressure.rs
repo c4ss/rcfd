@@ -67,6 +67,7 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
 /// is prescribed), as the axis-aligned branch does. `false` gives the bytes of [`pressure_bc`]. The flag
 /// [`VectorField::oblique_closed`] of the velocity asks for the same (ADR 1406).
 pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, oblique_symmetry: bool) -> PressureBc {
+    let oblique_symmetry = oblique_symmetry || u.oblique_closed;
     let ucoef: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
     let pcoef = p.boundary_coeffs(geom);
     let mut fixed_u: Vec<bool> = (0..pcoef.len())
@@ -94,10 +95,10 @@ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, obl
             }
         })
         .collect();
-    if oblique_symmetry || u.oblique_closed {
+    if oblique_symmetry {
         for (pi, patch) in geom.mesh.patches().iter().enumerate() {
             // the Bc types whose face value has no normal component: Symmetry and SlipWall
-            if !p.bc(pi).is_coupled() && impermeable(u.bc(pi).type_name()) {
+            if !p.bc(pi).is_coupled() && matches!(u.bc(pi).type_name(), "symmetry" | "shear" | "partialSlip") {
                 for f in patch.faces() {
                     let i = f - geom.n_internal;
                     fixed_u[i] = true;
