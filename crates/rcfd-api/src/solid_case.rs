@@ -63,6 +63,7 @@
 //! ply stresses and failure indices of a layup, `strengths` of a ply material and `loads.<name>.torque_free`.
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
+use rcfd_core::cancel::point;
 use rcfd_core::settings::{Schema, SettingsTree};
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::Vec3;
@@ -1500,6 +1501,7 @@ impl SolidCase {
     pub fn set_names(&self) -> Result<[Vec<String>; 3], Vec<Diagnostic>> {
         let d = self.data();
         let mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        point();
         let mesh = self.mapped(mesh).map_err(|e| vec![e])?;
         let mut nodes: Vec<String> = mesh.node_set_names().map(String::from).collect();
         nodes.extend(sorted_names(&d["node_sets"]));
@@ -1518,7 +1520,9 @@ impl SolidCase {
         let t = &self.text;
         let d = self.data();
         let mesh = self.mesh(&d).map_err(|e| vec![e])?;
+        point();
         let mut mesh = self.mapped(mesh).map_err(|e| vec![e])?;
+        point();
         let mut errs = Vec::new();
         for name in sorted_names(&d["node_sets"]) {
             let v = &d["node_sets"][&name];
@@ -2481,38 +2485,103 @@ fn point_cell_arrays_vtu(
     fe_vtu_string(mesh.nodes(), &blocks, &point, cells)
 }
 
-fn out_path(dir: &Path, name: &str) -> PathBuf {
-    dir.join(name)
+/// A file that waits for the first write: its path, its text and the key an error names.
+struct Waiting {
+    path: PathBuf,
+    text: String,
+    case: String,
+    key: &'static str,
+}
+
+/// Where the files of a run go (ADR 1416 D1). With `before` nothing is changed until the first file is written.
+struct Output<'a> {
+    /// `None` until the case is read: then its folder.
+    dir: Option<PathBuf>,
+    before: Option<&'a mut dyn FnMut() -> Result<(), Vec<Diagnostic>>>,
+    first: Option<Waiting>,
+}
+
+impl Output<'_> {
+    /// An output that is open: every file is written when it is given.
+    fn open_in(dir: Option<&Path>) -> Self {
+        Output {
+            dir: dir.map(Path::to_path_buf),
+            before: None,
+            first: None,
+        }
+    }
+
+    fn or_in(&mut self, base: &Path) {
+        self.dir.get_or_insert_with(|| base.to_path_buf());
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.as_ref().expect("set when the case is read").join(name)
+    }
+
+    /// Give the file that is written before all others: now when the output is open, else at its opening.
+    fn write_first(&mut self, file: Waiting) -> Result<(), Vec<Diagnostic>> {
+        self.first = Some(file);
+        match self.before {
+            Some(_) => Ok(()),
+            None => self.open(),
+        }
+    }
+
+    /// The first change, once: `before`, then the file that waits.
+    fn open(&mut self) -> Result<(), Vec<Diagnostic>> {
+        if let Some(before) = self.before.take() {
+            if let Err(e) = before() {
+                self.first = None;
+                return Err(e);
+            }
+        }
+        match self.first.take() {
+            Some(f) => std::fs::write(&f.path, &f.text)
+                .map_err(|e| vec![diag(&f.case, f.key, format!("{}: {e}", f.path.display()))]),
+            None => Ok(()),
+        }
+    }
+
+    /// Write `text`, which is complete, to `path`; an error names `key` of the case `t`.
+    fn write(&mut self, path: &Path, text: &str, t: &str, key: &str) -> Result<(), Vec<Diagnostic>> {
+        self.open()?;
+        std::fs::write(path, text).map_err(|e| vec![diag(t, key, format!("{}: {e}", path.display()))])
+    }
 }
 
 /// Reads, builds and runs a solid case file and writes its `.vtu` and JSON report (ADR 0438 D7), into `out_dir` when given,
 /// else into the case file's directory. All problems are diagnostics with the key and the line.
 pub fn run_solid_case_file(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Result<SolidRun, Vec<Diagnostic>> {
-    let case = SolidCase::load(path.as_ref())?;
+    run_file(path.as_ref(), &mut Output::open_in(out_dir))
+}
+
+fn run_file(path: &Path, out: &mut Output) -> Result<SolidRun, Vec<Diagnostic>> {
+    let case = SolidCase::load(path)?;
     let setup = case.build()?;
     let mut run = run(setup)?;
-    let dir = out_dir.map(Path::to_path_buf).unwrap_or_else(|| case.base_dir.clone());
+    out.or_in(&case.base_dir);
     let t = case.text.as_str();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
-        let p = out_path(&dir, &run.setup.vtu);
+        let p = out.path(&run.setup.vtu);
         let text = match &run.outcome {
             SolidOutcome::Static { result, .. } => static_vtu_string(&run.setup, result),
             SolidOutcome::Modal(m) => modal_vtu_string(&run.setup.model, m),
         }
         .map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
-        std::fs::write(&p, text).map_err(|e| vec![diag(t, "output.vtu", format!("{}: {e}", p.display()))])?;
+        out.write(&p, &text, t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     if !run.setup.report.is_empty() {
-        let p = out_path(&dir, &run.setup.report);
+        let p = out.path(&run.setup.report);
         outputs.insert("report".into(), json!(p.to_string_lossy()));
         if let Value::Object(m) = &mut run.report {
             m.insert("outputs".into(), Value::Object(outputs));
         }
         let text = serde_json::to_string_pretty(&run.report).expect("a JSON value serialises");
-        std::fs::write(&p, text).map_err(|e| vec![diag(t, "output.report", format!("{}: {e}", p.display()))])?;
+        out.write(&p, &text, t, "output.report")?;
         run.written.push(p);
     } else if let Value::Object(m) = &mut run.report {
         m.insert("outputs".into(), Value::Object(outputs));
@@ -2545,11 +2614,11 @@ fn write_report_any(
     report: &mut Value,
     mut outputs: Map<String, Value>,
     name: &str,
-    dir: &Path,
+    out: &mut Output,
     text: &str,
     written: &mut Vec<PathBuf>,
 ) -> Result<(), Vec<Diagnostic>> {
-    let path = (!name.is_empty()).then(|| out_path(dir, name));
+    let path = (!name.is_empty()).then(|| out.path(name));
     if let Some(p) = &path {
         outputs.insert("report".into(), json!(p.to_string_lossy()));
     }
@@ -2558,7 +2627,7 @@ fn write_report_any(
     }
     if let Some(p) = path {
         let json = serde_json::to_string_pretty(report).expect("a JSON value serialises");
-        std::fs::write(&p, json).map_err(|e| vec![diag(text, "output.report", format!("{}: {e}", p.display()))])?;
+        out.write(&p, &json, text, "output.report")?;
         written.push(p);
     }
     Ok(())
@@ -2569,23 +2638,46 @@ fn write_report_any(
 /// `[superelements.<name>]` is solved with the parts attached (the `.vtu` of the host and the report); any other case is
 /// run as [`run_solid_case_file`] runs it.
 pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Result<CaseRun, Vec<Diagnostic>> {
-    let case = SolidCase::load(path.as_ref())?;
+    run_any(path.as_ref(), &mut Output::open_in(out_dir))
+}
+
+/// [`run_solid_case_any`] that changes nothing before its first file is ready to be written (ADR 1416 D1): then `before`
+/// is called once, and the files are written into `out_dir`, the mass properties first. A run that fails calls `before`
+/// and writes the mass properties too. An error of `before` or of that file is the result, also of a run that failed.
+pub fn run_solid_case_late(
+    path: impl AsRef<Path>,
+    out_dir: &Path,
+    before: &mut dyn FnMut() -> Result<(), Vec<Diagnostic>>,
+) -> Result<CaseRun, Vec<Diagnostic>> {
+    let mut out = Output {
+        dir: Some(out_dir.to_path_buf()),
+        before: Some(before),
+        first: None,
+    };
+    let run = run_any(path.as_ref(), &mut out);
+    out.open()?;
+    run
+}
+
+fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
+    let case = SolidCase::load(path)?;
     let setup = case.build()?;
-    let dir = out_dir.map(Path::to_path_buf).unwrap_or_else(|| case.base_dir.clone());
+    out.or_in(&case.base_dir);
     let t = case.text.as_str();
-    mass_props::write(&case, &setup, &dir)?;
+    mass_props::write(&case, &setup, out)?;
     if let Some(reduction) = setup.reduction.clone() {
         let part =
             reduce(&setup.model, &reduction.interface, &reduction.options).map_err(|e| vec![reduction_diag(t, &e)])?;
         let mut report = reduction_report_json(&setup, &reduction, &part);
         let mut written = Vec::new();
         let mut outputs = Map::new();
-        let p = out_path(&dir, &reduction.file);
-        part.write(&p)
-            .map_err(|e| vec![diag(t, "reduction.file", e.to_string())])?;
+        let p = out.path(&reduction.file);
+        let text = part.to_text();
+        out.open()?;
+        ReducedPart::write_text(&p, &text).map_err(|e| vec![diag(t, "reduction.file", e.to_string())])?;
         outputs.insert("part".into(), json!(p.to_string_lossy()));
         written.push(p);
-        write_report_any(&mut report, outputs, &setup.report, &dir, t, &mut written)?;
+        write_report_any(&mut report, outputs, &setup.report, out, t, &mut written)?;
         return Ok(CaseRun::Reduction(Box::new(ReductionRun {
             setup,
             part,
@@ -2597,37 +2689,37 @@ pub fn run_solid_case_any(path: impl AsRef<Path>, out_dir: Option<&Path>) -> Res
         let mut run = run_superelements(setup)?;
         let mut outputs = Map::new();
         if !run.setup.vtu.is_empty() {
-            let p = out_path(&dir, &run.setup.vtu);
+            let p = out.path(&run.setup.vtu);
             let text = super_vtu_string(&run).map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
-            std::fs::write(&p, text).map_err(|e| vec![diag(t, "output.vtu", format!("{}: {e}", p.display()))])?;
+            out.write(&p, &text, t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
         let name = run.setup.report.clone();
-        write_report_any(&mut run.report, outputs, &name, &dir, t, &mut run.written)?;
+        write_report_any(&mut run.report, outputs, &name, out, t, &mut run.written)?;
         return Ok(CaseRun::Superelements(Box::new(run)));
     }
     if setup.time_random.is_some() {
-        return write_part2(run_part2(setup)?, &dir).map(|r| CaseRun::Part2(Box::new(r)));
+        return write_part2(run_part2(setup)?, out).map(|r| CaseRun::Part2(Box::new(r)));
     }
     if setup.advanced.is_some() {
-        return write_advanced(run_advanced(setup)?, &dir).map(|r| CaseRun::Advanced(Box::new(r)));
+        return write_advanced(run_advanced(setup)?, out).map(|r| CaseRun::Advanced(Box::new(r)));
     }
     if setup.dynamic.is_some() {
-        return write_dynamic(run_dynamic(setup)?, &dir).map(|r| CaseRun::Dynamic(Box::new(r)));
+        return write_dynamic(run_dynamic(setup)?, out).map(|r| CaseRun::Dynamic(Box::new(r)));
     }
     if setup.intermediate.is_some() {
-        return write_intermediate(run_intermediate(setup)?, &dir).map(|r| CaseRun::Intermediate(Box::new(r)));
+        return write_intermediate(run_intermediate(setup)?, out).map(|r| CaseRun::Intermediate(Box::new(r)));
     }
     // ADR 1002 D3: the nonlinear transient study before the static branch of `[nonlinear]`.
     if setup.nl_transient.is_some() {
-        return nl_transient::write_nl_transient(run_nl_transient(setup)?, &dir)
+        return nl_transient::write_nl_transient(run_nl_transient(setup)?, out)
             .map(|r| CaseRun::NlTransient(Box::new(r)));
     }
     if setup.nonlinear.is_some() {
-        return write_nonlinear(run_nonlinear(setup)?, &dir).map(|r| CaseRun::Nonlinear(Box::new(r)));
+        return write_nonlinear(run_nonlinear(setup)?, out).map(|r| CaseRun::Nonlinear(Box::new(r)));
     }
-    run_solid_case_file(path, out_dir).map(|r| CaseRun::Solid(Box::new(r)))
+    run_file(path, out).map(|r| CaseRun::Solid(Box::new(r)))
 }
 
 // ------------------------------------------------------------------------------------------------------------------------
@@ -3155,9 +3247,9 @@ pub fn buckling_vtu_string(model: &SolidModel, result: &BucklingResult) -> rcfd_
     point_arrays_vtu(model, &names, &values)
 }
 
-/// Writes the files of a run of ADR 0863 into `dir`: the `.vtu` of the modes (buckling, pre-stressed) or the CSV table
+/// Writes the files of a run of ADR 0863 into the folder of `out`: the `.vtu` of the modes (buckling, pre-stressed) or the CSV table
 /// (rotating), then the report.
-fn write_intermediate(mut run: IntermediateRun, dir: &Path) -> Result<IntermediateRun, Vec<Diagnostic>> {
+fn write_intermediate(mut run: IntermediateRun, out: &mut Output) -> Result<IntermediateRun, Vec<Diagnostic>> {
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     let file = match (&run.outcome, &run.setup.intermediate) {
@@ -3184,13 +3276,13 @@ fn write_intermediate(mut run: IntermediateRun, dir: &Path) -> Result<Intermedia
     };
     if let Some((key, path, name, text)) = file {
         let text = text.map_err(|e| vec![diag(&t, path, e.to_string())])?;
-        let p = out_path(dir, &name);
-        std::fs::write(&p, text).map_err(|e| vec![diag(&t, path, format!("{}: {e}", p.display()))])?;
+        let p = out.path(&name);
+        out.write(&p, &text, &t, path)?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
-    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
     Ok(run)
 }
 
@@ -3816,20 +3908,20 @@ pub fn nonlinear_vtu_string(model: &SolidModel, result: &NonlinearResult) -> rcf
     )
 }
 
-/// Writes the `.vtu` and the report of a nonlinear static run into `dir`.
-fn write_nonlinear(mut run: NonlinearRun, dir: &Path) -> Result<NonlinearRun, Vec<Diagnostic>> {
+/// Writes the `.vtu` and the report of a nonlinear static run into the folder of `out`.
+fn write_nonlinear(mut run: NonlinearRun, out: &mut Output) -> Result<NonlinearRun, Vec<Diagnostic>> {
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
-        let p = out_path(dir, &run.setup.vtu);
+        let p = out.path(&run.setup.vtu);
         let text = nonlinear_vtu_string(&run.setup.model, &run.result)
             .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
-        std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+        out.write(&p, &text, &t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
-    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
     Ok(run)
 }
 
@@ -5064,21 +5156,21 @@ pub fn dynamic_vtu_string(run: &DynamicRun) -> Option<rcfd_core::Result<String>>
     Some(point_arrays_vtu(model, &names, &values))
 }
 
-/// Writes the files of a run of ADR 0866 into `dir`: the `.vtu` (harmonic, transient), then the report.
-fn write_dynamic(mut run: DynamicRun, dir: &Path) -> Result<DynamicRun, Vec<Diagnostic>> {
+/// Writes the files of a run of ADR 0866 into the folder of `out`: the `.vtu` (harmonic, transient), then the report.
+fn write_dynamic(mut run: DynamicRun, out: &mut Output) -> Result<DynamicRun, Vec<Diagnostic>> {
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         if let Some(text) = dynamic_vtu_string(&run) {
             let text = text.map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
-            let p = out_path(dir, &run.setup.vtu);
-            std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+            let p = out.path(&run.setup.vtu);
+            out.write(&p, &text, &t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
     }
     let name = run.setup.report.clone();
-    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
     Ok(run)
 }
 
@@ -5610,19 +5702,19 @@ pub fn advanced_vtu_string(run: &AdvancedRun) -> rcfd_core::Result<String> {
     point_arrays_vtu(model, &names, &values)
 }
 
-/// Writes the files of a run of ADR 0869 into `dir`: the `.vtu`, then the report.
-fn write_advanced(mut run: AdvancedRun, dir: &Path) -> Result<AdvancedRun, Vec<Diagnostic>> {
+/// Writes the files of a run of ADR 0869 into the folder of `out`: the `.vtu`, then the report.
+fn write_advanced(mut run: AdvancedRun, out: &mut Output) -> Result<AdvancedRun, Vec<Diagnostic>> {
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         let text = advanced_vtu_string(&run).map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
-        let p = out_path(dir, &run.setup.vtu);
-        std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+        let p = out.path(&run.setup.vtu);
+        out.write(&p, &text, &t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
-    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
     Ok(run)
 }
 
@@ -6886,15 +6978,15 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
     }
 }
 
-/// Writes the files of a run of ADR 0872 into `dir`: the `.vtu` or the split Campbell table, then the report.
-fn write_part2(mut run: Part2Run, dir: &Path) -> Result<Part2Run, Vec<Diagnostic>> {
+/// Writes the files of a run of ADR 0872 into the folder of `out`: the `.vtu` or the split Campbell table, then the report.
+fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diagnostic>> {
     let t = run.setup.text.clone();
     let mut outputs = Map::new();
     if !run.setup.vtu.is_empty() {
         if let Some(text) = part2_vtu_string(&run) {
             let text = text.map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
-            let p = out_path(dir, &run.setup.vtu);
-            std::fs::write(&p, text).map_err(|e| vec![diag(&t, "output.vtu", format!("{}: {e}", p.display()))])?;
+            let p = out.path(&run.setup.vtu);
+            out.write(&p, &text, &t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
@@ -6902,9 +6994,8 @@ fn write_part2(mut run: Part2Run, dir: &Path) -> Result<Part2Run, Vec<Diagnostic
     if let (Part2Outcome::Coriolis { campbell: Some(c), .. }, Some(Part2Analysis::Coriolis { table, .. })) =
         (&run.outcome, &run.setup.time_random)
     {
-        let p = out_path(dir, table);
-        std::fs::write(&p, c.to_csv())
-            .map_err(|e| vec![diag(&t, "rotating.table", format!("{}: {e}", p.display()))])?;
+        let p = out.path(table);
+        out.write(&p, &c.to_csv(), &t, "rotating.table")?;
         outputs.insert("table".into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
@@ -6912,27 +7003,20 @@ fn write_part2(mut run: Part2Run, dir: &Path) -> Result<Part2Run, Vec<Diagnostic
         (&run.outcome, &run.setup.time_random)
     {
         if !table.is_empty() {
-            let p = out_path(dir, table);
-            std::fs::write(&p, sector_split_csv(campbell))
-                .map_err(|e| vec![diag(&t, "rotating.table", format!("{}: {e}", p.display()))])?;
+            let p = out.path(table);
+            out.write(&p, &sector_split_csv(campbell), &t, "rotating.table")?;
             outputs.insert("table".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
     }
     for (key, name, text) in random_keys::tables(&run) {
-        let p = out_path(dir, &name);
-        std::fs::write(&p, text).map_err(|e| {
-            vec![diag(
-                &t,
-                &format!("random_vibration.{key}"),
-                format!("{}: {e}", p.display()),
-            )]
-        })?;
+        let p = out.path(&name);
+        out.write(&p, &text, &t, &format!("random_vibration.{key}"))?;
         outputs.insert(key.into(), json!(p.to_string_lossy()));
         run.written.push(p);
     }
     let name = run.setup.report.clone();
-    write_report_any(&mut run.report, outputs, &name, dir, &t, &mut run.written)?;
+    write_report_any(&mut run.report, outputs, &name, out, &t, &mut run.written)?;
     Ok(run)
 }
 

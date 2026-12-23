@@ -25,6 +25,7 @@ use crate::eigen_general::{general_eigen, GeneralEigenError};
 use crate::matrix::CsrMatrix;
 use crate::skyline::SkylineError;
 use crate::skyline_lu::EnvelopeLu;
+use rcfd_core::cancel::point;
 use std::fmt;
 
 /// An Arnoldi vector whose norm after the orthogonalisation is below this fraction of its norm before is taken as the end of
@@ -345,6 +346,7 @@ pub fn nearest_pencil_eigenpairs(
     let mut worst = f64::INFINITY;
     loop {
         let j = hcols.len();
+        point();
         b.matvec(&basis[j], &mut bv);
         let mut w = lu.solve(&bv);
         let before = norm(&w);

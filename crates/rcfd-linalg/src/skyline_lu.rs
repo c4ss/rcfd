@@ -14,6 +14,7 @@ use crate::reorder::inverse_permutation;
 use crate::skyline::{
     check_permutation, dot4, envelope_size, first_columns, rcm_of, PivotRule, SkylineError, SkylineOrdering,
 };
+use rcfd_core::cancel::{point, step};
 
 /// Envelope `L D U` factor of a square matrix.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,7 +81,9 @@ impl EnvelopeLu {
             }
         };
         let inv = inverse_permutation(&order);
+        point();
         let first = first_columns(a, &inv);
+        point();
         let mut ptr = Vec::with_capacity(n + 1);
         ptr.push(0usize);
         for (i, &f) in first.iter().enumerate() {
@@ -91,6 +94,7 @@ impl EnvelopeLu {
         let mut d = vec![0.0; n];
         // Scatter: (i, j) with j < i into row i of the lower envelope; with j > i into column j of the upper envelope.
         for r in 0..n {
+            step(r);
             let i = inv[r];
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
                 let j = inv[a.col[k]];
@@ -105,6 +109,7 @@ impl EnvelopeLu {
         }
         for i in 0..n {
             let fi = first[i];
+            point();
             let (ldone, lrest) = lower.split_at_mut(ptr[i]);
             let (udone, urest) = upper.split_at_mut(ptr[i]);
             let lrow = &mut lrest[..i - fi];
@@ -201,6 +206,7 @@ impl EnvelopeLu {
         assert_eq!(b.len(), self.n, "right-hand side length");
         assert_eq!(x.len(), self.n, "solution length");
         let mut y: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
+        point();
         for i in 0..self.n {
             let fi = self.first[i];
             if fi < i {

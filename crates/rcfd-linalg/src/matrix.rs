@@ -2,6 +2,7 @@
 
 use crate::vecops::{run_serial, CHUNK};
 use rayon::prelude::*;
+use rcfd_core::cancel::{point, step};
 use std::sync::Arc;
 
 /// Sparsity pattern of a cell-centred matrix: one off-diagonal pair per
@@ -304,6 +305,7 @@ impl CsrMatrix {
         for &c in &self.col {
             counts[c + 1] += 1;
         }
+        point();
         for i in 0..self.ncols {
             counts[i + 1] += counts[i];
         }
@@ -311,6 +313,7 @@ impl CsrMatrix {
         let mut col = vec![0usize; self.nnz()];
         let mut val = vec![0.0; self.nnz()];
         for i in 0..self.n {
+            step(i);
             for k in self.row_ptr[i]..self.row_ptr[i + 1] {
                 let c = self.col[k];
                 col[fill[c]] = i;
@@ -332,6 +335,8 @@ impl CsrMatrix {
     pub fn matmul(&self, other: &CsrMatrix) -> CsrMatrix {
         assert_eq!(self.ncols, other.n, "dimension mismatch in matmul");
         const BLOCK: usize = 512;
+        // the rows see a cancel on every worker thread; the look after the loop ends the work (ADR 1416 D2)
+        let token = rcfd_core::cancel::current();
         let block = |b: usize| {
             let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
             let mut marker = vec![usize::MAX; other.ncols];
@@ -341,6 +346,9 @@ impl CsrMatrix {
             let mut vals = Vec::new();
             let mut row_cols: Vec<usize> = Vec::new();
             for i in lo..hi {
+                if token.as_ref().is_some_and(rcfd_core::cancel::Token::is_cancelled) {
+                    break;
+                }
                 row_cols.clear();
                 for ka in self.row_ptr[i]..self.row_ptr[i + 1] {
                     let (j, av) = (self.col[ka], self.val[ka]);
@@ -369,6 +377,7 @@ impl CsrMatrix {
         } else {
             (0..self.n.div_ceil(BLOCK)).into_par_iter().map(block).collect()
         };
+        point();
         let mut row_ptr = Vec::with_capacity(self.n + 1);
         row_ptr.push(0);
         let (mut col, mut val) = (Vec::new(), Vec::new());

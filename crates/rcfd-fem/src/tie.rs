@@ -26,6 +26,7 @@ use crate::error::{FemError, Result, SetKind};
 use crate::loads::face_shape_functions;
 use crate::mesh::{FaceRef, SolidMesh};
 use crate::model::{Constraint, LinearTerm, SolidModel};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -1002,6 +1003,7 @@ pub fn shell_to_solid(model: &SolidModel, shell_nodes: &str, surface: &str, tole
     let set = mesh.surface_set_nodes(surface)?;
     let mut normal: BTreeMap<usize, Vec3> = BTreeMap::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         let kind = mesh.element_kind(e);
         if !matches!(
             kind,
@@ -1342,6 +1344,7 @@ pub fn shell_to_solid_with(
     let local: BTreeMap<usize, usize> = refs.iter().enumerate().map(|(k, &a)| (a, k)).collect();
     let mut segments: BTreeSet<(usize, usize)> = BTreeSet::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         if !matches!(
             mesh.element_kind(e),
             crate::mesh::ElementKind::Shell4 | crate::mesh::ElementKind::Shell3

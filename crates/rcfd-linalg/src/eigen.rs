@@ -14,6 +14,7 @@
 
 use crate::matrix::CsrMatrix;
 use crate::skyline::{PivotRule, SkylineError, SkylineLdlt, SkylineOptions, SkylineOrdering};
+use rcfd_core::cancel::point;
 // ADR 0447 (F-431): the sparse L D L^T as the alternative factorisation.
 use crate::sparse_chol::{
     nested_dissection_order_with_points, SparseLdlt, SparseOptions, SparseOrdering, SupernodalLdlt,
@@ -296,6 +297,7 @@ fn jacobi(mut a: Vec<f64>, n: usize) -> Result<DenseEigen, EigenError> {
     loop {
         let mut rotations = 0usize;
         for p in 0..n {
+            point();
             for q in p + 1..n {
                 let apq = a[p * n + q];
                 let app = a[p * n + p];
@@ -392,6 +394,7 @@ fn generalized_unchecked(k: &[f64], m: &[f64], n: usize) -> Result<DenseEigen, E
     // Cholesky M = L L^T, L lower, row-major.
     let mut l = vec![0.0; n * n];
     for j in 0..n {
+        point();
         let s = m[j * n + j] - dot4(&l[j * n..j * n + j], &l[j * n..j * n + j]);
         if s.is_nan() || s <= (j + 1) as f64 * eps * m[j * n + j].abs() || s.is_infinite() {
             return Err(EigenError::MassNotPositiveDefinite { row: j, pivot: s });
@@ -407,6 +410,7 @@ fn generalized_unchecked(k: &[f64], m: &[f64], n: usize) -> Result<DenseEigen, E
     let forward = |b: &[f64]| -> Vec<f64> {
         let mut x = b.to_vec();
         for i in 0..n {
+            point();
             for kk in 0..i {
                 let lik = l[i * n + kk];
                 if lik != 0.0 {
@@ -839,6 +843,7 @@ fn inf_norm(a: &CsrMatrix) -> f64 {
 }
 
 fn matvec(a: &CsrMatrix, x: &[f64]) -> Vec<f64> {
+    point();
     let mut y = vec![0.0; a.n];
     a.matvec(x, &mut y);
     y
@@ -928,6 +933,7 @@ pub fn lowest_eigenpairs(
         let mut ar = vec![0.0; q * q];
         let mut mr = vec![0.0; q * q];
         for i in 0..q {
+            point();
             for j in 0..q {
                 ar[i * q + j] = dot4(&xb[i], &y[j]);
                 mr[i * q + j] = dot4(&xb[i], &yb[j]);
@@ -1308,6 +1314,7 @@ fn buckling_iterate(
         let mut ar = vec![0.0; q * q];
         let mut kr = vec![0.0; q * q];
         for i in 0..q {
+            point();
             for j in 0..q {
                 ar[i * q + j] = dot4(&xb[i], &axb[j]);
                 kr[i * q + j] = dot4(&xb[i], &y[j]);

@@ -10,6 +10,7 @@
 use crate::matrix::CsrMatrix;
 use crate::precond::Preconditioner;
 use crate::vecops::norm2;
+use rcfd_core::cancel::{point, step};
 
 /// Settings of [`ElasticAmg`] (ADR 0305 D5).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -274,6 +275,7 @@ fn build_patches(a: &CsrMatrix, bp: &[usize], level: usize) -> Result<Vec<Patch>
     let mut pos = vec![usize::MAX; a.n];
     let mut out = Vec::with_capacity(nb);
     for b in 0..nb {
+        point();
         let mut blocks: Vec<usize> = Vec::new();
         for r in bp[b]..bp[b + 1] {
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
@@ -456,6 +458,7 @@ fn block_inverses(a: &CsrMatrix, bp: &[usize], level: usize) -> Result<(Vec<f64>
     let mut inv = Vec::new();
     let mut off = Vec::with_capacity(nb);
     for b in 0..nb {
+        step(b);
         let (s, e) = (bp[b], bp[b + 1]);
         let bs = e - s;
         let mut d = vec![0.0; bs * bs];
@@ -508,6 +511,7 @@ fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usi
     let mut nbrs: Vec<Vec<(usize, f64)>> = Vec::with_capacity(nb);
     let mut dnorm = vec![0.0; nb];
     for b in 0..nb {
+        step(b);
         touched.clear();
         for r in bp[b]..bp[b + 1] {
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
@@ -540,6 +544,7 @@ fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usi
                 .collect()
         })
         .collect();
+    point();
     let mut agg = vec![NONE; nb];
     let mut count = 0;
     // pass 1: seeds whose strong neighbours are all free
@@ -556,6 +561,7 @@ fn aggregate_blocks(a: &CsrMatrix, bp: &[usize], theta: f64) -> (Vec<usize>, usi
         }
     }
     // pass 2: join the pass-1 aggregate of the strongest strong neighbour
+    point();
     let snapshot = agg.clone();
     for b in 0..nb {
         if agg[b] != NONE {
@@ -597,6 +603,7 @@ fn aggregate_geometric(a: &CsrMatrix, bp: &[usize], points: &[[f64; 3]], ratio: 
     let mut touched: Vec<usize> = Vec::new();
     let mut cand: Vec<Vec<(usize, f64)>> = Vec::with_capacity(nb);
     for b in 0..nb {
+        step(b);
         touched.clear();
         for r in bp[b]..bp[b + 1] {
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
@@ -630,6 +637,7 @@ fn aggregate_geometric(a: &CsrMatrix, bp: &[usize], points: &[[f64; 3]], ratio: 
             .then(p[0].total_cmp(&q[0]))
             .then(i.cmp(&j))
     });
+    point();
     let mut agg = vec![NONE; nb];
     let mut count = 0;
     // pass 1: seeds whose candidates are all free
@@ -646,6 +654,7 @@ fn aggregate_geometric(a: &CsrMatrix, bp: &[usize], points: &[[f64; 3]], ratio: 
         }
     }
     // pass 2: join the pass-1 aggregate of the strongest candidate
+    point();
     let snapshot = agg.clone();
     for &b in &order {
         if agg[b] != NONE {
@@ -700,6 +709,7 @@ fn spectral_radius(a: &CsrMatrix, bp: &[usize], inv: &[f64], off: &[usize]) -> f
     let mut y = vec![0.0; n];
     let mut rho = 1.0;
     for _ in 0..15 {
+        point();
         let nx = norm2(&x);
         x.iter_mut().for_each(|v| *v /= nx);
         a.matvec(&x, &mut y);
@@ -727,6 +737,7 @@ fn smooth_prolongator(
     let mut pos = vec![usize::MAX; nc];
     for b in 0..bp.len() - 1 {
         let (s, e) = (bp[b], bp[b + 1]);
+        step(b);
         let bs = e - s;
         let mut union: Vec<usize> = Vec::new();
         for r in s..e {
@@ -781,6 +792,7 @@ fn tentative(
     tolerance: f64,
 ) -> (CsrMatrix, Vec<Vec<f64>>, Vec<usize>) {
     let k = near_null.len();
+    point();
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); n_agg];
     for (b, &g) in agg.iter().enumerate() {
         members[g].push(b);
@@ -791,6 +803,7 @@ fn tentative(
     let mut offsets = vec![0usize; n_agg + 1];
     let mut coarse_b: Vec<Vec<f64>> = vec![Vec::new(); k];
     for g in 0..n_agg {
+        step(g);
         let rows: Vec<usize> = members[g].iter().flat_map(|&b| bp[b]..bp[b + 1]).collect();
         let m = rows.len();
         let mut bl = vec![0.0; m * k];
@@ -816,6 +829,7 @@ fn tentative(
     let mut cols = Vec::new();
     let mut vals = Vec::new();
     for r in 0..n {
+        step(r);
         let (g, i) = row_loc[r];
         let (q, ka) = (&qs[g].0, qs[g].1);
         for j in 0..ka {
@@ -899,6 +913,7 @@ impl ElasticAmg {
         let mut nn = near_null.to_vec();
         loop {
             let l = levels.len();
+            point();
             let (inv, inv_off) = block_inverses(&cur, &bp, l)?;
             let mut coarsest = cur.n <= settings.max_coarse || l + 1 >= settings.max_levels || nn.is_empty();
             let mut built = None;
@@ -939,10 +954,18 @@ impl ElasticAmg {
             }
             let (agg, pt, cb, cbp) = built.expect("built");
             let rho = spectral_radius(&cur, &bp, &inv, &inv_off);
+            point();
             let omega = (4.0 / 3.0) / rho;
+            point();
             let p = smooth_prolongator(&cur, &pt, &bp, &inv, &inv_off, omega);
+            point();
             let r = p.transpose();
-            let ac = r.matmul(&cur.matmul(&p));
+            point();
+            let ap = cur.matmul(&p);
+            point();
+            let ac = r.matmul(&ap);
+            drop(ap);
+            point();
             let patches = match settings.smoother {
                 Smoother::VertexPatch => build_patches(&cur, &bp, l)?,
                 Smoother::BlockGaussSeidel => Vec::new(),
@@ -1068,6 +1091,7 @@ impl ElasticAmg {
         };
         let n = lev.a.n;
         for _ in 0..self.settings.pre_sweeps {
+            point();
             self.sweep(l, b, x, true);
         }
         let mut res = vec![0.0; n];
@@ -1081,6 +1105,7 @@ impl ElasticAmg {
         p.matvec(&xc, &mut corr);
         x.iter_mut().zip(&corr).for_each(|(xi, c)| *xi += c);
         for _ in 0..self.settings.post_sweeps {
+            point();
             self.sweep(l, b, x, false);
         }
     }
