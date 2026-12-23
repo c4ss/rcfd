@@ -101,3 +101,15 @@ taken over in the first step is the start field's, interpolated and not divergen
 pitch, so that the wall's speed stays that of the others, its boundaries met exactly as before; every step asserts that the solver has not diverged. No limit changes.
 
 **K1, the planar slider.** The case text gave its two walls no condition, and check and run both refused it there. The text gets the walls. Its row stays.
+
+## Amendment 2 (2026-12-23, after the second run, before the third)
+
+**Second run, kept.** Met: M1 at most 9.69e-15 in velocity and 1.96e-12 in pressure, its control 2.19, C1 on it at most 1.33e-14, 1.12e-13, 1.12e-13 and 9.11e-15; M4 on the boundaries with Euler 4.81e-15 and 8.05e-13; C2, B1, R1, M3, A1, N1 and all of K1. Missed: M2 and M4.
+
+**M4: a second defect, in both senses.** At an angle of rounding below a whole pitch the rotor stands one pitch off the stator, every part of the interface is a wrap pair and no face is direct. The pre-flight of ADR 0112, which reads the direct faces, then stops the run: "no interface faces".
+A forward run whose angle rounds to just below a pitch stops in the same way, and so does the planar slider; the check passes such cases. D5: the pre-flight has nothing to read on such a mesh and passes it, its worst angle recorded as 0; the interface is that of the next image at the same place,
+which the pre-flight has seen. Every run that did not stop keeps its bits. K1 gets three rows for it: a sector forwards, a sector backwards and the planar slider, each at 1e-13 below a pitch.
+
+**M2: the set-up.** The fluid's moment of inertia is 2.4, the rotor's was 0.05: the fluid carried the rotor to rest at 1.316 pitches, so it never turned back, and the test's own condition on the images failed. The rotor gets the inertia 1 and the torque 1.7. No limit changes.
+
+**Correction.** Amendment 1 says of the numbers for 2 and 14 corrections "measured forwards in formula". They were measured on the pair that is not mirrored, turned backwards at 2 rad/s, over 8 and 90 steps.
