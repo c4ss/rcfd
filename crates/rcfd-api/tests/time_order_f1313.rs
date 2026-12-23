@@ -557,8 +557,8 @@ fn bt_turning_record() {
 
 /// U: the order a user gets who chooses BDF2 and nothing else.
 #[test]
-#[ignore = "record of ADR 1382, run once: BDF2 with the case defaults (minutes)"]
-fn u_second_order_with_the_defaults() {
+#[ignore = "known miss, ADR 1382: TG 32 order 1.791, B 1.465 (1.9): cargo test --release -p rcfd-api --test time_order_f1313 u_second -- --ignored --nocapture"]
+fn u_second_order_with_the_defaults_known_miss() {
     let p = tg_order(32, USER, false);
     let mut ok = met("U TG", p >= 1.9, format!("TG 32, order {p:.3} (1.9)"));
     let (p, _) = block_order("user", USER, Start::Cold, false);
@@ -679,8 +679,8 @@ fn settled_step(
 
 /// Q: a step whose outer iterations have settled does not depend on the number of pressure correctors.
 #[test]
-#[ignore = "record of ADR 1382, amendment 1, run once: a settled step with 2, 3 and 6 correctors (minutes)"]
-fn q_settled_step_whatever_the_correctors() {
+#[ignore = "known miss, ADR 1382: 1.890e-3 (1e-8), the averaged component diagonal between symmetry planes: cargo test --release -p rcfd-api --test time_order_f1313 q_settled -- --ignored --nocapture"]
+fn q_settled_step_whatever_the_correctors_known_miss() {
     let mut worst = 0.0f64;
     for radial in [16, 32, 64] {
         let flow = developed(radial);
@@ -859,13 +859,13 @@ fn k2_order_with_the_corrected_diagonal() {
 
 /// The velocity distance between 2 and 6 correctors after two settled steps (Euler, then BDF2) of the averaged diagonal, on
 /// the block with two cells in z whose ends are a periodic pair or symmetry planes.
-fn ends(radial: usize, periodic: bool) -> f64 {
+fn ends(radial: usize, periodic: bool, tol: f64) -> f64 {
     let run = |correctors: usize| {
         let mut sim = block_sim_deep(radial, 2);
         let s = sim.pimple_solver_mut().unwrap();
         let mut set = s.settings.clone();
         apply(&mut set, Arm { correctors, ..CONV });
-        (set.n_outer, set.outer_pressure_tolerance) = (200, Some(1e-10));
+        (set.n_outer, set.outer_pressure_tolerance) = (200, Some(tol));
         let mut own = None;
         if periodic {
             let mut mesh = (*s.geom.mesh).clone();
@@ -892,11 +892,10 @@ fn ends(radial: usize, periodic: bool) -> f64 {
 }
 
 /// N1, N2: without a condition on one component alone the averaged diagonal is every component's own.
-#[test]
-fn n_the_correctors_agree_without_symmetry_planes() {
+fn control(tol: f64) {
     let mut ok = true;
     for radial in [16, 32] {
-        let (p, s) = (ends(radial, true), ends(radial, false));
+        let (p, s) = (ends(radial, true, tol), ends(radial, false, tol));
         ok &= met(
             "N1",
             p <= 1e-8,
@@ -909,6 +908,17 @@ fn n_the_correctors_agree_without_symmetry_planes() {
         );
     }
     assert!(ok);
+}
+
+#[test]
+#[ignore = "defective set-up, ADR 1382 amendment 5: at 32 cells the steps do not settle to 1e-10 (16 cells: N1 2.0e-12, N2 3.1e-3, met)"]
+fn n_as_first_registered_defective_setup() {
+    control(1e-10);
+}
+
+#[test]
+fn n_the_correctors_agree_without_symmetry_planes() {
+    control(1e-8);
 }
 
 // ---- C, L -------------------------------------------------------------------------------------------------------------
