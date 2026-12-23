@@ -159,3 +159,11 @@ X1 missed its limits at first. No fan run was made, and **no limit is changed**.
 ## Amendment 3 (2026-12-23): the guard on the speed in a room
 
 Short local starts of every run (20 iterations, not results; only their stop is used here) showed that a room that starts from still air reaches 100 to 270 m/s in its first iteration and is slower in every one after it. The guard of ADR 1381 stops a run above 180 m/s and stopped three rooms after one iteration. It now acts in a room from iteration 101 on, in a passage as before. The guard on the residuals and on values that are not finite stays from the first iteration.
+
+## Amendment 4 (2026-12-23): the far end of the room holds a pressure
+
+Amendment 3 says that a room is slower in every iteration after its first. That was true for 20 iterations of the registered room and is wrong in general: over 120 iterations the finer and the larger room slowed down to 5 to 7 m/s and then blew up, from iteration 73 on in the larger one, to 370 m/s. The registered room did not in that time. The fast cells lie on the far end `zmax`, most of them near the edge that it shares with `outer`, where two entrainment boundaries meet in almost still air.
+
+Four other pairs were tried on the larger room, 200 iterations at most and stopped without looking at the pressure at the fan. The change with the least effect on the registered set-up runs on: **`zmax` becomes `pressure_outlet` at 0 Pa**, the uniform pressure far away that the acceptance names, and `outer` stays the entrainment boundary. With it all three later rooms were started again for 300 iterations; their residuals fall and no speed exceeds 8 m/s from iteration 100 on. This holds for every room of the chain too. The guard of amendment 3 stays.
+
+These starts used a profile of the passage after 20 iterations. Their pressures say nothing about the fan and are not used.

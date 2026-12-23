@@ -419,7 +419,7 @@ impl Room {
                 },
                 "inner": {"velocity": "fixed", "turbulence": "wall"},
                 "outer": {"bc_kind": "opening"},
-                "zmax": {"bc_kind": "opening"}
+                "zmax": {"bc_kind": "pressure_outlet"}
             },
             "solver": solver()
         }))
