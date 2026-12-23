@@ -132,10 +132,29 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// `root` as an absolute path, from the working folder of this moment (F-1306, ADR 1375 D1): a path that holds a relative root
+/// already would be joined to it once more by [`Service::sandbox_path`]. An absolute one is kept as given.
+fn absolute_root(root: PathBuf) -> PathBuf {
+    if root.is_absolute() {
+        return root;
+    }
+    let given = if root.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        &root
+    };
+    match std::path::absolute(given) {
+        // Unix leaves `..` in the path; the system takes it out, links first
+        Ok(p) if p.components().any(|c| matches!(c, Component::ParentDir)) => p.canonicalize().unwrap_or(p),
+        Ok(p) => p.components().collect(),
+        Err(_) => root,
+    }
+}
+
 /// Limits and sandbox of a service instance.
 #[derive(Debug, Clone)]
 pub struct ServiceConfig {
-    /// Directory all file paths must stay inside (`None` = unrestricted).
+    /// Directory all file paths must stay inside (`None` = unrestricted). [`Service::new`] makes a relative one absolute.
     pub root: Option<PathBuf>,
     /// Refuse to build simulations with more cells than this.
     pub max_cells: usize,
@@ -334,7 +353,8 @@ pub fn base64(data: &[u8]) -> String {
 
 impl Service {
     /// New service with the given configuration.
-    pub fn new(cfg: ServiceConfig) -> Arc<Service> {
+    pub fn new(mut cfg: ServiceConfig) -> Arc<Service> {
+        cfg.root = cfg.root.map(absolute_root);
         let cap = cfg.event_capacity;
         Arc::new(Service {
             cfg,

@@ -76,17 +76,20 @@ fn analysis_name(setup: &SolidSetup) -> &'static str {
 }
 
 /// `path` with its `.` and `..` components resolved by name (the case's relative files, such as `../mesh.msh`, are
-/// checked where they lead).
+/// checked where they lead). Only the name of a folder is taken away: at a root `..` stays there, and above the start of a
+/// relative path each `..` is kept (F-1306, ADR 1375 D2).
 fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {
             Component::CurDir => {}
-            Component::ParentDir => {
-                if !out.pop() {
-                    out.push("..");
+            Component::ParentDir => match out.components().next_back() {
+                Some(Component::Normal(_)) => {
+                    out.pop();
                 }
-            }
+                Some(Component::RootDir) => {}
+                _ => out.push(".."),
+            },
             other => out.push(other.as_os_str()),
         }
     }
@@ -101,9 +104,20 @@ fn err(c: i64, message: String) -> RpcError {
     }
 }
 
-/// A file of the case at `key` through the sandbox (1004 naming the key).
+/// A file of the case at `key` through the sandbox (1004 naming the key), judged where the system opens it: on Windows a
+/// path with a drive and no slash starts from that drive's working folder (F-1306, ADR 1375 D3).
 fn in_sandbox(svc: &Service, key: &str, path: &Path) -> Result<(), RpcError> {
-    let p = lexical(path);
+    let p = match svc.config().root {
+        Some(_) => std::path::absolute(path).map_err(|e| {
+            let m = format!(
+                "{key}: path '{}' cannot be judged under the sandbox ({e})",
+                path.display()
+            );
+            err(code::LIMIT, m)
+        })?,
+        None => path.to_path_buf(),
+    };
+    let p = lexical(&p);
     svc.sandbox_path(&p.to_string_lossy())
         .map(|_| ())
         .map_err(|e| err(e.code, format!("{key}: {}", e.message)))
@@ -219,4 +233,44 @@ pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     let (report, written) = report_of(&run);
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     Ok(json!({"ok": true, "analysis": analysis, "report": report, "written": written}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ADR 1375 (F-1306), L1: by itself, whatever the caller hands over.
+    #[test]
+    fn l1_only_the_name_of_a_folder_is_taken_away() {
+        let mut met = true;
+        for (given, want) in [
+            ("../m", "../m"),
+            ("../../m", "../../m"),
+            ("../../../m", "../../../m"),
+            ("../../../../m", "../../../../m"),
+            ("./.././../m", "../../m"),
+            ("a/../../../m", "../../m"),
+            ("a/b/../../m", "m"),
+            ("a/./b/../m", "a/m"),
+            ("/a/b/../../m", "/m"),
+            ("/a/../../../m", "/m"),
+            ("/../m", "/m"),
+        ] {
+            let got = lexical(Path::new(given));
+            let ok = got == Path::new(want);
+            println!("L1 {given} -> {}: {}", got.display(), if ok { "met" } else { "MISSED" });
+            met &= ok;
+        }
+        #[cfg(windows)]
+        for (given, want) in [
+            ("E:/a/../../../m", "E:/m"),
+            ("E:../../m", "E:../../m"),
+            ("E:a/../../../m", "E:../../m"),
+        ] {
+            let got = lexical(Path::new(given));
+            println!("L1 {given} -> {}", got.display());
+            met &= got == Path::new(want);
+        }
+        assert!(met, "L1");
+    }
 }
