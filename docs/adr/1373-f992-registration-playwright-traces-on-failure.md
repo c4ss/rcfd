@@ -118,3 +118,66 @@ runs, "where it occurs" is met without a diagnosis, and that is said. Anything e
 ## Not covered
 
 The timing specs' failures themselves (F-991, F-1239); a trace of a test run by hand; the content of pictures; macOS.
+
+## Addendum 1: results (2026-12-23)
+
+Status: **partial.** Actual size: partial; 0; 0; 2; about 150000. Runs, each made once: T1 and P2 51190116203, C1 to C3
+51192015948, C4, T2, P3, K1, K2 and A1 51198836884. Scripts and logs are in the scratch folder.
+
+| id | result | met |
+|---|---|---|
+| C1 W, 40 triples on each system | largest upper ends: received +0.79 ms (limit 1.0), shown +1.44 ms (limit 2.5) | yes |
+| C1 S | received +0.76 ms; shown +2.93 ms (`cancel_run`, ubuntu) | no |
+| C2 W, 20 triples on each system | longest task +10.0 ms on ubuntu, 0.0 on windows (limit 5); longest held frame +19.1 and +5.7 ms (limit 7.5) | no |
+| C2 S | longest task 0.0 and +1.0 ms; longest held frame +4.6 and **+18.3 ms** (windows) | no |
+| C3 | failures N, S, W: C1 0, 0, 1 and 0, 1, 0 of 40; C2 0, 0, 0 and 2, 4, 4 of 20; smallest p 0.33 | yes |
+| C1b, reported | failures 1, 2, 2 of 20; W against N `stop_run` received -6.8 ms [-10.0, -5.3] | - |
+| C4 failures | with traces: ubuntu `run-control:197` in 1 of 3; windows `responsiveness:260` in 3 of 3, `run-control:324` in 1. Without: windows `responsiveness:260` in 2 of 3, `run-control:268` and `undo:128` in 1 each | yes |
+| C4 duration of the step, median of 3 | ubuntu 20.1 against 18.5 min, +9 %; **windows 25.3 against 20.9 min, +21 %** (limit 10 %); longest job 39 of 60 min | **no** on windows |
+| T1 | both systems: `trace.zip` with steps and snapshots, opened by `playwright trace`; none for the passing test | yes |
+| T2 | 2 of 2 failures outside the list have the trace with the window; a planted failure in a file of the list has none | yes |
+| P1, mutation | 6 tests pass; the mutation fails | yes |
+| P2 | on each system the check named 10 places, the job failed and nothing was uploaded | yes |
+| P3 | 0 findings in 14 of 14 artifacts, and again when read here | yes |
+| K1 | `machine.json` and `long-tasks.json` in 12 of 12, `p2.json` in 11: in the twelfth `run-control` failed before its first number; expiry after 7 days | yes, but for that one |
+| K2 | at most 2.6 MB zipped, 6.3 MB unpacked | yes |
+| A1 | 0 failures of `a11y.spec.ts` in 30 runs of the whole file, and none in C4 | nothing to diagnose |
+| X | no trace in the 6 jobs without the variable; no existing spec edited | yes |
+
+**What the rule gives.** `run-control.spec.ts`: W meets C1 and C3, so its window is traced. `responsiveness.spec.ts`: W misses, and
+S misses by an interval too wide to tell (median +4.0 ms, N's own median 119 ms), so the file gets no trace (`TRACE_OFF`). That a trace
+harms it is not shown; that it does not is not shown either. It is also the spec that fails most often on windows: for it the
+artifact has its numbers and the processor, and no trace. This is one of the two reasons for "partial".
+
+**The windows step is slower.** The other reason. The machines differ between the jobs; on the same processor (EPYC 7763) it was 25.3 and
+26.1 min with traces and 22.1 without, so 15 to 18 % is the better estimate. Part of it is `responsiveness` itself (three passes
+instead of one, no trace there). No limit was moved.
+
+**A pattern outside the rules.** On ubuntu, 4 of 63 runs of `run-control` with the window traced ended in the 10 s wait for a note
+that never comes (`:197`, `:268`), and 0 of 63 without a trace and 0 of 60 with steps. The cause is known and has nothing to do with a trace
+(ADR 1244 addendum 4; 41 of 924 untraced repeats there, 4 %), so 4 is the usual number and 0 is low. One-sided p of 4 against 0 is
+0.06. To be watched.
+
+**The traces are useful.** The trace of `run-control:197` shows that wait's cause without a further run: the new run's row is drawn as
+queued, then running and finished, and no snapshot has the note.
+
+**What a trace holds**, read from T1's: step titles with their locators, the arguments of `evaluate`, DOM snapshots, fonts and styles, requests to
+`file://` paths of the runner, stack lines below the runner's checkout. The launch of the Studio, whose arguments hold the whole
+environment, is not in it, because the window joins the recorder after the launch.
+
+**Found on the way.** The artifacts of the job until now hold the commit author's name and email address (the report's commit data). This branch
+turns that off. The older ones expire 14 days after their run; deleting them earlier is the maintainer's choice. The job's **log** is public too and is
+not read by this check; GitHub masks its own secrets there.
+
+## Open questions for the maintainer
+
+1. **`responsiveness.spec.ts` without a trace.** (a) It stays so, and the acceptance reads "each failed test but those of `TRACE_OFF`"; (b) a new
+   registration with about 100 triples on windows decides whether the runner's steps can be kept. Recommendation: (a): the steps would say little that its
+   printed passes and `long-tasks.json` do not.
+2. **The windows step 15 to 21 % longer.** (a) Accept it: the longest job took 39 of its 60 minutes; (b) trace the window on ubuntu only. Recommendation: (a): most
+   failures that need a trace are on windows.
+
+## For the lead: roadmap entries
+
+> F-992, partial: ADR 1373. The studio-web job keeps a trace of each failed test, with the Studio's window, checks every file for tokens and
+> personal data before the upload, and keeps it 7 days. Text and gap in `docs/roadmap/proposals/1373-F-992.json`.
