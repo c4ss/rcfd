@@ -259,7 +259,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1340](1340-f1258-registration-interface-defect-carried-over-a-turning-step.md) | F-1258 registration: the interface defect carried over a turning step by overlap | REGISTERED | 2026-12-22 | 2 | F-1258 | partial |
 | [1341](1341-f1282-registration-the-order-in-time-of-bdf2-on-a-sector-against-the-full-annulus.md) | F-1282 registration: the order in time of BDF2 on a sector against the full annulus | REGISTERED | 2026-12-22 | 1 | F-1282 | done |
 | [1342](1342-f1283-registration-the-kept-interface-flux-with-the-implicit-periodic-partner.md) | F-1283 registration: the kept interface flux together with the implicit periodic partner | REGISTERED | 2026-12-22 | 2 | F-1283 | partial |
-| [1353](1353-f1268-registration-numbering-independence-on-every-path.md) | F-1268 registration: symmetry planes and swept volumes that do not depend on the mesh numbering, on every path | REGISTERED | 2026-12-22 | 2 | F-1268 | todo |
+| [1353](1353-f1268-registration-numbering-independence-on-every-path.md) | F-1268 registration: symmetry planes and swept volumes that do not depend on the mesh numbering, on every path | REGISTERED | 2026-12-22 | 3 | F-1268 | todo |
 | [1356](1356-f1289-registration-case-key-of-the-carried-interface-defect.md) | F-1289 registration: `[mesh.sliding] carry_interface_defect`, the case key of the carried interface defect, and its accuracy | REGISTERED | 2026-12-22 | 1 | F-1289 | todo |
 
 ## Structural solver (418)
