@@ -73,18 +73,18 @@ None.
 
 One hosted run, [51266211709](https://github.com/c4ss/rcfd/actions/runs/51266211709), started once; its test file is the one committed here. No amendment.
 
-| Id | Limit | Windows | Linux | Result |
+| Id | Limit | Windows | Linux | Met |
 |---|---|---|---|---|
-| S1 | 11.48 to 12.20 | 11.796506 | 11.796506 | met |
-| S2 | p >= 0.9; GCI <= 3 % | 1.799; 0.532 % | 1.799; 0.532 % | met |
-| S3 | 3 of 3 within 8000 | 695, 1331, 2215 iterations | the same | met |
-| E1 | <= 5e-4 h | -3.7e-7, +5.21e-5, -8.3e-6 | the same | met |
-| E2 | <= 1e-8 | not run there, as registered | ux 1.41e-10, uy 6.68e-10, p 2.21e-10 | met |
-| T | <= 1800 s | 959 s | 966 s | met |
-| W | >= 95 % | 100 % | 100 % | met |
-| G | listed, not ignored | holds | holds | met |
-| F2 | steady; <= 5e-4 h | 11.239254 | 11.239254 | met |
-| D1 | the files named | | | met |
+| S1 | 11.48 to 12.20 | 11.796506 | 11.796506 | yes |
+| S2 | p >= 0.9; GCI <= 3 % | 1.799; 0.532 % | 1.799; 0.532 % | yes |
+| S3 | 3 of 3 within 8000 | 695, 1331, 2215 iterations | the same | yes |
+| E1 | <= 5e-4 h | -3.7e-7, +5.21e-5, -8.3e-6 | the same | yes |
+| E2 | <= 1e-8 | not run there, as registered | ux 1.41e-10, uy 6.68e-10, p 2.21e-10 | yes |
+| T | <= 1800 s | 959 s | 966 s | yes |
+| W | >= 95 % | 100 % | 100 % | yes |
+| G | listed, not ignored | holds | holds | yes |
+| F2 | steady; <= 5e-4 h | 11.239254 | 11.239254 | yes |
+| D1 | the files named | | | yes |
 
 Seconds per mesh (N = 16, 32, 64): Windows 13, 106, 838; Linux 15, 122, 828.
 Neither route of E2 reached 1e-12: both ran to 20000 iterations and stayed at residuals of 4.05e-10 (DIC from rest) and 3.87e-10 (AMG from N = 8). The fields there are compared, as registered.
