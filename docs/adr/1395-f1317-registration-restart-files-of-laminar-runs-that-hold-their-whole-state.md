@@ -196,3 +196,95 @@ Second attempts, one run each, same limits:
 | M1 correctors | cavity, nu 0.1, the first dt of 0.05, 0.1, 0.2, 0.5 whose corrector count rises above `n_correctors` | measured |
 
 **Decided by the first run**: two-way particles (1.3e-11), steady mixing plane (1.7e-10), P1 radiation (1.0e-15), electric potential (6.5e-16) and chemistry with one solution (2.2e-16): *kept with the note*. Dynamic mesh: the file is written and then refused by the case that wrote it ("checkpoint was written for a different mesh"): *refused*.
+
+## Addendum 1: results (2026-12-23)
+
+Code 566d04dab and 2a4d81285, mutation patch c3263d2d5. Logs in `E:/projects/cfd/w49i-work/f1317-scratch/log`.
+
+**Every row is met except X, where one existing test asserts the sections that clause a changes. It is not edited; its text is below.**
+
+| Row | Result |
+| --- | --- |
+| B1 to B5 | 0 differing parts in every case |
+| N1 | met, read per kind of section: each kind changes the continued run in at least one case. It does not in every case that writes it: with `solver.bulk_velocity` and `simplec`, `lagged.body_ratio` is written and changes nothing |
+| N2 | met |
+| R1a, R1b | met |
+| O1 | old files of the frame, bulk velocity, buoyancy and fan: 0 differing fields against the old program's own continuation, one warning each |
+| O2 | met, in the library and through `rcfd run` |
+| O3 | five files, equal bytes |
+| O4 | the old program reads the new files, exit 0, no word, 0 differing fields from the result with its own file |
+| P1 | 8 final files equal in bytes to the uninterrupted run's (`--continue-from`, `--restart-from`, `rcfd restart`, a chain; frame and bulk velocity) |
+| S1 | no shipped case chains or restarts. Test files that continue a run and name a held state: `feature_registry_f1109`, `setup_warnings_w49j`, `turbulent_restart_f1314` (two crates), `turbulent_continue_f1314`. No recorded value moved; the text of one test is under X |
+| S2 | met: four runs adopted, `start_lacks` on the one that started without the state |
+| H | `baseline_hashes` unchanged |
+| X | **missed**: all listed files and unit tests pass, except `f1_f3_the_kinds_the_keys_and_the_sections` in `turbulent_restart_f1314` of `rcfd-api` |
+| Clippy, rustfmt | clean for the changed crates, all targets, `-D warnings` |
+
+In the first run of X, `run_records_adr0734` of `rcfd-runner` failed too. My target folder was written with forward slashes and the test compares paths as text. With a native path and the test rebuilt it passes, 2 of 2.
+
+### The existing test that asserts what changed
+
+`crates/rcfd-api/tests/turbulent_restart_f1314.rs` line 473, for a steady `simplec` run in a rotating frame without a turbulence model, which is the run of clause a:
+
+- old: `assert_eq!(sections, "mesh meta p phi u");`
+- new, proposed: `assert_eq!(sections, "lagged.body_ratio lagged.wall_grad mesh meta p phi u");`
+
+The rest of that test (kinds, keys, the transient file, the turbulent kind) holds: a temporary copy with only this line replaced passed and was removed. The first sentence of its comment, "The keys and sections of a file without a turbulence state are those of before F-1314", would then be true of the keys only.
+
+### M1, today's difference by gap
+
+Program of d73ce1749, difference over the largest value, 1 iteration after the stop, 40 after it, and when both have converged.
+
+| Gap | +1 | +40 | converged |
+| --- | --- | --- | --- |
+| rotating frame | 3e-16 | 8e-16 | 1e-15 |
+| `bulk_velocity` | 1.1e-2 | 2.4e-3 | 3e-16 |
+| buoyancy | 0.83 | 4e-5 | 4.5e-11 |
+| `physics.body_force` | 3.1e-2 | 9.5e-7 | 1.4e-11 |
+| `pseudo_control` | 7.9e-3 | 5.9e-5 | 1.9e-11 |
+| fan | 0.25 | 6.3e-3 | 2.5e-12 |
+| porous jump | 5.1e-2 | 5.3e-4 | 4.2e-11 |
+| fan boundary | 2.6e-5 | 2.1e-9 | 2e-15 |
+| network | 0.88 | 6e-6 | 2.5e-11 |
+| vent, loss 0.5 (second attempt) | 0.29 | 9e-5 | 1.4e-11 |
+| total pressure | 2.9e-2 | 5e-6 | 1.4e-13 |
+| target mass flow | 4.6 | 1.2e-2 | 1.1e-13 |
+| radial equilibrium | 0.44 | 1.7e-5 | 1.3e-11 |
+| `rheology.relax` | 1.2e-4 | 4.2e-8 | 2e-15 |
+| solids in a prescribed flow; Rosseland | 0 | 0 | 0 |
+| fan, transient | 0.7 | 2.9e-2 | not measured |
+
+A continued steady run that had converged is therefore right; one that was stopped again soon after is not. In the solids case only the iteration number differed (135 against 95). The adaptive corrector count showed no difference in any cylinder run probed when its whole state was missing; losing only `correctors.state` gave 2 correctors in place of 3.
+
+### Row C, what decides keep or refuse (limit 1e-8)
+
+| State | Difference | Decision |
+| --- | --- | --- |
+| scalar with a fixed value (C1b, second attempt) | 3.4e-16 | kept with the note |
+| scalar without any fixed value | void, the uninterrupted run drifts to -5.6e31 | refused |
+| chemistry, one solution | 2.2e-16 | kept with the note |
+| chemistry, two states (C2b, second attempt) | all ten starts end in the state of the uninterrupted run | kept with the note |
+| P1 radiation | 1.0e-15 | kept with the note |
+| two-way particles | 1.3e-11 | kept with the note |
+| mixing plane, steady | 1.7e-10 | kept with the note |
+| electric potential | 6.5e-16 | kept with the note |
+| mixing plane, transient | 7.3e-2 at +1, 9.9e-5 at +40, 4.4e-15 at +200 | refused; a judgement, see amendment 2 |
+| dynamic mesh | the file is refused by the case that wrote it | refused |
+
+Ten starts of one reaction do not prove that no chemistry case can change its state. A steady run with phase change cannot be built.
+
+**Mutations**: 7 of 7 caught. MU1, MU3, MU4 by B; MU2 by B and by the driver test; MU5 by N, O2 and R1a; MU6 by R1b; MU7 by R1a.
+
+**Finding outside this item**: a steady passive scalar in a closed domain without a fixed value drifts without bound (0.5 to -5.6e31 in 2000 iterations), also when it is never stopped.
+
+Size (actual): partial; 2 amendments; 0 heavy runs; 1 question; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1395, 2026-12-23, partial: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential, two-way particles or a steady mixing plane are still written, since the continued run reached the same solution, and both runs say what is missing. Refused with the reason: a scalar without any fixed value, a transient mixing plane, a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 7 of 7 mutations caught.
+
+> gap: One line of an existing test, turbulent_restart_f1314.rs line 473, asserts the section list that clause a changes and fails until its new text is approved. Transient runs with energy or scalars still write no restart file, and a user function that keeps values in its own memory is continued without them; the page says so.
+
+> Proposed new item: "A steady scalar without a fixed value keeps its mean".

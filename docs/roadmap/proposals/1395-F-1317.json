@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1395",
+  "item": "F-1317",
+  "base": "d73ce1749a2fc27da67675221530cfadaf8f9c19",
+  "status": "partial",
+  "note": "ADR 1395, 2026-12-23, partial: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential, two-way particles or a steady mixing plane are still written, since the continued run reached the same solution, and both runs say what is missing. Refused with the reason: a scalar without any fixed value, a transient mixing plane, a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 7 of 7 mutations caught.",
+  "gap": "One line of an existing test, turbulent_restart_f1314.rs line 473, asserts the section list that clause a changes and fails until its new text is approved. Transient runs with energy or scalars still write no restart file, and a user function that keeps values in its own memory is continued without them; the page says so.",
+  "follow_ups": [
+    {
+      "title": "A steady scalar without a fixed value keeps its mean",
+      "deps": [
+        "F-1317"
+      ],
+      "key": "steady-scalar-closed-domain",
+      "acceptance": "A steady run with a passive scalar in a closed domain without any fixed value keeps the volume mean of its start to round-off and converges, or is refused with the reason before it starts; runs with a fixed value keep their bits."
+    }
+  ]
+}
