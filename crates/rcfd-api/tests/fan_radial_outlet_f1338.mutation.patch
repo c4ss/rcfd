@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_radial_outlet_f1338 p1_every_run_is_a_case_file_with_its_own_changes
+diff --git a/crates/rcfd-api/tests/fan_radial_outlet_f1338.rs b/crates/rcfd-api/tests/fan_radial_outlet_f1338.rs
+--- a/crates/rcfd-api/tests/fan_radial_outlet_f1338.rs
++++ b/crates/rcfd-api/tests/fan_radial_outlet_f1338.rs
+@@ -161,7 +161,7 @@ impl Run<'_> {
+                 },
+                 "outlet": {
+                         "bc_kind": "radial_equilibrium_outlet", "radial_reference": "area_average", "bc_pressure": 0.0,
+-                        "radial_frame_rate": w
++                        "radial_frame_rate": 0.0 * w
+                     },
+                 "hub": {"velocity": "fixed"},
+                 "blade": {"velocity": "fixed"},
