@@ -116,3 +116,26 @@ Validation; a fan curve; towards stall; `ComputerFan::default()`; a square frame
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-23), before any code and before any run
+
+The lead asked for three things. No run is added.
+
+**1. The exchange is tested on a flow with a known answer.**
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| X1 A free vortex with uniform axial flow between two cylinders (radii 0.5 and 1 m, axial 1 m/s, `u_theta = 0.4 m^2/s / r`, density 1.2) crosses the plane. It solves the equations of motion exactly, and its pressure is `p0 - rho Gamma^2 / (2 r^2)`. Upstream a sector of 360/7 degrees in a frame at 5 rad/s, downstream one of 10 degrees at rest with other radial cells, laminar, joined by the functions of the fan runs, three rounds. On both sides of the plane: swirl and axial speed against the exact ones, and the pressure against the exact one **with its level**, which is set only at the far end of the downstream part | 2 % of the largest speed `sqrt(W^2 + (Gamma/r_in)^2)`; 2 % of the pressure difference between the cylinders | stays below "matters", 3 % | 0.5 %; 1 % | 2 | code verification |
+| X2 the same flow: volume flow and angular momentum that leave the upstream part and enter the downstream part, before the correction of E2 and after it | factor within 0.98 to 1.02; 1e-10 | as E2; exact by construction | 0.999; 1e-14 | 20; 1e4 | code verification |
+
+Two mutations act on this: MU1 (no rate of the frame in the swirl) must fail X1, and a new MU4, the pressure given to the passage is measured from its own mean and not from the room, must fail X1 by the level. MU1 and MU4 are both run; MU1 is the committed one.
+
+**2. The answer may not be a product of the box.** V1 gets a limit: `room/fine` and `room/large` each change the mean pressure on the jet's part of `zmin` by at most 0.98 Pa ("matters"). If one misses it, the static rise into the room is given with that change as its uncertainty, and R2 is answered only if the decision is the same at both ends of it; otherwise the item is partial. `room/turb` stays without a limit. These three start from rest: the program does not carry the state of a turbulence model to another mesh, and `room/turb` starts as they do. `exit/M` starts fresh for the same reason.
+
+**3. The expectation, and what would refute it.** Expected before any run: a static rise into the room of **30 Pa**.
+
+- 27 to 33 Pa confirms the estimate.
+- Outside of that it is refuted as a number.
+- Below 22.8 Pa, nearer to the 15.6 Pa of the duct than to 30, the explanation itself is refuted: then the room's pressure does not stand at the edge of the jet. The same holds if the pressure on the ring of `zmin` at the edge of the jet differs from the room's by more than 3 Pa. Both are stated.
+
+**Details fixed here.** What is exchanged is the mean over the last 1000 iterations, taken every 10. A passage run ends at the first multiple of 500 from 2000 on at which it is settled, a room run likewise. The profile is laid on the rings of the room's mesh by shares of area.
