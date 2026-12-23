@@ -34,7 +34,8 @@ extra sink `(a_P - a_t) u_t` (with under-relaxation, of the relaxed diagonals) t
 | kernel | with `corrected` | default today |
 |--------|------------------|---------------|
 | steady SIMPLE/SIMPLEC (`simple`, `simplec`) | correction in every cell whose component diagonals are not bit-equal; bit-identical elsewhere | averaged |
-| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); the split is applied in every cell, without the bit-equality guard of the steady kernel | averaged |
+| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); correction in every cell whose component diagonals are not bit-equal, bit-identical elsewhere (ADR 1386; before, the split was applied in every cell) | averaged |
+| overset meshes (`[mesh.overset]`) | as the transient kernel, also in its pressure-lag estimate (ADR 1386; before, refused) | averaged |
 | variable density (`vd.rs`) | `VdSettings.component_diag_correction` | averaged |
 | MRF zones | always corrected, whatever the key | corrected |
 | VOF (`multiphase.enabled`) | not affected by this key; its own key `multiphase.component_diagonal` (library `VofSettings::component_diagonal`, ADR 0103) is `corrected` by default since ADR 0114 | corrected |
@@ -236,3 +237,21 @@ ADR 0650 re-measured the flipped default on the tree of 2026-11-16:
   `corrected`), `cosim_case_f444` k2 and k3 (the case-built solver against a hand-built one with the library default), and
   `film_gas_f292` d3 and d3b (recorded settings hashes).
 - One heavy test was not run. The list is in ADR 0650 addendum 1.
+
+## Update 2026-12-23 (F-738, ADR 1386): the guard is in, the flip measured on the whole gate
+
+The transient kernel now applies the split only in cells whose component diagonals differ, so a case without a symmetry-type
+condition gives the same bits with either value. The split also works on overset meshes, and the library accepts it in the
+adaptive loop and with the consistent correctors on a moving mesh. The default is still `averaged`.
+
+The full Windows gate with the default flipped ran 8101 tests: 39 change their outcome. All 39 pass again after edits of their
+records, which are listed in ADR 1386 addendum 1; none shows a fault of `corrected`. What moves:
+
+| what | size, `averaged` against `corrected` |
+|------|--------------------------------------|
+| `cases/packed_bed/packed_bed.toml` | 1700 iterations (stalled) against 16 (converged); velocity 1.3e-5 of the largest, pressure 6.8e-6 |
+| `bench/speed/c11_sliding_annulus.toml`, 184 steps | in-plane velocity 29 percent, pressure 80 percent (root mean square) |
+| sliding runs of the tests between `symmetry` planes one cell apart | 0.58 to 1.5 m/s in the velocity |
+| every other file under `cases/` | the same bits (wave 34C; the first three steps again now); only the settings hash changes |
+
+Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 39 tests of ADR 1386.

@@ -1209,7 +1209,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   kernel; MRF zones always use it. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
   a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
-  in 16 instead of stalling at 1700 iterations), so it is opt-in.
+  in 16 instead of stalling at 1700 iterations), so it is opt-in. It acts only in cells whose component diagonals differ: a
+  case without such conditions gives the same bits with either value, transient 3-D cases included (ADR 1386), and it also
+  works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
+  restart report then has a field `component_diagonal` with both values.
   **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
   still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and

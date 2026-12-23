@@ -64,7 +64,8 @@ pub struct PimpleSettings {
     /// Apply the transient Rhie-Chow correction.
     pub ddt_correction: bool,
     /// Consistent split of the momentum matrix when its diagonal differs between the velocity components,
-    /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`.
+    /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`. Only cells whose
+    /// diagonals differ take the split (ADR 1386 D1): a case without such cells gives the bits of `false`.
     pub component_diagonal: bool,
     /// Reference cell and value for a pressure level that is otherwise undetermined.
     pub p_ref: (usize, f64),
@@ -137,6 +138,10 @@ pub struct PimpleSettings {
     /// correctors, the component diagonal, face jumps, each with periodic pressure faces), whose periodic steady identity is met
     /// (ADR 0360). They need no term beyond the extension's own and E2's. Default `false`: refused as in ADR 0258.
     pub consistent_periodic_extensions: bool,
+    /// With the consistent correctors: accept the component diagonal on a moving mesh too
+    /// (`ConsistentRefusal::ComponentDiagonalMovingMesh`; ADR 1386 D3). It needs no term of its own: the compensation cancels at
+    /// the pressure that drove it whatever `HbyA` is (ADR 0258 X2). Default `false`: refused as in ADR 0258.
+    pub consistent_moving_component_diagonal: bool,
     /// Make the pressure-lag check (`pressure_lag_check`) and the adaptive corrector count (`corrector_control`) also on a
     /// moving-mesh step (`step_ale`, `step_ale_with_walls`, `step_sliding`; ADR 0223 E0), on that step's own frozen matrices (the
     /// moved geometry, the relative flux, the step's wall conditions made homogeneous), exactly as on a fixed mesh. Default `false`:
@@ -552,6 +557,16 @@ impl ConsistentCorrectors {
             None => Ok(()),
         }
     }
+}
+
+/// The cells whose momentum diagonals `diag` (one list per active component, the others empty) are not all bit-equal: there
+/// the split `(a_P - a_k) u_k` of ADR 0010 acts. Elsewhere it is only the rounding error of the mean of equal numbers and is
+/// left out, as in the steady and the variable-density kernel (ADR 1386 D1). All `false` unless `on`.
+pub(crate) fn split_cells(on: bool, diag: &[Vec<f64>; 3], n: usize) -> Vec<bool> {
+    let act: Vec<&Vec<f64>> = diag.iter().filter(|d| !d.is_empty()).collect();
+    (0..n)
+        .map(|c| on && act.iter().any(|d| d[c].to_bits() != act[0][c].to_bits()))
+        .collect()
 }
 
 /// The settings a set of consistent-corrector flags is validated against (ADR 0258 V2).
@@ -1247,6 +1262,7 @@ impl PimpleSettings {
             consistent_body_force: false,
             consistent: ConsistentCorrectors::default(),
             consistent_periodic_extensions: false,
+            consistent_moving_component_diagonal: false,
             moving_mesh_lag: false,
             rhie_chow_step_consistent: false,
             fractional_step_consistent: false,
@@ -1894,12 +1910,17 @@ impl PimpleSolver {
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
         let flags = self.settings.consistent_flags();
         // ADR 0360 D2: with the opt-in, the combinations with periodic faces whose identity is met are accepted
-        flags
-            .validate_extended(
-                &self.consistent_context(&flags),
-                self.settings.consistent_periodic_extensions,
-            )
-            .err()
+        self.consistent_refusals(&flags).first().copied()
+    }
+
+    /// The refusals of `flags` with the settings of this step, less those an opt-in accepts (ADR 0360 D2, ADR 1386 D3).
+    fn consistent_refusals(&self, flags: &ConsistentCorrectors) -> Vec<ConsistentRefusal> {
+        let s = &self.settings;
+        let mut out = flags.conflicts_extended(&self.consistent_context(flags), s.consistent_periodic_extensions);
+        if s.consistent_moving_component_diagonal {
+            out.retain(|r| *r != ConsistentRefusal::ComponentDiagonalMovingMesh);
+        }
+        out
     }
 
     /// First cell with a non-finite velocity component.
@@ -2122,7 +2143,7 @@ impl PimpleSolver {
                 && (self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
             {
                 use ConsistentRefusal as R;
-                let found = cf.conflicts_extended(&self.consistent_context(&cf), s.consistent_periodic_extensions);
+                let found = self.consistent_refusals(&cf);
                 let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
                 found
                     .iter()
@@ -2673,6 +2694,9 @@ impl PimpleSolver {
                     .collect()
             });
 
+            // ADR 1386 D1: the cells the component-consistent split acts in
+            let split = split_cells(s.component_diagonal, &diag_k, n);
+
             // ---- pressure correctors ---------------------------------------
             for corr in 0..n_corr {
                 let mut hby_a = vec![[0.0; 3]; n];
@@ -2684,7 +2708,7 @@ impl PimpleSolver {
                             rot.fix_h(&mut h, k, &self.u.values);
                         }
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
@@ -3275,6 +3299,7 @@ impl PimpleSolver {
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
             let gamma = face_interpolate(g, r_c);
+            let split = split_cells(s.component_diagonal, &diag_k, n);
             for corr in 0..n_corr {
                 let mut hby_a = vec![[0.0; 3]; n];
                 for k in 0..3 {
@@ -3282,7 +3307,7 @@ impl PimpleSolver {
                         let cells: Vec<f64> = u.iter().map(|v| v[k]).collect();
                         let h = ctx.links[k].h_operator(m, &cells);
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * u[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]

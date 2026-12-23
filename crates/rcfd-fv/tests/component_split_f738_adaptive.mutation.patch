@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test component_split_f738 a1_the_adaptive_loop_carries_the_split
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index bb60b95dc..1c2dc5447 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -737,7 +737,7 @@ impl SimpleSolver {
+     pub fn new(geom: Arc<FvGeometry>, u: VectorField, p: ScalarField, settings: SimpleSettings) -> Self {
+         let bu = u.boundary_values(&geom);
+         let phi = face_flux(&geom, &u.values, &bu);
+-        let component_diag_correction = settings.component_diagonal;
++        let component_diag_correction = false;
+         SimpleSolver {
+             geom,
+             settings,
