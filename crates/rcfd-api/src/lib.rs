@@ -52,6 +52,7 @@ pub mod periodic_pairs;
 pub mod phase_change;
 pub mod point_rules;
 pub mod postproc;
+pub mod pressure_mode;
 pub mod properties;
 pub mod radiation;
 pub mod refine;

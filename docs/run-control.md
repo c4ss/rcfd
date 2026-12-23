@@ -116,7 +116,9 @@ within one launch) and `wall_s`. Events:
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
   (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A run whose turbulence
-  quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`
+  quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
+  A steady run whose pressure
+  swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
@@ -166,6 +168,20 @@ Reynolds stress model and the quantities of a plugin only a value that is not fi
 The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
 see it**. The message names `turbulence.convection` when the case uses a scheme without a limiter there
 (rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
+
+### A steady run whose pressure swings (ADR 1421)
+
+With `solver.velocity_correction = "gradient"`, the default, the pressure of a steady `simple` or `simplec` run can swing from one
+iteration to the next on steep faces, and the swing can grow. `rcfd run` and the service say so once, with a `warning` event of
+`kind = "pressure_mode"`: `iteration`, the iteration `since` which it has grown and how many times (`growth`), the `cell` where
+it is largest, its `position` and the nearest `patch`. `solver.velocity_correction = "face_flux"` (in `fix`) cures it and has the
+same converged solution.
+
+The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
+them, or in the last 11 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
+is not reported, nor is any on a mesh without faces of 45 degrees, or with
+`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same
+key. The run goes on, and its state, results and exit code are those it would have had.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.
