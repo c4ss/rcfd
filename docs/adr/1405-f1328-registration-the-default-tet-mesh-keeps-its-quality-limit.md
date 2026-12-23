@@ -209,3 +209,22 @@ Size (agent), actual: partial; 1; 0; 2; 300000
 > Gap: Two of 800 last-digit variants miss: one p1 on Linux keeps a face at 85.89 degrees, because the repair refuses a filling of low volume quality; one long cylinder on Windows gives no mesh, because the refinement runs out of points before the repair. Five existing tests record meshes above the limit and need one option line each file (question 1).
 
 > Follow-up: The tet mesher repairs where the refinement runs away. Deps: F-1328. Acceptance: when the first refinement ends without a mesh, the spaced one is tried; when no filling keeps the volume quality, one with positive cells that meets the limit is taken; no surveyed mesh within the limit changes; the two known misses of ADR 1405 pass, and a new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on Windows and Linux.
+
+## Amendment 5 (2026-12-23): the repair is opt-in
+
+The lead's word on addendum 1: a repair that is on by default changes meshes that users get today above 85 degrees, and five recorded ones. That is a change of a default, which the maintainer decides. Written before the code of this amendment. Earlier limits stay; the checks of addendum 1 now hold with the option on.
+
+- **D8, the library.** `TetOptions::limit_face_angle` is `false` by default. Then no step of the repair runs, not even the look at the angles, and every mesh keeps its bits.
+- **D9, the case key.** `[dynamic_mesh.remeshing] limit_face_angle`, a boolean, default `false`, in the one table of the case tree that uses the mesher. It is left out of the hash and of the written text at its default.
+- **D10, the message.** `check_mesh` goes on naming the worst face. The library cannot know a case, so the interfaces that hold one (`rcfd run`, `rcfd check`, `rcfd check-mesh` on a case, the service's `mesh.check`, chains, studies, design runs) add to that error, when the case uses the mesher with the key off:
+  `dynamic_mesh.remeshing.limit_face_angle = true repairs such faces`. The rule set of `setup_rules.json` is not touched: a test pins its 21 rules.
+- **The switch to on by default** is not made. It becomes a set of patches outside the branch, with the list of meshes that change.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K1 | the case K (`box_3d` 1 x 0.1 x 0.1, 20 x 2 x 2, `h0` 0.025) without the key, and with `false`: mesh hash equal to the library mesh with default options; case hash equal in both forms | equal | the lead's message, D8, D9 | equal | 1 | unchanged default output |
+| K2 | K with `true`: worst face; case hash differs | 85 degrees; differs | acceptance | 84.1 | 1.01 | solution verification |
+| K3 | K without the key: the error names the worst face and the key; with `true`, and for a case without the table, no text has the key | as stated | the lead's message | as stated | 1 | code verification |
+| K4 | R with default options against `limit_face_angle: false`: digests; the existing mesher tests, unedited | equal; pass | the lead's message | equal | 1 | unchanged default output |
+
+Mutation M5: the case key is not handed to the mesher; K2 must fail. It is committed beside the new test file of the case key.
