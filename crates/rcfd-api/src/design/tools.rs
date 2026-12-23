@@ -13,7 +13,8 @@
 //! A study may have a build parameter (`recipe:<mesh>.<param>`, F-1292, ADR 1371): its candidates' meshes are built by
 //! [`EvaluatorSource::meshes`], so only [`call_with`] with a source that has a builder evaluates it.
 
-use super::case_eval::{CaseEvaluator, CaseMapEvaluator, RunLimits};
+use super::case_eval::{CaseEvaluator, FilingMapEvaluator, RunLimits, WarmStart};
+use super::case_rules::{add_points, CaseRules};
 use super::cmaes;
 use super::ledger;
 use super::meshes::{self, CandidateMeshes};
@@ -780,6 +781,8 @@ pub struct StudyRun<'a> {
     pub limits: RunLimits,
     /// The candidates' meshes of a study with a build parameter (ADR 1371 D3).
     pub meshes: Option<CandidateMeshes>,
+    /// Takes the set-up diagnostics of each case the evaluator runs (ADR 1407 D1).
+    pub rules: Arc<CaseRules>,
 }
 
 /// An operating map about to run, as an [`EvaluatorSource`] sees it (ADR 0200 S8).
@@ -798,6 +801,8 @@ pub struct MapRun<'a> {
     pub limits: RunLimits,
     /// The folder of the map's tables.
     pub out_dir: &'a Path,
+    /// Takes the set-up diagnostics of each point the evaluator runs, under the empty key (ADR 1407 D1).
+    pub rules: Arc<CaseRules>,
 }
 
 /// Chooses the evaluator of `design.run_study` and `design.evaluate` for a loaded study ([`call_with`], ADR 0189 S2), and
@@ -808,7 +813,7 @@ pub trait EvaluatorSource {
     fn evaluator<'s>(&'s self, study: &StudyRun<'_>) -> Rpc<Option<Box<dyn Evaluator + 's>>>;
 
     /// The point evaluator of `map`, whose state is the id of the run the next point may start from, or `None` (the
-    /// default) for the in-process [`CaseMapEvaluator`]. Asked after the map's stored table was looked for, before any
+    /// default) for the in-process [`FilingMapEvaluator`]. Asked after the map's stored table was looked for, before any
     /// point runs; an error ends the call with nothing written.
     fn map_evaluator<'s>(&'s self, map: &MapRun<'_>) -> Rpc<Option<Box<dyn PointEvaluator<State = String> + 's>>> {
         let _ = map;
@@ -823,7 +828,12 @@ pub trait EvaluatorSource {
 }
 
 impl Loaded {
-    fn study_run<'a>(&'a self, svc: &Service, meshes: Option<CandidateMeshes>) -> StudyRun<'a> {
+    fn study_run<'a>(
+        &'a self,
+        svc: &Service,
+        meshes: Option<CandidateMeshes>,
+        rules: &Arc<CaseRules>,
+    ) -> StudyRun<'a> {
         StudyRun {
             dir: &self.dir,
             def: &self.def,
@@ -833,6 +843,7 @@ impl Loaded {
             max_steps: self.meta.max_steps,
             limits: self.limits(svc),
             meshes,
+            rules: rules.clone(),
         }
     }
 }
@@ -1103,7 +1114,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 
 /// Counts case runs of a map evaluator.
 struct Counting<'a> {
-    inner: CaseMapEvaluator,
+    inner: FilingMapEvaluator,
     runs: &'a std::sync::atomic::AtomicUsize,
 }
 
@@ -1303,6 +1314,14 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
         max_cells: cfg.max_cells,
         max_steps: Some(max_steps),
     };
+    let rules = Arc::new(CaseRules::default());
+    let own = FilingMapEvaluator {
+        base: base.clone(),
+        limits,
+        warm: WarmStart::Flow,
+        rules: Default::default(),
+    };
+    let ev = Counting { inner: own, runs: &runs };
     let other = match source {
         Some(s) => s.map_evaluator(&MapRun {
             base_path: &base_path,
@@ -1311,27 +1330,38 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
             max_steps: own_max_steps.map(|m| m.min(cfg.max_steps_per_call)),
             limits,
             out_dir: &out_dir,
+            rules: rules.clone(),
         })?,
         None => None,
     };
     let outcome = match other.as_deref() {
         Some(inner) => opmap::run_and_write(&points, &CountingFrom { inner, runs: &runs }, &opts),
-        None => {
-            let ev = Counting {
-                inner: CaseMapEvaluator { base, limits },
-                runs: &runs,
-            };
-            opmap::run_and_write(&points, &ev, &opts)
-        }
+        None => opmap::run_and_write(&points, &ev, &opts),
     }
     .map_err(|e| RpcError::new(code::INTERNAL, e))?;
     write_text(&meta_path, &json!({"signature": sig}).to_string())?;
-    Ok(json!({
+    let mut out = json!({
         "cached": false, "evaluations_run": runs.load(std::sync::atomic::Ordering::SeqCst), "state": outcome.state,
         "planned": outcome.planned, "converged": outcome.converged(),
         "points": outcome.rows.iter().map(opmap::row_json).collect::<Vec<_>>(),
         "csv": out_dir.join("map.csv").display().to_string(), "json": table_path.display().to_string(), "base": base_desc,
-    }))
+    });
+    if other.is_some() {
+        rules.add_to(&mut out, &|_| Some(0), &|_, point| json!(point));
+    } else {
+        add_points(&mut out, &ev.inner.rules, &|point| json!(point));
+    }
+    Ok(out)
+}
+
+/// The fields of ADR 1407 D2 and D4 in the reply of a study's call.
+fn add_rules(out: &mut Value, rules: &CaseRules, study: &Study<'_>) {
+    let order = |key: &str| study.store.get(key).map(|r| r.index);
+    rules.add_to(
+        out,
+        &order,
+        &|index, cond| json!({"index": index, "condition": study.def.conditions[cond].label}),
+    );
 }
 
 fn run_study(svc: &Service, p: &Value) -> Rpc {
@@ -1343,11 +1373,12 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
     let cap = svc.config().max_design_evaluations;
     let allowance = opt_usize(p, "max_evaluations")?.unwrap_or(cap).min(cap);
     let meshes = l.meshes(source)?;
+    let rules = Arc::new(CaseRules::default());
     let other = match source {
-        Some(s) => s.evaluator(&l.study_run(svc, meshes.clone()))?,
+        Some(s) => s.evaluator(&l.study_run(svc, meshes.clone(), &rules))?,
         None => None,
     };
-    let in_process = l.evaluator(svc, meshes);
+    let in_process = l.evaluator(svc, meshes).with_rules(rules.clone());
     let ev: &dyn Evaluator = other.as_deref().unwrap_or(&in_process);
     let store = l.store(true)?;
     let mut study = Study::new(l.def.clone(), store, ev).map_err(bad)?;
@@ -1358,6 +1389,7 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
         Err(e) => return Err(stop_error(e)),
     };
     let mut out = summary(&study);
+    add_rules(&mut out, &rules, &study);
     out["state"] = json!(state);
     out["evaluations_run"] = json!(study.evaluated);
     out["limit"] = json!(allowance);
@@ -1372,11 +1404,12 @@ fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>)
     let l = load_study(svc, p)?;
     let x = l.x_from(p)?;
     let meshes = l.meshes(source)?;
+    let rules = Arc::new(CaseRules::default());
     let other = match source {
-        Some(s) => s.evaluator(&l.study_run(svc, meshes.clone()))?,
+        Some(s) => s.evaluator(&l.study_run(svc, meshes.clone(), &rules))?,
         None => None,
     };
-    let in_process = l.evaluator(svc, meshes);
+    let in_process = l.evaluator(svc, meshes).with_rules(rules.clone());
     let ev: &dyn Evaluator = other.as_deref().unwrap_or(&in_process);
     let store = l.store(true)?;
     let mut study = Study::new(l.def.clone(), store, ev).map_err(bad)?;
@@ -1384,6 +1417,7 @@ fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>)
     study.allowance = Some(cap);
     let pos = study.eval_points(&[x], "evaluated").map_err(stop_error)?;
     let mut out = record_json(&study, pos[0]);
+    add_rules(&mut out, &rules, &study);
     out["evaluations_run"] = json!(study.evaluated);
     out["cached"] = json!(study.evaluated == 0);
     Ok(out)

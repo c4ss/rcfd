@@ -119,6 +119,9 @@ one call may start is bounded by `max_design_evaluations` (default 1000).
 - `design.propose {dir}`
 - `design.list_study {dir}`
 
+`design.run_map`, `design.run_study` and `design.evaluate` add `rules` to their result when a rule of `rcfd check` fired in a case the call
+ran (`docs/design-loop.md`, ADR 1407).
+
 The design ledger (ADR 0121):
 
 - `design.ledger_append {ledger, params, metrics, evaluator, evaluator_version, verdict, fidelity, study?, variant?, kind?, reason?, solver_version?, geometry_hash?, settings?, wall_s?, seed?, provenance?}`
