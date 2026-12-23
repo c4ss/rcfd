@@ -1156,8 +1156,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   Reports: `mass_flow` (kg/s through the patch of the mesh, positive out), `heat_flow` (W, conduction, positive out),
   averages, probes. Monitors: `res_u`, `res_p`, `res_T`, `continuity`.
 * Transient (ADR 0009): `solver.algorithm = "pimple"` advances the variable-density equations in time with
-  `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (second order, Euler
-  first step), including the density time derivative in continuity, momentum and energy. Each time step runs
+  `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
+  first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
   SIMPLE-inner iterations until the largest of `|dP|/max P`, `|dT|/max T` and `|du|/max(sound speed)` between two
   inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
@@ -1272,6 +1272,30 @@ compressive members can stall in a limit cycle of the limiter switching (ADR 001
 **Time scheme** `solver.time_scheme = "bdf2_bounded"`: per cell, BDF2 blended towards implicit Euler by the ratio of the
 last two backward difference quotients, so a temporal extremum or an accelerating front falls back to the monotone Euler
 (project-defined, no verified source, ADR 0016 D1).
+
+**Order in time** of `solver.time_scheme = "bdf2"`. The scheme is second order, a run need not be. Measured with laminar
+constant-density `piso` and `pimple` runs (ADR 0822, ADR 1382); other solvers were not measured:
+
+| Case, settings | Order |
+| --- | --- |
+| Taylor-Green vortex, 16, 32, 64 cells a side, ten outer iterations | 1.02, 1.45, 2.04 |
+| the same, 16 cells, `solver.rhie_chow.step_consistent = true` | 2.02 |
+| the same vortex, 32 cells, `piso` with the defaults | 1.79; with `step_consistent` 1.80 |
+| annulus one cell deep between `symmetry` planes, 144 x 64 cells, `piso` with the defaults | 1.47; with `step_consistent` 1.47 |
+| the same annulus, `solver.component_diagonal = "corrected"` | 2.28 |
+| the same annulus, `pimple`, two outer iterations, no relaxation, `"corrected"`, at rest; turning as a whole | 1.96; 2.00 |
+
+What to do:
+
+* With `symmetry` planes, set `solver.component_diagonal = "corrected"` first. With the default the planes brake the flow
+  along them, and a smaller step does not cure that: in the annulus above the velocity was off by 20 percent at the
+  smallest step.
+* On coarse meshes the default face flux adds an error that is first order in the step and falls with the square of the cell
+  size. `solver.rhie_chow.step_consistent = true` removes it. It shows only when the outer iterations are enough: with one
+  outer iteration the splitting of velocity and pressure can hide the gain, as in the third row.
+* To see the order of your own run, run it with `dt`, `dt/2` and `dt/4` to the same time and compare a value `Q`:
+  `(Q(dt) - Q(dt/2)) / (Q(dt/2) - Q(dt/4))` is about 4 for second order and about 2 for first order. A ratio of 4 does not
+  show that the result is right: a wrong equation converges too.
 
 **Velocity kinds** of `boundaries.<patch>.velocity` are all impermeable and all have `turbulence` role `wall`. The turbulence
 wall treatments themselves assume a wall at rest, so a turbulence model together with one of these kinds is a located error.
