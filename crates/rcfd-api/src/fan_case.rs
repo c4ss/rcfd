@@ -17,7 +17,8 @@ use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_mesh::fan::{AxialFan, SectionFamily, Station};
 use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
-use rcfd_mesh::fan_mesh::{build_sector_mesh_with, FirstCell, SectorOptions, SectorSpec};
+use rcfd_mesh::fan_gap::{gap_misfit, RadialKind};
+use rcfd_mesh::fan_mesh::{build_sector_mesh_with, first_cell_height_from_yplus, FirstCell, SectorOptions, SectorSpec};
 use rcfd_mesh::fan_offset::build_offset_seam_mesh;
 use rcfd_mesh::Mesh;
 
@@ -289,11 +290,146 @@ fn span_capped(case: &Case) -> bool {
     get_s(case, "mesh.fan.span_grading") == "capped"
 }
 
+/// How the generator of the case divides the span and the tip gap.
+fn radial_kind(case: &Case) -> RadialKind {
+    if get_s(case, "mesh.fan.topology") != "c_grid" {
+        return RadialKind::HSlit {
+            span_capped: span_capped(case),
+        };
+    }
+    let how = get_s(case, "mesh.fan.c_grid_construction");
+    let grading = get_s(case, "mesh.fan.c_grid_grading");
+    RadialKind::CGrid {
+        gap_fitted: matches!(how.as_str(), "camber_seam" | "camber_seam_h" | "offset_seam"),
+        span_geometric: how != "offset_seam"
+            && matches!(grading.as_str(), "radial_geometric" | "radial_wake_geometric"),
+    }
+}
+
+/// A number in few digits, as a case file takes it.
+fn short(x: f64) -> String {
+    format!("{:e}", format!("{x:.2e}").parse::<f64>().unwrap_or(x))
+}
+
+/// F-1325 (ADR 1399): the wall layers do not fit the tip gap of the case's fan, with settings that do; `None` when they fit or
+/// when the generator stops at something else first. Nothing is built.
+pub fn tip_gap_problem(case: &Case) -> Option<Diagnostic> {
+    let (fan, spec) = (fan_of(case), spec_of(case));
+    let m = gap_misfit(&fan, &spec, radial_kind(case))?;
+    let (nb, n_gap) = (spec.n_bl, spec.n_gap);
+    let from = match spec.first_cell {
+        FirstCell::Height(_) => "",
+        FirstCell::YPlus { .. } => " (from y_plus, ref_speed and nu, because first_cell_height is 0)",
+    };
+    let mut text = format!(
+        "the wall layers do not fit the tip clearance of {} m: n_bl = {nb} cells on the blade tip and {nb} on the shroud, from a first \
+         cell of {} m{from}, take {} m and leave {} of the n_gap = {n_gap} cells between them. ",
+        short(fan.tip_clearance),
+        short(m.first_cell),
+        short(m.stacks),
+        n_gap.saturating_sub(2 * nb),
+    );
+    match m.fit {
+        Some(f) if f.n_bl == nb => {
+            text += &format!("Set first_cell_height = {:e}: it fits with n_bl = {nb}", f.first_cell);
+        }
+        Some(f) => {
+            text += &format!(
+                "No first_cell_height fits with n_bl = {nb} and these counts; the largest n_bl that does is {}: set n_bl = {}",
+                f.n_bl, f.n_bl
+            );
+            if !f.kept {
+                text += &format!(" and first_cell_height = {:e}", f.first_cell);
+            }
+        }
+        None if n_gap < 3 => {
+            text += "No first_cell_height and no n_bl fit: n_gap must be at least 3, one cell for each wall and one between them";
+        }
+        None => {
+            text += "No first_cell_height fits the tip gap, the span and the lines along the chord together, with this n_bl or a \
+                     smaller one; change n_gap, n_span or n_chord";
+        }
+    }
+    if let Some(f) = m.fit {
+        text += ". The first cell height holds at every wall of the passage";
+        text += &wall_treatment(case, &fan, f.first_cell).unwrap_or_default();
+    }
+    Some(Diagnostic {
+        path: "mesh.fan.n_gap".into(),
+        line: None,
+        message: text,
+    })
+}
+
+/// The one speed [rad/s] at which the case turns its fan about z through the origin, if there is one.
+fn fan_speed(case: &Case) -> Option<f64> {
+    let mut found = None;
+    for n in case.tree.names("sources").unwrap_or_default() {
+        let at = |k: &str| format!("sources.{n}.{k}");
+        let w = get_f(case, &at("angular_velocity")).abs();
+        if !matches!(get_s(case, &at("type")).as_str(), "rotating_frame" | "mrf") || w == 0.0 {
+            continue;
+        }
+        // an unset (empty) axis is z, an unset origin the origin
+        let off_z =
+            |k: &str| crate::sources::gv(case, &at(k)).is_some_and(|v| v.is_none_or(|v| v[0] != 0.0 || v[1] != 0.0));
+        let along_z = !off_z("rotation_axis") && !off_z("rotation_origin");
+        if found.replace(w).is_some() || !along_z {
+            return None;
+        }
+    }
+    found
+}
+
+/// What the first cell height `h` means for the wall treatment of the case (ADR 1399 D4), or `None` where the case does not
+/// have the speed, the viscosity or a wall treatment to tell it.
+fn wall_treatment(case: &Case, fan: &AxialFan, h: f64) -> Option<String> {
+    let model = get_s(case, "turbulence.model");
+    let nu = get_f(case, "physics.nu");
+    if !matches!(model.as_str(), "k_epsilon" | "k_omega_sst" | "spalart_allmaras")
+        || crate::comp::enabled(case)
+        || crate::vd::enabled(case)
+        || nu <= 0.0
+    {
+        return None;
+    }
+    let w = fan_speed(case)?;
+    // the height of y+ = 1 at the radius, by the estimate mesh.fan.y_plus uses; y+ is proportional to the height
+    let y = |r: f64| h / first_cell_height_from_yplus(1.0, w * r, nu, fan.station_at(r).chord);
+    let (a, b) = (y(fan.r_hub), y(fan.r_tip));
+    let (least, most) = (a.min(b), a.max(b));
+    let place = if most < 5.0 {
+        "in the viscous sublayer"
+    } else if least >= 30.0 {
+        "in the log layer"
+    } else {
+        "not everywhere in the viscous sublayer (below 5) nor in the log layer (above 30)"
+    };
+    let digits = |x: f64| format!("{}", format!("{x:.1e}").parse::<f64>().unwrap_or(x));
+    let mut text = format!(
+        ". On the blade its centre lies at y+ of about {} to {} (hub to tip at {} rad/s, flat-plate estimate without the axial \
+         speed), {place}",
+        digits(a),
+        digits(b),
+        short(w)
+    );
+    if model == "k_epsilon" && get_s(case, "turbulence.wall_function") == "standard" && least < 30.0 {
+        text += "; turbulence.wall_function = \"standard\" is meant for the log layer";
+    }
+    if model == "k_omega_sst" && get_s(case, "turbulence.wall_omega") == "low_re" && most > 5.0 {
+        text += "; turbulence.wall_omega = \"low_re\" needs y+ of order 1";
+    }
+    Some(text)
+}
+
 /// Build the sector mesh of the case; problems are reported with their `mesh.fan.*` path where the library names one.
 pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     let problems = station_problems(case);
     if !problems.is_empty() {
         return Err(problems);
+    }
+    if let Some(d) = tip_gap_problem(case) {
+        return Err(vec![d]);
     }
     let fan = fan_of(case);
     let listed = !list_of(case, "station_radius").is_empty();

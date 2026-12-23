@@ -764,6 +764,8 @@ Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rot
 entry is needed for the pair). Cell zone: `rotor` (all cells).
 
 Errors in the geometry or the mesh controls carry the path `mesh.fan.<name>` (for example `mesh.fan.stations[1].chord`).
+Where the wall layers do not fit the tip gap, the error at `mesh.fan.n_gap` names a `first_cell_height` that fits, or the largest
+`n_bl` that does, and the y+ it gives when the case has a rotating frame and a RANS model (F-1325, ADR 1399); `rcfd check` says the same.
 
 The absolute-formulation `mrf` source is refused on this mesh (blade and seam faces are not surfaces of revolution; with
 `cyclic_seams = true` the seams are accepted but the hub and shroud faces are not, ADR 0113); use `rotating_frame`.

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1399",
+  "item": "F-1325",
+  "base": "8d897164342cc5e1ea4d907f78c6bba52ce35764",
+  "status": "done",
+  "note": "ADR 1399, 2026-12-23, done: when the wall layers do not fit the tip gap, mesh.fan names a first_cell_height that fits, or the largest n_bl that does. With default keys and a 1 mm clearance, as on both 120 mm library fans, it says 2.8e-5 m, and the case builds with it; so do all proposals of a table of 33 cases. With a rotating frame and a RANS model it adds the y+ range on the blade (0.43 to 0.99 at 3000 rpm) and names a wall treatment that contradicts it. rcfd check says the same before a mesh is built. No generator and no default changed.",
+  "follow_ups": []
+}
