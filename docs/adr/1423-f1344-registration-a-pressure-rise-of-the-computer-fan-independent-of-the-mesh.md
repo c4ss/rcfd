@@ -112,3 +112,15 @@ Validation; transition; another flow than 0.065025 m^3/s; `rom_reference` (F-133
 ## Open questions
 
 None for the maintainer. For the lead, before step 1: whether the acceptance above is the one of the roadmap; and whether `linear_upwind` with `barth_jespersen` should run on S3 beside T (about 4.5 hours). Two schemes that agree on the finest mesh would be a second, independent sign that the number is right. I left it out because it was not asked for.
+
+## Amendment 1 (2026-12-23, before any code and any run): the lead's answers
+
+1. The acceptance is confirmed word for word as in the follow-up of ADR 1397.
+2. **One more run, S3-L**: S3 with `convection = "linear_upwind"` and `linear_upwind_limiter = "barth_jespersen"` (arm L of ADR 1397), everything else as S3, also the start from `upwind` and the length. Cost: 4.9 s per iteration on F in ADR 1397, so about 4.0 s here: 4.5 hours to 3000 iterations; two jobs if it goes to 6000.
+3. Order: M-outlet, S1 and S2 first; S3 and S3-L as runners come free. With the runs of F-1338 and F-1339 at most six long jobs at a time.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| L1 S3-L against S3: difference of total rise, static rise, torque and efficiency; settled or not; false part of both | stated, no limit; **it decides nothing about done** | the lead's answer | total rise +2 %, static rise +1 Pa, torque +0.7 %, efficiency +1.3 %: as on F in ADR 1397 | none | solution verification |
+
+What I expect: S3-L settles, and L lies above T by about what it did on F, since S3 is about as fine. A clearly smaller difference would say that part of that on F came from the angle or the outlet. Two schemes that agree on one mesh do not show that the mesh is fine enough; L is run on S3 only, so it has no index of its own. P1 is extended: S3-L differs from S3 in title, scheme and limiter only.
