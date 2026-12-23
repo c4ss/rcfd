@@ -90,3 +90,24 @@ A key for `consistent_periodic_extensions` (F-367). The moving-mesh combinations
 ## Open questions for the maintainer
 
 1. May the existing tests that use the three older fields be edited so that the fields can go? The texts are with the lead. Recommendation: yes, the change is mechanical but for V1 of `consistent_value_f322.rs`.
+
+## Amendment 1 (2026-12-23, after the first valid run of the API checks, before the corrected runs)
+
+A first start of the test program was void: it had linked the library of the base copy, which shares the target folder (new keys "not found"). It says nothing about the code. In the same step set-up O got the missing `kind = "prescribed"`.
+The first valid run, on the commit "set-up O names the kind of its motion": **met** B0, H1, H2, M1, M2 (0, 0, 0), M3 (9216, 9216, 120), O (sliding half). **Not met**: R in two arms, S in both; R2 was not reached.
+
+**R, BodyForce.** The case built. `physics.body_force` acts only in the steady algorithms, as its schema text says; the transient cylinder has no body force, so there is nothing to refuse. The arm is a defect of the set-up.
+*Corrected*: the body force is a momentum source, `sources.<name>`. The pages on the key name only what gives a transient run a body force: buoyancy, a momentum UDF, sources other than porous, two-way particles.
+
+**R, FaceJumpMovingMesh.** Another rule refuses lumped components with a dynamic mesh first, at `components.jump.type`, and `[mesh.sliding]` refuses them too. No case reaches this refusal, so it is shown by the rule function alone, as the check foresaw.
+
+**S missed: 1.26e-4 for the velocity and 1.72e-4 and 2.05e-4 for the pressure, limit 1e-8**, both runs settled after 158 and 164 steps. The face jump is not the cause. A trial of the same channel without any component, with `enabled` alone, gave 1.8e-4 for `n_outer = 3`,
+the same with `n_outer = 10`, and 4e-13 with `alpha_u = 1`, and 2e-12 with `n_outer = 1`. So **with velocity relaxation in the outer iterations (`alpha_u` below 1, the case default is 0.9, and `n_outer` above 1) the settled state with the correctors is not the default's**.
+That is how the library is since F-299; the converged face flux of a relaxed outer iteration depends on `alpha_u` (F-885, ADR 0811), and the two forms of the correctors differ in it. That link is a reading, not tested. The steady identities of ADR 0214, 0223 and 0258 were measured without relaxation.
+S stays as an ignored record with its limit. *Corrected*:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| S2 SI with `alpha_u = 1`, both arms | `<= 1e-8` | as S | 1e-11 | 1e3 | code verification |
+
+The trial is not blind for the case without a component; with one nothing was run. The sentence "a converged step is that of the default correctors" in `docs/case-schema.md` gets its condition. The decision rule stays; S's miss is reported with the verdict.
