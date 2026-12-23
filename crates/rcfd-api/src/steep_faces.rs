@@ -105,10 +105,11 @@ impl SteepFaces {
     }
 }
 
-/// The closing advice of the steady guard where the rule holds, in place of lower relaxation factors.
-pub const GUARD_ADVICE: &str = "the mesh has steep faces in viscous flow, where the gradient correction of the velocity makes the \
-     pressure swing: set solver.velocity_correction = \"face_flux\" (ADR 0084); a lower solver.alpha_u made this growth faster \
-     (ADR 1377)";
+/// The closing advice of the steady guard for `simplec` with the gradient correction on a mesh with any steep face, in place of
+/// lower relaxation factors (ADR 1393, amendment 1).
+pub const GUARD_ADVICE: &str = "the mesh has steep faces, where the gradient correction of the velocity can make the pressure \
+     swing: set solver.velocity_correction = \"face_flux\" (ADR 0084); a lower solver.alpha_u made this growth faster (ADR 1377); \
+     if it still diverges, use a more dissipative convection scheme";
 
 #[cfg(test)]
 mod tests {

@@ -3466,8 +3466,8 @@ impl Simulation {
         if let ("residual_growth", Some(g)) = (d.kind, self.growth.found()) {
             return Some(format!("steady divergence guard: {}", g.message(true)));
         }
-        // ADR 1393: where SV306 holds, lower relaxation factors are no advice
-        let steep = || self.steep_faces("simplec").is_some_and(|s| s.at_risk());
+        // ADR 1393: on steep faces lower relaxation factors are no advice
+        let steep = || self.steep_faces("simplec").is_some_and(|s| s.count > 0);
         let limiter_hint = self
             .steady_guard_hint(d.cell)
             .or_else(|| steep().then_some(crate::steep_faces::GUARD_ADVICE));
