@@ -112,7 +112,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 
-## Moving meshes, rotors and coupling (149)
+## Moving meshes, rotors and coupling (150)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -265,6 +265,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1356](1356-f1289-registration-case-key-of-the-carried-interface-defect.md) | F-1289 registration: `[mesh.sliding] carry_interface_defect`, the case key of the carried interface defect, and its accuracy | REGISTERED | 2026-12-22 | 3 | F-1289 | todo |
 | [1357](1357-f1293-registration-case-key-of-a-sliding-sector-that-equals-the-annulus.md) | F-1293 registration: `[mesh.sliding] sector_as_annulus`, the case key of a sliding sector that equals the full annulus | REGISTERED | 2026-12-22 | 1 | F-1293 | todo |
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 | F-1298 | todo |
+| [1396](1396-f1307-registration-the-start-velocity-of-a-constrained-six-dof-body.md) | F-1307 registration: the start velocity of a constrained six-dof body | REGISTERED | 2026-12-23 | 1 | F-1307 | todo |
 
 ## Structural solver (420)
 
