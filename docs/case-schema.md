@@ -595,6 +595,12 @@ turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a r
 same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
 `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
 
+A rotor that turns (F-1289, ADR 1356, ADR 1340): `carry_interface_defect` (a boolean of `[mesh.sliding]`, default `false`). With `true`, every step gives its new interface
+faces the old Rhie-Chow defect of the faces they overlap. Together with `keep_interface_flux = true` a rotor that starts smoothly after a rest has no pressure pulse that grows as
+`1/dt`. It runs on the annulus and sector pairs with `"euler"` and `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider,
+`[dynamic_mesh.wall_displacement]`, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`. What it does to the accuracy of a turning run:
+[the topic page](dynamic-mesh.md#the-defect-carried-over-a-turning-step-f-1258-adr-1340-the-case-key-f-1289-adr-1356).
+
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
 with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments
@@ -743,6 +749,10 @@ Mesh keys:
 - `first_cell_height` (or, when 0, `y_plus`, `ref_speed`, `nu` for a flat-plate estimate)
 - `trunc_le`, `trunc_te`: chord fractions cut off by the flat blunt edge faces
 - `include_blade`: false = empty passage
+- `span_grading` (`h_slit` only, ADR 1365): `geometric` (the default) lets the span cells between the wall layers grow by one ratio
+  up to mid-span; `capped` stops them at 1.5 times their mean. The default passage then goes from skewness 7.57 and 73.4 degrees
+  to inside the limits of SV102 and SV101 with the same cell count, wall layers and smallest cell (docs/meshing.md). Refused with `c_grid`.
+  It does not cure the angle of a strongly staggered blade: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees
 
 Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rotational pair `seam_lo` / `seam_hi` (no boundary
 entry is needed for the pair). Cell zone: `rotor` (all cells).
@@ -780,6 +790,10 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   located error (`0.15 <= n_nose / n_chord <= 0.375`, `max(8, n_bl + 6) <= n_side <= 2 n_chord`, `0.15 <= front_gap <= 1.0`).
 - `camber_seam_h` (ADR 0083): `camber_seam` with a second local untangling after the in-plane smoothing and blade wall stacks
   whose wall-normal (not in-plane) thickness is `h1 g^q` on a leaning blade. It checks the same range as `camber_seam`.
+- `offset_seam` (F-1300, ADR 1368): for a strongly staggered blade such as a 120 mm computer fan. The periodic seams match with an
+  offset along the blade, chosen from pitch and stagger, and the wake strip ends inside the domain (`n_down` is split between it and
+  an outlet block). `front_gap` is ignored, `c_grid_grading` must stay `capped`, `n_side` must be at least `n_bl + 2` and `n_down` at
+  least 2. A blade on which no offset helps is refused at this key. The quality depends on the counts: see docs/meshing.md.
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -787,6 +801,12 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
 - `radial_geometric`: span layers `h1 rho^min(k, n_span - 1 - k)` with one solved ratio, no stack-to-middle jump
 - `wake_geometric`: wake axial cells with one solved ratio from the trailing-edge spacing, no cap
 - `radial_wake_geometric`: both
+
+Which one to take (ADR 1367): for a blade that fits between straight seams, `smoothed`. It takes the default passage from 79.6 to
+56.7 degrees and the shipped example from 79.7 to 53.8, inside SV101 and SV102, with the same cells and wall layers. `pursuit` stays
+the default so that earlier cases keep their mesh. Where the wake leaves the straight seams (`mesh.fan.n_down` is refused), as on
+a 120 mm computer fan, `camber_seam_h` builds some blades, but no construction whose seams match node by node gets the angle much below the stagger there;
+`offset_seam` does.
 
 Measured quality and robustness are in docs/meshing.md.
 
@@ -2974,11 +2994,17 @@ solved motion, each by a fixed rule, with the list `fired`:
 
 | Outcome | It fires when |
 | --- | --- |
-| `spin_up` | the start speed is at most half the final speed (the balance speed, an oscillation's mean, else the end speed) and the speed, once past half of it, stays there; the times to 0.5, 0.632, 0.9 and 0.95 of it |
+| `spin_up` | the start speed is at most half the final speed (the balance speed, an oscillation's mean, else the end speed) and the speed, once past half of it, stays there; the times to 0.5, 0.632, 0.9 and 0.95 of it. The final speed is a large enough share of the largest speed (below) |
 | `balance` | over the last fifth of the run the speed stays within 1 % of its mean and the mean net torque is within 1 % of the opposing torques; otherwise `steady` is false and `speed` is the predicted balance speed, or null |
 | `overspeed` | the speed reaches a bound of a `limit` connector on the speed; the events with their start, end and extreme speed |
 | `runaway` | at the end the net torque drives the motion, the speed rises beyond every earlier one, and no balance is predicted inside the range of the tables against speed (without one, within ten times the end speed) |
 | `oscillation` | in the last half of the run the speed crosses its mean upwards at least three times with an amplitude of 1 % or more; period, amplitude and mean |
+
+A motion that comes to rest is no spin-up (F-1298, [ADR 1363](adr/1363-f1298-registration-motion-history-on-a-dynamic-mesh.md)): the
+final speed must be at least 0.5 of the largest speed of the run, in either direction, when it is the speed at the end of the run, and at least 0.01 of it when
+it is a balance speed or an oscillation's mean. Both shares are chosen values, not derived ones. Runs from before this rule can therefore lose the
+entry `spin_up`: a motion that comes to rest, and a run that ends, not steady, below half its largest speed, such as a spin-up followed by a
+coast-down. The history and `speed.max` still show the earlier rise.
 
 More than one can fire. A run that is too short for a rule can mislead it: a spin-up stopped before about a tenth of its
 time constant reads as a runaway.
@@ -3024,6 +3050,13 @@ The optional table `[dynamic_mesh.region_coupling]` has the keys, defaults and c
 `[dynamic_mesh.six_dof.coupling]`; absent, the coupling is loose. Its `added_mass` is in the unit of `inertia` (kg m^2 for
 a rotation). A body with one free degree of freedom gives the same run either way: the falling block and the pistons of
 ADR 0211 and ADR 0250 written with a motion and connectors equal their `six_dof` runs bit for bit.
+
+A run with a solved `region_motion` writes the history and the outcomes of its solved motions as a sliding pair does
+(`motions/<name>.csv` and `motions/summary.json`, F-1298, ADR 1363; a prescribed motion writes none here). With the strong scheme
+`coupling_iterations` is that of the coupling and `coupling_residual_nm` the change of the fluid torque in the last iteration.
+The file of a translation has the columns `time_s`, `position_m`, `speed_m_s`, `acceleration_m_s2`, `fluid_force_n`,
+`connector.<name>_n`, `power_w`, `coupling_iterations` and `coupling_residual_n`, and its entry of the summary has
+`"dof": "translation"` with speeds in m/s.
 
 Located errors: `region_motion` with `motion = "six_dof"` or a key of `[dynamic_mesh.six_dof]`; an unknown or fixed motion;
 the compressible solver, layering or remeshing; a displacement or rotation expression beside it; a motion with a `region`;

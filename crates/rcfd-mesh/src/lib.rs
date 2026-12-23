@@ -14,6 +14,7 @@ pub mod fan;
 pub mod fan_cgrid;
 pub mod fan_design;
 pub mod fan_mesh;
+pub mod fan_offset;
 pub mod gen;
 pub mod inflate;
 pub mod layering;

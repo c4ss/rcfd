@@ -100,3 +100,60 @@ T3 named two methods wrongly. `rcfd serve` has no `data.open` (only a program th
 The tests were tried once while they were written. The trial showed three defects of the tests, none of the code: P1 asked `create_case`, a tool that `rcfd-mcp --project` does not have; N1 gave `load_mesh` a path as seen from the
 working folder where the tool reads it from the case's folder; T3 called `solution.initialize` for `run.initialize`. They are corrected. A refusal now counts only if its message is about the
 sandbox, because 1004 is also the code of the limits of size. T1, T2, W1, L1 and C1 were met in the trial. No limit is changed.
+
+## Addendum 1 (2026-12-23): results
+
+The registered run was made once, on commit db759063c, Windows. Every new row is met.
+
+| Row | Limit | Measured |
+|---|---|---|
+| T1 paths outside, `rcfd-mcp` | all equal, all refused, nothing outside changed | 1335 of 1335, five forms of the root |
+| T2 paths inside, `rcfd-mcp` | all equal and accepted; `.vtu` equal in every byte | 100 of 100; 17329 bytes twice and 68706 bytes |
+| T3 `rcfd serve`, `--stdio` and TCP | all equal | 800 of 800 |
+| P1 the documented command lines | the first four refuse, the last does not start | 149 of 149 |
+| L1 `lexical` by itself | all | 14 of 14 |
+| W1 the drive form | outside refused, inside accepted | 57 of 57 |
+| C1 the working folder changed; `data.open`; an empty root | all | 21 of 21 |
+| N1 without a root | all open | 25 of 25 |
+| E1 the existing suites | 0 failed but those of the base | `rcfd-mcp` 409 passed, `rcfd-cli` 178, `rcfd-api` 496 (its own tests and 65 of its test files); 0 failed. The rest of E1 is not run here, see below |
+
+What P1 shows for the plugin's variable: replaced by an absolute path or by `.`, all is refused that lies outside. Not replaced, with `--root` alone, no such folder exists, and every case is refused, those inside too; not replaced in the plugin's
+own line, `--project` stops the server with exit code 2.
+
+### Mutations
+
+| Mutation | Caught by | Measured |
+|---|---|---|
+| MU1, D1 taken out (committed patch) | C1; T1, T2, T3 too | C1 8 of 21; T2 62 of 100; T1 and T3 stop at their set-up, where a session of the root's own case is refused |
+| MU2, D2 taken out | L1 only | five lines of L1; every other row met |
+| MU3, D3 taken out | W1 | 56 of 57: the drive form that leads back inside is refused |
+| all three taken out (the base) | C1, L1, T1, T2, T3, P1, W1 | P1 142 of 149, W1 37 of 57 |
+
+On the code of the base T1 stops at its set-up, so its rows for the outside files were not seen to fail there. That the base accepts such files, and writes the output names outside, is shown by P1 and W1.
+
+What the mutations say about "why all three", more exactly than the design did: for the outside files either of D2 and D3 is enough alone with the drive form, since a `..` that is kept is refused by its text. D3 is needed for the inside ones, and
+judges the path where it is opened and not by its text. D1 is needed for clause (b) and for everything but the solid tools.
+
+### Deviations
+
+Amendments 1 and 2, both before the registered run. The mutation patch names C1 as its catcher: the others print the whole table.
+
+### Checks
+
+clippy of `rcfd-api`, `rcfd-mcp`, `rcfd-cli`, all targets, `-D warnings`: no finding. `fmt_check` of the three: clean. No existing test, golden or hash is edited, and none moved.
+`process_report.py --check` fails only on `docs/adr/index.md`, which the lead writes. The `rcfd-mcp` suite was built while the lead's timing tests began; it has no failure.
+
+### Not run
+
+Of E1, by the lead's shorter list: `rcfd-workspace`, and the test files of `rcfd-api` that make no service with a root. They are left to the full hosted gate of the merged branch (run 51219077974), whose result was not known when this was
+written. The Unix forms (links before `..` are F-1297), and any hosted gate.
+
+Size (actual): done; 0; 0; 0; 250000 (the bytes read are an estimate)
+
+**Decision by the registered rule: done**, on the condition that the hosted gate shows no failure this change causes: every new row is met and MU1 to MU3 are caught. If it shows one, F-1306 is partial.
+
+### For the lead: roadmap entries
+
+> F-1306, status done, note: as in `docs/roadmap/proposals/1375-F-1306.json`.
+
+> F-1297 also takes the edit hook of a project (`rcfd-mcp`, `edit_hook.rs`), which takes `..` out by name: a guard of the project's files, no folder limit.

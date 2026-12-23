@@ -16,16 +16,17 @@
 //! strong coupling of the optional table `[dynamic_mesh.region_coupling]`.
 
 use crate::case::{Case, Diagnostic};
+use crate::motion_history::Recorder;
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::expr::{Compiled, Expr};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::ale::{move_mesh, set_follow_conditions};
+use rcfd_fv::ale::{move_mesh_cut, set_follow_conditions};
 use rcfd_fv::compressible::{CompressibleSolver, Cons};
 use rcfd_fv::fsi::{
-    relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, Relaxation, StrongCoupling,
-    WallPressure,
+    relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, CouplingStep, Relaxation,
+    StrongCoupling, WallPressure,
 };
 use rcfd_fv::motion_mesh::{
     step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
@@ -976,7 +977,8 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
 enum Drive {
     Prescribed(Prescribed),
     Body(Box<BodyMotion>),
-    Solved(Box<dyn SolvedSource + Send + Sync>),
+    /// With the recorder of the run's motions (F-1298, ADR 1363).
+    Solved(Box<dyn SolvedSource + Send + Sync>, Recorder),
 }
 
 /// The two layer stacks of the library behind one piston: ADR 0090's box stack and ADR 0213's extruded stack.
@@ -1330,7 +1332,7 @@ impl DynMesh {
             // F-1070, ADR 1258
             let drive = match crate::motions::region_drive(case, name)? {
                 crate::motions::RegionDrive::Prescribed(p) => Drive::Prescribed(p),
-                crate::motions::RegionDrive::Solved(s) => Drive::Solved(s),
+                crate::motions::RegionDrive::Solved(s, history) => Drive::Solved(s, history),
             };
             let fp = if force_patches.is_empty() {
                 moving.clone()
@@ -1422,7 +1424,7 @@ impl DynMesh {
         let path = coupling_path(case);
         let inertia = match &drive {
             Drive::Body(b) => Some(b.body.spec.mass),
-            Drive::Solved(s) => Some(s.state().inertia),
+            Drive::Solved(s, _) => Some(s.state().inertia),
             Drive::Prescribed(_) => None,
         };
         let strong = match inertia {
@@ -1493,7 +1495,7 @@ impl DynMesh {
         match &self.drive {
             Drive::Prescribed(p) => p.map_at(t_new),
             Drive::Body(b) => RigidMap::Body(b.body.placement()),
-            Drive::Solved(_) => {
+            Drive::Solved(..) => {
                 unreachable!("a solved motion has no map of the time alone (compressible runs refuse it)")
             }
         }
@@ -1575,7 +1577,7 @@ impl DynMesh {
             return Err("layering with piso / pimple needs the extruded layer stack (mesh.box_3d.section)".into());
         };
         stack.set_piston(*x0 + dx).map_err(|e| e.to_string())?;
-        let st = move_mesh(&s.geom, stack.points(), dt)?;
+        let st = move_mesh_cut(&s.geom, stack.points(), dt, s.settings.edge_cut)?;
         let old = s.geom.mesh.clone();
         let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
@@ -1608,7 +1610,7 @@ impl DynMesh {
         match &mut self.drive {
             Drive::Prescribed(p) => step_explicit(p, &mut self.tech, s, dt),
             Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
-            Drive::Solved(m) => step_explicit(m.as_mut(), &mut self.tech, s, dt),
+            Drive::Solved(m, history) => history.step(m.as_mut(), &mut self.tech, s, dt),
         }
     }
 
@@ -1618,44 +1620,39 @@ impl DynMesh {
         let Some(sd) = &self.strong else {
             return Err("no strong coupling".into());
         };
-        // F-1065, ADR 1232: the trial body's points through the interface's map and technique
-        let mut wall_dpdn = std::mem::take(&mut self.tech.wall_dpdn);
-        let tech = &self.tech;
-        // ADR 0269 D2: `strong_step` is `strong_step_with(.., Extrapolated, ..)`; the vector is carried from step to step
         let step = match &mut self.drive {
-            Drive::Body(b) => strong_step_with(
-                s,
-                &mut b.body,
-                dt,
-                &sd.coupling,
-                &sd.settings,
-                tech.wall_pressure,
-                &mut wall_dpdn,
-                &mut |body| tech.points(&RigidMap::Body(body.placement())),
-            )
-            .inspect(|_| b.accept()),
-            // F-1070, ADR 1258: the same iteration on the solved DOF
-            Drive::Solved(m) => {
-                let t = s.time;
-                strong_step_motion(
+            Drive::Body(b) => {
+                // F-1065, ADR 1232: the trial body's points through the interface's map and technique
+                let mut wall_dpdn = std::mem::take(&mut self.tech.wall_dpdn);
+                let tech = &self.tech;
+                // ADR 0269 D2: `strong_step` is `strong_step_with(.., Extrapolated, ..)`; the vector is carried on
+                let step = strong_step_with(
                     s,
-                    m.moment_point(),
+                    &mut b.body,
                     dt,
                     &sd.coupling,
                     &sd.settings,
                     tech.wall_pressure,
                     &mut wall_dpdn,
-                    &mut |force, moment| {
-                        let pose = m.trial(t, dt, FluidLoad { force, moment })?;
-                        Ok((tech.points(&pose.map)?, pose.map.moment_point()))
-                    },
+                    &mut |body| tech.points(&RigidMap::Body(body.placement())),
                 )
-                .inspect(|_| m.accept())
+                .inspect(|_| b.accept());
+                self.tech.wall_dpdn = wall_dpdn;
+                step?
             }
-            Drive::Prescribed(_) => Err("the strong coupling needs a body or a solved motion".into()),
+            // F-1070, ADR 1258: the same iteration on the solved DOF, recorded (F-1298, ADR 1363)
+            Drive::Solved(m, history) => {
+                let mut step = None;
+                history.step_by(m.as_mut(), &mut self.tech, s, dt, |m, tech, s, dt| {
+                    let done = strong_solved(m, tech, s, dt, sd)?;
+                    let flow = done.flow;
+                    step = Some(done);
+                    Ok(flow)
+                })?;
+                step.ok_or("the strong coupling made no step")?
+            }
+            Drive::Prescribed(_) => return Err("the strong coupling needs a body or a solved motion".into()),
         };
-        self.tech.wall_dpdn = wall_dpdn;
-        let step = step?;
         let residual = step.residuals.last().copied().unwrap_or(0.0);
         self.records.push(CouplingRecord {
             iterations: step.iterations,
@@ -1718,6 +1715,11 @@ impl DynMesh {
         self.layers.is_some()
     }
 
+    /// The smoothing of the mesh does not depend on how the mesh is numbered (F-1268, ADR 1353 D5).
+    pub(crate) fn set_independent_of_numbering(&mut self, on: bool) {
+        self.tech.set_independent_of_numbering(on);
+    }
+
     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
         if self.layers.is_some() || self.remeshing.is_some() {
@@ -1728,7 +1730,7 @@ impl DynMesh {
             Drive::Body(_) => {
                 Some("a six-degree-of-freedom body (its fluid load would leave out the turbulent wall shear)")
             }
-            Drive::Solved(_) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
+            Drive::Solved(..) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
         }
     }
 
@@ -1736,7 +1738,7 @@ impl DynMesh {
     pub fn body(&self) -> Option<&Body> {
         match &self.drive {
             Drive::Body(b) => Some(&b.body),
-            Drive::Prescribed { .. } | Drive::Solved(_) => None,
+            Drive::Prescribed { .. } | Drive::Solved(..) => None,
         }
     }
 
@@ -1744,10 +1746,47 @@ impl DynMesh {
     /// that step held.
     pub fn motion_state(&self) -> Option<DofState> {
         match &self.drive {
-            Drive::Solved(s) => Some(s.state()),
+            Drive::Solved(s, _) => Some(s.state()),
             _ => None,
         }
     }
+
+    /// The recorder of the solved motions (F-1298, ADR 1363); `None` for any other drive.
+    pub(crate) fn history(&self) -> Option<&Recorder> {
+        match &self.drive {
+            Drive::Solved(_, history) => Some(history),
+            _ => None,
+        }
+    }
+}
+
+/// The strongly coupled step of the solved motion `m` (F-1070, ADR 1258): its last trial is accepted, and `tech` keeps the
+/// wall gradients of the last iterate.
+fn strong_solved(
+    m: &mut dyn MotionSource,
+    tech: &mut MovingMesh,
+    s: &mut PimpleSolver,
+    dt: f64,
+    sd: &StrongDrive,
+) -> Result<CouplingStep, String> {
+    let mut wall_dpdn = std::mem::take(&mut tech.wall_dpdn);
+    let (t, about) = (s.time, m.moment_point());
+    let step = strong_step_motion(
+        s,
+        about,
+        dt,
+        &sd.coupling,
+        &sd.settings,
+        tech.wall_pressure,
+        &mut wall_dpdn,
+        &mut |force, moment| {
+            let pose = m.trial(t, dt, FluidLoad { force, moment })?;
+            Ok((tech.points(&pose.map)?, pose.map.moment_point()))
+        },
+    )
+    .inspect(|_| m.accept());
+    tech.wall_dpdn = wall_dpdn;
+    step
 }
 
 /// Wrap a run-time failure into the message the run reports.

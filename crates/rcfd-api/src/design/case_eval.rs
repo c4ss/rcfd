@@ -3,6 +3,7 @@
 //! pressure ([`WarmStart::Flow`], the default), or also the temperature and the k-epsilon / k-omega SST fields
 //! ([`WarmStart::Extended`], ADR 0209 D4).
 
+use super::meshes::{is_build, CandidateMeshes};
 use super::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
 use super::store::CondResult;
 use super::study::{Condition, Evaluator, StudyDef};
@@ -249,6 +250,8 @@ pub struct CaseEvaluator {
     pub runs: AtomicUsize,
     /// What a chained condition carries from the one before (ADR 0209 D4; `Flow` from [`CaseEvaluator::new`]).
     pub warm: WarmStart,
+    /// The meshes of the candidates of a study with a build parameter (F-1292; `None` from [`CaseEvaluator::new`]).
+    pub meshes: Option<CandidateMeshes>,
 }
 
 impl CaseEvaluator {
@@ -261,6 +264,32 @@ impl CaseEvaluator {
             hook: None,
             runs: AtomicUsize::new(0),
             warm: WarmStart::Flow,
+            meshes: None,
+        }
+    }
+
+    /// This evaluator with the meshes of a study with a build parameter (ADR 1371 D3).
+    pub fn with_meshes(mut self, meshes: Option<CandidateMeshes>) -> CaseEvaluator {
+        self.meshes = meshes;
+        self
+    }
+
+    /// The settings that name the mesh of candidate `x`: none for a study without a build parameter (ADR 1371 D2).
+    pub fn mesh_settings(&self, def: &StudyDef, x: &[f64]) -> Result<Vec<(String, Value)>, String> {
+        match &self.meshes {
+            Some(m) => m.settings(def, x),
+            None if super::meshes::varies(def) => Err(super::meshes::NO_BUILDER.into()),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Build and check the mesh of candidate `x`, or say why the candidate fails (ADR 1371 D3, D4). Nothing to do for a
+    /// study without a build parameter.
+    pub fn mesh_ready(&self, def: &StudyDef, x: &[f64]) -> Result<(), String> {
+        match &self.meshes {
+            Some(m) => m.ready(def, x),
+            None if super::meshes::varies(def) => Err(super::meshes::NO_BUILDER.into()),
+            None => Ok(()),
         }
     }
 
@@ -268,10 +297,13 @@ impl CaseEvaluator {
     pub fn build_case(&self, def: &StudyDef, x: &[f64], cond: Option<&Condition>) -> Result<Case, String> {
         let mut c = self.base.clone();
         for (p, &v) in def.params.iter().zip(x) {
-            for t in &p.targets {
+            for t in p.targets.iter().filter(|t| !is_build(&t.path)) {
                 crate::study::apply_value(&mut c, &t.path, &num(t.scale * v + t.offset))
                     .map_err(|e| format!("parameter '{}': {}: {e}", p.name, t.path))?;
             }
+        }
+        for (path, v) in self.mesh_settings(def, x)? {
+            crate::study::apply_value(&mut c, &path, &v).map_err(|e| format!("{path}: {e}"))?;
         }
         if let Some(h) = &self.hook {
             h(&mut c, x).map_err(|e| format!("generator hook: {e}"))?;
@@ -288,6 +320,9 @@ impl CaseEvaluator {
 
 impl Evaluator for CaseEvaluator {
     fn evaluate(&self, def: &StudyDef, x: &[f64]) -> Vec<CondResult> {
+        if let Err(e) = self.mesh_ready(def, x) {
+            return CondResult::all_failed(def, &e);
+        }
         let mut out = Vec::new();
         let mut prev: Option<Fields> = None;
         for cond in &def.conditions {
@@ -315,6 +350,10 @@ impl Evaluator for CaseEvaluator {
             prev = if ok { run.fields } else { None };
         }
         out
+    }
+
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        self.meshes.as_ref()?.record(def, x)
     }
 }
 

@@ -57,14 +57,35 @@ sim.run()                               # to the end; sim.run(50) for at most 50
 sim.field_names()                       # ['U', 'ux', 'uy', 'uz', 'speed', 'p', 'vorticity_z'] for this case
 sim.field("ux")                         # numpy float64 array, one value per cell
 sim.field("U"); sim.cell_centres()      # (n, 3) arrays
+
+rcfd_py.check(case)                     # what `rcfd check --json` prints, as a dict; also check("case.toml")
+sim.reports()                           # {'lid_drag': -0.0049...}: the case's reports at the last step
+sim.monitors()["series"]["res_u"]["y"]  # the document of monitors.json; each series has unit, x and y
+
+case.settings.physics.nu                # 0.02; every section of the schema by attribute
+case.settings.physics.nu = 0.01         # the same as case.set("physics.nu", 0.01)
+case.settings.restart["from"]           # a name that is no Python name is an item
+case.settings["boundaries.inlet-1.velocity"] = "fixed"  # an item may be a dotted path; this makes the entry inlet-1
+list(case.settings.boundaries)          # the names of a section or a collection; dir() gives them too
+case.get("physics")                     # a section as a dict, or one value
 ```
+
+The settings by attribute (F-1216, [ADR 1378](adr/1378-f1216-registration-rcfd-py-check-monitors-and-the-settings-mirror.md)) are looked up in the
+schema when they are read; the extension holds no list of them, so a new key needs no change there. Values have the schema's type (a number is
+always a `float`), and an assignment is checked as `set` checks it. Of the schema's own names only `restart.from` is a Python keyword; the names of
+your own objects may hold a hyphen or begin with a digit and are items too. An unknown name raises `AttributeError`, an
+unknown item `KeyError`. There are no type stubs: an editor completes the names of a live object only.
+
+`check` does not raise for a faulty case file: its diagnostics are in the result, with `exit_code` 3. A report that could not be evaluated at the last step
+is missing from `reports()`. `Simulation(case)` does not apply the case's `[restart]`; `rcfd run` does.
 
 `python/rcfd-py/tests/test_cavity.py` runs the Re = 100 cavity in-process and checks that the arrays equal the CLI's
 `solution.vtu` bit for bit and that u on the vertical centreline is within 2 % of the lid speed of Ghia et al. (1982); it
 needs `RCFD_BIN`, the path of a release `rcfd`. Run it from the repository root:
 `python -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py`. The workflow `.github/workflows/python-wheel.yml`
 ([ADR 1324](adr/1324-f1215-registration-ci-job-for-the-python-wheel.md)) builds the wheel on Windows and Linux, runs this test
-in a fresh Python 3.14 environment and checks that the committed mutation is caught. It is started by hand
+and `test_beyond_run.py` (check, monitors, reports and settings against the CLI of the same commit)
+in a fresh Python 3.14 environment and checks that the committed mutation of each is caught. It is started by hand
 (`gh workflow run python-wheel.yml --ref main`) and uploads nothing.
 
 ## Not delivered
@@ -75,7 +96,7 @@ dependency and a Python 3.9 install); ADR 1170 and ADR 1171 record how that chan
 * access through the JSON-RPC service (`rcfd serve`);
 * live access to a running solver's fields;
 * commands other than run/check/study;
-* a typed class per settings section (the tree is addressed by dotted path and validated by the schema of the binary).
+* settings by attribute in the package `rcfd` (it addresses them by dotted path; the extension `rcfd_py` has them), and type stubs.
 
 ## Where to go next
 

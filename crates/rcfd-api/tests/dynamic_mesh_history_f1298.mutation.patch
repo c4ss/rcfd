@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test dynamic_mesh_history_f1298 s3_a_kicked_motion_that_returns_is_no_spin_up_at_any_end
+--- a/crates/rcfd-api/src/motion_outcomes.rs
++++ b/crates/rcfd-api/src/motion_outcomes.rs
+@@ -340,7 +340,7 @@ fn spin_up(t: &[f64], w: &[f64], f: f64, of: FinalSpeed) -> Option<SpinUp> {
+         return None;
+     }
+     let (lo, hi) = bounds(&w);
+-    if size < least_share(of) * lo.abs().max(hi.abs()) {
++    if size < 0.0 * least_share(of) * lo.abs().max(hi.abs()) {
+         return None;
+     }
+     let first = w.iter().position(|&x| x >= half)?;

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1374",
+  "item": "F-1297",
+  "base": "ee62a9bc5f37f3dc52f8a22f6e44bf118c7e3612",
+  "status": "done",
+  "note": "ADR 1374, 2026-12-23, done: one function, rcfd_project::paths::parent, says which folder a .. names to the system: after a link, on Unix, the folder above the link's target; by name elsewhere and on Windows. solid_check and solid_run (files read and names written), the mesh and part files of a project case (validate_case, inspect_mesh, check_case_mesh), the cases of an analysis set-up and the rule for a missing file use it; the edit hook refuses when either reading lies in cases/, runs/ or designs/, also for a Windows path with a drive and no slash. Ten seeds judged against the system itself: every row met on Linux (hosted) and Windows; a link that stays inside is accepted, its .vtu equal in every byte to the run without a root. Five mutations caught. On Windows no tool reply changes. Existing suites: 0 failed on Windows; on Linux three digest tests fail as on the base. Not run: macOS, and the rest of rcfd-api's test files. rcfd run and restart with --root, on the branch of F-1296: 12 of 12 on both systems (ADR 1359 addendum 4).",
+  "follow_ups": []
+}

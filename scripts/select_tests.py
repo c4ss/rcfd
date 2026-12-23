@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The test binaries a range of commits affects (ADR 1133, F-1186; narrowed by ADR 1236, F-1219).
+"""The test binaries a range of commits affects (ADR 1133, F-1186; narrowed by ADR 1236, F-1219, and by ADR 1322, F-1235 and
+F-1236).
 
     python scripts/select_tests.py --base REV [--head REV] [--explain] [--root DIR] [--metadata FILE]
 
@@ -20,7 +21,11 @@ The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1
     (ADR 1236 D1 to D3): a source of its own crate that names it from a crate's folder (`tests/data/x.json` beside
     CARGO_MANIFEST_DIR, an include relative to the source, a folder at least two levels below the crate's, the part of a
     format string before its first `{`). Such readers of every crate are selected for it, a src/ source with its
-    crate's dependents;
+    crate's dependents. Not for a `*.mutation.patch` either (its check is push_main.verify_patch and the pull-request
+    check's job `mutations`), nor for a `.rs` file under the crate's tests/ (ADR 1322 D2 to D4): that one selects the
+    test roots it is compiled into (`mod`, `path = "..."`, `include!`, followed to the root, from any crate) and the sources
+    that hold the literal "rs", which walk the Rust files. The crate rule stays for a test file that is deleted, that no
+    root is found to reach, that a src/ source reaches, or whose root is not `tests/<target>.rs`;
  3. every file: the binaries whose sources read it, by ADR 1072's scan of string literals (push_main.LITERAL, CHAIN_SEP),
     extended to any file, to every `.rs` source of a crate, and to the names of a list (`["bench", "cases"]`: each
     literal of a chain joined by commas is also a folder name). A root test file gives its binary; a file under
@@ -58,6 +63,12 @@ PLACED_UNDER = ("scripts/", "apps/studio-web/")
 SCAN = ("crates", "scripts", "apps/studio-web/tests")
 MOD = re.compile(r"\bmod\s+(\w+)\s*;")
 INCLUDE = re.compile(r'\binclude(?:_str|_bytes)?!\s*\(\s*"((?:[^"\\\n]|\\.)*)"\s*\)')
+# what joins the modules of a crate (ADR 1322 D2), and the literal of a walk over Rust files (D4)
+MOD_FILE = re.compile(r"\bmod\s+(?:r#)?(\w+)\s*;")
+MOD_INLINE = re.compile(r"\bmod\s+(?:r#)?(\w+)\s*\{")
+MOD_PATH = re.compile(r'\bpath\s*=\s*"([^"\n]+)"')
+WALKS_RS = re.compile(r'"\.?rs"')
+PATCH = ".mutation.patch"
 # a pinned action: what stands before the `@` is group 1 (ADR 1236 D4)
 PIN = re.compile(r"""(\s*(?:-\s+)?uses:\s*["']?[\w.-]+/[\w./-]+)@[\w./-]+["']?(?:\s+#.*)?\s*""")
 
@@ -128,11 +139,14 @@ def cleaned(paths):
 def digest(text):
     """What the rules need of one source: its chain paths joined by newlines, the folder endings of its paths, those of
     its list names, the modules it declares, its cleaned paths (without the arguments of its includes, which are
-    relative to the source) and the arguments of its includes."""
+    relative to the source), the arguments of its includes, its joins (the modules declared in a file, those written
+    inline, the paths of path attributes) and whether it holds the literal "rs"."""
     paths, names = chains(text)
     includes = [a.replace("\\\\", "/") for a in INCLUDE.findall(text)]
     whole, cut = cleaned(paths)
-    return "\n".join(paths), tails(paths), tails(names), set(MOD.findall(text)), (whole - cleaned(includes)[0], cut), includes
+    joins = (set(MOD_FILE.findall(text)), set(MOD_INLINE.findall(text)), [a.replace("\\\\", "/") for a in MOD_PATH.findall(text)])
+    return ("\n".join(paths), tails(paths), tails(names), set(MOD.findall(text)), (whole - cleaned(includes)[0], cut), includes,
+            joins, bool(WALKS_RS.search(text)))
 
 
 def how_read(d, page, names=True):
@@ -176,6 +190,39 @@ def crate_read(d, path, sdir, f, cdir):
             if r in whole or r in cut:
                 return "folder", n - depth
     return None
+
+
+def joins_file(d, path, f):
+    """True when the source `path` (digest `d`) compiles the file `f` in: a module declaration, a path attribute or an
+    include (ADR 1322 D2). An edge too many only selects more."""
+    here = posixpath.dirname(path)
+    declared, inline, attrs = d[6]
+    if any(posixpath.normpath(posixpath.join(here, a)) == f for a in d[5] + attrs):
+        return True
+    if inline and any(f.endswith("/" + re.sub(r"^(?:\.{1,2}/)+", "", a)) for a in attrs):
+        return True
+    folder, name = posixpath.split(f[:-len(".rs")])
+    if name == "mod":
+        folder, name = posixpath.split(folder)
+    if name not in declared:
+        return False
+    for base in (here, path[:-len(".rs")]):
+        if folder == base or (folder.startswith(base + "/") and set(folder[len(base) + 1:].split("/")) <= inline):
+            return True
+    return False
+
+
+def compiled_into(f, srcs):
+    """The Rust sources that the file `f` is compiled into, `f` included, by the joins followed upwards."""
+    joining = [(p, d) for p, d in srcs.items() if p.endswith(".rs") and (d[5] or any(d[6]))]
+    seen, todo = {f}, [f]
+    while todo:
+        g = todo.pop()
+        for p, d in joining:
+            if p not in seen and joins_file(d, p, g):
+                seen.add(p)
+                todo.append(p)
+    return seen
 
 
 def pins_only(diff):
@@ -377,10 +424,38 @@ def select(files, model, srcs, unread=(), pins=()):
     # ADR 1236 D1 to D3: a file under a crate that is no Rust source, by the sources that name it from a crate's folder
     crate_of = {f: (pm.touched_crates([f], crates) or [None])[0] for f in files}
     narrowed, named = set(), []
+
+    def test_file(f, c, cdir):
+        """ADR 1322 D2 and D3: the hits of a `.rs` file under tests/, and whether they stand in place of the crate rule."""
+        if not f.startswith(cdir + "/tests/") or f not in srcs or cdir + "/build.rs" in srcs:
+            return [], False
+        hits, ok = hits_of(f, c, False), True
+        for path in sorted(compiled_into(f, srcs)):
+            pc = crate_of_source(path)
+            pdir = crates[pc]["dir"].rstrip("/") if pc else ""
+            ts = [t for t in model["targets"] if t["kind"] == "test" and t.get("root") == path]
+            if pc and path.startswith(pdir + "/src/"):
+                hits, ok = hits + with_dependents([pc]), False
+            ok = ok and all(path == f"{pdir}/tests/{t['target']}.rs" for t in ts)
+            hits = hits + ts
+        return hits, ok and bool(hits)
+    for f in files:
+        c = crate_of[f]
+        if c and f.endswith(PATCH):
+            narrowed.add(f)
+            notes.append(f"no Rust binary: {f} is a mutation patch")
+        elif c and f.endswith(".rs"):
+            hits, instead = test_file(f, c, crates[c]["dir"].rstrip("/"))
+            if hits:
+                named.append((hits, f"compiled in: {f}"))
+            if instead:
+                narrowed.add(f)
+                named += [(hits_of(p, crate_of_source(p), False), f"{p} walks the Rust files ({f})") for p in sorted(srcs)
+                          if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]
     for f in files:
         c = crate_of[f]
         cdir = crates[c]["dir"].rstrip("/") if c else ""
-        if not c or f.endswith(".rs") or f.startswith(cdir + "/src/") or cdir + "/build.rs" in srcs:
+        if f not in narrowed and (not c or f.endswith(".rs") or f.startswith(cdir + "/src/") or cdir + "/build.rs" in srcs):
             continue
         for path in sorted(srcs):
             sc = crate_of_source(path) if path.endswith(".rs") else None

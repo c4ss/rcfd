@@ -1,6 +1,7 @@
 # The in-process Python extension rcfd_py (F-1215, ADR 1324): builds the wheel with maturin on Windows and Linux, installs it
 # in a fresh environment and runs python/rcfd-py/tests/test_cavity.py (ADR 1171: C1 bit for bit against the CLI, C2 against
-# Ghia 1982) with a release rcfd. Then the committed mutation of that test must be caught. Started by hand only:
+# Ghia 1982) with a release rcfd, and test_beyond_run.py (F-1216, ADR 1378: check, monitors, reports and settings against the
+# same rcfd). Then the committed mutation of each test must be caught. Started by hand only:
 #   gh workflow run python-wheel.yml --ref main
 # The wheel is a test object: nothing is uploaded, cached or published. The test logs are in the job summary.
 name: Python wheel
@@ -72,6 +73,10 @@ jobs:
         run: |
           "$TEST_PY" -I -m unittest discover -s python/rcfd-py/tests -p test_cavity.py -v 2>&1 | tee test.log
           grep -q '^Ran 2 tests' test.log # fewer tests found is a failure too
+      - name: check, monitors, reports and settings against the CLI (F-1216)
+        run: |
+          "$TEST_PY" -I -m unittest discover -s python/rcfd-py/tests -p test_beyond_run.py -v 2>&1 | tee test-beyond.log
+          grep -q '^Ran 9 tests' test-beyond.log
       # The two halves of the patch's "# expect-fail:" line, apart: a mutant that does not build is a red job, not a catch.
       - name: the committed mutation is caught (M1)
         run: |
@@ -84,12 +89,24 @@ jobs:
           fi
           cat mutant.log
           grep -q '^FAIL: test_c1_' mutant.log
+      - name: a schema key missing from the mirror is caught (F-1216, MU1)
+        run: |
+          git apply -R python/rcfd-py/tests/test_cavity.mutation-record.patch
+          git apply python/rcfd-py/tests/test_beyond_run.mutation-record.patch
+          git diff --stat
+          export PATH="$(cd "$(dirname "$BUILD_PY")" && pwd):$PATH"
+          "$BUILD_PY" -m pip install --no-build-isolation --force-reinstall --no-deps ./python/rcfd-py
+          if "$BUILD_PY" -I -m unittest discover -s python/rcfd-py/tests -p test_beyond_run.py > mutant-beyond.log 2>&1; then
+            cat mutant-beyond.log; echo "the mutated wheel passed the test"; exit 1
+          fi
+          cat mutant-beyond.log
+          grep -q '^FAIL: test_c2_every_key_of_the_schema' mutant-beyond.log
       - name: summary
         if: always()
         run: |
           {
             echo "### rcfd_py at ${GITHUB_SHA}, ${{ matrix.os }}"
-            for f in test.log mutant.log; do
+            for f in test.log test-beyond.log mutant.log mutant-beyond.log; do
               if [ -f "$f" ]; then echo "$f"; echo '```'; cat "$f"; echo '```'; fi
             done
           } >> "$GITHUB_STEP_SUMMARY"

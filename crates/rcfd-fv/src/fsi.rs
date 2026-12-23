@@ -14,7 +14,7 @@
 //! fixed factor converges for `0 < w < 4M/(2M + m_a)` and the best one is `2M/(2M + m_a)`
 //! ([`relaxation_from_added_mass`], D5): the added-mass term of the body equation written as a relaxation.
 
-use crate::ale::{move_mesh, set_follow_conditions};
+use crate::ale::{move_mesh_cut, set_follow_conditions};
 use crate::pimple::{PimpleSolver, StepInfo};
 use crate::sixdof::{patch_force_moment_with, Body, Integrator, WallLoad};
 use rcfd_core::vec3::{self, Vec3};
@@ -379,7 +379,7 @@ pub fn strong_step_motion(
         started = true;
         let iterate = (|| -> Result<(Vec3, Vec3), String> {
             let (pts, about) = trial(f, m)?;
-            let st = move_mesh(&flow.geom, pts, dt)?;
+            let st = move_mesh_cut(&flow.geom, pts, dt, flow.settings.edge_cut)?;
             let walls = set_follow_conditions(&mut flow.u, &st, &geom0.mesh, &coupling.follow_patches, dt)?;
             out.min_volume_ratio = st.min_volume_ratio;
             out.mesh_flux = st.mesh_flux.clone();
