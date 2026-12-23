@@ -124,3 +124,15 @@ With D1 the records can stay as they are: one line, `limit_face_angle: false`, i
 G1 therefore reads: the existing tests pass, except the named ones, and those pass with the proposed line in a scratch copy.
 
 **Correction to amendment 1 (2026-12-23, before any product code).** In the trial of the last digit, p1 has 33 of 100 variants above 85 degrees and 51 between 80 and 85, not 38 above: the first number was counted by eye, this one by a script on the same log. The long cylinder is as stated: 25 of 30 above, 1 refused, 4 between.
+
+## Amendment 2 (2026-12-23): after the first run of stage 2 on Windows
+
+First run: L1 met (worst 84.996, p1, unchanged), L3 met (0 of 100, 32 repaired), B1 met, **L4 missed**, W1 stopped in its own set-up. The code was not committed yet. No limit changes.
+
+- **L4, cause.** One variant of the long cylinder came back as a mesh that `to_mesh` refuses. The first try repaired a mesh with 2325 points, some 6e-17 apart. Its faces met the limit by the measure of D2, but not by the solver mesh, whose centres of such cells are rounding only. In the same run the spaced refinement of D5 was
+  used five times and always gave a clean mesh: about 415 points, shortest edge 0.11 to 0.13.
+- **D5 changed: the order.** The spaced refinement is tried first, the repair of the mesh as it is second. A mesh whose points have run together should not be kept because its angles happen to pass.
+- **D1 and D2 changed: who decides.** Whether a mesh is within the limit, before and after, is decided by the solver mesh itself (`to_mesh` accepts it and no face of `compute_metrics` is above 85 degrees). The cosine of D2 only steers the repair. A mesh that `to_mesh` refuses is now also repaired.
+- **W1 set-up.** The test took the worst face of the thin box for one between two cells; it is on the patch `wall`. The corrected test reads both kinds: the thin box for a boundary face, and the first member of R whose worst face without the repair is between two cells.
+
+The corrected run is made once, on both systems, with the code committed.
