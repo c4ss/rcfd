@@ -187,3 +187,32 @@ Proposed status: partial.
 > ADR 1367, 2026-12-22, partial: mesh.fan.c_grid_construction = "smoothed", which exists since ADR 0072, brings the shipped C-grid case from 79.7 to 53.8 degrees and the default passage from 79.6 to 56.7 with a skewness below 1, equal cell counts and equal wall layers on the blade; tests now hold it. The ADR states the lower bound of matching seams, about the stagger, which keeps a 120 mm fan above 70 degrees (F-1300).
 
 Gap: the registered row W2 asked for equal line nodes in every layer; above the blade tip, where they are no wall, they move by up to 0.7 mm. The row's scope was wrong, the acceptance is met.
+
+## Amendment 2 (2026-12-23): row W5, the wall lines from hub to blade tip on a passage not run before
+
+Registered alone, before its test is written and before any run. The lead asked for it after addendum 1. **Its form was chosen knowing the result of W2**: the lines agree up to the tip and part above it on the shipped and on the default passage. So those two passages can no longer decide it, and W5 is asked on a third one, which nobody has built, with either construction. W2 keeps its limit and stays a known miss.
+
+What is claimed: `smoothed` holds the wall-layer nodes on the blade lines of `pursuit` from the hub to the blade tip, where the blade is a wall. Above the tip the lines **may part**, since there is no wall: `smoothed` extrudes the tip section at constant angle, `pursuit` keeps the arc length.
+
+**The passage**: the shipped case with these keys of `mesh.fan` changed and no other:
+
+| Key | Shipped | Here |
+| --- | --- | --- |
+| `n_blades` | 5 | 7 |
+| `hub_chord`, `tip_chord` | 0.10, 0.07 | 0.075, 0.055 |
+| `hub_stagger`, `tip_stagger` | 35, 20 | 42, 25 |
+| `n_chord`, `n_side` | 16, 10 | 20, 11 |
+| `n_span`, `n_gap` | 14, 7 | 12, 6 |
+| `first_cell_height` | 1e-3 | 8e-4 |
+
+| Id | Check | Limit | Source | Estimate |
+| --- | --- | --- | --- | --- |
+| W5 | nodes of the `n_bl` wall cells on the blade lines in the layers 0 to `n_span`, and the radius of every layer, `smoothed` against `pursuit` | 1e-12 m | W2's limit | equal |
+| W5b | control: the largest move of any C-block node in the same layers | `>= 1e-5` m | the smoothing must act there, or W5 is empty; a hundredth of the first cell and more | 1e-3 |
+| W5c | control: step of the construction chain | 0 | W4 | 0 |
+
+Printed without a limit: the largest move of the same lines above the tip, angle and skewness of both meshes.
+
+**Mutation MU5**, which must make W5 fail: MU3's edit, the smoothing moves the last node of the wall stack (`j0` one smaller in `fan_cgrid.rs`), on this passage.
+
+**Decision.** W5, W5b and W5c met in one run and MU5 caught by W5: F-1267 is **done**, with W2 recorded as missed. W5 missed: a second known miss, and the item stays partial. If either construction refuses the passage, the set-up is at fault, not the claim: the refusal is recorded and another passage is named in an amendment before it is run.
