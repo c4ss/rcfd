@@ -153,3 +153,59 @@ At commit 02118dc9b. L1 met (worst 84.996), L3 met (0 of 100), W1 met; **L4 miss
 
 An additional mutation, M4, brings back the spacing fault of amendment 3 (the distance is the shortest edge alone). S2 did not catch it: in the thin box the largest circumradius belongs to flat cells at the surface, with and without the fault. S2 now asks for the second clause of check T6 of ADR 0030 too: the
 number of cells is between 0.3 and 3 times the enclosed volume over the volume of a regular cell of edge h. For the thin box that is 594 to 5940; the fault gives 320.
+
+## Addendum 1 (2026-12-23): results
+
+Final code: 02118dc9b with the changes of amendments 3 and 4 (tip of the code 1170b1408). Windows locally, release; Linux hosted run 51307593821 on `ubuntu-24.04`. Limits unchanged.
+
+| Row | Measured | Met |
+|---|---|---|
+| S1 | 54 different meshes without sweeps: 2 between 80 and 85 degrees, 8 above 85; with sweeps 89: 4 and 6 | listed, amendment 1 |
+| C1 | first step that parts: the points of `cylinder` and `torus`, last digit of `sin` and `cos`. With the final code Windows on the Linux points gives the Linux digests in every step for all 14 members | yes |
+| C2 | 1388 of 41938 Windows values not correctly rounded, so equal bits would change Windows meshes | counted |
+| L1 | Windows, R: worst 84.996 (p1, untouched); the four members above the limit now 83.4, 84.1, 79.6, 81.5 | yes |
+| L2 | Linux, R: worst 84.877 (cylinder in a box, untouched); p1 86.06 to 82.10; the long cylinder, refused before, 83.4 | yes |
+| L3 | Windows 0 of 100 (32 repaired); **Linux 1 of 100, 85.892 degrees** (32 repaired) | **no** |
+| L4 | 0 of 100 on both (66 and 69 repaired) | yes |
+| H3 | 0 of 100 on both (35 and 28 repaired) | yes |
+| H4 | Linux 0 of 100 (60 repaired); **Windows 1 of 100 without a mesh** | **no** |
+| S2 | thin box 1055 to 987 cells, nominal 1979; circumradius over h 88 to 10.7; the two others unchanged | yes |
+| B1 | 114 different meshes of the existing tests at or below 85 degrees: 0 changed; the 10 of R: equal digest and report | yes |
+| V1 | asserted for each mesh of R, L3, L4, H3 and H4 that was made | yes |
+| W1 | text equal to the face of the independent loop, for a face on a patch and one between two cells | yes |
+| W2 | JSON reports of the 14 members, old and new `quality.rs`: equal | yes |
+| G1 | `rcfd-mesh` `--lib` 82, `polydual` 3, `tetmesh` 10, `stl_cylinder_in_box` 2, `tet_check_f324` 3, `w41d` 10, `w42c` 2, `sb_convert` 8, `sb_fan_blade` 3, `w19b` 2, `remesh_f247` 2, `remeshing_tree_f305` 5, `baseline_hashes` 3, `docs_site` 2 pass. 5 tests in 3 files fail, see below; with the proposed line these files pass, 30 tests | as amendment 1 says |
+
+**The two misses.** Their code was not changed, by the rule of amendment 3. Both tests stay, ignored on the system where they miss.
+
+- **L3 on Linux, variant 9.** Two flat cells on a wall, at 85.89 and 85.56 degrees. A way to fill the region at 66.5 degrees exists; D4 refuses it, since the smallest volume quality would fall below `sliver_q`. The mesh is returned with `angle_left` 2.
+- **H4 on Windows, variant 58.** The refinement cascade of amendment 1 uses up the point budget, so the first mesh is never made and `tetrahedralize` returns the error it returned before F-1328. In a trial on a scratch copy the spaced refinement made a mesh within the limit for all 100 variants of H4.
+
+**Outside R.** Of the 13 refined meshes of the existing tests above the limit, 12 are repaired. One stays: the box 1 x 0.1 x 0.1 with 10 x 1 x 1 squares and size 0.025, at 89.7 degrees. The mesh is as before.
+
+**Mutations.** M1 (no repair): B1, L1 and L3 fail. M2 (repair always): B1 fails. M3 (first face named): W1 fails. M4 (amendment 4): S2 fails after its change. M1 is committed as `tet_limit_f1328.mutation.patch`.
+
+**Cost.** Best of five on Windows: no clear difference for a mesh within the limit (p1 0.12 and 0.11 s); a repaired one takes two to three times as long (long cylinder 0.34 to 0.69 s).
+
+**Deviations.** W1's inner face is a pair of cells made by hand, not a member of R as amendment 2 says: no member has an inner worst face above the limit. The design was changed twice after runs (amendments 2 and 3); H3 and H4 are the check that was held out from that. The hosted job ran three times, one at a time; the second was of the code before amendment 3.
+
+Decision by the rule: **partial**, since L3 is missed on Linux. The acceptance over the registered set is met on both systems.
+
+Size (agent), actual: partial; 1; 0; 2; 300000
+
+## Open questions for the maintainer
+
+1. **Records of meshes above the limit.** `c6` in `crates/rcfd-mesh/tests/tetmesh_check_f324.rs`, `n1_a10`, `n1_a20` and `n1_b` in `crates/rcfd-mesh/tests/tetmesh_fold_f306.rs`, and `n1s` in `crates/rcfd-io/tests/tet_fold_f306.rs` record meshes that are now repaired. (a) Add one line, `limit_face_angle: false,`, after the line `quality_sweeps,` (in the first two files) and
+   `quality_sweeps: 0,` (in the third) of their options. No recorded value changes, and the tests pass so. (b) Record the values again. Recommendation: (a). The branch cannot land before one of them.
+2. **The ignore of p1.** In `crates/rcfd-mesh/tests/tetmesh.rs` delete the five lines of `#[cfg_attr(not(windows), ignore = "known miss on Linux, ADR 0143 (ADR 0137): ...")]` above `p1_pipeline_cylinder_in_box`. The test passes on Linux in run 51307593821. Recommendation: yes.
+3. **The Linux record of p1.** In `w0_default_output_bit_identical` (`crates/rcfd-io/tests/w41d_tet_quality.rs`), case `p1_in_code`, replace the Linux pair `(1100, 8442970156282097805)` by `(1093, 7854382796483930011)`. The old pair is the mesh at 86.06 degrees. The Windows pair stays. Recommendation: yes.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1405, 2026-12-23, partial: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees is now repaired; all 114 surveyed meshes within the limit are unchanged. The worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh. check_mesh names the worst face. Two of 800 last-digit variants still miss.
+
+> Gap: Two of 800 last-digit variants miss: one p1 on Linux keeps a face at 85.89 degrees, because the repair refuses a filling of low volume quality; one long cylinder on Windows gives no mesh, because the refinement runs out of points before the repair. Five existing tests record meshes above the limit and need one option line each file (question 1).
+
+> Follow-up: The tet mesher repairs where the refinement runs away. Deps: F-1328. Acceptance: when the first refinement ends without a mesh, the spaced one is tried; when no filling keeps the volume quality, one with positive cells that meets the limit is taken; no surveyed mesh within the limit changes; the two known misses of ADR 1405 pass, and a new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on Windows and Linux.
