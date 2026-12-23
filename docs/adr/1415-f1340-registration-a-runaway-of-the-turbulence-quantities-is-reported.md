@@ -88,3 +88,26 @@ In a copy: MA the factor 1e30: R1. MB `SV309` leaves out `quick`: W. MC the watc
 ## Not covered
 
 A stop at the runaway, for the reason in D3; a limiter for the four schemes; lower limits; runs of the library without `Simulation`, which have no place to report to.
+
+## Amendment 1 (2026-12-23): the cause, from stage 1; before any library code
+
+Stage 1 ran in a scratch copy with switches that are not committed.
+
+| Run | Omega first at the floor, step | Largest omega first above 1e4, step | Largest over the run |
+| --- | --- | --- | --- |
+| X0 no change | 4, 24 cells at r = 1.92, near the outer wall | 23, 2.6e10 | 7.8e80 |
+| **XC no cross-diffusion source at the floor** | 4 | **never** | 179 |
+| XF floor 1e-3 | 4 | never | 179 |
+| **XE face value of omega not below zero** | **never** | **never** | 163 |
+| XW `upwind` for omega alone | never | never | 164 |
+| XK `upwind` for k alone | 4 | 23, 3.4e10 | 3.0e81 |
+| XV `wall_omega = "low_re"` | 4 | 23, 1.7e9 | 3.1e81 |
+| XT half the step; a quarter | 7; 13 | 46; 98, the same time within 7 % | 2.0e80; 5.2e84 |
+| XO Euler; 10 outer iterations | 4; 4 | 23; 22 | 7.3e80; 2.0e87 |
+| `tvd_van_leer`, the control | never | never | 162 |
+
+**The cause has two parts, and removing either one stops the runaway.** (1) The extrapolation of `linear_upwind` for omega gives a value below zero on a face next to the steep fall of omega off the wall. The cell behind it falls to the floor of 1e-10. (2) In such a cell the cross-diffusion source `2 sigma / omega grad k . grad omega` is divided by 1e-10. In the step of the jump it is 1.2e10 to 3.0e10 there and the production source is 5e-10. It starts when the gradients of k and omega in a floor cell come to point the same way. The scheme of k, the wall value of omega, the time step, the time scheme and the number of outer iterations do not matter.
+
+**The remedy is D1 as registered**: a limited scheme removes part (1), so the warning names one. XC and XF keep omega bounded but leave 90 cells at the floor, which is no solution, so they are no remedy. `quick` had cells at the floor too in ADR 1394, without a jump in 60 steps; that is why it is in the warning.
+
+D2 to D4 stay as registered.
