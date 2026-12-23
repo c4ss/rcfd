@@ -98,3 +98,47 @@ switch: the radial tilt takes the centres of the interface cells away from the i
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | H3 content hash of the `piso` case of B0 without the key and with the key `false` | `0x79a2203079f5dba6`, the value of ccc79032e | acceptance | equal | exact | unchanged default output |
+
+## Addendum 1 (2026-12-23): results
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| B0 content hash, text, field bits without the key, base build against this one: six kinds of B, TC, TC0; the restart file of the steady and the `piso` run | equal | all 8 and both files equal | yes |
+| H1; H2; H3 (amendment 2) | equal; differs, read back the same; the base's hash | as stated | yes |
+| K1 key against call: steady, `piso`, smoothed, hinged body, compressible, layered, TC | 0 values | 0 for each | yes |
+| K2 the same against the case without the key | at least 1 | 960, 960, 2202, 2308, 2548, 576, 4752 | yes |
+| K3 renumbered file with the key: velocity; pressure; cell centres | `1e-12` | `1.0e-15`; `1.9e-15`; `6.0e-16` | yes |
+| K3 without the key: velocity | `>= 1e-9` | `7.3e-5` | yes |
+| A the switch after the loop; the call before it | on; refused | on (off without the key); refused | yes |
+| E five located errors; the cases without the key | at the key, naming the solver; none | as stated | yes |
+| R, R2 | entry only when on; difference named; own setting kept | as stated, steady and `piso` | yes |
+| L1 tilted rotor, two renumberings: velocity; pressure; cell centres | `1e-12` | `9.1e-15`; `1.1e-13`; `4.6e-16` | yes |
+| L2 without the rotor's switch: cell centres | `>= 1e-9` | `7.2e-6`, `9.2e-6` | yes |
+| L3 | refused, unchanged; equal bits | as stated | yes |
+| T1 two renumbered files, start at rest: velocity; pressure; cell centres | `1e-12` | `1.2e-14`; `8.6e-14`; `4.6e-16` | yes |
+| T1 displaced start | `1e-12` | `5.3e-15`; `2.2e-13`; `4.7e-16` | yes |
+| T2 without the key, at rest; displaced: cell centres | `>= 1e-9` | `7.2e-6`, `9.2e-6`; `3.3e-6`, `4.2e-6` | yes |
+| T3 | refused, names the key | as stated | yes |
+| I inventory and coverage page written from the built programs | 0 removed or changed, 1 added | equal byte for byte to the committed files: 1062 case keys, 1498 in all | yes |
+| X with BH | 0 failed, no file edited | 66 test programs, 577 passed, 0 failed, 66 ignored | yes |
+| Q | clean | clean; `process_report.py --check` names `docs/adr/index.md` only, which the lead writes | yes |
+
+The test file of rcfd-api ran three times, for amendments 1 and 2; the rows measured before gave the same values each time.
+
+**What is different from the registration.** D2 says "at the end of `from_geometry`"; the call is made just before `initial.method`, still inside it, so that a coarse pre-solve and everything after it have the switch. Such a pre-solve starts a keyed run from slightly
+other values than a run on which the call is made later; there the key and the call are not bit-equal. No row covers it.
+
+**Mutations.** 5 of 5 caught, MU5 only by the row H3 that amendment 2 added; the first round, by the rows as registered, caught 4. MU1 by K1, K3, A and R; MU2 by L1, T1 and K2; MU3 by T1 on the displaced start (`6.5e-7`); MU4 by R; MU5 by H3.
+T1 does not see MU1, which the registration expected: the steps of a rotor with displaced walls are independent without the key, and its smoothing reads the key by itself.
+
+**Verdict by the rule**: done.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1409, 2026-12-23, done: solver.independent_of_numbering (default false, not in hash or text) makes the call Simulation::set_independent_of_numbering when a case is built, on every route, [mesh.adapt] and the coarse pre-solve too. Key and call give the same bits on seven kinds of run; a case without the key keeps hash, text, field bits and restart file. Located errors at the key: coupled, variable density, VOF, [mesh.overset], [cosim]. RotorDeformation has the same switch (DeformingRotorJoin::with_independent_smoothing): a rotor tilted in its reference position and deformed agrees to 2.2e-13 for two renumberings, 7e-6 in the cell centres without it. The call now refuses rotor walls already displaced and a [mesh.adapt] run before its loop. Restart: entry only when on, a missing one means off, a run goes on with its own value and the report names the difference. Studio inventory +1 row; no existing test edited.

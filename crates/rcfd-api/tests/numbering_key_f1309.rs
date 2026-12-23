@@ -1,6 +1,6 @@
 //! ADR 1409, F-1309: the case key `solver.independent_of_numbering`, which makes the call
 //! `Simulation::set_independent_of_numbering` (ADR 1353), and the smoothing of a rotor with deforming walls by the same switch.
-//! Rows H1, H2 (hash and text), K1 (the key gives the bits of the call), K2 (it acts), K3 (a renumbered file), A (an adapted
+//! Rows H1 to H3 (hash and text), K1 (the key gives the bits of the call), K2 (it acts), K3 (a renumbered file), A (an adapted
 //! mesh), E (the located errors), R, R2 (restart files) and T1 to T3 (a tilted rotor from files of three numberings). Each
 //! limit was registered before this file was written. The library rows are in `deforming_rotor_numbering_f1309.rs` of rcfd-fv.
 //! The files and cases of the box are those of `numbering_case_f1268.rs`. The case texts are assembled, so `rules_w19c` E2
@@ -488,12 +488,16 @@ fn b0_print_the_bits_without_the_key() {
 
 // ---------------------------------------------------------------- the rows with the key
 
+/// H3: the content hash that a build of ccc79032e, which does not know the key, gives the piso case of B0.
+const BASE_HASH: u64 = 0x79a2203079f5dba6;
+
 #[test]
 fn h_hash_and_text() {
-    let text = case("x.msh", &solver("piso", "central", 0.02));
+    let text = case("target/f1309_b0/first.msh", &solver("piso", "central", 0.02));
     let of = |t: &str| Case::parse_toml(t).unwrap_or_else(|e| panic!("{e:?}"));
     let (none, off, on) = (of(&text), of(&with_key(&text, false)), of(&keyed(&text)));
     assert_eq!(none.tree.content_hash(), off.tree.content_hash(), "H1");
+    assert_eq!(none.tree.content_hash(), BASE_HASH, "H3");
     assert_eq!(none.to_toml(), off.to_toml(), "H1");
     assert_eq!(none.to_json_string(), off.to_json_string(), "H1");
     assert_ne!(none.tree.content_hash(), on.tree.content_hash(), "H2");

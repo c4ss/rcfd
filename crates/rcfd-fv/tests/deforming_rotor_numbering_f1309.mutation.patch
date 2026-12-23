@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test deforming_rotor_numbering_f1309 l1_l2_a_tilted_rotor_on_renumbered_meshes
+diff --git a/crates/rcfd-fv/src/sliding_deforming.rs b/crates/rcfd-fv/src/sliding_deforming.rs
+index 92974f1..9cd0b0a 100644
+--- a/crates/rcfd-fv/src/sliding_deforming.rs
++++ b/crates/rcfd-fv/src/sliding_deforming.rs
+@@ -107,7 +107,7 @@ impl RotorDeformation {
+         if wall.iter().all(|v| *v == vec3::ZERO) {
+             return Ok(None);
+         }
+-        let smooth = if self.independent {
++        let smooth = if self.independent && x0.is_empty() {
+             smooth_displacement_rounded
+         } else {
+             smooth_displacement
