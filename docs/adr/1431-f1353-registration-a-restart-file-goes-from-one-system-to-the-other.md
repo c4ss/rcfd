@@ -78,3 +78,8 @@ some 1e-6. The first keeps the change of position itself far below any input tha
 **Decision rule.** Done if every row holds and the mutations are caught. Else partial.
 
 **Not covered.** The 120 mm fan with the two `offset_seam` constructions (above). macOS and other processors. Interpolation from a source case (`interpolate_from`, `restart.source_case`), stores of time series and design states, which compare the hash as before. That a continued run has the bits of a run on one system: the solver itself calls the C library, so it cannot.
+
+## Amendment 1 (2026-12-23), written before the corrected run: an assertion of the test, not of the table
+
+The first run on Windows at c5280baf8 passed A2, A3, N1 to N4 and the command line's B1, and stopped A1 at its first file. The test also asked `Simulation::iteration()` for 12 right after loading. This function gives the number of the last step that this process made, so it is 0 after every restart until a step is made, on the base as well. Row A1 of the table does not ask
+for it. The assertion goes; in its place the file that the test saves right after loading must hold the count 12, which is the count the solver goes on from. No limit, no row and no product code changes. The other rows are not run again for this on Windows; the whole file runs on Linux in E1.
