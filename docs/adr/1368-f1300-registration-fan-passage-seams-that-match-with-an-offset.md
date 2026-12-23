@@ -174,3 +174,64 @@ Searched with the model, mesh only, no flow: the smallest sine of a corner with 
 What this does to S2: the matching mesh is valid but still has one sharp corner, so "at most 1.1 times its error" is not a hard test. The error of the same swirl on the same blade with the older matching construction `smoothed` (`n_nose` 6 for it, as it folds with few) is therefore printed beside it, as an ignored test without a limit.
 
 The corrected run is one run of N2, S1 and S2 with P2. The passed rows are not run again for the decision.
+
+## Addendum 1 (2026-12-23): results
+
+Registered run on a9deb906b: Q, B, P1, W, F. Corrected run of N2, S1, S2 and P2 on 2b4ead11e (amendment 2). The library is the same in both. Release, two test threads, own target folder; clippy came first and changed three forms without a change of behaviour.
+
+| Id | Limit | Measured (default, `rom_reference`) | Met |
+| --- | --- | --- | --- |
+| Q1 | `<= 70` degrees | 67.39, 58.98 | yes |
+| Q2 | `<= 4` | 1.41, 2.29 | yes |
+| Q3 | `<= 70` | 55.2, 50.4 | yes |
+| Q4 | `<= 1000`; none | 118.6, 174.2; none | yes |
+| B1 | worst step `>= beta - f` | above it by 15.7 (60 walks), 59.9 (3 walks) | yes |
+| B2 | 4 degrees | 1.2 (default fan alone) | yes |
+| B3 | 26, 45; `> 61`, `> 77`; `< 50` | 26, 45; 62.0, 77.6; 47.0, 46.9 | yes |
+| P1 | 1e-12 m; all | 1.8e-16 m at most; 1848 and 1050 pairs, all | yes |
+| P2 | 1e-12 | worst pair 1.2e-17 (mass), 1.8e-17 (momentum) | yes |
+| S1 | 1e-8 | offset 0: 3.2e-15; offset 9: 2.7e-15 | yes |
+| S2 | 1.1 times | largest 0.594 (0.0609 against 0.1024 m/s), mean 0.599 | yes |
+| W1 | 1e-9 | 1.6e-13 | yes |
+| W2 | 0.2 percent | -0.012, -0.004 | yes |
+| N1 | 0 failed | 0 failed; beside the registered files also `rcfd-api` library (169), `fan_cgrid_case`, the schema and byte-identity tests of ADR 0730, `case_facts_estimate_files_adr0844`, `c_grid_angle_f1267`, `tutorials` and `inspect_mesh_families_f1158`; `fan_cgrid.rs` changes one visibility | yes |
+| N2 | the named key | all three | yes |
+| F1, F2 | equal | equal; 102420 and 121572 cells | yes |
+
+**The mesh, without a limit:**
+
+| | `ComputerFan::default()` | `rom_reference()` |
+| --- | --- | --- |
+| cells | 102420 | 121572 |
+| smallest volume | 7.11e-14 m3 | 7.01e-14 m3 |
+| shortest edge | 7.70e-6 m | 7.70e-6 m |
+| first centre from the blade | 2.04e-5 to 2.50e-5 m | 2.05e-5 to 2.51e-5 m |
+| first centre from hub and shroud | 2.50e-5 m | 2.50e-5 m |
+| volume ratio | 14.2 | 12.6 |
+| mean angle; faces above 60 degrees | 13.0; 219 | 10.6; 0 |
+
+**The coarse counts of ADR 0118**: default fan 14813 cells, 72.5 degrees, skewness 1.65; `rom_reference()` 16853 cells, 65.2, 4.08. So neither fan is inside both limits there, as said before the run. The model's 85 to 87 degrees on these counts are not the same measure: its worst faces are blade faces against the centre of their own cell, which `check_mesh` does not count. On the registered counts the model's largest angle with those faces included is 67.4 and 61.4.
+
+**Beside S2**, the older matching construction `smoothed` on the same blade (18123 cells, 62.8 degrees, no fold): the same swirl errs by 2.34 m/s at most and 0.128 in the mean, more than either mesh of S2. Why was not looked into; one case.
+
+**B1 has little force.** The worst step lies far above the bound, because the crossed lines turn by 29 to 62 degrees. The bound is not violated, but it is not what limits these meshes; B2 and B3 are the checks of the offset itself.
+
+**Mutations**, on a scratch copy of 2b4ead11e: MU1 caught (offset 0 is refused as folded); MU2 caught, but by the generator, which then lists a face that is no free boundary face, before the test compares anything; MU3 caught by W1; MU4 by F2. 4 of 4. Because MU2 did not reach the comparison of P1, a fifth was added: one seam node moved by 1e-9 m. P1 catches it (1.0e-9 against 1e-12).
+
+**Beside it:** clippy of `rcfd-mesh` and `rcfd-api`, all targets, `-D warnings`: clean. Inventory: regenerated with this branch's own binaries, no difference from the committed file (one appended enum value; the maintainer's standing answer of 2026-12-17). Its vitest was not run: no `node_modules` here. `docs_site`: passed.
+
+**Deviations.** Amendment 2. The row of `mesh_preview.rs` in the audit table reads `fan_cells`; that function is unchanged now, and a new `offset_seam_cells` beside it gives the count, so that the mutation patch of `case_facts_estimate_cgrid_adr0846` still applies. `fan_case.rs` was arranged likewise for the patch of `c_grid_angle_f1267`.
+
+**Cost.** S1 and S2 take about 7 minutes together with two threads and are not ignored; the lead may want S2 ignored in the daily run.
+
+**Not claimed**: accuracy of a flow with a blade, turbulence, other fans or counts. The default margin is 2.6 degrees.
+
+Size (actual): done; 2; 0; 0; not measured
+
+**Decision by the rule: done.** Every row with a limit is met and every mutation is caught. Two set-ups were corrected openly after the first run, before any of their limits had been measured; if the lead reads "one registered run" otherwise, N2, S1, S2 and P2 are the rows concerned.**
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1368, 2026-12-23, done: mesh.fan.c_grid_construction = "offset_seam" builds a fan passage whose periodic seams match with an offset along the blade, taken from pitch and stagger. ComputerFan::default() comes to 67.4 degrees and a skewness of 1.41 (102420 cells), rom_reference() to 59.0 and 2.29 (121572 cells); matching seams stood at 81 and could not go below the stagger. Seam nodes and faces are exact rotation images, the fluxes of every pair cancel to 2e-17, a uniform flow is exact to 3e-15 and a solid-body swirl errs 0.6 times as much as with matching seams. The solver is unchanged. It does not hold on coarse counts (72.5 degrees at 15000 cells), and no flow with a blade was run.
