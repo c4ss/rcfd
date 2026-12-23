@@ -126,3 +126,58 @@ D2 to D4 stay as registered.
 - The cost of `tvd_van_leer` in the text of `SV309` is that against `linear_upwind` on the two meshes on which that converged.
 - New row **R6** (clause c, D3): that channel through `runctl::drive`, at most 5 iterations: one `warning` at iteration 3 for omega, the sentence in the reason, state `not_converged` and exit code 5 as without it. Limit: exact.
 - R4 uses `time_scheme = "euler"` and a rotor whose angle is an expression, since the annulus takes no boundary value that changes in time and such a motion needs Euler. Stage 1 (row XO) has the runaway with Euler too.
+
+
+## Addendum 1 (2026-12-23): results
+
+Library of the runs: 23c72768b, the only library commit; the next one changes the line breaks of one expression in `runctl.rs`.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| X | a cause whose removal alone keeps omega below 1e4 | XC 179, XE 163, against 7.8e80; amendment 1 | yes |
+| R1 | exact | one warning at step 23 (omega 2.55e10, limit 1.8e6), in the reason, the `finish` event, the report and the status; `finished`, exit 0 | yes |
+| R2 | exact | `tvd_van_leer`, 60 steps: nothing said | yes |
+| R3 | exact | k, omega, epsilon, nuTilda named at the next iteration; NaN and infinity on the watch itself (amendment 2) | yes |
+| R4 | equal text | base and head: `diverged`, exit 6, step 29, the same reason; the files are equal but for the report page, which has the new line | yes |
+| R5 | exact | one line in the session's log and one `warning` event | yes |
+| R6 | exact | omega 1.54e12 at iteration 3; `not_converged`, exit 5 | yes |
+| T | no value above 1 | the largest is 1.9e-3 (omega in the first sweep of `flat_plate_sst`); k 1.0e-3, epsilon 1.0e-3, nuTilda 1.0e-3. 164 test files of rcfd-turb, rcfd-api, rcfd-cli, rcfd-runner and rcfd-workspace ran, all passed; 2558 watches, in 102 of them. Their ignored tests did not run | yes |
+| B1 | equal bytes | 18 cases: every file, the standard output and the exit code equal. `SV309` is on the standard error only | yes |
+| B2 | 0 failed | rcfd-api with its lib tests 1062 passed, rcfd-turb 70, rcfd-cli 41, rcfd-mcp 313, rcfd-workspace 46, rcfd-runner 11, `docs_site` 2. **10 failed**, all in `solid_reads_motion_history_f1074` | but for 10 that fail on the base too, see below |
+| W | exactly as D4 | 14 schemes x 8 models; the fix silences it | yes |
+| A | recorded; every run converged | below; 11 of 12 converged | **no**, `linear_upwind` on 160 x 64 |
+| Q | clean | rustfmt and clippy clean; `process_report.py --check` names `docs/adr/index.md` only | yes |
+
+**A.** Wall drag, and largest k at the outlet:
+
+| Cells | `upwind` | `tvd_van_leer` | `quick` | `linear_upwind` |
+| --- | --- | --- | --- | --- |
+| 40 x 16 | 0.039776, 0.013437 | 0.039961, 0.013439 | 0.040029, 0.013454 | 0.040384, 0.013512 |
+| 80 x 32 | 0.020144, 0.010462 | 0.020313, 0.010483 | 0.020589, 0.010529 | 0.021042, 0.010613 |
+| 160 x 64 | 0.009165, 0.008255 | 0.009273, 0.008274 | 0.009522, 0.008316 | **ran away at iteration 3** |
+
+Against `linear_upwind`, `tvd_van_leer` changes the drag by 1.0 % and 3.5 % and k by 0.5 % and 1.2 %. The estimate, below 1 %, was too low. The mesh changes the drag by about half each time, so these meshes are far from converged and the table says which scheme differs by how much, not which one is right.
+
+**Mutations.** Four of four caught; the control passed first in the same copy. MA: R1, R3, R5, R6. MB: W. MC: R1, R3, R4, R5, R6. MD: R4. MA and MB are committed beside the test.
+
+**By clause.** (a) amendment 1. (b) W, and A in the text of `SV309`. (c) R1, R3, R5, R6. (d) R2, R4, B1, B2, T. (e) T. (f) `docs_site` and the pages `case-schema.md`, `run-control.md`, `dynamic-mesh.md`.
+
+**Deviations.** Amendments 2 and 3. The report of row A ran before the text of `SV309` was written, as planned, and is an ignored test of the new file. The first registered run of R5 read the log of the session only; the check of the event was added to the test after it, and the whole file passed again. **The 10 failures** are the refusal of a rotor motion by F-1327 (ADR 1398): the same 10 tests of that file fail in the base 0305e74f5 without this branch, with the same message. The repair, 4137bfa72, is on the lead's branch and not in the base.
+
+Size (actual): partial; 0; 1; 0; about 600000
+
+**Decision by the rule: partial**, because row A's "every run converged" is missed by one run. That run is an instance of the defect this item is about, and the new watch names it at iteration 3. It is not made an ignored test, since R6 holds the same run with its right outcome. Nothing of the function is missing.
+
+## Open questions for the maintainer
+
+None. That a run which ran away is not stopped follows from "a run that ends with a message today keeps it"; the follow-up offers a stop as an option.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1415, 2026-12-23, partial by its registered rule: one of the twelve runs of row A did not converge, because it ran away itself; the function is complete. With turbulence.convection = linear_upwind omega of k-omega SST runs away for two reasons together: the extrapolated face value of omega falls below zero beside the steep fall off the wall, so the cell drops to the floor of 1e-10, and the cross-diffusion source, divided by omega there, becomes 1e10. Removing either one keeps omega bounded; the time step, the time scheme, the outer iterations, the wall value of omega and the scheme of k do not matter. It needs no sliding mesh: a steady channel of 160 x 64 cells runs away at iteration 3. The check of a case now warns (SV309) of the four schemes without a limiter, central, blended, linear_upwind and quick, and names tvd_van_leer, which changed the wall drag of that channel by 1.0 and 3.5 % against linear_upwind where the mesh changed it by 48 %. A run whose k, omega, epsilon or nuTilda passes 1000 times what its start, its boundary values and the speed of the flow explain says so once during the run and in the reason at its end, in the report, the status and the service; it is not stopped, and state and exit code stay. Numbers and output files of runs in range are equal byte for byte. In all tests with a turbulence model the largest value was 0.0019 of its limit. No opt-in cures linear_upwind itself. Four of four mutations caught.
+
+> Gap: A run that ran away still ends as finished with exit code 0, so a script that reads only the exit code does not see it. linear_upwind for the turbulence has no limiter of its own; the warning names other schemes. The accuracy of tvd_van_leer against linear_upwind on the finest mesh of row A is not known, since linear_upwind ran away there. Low values and the stresses of the Reynolds stress model have no limit.
+
+> Follow-up `turbulence-runaway-stop` (A run whose turbulence quantities ran away can end with its own state and exit code; after F-1340): Every limit not stated here is registered in the ADR before the run. An opt-in, off by default, ends a steady or transient run at the first iteration or step at which the watch of ADR 1415 finds a quantity outside its range, with state diverged, exit code 6 and the sentence as the reason. On the annulus and on the steady channel of ADR 1415 the run ends at step 23 and at iteration 3. A run in range gives the same bytes with and without the key, and without the key every bit stays. An existing test or golden that pins the outcome is not changed.
