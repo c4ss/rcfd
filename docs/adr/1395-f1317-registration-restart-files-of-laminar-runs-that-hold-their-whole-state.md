@@ -349,3 +349,36 @@ An inert species of a mechanism cannot be told from a reacting one by the case t
 | SK4 | c | closed cavity, `simplec`: a species with chemistry and no fixed value; a scalar with a `source_udf` and no fixed value. In R1a: file written, `meta.not_held` right, one warning at the end of each run and one at the continued run; all of them say that the level is only kept if the sink sets it, and those of the other cases of R1a do not | as said | amended clause c, the lead's word | as said | exact | code verification |
 
 SK4 makes no claim that such a continued run reaches the same solution; the words say that this is open. **Mutation** MU11: the open case is worded like a scalar with a fixed value (SK4). Decision rule: as in amendment 4, with SK4.
+
+## Addendum 2: results of amendments 3 to 5 (2026-12-23)
+
+Code 0356a302d (on ecaff66a6 and aeef5e5e9). Logs 41 to 43 and 20 to 27 in the scratch folder. **Every row is met.** Addendum 1 stays as written; where it says that a mixing plane is not held or refused, or that X is missed, this addendum replaces it.
+
+| Row | Result |
+| --- | --- |
+| MX1 | steady `simplec`, `pimple` and `piso`, each with `every` 1 and 5: 0 differing parts, six of six |
+| MX2 | `mixing.u` and `mixing.p` matter in all six cases, `mixing.count` in the three with `every` 5; a wrong length is refused by name |
+| MX3 | old files, steady and `pimple`, `every` 1 and 5: 0 differing fields against the old program, one warning that names the mixing plane. The old program reads the new files, exit 0, no word, 0 differing fields from its own file. `piso` was not compared here |
+| BR | bits equal; without `lagged.body_ratio` 4 parts differ with the oblique driver and none with the parallel one |
+| R1b' | refused with the reason: the scalar without any value or sink, the dynamic mesh |
+| SK1 | velocity and pressure 0, scalar 1.1e-15 (limit 1e-8) |
+| SK2, SK3 | met |
+| SK4 | met: file, names, warnings, and the words that the level is only kept if the source sets it |
+| X' | 0 failed of 482 tests in 44 result blocks, 28 ignored as before; `baseline_hashes` unchanged; O1 to O4 of addendum 1 repeated with the new program, same results |
+| Clippy, rustfmt | clean |
+
+**Mutations**: MU8 and MU9 caught by MX1, MU10 by SK1 and R1a, MU11 by R1a. With addendum 1: 11 of 11.
+
+**The existing test**: line 473 of `turbulent_restart_f1314.rs` has the text of addendum 1, because the file format was extended; note in ADR 1383. The test had not landed on `main`.
+
+**Decision by the rule: done.** The drifting scalar without any value or sink, the finding of addendum 1, is F-1330 now.
+
+Size (actual): done; 5 amendments; 0 heavy runs; 1 question; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+These replace the entries of addendum 1.
+
+> status: done
+
+> ADR 1395, 2026-12-23, done: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, a mixing plane (steady and transient), relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential or two-way particles are still written, and both runs say what is missing and what it starts from; if only chemistry or a user function can set the level of a scalar, they say that this is open. Refused with the reason: a scalar without any fixed value or sink, and a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 11 of 11 mutations caught.
