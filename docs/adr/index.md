@@ -1030,7 +1030,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (119)
+## Quality, docs and validation (120)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1153,6 +1153,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | done |
 | [1380](1380-f1311-registration-the-integration-tests-on-linux.md) | F-1311 registration: the integration tests on Linux | REGISTERED | 2026-12-23 | 1 | F-1311 | done |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | done |
+| [1442](1442-f1318-registration-a-changed-rust-file-selects-the-walks-over-every-crate.md) | F-1318 registration: a changed Rust file selects the tests that walk the Rust files of every crate | REGISTERED | 2026-12-23 | 1 | F-1318 | todo |
 
 ## Records with no item in the file name (292)
 

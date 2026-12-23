@@ -1,0 +1,15 @@
+# expect-fail: python scripts/test_select_tests_f1318.py
+diff --git a/scripts/select_tests.py b/scripts/select_tests.py
+index 645d38870..769ade205 100644
+--- a/scripts/select_tests.py
++++ b/scripts/select_tests.py
+@@ -453,7 +453,8 @@ def select(files, model, srcs, unread=(), pins=()):
+                 named.append((hits, f"compiled in: {f}"))
+             if instead:
+                 narrowed.add(f)
+-            (named if instead else walks).extend((ts, f"{p} walks the Rust files ({f})") for p, ts in walkers)
++            if instead:
++                named.extend((ts, f"{p} walks the Rust files ({f})") for p, ts in walkers)
+     for f in files:
+         c = crate_of[f]
+         cdir = crates[c]["dir"].rstrip("/") if c else ""
