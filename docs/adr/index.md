@@ -1121,7 +1121,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (290)
+## Records with no item in the file name (291)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1415,3 +1415,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1382](1382-f1313-registration-first-order-in-time-of-the-turning-reference.md) | F-1313 registration, stage 1: why the reference of ADR 1356 is first order in time |  |  | 2 |  |
 | [1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md) | F-1314 registration: checkpoint and restart of the k-omega SST and k-epsilon state | REGISTERED | 2026-12-23 | 1 |  |
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 |  |
+| [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 |  |
