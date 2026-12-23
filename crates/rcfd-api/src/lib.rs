@@ -44,6 +44,7 @@ pub mod motion_outcomes;
 pub mod motions;
 pub mod particle_coupling;
 pub mod particle_run;
+mod outer_opts;
 pub mod particles;
 pub mod periodic_pairs;
 pub mod phase_change;

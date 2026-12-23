@@ -161,6 +161,12 @@ impl Simulation {
                 if let Some(t) = &self.timectl {
                     c.put_f64s("stepctl", &t.ctl.to_f64s());
                 }
+                // ADR 1388 D4: only with solver.outer_tolerance and a window; pairs of step number and change
+                let firsts = s.outer_scale_history();
+                if !firsts.is_empty() {
+                    let flat: Vec<f64> = firsts.iter().flat_map(|&(n, d)| [n as f64, d]).collect();
+                    c.put_f64s("outer_firsts", &flat);
+                }
             }
             _ => {
                 return Err(Error::Other(
@@ -200,6 +206,10 @@ impl Simulation {
                     unreachable!("checked by transient_restartable")
                 };
                 s.restore(&st)?;
+                if c.get("outer_firsts").is_some() {
+                    let flat = c.get_f64s("outer_firsts")?;
+                    s.set_outer_scale_history(flat.chunks_exact(2).map(|e| (e[0] as usize, e[1])).collect());
+                }
                 if let Some(t) = &mut self.timectl {
                     if c.get("stepctl").is_some() {
                         t.ctl.restore_f64s(&c.get_f64s("stepctl")?).map_err(Error::Other)?;
