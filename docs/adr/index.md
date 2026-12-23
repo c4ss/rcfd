@@ -1121,7 +1121,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (294)
+## Records with no item in the file name (295)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1417,5 +1417,6 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 |  |
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 |  |
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 |  |
+| [1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) | F-1317 registration: restart files of laminar runs that hold their whole state | REGISTERED | 2026-12-23 | 2 |  |
 | [1399](1399-f1325-registration-a-first-cell-height-that-fits-the-tip-gap.md) | F-1325 registration: mesh.fan names a first cell height that fits when the wall layers do not fit the tip gap | REGISTERED | 2026-12-23 | 1 |  |
 | [1403](1403-f1331-registration-the-velocity-residual-that-stands-still-beside-a-symmetry-plane.md) | F-1331 registration: the velocity residual that stands still beside a symmetry plane |  |  | 1 |  |

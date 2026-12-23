@@ -397,6 +397,59 @@ pub struct ScalarState {
     balance: String,
 }
 
+/// What sets the level of a steady scalar or transported species: a run that starts one without a level anew has another solution
+/// (ADR 1395, amendments 4 and 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Level {
+    /// A fixed value on a boundary or in a zone, or a linear sink.
+    Set,
+    /// Perhaps the source of the chemistry or of a user function; the case does not show it.
+    Open,
+    /// Only the start.
+    Start,
+}
+
+/// The weakest [`Level`] of the scalars and transported species of the case.
+pub(crate) fn weakest_level(case: &Case) -> Level {
+    let balance = balance_of(case);
+    let held_in_zone = |n: &str| {
+        crate::zone_sources::names(case).iter().any(|z| {
+            gs(case, &format!("zone_sources.{z}.target")) == n
+                && (gs(case, &format!("zone_sources.{z}.kind")) == "fixed_value"
+                    || gf(case, &format!("zone_sources.{z}.linear_coefficient")) > 0.0)
+        })
+    };
+    let of = |section: &str, n: &String| {
+        let patches = case
+            .tree
+            .names(&format!("{section}.{n}.boundaries"))
+            .unwrap_or_default();
+        let fixed = |b: &String| gs(case, &format!("{section}.{n}.boundaries.{b}.type")) == "fixed";
+        if patches.iter().any(fixed) || held_in_zone(n) {
+            return Level::Set;
+        }
+        let source = if section == "species" {
+            crate::chemistry::enabled(case)
+        } else {
+            !gs(case, &format!("scalars.{n}.source_udf")).is_empty()
+        };
+        if source {
+            Level::Open
+        } else {
+            Level::Start
+        }
+    };
+    let mut weakest = Level::Set;
+    for section in SECTIONS {
+        for n in section_names(case, section) {
+            if section != "species" || n != balance {
+                weakest = weakest.max(of(section, &n));
+            }
+        }
+    }
+    weakest
+}
+
 fn boundary_condition(
     case: &Case,
     geom: &FvGeometry,

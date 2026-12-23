@@ -318,7 +318,9 @@ the server process. Their arguments, the study folder and the store are the same
   Studio's run list (ADR 0123, ADR 0133; not checked again by F-274's tests).
 * The result adds `evaluator` (`runner`), `runs` (at most 50 objects {`run`, `variant`, `condition`, `state`} of the runs this
   call made or adopted, with `continue_from` for a continued run and `adopted: true` for an adopted one), `runs_total` (the runs
-  it submitted) and `runs_adopted`.
+  it submitted) and `runs_adopted`. A continued run whose start file lacks a state between iterations that its case reads (a file
+  of an rcfd from before F-1317, or scalars) has the names in `start_lacks`, and its condition says it in its message; the
+  `solver_version` that identifies a run does not tell such runs apart, so an adopted one says it too (ADR 1395).
 
 Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-runs-that-continue-from-a-previous-run-with-a-step-cap.md)):
 

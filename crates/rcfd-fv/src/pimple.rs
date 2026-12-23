@@ -963,6 +963,35 @@ impl CorrectorRecord {
         self.fired = false;
     }
 
+    /// The state a restart file holds (ADR 1395): the count in use, the schedule and the growth monitor (`NaN` for none), and the
+    /// mode of the last estimate.
+    pub fn restart_state(&self) -> (Vec<f64>, Vec<f64>) {
+        let n = |x: Option<usize>| x.map_or(f64::NAN, |v| v as f64);
+        let state = vec![
+            self.current as f64,
+            n(self.last_estimate),
+            n(self.last_trigger),
+            self.growth_run as f64,
+            self.last_change.unwrap_or(f64::NAN),
+            f64::from(u8::from(self.fired)),
+            self.last_dt.unwrap_or(f64::NAN),
+        ];
+        (state, self.mode.clone().unwrap_or_default())
+    }
+
+    /// Take the state of [`restart_state`](Self::restart_state).
+    pub fn restore_state(&mut self, v: [f64; 7], mode: Vec<f64>) {
+        let some = |x: f64| (!x.is_nan()).then_some(x);
+        self.current = v[0] as usize;
+        self.last_estimate = some(v[1]).map(|x| x as usize);
+        self.last_trigger = some(v[2]).map(|x| x as usize);
+        self.growth_run = v[3] as usize;
+        self.last_change = some(v[4]);
+        self.fired = v[5] != 0.0;
+        self.last_dt = some(v[6]);
+        self.mode = (!mode.is_empty()).then_some(mode);
+    }
+
     /// Forget the schedule (a restored or reinitialised state): the next step at or after `start` estimates afresh.
     fn reset_schedule(&mut self) {
         self.last_estimate = None;

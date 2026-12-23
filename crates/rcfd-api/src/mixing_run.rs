@@ -209,6 +209,8 @@ pub struct MixingRun {
     p_up: Vec<f64>,
     change: f64,
     exchanges: usize,
+    /// Iterations or steps before the solver's own record began, modulo `every` (a continued run, ADR 1395).
+    offset: usize,
 }
 
 fn radius(origin: Vec3, axis: Vec3, x: Vec3) -> f64 {
@@ -283,12 +285,71 @@ impl MixingRun {
             p_up: Vec::new(),
             change: 1.0,
             exchanges: 0,
+            offset: 0,
         })
     }
 
     /// Is an exchange due before the iteration after `completed` finished iterations?
     pub fn due(&self, completed: usize) -> bool {
-        completed % self.every == 0
+        (completed + self.offset) % self.every == 0
+    }
+
+    /// What the next exchange reads from the last one, by section of a restart file with its length (ADR 1395 amendment 3), after
+    /// `completed` iterations of the solver's own record. The arrays are empty before the first exchange.
+    pub(crate) fn restart_state(&self, completed: usize) -> [(&'static str, Vec<f64>, usize); 3] {
+        let phase = (completed + self.offset) % self.every;
+        [
+            (
+                "mixing.u",
+                self.u_dn.iter().flatten().copied().collect(),
+                3 * self.dn_faces.len(),
+            ),
+            ("mixing.p", self.p_up.clone(), self.up_faces.len()),
+            (
+                "mixing.count",
+                vec![self.change, self.exchanges as f64, phase as f64],
+                3,
+            ),
+        ]
+    }
+
+    /// Take one section of [`restart_state`](Self::restart_state), of the right length; the solver's own record now has
+    /// `completed` entries.
+    pub(crate) fn restore_state(
+        &mut self,
+        geom: &FvGeometry,
+        u: &mut VectorField,
+        p: &mut ScalarField,
+        completed: usize,
+        section: &str,
+        v: &[f64],
+    ) {
+        // the patches were found when the plane was built, so the conditions can be set
+        match section {
+            "mixing.u" => {
+                self.u_dn = v.chunks_exact(3).map(|x| [x[0], x[1], x[2]]).collect();
+                let _ = self.install_velocity(geom, u);
+            }
+            "mixing.p" => {
+                self.p_up = v.to_vec();
+                let _ = self.install_pressure(geom, p);
+            }
+            _ => {
+                self.change = v[0];
+                self.exchanges = v[1] as usize;
+                self.offset = (v[2] as usize + self.every - completed % self.every) % self.every;
+            }
+        }
+    }
+
+    fn install_velocity(&self, geom: &FvGeometry, u: &mut VectorField) -> rcfd_core::Result<()> {
+        let values = Profile::PerFace(self.u_dn.clone());
+        u.set_bc(geom, &self.dn_patch, Box::new(FixedValue(values)))
+    }
+
+    fn install_pressure(&self, geom: &FvGeometry, p: &mut ScalarField) -> rcfd_core::Result<()> {
+        let values = Profile::PerFace(self.p_up.iter().map(|&v| [v, 0.0, 0.0]).collect());
+        p.set_bc(geom, &self.up_patch, Box::new(FixedValue(values)))
     }
 
     /// Update both patches from the current fields. Errors carry the prefix `mixing_plane:`.
@@ -310,6 +371,8 @@ impl MixingRun {
         if self.u_dn.is_empty() {
             let ub = u.boundary_values(geom);
             self.u_dn = self.dn_faces.iter().map(|&f| ub[f - ni]).collect();
+        }
+        if self.p_up.is_empty() {
             let pb = p.boundary_values(geom);
             self.p_up = self.up_faces.iter().map(|&f| pb[f - ni]).collect();
         }
@@ -350,12 +413,7 @@ impl MixingRun {
             );
         }
         let change_u = num / den.max(1e-300);
-        u.set_bc(
-            geom,
-            &self.dn_patch,
-            Box::new(FixedValue(Profile::PerFace(self.u_dn.clone()))),
-        )
-        .map_err(wrap)?;
+        self.install_velocity(geom, u).map_err(wrap)?;
         // backward: the downstream inlet faces (installed velocity, extrapolated pressure) give the pressure of the outlet
         let pbc = pressure_bc(geom, u, p);
         let pb = boundary_values(geom, &pbc.coeffs, &p.values);
@@ -386,9 +444,7 @@ impl MixingRun {
             self.p_up[k] += self.relax * (passed[k].p - self.p_up[k]);
         }
         let change_p = num / den.max(1e-300);
-        let prof: Vec<Vec3> = self.p_up.iter().map(|&v| [v, 0.0, 0.0]).collect();
-        p.set_bc(geom, &self.up_patch, Box::new(FixedValue(Profile::PerFace(prof))))
-            .map_err(wrap)?;
+        self.install_pressure(geom, p).map_err(wrap)?;
         self.change = change_u.max(change_p);
         self.exchanges += 1;
         Ok(())
