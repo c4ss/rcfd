@@ -153,3 +153,17 @@ The lead decided D5: `crates/rcfd-api/tests/sector_as_annulus_flow_f1293.rs` cam
 With the old text, W1 failed for `linear_upwind` and `quick` and for the 11 gradient schemes of k and omega, where the warning is now silent, and W5 failed because there is no message to read. Both are the reason registered. **W4 did not fail, against what I registered in D5 and in row B**: it compares the warning with the measured difference and does not read `due_for`.
 
 The edit loosens an expectation, so a planted fault must show that the test still catches a warning that is missing where it is due: MG, `SV304` silent for `tvd_minmod` at 60 degrees. W1 of that file must fail.
+
+**Correction to D5 and to row B (2026-12-23).** They say that W1, W4 and W5 fail until D5 is decided. That is wrong for W4. It does not read `due_for`, it passed with the old text, and it must pass with the new one.
+
+## Amendment 3 (2026-12-23): interior faces keep the code of main; a check that the two paths agree; before any run of it
+
+My code had moved the gradient schemes of `face_value` into a function shared with the coupled faces. The committed mutation patch of F-028 (ADR 1331), which is on main, then no longer applied, and I had refreshed it. That needs the maintainer's word, which there is not. By the lead's decision:
+
+- the patch is again the one of origin/main, byte for byte;
+- `face_value` is again that of main. `gradient_scheme_value` serves the coupled faces only. The price is that the formulas stand twice;
+- **I1**, new, a unit test in `convection.rs` because the function is not public: on every interior face of a graded sector mesh, for both flow directions and all 11 schemes that need a gradient, `gradient_scheme_value` gives the bits of `face_value`. Kind: code verification; estimate: equal; margin: exact.
+- **Mutation MI**: `gradient_scheme_value` with 0.126 for 0.125 in `quick`. I1 must fail.
+- The F-028 patch is run again: it must be caught.
+
+The formulas are the same operations in the same order, so I expect no bit to move. Since the library changes, all rows and suites are run again on the new code: G1 to G4, C1, L, N, W1, K1, V, K2 and B. No limit changes. E, the heavy record, is not repeated.
