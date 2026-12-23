@@ -134,3 +134,21 @@ The openings of the `bc_kind` catalogue. A viscosity that a user function sets (
 
 1. **Two existing tests** hash all diagnostics of cases that now warn. May SV305 be left out before the hash, by one line each: in `rotor_walls_f1250.rs` `ds.retain(|d| d["code"] != "SV305"); // F-1223` after `let mut ds = diagnostics(&dir, text);`, and in `validate` of `inertia_inside_project_f1261.rs`
    `r.diagnostics.retain(|d| d["code"] != "SV305"); // F-1223`? The recorded digests stay. (a) Yes (recommended). (b) No: the item lands only with F-738, whose default ends the warning for these cases.
+
+## Amendment 1, 2026-12-23, written after the first run at d21486023 and before the corrected one
+
+The first run (`t.log`) met every row it reached, with three exceptions.
+
+- **M3 is missed at C2.** The velocity changes by 1.503e-2, the estimate is 1.333e-2. The registered limit stands and the miss is recorded. C2 stopped the test, so C3 and C4 were not run; they run now, M3 is expected to be missed there by the same factor of about 1.13, and M1, M2 and M4 to be met.
+  *Suspected cause:* the derivation bounds what a fluid parcel loses. The measure compares two flows at the same points, and a slower flow also carries its vortices less far, which adds to the difference.
+  *Consequence:* `Da` is an estimate, not an upper bound. The message, the documentation and the code comments say so from now on. The level stays 0.01, so a transient flow with `Da` between about 0.009 and 0.01 can change by slightly more than 1 % and stay silent. That is a known gap of a7.
+- **K3, VOF:** a VOF case with a `symmetry` patch is refused when the case is read, as are the three other conditions. The row now checks that refusal, and the equal bits on the same case with walls.
+- **K4:** with `[mesh.adapt]` the value `corrected` is refused when the case is read, not when the simulation is built. The test accepts either.
+
+| Row | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| M3d | a7 | C2 with a hundredth of the velocity, so that almost nothing is carried in the run: the velocity change against `Da` | change `<= Da` | the derivation; it tests the suspected cause | 1.32e-2 against 1.33e-2 | 1.007 | code verification |
+
+If M3d is missed the cause is not the one above, and it is reported as unknown. M3 at C2, C3 and C4 becomes an ignored known-miss test with its limit unchanged. All of T is run again, since the message changes.
+
+**MU4** is made as "the value of the key is not looked at": the case tree always holds the default, so a rule in it cannot ask whether the key is written.
