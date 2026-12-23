@@ -124,3 +124,52 @@ All registered checks have run on 9f672a774 and its instrumented copy and met th
 The repeated A2 missed. At its start a check took 423 s, under full load, and the places of the 20 cancels are fractions of that one time. Then the load fell, the check became shorter than the later places, and it had answered before the cancel was sent. Those rows say nothing about a stop. The 14 cancels that met a running check all stopped it, after 792 ms at the longest. The set-up is defective: it takes the length of the check for constant on a shared machine. The run stays recorded as missed and its test stays as it is.
 
 - **A2b** (in place of the repeated A2; same case, same 20 places, same limit). When a check has answered before its cancel was sent, its duration becomes the new uncancelled time and the same place is tried again, three times at most. An answer after the cancel was sent counts as missed, and so does a place without a stop after three more tries. Every retake is printed. Test `a2b_a_transient_check_stops_anywhere_at_a_changing_load`; A1 and A2 take no retakes.
+
+## Addendum 1: results (2026-12-23)
+
+All numbers are measured in the release build on the shared machine, which was 64 to 100 % loaded. "First" is 9f672a774, "final" is the library code of 62d2a07a1 (amendment 4: one look moved). cf76d7314 adds only the test of A2b.
+
+| Check | Limit | First | Final | Met |
+|---|---|---|---|---|
+| A1 steady, 20 cancels | each at most 1000 ms, no answer | 20 of 20, longest 25 ms (check 37.1 s) | 20 of 20, longest 357.9 ms (55.5 s) | yes |
+| A2 transient, 20 cancels | the same | 20 of 20, longest 394.6 ms (218.4 s) | **14 of 20**: the other 6 came after the answer; longest 791.8 ms (423.1 s) | first yes, **final no** (set-up, amendment 5) |
+| A2b, in place of the final A2 | the same | – | 20 of 20, longest 584.4 ms (331.6 s, 1 retake) | yes |
+| A3 steady, longest gap + longest unwinding | 1000 ms | 393 + 5 = 398 ms | 370 + 34 = 404 ms | yes |
+| A3 transient | 1000 ms | 433 + 178 = 611 ms | 411 + 278 = 689 ms | yes |
+| A4 fast test | a quarter of the estimate | 18 ms (limit 706) | 62 ms (limit 2741) | yes |
+| A5 unit | freed aside only under a token | yes | yes | yes |
+| A6 replies against the base | equal bytes | 58 of 58 | 58 of 58 | yes |
+| A7 unedited tests | pass | all | all; 448 lib tests, `baseline_hashes` 3 of 3, `cancel_f1281` 9 of 9 | yes |
+| A8 cost, run of 200 steps on 32 x 32 | 1 % | 0.006 % (26 245 looks, 1.20 ns, 0.49 s) | 0.004 % (26 245 looks, 0.64 ns, 0.43 s) | yes |
+| A8 cost, checks at 1225 | 1 % | below 0.0001 % (26 826 and 81 986 looks) | the same | yes |
+| A10 run events | equal, at least 6 not empty | 9 of 9, all with the estimate | 9 of 9 | yes |
+| A10 replies | at least 6 with SV301 | 9 of 9 equal, **none with SV301** | the same | **no** (set-up, amendment 3) |
+| A10b replies | equal, at least 3 with SV301 | 9 of 9, 9 with SV301 | 9 of 9, 9 with SV301 | yes |
+
+**A9** (recorded, first commit, load 97 to 100 %, base against branch in pairs). Steady check: 46.3, 44.7 and 47.5 s against 36.6, 38.1 and 37.1 s; peak working set 3.69 against 3.33 GB. Transient check: 229.8 and 240.7 s against 222.3 and 218.6 s; 4.02 against 3.67 GB. Freeing aside does not raise the peak.
+
+**The machine during the repeated A2.** It ran from 08:03 to 09:22. The Studio phase of a push run went on beside it from about 08:42 to 09:11, so the two disturbed each other's times. The load fell in that time, which is what made its later cancels come too late.
+
+**Mutations.** Y1 (committed, as amendment 1 widened it) is caught by A4: longest stop 5506 ms (limit 768) and 1899 ms (limit 684). Y2 is caught by A5, both times.
+
+**Q1.** fmt and clippy of the six crates are clean. Every tracked mutation patch applies but `case_revisions_f1034.mutation.patch`, which waits for the maintainer (ADR 1370). `docs_site` passes. `roadmap_proposals.py check` answers `unknown-item`, because F-1303 is not in the roadmap of this base. `process_report.py --check` names only `docs/adr/index.md` as not current, which is the lead's.
+
+**Deviations:** amendments 1 to 5. A8's times of the work come from the instrumented copy, where the instrument lengthens them; the margin is above 100.
+
+**Not run:** the ignored records of the existing test files; Y1 as first registered; stops of `mesh.check` alone at 1.5 million cells (its work is part of both checks).
+
+**Decision by the rule: done.** On the final library code A1, A2b, A3 to A8, A10's events, A10b and Q1 hold, and both mutations are caught. The final A2 itself missed; A2b, registered before its run, decides in its place.
+
+**Size, actual:** done; 0; 8 heavy runs, where 3 were registered (A1 twice, A2 with A2b three times, A3 twice, A9); 0; bytes read not counted.
+
+## Open questions for the maintainer
+
+None from this ADR. The question on the F-1034 patch stands in ADR 1370.
+
+## For the lead: roadmap entries
+
+> F-1303: done.
+
+> Note: ADR 1384, 2026-12-23, done: a cancelled check of 1.5 million cells (1225 x 1225) stops within 1 s wherever the cancel comes. Steady, 20 cancels spread over the check: the longest stop 0.36 s; transient: 0.79 s over three runs (F-1281 measured up to 2.2 s and 117 s). The longest time between two looks at the cancel plus the longest unwinding is 0.40 s steady and 0.69 s transient. The pressure-lag estimate, the pressure solves and the AMG build now look for a cancel, and large lists of the mesh build are freed on another thread. Replies of uncancelled checks have the bytes of the base (58 of 58, and 9 of 9 that carry SV301), baseline_hashes passes unedited, and looking costs below 0.01 % of the time.
+
+> Follow-up: Stop the pre-run pressure-lag estimate when its question is settled. Deps F-1303. Acceptance: In a check of a transient case of 1.5 million cells the pressure-lag estimate takes at most a third of the time it takes today, measured in pairs on the same machine. SV301 is given for the same cases as before on the set-ups of ADR 0154, ADR 0160 and ADR 1384 A10b, and where it is given its number differs by at most 5 %. The adaptive corrector control and the in-step check keep their bits; baseline_hashes passes unedited.
