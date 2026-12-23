@@ -122,7 +122,7 @@ Product code of the commit "F-1334: format"; base 3cb7dd40b. The later commits c
 - A run of an older rcfd that is adopted has the shorter list only if its `check.json` lacks `rules`; the reply says so.
 - Studio (a6): no code in `apps/` reads these replies.
 
-Size (actual): done; 0; 4; 0; 130000
+Size (actual): done; 0; 0; 0; 130000
 
 ### For the lead: roadmap entries
 
