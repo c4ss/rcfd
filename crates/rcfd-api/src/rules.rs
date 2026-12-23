@@ -100,6 +100,19 @@ impl RuleDiagnostic {
         }
         v
     }
+
+    /// The diagnostic that [`RuleDiagnostic::to_json`] wrote; `None` for another object.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let text = |k: &str| v[k].as_str().map(String::from);
+        Some(RuleDiagnostic {
+            id: text("id")?,
+            severity: Severity::parse(v["severity"].as_str()?)?,
+            category: text("category")?,
+            path: text("path")?,
+            message: text("message")?,
+            fix: v.get("fix").cloned(),
+        })
+    }
 }
 
 impl std::fmt::Display for RuleDiagnostic {
@@ -590,6 +603,9 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     // ADR 0155 D6: MT101, emitted by code (not a data rule), only while the case rotates its mesh
     let mut mt = crate::mesh_transform::world_coordinate_warnings(case);
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
+    let broken = crate::sim::sector_not_annulus(case);
+    mt.extend(broken.into_iter().map(sector_not_annulus_rule));
+    mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -612,6 +628,36 @@ fn lagged_partner_rule(motion: &str) -> RuleDiagnostic {
              was wrong by 4.85e-2 where 2.15e-2 is allowed, ADR 1283); set {path} = \"implicit\""
         ),
         fix: Some(json!({"path": path, "value": "implicit"})),
+    }
+}
+
+/// SV304 (F-1293, ADR 1357 D6), emitted by code from the case alone: a setting with which `mesh.sliding.sector_as_annulus` does not
+/// make the sector the full annulus. A fix only for the diffusivity: a scheme is the user's choice.
+fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV304".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: path.into(),
+        message: format!(
+            "with this value of {path} the sliding sector does not equal the full annulus although \
+             mesh.sliding.sector_as_annulus = true: {why} (ADR 1357); set {path} = {keep} to make them \
+             equal, or accept the difference, measured on one mesh: {size}"
+        ),
+        fix: (path == crate::turb::PERIODIC_SEAM_KEY).then(|| json!({"path": path, "value": "pair"})),
+    }
+}
+
+/// SV307 (F-1327, ADR 1398 amendments 5 and 7), emitted by code from the case alone: the motion at `path` stops the run at a step
+/// after the first.
+fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV307".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path,
+        message,
+        fix: None,
     }
 }
 
@@ -774,6 +820,8 @@ pub struct SimFacts {
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
+    /// The steep faces of a steady `simplec` run with the gradient correction (SV306, ADR 1393).
+    pub steep: Option<crate::steep_faces::SteepFaces>,
 }
 
 impl SimFacts {
@@ -782,17 +830,19 @@ impl SimFacts {
         SimFacts {
             lag: sim.pressure_lag_preflight(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
+            steep: sim.steep_faces("simplec"),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301 then SV302 (ADR 0172 D2): they need a built simulation or its mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, then SV306 (ADR 0172 D2, ADR 1393): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }
+    out.extend(facts.steep.and_then(|s| s.rule()));
     out
 }
 

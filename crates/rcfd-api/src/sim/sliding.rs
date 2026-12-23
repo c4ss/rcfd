@@ -5,7 +5,8 @@
 //! With `mesh.generator = "annulus_3d_sector_cylindrical_interface"` (F-711, ADR 0646) the rotor sector turns against the
 //! stator sector of the same pitch through the periodic sliding interface of F-304 and F-704 (`rcfd_mesh::sliding_periodic`,
 //! `PeriodicSlidingInterface::mesh_turned`, `rcfd_fv::sliding_periodic`, `PimpleSolver::step_sliding_periodic`), any number
-//! of pitches, the rotor re-imaged by one pitch whenever its turned angle passes one.
+//! of pitches, the rotor re-imaged by one pitch whenever its turned angle passes one. A motion (`[mesh.sliding] motion`) may
+//! turn it either way (F-1327, ADR 1398: `mesh_turned_either_way`).
 //!
 //! With `mesh.generator = "box_2d"` (`periodic_x = true`; F-729, ADR 1035) the periodic channel is cut at `y = ly / 2`
 //! into a slider (the upper half) and a stator of the same period, and the slider slides along `+x` at
@@ -21,14 +22,16 @@ use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3;
 use rcfd_fv::motion_coupling::{step_implicit, RotationCoupling};
-use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
+use rcfd_fv::motion_mesh::{
+    set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair, TimeFn,
+};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
-use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, WRAP_A, WRAP_B};
+use rcfd_mesh::sliding_periodic::{reduced_either_way, PeriodicSlidingInterface, PeriodicSlidingMesh, WRAP_A, WRAP_B};
 use rcfd_mesh::{Mesh, Patch, PatchKind, Zone};
 use std::sync::Arc;
 
@@ -130,6 +133,13 @@ pub fn schema() -> Schema {
                 .hash_omit_default()
                 .write_omit_default()
                 .doc("Give the new interface faces of every step the old Rhie-Chow defect of the faces they overlap, per area (F-1289, ADR 1356; the opt-in of ADR 1340). With keep_interface_flux too, a rotor that starts smoothly after a rest has no pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst. Not with the planar slider, [dynamic_mesh.wall_displacement], solver.rhie_chow.step_consistent or time_advance = fractional_step. false = the defect is dropped"),
+        )
+        .field(
+            "sector_as_annulus",
+            Schema::boolean(false)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance with convection = linear_upwind, quick, central, upwind or blended (with a pitch of 90 degrees also the limited schemes) and, for k_omega_sst, turbulence.periodic_seam.diffusivity = pair; the warning SV304 names the settings with which it does not. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
         )
         .field(
             "pressure",
@@ -353,13 +363,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     let named = named(case);
     // ADR 1114 D2: a named pair is a full annulus pair, or a sector pair when declared (ADR 1231 D2); every other case
     // keeps its generator's name and messages
-    let generator = if named.is_some() && declares_sector(case) {
-        SECTOR_GENERATOR.to_string()
-    } else if named.is_some() {
-        GENERATOR.to_string()
-    } else {
-        get_s(case, "mesh.generator")
-    };
+    let generator = pair_generator(case, named.is_some());
     if let Some(n) = &named {
         out.extend(check_named(case, n));
     } else if get_s(case, "mesh.source") == "file" {
@@ -390,6 +394,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     }
     out.extend(check_keep_interface_flux(case));
     out.extend(check_carry_interface_defect(case));
+    out.extend(check_sector_as_annulus(case, generator == SECTOR_GENERATOR));
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
     if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
@@ -464,7 +469,154 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             format!("[mesh.sliding.planar] is for mesh.generator = \"{PLANAR_GENERATOR}\" only (the planar periodic slider, ADR 1035); remove the table"),
         ));
     }
+    // F-1327, ADR 1398 D4: only where nothing else is wrong, so that every value read below is one a run would take
+    if out.is_empty() {
+        out.extend(check_images(case, &generator, named.is_some()));
+    }
     out
+}
+
+/// The generator whose pair a case slides on: that of its kind for a named pair (`named`).
+fn pair_generator(case: &Case, named: bool) -> String {
+    if named && declares_sector(case) {
+        SECTOR_GENERATOR.to_string()
+    } else if named {
+        GENERATOR.to_string()
+    } else {
+        get_s(case, "mesh.generator")
+    }
+}
+
+/// The steps of a case whose motion is looked at before the run.
+const IMAGE_STEPS: usize = 100_000;
+
+/// A motion of a periodic rotor that is known before the run (F-1327, ADR 1398 D4).
+struct KnownMotion {
+    /// The key that gives it.
+    key: String,
+    /// The angle [rad] or the way [m] at a time.
+    turned: TimeFn<f64>,
+    /// The pitch [rad] or the period [m].
+    period: f64,
+}
+
+/// The step at which a run stops, because its rotor moves over more than one period in it or its position is not finite.
+struct Stop {
+    step: usize,
+    /// The time before and after the step.
+    from: f64,
+    to: f64,
+    why: String,
+}
+
+/// The motion of a periodic pair with a constant speed or a prescribed motion and a fixed `solver.dt`. `generator` as [`check`]
+/// reads it.
+fn known_motion(case: &Case, generator: &str, named: bool) -> Option<KnownMotion> {
+    use crate::periodic_pairs as pp;
+    // a controlled step is not known before the run
+    if crate::timectl::requested(case) || get_f(case, "solver.max_courant") != 0.0 {
+        return None;
+    }
+    let period = if generator == PLANAR_GENERATOR {
+        get_f(case, "mesh.lx")
+    } else if generator != SECTOR_GENERATOR {
+        return None;
+    } else if named {
+        let pair = pp::names(case)
+            .iter()
+            .map(|n| format!("{}.{n}", pp::TABLE))
+            .find(|n| get_s(case, &format!("{n}.type")) == "rotational")?;
+        get_f(case, &format!("{pair}.angle")).to_radians().abs()
+    } else {
+        get_f(case, "mesh.sector_angle").to_radians()
+    };
+    if !(period.is_finite() && period > 0.0) {
+        return None;
+    }
+    let constant = |key: String| -> (String, TimeFn<f64>) {
+        let speed = get_f(case, &key);
+        (key, Box::new(move |t| speed * t))
+    };
+    let motion = get_s(case, MOTION);
+    let (key, turned) = if generator == PLANAR_GENERATOR {
+        constant(format!("{PLANAR}.slide_velocity"))
+    } else if motion.is_empty() {
+        constant("mesh.sliding.angular_velocity".into())
+    } else {
+        crate::motions::prescribed_angle(case, &motion)?
+    };
+    Some(KnownMotion { key, turned, period })
+}
+
+impl KnownMotion {
+    /// The first of the `steps` first steps of `dt` to `end` at which the run stops, and whether they reach `end`.
+    fn stop(&self, dt: f64, end: f64, steps: usize) -> (Option<Stop>, bool) {
+        let (mut t, mut image) = (0.0, 0);
+        for step in 1..=steps {
+            if t >= end - 1e-12 {
+                return (None, true);
+            }
+            let (d, last) = super::fixed_step(t, dt, end);
+            let (from, to) = (t, t + d);
+            t = to;
+            let x = (self.turned)(t);
+            let why = match reduced_either_way(x, self.period) {
+                Err(_) => format!("the rotor's position at t = {t} s is {x}: it must be finite"),
+                Ok((k, _)) if (k - image).abs() > 1 => format!("the step of {d} s to t = {t} s moves the rotor over {} periods of {}; a periodic rotor moves over at most one in a step (ADR 0634, ADR 1398): choose a smaller solver.dt or a slower motion", (k - image).abs(), self.period),
+                Ok((k, _)) => {
+                    image = k;
+                    if last {
+                        return (None, true);
+                    }
+                    continue;
+                }
+            };
+            return (Some(Stop { step, from, to, why }), false);
+        }
+        (None, t >= end - 1e-12)
+    }
+}
+
+/// `x > 0` rounded down to four significant digits.
+fn rounded_down(x: f64) -> f64 {
+    let unit = 10f64.powi(3 - x.log10().floor() as i32);
+    (x * unit).floor() / unit
+}
+
+/// A periodic rotor moves over at most one period in a step (ADR 0634 R2, ADR 1398 D2). Where the motion is known before the
+/// run, a case whose first step goes further is refused at the key that gives the motion (F-1327, ADR 1398 amendment 7): it can
+/// make no step at all. For the later steps see [`late_stop`].
+fn check_images(case: &Case, generator: &str, named: bool) -> Vec<Diagnostic> {
+    let Some(m) = known_motion(case, generator, named) else {
+        return Vec::new();
+    };
+    let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
+    let stop = m.stop(dt, end, 1).0;
+    stop.map(|s| at(&m.key, s.why)).into_iter().collect()
+}
+
+/// The key of the motion with which the run of `case` stops at one of its first [`IMAGE_STEPS`] steps but not at the first, and
+/// what to say about it (ADR 1398 amendments 5 and 7, the warning `SV307`).
+pub(crate) fn late_stop(case: &Case) -> Option<(String, String)> {
+    if !present(case) {
+        return None;
+    }
+    let named = named(case).is_some();
+    let m = known_motion(case, &pair_generator(case, named), named)?;
+    let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
+    let s = m.stop(dt, end, IMAGE_STEPS).0.filter(|s| s.step > 1)?;
+    let mut fix = format!("set solver.end_time to {} or less", rounded_down(s.from));
+    // a step that keeps this place, and is then tried on the whole run
+    let way = ((m.turned)(s.to) - (m.turned)(s.from)).abs();
+    let smaller = rounded_down((s.to - s.from) * m.period / way);
+    if way.is_finite() && smaller > 0.0 && matches!(m.stop(smaller, end, IMAGE_STEPS), (None, true)) {
+        fix += &format!(", or solver.dt to {smaller}");
+    }
+    let what = format!(
+        "the run would stop at step {}, at t = {} s: {}. To avoid it, {fix}",
+        s.step, s.to, s.why
+    );
+    Some((m.key, what))
 }
 
 /// `solver.time_scheme = "bdf2"` with what is not checked with it (F-1047, ADR 1286, ADR 1308 D2); the registry condition
@@ -560,6 +712,151 @@ fn check_carry_interface_defect(case: &Case) -> Vec<Diagnostic> {
             format!("carry_interface_defect = true together with {what} is not available (ADR 1340); remove carry_interface_defect or that setting"),
         )
     })
+    .collect()
+}
+
+/// Path of the key that makes a sliding sector equal the full annulus (F-1293, ADR 1357).
+const SECTOR_AS_ANNULUS: &str = "mesh.sliding.sector_as_annulus";
+
+/// Whether the case asks for a sector that equals the full annulus.
+pub(super) fn sector_as_annulus(case: &Case) -> bool {
+    super::get_b(case, SECTOR_AS_ANNULUS)
+}
+
+/// `sector_as_annulus = true` where it does not apply or cannot hold (ADR 1357 D2, D4), each at the key; the registry condition
+/// `sl_sector_as_annulus` says the same.
+fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
+    if !sector_as_annulus(case) {
+        return Vec::new();
+    }
+    let on = |path: &str| super::get_b(case, path);
+    [
+        (!sector, "a pair that is not a sector"),
+        (
+            !crate::turb::implicit_partner(case),
+            "solver.periodic_partner = \"lagged\"",
+        ),
+        (
+            on("solver.gradient_equations.momentum"),
+            "solver.gradient_equations.momentum = true",
+        ),
+        (
+            on("solver.gradient_equations.pressure"),
+            "solver.gradient_equations.pressure = true",
+        ),
+        (
+            on("solver.consistent_correctors.enabled") && super::get_i(case, "solver.non_orthogonal_correctors") > 0,
+            "solver.consistent_correctors and solver.non_orthogonal_correctors > 0",
+        ),
+        (
+            get_s(case, "solver.time_advance") == "fractional_step",
+            "solver.time_advance = \"fractional_step\"",
+        ),
+        (on(KEEP_INTERFACE_FLUX), "keep_interface_flux = true"),
+        (on(CARRY_INTERFACE_DEFECT), "carry_interface_defect = true"),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            SECTOR_AS_ANNULUS,
+            format!("sector_as_annulus = true together with {what} is not available (ADR 1357); remove sector_as_annulus or change that setting"),
+        )
+    })
+    .collect()
+}
+
+/// Whether the pitch of the sector pair takes the coordinate axes to coordinate axes: the scheme that limits each component of the
+/// velocity by itself then turns with the sector (F-1322, ADR 1394 D4). The angle that a named pair leaves to the mesh counts as no.
+fn pitch_keeps_axes(case: &Case) -> bool {
+    use crate::periodic_pairs as pp;
+    let right = |deg: f64| deg != 0.0 && (deg / 90.0 - (deg / 90.0).round()).abs() <= 1e-12;
+    if named(case).is_none() {
+        return right(get_f(case, "mesh.sector_angle"));
+    }
+    let p = |n: &str, f: &str| format!("{}.{n}.{f}", pp::TABLE);
+    pp::names(case)
+        .iter()
+        .filter(|n| get_s(case, &p(n, "type")) == "rotational")
+        .all(|n| {
+            let axis = get_v(case, &p(n, "axis"), [0.0; 3]);
+            right(get_f(case, &p(n, "angle"))) && axis.iter().filter(|x| **x != 0.0).count() == 1
+        })
+}
+
+/// The settings of a case with `sector_as_annulus = true` that keep its sector from being the annulus (ADR 1357 D6): each path,
+/// what the periodic faces do with it, the value (as TOML) that would keep the promise with the others that do, and the measured
+/// difference (ADR 1357 W4).
+pub(crate) fn sector_not_annulus(case: &Case) -> Vec<[&'static str; 4]> {
+    if !present(case) || !sector_as_annulus(case) {
+        return Vec::new();
+    }
+    let on = get_s(case, "solver.convection");
+    let linear = ["upwind", "central", "blended", "linear_upwind", "quick"].contains(&on.as_str());
+    let turned = !pitch_keeps_axes(case);
+    let scheme = "it limits each component of the velocity by itself, which is not the same after a turn by this pitch, so the full \
+                  annulus is not periodic by it either; a pitch of 90 degrees about a coordinate axis is";
+    let sst = get_s(case, "turbulence.model") == "k_omega_sst";
+    [
+        (
+            turned && !linear,
+            [
+                "solver.convection",
+                scheme,
+                "\"linear_upwind\" (or \"quick\", \"central\", \"upwind\", \"blended\")",
+                "on a pitch of 60 degrees the sector is 3.8e-3 to 6.8e-3 of the rotor speed from the annulus, as far as the annulus is from itself",
+            ],
+        ),
+        (
+            turned && on == "linear_upwind" && get_s(case, "solver.linear_upwind_limiter") != "none",
+            [
+                "solver.linear_upwind_limiter",
+                scheme,
+                "\"none\"",
+                "on a pitch of 60 degrees 1.0e-3 of the rotor speed, less than the annulus is from itself",
+            ],
+        ),
+        (
+            get_s(case, "solver.viscous_stress") == "full",
+            [
+                "solver.viscous_stress",
+                "the full viscous stress is not the same on the periodic faces",
+                "\"laplacian\"",
+                "1.0e-2 of the rotor speed",
+            ],
+        ),
+        (
+            super::get_b(case, "solver.consistent_correctors.enabled"),
+            [
+                "solver.consistent_correctors.enabled",
+                "the consistent correctors are not the same on the periodic faces",
+                "false",
+                "3.7e-5 of the rotor speed",
+            ],
+        ),
+        (
+            sst && get_s(case, crate::turb::PERIODIC_SEAM_KEY) != "pair",
+            [
+                crate::turb::PERIODIC_SEAM_KEY,
+                "a periodic face takes the diffusivity of one side, an internal face the mean of both",
+                "\"pair\"",
+                "4.8e-5 of the rotor speed",
+            ],
+        ),
+        (
+            sst && super::get_b(case, "solver.gradient_equations.turbulence")
+                && !matches!(get_s(case, "turbulence.convection").as_str(), "upwind" | "central" | "blended"),
+            [
+                "solver.gradient_equations.turbulence",
+                "the periodic faces do not take the gradient options of k and omega, which act with this turbulence.convection",
+                "false",
+                "up to 3.8e-5 of the largest k",
+            ],
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|x| x.1)
     .collect()
 }
 
@@ -719,6 +1016,10 @@ pub fn planar_mesh(case: &Case) -> Result<rcfd_mesh::Mesh, Vec<Diagnostic>> {
 
 /// ADR 0112's pre-flight on the direct interface faces of a planar joined mesh (ADR 1035 G1p).
 fn planar_preflight(m: &PeriodicSlidingMesh) -> Result<f64, String> {
+    // ADR 1398 D5: at an offset of rounding below a whole period every part of the interface is a wrap pair
+    if m.report.join.interface_faces.is_empty() {
+        return Ok(0.0);
+    }
     let q = interface_non_orthogonality(
         &m.mesh,
         &m.report.join.interface_faces,
@@ -1220,6 +1521,19 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     // F-1067, ADR 1314: the motion's implicit coupling
     if let Some(run) = sim.sliding.as_mut().filter(|_| coupling.is_some()) {
         run.set_coupling(coupling).map_err(|e| diag(MOTION, e))?;
+    }
+    // F-1293, ADR 1357 D1: the two opt-ins of ADR 1350
+    if let Some(s) = sim.pimple_solver_mut().filter(|_| sector_as_annulus(case)) {
+        s.settings.coupled_non_orth = true;
+        s.settings.sliding_seam_ddt = true;
+        // F-1322, ADR 1394 D3: and the schemes with a gradient
+        s.settings.coupled_convection = true;
+    }
+    if sector_as_annulus(case) && crate::turb::is_sst(case) {
+        if let Some(m) = sim.turbulence_model_mut() {
+            m.set_option("periodic_scheme", "internal")
+                .map_err(|e| diag(SECTOR_AS_ANNULUS, e))?;
+        }
     }
     Ok(sim)
 }

@@ -941,7 +941,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "steady_divergence_guard",
-            Schema::enumeration("on", &["on", "off"]).doc("Divergence guard of the steady simple/simplec/coupled solvers (ADR 0077): on stops the run with a located error (state diverged, exit 6) when the continuity grows by 1e6 over 50 iterations above 1e-6 of the reference speed, the largest cell speed exceeds 1e6 times, or the pressure range 1e12 times, their references taken after the first iteration; off keeps only the always-active check of non-finite residuals, velocity, pressure and flux. The checks only read the state"),
+            Schema::enumeration("on", &["on", "off", "residual_growth"]).doc("Divergence guard of the steady simple/simplec/coupled solvers (ADR 0077): on stops the run with a located error (state diverged, exit 6) when the continuity grows by 1e6 over 50 iterations above 1e-6 of the reference speed, the largest cell speed exceeds 1e6 times, or the pressure range 1e12 times, their references taken after the first iteration; off keeps only the always-active check of non-finite residuals, velocity, pressure and flux; residual_growth does what on does and also ends the run (state diverged, exit 6) when a flow residual has been above 10 times its lowest level for 50 iterations (ADR 1387), which every other value only reports. The checks only read the state"),
         )
         .field(
             "periodic_gradient",
@@ -1066,6 +1066,22 @@ pub fn case_schema() -> Schema {
                 .doc("PIMPLE outer iterations per time step"),
         )
         .field(
+            "outer_tolerance",
+            Schema::float(0.0)
+                .range(0.0, 1.0)
+                .doc("End the outer iterations of a pimple time step by a tolerance (F-692, ADR 1388; ADR 0458): once the largest pressure change of an iteration is at most this fraction of a first iteration's change (outer_scale_window), one last iteration is run and the step ends; solver.n_outer, which must then be above 1, is the cap. 0 (default) = off, exactly n_outer iterations. Use it where the coupling of pressure and velocity must be converged in every step, for example for second order in time with bdf2 (docs/case-schema.md says what it costs). Every iteration event then has outer_iterations and outer_cap (the step ended at the cap without meeting the tolerance), and finish a summary. Needs solver.algorithm = pimple; not with variable density, VOF or mesh.overset (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "outer_scale_window",
+            Schema::int(18)
+                .at_least(1.0)
+                .doc("What solver.outer_tolerance is a fraction of (F-692, ADR 1388; ADR 0617): the largest first-iteration pressure change of this many time steps, the present one included. Default 18: in a periodic flow of 100 steps a period the scale then never falls below half of its largest value, where a step's own change vanishes twice a period. 1 = the change of the step itself. Another value than 18 needs solver.outer_tolerance; a rotation with coupling.scheme = implicit needs 1 (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "n_correctors",
             Schema::int(2)
                 .range(1.0, 10.0)
@@ -1088,12 +1104,47 @@ pub fn case_schema() -> Schema {
             "consistent_correctors",
             Schema::object()
                 .optional()
-                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one; it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. Not with time_advance = fractional_step, non_orthogonal_correctors > 0, component_diagonal = corrected, lumped components (their face jumps), steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
+                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223, ADR 0258). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one (with alpha_u = 1 or n_outer = 1); it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. The other keys accept one combination each and do nothing without enabled; non_orthogonal_correctors > 0, component_diagonal = corrected and lumped components are refused until their key is true, and then need a fixed mesh without periodic pressure faces (F-366, ADR 1404). Not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
                 .field(
                     "enabled",
                     Schema::boolean(false)
                         .doc("Use the consistent pressure correctors (default false)")
                         .hash_omit_default(),
+                )
+                .field(
+                    "periodic",
+                    Schema::boolean(true)
+                        .doc("Accept periodic pressure faces: the compensation also acts on them (ADR 0223 E2). false = a located error on a mesh with periodic patches")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "body_force",
+                    Schema::boolean(true)
+                        .doc("Accept body forces: buoyancy, a momentum UDF, sources other than porous, two-way particles (ADR 0223 E3). false = a located error with any of them")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "non_orthogonal",
+                    Schema::boolean(false)
+                        .doc("Accept solver.non_orthogonal_correctors > 0: the compensation also carries the explicit non-orthogonal part (ADR 0258 X1). Not with solver.gradient_equations.pressure, periodic patches, a dynamic mesh or mesh.sliding")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "component_diagonal",
+                    Schema::boolean(false)
+                        .doc("Accept solver.component_diagonal = corrected (ADR 0258 X2). Not with periodic patches, a dynamic mesh or mesh.sliding")
+                        .hash_omit_default()
+                        .write_omit_default(),
+                )
+                .field(
+                    "face_jump",
+                    Schema::boolean(false)
+                        .doc("Accept lumped components: the compensation leaves out the pressure jump of a fan, porous jump or heat exchanger (ADR 0258 X3). Not with periodic patches, a dynamic mesh or mesh.sliding")
+                        .hash_omit_default()
+                        .write_omit_default(),
                 )
                 .hash_omit_default(),
         )

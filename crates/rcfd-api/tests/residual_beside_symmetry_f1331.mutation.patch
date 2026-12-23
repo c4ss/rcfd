@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test residual_beside_symmetry_f1331
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 97a3709be..15511c2c0 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1118,7 +1118,7 @@ impl SimpleSolver {
+                     .any(|&k| comp_diag[k][c].to_bits() != comp_diag[ks[0]][c].to_bits())
+                 {
+                     for &k in &ks {
+-                        h[c][k] += (a_p[c] - comp_diag[k][c]) * comp_x[k][c];
++                        h[c][k] += 0.0 * (a_p[c] - comp_diag[k][c]) * comp_x[k][c];
+                     }
+                 }
+             }

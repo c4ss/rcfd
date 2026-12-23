@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-cli --test point_rules_f1329 s1_s3_study_shows_the_rules_of_check
+diff --git a/crates/rcfd-api/src/study.rs b/crates/rcfd-api/src/study.rs
+--- a/crates/rcfd-api/src/study.rs
++++ b/crates/rcfd-api/src/study.rs
+@@ -796,10 +796,9 @@
+     };
+     let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+     if let Some(r) = rules {
+-        let facts = crate::rules::SimFacts::of(&sim);
+         r.file(
+             point.index,
+-            crate::rules::setup_diagnostics(&case, &facts, &sim.geom.mesh, &q),
++            crate::rules::check_case(&case, Some(&crate::rules::mesh_context(&q))),
+         );
+     }
+     if !q.is_ok() {

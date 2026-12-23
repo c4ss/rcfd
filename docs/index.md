@@ -24,6 +24,8 @@ The test suite executes the tutorials (`cargo test -p rcfd-cli --test tutorials`
 ## Do a task
 
 * [Fan measurement protocol](fan-measurement-protocol.md): what to measure on a real fan so the fan models can be checked against it.
+* [Fan flow](fan-flow.md): which outlet to set for a flow that swirls, how to see that a fan run cycles, and which results are not yet
+  good enough to design from.
 
 Most task steps live in the reference pages below for now.
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_beam_warping_mass_f678 r_rigid
+diff --git a/crates/rcfd-fem/src/beam_warping.rs b/crates/rcfd-fem/src/beam_warping.rs
+index 8da2407..d59ccb8 100644
+--- a/crates/rcfd-fem/src/beam_warping.rs
++++ b/crates/rcfd-fem/src/beam_warping.rs
+@@ -1403,7 +1403,7 @@ pub fn section_local_mass(
+                 r[index_of(i)] = *v;
+             }
+             for o in [0, 7] {
+-                r[o + 3] = -z_0 * r[o + 1] + y_0 * r[o + 2];
++                r[o + 3] = 0.0 * (y_0 + r[o + 1]);
+             }
+             r
+         };

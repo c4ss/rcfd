@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1400",
+  "item": "F-1329",
+  "base": "92dd565822c10faa4dbe4fa1f0bbd88af39eea92",
+  "status": "done",
+  "note": "ADR 1400, 2026-12-23, done: rcfd study, rcfd map and rcfd workflow run list the rule diagnostics of rcfd check for the cases they run, each once and with the points or tasks where they differ, on standard error and in the new field rules of --json. rcfd validate says that computed warnings are shown by rcfd check. Tables, exit codes and existing fields keep their bytes (339 comparisons, 0 differences). Three of three mutations caught."
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test sliding_backwards_f1327 m1_a_prescribed_backward_motion_is_the_mirror_of_the_forward_one
+diff --git a/crates/rcfd-fv/src/sliding_periodic.rs b/crates/rcfd-fv/src/sliding_periodic.rs
+index 5f598bd1c..1e3b6512a 100644
+--- a/crates/rcfd-fv/src/sliding_periodic.rs
++++ b/crates/rcfd-fv/src/sliding_periodic.rs
+@@ -563,7 +563,7 @@ fn step_impl(
+     let reimage = match new.periodicity() {
+         Periodicity::Rotation { axis, angle, .. } if images != 0 => Some(Reimage {
+             n_rotor_cells: new.n_rotor_cells(),
+-            rotation: rotation_matrix(axis, -(images as f64) * angle),
++            rotation: rotation_matrix(axis, -(images.abs() as f64) * angle),
+         }),
+         _ => None,
+     };
