@@ -805,10 +805,13 @@ pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMa
     Some((recipe?, counts))
 }
 
+/// The patches of a mesh, and its cell zones with their cell counts.
+pub type Regions = (Vec<Patch>, Vec<(String, usize)>);
+
 /// The patches of a native mesh file's finite-volume mesh, and its cell zones with their cell counts, read by seeking (F-1100,
 /// ADR 1366 D6): they stand as JSON at the head of `fv/mesh`, so no point and no face is read, and the checksum of the section
 /// is not tested. `None` for a file that [`read_recipe`] would not read, or without such a mesh.
-pub fn read_regions(path: impl AsRef<Path>) -> Option<(Vec<Patch>, Vec<(String, usize)>)> {
+pub fn read_regions(path: impl AsRef<Path>) -> Option<Regions> {
     #[derive(Deserialize)]
     struct ZoneHead {
         name: String,
