@@ -64,3 +64,7 @@ Addendum 1 of ADR 1412 lists 11 seed files on which a rule might fire, and says 
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-23, before any check ran): the patch before a mixing plane
+
+The upstream patch of a `mixing_plane` is written with `pressure = "fixed"`, but the plane sets its pressure band by band. It does not hold one pressure, so RP106 is silent for it when the plane is enabled. F3 gets this case as its eighth: 8 of 8. Found while the case texts for C3 were read.
