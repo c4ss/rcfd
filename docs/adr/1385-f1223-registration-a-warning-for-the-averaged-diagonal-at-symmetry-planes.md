@@ -225,3 +225,28 @@ SV305 comes to a tree in which two of the refusals of D4 have changed.
 | K4b | a8 | the consistent-corrector case of K4 with `component_diagonal = true`: `corrected` is accepted, the warning has the fix. The same between periodic patches with `periodic = true`: `corrected` is refused, the warning has no fix and names `solver.consistent_correctors.enabled` | 2 of 2 | the acceptance (a8) | the first fails on the unchanged code | exact | code verification |
 
 No limit, level or default changes. The whole of T is run again.
+
+## Addendum 2 (2026-12-23): the edits of question 1 are made; results of amendment 3
+
+**Question 1** is answered with (a): the maintainer's answer of 2026-12-23, item 33 (as the lead's list of that day records it). The two lines are in `rotor_walls_f1250.rs` and
+`inertia_inside_project_f1261.rs`, and the SV305 row is back in `check_only_rules_f1320.rs` (commit 5476988e3). Their recorded digests stay, and all three files pass.
+
+**Amendment 3**, on the batch 4d899adb1 with F-738 and F-366:
+
+| Row | On the code as merged | After the correction (41c1daf89) | Verdict |
+|---|---|---|---|
+| K4 as registered | fails on the overset case: `corrected` is accepted | replaced by K4o | the row was right before F-738 and is wrong since |
+| K4o | met | met | met |
+| K4b, no periodic patches | **missed**: `corrected` is accepted, and the message says it is refused, without a fix | the warning has the fix and says to set it | met, after the correction |
+| K4b, periodic patches | not reached | `corrected` is refused; no fix; the message names `solver.consistent_correctors.enabled` | met |
+
+So the message was wrong wherever the flag `component_diagonal` of the consistent correctors makes `corrected` available. The rule now asks `ConsistentCorrectors::conflicts`, the function that makes the refusal. The third part of that
+refusal, a moving mesh, goes the same way and has no row here.
+
+All of T passes, 18 of 18 that are not ignored, and so do the files of B2, B3 and K6, `baseline_hashes` and `case_hashes_w48u` among them. MU1 is caught by K1 again; MU2 to MU5 were not run again. Clippy and rustfmt are clean.
+
+**Verdict: partial**, by the decision rule. The edits of question 1 are made, so M3, the known miss of the estimate, is the only gap.
+
+### For the lead: roadmap entries
+
+As in `docs/roadmap/proposals/1385-F-1223.json`; it replaces the entry of addendum 1.

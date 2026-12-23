@@ -2,8 +2,8 @@
   "form": 1,
   "adr": "1385",
   "item": "F-1223",
-  "base": "a018fda6e63f2ad11378ad60760305f2980f22ca",
+  "base": "4d899adb1bdc6546a0a569a5af12d72b0e91acd4",
   "status": "partial",
-  "gap": "Two existing tests (rotor_walls_f1250 W3, inertia_inside_project_f1261 E1) hash all diagnostics of cases that now warn; their one-line edits are a patch that waits for the maintainer, and without it these two tests fail. The estimate is no upper bound: in a transient vortex flow the velocity changed by up to 1.14 times the estimate (M3, known miss), so just below the level a change slightly above 1 % stays silent.",
-  "note": "ADR 1385, 2026-12-23, partial: SV305 warns where solver.component_diagonal = averaged slows the flow along symmetry, shear, partial_slip or marangoni patches (simple, simplec, piso, pimple, variable density), from an estimate with the level 0.01. Shown by validate_case, rcfd check, rcfd run, the run service and the chain, and at the end of a run whose start did not show it. Where corrected is refused the text says so. Eleven measured cases on both sides of the level; the annulus of ADR 1233 gives 2.689 c with averaged and 0.985 c with corrected. No default and no bit of a run changes. Five of five mutations caught."
+  "gap": "The estimate is no upper bound: in a transient vortex flow the velocity changed by up to 1.14 times the estimate (M3, known miss), so just below the level a change slightly above 1 % stays silent.",
+  "note": "ADR 1385, 2026-12-23, partial: SV305 warns where solver.component_diagonal = averaged slows the flow along symmetry, shear, partial_slip or marangoni patches (simple, simplec, piso, pimple, variable density), from an estimate with the level 0.01. Shown by validate_case, rcfd check, rcfd run, the run service and the chain, and at the end of a run whose start did not show it. Where corrected is refused ([mesh.adapt]; the consistent correctors, unless their flag component_diagonal makes it available) the text says so; an overset case takes corrected since F-738 and gets the fix. Eleven measured cases on both sides of the level; the annulus of ADR 1233 gives 2.689 c with averaged and 0.985 c with corrected. No default and no bit of a run changes. Five of five mutations caught."
 }
