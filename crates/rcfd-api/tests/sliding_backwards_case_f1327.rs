@@ -325,16 +325,19 @@ fn check(text: &str, dir: &Path) -> Vec<String> {
         .collect()
 }
 
-/// How the run ends: refused at a path before its first step, stopped, or done.
-fn end_of(text: &str, dir: &Path) -> String {
+/// How the run ends: refused at a path before its first step, stopped, or done; and the steps it was asked for.
+fn end_of(text: &str, dir: &Path) -> (String, usize) {
     let made = Case::parse_toml_in(text, dir).and_then(|c| Simulation::new(&c));
     match made {
-        Err(d) => format!("refused at {}", d.first().map_or("", |x| &x.path)),
+        Err(d) => (format!("refused at {}", d.first().map_or("", |x| &x.path)), 0),
         Ok(mut s) => {
+            let mut steps = 0;
             while !s.is_done() && s.failure().is_none() {
                 s.step();
+                steps += 1;
             }
-            s.failure().map_or("done".into(), |e| format!("stopped: {e}"))
+            let end = s.failure().map_or("done".into(), |e| format!("stopped: {e}"));
+            (end, steps)
         }
     }
 }
@@ -389,12 +392,27 @@ fn k1_the_check_and_the_run_agree() {
         (
             "a larger jump late in the run",
             by_motion(&by_angle("-200 * max(0, t / 1 [s] - 0.05)")),
-            angle,
+            "later motions.rotor.angle_expression",
         ),
         (
             "an angle that is not finite",
             by_motion(&by_angle("sqrt(0.05 - t / 1 [s])")),
-            angle,
+            "later motions.rotor.angle_expression",
+        ),
+        (
+            "a constant speed, 1.5 pitches a step",
+            by_motion(&speed("78.5")),
+            "later motions.rotor.angular_velocity",
+        ),
+        (
+            "the key, 1.5 pitches a step",
+            key("78.5"),
+            "later mesh.sliding.angular_velocity",
+        ),
+        (
+            "the planar slider, 1.5 periods a step",
+            planar("75.0"),
+            "later mesh.sliding.planar.slide_velocity",
         ),
         (
             "the named pair, two pitches a step",
@@ -446,8 +464,17 @@ fn k1_the_check_and_the_run_agree() {
     ];
     let mut ok = true;
     for (what, text, path) in rows {
-        let (found, end) = (check(&text, &dir), end_of(&text, &dir));
-        let good = if path.is_empty() {
+        let (found, (end, steps)) = (check(&text, &dir), end_of(&text, &dir));
+        let good = if let Some(key) = path.strip_prefix("later ") {
+            // K4 (amendment 7): no error, a warning, and a run that stops at the step that the warning names
+            let warned = late(&text);
+            println!("K4: {what}: {warned:?}");
+            let named = |m: &str| number_after(m, "at step ") as usize;
+            found.is_empty()
+                && end.starts_with("stopped: ")
+                && steps > 1
+                && matches!(&warned[..], [[at, m]] if at == key && named(m) == steps)
+        } else if path.is_empty() {
             found.is_empty() && end == "done"
         } else {
             found.iter().any(|x| x == path) && end == format!("refused at {path}")
