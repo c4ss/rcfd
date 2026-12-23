@@ -119,3 +119,52 @@ Engines without a restart file (compressible, variable density, coupled, VOF); r
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-23, by the lead's word; no code of F-1317 written or run, only the program of d73ce1749 is being built)
+
+**Acceptance, clause c. Old words**: "a steady run with scalars, chemistry, radiation or another state that the file does not hold writes none and says which".
+
+**Amended 2026-12-23**: *a run whose file lacks a state still writes it where a continued run reaches the same solution. The file carries the names of the state it does not hold, and the run that writes it and the run that continues from it both say in words what is missing and from what it starts instead. Only where a continued run would reach a wrong or other solution, or cannot be continued, none is written and the reason is given.*
+
+Reason, in the lead's words: "a user who loses the checkpoint of a long run is worse off than one whose continued run needs some more iterations". Clauses a, b and d stay. The lead agreed to the small states held in the file, to the kind that stays, to Rosseland and to the user functions.
+
+**How it is decided (row C).** One run each on the program of d73ce1749, so before the code: the uninterrupted run is iterated until every residual is below 1e-10; a second one is stopped at 40 iterations, saved, continued from the file and iterated to the same level. Both solutions, all fields that the case solves:
+
+- largest difference over the largest value at most **1e-8**: the file is **kept with the note**;
+- above, or the continued run does not converge where the uninterrupted one does: **refused**;
+- the uninterrupted run itself does not reach 1e-10 in 20000 iterations: nothing is shown, and it is **refused**.
+
+The limit is the row "Same discrete problem by two routes" of the tolerance table. One run cannot show that a solution is unique, so chemistry gets two: one with a single solution and one whose reaction makes its own reactant (A + B to 2 B), which can also go out. If either is above the limit, chemistry is refused.
+
+| Row | State | Case | Expected |
+| --- | --- | --- | --- |
+| C1 | passive scalar, with an inlet; and in a closed cavity with no fixed value | channel; cavity | keep; the second may be refused, since only its start fixes the mean |
+| C2 | species with chemistry, two cases | channel | keep; open |
+| C3 | P1 radiation | channel, energy | keep |
+| C4 | two-way particles, steady | the plug channel of ADR 0059 | open |
+| C5 | mixing plane, steady | a coarse stage of ADR 0059 | open |
+| C6 | electric potential with a prescribed flow | solids case | keep |
+| C7 | mixing plane, transient | the same to the same end time, 1e-8 | refuse |
+| - | dynamic mesh | cannot be continued (the file is written on the moved mesh) | refuse, shown by one run |
+| - | phase change, steady | the steady path does not solve it; if a case can be built it gets a row | - |
+
+If a state is kept in one case and refused in another, the state is refused as a whole, unless the case itself shows the difference (a scalar without any fixed value).
+
+**D4 replaced.** `meta.not_held` names the missing states in the file, only for such runs; the file of every other run is unchanged. The warning has `kind = "restart_state_not_held"`, the names and what each starts from, and is given once, when the run ends or stops, with every such file; periodic files bring none of their own. A refused run gets its warning once at the same place, also when it ends by itself. The continuing run gives one warning (D3), now with what each missing state starts from. The same holds for the states of D3 that an old file lacks.
+
+**R1 replaced** by: R1a, each kept state: file written, `meta.not_held` right, one warning at the end of a run that ends by itself and of one that is stopped, one warning at the continued run, each with the name and the new start; limit as said, source the amended clause. R1b, each refused state: no file, the reason, once; `supports_restart` and `supports_checkpoint` false.
+
+**D6 extended, the other iterates.** Two more rows:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| S1 | lead | every test and shipped case that continues a run by a chain, a warm start of the design loop or `continue_from`, listed with whether its case reads one of the held states; those that do are run unedited | recorded values unchanged; if one moves I stop with its text | rule 2; rule 3 | none moves | exact | unchanged default output |
+| S2 | lead | a study on the runner whose runs were partly made without the lagged state: each run that started without it says so | said in each | the lead's word | said | exact | code verification |
+
+*Read for S2 before writing this*: a run is adopted when its tags, case, case hash, settings, `continue_from`, `max_steps` and `solver_version` are equal (ADR 0201 S1). The start is part of it by the run id. `solver_version` is the text of `rcfd --version`, today "rcfd 0.1.0" for every build, so runs of the program before and after this item are not told apart, and a repeated call would mix them in silence. **Design S2**: a run made or adopted with `continue_from` whose start file lacks a state its case reads gets `start_lacks` (the names) in the result's `runs` and the same words in its point's message. The key is absent otherwise. What identifies a run is not changed: adopting such a run is right, since its solution is the same.
+
+*Read for S1*: none of the 11 test files that chain or continue runs has a rotating frame, bulk velocity, body force, buoyancy, catalogue condition, component or pseudo-time controller, except `turbulent_continue_f1314`, whose file is turbulent. The shipped cases and recorded studies are still to be searched.
+
+**Mutation** MU6 becomes: a refused run writes its file (R1b); MU7 is added: no `meta.not_held` (R1a).
+
+Decision rule: unchanged, with clause c as amended.
