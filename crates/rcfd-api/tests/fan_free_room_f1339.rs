@@ -1005,6 +1005,16 @@ fn chain(s: &Setup) {
     println!("CHAIN not at rest after four rounds (E1)");
 }
 
+/// The first `most` iterations of the passage and of the room behind it (amendment 5): the room must hold.
+fn trial(s: &Setup) {
+    let exit = s
+        .run("exit-0", &passage("C", false), None, None)
+        .expect("TRIAL: the passage does not hold");
+    let room = s.room("room-1", "room", &from_json(&exit["plane"]), None);
+    assert!(room.is_some(), "TRIAL: the room does not hold");
+    println!("TRIAL: the room holds");
+}
+
 #[test]
 #[ignore = "the flow runs of ADR 1413, chosen by the environment"]
 fn run_free_room() {
@@ -1018,8 +1028,10 @@ fn run_free_room() {
         most: env("F1339_MOST").map(|v| v.parse().unwrap()),
     };
     std::fs::create_dir_all(&s.out).unwrap();
-    if name == "chain" {
-        return chain(&s);
+    match name.as_str() {
+        "trial" => return trial(&s),
+        "chain" => return chain(&s),
+        _ => {}
     }
     let last = std::fs::read_to_string(env("F1339_LAST").expect("F1339_LAST")).unwrap();
     let last: Value = serde_json::from_str(&last).unwrap();

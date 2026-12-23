@@ -167,3 +167,7 @@ Amendment 3 says that a room is slower in every iteration after its first. That 
 Four other pairs were tried on the larger room, 200 iterations at most and stopped without looking at the pressure at the fan. The change with the least effect on the registered set-up runs on: **`zmax` becomes `pressure_outlet` at 0 Pa**, the uniform pressure far away that the acceptance names, and `outer` stays the entrainment boundary. With it all three later rooms were started again for 300 iterations; their residuals fall and no speed exceeds 8 m/s from iteration 100 on. This holds for every room of the chain too. The guard of amendment 3 stays.
 
 These starts used a profile of the passage after 20 iterations. Their pressures say nothing about the fan and are not used.
+
+## Amendment 5 (2026-12-23): the chain job starts with a trial of its room
+
+The three later rooms ran with the far end of amendment 4, but the room of the chain itself did not. So the chain job first runs a trial (`F1339_RUN=trial`): 400 iterations of the passage and 400 of the room behind it. If either diverges or trips the guard of amendment 3, the job fails there and no registered run starts. The trial writes to a folder of its own; the chain does not continue from it, and its pressures are not used.
