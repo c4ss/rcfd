@@ -688,7 +688,7 @@ stop, and how to avoid it. A solved motion that goes further stops the run at th
 Two faults of earlier versions, both mended by F-1327, stopped runs that only turned forwards. "Interface pre-flight: no interface faces":
 a step ended on a whole pitch, or on a whole period of the planar slider, and rounding put the angle just below it, as happens where a whole
 number of steps makes a pitch; sectors since F-711 (2026-11-16), the slider since F-729 (2026-12-05). An index error with
-`time_scheme = "bdf2"` on a sector or the slider, at a step into the next image, for a few step sizes that are a simple fraction of the pitch (3/80 or
+`time_scheme = "bdf2"` on a sector, at a step into the next image, for a few step sizes that are a simple fraction of the pitch (3/80 or
 7/160 of it), since F-1047 (2026-12-22). A run that ended was not touched by either; its result stays the same, bit for bit.
 
 Planar periodic slider (F-729, ADR 1035): `[mesh.sliding]` on `mesh.generator = "box_2d"` with `periodic_x = true` cuts the

@@ -168,3 +168,77 @@ F4 and B3 are repeated on it, as registered.
 |---|---|---|---|---|---|---|---|
 | F5 | g | Euler, constant speed, 3 pitches and 2 steps: 12, 20, 24, 30, 60 steps to a pitch; the slider with 0.1, 0.05 and 0.02 s over 3 periods | new: every run ends; old: recorded | as F1 | ends | 1 | code verification |
 | F6 | g | the condition of the BDF2 error (the wall history longer than the present mesh, at an image change) at steps of p/q of a pitch, q to 240, from 1/60 to 1/2 of a pitch, and at 200 ramps of the speed, over three pitches: counted; the first three steps and the first three ramps that meet it, run with BDF2 | new: every run ends; old and the counts: recorded | as F1 | few | 1 | code verification |
+
+## Addendum 1: results (2026-12-23)
+
+Windows, release profile, two threads. M1, M2, M4, C1, C2, R1 and B1 are of the fourth run of the library tests, the rest of the case tests at the last commit of the code; the earlier runs and their misses stand in the amendments. One call between the first and the second run repeated the first by mistake (an edit had not been written); it told nothing new.
+
+| Id | Result | Limit | |
+|---|---|---|---|
+| M1 | velocity 9.69e-15, pressure 1.96e-12; the control, the mirror turned the same way, 2.19 | 1e-10; above 1e-3 | met |
+| M2 | velocity 1.10e-14, pressure 2.84e-12, angle 1.78e-15; images 1 to -3, the end near -3.8 pitches | 1e-10 | met |
+| M3 | 2.37e-13; images -3 to 1 | 1e-8 | met |
+| M4 | mirror 9.08e-15 and 1.98e-12; 1e-13 beside the boundary 1.29e-12 | 1e-10; 1e-8 | met |
+| C1 | volume 1.47e-14, flux taken over 1.12e-13, continuity 1.12e-13, wrap pairs 1.11e-14 | 1e-12, 1e-10, 1e-10, 1e-12 | met |
+| C2 | velocity 2.45e-14, pressure 6.12e-14 | 1e-10 | met |
+| A1 | 8.34e-14 backwards, 4.91e-14 back and forth (Euler), 5.96e-14 back and forth (BDF2, solved) | 1e-8 | met |
+| R1 | 0 for +5e-162 and -5e-162 | 1e-12 | met |
+| N1 | 0 of 2537 values differ; k-omega SST runs its 60 steps | 0; no failure | met |
+| K1 | 23 of 23 rows | all | met |
+| B1 | 0 of 71 meshes differ | 0 | met |
+| F1 | 7 of 7 end; the old program: 7 of 7 | every run ends | met |
+| F2 | ends on both | every run ends | met |
+| F3 | 8 of 8 end; the old program: 4 of 8 | every run ends | met |
+| F4 | the longer wall history at 0 of 600 image changes; 158 of 191 step counts to a pitch land on a mesh without direct faces within three pitches | recorded | |
+| F5 | 8 of 8 end; the old program: 2 of 8 | every run ends | met |
+| F6 | 3 of 3 end; the old program: 0 of 3; 12 of 753 step sizes and 0 of 200 ramps meet the condition | every run ends | met |
+| B3 | the 14 of 27 runs that ended on the old program: every bit of velocity, pressure and flux | every bit | met |
+| K2 | one `SV307`; the run stops at its step 1002, the step and time named; no warning left with `end_time = 1.001`, nor with `dt = 5.235e-4` | exact | met |
+| K3 | one warning for the case of the two tests, at step 4311; none for the four expressions | exact | met |
+| T1 | an expression: errors 0.0004 s, warnings 0.0154 s; a constant speed: 0.0012 s and 0.0013 s | 0.1 s | met |
+| B2 | existing tests, unedited: rcfd-mesh 337, rcfd-fv 230, rcfd-turb 43 passed (before the merge of the lead's branch and amendment 5); rcfd-cli 13, rcfd-mcp 86, rcfd-api 649 with `baseline_hashes`, rcfd-workspace 40 passed (after both); a first rcfd-mcp run failed 15 tests because `rcfd-runner` had not been built | 0 failed | met |
+| Linux | 40 of 40, the new tests and `sliding_keep_flux_f1251`, `sliding_defect_f1258`; two earlier runs: stopped at clippy, and 22 of 23 (amendment 5) | 0 failed | met |
+
+**Mutations: 8 of 8 caught.** MU1 the floor in place of the reduction towards zero, MU2 the rotor's vectors turned the wrong way on a backward image change, MU3 the old side of the offset, MU4 the old function, MU5 the pre-flight without D5, MU6 the wall history without D6. MU2 is committed as `crates/rcfd-fv/tests/sliding_backwards_f1327.mutation.patch`.
+The mutation patches of other items that touch the changed files still apply. MU7, an expression looked at like a constant speed, and MU8, a look-ahead with steps twice as long as the run's, are of amendment 5: MU7 by K2 and K3, MU8 by K1, K2, K3 and M3.
+
+
+**The first older defect: ordinary forward runs were hit.** A step ended on a whole pitch, or on a whole period of the slider, and rounding put the angle just below it; the run stopped with "interface pre-flight: no interface faces". That happens where a whole number of steps makes a pitch, for example 20 steps to a pitch at step 20, or the slider at one period a
+second with a step of 0.1 s at step 10. Whether an angle lands below is a matter of rounding: 30 steps to a pitch ran through. 10 of the 27 forward runs of F1 to F6 stopped so on the old program. The code came for the sector with F-711 (1d7d5df53, 2026-11-16) and for the slider with F-729 (d9d8bd3a9, 2026-12-05).
+
+**The second: forward runs with BDF2 were hit, seldom.** The run stopped with an index out of bounds at a step into the next image, where the mesh two levels back has more wrap pairs than the one a level back. Constant speeds of 3/80, 6/160 and 7/160 of a pitch a step stopped so, chosen because they meet the condition; a speed that varies did not meet it in 200 ramps.
+A step of 1.05 pitches ran. The code came with F-1047 (5ca49d0d7, 2026-12-22). Only the sector was tried.
+
+**Forward runs that ended keep every bit:** by B3, by B1 on the meshes, and by the existing suites, unedited, `baseline_hashes` among them.
+
+**Limits of the check.** It looks at a fixed `solver.dt` only, at the first 100 000 steps; a solved motion that passes more than one image in a step stops in the run.
+
+**BDF2 with an `angle_expression`** stays refused (ADR 1286), so BDF2 backwards in a case file needs a solved motion.
+
+**Seen, not changed here.** (1) `step_explicit` returns without an error when the flow has diverged, and the clock stands still. (2) With the implicit partner on uneven nodes the flow of M4 grows without bound after a reversal, on the full annulus as on the sector (amendment 3).
+
+### Question 37 for the maintainer: a constant negative speed on a sector
+
+The library runs it now; only the check refuses it. (a) Lift the refusal, with the edits below. (b) Keep it. Recommendation: (a). The edits, each in full:
+
+1. `crates/rcfd-api/tests/feature_registry_f1111.rs`: remove the row `("sl_sector_forwards", "sliding", r#"{"mesh": {"generator": "annulus_3d_sector_cylindrical_interface", "sliding": {"angular_velocity": -1.0}}}"#, r#"{"mesh": {"sliding": {"angular_velocity": -1.0}}}"#, "mesh.sliding.angular_velocity", r#"turns forwards only"#)`; and in `crates/rcfd-api/rules/feature_registry.json` the condition of that id.
+2. `crates/rcfd-api/tests/sliding_named_interface_f1031.rs`: remove from `BASE_B2` the entry `"line 16: mesh.sliding.angular_velocity: the rotor sector of annulus_3d_sector_cylindrical_interface turns forwards only: angular_velocity >= 0 (the periodic sliding re-images the rotor one pitch forwards, ADR 0634, ADR 0646)"`, its type `[&str; 5]` to `[&str; 4]`, and the case `se("-1.0"),` that it belongs to.
+3. `crates/rcfd-api/tests/sliding_sector_case_f711.rs`, `e1s_refusals_are_located`: remove the first row, `(base.replace("angular_velocity = 1.0", "angular_velocity = -1.0"), "mesh.sliding.angular_velocity",)`.
+4. `crates/rcfd-cli/tests/sliding_sector_case_f711.rs`: remove the test `c2_validate_locates_the_negative_angular_velocity`.
+5. `crates/rcfd-api/tests/motions_connectors_f1069.rs`: remove the row `("a negative speed on the sector", sector_text, "motions.rotor.angular_velocity", "angular_velocity ="),` and the binding `sector_text`; `assert_eq!(rows.len(), 17)` becomes `assert_eq!(rows.len(), 16)`.
+6. `crates/rcfd-api/tests/sliding_sector_named_interface_f1092.rs`, `r1_named_sector_refusals_are_located`: remove part (a), the negative speed `"-1.0"` on the declared pair refused at `mesh.sliding.angular_velocity` with "interface pair 'stage'".
+7. This item's `crates/rcfd-api/tests/sliding_backwards_case_f1327.rs`, K1: the rows of a constant negative speed expect a run that ends.
+
+### Size (agent), actual
+
+partial after the first hand-back, now done; 0 further registrations; 1 heavy run (the suites); 1 question for the maintainer; the bytes read were not counted.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1398, 2026-12-23, done: a motion turns a periodic rotor sector backwards, by any amount and with reversals, prescribed (angle_expression, Euler) or solved (Euler and BDF2). The run equals the mirrored geometry turned forwards within 1.1e-14 in velocity and 2.9e-12 in pressure, and the full annulus within 8.4e-14; a rotor at rest whose angle is -5e-162 runs on Windows and Linux. Two older faults also stopped ordinary runs that only turned forwards and are mended: "no interface faces", where a step ended on a whole pitch or period and rounding put the angle just below it (sectors since F-711, 2026-11-16; the planar slider since F-729, 2026-12-05); and an index error with BDF2 on a sector at a step into the next image, for a few step sizes that are a simple fraction of the pitch (since F-1047, 2026-12-22). Of 27 forward runs 13 stopped on the old program; the 14 that ended keep every bit. The check refuses a motion that passes more than one image in a step, a constant speed within 100 000 steps, an expression within 1000; later steps of an expression are the warning SV307, which names the step, the time and how to avoid it. A constant negative angular_velocity stays refused (question 37 of the maintainer). 8 of 8 mutations caught.
+
+> Proposed new item: "A step that diverged is an error of step_explicit". Deps F-1065. Acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_fv::motion_mesh::step_explicit returns Ok today when the flow has diverged, and the clock of the solver stands still. It returns an error that names the step, the time and the divergence, and the caller's mesh and angle stay those of the last good step; the implicit step (step_implicit) and the dynamic mesh are looked at for the same and mended or shown right; a case run in the service still ends with the message it has today; runs that do not diverge keep every bit. At least two mutations.
+
+> Proposed new item: "No growth after a reversal with the implicit periodic partner on uneven nodes". Deps F-1327, F-1293. Acceptance: Every limit not stated here is registered in the ADR before the run. The path of M4 of ADR 1398 (a rotor of 60 degrees sectors at 2 rad/s that reverses on pitch boundaries, uneven nodes along the interface, solver.periodic_partner = implicit with the settings of ADR 1357) grows without bound from step 232 on, just after its first reversal; the full annulus on the same nodes grows in the same way, uniform nodes and the lagged partner do not. The cause is found and shown by a test that switches it alone on and off. Then either the growth is gone, the annulus and the sector staying bounded over at least ten reversals and equal within 1e-8, or the limit is refused or warned about at the key with the measured bound. Defaults keep every bit. At least two mutations.
