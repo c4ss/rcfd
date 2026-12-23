@@ -199,6 +199,7 @@ fn not_found(op: &'static str, p: &Path) -> ProjectError {
 
 /// One rename, retried on a transient error (a reader holding a file open on Windows).
 fn rename(from: &Path, to: &Path) -> Result<()> {
+    rcfd_core::cancel::begin_write();
     with_retry("move", from, &DEFAULT_RETRY, || fs::rename(from, to))
 }
 

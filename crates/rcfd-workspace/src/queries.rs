@@ -285,6 +285,7 @@ impl Workspace {
         if text_len(&v) > TEXT_BUDGET {
             let rel = format!("runs/{id}/mcp/residuals-{max_points}-from{since}.json");
             let path = self.project.root().join(&rel);
+            rcfd_api::cancel::begin_write();
             std::fs::create_dir_all(path.parent().expect("has a parent"))
                 .map_err(|e| err(INTERNAL, format!("{rel}: {e}")))?;
             let text = v.to_string();
@@ -468,6 +469,7 @@ impl Workspace {
                 if s.interpolated { "-interp" } else { "" }
             );
             let path = self.project.root().join(&rel);
+            rcfd_api::cancel::begin_write();
             std::fs::create_dir_all(path.parent().expect("has a parent"))
                 .map_err(|e| err(INTERNAL, format!("{rel}: {e}")))?;
             atomic::atomic_write(&path, &png).map_err(perr)?;

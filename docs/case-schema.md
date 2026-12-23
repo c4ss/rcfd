@@ -3516,6 +3516,28 @@ Located errors at `solver.rhie_chow.step_consistent` with steady algorithms, com
 The table absent or `step_consistent = false` leaves every earlier result bit for bit, and neither enters the case hash or the
 written case text.
 
+## A run that does not depend on the mesh numbering (`solver.independent_of_numbering`, F-1309, ADR 1409)
+
+Two mesh files with the same points and cells, but with the nodes in another order, should give the same result. By default they may not: where cells are
+tilted against a `symmetry` plane, the last bit of a rounded face normal decides whether a term is taken, and the volume swept by a moving face is cut along a
+diagonal chosen by the node numbers. The differences are small, but far above rounding (`docs/dynamic-mesh.md`, ADR 1353).
+
+```toml
+[solver]
+independent_of_numbering = true
+```
+
+takes the forms without that choice; two such files then agree but for rounding. The key makes the library call
+`Simulation::set_independent_of_numbering` when the run is built. Default `false`: a case without the key keeps its result.
+
+* It acts with `simple`, `simplec`, `piso`, `pimple` and `compressible`, on a fixed, adapted (`[mesh.adapt]`), sliding or dynamic mesh, and in the coarse
+  pre-solve of `initial.method`. The deforming rotor walls of `[dynamic_mesh.wall_displacement]` take most of it without the key; the key adds the smoothing
+  of the rotor, which matters when the rotor's cells are tilted against its end planes before it deforms.
+* Located errors at the key: `algorithm = "coupled"`, variable density (`fluid.density`), VOF (`multiphase.enabled`), `[mesh.overset]` and `[cosim]`.
+* Restart: a restart file has the entry `independent_of_numbering` when its run had the key on; a file without the entry, from an older version too, means off.
+  A run continued from a file of the other value goes on with its own value, and the restart report has a field `independent_of_numbering` with `file` and
+  `run`. The result then still depends on the numbering through the part computed without the key.
+
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 
 A `pimple` time step runs `solver.n_outer` outer iterations. With `outer_tolerance` above 0 (default `0` = off) that number is

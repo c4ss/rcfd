@@ -114,7 +114,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 
-## Moving meshes, rotors and coupling (152)
+## Moving meshes, rotors and coupling (153)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -270,6 +270,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1377](1377-f1310-registration-the-growing-flow-on-the-default-fan-passage.md) | F-1310 registration: why the flow on the default h_slit fan passage grows, and what capped span cells as the default would move | REGISTERED | 2026-12-23 | 2 | F-1310 | todo |
 | [1382](1382-f1313-registration-first-order-in-time-of-the-turning-reference.md) | F-1313 registration, stage 1: why the reference of ADR 1356 is first order in time |  |  | 2 | F-1313 | todo |
 | [1396](1396-f1307-registration-the-start-velocity-of-a-constrained-six-dof-body.md) | F-1307 registration: the start velocity of a constrained six-dof body | REGISTERED | 2026-12-23 | 1 | F-1307 | todo |
+| [1409](1409-f1309-registration-case-key-for-numbering-independence-and-rotor-smoothing.md) | F-1309 registration: a case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor | REGISTERED | 2026-12-23 | 2 | F-1309 | todo |
 
 ## Structural solver (420)
 
@@ -831,7 +832,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1328](1328-f1277-registration-a-script-test-for-the-wheels-lock-file.md) | F-1277 registration: a script test that finds a stale lock file of the Python wheel | REGISTERED | 2026-12-22 | 1 | F-1277 | done |
 | [1378](1378-f1216-registration-rcfd-py-check-monitors-and-the-settings-mirror.md) | F-1216 registration: rcfd_py gives check, the reports and monitors of a run, and the settings by attribute | REGISTERED | 2026-12-23 | 1 | F-1216 | done |
 
-## Claude and the MCP server (77)
+## Claude and the MCP server (78)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -910,6 +911,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1339](1339-f1024-registration-dropped-elements-counted-for-the-other-readers.md) | F-1024 registration: dropped elements counted for the Fluent, CGNS and Exodus II readers | REGISTERED | 2026-12-22 | 1 | F-1024 | done |
 | [1358](1358-f1294-registration-check-uses-root-and-no-command-ignores-it.md) | F-1294 registration: `rcfd check` uses `--root`, and no command ignores it | REGISTERED | 2026-12-22 | 2 | F-1294 | todo |
 | [1366](1366-f1100-registration-flow-category-from-the-mesh-files-regions-and-recipe.md) | F-1100 registration: the canvas's flow category from the regions and the recipe of the mesh file | REGISTERED | 2026-12-22 | 1 | F-1100 | done |
+| [1370](1370-f1281-registration-cancel-entry-points-in-the-engine.md) | F-1281 registration: cancel entry points in the engine (`rcfd-mcp` and `rcfd serve`) | REGISTERED | 2026-12-22 | 3 | F-1281 | todo |
 | [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 | F-1297 | done |
 | [1375](1375-f1306-registration-the-root-as-an-absolute-path.md) | F-1306 registration: the root as an absolute path | REGISTERED | 2026-12-23 | 1 | F-1306 | done |
 
@@ -1128,7 +1130,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (298)
+## Records with no item in the file name (299)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1416,6 +1418,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1380](1380-f1311-registration-the-integration-tests-on-linux.md) | F-1311 registration: the integration tests on Linux | REGISTERED | 2026-12-23 | 1 |  |
 | [1381](1381-f1312-registration-first-flow-of-the-computer-fan.md) | F-1312 registration: the flow of the 120 mm fan on the seam-offset mesh | REGISTERED | 2026-12-23 | 1 |  |
 | [1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md) | F-1314 registration: checkpoint and restart of the k-omega SST and k-epsilon state | REGISTERED | 2026-12-23 | 1 |  |
+| [1384](1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md) | F-1303 registration: a check of 1.5 million cells stops within 1 s of a cancel | REGISTERED | 2026-12-23 | 2 |  |
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 |  |
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 |  |
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 |  |

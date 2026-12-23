@@ -30,6 +30,7 @@ use crate::pressure::{
     face_interpolate, pressure_bc, solve_pressure, CoupledNonOrth, PressureBc, PressureControls,
 };
 use crate::simple::{normalised_residual, BodyForce};
+use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{LinearOptions, SolveControl};
 use rcfd_mesh::motion::EdgeCut;
@@ -2178,6 +2179,7 @@ impl PimpleSolver {
                     self.nu_face = Some(nu);
                 }
             }
+            point();
             // ADR 0214 F0, ADR 0258 V2: a source the hook supplied for this outer iteration that the flags do not accept (a
             // face-jump refusal first, as before)
             let source_conflict = if cf.enabled
@@ -2410,6 +2412,7 @@ impl PimpleSolver {
                 if !g.active[k] {
                     continue;
                 }
+                point();
                 let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
                 let mut bc = self.u.boundary_coeffs(&g, k);
                 if s.rounded_symmetry {
@@ -2520,6 +2523,7 @@ impl PimpleSolver {
                     fr.grad_convection[k] = grad_c.map(|x| x.to_vec());
                     fr.grad_laplacian[k] = lap_grad.map(|x| x.to_vec());
                 }
+                point();
                 m.add(&laplacian_opt(
                     &g,
                     &gamma_nu,
@@ -2591,6 +2595,7 @@ impl PimpleSolver {
                         rot.relax(&lk, &mut m, k, alpha_u, &cells);
                     }
                 }
+                point();
                 let mut sys = m.clone();
                 for c in 0..n {
                     sys.b[c] -= vol[c] * grad_p[c][k];
@@ -2723,6 +2728,7 @@ impl PimpleSolver {
                     );
                 }
             }
+            point();
             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
             // ADR 0245 C (opt-in): the face coefficient the carry-over is consistent with (ADR 0352: also with the consistent
             // correctors and on a moving mesh)
@@ -2764,6 +2770,7 @@ impl PimpleSolver {
 
             // ---- pressure correctors ---------------------------------------
             for corr in 0..n_corr {
+                point();
                 let mut hby_a = vec![[0.0; 3]; n];
                 for k in 0..3 {
                     if let Some(m) = &mats[k] {
@@ -3166,6 +3173,7 @@ impl PimpleSolver {
             r.last = n_corr_final;
             r.observe(cc_change, hi - lo, c);
         }
+        point();
         if let (Some(ctx), Some(chk)) = (&lag_ctx, s.pressure_lag_check) {
             // the count the step used (the configured one unless the adaptive control is on)
             let start = lag_repeated.then(|| self.lag_follow.start(n)).flatten();
@@ -3331,6 +3339,7 @@ impl PimpleSolver {
                 let Some(m0) = &ctx.mats[k] else {
                     continue;
                 };
+                point();
                 let mut m = m0.clone();
                 m.b.iter_mut().for_each(|b| *b = 0.0);
                 let uk: Vec<f64> = u.iter().map(|v| v[k]).collect();
@@ -3366,6 +3375,7 @@ impl PimpleSolver {
             let gamma = face_interpolate(g, r_c);
             let split = split_cells(s.component_diagonal, &diag_k, n);
             for corr in 0..n_corr {
+                point();
                 let mut hby_a = vec![[0.0; 3]; n];
                 for k in 0..3 {
                     if let Some(m) = &used[k] {
@@ -3404,6 +3414,7 @@ impl PimpleSolver {
                         crate::pressure::solve_pressure_src(g, &gamma, pbc_h, &phi_h, &mut p_new, &controls, q);
                     }
                 }
+                point();
                 let bvn = boundary_values_pbc(g, pbc_h, &p_new);
                 let gn = green_gauss(g, &p_new, &bvn, 0);
                 for c in 0..n {
@@ -3516,6 +3527,7 @@ impl PimpleSolver {
         let least = LagStop::least_part(wv, n0);
         let mut logs = Vec::with_capacity(iterations);
         for _ in 0..iterations {
+            point();
             let mut next = self.lag_map(ctx, n_corr, &e, &pbc_h, hom.as_ref(), lf);
             let nn = norm(&mut next);
             if !(nn.is_finite() && nn > 0.0) {

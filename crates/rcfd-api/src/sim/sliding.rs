@@ -1816,6 +1816,15 @@ impl SlidingRun {
         Ok(())
     }
 
+    /// The smoothing of deforming rotor walls by the switch of `Simulation::set_independent_of_numbering` (F-1309, ADR 1409);
+    /// nothing is smoothed in the other runs. The error is what stops it.
+    pub(crate) fn set_independent_smoothing(&mut self, on: bool) -> Result<(), String> {
+        match self {
+            SlidingRun::Deforming(run) => run.set_independent_smoothing(on),
+            SlidingRun::Turning { .. } | SlidingRun::Planar { .. } => Ok(()),
+        }
+    }
+
     /// Carry the interface defect over the turning steps, or not again (F-1258, ADR 1340).
     pub(crate) fn set_carry_interface_defect(&mut self, on: bool) -> Result<(), String> {
         let what = match self {
