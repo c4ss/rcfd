@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1375",
+  "item": "F-1306",
+  "base": "727bc508ad596af000421b55fd6aa76ce94f0318",
+  "status": "done",
+  "note": "ADR 1375, 2026-12-23, done: rcfd-mcp and rcfd serve make a relative --root absolute once, at the start, so they refuse and accept what they do with the same folder given as an absolute path; solid_check and solid_run judge each file a case names, output names included, where the system opens it, also a Windows path with a drive and no slash. Table of 44 tool arguments and 9 file keys, five forms of the root, one to three levels up, absolute and by a link: 1335 of 1335 replies equal and refused, nothing written outside; inside 100 of 100, .vtu equal in every byte; rcfd serve by stdio and TCP 800 of 800; the README's and the plugin's command lines 149 of 149; the drive form 57 of 57. Each of the three causes has a mutation that its own check catches. An absolute root and no root behave as before. Existing suites of rcfd-mcp and rcfd-cli and the service tests of rcfd-api pass; the rest is left to the hosted gate of the merge. Not run: Unix forms. Left to F-1297: links before .. on Unix, and the project edit hook, which takes .. out by name.",
+  "follow_ups": []
+}
