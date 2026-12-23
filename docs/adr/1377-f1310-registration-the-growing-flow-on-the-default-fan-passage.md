@@ -160,3 +160,30 @@ A fix of the solver; other topologies; turbulence; any statement about the accur
 ## Open question for the maintainer
 
 Should `capped` become the default of `mesh.fan.span_grading`? The recommendation comes with the results, by the rule above.
+
+## Amendment 1 (2026-12-23): the runs are hosted, F1 comes first, and what a switch would hide
+
+Written before any build or run, on the lead's decision of 2026-12-23. No limit above is changed.
+
+**Place.** All runs go to GitHub's runners, by a temporary workflow on the branch `gate/f1310-passage`, which is deleted afterwards. The branch of the item gets no workflow. One job builds the test binary once; each variant is a job of its own, at most 12 at a time, four threads each, with a time limit. This machine only checks that the code compiles. The flow runs use
+`ubuntu-24.04`. X, B2 and the mutations use `windows-latest`, where the recorded hashes were made. F1 of ADR 1365 ran on the maintainer's Windows machine. The platform stands beside each number.
+
+**Long runs.** V and D3 stop themselves before their job's limit and write a checkpoint, from which a second job can go on.
+
+**F1 first.** The default and the capped passage on D, 300 iterations, before any other run:
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| F the hosted runs against F1 of ADR 1365, at every 50th iteration: (a) torque and pressure rise at 50 and 100, both passages; (b) the same from 150 to 300, capped; (c) the same from 150 to 300, default; (d) residual of the velocity; (e) the classes | relative `<= 2e-2`; `<= 2e-2`; `<= 0.1`; ratio within `[0.8, 1.25]`; default grows, capped does not | the lead ("register how close"); thresholds of this protocol. The linear solves stop at a relative 1e-3, and a growing run also enlarges a difference of platform and of thread count | 1e-3; 1e-3; 1e-2; 1.01 | 10 | code verification |
+
+These two runs are D1 and the first 300 iterations of D3. If F misses, no further run starts and the lead is told.
+
+**Rivals.** The addendum says of each of H1 to H10 whether it holds or is refuted, and by which run. If two changes each reduce the growth and neither stops it, or two explanations stay, the run with both changes is made beside the one with each.
+
+**What moves: this comes first in the list.** `mesh.fan.span_grading` is left out of the settings hash, and of the written case, while it has its default. If only the default is switched, a case without the key keeps its hash and gets another mesh. An old and a new run then count as the same set-up, and an old snapshot opened again builds the new mesh, with nothing to show it.
+The way out, either of:
+
+1. the hash and the written case omit the key when it is `geometric`, the value of every run made so far, and no longer when it has its default; a case that takes the new default then carries `capped` in both;
+2. a new value, say `auto`, that is the default and is always written and hashed.
+
+Both change the settings hash of every case with a `mesh.fan` table that takes the new default, as they should. Way 1 still leaves an old snapshot without the key to be read as `geometric`, which needs its own rule in the reader; way 2 has the same need. B2 records the hash of `cases/axial_fan_sector` with the default switched and nothing else done: by reading, unchanged, on a changed mesh.
