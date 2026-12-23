@@ -6,7 +6,7 @@ ADR: 1422
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): done; 1; 1; 2; 250000
+Size (lead): done; 1; 1; 2; 163991
 
 Written down by the agent from the lead's message, which gave the task as text and not as a file. The size line and the reading list are the agent's.
 
