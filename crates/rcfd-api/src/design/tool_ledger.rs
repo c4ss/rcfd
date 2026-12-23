@@ -10,7 +10,7 @@ use super::ledger::{Contents, Fidelity, Ledger};
 use super::store::{Record, Store};
 use super::study::{Study, StudyDef};
 use super::study_ledger::{pair_of, reconcile_where, LedgerSink};
-use super::tools::{bad, object_at, same_folder, str_arg};
+use super::tools::{bad, object_at, same_folder};
 use crate::service::{code, Rpc, RpcError, Service};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;

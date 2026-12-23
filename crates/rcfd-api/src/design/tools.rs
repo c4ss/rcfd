@@ -79,7 +79,7 @@ fn f64_of(v: &Value, what: &str) -> Rpc<f64> {
     }
 }
 
-pub(super) fn str_arg<'a>(p: &'a Value, key: &str) -> Rpc<&'a str> {
+fn str_arg<'a>(p: &'a Value, key: &str) -> Rpc<&'a str> {
     p.get(key)
         .and_then(Value::as_str)
         .ok_or_else(|| bad(format!("missing string parameter '{key}'")))
