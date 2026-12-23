@@ -68,3 +68,8 @@ A case whose hinge starts with a rate: that is F-1278, and its registered run sh
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-23, after the registered run and the mutations, before the corrected run)
+
+Every row was met on the commit of the code. One text was wrong all the same, and no row looked at it: for a body with one locked axis the message ended with "write [0.0, 0.5, 0.0] or leave the key out", but without the key that body
+starts at rest. *Corrected*: "or leave the key out" stands only where leaving it out gives the same start, that is for a hinge and where the vector is zero. R1 and R2 also check this, and run once more with A1, U, Z and clippy.
