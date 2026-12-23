@@ -9,7 +9,7 @@ use rcfd_api::mesh_preview::cell_estimate;
 use rcfd_api::sim::{build_mesh, Simulation};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::fan::AxialFan;
-use rcfd_mesh::fan_cgrid::CGridSpec;
+use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
 use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_mesh::fan_mesh::FirstCell;
 use rcfd_mesh::fan_offset::{build_offset_seam_mesh, build_with_offset, walk_angle, OffsetSeamMesh};
@@ -312,7 +312,7 @@ fn test_passage() -> (AxialFan, CGridSpec) {
         n_chord: 24,
         n_down: 12,
         n_side: 10,
-        n_nose: 3,
+        n_nose: 4,
         n_core: 2,
         n_span: 14,
         n_gap: 7,
@@ -332,17 +332,23 @@ const OFFSETS: [usize; 2] = [0, 9];
 fn flow(offset: usize, tail: &str) -> Simulation {
     let (fan, spec) = test_passage();
     let g = build_with_offset(&fan, &spec, offset).unwrap_or_else(|e| panic!("{e:?}"));
-    let r = check_mesh(&g.mesh);
+    flow_on(g.mesh, &format!("offset {offset}"), tail)
+}
+
+/// A flow case on `mesh`, through a native mesh file.
+fn flow_on(mesh: Mesh, name: &str, tail: &str) -> Simulation {
+    let r = check_mesh(&mesh);
     println!(
-        "S offset {offset}: {} cells, non-orthogonality {:.2}, skewness {:.3}",
+        "S {name}: {} cells, non-orthogonality {:.2}, skewness {:.3}",
         r.n_cells, r.max_non_orthogonality, r.max_skewness
     );
     let file = std::env::temp_dir().join(format!(
-        "rcfd_f1300_{}_{offset}_{}.rcfdmesh",
+        "rcfd_f1300_{}_{}_{}.rcfdmesh",
         std::process::id(),
+        name.replace(' ', "_"),
         tail.len()
     ));
-    write_native(&file, g.mesh);
+    write_native(&file, mesh);
     let path = file.to_string_lossy().replace('\\', "/");
     let text = format!("[mesh]\nsource = \"file\"\nfile = \"{path}\"\n[physics]\nnu = 1e-3\nrho = 1.0\n{tail}");
     let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
@@ -399,14 +405,46 @@ fn s1_a_uniform_flow_crosses_the_offset_seam() {
     assert!(errors.iter().all(|e| *e <= 1e-8), "S1 {errors:?}");
 }
 
-/// S2 and P2 on the same runs.
-#[test]
-fn s2_a_solid_body_swirl_is_as_exact_and_its_fluxes_cancel_over_the_pairs() {
+/// The swirl of S2: every boundary moves with it.
+fn swirl() -> String {
     let mut tail = String::new();
     for p in ["inlet", "outlet", "hub", "shroud"] {
         tail += &format!("[boundaries.{p}]\nvelocity = \"fixed\"\nvelocity_expression_x = \"-20.0 [1/s] * y\"\nvelocity_expression_y = \"20.0 [1/s] * x\"\nvelocity_expression_z = \"0.0 [m/s]\"\n");
     }
-    tail += &solver(1500);
+    tail + &solver(1500)
+}
+
+/// Without a limit (ADR 1368 amendment 2): the swirl of S2 on the same blade with the older matching construction `smoothed`.
+#[test]
+#[ignore = "information without a limit (ADR 1368 amendment 2)"]
+fn a2_the_swirl_on_the_older_matching_construction_is_reported() {
+    let (fan, mut spec) = test_passage();
+    spec.n_nose = 6;
+    let opts = CGridOptions {
+        radial_remap: true,
+        smoothing: true,
+        ..CGridOptions::default()
+    };
+    match build_cgrid_mesh_with(&fan, &spec, &opts) {
+        Err(e) => println!("A2 smoothed: refused, {e:?}"),
+        Ok(g) => {
+            let mut sim = flow_on(g.mesh, "smoothed", &swirl());
+            let n = sim.run(1500);
+            let e = error(&sim, |x| [-20.0 * x[1], 20.0 * x[0], 0.0]);
+            println!(
+                "A2 smoothed: {n} iterations, failure {:?}, error {:.4e} at most, {:.4e} rms (m/s)",
+                sim.failure(),
+                e.0,
+                e.1
+            );
+        }
+    }
+}
+
+/// S2 and P2 on the same runs.
+#[test]
+fn s2_a_solid_body_swirl_is_as_exact_and_its_fluxes_cancel_over_the_pairs() {
+    let tail = swirl();
     let sector = test_passage().0.sector_angle();
     let mut fluxes = Vec::new();
     let errors = OFFSETS.map(|offset| {
@@ -494,7 +532,7 @@ fn n2_what_cannot_be_built_is_refused_by_name() {
     for (key, value, at, said) in [
         (
             "station_stagger",
-            json!([85.0, 85.0, 85.0]),
+            json!([0.0, 40.0, 79.0]),
             "c_grid_construction",
             "cannot reach 70 deg",
         ),
