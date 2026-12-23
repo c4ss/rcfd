@@ -62,6 +62,9 @@ rcfd check <case> [--json] [--set path=json]...
 | `--restart-from f` | start from the solution in restart file `f`; on another mesh the fields are transferred (`--method`, default `gradient`; `--source-case` for files that do not embed their mesh). `rcfd restart <case> --from f` is the same; its `--mesh m` replaces the case mesh by a mesh file. Not combinable with `--continue-from` (which restores the exact state) |
 | `--no-chain` | ignore `chain.sequence` and run the base case alone |
 
+The plain output of `--check-only` lists the set-up rules that fired, one line each, as `rcfd check` does (not with
+`--quiet`); with `--json` or `--status-json` they are in the `check` event.
+
 `--hostfile` is rejected with exit 2: there is no distributed-memory run yet (F-100).
 
 Results (`solution.vtu`, `monitors.json`, `monitors.csv`, `report.html`) are written to `--out`
