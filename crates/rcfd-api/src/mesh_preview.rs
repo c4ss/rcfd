@@ -181,7 +181,7 @@ fn other_generator_cells(case: &Case) -> Option<u64> {
                 right("mesh.nz_right", nz),
             ))
         }
-        "axial_fan_sector" if text(case, "mesh.fan.c_grid_construction") == "offset_seam" => {
+        "axial_fan_sector" if crate::fan_case::offset_seam(&text(case, "mesh.fan.c_grid_construction")) => {
             return offset_seam_cells(case)
         }
         "axial_fan_sector" => fan_cells(case),
@@ -189,14 +189,15 @@ fn other_generator_cells(case: &Case) -> Option<u64> {
     })
 }
 
-/// `axial_fan_sector` with `c_grid_construction = "offset_seam"` (ADR 1368): the count depends on the offset the generator
+/// `axial_fan_sector` with an offset seam (ADRs 1368 and 1422): the count depends on the offset the generator
 /// chooses. None where it would refuse. The key is not read by `h_slit`.
 fn offset_seam_cells(case: &Case) -> Option<u64> {
     if text(case, "mesh.fan.topology") != "c_grid" {
         return Some(fan_cells(case));
     }
     let (fan, spec) = (crate::fan_case::fan_of(case), crate::fan_case::cgrid_spec_of(case));
-    rcfd_mesh::fan_offset::offset_seam_cells(&fan, &spec).map(|n| n as u64)
+    let refinable = text(case, "mesh.fan.c_grid_construction") == "offset_seam_refinable";
+    rcfd_mesh::fan_offset::offset_seam_cells_of(&fan, &spec, refinable).map(|n| n as u64)
 }
 
 /// `axial_fan_sector`: the H-grid of `rcfd_mesh::fan_mesh::build_sector_mesh` or the C-grid of `fan_cgrid`.
