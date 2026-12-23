@@ -265,7 +265,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1350](1350-f1284-registration-the-velocity-excess-of-a-sector-at-the-interface-seam.md) | F-1284 registration: the velocity excess of a sector at the interface seam | REGISTERED | 2026-12-22 | 1 | F-1284 | done |
 | [1353](1353-f1268-registration-numbering-independence-on-every-path.md) | F-1268 registration: symmetry planes and swept volumes that do not depend on the mesh numbering, on every path | REGISTERED | 2026-12-22 | 3 | F-1268 | done |
 | [1356](1356-f1289-registration-case-key-of-the-carried-interface-defect.md) | F-1289 registration: `[mesh.sliding] carry_interface_defect`, the case key of the carried interface defect, and its accuracy | REGISTERED | 2026-12-22 | 3 | F-1289 | partial |
-| [1357](1357-f1293-registration-case-key-of-a-sliding-sector-that-equals-the-annulus.md) | F-1293 registration: `[mesh.sliding] sector_as_annulus`, the case key of a sliding sector that equals the full annulus | REGISTERED | 2026-12-22 | 1 | F-1293 | todo |
+| [1357](1357-f1293-registration-case-key-of-a-sliding-sector-that-equals-the-annulus.md) | F-1293 registration: `[mesh.sliding] sector_as_annulus`, the case key of a sliding sector that equals the full annulus | REGISTERED | 2026-12-22 | 2 | F-1293 | todo |
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 | F-1298 | done |
 | [1377](1377-f1310-registration-the-growing-flow-on-the-default-fan-passage.md) | F-1310 registration: why the flow on the default h_slit fan passage grows, and what capped span cells as the default would move | REGISTERED | 2026-12-23 | 2 | F-1310 | todo |
 | [1382](1382-f1313-registration-first-order-in-time-of-the-turning-reference.md) | F-1313 registration, stage 1: why the reference of ADR 1356 is first order in time |  |  | 2 | F-1313 | todo |
@@ -1128,7 +1128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (294)
+## Records with no item in the file name (295)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1419,6 +1419,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 |  |
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 |  |
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 |  |
+| [1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) | F-1322 registration: the convection schemes with a gradient on the coupled faces of a sliding sector | REGISTERED | 2026-12-23 | 2 |  |
 | [1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) | F-1317 registration: restart files of laminar runs that hold their whole state | REGISTERED | 2026-12-23 | 2 |  |
 | [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 1 |  |
 | [1399](1399-f1325-registration-a-first-cell-height-that-fits-the-tip-gap.md) | F-1325 registration: mesh.fan names a first cell height that fits when the wall layers do not fit the tip gap | REGISTERED | 2026-12-23 | 1 |  |

@@ -278,6 +278,13 @@ pub struct PimpleSettings {
     /// stays. A control for the effect of the pressure part. Read only with `coupled_non_orth`. Default `false`
     /// (bit-identical).
     pub coupled_non_orth_without_pressure: bool,
+    /// F-1322 (ADR 1394): with `coupled_non_orth` and a convection scheme that needs a gradient, treat the coupled (periodic) faces
+    /// in the convection too as the internal faces between the owner and the partner cell's image: the gradient takes the partner
+    /// cell as the point of every coupled face, and the faces take the scheme's own value in place of the central one
+    /// (`pressure::CoupledNonOrth::vector_convection`). A limited gradient takes its bounds from the partner cell. Not read by
+    /// the other schemes, nor by the fractional step. Refused (panics) with the options that keep the convection's gradient or its
+    /// limiter over the outer iterations. Default `false` (bit-identical).
+    pub coupled_convection: bool,
     /// F-754 (ADR 0675): with `ddt_correction`, give the coupled (periodic) faces the transient Rhie-Chow term the internal
     /// faces carry, the partner cell in the place of the neighbour (its old velocity rotated into the owner's frame on a
     /// rotational pair) and the pair mean of `rAU`. Not read on a moving mesh. In the fractional step (F-757, ADR 0687) it is
@@ -1286,6 +1293,7 @@ impl PimpleSettings {
             rotational_periodic_implicit: false,
             coupled_non_orth: false,
             coupled_non_orth_without_pressure: false,
+            coupled_convection: false,
             coupled_ddt_correction: false,
             sliding_seam_ddt: false,
             fractional_periodic_implicit: false,
@@ -2288,6 +2296,9 @@ impl PimpleSolver {
                 );
                 CoupledNonOrth::build(&g, |pi| self.u.bc(pi).is_coupled())
             });
+            // F-1322 (ADR 1394, opt-in): the faces, the values and the (limited) gradients of the convection
+            type Slopes = [Option<Vec<Vec3>>; 3];
+            let mut cn_conv: Option<(&CoupledNonOrth, Vec<Vec3>, Slopes)> = None;
             let cn_grads: Option<[Option<Vec<Vec3>>; 3]> = match &cn_u {
                 Some(cn) if s.convection.needs_gradient() || s.non_orth_correctors > 0 => {
                     let cells: [Vec<f64>; 3] = [0, 1, 2].map(|k| match (extrap, &self.hist_u[k].older) {
@@ -2298,7 +2309,23 @@ impl PimpleSolver {
                     });
                     let values: Vec<Vec3> = (0..n).map(|c| [cells[0][c], cells[1][c], cells[2][c]]).collect();
                     let bvals: [Vec<f64>; 3] = [0, 1, 2].map(|k| ub.iter().map(|v| v[k]).collect());
-                    Some(cn.vector_gradients(&g, &values, &cells, &bvals))
+                    let grads = cn.vector_gradients(&g, &values, &cells, &bvals);
+                    if s.coupled_convection && s.convection.needs_gradient() {
+                        assert!(
+                            !(s.outer_frozen_convection_gradient || s.outer_frozen_limiter),
+                            "coupled_convection: not supported with outer_frozen_convection_gradient or outer_frozen_limiter"
+                        );
+                        let mut own = grads.clone();
+                        if let (Some(kind), ConvScheme::LinearUpwind) = (s.linear_upwind_limiter, s.convection) {
+                            for (k, gr) in own.iter_mut().enumerate() {
+                                let Some(gr) = gr else { continue };
+                                let psi = cn.vector_limiter(&g, &values, k, &bvals[k], gr, kind);
+                                gr.iter_mut().zip(&psi).for_each(|(v, f)| *v = vec3::scale(*v, *f));
+                            }
+                        }
+                        cn_conv = Some((cn, values, own));
+                    }
+                    Some(grads)
                 }
                 _ => None,
             };
@@ -2431,14 +2458,19 @@ impl PimpleSolver {
                     }
                     _ => None,
                 };
-                let mut m = convection(
-                    &g,
-                    &phi_conv,
-                    &conv_cells,
-                    &bc,
-                    s.convection,
-                    limited.as_deref().or(grad_c),
-                );
+                let mut m = match &cn_conv {
+                    Some((cn, values, grads)) => {
+                        cn.vector_convection(&g, &phi_conv, values, k, &bc, s.convection, grads)
+                    }
+                    None => convection(
+                        &g,
+                        &phi_conv,
+                        &conv_cells,
+                        &bc,
+                        s.convection,
+                        limited.as_deref().or(grad_c),
+                    ),
+                };
                 // ADR 0204 K3: the gradient options of the momentum Laplacian, with the values the gradient was computed from
                 // (F-744, ADR 0667: with `coupled_non_orth` the partner-point gradient)
                 let lap_grad = match &cn_grads {

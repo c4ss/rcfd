@@ -139,7 +139,7 @@ pub fn schema() -> Schema {
             Schema::boolean(false)
                 .hash_omit_default()
                 .write_omit_default()
-                .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance with convection = upwind, central or blended and, for k_omega_sst, turbulence.periodic_seam.diffusivity = pair; the warning SV304 names the settings with which it does not. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
+                .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance with convection = linear_upwind, quick, central, upwind or blended (with a pitch of 90 degrees also the limited schemes) and, for k_omega_sst, turbulence.periodic_seam.diffusivity = pair; the warning SV304 names the settings with which it does not. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
         )
         .field(
             "pressure",
@@ -770,6 +770,24 @@ fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
     .collect()
 }
 
+/// Whether the pitch of the sector pair takes the coordinate axes to coordinate axes: the scheme that limits each component of the
+/// velocity by itself then turns with the sector (F-1322, ADR 1394 D4). The angle that a named pair leaves to the mesh counts as no.
+fn pitch_keeps_axes(case: &Case) -> bool {
+    use crate::periodic_pairs as pp;
+    let right = |deg: f64| deg != 0.0 && (deg / 90.0 - (deg / 90.0).round()).abs() <= 1e-12;
+    if named(case).is_none() {
+        return right(get_f(case, "mesh.sector_angle"));
+    }
+    let p = |n: &str, f: &str| format!("{}.{n}.{f}", pp::TABLE);
+    pp::names(case)
+        .iter()
+        .filter(|n| get_s(case, &p(n, "type")) == "rotational")
+        .all(|n| {
+            let axis = get_v(case, &p(n, "axis"), [0.0; 3]);
+            right(get_f(case, &p(n, "angle"))) && axis.iter().filter(|x| **x != 0.0).count() == 1
+        })
+}
+
 /// The settings of a case with `sector_as_annulus = true` that keep its sector from being the annulus (ADR 1357 D6): each path,
 /// what the periodic faces do with it, the value (as TOML) that would keep the promise with the others that do, and the measured
 /// difference (ADR 1357 W4).
@@ -777,18 +795,29 @@ pub(crate) fn sector_not_annulus(case: &Case) -> Vec<[&'static str; 4]> {
     if !present(case) || !sector_as_annulus(case) {
         return Vec::new();
     }
-    // a periodic face takes the central correction, or none, whatever the scheme
-    let other = |path: &str| !matches!(get_s(case, path).as_str(), "upwind" | "central" | "blended");
-    let scheme = "the periodic faces do not take this scheme; upwind, central and blended are the same on both";
+    let on = get_s(case, "solver.convection");
+    let linear = ["upwind", "central", "blended", "linear_upwind", "quick"].contains(&on.as_str());
+    let turned = !pitch_keeps_axes(case);
+    let scheme = "it limits each component of the velocity by itself, which is not the same after a turn by this pitch, so the full \
+                  annulus is not periodic by it either; a pitch of 90 degrees about a coordinate axis is";
     let sst = get_s(case, "turbulence.model") == "k_omega_sst";
     [
         (
-            other("solver.convection"),
+            turned && !linear,
             [
                 "solver.convection",
                 scheme,
-                "\"central\" (or \"upwind\", \"blended\")",
-                "2.8e-3 of the rotor speed with linear_upwind, the default, and up to 1.8e-2 with the other schemes",
+                "\"linear_upwind\" (or \"quick\", \"central\", \"upwind\", \"blended\")",
+                "on a pitch of 60 degrees the sector is 3.8e-3 to 6.8e-3 of the rotor speed from the annulus, as far as the annulus is from itself",
+            ],
+        ),
+        (
+            turned && on == "linear_upwind" && get_s(case, "solver.linear_upwind_limiter") != "none",
+            [
+                "solver.linear_upwind_limiter",
+                scheme,
+                "\"none\"",
+                "on a pitch of 60 degrees 1.0e-3 of the rotor speed, less than the annulus is from itself",
             ],
         ),
         (
@@ -819,12 +848,13 @@ pub(crate) fn sector_not_annulus(case: &Case) -> Vec<[&'static str; 4]> {
             ],
         ),
         (
-            sst && other("turbulence.convection"),
+            sst && super::get_b(case, "solver.gradient_equations.turbulence")
+                && !matches!(get_s(case, "turbulence.convection").as_str(), "upwind" | "central" | "blended"),
             [
-                "turbulence.convection",
-                scheme,
-                "\"upwind\" (or \"central\", \"blended\")",
-                "with linear_upwind 7.8e-3 of the largest omega and 7.5e-6 of the rotor speed",
+                "solver.gradient_equations.turbulence",
+                "the periodic faces do not take the gradient options of k and omega, which act with this turbulence.convection",
+                "false",
+                "up to 3.8e-5 of the largest k",
             ],
         ),
     ]
@@ -1500,6 +1530,14 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if let Some(s) = sim.pimple_solver_mut().filter(|_| sector_as_annulus(case)) {
         s.settings.coupled_non_orth = true;
         s.settings.sliding_seam_ddt = true;
+        // F-1322, ADR 1394 D3: and the schemes with a gradient
+        s.settings.coupled_convection = true;
+    }
+    if sector_as_annulus(case) && crate::turb::is_sst(case) {
+        if let Some(m) = sim.turbulence_model_mut() {
+            m.set_option("periodic_scheme", "internal")
+                .map_err(|e| diag(SECTOR_AS_ANNULUS, e))?;
+        }
     }
     Ok(sim)
 }

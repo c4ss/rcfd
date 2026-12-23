@@ -368,10 +368,23 @@ In a case file `sector_as_annulus = true` in `[mesh.sliding]` switches on both, 
 an old defect to the interface faces but not to the wrap pairs, so the sector would not be the annulus. The agreement is with the annulus on the same mesh, not with an exact solution.
 
 ADR 1357 checked it on a second mesh and Reynolds number with BDF2: the velocity is that of the annulus to `6.1e-13` of the rotor speed, k and omega to `3.0e-13`; without the key the difference is `1.7e-3` (laminar) and `1.2e-3` (SST).
-A rotor that stops and starts again agrees to `2.6e-13`. This holds with the convection schemes `upwind`, `central` and `blended`, for the momentum and for k and omega. **It does not hold with the others, `linear_upwind`, the default, among them** (`2.8e-3` with the key,
-`3.0e-3` without): a periodic face takes the central correction or none, an internal face the scheme's own. Nor does it hold with `viscous_stress = "full"` (`1.0e-2`), the consistent correctors (`3.7e-5`) or, with SST, the seam's default diffusivity (`4.8e-5`).
-The key is allowed there, and the check of a case and the start of a run name the setting in the warning `SV304`. **So a case that leaves out `solver.convection` gets this warning.** Either set `solver.convection = "central"` (or `"upwind"`, `"blended"`), which makes the two runs equal, or keep `linear_upwind` and accept a
-difference of the order of `1e-3` of the rotor speed; most of the difference without the key is then still there. The message says the same for each of the other settings, with its measured size.
+A rotor that stops and starts again agrees to `2.6e-13`.
+
+**Which settings make the two equal** (F-1322, ADR 1394). With the key, a periodic face takes the convection scheme as an internal face does, so it holds with
+
+- `solver.convection` = `linear_upwind` (the default), `quick`, `upwind`, `central` and `blended`, at every pitch: `7.2e-13` of the rotor speed after 60 steps, against `3.3e-3` without the key;
+- every scheme in `turbulence.convection` of k-omega SST: k and omega to `7.1e-13` of their largest value;
+- the limited schemes (`tvd_*`, `high_resolution`, `compressive`, `bounded_central`) and `solver.linear_upwind_limiter` for the velocity **only when the pitch is a multiple of 90 degrees about a coordinate axis**: `6.9e-13`.
+
+At another pitch the limited schemes cannot agree. They limit each Cartesian component of the velocity by itself, which is not the same after a turn, so the full annulus is not periodic by the pitch either: turned by 60 degrees it differs from itself by `4.4e-3` to `6.8e-3` of the rotor speed
+(`1.7e-3` with the limiter). The sector is then `3.8e-3` to `6.8e-3` from the annulus (`1.0e-3`). Nor does it hold with `viscous_stress = "full"` (`1.0e-2`), the consistent correctors (`3.7e-5`) or, with SST, the seam's default diffusivity (`4.8e-5`) and
+`solver.gradient_equations.turbulence` beside a gradient scheme for k and omega (`3.8e-5` of the largest k). The key is allowed there. The check of a case and the start of a run name the setting, its size and the value that avoids it in the warning `SV304`.
+
+**The sector becomes the annulus, not more accurate in general.** Against an exact solution, the steady swirl between the walls, `linear_upwind` has a largest error of `1.80e-3` of the rotor speed on 48 and 40 x 8 cells and `4.29e-4` on twice as many each way, on the annulus and on the sector alike.
+With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % more. Second order in all of them.
+
+**Do not use `linear_upwind` for k and omega** (`turbulence.convection`) without watching omega. It has no limiter, and omega can run away on the full annulus too, so this has nothing to do with the sector. In one run of ADR 1394 omega fell to its floor within 4 steps, jumped from 171 to 2.6e10 at step 23
+and reached 1e80 by step 32, and no message was given. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
