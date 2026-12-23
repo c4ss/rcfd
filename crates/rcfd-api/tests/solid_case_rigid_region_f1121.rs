@@ -758,9 +758,16 @@ fn b1_b2_b3_b4_n2_the_bytes_of_the_table_written_by_hand_corrected_2() {
         same(&mut c, &format!("B1 {name}"), &a, &b);
     }
     let march = format!("{PULL}[transient]\ntime_step = 1.0e-5\nsteps = 5\n");
-    let a = files("c3_b1_transient_key", &m, &block(1.0, KEY, &march));
-    let b = files("c3_b1_transient_hand", &m, &block(1.0, &hand, &march));
-    same(&mut c, "B1 transient", &a, &b);
+    let refusal = |tag: &str, rigid: &str| -> Vec<(String, String)> {
+        let (_, r) = try_run(tag, &m, &block(1.0, rigid, &march));
+        let d = r.map(|_| ()).expect_err("refused");
+        d.into_iter().map(|d| (d.path, d.message)).collect()
+    };
+    let (a, b) = (
+        refusal("c2_b1_transient_key", KEY),
+        refusal("c2_b1_transient_hand", &hand),
+    );
+    c.holds("B1 transient", a == b, &format!("refusals {a:?} equal: {}", a == b));
     let a = files("c2_b2_key", &m, &block_of_one(&format!("{KEY}{POINT}"), PULL));
     let point = by_box("zone", 1.07) + &by_hand("r", "zone", [0.25, 0.5, 0.75]);
     let b = files("c2_b2_hand", &m, &block_of_one(&point, PULL));
@@ -823,16 +830,9 @@ fn b1_modes_and_motion_corrected_3() {
         same(&mut c, &format!("B1 {name}"), &a, &b);
     }
     let march = format!("{PULL}[transient]\ntime_step = 1.0e-5\nsteps = 5\n");
-    let refusal = |tag: &str, rigid: &str| -> Vec<(String, String)> {
-        let (_, r) = try_run(tag, &m, &block(1.0, rigid, &march));
-        let d = r.map(|_| ()).expect_err("refused");
-        d.into_iter().map(|d| (d.path, d.message)).collect()
-    };
-    let (a, b) = (
-        refusal("c3_b1_transient_key", KEY),
-        refusal("c3_b1_transient_hand", &hand),
-    );
-    c.holds("B1 transient", a == b, &format!("refusals {a:?} equal: {}", a == b));
+    let a = files("c3_b1_transient_key", &m, &block(1.0, KEY, &march));
+    let b = files("c3_b1_transient_hand", &m, &block(1.0, &hand, &march));
+    same(&mut c, "B1 transient", &a, &b);
     c.finish();
 }
 
