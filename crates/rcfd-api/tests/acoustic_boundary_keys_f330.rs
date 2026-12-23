@@ -707,20 +707,16 @@ fn v_located_errors_from_the_settings() {
             ),
             format!("{k}sponge_form"),
         ),
-        (
-            "two forms",
-            case(&layer, &plain),
-            format!("boundaries.xmin.sponge_form"),
-        ),
+        ("two forms", case(&layer, &plain), "boundaries.xmin.sponge_form".into()),
         (
             "wall on a moving mesh",
             case(AMBIENT, &wall) + motion,
-            format!("boundaries.xmin.compressible_bc"),
+            format!("{k}compressible_bc"),
         ),
         (
             "sponge on a moving mesh",
             case(AMBIENT, &layer) + motion,
-            format!("boundaries.xmin.sponge_form"),
+            format!("{k}sponge_form"),
         ),
         (
             "dimension of an expression",
