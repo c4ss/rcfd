@@ -54,9 +54,12 @@ In the small fan the place of this outlet moved the result:
 | short duct behind the frame | 15.6 Pa | 29.4 Pa | 2.90e-3 N m |
 | 80 mm behind the frame | 18.2 Pa | 32.9 Pa | 3.03e-3 N m |
 
-A figure read off this fan therefore depends by 2.6 Pa, 16 percent, on a choice that has nothing to do with the fan. A finer mesh
-does not show this error: it moved the static rise by only 0.3 Pa. Give the place of the outlet with the figure, and compare two
-fans only with the outlet at the same place.
+A figure read off this fan therefore depends by 2.6 Pa, 16 percent, on a choice that has nothing to do with the fan. Give the place
+of the outlet with the figure, and compare two fans only with the outlet at the same place.
+
+The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 and 21.2 Pa on meshes of 43 000, 122 000 and
+342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
+mesh did not quite settle, so no error band can be given.
 
 ## How the cycle shows in the monitors
 
@@ -90,7 +93,7 @@ Two mistakes to avoid:
 | Number | Why not |
 |---|---|
 | Static pressure rise of either fan with one outlet pressure | It hangs on the outlet: 7 against 15.6 Pa in the small fan, 4.1 against 7.7 Pa in the default fan. |
-| The 15.6 Pa of the small fan | It changes by 2.6 Pa with the place of the outlet, and only one scheme was used. |
+| The 15.6 Pa of the small fan | It changes by 2.6 Pa with the place of the outlet and by 5.6 Pa up to the finest mesh, and no error band could be formed. |
 | Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
 | **Any number from the mesh type `h_slit`** | **Do not design with it.** In the small fan it gave half the torque of the C-grid with `c_grid_construction = "offset_seam"` (1.42e-3 against 3.02e-3 N m) and 2.1 instead of 15.9 Pa static rise. Its run settles smoothly and shows the highest efficiency, so nothing in the run warns you. |
 | The operating point near stall | With one outlet pressure most runs did not settle. In radial equilibrium the small fan settled on the finer mesh (27.6 Pa static) and not on the coarse one (about 24 Pa). |

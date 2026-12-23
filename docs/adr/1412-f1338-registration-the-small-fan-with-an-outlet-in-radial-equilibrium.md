@@ -173,3 +173,15 @@ The static rise of the small fan on mesh C is 15.6 Pa with the outlet of ADR 140
 ### The set-up rule
 
 Addendum 1 named the case that would turn its recommendation, and D1 is that case. The lead reopened the rule: F-1345, ADR 1419, warning RP106. The hint in the diagnosis (addendum 2) stays a follow-up of this item.
+
+## Addendum 4 (2026-12-23): `design/F`, and a correction to addendum 3
+
+| Run | Verdict, iterations | Torque [N m] | Total rise [Pa] | Static rise [Pa] | Efficiency | Backflow | False part of the torque |
+|---|---|---|---|---|---|---|---|
+| `design/F` | **not settled**, stopped by the time at 3403 | 3.03929e-3 | 31.986 | 21.198 (20.95 to 21.42) | 0.615 | 0 | 0.29 |
+
+The run repeats itself every 53 iterations. The torque swings by 1.35 %, above the limit of the criterion; the static rise by 0.47 Pa. The mass balance is 4e-10 (A1 met).
+
+**G1: no error band.** The rule asks that C, M and F settle, and F did not. G1 is met by naming it. The differences, which are no band: from C to M the static rise changes by +0.28 Pa, from M to F by +5.32 Pa; the total rise by -0.55 and +3.13 Pa; the torque by +4.0 % and +0.7 %. The changes of both rises grow with refinement. **Neither the static nor the total rise of this fan is converged on these meshes.** The backflow goes 1.3 %, 5.5 %, 0.
+
+**Correction.** Addendum 3 says that the step from C to M moves the static rise by only 0.28 Pa and draws from it that refinement does not show the error of the outlet's place. The number is right, the conclusion is not: the next step moves it by 5.3 Pa, twice the effect of the place. C and M agree by chance. Both errors are there, and neither is bounded. The page on fan flow is corrected with this addendum.
