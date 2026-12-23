@@ -105,3 +105,69 @@ C1 ran once on 0327ad2bd and **missed**: 143 of 144 cancels met it. One, at 16.7
 C7 ran once and **missed**: 15 of 16 cases lie between 0.02 % and 0.60 %, `super` (superelement) at 1.135 %, limit 1 %. The limit and the code stay. The instrument was at fault: it timed a `point` (2.40 ns) and a `step` (1.50 ns) in the build that counts them, so the time of one look held the time of counting it, and the runs it divided by were lengthened by the counting too. C7 asks for the time of one look, which only a build without the counters has.
 
 - **C7b.** The counts of the C7 run, times the time of one `point` and one `step` (20 million calls each, not optimised away), over the time of the same runs, both measured in a build of the committed code without counters. All 16 cases, limit 1 % each, as C7. If `super` misses again, C7 is missed and the looks of the part reduction become fewer.
+
+## Addendum 1: results (2026-12-23)
+
+All numbers are measured in the release build with 2 threads, on the shared machine, which was mostly fully loaded. "First" is 0327ad2bd, "final" is 1dd4324f6 (D5). Both arms of a comparison use the same number of threads; the base is d34ff1e85.
+
+| Check | Limit | First | Final | Met |
+|---|---|---|---|---|
+| C1, 18 cases, 144 cancels | each at most 1000 ms, no answer, folder unchanged | **143 of 144**: one of `static_amg` 1200.4 ms | 144 of 144, longest 477.3 ms | first **no** (amendment 3), final yes |
+| C2, 3 small cases, 24 cancels | a quarter of the time to the first write | 24 of 24, longest 64 ms | 24 of 24, longest 15 ms (limits 385 to 415 ms) | yes |
+| C3 | the call answers, its files are complete | failed in its set-up (amendment 1) | – | replaced by C3b |
+| C3b | the same, 3 cancels after the first write | 3 of 3 | 3 of 3 | yes |
+| C4, `rcfd-mcp`, base against branch | equal bytes | 57 of 57 | 57 of 57 (208 files and folders, 9 refusals or failures) | yes |
+| C5, `rcfd solid`, base against branch | equal bytes | 57 of 57 | 57 of 57 (the same) | yes |
+| C4b and C5b, the two gmsh cases | equal bytes, both succeed | 2 of 2 each | 2 of 2 each (8 files and folders) | yes |
+| C6, unedited tests | pass | all | all: 118 binaries, 510 tests | yes |
+| C7, cost of looking | below 1 % each | – 15 of 16; `superelement` 1.135 % | **no** (its instrument, amendment 4) |
+| C7b, without the counters | below 1 % each | – | 16 of 16; most 0.37 % (`superelement`), the others at most 0.18 %; a `point` 1.54 ns, a `step` 0.49 ns | yes |
+
+C1 on the final code, by case. "Retakes" counts calls that answered before their cancel (the load had changed) and were tried again at the same place.
+
+| Case | To the first write | Longest stop | Retakes |
+|---|---|---|---|
+| `reduction` | 20.5 s | 52.2 ms | 0 |
+| `superelement` | 5.4 s | 477.3 ms | 0 |
+| `static_direct` | 37.1 s | 225.5 ms | 1 |
+| `static_ic_fill` | 109.8 s | 370.3 ms | 0 |
+| `static_amg` | 38.7 s | 398.9 ms | 0 |
+| `static_amg_tet10` | 14.3 s | 110.2 ms | 0 |
+| `modal` | 30.1 s | 101.7 ms | 0 |
+| `mass_properties` | 7.5 s | 98.2 ms | 0 |
+| `buckling` | 6.3 s | 24.1 ms | 0 |
+| `prestressed` | 6.4 s | 26.2 ms | 0 |
+| `rotating` | 9.1 s | 17.2 ms | 0 |
+| `transient` | 4.8 s | 27.5 ms | 0 |
+| `harmonic` | 7.7 s | 26.0 ms | 0 |
+| `direct_harmonic` | 3.0 s | 80.1 ms | 1 |
+| `random` | 1.7 s | 16.8 ms | 1 |
+| `nonlinear` | 15.2 s | 15.5 ms | 0 |
+| `nonlinear_transient` | 6.0 s | 12.0 ms | 0 |
+| `creep` | 2.9 s | 7.9 ms | 0 |
+
+Outside the checks, 32 cancels of `static_amg` on the final code in the scratch copy stopped after at most 644 ms. That is the longest stop seen on this code; the margin to the limit is about 1.6.
+
+**C8** (recorded, final code, three pairs, base against branch, whole call of `rcfd solid`). `static_direct`: 40.6, 43.3, 47.5 s against 39.1, 41.2, 47.7 s. `modal`: 30.7, 30.9, 34.2 s against 30.6, 30.9, 32.7 s. `reduction`: 20.1, 20.3, 20.0 s against 19.9, 19.2, 20.1 s. No slowdown shows. The base ran first in every pair.
+
+**Mutations** (final code; each must fail C2). Z1 (committed): 9 of 24, caught. Z2: 18 of 24, longest stop 1027 ms (limit 343 ms), caught. Z3: 0 of 24, no cancel stopped a call, caught.
+
+**Q1.** Clippy (`-D warnings`, all targets) of the six crates and fmt are clean. `docs_site` passes. Every tracked mutation patch applies. `roadmap_proposals.py check` answers `unknown-item`, because F-1305 is not in the roadmap of this base. `process_report.py --check` names only `docs/adr/index.md` as not current, which is the lead's.
+
+**Deviations:** amendments 1 to 4. More heavy runs than the three registered (C1 and the comparisons ran on both commits). A first set of final runs fell into a shortage of memory on the machine (19:50 to 19:56): C1 broke off after 8 of 18 cases, all met, and C4, C7 and C8 broke off or were useless. All were repeated in full and only the repeats count. The first build of the C7 count failed on a wrong import path in the scratch helper.
+
+**Not run:** C1 with a mesh read from a file, and models larger than those of C1.
+
+**Decision by the rule: done.** On the final library code C1, C2, C3b, C4 to C6 with C4b and C5b, C7b and Q1 hold, and all three mutations are caught. C3 and C7 themselves missed by their set-up; C3b and C7b, each registered before its run, decide in their place. The first code missed C1.
+
+**Size, actual:** done; 0; about 8 heavy runs, where 3 were registered (C1 twice and one broken off, the comparisons twice, C6 twice, C8); 0; bytes read not counted.
+
+## Open questions for the maintainer
+
+None from this ADR.
+
+## For the lead: roadmap entries
+
+> F-1305: done.
+
+> Note: ADR 1416, 2026-12-23, done: a cancel of solid_run before its first write leaves the folder byte for byte as before and stops within 1 s (18 cases of up to 500 000 elements, 144 cancels spread over the time to the first write: the longest stop 0.48 s). The matrix factorisations look for the cancel themselves, so the exception the acceptance allows is not used. The output folder and the mass properties file are now written after the solve. Replies and files of uncancelled runs have the bytes of the base (59 cases each through rcfd-mcp and rcfd solid), 510 unedited tests pass, baseline_hashes among them, and looking costs at most 0.4 % of the time.
