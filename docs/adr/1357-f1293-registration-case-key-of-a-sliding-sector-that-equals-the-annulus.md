@@ -168,3 +168,23 @@ The existing test is not edited and no limit changes. The case text of W3 become
 Ten files of rcfd-mcp failed in the same run for another reason: `rcfd-runner` had not been built beside the test programs, which they ask for by name. That is no miss of the code; they run again with the two programs built.
 
 The corrected run repeats W3, MW and the whole of S2. No other row reads the changed file.
+
+## Amendment 3 (2026-12-23): SV304 says what the user can do; before its code
+
+The lead accepted `SV304` and asked, since it also fires at `linear_upwind`, the default convection scheme, that its text say what the user can do and that the page of the key name the default as such a case. So D6 becomes: the message ends with the value that keeps the promise and with the other choice, to accept the difference, whose measured size it gives (W4, one mesh):
+
+| Path | Value that keeps the promise | Measured difference |
+| --- | --- | --- |
+| `solver.convection` | `central` (or `upwind`, `blended`) | `2.8e-3` of the rotor speed with `linear_upwind`, up to `1.8e-2` with the others |
+| `solver.viscous_stress` | `laplacian` | `1.0e-2` |
+| `solver.consistent_correctors.enabled` | `false` | `3.7e-5` |
+| `turbulence.periodic_seam.diffusivity` | `pair` | `4.8e-5` |
+| `turbulence.convection` | `upwind` (or `central`, `blended`) | `7.8e-3` of the largest omega with `linear_upwind`, `7.5e-6` in the velocity |
+
+The machine-readable fix stays with the diffusivity alone: a program that applies fixes must not change a scheme by itself.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| W5 | every message of the settings of W1 | holds `set <path> = <value>` and "accept"; with that value set in the case, no `SV304` | the lead's words | as stated | exact | code verification |
+
+Mutation MV: the message for the convection names `quick`: W5. When it fires and the library's numbers do not change, but library code does, so the corrected run repeats all rows of the three test files, B2 included.
