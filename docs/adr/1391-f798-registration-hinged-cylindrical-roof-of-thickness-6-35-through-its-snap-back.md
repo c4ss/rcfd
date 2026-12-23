@@ -263,3 +263,25 @@ A cause is called shown only if its row of the outcome table and K1 both hold. K
 **My expectation**: L3 and L4 removed, A0 kept, because the two elements drift alike and Shell4 has no such stabilisation. This would contradict the argument of the registration that a point load moves only `w`.
 
 Cost: four short sets (about 5 min each on two threads) and at most two runs on 96 (30 to 60 min each), one at a time. Tests `diag_*`, all ignored.
+
+## Addendum 2 (2026-12-23): the first stage of the diagnosis, written before the run on mesh 96
+
+Each set run once at 1902d8ee1 (`diag_patch.log`, `diag_a0.0.log`, `diag_a0.2.log`), two threads; the two `alpha` sets on an archive copy with the constant edited.
+
+| Id | `P_L` on 12, 24, 48 | steps | `D` | over the recorded `D` | reading |
+|---|---|---|---|---|---|
+| recorded, Shell3, point load | -385.253, -385.286, -385.041 | -0.033, +0.245 | 0.338 | 1 | |
+| recorded, Shell4, point load | -384.526, -385.072, -384.871 | -0.546, +0.201 | 0.449 | 1 | |
+| A0 Shell3, `alpha = 0` | -386.573, -385.707, -385.180 | +0.866, +0.528 | 0.415 | 1.23 | kept |
+| A2 Shell3, `alpha = 0.2` | -384.247, -384.897, -384.908 | -0.650, -0.010 | 0.203 | 0.60 | partly |
+| L3 Shell3, patch load | -396.365, -395.525, -395.031 | +0.841, +0.494 | 0.379 | 1.12 | kept |
+| L4 Shell4, patch load | -395.614, -395.297, -394.850 | +0.318, +0.447 | 0.490 | 1.09 | kept |
+
+**Neither suspect is the cause.** Switching the stabilisation off, or spreading the load, leaves the drift as large as before. My expectation (the point load) was wrong. The stabilisation does change the steps, and doubling it lowers `D` to 0.60 of its value; but with none at all `D` is the largest of the Shell3 runs, so it hides part of the drift and does not make it. By the table only Shell4 on 96 is run, and the plate is not.
+
+What the sets do show: without the stabilisation, and with the patch load, the Shell3 steps have one sign and shrink, by 1.64 and 1.70. That is what an error of about first order gives, not a logarithm (ratio 1). `D` cannot tell the two apart, so the run on 96 is read for both. From the recorded Shell4 values, the step from 48 to 96 is
+
+- +0.39 if the extra term is `ln h`,
+- +0.22 if it is `h`.
+
+Row K2 fails in either case (0.201 is the step before). This reading is made after the first stage and before the run; it adds no limit.
