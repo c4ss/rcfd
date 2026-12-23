@@ -1296,6 +1296,7 @@ fn cmd_workflow(args: &[String]) -> u8 {
             if flag(rest, "--json") {
                 println!("{}", serde_json::to_string_pretty(&r).unwrap_or_default());
             } else {
+                cmd_w19c::eprint_point_rules(path, &r["rules"], "tasks");
                 for t in r["ran"].as_array().into_iter().flatten() {
                     println!(
                         "{:<16} {:<7} {}",

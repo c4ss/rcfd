@@ -356,6 +356,8 @@ Task kinds: `check_mesh`, `validate`, `set {path, value}`, `initialize`, `solve 
 `rcfd workflow run <case> [--template t | --workflow file] [--task id] [--no-prerequisites] [--max-steps n]`
 exits with the code of the failing task: 4 (mesh check), 3 (validation), the run code of a failing solve
 (5 when it stopped at the step cap), 1 otherwise.
+It lists the setup rules that `rcfd check` shows for the cases its `solve` tasks run, each once, on standard error or in the field
+`rules` of `--json` and of the reply of `workflow.run`; the key `tasks` names the solve tasks when an entry does not apply to all of them.
 
 ## Parametric studies
 

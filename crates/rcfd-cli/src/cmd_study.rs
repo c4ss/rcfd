@@ -101,6 +101,16 @@ pub fn cmd_study(args: &[String]) -> u8 {
             if json_out {
                 println!("{}", o.to_json(&opts.out_dir));
             } else {
+                if !quiet {
+                    let rules = &o.to_json(&opts.out_dir)["rules"];
+                    super::cmd_w19c::eprint_point_rules(path, rules, "points");
+                    if o.skipped > 0 {
+                        eprintln!(
+                            "{path}: the rules of {} points taken from the table are not evaluated again",
+                            o.skipped
+                        );
+                    }
+                }
                 println!(
                     "study {}: {} points, {} run, {} skipped, {} failed; table in {}",
                     o.state,
