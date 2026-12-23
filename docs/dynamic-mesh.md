@@ -341,14 +341,24 @@ measured against had itself an error of at least 0.2 to 0.35 of the errors to be
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.
 
-### The old defect on the side seams of a sector (F-1284, ADR 1350; library only)
+### A sector that equals the full annulus (F-1284, ADR 1350; the case key F-1293, ADR 1357)
 
 `PimpleSettings::sliding_seam_ddt` (default `false`) gives the side seam pairs of a sliding sector, in every sliding step with `ddt_correction`, the old Rhie-Chow defect that
 the internal face in the same place carries on the full annulus, with implicit Euler and BDF2. The wrap pairs of the interface keep none, as the direct interface faces. It is
-refused with the fractional step and has no case key.
+refused with the fractional step.
 
 Together with `rotational_periodic_implicit` and `coupled_non_orth` it makes a sliding sector the full annulus: on a 120-degree sector with BDF2 the velocity after 128 steps, a re-imaging among them, is that of the annulus to `3.4e-13` of the rotor speed, laminar and with
 k-omega SST. Without `coupled_non_orth` and this setting the difference is `2.8e-4`, most of it from the wrap pairs without the non-orthogonal correction.
+
+In a case file `sector_as_annulus = true` in `[mesh.sliding]` switches on both, for a sector pair with `solver.periodic_partner = "implicit"`. It is off by default. With k-omega SST set
+`turbulence.periodic_seam.diffusivity = "pair"` as well: the default takes the diffusivity of one side on a seam face, which no internal face does. The key is refused with `keep_interface_flux` and `carry_interface_defect`: they give
+an old defect to the interface faces but not to the wrap pairs, so the sector would not be the annulus. The agreement is with the annulus on the same mesh, not with an exact solution.
+
+ADR 1357 checked it on a second mesh and Reynolds number with BDF2: the velocity is that of the annulus to `6.1e-13` of the rotor speed, k and omega to `3.0e-13`; without the key the difference is `1.7e-3` (laminar) and `1.2e-3` (SST).
+A rotor that stops and starts again agrees to `2.6e-13`. This holds with the convection schemes `upwind`, `central` and `blended`, for the momentum and for k and omega. **It does not hold with the others, `linear_upwind`, the default, among them** (`2.8e-3` with the key,
+`3.0e-3` without): a periodic face takes the central correction or none, an internal face the scheme's own. Nor does it hold with `viscous_stress = "full"` (`1.0e-2`), the consistent correctors (`3.7e-5`) or, with SST, the seam's default diffusivity (`4.8e-5`).
+The key is allowed there, and the check of a case and the start of a run name the setting in the warning `SV304`. **So a case that leaves out `solver.convection` gets this warning.** Either set `solver.convection = "central"` (or `"upwind"`, `"blended"`), which makes the two runs equal, or keep `linear_upwind` and accept a
+difference of the order of `1e-3` of the rotor speed; most of the difference without the key is then still there. The message says the same for each of the other settings, with its measured size.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 

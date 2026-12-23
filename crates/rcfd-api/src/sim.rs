@@ -66,6 +66,7 @@ pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
     check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, schema as sliding_schema,
+    sector_not_annulus,
 };
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,
@@ -3248,12 +3249,18 @@ impl Simulation {
     /// rotor does not turn (F-1251, ADR 1292): a rotor at rest is then the run without the table. A new run does not. A rotor
     /// that starts after a rest gets a pressure pulse in its first turning step. Refused, with the run unchanged, for a run
     /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. A case with
-    /// `mesh.sliding.keep_interface_flux = true` makes this call when it is built (F-1257, ADR 1327).
+    /// `mesh.sliding.keep_interface_flux = true` makes this call when it is built (F-1257, ADR 1327). Refused too with
+    /// `mesh.sliding.sector_as_annulus = true`: the wrap pairs keep no defect (ADR 1357 D4).
     pub fn set_sliding_keep_interface_flux(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("keeping the interface flux: the case has no [mesh.sliding]".into());
         };
         if on {
+            if sliding::sector_as_annulus(&self.case) {
+                return Err(
+                    "keeping the interface flux is not available with mesh.sliding.sector_as_annulus (ADR 1357)".into(),
+                );
+            }
             rcfd_fv::motion_mesh::keep_interface_flux_available(&s.settings)?;
         }
         run.set_keep_interface_flux(on)
@@ -3262,13 +3269,20 @@ impl Simulation {
     /// Give the new interface faces of every step of a `[mesh.sliding]` run the old Rhie-Chow defect of the faces they overlap
     /// (F-1258, ADR 1340); a new run does not. With [`Self::set_sliding_keep_interface_flux`] on too, a rotor that starts after a rest
     /// has no pressure pulse that grows as the step shrinks. Refused, with the run unchanged, for a run without `[mesh.sliding]`, the
-    /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+    /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`,
+    /// and with `mesh.sliding.sector_as_annulus = true`: the wrap pairs get no defect (ADR 1357 D4).
     /// A case with `mesh.sliding.carry_interface_defect = true` makes this call when it is built (F-1289, ADR 1356).
     pub fn set_sliding_carry_interface_defect(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("carrying the interface defect: the case has no [mesh.sliding]".into());
         };
         if on {
+            if sliding::sector_as_annulus(&self.case) {
+                return Err(
+                    "carrying the interface defect is not available with mesh.sliding.sector_as_annulus (ADR 1357)"
+                        .into(),
+                );
+            }
             rcfd_fv::motion_mesh::carry_interface_defect_available(&s.settings)?;
         }
         run.set_carry_interface_defect(on)
