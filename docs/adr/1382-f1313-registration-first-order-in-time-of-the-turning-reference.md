@@ -164,3 +164,18 @@ Measured beside them, no limit: base and user, corrected, from the cold start (w
 The registered meshes, turning, stability and cost records run with the averaged default as registered; the meshes and the turning block also with the key.
 
 Size, against the registration: one further amendment.
+
+## Amendment 3 (2026-12-23, by the lead's word; K1 known, K2 and the later records running or not begun, N not written)
+
+The lead asked for two additions before the run of K. K1 had ended when the message was read: it is **met**, the largest distance is 2.1e-14 against `1e-8`. So the first addition is late for K1 and in time for K2; it repeats the decision of amendment 2 and changes nothing in it.
+
+**What refutes the reading**: settled steps that still differ with the corrected diagonal (K1 missed), or an order of B that stays below 1.9 with it (K2 missed); in the second case the diagonal is a cause and not the only one. And, new, settled steps that differ on a block without symmetry planes (N1 missed).
+
+**N, the control without symmetry planes**: the block with two cells in z and its two ends made a periodic pair (`Mesh::set_periodic`), all else as B, `averaged`. Every component then has the same diagonal. From the cold start two settled steps (1e-10) of `P`/4, the first Euler, the second BDF2, with 2 and 6 correctors, 16 and 32 cells across.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| N1 | a | N, averaged, 2 against 6 correctors: velocity | `<= 1e-8` | as Q | 1e-13 (K1) | 1e5 | code verification |
+| N2 | a | the same procedure and mesh with symmetry planes, averaged: velocity | `>= 1e-6` | the size Q measured, 2.3e-4, less two decades | 1e-4 | 100 | code verification (negative control) |
+
+**If the reading holds**, by the lead's word: the size of the sink on the block at the working step relative to the flow (the K base record), a list by name of the recorded sliding results and shipped cases that run `averaged` between z symmetry planes, an addendum for ADR 1356 (check A), and a proposed item (F-1315) for the default. No default changes here. Q stays recorded as missed.
