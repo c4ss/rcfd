@@ -107,3 +107,14 @@ Hosted flow runs, `ubuntu-24.04`, four threads, by `rcfd run`; at most three job
 - Flows without a prescribed speed; `simple`; `rcfd validate`.
 - The general text of exit code 6 in the error catalogue ("lower the time step or the relaxation factors").
 - Whether `face_flux` should be the default: the maintainer's question. F1 to F3 are evidence for it.
+
+## Amendment 1 (2026-12-23): the guard looks at the angle alone
+
+Written after job "rule" of run 51269339062 and before any change of the code. No limit and no number of the rule is changed.
+
+**What the runs showed.** Beside the registered ones, that job ran small ramps with a symmetry plane, to find a case for the tests of the suite. Two of them, 58 and 60 degrees at viscosity 0.1, have 138 and 241 faces of 55 degrees or more with a smallest `Re_f` of 0.55, so SV306 is **silent**, and both are stopped by the guard (iterations 125 and 77). The guard then gave the old advice. Followed, it does not help: with `alpha_u` 0.7 they are stopped at 92 and 77. With `face_flux` nothing trips.
+
+**The change.** For `simplec` with the gradient correction the guard names `face_flux` whenever the mesh has an internal face of 55 degrees or more, the condition ADR 1387 already uses for its advice. Before a run a false alarm costs the user's trust; after a run has diverged it costs one more run, so the wider condition is right there.
+As this now covers flows at a high Reynolds number too, the half of the old advice about the convection scheme is kept: "set `solver.velocity_correction = "face_flux"` ...; if it still diverges, use a more dissipative convection scheme". Row V1 gets the ramp of 60 degrees at viscosity 0.1 as a further case.
+
+The condition of SV306 is **not** widened to catch these two ramps: they were seen first. The gap goes into the results.
