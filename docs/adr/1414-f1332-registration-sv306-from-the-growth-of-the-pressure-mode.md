@@ -87,3 +87,20 @@ Order: the estimates of H are made and written down first, then the flows are ru
 **Mutations of stage 1**, on the fast test: the flux is not restored after an iteration (linearity must fail); `c` is not subtracted (linearity must fail).
 
 **Not covered.** Turbulence, whose viscosity is held fixed. Convection schemes above first order. Growth that is not of period two: the start-up of ADR 0084's channel B. A run that leaves its solution only from a disturbed state.
+
+## Amendment 1 (2026-12-23, before any code and any run)
+
+The kinds of the table of checks, in the words of rule 14. No limit changes.
+
+| Id | Kind |
+|---|---|
+| D1 | code verification |
+| D2 | code verification |
+| D3 | code verification |
+| D4 | code verification |
+| H1 | code verification |
+| K2 | code verification |
+
+## Sources read (2026-12-23)
+
+The Arnoldi method, cited from memory above, was then read: Y. Saad, "Arnoldi Method", in Z. Bai and others (editors), *Templates for the Solution of Algebraic Eigenvalue Problems*, SIAM 2000, online edition at netlib, sections "Basic Algorithm" (equations 122 to 124: `A V_m = V_m H_m + h_(m+1,m) v_(m+1) e_m*`) and "Variants" (a second orthogonalisation is enough). It agrees with what is derived above.
