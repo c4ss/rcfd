@@ -138,3 +138,73 @@ If the lead allows a hosted run, S1, R1 and R2 are also built on Linux and compa
 ## Amendment 2 (2026-12-23, before any registered run): where the runs are made
 
 The lead moved the flow runs off this machine. Both run at the same time on hosted runners, `ubuntu-24.04`, four threads, on `gate/f1347-seam-angle`, which is deleted afterwards; each writes its result to a file, and the comparison F1, F2 is one run of the same test over the two files. The mutations run there too. The mesh rows Q, W1, X1, X2 and H1 are run on Windows as registered; the tests of the suite run on both systems, and their printed angles are compared. No limit changes. The order of the mutations on the hosted runner is MU1, MU3, MU2, MU4.
+
+## Addendum 1 (2026-12-23): results
+
+Meshes: Windows, commit 58749ef7d, one run (`reg.log` in the scratch folder). Flows and mutations: hosted run 51392387460, `ubuntu-24.04`, same source and the workflow file.
+
+| Id | Result | Limit | Met |
+|---|---|---|---|
+| Q1 | at most 56.28 degrees (R3 of rom) | 70 | yes |
+| Q2 | 2.54 | 4 | yes |
+| Q3 | 47.84 degrees | 70 | yes |
+| Q4 | 266; no errors | 1000; none | yes |
+| Q5 | R1 43539 and 55699 cells, R4 910885 and 1165069; ratio in length 1.383 to 1.416 | 40000 to 60000; 600000; 1.35 to 1.48 | yes |
+| Q6 | growth 0.27 degrees (default), 2.82 (rom) | 5 | yes |
+| Q7 | M: 67.39 to 52.29, 15.1 degrees less; F: 52.08 (default), 56.87 (rom) | 8 less; 62 | yes |
+| W1 | 18 of 18, at most 57.11 degrees and a skewness of 2.54 | 18 | yes |
+| X1 | spread below 0.001 (S1, both fans), 0.001 (R1, default), 0.016 degrees (R1, rom) | 0.1 | yes |
+| X2 | 22 meshes 62.84, three 68.38, 68.11 and 68.16 degrees | spread of at least 1 | yes |
+| P1 | passes | | yes |
+| F1 | rotor torque 0.53 %, total rise 2.17 % | 3 % each | yes |
+| F2 | range over the last 1000 iterations 5.6e-6 and 1.5e-7; mass balance 3.0e-13 and 3.0e-15 | 5e-3; 1e-3 | yes |
+| H1 | 8 of 8 hashes equal | equal | yes |
+| H2 | 0 failed; also `case_schema_page`, `fan_tip_gap_message_f1325`, `fan_tip_gap_check_f1325`, `fan_gap_f1325` and the library tests of rcfd-mesh | 0 | yes |
+
+F3, the flow on M at design flow:
+
+| | `offset_seam` | `offset_seam_refinable` |
+|---|---|---|
+| Cells | 102420 | 94356 |
+| Rotor torque [N m] | 0.012978 | 0.013047 |
+| Total rise [Pa] | 49.73 | 50.81 |
+| Static rise [Pa] | 7.30 | 7.95 |
+| Efficiency | 0.793 | 0.806 |
+| False part of the torque | 0.83 % | 1.05 % |
+| Seconds per iteration (two different runners) | 1.42 | 1.02 |
+
+**The static rise differs by 8.8 %.** It is a small remainder of the total rise and has no limit here. A pressure rise from one mesh of this size is not mesh independent, on either construction, and this record does not say which of the two is nearer to the answer. The residuals of momentum stall at 3.2e-5 on `offset_seam` and at 7.5e-7 on the new mesh.
+
+**Windows and Linux.** R1, R2 (both fans), M and S1 were built on both. The largest angles agree within 0.01 degrees, the skewness within 0.01. Positions are not equal to the bit: across the seam R2 of rom has 46.46 degrees on Windows and 44.69 on Linux. So the promise of the pages is about the largest angle. The other meshes were not compared.
+
+**Mutations.**
+
+| Mutation | Test | Result |
+|---|---|---|
+| MU1, rows divided again | Q7 on M | caught, 3.75 degrees less where 8 are asked |
+| MU2, weight 1 | Q6 | caught, growth 6.19 (R3) and 10.62 degrees (R4) of rom |
+| MU3, overshoot 20 degrees | Q7 on M | **not caught**: 55.65 degrees, 11.7 less than `offset_seam` |
+| MU4, unfolding ends above zero | X1 | caught, 65.6 and 64.3 degrees on some meshes of R1 |
+| MU4 | Q on R4, default | not caught on Linux, 52.23 degrees |
+
+MU3 is a hole, as registered: no test sees that the overshoot comes back. With causes 1, 2 and 4 cured it costs 3.4 degrees on M. For MU4 the registration asked for one of the two tests; that Q let it pass on Linux and showed 75.7 degrees on Windows is the fault itself.
+
+**Decision.** Every row is met. The registration asks for the mutations "caught as said" and says of MU3 that a pass is reported as a hole; read that way the item is **done**. A reader who takes "must fail" as a condition of its own would call it partial for MU3.
+
+**Corrections.** The brief's total of bytes was 250000 and is now 163991, the sum of its reading list. Not run: the end-to-end part of `npm test`, because the packaging step needs a program of another package; the type check and the unit project pass (581 passed, 29 skipped). The Studio inventory has the appended enum value.
+
+Size (agent), actual: done; 1; 0; 1; 400000
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1422, 2026-12-23, done: behind the opt-in c_grid_construction = "offset_seam_refinable", four meshes of the default fan and four of rom_reference, 43539 to 1165069 cells, each about 1.4 times as fine as the one before, have at most 56.3 degrees and a skewness of 2.54; the angle grows by at most 2.8 degrees. The largest angle of offset_seam sits at the hub beside the upstream end of the seam, where six cells meet; it grows because rows were divided again after the nodes had been placed. At design flow the rotor torque differs from that on offset_seam by 0.53 % and the total rise by 2.17 % (limit 3 %); the static rise, which has no limit, by 8.8 %. offset_seam keeps its hashes and can give another angle on another system (62.8 and 68.1 degrees); the new construction does not hang on the last digit. One mutation, the overshoot of the offset put back, is not caught by a test.
+
+> Follow-up: The pressure rise of the default computer fan on a family of refinable offset-seam meshes. Deps: F-1347, F-1344. Acceptance: The default fan at design flow on at least three meshes of the family R1 to R4 of ADR 1422, or of the family that F-1344 registers with offset_seam_refinable, settled: torque, total rise and static rise with their grid convergence index, and a statement whether each is mesh independent within a registered limit. If F-1344 has already answered this with that construction, the item is closed by a reference. Every limit not stated here is registered in the ADR before the run.
+
+> Follow-up: Whether the layer fallbacks of the elliptic c_grid constructions hang on the last digit (F-1348, ADR 1424). Deps: F-1347. Acceptance: For pursuit, smoothed, camber_seam and camber_seam_h: the staggers of at least two fans and two mesh sizes each are changed by factors 1 + k 2.3e-16, k = -12 to 12, and the ADR states which link of the fallback chain every layer took and the spread of the largest angle. A construction whose spread exceeds a registered amount is named in docs/meshing.md, with a control that shows the check can see the fault (offset_seam on S1 of ADR 1417 does). Every mesh that can be built today keeps its hash; a cure is a new opt-in. Every limit not stated here is registered in the ADR before the run.
