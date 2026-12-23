@@ -592,6 +592,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     let broken = crate::sim::sector_not_annulus(case);
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
+    mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -631,6 +632,19 @@ fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic
              equal, or accept the difference, measured on one mesh: {size}"
         ),
         fix: (path == crate::turb::PERIODIC_SEAM_KEY).then(|| json!({"path": path, "value": "pair"})),
+    }
+}
+
+/// SV307 (F-1327, ADR 1398 amendment 5), emitted by code from the case alone: the angle expression at `path` stops the run at a
+/// later step.
+fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV307".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path,
+        message,
+        fix: None,
     }
 }
 
@@ -793,6 +807,8 @@ pub struct SimFacts {
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
+    /// The steep faces of a steady `simplec` run with the gradient correction (SV306, ADR 1393).
+    pub steep: Option<crate::steep_faces::SteepFaces>,
 }
 
 impl SimFacts {
@@ -801,17 +817,19 @@ impl SimFacts {
         SimFacts {
             lag: sim.pressure_lag_preflight(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
+            steep: sim.steep_faces("simplec"),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301 then SV302 (ADR 0172 D2): they need a built simulation or its mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, then SV306 (ADR 0172 D2, ADR 1393): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }
+    out.extend(facts.steep.and_then(|s| s.rule()));
     out
 }
 

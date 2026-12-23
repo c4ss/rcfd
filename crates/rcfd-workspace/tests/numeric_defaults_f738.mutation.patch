@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-workspace --release --target-dir target/mutation --test numeric_defaults_f738 r2_a_run_under_other_defaults_is_not_adopted
+diff --git a/crates/rcfd-workspace/src/design.rs b/crates/rcfd-workspace/src/design.rs
+index 0640ed9b8..f9a5ccd5e 100644
+--- a/crates/rcfd-workspace/src/design.rs
++++ b/crates/rcfd-workspace/src/design.rs
+@@ -313,7 +313,7 @@ impl RunIndex {
+     /// same case text gives another result, so such a run is no evaluation of a study now (ADR 1386 D4).
+     pub fn with_defaults(mut self, n: u64) -> RunIndex {
+         self.runs
+-            .retain(|(rec, _)| rcfd_project::records::numeric_defaults_of(&rec.settings) == n);
++            .retain(|(rec, _)| rcfd_project::records::numeric_defaults_of(&rec.settings) <= n);
+         self
+     }
+ 

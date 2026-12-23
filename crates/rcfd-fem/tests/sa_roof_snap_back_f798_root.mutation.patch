@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_roof_snap_back_f798 f4_shell4_16_against_table_9d
+diff --git a/crates/rcfd-fem/src/arclength.rs b/crates/rcfd-fem/src/arclength.rs
+index 99aad4f..c472067 100644
+--- a/crates/rcfd-fem/src/arclength.rs
++++ b/crates/rcfd-fem/src/arclength.rs
+@@ -298,7 +298,7 @@ impl LoadFactorControl for Spherical {
+             }
+             s + c * rl * (self.dl + dl)
+         };
+-        let dl = if score(roots[0]) >= score(roots[1]) {
++        let dl = if score(roots[0]) < score(roots[1]) {
+             roots[0]
+         } else {
+             roots[1]

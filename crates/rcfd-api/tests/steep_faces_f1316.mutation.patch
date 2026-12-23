@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test steep_faces_f1316 s1_
+diff --git a/crates/rcfd-api/src/steep_faces.rs b/crates/rcfd-api/src/steep_faces.rs
+index 2fc9b2992..924a61ddd 100644
+--- a/crates/rcfd-api/src/steep_faces.rs
++++ b/crates/rcfd-api/src/steep_faces.rs
+@@ -60,7 +60,7 @@ impl SteepFaces {
+             if speed > 0.0 && nu > 0.0 {
+                 let re = speed * vec3::norm(d) / nu;
+                 out.re_min = out.re_min.min(re);
+-                out.viscous += usize::from(re < VISCOUS);
++                out.viscous += usize::from(re < f64::INFINITY);
+             }
+         }
+         out

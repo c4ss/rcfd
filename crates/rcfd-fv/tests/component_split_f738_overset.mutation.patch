@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test component_split_f738 o1b_uniform_flow_through_an_overset_component_between_symmetry_planes
+diff --git a/crates/rcfd-fv/src/overset.rs b/crates/rcfd-fv/src/overset.rs
+index 0bd4b5553..fda8858d6 100644
+--- a/crates/rcfd-fv/src/overset.rs
++++ b/crates/rcfd-fv/src/overset.rs
+@@ -1871,7 +1871,7 @@ impl OversetSolver {
+ 
+             // ADR 1386 D3: the component-consistent split of ADR 0010, in the cells of `split`
+             let diag_k = diagonals(&mats);
+-            let split = crate::pimple::split_cells(s.component_diagonal, &diag_k, n);
++            let split = crate::pimple::split_cells(false, &diag_k, n);
+ 
+             // ---- pressure correctors (M6 to M8) ------------------------------------------------------------------
+             for corr in 0..s.n_correctors {

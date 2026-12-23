@@ -546,6 +546,7 @@ impl Case {
         out.extend(crate::bc_cat::check(self));
         out.extend(crate::turb::check(self));
         out.extend(crate::wall_opts::check(self));
+        out.extend(crate::outer_opts::check(self));
         out.extend(crate::comp::check(self));
         out.extend(crate::vd::check(self));
         out.extend(crate::vof::check(self));

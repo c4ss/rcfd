@@ -637,8 +637,8 @@ Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_
 entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
 each block must hold a rotational periodic pair whose two patches are in that block (one entry whose patches span both
 blocks, or one entry per block), both of one pitch, else a located error at `mesh.interfaces.<name>`; the rotor sector
-turns forwards only (`angular_velocity >= 0`, checked at parse), is re-imaged one pitch back whenever its angle passes
-one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as for the sector generator. F-1030's own
+takes `angular_velocity >= 0` (checked at parse; for the other sense see the sector generator below), is re-imaged one pitch
+back whenever its angle passes one (monitor `sliding_image`), and `[mesh.sliding.coincidences]` is accepted as for the sector generator. F-1030's own
 checks and its 70 deg pre-flight run on the mesh as read, without its pairs. No key is added.
 
 The pressure equation of the sliding annulus (F-1199, ADR 1154): the optional table `[mesh.sliding.pressure]`, on
@@ -674,6 +674,22 @@ optional table `[mesh.sliding.coincidences]` with `coupled = true` (F-730, ADR 0
 `periodic_sliding_step_coupled` (ADR 0641) and writes the monitor `sliding_flux_residual` (the remapped old flux's
 divergence); off coincidences the run is the same bit for bit. The full annulus is coupled at coincidences always (F-710) and
 refuses the table. Without the table, choose the step so that the turned angle avoids multiples of the coincidence spacing.
+
+A sector, of the generator or named, turns backwards by a motion (F-1327, ADR 1398): `mesh.sliding.motion` with an
+`angle_expression` or a solved motion, over any number of pitches and with any reversals; the run is the mirror image of the
+run of the mirrored geometry that turns the other way. The constant `angular_velocity` is refused below zero; write the speed of
+-2 rad/s as `angle_expression = "-2 [rad/s] * t"`, which runs with `time_scheme = "euler"`. `sliding_image` is then negative: it
+counts the whole pitches towards zero. In one step the rotor may pass one image at most: a constant speed, a prescribed
+motion or the planar slider that goes further is a located error at the key that gives the motion, as is an angle that is not
+finite. The check looks at a fixed `solver.dt` only: at the first 100 000 steps of a constant speed and of the slider, and at the
+first 1000 of an `angle_expression`; from there to step 100 000 the warning `SV307` names the step and time at which the run would
+stop, and how to avoid it. A solved motion that goes further stops the run at that step.
+
+Two faults of earlier versions, both mended by F-1327, stopped runs that only turned forwards. "Interface pre-flight: no interface faces":
+a step ended on a whole pitch, or on a whole period of the planar slider, and rounding put the angle just below it, as happens where a whole
+number of steps makes a pitch; sectors since F-711 (2026-11-16), the slider since F-729 (2026-12-05). An index error with
+`time_scheme = "bdf2"` on a sector, at a step into the next image, for a few step sizes that are a simple fraction of the pitch (3/80 or
+7/160 of it), since F-1047 (2026-12-22). A run that ended was not touched by either; its result stays the same, bit for bit.
 
 Planar periodic slider (F-729, ADR 1035): `[mesh.sliding]` on `mesh.generator = "box_2d"` with `periodic_x = true` cuts the
 periodic channel at `y = ly / 2` into a slider (the upper half, `nx` x `ny / 2` cells, cell zone `rotor`) and a stator (the
@@ -764,6 +780,8 @@ Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rot
 entry is needed for the pair). Cell zone: `rotor` (all cells).
 
 Errors in the geometry or the mesh controls carry the path `mesh.fan.<name>` (for example `mesh.fan.stations[1].chord`).
+Where the wall layers do not fit the tip gap, the error at `mesh.fan.n_gap` names a `first_cell_height` that fits, or the largest
+`n_bl` that does, and the y+ it gives when the case has a rotating frame and a RANS model (F-1325, ADR 1399); `rcfd check` says the same.
 
 The absolute-formulation `mrf` source is refused on this mesh (blade and seam faces are not surfaces of revolution; with
 `cyclic_seams = true` the seams are accepted but the hub and shroud faces are not, ADR 0113); use `rotating_frame`.
@@ -1207,7 +1225,18 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   kernel; MRF zones always use it. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
   a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
-  in 16 instead of stalling at 1700 iterations), so it is opt-in.
+  in 16 instead of stalling at 1700 iterations), so it is opt-in. It acts only in cells whose component diagonals differ: a
+  case without such conditions gives the same bits with either value, transient 3-D cases included (ADR 1386), and it also
+  works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
+  restart report then has a field `component_diagonal` with both values.
+  **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
+  still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
+  that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
+  30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
+  other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Set `corrected`.
+* Lay `symmetry` planes along the axes of the coordinates. The pressure equation of the steady segregated solvers treats a
+  symmetry plane that is oblique to them as open (ADR 1403): a channel turned by 45 degrees lost 1.9 percent of its flow through
+  the plane and still converged, and ramps turned by 5 to 45 degrees ran away. A turn by 90 degrees is safe.
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
   the algorithm default).
@@ -2600,7 +2629,8 @@ keys have an explicit unset sentinel, so a case without them behaves exactly as 
 
 Behaviour of a restart:
 
-* A restart on the same mesh restores the state of the writing engine exactly.
+* A restart on the same mesh restores the state of the writing engine exactly; what a file lacks is named in a warning
+  (F-1317; [run control](run-control.md#checkpoints)).
 * A steady file starts a transient run on the same mesh (velocity, pressure and flux are taken over, time 0, fresh
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
@@ -2652,7 +2682,7 @@ Located static errors:
 `crates/rcfd-api/rules/setup_rules.json` (format `rcfd-setup-rules` version 1) on the resolved settings and the mesh quality
 before anything is solved. Each diagnostic has `id`, `severity` (`error`, `warning`, `info`), `category`, a located `path`, `message`
 and sometimes a suggested `fix` (never applied). Errors stop the run with exit 3; warnings go to stderr and to `warning` status events
-with the rule id. The 21 rules (SV001-SV013 errors, SV101-SV105 warnings, SV201-SV203 infos) and the grammar are in ADR 0031.
+with the rule id. `rcfd validate` does not evaluate the rules computed from the built simulation (SV301, SV302) and says that `rcfd check` shows them. The 21 rules (SV001-SV013 errors, SV101-SV105 warnings, SV201-SV203 infos) and the grammar are in ADR 0031.
 A rule's message can depend on the case (`first_of`, as a path can, ADR 0196 C): SV202 (no boundary conditions) says, when
 `solver.algorithm = "compressible"`, that every patch is a slip wall except a patch of kind outlet, which is extrapolated; for
 every other solver it says that the case is refused, since each mesh patch that is not empty or cyclic needs a
@@ -2701,6 +2731,21 @@ with `coupling.scheme = "implicit"` turns the sector pair of `[mesh.sliding]` wh
 sector is not the full annulus. One warning each for a limited scheme in `solver.convection` and for `solver.linear_upwind_limiter`, both only where the pitch is no multiple of 90 degrees about a coordinate axis (ADR 1394: the full annulus itself is then not periodic by the pitch),
 `solver.viscous_stress = "full"`, the consistent correctors, and with k-omega SST `turbulence.periodic_seam.diffusivity` other than `"pair"` (fix `pair`) and `solver.gradient_equations.turbulence` beside a `turbulence.convection` that needs a gradient.
 The message names the value that makes the two equal (`"linear_upwind"` for a limited scheme) and the measured size of the difference, for a user who accepts it.
+
+**SV306** (warning, `solver`, path `solver.velocity_correction`, fix `face_flux`; ADR 1393) needs a built simulation, like SV301:
+`rcfd check`, the start of a run and `validate_case` show it, `rcfd validate` does not. It looks at a steady incompressible
+`simplec` case with `velocity_correction = "gradient"` and counts the internal faces of 55 degrees non-orthogonality or more. It
+warns if at least one of them has a Reynolds number `U d / nu` below 0.5 (`d` the distance of the two cell centres, `U` the
+largest speed of the start field and of the boundary values, `nu` the molecular viscosity), or if they are a quarter of all
+internal faces. There the pressure can begin to swing from iteration to iteration and the run leaves its solution
+([the mechanism](#simplec-on-uniformly-sheared-meshes-adr-0081-part-x-adr-0084-and-solvervelocity_correction)). Steep faces
+alone are no fault: a C-grid with faces of 80 degrees at a high Reynolds number settles. The rule was fitted to known cases:
+it warns on some that settle and can miss one that does not. If the steady divergence guard stops a `simplec` or `simple` run with the gradient
+correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
+made this growth faster (ADR 1377).
+
+**SV307** (warning, `solver`, at `motions.<name>.angle_expression`; ADR 1398) needs the case only: the prescribed motion of a sector pair passes more than one image in a step, or is not finite, after the first 1000 and within the first 100 000 steps
+of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 ### Feature registry (F-1108)
 
@@ -2778,7 +2823,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |
 | `dynamic_mesh.six_dof.inertia` | list, `[]` | 3 principal moments or 6 components `xx yy zz xy xz yz`, kg m^2 |
-| `dynamic_mesh.six_dof.position`, `.velocity`, `.angular_velocity` | list of 3, `[]` | initial centre of mass, velocity, angular velocity |
+| `dynamic_mesh.six_dof.position`, `.velocity`, `.angular_velocity` | list of 3, `[]` | initial centre of mass, velocity, angular velocity. The velocity is along the world's axes. A part along an axis of `translation_locked` is a located error, and so is any velocity of a `hinge` but the one its centre of mass has from the rate about the pivot (F-1307, ADR 1396); the message gives the vector to write |
 | `dynamic_mesh.six_dof.orientation_axis`, `.orientation_angle` | list of 3, `[]`; float, 0 | initial orientation (empty axis = identity) |
 | `dynamic_mesh.six_dof.translation_locked` | list of bool, `[]` | locked world axes (empty = none) |
 | `dynamic_mesh.six_dof.rotation` | `locked` (default), `free`, `about_axis`, `hinge` | rotational freedom |
@@ -2954,7 +2999,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `kind` | `"fixed"` (default), `"prescribed"` or `"solved"` |
 | `axis`, `origin` | The rotation axis `[x, y, z]`, any length but zero (required unless fixed), through `origin` (m; empty: the origin). For `[mesh.sliding]` they must be the pair's axis |
 | `dofs` | Empty or `["rotation"]`: the rotation about `axis`, named `<name>.rotation` by connectors; `["translation"]`: a solved translation along `axis`, named `<name>.translation`, for `dynamic_mesh.region_motion` only (F-1070). One per motion |
-| `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian |
+| `angular_velocity` or `angle_expression` | prescribed: the constant speed in rad/s (the same run, bit for bit, as `mesh.sliding.angular_velocity` of that speed), or the angle as an expression of `t` in radian, of either sign and sense also on a sector pair (F-1327, ADR 1398) |
 | `inertia` or `[motions.<name>.inertia_from]` | solved: the moment of inertia about the axis in kg m^2, of the whole rotor (also on a sector pair, whose fluid torque is multiplied by the number of sectors), or `solid_case` and `set`: the inertia of an element set of a solid case (F-1068). Under the service sandbox (`--root`) and in `validate_case` that file, its mesh file and its superelement files must lie inside the root (F-1261) |
 | `mass` | solved translation: the mass in kg, in place of `inertia` (F-1070, [ADR 1306](adr/1306-approved-edits-registration-held-test-golden-and-description-edits.md)) |
 | `[motions.<name>.initial]` | solved rotation: `angle` (rad) and `angular_velocity` (rad/s) at `t = 0`; the rotor walls start at that speed. Solved translation: `position` (m, along the unit axis from `origin`) and `velocity` (m/s) at `t = 0` (ADR 1306) |
@@ -3425,17 +3470,34 @@ nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a 
 
 ## Consistent pressure correctors (`[solver.consistent_correctors]`, ADR 0214, ADR 0223)
 
-The optional table `[solver.consistent_correctors]` has one key, `enabled` (default `false`). With `enabled = true` the transient
+The optional table `[solver.consistent_correctors]` has the key `enabled` (default `false`) and five keys that each accept one
+combination, listed below (ADR 0258, ADR 1404). With `enabled = true` the transient
 `piso`/`pimple` solver uses SIMPLEC-type pressure correctors (ADR 0214): every corrector takes `rAtU = V/(a_P - H1)`, `H1` the
 off-diagonal magnitudes of the momentum matrix, with the compensation of the pressure that drove it, so a converged step is that of
 the default correctors. They remove the instability of the default correctors across thin cells: there the first corrector
 over-corrects a pressure error by about the cell diffusion number `nu dt / dx^2`, and on the collocated mesh the second does not
 remove what is left for a pressure wave of a few cells (grid-scale pressure spokes at a refined wall layer, ADR 0154; divergence in
-a narrow gap, ADR 0211). They also apply on periodic patches, with body forces (`physics.body_force`, buoyancy, sources) and on a
+a narrow gap, ADR 0211). They also apply on periodic patches, with body forces (buoyancy, sources) and on a
 dynamic mesh (ADR 0223 E2, E3). Located errors at `solver.consistent_correctors.enabled` with steady algorithms, compressible,
-variable density, VOF, `time_advance = "fractional_step"`, `non_orthogonal_correctors > 0`, `component_diagonal = "corrected"` and
-lumped components (face jumps). The table absent or `enabled = false` leaves every earlier result bit for bit, and neither enters the
-case hash or the written case text. The default stays `false` until the maintainer decides it on the benchmark set of ADR 0223.
+variable density, VOF and `time_advance = "fractional_step"`.
+
+| Key | Default | Accepts | Not with, even when `true` |
+| --- | --- | --- | --- |
+| `periodic` | `true` | periodic patches | |
+| `body_force` | `true` | buoyancy, a momentum UDF, sources other than porous, two-way particles | |
+| `non_orthogonal` | `false` | `non_orthogonal_correctors > 0` | `gradient_equations.pressure`, periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
+| `component_diagonal` | `false` | `component_diagonal = "corrected"` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
+| `face_jump` | `false` | lumped `[components]` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
+
+A case with a combination whose key is `false`, or with one of the last column, is refused with an error at that key; every such
+combination is reported, and one more error at `enabled` names the keys. Without `enabled = true` the five keys do nothing. A key
+at its default does not enter the case hash or the written case text, and the table absent or `enabled = false` leaves every earlier
+result bit for bit.
+
+The sentence "a converged step is that of the default correctors" holds with `alpha_u = 1` or `n_outer = 1`. With velocity
+relaxation in the outer iterations (`alpha_u` is 0.9 by default, and `n_outer` above 1) the two settle on slightly different
+states: by 1.8e-4 of the inlet velocity on a coarse channel of 20 x 6 cells, and by less than 1e-8 with `alpha_u = 1` (ADR 1404).
+The default of `enabled` stays `false` until the maintainer decides it on the benchmark set of ADR 0223.
 
 ## Step-consistent face flux (`[solver.rhie_chow]`, ADR 0245, ADR 0352)
 
@@ -3450,6 +3512,54 @@ Located errors at `solver.rhie_chow.step_consistent` with steady algorithms, com
 `time_advance = "fractional_step"` (its face coefficient is uniform, so it would change nothing) and lumped components (face jumps).
 The table absent or `step_consistent = false` leaves every earlier result bit for bit, and neither enters the case hash or the
 written case text.
+
+## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
+
+A `pimple` time step runs `solver.n_outer` outer iterations. With `outer_tolerance` above 0 (default `0` = off) that number is
+the cap, and the step ends earlier: once the largest pressure change of an iteration is at most this fraction of a scale, one last
+iteration is run. The scale is the largest first-iteration pressure change of the last `outer_scale_window` steps, the present one
+included (default `18`; `1` = the change of the step itself). In a periodic flow a step's own change vanishes twice a period, and a
+window of 1 then runs to the cap there; 18 suits 100 steps a period (ADR 0617).
+
+```toml
+[solver]
+algorithm = "pimple"
+time_scheme = "bdf2"
+n_outer = 50             # the cap; must be above 1
+outer_tolerance = 1e-3
+
+[solver.rhie_chow]
+step_consistent = true
+```
+
+**Second order in time.** One outer iteration leaves the coupling of pressure and velocity unconverged in the step, and `bdf2` then
+need not show its order. Measured on the Taylor-Green vortex with `step_consistent = true` (16 and 32 cells across, to `t = 1`,
+steps 0.1, 0.05, 0.025 and 0.0125, linear solves to `1e-12`; the order from the last three steps, the relative velocity difference
+between the last two):
+
+| Setting | Order, 16 | Order, 32 | Difference, 16 | Difference, 32 | Outer iterations per step (mean over a run) |
+| --- | --- | --- | --- | --- | --- |
+| `n_outer = 1` | 1.08 | 2.56 | 1.02e-4 | 8.10e-5 | 1 |
+| `n_outer = 2` | 2.05 | 2.21 | 1.75e-5 | 1.39e-5 | 2 |
+| `outer_tolerance = 1e-2` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 2.6 to 3.6 |
+| `outer_tolerance = 1e-3` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 3.2 to 3.8 |
+| `outer_tolerance = 1e-4` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 4.1 to 4.6 |
+| `outer_tolerance = 1e-6` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 4.9 to 6.1 |
+| `outer_tolerance = 1e-8` | 2.02 | 2.01 | 1.73e-5 | 1.31e-5 | 6.0 to 7.5 |
+
+So second order costs about three to four outer iterations a step here, each with its own momentum and pressure solves, and a tighter
+tolerance than `1e-3` buys nothing on this flow. The 2.56 of one iteration on 32 cells is not a better scheme: the difference is six
+times larger, and with the exact start pressure, which a case cannot give, the order is 1.80. Without `step_consistent` the order is
+1.02 on 16 cells however far the iterations are converged. This is one smooth, periodic flow on uniform meshes; in the pulsating
+channel of ADR 0451 a tolerance of `1e-8` took 6 to 9 iterations a step on average, 12 at most.
+
+Every `iteration` event of the status stream then has `outer_iterations` and `outer_cap`, and `finish` a summary
+([run-control.md](run-control.md)). A step that ends at the cap has not met the tolerance; `finish` counts them as `at_cap`. The
+window goes into a checkpoint, so a restart continues bit for bit.
+
+Located errors at the key: another algorithm than `pimple`, `n_outer = 1`, variable density, VOF, `mesh.overset`, a window other than
+18 without a tolerance, and a window above 1 with a rotation of `coupling.scheme = "implicit"` (set `outer_scale_window = 1`). At
+their defaults the keys enter neither the case hash nor the written case text, and earlier results stay bit for bit.
 
 ## Co-simulation fluid participant (`[cosim]`, F-444, ADR 0380)
 
