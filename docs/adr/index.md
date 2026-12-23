@@ -690,7 +690,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1333](1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md) | F-1256 registration: the nodal stress per material in a plain static solid case | REGISTERED | 2026-12-22 | 1 | F-1256 | done |
 | [1352](1352-f1254-registration-stress-stiffening-of-a-rigid-set.md) | F-1254 registration: the stress stiffening of a rigid set | REGISTERED | 2026-12-22 | 1 | F-1254 | partial |
 | [1389](1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md) | F-678 registration: consistent mass of warping sections with a shear-centre offset | REGISTERED | 2026-12-23 | 1 | F-678 | todo |
-| [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 1 | F-798 | todo |
+| [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 3 | F-798 | todo |
 
 ## Parallel and GPU (2)
 
