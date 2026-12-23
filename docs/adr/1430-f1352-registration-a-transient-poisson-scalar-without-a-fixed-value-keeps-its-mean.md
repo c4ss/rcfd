@@ -67,3 +67,35 @@ MU2, no cell held, was not caught: on the 12 x 12 cavity the conjugate gradients
 - **A1 for P6**: P3 on 32 x 1 cells.
 
 MU2 must be caught by one of them. If it is not, the held cell is taken out of the code, since nothing shows that it is needed.
+
+## Addendum 1: results (2026-12-23)
+
+Old program: a16e85d69. New program: this branch.
+
+| Row | Result |
+| --- | --- |
+| A1 | P1, P2, P3, P5, P6: mean off by at most 3.3e-14 at any of 200 steps; limit 1e-12 |
+| A2 | P1, P2, P5: cells off 0.5 by at most 3.6e-14; limit 1e-8 |
+| A3 | largest rms errors 9.279e-3, 2.306e-3 and 5.757e-4 on 8, 16 and 32 cells: order 2.01 and 2.00 |
+| A4 | P2 2.1e-14, P4 9.6e-13; limit 1e-12. P4 comes near the limit because the code shifts only from there on |
+| A5 | the source and the gradient refused at their key, `relax` 1 and 0.9; accepted with a fixed value, and for `transport` and `diffusive` |
+| A6 | the run ends in step 6 at t = 0.06, names `scalars.c.source_expression`, and leaves the scalar as it was |
+| A7 | as said |
+| B1, B2 | 10 cases, 50 steps: 0 differing bits in fields and history. The case T1 differs, as it must |
+| W | P4 (start `x^2`), `relax` 0.9, default: the mean goes from 0.33275 to 0.32697, as before; with `start_mean` it stays. P2 does not move |
+| H | `baseline_hashes` unchanged: 3 passed, 1 ignored |
+| S | API 406 passed, CLI 12, MCP 55; 0 failed, 44 ignored; Clippy and rustfmt clean. No existing test or golden changed, and the Studio inventory stays the same |
+
+**Mutations**: 6 of 6 caught. MU2, no cell held, passed at first; on one row of cells (amendment 2) the mean is lost without the held cell, so it stays.
+
+**Decision by the rule: done**, with clause a read as in D3: for `relax` below 1 the mean is kept only with `solver.level_without_value = "start_mean"`. The default `relax` is 1.
+
+**Not proven**: a moving mesh, where the mean is taken with the volumes of each step; `rcfd-dist`; a diffusivity that varies by orders of magnitude or follows the turbulence; meshes other than a square box. That the missing pivot is the reason for MU2 on one row of cells was predicted, not looked at in the solver.
+
+Size (actual): done; 2 amendments; 0 heavy runs; 0 questions; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1430, 2026-12-23, done: in a transient run (piso, pimple) a scalar with equation = "poisson" that no value fixes keeps the volume mean of its start in every step, and each step solves its equation for that time (order 2). Before, its level fell to 0. Sources that do not cancel are refused at their key before the run; if they stop cancelling later, the run ends at that step and names the key. With relax below 1 results keep their bits and may move off the mean; rcfd check says so (SV311), and solver.level_without_value = "start_mean" holds it. Scalars with a fixed value, a linear sink or a time derivative keep their bits.

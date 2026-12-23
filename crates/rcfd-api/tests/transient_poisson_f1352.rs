@@ -59,6 +59,15 @@ fn every_step_keeps_the_mean_of_the_start() {
         assert!(far <= 1e-8, "A2 {id}: {far:.2e}");
     }
     held("P3", &case(&format!("{POISSON}{COS}")));
+    // one row of cells: the incomplete factorisation is exact, and without a held cell its last pivot is zero
+    for (id, more) in [("P5", VARY), ("P6", COS)] {
+        let mut c = case(&format!("{POISSON}{more}"));
+        for (key, n) in [("mesh.nx", 32), ("mesh.ny", 1)] {
+            c.set(key, serde_json::json!(n)).expect("mesh key");
+        }
+        let far = held(id, &c);
+        assert!(id == "P6" || far <= 1e-8, "A2 {id}: {far:.2e}");
+    }
 }
 
 /// A4: the key holds the mean with a relaxation below 1 too; without it the mean is another one, as before F-1352 (row W).
