@@ -1,0 +1,18 @@
+diff --git a/crates/rcfd-runner/tests/runner_w47b.rs b/crates/rcfd-runner/tests/runner_w47b.rs
+index d1c19eb3b..2258da980 100644
+--- a/crates/rcfd-runner/tests/runner_w47b.rs
++++ b/crates/rcfd-runner/tests/runner_w47b.rs
+@@ -292,9 +292,11 @@ fn s1_concurrency_never_exceeds_max_runs() {
+     let ids: Vec<String> = (0..5).map(|_| p.submit(long_steps() / 4, 0)).collect();
+     p.client.ensure_runner().unwrap();
+     let (st, os, n) = sample_concurrency(&p, Duration::from_secs(300));
+-    eprintln!("S1 max_runs 2: max by status {st}, max by OS {os}, {n} samples");
++    // ADR 1320: the sampler can miss a time in which both slots are filled, the event log cannot
++    let together = max_launched_together(&p, &ids.iter().collect::<Vec<_>>());
++    eprintln!("S1 max_runs 2: {together} together, max by status {st}, max by OS {os}, {n} samples");
+     assert!(st <= 2 && os <= 2, "over-subscribed: status {st}, OS {os}");
+-    assert_eq!(st, 2, "the queue never filled both slots (set-up defective)");
++    assert_eq!(together, 2, "the runs did not fill the two slots");
+     for id in &ids {
+         assert_eq!(p.status(id).state, RunState::Finished, "{id}");
+     }
