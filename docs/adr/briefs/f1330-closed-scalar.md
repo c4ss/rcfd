@@ -6,7 +6,7 @@ ADR: 1401
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): done; 0; 0; 0; not given
+Size (lead): done; 0; 0; 0; 56539
 
 ## Goal
 
