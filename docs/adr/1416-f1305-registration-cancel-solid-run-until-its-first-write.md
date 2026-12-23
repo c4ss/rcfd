@@ -85,3 +85,17 @@ C2 ran once and met its limits. C3 failed in its set-up, not in its check: the t
 ## Amendment 2 (2026-12-23, after the run of C4 and C5, before the corrected run)
 
 C4 and C5 ran once and met their limits, 57 of 57 each. Two of the 57, `gmsh_uniaxial` and `gmsh_uniaxial_v22`, compared only a refusal: they read a mesh of `crates/rcfd-io/tests/data`, which the copied folder did not hold. They run again, both checks, with the meshes at the same relative place (**C4b, C5b**; limits as C4 and C5, and both cases must succeed).
+
+## Amendment 3 (2026-12-23, after the first run of C1, before the runs on the changed code)
+
+C1 ran once on 0327ad2bd and **missed**: 143 of 144 cancels met it. One, at 16.7 s of the 53.5 s of `static_amg` (500 000 elements), stopped after 1200 ms, limit 1000 ms. The folder was as before. The limit stays; the code changes. The scratch profile of this case shows, on the committed code, these gaps above 700 ms:
+
+| From | To | Longest | What runs there |
+|---|---|---|---|
+| start of a sparse product | its end | 1974 ms | the rows, on the worker threads, which see the cancel themselves (D3) |
+| end of the rows | end of the product | 1342 ms | joining the row blocks; the lists grow and are copied |
+| end of the CG solve | recovery | 1002 ms | freeing the multigrid |
+| end of the constraints | multigrid build | 722 ms | rigid-body modes, the copy of the matrix |
+
+- **D5.** A row block of a sparse product that starts after the cancel returns at once; so far it still set up its two work lists, each as long as a row of the result. The join of a sparse product makes room for all entries at once and looks at every row block. The preconditioner of a CG solve is held in an `Aside` and left at the end of the solve (ADR 1370 amendment 1, ADR 1384 D3), so under a token another thread frees it. Two more looks stand around the copy of the matrix and one before the rigid-body modes. No arithmetic is touched.
+- **Runs.** The decision rule asks for all checks on one commit, so C1 to C7 and the mutations run again on the changed code, with the limits as they are. Both sets are reported.
