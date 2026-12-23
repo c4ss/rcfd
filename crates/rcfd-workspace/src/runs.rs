@@ -478,7 +478,11 @@ impl Workspace {
                 };
                 // ADR 1370 D6: all of the work, then the first write; a refusal by the check comes before one by the plan
                 let (made, passed) = match checked {
-                    Some(c) if c.refuses() => return Err(self.pass(&c, None).expect_err("the check refuses")),
+                    Some(c) if c.refuses() => {
+                        self.pass(&c, None)?;
+                        let what = "start_run: the check refuses the case, but its summary counts no error; no run was started";
+                        return Err(err(INTERNAL, what));
+                    }
                     Some(c) => {
                         let made = plans();
                         (made, Some(self.pass(&c, None)?))

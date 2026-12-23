@@ -245,3 +245,8 @@ M1, M2 and S1 pass at 800 cells a side, the size amendment 4 chose for the lengt
 > Follow-up F-1304: Cancel a running run_headless. Deps F-1281. Acceptance: A cancel of a running run_headless ends the run at the next step as stop_file does: the files already written stay and no answer is sent. An uncancelled run_headless gives the same answer and files as before, byte for byte.
 
 > Follow-up F-1305: Cancel solid_run until its first write. Deps F-1281. Acceptance: A cancel of solid_run before its first write leaves the folder byte for byte as before and stops within a time registered in the ADR before the run, a single matrix factorisation excepted and named. An uncancelled solid_run gives the same answer and files as before.
+
+## Addendum 2, 2026-12-23: `start_run` no longer panics when its two judgements disagree
+
+The run of the F-1034 mutation in addendum 1 showed that `start_run` ended the server on an `expect` when the check refuses a case and its summary counts no error. It now returns error -32000 (internal) by name: "start_run: the check refuses the case, but its summary counts no error; no run was started". Nothing else changes, and without the mutation this branch is not reached.
+Run again: `case_revisions_f1034` 7 of 7; `cancel_f1281` 9 of 9 (M1 with a longest stop of 370.5 ms, M2 5 of 5, M5 39 absent, 161 written, 0 torn). With the F-1034 mutation at its new place `r4_start_run_refuses_a_revision_with_an_error` now fails on its own comparison: 2 of 14 cases refused, 12 runs queued. The decision stays partial.
