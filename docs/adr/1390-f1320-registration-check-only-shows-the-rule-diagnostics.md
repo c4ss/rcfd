@@ -119,3 +119,7 @@ The lead lands this item before F-1223, which waits for the maintainer. Branch `
 - U compares 8d8971643 with this branch; MU1 and MU2 are run again. H1 is not repeated: its result and the verdict stand.
 
 No limit changes otherwise.
+
+### Results of addendum 2 (2026-12-23)
+
+Run at a commit with the same code and tests, base 8d8971643. P 3 of 3 (P1 on all shipped cases, P2 5 of 5, P3, P4); U 32 cases, 226 comparisons, 0 differences, 11 cases with rule lines; N1: the base does not show SV105, the branch does; B1 0 failed; MU1 caught by P1, P2, P3/P4 and MU2 by P3. Clippy is clean.
