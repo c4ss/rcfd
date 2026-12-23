@@ -90,3 +90,14 @@ Done when every row is met on Windows, the new tests pass on Linux and the four 
 
 1. **A constant negative speed on a sector.** After this item nothing stands against it but the check. Lifting the refusal changes existing tests; the exact texts follow in addendum 1. (a) Lift it, with those edits. (b) Keep it; the same motion is written as an
    `angle_expression`. Recommendation: (a).
+
+## Amendment 1 (2026-12-23, after the first run at 09af2ce03, before the corrected run)
+
+**First run, kept.** Met: M3 2.37e-13; A1 8.34e-14, 4.91e-14 and 5.96e-14; N1 0 of 2537 values, SST runs; B1 0 of 71; C2 at most 1.43e-14; R1 0; 19 of 20 rows of K1. Missed: M1, M2 and M4 with C1, and one row of K1.
+
+**M1, M2, M4, C1: the tests, not the code.** At the step of 0.04 s that the tests took, the flow diverges whatever the sense of the motion: 1.7 to 1.5e5 in speed within 5 steps, on the uneven and on the uniform nodes. The solver then stops its clock, so the angle fell
+back to that of the first steps. A step of 0.01 s stays bounded. Two of C1's limits also asked more than the set-up gives: with 2 non-orthogonal corrections the continuity stands at 5.5e-7, with 14 at 4.3e-14 (measured forwards in formula, over 90 steps, without a mirror); and the flux
+taken over in the first step is the start field's, interpolated and not divergence-free (2.6e-3). Changes: `DT` 0.01 with the same angles against time, more steps; 14 corrections; the flux taken over is judged from the second step on; the path of M4 takes 13 steps for each quarter
+pitch, so that the wall's speed stays that of the others, its boundaries met exactly as before; every step asserts that the solver has not diverged. No limit changes.
+
+**K1, the planar slider.** The case text gave its two walls no condition, and check and run both refused it there. The text gets the walls. Its row stays.
