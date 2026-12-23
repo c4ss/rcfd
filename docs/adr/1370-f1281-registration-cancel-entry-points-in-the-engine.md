@@ -250,3 +250,15 @@ M1, M2 and S1 pass at 800 cells a side, the size amendment 4 chose for the lengt
 
 The run of the F-1034 mutation in addendum 1 showed that `start_run` ended the server on an `expect` when the check refuses a case and its summary counts no error. It now returns error -32000 (internal) by name: "start_run: the check refuses the case, but its summary counts no error; no run was started". Nothing else changes, and without the mutation this branch is not reached.
 Run again: `case_revisions_f1034` 7 of 7; `cancel_f1281` 9 of 9 (M1 with a longest stop of 370.5 ms, M2 5 of 5, M5 39 absent, 161 written, 0 torn). With the F-1034 mutation at its new place `r4_start_run_refuses_a_revision_with_an_error` now fails on its own comparison: 2 of 14 cases refused, 12 runs queued. The decision stays partial.
+
+## Addendum 3, 2026-12-23: the merge with batch 20 and the F-1034 patch
+
+**The open question is answered.** The lead relays the maintainer's answer of 2026-12-23, item 31: option (a). `crates/rcfd-mcp/tests/case_revisions_f1034.mutation.patch` now holds the same mutation at its new place, `revisions.rs::pass`. Nothing holds the item back any more.
+
+**The mutation is caught.** On a scratch copy of the merged tree with F-1303 (e68f380a1) and this patch, `r4_start_run_refuses_a_revision_with_an_error` fails on its own comparison: 2 of 14 cases refused, 12 runs queued, as in addendum 2. A first run failed only because `rcfd` was not built beside the test; it says nothing and was made again with the binary.
+
+**The merge.** `lead-batch20-1223` (3dd52149d) is merged. Where both sides had changed a place, both changes stand: the looks at the token (D2) and the changes of F-1223, F-1328 and F-1335 in `lib.rs`, `service.rs`, `sim.rs`, `validate_case.rs` and `runctl.rs`. On e68f380a1, which adds F-1303 to this branch's code, `cancel_f1281` passes 9 of 9, `case_revisions_f1034` 7 of 7, `cancel_lag_f1281`, `baseline_hashes`, `case_hashes_w48u`, `mesh_transform_w48u`, `docs_site` and the lib tests of `rcfd-core`, `-linalg`, `-mesh`, `-fv` and `-api` pass, and clippy of eight crates is clean. This branch alone was not built after the merge. Every tracked mutation patch applies on it.
+
+The decision stays partial: the 1 s at 1.5 million cells comes with F-1303 (ADR 1384).
+
+> Gap: At 1.5 million cells the work does not stop within 1 s by this item alone: a transient check waits for the end of its pressure-lag estimate (one stop 117 s, measured), and a steady check stopped after 0.04 to 2.2 s, 7 of 10 above 1 s. F-1303 (ADR 1384) closes both. Mutation X9 survived; X10, its corrected form, is caught.
