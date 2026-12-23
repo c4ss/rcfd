@@ -152,3 +152,11 @@ The first run (`t.log`) met every row it reached, with three exceptions.
 If M3d is missed the cause is not the one above, and it is reported as unknown. M3 at C2, C3 and C4 becomes an ignored known-miss test with its limit unchanged. All of T is run again, since the message changes.
 
 **MU4** is made as "the value of the key is not looked at": the case tree always holds the default, so a rule in it cannot ask whether the key is written.
+
+## Amendment 2, 2026-12-23, written after the second run at b10cb25ab and before the corrected one
+
+No limit, level or product code changes. Three set-ups were wrong:
+
+- **K3**, density-based: the outlet is called `pressure_outlet`, not `subsonic_outlet`. The case was refused when it was read, and the row for the fractional step after it was not reached; so **MU5** is not judged yet and runs again.
+- **K6**: `rcfd run --check-only` prints rule diagnostics with `--json` only, those of every rule alike. The test now passes `--json`. Its part on the real run was met.
+- **B2**, the files of `rcfd-mcp`: `rcfd-runner` was not built, and nine tests stop without it. The run builds it first.
