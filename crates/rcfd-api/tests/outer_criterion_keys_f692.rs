@@ -99,7 +99,7 @@ enabled = true
 }
 
 fn load(dir: &Path) -> Case {
-    Case::load(&dir.join("channel.toml")).unwrap_or_else(|d| panic!("{d:#?}"))
+    Case::load(dir.join("channel.toml")).unwrap_or_else(|d| panic!("{d:#?}"))
 }
 
 /// The case and its mesh written to a folder and read from there.
