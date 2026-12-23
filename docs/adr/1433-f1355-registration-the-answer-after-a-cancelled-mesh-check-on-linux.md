@@ -66,3 +66,9 @@ The freeing holds up more than the gap: it also makes the stop itself some 100 t
 | R1 | peak working set and time of an uncancelled `mesh.check` through `rcfd serve` on Windows, base and fix, three pairs | recorded, no limit | – | – | – | code verification |
 
 - **Mutations**, each must fail U1: V1, the whole list is freed at once as before (committed as `aside_f1355.mutation.patch`); V2, no common lock; V3, no pause.
+
+## Amendment 2 (2026-12-23, after L1 to L3, W1 and U1, before R1 and R2)
+
+L1 to L3, W1 and U1 ran once on b69cd6260 and met their limits. In L1 the uncancelled `mesh.check` took 13.2 s; in D1 it took 8.7 s on the base and 7.8 s without the freeing. These are three single times on a shared machine, but the fix also runs in an uncancelled check, so it may cost time on Linux, which R1 does not see.
+
+- **R2.** In WSL, base and fix in turn, three pairs, the order changed from pair to pair: the time of one uncancelled `mesh.check` and one `run.check` of 800 x 800 cells and the peak resident memory of the server. The fix is accepted when the median time of each check is at most 1.10 times that of the base: the spread of such times on this machine is of that size (ADR 1384 A9: 5 % to 10 % within one arm). Above it the fix is changed before the item is closed.
