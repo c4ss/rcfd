@@ -106,3 +106,50 @@ Two additions the lead asked for; no row or limit above changes.
   iterations the torque on the blade about the axis, the pressure rise (area average at the outlet less that at the inlet) and the residuals are printed side by side. It is an ignored test, `f1_the_flow_on_the_default_and_the_capped_passage_is_reported`,
   run once with the others. It says whether the key disturbs a solve; it is no evidence of which mesh is more accurate, and no estimate was made beforehand.
 - **Docs.** `docs/meshing.md` says already that the key does not cure the angle of a strongly staggered 120 mm fan; `docs/case-schema.md` now says so too, beside the key.
+
+## Addendum 1 (2026-12-22): results
+
+Registered run on dd3211ec0, which holds this branch and F-1267; release, two test threads, own target folder. The test source was edited once after it, for clippy (`.err().expect` to `.expect_err` in N2), and passed again.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| Q1 | `<= 4` | 1.597 | yes |
+| Q2 | `<= 70` degrees | 61.11 | yes |
+| Q3 | not above 810.5, 77.2; none | 405.0, 77.2; none | yes |
+| Q4 | 138192 | 138192 | yes |
+| W1 | each `>= (1 - 1e-9)` | 1.922851e-12 m3 and 3.452704e-5 m, both equal | yes |
+| W2 | 1e-12 m | 1.1e-16 m | yes |
+| W3 | `<= 2.5` | 2.25 (default 1.60) | yes |
+| W4 | 0.1 percent | 4.8e-7 | yes |
+| C1 | `> 7`, `> 73`, place | 7.567 at r 0.2185 m, 0.09 mm behind the trailing plane; 73.44 | yes |
+| C2 | `<= 4` | 3.02 | yes |
+| N1, N2, N3 | as stated | met | yes |
+| S1 | converged; `<= 1e-8` | 358 iterations; 1.7e-14 | yes |
+| X | 0 failed | 0 failed; the inventory: see below | yes |
+
+**Without a limit.** The 120 mm fans at the specs of ADR 0118: skewness 17.06 to 6.34 and 16.69 to 6.80, angle 86.1 to 81.0 and 85.4 to 81.8, volume ratio 59.5 to 165.1 and 61.4 to 183.3.
+
+**F1, the flow**, 300 iterations on 138192 cells:
+
+| Iteration | default: torque N m, pressure rise Pa, residual u | capped: the same |
+| --- | --- | --- |
+| 50 | -3.86e-3, -13.3, 4.2e-3 | -9.57e-3, -14.1, 3.2e-3 |
+| 100 | 6.03e-3, -9.02, 4.8e-3 | -1.86e-2, -11.0, 1.5e-3 |
+| 200 | 4.42e-1, 35.1, 6.4e-2 | -2.90e-2, -8.56, 7.0e-4 |
+| 300 | 1.62, 174, 2.3e-1 | -3.63e-2, -7.71, 4.7e-4 |
+
+On the default passage the residuals grow from iteration 100 on and torque and pressure rise run away; on the capped one the velocity residual falls, though it is not converged after 300 iterations. So the key does not disturb this solve, it steadies it. One case, one run, and why the default diverges was not looked into.
+
+**Mutations**, on a scratch copy of 5cae278b4: the case key not passed on (Q, skewness 7.57); the cap on the end layers too (W2, 5.4e-4 m); the cap factor 3 (Q, skewness 4.66); the refusal on the C-grid removed (N2). 4 of 4 caught.
+
+**Beside it:** clippy of `rcfd-mesh`, `rcfd-api`, `rcfd-workspace`, all targets, `-D warnings`: clean. `npm run capabilities` with this branch's own binaries: no change in `inventory.json` and `docs/studio-coverage.md`. The vitest unit test of the inventory was not run: the worktree has no `node_modules`.
+
+Size (actual): done; 0; 0; 0; not measured
+
+**Decision by the rule: done.** Every row with a limit is met in its one registered run and each mutation is caught.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1365, 2026-12-22, done: mesh.fan.span_grading = "capped" brings the default h_slit passage from a skewness of 7.57 to 1.60 and from 73.4 to 61.1 degrees with the same 138192 cells, wall layers and smallest cell; defaults keep their bits. On 300 iterations of the shipped flow the default passage runs away and the capped one does not. A 120 mm fan stays at 81 to 82 degrees with this topology.

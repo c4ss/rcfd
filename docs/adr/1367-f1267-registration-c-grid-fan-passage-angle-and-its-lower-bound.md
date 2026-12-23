@@ -116,3 +116,74 @@ Read now, in full text, is the report behind the NASA record that the sentence l
 - Page 3: across the wake, flow quantities are found by linear interpolation. Page 5, figures 1 and 2 (page 11): a turbine rotor and a nozzle, with and without the matching.
 
 So the sentence stands in its general sense, that published grids give up a point match to lose the skew. It does **not** support the remedy proposed here: the report has no offset with exact matching, its match is given up on the wake and not on the seam, and it interpolates there. It states no lower bound of the angle. The offset and the bound are this ADR's own argument. No row, limit or mutation changes.
+
+## Addendum 1 (2026-12-22): results
+
+Registered run on dd3211ec0, release, two test threads, own target folder.
+
+| Id | Limit | Measured (shipped, default passage) | Met |
+| --- | --- | --- | --- |
+| Q1 | `<= 70` degrees | 53.82, 56.73 | yes |
+| Q2 | `<= 4` | 0.596, 0.988 | yes |
+| Q3 | none; `<= 1000` | none; 129.2, 436.5 | yes |
+| Q4 | equal; `<= 1.01` times | 11536, 106062; equal to 1e-5 | yes |
+| W1 | `>= 0.99`; `>= 0.9` | 1.0017, 1.0004; 1.000, 1.000 | yes |
+| **W2** | `<= 1e-12` m in every layer | **7.0e-4, 6.8e-4 m** | **no** |
+| W3 | 0.2 percent | 0.134, 0.055 | yes |
+| W4 | step 0 | 0, 0 | yes |
+| C1 | `> 79`; 288 and 1723 | 79.65, 79.63; 288 and 1723 | yes |
+| C2 | all | all | yes |
+| X | 0 failed; empty | 0 failed; empty | yes |
+
+**The miss.** W2 asked for equal wall-layer nodes in *every* layer. Up to the blade tip (layers 0 to 14 and 0 to 30) every node is equal to 1e-12 m. Above it all lines have moved, more with each layer, 0.70 and 0.68 mm at the shroud. There the blade line is no wall. `smoothed` extrudes the tip section at constant angle, so arc lengths grow with the radius (the stack by
+3 percent at the shroud); `pursuit` keeps the arc length. So the wall layers of the blade are kept, and the sentence behind the row, that the stacks are held in every layer, was wrong: my mistake in the registration, not a fault of the mesh. The limit stays as registered and the row stays missed, as the ignored test
+`w2_the_lines_in_every_layer_known_miss`. A test for the layers up to the tip was added **after** this result; it is a guard, not evidence for the row.
+
+The failed assertion stopped the test before W1 of the second passage, W3 and W4 were read; those values come from a second run of the same mesh code (a scratch test) with no limit changed.
+
+**A1, the 120 mm fans** (angle, skewness, stagger at the worst face):
+
+| Fan, cells | `camber_seam_h` | construction of ADR 0713 |
+| --- | --- | --- |
+| default, 12841 | 87.9, 16.9, 49 | 82.9, 2.78, 62 |
+| default, 123588 | 81.4, 1.41, 62 | 86.5, 3.39, 53 |
+| `rom_reference`, 12841 | refused, folded | 84.1, 2.54, 77.6 |
+| `rom_reference`, fine | refused, folded | refused, folded |
+
+No mesh is below the stagger at its worst face, as the bound says.
+
+**A2, the shipped flow**, to its own tolerance: `pursuit` 358 iterations, torque -4.906e-2 N m, pressure rise -6.171 Pa; `smoothed` 352, -5.014e-2, -6.198. The torque differs by 2.2 percent, the pressure rise by 0.4. Which is nearer the truth is not known.
+
+**Mutations**, on a scratch copy of 5cae278b4: `smoothed` giving the default construction (Q, 79.7 degrees); its smoothing off (Q, 79.7); the outermost stack line left free (W up to the tip, 7.8e-4 m). 3 of 3 caught; the third by the test added after the run, for the layers where the registered row had no miss.
+
+**Beside it:** clippy as in ADR 1365, addendum 1: clean; the final sources of both tests (e7ede814b) passed again, 3 and 7.
+
+Size (actual): partial; 0; 0; 0; not measured
+
+**Decision by the rule: partial**, for W2 alone. Both limits of the acceptance are met with room.
+
+### If the shipped case should use the key
+
+Not done; the maintainer's to decide. The edit is one line after `topology = "c_grid"` in `cases/axial_fan_cgrid/axial_fan_cgrid.toml`:
+
+    c_grid_construction = "smoothed"
+
+and in its head comment "about 79 deg (rule SV101 warns above 70 deg)" becomes "about 54 deg". Tried on the scratch copy, without the comment's edit:
+
+| Test | What moves |
+| --- | --- |
+| `rcfd-api` `case_hashes_w48u` `h1_…`, line of the case in `fixtures/case_hashes_6867e40.txt` | settings 127babbde665c974 to ea670721d35b4c8f; toml 7b9d4779520455de to bb7a4956b3e6b1d9; json 03e8f262e6603768 to 85a4e3a2808988f1; mesh 961115a048c56c94 to 301c95cd01e05077; cells stay 11536 |
+| `rcfd-workspace` `shipped_store_adr0748` `d1_restated_under_the_default` | 0x03d18f072e9caca5 to 0x48413edbfde650b8; 0x5234e433bd8358f4 to 0xb5c71727cf892fad |
+| the same file, `d1_axial_fan_cgrid_under_the_old_order` (`FAN_OLD`) | 0xe4539468a88f2746 to 0xfb482e411a499123; 0x5234e433bd8358f4 to 0xb5c71727cf892fad |
+| `rcfd-api` `cgrid_case_w34a` `r1e_…` | no value: it adds the key itself and then meets "duplicate key"; it would have to use the file as it is |
+
+`baseline_hashes` does not hold this case. Passed on the switched copy: `fan_cgrid_case`, `case_facts_estimate_cgrid_adr0846`, `case_facts_estimate_files_adr0844`, `seam_flux_w33a`, and in `rcfd-workspace` the library, `plans_record_f834`, `store_plan_f834` and `build_mesh_axial_fan_f1096`; in `rcfd-mcp` `case_revisions_f1034`, on its second start (the first lacked `rcfd.exe` beside it). Not tried: the ignored `fan01_validation`, the Studio's tests, `docs/component-diagonal-default.md`
+(iterations 358 / 358), and the wiki page that names this case as the example of SV101. The checks of this item read the case without its construction since e7ede814b, so the switch does not touch them.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1367, 2026-12-22, partial: mesh.fan.c_grid_construction = "smoothed", which exists since ADR 0072, brings the shipped C-grid case from 79.7 to 53.8 degrees and the default passage from 79.6 to 56.7 with a skewness below 1, equal cell counts and equal wall layers on the blade; tests now hold it. The ADR states the lower bound of matching seams, about the stagger, which keeps a 120 mm fan above 70 degrees (F-1300).
+
+Gap: the registered row W2 asked for equal line nodes in every layer; above the blade tip, where they are no wall, they move by up to 0.7 mm. The row's scope was wrong, the acceptance is met.
