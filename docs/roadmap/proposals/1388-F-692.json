@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1388",
+  "item": "F-692",
+  "base": "a018fda6e63f2ad11378ad60760305f2980f22ca",
+  "status": "partial",
+  "gap": "Every row of the acceptance text is met. Open by ADR 1388's own rule: its negative control O3 missed. From a case's own start (pressure 0), Taylor-Green on 32 cells with one outer iteration shows order 2.56, not below 1.9, with a time difference 6 times larger; with the exact start pressure, which a case cannot give, it shows 1.80 as estimated. So the order alone does not show there that the key is needed. The lead decides whether this holds the item.",
+  "note": "ADR 1388, 2026-12-23, partial: solver.outer_tolerance (default 0 = off) and solver.outer_scale_window (default 18) end the outer iterations of a pimple step; solver.n_outer is the cap. A case file gives the bits of the library call on the channel of ADR 0451 at 25, 50 and 100 steps a period. Taylor-Green from a case file with bdf2 and step_consistent is of order 2.02 (16 cells) and 2.01 (32); 1.02 without step_consistent. The cost there: 3.2 to 3.8 outer iterations a step at 1e-3, 6.0 to 7.5 at 1e-8, the same order. The window's history now survives a restart and a repeated step. Iteration and finish events give the counts and the steps that ended at the cap. Refused at the key: other algorithms, variable density, VOF, overset, n_outer = 1. Hashes, case texts and existing tests unchanged; Studio inventory +2 rows.",
+  "follow_ups": []
+}

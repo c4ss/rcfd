@@ -124,3 +124,52 @@ MU1 is caught by B1 (also by B3, E, R), **but not by O1**; MU2 by B1, MU3 by L, 
   case without the keys is also compared with the hash that the code of a018fda6e gives for the same text, written into the test as a number; it is read from a build of that commit's sources. Limit: equal.
 
 The corrected O1 and H, the two mutations MU1 and MU5 against them, and MU5 against `case_hashes_w48u` (estimate: caught) run once each.
+
+## Addendum 1: results (2026-12-23)
+
+Status: **partial by the decision rule**: every row is met but O3, in its registered form. The acceptance text of F-692 is met. Actual size: partial; 2 amendments; 0; 0 questions; bytes not measured.
+
+| Check | Result | Met |
+| --- | --- | --- |
+| B1c | 0 of the values of 96 steps differ, records equal (as registered: 379701, a defect of the set-up) | yes |
+| B2c | 0 differ at 25, 50 and 100 steps a period; 8.96, 7.28, 6.27 outer iterations a step on average, 12 at most, none at the cap | yes |
+| B3 | 4002 values differ without the keys, 3926 with the window 1 | yes |
+| O1, O1c | 2.021 (16 cells), 2.007 (32); 2.007 with the exact start pressure | yes |
+| O2 | 1.023 | yes |
+| O3 | **2.562, limit below 1.9** | **no** |
+| O3c | 1.795, with the exact start pressure | yes |
+| H, Hc, V, R, R0, L, E | as stated; R 0 of 3886 values differ, L 0 from both starts | yes |
+| I | 1053 to 1055 case keys, 1489 to 1491 in all; 2 rows added, none removed or changed | yes |
+| X | 45 test binaries, 522 passed, 0 failed; 38 Studio unit tests (capabilities, settings, case editor) passed; no existing file of tests edited, no schema golden needed a row | yes |
+| BH | pass, unedited | yes |
+| Q | rustfmt clean; clippy clean at the second run (one finding in the new test); 468 of 468 tracked patches apply | yes |
+
+**C, the cost** (`d3` = the relative velocity difference between `dt` 0.025 and 0.0125; the mean over a run, lowest and highest of the four steps):
+
+| Setting | Order 16 | Order 32 | d3 16 | d3 32 | Outer iterations a step |
+| --- | --- | --- | --- | --- | --- |
+| 1 iteration | 1.078 | 2.562 | 1.019e-4 | 8.103e-5 | 1 |
+| 2 iterations | 2.054 | 2.206 | 1.754e-5 | 1.385e-5 | 2 |
+| 1e-2 | 2.022 | 2.011 | 1.732e-5 | 1.308e-5 | 2.58 to 3.56 |
+| 1e-3 | 2.021 | 2.007 | 1.733e-5 | 1.311e-5 | 3.15 to 3.76 |
+| 1e-4 | 2.021 | 2.007 | 1.733e-5 | 1.311e-5 | 4.10 to 4.64 |
+| 1e-6 | 2.021 | 2.007 | 1.733e-5 | 1.311e-5 | 4.86 to 6.10 |
+| 1e-8 | 2.021 | 2.007 | 1.733e-5 | 1.311e-5 | 6.01 to 7.50 |
+
+Two fixed iterations also reach 1.9 on this flow. The tolerance is no condition for the order here; it is what tells that a step has converged.
+
+**Mutations.** 5 of 5 caught after amendment 2: MU1 by B1, O1 (and B3, E, O1c, R); MU2 by B1; MU3 by L; MU4 by R; MU5 by Hc and by `case_hashes_w48u`. Before it MU1 passed O1 and MU5 passed H.
+
+**Not covered**, besides the list above: `rcfd run` prints no counts and the runner's `residuals.jsonl` has none; they are in the status stream only. `n_outer` ends at 50, so the cap cannot be set higher.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+Proposed status: partial by the rule; the lead judges whether O3 holds the item.
+
+> ADR 1388, 2026-12-23, partial: solver.outer_tolerance (default 0 = off) and solver.outer_scale_window (default 18) end the outer iterations of a pimple step; solver.n_outer is the cap. A case file gives the bits of the library call on the channel of ADR 0451 at 25, 50 and 100 steps a period. Taylor-Green from a case file with bdf2 and step_consistent is of order 2.02 (16 cells) and 2.01 (32); 1.02 without step_consistent. The cost there: 3.2 to 3.8 outer iterations a step at 1e-3, 6.0 to 7.5 at 1e-8, the same order. The window's history now survives a restart and a repeated step. Iteration and finish events give the counts and the steps that ended at the cap. Refused at the key: other algorithms, variable density, VOF, overset, n_outer = 1. Hashes, case texts and existing tests unchanged; Studio inventory +2 rows.
+
+> Gap: Every row of the acceptance text is met. Open by ADR 1388's own rule: its negative control O3 missed. From a case's own start (pressure 0), Taylor-Green on 32 cells with one outer iteration shows order 2.56, not below 1.9, with a time difference 6 times larger; with the exact start pressure, which a case cannot give, it shows 1.80 as estimated. So the order alone does not show there that the key is needed. The lead decides whether this holds the item.
