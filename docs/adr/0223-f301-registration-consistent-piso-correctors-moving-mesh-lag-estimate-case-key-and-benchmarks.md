@@ -595,3 +595,8 @@ repository lacks; those stay open and are named in the item's roadmap note. No q
 The maintainer decided these on 2026-11-18 as sets of options with a recommendation; until now the decision stood in the roadmap note of the item only. Nothing above this section is changed.
 
 - **F-301, the addendum's open question Q1 (the default; first asked in ADR 0214 Q1).** Asked: `consistent_correctors` as the default of piso and pimple. Answer: Held. The default change is not approved now: it would move existing results and waits until the fan path needs it. The other open questions of this ADR are closed by the lead on their written recommendations (lead-process.md, "Questions asked before 2026-11-11"). The section of 2026-11-18 above states the general rule and names no question; this entry records the decision on Q1. Q2 needs the edit of a test and stays open with it.
+
+## Amendment (2026-12-23): the fields are now flags of `PimpleSettings::consistent`
+
+`PimpleSettings::consistent_correctors`, `consistent_periodic` (E2) and `consistent_body_force` (E3) no longer exist (F-366, ADR 1404 addendum 2; the maintainer's answer of 2026-12-23, item 37). They are `PimpleSettings::consistent.enabled`, `.periodic` and
+`.body_force` (ADR 0258 V1). Wherever this record names the older fields, read the new ones. What the flags do, their defaults `false` and every result stay as recorded.

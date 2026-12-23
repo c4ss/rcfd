@@ -9,6 +9,7 @@
 //! including infinity; the report layer stores infinity as [`REPORT_INF`].
 
 use crate::mesh::{polygon_geometry, Mesh};
+use rcfd_core::cancel;
 use rcfd_core::vec3::{self, Vec3};
 
 /// Value that stands for infinity in serialized reports (JSON has no infinity).
@@ -191,6 +192,7 @@ pub fn compute_measures(mesh: &Mesh) -> Measures {
     let mut face_amin = Vec::with_capacity(nf);
     let mut face_amax = Vec::with_capacity(nf);
     for f in 0..nf {
+        cancel::step(f);
         let poly: Vec<Vec3> = mesh.face_points(f).iter().map(|&i| pts[i]).collect();
         face_warp.push(polygon_warp(&poly));
         face_edge_ratio.push(polygon_edge_ratio(&poly));
@@ -213,6 +215,7 @@ pub fn compute_measures(mesh: &Mesh) -> Measures {
     };
     let mut grow = vec![f64::NEG_INFINITY; nc];
     for c in 0..nc {
+        cancel::step(c);
         let mut faces = Vec::new();
         for &f in mesh.cell_faces(c) {
             let is_owner = mesh.owner()[f] == c;

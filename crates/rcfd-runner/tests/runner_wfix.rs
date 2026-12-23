@@ -259,7 +259,7 @@ fn f04_renamed_solver_survives_a_runner_restart() {
         .join("bin")
         .join(format!("mysolver{}", std::env::consts::EXE_SUFFIX));
     std::fs::copy(rcfd_bin(), &solver).unwrap();
-    let steps = if cfg!(debug_assertions) { 10_000 } else { 40_000 };
+    let steps = if cfg!(debug_assertions) { 10_000 } else { 200_000 };
     let settings = RunSettings {
         mem_mb: Some(10),
         set: vec![format!("solver.max_iterations={steps}")],

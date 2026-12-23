@@ -240,12 +240,22 @@ fn r1_the_restart_report_names_a_changed_diagonal() {
             let differs = file != run;
             println!("R1: file {file}, run {run}: {}", rep["component_diagonal"]);
             assert_eq!(rep["restart"], "exact");
+            let mut got = rep["component_diagonal"].clone();
+            // a file without the entry does not say which of two things that means, and the note does
+            let note = got.as_object_mut().and_then(|g| g.remove("note"));
+            let entry = if file == "averaged" { &Value::Null } else { file };
             let want = if differs {
-                json!({"file": file, "run": run})
+                json!({"file": entry, "run": run})
             } else {
                 Value::Null
             };
-            assert_eq!(rep["component_diagonal"], want, "R1: file {file}, run {run}");
+            assert_eq!(got, want, "R1: file {file}, run {run}");
+            assert_eq!(
+                note.is_some(),
+                differs && file == "averaged",
+                "R1: file {file}, run {run}"
+            );
+            assert!(note.is_none_or(|n| n.as_str().unwrap().contains("does not record the value")));
         }
     }
     let _ = std::fs::remove_dir_all(&dir);

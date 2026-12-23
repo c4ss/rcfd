@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test offset_seam_refinable_f1347 q7_the_angle_of_the_default_fan_falls
+diff --git a/crates/rcfd-mesh/src/fan_offset.rs b/crates/rcfd-mesh/src/fan_offset.rs
+index 5ea74b63a..18e330fae 100644
+--- a/crates/rcfd-mesh/src/fan_offset.rs
++++ b/crates/rcfd-mesh/src/fan_offset.rs
+@@ -1116,7 +1116,7 @@ fn fill_c_block(
+         let total = arc[nf];
+         let first = len(foot) * ((1.0 - w) * p.growth.powi(nb as i32) * p.h1 / p.dl + w / nb as f64);
+         // a line without length is caught by the fold check
+-        let graded = if p.refinable {
++        let graded = if false {
+             // the energy has placed the rows at their heights (ADR 1422 D1)
+             arc.clone()
+         } else {

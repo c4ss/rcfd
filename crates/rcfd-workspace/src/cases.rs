@@ -136,6 +136,7 @@ fn create_files(
     check_name(name, ext, &[]).map_err(|m| format!("{rel}: {m}"))?;
     let path = project.resolve(rel).map_err(|e| e.to_string())?;
     if let Some(dir) = path.parent() {
+        rcfd_api::cancel::begin_write();
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     if companions.is_empty() {

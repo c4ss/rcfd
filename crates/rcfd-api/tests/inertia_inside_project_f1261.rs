@@ -176,7 +176,7 @@ impl Folder {
     }
 
     fn validate(&self, text: &str) -> (Vec<Value>, String) {
-        let r = validate(&Input {
+        let mut r = validate(&Input {
             text,
             is_json: false,
             solid: false,
@@ -184,6 +184,7 @@ impl Folder {
             root: &self.root(),
             confine: &|_, _| Ok(()),
         });
+        r.diagnostics.retain(|d| d["code"] != "SV305"); // F-1223
         let whole = json!([r.kind, r.diagnostics, r.spec, r.setup_graph]).to_string();
         (r.diagnostics, whole)
     }

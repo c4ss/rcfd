@@ -803,6 +803,7 @@ fn run_point_inner(
         );
     }
     if !q.is_ok() {
+        let q = crate::dynmesh::name_limit_key(&case, q);
         row.exit_code = exit::BAD_MESH;
         row.message = format!("mesh error: {}", q.errors.join("; "));
         return;

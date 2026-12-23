@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1415",
+  "item": "F-1340",
+  "base": "0305e74f56ec82203c5a99e6faea9cd2405d763f",
+  "status": "partial",
+  "note": "ADR 1415, 2026-12-23, partial by its registered rule: one of the twelve runs of row A did not converge, because it ran away itself; the function is complete. With turbulence.convection = linear_upwind omega of k-omega SST runs away for two reasons together: the extrapolated face value of omega falls below zero beside the steep fall off the wall, so the cell drops to the floor of 1e-10, and the cross-diffusion source, divided by omega there, becomes 1e10. Removing either one keeps omega bounded; the time step, the time scheme, the outer iterations, the wall value of omega and the scheme of k do not matter. It needs no sliding mesh: a steady channel of 160 x 64 cells runs away at iteration 3. The check of a case now warns (SV309) of the four schemes without a limiter, central, blended, linear_upwind and quick, and names tvd_van_leer, which changed the wall drag of that channel by 1.0 and 3.5 % against linear_upwind where the mesh changed it by 48 %. A run whose k, omega, epsilon or nuTilda passes 1000 times what its start, its boundary values and the speed of the flow explain says so once during the run and in the reason at its end, in the report, the status and the service; it is not stopped, and state and exit code stay. Numbers and output files of runs in range are equal byte for byte. In all tests with a turbulence model the largest value was 0.0019 of its limit. No opt-in cures linear_upwind itself. Four of four mutations caught.",
+  "gap": "A run that ran away still ends as finished with exit code 0, so a script that reads only the exit code does not see it. linear_upwind for the turbulence has no limiter of its own; the warning names other schemes. The accuracy of tvd_van_leer against linear_upwind on the finest mesh of row A is not known, since linear_upwind ran away there. Low values and the stresses of the Reynolds stress model have no limit.",
+  "follow_ups": [
+    {
+      "title": "A run whose turbulence quantities ran away can end with its own state and exit code",
+      "deps": [
+        "F-1340"
+      ],
+      "key": "turbulence-runaway-stop",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in, off by default, ends a steady or transient run at the first iteration or step at which the watch of ADR 1415 finds a quantity outside its range, with state diverged, exit code 6 and the sentence as the reason. On the annulus and on the steady channel of ADR 1415 the run ends at step 23 and at iteration 3. A run in range gives the same bytes with and without the key, and without the key every bit stays. An existing test or golden that pins the outcome is not changed."
+    }
+  ]
+}

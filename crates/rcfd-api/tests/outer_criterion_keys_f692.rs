@@ -128,8 +128,8 @@ fn library(c: Channel, start: Option<Vec3>) -> PimpleSolver {
     (s.momentum_solver.tol_rel, s.momentum_solver.max_iter) = (1e-13, 5000);
     (s.pressure_solver.tol_rel, s.pressure_solver.max_iter) = (1e-13, 5000);
     s.pressure_solver.tol_abs = 1e-16;
-    s.consistent_correctors = true;
-    (s.consistent_periodic, s.consistent_body_force) = (start.is_some(), start.is_some());
+    s.consistent.enabled = true;
+    (s.consistent.periodic, s.consistent.body_force) = (start.is_some(), start.is_some());
     s.n_outer = 50;
     s.outer_pressure_tolerance = Some(1e-3);
     s.outer_scale_window = Some(18);

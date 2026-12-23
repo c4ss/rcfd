@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --test symmetry_sink_f1223 k1_every_kernel_and_condition
+diff --git a/crates/rcfd-api/src/sim/symmetry_sink.rs b/crates/rcfd-api/src/sim/symmetry_sink.rs
+--- a/crates/rcfd-api/src/sim/symmetry_sink.rs
++++ b/crates/rcfd-api/src/sim/symmetry_sink.rs
+@@ -47,7 +47,7 @@
+         let planes: Vec<usize> = (0..m.patches().len())
+             .filter(|&i| {
+                 !matches!(m.patches()[i].kind, PatchKind::Empty | PatchKind::Cyclic)
+-                    && matches!(u.bc(i).type_name(), "symmetry" | "shear" | "partialSlip")
++                    && matches!(u.bc(i).type_name(), "symmetry" | "shear")
+             })
+             .collect();
+         if planes.is_empty() {

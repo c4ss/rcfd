@@ -16,6 +16,9 @@
 //!
 //! The nodes of a few master layers minimise a cell shape energy; the others are interpolated in the radius, and the wall
 //! stacks `h1 g^q` are then set exactly. Not validated for fan performance prediction.
+//!
+//! [`build_refinable_offset_seam_mesh`] (F-1347, ADR 1422; `"offset_seam_refinable"`) is the same topology with four changes,
+//! after which the largest angle no longer grows as the mesh is refined.
 
 use crate::fan::{AxialFan, FanError, Side, Station};
 use crate::fan_cgrid::{capped_cells, graded_two_sided, CGridSpec};
@@ -37,6 +40,8 @@ const WALK_LIMIT_DEG: f64 = 70.0;
 const MASTERS: usize = 5;
 /// Growth of the wake cells behind the trailing edge.
 const WAKE_GROWTH: f64 = 1.3;
+/// Exponent of the weight `max(1, rows / distance)` near the seam's upstream end (ADR 1422 D2).
+const CORNER_WEIGHT: f64 = 0.5;
 
 /// The angle [deg] against the normal of the channel at which a walk from blade to blade must go, when the lines leave and
 /// arrive `offset` apart along the chord (ADR 1368): `atan(|P sin g - D| / (P cos g))`. Without an offset it is the stagger.
@@ -233,10 +238,12 @@ impl Blocks {
     }
 }
 
-/// One cell of the shape energy: its corners, the wanted ratio of its first side to its second, and whether it counts.
+/// One cell of the shape energy: its corners, the wanted ratio of its first side to its second, its weight, and whether it
+/// counts.
 struct Shape {
     at: [(usize, f64); 4],
     ratio: f64,
+    weight: f64,
     counts: bool,
 }
 
@@ -244,7 +251,7 @@ fn corners(q: &Shape, x: &[P2], pitch: f64) -> [P2; 4] {
     q.at.map(|(n, o)| [x[n][0], x[n][1] + o * pitch])
 }
 
-/// `sum mu^3` over the corners, `mu = (|a|^2 / r + |b|^2 r) / (2 D)` with `D = (d + sqrt(d^2 + eps^2)) / 2` for the
+/// `sum weight mu^3` over the corners, `mu = (|a|^2 / r + |b|^2 r) / (2 D)` with `D = (d + sqrt(d^2 + eps^2)) / 2` for the
 /// corner's determinant `d`; its gradient goes to `grad`.
 fn energy(cells: &[Shape], x: &[P2], pitch: f64, eps: f64, grad: &mut [P2]) -> f64 {
     grad.fill([0.0; 2]);
@@ -260,8 +267,8 @@ fn energy(cells: &[Shape], x: &[P2], pitch: f64, eps: f64, grad: &mut [P2]) -> f
             let (det, ddet) = (0.5 * (d + root), 0.5 * (1.0 + d / root));
             let top = 0.5 * ((a[0] * a[0] + a[1] * a[1]) / r + (b[0] * b[0] + b[1] * b[1]) * r);
             let mu = top / det;
-            e += mu * mu * mu;
-            let w = 3.0 * mu * mu;
+            e += q.weight * (mu * mu * mu);
+            let w = q.weight * (3.0 * mu * mu);
             let s = -w * top / (det * det) * ddet;
             let ga = [w / det / r * a[0] + s * b[1], w / det / r * a[1] - s * b[0]];
             let gb = [w / det * r * b[0] - s * a[1], w / det * r * b[1] + s * a[0]];
@@ -362,6 +369,8 @@ struct Passage<'a> {
     dl: f64,
     /// Chord stations of the blade nodes.
     xs: Vec<f64>,
+    /// The construction of ADR 1422.
+    refinable: bool,
 }
 
 /// The outline of the C block at one radius: its wall nodes and what follows from them.
@@ -410,6 +419,35 @@ impl Passage<'_> {
         }
     }
 
+    /// How far column line `i` lies in the wake strip: 0 on the blade, 1 at the cap.
+    fn along_wake(&self, i: usize) -> f64 {
+        let (nw, ni) = (self.t.nw, self.t.ni());
+        fade(nw.saturating_sub(i).max(i.saturating_sub(ni - nw)) as f64 / nw as f64)
+    }
+
+    /// ADR 1422 D1: the heights of the free rows on column line `i`, graded from the wall stack and even at the cap.
+    fn graded_rows(&self, i: usize, height: f64) -> Result<Vec<f64>, FanError> {
+        let (nf, w) = (self.t.nf(), self.along_wake(i));
+        let first = self.h1 * self.growth.powi(self.t.nb as i32);
+        let at = capped_cells(height * nf as f64, nf, first, false).map_err(|e| FanError::new("n_side", e))?;
+        Ok(at.windows(2).map(|q| (1.0 - w) * (q[1] - q[0]) + w * height).collect())
+    }
+
+    /// ADR 1422 D2: the weight of cell `(a, b)` of a block, from its distance in cells to the seam's upstream end.
+    fn weight(&self, tag: u8, a: usize, b: usize) -> f64 {
+        let t = &self.t;
+        let rows = (1 + t.nf()) as f64;
+        let from = |x: usize, node: usize| (x as f64 + 0.5 - node as f64).abs();
+        let distance = match tag {
+            0 => from(a, t.h() - t.us)
+                .min(from(a, t.h() + t.up))
+                .max(rows - b as f64 - 0.5),
+            1 => from(b, 0).min(from(b, t.nfe())).max(from(a, t.nu)),
+            _ => rows,
+        };
+        (rows / distance).max(1.0).powf(CORNER_WEIGHT)
+    }
+
     /// The radii at which the nodes are placed by the energy: Chebyshev points between neighbouring blade stations.
     fn master_radii(&self) -> Vec<Vec<f64>> {
         let node = |q: usize| (PI * q as f64 / (MASTERS - 1) as f64).cos();
@@ -455,12 +493,13 @@ impl Passage<'_> {
     /// ADR 1368 D3: the suction node of the seam's upstream end.
     fn choose_offset(&self) -> Result<usize, FanError> {
         let bad = |m: String| FanError::new("c_grid_construction", m);
-        let floor = -OVERSHOOT_DEG.to_radians().tan();
+        let overshoot = if self.refinable { 0.0 } else { OVERSHOOT_DEG };
+        let floor = -f64::to_radians(overshoot).tan();
         let us = (self.t.up..self.t.nc + self.t.nw)
             .rfind(|&us| self.crossing(us).0 >= floor)
             .ok_or_else(|| {
                 bad(format!(
-                    "offset_seam finds no offset: with none the lines from blade to blade already lean more than {OVERSHOOT_DEG} deg the other way; this construction is for blades with a large positive stagger"
+                    "offset_seam finds no offset: with none the lines from blade to blade already lean more than {overshoot} deg the other way; this construction is for blades with a large positive stagger"
                 ))
             })?;
         let most = self.crossing(us).1.atan().to_degrees();
@@ -494,6 +533,15 @@ impl Passage<'_> {
             })
             .collect();
         let normal = normals(&wall);
+        let graded: Option<Vec<Vec<f64>>> = if self.refinable {
+            Some(
+                (0..=ni)
+                    .map(|i| self.graded_rows(i, height))
+                    .collect::<Result<_, _>>()?,
+            )
+        } else {
+            None
+        };
         let mut x = vec![[0.0; 2]; b.n];
         let mut free = vec![[true; 2]; b.n];
         let mut put = |x: &mut Vec<P2>, (n, off): (usize, f64), p: P2, fixed: [bool; 2]| {
@@ -504,7 +552,11 @@ impl Passage<'_> {
         };
         for i in 0..=ni {
             for j in 0..=rows {
-                let y = if j == 0 { 0.0 } else { self.dl + (j - 1) as f64 * height };
+                let y = match (j, &graded) {
+                    (0, _) => 0.0,
+                    (_, Some(rows)) => self.dl + rows[i][..j - 1].iter().sum::<f64>(),
+                    _ => self.dl + (j - 1) as f64 * height,
+                };
                 let held = i >= nw && i <= ni - nw && j <= 1;
                 put(&mut x, b.c[i][j], axpy(wall[i], y, normal[i]), [held; 2]);
             }
@@ -544,18 +596,23 @@ impl Passage<'_> {
             }
         }
         // wanted ratios of the sides
-        let graded = |l: f64, n: usize, key: &str| -> Result<Vec<f64>, FanError> {
+        let capped = |l: f64, n: usize, key: &str| -> Result<Vec<f64>, FanError> {
             let at = capped_cells(l, n, height, false).map_err(|e| FanError::new(key, e))?;
             Ok(at.windows(2).map(|w| w[1] - w[0]).collect())
         };
-        let front = graded(0.8 * (self.fan.z_le_root + o.st.sweep), t.nu, "n_up")?;
-        let back = graded(length - tail[0], t.no, "n_down")?;
+        let front = capped(0.8 * (self.fan.z_le_root + o.st.sweep), t.nu, "n_up")?;
+        let back = capped(length - tail[0], t.no, "n_down")?;
         let cells: Vec<Shape> = b
             .quads()
             .into_iter()
             .map(|(tag, a, e, at)| {
+                let tall = match &graded {
+                    _ if e == 0 => self.dl,
+                    Some(rows) if tag == 0 => 0.5 * (rows[a][e - 1] + rows[a + 1][e - 1]),
+                    _ => height,
+                };
                 let ratio = match tag {
-                    0 => len(sub(wall[a + 1], wall[a])) / if e == 0 { self.dl } else { height },
+                    0 => len(sub(wall[a + 1], wall[a])) / tall,
                     1 => front[t.nu - 1 - a] / (pitch / nfe as f64),
                     _ => (pitch / ng as f64) / back[a],
                 };
@@ -563,6 +620,7 @@ impl Passage<'_> {
                 Shape {
                     at,
                     ratio,
+                    weight: if self.refinable { self.weight(tag, a, e) } else { 1.0 },
                     counts: !held,
                 }
             })
@@ -586,7 +644,8 @@ impl Passage<'_> {
         let mut open = false;
         for _ in 0..60 {
             minimise(&cells, &mut x, &free, pitch, eps, 150, 1e-6);
-            open = least_corner(&x) > 0.0;
+            // a layer that has only just opened stops the minimiser at once (ADR 1422 D4)
+            open = least_corner(&x) > if self.refinable { eps } else { 0.0 };
             if open {
                 break;
             }
@@ -684,16 +743,34 @@ fn passage<'a>(fan: &'a AxialFan, spec: &CGridSpec) -> Result<Passage<'a>, Vec<F
         growth: spec.growth,
         dl: (0..spec.n_bl).map(|q| h1 * spec.growth.powi(q as i32)).sum(),
         xs: chord_stations(spec.n_chord),
+        refinable: false,
     })
 }
 
-/// The number of cells [`build_offset_seam_mesh`] makes, without building them; `None` where it would refuse.
-pub fn offset_seam_cells(fan: &AxialFan, spec: &CGridSpec) -> Option<usize> {
+/// The number of cells [`build_offset_seam_mesh`], or [`build_refinable_offset_seam_mesh`] with `refinable`, makes, without
+/// building them; `None` where it would refuse.
+pub fn offset_seam_cells_of(fan: &AxialFan, spec: &CGridSpec, refinable: bool) -> Option<usize> {
     let mut p = passage(fan, spec).ok()?;
+    p.refinable = refinable;
     p.t.us = p.choose_offset().ok()?;
     let (outside, core) = p.t.layer_cells();
     let below = if spec.include_blade { spec.n_span } else { 0 };
     Some(outside * (spec.n_span + spec.n_gap) + core * (spec.n_span + spec.n_gap - below))
+}
+
+/// The number of cells [`build_offset_seam_mesh`] makes, without building them; `None` where it would refuse.
+pub fn offset_seam_cells(fan: &AxialFan, spec: &CGridSpec) -> Option<usize> {
+    offset_seam_cells_of(fan, spec, false)
+}
+
+/// Build the passage whose largest angle does not grow with refinement (F-1347, ADR 1422): the free rows are graded where the
+/// nodes are placed and not divided again, cells near the seam's upstream end weigh more, the offset never overshoots, and the
+/// layers are placed from the tip to the hub.
+pub fn build_refinable_offset_seam_mesh(fan: &AxialFan, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>> {
+    let mut p = passage(fan, spec)?;
+    p.refinable = true;
+    p.t.us = p.choose_offset().map_err(|e| vec![e])?;
+    build(&p, spec)
 }
 
 /// Build the passage with the offset that pitch and stagger ask for (ADR 1368 D3).
@@ -733,21 +810,24 @@ fn build(p: &Passage, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>>
     *radii.last_mut().expect("layers") = fan.r_shroud();
     let n_k = radii.len() - 1;
 
-    // master layers in (z, theta), each started from the one below
+    // master layers in (z, theta), each started from its neighbour: from the hub outwards, or from the tip inwards
     let glued = Blocks::new(t, 1 + nf, true);
     let segments = p.master_radii();
-    let mut masters: Vec<Vec<Vec<P2>>> = Vec::with_capacity(segments.len());
-    let mut below: Option<Vec<P2>> = None;
-    for seg in &segments {
-        let mut layers = Vec::with_capacity(seg.len());
-        for &r in seg {
-            let start: Option<Vec<P2>> = below.as_ref().map(|b| b.iter().map(|q| [q[0], q[1] * r]).collect());
-            let x = p.master(&glued, r, start.as_deref()).map_err(|e| vec![e])?;
-            let x: Vec<P2> = x.iter().map(|q| [q[0], q[1] / r]).collect();
-            below = Some(x.clone());
-            layers.push(x);
-        }
-        masters.push(layers);
+    let mut masters: Vec<Vec<Vec<P2>>> = segments.iter().map(|s| vec![Vec::new(); s.len()]).collect();
+    let mut order: Vec<(usize, usize)> = (0..segments.len())
+        .flat_map(|s| (0..segments[s].len()).map(move |q| (s, q)))
+        .collect();
+    if p.refinable {
+        order.reverse();
+    }
+    let mut last: Option<Vec<P2>> = None;
+    for (s, q) in order {
+        let r = segments[s][q];
+        let start: Option<Vec<P2>> = last.as_ref().map(|b| b.iter().map(|q| [q[0], q[1] * r]).collect());
+        let x = p.master(&glued, r, start.as_deref()).map_err(|e| vec![e])?;
+        let x: Vec<P2> = x.iter().map(|q| [q[0], q[1] / r]).collect();
+        last = Some(x.clone());
+        masters[s][q] = x;
     }
 
     // node numbers of a layer: the blocks, then the inside of the core
@@ -1036,7 +1116,12 @@ fn fill_c_block(
         let total = arc[nf];
         let first = len(foot) * ((1.0 - w) * p.growth.powi(nb as i32) * p.h1 / p.dl + w / nb as f64);
         // a line without length is caught by the fold check
-        let graded = capped_cells(total, nf, first, false).unwrap_or_else(|_| arc.clone());
+        let graded = if p.refinable {
+            // the energy has placed the rows at their heights (ADR 1422 D1)
+            arc.clone()
+        } else {
+            capped_cells(total, nf, first, false).unwrap_or_else(|_| arc.clone())
+        };
         for j in 1..nf {
             let s = (1.0 - w) * graded[j] + w * arc[j];
             layer[to[i][nb + j]] = on_line(&line[1..], &arc, s);
