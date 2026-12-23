@@ -64,7 +64,8 @@ pub struct PimpleSettings {
     /// Apply the transient Rhie-Chow correction.
     pub ddt_correction: bool,
     /// Consistent split of the momentum matrix when its diagonal differs between the velocity components,
-    /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`.
+    /// `HbyA_k = (H_k + (a_P - a_k) u_k) / a_P` (ADR 0069 F3). Default `false`: `HbyA_k = H_k / a_P`. Only cells whose
+    /// diagonals differ take the split (ADR 1386 D1): a case without such cells gives the bits of `false`.
     pub component_diagonal: bool,
     /// Reference cell and value for a pressure level that is otherwise undetermined.
     pub p_ref: (usize, f64),
@@ -552,6 +553,16 @@ impl ConsistentCorrectors {
             None => Ok(()),
         }
     }
+}
+
+/// The cells whose momentum diagonals `diag` (one list per active component, the others empty) are not all bit-equal: there
+/// the split `(a_P - a_k) u_k` of ADR 0010 acts. Elsewhere it is only the rounding error of the mean of equal numbers and is
+/// left out, as in the steady and the variable-density kernel (ADR 1386 D1). All `false` unless `on`.
+pub(crate) fn split_cells(on: bool, diag: &[Vec<f64>; 3], n: usize) -> Vec<bool> {
+    let act: Vec<&Vec<f64>> = diag.iter().filter(|d| !d.is_empty()).collect();
+    (0..n)
+        .map(|c| on && act.iter().any(|d| d[c].to_bits() != act[0][c].to_bits()))
+        .collect()
 }
 
 /// The settings a set of consistent-corrector flags is validated against (ADR 0258 V2).
@@ -2644,6 +2655,9 @@ impl PimpleSolver {
                     .collect()
             });
 
+            // ADR 1386 D1: the cells the component-consistent split acts in
+            let split = split_cells(s.component_diagonal, &diag_k, n);
+
             // ---- pressure correctors ---------------------------------------
             for corr in 0..n_corr {
                 let mut hby_a = vec![[0.0; 3]; n];
@@ -2655,7 +2669,7 @@ impl PimpleSolver {
                             rot.fix_h(&mut h, k, &self.u.values);
                         }
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
@@ -3242,6 +3256,7 @@ impl PimpleSolver {
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
             let gamma = face_interpolate(g, r_c);
+            let split = split_cells(s.component_diagonal, &diag_k, n);
             for corr in 0..n_corr {
                 let mut hby_a = vec![[0.0; 3]; n];
                 for k in 0..3 {
@@ -3249,7 +3264,7 @@ impl PimpleSolver {
                         let cells: Vec<f64> = u.iter().map(|v| v[k]).collect();
                         let h = ctx.links[k].h_operator(m, &cells);
                         for c in 0..n {
-                            hby_a[c][k] = if s.component_diagonal {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * u[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
