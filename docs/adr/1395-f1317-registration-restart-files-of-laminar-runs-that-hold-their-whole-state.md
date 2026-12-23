@@ -382,3 +382,9 @@ These replace the entries of addendum 1.
 > status: done
 
 > ADR 1395, 2026-12-23, done: a laminar run that is stopped and continued gives the bits of the uninterrupted run, steady simplec in a rotating frame and with solver.bulk_velocity, and with body force, buoyancy, pseudo-time control, fans, porous jumps, networks, the catalogue pressure conditions, a mixing plane (steady and transient), relaxed rheology and the adaptive corrector count. Clause c was amended on 2026-12-23: files that lack scalars, chemistry, P1 radiation, electric potential or two-way particles are still written, and both runs say what is missing and what it starts from; if only chemistry or a user function can set the level of a scalar, they say that this is open. Refused with the reason: a scalar without any fixed value or sink, and a dynamic mesh. Old files are continued as before with one warning; files of runs without a gap keep their bytes; an older rcfd reads new files without a word. 11 of 11 mutations caught.
+
+### Note of 2026-12-23 (lead): the second case of r1b
+
+The case "scalar, sink of 0" of `r1b_a_run_that_cannot_be_continued_gives_the_reason` had a source of 1 beside a linear sink of 0 in a
+closed domain. That case has no steady solution, and F-1330 (ADR 1401) will refuse it before the run. The source is now 0, so that the
+row tests the refusal of the restart file on a case that has a solution. No limit changes. The test was not on `main` yet.
