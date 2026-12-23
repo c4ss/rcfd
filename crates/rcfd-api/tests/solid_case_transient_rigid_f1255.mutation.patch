@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_transient_rigid_f1255 m1_t1_to_t5_n1_the_bar_from_its_first_mode
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index 0f65d717a..55e32ba00 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -4889,7 +4889,7 @@ fn run_transient(
+         let w = eigen(m).ok_or(Err(missing))?;
+         omega.get_or_insert(w);
+         let phi = result.as_ref().and_then(|r| r.modes.get(m - 1)).ok_or(Err(missing))?;
+-        let start = whole.get(m - 1).unwrap_or(phi);
++        let start = whole.get(usize::MAX).unwrap_or(phi);
+         u0 = start.iter().map(|x| amplitude * x).collect();
+         mphi = Some(matvec(&consistent(model).map_err(Ok)?, phi));
+     }

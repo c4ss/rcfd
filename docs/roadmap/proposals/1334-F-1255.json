@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1334",
+  "item": "F-1255",
+  "base": "e35cf29f36914df3283ff0ae0c473d3eebde04f9",
+  "status": "done",
+  "note": "ADR 1334, 2026-12-22, done: [transient] of the solid case runs with rigid sets, by set or by element_set, from rest and from a mode, instead of the refusal of the start vector's length; from a mode the start includes the motion of the reference points. A bar with a rigid region follows ADR 0866's T1 to T4 within their limits (amplitude 6.4e-15 of 1e-9, energy 1.5e-14 of 1e-10, period error 2.6e-3 of 0.05, order 1.997) and the exact step solution to 7.3e-14; from rest under a load 2.0e-14 (1e-9). Cases without a rigid set keep their bits. One existing test asserted the refusal (solid_case_rigid_region_f1121.rs, b1_modes_and_motion_corrected_3); its edit needs the maintainer's approval before the merge.",
+  "follow_ups": []
+}
