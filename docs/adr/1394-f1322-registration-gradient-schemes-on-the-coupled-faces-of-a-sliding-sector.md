@@ -1,0 +1,100 @@
+# ADR 1394: F-1322 registration: the convection schemes with a gradient on the coupled faces of a sliding sector
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1322 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1322-gradient-schemes-coupled-faces.md) (`docs/adr/briefs/f1322-gradient-schemes-coupled-faces.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1322-gradient-schemes-coupled-faces` at d73ce1749, scratch folder `E:/projects/cfd/w49i-work/f1322-scratch`.
+
+Size (agent): done; 0; 1; 0; 350000
+
+## The acceptance, by clause
+
+(a) With `sector_as_annulus` and `linear_upwind`, and the other gradient schemes, each named, the sector equals the full annulus within `1e-8` of the rotor speed, laminar and with k-omega SST, on the order case and on the second mesh of [ADR 1357](1357-f1293-registration-case-key-of-a-sliding-sector-that-equals-the-annulus.md); (b) `SV304` no longer fires for them; (c) without the key every case keeps its bits, also with `linear_upwind` on sliding pairs; (d) what is not reached is refused or warned by name; (e) one-change runs tell the gradient, the limiter and the reconstruction to the face apart, and the cause is registered before the remedy; (f) the change in accuracy against a solution that is not only sector against annulus.
+
+## What was read
+
+ADRs 1357, 1350, 0016 (periodic faces), 0205; in the code `convection.rs`, `gradient.rs`, `diffusion.rs`, `geometry.rs`, `pressure.rs` (`CoupledNonOrth`), the momentum predictor of `pimple.rs`, `sst.rs`, `sst/moving.rs`, `sim/sliding.rs`; the tests of F-1293. Nothing was built or run for this item.
+
+**Not blind.** ADR 1357 measured 2.8e-3 with `linear_upwind`, 1.6e-3 with `quick`, 3.7e-3 to 1.8e-2 with the limited schemes, and with SST and `linear_upwind` for k and omega 7.8e-3 of the largest omega.
+
+## What the code says
+
+Between a cell and its partner across a coupled (periodic) face, three things differ from an internal face when the scheme needs a gradient:
+
+- **F, the reconstruction to the face.** `convection` adds the central correction on a coupled face for `linear_upwind`, `quick` and six limited schemes, and none for `high_resolution`, `compressive` and `bounded_central`. An internal face takes the scheme's own value.
+- **P, the gradient at the cells beside the face.** `least_squares` takes on a boundary face the face centre and the interpolated face value. For an internal face it takes the neighbour's centre and value. The gradients of the cells beside a coupled face therefore differ, and they enter their internal faces too. `CoupledNonOrth` has the gradient with the partner as the point, but only the diffusion uses it.
+- **T, for k and omega only:** a gradient scheme also gives their diffusion a gradient, so its internal faces get the non-orthogonal correction and the coupled faces none. With `upwind`, `central` and `blended` neither has it, which is why those agree today.
+
+**L, the limiter.** The nine limited schemes, and `solver.linear_upwind_limiter`, limit each Cartesian component of the velocity by itself. That is not the same after a turn, unless the turn takes the axes to the axes. So with a pitch of 60 or 120 degrees **the full annulus is not periodic by the pitch itself**, and no treatment of the coupled faces can make a sector equal it. With a pitch of 90 degrees about a coordinate axis it is. `linear_upwind` and `quick` are linear in the field and turn with it at every pitch. k and omega are scalars, for which every scheme does. This follows from the formulas; row L measures it.
+
+## Stage 1: the cause, by one-change runs
+
+In a scratch copy, not committed, with a switch each for F, P and T. Set-up D (below), 20 steps, with the key. What decides:
+
+| Id | Run | What it decides |
+| --- | --- | --- |
+| X0 | no change; `linear_upwind`, `quick` | the start: near `2.8e-3`, `1.6e-3` |
+| XF, XP | one change; the same two schemes | the share of each |
+| XFP | both | F and P are the whole cause if `G <= 1e-8` |
+| XT | SST, `linear_upwind` for k and omega and for the velocity: F and P in all three equations, with and without T | T is needed if `G`, k or omega is above `1e-8` without it |
+| L | the annulus alone against itself turned by 60 and by 90 degrees, every gradient scheme | the limiter keeps a scheme from (a) at a pitch where the annulus alone is above `1e-8` |
+
+An amendment names the cause with these numbers before the library is written. If XFP is above `1e-8`, the remedy waits until the rest is found.
+
+## Stage 2: the remedy, as far as it can be designed now
+
+**D1.** `PimpleSettings::coupled_convection`, default false. Read only with `coupled_non_orth` and a scheme that needs a gradient. The convection then takes the gradient with the partner as the point (P), and on every coupled face the scheme's own value (F): that of an internal face between the owner and the image of the partner, whose value and gradient are turned into the owner's frame. The value is formed from the same iterate as on internal faces, that is, the extrapolated one in the first outer iteration of BDF2. The implicit upwind part stays. A limited gradient (`linear_upwind_limiter`) takes the partner's value for its bounds. The library's options that keep a gradient over the outer iterations are refused with it.
+
+**D2.** The library option `periodic_scheme` = `internal` of k-omega SST: F, P and T for k and omega, when their scheme needs a gradient.
+
+**D3.** `sector_as_annulus = true` sets both. No new case key. For `upwind`, `central` and `blended` nothing changes, bit for bit.
+
+**D4. SV304.** It is silent for `linear_upwind` and `quick`, and for `turbulence.convection`. For the limited schemes and for `linear_upwind_limiter` it is silent only at a pitch of 90 degrees, or 180 for a named pair, about a coordinate axis. At other pitches it says that the annulus itself is not periodic with this scheme, names the schemes that keep the promise and gives the size measured in row N. The full viscous stress, the consistent correctors and the seam's diffusivity keep their warnings. By reading, the cause for the full viscous stress is that `transposed_stress_source` skips rotational pairs, a limitation its comment names.
+
+**D5. One existing test has to change**, and I do not change it. `due_for` of `sector_as_annulus_flow_f1293.rs` says that `SV304` is due for every gradient scheme, the opposite of clause (b); its rows W1, W4 and W5 will fail. The text I propose:
+
+```rust
+/// ADR 1394: the gradient schemes hold too, but for the velocity not the limited ones, whose pitch here is 60 degrees.
+fn due_for(scheme: &str, path: &'static str) -> Option<&'static str> {
+    let limited = !["upwind", "central", "blended", "linear_upwind", "quick"].contains(&scheme);
+    (limited && path == "solver.convection").then_some(path)
+}
+```
+
+## Set-ups
+
+**D** and **O** are those of ADR 1357: 60 degrees on the second mesh with `nu` 0.001, all from case files, and the order case of 120 degrees with the settings of a case; BDF2, three outer iterations. All with `component_diagonal = "corrected"`, because of the symmetry planes ([ADR 1382](1382-f1313-registration-first-order-in-time-of-the-turning-reference.md)). **R** is D with a pitch of 90 degrees, 45 and 33 cells around, four waves, and 80 steps: the interface is imaged again at step 78 (495 node patterns at 6.382 a step). **S** is the steady swirl `u = 2 (4 / (3 r) - r / 3)`, an exact solution of the Navier-Stokes equations between the turning and the resting wall: the sector of 120 degrees, `nu` 0.01, to t = 1 on 48 and 40 x 8 cells with 240 steps and on twice as many cells each way with 480. The swirl goes through the side seams, so it tests F and P there.
+
+`G` is the largest velocity difference from the annulus over the rotor speed, over all steps in D and R, at the end in O.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G1 | a | O, `linear_upwind` and `quick`, laminar and SST with the same scheme for k and omega: `G` | `<= 1e-8` | acceptance | 1e-12 | 1e4 | code verification |
+| G2 | a | D the same, 60 steps: `G`; k and omega over their largest value | `<= 1e-8` each | acceptance | 1e-12 | 1e4 | code verification |
+| G3 | a | D, 20 steps, SST with `linear_upwind` for the velocity and each of the 11 gradient schemes for k and omega: `G`, k, omega | `<= 1e-8` each | acceptance | 1e-12 | 1e4 | code verification |
+| G4 | a | R, 80 steps: each of the nine limited schemes, and `linear_upwind` with its limiter, laminar; one of them with SST: `G`, k, omega | `<= 1e-8` each | acceptance | 1e-11 | 1e3 | code verification |
+| C1 | a | controls of G1 to G4: the sector without the key | above `1e-8` | tolerances, negative control | 1e-3 | 1e5 | code verification (negative control) |
+| L | d, e | the annulus against itself turned by the pitch, D and R: `linear_upwind` and `quick`; the limited schemes on R; the limited schemes on D | `<= 1e-8`; `<= 1e-8`; above `1e-8` | tolerances row 2; acceptance (d) | 1e-13; 1e-12; 1e-3 | 1e4 | code verification |
+| N | d | D, the limited schemes with the key: `G` | recorded, for the text of `SV304` | none | 1e-3 | none | solution verification |
+| W1 | b, d | `SV304` for all 14 schemes, the limiter and each scheme of k and omega, at 60, 90 and 120 degrees and for a named pair | exactly as D4; the value its text names silences it | acceptance | as stated | exact | code verification |
+| K1 | c | with the key and `upwind`, `central` or `blended`: the bits of the two settings of ADR 1357 alone | equal bits | D3 | equal | exact | unchanged default output |
+| K2 | c | without the key, by a script: the output files of the base's program and of this one for the sector and the annulus, laminar and SST, with `linear_upwind`, `quick` and `tvd_van_leer`, for the velocity and for k and omega | equal bytes | acceptance | equal | exact | unchanged default output |
+| B | c | unedited: the files of row B2 of ADR 1357, `sector_as_annulus_case_f1293`, `carry_defect_case_f1289`, `--lib` of rcfd-fv, rcfd-turb and rcfd-api, the files named in S2 of ADR 1357 that read the rules or the schema | 0 failed; W1, W4 and W5 of `sector_as_annulus_flow_f1293` fail until D5 is decided | rule 3 | as stated | exact | unchanged default output |
+| E | f | S on both meshes: the largest and the rms error of the velocity against the exact swirl, over the cells beside the coupled faces and over all, for the annulus, the sector with ADR 1357's two settings and the sector with this item's | recorded; the last equals the annulus's within `1e-8` | acceptance; the equality from (a) | 1e-12 | 1e4 | solution verification |
+| V | d | a run with a kept gradient of the library and D1 | refused by name | D1 | refused | exact | code verification |
+| Q | | rustfmt, clippy, `process_report.py --check` | clean; the last may name the generated pages it names at the base | rules 7, 9 | clean | exact | code verification |
+
+I expect E to show little: the central value on a seam is second order too. The gain of this item is that the sector is the annulus, not that either is more accurate, and the page will say so unless E shows otherwise.
+
+### Mutations
+
+In a copy with a build folder of its own: MF the coupled faces keep the central correction: G1, G2, G4. MP the convection keeps the face-point gradient: G1, G2, G4. MR the partner's gradient is not turned: G1, G2, G4. MT the diffusion of k and omega lacks the correction on the coupled faces: G2, G3. ML the limiter's bounds take the face value: G4. MS `SV304` does not look at the pitch: W1. MF and MS are committed beside their tests.
+
+## Decision rule
+
+**done** when every row with a limit is met in its one registered run, the cause is registered before the remedy, E and N are recorded and stated on the page, and every mutation is caught. A row that misses becomes an ignored `*_known_miss`, and the item is **partial**. D5 waits for the lead and does not count as a miss. No default changes.
+
+## Not covered
+
+A limiter that turns with the flow, which would make the limited schemes periodic at every pitch and change their results; the full viscous stress and the consistent correctors; the interface flux kept and the defect carried (F-1323); other models than k-omega SST; static sectors, for which no case key sets D1.
