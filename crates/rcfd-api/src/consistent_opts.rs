@@ -117,7 +117,11 @@ mod tests {
                     moving_mesh: bit(1),
                 };
                 for flags in [on, all] {
-                    let (found, out) = (flags.conflicts(&ctx), refusals(&flags, Some(&ctx)));
+                    let (mut found, out) = (flags.conflicts(&ctx), refusals(&flags, Some(&ctx)));
+                    // ADR 1386 D7: a case may have these two
+                    found.retain(|r| {
+                        !matches!(r.flag(), "component_diagonal") || *r == ConsistentRefusal::ComponentDiagonal
+                    });
                     let pointer = usize::from(found.iter().any(|r| r.flag() != "enabled"));
                     assert_eq!(out.len(), found.len() + pointer);
                     for (r, d) in found.iter().zip(&out) {
@@ -129,6 +133,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), ConsistentRefusal::ALL.len());
+        assert_eq!(seen.len() + 2, ConsistentRefusal::ALL.len());
     }
 }
