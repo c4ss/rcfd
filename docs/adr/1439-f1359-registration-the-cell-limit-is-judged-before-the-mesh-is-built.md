@@ -98,3 +98,44 @@ Written after S1, S3 and S5 gave their results on the set-up of amendment 1 (the
 ## Amendment 3 (2026-12-23): set-up of R1 and R2
 
 Written after B1 gave its result (met, both evaluators) and before the corrected run of R1 and R2, which gave no verdict: `design_create_study` tries the middle of a parameter's range, and `mesh.nx` = 10.5 is not a whole number. The study is now over 9, 10 and 11 x 10 cells, so that R1 makes 3 runs for the study and 2 for the map, and R2 makes 2 and 1. No limit changes.
+
+## Addendum 1: results (2026-12-23)
+
+Release profile, Windows, 2 build jobs and 2 test threads. The largest mesh any check built had 6996 cells (S4, the fan).
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 6 of 6 | 6 of 6 give the limit's message on the canary, `run.initialize` with code 1004 | yes |
+| S3 | peak below 300,000,000 bytes, 6 of 6 | 10,616,832 bytes, 6 of 6 | yes |
+| S4 | equal in every case | 22 of 22 equal; `None` with an excluded zone, where `cell_estimate` gives 7 for a run of 6 | yes |
+| S5 | the first runs, the second refused with the run's count | limit 6 runs, limit 5 gives `mesh has 6 cells, limit is 5` | yes |
+| E1 | equal but for time stamps and folder names | 14 of 14 replies and 11 of 11 files equal in every byte, nothing taken out; 4 replies hold the limit's message | yes |
+| R1 | all run | 5 of 5 runs, 110 cells with `--max-cells 100` | yes |
+| R2 | 110 cells refused without a run, 100 cells as in R1 | 3 runs; the records up to the limit equal those of R1 | yes |
+| B1 | the message, no file, `cells` 110, every map point failed | as stated, on the runner and in the server process | yes |
+
+S4 and R1/R2 gave no verdict in their first runs, and S1, S3 and S5 none in theirs, by their set-up (amendments 1 to 3).
+
+Mutations: 7 of 7 caught. M1 and M2 by S1 (1 and 5 of 6 routes; the canary then names its own fault, so nothing was built), M3 by R2 (100 cells refused), M4 by S4, M5 by S5 (7 cells named for a run of 6), M6 by B1 (a second mesh file), M7 by R2 (5 runs). M1 is committed as `cell_limit_before_build_f1359.mutation.patch`. No mutation run asked for a large case.
+
+E1 covers the generator `cavity_2d` through seven tools, up to, at and above the limit. For other cases below the limit the equality rests on the code: the question reads the case and its files and changes nothing. A mesh file is read once more; the time of that was not measured.
+
+Differences from today above the limit, both registered: D3 (the limit is named before a fault that only the build finds) and D4 (the record of a candidate that was not built has no `content_hash` and no `bytes`).
+
+Existing tests, none changed: `rcfd-api` `--lib` and the files of the design loop, the estimate, the preview and the exclusion 229 passed; `rcfd-workspace` `--lib` and its design files 44 passed; `rcfd-mcp` `--lib` and its design files 118 passed; none failed (these counts hold the new tests as well). `docs_site`, clippy with `-D warnings` on the three crates and `rustfmt --check` on the changed files pass; `cargo fmt -p rcfd-api` does not start here (os error 206, the command line is too long).
+
+Not run: the whole suites of the crates, any run on Linux, a real case of more than 2,000,000 cells on the runner.
+
+Size (agent), actual: done; 0; 0; 1; about 330000 (three amendments of set-up)
+
+### Open questions for the maintainer
+
+1. Should the runs of a design call on the project's runner have a cell limit by default? (a) No, as built: `--runner-max-cells` sets one, and nothing changes without it. (b) Yes, 2,000,000 as in the server process: a study with larger meshes, which runs today, would be refused until the option is given. Recommendation: (a). The memory budget of the runner (`mem_budget_mb`) is a bound of its own kind there.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1439, 2026-12-23, done: design_run_study, design_evaluate, design_run_operating_map and the initialisation of a session refuse a case over max_cells by its count before a mesh is built; six calls with 5000 x 5000 cells end at a peak of 10.6 MB (bound 300 MB), and replies and files up to and above the limit are equal byte for byte to those of before on the compared cavity cases. A candidate whose mesh a recipe parameter would build is refused before the build, too. Runs on the project's runner get a limit only with the new option --runner-max-cells; the default is a question for the maintainer. Where the cells cannot be counted first (excluded zones, recipe, CGNS, Exodus and CalculiX files) the check stays after the build.
+
+> Follow-up: The other calls that build a mesh in the server process have the cell limit. Deps: F-1359. Acceptance: settings.validate, mesh.check and design_create_variant refuse a case whose count is above max_cells before a mesh is built, each with a message that names both numbers, or the ADR records why one must build; case.facts no longer refuses a case with excluded zones whose run is at or below max_cells; every reply for a case at or below the limit is equal byte for byte; no check builds a mesh of more than 10,000 cells.
