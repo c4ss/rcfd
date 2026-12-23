@@ -22,7 +22,9 @@ F-147, F-148):
   text `{"error": {"code", "message", "data"?}}`. Messages are located: they name the parameter, setting path or file.
 * The service resolves file paths against its sandbox root (`rcfd-mcp --root`). It refuses `..` and absolute paths outside the
   root with code 1004 and creates nothing. The limits `--max-cells`, `--max-steps`, `--max-run-seconds` and
-  `--max-design-evaluations` apply to every tool that starts runs.
+  `--max-design-evaluations` apply to every tool that starts runs. A case over `--max-cells` is refused before its mesh is
+  built where the cells can be counted first (ADR 1439). `--runner-max-cells` is the limit for the runs that a `design_*` tool
+  queues on the project's runner; without it they have none.
 * A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
   [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
   still waits is not started. A `read` tool stops at the next place in its work that looks for a cancel. A project tool that

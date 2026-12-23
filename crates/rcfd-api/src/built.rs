@@ -70,11 +70,24 @@ pub fn step(case: &Case) -> Option<Step> {
 pub fn of(case: &Case) -> Option<Built> {
     let Step { family, params, counts } = step(case)?;
     let keys = count_keys(&family)?;
+    let case = generator_case(&family, &params)?;
+    let same = keys
+        .iter()
+        .all(|k| params.get(*k).and_then(|v| v["value"].as_u64()) == counts.get(*k).copied());
+    if !same || !counts.keys().all(|k| keys.contains(&k.as_str())) {
+        return None;
+    }
+    Some(Built { family, params, case })
+}
+
+/// The build parameters `params` of `family` as a generator case: the mesh section alone, and `physics.nu` where the
+/// family has `nu`.
+pub(crate) fn generator_case(family: &str, params: &Map<String, Value>) -> Option<Case> {
     let mut mesh = Map::new();
     mesh.insert("source".into(), json!("generator"));
     mesh.insert("generator".into(), json!(family));
     let mut value = json!({});
-    for (p, v) in &params {
+    for (p, v) in params {
         let v = v.get("value")?.clone();
         match p.as_str() {
             "nu" => value["physics"] = json!({ "nu": v }),
@@ -83,15 +96,8 @@ pub fn of(case: &Case) -> Option<Built> {
             }
         }
     }
-    let same = keys
-        .iter()
-        .all(|k| mesh.get(*k).and_then(Value::as_u64) == counts.get(*k).copied());
-    if !same || !counts.keys().all(|k| keys.contains(&k.as_str())) {
-        return None;
-    }
     value["mesh"] = Value::Object(mesh);
-    let case = Case::from_json(&value).ok()?;
-    Some(Built { family, params, case })
+    Case::from_json(&value).ok()
 }
 
 /// [`of`] for a cell count: none where the case excludes zones, since its run has fewer cells than the file (D4).
