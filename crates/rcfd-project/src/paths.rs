@@ -110,6 +110,25 @@ pub fn resolve_in(root: &Path, rel: &str) -> Result<PathBuf> {
     Ok(out)
 }
 
+/// The folder that `path/..` is to the system (F-1297, ADR 1374 D1): the one rule for every `..` that is judged before a file
+/// is opened. On Unix a link is followed first, so it is the folder above the link's target; on Windows the system takes `..`
+/// out by name, as it is done here for everything that is no link. A root is its own parent. `None`: a link that leads
+/// nowhere, or no name to take away (an empty path, a drive, a path that ends in `..`).
+pub fn parent(path: &Path) -> Option<PathBuf> {
+    match path.components().next_back()? {
+        Component::RootDir => Some(path.to_path_buf()),
+        Component::Normal(_) => {
+            // only the last name matters: above `a/b`, `b` no link, is `a` wherever `a` leads
+            if cfg!(unix) && path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+                let target = path.canonicalize().ok()?;
+                return Some(target.parent().map_or_else(|| target.clone(), Path::to_path_buf));
+            }
+            path.parent().map(Path::to_path_buf)
+        }
+        _ => None,
+    }
+}
+
 /// `path` canonicalized, without the Windows verbatim prefix where the plain form names the same file (see
 /// [`strip_verbatim`]); MSRV 1.75 has no `std::path::absolute`.
 pub fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {
