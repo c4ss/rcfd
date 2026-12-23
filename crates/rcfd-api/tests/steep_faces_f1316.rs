@@ -71,7 +71,8 @@ fn tomls(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.path();
         if p.is_dir() {
             tomls(&p, out);
-        } else if p.extension().is_some_and(|x| x == "toml") {
+        } else if p.extension().is_some_and(|x| x == "toml") && !p.ends_with("naca0012-ogrid.recipe.toml") {
+            // the recipe of a mesh is no case
             out.push(p);
         }
     }
