@@ -941,7 +941,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "steady_divergence_guard",
-            Schema::enumeration("on", &["on", "off"]).doc("Divergence guard of the steady simple/simplec/coupled solvers (ADR 0077): on stops the run with a located error (state diverged, exit 6) when the continuity grows by 1e6 over 50 iterations above 1e-6 of the reference speed, the largest cell speed exceeds 1e6 times, or the pressure range 1e12 times, their references taken after the first iteration; off keeps only the always-active check of non-finite residuals, velocity, pressure and flux. The checks only read the state"),
+            Schema::enumeration("on", &["on", "off", "residual_growth"]).doc("Divergence guard of the steady simple/simplec/coupled solvers (ADR 0077): on stops the run with a located error (state diverged, exit 6) when the continuity grows by 1e6 over 50 iterations above 1e-6 of the reference speed, the largest cell speed exceeds 1e6 times, or the pressure range 1e12 times, their references taken after the first iteration; off keeps only the always-active check of non-finite residuals, velocity, pressure and flux; residual_growth does what on does and also ends the run (state diverged, exit 6) when a flow residual has been above 10 times its lowest level for 50 iterations (ADR 1387), which every other value only reports. The checks only read the state"),
         )
         .field(
             "periodic_gradient",

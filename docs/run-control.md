@@ -110,16 +110,38 @@ within one launch) and `wall_s`. Events:
   `category` (including the computed rule `SV301` of ADR 0156, the pre-run pressure-lag estimate, emitted right after
   `start`). A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
-  has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`
+  has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
+  (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
-  `continuity_growth`, `velocity_runaway`, `pressure_runaway`; transient: `non_finite`, `courant`, `lag_amplification`),
+  `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
   `[step, correctors, rho, cap_bound, triggered]` per estimate).
+
+### A steady run whose residuals have grown (ADR 1387)
+
+A steady run can leave its solution without diverging: it then goes on to its iteration cap and its forces and pressure drops
+are of no use. `rcfd run`, the service and the MCP tools say so when one of the two flow residuals has been above ten times
+its lowest level for 50 iterations. The level is the largest value of 50 iterations in a row, so a single dip or spike and a
+residual that stands still or cycles do not count.
+
+* During the run: one `warning` event, `kind = "residual_growth"`.
+* At the end, if the run did not converge and the residual has not come back down: `reason` of the `finish` event ends with
+  the same sentence, and the event has `residual_growth`: `quantity` (`res_u` or `res_p`), `lowest`, `lowest_iteration`,
+  `largest`, `largest_iteration`, `factor`, `found_at` and `message`. The report page and the last line of `rcfd run` have it
+  too, and so have `run_headless`, `read_status_stream`, `run_status` and `read_metrics`.
+
+The state and the exit code stay those of the run (`not_converged`, 5, at the cap). `solver.steady_divergence_guard =
+"residual_growth"` ends the run at once instead, with state `diverged` and exit code 6. The message names
+`solver.velocity_correction = "face_flux"` when the run uses `simplec` with the gradient correction on a mesh with faces of 55
+degrees or more.
+
+Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
+scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.

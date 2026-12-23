@@ -53,6 +53,7 @@ pub mod radiation;
 pub mod refine;
 pub mod regions;
 pub mod registers;
+pub mod residual_growth;
 pub mod restart;
 pub mod rheology;
 pub mod rotor_region;
