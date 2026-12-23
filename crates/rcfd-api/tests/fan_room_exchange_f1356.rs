@@ -419,13 +419,13 @@ fn settled(residuals: &[f64], series: &[(&[f64], Option<f64>)]) -> bool {
 /// The end of a passage run after `res.len()` iterations: settled by ADR 1381, never before iteration 2000, so that no mean over the last
 /// 1000 holds the start. That the solver calls the run converged does not end it.
 fn passage_ends(res: &[f64], torque: &[f64], rise: &[f64], _converged: bool) -> bool {
-    res.len().is_multiple_of(500) && settled(res, &[(torque, None), (rise, Some(SCALE))])
+    res.len() % 500 == 0 && settled(res, &[(torque, None), (rise, Some(SCALE))])
 }
 
 /// The end of a room run: the two pressures of the jet stand still, never before iteration 3000. Its residuals do not judge it.
 fn room_ends(jet: &[f64], edge: &[f64]) -> bool {
     let n = jet.len();
-    n >= 3 * WINDOW && n.is_multiple_of(500) && [jet, edge].iter().all(|x| range(&x[n - WINDOW..]) <= 0.05)
+    n >= 3 * WINDOW && n % 500 == 0 && [jet, edge].iter().all(|x| range(&x[n - WINDOW..]) <= 0.05)
 }
 
 /// E1: static rise into the room [Pa] and torque of two rounds in a row.
