@@ -38,7 +38,7 @@ rcfd check <case> [--json] [--set path=json]...
 
 | flag | meaning |
 | --- | --- |
-| `--check-only` | validate the settings, build the simulation, check the mesh quality, print the result and exit without running. The plain output lists the set-up rules that fired, one line each, as `rcfd check` does (not with `--quiet`); with `--json` or `--status-json` they are in the `check` event |
+| `--check-only` | validate the settings, build the simulation, check the mesh quality, print the result and exit without running |
 | `--status-json` | write the status stream (below) to stdout, one JSON object per line; all human text goes to stderr |
 | `--status-file f` | additionally write the stream to a file (for another process to tail) |
 | `--status-every n` | iteration event every n steps (default 10); iterations 1-5 and the last one are always reported |
@@ -61,6 +61,9 @@ rcfd check <case> [--json] [--set path=json]...
 | `--print-settings` | print the resolved settings (defaults filled in, overrides applied) as JSON and exit 0 without running or writing anything |
 | `--restart-from f` | start from the solution in restart file `f`; on another mesh the fields are transferred (`--method`, default `gradient`; `--source-case` for files that do not embed their mesh). `rcfd restart <case> --from f` is the same; its `--mesh m` replaces the case mesh by a mesh file. Not combinable with `--continue-from` (which restores the exact state) |
 | `--no-chain` | ignore `chain.sequence` and run the base case alone |
+
+The plain output of `--check-only` lists the set-up rules that fired, one line each, as `rcfd check` does (not with
+`--quiet`); with `--json` or `--status-json` they are in the `check` event.
 
 `--hostfile` is rejected with exit 2: there is no distributed-memory run yet (F-100).
 
