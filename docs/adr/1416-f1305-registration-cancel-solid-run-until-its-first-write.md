@@ -99,3 +99,9 @@ C1 ran once on 0327ad2bd and **missed**: 143 of 144 cancels met it. One, at 16.7
 
 - **D5.** A row block of a sparse product that starts after the cancel returns at once; so far it still set up its two work lists, each as long as a row of the result. The join of a sparse product makes room for all entries at once and looks at every row block. The preconditioner of a CG solve is held in an `Aside` and left at the end of the solve (ADR 1370 amendment 1, ADR 1384 D3), so under a token another thread frees it. Two more looks stand around the copy of the matrix and one before the rigid-body modes. No arithmetic is touched.
 - **Runs.** The decision rule asks for all checks on one commit, so C1 to C7 and the mutations run again on the changed code, with the limits as they are. Both sets are reported.
+
+## Amendment 4 (2026-12-23, after the run of C7, before the corrected run)
+
+C7 ran once and **missed**: 15 of 16 cases lie between 0.02 % and 0.60 %, `super` (superelement) at 1.135 %, limit 1 %. The limit and the code stay. The instrument was at fault: it timed a `point` (2.40 ns) and a `step` (1.50 ns) in the build that counts them, so the time of one look held the time of counting it, and the runs it divided by were lengthened by the counting too. C7 asks for the time of one look, which only a build without the counters has.
+
+- **C7b.** The counts of the C7 run, times the time of one `point` and one `step` (20 million calls each, not optimised away), over the time of the same runs, both measured in a build of the committed code without counters. All 16 cases, limit 1 % each, as C7. If `super` misses again, C7 is missed and the looks of the part reduction become fewer.
