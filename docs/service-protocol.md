@@ -35,6 +35,8 @@ loopback address behave as before.
 
 `ServiceConfig` bounds cell count, steps per call, case runs per `design.*` call (`max_design_evaluations`) and event-log size.
 `--root` confines every client-supplied file path (no `..`, no escape through symbolic links).
+A relative `<dir>` is read once, from the working folder at the start, and is then the same as its absolute path (F-1306).
+Write `--root <dir>` with a space: any other form, such as `--root=<dir>`, stops `rcfd serve` with exit code 2.
 
 ## Errors
 

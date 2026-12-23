@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test relative_root_f1306
+diff --git a/crates/rcfd-api/src/service.rs b/crates/rcfd-api/src/service.rs
+index 8f4944ca5..c9a3e64e8 100644
+--- a/crates/rcfd-api/src/service.rs
++++ b/crates/rcfd-api/src/service.rs
+@@ -354,7 +354,7 @@ pub fn base64(data: &[u8]) -> String {
+ impl Service {
+     /// New service with the given configuration.
+     pub fn new(mut cfg: ServiceConfig) -> Arc<Service> {
+-        cfg.root = cfg.root.map(absolute_root);
++        cfg.root = cfg.root.map(|r| if r.is_absolute() { absolute_root(r) } else { r });
+         let cap = cfg.event_capacity;
+         Arc::new(Service {
+             cfg,

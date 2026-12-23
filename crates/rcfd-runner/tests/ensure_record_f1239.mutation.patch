@@ -1,0 +1,26 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test ensure_record_f1239
+diff --git a/crates/rcfd-runner/src/client.rs b/crates/rcfd-runner/src/client.rs
+index fce7a881d..515fedfd6 100644
+--- a/crates/rcfd-runner/src/client.rs
++++ b/crates/rcfd-runner/src/client.rs
+@@ -210,7 +210,7 @@ impl Client {
+             // F-1239 (ADR 1244): the runner writes runner.json after it takes the lock (`runner::serve`); held means
+             // both, the record being this runner's, or another's when this one lost the start race (exit 3). A record
+             // a killed runner left behind names another pid and is waited out.
+-            if self.runner_running() && record_pid(&dot).is_some_and(|p| p == pid || exited.is_some()) {
++            if self.runner_running() {
+                 break true;
+             }
+             if exited.is_none() {
+diff --git a/crates/rcfd-runner/src/runner.rs b/crates/rcfd-runner/src/runner.rs
+index a285da965..5d56e4598 100644
+--- a/crates/rcfd-runner/src/runner.rs
++++ b/crates/rcfd-runner/src/runner.rs
+@@ -200,6 +200,7 @@ pub fn serve(project: &Path) -> Result<i32, String> {
+     if let Some(by) = crate::started_by::StartedBy::from_env() {
+         by.record(&mut info);
+     }
++    std::thread::sleep(Duration::from_millis(300));
+     records::atomic_write(&dot.join("runner.json"), info.to_string().as_bytes()).map_err(|e| e.to_string())?;
+     let mut r = Runner::new(FsStore::new(project), cfg, cfg_src);
+     let poll = Duration::from_millis(r.cfg.poll_ms);

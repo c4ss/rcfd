@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test rigid_stiffening_f1254 b1_n1_i1_the_column_with_a_rigid_end
+diff --git a/crates/rcfd-fem/src/rigid_stiffening.rs b/crates/rcfd-fem/src/rigid_stiffening.rs
+index abcf924f9..1920dadd7 100644
+--- a/crates/rcfd-fem/src/rigid_stiffening.rs
++++ b/crates/rcfd-fem/src/rigid_stiffening.rs
+@@ -40,7 +40,7 @@ fn add_force(h: &mut Mat3, f: Vec3, r: Vec3) {
+     for i in 0..3 {
+         for j in 0..3 {
+             let unit = if i == j { fr } else { 0.0 };
+-            h[i][j] += unit - 0.5 * (f[i] * r[j] + r[i] * f[j]);
++            h[i][j] -= unit - 0.5 * (f[i] * r[j] + r[i] * f[j]);
+         }
+     }
+ }

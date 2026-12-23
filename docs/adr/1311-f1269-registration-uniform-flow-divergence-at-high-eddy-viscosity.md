@@ -176,3 +176,10 @@ Decision: **done** by the registered rule.
 > Follow-up `sliding-large-step-divergence`: The divergence of the sliding order case at steps of 8 q720. Every limit not stated here is registered in the ADR before the run. The divergence noted in ADR 1286 (order case, 2 rad/s, steps of 8 q720 and more, nu_eff about 0.012, below the limit of ADR 1311) is reproduced and its cause isolated by switching one part of the step at a time, with a fixed mesh as control. Either it is removed, behind an opt-in if default bits would change, or the run is warned of by name above a limit checked from both sides.
 
 The same entries are in `docs/roadmap/proposals/1311-F-1269.json`.
+
+## Addendum 2 (2026-12-22): a correction by ADR 1315
+
+Two statements above are wrong: that the divergence at `8 q720` of ADR 1286 has `D` below 1, and that it is not explained by this (in "Who is affected", "What is not covered" and the note for the
+roadmap). `D` was formed there with the viscous part of the momentum diagonal alone. With the implicit part of convection it is above 1, the estimate of the step is 1.96, and the cause is the same:
+[ADR 1315](1315-f1272-registration-sliding-order-case-at-large-steps.md). The step `dt_s` of D3 likewise needs the convective part when the flow moves relative to the mesh by more than a small Courant number.
+The checks of this ADR are not affected.

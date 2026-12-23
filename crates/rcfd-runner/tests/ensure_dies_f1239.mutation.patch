@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test ensure_dies_f1239
+diff --git a/crates/rcfd-runner/src/client.rs b/crates/rcfd-runner/src/client.rs
+index 759afd1d4..ebe68bd9e 100644
+--- a/crates/rcfd-runner/src/client.rs
++++ b/crates/rcfd-runner/src/client.rs
+@@ -214,7 +214,7 @@ impl Client {
+             }
+             // exit 3: another runner holds the lock; it is awaited like this one. Any other exit ends the wait as soon as
+             // the lock is free, also when the runner had held it and died before its record
+-            if exited.is_some_and(|s| s.code() != Some(EXIT_ALREADY_RUNNING)) && !self.runner_running() {
++            if exited.is_some_and(|s| s.code().is_none()) && !self.runner_running() {
+                 break false;
+             }
+             if t0.elapsed() >= Duration::from_secs(10) {

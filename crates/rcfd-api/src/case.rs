@@ -713,6 +713,22 @@ alpha_u = 7.0
     }
 }
 
+/// The folder of `--root` on a command line: one, given once, as `--root <dir>`; an error for any other form, so that the flag
+/// is never dropped without a word (F-1294, ADR 1358 D4).
+pub fn root_option(args: &[String]) -> std::result::Result<Option<&Path>, String> {
+    let mut given = args.iter().enumerate();
+    let Some((i, first)) = given.find(|(_, a)| *a == "--root" || a.starts_with("--root=")) else {
+        return Ok(None);
+    };
+    let value = args.get(i + 1).filter(|v| !v.is_empty() && !v.starts_with("--"));
+    match value {
+        Some(dir) if first == "--root" && !given.any(|(_, a)| a == "--root" || a.starts_with("--root=")) => {
+            Ok(Some(Path::new(dir)))
+        }
+        _ => Err("--root needs one folder, given once as `--root <dir>`".into()),
+    }
+}
+
 /// Is the data file `file` (as written in the case, relative to `base`) inside the sandbox `root`? A `..`
 /// component is outside; a file that does not exist counts as inside (reading it then fails with its own located
 /// error). A root that cannot be resolved is an error: the check fails closed (ADR 0128 finding 16; the three

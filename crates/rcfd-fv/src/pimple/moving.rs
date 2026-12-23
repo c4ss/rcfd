@@ -17,7 +17,8 @@ use crate::convection::face_flux;
 use crate::ddt::{History, TimeScheme};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use rcfd_core::vec3::Vec3;
+use crate::pressure::{boundary_hby_a, pressure_bc};
+use rcfd_core::vec3::{self, Vec3};
 use std::sync::Arc;
 
 /// Data of one moving-mesh step, consumed by `PimpleSolver::step` while it is set.
@@ -50,6 +51,27 @@ pub(crate) struct AleHistory {
     dt: f64,
     /// Step count after the last step (the history is valid only for the step right after it).
     step_no: usize,
+}
+
+/// The old Rhie-Chow defects of the coupled faces that keep their place in a sliding step, the side seams of a sector (F-1284, ADR
+/// 1350, `PimpleSettings::sliding_seam_ddt`).
+#[derive(Debug, Clone, Default)]
+pub(super) struct SeamDefect {
+    /// Per start of a step (the solver's step count there) the defect of every seam face, patch by patch: that of the step in
+    /// progress and that of the one before, so that a step may be taken again from the same start.
+    levels: Vec<(usize, Vec<f64>)>,
+    /// Of the step in progress: the faces and `c1 d0 - c2 d00`; empty between two steps.
+    faces: Vec<(usize, f64)>,
+}
+
+impl SeamDefect {
+    /// `(f, gamma_f D_f)` of every seam face of the step in progress; `None` when there is none.
+    pub(super) fn term(&self, gamma: impl Fn() -> Vec<f64>) -> Option<Vec<(usize, f64)>> {
+        (!self.faces.is_empty()).then(|| {
+            let gamma = gamma();
+            self.faces.iter().map(|&(f, d)| (f, gamma[f] * d)).collect()
+        })
+    }
 }
 
 impl AleStep {
@@ -372,6 +394,11 @@ impl PimpleSolver {
             }
             _ => {}
         }
+        if self.settings.sliding_seam_ddt && self.settings.fractional.is_some() {
+            return Err(format!(
+                "{who}: sliding_seam_ddt is not available with the fractional step"
+            ));
+        }
         if g.n_cells() != self.geom.n_cells() {
             return Err(format!(
                 "{who}: the step's mesh has {} cells, the solver's {}",
@@ -418,6 +445,14 @@ impl PimpleSolver {
             return Err(format!(
                 "{who}: a face viscosity, body force, source force, sink or face jump is set (sized to the current mesh)"
             ));
+        }
+        // ADR 1350: the defects of the side seams on the old mesh, before the rotor is turned back
+        if self.settings.sliding_seam_ddt && self.settings.ddt_correction {
+            let (n, d0) = (self.step_no, self.seam_defects(resizable));
+            self.seam_ddt.levels.retain(|l| l.0 + 1 == n);
+            self.seam_ddt.levels.push((n, d0));
+        } else {
+            self.seam_ddt.levels.clear();
         }
         if let Some(ri) = reimage {
             if ri.n_rotor_cells > g.n_cells() {
@@ -474,6 +509,13 @@ impl PimpleSolver {
         } else {
             vec![0.0; ni]
         };
+        if !self.seam_ddt.levels.is_empty() {
+            let oldest = bdf2
+                .as_ref()
+                .and_then(|o| o.as_ref())
+                .map(|o| (dt / o.dt_old, o.vol.as_slice()));
+            self.seam_ddt.faces = self.seam_terms(&g, &vol_old, oldest, resizable);
+        }
         self.phi_hist = History::new(step_phi_old.clone());
         // ADR 1286: the oldest level; without it a BDF2 step is an Euler step
         let start = matches!(&bdf2, Some(None));
@@ -513,7 +555,75 @@ impl PimpleSolver {
         self.settings.time_scheme = scheme;
         self.settings.rhie_chow_step_consistent = rc;
         self.ale = None;
+        self.seam_ddt.faces.clear();
         info
+    }
+
+    /// The faces of the coupled patches of `g` that are not in `wrap` (ADR 1350), patch by patch, each with its partner.
+    fn seams(&self, g: &FvGeometry, wrap: &[&str]) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        for (pi, p) in g.mesh.patches().iter().enumerate() {
+            if let (Some(partner), true, false) = (
+                &g.periodic_partner[pi],
+                self.u.bc(pi).is_coupled(),
+                wrap.contains(&p.name.as_str()),
+            ) {
+                out.extend(p.faces().zip(partner.iter().copied()));
+            }
+        }
+        out
+    }
+
+    /// The Rhie-Chow defect `phi - (u)_f . S` of every seam face of the mesh the solver holds.
+    fn seam_defects(&self, wrap: &[&str]) -> Vec<f64> {
+        let g = &self.geom;
+        let zero = vec![vec3::ZERO; g.mesh.n_boundary_faces()];
+        let ub = boundary_hby_a(g, &pressure_bc(g, &self.u, &self.p), &zero, &self.u.values);
+        let sf = g.mesh.face_area_vectors();
+        (self.seams(g, wrap).iter())
+            .map(|&(f, _)| self.phi[f] - vec3::dot(ub[f - g.n_internal], sf[f]))
+            .collect()
+    }
+
+    /// `(f, c1 d0 - c2 d00)` of every seam face of the step's mesh `g`, the defects scaled by the volumes as those of the internal
+    /// faces. `oldest`: the step ratio and the volumes of the oldest level of a BDF2 step; its defects are those kept at the
+    /// start of the step before.
+    fn seam_terms(
+        &self,
+        g: &FvGeometry,
+        vol_old: &[f64],
+        oldest: Option<(f64, &[f64])>,
+        wrap: &[&str],
+    ) -> Vec<(usize, f64)> {
+        let faces = self.seams(g, wrap);
+        let level = |n: Option<usize>| {
+            let l = self.seam_ddt.levels.iter().find(|l| Some(l.0) == n);
+            l.map(|l| l.1.as_slice()).filter(|d| d.len() == faces.len())
+        };
+        let Some(d0) = level(Some(self.step_no)) else {
+            return Vec::new();
+        };
+        let (own, vol, ni) = (g.mesh.owner(), g.mesh.cell_volumes(), g.n_internal);
+        let scaled = |k: usize, v: &[f64], d: &[f64]| {
+            let (f, partner) = faces[k];
+            let (a, b) = (own[f], own[partner]);
+            let (da, db) = (g.dn[f - ni], g.dn[partner - ni]);
+            let w = db / (da + db);
+            (w * v[a] / vol[a] + (1.0 - w) * v[b] / vol[b]) * d[k]
+        };
+        let (c1, older) = match oldest {
+            Some((r, v)) => {
+                let (_, c1, c2) = super::sliding_bdf2::weights(r);
+                (c1, level(self.step_no.checked_sub(1)).map(|d| (c2, v, d)))
+            }
+            None => (1.0, None),
+        };
+        (0..faces.len())
+            .map(|k| {
+                let d00 = older.map_or(0.0, |(c2, v, d)| c2 * scaled(k, v, d));
+                (faces[k].0, c1 * scaled(k, vol_old, d0) - d00)
+            })
+            .collect()
     }
 
     /// Install a geometry of another topology between two steps, with one velocity and pressure per cell and one face

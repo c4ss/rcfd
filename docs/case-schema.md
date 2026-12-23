@@ -1897,7 +1897,7 @@ Errors name the setting, for example `sources.bed.register: unknown register 'x'
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `initial.method` | `uniform` | `uniform` (the existing start, bit-identical), `potential` or `coarse` |
-| `initial.coarse_factor` | 2 | `coarse`: the cell counts of the generated mesh are divided by this factor (2 to 8) |
+| `initial.coarse_factor` | 2 | `coarse`: the cell counts of the generated mesh, or of the recipe of a built mesh file, are divided by this factor (2 to 8) |
 | `initial.coarse_iterations` | 200 | `coarse`: iteration cap of the coarse pre-solve |
 
 `potential` and `coarse` both apply to the steady `simple` / `simplec` algorithms. The start only changes the initial
@@ -1911,8 +1911,9 @@ or the patch.
 
 `coarse` runs the same case with `initial.method = "uniform"` and `solver.max_iterations = coarse_iterations` on a mesh with
 the cell counts divided by `coarse_factor`, and interpolates the result (non-conservative) to the fine mesh. It works on
-generated meshes only (`box_2d`, `channel_2d`, `cavity_2d`, `wedge_2d`, `nozzle_2d`, `cylinder_ogrid`, `annulus_3d` and the
-two interface variants), and the counts must divide.
+generated meshes (`box_2d`, `channel_2d`, `cavity_2d`, `wedge_2d`, `nozzle_2d`, `cylinder_ogrid`, `annulus_3d`,
+`pipe_sweep` and the two interface variants) and on mesh files that `build_mesh` wrote for one of these families, whose
+recipe gives the counts; the counts must divide.
 
 Not verified: that a potential start reduces the iterations of a recirculating flow (it did not for the backward-facing step,
 ADR 0019 I2).
@@ -3312,14 +3313,16 @@ record (`Simulation::steady_divergence`). The checks only read the state, so res
 ## Pressure-lag check of PIMPLE (`solver.pressure_lag_check`)
 
 `solver.pressure_lag_check` (`warn` default, `raise`, `off`) applies to `solver.algorithm = "piso"` and `"pimple"` (not
-the fractional step, not dynamic meshes; ADR 0073 B4, ADR 0077) with `solver.n_correctors = 1`, the regime of the ADR 0073
+the fractional step; ADR 0073 B4, ADR 0077) with `solver.n_correctors = 1`, the regime of the ADR 0073
 model. With more correctors no estimate is made: in two-corrector runs at large diffusion numbers, including a fluid at
-rest, the estimate exceeded 1 where nothing grew (ADR 0077 amendment 3). A run with `[mesh.sliding]` makes the check on
-its sliding steps (ADR 1311).
+rest, the estimate exceeded 1 where nothing grew (ADR 0077 amendment 3). Runs with `[dynamic_mesh]`,
+`[mesh.sliding]` and `[mesh.overset]` make the check on their moving steps (ADR 1311, ADR 1316).
 
-The check makes one estimate per run of the per-step amplification of the lagged pressure error (step 1; step 2 with
-`bdf2` and `bdf2_bounded`, whose first step is an implicit Euler step). The estimate costs about as much as 15 steps, once
-per run (measured on a 48 x 48 PISO cavity).
+The check makes an estimate of the per-step amplification of the lagged pressure error (step 1; step 2 with
+`bdf2` and `bdf2_bounded`, whose first step is an implicit Euler step). The estimate costs about as much as 15 steps
+(measured on a 48 x 48 PISO cavity). It is made again at a later step when the lag number of some cell, `dt` times the sum of its viscous and outflow
+coefficients, is at least 0.8 and has grown enough since the last estimate to carry it past 1: an eddy viscosity that grows, a flow that speeds up, cells that
+get thin. A repeated estimate costs a few steps; there are at most five, and one more per 500 steps, and none after a warning (ADR 1316).
 
 * `warn`: an amplification of at least 1 gives a `warning` event (`kind = "pressure_lag"`, `step`, `rho`, `cell`,
   `position`, and a message with the remedy `solver.n_correctors >= 2` or a smaller `solver.dt`); the solution is

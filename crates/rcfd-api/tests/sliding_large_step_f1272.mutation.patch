@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_large_step_f1272 w1_euler_at_8_q720_is_warned_of
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -884,7 +884,7 @@
+     let mut sim = Simulation::from_geometry(case, geom)?;
+     // F-1269, ADR 1311 D2: `solver.pressure_lag_check` on the sliding steps too (read-only)
+     if let Some(s) = sim.pimple_solver_mut() {
+-        s.settings.moving_mesh_lag = s.settings.pressure_lag_check.is_some();
++        s.settings.moving_mesh_lag = false;
+     }
+     let sst = sliding_turb::accepts(case, &sim, planar);
+     let mut bad: Vec<Diagnostic> = models_on(case, &sim)

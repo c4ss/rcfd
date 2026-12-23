@@ -46,6 +46,8 @@
 //! gradient whose prescribed-gradient boundary faces contribute their normal row only
 //! ([`GeometryCorrections::consistent_pressure_gradients`]).
 
+mod lag;
+
 use crate::ale::{move_mesh, set_follow_conditions, set_follow_conditions_bdf2, FollowHistory, MeshStep};
 use crate::convection::{convection, face_flux, ConvScheme};
 use crate::ddt::{add_ddt, max_courant, History, TimeScheme};
@@ -175,6 +177,11 @@ pub struct OversetSolver {
     pub time: f64,
     /// Diagnostics of every step.
     pub history: Vec<OversetInfo>,
+    /// Estimates of `settings.pressure_lag_check` (ADR 1316).
+    pub lag_estimates: Vec<crate::pimple::LagWarning>,
+    /// Those of at least 1; the solver goes on after them.
+    pub lag_warnings: Vec<crate::pimple::LagWarning>,
+    lag_follow: crate::pimple::lag_follow::FollowState,
     /// Overset coupling (`None`: a plain mesh, every cell calculated).
     pub coupling: Option<OversetCoupling>,
     /// Kinds and stencils at the solver's time.
@@ -886,7 +893,6 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
         || s.linear.device != LinearDevice::Cpu
         || s.fractional.is_some()
         || s.full_viscous_stress
-        || s.pressure_lag_check.is_some()
         || s.corrector_control.is_some()
         || s.linear_upwind_limiter.is_some()
         || s.gradient_momentum.is_some()
@@ -978,7 +984,7 @@ impl OversetSolver {
     /// [`set_time_scheme`](Self::set_time_scheme)), `n_outer != 1` (outer iterations are
     /// switched on afterwards, by [`set_outer_iterations`](Self::set_outer_iterations)), no corrector,
     /// non-orthogonal correctors, a convection scheme other than upwind, central or blended, the component diagonal, AMG
-    /// pressure, a linear device other than the CPU, the fractional step, the full viscous stress, the lag check, the
+    /// pressure, a linear device other than the CPU, the fractional step, the full viscous stress, the
     /// adaptive correctors, the limiter, the gradient options, the consistent correctors, the pair mean, periodic patches,
     /// and a geometry that is not the coupling's composite.
     pub fn new(
@@ -1033,6 +1039,9 @@ impl OversetSolver {
             phi,
             time: 0.0,
             history: Vec::new(),
+            lag_estimates: Vec::new(),
+            lag_warnings: Vec::new(),
+            lag_follow: Default::default(),
             coupling,
             conn,
             delta: 0.0,
@@ -1284,6 +1293,9 @@ impl OversetSolver {
     /// is not calculated; fails during the step for a non-finite state or a Courant number above the divergence limit.
     pub fn advance(&mut self, dt: f64, st: OversetStep) -> Result<OversetInfo, String> {
         if let Some(r) = refusal(&self.settings, &st.geom, self.outer_opt_in, self.bdf2_opt_in) {
+            return Err(r.into());
+        }
+        if let Some(r) = self.lag_refusal() {
             return Err(r.into());
         }
         if self.corrections
@@ -1720,6 +1732,7 @@ impl OversetSolver {
             Some(FringeRing::new_with(&g, conn, self.ring_second_order)?)
         };
         let own_gradient = self.fringe_flux == FringeFlux::PrescribedOwnGradient;
+        let mut frozen: Option<lag::Frozen> = None;
         // ADR 0238 D2: the outer iterations. Every pass re-evaluates the pressure conditions and gradient, the convecting
         // flux (the flux of the pass before it), the momentum matrices with their overset rows, rAU and the pressure system;
         // the kinds, donors and weights are those of the new pose throughout. One pass is the PISO step of ADR 0219.
@@ -1807,6 +1820,18 @@ impl OversetSolver {
             }
             for a in a_p.iter_mut() {
                 *a /= n_active;
+            }
+            if last {
+                // ADR 1316: the matrices of this outer iteration for the pressure-lag estimate after the step
+                let dt_c0 = dt / bdf.map_or(1.0, |b| b.c0);
+                if let Some((number, repeated)) = self.lag_due(self.step_no + 1, &a_p, &vol, dt_c0, conn) {
+                    frozen = Some(lag::Frozen {
+                        mats: mats.clone(),
+                        pbc: pbc.clone(),
+                        number,
+                        repeated,
+                    });
+                }
             }
             let mut r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
             if !trivial {
@@ -2019,6 +2044,9 @@ impl OversetSolver {
                     self.p.values[c] = p_old[c] + a * (p_new[c] - p_old[c]);
                 }
             }
+        }
+        if let Some(fr) = frozen {
+            self.lag_estimate(self.step_no + 1, dt, fr, conn);
         }
         Ok((p_iters, unconverged, delta, hole_flux))
     }

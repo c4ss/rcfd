@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test seam_excess_f1284 g_without_correctors
+diff --git a/crates/rcfd-fv/src/pimple/moving.rs b/crates/rcfd-fv/src/pimple/moving.rs
+index 75de098a9..8ea23882d 100644
+--- a/crates/rcfd-fv/src/pimple/moving.rs
++++ b/crates/rcfd-fv/src/pimple/moving.rs
+@@ -69,7 +69,7 @@ impl SeamDefect {
+     pub(super) fn term(&self, gamma: impl Fn() -> Vec<f64>) -> Option<Vec<(usize, f64)>> {
+         (!self.faces.is_empty()).then(|| {
+             let gamma = gamma();
+-            self.faces.iter().map(|&(f, d)| (f, gamma[f] * d)).collect()
++            self.faces.iter().map(|&(f, d)| (f, -gamma[f] * d)).collect()
+         })
+     }
+ }

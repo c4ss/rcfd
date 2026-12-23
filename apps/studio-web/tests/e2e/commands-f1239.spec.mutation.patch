@@ -1,0 +1,45 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/commands-f1239.spec.ts --project=electron
+diff --git b/apps/studio-web/src/renderer/commands/CommandPalette.tsx a/apps/studio-web/src/renderer/commands/CommandPalette.tsx
+index 14a85d243..7941b6fe3 100644
+--- b/apps/studio-web/src/renderer/commands/CommandPalette.tsx
++++ a/apps/studio-web/src/renderer/commands/CommandPalette.tsx
+@@ -11,7 +11,7 @@
+ //   result     the engine's answer or its refusal in words, and the same request from the CLI and Claude Code
+ //   detail     why a command cannot run now, and what to do
+ //   shortcuts  the one shortcut table (src/shared/commands/shortcuts.ts), by where the keys work
+-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
++import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+ import {
+   Autocomplete,
+   Dialog,
+@@ -161,10 +161,8 @@ export default function CommandPalette({ request }: { request: PaletteRequest })
+     void next(e, {});
+   };
+ 
+-  // F-1239 (ADR 1244): a layout effect, and the list's field focused in one too (CommandList), so the search field has
+-  // the focus in the task of the key that asked for the palette: a key typed straight after it is not lost
+   const handled = useRef(0);
+-  useLayoutEffect(() => {
++  useEffect(() => {
+     if (!ready || handled.current === request.n) return;
+     handled.current = request.n;
+     const e = byId.get(request.id);
+@@ -385,9 +383,6 @@ function CommandList({
+   onRun: (id: string) => void;
+ }) {
+   const found = useMemo(() => searchPalette(model, query), [model, query]);
+-  // F-1239 (ADR 1244): the focus before the browser takes the next key (autoFocus alone gives it in a later task)
+-  const field = useRef<HTMLInputElement>(null);
+-  useLayoutEffect(() => field.current?.focus(), []);
+   const [focused, setFocused] = useState<string | null>(null);
+   const focusedEntry = found.find((e) => e.id === focused) ?? found[0] ?? null;
+   const reasons = new Map(found.map((e) => [e.id, unavailableReason(e, env)]));
+@@ -430,7 +425,7 @@ function CommandList({
+         <AriaTextField aria-label="Find a command by its name or its id" className="cp-search" autoFocus>
+           {/* F-816 (axe scrollable-region-focusable): a field over a list it moves in is a combobox whose list is always
+               open; the list then needs no Tab stop of its own */}
+-          <Input ref={field} className="ui-input cp-input" placeholder="Command or id" role="combobox" aria-expanded={true} />
++          <Input className="ui-input cp-input" placeholder="Command or id" role="combobox" aria-expanded={true} />
+         </AriaTextField>
+         <ListBox
+           aria-label="Commands"

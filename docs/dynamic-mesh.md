@@ -225,6 +225,12 @@ coupling loop (`rcfd_fv::fsi::strong_step_motion`). A motion has one degree of f
 translation along one. Six free degrees of freedom, a body with two, Newmark and a gravity term need `six_dof`; with a motion
 the weight is a constant connector. The keys are in [case-schema.md](case-schema.md).
 
+The mesh as given is the one at the motion's initial angle: a solved rotation turns it by the angle less the angle at `t = 0`.
+
+A plate hinged at mid-chord on a torsional spring at Re 100 (F-1084, ADR 1362) comes to rest at the root of `k (theta - theta0) = M(theta)`, with `M` the
+solver's own moment at fixed angles, to `2e-6`. Below the stiffness `dM/dtheta` it leaves zero, which the rules of the motion history call `runaway`; above it
+it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. A run on a dynamic mesh does not write a motion history yet.
+
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
 `rcfd_fv::pimple::closure` lets a turbulence model travel with the solver through a sliding step: `SlidingClosure::install`
@@ -250,14 +256,17 @@ its own opt-in for rotated seams (`PimpleSettings::rotational_periodic_implicit`
 `turbulence.periodic_seam.diffusivity`. The case key
 `solver.periodic_partner = "implicit"` sets both opt-ins of the seams.
 
-### One pressure corrector at a large eddy viscosity (F-1269, ADR 1311)
+### One pressure corrector at a large eddy viscosity or a large step (F-1269, F-1272; ADR 1311, 1315)
 
 With `solver.n_correctors = 1` and no relaxation (`alpha_u = alpha_p = 1`) an error of the pressure grows in every step longer than about
-`dt* = c0 / lambda_d`, `c0 = 1` for implicit Euler and 1.5 for BDF2, `lambda_d` the sum of `nu_eff |S_f| / (d_f V)` over the faces of a cell. This
+`dt* = c0 / lambda_d`, `c0 = 1` for implicit Euler and 1.5 for BDF2, `lambda_d` the sum over the faces of a cell of `nu_eff |S_f| / (d_f V)` and of
+the outflow relative to the mesh over `V`. In a nearly inviscid flow the limit is a Courant number of about 1.5 with Euler; the rotor of ADR 1286
+with `nu = 0.01` reaches it between 1.1 and 1.5. This
 is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test annulus with `nu_eff = 0.5` the limit is 0.0017 with Euler and
 0.0025 with BDF2, and at 0.0075 the error grows 20 to 80 times per step. The default of two correctors keeps a uniform flow uniform there.
-A `[mesh.sliding]` run with one corrector makes the check `solver.pressure_lag_check` at its first step (`warn` by default). It looks once, so an
-eddy viscosity that grows later is not seen.
+A run with one corrector on any moving mesh (`[dynamic_mesh]`, `[mesh.sliding]`, `[mesh.overset]`) makes the check `solver.pressure_lag_check` at its
+first step (`warn` by default) and again when the eddy viscosity, the flow or the mesh has made the lag larger (F-1273, ADR 1316). It warns once. A library
+caller sets `pressure_lag_check`, `moving_mesh_lag` and `lag_follow` of `PimpleSettings`. Runs with two or more correctors have the estimate SV301 before the run only.
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
 
@@ -328,6 +337,15 @@ but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value
 
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.
+
+### The old defect on the side seams of a sector (F-1284, ADR 1350; library only)
+
+`PimpleSettings::sliding_seam_ddt` (default `false`) gives the side seam pairs of a sliding sector, in every sliding step with `ddt_correction`, the old Rhie-Chow defect that
+the internal face in the same place carries on the full annulus, with implicit Euler and BDF2. The wrap pairs of the interface keep none, as the direct interface faces. It is
+refused with the fractional step and has no case key.
+
+Together with `rotational_periodic_implicit` and `coupled_non_orth` it makes a sliding sector the full annulus: on a 120-degree sector with BDF2 the velocity after 128 steps, a re-imaging among them, is that of the annulus to `3.4e-13` of the rotor speed, laminar and with
+k-omega SST. Without `coupled_non_orth` and this setting the difference is `2.8e-4`, most of it from the wrap pairs without the non-orthogonal correction.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 

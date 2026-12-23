@@ -751,6 +751,60 @@ pub fn has_magic(path: impl AsRef<Path>) -> bool {
         && &head == MAGIC
 }
 
+/// The recipe and the recipe counts of a native mesh file, read by seeking over every other section (F-1099, ADR 1343 D1),
+/// so a large mesh is not loaded. `None` for a file that is not a native mesh file of a version this build reads, holds no
+/// recipe, or whose sections do not read; [`read_file`] says why.
+pub fn read_recipe(path: impl AsRef<Path>) -> Option<(serde_json::Value, BTreeMap<String, u64>)> {
+    /// The longest name and the longest section read here.
+    const MOST: u64 = 1 << 24;
+    let mut f = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+    let mut head = [0u8; 16];
+    f.read_exact(&mut head).ok()?;
+    let version = u32::from_le_bytes(head[8..12].try_into().ok()?);
+    if &head[..8] != MAGIC || version == 0 || version > VERSION {
+        return None;
+    }
+    let (mut meta, mut counts, mut recipe) = (None, BTreeMap::new(), None);
+    for _ in 0..u32::from_le_bytes(head[12..].try_into().ok()?) {
+        let mut n = [0u8; 4];
+        f.read_exact(&mut n).ok()?;
+        let n = u32::from_le_bytes(n);
+        if u64::from(n) > MOST {
+            return None;
+        }
+        let mut name = vec![0u8; n as usize];
+        f.read_exact(&mut name).ok()?;
+        let (mut len, mut sum) = ([0u8; 8], [0u8; 8]);
+        f.read_exact(&mut len).ok()?;
+        f.read_exact(&mut sum).ok()?;
+        let len = u64::from_le_bytes(len);
+        let wanted = [b"meta".as_slice(), b"provided/recipe_counts", RECIPE.as_bytes()].contains(&name.as_slice());
+        if !wanted {
+            f.seek_relative(i64::try_from(len).ok()?).ok()?;
+            continue;
+        }
+        if len > MOST {
+            return None;
+        }
+        let mut data = vec![0u8; len as usize];
+        f.read_exact(&mut data).ok()?;
+        if rcfd_core::hash::fnv64(&data) != u64::from_le_bytes(sum) {
+            return None;
+        }
+        match name.as_slice() {
+            b"meta" => meta = Some(serde_json::from_slice::<serde_json::Value>(&data).ok()?),
+            b"provided/recipe_counts" => counts = serde_json::from_slice(&data).ok()?,
+            _ => recipe = Some(serde_json::from_slice(&data).ok()?),
+        }
+    }
+    let meta = meta?;
+    let major = meta["major"].as_u64()?;
+    if meta["format"] != FORMAT || major == 0 || major > u64::from(MAJOR) {
+        return None;
+    }
+    Some((recipe?, counts))
+}
+
 fn first_diff_bits(a: &[f64], b: &[f64]) -> Option<usize> {
     if a.len() != b.len() {
         return Some(a.len().min(b.len()));

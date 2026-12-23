@@ -1,0 +1,88 @@
+//! The build recipe behind a case's mesh file (F-1099, ADR 1343 D1): what refining, the coarse pre-solve and the cell
+//! estimates need of a mesh that `build_mesh` wrote.
+//!
+//! The recipe of a native mesh file records the family and every parameter. For a family of [`crate::refine::count_keys`] the
+//! family is the generator's name and the parameters are its `mesh` keys (`nu` is `physics.nu`; ADR 0999 D2), so the
+//! recipe is a generator case again, and the code of the generator path serves the file. Only reads.
+
+use crate::case::{Case, Diagnostic};
+use crate::refine::count_keys;
+use rcfd_mesh::Mesh;
+use serde_json::{json, Map, Value};
+use std::path::Path;
+
+/// The recipe of a case's built mesh.
+#[derive(Debug, Clone)]
+pub struct Built {
+    /// The build family, which is the generator's name.
+    pub family: String,
+    /// The step's parameters as recorded: `{p: {"value", "default"}}`.
+    pub params: Map<String, Value>,
+    /// The generator case of the recipe: the mesh section alone, and `physics.nu` where the family has `nu`.
+    pub case: Case,
+}
+
+/// The recipe of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox, a file without a build
+/// recipe, a family whose cells other settings count, and a recipe whose counts are not the file's `recipe_counts`: such a
+/// case is treated as any mesh file.
+pub fn of(case: &Case) -> Option<Built> {
+    let text = |p: &str| case.get(p).ok().and_then(|v| v.as_str().map(String::from));
+    if text("mesh.source")? != "file" {
+        return None;
+    }
+    let file = text("mesh.file").filter(|f| !f.is_empty())?;
+    if let Some(root) = &case.sandbox {
+        if crate::case::outside_sandbox(root, &case.base_dir, &file).is_some() {
+            return None;
+        }
+    }
+    // `join` keeps an absolute file as it is
+    let path = case.base_dir.join(&file);
+    if rcfd_io::recipe::is_recipe(Path::new(&file)) || !path.is_file() {
+        return None;
+    }
+    let (recipe, counts) = rcfd_io::native_mesh::read_recipe(&path)?;
+    let steps = recipe["steps"].as_array().filter(|s| s.len() == 1)?;
+    if recipe["form"] != 1 || steps[0]["kind"] != "build" {
+        return None;
+    }
+    let family = steps[0]["family"].as_str()?.to_string();
+    let keys = count_keys(&family)?;
+    let params = steps[0]["params"].as_object()?.clone();
+    let mut mesh = Map::new();
+    mesh.insert("source".into(), json!("generator"));
+    mesh.insert("generator".into(), json!(family));
+    let mut value = json!({});
+    for (p, v) in &params {
+        let v = v.get("value")?.clone();
+        match p.as_str() {
+            "nu" => value["physics"] = json!({ "nu": v }),
+            _ => {
+                mesh.insert(p.clone(), v);
+            }
+        }
+    }
+    let same = keys
+        .iter()
+        .all(|k| mesh.get(*k).and_then(Value::as_u64) == counts.get(*k).copied());
+    if !same || !counts.keys().all(|k| keys.contains(&k.as_str())) {
+        return None;
+    }
+    value["mesh"] = Value::Object(mesh);
+    let case = Case::from_json(&value).ok()?;
+    Some(Built { family, params, case })
+}
+
+/// [`of`] for a cell count: none where the case excludes zones, since its run has fewer cells than the file (D4).
+pub fn counted(case: &Case) -> Option<Built> {
+    of(case).filter(|_| crate::mesh_exclude::zones(case).is_empty())
+}
+
+/// The mesh of `recipe` (a [`Built::case`], its counts changed or not) in the place of `case`'s mesh file: built in memory,
+/// then taken through every step the file would be.
+pub fn mesh_in_place(case: &Case, recipe: &Case) -> Result<Mesh, Vec<Diagnostic>> {
+    let mesh = crate::sim::build_mesh(recipe)?;
+    let mesh = crate::sim::finish_file_mesh(case, mesh)?;
+    let mesh = crate::mesh_exclude::apply(case, mesh)?;
+    crate::mesh_transform::apply(case, mesh)
+}

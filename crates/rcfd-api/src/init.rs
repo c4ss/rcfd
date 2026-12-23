@@ -36,7 +36,7 @@ fn d(path: &str, message: impl Into<String>) -> Diagnostic {
 }
 
 /// Generators whose cell counts the coarse pre-solve can divide.
-const COARSENABLE: [&str; 9] = [
+const COARSENABLE: [&str; 10] = [
     "box_2d",
     "channel_2d",
     "cavity_2d",
@@ -46,6 +46,7 @@ const COARSENABLE: [&str; 9] = [
     "annulus_3d",
     "channel_2d_interface",
     "annulus_3d_interface",
+    "pipe_sweep",
 ];
 
 /// The configured method.
@@ -68,7 +69,18 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     if m == "coarse" {
         let generator = gs(case, "mesh.generator");
-        if gs(case, "mesh.source") == "file" {
+        let built = crate::built::of(case);
+        if let Some(b) = built.as_ref().filter(|b| !COARSENABLE.contains(&b.family.as_str())) {
+            out.push(d(
+                "initial.method",
+                format!("the coarse pre-solve divides the cell counts of a generated mesh; the build family \"{}\" of mesh.file has none it divides", b.family),
+            ));
+        } else if built.is_some() {
+            // F-1099 (ADR 1343 D3): the recipe's counts are divided
+            if let Err(mut e) = coarse_case(case) {
+                out.append(&mut e);
+            }
+        } else if gs(case, "mesh.source") == "file" {
             out.push(d(
                 "initial.method",
                 "the coarse pre-solve divides the cell counts of a generated mesh; an imported mesh (mesh.source = \"file\") has none",
@@ -87,8 +99,41 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 
 /// The case with the cell counts divided by `initial.coarse_factor`, `initial.method = "uniform"` and
 /// `solver.max_iterations = initial.coarse_iterations`.
+///
+/// For a built mesh (F-1099, ADR 1343 D3) the recipe's counts are checked and `mesh.file` stays: the coarse mesh is
+/// [`coarse_built_mesh`]'s, in memory.
 pub fn coarse_case(case: &Case) -> Result<Case, Vec<Diagnostic>> {
-    let f = gi(case, "initial.coarse_factor").max(2);
+    let out = match crate::built::of(case) {
+        Some(b) => {
+            divided(&b.case, gi(case, "initial.coarse_factor").max(2))?;
+            case.clone()
+        }
+        None => divided(case, gi(case, "initial.coarse_factor").max(2))?,
+    };
+    pre_solve(case, out)
+}
+
+/// The coarse mesh of a case on a built mesh: the recipe's with its counts divided, in the place of the file's; `None` for
+/// any other case, whose [`coarse_case`] builds its own.
+pub(crate) fn coarse_built_mesh(case: &Case) -> Result<Option<rcfd_mesh::Mesh>, Vec<Diagnostic>> {
+    let Some(b) = crate::built::of(case) else {
+        return Ok(None);
+    };
+    let coarse = divided(&b.case, gi(case, "initial.coarse_factor").max(2))?;
+    crate::built::mesh_in_place(case, &coarse).map(Some).map_err(|e| {
+        e.into_iter()
+            .map(|x| {
+                d(
+                    "initial.method",
+                    format!("the coarse mesh of the recipe of mesh.file: {}: {}", x.path, x.message),
+                )
+            })
+            .collect()
+    })
+}
+
+/// `case` (a generator's) with its cell counts divided by `f`.
+fn divided(case: &Case, f: i64) -> Result<Case, Vec<Diagnostic>> {
     let generator = gs(case, "mesh.generator");
     if gs(case, "mesh.source") == "file" || !COARSENABLE.contains(&generator.as_str()) {
         return Err(vec![d(
@@ -97,7 +142,7 @@ pub fn coarse_case(case: &Case) -> Result<Case, Vec<Diagnostic>> {
         )]);
     }
     let mut keys = vec!["mesh.nx", "mesh.ny"];
-    if generator.starts_with("annulus_3d") {
+    if generator.starts_with("annulus_3d") || generator == "pipe_sweep" {
         keys.push("mesh.nz");
     }
     if generator.ends_with("_interface") {
@@ -128,6 +173,11 @@ pub fn coarse_case(case: &Case) -> Result<Case, Vec<Diagnostic>> {
     if !errs.is_empty() {
         return Err(errs);
     }
+    Ok(out)
+}
+
+/// `out` with the settings of the pre-solve of `case`.
+fn pre_solve(case: &Case, mut out: Case) -> Result<Case, Vec<Diagnostic>> {
     let its = gi(case, "initial.coarse_iterations").max(1);
     for (k, v) in [
         ("initial.method", json!("uniform")),

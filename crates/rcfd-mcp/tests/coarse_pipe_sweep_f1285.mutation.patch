@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-mcp --test coarse_pipe_sweep_f1285 a2_the_three_counts_are_divided
+diff --git a/crates/rcfd-api/src/init.rs b/crates/rcfd-api/src/init.rs
+index f6c4bb4bf..c93566316 100644
+--- a/crates/rcfd-api/src/init.rs
++++ b/crates/rcfd-api/src/init.rs
+@@ -142,7 +142,7 @@ fn divided(case: &Case, f: i64) -> Result<Case, Vec<Diagnostic>> {
+         )]);
+     }
+     let mut keys = vec!["mesh.nx", "mesh.ny"];
+-    if generator.starts_with("annulus_3d") || generator == "pipe_sweep" {
++    if generator.starts_with("annulus_3d") {
+         keys.push("mesh.nz");
+     }
+     if generator.ends_with("_interface") {

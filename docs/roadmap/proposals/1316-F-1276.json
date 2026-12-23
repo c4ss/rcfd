@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1316",
+  "item": "F-1276",
+  "base": "943176e006627411e9ba1808814f7ce6f69abd39",
+  "status": "todo",
+  "note": "ADR 1316, 2026-12-22, entered from the probe of ADR 1315: with the default of two pressure correctors and nu 1e-5 the order case of ADR 1286 is stable at a Courant number of 6 and grows at 11 (pressure-lag estimate 1.4 to 1.9 with piso, 0.8 to 6 with 3 outer iterations). A mesh that resolves a blade tip reaches this, and the user gets no warning during the run: the run-time check looks at one corrector only, and SV301 looks once, at the start field."
+}

@@ -264,6 +264,12 @@ fn dispatch(args: &[String]) -> u8 {
         print!("{USAGE}");
         return OK;
     }
+    // F-1294 (ADR 1358 D4, amendment 3): a flag that promises confinement is not dropped without a word
+    if cmd == "serve" {
+        if let Err(m) = rcfd_api::case::root_option(rest) {
+            return usage_error(&m);
+        }
+    }
     match cmd {
         "--version" | "-V" => {
             println!("rcfd {}", env!("CARGO_PKG_VERSION"));

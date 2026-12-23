@@ -21,6 +21,7 @@ use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
 mod fan;
+mod refined;
 mod registry;
 mod solid;
 
@@ -414,6 +415,25 @@ fn cut_to(v: &mut Value, key: &str) {
     }
 }
 
+/// The text of a recipe file.
+fn recipe_text(recipe: &Value) -> Result<String, RpcError> {
+    let text = serde_json::to_string_pretty(recipe).map_err(|e| err(INTERNAL, e.to_string()))?;
+    Ok(format!("{text}\n"))
+}
+
+/// The fields of the `mesh_built` journal line of a build.
+fn built_line(mesh_rel: &str, recipe_rel: &str, fam: &str, files: &[Value], mesh: &Mesh) -> Map<String, Value> {
+    let mut line = Map::new();
+    line.insert("path".into(), json!(mesh_rel));
+    line.insert("recipe".into(), json!(recipe_rel));
+    line.insert("family".into(), json!(fam));
+    line.insert("files".into(), json!(files));
+    line.insert("cells".into(), json!(mesh.n_cells()));
+    line.insert("faces".into(), json!(mesh.n_faces()));
+    line.insert("patches".into(), json!(mesh.patches().len()));
+    line
+}
+
 impl Workspace {
     /// `build_mesh` (ADR 0988 D2 to D8).
     pub fn build_mesh(&self, args: &Value) -> Result<Value, RpcError> {
@@ -466,55 +486,15 @@ impl Workspace {
             None => build_family(fam, params),
         }
         .map_err(|l| refused("refused", l))?;
-        let recipe_text = format!(
-            "{}\n",
-            serde_json::to_string_pretty(&built.recipe).map_err(|e| err(INTERNAL, e.to_string()))?
-        );
-        // D6: never replace; a name differing only in letter case is the same file on Windows
-        let root = self.project.root();
-        for (rel, path) in [(&mesh_rel, &mesh_path), (&recipe_rel, &recipe_path)] {
-            if path.exists() {
-                return Err(err(
-                    REFUSED,
-                    format!("build_mesh: {rel} exists; build the mesh under another name"),
-                ));
-            }
-            let file = rel.trim_start_matches("meshes/");
-            if let Ok(rd) = std::fs::read_dir(root.join("meshes")) {
-                for e in rd.flatten() {
-                    let other = e.file_name().to_string_lossy().into_owned();
-                    if other != file && other.eq_ignore_ascii_case(file) {
-                        return Err(err(
-                            REFUSED,
-                            format!("build_mesh: meshes/{other} exists; {rel} would be the same file on Windows"),
-                        ));
-                    }
-                }
-            }
-        }
-        if let Some(dir) = mesh_path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("build_mesh: {}: {e}", dir.display())))?;
-        }
-        atomic::write_new(&mesh_path, &built.bytes).map_err(|e| write_error(&mesh_rel, e))?;
-        if let Err(e) = atomic::write_new(&recipe_path, recipe_text.as_bytes()) {
-            let _ = std::fs::remove_file(&mesh_path);
-            return Err(write_error(&recipe_rel, e));
-        }
-        let files = vec![
-            json!({"path": mesh_rel, "bytes": built.bytes.len(), "hash": hash_bytes(&built.bytes)}),
-            json!({"path": recipe_rel, "bytes": recipe_text.len(), "hash": hash_bytes(recipe_text.as_bytes())}),
-        ];
+        let files = self.write_built(&built, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path))?;
         let mesh = &built.mesh;
         let patches = patch_json(mesh);
-        let mut line = Map::new();
-        line.insert("path".into(), json!(mesh_rel));
-        line.insert("recipe".into(), json!(recipe_rel));
-        line.insert("family".into(), json!(fam));
-        line.insert("files".into(), json!(files));
-        line.insert("cells".into(), json!(mesh.n_cells()));
-        line.insert("faces".into(), json!(mesh.n_faces()));
-        line.insert("patches".into(), json!(patches.len()));
-        append(root, "mesh_built", &self.origin("build_mesh", reason), line);
+        append(
+            self.project.root(),
+            "mesh_built",
+            &self.origin("build_mesh", reason),
+            built_line(&mesh_rel, &recipe_rel, fam, &files, mesh),
+        );
         let zones = zone_json(mesh);
         let sets = set_json(mesh);
         let fam_counts = family(fam).map(|f| f.counts).unwrap_or_default();
@@ -551,6 +531,49 @@ impl Workspace {
             cut_to(&mut v, k);
         }
         Ok(v)
+    }
+
+    /// D6: write a build's two new files, or refuse and leave neither; their paths, sizes and hashes.
+    fn write_built(
+        &self,
+        built: &Built,
+        (mesh_rel, recipe_rel, mesh_path, recipe_path): (&str, &str, &std::path::Path, &std::path::Path),
+    ) -> Result<Vec<Value>, RpcError> {
+        let recipe_text = recipe_text(&built.recipe)?;
+        // D6: never replace; a name differing only in letter case is the same file on Windows
+        let root = self.project.root();
+        for (rel, path) in [(mesh_rel, mesh_path), (recipe_rel, recipe_path)] {
+            if path.exists() {
+                return Err(err(
+                    REFUSED,
+                    format!("build_mesh: {rel} exists; build the mesh under another name"),
+                ));
+            }
+            let file = rel.trim_start_matches("meshes/");
+            if let Ok(rd) = std::fs::read_dir(root.join("meshes")) {
+                for e in rd.flatten() {
+                    let other = e.file_name().to_string_lossy().into_owned();
+                    if other != file && other.eq_ignore_ascii_case(file) {
+                        return Err(err(
+                            REFUSED,
+                            format!("build_mesh: meshes/{other} exists; {rel} would be the same file on Windows"),
+                        ));
+                    }
+                }
+            }
+        }
+        if let Some(dir) = mesh_path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| err(INTERNAL, format!("build_mesh: {}: {e}", dir.display())))?;
+        }
+        atomic::write_new(mesh_path, &built.bytes).map_err(|e| write_error(mesh_rel, e))?;
+        if let Err(e) = atomic::write_new(recipe_path, recipe_text.as_bytes()) {
+            let _ = std::fs::remove_file(mesh_path);
+            return Err(write_error(recipe_rel, e));
+        }
+        Ok(vec![
+            json!({"path": mesh_rel, "bytes": built.bytes.len(), "hash": hash_bytes(&built.bytes)}),
+            json!({"path": recipe_rel, "bytes": recipe_text.len(), "hash": hash_bytes(recipe_text.as_bytes())}),
+        ])
     }
 
     /// D8: rebuild `meshes/<name>.rcfdmesh` from its recipe and compare the bytes; writes nothing.

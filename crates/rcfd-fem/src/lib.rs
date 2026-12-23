@@ -64,6 +64,7 @@ pub mod quadrature;
 pub mod random;
 pub mod recover;
 pub mod refine;
+pub mod rigid_stiffening;
 pub mod rotating;
 pub mod rotor;
 pub mod shell;

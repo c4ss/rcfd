@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1352",
+  "item": "F-1254",
+  "base": "be2bcb4f150e3cdef681e35b8723373865e64d30",
+  "status": "partial",
+  "note": "ADR 1352, 2026-12-22, partial: an opt-in of the library adds the stress stiffening of a rigid set (the second-order term of the forces on its nodes) to pre-stressed modes, buckling and rotating parts. On the box of ADR 1280 at 10 rad/s the eigenvalues of the rotations are 1489.466 and 2525.860 1/s^2 within 3e-15; the block of ADR 1280 approaches the rigid result at order 0.9995; columns, beams and a hinged blade agree with closed forms within 8.1e-7; without the opt-in every result keeps its bits. Six of six mutations caught. The buckling check of the box was missed on its registered set-up and met on a corrected one.",
+  "gap": "The case key rigid_set_stiffening of [buckling], [prestressed_modal] and [rotating] is finished on the local branch f1254-held-case-key and waits for the maintainer's approval of five schema digests in five existing tests (values in ADR 1352, addendum 1). A model that is one rigid set and nothing else gets no buckling factor from a case file: the eigensolver refuses a K_sigma of rank below its subspace. Sectors and sets joined to other constraints are refused by name.",
+  "follow_ups": []
+}

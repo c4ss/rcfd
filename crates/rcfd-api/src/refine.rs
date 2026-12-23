@@ -1,6 +1,7 @@
 //! Refine by 2 (ADR 0737 P3, F-837 E-837b; the egui Studio's Refine x2 of ADR 0148): every cell count of a generator
 //! mesh doubled, as setting edits. A mesh file is not refined (Q3): splitting the cells of an arbitrary mesh would be a
-//! mesher feature of its own. Only the factor 2 is offered (Q4). Only reads: nothing is set or written here.
+//! mesher feature of its own; a mesh that `build_mesh` wrote is built again from its recipe ([`built_refinement`], F-1099, ADR
+//! 1343). Only the factor 2 is offered (Q4). Only reads: nothing is set or written here.
 
 use crate::case::{Case, Diagnostic};
 use rcfd_core::settings::Kind;
@@ -179,4 +180,19 @@ pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Res
         cells_after,
         two_d,
     })
+}
+
+/// The refinement of a case on a built mesh (F-1099, ADR 1343 D2): [`count_refinement`] of the recipe `built` of its mesh
+/// file, whose edits are of the recipe's counts, with the cells of the case's own mesh. The new file is the caller's to
+/// build.
+pub fn built_refinement(case: &Case, built: &crate::built::Built, factor: u64) -> Result<Refinement, Refusal> {
+    let mut r = count_refinement(&built.case, factor, None)?;
+    let diags = case.semantic_errors();
+    if !diags.is_empty() {
+        return Err(Refusal::Invalid(diags));
+    }
+    let times = r.cells_after / r.cells.max(1);
+    r.cells = crate::sim::checked_mesh(case).map_err(Refusal::Invalid)?.n_cells() as u64;
+    r.cells_after = r.cells.saturating_mul(times);
+    Ok(r)
 }
