@@ -14,20 +14,21 @@ use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::Mesh;
 use serde_json::json;
 
+/// The shipped file without the construction it may name.
 fn shipped_text() -> String {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../cases/axial_fan_cgrid/axial_fan_cgrid.toml"
     );
-    std::fs::read_to_string(path).unwrap()
+    let file = std::fs::read_to_string(path).unwrap();
+    let kept = file.lines().filter(|l| !l.starts_with("c_grid_construction"));
+    kept.collect::<Vec<_>>().join("\n") + "\n"
 }
 
-/// The shipped case with a construction in place of the one the file may name.
+/// The shipped case with a construction.
 fn shipped(construction: &str) -> Case {
     let key = format!("[mesh.fan]\nc_grid_construction = \"{construction}\"");
-    let file = shipped_text();
-    let kept: Vec<&str> = file.lines().filter(|l| !l.starts_with("c_grid_construction")).collect();
-    let text = kept.join("\n").replacen("[mesh.fan]", &key, 1);
+    let text = shipped_text().replacen("[mesh.fan]", &key, 1);
     Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
