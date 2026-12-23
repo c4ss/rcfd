@@ -457,6 +457,7 @@ fn library_on([a, b]: [Mesh; 2], omega: f64, at_rest: bool, shape: Shape, steps:
     settings.non_orth_correctors = 6;
     settings.momentum_solver = control(1e-14, 1e-13);
     settings.pressure_solver = control(1e-16, 1e-13);
+    settings.component_diagonal = true; // the default of a case (ADR 1386)
     let mut s = PimpleSolver::new(g, u, p, settings);
     let mut source = Prescribed::constant_speed(vec3::ZERO, axis, omega);
     let state = |s: &PimpleSolver| State {

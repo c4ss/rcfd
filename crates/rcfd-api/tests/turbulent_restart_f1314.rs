@@ -469,13 +469,16 @@ fn f1_f3_the_kinds_the_keys_and_the_sections() {
     };
     let (m, keys, sections) = write(&text("", STEADY));
     assert_eq!((&m["kind"], &m["version"]), (&json!("rcfd-sim-checkpoint"), &json!(1)));
-    assert_eq!(keys, "energy engine iteration kind mesh_hash n_cells n_faces version");
+    assert_eq!(
+        keys,
+        "component_diagonal energy engine iteration kind mesh_hash n_cells n_faces version"
+    );
     assert_eq!(sections, "lagged.body_ratio lagged.wall_grad mesh meta p phi u");
     let (m, keys, sections) = write(&text("", PIMPLE));
     assert_eq!((&m["kind"], &m["version"]), (&json!("rcfd-sim-checkpoint"), &json!(1)));
     assert_eq!(
         keys,
-        "energy engine has_last iteration kind last_p_iters last_step mesh_hash n_cells n_faces step_no version"
+        "component_diagonal energy engine has_last iteration kind last_p_iters last_step mesh_hash n_cells n_faces step_no version"
     );
     assert!(!sections.contains("turb") && !sections.contains("lagged"), "{sections}");
     let (m, _, _) = write(&text(SST, STEADY));
