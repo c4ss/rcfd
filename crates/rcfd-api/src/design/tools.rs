@@ -9,10 +9,15 @@
 //! [`EvaluatorSource`] (ADR 0189 S2), and for `design.run_map`, chosen per map ([`EvaluatorSource::map_evaluator`], ADR 0200
 //! S8): the project workspace evaluates on the project's runner that way. Everything else of those methods (loading the
 //! study, the allowance, the store and its signature, the map's table and cache, the result) is the same code.
+//!
+//! A study may have a build parameter (`recipe:<mesh>.<param>`, F-1292, ADR 1371): its candidates' meshes are built by
+//! [`EvaluatorSource::meshes`], so only [`call_with`] with a source that has a builder evaluates it.
 
-use super::case_eval::{CaseEvaluator, CaseMapEvaluator, RunLimits};
+use super::case_eval::{CaseEvaluator, FilingMapEvaluator, RunLimits, WarmStart};
+use super::case_rules::{add_points, CaseRules};
 use super::cmaes;
 use super::ledger;
+use super::meshes::{self, CandidateMeshes};
 use super::nsga2::Crossover;
 use super::opmap::{self, Axis, MapOptions, MapPoint, OnFailure, PointEvaluator, PointResult};
 use super::optim::{Coefficients, InitialSimplex, Stop};
@@ -636,13 +641,17 @@ fn study_json(def: &StudyDef, meta: &StudyMeta, base_name: &str) -> Value {
     })
 }
 
-/// Signature of what determines the metrics of a candidate (parameters with targets, conditions, base case).
-fn signature(def: &StudyDef, meta: &StudyMeta) -> String {
+/// Signature of what determines the metrics of a candidate (parameters with targets, conditions, base case; with a build
+/// parameter also the recipe of the base mesh, ADR 1371 D7).
+fn signature(def: &StudyDef, meta: &StudyMeta, base: &Case) -> String {
     let j = study_json(def, meta, "");
-    let key = json!({
+    let mut key = json!({
         "base": meta.base_fingerprint, "parameters": j["parameters"], "conditions": j["conditions"],
         "chain": meta.chain, "max_steps": meta.max_steps,
     });
+    if meshes::varies(def) {
+        key["base_recipe"] = meshes::base_recipe(base);
+    }
     hash_text(&key.to_string())
 }
 
@@ -686,7 +695,8 @@ fn load_study(svc: &Service, p: &Value) -> Rpc<Loaded> {
             base_path.display()
         )));
     }
-    let sig = signature(&def, &meta);
+    meshes::check(&base, &def).map_err(bad)?;
+    let sig = signature(&def, &meta, &base);
     Ok(Loaded {
         dir,
         def,
@@ -720,8 +730,22 @@ impl Loaded {
         }
     }
 
-    fn evaluator(&self, svc: &Service) -> CaseEvaluator {
-        CaseEvaluator::new(self.base.clone(), self.limits(svc), self.meta.chain)
+    fn evaluator(&self, svc: &Service, meshes: Option<CandidateMeshes>) -> CaseEvaluator {
+        CaseEvaluator::new(self.base.clone(), self.limits(svc), self.meta.chain).with_meshes(meshes)
+    }
+
+    /// The meshes of the study's candidates: `None` for a study without a build parameter, an error when `source` cannot
+    /// build them.
+    fn meshes(&self, source: Option<&dyn EvaluatorSource>) -> Rpc<Option<CandidateMeshes>> {
+        if !meshes::varies(&self.def) {
+            return Ok(None);
+        }
+        let builder = match source {
+            Some(s) => s.meshes()?,
+            None => None,
+        };
+        let builder = builder.ok_or_else(|| bad(meshes::NO_BUILDER))?;
+        CandidateMeshes::new(&self.base, builder).map(Some).map_err(bad)
     }
 
     fn x_from(&self, p: &Value) -> Rpc<Vec<f64>> {
@@ -755,6 +779,10 @@ pub struct StudyRun<'a> {
     pub max_steps: Option<usize>,
     /// The limits the in-process evaluator runs a case with.
     pub limits: RunLimits,
+    /// The candidates' meshes of a study with a build parameter (ADR 1371 D3).
+    pub meshes: Option<CandidateMeshes>,
+    /// Takes the set-up diagnostics of each case the evaluator runs (ADR 1407 D1).
+    pub rules: Arc<CaseRules>,
 }
 
 /// An operating map about to run, as an [`EvaluatorSource`] sees it (ADR 0200 S8).
@@ -773,6 +801,8 @@ pub struct MapRun<'a> {
     pub limits: RunLimits,
     /// The folder of the map's tables.
     pub out_dir: &'a Path,
+    /// Takes the set-up diagnostics of each point the evaluator runs, under the empty key (ADR 1407 D1).
+    pub rules: Arc<CaseRules>,
 }
 
 /// Chooses the evaluator of `design.run_study` and `design.evaluate` for a loaded study ([`call_with`], ADR 0189 S2), and
@@ -783,16 +813,22 @@ pub trait EvaluatorSource {
     fn evaluator<'s>(&'s self, study: &StudyRun<'_>) -> Rpc<Option<Box<dyn Evaluator + 's>>>;
 
     /// The point evaluator of `map`, whose state is the id of the run the next point may start from, or `None` (the
-    /// default) for the in-process [`CaseMapEvaluator`]. Asked after the map's stored table was looked for, before any
+    /// default) for the in-process [`FilingMapEvaluator`]. Asked after the map's stored table was looked for, before any
     /// point runs; an error ends the call with nothing written.
     fn map_evaluator<'s>(&'s self, map: &MapRun<'_>) -> Rpc<Option<Box<dyn PointEvaluator<State = String> + 's>>> {
         let _ = map;
         Ok(None)
     }
+
+    /// The builder of the candidates' meshes, asked for only by a study with a build parameter (ADR 1371 D3); `None` (the
+    /// default) when there is none, which ends the call before the study's store is opened.
+    fn meshes(&self) -> Rpc<Option<meshes::Builder>> {
+        Ok(None)
+    }
 }
 
 impl Loaded {
-    fn study_run<'a>(&'a self, svc: &Service) -> StudyRun<'a> {
+    fn study_run<'a>(&'a self, svc: &Service, meshes: Option<CandidateMeshes>, rules: &Arc<CaseRules>) -> StudyRun<'a> {
         StudyRun {
             dir: &self.dir,
             def: &self.def,
@@ -801,6 +837,8 @@ impl Loaded {
             chain: self.meta.chain,
             max_steps: self.meta.max_steps,
             limits: self.limits(svc),
+            meshes,
+            rules: rules.clone(),
         }
     }
 }
@@ -825,7 +863,7 @@ fn params_obj(def: &StudyDef, x: &[f64]) -> Value {
 fn record_json(study: &Study<'_>, pos: usize) -> Value {
     let rec = &study.store.records()[pos];
     let fit = study.fitness_of(rec);
-    json!({
+    let mut out = json!({
         "index": rec.index,
         "params": params_obj(&study.def, &study.x_of(rec)),
         "source": rec.source, "ok": rec.ok(),
@@ -835,7 +873,11 @@ fn record_json(study: &Study<'_>, pos: usize) -> Value {
         "violation": if fit.violation.is_finite() { json!(fit.violation) } else { Value::Null },
         "feasible": rec.ok() && fit.feasible(),
         "message": rec.message,
-    })
+    });
+    if let Some(m) = study.store.mesh(rec.index) {
+        out["mesh"] = m.clone();
+    }
+    out
 }
 
 struct NoEval;
@@ -897,12 +939,14 @@ pub fn call(svc: &Arc<Service>, method: &str, p: &Value) -> Rpc {
 }
 
 /// [`call`], with the evaluator of `design.run_study` and `design.evaluate` chosen by `source` (ADR 0189 S2), and the point
-/// evaluator of `design.run_map` (ADR 0200 S8); every other method is [`call`]'s.
+/// evaluator of `design.run_map` (ADR 0200 S8), and the builder of a variant's mesh (ADR 1371 D8); every other method is
+/// [`call`]'s.
 pub fn call_with(svc: &Arc<Service>, method: &str, p: &Value, source: &dyn EvaluatorSource) -> Rpc {
     match method {
         "design.run_study" => run_study_with(svc, p, Some(source)),
         "design.evaluate" => evaluate_with(svc, p, Some(source)),
         "design.run_map" => run_map_with(svc, p, Some(source)),
+        "design.create_variant" => create_variant_with(svc, p, Some(source)),
         _ => call(svc, method, p),
     }
 }
@@ -927,7 +971,17 @@ fn create_study(svc: &Service, p: &Value) -> Rpc {
     };
     let fp = crate::study::fingerprint(&base);
     let (def, meta) = parse_study(p, base_path.clone(), fp)?;
-    // dry-run the parameter targets and conditions on the base case so that bad paths are found now
+    // ADR 1371 D1: the build parameters against the recipe of the base mesh, read from where the base case will lie
+    let mut at = base.clone();
+    if base_name == "base.toml" {
+        at.base_dir = dir.clone();
+    }
+    meshes::check(&at, &def).map_err(bad)?;
+    let mut others = def.clone();
+    for q in &mut others.params {
+        q.targets.retain(|t| !meshes::is_build(&t.path));
+    }
+    // dry-run the other targets and the conditions on the base case so that bad paths are found now
     let ev = CaseEvaluator::new(base.clone(), RunLimits::default(), true);
     let mid: Vec<f64> = def
         .params
@@ -935,7 +989,7 @@ fn create_study(svc: &Service, p: &Value) -> Rpc {
         .map(|q| q.init.unwrap_or(0.5 * (q.lo + q.hi)))
         .collect();
     for c in &def.conditions {
-        ev.build_case(&def, &mid, Some(c))
+        ev.build_case(&others, &mid, Some(c))
             .map_err(|e| bad(format!("study definition: {e}")))?;
     }
     if let Method::Doe(d) = &meta.method {
@@ -957,7 +1011,7 @@ fn create_study(svc: &Service, p: &Value) -> Rpc {
     Ok(json!({
         "dir": dir.display().to_string(), "study": dir.join("study.json").display().to_string(),
         "name": def.name, "parameters": def.params.len(), "conditions": def.conditions.len(),
-        "signature": signature(&def, &meta), "base_fingerprint": meta.base_fingerprint,
+        "signature": signature(&def, &meta, &at), "base_fingerprint": meta.base_fingerprint,
     }))
 }
 
@@ -970,12 +1024,17 @@ fn json_to_pairs(v: &Value, what: &str) -> Rpc<Vec<(String, Value)>> {
 }
 
 fn create_variant(svc: &Service, p: &Value) -> Rpc {
+    create_variant_with(svc, p, None)
+}
+
+fn create_variant_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) -> Rpc {
     let out = svc.sandbox_path(str_arg(p, "path")?)?;
     if let Some(n) = opt_str(p, "name")? {
         check_name("name", n)?;
     }
     let overrides = json_to_pairs(p.get("overrides").unwrap_or(&Value::Null), "overrides")?;
     let mut case;
+    let mut ready = None;
     let mut applied = 0usize;
     if p.get("dir").is_some() {
         let l = load_study(svc, p)?;
@@ -998,7 +1057,17 @@ fn create_variant(svc: &Service, p: &Value) -> Rpc {
             ),
             None => None,
         };
-        case = l.evaluator(svc).build_case(&l.def, &x, cond).map_err(bad)?;
+        let meshes = l.meshes(source)?;
+        if meshes.is_some() && !same_folder(&out, &l.meta.base_path) {
+            return Err(bad(format!(
+                "path: {} is not in the folder of the base case {}, from which mesh.file is read",
+                out.display(),
+                l.meta.base_path.display()
+            )));
+        }
+        let ev = l.evaluator(svc, meshes);
+        case = ev.build_case(&l.def, &x, cond).map_err(bad)?;
+        ready = Some((ev, l.def.clone(), x));
         applied += l.def.params.iter().map(|q| q.targets.len()).sum::<usize>() + cond.map_or(0, |c| c.set.len());
     } else {
         let base = svc.sandbox_path(str_arg(p, "base")?)?;
@@ -1018,6 +1087,9 @@ fn create_variant(svc: &Service, p: &Value) -> Rpc {
             out.display()
         )));
     }
+    if let Some((ev, def, x)) = ready {
+        ev.mesh_ready(&def, &x).map_err(bad)?;
+    }
     if let Some(d) = out.parent() {
         std::fs::create_dir_all(d)
             .map_err(|e| RpcError::new(code::INTERNAL, format!("cannot create {}: {e}", d.display())))?;
@@ -1029,9 +1101,15 @@ fn create_variant(svc: &Service, p: &Value) -> Rpc {
     )
 }
 
+/// Whether the files `a` (new or not) and `b` lie in one folder.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    let folder = |p: &Path| p.parent().and_then(|d| d.canonicalize().ok());
+    folder(a).is_some() && folder(a) == folder(b)
+}
+
 /// Counts case runs of a map evaluator.
 struct Counting<'a> {
-    inner: CaseMapEvaluator,
+    inner: FilingMapEvaluator,
     runs: &'a std::sync::atomic::AtomicUsize,
 }
 
@@ -1133,6 +1211,7 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
     }
     // ADR 0200 S8: the base case file and the settings applied to it before each point's own, for a source's evaluator
     let mut prefix: Vec<(String, Value)> = Vec::new();
+    let mut ready = None;
     let (mut base, base_desc, base_path) = if p.get("dir").is_some() {
         let l = load_study(svc, p)?;
         let x = if p.get("params").is_some() {
@@ -1154,20 +1233,20 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
             ),
             None => None,
         };
-        let c = l.evaluator(svc).build_case(&l.def, &x, cond).map_err(bad)?;
+        let ev = l.evaluator(svc, l.meshes(source)?);
+        let c = ev.build_case(&l.def, &x, cond).map_err(bad)?;
         for (q, &v) in l.def.params.iter().zip(&x) {
-            for t in &q.targets {
+            for t in q.targets.iter().filter(|t| !meshes::is_build(&t.path)) {
                 prefix.push((t.path.clone(), num(t.scale * v + t.offset)));
             }
         }
+        prefix.extend(ev.mesh_settings(&l.def, &x).map_err(bad)?);
         if let Some(cond) = cond {
             prefix.extend(cond.set.iter().cloned());
         }
-        (
-            c,
-            format!("study {} {}", l.dir.display(), params_obj(&l.def, &x)),
-            l.meta.base_path.clone(),
-        )
+        let desc = format!("study {} {}", l.dir.display(), params_obj(&l.def, &x));
+        ready = Some((ev, l.def.clone(), x));
+        (c, desc, l.meta.base_path.clone())
     } else {
         let b = svc.sandbox_path(str_arg(p, "base")?)?;
         (load_case(svc, &b)?, b.display().to_string(), b)
@@ -1222,10 +1301,24 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
             }
         }
     }
+    if let Some((ev, def, x)) = ready {
+        ev.mesh_ready(&def, &x).map_err(bad)?;
+    }
     let runs = std::sync::atomic::AtomicUsize::new(0);
     let limits = RunLimits {
         max_cells: cfg.max_cells,
         max_steps: Some(max_steps),
+    };
+    let rules = Arc::new(CaseRules::default());
+    let own = FilingMapEvaluator {
+        base: base.clone(),
+        limits,
+        warm: WarmStart::Flow,
+        rules: Default::default(),
+    };
+    let ev = Counting {
+        inner: own,
+        runs: &runs,
     };
     let other = match source {
         Some(s) => s.map_evaluator(&MapRun {
@@ -1235,27 +1328,38 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
             max_steps: own_max_steps.map(|m| m.min(cfg.max_steps_per_call)),
             limits,
             out_dir: &out_dir,
+            rules: rules.clone(),
         })?,
         None => None,
     };
     let outcome = match other.as_deref() {
         Some(inner) => opmap::run_and_write(&points, &CountingFrom { inner, runs: &runs }, &opts),
-        None => {
-            let ev = Counting {
-                inner: CaseMapEvaluator { base, limits },
-                runs: &runs,
-            };
-            opmap::run_and_write(&points, &ev, &opts)
-        }
+        None => opmap::run_and_write(&points, &ev, &opts),
     }
     .map_err(|e| RpcError::new(code::INTERNAL, e))?;
     write_text(&meta_path, &json!({"signature": sig}).to_string())?;
-    Ok(json!({
+    let mut out = json!({
         "cached": false, "evaluations_run": runs.load(std::sync::atomic::Ordering::SeqCst), "state": outcome.state,
         "planned": outcome.planned, "converged": outcome.converged(),
         "points": outcome.rows.iter().map(opmap::row_json).collect::<Vec<_>>(),
         "csv": out_dir.join("map.csv").display().to_string(), "json": table_path.display().to_string(), "base": base_desc,
-    }))
+    });
+    if other.is_some() {
+        rules.add_to(&mut out, &|_| Some(0), &|_, point| json!(point));
+    } else {
+        add_points(&mut out, &ev.inner.rules, &|point| json!(point));
+    }
+    Ok(out)
+}
+
+/// The fields of ADR 1407 D2 and D4 in the reply of a study's call.
+fn add_rules(out: &mut Value, rules: &CaseRules, study: &Study<'_>) {
+    let order = |key: &str| study.store.get(key).map(|r| r.index);
+    rules.add_to(
+        out,
+        &order,
+        &|index, cond| json!({"index": index, "condition": study.def.conditions[cond].label}),
+    );
 }
 
 fn run_study(svc: &Service, p: &Value) -> Rpc {
@@ -1266,11 +1370,13 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
     let l = load_study(svc, p)?;
     let cap = svc.config().max_design_evaluations;
     let allowance = opt_usize(p, "max_evaluations")?.unwrap_or(cap).min(cap);
+    let meshes = l.meshes(source)?;
+    let rules = Arc::new(CaseRules::default());
     let other = match source {
-        Some(s) => s.evaluator(&l.study_run(svc))?,
+        Some(s) => s.evaluator(&l.study_run(svc, meshes.clone(), &rules))?,
         None => None,
     };
-    let in_process = l.evaluator(svc);
+    let in_process = l.evaluator(svc, meshes).with_rules(rules.clone());
     let ev: &dyn Evaluator = other.as_deref().unwrap_or(&in_process);
     let store = l.store(true)?;
     let mut study = Study::new(l.def.clone(), store, ev).map_err(bad)?;
@@ -1281,6 +1387,7 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
         Err(e) => return Err(stop_error(e)),
     };
     let mut out = summary(&study);
+    add_rules(&mut out, &rules, &study);
     out["state"] = json!(state);
     out["evaluations_run"] = json!(study.evaluated);
     out["limit"] = json!(allowance);
@@ -1294,11 +1401,13 @@ fn evaluate(svc: &Service, p: &Value) -> Rpc {
 fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) -> Rpc {
     let l = load_study(svc, p)?;
     let x = l.x_from(p)?;
+    let meshes = l.meshes(source)?;
+    let rules = Arc::new(CaseRules::default());
     let other = match source {
-        Some(s) => s.evaluator(&l.study_run(svc))?,
+        Some(s) => s.evaluator(&l.study_run(svc, meshes.clone(), &rules))?,
         None => None,
     };
-    let in_process = l.evaluator(svc);
+    let in_process = l.evaluator(svc, meshes).with_rules(rules.clone());
     let ev: &dyn Evaluator = other.as_deref().unwrap_or(&in_process);
     let store = l.store(true)?;
     let mut study = Study::new(l.def.clone(), store, ev).map_err(bad)?;
@@ -1306,6 +1415,7 @@ fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>)
     study.allowance = Some(cap);
     let pos = study.eval_points(&[x], "evaluated").map_err(stop_error)?;
     let mut out = record_json(&study, pos[0]);
+    add_rules(&mut out, &rules, &study);
     out["evaluations_run"] = json!(study.evaluated);
     out["cached"] = json!(study.evaluated == 0);
     Ok(out)

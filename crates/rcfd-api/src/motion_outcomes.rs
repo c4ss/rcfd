@@ -1,5 +1,5 @@
 //! The outcomes of a motion's history (F-1072, ADR 1260; ADR 0941 D7): spin-up, balance speed, overspeed, runaway and
-//! oscillation, each by a rule and with parameters fixed in ADR 1260. [`classify`] is a pure function of a
+//! oscillation, each by a rule and with parameters fixed in ADR 1260 (the spin-up's final speed also ADR 1363). [`classify`] is a pure function of a
 //! [`MotionHistory`], so the rules are tested on histories that no flow run made.
 
 use crate::motion_history::MotionHistory;
@@ -322,12 +322,25 @@ fn oscillation(t: &[f64], w: &[f64], all: &[f64]) -> Option<Oscillation> {
     })
 }
 
+/// The least size of a spin-up's final speed as a share of the largest size of the speed (F-1298, ADR 1363): what is left of
+/// a motion that comes to rest is no final speed.
+fn least_share(of: FinalSpeed) -> f64 {
+    match of {
+        FinalSpeed::EndOfRun => FRACTIONS[0],
+        FinalSpeed::Balance | FinalSpeed::OscillationMean => DELTA,
+    }
+}
+
 /// A spin-up to the final speed `f`.
 fn spin_up(t: &[f64], w: &[f64], f: f64, of: FinalSpeed) -> Option<SpinUp> {
     let (s, size) = (f.signum(), f.abs());
     let w: Vec<f64> = w.iter().map(|x| s * x).collect();
     let half = FRACTIONS[0] * size;
     if size == 0.0 || w[0] > half {
+        return None;
+    }
+    let (lo, hi) = bounds(&w);
+    if size < least_share(of) * lo.abs().max(hi.abs()) {
         return None;
     }
     let first = w.iter().position(|&x| x >= half)?;

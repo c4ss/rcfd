@@ -35,6 +35,7 @@
 //! iteration. A model that never starts a step (the steady algorithms) runs the steady sweep unchanged.
 
 use crate::eddy::{effective_viscosity, patch_faces};
+use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::{wall_distance, KaderLaw, Roughness, WallConstants};
 use rcfd_core::vec3;
 use rcfd_core::Result;
@@ -426,6 +427,49 @@ impl KEpsilon {
                 t.scheme = scheme;
             }
         }
+    }
+
+    /// The state for a restart file (F-1314, ADR 1383 D1).
+    pub fn restart_state(&self) -> RestartState {
+        let mut out = vec![
+            ("k".to_string(), self.k.values.clone()),
+            ("epsilon".to_string(), self.eps.values.clone()),
+            ("nut".to_string(), self.nut.clone()),
+            ("started".to_string(), vec![f64::from(u8::from(self.started))]),
+        ];
+        restart::put(&mut out, "wall_nut", self.wall_nut.iter().map(|w| w.1).collect());
+        let log = self.wall_log.iter().map(|&b| f64::from(u8::from(b)));
+        restart::put(&mut out, "wall_log", log.collect());
+        if let Some(t) = &self.time {
+            restart::put_levels(&mut out, t.dt, ["k", "epsilon"], [&t.k, &t.eps]);
+        }
+        out
+    }
+
+    /// Take the state of [`KEpsilon::restart_state`]; an error changes nothing.
+    pub fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        let (r, n) = (Reader(state), self.nut.len());
+        let (k, second, nut) = (r.array("k", n)?, r.array("epsilon", n)?, r.array("nut", n)?);
+        let started = r.flag("started")?;
+        let wall_nut = r.wall("wall_nut", &self.wall_faces)?;
+        let wall_log = r.array("wall_log", n)?;
+        let time = r.levels(["k", "epsilon"], n)?;
+        self.k.values = k;
+        self.eps.values = second;
+        self.nut = nut;
+        self.started = started;
+        self.wall_nut = wall_nut;
+        self.wall_log = wall_log.iter().map(|&b| b != 0.0).collect();
+        self.time = time.map(|l| {
+            let [k, eps] = l.fields;
+            KeTime {
+                scheme: Levels::SCHEME,
+                dt: l.dt,
+                k,
+                eps,
+            }
+        });
+        Ok(())
     }
 
     /// Has a transient step been started ([`KEpsilon::begin_step`])?

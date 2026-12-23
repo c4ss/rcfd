@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_beam_warping_mass_f678 e_element
+diff --git a/crates/rcfd-fem/src/beam_warping.rs b/crates/rcfd-fem/src/beam_warping.rs
+index 8da2407..4b504b5 100644
+--- a/crates/rcfd-fem/src/beam_warping.rs
++++ b/crates/rcfd-fem/src/beam_warping.rs
+@@ -1410,8 +1410,11 @@ pub fn section_local_mass(
+         let u = row(&fields[0]);
+         let mut v_c = row(&fields[1]);
+         let mut w_c = row(&fields[2]);
+-        let theta_y = row(&fields[4]);
+-        let theta_z = row(&fields[5]);
++        let (mut theta_y, mut theta_z) = (row(&fields[4]), row(&fields[5]));
++        for t in [3, 10] {
++            theta_y[t] = 0.0;
++            theta_z[t] = 0.0;
++        }
+         let mut phi = [0.0; 14];
+         let (h, _, _) = hermite(length, xi);
+         for (&t, h) in TWIST.iter().zip(h) {

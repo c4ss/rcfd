@@ -3,8 +3,9 @@
 
 use super::cmd_w19c::opt_all;
 use super::{cmd_w19c, flag, load_case, opt, parse_opt, positionals, usage_error, FAIL, INVALID, OK};
-use rcfd_api::design::case_eval::{CaseMapEvaluator, ExtendedMapEvaluator, RunLimits};
+use rcfd_api::design::case_eval::{FilingMapEvaluator, RunLimits, WarmStart};
 use rcfd_api::design::opmap::{self, MapOptions, OnFailure, PointStatus};
+use rcfd_api::point_rules::{self, PointRules};
 use std::path::PathBuf;
 
 const VALUE_OPTS: &[&str] = &["--axis", "--out", "--max-steps", "--set", "--warm-start"];
@@ -77,18 +78,20 @@ pub fn cmd_map(args: &[String]) -> u8 {
     if !quiet {
         eprintln!("map: {} points, tables in {}", points.len(), out_dir.display());
     }
-    let run = if extended {
-        opmap::run_and_write(&points, &ExtendedMapEvaluator { base: case, limits }, &opts)
-    } else {
-        opmap::run_and_write(&points, &CaseMapEvaluator { base: case, limits }, &opts)
+    let eval = FilingMapEvaluator {
+        base: case,
+        limits,
+        warm: if extended { WarmStart::Extended } else { WarmStart::Flow },
+        rules: PointRules::default(),
     };
-    let out = match run {
+    let out = match opmap::run_and_write(&points, &eval, &opts) {
         Ok(o) => o,
         Err(e) => {
             eprintln!("error: {e}");
             return FAIL;
         }
     };
+    let rules = point_rules::to_json(&eval.rules.grouped(), "points", &|i| serde_json::json!(i));
     if !quiet {
         for r in &out.rows {
             eprintln!(
@@ -100,6 +103,7 @@ pub fn cmd_map(args: &[String]) -> u8 {
                 r.label
             );
         }
+        cmd_w19c::eprint_point_rules(path, &rules, "points");
     }
     if flag(args, "--json") {
         println!(
@@ -108,6 +112,7 @@ pub fn cmd_map(args: &[String]) -> u8 {
                 "format": "rcfd-operating-map", "state": out.state, "planned": out.planned, "converged": out.converged(),
                 "csv": out_dir.join("map.csv").display().to_string(), "json": out_dir.join("map.json").display().to_string(),
                 "points": out.rows.iter().map(opmap::row_json).collect::<Vec<_>>(),
+                "rules": rules,
             })
         );
     } else {

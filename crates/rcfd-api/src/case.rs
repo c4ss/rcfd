@@ -546,6 +546,7 @@ impl Case {
         out.extend(crate::bc_cat::check(self));
         out.extend(crate::turb::check(self));
         out.extend(crate::wall_opts::check(self));
+        out.extend(crate::outer_opts::check(self));
         out.extend(crate::comp::check(self));
         out.extend(crate::vd::check(self));
         out.extend(crate::vof::check(self));
@@ -779,9 +780,12 @@ pub(crate) fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<St
         let mut path = std::path::PathBuf::new();
         for c in base.canonicalize().ok()?.join(file).components() {
             match c {
-                Component::ParentDir => {
-                    path.pop();
-                }
+                // F-1297 (ADR 1374 D4): as the system takes it; a link that leads nowhere has no parent
+                Component::ParentDir => match rcfd_project::paths::parent(&path) {
+                    Some(p) => path = p,
+                    None if path.file_name().is_some() => return None,
+                    None => {}
+                },
                 Component::CurDir => {}
                 c => path.push(c),
             }
@@ -791,6 +795,32 @@ pub(crate) fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<St
     match found {
         Some(p) if p.starts_with(&root) => None,
         _ => refused(),
+    }
+}
+
+/// F-1297 (ADR 1374), M1: a file that is not there is judged in the folder where the system looks for it.
+#[cfg(test)]
+#[path = "../tests/links_f1297/mod.rs"]
+mod links_f1297;
+
+#[cfg(test)]
+mod missing_file_tests {
+    use super::links_f1297::{base::report, Links};
+    use super::outside_sandbox;
+
+    #[test]
+    fn m1_a_missing_file_is_judged_where_the_system_looks() {
+        let l = Links::new(&std::env::temp_dir(), "m1");
+        let rows: Vec<(String, bool)> = l
+            .seeds()
+            .into_iter()
+            .map(|(id, p)| {
+                let got = outside_sandbox(&l.f.root(), &l.cases(), &format!("{p}none.msh"));
+                let t = format!("{id}, the system looks in {}: {:?}", l.says(&p), got.is_some());
+                (t, got.is_none() == l.inside(&p))
+            })
+            .collect();
+        report("M1", &rows);
     }
 }
 

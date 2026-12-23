@@ -9,6 +9,7 @@ use crate::case::{Case, Diagnostic};
 use crate::refine::count_keys;
 use rcfd_mesh::Mesh;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The recipe of a case's built mesh.
@@ -22,10 +23,20 @@ pub struct Built {
     pub case: Case,
 }
 
-/// The recipe of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox, a file without a build
-/// recipe, a family whose cells other settings count, and a recipe whose counts are not the file's `recipe_counts`: such a
-/// case is treated as any mesh file.
-pub fn of(case: &Case) -> Option<Built> {
+/// The one build step of a mesh file's recipe, for any family.
+#[derive(Debug, Clone)]
+pub struct Step {
+    /// The build family.
+    pub family: String,
+    /// The parameters as recorded: `{p: {"value", "default"}}`.
+    pub params: Map<String, Value>,
+    /// The file's `recipe_counts`.
+    counts: BTreeMap<String, u64>,
+}
+
+/// The build step of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox and a file without a
+/// build recipe of one step.
+pub fn step(case: &Case) -> Option<Step> {
     let text = |p: &str| case.get(p).ok().and_then(|v| v.as_str().map(String::from));
     if text("mesh.source")? != "file" {
         return None;
@@ -46,9 +57,19 @@ pub fn of(case: &Case) -> Option<Built> {
     if recipe["form"] != 1 || steps[0]["kind"] != "build" {
         return None;
     }
-    let family = steps[0]["family"].as_str()?.to_string();
+    Some(Step {
+        family: steps[0]["family"].as_str()?.to_string(),
+        params: steps[0]["params"].as_object()?.clone(),
+        counts,
+    })
+}
+
+/// The recipe of `case`'s mesh file as a generator case. `None` where [`step`] gives none, for a family whose cells other
+/// settings count, and for a recipe whose counts are not the file's `recipe_counts`: such a case is treated as any mesh
+/// file.
+pub fn of(case: &Case) -> Option<Built> {
+    let Step { family, params, counts } = step(case)?;
     let keys = count_keys(&family)?;
-    let params = steps[0]["params"].as_object()?.clone();
     let mut mesh = Map::new();
     mesh.insert("source".into(), json!("generator"));
     mesh.insert("generator".into(), json!(family));

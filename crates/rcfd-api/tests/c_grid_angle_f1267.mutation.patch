@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test c_grid_angle_f1267 q_smoothed_brings_both_passages_inside_the_limits
+diff --git a/crates/rcfd-api/src/fan_case.rs b/crates/rcfd-api/src/fan_case.rs
+index cd72d2fc7..544dba570 100644
+--- a/crates/rcfd-api/src/fan_case.rs
++++ b/crates/rcfd-api/src/fan_case.rs
+@@ -315,8 +315,8 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+         }
+         let mut opts = match get_s(case, "mesh.fan.c_grid_construction").as_str() {
+             "smoothed" => CGridOptions {
+-                radial_remap: true,
+-                smoothing: true,
++                radial_remap: false,
++                smoothing: false,
+                 ..CGridOptions::default()
+             },
+             "camber_seam" => CGridOptions::camber_seam_construction(),

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1373",
+  "item": "F-992",
+  "base": "727bc508ad596af000421b55fd6aa76ce94f0318",
+  "status": "partial",
+  "gap": "responsiveness.spec.ts, the spec that fails most often on windows, has no trace: 20 paired runs could not show that one costs its frame limit under 5 % (interval to +18 ms, bound 7.5 ms). The Playwright step is 21 % longer on windows with traces (limit 10 %; 15 to 18 % on the same processor; longest job 39 of 60 min). Both wait for the maintainer. a11y.spec.ts:427 did not fail in 30 runs of the file and 6 of the suite, so there was nothing to diagnose.",
+  "note": "ADR 1373, 2026-12-23, partial: the studio-web job keeps a Playwright trace of each failed test but those of TRACE_OFF, with DOM snapshots of the Studio's window (Playwright alone does not record an Electron window; tests/support/trace.ts joins it to the recorder). run-control.spec.ts: over 40 paired runs on each system the trace adds at most 0.79 ms to the received and 1.44 ms to the shown times (bounds 1.0 and 2.5 ms). scripts/check_studio_artifacts.py reads every file, inside zip files too, and stops the upload on a token, a dump of the environment, the commit's author or a personal home folder; words in pictures are not seen. The report no longer holds the commit author's name and address. The artifact also has the processor's name, long-tasks.json and p2.json; kept 7 days."
+}

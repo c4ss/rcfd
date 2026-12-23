@@ -273,6 +273,13 @@ and aspect ratio 405 (gate 300 missed); more cells across the blunt faces make t
 the pitchwise line displacement, opening of the band toward the inlet and outlet) reduced aspect from 2 562 and
 non-orthogonality from 88 deg but not below the gates.
 
+**Capped span cells (`mesh.fan.span_grading = "capped"`, [ADR 1365](adr/1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md)).**
+The skewness has one cause: the two span cells at mid-span are 37 mm long, and the centre of a band cell whose height `h`
+changes along the span lies `L^2 h' / (12 h)` off its middle, 0.56 mm for cells that are 0.058 mm apart. The key caps the span
+cells between the wall layers at 1.5 times their mean (14.8 mm here), as the C-grid does. The first ratio beside the wall
+layers rises from 1.60 to 2.25; cell count, wall layers and smallest cell stay. It does not lower the angle that a strongly
+staggered blade gives an h_slit mesh: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees.
+
 **Solver use.** `FvGeometry::new` accepts the sector (the existing rotational periodicity). The absolute-formulation `mrf`
 source is refused on it (the blade and seam faces are not surfaces of revolution; located diagnostic on `sources.<name>.zone`),
 so smoke solves use the relative-frame `rotating_frame` source (cases/axial_fan_sector). Measured: an empty passage with walls
@@ -331,6 +338,30 @@ registered set-ups:
 * 107 of 117 scan combinations build (33A: 38), but many built meshes are poor (median 74.5 deg).
 
 The default stays the 33A construction.
+
+**Taking the angle below 70 degrees, and where that ends ([ADR 1367](adr/1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md)).**
+On the default passage and the shipped example the faces above 70 degrees are all in the fan of lines from the nose to the front
+edge, which is 0.3 chords ahead of the blade and a whole pitch wide; `smoothed` relaxes them (79.6 to 56.7 and 79.7 to 53.8
+degrees, skewness below 1), at the price of a larger aspect ratio (177 to 436 and 77 to 129). On a strongly staggered blade there
+is a lower bound: the seams match node by node, so a walk along the grid lines from one blade to the next ends one pitch further
+round without moving downstream, and some face on the way has at least the stagger as its angle when the seams follow the blade. A
+120 mm fan with 70 to 78 degrees of stagger therefore cannot get below 70 on this topology, whatever the cell count; it needs
+seams that match with an offset, the construction below.
+
+**Offset seams for a strongly staggered fan (F-1300, [ADR 1368](adr/1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md), `mesh.fan.c_grid_construction = "offset_seam"`).**
+Suction node `u_s + x` meets pressure node `u_p + x` on the seam, with `u_p = n_nose` and `u_s` taken from pitch and stagger. A walk
+from blade to blade then also moves along the blade, by the offset `D`, and must lean by `atan(|P sin g - D| / (P cos g))` only,
+less the turning of the lines it crosses (`P` the pitch, `g` the stagger). The lines behind the trailing edge form a strip of
+`n_down / 2` cells that ends in a cap inside the domain; an outlet block of the other half takes the offset up. Every seam node
+still has one exact rotation image, so the solver sees an ordinary periodic pair. The nodes minimise a cell shape energy; the wall
+stacks `h1 g^q` are exact. Things to know:
+
+* It is for blades with a large positive stagger, such as a 120 mm fan. On the default passage take `smoothed`. A blade on which
+  the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
+* The result depends on the counts. Start from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2,
+  `n_span` 30, `n_gap` 12, `n_bl` 4; coarser meshes come out above 70 degrees. Run `rcfd check-mesh` on yours.
+* `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
+* One offset serves the whole span: it is too long at the hub and too short at the tip.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the
@@ -446,4 +477,5 @@ between the sixth and seventh free cells of two pressure-side lines in the tip-g
 
 * [mesh-quality.md](mesh-quality.md): the quality report, its measures and the library mesh editing operations.
 * [mesh-import.md](mesh-import.md): meshes read from files instead of generated.
+* [fan-flow.md](fan-flow.md): the outlet and the monitors of a flow through a fan passage.
 * [milestone-fan.md](milestone-fan.md): how the fan passage meshes fit the fan milestone.

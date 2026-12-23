@@ -181,6 +181,8 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     let dot = dot_dir(project);
     std::fs::create_dir_all(&dot).map_err(|e| format!("{}: {e}", dot.display()))?;
     let cfg = Config::load(project)?;
+    // before the lock, so that who sees the lock held sees the sign too (F-1239)
+    let _sign = sys::RunnerSign::hold(&dot);
     let lock = sys::acquire_lock(&dot.join("runner.lock")).map_err(|e| format!("runner lock: {e}"))?;
     let Some(lock) = lock else {
         return Ok(EXIT_ALREADY_RUNNING);
@@ -203,6 +205,7 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     records::atomic_write(&dot.join("runner.json"), info.to_string().as_bytes()).map_err(|e| e.to_string())?;
     let mut r = Runner::new(FsStore::new(project), cfg, cfg_src);
     let poll = Duration::from_millis(r.cfg.poll_ms);
+    sys::RunnerSign::sweep(&dot);
     let look = Duration::from_millis(GONE_LOOK_MS);
     let mut next_look = Instant::now() + look;
     let mut gone = false;

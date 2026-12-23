@@ -68,10 +68,11 @@
       "result": "Steady laminar flow in a square cavity driven by its lid at Re 100, 400 and 1000, SIMPLE or SIMPLEC on uniform meshes: the centreline velocity profiles against the published tables.",
       "cases": [
         "crates/rcfd-fv/tests/cavity.rs",
+        "crates/rcfd-fv/tests/cavity_v_profiles_f028.rs",
         "crates/rcfd-api/tests/validation_cavity_ghia.rs",
         "cases/cavity/case.json"
       ],
-      "reference": "Ghia, Ghia and Shin, J. Comput. Phys. 48 (1982) 387-411, the u and v centreline tables, as recorded in docs/reference-data.md, section \"Lid-driven cavity\" (verified against secondary copies; the printed original is recorded as not read), and for Re 1000 Botella and Peyret (1998) next to Ghia in arXiv:1807.04896 Table A-1, as recorded in the section \"Wave 30B: incompressible validation data actually read\"",
+      "reference": "Ghia, Ghia and Shin, J. Comput. Phys. 48 (1982) 387-411, the u and v centreline tables, as recorded in docs/reference-data.md, section \"Lid-driven cavity\" (verified against secondary copies; the printed original is recorded as not read), and for Re 1000 Botella and Peyret (1998) next to Ghia in arXiv:1807.04896 Table A-1, as recorded in the section \"Wave 30B: incompressible validation data actually read\"; v at Re 400 and 1000 from `validation-data/reference/w31c_ghia1982_v_centerline_read.csv`, without the misprinted point Re 400, x = 0.9063 (ADR 1331)",
       "headline": [
         "F-028"
       ]

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test ensure_holder_f1239
+diff --git a/crates/rcfd-runner/src/client.rs b/crates/rcfd-runner/src/client.rs
+index 6bd650a6c..5a8f31d53 100644
+--- a/crates/rcfd-runner/src/client.rs
++++ b/crates/rcfd-runner/src/client.rs
+@@ -187,7 +187,7 @@ impl Client {
+         let request = dot.join("shutdown");
+         match wait_out_shutdown(|| self.runner_running(), || request.exists(), Duration::from_secs(10)) {
+             Holder::Alive => {
+-                if self.await_record(&dot)? {
++                if true {
+                     return Ok(None);
+                 }
+             }

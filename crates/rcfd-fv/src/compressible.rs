@@ -14,7 +14,7 @@ pub use crate::riemann::{to_prim, Cons, Gas, Prim, RiemannSolver};
 use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
-use rcfd_mesh::motion::{cell_swept_sum, swept_volumes};
+use rcfd_mesh::motion::{cell_swept_sum, swept_volumes_cut, EdgeCut};
 use rcfd_mesh::PatchKind;
 
 /// Boundary treatment of a patch.
@@ -103,6 +103,9 @@ pub struct CompressibleSolver {
     pub u: Vec<Cons>,
     /// Boundary treatment per mesh patch (indexed like `mesh.patches()`).
     pub bcs: Vec<CompBc>,
+    /// How [`Self::step_ale`] cuts the quads swept by the face edges; with [`EdgeCut::Mean`] the step does not depend on the
+    /// point numbers (F-1268, ADR 1353). By the point numbers for a new solver.
+    pub edge_cut: EdgeCut,
     /// Inverse of the weighted least-squares moment matrix per cell.
     ls_inv: Vec<[[f64; 3]; 3]>,
     /// Physical time.
@@ -167,6 +170,7 @@ impl CompressibleSolver {
             settings,
             u,
             bcs,
+            edge_cut: EdgeCut::ByNumber,
             ls_inv,
             time: 0.0,
             steps: 0,
@@ -859,7 +863,7 @@ impl CompressibleSolver {
                 "step_ale: the moved mesh must keep the topology".into(),
             ));
         }
-        let w = swept_volumes(old, new_geom.mesh.points());
+        let w = swept_volumes_cut(old, new_geom.mesh.points(), None, self.edge_cut);
         let v0 = old.cell_volumes().to_vec();
         let dv = cell_swept_sum(old, &w);
         self.geom = new_geom;
@@ -914,7 +918,7 @@ impl CompressibleSolver {
                 "step_ale: the moved mesh must keep the topology".into(),
             ));
         }
-        let w = swept_volumes(old, new_geom.mesh.points());
+        let w = swept_volumes_cut(old, new_geom.mesh.points(), None, self.edge_cut);
         let v0 = old.cell_volumes().to_vec();
         let dv = cell_swept_sum(old, &w);
         // F-407 (ADR 0344 DR4): the velocity of each cell centre over the step, for the memories of the lab frame

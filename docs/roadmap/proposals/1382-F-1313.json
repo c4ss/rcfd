@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1382",
+  "item": "F-1313",
+  "base": "e9a48524f7325df729a1f384db562cb9e6adf59f",
+  "status": "partial",
+  "note": "ADR 1382, 2026-12-23, both stages done. Stage 1: the reference of ADR 1356 was first order in time because of the known default solver.component_diagonal = averaged between its symmetry planes, which brakes the flow in the plane at 4 nu / (3 dz^2); with corrected, BDF2 has order 1.99 and 2.00 there. BDF2 with the case defaults misses second order (1.79 on Taylor-Green with 32 cells, 1.47 on the block), and docs/case-schema.md no longer promises it. Stage 2, corrected in every run: a reference of 1440 x 256 cells with orders 1.93 to 2.07 in space and time over three levels each; its error is 0.004 to 0.006 of the smallest error it judges. Check A of ADR 1356 then ran once. By its registered rule [mesh.sliding] carry_interface_defect makes no difference that this mesh can show, on the annulus and the sector, for velocity (error ratio 1.000 to 1.001) and pressure (0.97 to 0.99 on the annulus, 0.82 to 1.00 on the sector). The pressure on the sector gains 4 to 18 % from 8 steps per rotor cell on, but less than 1 % at 4 steps, so the word is not helps. docs/dynamic-mesh.md states this. No library line and no default changed.",
+  "gap": "Missed rows of stage 1: Q, a settled step with the default component_diagonal = averaged depends on the number of correctors (1.9e-3 against 1e-8; the default is F-738, the warning F-1223); U, BDF2 with the case defaults stays below second order on Taylor-Green with 32 cells (1.79 against 1.9) and on the block (1.47). The clauses of the acceptance are met.",
+  "follow_ups": []
+}

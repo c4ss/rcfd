@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_check_studio_artifacts.py
+diff --git a/scripts/check_studio_artifacts.py b/scripts/check_studio_artifacts.py
+index 97f342ef2..da835f877 100644
+--- a/scripts/check_studio_artifacts.py
++++ b/scripts/check_studio_artifacts.py
+@@ -76,7 +76,7 @@ def look(name, data, values, depth=0):
+     found += [(name, kind) for kind, form in FORMS.items() if re.search(form, text)]
+     if any(u.lower() not in USERS for u in HOME.findall(text)):
+         found.append((name, "a home folder of a person"))
+-    inner = [data] if data[:4] == b"PK\x03\x04" else []
++    inner = []
+     inner += [base64.b64decode(m) for m in EMBEDDED.findall(data)]
+     for z in inner:
+         if depth == DEPTH:

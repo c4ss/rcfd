@@ -755,7 +755,7 @@ pub fn axial_force(
 /// The rows over the twelve local unknowns of the fields `(u_1, u_2, u_3, theta_1, theta_2, theta_3)` at `xi` (ADR 0473 D3): the
 /// axial and torsion fields linear, the lateral fields and the bending rotations the functions of each plane with the signs of
 /// [`local_stiffness`].
-fn field_rows(length: f64, section: &BeamSection, material: &Material, xi: f64) -> [[f64; 12]; 6] {
+pub(crate) fn field_rows(length: f64, section: &BeamSection, material: &Material, xi: f64) -> [[f64; 12]; 6] {
     let (e, g) = moduli(material);
     let a = section.area();
     let l = length;

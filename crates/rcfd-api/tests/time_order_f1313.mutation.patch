@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test time_order_f1313 s_taylor_green_orders
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 58785f622..9628100d7 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2611,7 +2611,7 @@ impl PimpleSolver {
+             let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+             // ADR 0245 C (opt-in): the face coefficient the carry-over is consistent with (ADR 0352: also with the consistent
+             // correctors and on a moving mesh)
+-            let rc = s.rhie_chow_step_consistent;
++            let rc = false;
+             let gamma_p = if rc {
+                 face_consistent::harmonic_face(&g, &r_au)
+             } else {

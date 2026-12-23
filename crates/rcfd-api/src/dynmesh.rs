@@ -16,16 +16,17 @@
 //! strong coupling of the optional table `[dynamic_mesh.region_coupling]`.
 
 use crate::case::{Case, Diagnostic};
+use crate::motion_history::Recorder;
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::expr::{Compiled, Expr};
 use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::ale::{move_mesh, set_follow_conditions};
+use rcfd_fv::ale::{move_mesh_cut, set_follow_conditions};
 use rcfd_fv::compressible::{CompressibleSolver, Cons};
 use rcfd_fv::fsi::{
-    relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, Relaxation, StrongCoupling,
-    WallPressure,
+    relaxation_from_added_mass, strong_step_motion, strong_step_with, BodyCoupling, CouplingStep, Relaxation,
+    StrongCoupling, WallPressure,
 };
 use rcfd_fv::motion_mesh::{
     step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
@@ -438,7 +439,7 @@ pub fn schema() -> Schema {
         .field("mass", Schema::float(0.0).doc("Mass [kg] (> 0 required; 0 = unset)"))
         .field("inertia", nums("Principal moments [Ixx, Iyy, Izz] or the six components [xx, yy, zz, xy, xz, yz] about the centre of mass, kg m^2"))
         .field("position", nums("Initial centre of mass [x, y, z], m (empty = the origin)"))
-        .field("velocity", nums("Initial velocity [m/s] (empty = at rest)"))
+        .field("velocity", nums("Initial velocity along the world's axes [m/s] (empty = at rest). A part along a locked axis is refused, and so is any velocity of a hinged body but the one that follows from its rate about the pivot (F-1307, ADR 1396)"))
         .field("angular_velocity", nums("Initial angular velocity [rad/s] (empty = zero)"))
         .field("orientation_axis", nums("Axis of the initial orientation (empty = identity)"))
         .field("orientation_angle", Schema::float(0.0).doc("Angle of the initial orientation, rad"))
@@ -578,6 +579,93 @@ fn floats(case: &Case, path: &str) -> Vec<f64> {
         .iter()
         .filter_map(Value::as_f64)
         .collect()
+}
+
+/// The three numbers of `dynamic_mesh.{k}`, or `def`.
+fn vec_or(case: &Case, k: &str, def: Vec3) -> Vec3 {
+    let v = floats(case, &format!("dynamic_mesh.{k}"));
+    if v.len() == 3 {
+        [v[0], v[1], v[2]]
+    } else {
+        def
+    }
+}
+
+/// The body of `motion = "six_dof"` at its start.
+fn six_dof_body(case: &Case) -> Result<Body, Vec<Diagnostic>> {
+    let v3 = |k: &str, def: Vec3| vec_or(case, k, def);
+    let p = |k: &str| format!("dynamic_mesh.six_dof.{k}");
+    let inertia = floats(case, &p("inertia"));
+    let mut spec = BodySpec::new(get_f(case, &p("mass")), [inertia[0], inertia[1], inertia[2]]);
+    if inertia.len() == 6 {
+        spec.inertia[0][1] = inertia[3];
+        spec.inertia[1][0] = inertia[3];
+        spec.inertia[0][2] = inertia[4];
+        spec.inertia[2][0] = inertia[4];
+        spec.inertia[1][2] = inertia[5];
+        spec.inertia[2][1] = inertia[5];
+    }
+    let locked = case
+        .tree
+        .get(&p("translation_locked"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
+    for (i, l) in spec.translation_locked.iter_mut().enumerate() {
+        *l = locked.get(i).and_then(Value::as_bool).unwrap_or(false);
+    }
+    let axis = v3("six_dof.axis", [0.0, 0.0, 1.0]);
+    spec.rotation = match get_s(case, &p("rotation")).as_str() {
+        "free" => Rotation::Free,
+        "about_axis" => Rotation::AboutAxis { axis },
+        "hinge" => Rotation::Hinge {
+            point: v3("six_dof.pivot", vec3::ZERO),
+            axis,
+        },
+        _ => Rotation::Locked,
+    };
+    if get_b(case, &p("gravity")) {
+        spec.gravity = get_v(case, "physics.gravity", vec3::ZERO);
+    }
+    spec.stiffness = v3("six_dof.stiffness", vec3::ZERO);
+    spec.damping = v3("six_dof.damping", vec3::ZERO);
+    spec.rest_position = v3("six_dof.rest_position", vec3::ZERO);
+    spec.torsion_stiffness = get_f(case, &p("torsion_stiffness"));
+    spec.torsion_damping = get_f(case, &p("torsion_damping"));
+    spec.rest_angle = get_f(case, &p("torsion_rest_angle"));
+    let mut st = BodyState::at(v3("six_dof.position", vec3::ZERO));
+    st.v = v3("six_dof.velocity", vec3::ZERO);
+    st.w = v3("six_dof.angular_velocity", vec3::ZERO);
+    let oa = v3("six_dof.orientation_axis", vec3::ZERO);
+    if vec3::norm(oa) > 0.0 {
+        st.q = quat_from_axis_angle(oa, get_f(case, &p("orientation_angle")));
+    }
+    Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])
+}
+
+/// F-1307, ADR 1396 D1: why the body cannot start with the velocity `v` of its case, and what to write instead. Up to `1e-6 |v|`,
+/// the rounding of typed numbers, the difference is dropped.
+fn start_velocity(body: &Body, v: Vec3) -> Option<String> {
+    let v0 = body.state.v.map(|x| x + 0.0); // no "-0.0" in the message
+    let off = vec3::norm(vec3::sub(v, v0));
+    if off <= 1e-6 * vec3::norm(v) {
+        return None;
+    }
+    let hinge = matches!(body.spec.rotation, Rotation::Hinge { .. });
+    let why = if hinge {
+        "with rotation = \"hinge\" the velocity of the centre of mass follows from the rate about the pivot".to_string()
+    } else {
+        let held = ["x", "y", "z"].iter().zip(body.spec.translation_locked);
+        let held: Vec<&str> = held.filter_map(|(n, l)| l.then_some(*n)).collect();
+        format!("translation_locked holds the body along {}", held.join(", "))
+    };
+    // a body with a part left would start at rest without the key
+    let or = if hinge || v0 == vec3::ZERO {
+        " or leave the key out"
+    } else {
+        ""
+    };
+    Some(format!("{why}: it starts with {v0:?} m/s, not {v:?}; write {v0:?}{or}"))
 }
 
 pub(crate) fn compile_t(case: &Case, path: &str, dim: Dimension) -> Result<Option<Compiled>, Diagnostic> {
@@ -809,6 +897,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     if remeshing {
         check_remeshing(case, compressible, &mut out);
     }
+    // F-1307, ADR 1396: last, and only for a body whose other keys are in order
+    if out.is_empty() && motion == "six_dof" {
+        let v = floats(case, "dynamic_mesh.six_dof.velocity");
+        if let (&[x, y, z], Ok(body)) = (&v[..], six_dof_body(case)) {
+            out.extend(start_velocity(&body, [x, y, z]).map(|e| d("dynamic_mesh.six_dof.velocity", e)));
+        }
+    }
     out
 }
 
@@ -976,7 +1071,8 @@ fn check_layering(case: &Case, compressible: bool, out: &mut Vec<Diagnostic>) {
 enum Drive {
     Prescribed(Prescribed),
     Body(Box<BodyMotion>),
-    Solved(Box<dyn SolvedSource + Send + Sync>),
+    /// With the recorder of the run's motions (F-1298, ADR 1363).
+    Solved(Box<dyn SolvedSource + Send + Sync>, Recorder),
 }
 
 /// The two layer stacks of the library behind one piston: ADR 0090's box stack and ADR 0213's extruded stack.
@@ -1259,67 +1355,14 @@ impl DynMesh {
             _ => SmoothingMethod::Laplacian,
         };
         let tol = get_f(case, "dynamic_mesh.smoothing.tolerance");
-        let v3 = |k: &str, def: Vec3| {
-            let v = floats(case, &format!("dynamic_mesh.{k}"));
-            if v.len() == 3 {
-                [v[0], v[1], v[2]]
-            } else {
-                def
-            }
-        };
+        let v3 = |k: &str, def: Vec3| vec_or(case, k, def);
         let integrator = if get_s(case, "dynamic_mesh.six_dof.integrator") == "newmark" {
             Integrator::Newmark
         } else {
             Integrator::Rk4
         };
         let (drive, force_patches) = if get_s(case, "dynamic_mesh.motion") == "six_dof" {
-            let p = |k: &str| format!("dynamic_mesh.six_dof.{k}");
-            let inertia = floats(case, &p("inertia"));
-            let mut spec = BodySpec::new(get_f(case, &p("mass")), [inertia[0], inertia[1], inertia[2]]);
-            if inertia.len() == 6 {
-                spec.inertia[0][1] = inertia[3];
-                spec.inertia[1][0] = inertia[3];
-                spec.inertia[0][2] = inertia[4];
-                spec.inertia[2][0] = inertia[4];
-                spec.inertia[1][2] = inertia[5];
-                spec.inertia[2][1] = inertia[5];
-            }
-            let locked = case
-                .tree
-                .get(&p("translation_locked"))
-                .ok()
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default();
-            for (i, l) in spec.translation_locked.iter_mut().enumerate() {
-                *l = locked.get(i).and_then(Value::as_bool).unwrap_or(false);
-            }
-            let axis = v3("six_dof.axis", [0.0, 0.0, 1.0]);
-            spec.rotation = match get_s(case, &p("rotation")).as_str() {
-                "free" => Rotation::Free,
-                "about_axis" => Rotation::AboutAxis { axis },
-                "hinge" => Rotation::Hinge {
-                    point: v3("six_dof.pivot", vec3::ZERO),
-                    axis,
-                },
-                _ => Rotation::Locked,
-            };
-            if get_b(case, &p("gravity")) {
-                spec.gravity = get_v(case, "physics.gravity", vec3::ZERO);
-            }
-            spec.stiffness = v3("six_dof.stiffness", vec3::ZERO);
-            spec.damping = v3("six_dof.damping", vec3::ZERO);
-            spec.rest_position = v3("six_dof.rest_position", vec3::ZERO);
-            spec.torsion_stiffness = get_f(case, &p("torsion_stiffness"));
-            spec.torsion_damping = get_f(case, &p("torsion_damping"));
-            spec.rest_angle = get_f(case, &p("torsion_rest_angle"));
-            let mut st = BodyState::at(v3("six_dof.position", vec3::ZERO));
-            st.v = v3("six_dof.velocity", vec3::ZERO);
-            st.w = v3("six_dof.angular_velocity", vec3::ZERO);
-            let oa = v3("six_dof.orientation_axis", vec3::ZERO);
-            if vec3::norm(oa) > 0.0 {
-                st.q = quat_from_axis_angle(oa, get_f(case, &p("orientation_angle")));
-            }
-            let body = Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])?;
+            let body = six_dof_body(case)?;
             let fp = if force_patches.is_empty() {
                 moving.clone()
             } else {
@@ -1330,7 +1373,7 @@ impl DynMesh {
             // F-1070, ADR 1258
             let drive = match crate::motions::region_drive(case, name)? {
                 crate::motions::RegionDrive::Prescribed(p) => Drive::Prescribed(p),
-                crate::motions::RegionDrive::Solved(s) => Drive::Solved(s),
+                crate::motions::RegionDrive::Solved(s, history) => Drive::Solved(s, history),
             };
             let fp = if force_patches.is_empty() {
                 moving.clone()
@@ -1422,7 +1465,7 @@ impl DynMesh {
         let path = coupling_path(case);
         let inertia = match &drive {
             Drive::Body(b) => Some(b.body.spec.mass),
-            Drive::Solved(s) => Some(s.state().inertia),
+            Drive::Solved(s, _) => Some(s.state().inertia),
             Drive::Prescribed(_) => None,
         };
         let strong = match inertia {
@@ -1493,7 +1536,7 @@ impl DynMesh {
         match &self.drive {
             Drive::Prescribed(p) => p.map_at(t_new),
             Drive::Body(b) => RigidMap::Body(b.body.placement()),
-            Drive::Solved(_) => {
+            Drive::Solved(..) => {
                 unreachable!("a solved motion has no map of the time alone (compressible runs refuse it)")
             }
         }
@@ -1575,7 +1618,7 @@ impl DynMesh {
             return Err("layering with piso / pimple needs the extruded layer stack (mesh.box_3d.section)".into());
         };
         stack.set_piston(*x0 + dx).map_err(|e| e.to_string())?;
-        let st = move_mesh(&s.geom, stack.points(), dt)?;
+        let st = move_mesh_cut(&s.geom, stack.points(), dt, s.settings.edge_cut)?;
         let old = s.geom.mesh.clone();
         let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
@@ -1608,7 +1651,7 @@ impl DynMesh {
         match &mut self.drive {
             Drive::Prescribed(p) => step_explicit(p, &mut self.tech, s, dt),
             Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
-            Drive::Solved(m) => step_explicit(m.as_mut(), &mut self.tech, s, dt),
+            Drive::Solved(m, history) => history.step(m.as_mut(), &mut self.tech, s, dt),
         }
     }
 
@@ -1618,44 +1661,39 @@ impl DynMesh {
         let Some(sd) = &self.strong else {
             return Err("no strong coupling".into());
         };
-        // F-1065, ADR 1232: the trial body's points through the interface's map and technique
-        let mut wall_dpdn = std::mem::take(&mut self.tech.wall_dpdn);
-        let tech = &self.tech;
-        // ADR 0269 D2: `strong_step` is `strong_step_with(.., Extrapolated, ..)`; the vector is carried from step to step
         let step = match &mut self.drive {
-            Drive::Body(b) => strong_step_with(
-                s,
-                &mut b.body,
-                dt,
-                &sd.coupling,
-                &sd.settings,
-                tech.wall_pressure,
-                &mut wall_dpdn,
-                &mut |body| tech.points(&RigidMap::Body(body.placement())),
-            )
-            .inspect(|_| b.accept()),
-            // F-1070, ADR 1258: the same iteration on the solved DOF
-            Drive::Solved(m) => {
-                let t = s.time;
-                strong_step_motion(
+            Drive::Body(b) => {
+                // F-1065, ADR 1232: the trial body's points through the interface's map and technique
+                let mut wall_dpdn = std::mem::take(&mut self.tech.wall_dpdn);
+                let tech = &self.tech;
+                // ADR 0269 D2: `strong_step` is `strong_step_with(.., Extrapolated, ..)`; the vector is carried on
+                let step = strong_step_with(
                     s,
-                    m.moment_point(),
+                    &mut b.body,
                     dt,
                     &sd.coupling,
                     &sd.settings,
                     tech.wall_pressure,
                     &mut wall_dpdn,
-                    &mut |force, moment| {
-                        let pose = m.trial(t, dt, FluidLoad { force, moment })?;
-                        Ok((tech.points(&pose.map)?, pose.map.moment_point()))
-                    },
+                    &mut |body| tech.points(&RigidMap::Body(body.placement())),
                 )
-                .inspect(|_| m.accept())
+                .inspect(|_| b.accept());
+                self.tech.wall_dpdn = wall_dpdn;
+                step?
             }
-            Drive::Prescribed(_) => Err("the strong coupling needs a body or a solved motion".into()),
+            // F-1070, ADR 1258: the same iteration on the solved DOF, recorded (F-1298, ADR 1363)
+            Drive::Solved(m, history) => {
+                let mut step = None;
+                history.step_by(m.as_mut(), &mut self.tech, s, dt, |m, tech, s, dt| {
+                    let done = strong_solved(m, tech, s, dt, sd)?;
+                    let flow = done.flow;
+                    step = Some(done);
+                    Ok(flow)
+                })?;
+                step.ok_or("the strong coupling made no step")?
+            }
+            Drive::Prescribed(_) => return Err("the strong coupling needs a body or a solved motion".into()),
         };
-        self.tech.wall_dpdn = wall_dpdn;
-        let step = step?;
         let residual = step.residuals.last().copied().unwrap_or(0.0);
         self.records.push(CouplingRecord {
             iterations: step.iterations,
@@ -1718,6 +1756,11 @@ impl DynMesh {
         self.layers.is_some()
     }
 
+    /// The smoothing of the mesh does not depend on how the mesh is numbered (F-1268, ADR 1353 D5).
+    pub(crate) fn set_independent_of_numbering(&mut self, on: bool) {
+        self.tech.set_independent_of_numbering(on);
+    }
+
     /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
         if self.layers.is_some() || self.remeshing.is_some() {
@@ -1728,7 +1771,7 @@ impl DynMesh {
             Drive::Body(_) => {
                 Some("a six-degree-of-freedom body (its fluid load would leave out the turbulent wall shear)")
             }
-            Drive::Solved(_) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
+            Drive::Solved(..) => Some("a solved motion (its fluid load would leave out the turbulent wall shear)"),
         }
     }
 
@@ -1736,7 +1779,7 @@ impl DynMesh {
     pub fn body(&self) -> Option<&Body> {
         match &self.drive {
             Drive::Body(b) => Some(&b.body),
-            Drive::Prescribed { .. } | Drive::Solved(_) => None,
+            Drive::Prescribed { .. } | Drive::Solved(..) => None,
         }
     }
 
@@ -1744,13 +1787,75 @@ impl DynMesh {
     /// that step held.
     pub fn motion_state(&self) -> Option<DofState> {
         match &self.drive {
-            Drive::Solved(s) => Some(s.state()),
+            Drive::Solved(s, _) => Some(s.state()),
+            _ => None,
+        }
+    }
+
+    /// The recorder of the solved motions (F-1298, ADR 1363); `None` for any other drive.
+    pub(crate) fn history(&self) -> Option<&Recorder> {
+        match &self.drive {
+            Drive::Solved(_, history) => Some(history),
             _ => None,
         }
     }
 }
 
+/// The strongly coupled step of the solved motion `m` (F-1070, ADR 1258): its last trial is accepted, and `tech` keeps the
+/// wall gradients of the last iterate.
+fn strong_solved(
+    m: &mut dyn MotionSource,
+    tech: &mut MovingMesh,
+    s: &mut PimpleSolver,
+    dt: f64,
+    sd: &StrongDrive,
+) -> Result<CouplingStep, String> {
+    let mut wall_dpdn = std::mem::take(&mut tech.wall_dpdn);
+    let (t, about) = (s.time, m.moment_point());
+    let step = strong_step_motion(
+        s,
+        about,
+        dt,
+        &sd.coupling,
+        &sd.settings,
+        tech.wall_pressure,
+        &mut wall_dpdn,
+        &mut |force, moment| {
+            let pose = m.trial(t, dt, FluidLoad { force, moment })?;
+            Ok((tech.points(&pose.map)?, pose.map.moment_point()))
+        },
+    )
+    .inspect(|_| m.accept());
+    tech.wall_dpdn = wall_dpdn;
+    step
+}
+
 /// Wrap a run-time failure into the message the run reports.
 pub fn failure_message(step: usize, time: f64, e: &str) -> String {
     format!("dynamic_mesh: step {step}, t = {time:.6e}: {e}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A1 of ADR 1396: a hinge that starts with a rate, which no case can give before F-1278.
+    #[test]
+    fn a1_the_velocity_of_a_turning_hinge() {
+        let mut spec = BodySpec::new(1.0, [1.0; 3]);
+        spec.rotation = Rotation::Hinge {
+            point: vec3::ZERO,
+            axis: [0.0, 0.0, 1.0],
+        };
+        let mut st = BodyState::at([0.5, 0.0, 0.0]);
+        st.theta_dot = 2.0;
+        let body = Body::new(spec, st).unwrap();
+        for y in [1.0, 1.0 + 5e-7] {
+            assert_eq!(start_velocity(&body, [0.0, y, 0.0]), None);
+        }
+        for y in [1.0 + 5e-6, -1.0, 0.0] {
+            let e = start_velocity(&body, [0.0, y, 0.0]).unwrap();
+            assert!(e.contains("\"hinge\"") && e.contains("write [0.0, 1.0, 0.0]"), "{e}");
+        }
+    }
 }

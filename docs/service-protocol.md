@@ -56,6 +56,7 @@ notification, because `methods` holds requests.
 
 `ServiceConfig` bounds cell count, steps per call, case runs per `design.*` call (`max_design_evaluations`) and event-log size.
 `--root` confines every client-supplied file path (no `..`, no escape through symbolic links).
+A relative `<dir>` is read once, from the working folder at the start, and is then the same as its absolute path (F-1306).
 Write `--root <dir>` with a space: any other form, such as `--root=<dir>`, stops `rcfd serve` with exit code 2.
 
 ## Errors
@@ -138,6 +139,9 @@ one call may start is bounded by `max_design_evaluations` (default 1000).
 - `design.compare {dir, indices | candidates}`
 - `design.propose {dir}`
 - `design.list_study {dir}`
+
+`design.run_map`, `design.run_study` and `design.evaluate` add `rules` to their result when a rule of `rcfd check` fired in a case the call
+ran (`docs/design-loop.md`, ADR 1407).
 
 The design ledger (ADR 0121):
 

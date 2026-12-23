@@ -23,7 +23,7 @@
 //! Limits: patches of one period each (a stator of another pitch is refused); planar or cylindrical patches; one interface.
 
 use crate::mesh::{Mesh, PatchKind, PeriodicRotation};
-use crate::motion::{mat_vec, moved_mesh, rotation_matrix, swept_volumes_about};
+use crate::motion::{mat_vec, moved_mesh, rotation_matrix, swept_volumes_cut, EdgeCut};
 use crate::non_conformal::{clip_polygon, shoelace, Chart, JoinReport, Registry};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -774,6 +774,11 @@ impl PeriodicSlidingInterface {
                 "periodic sliding interface: the offset must lie in [0, {p}) (one period; got {offset})"
             ));
         }
+        self.mesh_moved(offset)
+    }
+
+    /// [`mesh_at`](Self::mesh_at) for an offset of either sign below one period in size.
+    fn mesh_moved(&self, offset: f64) -> Result<PeriodicSlidingMesh> {
         let rotor = if offset == 0.0 {
             self.rotor.clone()
         } else {
@@ -806,6 +811,8 @@ impl PeriodicSlidingInterface {
             per: self.per,
             interface,
             wrap,
+            edge_cut: EdgeCut::default(),
+            either_way: false,
         })
     }
 }
@@ -814,27 +821,7 @@ impl PeriodicSlidingInterface {
     /// The image `k` and the reduced offset `r` in `[0, period())` of a turned offset `turned >= 0` (F-704, ADR 0634 R1):
     /// `turned = r + k . period()`, the rotor at `turned` being the image of the rotor at `r` moved by `k` periods.
     pub fn reduce(&self, turned: f64) -> Result<(i64, f64)> {
-        let p = self.period();
-        if !(turned.is_finite() && turned >= 0.0) {
-            return bad(format!(
-                "periodic sliding interface: the turned offset must be finite and not negative (got turned = {turned})"
-            ));
-        }
-        let mut k = (turned / p).floor() as i64;
-        let mut r = turned - k as f64 * p;
-        if r < 0.0 {
-            k -= 1;
-            r = turned - k as f64 * p;
-        } else if r >= p {
-            k += 1;
-            r = turned - k as f64 * p;
-        }
-        if !(r >= 0.0 && r < p) {
-            return bad(format!(
-                "periodic sliding interface: the turned offset {turned} cannot be reduced to one period"
-            ));
-        }
-        Ok((k, r))
+        reduced(turned, self.period())
     }
 
     /// The joined mesh with the rotor turned by `turned >= 0` from its reference position, any number of periods (F-704,
@@ -847,6 +834,58 @@ impl PeriodicSlidingInterface {
         m.image = k;
         Ok(m)
     }
+
+    /// The image `k` and the reduced offset `r` of a turned offset of either sign (F-1327, ADR 1398 D1): the whole periods
+    /// towards zero and what is left, of the sign of `turned`. For `turned >= 0` it is [`reduce`](Self::reduce); below zero
+    /// it is the mirror image of `reduce(-turned)`, so an offset of round-off on either side of zero is in the image 0.
+    pub fn reduce_either_way(&self, turned: f64) -> Result<(i64, f64)> {
+        reduced_either_way(turned, self.period())
+    }
+
+    /// [`mesh_turned`](Self::mesh_turned) for a rotor that may turn either way (F-1327, ADR 1398 D1): for `turned >= 0` the
+    /// same mesh; below zero the rotor stands behind the stator, `-period() < offset <= 0`, and the wrap is at the other
+    /// seam. A step between such meshes may re-image the rotor by one period in either sense.
+    pub fn mesh_turned_either_way(&self, turned: f64) -> Result<PeriodicSlidingMesh> {
+        let (k, r) = self.reduce_either_way(turned)?;
+        let mut m = self.mesh_moved(r)?;
+        m.image = k;
+        m.either_way = true;
+        Ok(m)
+    }
+}
+
+/// `turned = r + k . p` with `0 <= r < p` (ADR 0634 R1).
+fn reduced(turned: f64, p: f64) -> Result<(i64, f64)> {
+    if !(turned.is_finite() && turned >= 0.0) {
+        return bad(format!(
+            "periodic sliding interface: the turned offset must be finite and not negative (got turned = {turned})"
+        ));
+    }
+    let mut k = (turned / p).floor() as i64;
+    let mut r = turned - k as f64 * p;
+    if r < 0.0 {
+        k -= 1;
+        r = turned - k as f64 * p;
+    } else if r >= p {
+        k += 1;
+        r = turned - k as f64 * p;
+    }
+    if !(r >= 0.0 && r < p) {
+        return bad(format!(
+            "periodic sliding interface: the turned offset {turned} cannot be reduced to one period"
+        ));
+    }
+    Ok((k, r))
+}
+
+/// [`PeriodicSlidingInterface::reduce_either_way`] for the period `p` (F-1327, ADR 1398 D1).
+pub fn reduced_either_way(turned: f64, p: f64) -> Result<(i64, f64)> {
+    if turned < 0.0 {
+        let (k, r) = reduced(-turned, p)?;
+        Ok((-k, -r))
+    } else {
+        reduced(turned, p)
+    }
 }
 
 /// The joined mesh of a [`PeriodicSlidingInterface`] at one offset.
@@ -856,7 +895,7 @@ pub struct PeriodicSlidingMesh {
     pub mesh: Mesh,
     /// What the join did.
     pub report: PeriodicJoinReport,
-    /// Offset of the rotor.
+    /// Offset of the rotor (negative only from [`PeriodicSlidingInterface::mesh_turned_either_way`]).
     pub offset: f64,
     /// The image of the rotor (F-704, ADR 0634 R1): the rotor stands `image` periods further on than this mesh shows it
     /// (its turned offset is `offset + image . period`). `0` from [`PeriodicSlidingInterface::mesh_at`].
@@ -865,9 +904,23 @@ pub struct PeriodicSlidingMesh {
     per: Periodicity,
     interface: Vec<bool>,
     wrap: Vec<bool>,
+    edge_cut: EdgeCut,
+    either_way: bool,
 }
 
 impl PeriodicSlidingMesh {
+    /// Whether the mesh is of [`PeriodicSlidingInterface::mesh_turned_either_way`], on which a step may change the image by
+    /// `-1` as well as by `+1` (F-1327, ADR 1398 D2).
+    pub fn turns_either_way(&self) -> bool {
+        self.either_way
+    }
+
+    /// Cut the quads swept by the rotor's edges on the way to this mesh as `cut` says (F-1268, ADR 1353), as
+    /// [`SlidingMesh::set_edge_cut`](crate::sliding::SlidingMesh::set_edge_cut); by the point numbers unless this is called.
+    pub fn set_edge_cut(&mut self, cut: EdgeCut) {
+        self.edge_cut = cut;
+    }
+
     /// Number of rotor cells.
     pub fn n_rotor_cells(&self) -> usize {
         self.n_rotor_cells
@@ -992,7 +1045,7 @@ impl PeriodicSlidingMesh {
         let mv = self.per.mover(old_offset - self.offset);
         let back: Vec<Vec3> = self.mesh.points().iter().map(|&p| mv(p)).collect();
         let old = moved_mesh(&self.mesh, back)?;
-        let w = swept_volumes_about(&old, self.mesh.points(), None);
+        let w = swept_volumes_cut(&old, self.mesh.points(), None, self.edge_cut);
         Ok(w.into_iter()
             .enumerate()
             .map(|(f, x)| if self.is_rotor_face(f) { x } else { 0.0 })
