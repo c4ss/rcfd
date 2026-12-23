@@ -272,6 +272,9 @@ above (the fan-blade demonstration is F-387) are not repeated.
   6.2e-4, and modes about a nonlinear equilibrium (F-424); a follower-only reference load and an opt-in unsymmetric
   envelope LU (F-572); a hyperelastic sphere through its pressure maximum (F-649). Hinged cylindrical roof, Shell4 16
   x 16: limit load 2222.4 N against the published 2226.3 N of Sze, Liu and Lo (2004), 1.8e-3 below (F-610).
+  The roof of half that thickness through both limit loads and its snap-back, 24 x 24: limit loads within 3.4e-3 of the
+  published ones, deflections within 6.5e-3 (Shell4, Shell3; F-798, partial: one mesh-convergence row of Shell3 missed).
+  The model is a quarter, so an unsymmetric bifurcation is not seen.
 * Flutter and buckling about a nonlinear state with the full unsymmetric contribution tangents (F-676, F-677); a
   follower tip force on Beam2 (F-665); the pencil eigensolver reports normwise backward errors (F-664).
 * Linear transient on the transformation path and with prescribed motion histories (F-490, F-545). Nonlinear
@@ -318,7 +321,7 @@ Not built (todo):
   public coupled benchmark (the elastic flag, F-434).
 * Shells on the linear dynamic paths by default (F-982); they run on request (F-630). The existing smoothed-aggregation
   CG still refuses structures (F-640).
-* Held or waiting: F-462, F-678, F-658, F-694 (default or schema changes), F-798 (6.35 roof), F-655 (heavy record).
+* Held or waiting: F-462, F-678, F-658, F-694 (default or schema changes), F-655 (heavy record).
 
 Built, but the item is partial (a registered check missed, or the maintainer has not closed it):
 

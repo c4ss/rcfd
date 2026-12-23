@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1391",
+  "item": "F-798",
+  "base": "90e3237ad524efb7b5bbba1441f9d4dfb4c1fb59",
+  "status": "partial",
+  "note": "ADR 1391, 2026-12-23, partial: test-only. The path of the isotropic hinged roof of thickness 6.35 read from Sze, Liu and Lo (2004), Table 9d (36 pairs, two equal transcriptions), and traced by arc length through both limit points and the snap-back on quarter models. On the table's own 24 x 24 mesh: upper limit load Shell4 2.6e-4 and Shell3 1.8e-3 below 585.9, lower limit load 3.4e-3 and 2.9e-3 short of -386.4 (limit 2 percent); rising-branch deflections within 4.5e-3 and 6.4e-3 (limit 2 percent); the deflections at the two turns of the snap-back within 1.3e-3. Step-size and control rows met, 5 of 5 mutations caught. Every clause of the acceptance is met; one registered extra row is not: the differences of the Shell3 lower limit load do not shrink over meshes 12, 24, 48 (0.03, 0.25), nor over 24, 48, 96 (0.25, 0.28), and the cause is not found.",
+  "gap": "Every clause of the acceptance is met, but a registered mesh-convergence row is missed: the lower limit load of Shell3 moves by 0.25 and 0.28 (7e-4 of it) over meshes 24, 48, 96 and is not shown to settle. The diagnosis of amendment 1 failed; the shear stabilisation of Shell3 (its scale crosses the thickness near mesh 48) and the point load are suspected, neither tested.",
+  "follow_ups": []
+}

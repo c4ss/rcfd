@@ -465,8 +465,8 @@ fn heavy_shell3_meshes_12_24_48_known_miss() {
 
 /// ADR 1391 amendment 1: the lower limit load of Shell3 on mesh 96 against the recorded values of meshes 24 and 48.
 #[test]
-#[ignore = "ADR 1391 amendment 1, registered record (Shell3 on 96, about an hour); run once with --ignored"]
-fn c3d_shell3_mesh_96_lower_limit() {
+#[ignore = "ADR 1391 known miss (Shell3 on 96, half an hour): differences 0.245 and 0.283 over meshes 24, 48, 96"]
+fn c3d_shell3_mesh_96_lower_limit_known_miss() {
     const P_24: f64 = -385.2860;
     const P_48: f64 = -385.0407;
     let mut ck = Checks::new();

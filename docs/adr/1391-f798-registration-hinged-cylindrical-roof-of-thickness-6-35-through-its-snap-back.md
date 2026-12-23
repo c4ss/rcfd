@@ -121,3 +121,92 @@ The registered runs are made (addendum 1 will give them all). Every row is met b
 | C3d-2 `abs(P_96 / P_48 - 1)` | `<= 5e-3` | row C3b | 5e-4 |
 
 If C3d-1 is missed, the suspected cause is not supported and the sequence is reported as not shown to settle. This is a third heavy run; the size line expected two. Test `c3d_shell3_mesh_96_lower_limit`, ignored; `heavy_shell3_meshes_12_24_48` is renamed `heavy_shell3_meshes_12_24_48_known_miss`, its body unchanged.
+
+## Addendum 1 (2026-12-23): results
+
+Release profile, two test threads. The regular tests were run once at 76c5f83e5 (`run1-fast.log`, 155 s), the two heavy records once at the same test file (`run1-heavy.log`, 13 min), the check of amendment 1 once at b01f92c16 (`run2-c3d.log`, 27 min, one thread). No limit was changed and nothing was rerun for a better number. No trace needed a halving.
+
+Limit loads and deflections, `P` for the whole roof:
+
+| Mesh | Shell4 `P_U` | `P_L` | `W_1` | `W_2` | Shell3 `P_U` | `P_L` | `W_1` | `W_2` |
+|---|---|---|---|---|---|---|---|---|
+| Table 9d (24, S4R) | 585.9 | -386.4 | 17.008 | 14.451 | 585.9 | -386.4 | 17.008 | 14.451 |
+| 12 | 589.454 | -384.526 | 16.964 | 14.400 | 585.761 | -385.253 | 16.983 | 14.523 |
+| 16 | 587.317 | -384.933 | 16.991 | 14.420 | 585.235 | -385.311 | 17.003 | 14.491 |
+| 24 | 585.749 | -385.072 | 17.012 | 14.433 | 584.839 | -385.286 | 17.017 | 14.465 |
+| 48 | 584.739 | -384.871 | 17.025 | 14.441 | 584.535 | -385.041 | 17.026 | 14.450 |
+| 96 | | | | | 584.415 | -384.758 | 17.028 | 14.447 |
+
+| Row | Limit | Shell4 | Shell3 | Met |
+|---|---|---|---|---|
+| R0 | holds | 585.9, -386.4, 17.008, 14.451 | | yes |
+| **U** mesh 24 | `<= 2e-2` | 2.6e-4 | 1.8e-3 | yes |
+| **L** mesh 24 | `<= 2e-2` | 3.4e-3 | 2.9e-3 | yes |
+| **D** mesh 24 | `<= 2e-2` | 4.5e-3 | 6.4e-3 | yes |
+| **S** mesh 24 | holds | points 43, 92, 128, 139 of 249 | 43, 93, 129, 139 of 249 | yes |
+| W mesh 24, `W_1`, `W_2` | `<= 2e-2` | 2.3e-4, 1.3e-3 | 5.6e-4, 9.5e-4 | yes |
+| N mesh 24 | none, some, none | 0, 1, 0 | 0, 1, 0 | yes |
+| C upper limit, differences | shrink | 3.70, 1.01 | 0.92, 0.30 | yes |
+| C lower limit, differences | shrink | 0.546, 0.201 | **0.033, 0.245** | Shell4 yes, **Shell3 missed** |
+| Cb upper, lower | `<= 5e-3` | 1.7e-3, 5.2e-4 | 5.2e-4, 6.4e-4 | yes |
+| Q upper, lower, mesh 48 | `<= 2e-2` | 2.0e-3, 4.0e-3 | 2.3e-3, 3.5e-3 | yes |
+| H worst of `P_U`, `P_L`, step 2 and 1/2 | `<= 2e-3` | 7.7e-5 | 8.2e-5 | yes |
+| F mesh 16: U, L | `<= 2e-2` | 2.4e-3, 3.8e-3 | 1.1e-3, 2.8e-3 | yes |
+| F mesh 16: D; W | `<= 2e-2` | 5.4e-3; 9.9e-4, 2.2e-3 | 9.8e-3; 2.8e-4, 2.8e-3 | yes |
+| F mesh 16: S, N | holds | holds | holds | yes |
+| NC1 against the table | `> 2e-2` | 5.6e-2, 4.5e-2 | | yes |
+| NC1 scaling with `E` | `<= 1e-3` | 1.7e-5, 6.7e-6 | | yes |
+| NC2 clamped | no upper limit, or a miss | no limit up to the last load | | yes |
+| B library and existing tests | empty diff | empty | | yes |
+| **C3d-1** (amendment 1), 24, 48, 96 | shrink | | **0.245, 0.283** | **missed** |
+| C3d-2 | `<= 5e-3` | | 7.3e-4 | yes |
+
+Records. Observed order: Shell4 1.87 and 1.44, Shell3 1.60 for the upper limit and none for the lower. Largest distance of the 36 tabulated points from the path, in the scaled plane: 7.8e-3 (Shell4), 1.15e-2 (Shell3) on mesh 24. Against the parabola peaks of the table, mesh 24: Shell4 -1.8e-3, -5.9e-3; Shell3 -3.3e-3, -5.3e-3. The converged limit loads lie 0.2 to 0.4 percent below the tabulated ones: the table's mesh is not the outlier the lead asked about.
+
+### The miss
+
+Row C of the Shell3 lower limit is missed, and **the cause given in amendment 1 is not supported**: it predicted a step of 0.19 from mesh 48 to 96, and the step was 0.28, larger than the one before. The sequence is not shown to settle. What is known:
+
+- The steps are small: 6.4e-4 and 7.3e-4 of the load, against a limit of 2e-2. Should the drift go on at this rate, ten more halvings would leave the load 1.2 percent from the table. That is an extrapolation, not a bound.
+- The upper limit of the same runs does settle: steps 0.92, 0.30, 0.12. So do both limits of Shell4, on its three meshes. Shell4 was not run on 96.
+
+Two suspects, **neither tested**. (1) The shear stabilisation `t^2/(t^2 + alpha h^2)` of Shell3: the leg of the triangle is 10.6 on mesh 24, 5.3 on 48 and 2.6 on 96, beside a thickness of 6.35, so the factor changes most over just these meshes and the error is no power of `h` there. (2) The point load, whose field in a shear-flexible shell is singular, a logarithm giving equal steps per halving. The registration argued that this moves only the deflection; the argument treats it as a spring in series and may be too simple at the lower limit. Three runs would tell them apart: Shell4 on 96, Shell3 with the stabilisation removed, and a load spread over a fixed patch.
+
+Both missed tests stay as ignored records, `heavy_shell3_meshes_12_24_48_known_miss` and `c3d_shell3_mesh_96_lower_limit_known_miss`, limits intact.
+
+### Mutations
+
+On an archive copy, one at a time, the two tests on mesh 16 (`runmut.sh`, `mut_*.log`); the copy without a mutation passes. Five of five caught, by both tests:
+
+| Patch | Caught by |
+|---|---|
+| (plain) bending `t^3/11` | U 4.9e-2, L 2.4e-2, D 0.12 |
+| `_membrane` | U 0.14, L 0.11, D, W |
+| `_root` | the trace fails at point 1 |
+| `_table` | R0; L 7.6e-2 |
+| `_thickness` 6.5 | U 5.2e-2, D 0.11 (L not) |
+
+The numbers are those of Shell4.
+
+### Other checks and deviations
+
+- Existing tests on the same path: `sa_roof_published_f610` 2 passed, 1 ignored; `sa_arclength` 2 passed. `baseline_hashes` was not run: no library line changed. The rest of `rcfd-fem` and the workspace were not run.
+- After the runs only two names and two ignore texts changed in the test file; before the run of amendment 1 the stop of the trace was made an argument, with the same stop for all other rows.
+  The regular tests were run again on the final file as a regression (`final-fast.log`): 4 passed, every printed point of every path equal to the first run.
+- Actual size: partial; 0 further registrations (one amendment); 3 heavy runs; 1 question, to the lead; about 100000 bytes.
+
+### Decision
+
+**partial** by the registered rule: a row is missed. Clauses of the acceptance, each met: the tabulated path is recorded; both quarter models are traced through both limit points and the snap-back; both limit loads are within 2 percent (worst 3.4e-3); the rising branch is within its registered limit (worst 6.4e-3 of 2e-2). The convergence row is an addition of the registration, not a clause of the roadmap.
+
+### Question to the lead
+
+Should the open row keep F-798 partial? (a) Partial, with a registered diagnosis of the three runs above under this item; (b) done on the clauses, the diagnosis as an item of its own. Recommendation: (a), since the registered rule says partial, and the drift may concern Shell3 beyond this roof.
+
+### For the lead: roadmap entries
+
+> Proposed status: partial
+
+> ADR 1391, 2026-12-23, partial: test-only. The path of the isotropic hinged roof of thickness 6.35 read from Sze, Liu and Lo (2004), Table 9d (36 pairs, two equal transcriptions), and traced by arc length through both limit points and the snap-back on quarter models. On the table's own 24 x 24 mesh: upper limit load Shell4 2.6e-4 and Shell3 1.8e-3 below 585.9, lower limit load 3.4e-3 and 2.9e-3 short of -386.4 (limit 2 percent); rising-branch deflections within 4.5e-3 and 6.4e-3 (limit 2 percent); the deflections at the two turns of the snap-back within 1.3e-3. Step-size and control rows met, 5 of 5 mutations caught. Every clause of the acceptance is met; one registered extra row is not: the differences of the Shell3 lower limit load do not shrink over meshes 12, 24, 48 (0.03, 0.25), nor over 24, 48, 96 (0.25, 0.28), and the cause is not found.
+
+> Gap: Every clause of the acceptance is met, but a registered mesh-convergence row is missed: the lower limit load of Shell3 moves by 0.25 and 0.28 (7e-4 of it) over meshes 24, 48, 96 and is not shown to settle. The diagnosis of amendment 1 failed; the shear stabilisation of Shell3 (its scale crosses the thickness near mesh 48) and the point load are suspected, neither tested.
