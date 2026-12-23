@@ -4,6 +4,7 @@
 import { getRunAction as getF807Action } from '../../shared/actions/runs.js';
 import { getFirstRunAction } from '../../shared/actions/first.js';
 import { getSiteRunAction } from '../../shared/sites.js';
+import { fmtGlance } from '../../shared/glance.js';
 import type { RunEntry, RunRequest } from '../../shared/project.js';
 import { clock } from './model.js';
 
@@ -94,5 +95,5 @@ export function setEntries(text: string): string[] {
 /** Bytes as MB, one decimal below 10 MB. */
 function mb(bytes: number): string {
   const m = bytes / (1024 * 1024);
-  return `${m < 10 ? m.toFixed(1) : Math.round(m)} MB`;
+  return `${fmtGlance(m < 10 ? Math.round(m * 10) / 10 : Math.round(m))} MB`;
 }

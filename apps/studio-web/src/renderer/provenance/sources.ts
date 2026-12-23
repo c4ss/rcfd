@@ -2,6 +2,7 @@
 // the engine's answer it read the number from. Nothing here reads a file or computes a value; a unit is the engine's
 // string or the reason there is none (G2), and the reader named is the one that read the number.
 import type { Fact, NumberSource, ProjectNumberSource, SessionNumberSource } from '../../shared/provenance.js';
+import { glanceFigures } from '../../shared/glance.js';
 
 /** A stop of the time panel: a snapshot of the store (its index), or a residual sample of a run without fields. */
 export interface StopFacts {
@@ -263,7 +264,7 @@ export function residualValue(o: { run: string; equation: string; shown: string;
     step: null,
     file: `runs/${o.run}/residuals.jsonl`,
     readBy: `run_status (rcfd-mcp, read-only), last_residual.residuals.${o.equation}, the file’s last line`,
-    more: [['Rounded', 'by the Studio, to 3 significant figures']],
+    more: [['Rounded', `by the Studio, to ${glanceFigures(o.value)} significant figures`]],
   };
 }
 

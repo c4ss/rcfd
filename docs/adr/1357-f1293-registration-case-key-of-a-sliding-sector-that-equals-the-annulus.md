@@ -113,3 +113,10 @@ No limit changes. Details fixed while the tests were written:
 - The seam's diffusivity `pair` and the implicit partner are written in the sector's cases only; the annulus has no seam. The k and omega solves of D and S take the relative tolerance `1e-14` (`linear_tolerance`, which has no case key).
 - KC and KK are asserted as "above `1e-8`", so that the tests fail when a refusal of D4 is no longer needed. By D4 such a failure removes the refusal by an amendment; it is not a miss of the item.
 - The static refusal of `carry_interface_defect` cannot be tested on this branch, whose schema does not have the key; R2 tests the setter that F-1289's key calls. When both branches are merged, R1, R3 and the condition `sl_sector_as_annulus` need the row of `carry_interface_defect`.
+
+## Note 2 (2026-12-23, before any build and any run): merged with the code of F-1289
+
+The branch now holds F-1289's code at a254d7271, whose key `carry_interface_defect` is in the schema. As D3 and note 1 foresaw, the condition `sl_sector_as_annulus` and the rows R1 and R3 have it too. S1 compares with a254d7271. No limit changes. With the implicit partner alone `carry_interface_defect` stays allowed (F-1289's checks W1 to W4);
+only its combination with `sector_as_annulus` is refused. The count of case keys is 1053.
+
+The lead asked: if row U with the default seam diffusivity shows more than `1e-8`, a warning by name at `validate_case` and at the start of the run belongs to this item. It is registered in an amendment before it is written.

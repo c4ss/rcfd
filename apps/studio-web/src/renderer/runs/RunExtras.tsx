@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BUDGET_KEYS, BUDGET_KIND, type BudgetKey, type BudgetsOutcome, type RunLog, type RunnerBudgets } from '../../shared/run.js';
 import { Button, IconButton, NumberField, Quiet, StateMark } from '../ui/index.js';
+import { fmtGlance } from '../../shared/glance.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { useCommandHandlers } from '../commands/host.js';
 import { Traced, budgetInUse, budgetValue, openMember, residualValue } from '../provenance/index.js';
@@ -32,8 +33,8 @@ export function residualColumns(rows: readonly RunRow[]): string[] {
   return RESIDUAL_EQUATIONS.filter((k) => rows.some((r) => r.detail?.lastResidual?.[k] !== undefined));
 }
 
-/** A residual in three significant figures (1.23e-6); the engine's full value is the tooltip. */
-export const residualText = (v: number): string => v.toExponential(2);
+/** A residual as the glance formatter writes it (1.23e-6); the engine's full value is the tooltip. */
+export const residualText = fmtGlance;
 
 export function ResidualValue({ row, equation }: { row: RunRow; equation: string }) {
   const v = row.detail?.lastResidual?.[equation];

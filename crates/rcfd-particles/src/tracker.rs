@@ -186,6 +186,8 @@ struct Ctx<'a> {
     reaction: Option<&'a mut SurfaceReaction>,
     evap: Option<&'a mut Evaporation>,
     breakup: Option<&'a mut Breakup>,
+    /// Breakup momentum goes to the carrier (ADR 1338).
+    breakup_to_carrier: bool,
 }
 
 struct Injector {
@@ -211,6 +213,8 @@ pub struct Tracker {
     coupling: Option<Coupling>,
     /// The record was started with the droplet terms (ADR 0230 D1).
     droplet_exchange: bool,
+    /// The record gives the momentum of breakups to the carrier (ADR 1338).
+    breakup_to_carrier: bool,
     film: Option<Film>,
     erosion: Option<Erosion>,
     rough: Option<RoughWall>,
@@ -278,6 +282,7 @@ impl Tracker {
             thermal: None,
             coupling: None,
             droplet_exchange: false,
+            breakup_to_carrier: false,
             film: None,
             erosion: None,
             rough: None,
@@ -464,6 +469,14 @@ impl Tracker {
         let n = self.loc.mesh().n_cells();
         self.coupling = Some(Coupling::new(n));
         self.droplet_exchange = true;
+    }
+
+    /// Give the momentum of droplet breakups to the carrier (ADR 1338), off by default: with `on`, the normal momentum that a
+    /// breakup gives a parcel is taken from [`Coupling::impulse`] of the cell where the sub-step started, and
+    /// [`Coupling::breakup_impulse`] stays zero. The kinetic energy stays in [`Coupling::breakup_energy`]. It acts on the record
+    /// of [`Tracker::enable_droplet_exchange`] only; the particles do not change.
+    pub fn return_breakup_momentum(&mut self, on: bool) {
+        self.breakup_to_carrier = on;
     }
 
     /// The recorded exchange.
@@ -792,6 +805,7 @@ impl Tracker {
                 reaction: self.reaction.as_mut(),
                 evap: self.evaporation.as_mut(),
                 breakup: self.breakup.as_mut(),
+                breakup_to_carrier: self.breakup_to_carrier,
             };
             for (p, a) in self.particles[..n_old].iter_mut().zip(self.aux.iter_mut()) {
                 if p.state == State::Active {
@@ -821,6 +835,7 @@ impl Tracker {
                     reaction: self.reaction.as_mut(),
                     evap: self.evaporation.as_mut(),
                     breakup: self.breakup.as_mut(),
+                    breakup_to_carrier: self.breakup_to_carrier,
                 };
                 advance_particle(&self.loc, &opts, &self.actions, flow, p, a, &mut ctx, left)?;
             }
@@ -1177,10 +1192,14 @@ fn advance_particle(
                         let v_b = p.v;
                         break_up(bu, p, aux, &o, h, w_rel, &mut mass);
                         if let Some(cpl) = ctx.cpl.as_deref_mut() {
-                            // ADR 0230 D5: no carrier counterpart
+                            // ADR 0230 D5: no carrier counterpart, unless the caller asks for it (ADR 1338)
                             let dj = scale(sub(p.v, v_b), mass);
                             for k in 0..3 {
-                                cpl.breakup_impulse[k] += dj[k];
+                                if ctx.breakup_to_carrier {
+                                    cpl.impulse[cell0][k] -= dj[k];
+                                } else {
+                                    cpl.breakup_impulse[k] += dj[k];
+                                }
                             }
                             cpl.breakup_energy += 0.5 * mass * (dot(p.v, p.v) - dot(v_b, v_b));
                         }

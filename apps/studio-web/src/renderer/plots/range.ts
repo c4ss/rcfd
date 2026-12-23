@@ -1,6 +1,7 @@
 // Plot ranges and ticks (F-811). The rule: every range holds every value the plot draws (G3). A value the plot cannot
 // draw (not finite, or not above zero on a log scale) is not drawn, is counted, and the plot says so in words; it never
 // widens or narrows the range and is never clamped onto the edge. Pure code.
+import { fmtGlanceTick } from '../../shared/glance.js';
 
 /** What a plot draws of its series, in plot space (log10 of the value on a log scale). */
 export class Extent {
@@ -43,6 +44,7 @@ export class Extent {
   }
 }
 
+
 export interface Axis {
   /** The range in plot space; lo < hi, and every drawn value v has lo <= v <= hi. */
   readonly lo: number;
@@ -51,6 +53,8 @@ export interface Axis {
   readonly ticks: readonly number[];
   /** The text of each tick. */
   readonly labels: readonly string[];
+  /** The step of a linear axis whose ticks are on a grid (F-1152: each label is fmtGlanceTick of its tick and this). */
+  readonly step?: number;
 }
 
 /** 1, 2 or 5 times a power of ten, at least `raw` (raw > 0). */
@@ -60,17 +64,8 @@ export function niceStep(raw: number): number {
   return 10 * p;
 }
 
-/** A tick value as text: plain decimals for ordinary sizes, else d.ddde±x; tabular figures come from CSS. */
-export function tickLabel(v: number, step: number): string {
-  if (v === 0) return '0';
-  const a = Math.abs(v);
-  if (a >= 1e5 || a < 1e-3) {
-    const digits = Math.max(0, Math.min(6, Math.floor(Math.log10(a)) - Math.floor(Math.log10(step))));
-    return v.toExponential(digits).replace('e+', 'e');
-  }
-  const decimals = Math.max(0, Math.min(10, -Math.floor(Math.log10(step))));
-  return v.toFixed(decimals);
-}
+/** A tick value as text (F-1152: the glance formatter's, src/shared/glance.ts); tabular figures come from CSS. */
+export const tickLabel = fmtGlanceTick;
 
 /**
  * A linear axis that holds [lo, hi]: rounded out to a 1-2-5 step (about `target` intervals). A single value gets a
@@ -97,9 +92,11 @@ export function linearAxis(lo: number, hi: number, target = 4): Axis {
   }
   const ticks: number[] = [];
   const labels: string[] = [];
+  let grid = false;
   const first = Math.ceil(a / step);
   const count = Math.floor(b / step) - first;
   if (Number.isFinite(first) && Math.abs(first) < 2 ** 52 && count >= 0 && count <= 50) {
+    grid = true;
     for (let k = first; k <= first + count; k++) {
       const t = k * step;
       if (t < a || t > b || !Number.isFinite(t)) continue;
@@ -111,7 +108,7 @@ export function linearAxis(lo: number, hi: number, target = 4): Axis {
     ticks.push(a, b);
     labels.push(tickLabel(a, b - a || Math.abs(a)), tickLabel(b, b - a || Math.abs(b)));
   }
-  return { lo: a, hi: b, ticks, labels };
+  return { lo: a, hi: b, ticks, labels, ...(grid ? { step } : {}) };
 }
 
 /**

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test motion_diagnostics_f1077 n1_each_new_code_fires_on_its_seed_which_runs
+diff --git a/crates/rcfd-api/src/validate_case/motion_checks.rs b/crates/rcfd-api/src/validate_case/motion_checks.rs
+index c0a98995f..b52fa417a 100644
+--- a/crates/rcfd-api/src/validate_case/motion_checks.rs
++++ b/crates/rcfd-api/src/validate_case/motion_checks.rs
+@@ -414,7 +414,7 @@ pub(super) fn flow(settings: &Value, mesh: &Mesh, graph: &Value, input: &Input,
+         if !wet && !moving && !joined.iter().any(|l| l.loads() || off_rest(l)) {
+             k.give(
+                 "MO102",
+-                "warning",
++                "error",
+                 &format!("motions.{n}"),
+                 region,
+                 format!("nothing moves the solved motion '{n}': no fluid load, no load connector, no spring off its rest value and no initial speed; it stays at rest"),

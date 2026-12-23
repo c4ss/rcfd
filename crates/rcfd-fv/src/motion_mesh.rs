@@ -16,10 +16,7 @@ use crate::geometry::FvGeometry;
 use crate::pimple::sliding_bdf2::{OlderLevel, SlidingHistory};
 use crate::pimple::{PimpleSettings, PimpleSolver, StepInfo};
 use crate::region_dof::DofSystem;
-use crate::sixdof::{
-    patch_force_moment, patch_force_moment_face_viscosity, patch_force_moment_wall_gradient, Body, BodyState,
-    Integrator, Placement, QUAT_IDENTITY,
-};
+use crate::sixdof::{patch_force_moment_with, Body, BodyState, Integrator, Placement, WallLoad, QUAT_IDENTITY};
 use crate::sliding::{rotor_wall_conditions, sliding_step, turning_surface_gradients, PartCoupling, SlidingStep};
 use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
@@ -1060,11 +1057,15 @@ impl MeshTechnique for SlidingJoin {
 
     fn load(&self, s: &PimpleSolver, about: Vec3) -> Result<FluidLoad, String> {
         let patches = self.load_patches.as_ref().unwrap_or(&self.walls);
-        let (force, moment) = match &s.nu_face {
+        let load = WallLoad {
+            rho: self.rho,
+            nu: self.nu,
             // ADR 1273 D7: the face viscosity of the momentum equation under a turbulence model
-            Some(nu) => patch_force_moment_face_viscosity(&s.geom, &s.u, &s.p, self.rho, nu, patches, about)?,
-            None => patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, patches, about)?,
+            nu_face: s.nu_face.as_deref(),
+            wall_dpdn: None,
+            wall_stress: s.settings.wall_stress,
         };
+        let (force, moment) = patch_force_moment_with(&s.geom, &s.u, &s.p, &load, patches, about)?;
         Ok(FluidLoad { force, moment })
     }
 
@@ -1198,20 +1199,15 @@ impl MeshTechnique for MovingMesh {
 
     fn load(&self, s: &PimpleSolver, about: Vec3) -> Result<FluidLoad, String> {
         // ADR 0269 D2: the corrected wall pressure with the vector of the last step (none on the first)
-        let (force, moment) = if self.wall_pressure == WallPressure::PrescribedGradient && !self.wall_dpdn.is_empty() {
-            patch_force_moment_wall_gradient(
-                &s.geom,
-                &s.u,
-                &s.p,
-                self.rho,
-                self.nu,
-                &self.force_patches,
-                about,
-                &self.wall_dpdn,
-            )?
-        } else {
-            patch_force_moment(&s.geom, &s.u, &s.p, self.rho, self.nu, &self.force_patches, about)?
+        let corrected = self.wall_pressure == WallPressure::PrescribedGradient && !self.wall_dpdn.is_empty();
+        let load = WallLoad {
+            rho: self.rho,
+            nu: self.nu,
+            nu_face: None,
+            wall_dpdn: corrected.then_some(self.wall_dpdn.as_slice()),
+            wall_stress: s.settings.wall_stress,
         };
+        let (force, moment) = patch_force_moment_with(&s.geom, &s.u, &s.p, &load, &self.force_patches, about)?;
         Ok(FluidLoad { force, moment })
     }
 

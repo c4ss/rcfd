@@ -6,7 +6,7 @@
 // together, directly and with no easing: they all read the same stop.
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { RunSeries } from '../../shared/run.js';
-import { fmt, fmtResidual, Swatch } from '../plots/parts.js';
+import { SolverValue, fmt, fmtResidual, Swatch } from '../plots/parts.js';
 import { PlotFrame } from '../plots/PlotFrame.js';
 import type { Axis } from '../plots/range.js';
 import { SeriesData } from '../plots/series.js';
@@ -16,6 +16,7 @@ import { Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components';
 import { IconButton, Quiet, Select, StatePictogram, Toggle } from '../ui/index.js';
 import { Icon } from '../ui/Pictogram.js';
 import { IconToggle } from '../ui/IconToggle.js';
+import { SlotGlance } from '../ui/slots.js';
 import { useCommandHandlers } from '../commands/host.js';
 import '../plots/plots.css';
 import { PLAY_SPEEDS, counterText, flagText, fraction, labelAfter, nearestPosition, speedText, speedWords, valueText, type Band, type Position, type PlaySpeed } from './model.js';
@@ -58,7 +59,7 @@ const comparedStyle = (s: LineStyle): LineStyle => ({ role: 'text-2', width: 1, 
 /** F-815: the key of a compared run's series in a plot's map. */
 const comparedKey = (run: string, name: string): string => `${run} · ${name}`;
 
-const pct = (f: number): string => `${(Math.max(0, Math.min(1, f)) * 100).toFixed(4)}%`;
+const pct = (f: number): string => `${Math.round(Math.max(0, Math.min(1, f)) * 1e6) / 1e4}%`;
 
 /** The series of one kind as the plots hold them, rebuilt when the run's histories are read again (F-976: the canvas's plot and monitor panels too). */
 export function useSeriesMap(series: RunSeries | null, version: number, pick: (names: string[]) => Map<string, LineStyle>, kind: 'residual' | 'monitor', only?: string | null) {
@@ -90,6 +91,11 @@ function valueOf(v: CursorValue | undefined, format: (x: number) => string): str
     case 'error':
       return 'not read';
   }
+}
+
+/** `valueOf` as a view shows it: a value in its slot, else the words. */
+function ValueAt({ v }: { v: CursorValue | undefined }) {
+  return v?.kind === 'value' ? <SolverValue v={v.value} /> : <>{valueOf(v, fmt)}</>;
 }
 
 export function TimePanel(props: TimePanelProps) {
@@ -229,7 +235,7 @@ export function TimePanel(props: TimePanelProps) {
                       >
                         {b.state && <StatePictogram state={b.state} size={12} />}
                         {/* G22: a normal end shows its pictogram and where it ended; the state word is its name and tooltip */}
-                        {b.state === 'failed' || b.state === 'cancelled' || !b.label.includes(' · ') ? b.label : b.label.slice(b.label.indexOf(' · ') + 3)}
+                        {b.state === 'failed' || b.state === 'cancelled' || !b.label.includes(' · ') ? <SlotGlance>{b.label}</SlotGlance> : <SlotGlance>{b.label.slice(b.label.indexOf(' · ') + 3)}</SlotGlance>}
                       </span>
                     </div>
                   </div>
@@ -257,7 +263,9 @@ export function TimePanel(props: TimePanelProps) {
                       <Swatch style={style} />
                       <span className="tp-resid-name">{n}</span>
                       <span className="tp-resid-value">
-                        <ProvenanceOr source={valueProvenance(n, v, valueOf(v, fmtResidual), 'residual')}>{valueOf(v, fmtResidual)}</ProvenanceOr>
+                        <ProvenanceOr source={valueProvenance(n, v, valueOf(v, fmtResidual), 'residual')}>
+                          <ValueAt v={v} />
+                        </ProvenanceOr>
                       </span>
                     </li>
                   );
@@ -273,7 +281,7 @@ export function TimePanel(props: TimePanelProps) {
                         <span className="tp-resid-name">{n}</span>
                         <span className="tp-resid-value">
                           <TracedOr pkey={`tp-compared-${n}`} source={comparedProvenance(n, v)}>
-                            {valueOf(v, fmtResidual)}
+                            <ValueAt v={v} />
                           </TracedOr>
                         </span>
                       </li>
@@ -341,7 +349,7 @@ export function TimePanel(props: TimePanelProps) {
                 data-value={cursor.get(monitor)?.kind === 'value' ? String((cursor.get(monitor) as { value: number }).value) : undefined}
               >
                 <ProvenanceOr source={valueProvenance(monitor, cursor.get(monitor), valueOf(cursor.get(monitor), fmt), monitorEntry.kind)}>
-                  {valueOf(cursor.get(monitor), fmt)}
+                  <ValueAt v={cursor.get(monitor)} />
                 </ProvenanceOr>
               </output>
             </div>
@@ -400,7 +408,7 @@ export function TimePanel(props: TimePanelProps) {
         <output className="tp-counter" data-step={position?.step} data-snapshot={position?.snapshot ?? undefined} aria-live="off" data-words="data">
           {stop ? (
             <Provenance pkey="tp-counter" subject={{ kind: 'number', source: counterValue({ run: row.id, shown: counterText(index, positions, running), stop }) }}>
-              {counterText(index, positions, running)}
+              <SlotGlance>{counterText(index, positions, running)}</SlotGlance>
             </Provenance>
           ) : (
             counterText(index, positions, running)
@@ -483,7 +491,7 @@ function Scrubber({
       {p && (
         <span className="tp-line" style={{ left: pct(f) }}>
           <span className={`tp-flag${f < 0.18 ? ' tp-flag--right' : ''}`} data-words="data">
-            {flagText(p)}
+            <SlotGlance>{flagText(p)}</SlotGlance>
           </span>
         </span>
       )}

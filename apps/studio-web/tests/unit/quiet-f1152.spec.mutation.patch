@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/quiet-f1152.spec.ts --project=unit --grep W1
+diff --git a/apps/studio-web/tests/support/quiet-glance.ts b/apps/studio-web/tests/support/quiet-glance.ts
+index d9063f296..df382708f 100644
+--- a/apps/studio-web/tests/support/quiet-glance.ts
++++ b/apps/studio-web/tests/support/quiet-glance.ts
+@@ -30,7 +30,7 @@ const LONG_FLOAT = MACHINE.find(([what]) => what === 'long float')![1];
+ export function judgeWide(c: Collected, ceiling = INK_CEILING): Violation[] {
+   const out = judge(c, ceiling);
+   for (const t of c.texts) {
+-    if (!LONG_FLOAT.test(t.text) && numberTokens(t.text).some((n) => significantDigits(n) > 4)) out.push({ rule: 'machine', what: 'long float', text: t.text });
++    if (!LONG_FLOAT.test(t.text) && numberTokens(t.text).some((n) => significantDigits(n) > 5)) out.push({ rule: 'machine', what: 'long float', text: t.text });
+   }
+   return out;
+ }

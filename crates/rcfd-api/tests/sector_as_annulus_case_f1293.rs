@@ -261,6 +261,11 @@ fn refused() -> Vec<(&'static str, String, &'static str)> {
             change(&base, NO_KEY, &format!("{NO_KEY}\nkeep_interface_flux = true")),
             "keep_interface_flux",
         ),
+        (
+            "the carried interface defect",
+            change(&base, NO_KEY, &format!("{NO_KEY}\ncarry_interface_defect = true")),
+            "carry_interface_defect",
+        ),
     ]
 }
 

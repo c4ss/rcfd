@@ -405,6 +405,7 @@ impl Workspace {
             Err(e) => return Err(err(INTERNAL, format!("import_mesh: {src_rel}: {e}"))),
         };
         // read first: nothing is written for a source no reader reads
+        let mut dropped = Vec::new(); // ADR 1339: what the Fluent, CGNS and Exodus II readers leave out, by kind
         let (mesh, notes, format, files, folder, tags) = if meta.is_dir() {
             let sub = format!("{src_rel}/polyMesh");
             let dir = match self.project.resolve(&sub) {
@@ -426,7 +427,7 @@ impl Workspace {
                 }
             }
             (mesh, Vec::new(), "openfoam", files, true, Tags::default())
-        } else if let Some((bytes, mesh, notes, tags)) = self.read_exodus(&src, &src_rel)? {
+        } else if let Some((bytes, mesh, notes, tags)) = self.read_exodus(&src, &src_rel, &mut dropped)? {
             // F-1036 (ADR 0951 D8): an Exodus II file, before the Fluent and Gmsh family rule
             let name = src
                 .file_name()
@@ -462,8 +463,9 @@ impl Workspace {
         } else if rcfd_io::cgns::claims_file(&src) {
             // F-1232 (ADR 1242 D4): a `.cgns` file with the HDF5 signature, before the Fluent and Gmsh family rule
             let bytes = atomic::read(&src).map_err(perr)?;
-            let mesh = rcfd_io::cgns::read_bytes(bytes.clone())
+            let (mesh, left_out) = rcfd_io::cgns::read_bytes_with_dropped(bytes.clone())
                 .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))?;
+            dropped = left_out;
             let name = src
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -471,12 +473,13 @@ impl Workspace {
             (mesh, Vec::new(), "cgns", vec![(name, bytes)], false, Tags::default())
         } else {
             let bytes = atomic::read(&src).map_err(perr)?;
-            let (mesh, notes) = rcfd_io::read_msh_with_notes(&src).map_err(|e| {
+            let (mesh, notes, left_out) = rcfd_io::read_msh_with_dropped(&src, &mut None).map_err(|e| {
                 err(
                     VALIDATION,
                     format!("import_mesh: {src_rel}: no mesh reader reads it: {e}"),
                 )
             })?;
+            dropped = left_out;
             // the family rule of rcfd_io::read_msh_with_notes
             let first = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
             let fluent = first == Some(b'(') || bytes.starts_with(&[0x1f, 0x8b]) || bytes.starts_with(b"\x89HDF");
@@ -532,7 +535,8 @@ impl Workspace {
         let target = self.project.resolve(&target_rel).map_err(perr)?;
         // ADR 0990 D2 to D5: the warnings and the sidecar, made before anything is written
         let census = (format == "gmsh").then(|| import_report::census(&files[0].1));
-        let warnings = import_report::warnings(census.as_ref(), &mesh, format == "gmsh");
+        let mut warnings = import_report::warnings(census.as_ref(), &mesh, format == "gmsh");
+        warnings.extend(import_report::dropped_elements(&dropped));
         let sidecar_rel = format!("{target_rel}{SIDECAR_SUFFIX}");
         let sidecar_path = self.project.resolve(&sidecar_rel).map_err(perr)?;
         // a hash that cannot be made (over the caps of `filehash`) is recorded as null; the import goes on as before
@@ -645,7 +649,12 @@ impl Workspace {
 
     /// The bytes, mesh and notes of an Exodus II file (F-1036, ADR 0951 D8), or `None` for a file the Exodus reader does
     /// not claim.
-    fn read_exodus(&self, src: &Path, src_rel: &str) -> Result<Option<ExodusRead>, RpcError> {
+    fn read_exodus(
+        &self,
+        src: &Path,
+        src_rel: &str,
+        dropped: &mut Vec<(String, usize)>,
+    ) -> Result<Option<ExodusRead>, RpcError> {
         let bytes = atomic::read(src).map_err(perr)?;
         if !rcfd_io::exodus::claims(src, &bytes) {
             return Ok(None);
@@ -653,6 +662,7 @@ impl Workspace {
         let (mesh, report) = rcfd_io::exodus::read_bytes_with_report(&bytes)
             .map_err(|e| err(VALIDATION, format!("import_mesh: {src_rel}: {e}")))?;
         let tags = exodus_tags(&report);
+        *dropped = report.dropped;
         Ok(Some((bytes, mesh, report.notes, tags)))
     }
 

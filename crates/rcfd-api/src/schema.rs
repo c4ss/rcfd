@@ -1018,6 +1018,18 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("gradient", &["gradient", "face_flux"]).doc("Cell velocity correction of the steady simple/simplec solver after the pressure solve (ADR 0084): gradient (default) subtracts rAtU times the Green-Gauss gradient of the new pressure; face_flux keeps the old-pressure gradient and adds the reconstruction of the face flux correction (only the pressure change the face fluxes carry). Both give the same converged solution; face_flux removes the period-two pressure mode that makes simplec diverge on strongly non-orthogonal meshes (uniformly sheared cells from 55 to 60 degrees at alpha_p = 1). Any other algorithm is an error"),
         )
         .field(
+            "wall_loads",
+            Schema::object()
+                .optional()
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("How the loads and the shear of walls are evaluated (F-1271, ADR 1313): the force, moment and force_coefficient reports, the fluid load of a solved motion or body, the wall of [cosim], and wall_shear and wall_y_plus of postprocessing. Absent = stress = \"owner_cell\". Refused with the compressible, multiphase and variable-density solvers, which have no such loads")
+                .field(
+                    "stress",
+                    Schema::enumeration("owner_cell", &["owner_cell", "wall_velocity"]).doc("Where the velocity gradient along the wall is taken from. owner_cell: the wall cell; wall_shear then has no transposed part of the stress. wall_velocity: the velocity of the wall itself, for a curved wall that moves along itself, such as a turning shaft or a casing in the rotating frame. The flow is the same, unless a solved motion follows the load"),
+                ),
+        )
+        .field(
             "pressure_lag_check",
             Schema::enumeration("warn", &["warn", "raise", "off"]).doc("PISO/PIMPLE pressure-lag check (ADR 0073 B4, ADR 0077), made only with n_correctors = 1: one estimate of the per-step amplification of the lagged pressure error (step 1; step 2 with bdf2/bdf2_bounded); warn emits a located warning event when it reaches 1 (the solution is unchanged), raise stops the run (state diverged, exit 6), off skips the estimate. With n_correctors >= 2 and corrector_control = fixed, rcfd check, --check-only and rcfd run make the same estimate once before the run on a copy of the solver and warn (rule SV301, ADR 0156) when it reaches 1.3; off skips that too. Not used by the fractional step or dynamic meshes"),
         )

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-particles --target-dir target/mutation --test breakup_momentum_f323 spray_momentum_is_conserved_without_a_breakup_residual
+diff --git a/crates/rcfd-particles/src/tracker.rs b/crates/rcfd-particles/src/tracker.rs
+index 6340c8a49..e8eb4f1fd 100644
+--- a/crates/rcfd-particles/src/tracker.rs
++++ b/crates/rcfd-particles/src/tracker.rs
+@@ -1196,7 +1196,7 @@ fn advance_particle(
+                             let dj = scale(sub(p.v, v_b), mass);
+                             for k in 0..3 {
+                                 if ctx.breakup_to_carrier {
+-                                    cpl.impulse[cell0][k] -= dj[k];
++                                    cpl.impulse[cell0][k] += dj[k];
+                                 } else {
+                                     cpl.breakup_impulse[k] += dj[k];
+                                 }

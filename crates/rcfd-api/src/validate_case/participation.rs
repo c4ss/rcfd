@@ -24,9 +24,8 @@ pub const ROLE_FEATURES: [(&str, &str); 4] = [
 ];
 
 /// The keys that give a role and are read beside the schema, so that they cannot be features of the registry yet: physics,
-/// role, path and region kind (ADR 1279 D5; the rigid element set of F-1121, ADR 1284 D7; the load-only one of F-1122, ADR 1285).
-const BESIDE_SCHEMA: [(&str, &str, &str, &str); 3] = [
-    ("solid", "rigid", "rigid_sets.{name}.element_set", "element_set"),
+/// role, path and region kind (ADR 1279 D5; the load-only element set of F-1122, ADR 1285).
+const BESIDE_SCHEMA: [(&str, &str, &str, &str); 2] = [
     ("solid", "excluded", "mesh.excluded_sets", "element_set"),
     ("solid", "load_only", "load_only.{name}.element_set", "element_set"),
 ];
@@ -420,6 +419,6 @@ mod tests {
             println!("E2 {role}: {name} ({}), {:?}", f.case, f.attachments);
             assert!(!f.attachments.is_empty(), "{name} names no region");
         }
-        assert_eq!((rules("flow").len(), rules("solid").len()), (3, 1));
+        assert_eq!((rules("flow").len(), rules("solid").len()), (3, 2));
     }
 }

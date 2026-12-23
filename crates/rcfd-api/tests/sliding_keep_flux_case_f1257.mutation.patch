@@ -3,8 +3,8 @@ diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/slidin
 index d19dcb9de..52c85c2e8 100644
 --- a/crates/rcfd-api/src/sim/sliding.rs
 +++ b/crates/rcfd-api/src/sim/sliding.rs
-@@ -1169,9 +1169,9 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
-         run.set_coupling(coupling).map_err(|e| diag(MOTION, e))?;
+@@ -1113,7 +1113,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+             .map_err(|e| diag("solver.time_scheme", e))?;
      }
      // F-1257, ADR 1327 D1: this key too
 -    if super::get_b(case, KEEP_INTERFACE_FLUX) {
@@ -12,5 +12,3 @@ index d19dcb9de..52c85c2e8 100644
          sim.set_sliding_keep_interface_flux(true)
              .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
      }
-     Ok(sim)
- }

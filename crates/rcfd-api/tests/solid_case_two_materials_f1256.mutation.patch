@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_two_materials_f1256 w1_e2_a1_a2_a3_n1_the_bar_in_parallel
+diff --git a/crates/rcfd-post/src/solid_output.rs b/crates/rcfd-post/src/solid_output.rs
+index 6e584fb0f..4c80a6637 100644
+--- a/crates/rcfd-post/src/solid_output.rs
++++ b/crates/rcfd-post/src/solid_output.rs
+@@ -135,7 +135,7 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
+     for of_materials in &nodal {
+         let governing = of_materials
+             .iter()
+-            .reduce(|a, b| if von_mises(b) > von_mises(a) { b } else { a });
++            .reduce(|a, b| if von_mises(b) < von_mises(a) { b } else { a });
+         match governing {
+             Some(s) => {
+                 stress.extend_from_slice(s);

@@ -14,6 +14,7 @@ import {
 } from 'react-aria-components';
 import { cx } from './cx.js';
 import { Icon } from './Pictogram.js';
+import { SlotGlance } from './slots.js';
 
 export interface SelectOption {
   id: string;
@@ -21,6 +22,8 @@ export interface SelectOption {
   label: string;
   /** Shown before the label (a state pictogram, for example). Decorative. */
   lead?: ReactNode;
+  /** F-1152: the label holds numbers written by the glance formatter (src/shared/glance.ts). */
+  glance?: boolean;
   isDisabled?: boolean;
 }
 
@@ -69,7 +72,7 @@ export function Select({ label, description, options, selected, onChange, placeh
               {({ isSelected }) => (
                 <>
                   {o.lead}
-                  <span className="ui-option-label">{o.label}</span>
+                  <span className="ui-option-label">{o.glance ? <SlotGlance>{o.label}</SlotGlance> : o.label}</span>
                   {isSelected && <Icon name="check" className="ui-option-check" />}
                 </>
               )}

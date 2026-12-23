@@ -1,6 +1,8 @@
 // Small pieces the residual and monitor plots share (F-811): the no-series sentence with its pictogram, a legend swatch
 // that draws the line's own dash pattern, and number formatting.
+import { fmtGlance } from '../../shared/glance.js';
 import { StatePictogram, type RunState } from '../ui/index.js';
+import { SlotValue } from '../ui/slots.js';
 import type { LineStyle } from './style.js';
 
 /** A run without a series of this kind: the run's pictogram and the reason in words (G6, G8). */
@@ -22,18 +24,17 @@ export function Swatch({ style }: { style: LineStyle }) {
   );
 }
 
-/** A solver value as text: 4 significant figures, exponent form outside 1e-3 .. 1e5; "not finite" for NaN and infinities. */
+/** A solver value as text, by the glance formatter (F-1152); "not finite" for NaN and infinities. */
 export function fmt(v: number): string {
-  if (!Number.isFinite(v)) return 'not finite';
-  if (v === 0) return '0';
-  const a = Math.abs(v);
-  return a >= 1e-3 && a < 1e5 ? String(Number(v.toPrecision(4))) : v.toExponential(3).replace('e+', 'e');
+  return Number.isFinite(v) ? fmtGlance(v) : 'not finite';
 }
 
-/** A residual as text: 3 significant figures in exponent form. */
-export function fmtResidual(v: number): string {
-  if (!Number.isFinite(v)) return 'not finite';
-  return v.toExponential(2).replace('e+', 'e');
+/** A residual as text: as every other value (F-1152). */
+export const fmtResidual = fmt;
+
+/** A solver value as a view shows it: `fmt`'s text in its slot. */
+export function SolverValue({ v }: { v: number }) {
+  return Number.isFinite(v) ? <SlotValue value={v} /> : 'not finite';
 }
 
 /** The abscissa's caption from the reply's x_label. */

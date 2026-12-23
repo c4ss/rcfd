@@ -125,6 +125,13 @@ pub fn schema() -> Schema {
                 .doc("Keep the old flux and its Rhie-Chow defect on the interface faces in a step in which the rotor does not turn (F-1257, ADR 1327; the opt-in of ADR 1292): a rotor at rest is then the run without [mesh.sliding]. A turning step is the same with and without it; the first turning step after a rest gets a pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst; no effect with [dynamic_mesh.wall_displacement]. Not with the planar slider, solver.rhie_chow.step_consistent or time_advance = fractional_step. false = as before"),
         )
         .field(
+            "carry_interface_defect",
+            Schema::boolean(false)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Give the new interface faces of every step the old Rhie-Chow defect of the faces they overlap, per area (F-1289, ADR 1356; the opt-in of ADR 1340). With keep_interface_flux too, a rotor that starts smoothly after a rest has no pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst. Not with the planar slider, [dynamic_mesh.wall_displacement], solver.rhie_chow.step_consistent or time_advance = fractional_step. false = the defect is dropped"),
+        )
+        .field(
             "sector_as_annulus",
             Schema::boolean(false)
                 .hash_omit_default()
@@ -389,6 +396,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
     out.extend(check_keep_interface_flux(case));
+    out.extend(check_carry_interface_defect(case));
     out.extend(check_sector_as_annulus(case, generator == SECTOR_GENERATOR));
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
     if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
@@ -528,6 +536,41 @@ fn check_keep_interface_flux(case: &Case) -> Vec<Diagnostic> {
     .collect()
 }
 
+/// Path of the key that carries the interface defect over the turning steps (F-1289, ADR 1356).
+const CARRY_INTERFACE_DEFECT: &str = "mesh.sliding.carry_interface_defect";
+
+/// `carry_interface_defect = true` with what ADR 1340 D7 refuses (ADR 1356 D2), each at the key; the registry condition
+/// `sl_carry_interface_defect` says the same. A run with deforming walls never reaches the library's switch.
+fn check_carry_interface_defect(case: &Case) -> Vec<Diagnostic> {
+    if !super::get_b(case, CARRY_INTERFACE_DEFECT) {
+        return Vec::new();
+    }
+    [
+        (is_planar(case), "the planar slider (mesh.generator = \"box_2d\")"),
+        (
+            sliding_deforming::present(case),
+            "deforming rotor walls ([dynamic_mesh.wall_displacement])",
+        ),
+        (
+            super::get_b(case, "solver.rhie_chow.step_consistent"),
+            "solver.rhie_chow.step_consistent = true",
+        ),
+        (
+            get_s(case, "solver.time_advance") == "fractional_step",
+            "solver.time_advance = \"fractional_step\"",
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            CARRY_INTERFACE_DEFECT,
+            format!("carry_interface_defect = true together with {what} is not available (ADR 1340); remove carry_interface_defect or that setting"),
+        )
+    })
+    .collect()
+}
+
 /// Path of the key that makes a sliding sector equal the full annulus (F-1293, ADR 1357).
 const SECTOR_AS_ANNULUS: &str = "mesh.sliding.sector_as_annulus";
 
@@ -537,8 +580,7 @@ pub(super) fn sector_as_annulus(case: &Case) -> bool {
 }
 
 /// `sector_as_annulus = true` where it does not apply or cannot hold (ADR 1357 D2, D4), each at the key; the registry condition
-/// `sl_sector_as_annulus` says the same but for `carry_interface_defect`, whose key is F-1289's (ADR 1356): until the schema has
-/// it, its path reads false here.
+/// `sl_sector_as_annulus` says the same.
 fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
     if !sector_as_annulus(case) {
         return Vec::new();
@@ -567,10 +609,7 @@ fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
             "solver.time_advance = \"fractional_step\"",
         ),
         (on(KEEP_INTERFACE_FLUX), "keep_interface_flux = true"),
-        (
-            on("mesh.sliding.carry_interface_defect"),
-            "carry_interface_defect = true",
-        ),
+        (on(CARRY_INTERFACE_DEFECT), "carry_interface_defect = true"),
     ]
     .into_iter()
     .filter(|x| x.0)
@@ -1227,6 +1266,16 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         sim.set_sliding_time_scheme(rcfd_fv::ddt::TimeScheme::Bdf2)
             .map_err(|e| diag("solver.time_scheme", e))?;
     }
+    // F-1257, ADR 1327 D1: this key too
+    if super::get_b(case, KEEP_INTERFACE_FLUX) {
+        sim.set_sliding_keep_interface_flux(true)
+            .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
+    }
+    // F-1289, ADR 1356 D1: and this one
+    if super::get_b(case, CARRY_INTERFACE_DEFECT) {
+        sim.set_sliding_carry_interface_defect(true)
+            .map_err(|e| diag(CARRY_INTERFACE_DEFECT, e))?;
+    }
     // F-1067, ADR 1314: the motion's implicit coupling
     if let Some(run) = sim.sliding.as_mut().filter(|_| coupling.is_some()) {
         run.set_coupling(coupling).map_err(|e| diag(MOTION, e))?;
@@ -1235,11 +1284,6 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     if let Some(s) = sim.pimple_solver_mut().filter(|_| sector_as_annulus(case)) {
         s.settings.coupled_non_orth = true;
         s.settings.sliding_seam_ddt = true;
-    }
-    // F-1257, ADR 1327 D1: this key too
-    if super::get_b(case, KEEP_INTERFACE_FLUX) {
-        sim.set_sliding_keep_interface_flux(true)
-            .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
     }
     Ok(sim)
 }

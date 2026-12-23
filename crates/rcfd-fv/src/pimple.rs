@@ -311,6 +311,10 @@ pub struct PimpleSettings {
     /// pressure equation does, and not only where it is zero to the last bit. The explicit non-orthogonal diffusion of the
     /// normal velocity on the plane is then there whatever the rounding of the face normal (F-1044, ADR 1297). Default off.
     pub rounded_symmetry: bool,
+    /// Where the loads read from this solver (body motions, motions of a sliding rotor and of a rotating frame) take the
+    /// velocity gradient along the wall from (F-1271, ADR 1313). No equation of the solver reads it. Default
+    /// [`WallStress::OwnerCell`](crate::sixdof::WallStress::OwnerCell).
+    pub wall_stress: crate::sixdof::WallStress,
 }
 
 /// The outer iterations of one step with `PimpleSettings::outer_pressure_tolerance` (F-536, ADR 0458 C2).
@@ -1232,6 +1236,7 @@ impl PimpleSettings {
             fractional_body_force: false,
             conservative_non_orth_flux: false,
             rounded_symmetry: false,
+            wall_stress: crate::sixdof::WallStress::OwnerCell,
         }
     }
 

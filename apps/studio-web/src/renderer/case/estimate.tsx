@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { dispatch } from '../actions/index.js';
 import { EngineRecovery } from '../help/Recovery.js';
 import { StatePictogram } from '../ui/index.js';
+import { SlotGlance } from '../ui/slots.js';
 import { estimateOf, estimateParts, estimateWords, num, obj, type Estimate } from './estimateModel.js';
 
 
@@ -39,9 +40,9 @@ export function RunEstimate({ session, changes }: { session: string; changes: nu
   const words = estimateWords(est);
   return (
     <div className="ce-estimate">
-      <p className="st-small" data-words="data" title={words} aria-label={words}>
-        {estimateParts(est).join(' · ')}
-      </p>
+      <div className="st-small" data-words="data" title={words} role="note" aria-label={words}>
+        <SlotGlance>{estimateParts(est).join(' · ')}</SlotGlance>
+      </div>
       {est.warning && (
         <p className="ce-refused" role="status" data-words="exception">
           <StatePictogram state="failed" />
