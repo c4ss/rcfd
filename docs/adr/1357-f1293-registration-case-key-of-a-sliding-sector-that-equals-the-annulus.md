@@ -188,3 +188,73 @@ The machine-readable fix stays with the diffusivity alone: a program that applie
 | W5 | every message of the settings of W1 | holds `set <path> = <value>` and "accept"; with that value set in the case, no `SV304` | the lead's words | as stated | exact | code verification |
 
 Mutation MV: the message for the convection names `quick`: W5. When the warning fires and every number of a run stay as they are, but library code changes, so the corrected run repeats all rows of the three test files, B2 included.
+
+## Addendum 1: results (2026-12-23)
+
+The rows ran once as registered on 51d0f28cf, again on 024031ccc after amendment 1 and on 7077ddf46 after amendments 2 and 3, with the same digits in every number printed below. B2, S1, S2, Q and the mutations are of 7077ddf46. `G` is the largest velocity difference from the annulus over the rotor speed.
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| K1; K2 | equal bits; differ | equal in 12 steps of six cases, 5 to 10 quantities; velocity, pressure and flux differ without the key | yes |
+| G1 `G` laminar; SST | `1e-8` | `3.4e-13`; `3.4e-13` | yes |
+| G2 without the key | above `1e-8` | `2.8e-4`; `2.8e-4` | yes |
+| D0 | `1e-9`; `1e-12` | asserted, no number printed | yes |
+| D1 `G` laminar; SST with k, omega | `1e-8` each | `6.1e-13`; `5.8e-13`, `3.0e-13`, `2.3e-13` | yes |
+| D2 without the key | above `1e-8` | `1.7e-3`; `1.2e-3` | yes |
+| D3 pressure with the key; without | recorded | `1.3e-11`; `6.9e-3` (SST `1.5e-11`; `6.9e-3`) | |
+| DS a rotor that stops and starts | `1e-8` | `2.6e-13`, pressure `4.3e-12` | yes |
+| KC defect carried, the two opt-ins; without them | decides D4 | laminar `2.9e-4`; `4.3e-4`. SST `2.7e-4`; `4.3e-4` | refusal stays |
+| KK flux kept | decides D4 | `2.9e-4`, pressure `2.3e-3` | refusal stays |
+| R1, R2, R3 | as stated | as stated | yes |
+| B1 | equal | equal | yes |
+| B2 | 0 failed | 17 files, 118 passed, 0 failed, 21 ignored, none edited | yes |
+| S1 | one property more | one, `mesh.sliding.sector_as_annulus`, against a254d7271 | yes |
+| S2 | 0 failed | rcfd-api 940, rcfd-cli 37, rcfd-mcp 301, rcfd-runner 8, rcfd-workspace 42, `docs_site` 2 passed, 0 failed, 163 ignored; Studio unit tests 581 passed, 0 failed, 29 skipped. On 024031ccc it missed (amendment 2) | yes |
+| W1, W2 | as stated | as stated | yes |
+| W4 | above `1e-8` exactly where `SV304` fires | 23 settings: `3.2e-13` to `4.5e-13` where silent, `3.7e-5` to `1.8e-2` where it fires | yes |
+| W3 | as stated | `SV304` before the first iteration, none with `pair` | yes |
+| W5 | as stated | 26 settings, each value silences the warning | yes |
+| Q | clean | rustfmt and clippy clean; `process_report.py --check` names `docs/adr/index.md` and `docs/reference-data.md`, the two pages of the base (ADR 1356) | yes |
+| U with the key; without | recorded | `linear_upwind` `2.8e-3`; `3.0e-3`. Consistent correctors `3.7e-5`; `6.6e-4`. Step-consistent `4.2e-13`; `6.7e-4`. SST, the owner's diffusivity `4.8e-5`; `6.7e-4` | |
+
+**The reference.** Every row compares the sector with the full annulus on the same mesh, step and settings, so no order in time or error of a reference enters. The finding of ADR 1356 addendum 1, that its reference (one conformal block, two outer iterations) has the first order in time only, does not touch them; it also means that being equal to the annulus says nothing about the accuracy of either.
+
+**Deviations.** Amendments 1 and 2. W1 and W4 name 12 convection schemes; the list has 14, and all were run. Two first starts did not compile. The first run of B2 and S2 was stopped and started again because it built without `--release`; nothing had run in it.
+
+The Studio's inventory was written by hand with the code; the unit test that compares it with the built engine passes (1053 case keys, 1489 entries). The search of S2 is the pattern of ADR 1327; its hits in rcfd-fv, rcfd-io, rcfd-mesh and rcfd-post are other functions called `check` and were left out, as there.
+
+**Mutations**, seven of seven caught; the control passed first in the same copy.
+
+| Mutation | Failed |
+| --- | --- |
+| MK1 | K1, G1, D1 as named; DS and W4 too |
+| MK2 | G1, D1 as named; K1, DS and W4 too |
+| MK3 | R1, R3 |
+| MK4 | R3 |
+| MK5 | R2 |
+| MW | W1, W2, W3, W4 as named; W5 too |
+| MV | W5 |
+
+**By clause.** (a) K1, R1. (b) G1: holds, with the convection of the order case. (c) R1 to R3. (d) B1, B2, S1. (e) measured and refused: the wrap pairs get no defect, so the sector is 2.7e-4 to 2.9e-4 from the annulus. (f) D1 and DS.
+
+**What the key does not do.** With `linear_upwind`, the default convection of a case, the sector is `2.8e-3` from the annulus, nearly as far as without the key (`3.0e-3`). `SV304` and the page say so, with the two choices of the user. The evidence is two meshes and two Reynolds numbers, all laminar flow or k-omega SST at low Reynolds number.
+
+Size (actual): done; 0; 1; 0; about 450000
+
+**Decision by the rule: done.** Every row with a limit is met in its registered run, except S2, met in the corrected run of amendment 2; KC, KK, D3 and U are recorded; both refusals stay; every mutation is caught.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1357, 2026-12-23, done: [mesh.sliding] sector_as_annulus (a boolean, absent by default) switches on the two opt-ins of ADR 1350, coupled_non_orth and sliding_seam_ddt, for a sector pair with solver.periodic_partner = "implicit". With it the sector is the full annulus to 3.4e-13 of the rotor speed on the order case of ADR 1341 and to 6.1e-13 on a second mesh and Reynolds number, laminar and with k-omega SST (limit 1e-8); without it 2.8e-4 and 1.7e-3. A rotor that stops and starts agrees too. This holds with the convection schemes upwind, central and blended. With the others, the default linear_upwind among them (2.8e-3), the full viscous stress, the consistent correctors or the seam's default diffusivity it does not; the key is allowed there and the new warning SV304 names the setting, the value that keeps the promise and the size of the difference. keep_interface_flux and carry_interface_defect are measured (2.7e-4 to 2.9e-4) and refused beside it. A case without the key keeps its bits, its hash and its schema apart from the new key. Seven of seven mutations caught.
+
+> Follow-up `sector-coupled-faces-gradient-schemes` (The convection schemes with a gradient on the coupled faces of a sector as on internal faces; after F-1293): Every limit not stated here is registered in the ADR before the run. An opt-in gives the periodic faces of a sector (side seams and wrap pairs) the convection scheme's own deferred correction, with the gradient and the far cell turned from the partner's side, in place of the central correction that convection.rs gives them now. With it and [mesh.sliding] sector_as_annulus = true, the sector equals the full annulus within 1e-8 of the rotor speed on the second set-up of ADR 1357 with linear_upwind and at least three of the other schemes that SV304 names, laminar, and with linear_upwind for k and omega too; SV304 is then silent for those schemes. The full viscous stress and the consistent correctors are diagnosed: the cause of their difference is named, or removed in the same way. Without the opt-in every bit stays.
+
+> Follow-up `sector-wrap-pairs-old-defect` (The kept flux and the carried defect on the wrap pairs of a sliding sector; after F-1293, F-1289): Every limit not stated here is registered in the ADR before the run. The wrap pairs of a sliding sector get the old Rhie-Chow defect that the interface faces in the same place have on the full annulus, with keep_interface_flux and with carry_interface_defect, each switched on by its own key. With sector_as_annulus = true beside either key the sector equals the full annulus with the same key within 1e-8 of the rotor speed on the set-ups KC and KK of ADR 1357, laminar and with k_omega_sst, and the two refusals of ADR 1357 D4 are lifted; if it does not, the refusals stay and the measured difference and its cause are recorded. Without sector_as_annulus every bit stays.
+
+The same entries are in `docs/roadmap/proposals/1357-F-1293.json`.
