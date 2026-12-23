@@ -1,0 +1,162 @@
+# ADR 1377: F-1310 registration: why the flow on the default h_slit fan passage grows, and what capped span cells as the default would move
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1310 and before any build or run.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1310-default-passage-runaway.md` ([the brief](briefs/f1310-default-passage-runaway.md)) under `docs/process/agent-rules.md`
+([the rules](../process/agent-rules.md)), version 7. Branch `f1310-default-passage-runaway`. Scratch folder `E:/projects/cfd/w49i-work/f1310-default-passage-runaway-scratch`.
+
+Size (agent): done; 0; 4; 1; 300000
+
+This item finds a cause. It changes no solver code, no default, no shipped case and no recorded number.
+
+## What was read, and what was known
+
+ADRs 0065, 0068, 0072 and, from the notes on FAN-01 in `docs/milestone-fan.md`, ADRs 0075, 0077, 0078, 0081, 0084, 0085, 0102, 0110 and 1365, the longer ones in the parts on divergence and convergence. The code of `simple.rs`, `fan_mesh.rs`, `fan_case.rs`, `runctl.rs` and the divergence guard. Nothing was built or run.
+
+**Known when this was written: F1 of ADR 1365**, one run each on 138192 cells (torque in N m, pressure rise in Pa, normalised residuals):
+
+| Iteration | default: torque, rise, u, p | capped: torque, rise, u, p |
+|---|---|---|
+| 50 | -3.86e-3, -13.3, 4.2e-3, 1.4e-2 | -9.57e-3, -14.1, 3.2e-3, 6.9e-3 |
+| 100 | 6.03e-3, -9.02, 4.8e-3, 5.4e-2 | -1.86e-2, -11.0, 1.5e-3, 4.5e-3 |
+| 200 | 4.42e-1, 35.1, 6.4e-2, 5.6e-1 | -2.90e-2, -8.56, 7.0e-4, 4.4e-3 |
+| 300 | 1.62, 174, 2.3e-1, 4.7e-1 | -3.63e-2, -7.71, 4.7e-4, 5.1e-3 |
+
+Two things in this table were not said in ADR 1365. The growth is slow, about 2.6 % per iteration between 100 and 200, so it is not a scheme that fails at once. And on the capped passage the **pressure** residual does not fall: 4.3e-3 at 150, 5.1e-3 at 300. Capping may cure the growth or only slow it; row D3 decides.
+
+**What the repository knows of growing SIMPLE runs:**
+
+- ADR 0077: `linear_upwind` and `tvd_van_leer` diverge on the FAN-01 passage within 10 iterations. Not this case: the shipped case is `upwind`.
+- ADR 0084: `simplec` with `alpha_p` = 1 has a **period-two pressure mode** on strongly non-orthogonal faces. The cell velocity is corrected with the full pressure gradient, the face flux with its orthogonal part only. Sheared channels diverge from 55 degrees. `solver.velocity_correction = "face_flux"` removes the mode and keeps the solution. The shipped case has these settings, and the default passage 73.4 degrees.
+- Against it as the whole answer: `cases/axial_fan_sector` has 69.6 degrees and converges.
+- ADRs 0083 and 0110: other FAN-01 passages oscillate without growing, away from the worst faces; the causes tried there were falsified one by one.
+- ADRs 0085 and 0110: the lagged rotation source was suspected twice and was not the cause; the single-cell model needs `x = 2 Omega V / a > 1.1`.
+- ADR 0102: `simplec` leaves out a flux term on periodic seams and pressure outlets; `solver.simplec_boundary_compensation` adds it.
+- ADRs 0065 and 0072: the seam mass mismatch and the leak of the moving shroud change results by parts in a thousand; neither made a run grow.
+
+**From the code.** With `upwind` and no non-orthogonal correctors the kernel computes no velocity gradient, and the pressure equation has only its orthogonal part. The skewness then has one large way in: the Green-Gauss **pressure gradient of the cell**, whose face value is taken where the line between the centres meets the face, not at the face centre. In a cell of height `h` with an offset `s` along the span, a span gradient of the pressure appears as a false gradient across the cell, `s/h` times as large. Behind the trailing plane `s/h` is of the size of the skewness, 7.6. `solver.pressure_interpolation = "skew_corrected"` acts on this and on nothing else.
+
+## Rival explanations, and the run that tells them apart
+
+| | Explanation | What it predicts, that others do not |
+|---|---|---|
+| H1 | period-two pressure mode on non-orthogonal faces | K1 stops it, K3 does not; the change of the pressure alternates in sign; T (skewness 3.1, still 71 degrees) grows as fast as G |
+| H2 | skewness behind the trailing plane, through the pressure gradient of the thin cells | K3 and G1 stop it; T grows more slowly; it starts in the band behind the trailing plane |
+| H3 | the long span cells as such | G1 still grows, C and C1 do not |
+| H4 | the jump of the cell size along the span | C grows more than G, since its jump is larger (2.25 against 1.60) |
+| H5 | the lagged rotation source in large cells | `x > 1.1` in some cell; K9 stops it; it starts there |
+| H6 | the pressure field of the rotation, feeding H2 | K10 and R0 stop it as well as K3 |
+| H7 | the flux term missing on seams and outlet | K4 stops it; it starts at a seam or at the outlet |
+| H8 | loose linear solves on cells of aspect ratio 810 | K8 stops it |
+| H9 | the omitted non-orthogonal part of the pressure equation | K5 stops it, K1 does not |
+| H10 | the flow has no steady state | no setting that keeps the equations settles (K1, K2, K8, K9) |
+
+H4 is already in trouble from F1. H1 and H2 can both act through the correction of the pressure; K3, G1 and T separate them.
+
+## The runs
+
+Flow, boundaries and solver keys are those of `cases/axial_fan_sector`; a run differs from G in what its line says and in nothing else. All start from the case's own initial state.
+
+**The mesh.** The growth must be shown by a mesh that keeps what the default mesh has behind the trailing plane: `n_mid` 3, the first cell height from `y_plus`, and span cells as long as the default's. Candidates, coarsest first (`n_up`, `n_chord`, `n_down`, `n_side`, `n_gap`; all with `n_mid` 3, `n_span` 22, `n_bl` 2, every other key at its default):
+
+- M3: 8, 10, 8, 8, 8; 14160 cells
+- M2: 10, 12, 10, 10, 8; 21288 cells
+- M1: 14, 16, 14, 12, 10; 36960 cells
+- D: the default itself, 138192 cells
+
+D1 below runs first. The first candidate that meets P1 and P2 (a) to (d) is the mesh `M` of all further runs; P2 (e) is judged at the end. If (e) fails, or if no candidate qualifies, the coarse runs do not count for A1 and the runs are G, C, G1, T, K1, K2, K3 and K9 on D, 300 iterations each.
+
+**On the mesh `M`, 600 iterations each:**
+
+| Run | The one change |
+|---|---|
+| G | none (`span_grading = "geometric"`); run twice |
+| C | `span_grading = "capped"` |
+| G1, C1 | G and C with `n_mid = 1`: skewness 0.75 on the default mesh, same span cells and same jump |
+| T | `trunc_te = 0.03`: skewness 3.1, angle 70.8 on the default mesh, same span cells |
+| K1 | `velocity_correction = "face_flux"` |
+| K2 | `alpha_p = 0.5` |
+| K3 | `pressure_interpolation = "skew_corrected"` |
+| K4 | `simplec_boundary_compensation = true` |
+| K5 | `non_orthogonal_correctors = 2` with `simplec_non_orthogonal_compensation = true` |
+| K6 | `algorithm = "simple"`, 0.7 and 0.3 |
+| K7 | `alpha_u = 0.7` |
+| K8 | linear solves to a relative 1e-8, set on the solver in the test |
+| K9 | `pseudo_mode = "physical"`, `pseudo_dt` = 1/20 s |
+| K10 | `centrifugal = false` |
+| R0 | frame and shroud at rest |
+
+K1, K2, K8 and K9 keep the solution and change only the way to it (ADRs 0084 and 0110). The others also change the discrete solution or, in R0, the flow; they show what the growth needs, not what a user should set.
+
+**Afterwards, on `M`:** W, the converged state of the first of K1, K2 and K9 that converges, continued for 600 iterations with the settings of G: growth means the solution itself is unstable under these settings, none means a start-up growth. V, the case G through the driver of `rcfd run` with the shipped cap of 6000 iterations.
+
+**On D:** D1 G and D2 the decisive change of the settings and of the mesh, 300 iterations each; D3 the capped passage to convergence, cap 3000 iterations.
+
+**What is recorded** in every iteration: the residuals, continuity, torque, pressure rise, the largest change of velocity and of pressure with its cell `(i, j, k)` and place, the share of the squared change in each region, and the sign of the product of two successive changes of the pressure. The regions: the two columns behind the trailing plane in the blade band; the same ahead of the leading plane; blade walls; tip gap; hub and shroud layers; seams; inlet and outlet columns; the rest. For G also `x` of every cell.
+
+**Classes**, on the residual of the velocity. *Grows*: it reaches 10 times its smallest value so far, or a guard trips. *Settles*: it does not grow and ends at most at 0.2 of its value at iteration 50. *Stalls*: neither. These are thresholds of this protocol, in the manner of ADR 0084, not accuracy limits. They were set knowing F1, where the default reaches more than 50 times and the capped passage 0.144. The *rate* is the mean growth factor per iteration from 2 to 10 times the smallest value.
+
+## Checks
+
+`crates/rcfd-api/tests/default_passage_runaway_f1310.rs`. "Row n" is the row of the tolerance table ([the table](../process/tolerances.md)).
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| P1 the mesh `M`, before any flow: skewness with geometric and with capped span cells | `>= 6`; `<= 4` | the default has 7.57; the quality limit of ADR 1365 Q | 7.5; 3 | 1.3 | code verification |
+| P2 the same growth as on D: (a) G grows and C does not; (b) rate less 1, ratio to that of D1; (c) region with the largest share in the window of the rate; (d) sign of successive changes; (e) class under each change of D2 | as said; within `[0.5, 2]`; same; same; same | the brief ("how you know that it is the same growth"); thresholds of this protocol | as said | 2 | code verification |
+| P3 G run twice on `M` | equal residuals, bit for bit | tolerances row 1 | equal | exact | code verification |
+| N1 control of the locator: a change put into a cell of each region by hand | that cell and that region named | negative control of P2c | as said | exact | code verification |
+| A1 the cause: one explanation has all its predictions met, and each other one has at least one missed | as said | acceptance ("the ADR names the cause") | H1 or H2 | none | code verification |
+| A2 the skewness, the size jump and the solver settings are separated: class and rate of G, C, G1, C1, T and K1 to K10 | a class for every run | acceptance | as in the table | none | code verification |
+| A3 the cells where the change grows first, on `M` and on D | named with indices and place | acceptance | the band behind the trailing plane | none | code verification |
+| A4 the end of V: state, exit code, message, files written, and whether torque and pressure rise are among them | stated | acceptance | `not_converged`, exit 5, results written, no word on growth | none | code verification |
+| A5 D3: converged to the shipped 1e-10, or the reason named by a run | one of the two | acceptance | open: the pressure residual did not fall in F1 | none | code verification |
+| B1 `cases/axial_fan_sector`, the one shipped case on this topology, as it is and capped, both converged: torque and pressure rise | both converged; the change stated | acceptance; ADR 1365 S1 | open | none | solution verification |
+| B2 the sources with the default switched, in a copy: the tests of the list below that then fail, with old and new values | every failure listed | acceptance | see below | none | code verification |
+| X `baseline_hashes`, `case_hashes_w48u`, `span_grading_f1266` on this branch | 0 failed | rules 3 and 7 | 0 failed | exact | unchanged default output |
+
+P1 and N1 stay in the suite; the flow runs are ignored tests, heavy.
+
+**Mutations**, on a copy: MU1 the case key `span_grading` is not passed on (P1; committed); MU2 the locator reports the cell of the smallest change (N1).
+
+## What would move if `capped` became the default
+
+By reading; B2 measures it, with a copy whose schema default is switched and nothing else.
+
+- **Moves:** the mesh of `cases/axial_fan_sector` and all its results; its line in `case_hashes_6867e40.txt` (mesh `61ca579595e43d14`); the tests that build this topology without the key: in rcfd-api `fan_sector`, `seam_flux_w33a`, `mrf_cyclic_seams_w44c`, `rotating_foundation`, `fan01_validation`, `fan01_diagnosis_w35c`, `fan01_rotor_frame_w36c`, `w35b_*`, `w36b_limiter`, `wall_velocity_consumers_f1271`; `study_build_parameter_f1101` (rcfd-cli); `design_build_parameter_f1292`, `inspect_mesh_families_f1158`, `refine_built_mesh_f1099` (rcfd-mcp); `build_mesh_axial_fan_f1096`, `span_grading_f1266` (rcfd-workspace, and its namesake in rcfd-api). Most compare no stored number and may pass.
+- **Does not move:** both `axial-fan` example projects and `cases/axial_fan_cgrid` (`c_grid`); callers of the library functions of `rcfd-mesh`, which pass their own options, among them the 120 mm fan tests; `baseline_hashes`, which has no fan.
+- **Breaks:** `fan_case.rs` refuses `capped` with `c_grid`. With `capped` as the default every `c_grid` case would be refused, unless the refusal looks at whether the key was written.
+- **Goes unnoticed:** the key is left out of the settings hash and of the written case while it has its default. After a switch an old run without the key and a new one have the same settings hash on different meshes, and an old snapshot, opened again, builds the new mesh. B2 records both hashes.
+
+**Rule for the recommendation.** For the switch, if G grows on D, D3 converges, and the two items above ("breaks", "goes unnoticed") have a stated remedy. Against it, if D3 does not converge or if one solver setting that keeps the solution cures both meshes, since then the mesh is not what needs changing. The decision is the maintainer's in either case.
+
+## What the programme costs
+
+From F1: about 100 iterations in 200 s on 138192 cells on the shared machine, so 1.5e-5 s per cell and iteration. An estimate, not a result.
+
+| Part | Runs | One run | Serial |
+|---|---|---|---|
+| the choice of the mesh | 6 | 2 to 6 min | 22 min |
+| changes on `M` (M2) | 15 | 3 min | 48 min |
+| W, V | 2 | 3 and 32 min | 35 min |
+| D1, D2 | 3 | 10 min | 30 min |
+| D3 | 1 | up to 100 min | 100 min |
+| B1 | 2 | 2 min | 4 min |
+
+About 4 hours one after the other. Four processes of four threads each may bring it to about 2 hours; D3 sets the lower end. V and D3 are the two that are longer than a few minutes. B2 needs one more build in a target folder of its own and the listed tests, not timed. If only D shows the growth, the eight runs there take 80 min in place of the 15.
+
+## Decision rule
+
+**Done** if P1 to P3, N1, A1 to A5, B1, B2 and X meet their limits. **Partial** if no single explanation is left (A1), with the ones still standing named, or if another row misses. A row that misses is recorded with its limit. Two causes that are both needed (each stops the growth alone, and the predictions of both are met) are reported as such, and A1 then counts as missed.
+
+## If a growing run is reported as a result
+
+By reading, V will not be stopped: the guard of ADR 0077 trips when continuity grows by 1e6 within 50 iterations, or at 1e6 times the reference speed. In F1 continuity grew by about 150 in 250 iterations. If V confirms it, this is proposed: "A steady run whose residuals have grown says so". Acceptance: the end of the run and its metrics name the growth, the iteration it began at and the cell; no converging run of the suite gets the message; what a run computes stays bit for bit.
+
+## Not covered
+
+A fix of the solver; other topologies; turbulence; any statement about the accuracy of the torque. The 120 mm fan, which has 81 degrees also with capped cells (ADR 1365), is not run; whether the cause found here acts there is for a later item.
+
+## Open question for the maintainer
+
+Should `capped` become the default of `mesh.fan.span_grading`? The recommendation comes with the results, by the rule above.
