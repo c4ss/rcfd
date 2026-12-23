@@ -269,6 +269,9 @@ fn every_tracked_case_file() {
         if !tree["mesh"].is_object() || !tree["boundaries"].is_object() || tree["materials"].is_object() {
             continue;
         }
+        // the seeds of F-1032, F-1033 and F-1079 name meshes that their tests copy beside them
+        let meshes = root.join("crates/rcfd-io/tests/data/region_roles");
+        let text = text.replace("../meshes/", &format!("{}/", meshes.display()).replace('\\', "/"));
         let t0 = std::time::Instant::now();
         let found = findings(&text, is_json, path.parent().unwrap());
         let n = found.iter().filter(|d| d["code"] == "RP106").count();

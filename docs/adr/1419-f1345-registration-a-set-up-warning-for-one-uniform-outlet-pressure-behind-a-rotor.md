@@ -75,3 +75,115 @@ F1, F2 and F4 were met on the first run. F3 stopped at its last case, before the
 
 - `coupled` refuses a `rotating_frame`, so that control was no valid case. It now uses an `mrf` zone with `transient_coupled = true`, and first asserts that the same case with `simplec` gets the warning. The limit stays: silent.
 - `initial.method = "potential"` refuses `radial_equilibrium_outlet` too. Condition 5 as written would leave a fan case silent only because of its start, against the acceptance. The rule now tries the outlet with the start `uniform` and says so in the suggestion. F4 gets this case; with `opening`, which the test also covers, that makes 8 of 8.
+
+## Addendum 1 (2026-12-23): results
+
+| id | Limit | Result | Met |
+|---|---|---|---|
+| F1 | 2 of 2 | both fans of ADR 1381, one warning each at `boundaries.outlet.pressure`, all named parts in the text | yes |
+| F2 | accepted, no RP106 | both cases with the suggested keys are accepted and get no RP106 | yes |
+| F3 | 8 of 8 silent (amendment 1) | 8 of 8 | yes |
+| F4 | 8 of 8 fire (amendment 2) | 8 of 8 | yes |
+| C1 | RP106 is the only difference | 147 files, with the rule and with B's module; no other difference | yes |
+| C2 | stated | 10 of the 21 files with a rotor fire; 6 of them are false alarms (below) | stated |
+| C3 | stated, listed | 77 files with case texts, 60 fire, 8 of them are false alarms (below) | stated |
+| T1 | pass unedited, or listed with a patch | two tests need an edit (below); `solid_reads_motion_history_f1074` fails on B's module too | with a patch |
+| H1 | as said | only `rotor_rules.rs`, the new rule file, the new test with its mutation patch, `docs/fan-flow.md`, `docs/mcp-tools.md`, ADR, brief and proposal | yes |
+
+MU1 to MU3 were each caught by the expected test: MU1 by "just too slow", MU2 by `pressure_outlet`, MU3 by the square outlet.
+
+### The existing tests: my expectation was wrong
+
+I wrote that no existing test needs an edit, because I had looked at the seeds only. Two tests pin a digest over the whole reports of the 13 shipped examples, and one of these is the FAN-01 passage, which now gets RP106:
+
+- `participation_checks_f1118`, test `e1_clean_cases_keep_their_reports`
+- `validate_case_shell_default_bits_f1247`, test `b1_reports_of_clean_cases_keep_their_bytes`
+
+**Does a narrower rule leave them alone? No, not an honest one.** By the measure of condition 4 FAN-01 swirls more than the default fan, so no threshold on it spares FAN-01 and keeps the default. And the warning is right there: [ADR 0078](0078-wave35c-fan01-deficit-diagnosis.md) ran FAN-01 with this outlet, and the static rise changed by 8.17 Pa (6.3 %), more than its band. A rule that spares this case would hide a true warning.
+
+The patch below leaves RP106 out before the digest is formed. The recorded numbers stay, so both tests go on showing that nothing else in these reports changed. It was tried in this tree and taken back; it is not committed. **With it both tests pass; without it both fail, so the branch must not land before the maintainer has agreed.**
+
+```diff
+--- a/crates/rcfd-api/tests/participation_checks_f1118.rs
++++ b/crates/rcfd-api/tests/participation_checks_f1118.rs
+@@ -925,9 +925,14 @@
+ /// FNV-1a 64 over the reports.
+ fn digest(reports: &[Report]) -> u64 {
+     let step = |h: u64, b: u8| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
++    // RP106 (ADR 1419) came after the recording: the shipped fan case has it, and nothing else may change
++    let old = |r: &Report| -> Vec<Value> {
++        let all = r.diagnostics.iter();
++        all.filter(|d| d["code"] != "RP106").cloned().collect()
++    };
+     let all: Vec<Value> = reports
+         .iter()
+-        .map(|r| json!([r.kind, r.diagnostics, r.spec, r.setup_graph]))
++        .map(|r| json!([r.kind, old(r), r.spec, r.setup_graph]))
+         .collect();
+     let text = json!(all).to_string();
+     assert!(!text.contains("rcfd-api"), "a path of this checkout in a report");
+--- a/crates/rcfd-api/tests/validate_case_shell_default_bits_f1247.rs
++++ b/crates/rcfd-api/tests/validate_case_shell_default_bits_f1247.rs
+@@ -2,7 +2,7 @@
+ //! against digests recorded from the base commit 01fda03b0. This file names nothing the base commit does not have.
+ 
+ use rcfd_api::validate_case::{validate, Input, Report};
+-use serde_json::json;
++use serde_json::{json, Value};
+ use std::path::{Path, PathBuf};
+ 
+ /// Recorded from the base commit: triangles, layup, two sections, s00, the shipped examples together.
+@@ -26,9 +26,14 @@
+ }
+ 
+ fn digest(reports: &[Report]) -> u64 {
++    // RP106 (ADR 1419) came after the recording: the shipped fan case has it, and nothing else may change
++    let old = |r: &Report| -> Vec<Value> {
++        let all = r.diagnostics.iter();
++        all.filter(|d| d["code"] != "RP106").cloned().collect()
++    };
+     let all: Vec<_> = reports
+         .iter()
+-        .map(|r| json!([r.kind, r.diagnostics, r.spec, r.setup_graph]))
++        .map(|r| json!([r.kind, old(r), r.spec, r.setup_graph]))
+         .collect();
+     let step = |h: u64, b: u8| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+     let text = json!(all).to_string();
+```
+
+`solid_reads_motion_history_f1074` (10 of 11 fail) has nothing to do with this item: with B's module it fails in the same way. Its set-up is refused by the check of ADR 1398, which lets a periodic rotor move over at most one period in a step.
+
+### C2: the case files
+
+147 tracked files have a table `mesh` and `boundaries` and are no solid case. 60 of them could not be read to the mesh, because the mesh is not in the repository or the text is broken on purpose; none of the 60 has a rotor. The meshes of the seeds were taken from `crates/rcfd-io/tests/data/region_roles`, as their tests do.
+
+- **Fire, right (4):** `cases/axial_fan_cgrid/axial_fan_cgrid.toml`, `cases/axial_fan_sector/axial_fan_sector.toml`, `example-projects/axial-fan/cases/fan01-passage-upwind.toml` and its copy in `example-projects-linux`.
+- **Fire, false alarm (6):** `a0`, `a1`, `t1`, `t2`, `t3`, `t4` of `crates/rcfd-mcp/tests/rotor_rules_f1033/`. They have a rotor zone but no blade and no moving wall. The rule cannot see that. I expected 2.
+
+### C3: the case texts in Rust sources
+
+81 files under `crates/` name a rotor and a pressure outlet. Four hold no case with both (`schema.rs`, `sim.rs`, `validate_case.rs`, `rotor_rules.rs`). The other 77 were read, not run through the rule.
+
+- **Fire, right (52):** FAN-01 and the 120 mm fans: the 14 files `fan01_*`, the 10 files `f885_*`, `f870_fan01_design_point`, `f870_time_march_b1`, `f878_fan01_lda_profiles`, `f879_fan01_check_h`, `f882_fan01_rotor_loss`, `w35b_common`, `f1191_linux_flow_results`, `fan_cgrid_case`, `fan_convection_scheme_f1324`, `fan_cycle_f1326`, `fan_sector`, `first_fan_flow_f1312`, `rotating_foundation`, `wall_leak_w34a`, `build_mesh_axial_fan_f1096`. Rings whose walls turn: `exp_rot_pc`, `f286_default_bits`, `f286_transient_sst`, `f294_default_bits`, `f294_transient_keps_sa`, `f295_common`, `f300_transient_rans`, `f302_seam_diffusivity`, `f1317/mod`, `frame_motion_f1071`, and `turbulent_restart_f1314` (`rcfd-api` and `rcfd-cli`) with `turbulent_continue_f1314`.
+- **Fire, false alarm (8):** uniform flow through a zone without a blade, or Taylor-Couette flow between open ends, each with a known answer: `mrf`, `mrf_cyclic_seams_w44c`, `rotor_interface`, `f126_interfaces_transient_coupled`, `mixing_plane_run`, `revolved_sector_w45b`, `seam_flux_w33a`, `setup_graph_f1076`.
+- **Silent (17):** the outlet and the rotor are in different cases, the outlet is not a ring across the axis, or the rate comes from a motion: `approved_keys_f1306`, `consistent_corrector_keys_f366`, `cylindrical_interface_w43b`, `feature_registry_f1110`, `lag_follow_f1273`, `mesh_exclude_f1119`, `motion_diagnostics_f1077`, `motion_mesh_bits_f1065`, `outer_criterion_keys_f692`, `overset_case_f312`, `participation_checks_f1118`, `sliding_deforming_case_f1044`, `sliding_point_numbering_f1044`, `sliding_swirl_report_f1203`, `sources`, `transient_sources`, `list_features_f1075`.
+
+All 14 false alarms are test cases of the repository: either nothing turns the air there, or the answer is known.
+
+### Deviations
+
+- Amendments 1 and 2. Amendment 2 came after the first runs of F1 to F4 and widens the rule by one case.
+- The first run of C1 did not find the meshes of the seeds and showed 4 files. The test then took them from the folder above, and C1 and C2 were run again; the second run counts.
+- The brief names ADR 1407 for the measured effect; ADR 1402 is the one that measured it. ADR 1412 is on the branch `f1338-fan-radial-outlet`, so that branch should land first or together, or the message cites a record that is not there.
+
+### Decision
+
+By the rule above: **done, with the edit of two tests waiting for the maintainer.** The branch does not land before the answer.
+
+Actual size: 0 heavy runs.
+
+### For the lead: roadmap entries
+
+Status: done, once the maintainer has agreed to the patch.
+
+> ADR 1419, 2026-12-23, done: validate_case gives the warning RP106 when a ring-shaped outlet holds one static pressure behind a rotor with a known rate. It names the patch, the measured effect (static rise 4.08 against 7.73 Pa on the default 120 mm fan, ADR 1412; the small fan never settles, ADR 1402) and the keys of radial_equilibrium_outlet for the case. Silent for a rate of 0, an outlet that is no ring across the axis, too little swirl (below 3 percent of the dynamic pressure), the patch before a mixing plane and runs that refuse this outlet. 147 case files: 10 fire, 6 of them false alarms (test seeds without a blade); 77 case texts in tests: 60 fire, 8 false. A warning in validate_case only; no result, hash or exit code changes. Two tests that pin the reports of the shipped examples leave RP106 out of their digest.
