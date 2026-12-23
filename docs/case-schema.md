@@ -1210,6 +1210,14 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
   a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
   in 16 instead of stalling at 1700 iterations), so it is opt-in.
+  **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
+  still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
+  that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
+  30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
+  other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Set `corrected`.
+* Lay `symmetry` planes along the axes of the coordinates. The pressure equation of the steady segregated solvers treats a
+  symmetry plane that is oblique to them as open (ADR 1403): a channel turned by 45 degrees lost 1.9 percent of its flow through
+  the plane and still converged, and ramps turned by 5 to 45 degrees ran away. A turn by 90 degrees is safe.
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
   the algorithm default).
