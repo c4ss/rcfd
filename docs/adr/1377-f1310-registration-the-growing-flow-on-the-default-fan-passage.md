@@ -187,3 +187,37 @@ The way out, either of:
 2. a new value, say `auto`, that is the default and is always written and hashed.
 
 Both change the settings hash of every case with a `mesh.fan` table that takes the new default, as they should. Way 1 still leaves an old snapshot without the key to be read as `geometric`, which needs its own rule in the reader; way 2 has the same need. B2 records the hash of `cases/axial_fan_sector` with the default switched and nothing else done: by reading, unchanged, on a changed mesh.
+
+## Addendum 1 (2026-12-23): F1 repeated hosted; row F misses in one number, and the runs stop there
+
+Run 51223915043 of the temporary workflow, `ubuntu-24.04`, x86_64, four threads, harness 8bb04eaca. Two flow runs of 300 iterations on D, 8 minutes each. F1 of ADR 1365 ran on Windows.
+
+**Row F.**
+
+| Part | Limit | Measured | Met |
+|---|---|---|---|
+| (a) torque and rise at 50 and 100, both passages | `<= 2e-2` | equal in all seven digits | yes |
+| (b) the same, 150 to 300, capped | `<= 2e-2` | equal in all seven digits | yes |
+| (c) the same, 150 to 300, default | `<= 0.1` | 0 to 200; at 250: 2.7e-2 and 6.1e-2; at 300: 6.0e-3 and **0.124** (195.6 Pa against 174.1) | **no** |
+| (d) residual of the velocity, ratio | `[0.8, 1.25]` | 1.00 to 200, 0.94 at 250, 0.876 at 300 | yes |
+| (e) classes | default grows, capped does not | grows, settles | yes |
+
+The limit stays and F is missed. By amendment 1 no further run starts until the lead has decided. The two runs agree to every printed digit for 200 iterations, through the whole window in which the growth is measured. They part after it, when speeds have passed 60 m/s in a flow driven at 1 m/s and 6 m/s.
+
+**What the two runs show already.** Not yet the cause: no change of one thing has been run.
+
+- Successive changes of the pressure have opposite signs in both passages: the normalised product is -0.99 from iteration 10 and -1.000 from 100. That is a period of two iterations, the sign that H1 predicts.
+- The change is largest **inside the blade passage near the hub**: velocity in the cells (36, 7 to 8, 8), at r = 0.105 m, z = 0.370 m, pressure at the hub beside the blade, (36, 19, 0). The band behind the trailing plane, with the skewed faces, holds 0.0002 of it. That speaks against the place H2 predicts.
+- **The capped passage has the same mode in the same place, and there it grows too**: the largest change of the velocity per iteration falls to 0.77 m/s at iteration 75 and rises to 1.28 m/s at 300, by 1.0022 per iteration, against 1.028 on the default. Its falling velocity residual hides this. Capping has slowed the growth and has not removed it, on this evidence.
+- `2 Omega V / a` is at most 0.26 and 0.13, nowhere above 1.1: the condition of H5 is not met in any cell.
+
+**The classes are not sharp enough.** The registered class calls the capped run "settles" while its mode grows. The classes stay as registered; a second measure is needed beside them.
+
+**The meshes, P1.** M3: skewness 12.09, capped 4.95, missed. M2: 12.09 and 3.17; M1: 12.09 and 2.13, both met. Their angles are 81.8 and 79.2 degrees geometric, 81.8 and 71.2 capped, against 73.4 and 61.1 on D. So they are worse than the default in the very quantity H1 needs.
+
+**Proposed as amendment 2, not in force:**
+
+1. The limit of F (c) applies up to iteration 200. The miss stays recorded.
+2. All runs go on D itself: 300 iterations take 8 minutes there, so no coarser mesh and no proof of likeness is needed. P2 falls away with it. 600 iterations for each run of the table.
+3. Beside the class: the *mode*, the mean growth per iteration of the largest change of the pressure over the last 100 iterations with a normalised product below -0.9. Above 1 the mode grows, whatever the class says. No such iterations: the mode is absent.
+4. D3 stays, and the capped passage is also run with the decisive change of the settings.
