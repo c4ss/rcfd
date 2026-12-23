@@ -262,8 +262,13 @@ impl Spring {
 
 /// The run of the sprung plate of ADR 1362; `coupling` is the text of `[dynamic_mesh.region_coupling]` or empty.
 fn flap(level: Level, spring: Spring, coupling: &str) -> Simulation {
+    flap_with(level, spring, coupling, &[])
+}
+
+/// [`flap`] with each pair's first text, which the case has once, replaced by the second.
+fn flap_with(level: Level, spring: Spring, coupling: &str, changes: &[(&str, &str)]) -> Simulation {
     let file = MeshFile::new(level.cuts);
-    let text = format!(
+    let mut text = format!(
         r#"
 [mesh]
 source = "file"
@@ -330,6 +335,10 @@ damping = {:?}
         spring.stiffness,
         spring.damping
     );
+    for (old, new) in changes {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        text = text.replace(old, new);
+    }
     simulation(&text)
 }
 
@@ -635,34 +644,50 @@ stiffness = @STIFFNESS@
 /// The added mass of the piston's column [kg].
 const ADDED: f64 = 0.04;
 
-/// The piston of ADR 1258 (P2, P3) for 100 steps: T1 to T3.
-fn piston(mass: f64, coupling: &str) -> Simulation {
-    let k = std::f64::consts::TAU.powi(2) * (mass + ADDED);
+fn stiffness(mass: f64) -> f64 {
+    std::f64::consts::TAU.powi(2) * (mass + ADDED)
+}
+
+/// The piston of ADR 1258 (P2, P3) for 100 steps, `look` called after each with its number.
+fn piston_run(mass: f64, coupling: &str, look: impl Fn(&Simulation, usize)) -> Simulation {
     let mut s = simulation(
         &PISTON
             .replace("@GEN@", "box_3d")
             .replace("@COUPLING@", coupling)
             .replace("@MASS@", &format!("{mass:?}"))
-            .replace("@STIFFNESS@", &format!("{k:?}")),
+            .replace("@STIFFNESS@", &format!("{:?}", stiffness(mass))),
     );
     for n in 1..=100 {
         step(&mut s);
-        let (m, h) = (s.dynamic_motion().unwrap(), only(&s));
-        assert_eq!(h.time.len(), n + 1, "T1");
-        let row = [h.angle[n], h.speed[n], h.acceleration[n], h.fluid_torque[n]];
-        assert_eq!(row, [m.position, m.rate, m.acceleration, m.fluid_load], "T1 step {n}");
+        look(&s, n);
     }
-    let h = only(&s);
-    assert!(h.translation && h.solved);
+    s
+}
+
+/// T2: the equation of motion and the law of the spring on every row.
+fn balanced(s: &Simulation, mass: f64) {
+    let h = only(s);
     let spring = &h.connectors[0].torque;
     let scale = largest(spring).max(largest(&h.fluid_torque));
     let net = h.net_torque().into_iter().zip(&h.acceleration);
     let e = largest(&net.map(|(n, a)| n - mass * a).collect::<Vec<f64>>()) / scale;
-    let law: Vec<f64> = h.angle.iter().map(|x| -k * x).collect();
+    let law: Vec<f64> = h.angle.iter().map(|x| -stiffness(mass) * x).collect();
     let l = off(spring, &law);
     println!("T2: equation of motion {e:.1e}, spring {l:.1e} (limit 1e-12); largest force {scale:.3e} N");
     assert!(e <= TOL && l <= TOL, "T2");
+}
 
+/// The piston with T1 and T3.
+fn piston(mass: f64, coupling: &str) -> Simulation {
+    let s = piston_run(mass, coupling, |s, n| {
+        let (m, h) = (s.dynamic_motion().unwrap(), only(s));
+        assert_eq!(h.time.len(), n + 1, "T1");
+        let row = [h.angle[n], h.speed[n], h.acceleration[n], h.fluid_torque[n]];
+        assert_eq!(row, [m.position, m.rate, m.acceleration, m.fluid_load], "T1 step {n}");
+    });
+    let h = only(&s);
+    assert!(h.translation && h.solved);
+    let spring = &h.connectors[0].torque;
     let (csv, summary) = written(&s);
     let mut lines = csv.lines();
     assert_eq!(
@@ -708,26 +733,47 @@ fn iterations(s: &Simulation) {
     assert!(mine.iter().any(|&i| i > 1), "K1: no step iterated");
 }
 
-/// The strongly coupled piston with scales of 1 N and 1 N m, larger than its force and moment: a record's residual is then
-/// the size of the change of the force in the last iteration, in N. With the residual of the history, step by step.
-fn strong_piston() -> (Simulation, Vec<(f64, f64)>) {
-    let s = piston(
-        ADDED / 4.0,
-        "[dynamic_mesh.region_coupling]\nscheme = \"strong\"\nadded_mass = 0.04\ntolerance = 1e-9\nforce_scale = 1.0\nmoment_scale = 1.0\nmax_iterations = 20\n",
-    );
-    let h = only(&s);
+/// The strong coupling of the piston with scales of 1 N and 1 N m, larger than its force and moment: a record's residual is
+/// then the size of the change of the force in the last iteration, in N.
+const STRONG: &str = "[dynamic_mesh.region_coupling]\nscheme = \"strong\"\nadded_mass = 0.04\ntolerance = 1e-9\nforce_scale = 1.0\nmoment_scale = 1.0\nmax_iterations = 20\n";
+const LIGHT: f64 = ADDED / 4.0;
+
+/// The residuals of the history beside those of the coupling records, step by step; the scale is 1.
+fn residuals(s: &Simulation) -> Vec<(f64, f64)> {
+    let h = only(s);
     assert!(largest(&h.fluid_torque) < 1.0, "the scale is not the larger one");
-    let records = s.coupling_records().iter().map(|r| r.residual);
-    let pairs = h.coupling_residual[1..].iter().copied().zip(records).collect();
-    (s, pairs)
+    let records = s.coupling_records();
+    assert_eq!(records.len() + 1, h.time.len());
+    let records = records.iter().map(|r| r.residual);
+    h.coupling_residual[1..].iter().copied().zip(records).collect()
+}
+
+/// The largest difference of the two residuals over the largest load.
+fn over_the_load(s: &Simulation) -> f64 {
+    let differences: Vec<f64> = residuals(s).iter().map(|(r, record)| r - record).collect();
+    largest(&differences) / largest(&only(s).fluid_torque)
+}
+
+/// The largest difference of a pair over the record's residual.
+fn over_itself(pairs: &[(f64, f64)]) -> f64 {
+    let relative = |(r, record): &(f64, f64)| if r == record { 0.0 } else { (r / record - 1.0).abs() };
+    pairs.iter().map(relative).fold(0.0, f64::max)
 }
 
 #[test]
-fn k1_k2b_t_a_strongly_coupled_translation() {
-    let (s, pairs) = strong_piston();
-    iterations(&s);
-    let worst = pairs.iter().fold(0.0f64, |m, (r, record)| m.max((r - record).abs()));
-    let e = worst / largest(&only(&s).fluid_torque);
+fn k1_t_a_strongly_coupled_translation() {
+    iterations(&piston(LIGHT, STRONG));
+}
+
+#[test]
+fn t2_the_equation_of_motion_of_both_pistons() {
+    balanced(&piston_run(0.2, "", |_, _| ()), 0.2);
+    balanced(&piston_run(LIGHT, STRONG, |_, _| ()), LIGHT);
+}
+
+#[test]
+fn k2b_the_residual_over_the_largest_force() {
+    let e = over_the_load(&piston_run(LIGHT, STRONG, |_, _| ()));
     println!("K2b: {e:.1e} of the largest force (limit 1e-12)");
     assert!(e <= TOL, "K2b");
 }
@@ -735,10 +781,51 @@ fn k1_k2b_t_a_strongly_coupled_translation() {
 #[test]
 #[ignore = "known miss of ADR 1363 K2: 3.8e-6 against 1e-12, the transverse round-off force beside a residual of 1e-15 N"]
 fn k2_the_residual_relative_to_itself_known_miss() {
-    let relative = |(r, record): &(f64, f64)| if r == record { 0.0 } else { (r / record - 1.0).abs() };
-    let worst = strong_piston().1.iter().map(relative).fold(0.0f64, f64::max);
+    let worst = over_itself(&residuals(&piston_run(LIGHT, STRONG, |_, _| ())));
     println!("K2: {worst:.1e} (limit 1e-12)");
     assert!(worst <= TOL, "K2");
+}
+
+/// K4 to K7: the plate turning to another rest angle, hinged at mid-depth, with a slow fixed relaxation.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
+fn k4_k5_the_residual_of_a_turning_plate_against_its_record() {
+    let spring = Spring {
+        stiffness: 1.7 * COARSE.slope,
+        damping: 0.4 * COARSE.slope,
+        inertia: 0.3 * COARSE.slope,
+    };
+    let coupling = format!(
+        "[dynamic_mesh.region_coupling]\nscheme = \"strong\"\nrelaxation = \"fixed\"\nadded_mass = {:?}\ntolerance = 1e-7\nforce_scale = 1e6\nmoment_scale = 1.0\nmax_iterations = 40",
+        0.857 * spring.inertia
+    );
+    let changes = [
+        ("[motions.flap]\n", "[motions.flap]\norigin = [0.0, 0.0, 0.05]\n"),
+        ("angular_velocity = 0.003", "angular_velocity = 0.02"),
+        ("type = \"spring\"\n", "type = \"spring\"\nrest = -0.05\n"),
+    ];
+    let mut s = flap_with(COARSE, spring, &coupling, &changes);
+    (0..60).for_each(|_| step(&mut s));
+    let (h, pairs) = (only(&s), residuals(&s));
+    let clear: Vec<(f64, f64)> = pairs[5..].iter().copied().filter(|p| p.1 >= 1e-9).collect();
+    let bounds = pairs
+        .iter()
+        .fold((f64::MAX, 0.0f64), |b, p| (b.0.min(p.1), b.1.max(p.1)));
+    let (all, part) = (over_the_load(&s), over_itself(&clear));
+    println!("K4: {all:.1e} of the largest moment (limit 1e-12)");
+    println!("K5: {part:.1e} of the residual (limit 1e-12)");
+    println!(
+        "K6: {} of 55 steps (at least 30), records {:.1e} to {:.1e}, largest moment {:.3e} N m, angle at the end {:.4} rad",
+        clear.len(),
+        bounds.0,
+        bounds.1,
+        largest(&h.fluid_torque),
+        h.angle[60]
+    );
+    assert!(all <= TOL, "K4");
+    assert!(part <= TOL, "K5");
+    assert!(clear.len() >= 30, "K6");
+    iterations(&s);
 }
 
 #[test]
