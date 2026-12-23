@@ -807,6 +807,8 @@ pub struct SimFacts {
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
+    /// The steep faces of a steady `simplec` run with the gradient correction (SV306, ADR 1393).
+    pub steep: Option<crate::steep_faces::SteepFaces>,
 }
 
 impl SimFacts {
@@ -815,17 +817,19 @@ impl SimFacts {
         SimFacts {
             lag: sim.pressure_lag_preflight(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
+            steep: sim.steep_faces("simplec"),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301 then SV302 (ADR 0172 D2): they need a built simulation or its mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, then SV306 (ADR 0172 D2, ADR 1393): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }
+    out.extend(facts.steep.and_then(|s| s.rule()));
     out
 }
 

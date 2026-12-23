@@ -610,6 +610,9 @@ fn cmd_run(args: &[String]) -> u8 {
                 );
             }
         }
+        if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
+            cmd_w19c::print_rule_lines(&label, &ev["rules"]);
+        }
         say(&match code {
             runctl::exit::OK => format!("{label}: ok, {} cells", ev["cells"]),
             runctl::exit::BAD_MESH => format!("{label}: mesh failed its quality check"),

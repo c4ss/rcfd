@@ -104,6 +104,22 @@ fn print_rules(label: &str, d: &[RuleDiagnostic]) {
     }
 }
 
+/// The rule diagnostics of a `check` event on standard output, one line each: the plain form of `rcfd check` and of
+/// `rcfd run --check-only` (F-1320, ADR 1390).
+pub fn print_rule_lines(label: &str, rules: &Value) {
+    for r in rules.as_array().into_iter().flatten() {
+        let s = |k: &str| r[k].as_str().unwrap_or("");
+        println!(
+            "{label}: {} [{}/{}] {}: {}",
+            s("id"),
+            s("severity"),
+            s("category"),
+            s("path"),
+            s("message")
+        );
+    }
+}
+
 /// Evaluate the setup rules for `case` with the mesh quality `q`; print them to stderr. Returns the
 /// warning objects for the status stream, or the exit code 3 when a rule reports an error.
 pub fn rules_gate(case: &Case, q: &QualityReport, label: &str) -> Result<Value, u8> {
@@ -292,18 +308,7 @@ pub fn cmd_check(args: &[String]) -> u8 {
     }
     let rules_v = ev["rules"].clone();
     if !json_out {
-        if let Some(rs) = rules_v.as_array() {
-            for r in rs {
-                println!(
-                    "{path}: {} [{}/{}] {}: {}",
-                    r["id"].as_str().unwrap_or(""),
-                    r["severity"].as_str().unwrap_or(""),
-                    r["category"].as_str().unwrap_or(""),
-                    r["path"].as_str().unwrap_or(""),
-                    r["message"].as_str().unwrap_or("")
-                );
-            }
-        }
+        print_rule_lines(path, &rules_v);
         println!(
             "{path}: {}",
             match code {

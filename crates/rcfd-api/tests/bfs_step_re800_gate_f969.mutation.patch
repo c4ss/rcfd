@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test bfs_step_re800_gate_f969 -- f2_the_coarse_step_by_the_same_path_gives_the_recorded_value
+diff --git a/crates/rcfd-fv/src/convection.rs b/crates/rcfd-fv/src/convection.rs
+index b708da839..e2c036ed2 100644
+--- a/crates/rcfd-fv/src/convection.rs
++++ b/crates/rcfd-fv/src/convection.rs
+@@ -43,7 +43,7 @@ impl TvdLimiter {
+     pub fn psi(self, r: f64) -> f64 {
+         match self {
+             TvdLimiter::Minmod => r.clamp(0.0, 1.0),
+-            TvdLimiter::VanLeer => (r + r.abs()) / (1.0 + r.abs()),
++            TvdLimiter::VanLeer => 0.0 * (r + r.abs()) / (1.0 + r.abs()),
+             TvdLimiter::VanAlbada => {
+                 if r > 1e150 {
+                     // r * r overflows (NaN for r > 1.34e154, ADR 0062); the algebraically identical form cannot.

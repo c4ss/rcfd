@@ -1520,6 +1520,8 @@ pub struct Simulation {
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
+    /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
+    start_speed: f64,
     /// Pressure-lag warnings of the transient solver already handed out (ADR 0077 part C).
     lag_reported: usize,
     /// Estimates of the adaptive corrector count already looked at for cap warnings (ADR 0156 D4).
@@ -2321,6 +2323,8 @@ impl Simulation {
             }
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
+            // ADR 1388 D1: the outer-iteration criterion (checked in `outer_opts::check`)
+            (s.outer_pressure_tolerance, s.outer_scale_window) = crate::outer_opts::settings(case);
             // ADR 0077 part C: one pressure-lag estimate per run (warn by default; read-only); amendment 3: one corrector only,
             // the regime of the ADR 0073 model; not with the adaptive count, which supersedes it (ADR 0156 D5)
             let lag = get_s(case, "solver.pressure_lag_check");
@@ -2843,6 +2847,7 @@ impl Simulation {
             steady_guard,
             steady_diverged: None,
             growth: Default::default(),
+            start_speed: 0.0,
             lag_reported: 0,
             corrector_reported: 0,
             landing_warnings: Vec::new(),
@@ -2902,6 +2907,15 @@ impl Simulation {
         post_diags.extend(crate::decomp::check_mesh(case, &sim.geom.mesh));
         if !post_diags.is_empty() {
             return Err(post_diags);
+        }
+        if let Engine::Steady(s) = &sim.engine {
+            let walls = s.u.boundary_values(&sim.geom);
+            sim.start_speed =
+                s.u.values
+                    .iter()
+                    .chain(&walls)
+                    .map(|v| vec3::norm(*v))
+                    .fold(0.0, f64::max);
         }
         Ok(sim)
     }
@@ -3468,7 +3482,14 @@ impl Simulation {
         if let ("residual_growth", Some(g)) = (d.kind, self.growth.found()) {
             return Some(format!("steady divergence guard: {}", g.message(true)));
         }
-        let limiter_hint = self.steady_guard_hint(d.cell);
+        // ADR 1393: on steep faces lower relaxation factors are no advice, neither for simplec nor for simple
+        let steep = || {
+            let faces = self.steep_faces("simplec").or_else(|| self.steep_faces("simple"));
+            faces.is_some_and(|s| s.count > 0)
+        };
+        let limiter_hint = self
+            .steady_guard_hint(d.cell)
+            .or_else(|| steep().then_some(crate::steep_faces::GUARD_ADVICE));
         let mut m = d.message_with_hint(Some(self.geom.mesh.cell_centres()), limiter_hint);
         let conv = get_s(&self.case, "solver.convection");
         if conv == "linear_upwind" || conv == "tvd_van_leer" {
@@ -3591,6 +3612,26 @@ impl Simulation {
             }
             _ => None,
         }
+    }
+
+    /// The outer iterations of the last step, and whether it ended at the cap `solver.n_outer` without meeting
+    /// `solver.outer_tolerance` (F-692, ADR 1388 D5); `None` without the key.
+    pub fn outer_status(&self) -> Option<(usize, bool)> {
+        let r = self.pimple_solver()?.outer_record.last()?;
+        Some((r.used, !r.met))
+    }
+
+    /// Run summary of `solver.outer_tolerance` (ADR 1388 D5): `steps`, `mean` and `max` of the outer iterations of a step, and
+    /// `at_cap`, the steps that ended at the cap. A step taken again counts once, as it was taken last.
+    pub fn outer_summary(&self) -> Option<serde_json::Value> {
+        let record = &self.pimple_solver()?.outer_record;
+        let steps: std::collections::BTreeMap<usize, _> = record.iter().map(|r| (r.step, r)).collect();
+        let max = steps.values().map(|r| r.used).max()?;
+        let sum: usize = steps.values().map(|r| r.used).sum();
+        Some(serde_json::json!({
+            "steps": steps.len(), "mean": sum as f64 / steps.len() as f64, "max": max,
+            "at_cap": steps.values().filter(|r| !r.met).count(),
+        }))
     }
 
     /// Run summary of the adaptive corrector count (ADR 0156 D4): `mode`, `steps`, `mean`, `max`, `last`, `estimates`,
@@ -3790,6 +3831,14 @@ impl Simulation {
         matches!(self.engine, Engine::Steady(_))
             && get_s(&self.case, "solver.convection") == "linear_upwind"
             && get_s(&self.case, "solver.linear_upwind_limiter") == "none"
+    }
+
+    /// The steep faces of the mesh (SV306, ADR 1393) if the steady incompressible solver runs `algorithm` with the gradient
+    /// correction of the velocity.
+    pub fn steep_faces(&self, algorithm: &str) -> Option<crate::steep_faces::SteepFaces> {
+        let Engine::Steady(s) = &self.engine else { return None };
+        (get_s(&self.case, "solver.algorithm") == algorithm && !s.reconstructed_correction)
+            .then(|| crate::steep_faces::SteepFaces::of(&self.geom.mesh, self.start_speed, s.settings.nu))
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).

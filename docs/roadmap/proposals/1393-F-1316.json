@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1393",
+  "item": "F-1316",
+  "base": "6510de183c081ef0eb54dbfeaf83bf59cbcd0d8d",
+  "status": "partial",
+  "note": "ADR 1393, 2026-12-23, partial: the set-up rule SV306 warns in rcfd check, validate_case and at the start of a run when steady simplec with the gradient correction meets internal faces of 55 degrees or more that are viscous (U d / nu below 0.5) or a quarter of all faces; it names count, steepest face and the fix face_flux. The angle alone cannot be the rule: shipped cases settle at 80 degrees, the default passage runs away at 73. Silent on all 20 shipped steady cases, whose files stay equal byte for byte. The steady guard names face_flux on steep faces in place of lower relaxation factors, for simplec and simple; elsewhere its text stays, with a run for each pattern. face_flux on 19 shipped cases: velocity within 2.2e-5, iterations 0.93 to 1.03 times.",
+  "gap": "S4: the coarse sector made as viscous as the passage is warned and settles, so the criterion is fitted, not explained; silent all the same: two ramps at 58 and 60 degrees that run away, and the passage at viscosity 0.0025, which stands still at 2.2e-2. F1: relative pressure distance 2.6e-3 (limit 1e-6) on sst_channel, whose pressure is round-off (5e-9). The default is the maintainer's.",
+  "follow_ups": [
+    {
+      "title": "SV306 from the growth of the pressure mode itself, not from angle and Reynolds number",
+      "deps": [
+        "F-1316"
+      ],
+      "key": "sv306-from-the-mode",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1393: the rule (steep faces that are viscous) warns on the coarse axial_fan_sector at viscosities 0.04 to 0.2, which settles, and is silent on ramps of 58 and 60 degrees at viscosity 0.1, which the guard stops at iterations 125 and 77, and on the default passage at viscosity 0.0025, whose pressure residual stands at 2.17e-2 from iteration 400 (with face_flux: not run). An estimate of the growth factor of the period-two pressure mode of ADR 0084, made on a copy of the solver before the run as SV301 does for the pressure lag, replaces or refines the criterion. It puts every case of ADR 1377 and ADR 1393 on the right side, or the ADR names those it does not. Its cost is stated in iterations of the run and stays below a registered number. The shipped cases stay silent, and default bits stay."
+    },
+    {
+      "title": "The velocity residual stands still beside a symmetry plane in a settled flow",
+      "deps": [
+        "F-1316"
+      ],
+      "key": "residual-stands-beside-symmetry",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Seen in ADR 1393: a 2D ramp of 58 or 60 degrees under a symmetry plane, steady simplec with face_flux, 800 cells: the pressure residual falls to 3e-14, the normalised velocity residual stands at 1.0e-2 to 2.0e-2 from iteration 60 to 600, so the run ends with exit code 5. The cause is named by runs that change one thing each (the symmetry plane, the ramp, the correction, the algorithm), and it is said whether the solution or only the residual is at fault. If it is the residual, it is corrected behind an opt-in or proposed to the maintainer with what would move; baseline_hashes stay."
+    }
+  ]
+}
