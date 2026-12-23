@@ -32,6 +32,10 @@ const KIND: &str = "rcfd-sim-checkpoint";
 /// The `solver.component_diagonal` of a file without the entry `component_diagonal`. Files from before the entry were computed
 /// with it, so it does not follow the default (ADR 1386 amendment 2).
 const OLD_DIAGONAL: &str = "averaged";
+/// What a file without the entry can mean: nothing in the file tells one from before the entry (ADR 1386 amendment 3).
+const NO_DIAGONAL: &str =
+    "the file names no component diagonal: it was computed with \"averaged\", or it is older than \
+                           this entry (ADR 1386) and does not record the value";
 /// The kind of a file with the state of a two-equation model, and its version.
 const KIND_TURBULENT: &str = "rcfd-turbulent-checkpoint";
 const VERSION_TURBULENT: u64 = 1;
@@ -797,7 +801,7 @@ impl Simulation {
     ///
     /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details). It has the field
     /// `component_diagonal` when the file's state was computed with another `solver.component_diagonal` than this run's
-    /// (`file` and `run`; ADR 1386 D4).
+    /// (`file` and `run`, with a `note` when the file has no entry; ADR 1386 D4).
     pub fn restart_from(&mut self, path: &Path, method: RemapMethod, source_case: Option<&Case>) -> Result<Value> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
@@ -945,12 +949,12 @@ impl Simulation {
 
     /// The field `component_diagonal` of [`restart_from`](Self::restart_from)'s report, when the two differ.
     fn note_diagonal(&self, meta: &Value, report: &mut Value) {
-        let (file, run) = (
-            meta["component_diagonal"].as_str().unwrap_or(OLD_DIAGONAL),
-            self.component_diagonal(),
-        );
-        if file != run {
+        let (file, run) = (meta["component_diagonal"].as_str(), self.component_diagonal());
+        if file.unwrap_or(OLD_DIAGONAL) != run {
             report["component_diagonal"] = json!({"file": file, "run": run});
+            if file.is_none() {
+                report["component_diagonal"]["note"] = json!(NO_DIAGONAL);
+            }
         }
     }
 }

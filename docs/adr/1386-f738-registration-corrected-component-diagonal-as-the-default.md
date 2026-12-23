@@ -239,3 +239,57 @@ With both edits these binaries pass (run 51333894178).
 **New tests that take the default beside a symmetry plane and pass with the flip**: `sector_as_annulus_case_f1293`, `sector_as_annulus_flow_f1293`, `sector_as_annulus_warning_f1293` (rcfd-cli), `steep_faces_f1316` and `the_block_case_steps_as_its_solver` of `time_order_f1313`. The numbers that the flow tests print, and those of ADR 1357 and its addenda taken with the default, belong to the braked flow and were not read again. The other arms of `time_order_f1313` set the value in the solver, and `carry_defect_accuracy_corrected_f1313` and `residual_beside_symmetry_f1331` write it, so they do not move. `laminar_restart_f1317` has no symmetry plane.
 
 **Not run**: the 2163 ignored tests, a full gate of f8402f6ce with the default unchanged, a Linux gate.
+
+## Amendment 3 (2026-12-23, on batch 20, written before any code of its flip part and before any run of its checks)
+
+### Restart files older than the entry
+
+A file without the entry comes from a run with `averaged`, or from any run of an rcfd before this item, which may have used `corrected` and did not record it. **Nothing in the file tells the two apart**: a file of a run with `averaged` has the keys, sections and versions of one written before the entry, on purpose (amendment 2). A mark for new files would change exactly the bytes that F-1314 and F-1317 hold.
+
+* The rule for reading stays: no entry counts as `averaged`.
+* The report no longer states a value the file does not name: `{"file": null, "run": "corrected", "note": ...}`, and the note gives both possibilities. This replaces the sentence of amendment 2 that `file` is `averaged` for an older file. R1 checks it.
+* What cannot be reported: a file of an older rcfd from a run with `corrected`, continued with `averaged`.
+
+### The flip and the case keys of F-366 (in `flip.patch` only)
+
+F-366 (ADR 1404) gave the table `[solver.consistent_correctors]` a key `component_diagonal`, default `false`, without which `corrected` is refused, and it refuses the pair on periodic patches and moving meshes also with the key. With `corrected` as the default every case with `enabled = true` alone would stop at this refusal.
+
+**D7. The default of the key becomes `true`**, as `periodic` and `body_force` have it: `enabled` alone accepts what the case has. The key only accepts; it has no effect on the numbers and none beside `averaged`. So a key that is not written follows `solver.component_diagonal` without the settings tree, which stores every default as data, having to know what was written.
+
+* An explicit `false` beside `corrected` stays the refusal of F-366 at `solver.consistent_correctors.component_diagonal`; its text names `solver.component_diagonal`.
+* An explicit `true` stays accepted. It is now the default, so it leaves the hash and the written text.
+* The case tree takes the library's two opt-ins for the pair, `consistent_periodic_extensions` (F-367, ADR 0360, tested there) and `consistent_moving_component_diagonal` (D3, C1), and drops these two refusals. The other periodic and moving refusals of ADR 0258 (non-orthogonal correctors, face jumps) stay: the case tree makes them itself.
+* A case with `enabled` alone and `non_orthogonal_correctors > 0` is refused today at `non_orthogonal`, and stays so. The arm N below therefore writes `non_orthogonal = true`.
+
+**Arms** (small cases, `[solver.consistent_correctors] enabled = true`, no word on the diagonal; linear solvers at 1e-12 or closer, `alpha_u` not used by `piso`). Each has a symmetry plane; the *plain* form replaces it by a condition that is the same for all components.
+
+* **P** periodic and body force: half channel, `periodic_x`, `nu` 0.1, a source of 1 m/s2, 10 rows.
+* **B** body force without periodic faces: channel of 20 x 6 cells, inlet 1 m/s, one wall, one symmetry plane, a source of 2 m/s2.
+* **N** non-orthogonal: `wedge_2d`, 20 x 10 cells, ramp of 15 degrees, one non-orthogonal corrector.
+* **M** moving mesh: a piston at constant speed 0.5 m/s in a flow of that speed between two symmetry planes, `[dynamic_mesh]`.
+* **S** sliding mesh: ADR 0650's uniform flow through a turning rotor between symmetry planes, on a coarser pair, no non-orthogonal correctors.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K1 the five arms build and run under the flip; before it, the same texts with `corrected` are refused | all; all | D7 | all | exact | code verification |
+| K2 the plain form of each arm, flip against today (`averaged` written), after 20 steps | 0 values differ | D1: the split acts only where the diagonals differ | 0 | exact | unchanged default output |
+| K3 P, B, N steady: the flip with the correctors against the flip without them, velocity over its largest value | `<= 1e-8` | ADR 1404 S2 | 1e-11 | 1e3 | code verification |
+| K4 P, B, N steady, **distance from today**: largest change of the velocity by the flip with the correctors, minus the same without them | `<= 2e-8` | twice K3: a settled step does not know the correctors, so the flip moves such a case exactly as far as the same case without them | 1e-11 | 1e3 | code verification |
+| K5 P against the exact half channel; M and S against the uniform flow, 20 steps | `<= 1e-8` | exact solutions (ADR 0074 A; ADR 0650) | 1e-11 | 1e3 | code verification |
+| K5n the same with `averaged` | P `>= 0.05`, M and S `>= 1e-4` | negative control | 0.7; 1e-2 | 10 | code verification (negative control) |
+| K6 explicit `false` beside `corrected`: refused at the key, naming both keys; beside `averaged`: builds; explicit `true`: builds, with the hash of the case without the key | as stated | D7 | as stated | exact | code verification |
+
+So today's result moves by nothing where no condition is component-specific, and otherwise by what the flip moves without the correctors: the size of the false drag, which has no small bound (K5n).
+
+**Mutations of the flip** (in its scratch tree, not committed on this branch): MF1 the moving opt-in is not handed over: K1, K5. MF2 the default stays `false`: K1. MF3 the case tree keeps the periodic refusal: K1.
+
+**Expected edits of existing tests**, all outside the approval: `consistent_corrector_keys_f366.rs` M1 and H (the default of one key), R and R2 (three arms), B0's hash; possibly tests that read the table's defaults.
+
+Then the patches are cut again on batch 20 and the full gate runs once with the flip, in four shards. Its failures are the list; nothing in it has a limit.
+
+## Amendment 4 (2026-12-23, after the first run of K1 to K6 in the scratch tree of the flip, before the corrected run)
+
+**Met**: K1; K2 (0 values in all five arms); K3 (2e-15, 9e-15, 2e-14); K6; K5 for P (7e-13) and S (4e-15). **Not met**: K4 for B and N, K5 for M.
+
+* **K4 is missed**: the difference is 4.2e-4 (B) and 7.8e-4 (N) of the largest velocity, limit 2e-8. The reasoning was wrong for one side. With `corrected` the steady flow does not know the correctors (K3), but with `averaged` it does. ADR 1382 found the same for the number of correctors. So the flip also removes this dependence, and its distance from today is not the same with and without the correctors. The limit stays; K4 is an ignored record, and K3 prints the distances: today's steady flow moves by 0.70 (P), 0.47 (B) and 0.57 (N) of the largest velocity on these coarse channels, by the false wall on one side.
+* **K5 for M: a defect of the set-up.** The flow was 0.12 off the uniform one beside the piston with either diagonal, with and without the correctors. The case gave the moving wall no `velocity_value`, so the momentum equation saw a wall at rest. *Corrected*: `velocity_value = [0.5, 0, 0]` at `xmin`. A probe has shown 0.5 to four digits for the flip, so the corrected check is not blind there; its control with `averaged` was not run. K1, K2, K5 and K6 run again for this arm, with their limits.
