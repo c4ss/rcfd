@@ -116,7 +116,7 @@ enum Drive {
     Solved(bool),
 }
 
-const TORQUE: f64 = 0.085;
+const TORQUE: f64 = 1.7;
 
 /// Largest balances of C1 over the steps: volume, flux taken over, continuity, wrap pairs.
 type Balance = [f64; 4];
@@ -240,7 +240,7 @@ fn run(image: bool, back: bool, scheme: TimeScheme, drive: &Drive, n: usize) -> 
                 vec![MotionSpec {
                     name: "rotor".into(),
                     region: None,
-                    dofs: vec![DofSpec::rotation("spin", Z, vec3::ZERO, 0.05).starting(0.0, speed)],
+                    dofs: vec![DofSpec::rotation("spin", Z, vec3::ZERO, 1.0).starting(0.0, speed)],
                 }],
                 vec![ConnectorSpec {
                     name: "drive".into(),

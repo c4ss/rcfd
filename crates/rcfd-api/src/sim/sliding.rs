@@ -921,6 +921,10 @@ pub fn planar_mesh(case: &Case) -> Result<rcfd_mesh::Mesh, Vec<Diagnostic>> {
 
 /// ADR 0112's pre-flight on the direct interface faces of a planar joined mesh (ADR 1035 G1p).
 fn planar_preflight(m: &PeriodicSlidingMesh) -> Result<f64, String> {
+    // ADR 1398 D5: at an offset of rounding below a whole period every part of the interface is a wrap pair
+    if m.report.join.interface_faces.is_empty() {
+        return Ok(0.0);
+    }
     let q = interface_non_orthogonality(
         &m.mesh,
         &m.report.join.interface_faces,
