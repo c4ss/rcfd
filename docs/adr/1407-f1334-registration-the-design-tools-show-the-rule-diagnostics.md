@@ -93,3 +93,7 @@ Not reached in the first run: E6, E7 in process and the end of E4. All rows are 
 T gave 5 of 5 in its corrected run. U gave 36 differences in 825 comparisons. All read, they are of two kinds, and both are in the script, not in the products: the names of the two working folders (inside JSON text that is escaped twice, and in the hash of a `study.json` that holds the path), and the time stamp `recorded_at_ms` of the ledger entry. No limit changes.
 
 The script now runs both sides in a folder of one name, one after the other, and sets that time stamp to 0 too. In the journal the hashes of the files of the refused case are left out: the message of its record names the run (`runs/<id>`), so they differ with every run. The files themselves are compared with the run ids made equal.
+
+## Amendment 3, 2026-12-23, written after the corrected run of U and before its repetition
+
+U gave 0 differences in 825 comparisons, but its candidate for `design_evaluate` lay outside the bounds in eight of the nine cases, so there both sides refused it and the row compared refusals. The candidate now lies inside the bounds of every case; U runs once more. No limit and no product code changes.
