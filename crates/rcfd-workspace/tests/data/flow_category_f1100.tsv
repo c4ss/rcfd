@@ -1,0 +1,240 @@
+bench/large/l1_cavity400_simple.toml	fnv64:3cabbec8a4ae9333	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+bench/large/l2_cylinder512_piso.toml	fnv64:f8c6d29a7f9bbcf6	external_aerodynamics	boundaries.farfield.velocity = freestream
+bench/large/l3_cube100_simple.toml	fnv64:806d8fb466fedf69	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+bench/speed/c11_sliding_annulus.toml	fnv64:2358e72f9035bd4d	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+bench/speed/c2_cavity128_simple.toml	fnv64:16f0f13031f56a02	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+bench/speed/c5_flat_plate.toml	fnv64:e59574f39184a94c	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+bench/speed/s1_static_hex8.toml	fnv64:05b1d9706722f60a	structural	a solid case file (docs/solid-case-file.md)
+bench/speed/s2_static_tet10_amg.toml	fnv64:87282811f7daf686	structural	a solid case file (docs/solid-case-file.md)
+bench/speed/s3_modal_hex8.toml	fnv64:197877c9da42d6ab	structural	a solid case file (docs/solid-case-file.md)
+cases/axial_fan_cgrid/axial_fan_cgrid.toml	fnv64:92f0834cc0188ced	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+cases/axial_fan_sector/axial_fan_sector.toml	fnv64:8db5c6c1430862e6	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+cases/cavity/adapt_re100.toml	fnv64:056a3c12fb3e5355	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+cases/channel/kepsilon_channel.toml	fnv64:2d3a72fc956a4311	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+cases/channel/kepsilon_inlet.toml	fnv64:4215f303df43ef25	internal_flow_and_turbomachinery	boundaries: 3 named, none freestream
+cases/channel/profile_inlet.toml	fnv64:e96c85550033b838	internal_flow_and_turbomachinery	boundaries: 3 named, none freestream
+cases/channel/sst_channel.toml	fnv64:e53765adee933065	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+cases/packed_bed/packed_bed.toml	fnv64:b6996844609e8324	internal_flow_and_turbomachinery	boundaries: 3 named, none freestream
+cases/rotating_channel/rotating_channel.toml	fnv64:9d672f4ca0ca94ff	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+cases/sod/sod.toml	fnv64:f4c2a21b32815512	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+cases/wedge/wedge.toml	fnv64:890f0308ad59f3c1	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e01.setup.toml	fnv64:f338cc8b1b77621c	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e02.setup.toml	fnv64:1b99b00c29fd0879	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e03.setup.toml	fnv64:81dc4f007007a214	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e04.setup.toml	fnv64:aa8b53fabf5a6936	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e05.setup.toml	fnv64:f55562d428b169e9	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e06.setup.toml	fnv64:04d9295d34a09b7e	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e07.setup.toml	fnv64:c38b4c63cbbbf757	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e08.setup.toml	fnv64:a6bbb8d8a419c95a	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e09.setup.toml	fnv64:dea373b9369c2f00	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e10.setup.toml	fnv64:ff3c456060d822dc	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e11.setup.toml	fnv64:c38f6b34df28d508	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e12.setup.toml	fnv64:b51fc36a74adf57e	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e13.setup.toml	fnv64:f14448025cc5b1c5	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e14.setup.toml	fnv64:315a9fb1e890668e	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/e15.setup.toml	fnv64:3eaa1001227e195c	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/flow.toml	fnv64:2ef560c0c3e08daf	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-api/tests/analysis_setup_f1123/cases/flow_gen.toml	fnv64:c363f3294112a022	general	no boundaries are named
+crates/rcfd-api/tests/analysis_setup_f1123/cases/flow_hubb.toml	fnv64:b684d96828f64bce	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-api/tests/analysis_setup_f1123/cases/k1.setup.toml	fnv64:079e874b95b195fc	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/k2.setup.toml	fnv64:6b07715e98a30a69	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/k3.setup.toml	fnv64:2ecf87cb6b1051d1	general	the case of the run does not read
+crates/rcfd-api/tests/analysis_setup_f1123/cases/solid.toml	fnv64:9fb106c366344ca5	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/analysis_setup_f1123/cases/solid_roots.toml	fnv64:89b0dc440c326267	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/f1145_data/cylinder_adr0763.toml	fnv64:08a0d0c0658fdc75	external_aerodynamics	boundaries.farfield.velocity = freestream
+crates/rcfd-api/tests/mode_wall_f1051/coriolis.toml	fnv64:efff17df4d580003	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/coriolis_whirl.toml	fnv64:c0feefea7aec546c	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/coriolis_whirl_backward.toml	fnv64:3b2262786853b5da	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/flow.toml	fnv64:d8444864e93089c5	general	no boundaries are named
+crates/rcfd-api/tests/mode_wall_f1051/flow_long.toml	fnv64:f6a15e8561ad38b3	general	no boundaries are named
+crates/rcfd-api/tests/mode_wall_f1051/modal.toml	fnv64:8d7c522a67f47213	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/prestressed.toml	fnv64:3d99d60ea278c5c3	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/rotating.toml	fnv64:e1db8d8a9bf2ddd4	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/static.toml	fnv64:bd8fe66cb850b33c	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/tet10.toml	fnv64:f94f965e246b2e66	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/tet10_flat.toml	fnv64:731dd46a28d2556b	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/mode_wall_f1051/tet10_flat_backward.toml	fnv64:cffbbafc1f7eee4b	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/naca0012_sst_f043_data/BSL-a04.toml	fnv64:aba486307a2dc7be	external_aerodynamics	boundaries.farfield.velocity = freestream
+crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a00.toml	fnv64:46641d59fb5acbe2	external_aerodynamics	boundaries.farfield.velocity = freestream
+crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a04.toml	fnv64:9f0b3cb007746cb3	external_aerodynamics	boundaries.farfield.velocity = freestream
+crates/rcfd-api/tests/naca0012_sst_f043_data/SST-a08.toml	fnv64:ce45da0054f5d3bb	external_aerodynamics	boundaries.farfield.velocity = freestream
+crates/rcfd-api/tests/solid_cases/bar_hex8.toml	fnv64:310ec47f3be7cf01	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/box_exact_bounds.toml	fnv64:f0fb52021f24a892	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/cantilever_f381_hex8.toml	fnv64:626643918856b783	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/cantilever_hex8.toml	fnv64:5597a6888a3db788	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/cantilever_tet10.toml	fnv64:dc4c261cc9c0d77d	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/cantilever_tet10_amg.toml	fnv64:2bd386853e5bebae	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/cantilever_tet10_amg_1e8.toml	fnv64:5831e93221861699	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/gmsh_uniaxial.toml	fnv64:48e13b4eaa332922	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases/gmsh_uniaxial_v22.toml	fnv64:8e01ae34d21649bd	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/buckling_column.toml	fnv64:8db1261f98b67060	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/coriolis_block.toml	fnv64:867f3208ce61cac6	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/creep_arrhenius_cube.toml	fnv64:18031296c3b79976	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/creep_rotating_bar.toml	fnv64:51a2caa46d63c7f6	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/cyclic_ring.toml	fnv64:5d9cced6ad4ed897	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/direct_harmonic_bar.toml	fnv64:d4dabcd220afeda0	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/fatigue_cantilever.toml	fnv64:d035dc886b7c11a3	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/harmonic_bar_mode.toml	fnv64:6d98e197f119e9a3	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/harmonic_bar_tip.toml	fnv64:e1a1f809af30f315	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/incompatible_cantilever.toml	fnv64:84b4d14e96183135	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/nonlinear_block16.toml	fnv64:86f916e34f7f6f5d	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/nonlinear_block8.toml	fnv64:c3688640f26c57c3	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/nonlinear_tolerances.toml	fnv64:aba1e612f0dfd8e0	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/ortho_off_axis_30.toml	fnv64:ef5a7f6dcc31cb33	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/prestressed_beam_compression.toml	fnv64:29134a7547c65c21	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/prestressed_beam_rest.toml	fnv64:890e11922999100e	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/prestressed_beam_tension.toml	fnv64:8413da59026e3be3	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/random_bar_force.toml	fnv64:8eaf143e6cfa9361	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/rigid_end.toml	fnv64:67cef31a21914b15	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/rotating_bar.toml	fnv64:a52c59a6ba9a4e7e	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/rotating_bar_full.toml	fnv64:93b796eb7b755bec	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/skew_roller.toml	fnv64:69dcddc70e13dba6	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/spring_bar.toml	fnv64:2c2749aa44dca754	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/transient_bar.toml	fnv64:428ddf18e5a910d3	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/transient_bar_fine.toml	fnv64:a9d07bde06c50b09	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_cases_si/visco_relaxation_cube.toml	fnv64:4d22dd22f23ea21e	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd01.toml	fnv64:e0759996fa058bc2	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd02.toml	fnv64:2969805c40b8ec8f	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd03.toml	fnv64:bf2a07fa45148a0d	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd04.toml	fnv64:6ac92fea0fb0bdff	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd05.toml	fnv64:635ab933262e7041	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd06.toml	fnv64:ee2cfd4df8697325	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd07.toml	fnv64:fd0ecb89f387aa61	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd08.toml	fnv64:4f86895898b9ddce	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/solid_rigid_modes_f1080/sd10.toml	fnv64:d587b7c86ca48de0	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/c01.toml	fnv64:1e3431dd9917e060	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/e_cad.toml	fnv64:1e3040600cb9407c	general	no boundaries are named
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/e_sector.toml	fnv64:48f6b75cbbc1d358	general	no boundaries are named
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/f_mg002.toml	fnv64:bc3ed3861c2c31b5	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/f_mg003.toml	fnv64:9b0faefc3675a32c	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/f_mg006.toml	fnv64:157efc93c25f11da	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/s00.toml	fnv64:1a454696c449eeba	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/validate_case_mesh_topology_f1079/cases/s_mg005.toml	fnv64:6dc8da344dcf591d	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/validate_case_mesh_topology_landing_f1079/cases/c1_cad.toml	fnv64:dd07ae8609768f63	internal_flow_and_turbomachinery	boundaries: 8 named, none freestream
+crates/rcfd-api/tests/validate_case_mesh_topology_landing_f1079/cases/c2_interface.toml	fnv64:5d600734c9b68df1	general	no boundaries are named
+crates/rcfd-api/tests/validate_case_mesh_topology_landing_f1079/cases/p1_wedge15.toml	fnv64:a539524583660a65	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-api/tests/validate_case_mesh_topology_landing_f1079/cases/p1_wedge6.toml	fnv64:416367b9cac029fc	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/rotor_rules_f1033/a0.toml	fnv64:1e36513150b6d7d7	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/rotor_rules_f1033/a1.toml	fnv64:5fac5eb7ad949022	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/rotor_rules_f1033/a2.toml	fnv64:5db0d6aceb48e999	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/rotor_rules_f1033/a3.toml	fnv64:2bca984f5e7a4f09	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/d0.toml	fnv64:a5802f0501b97394	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/d1.toml	fnv64:ac4649e0fc288c69	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/l1.toml	fnv64:bae38d9eccaac2f0	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/l2.toml	fnv64:1fec835cb5ad4753	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/l3.toml	fnv64:3a41474d06b1ba8d	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/l4.toml	fnv64:a183338c1a177621	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/l5.toml	fnv64:f6ab5851b3898efc	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/s0.toml	fnv64:7888fd5d224da245	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/s1.toml	fnv64:06b86535b67b53a6	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/s2.toml	fnv64:23f3fe7a9b760402	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+crates/rcfd-mcp/tests/rotor_rules_f1033/t1.toml	fnv64:b8aa7a3d1e661cd7	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/rotor_rules_f1033/t2.toml	fnv64:4b0b06e21da0c387	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/rotor_rules_f1033/t3.toml	fnv64:03f5ea6aef65e800	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/rotor_rules_f1033/t4.toml	fnv64:058975d95422babe	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b01.toml	fnv64:e567a87b52eacf87	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b02.toml	fnv64:4c48e01d2b4c9a7b	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b03.toml	fnv64:72cbb9789a674a2b	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b04.toml	fnv64:59459b46321d2bab	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b05.toml	fnv64:bd52ea81caa90229	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b06.toml	fnv64:c65c9cc38f74df1c	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b07.toml	fnv64:9ab57ed283fe0b66	internal_flow_and_turbomachinery	boundaries: 7 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b08.toml	fnv64:20cde835aa2a803c	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b09.toml	fnv64:ba8f024e29c3ff9f	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b10.toml	fnv64:bf6dd54fac2126fa	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b11.toml	fnv64:b3e015651898dad5	internal_flow_and_turbomachinery	boundaries: 9 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/b12.toml	fnv64:2a7721b5f1cc302e	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/c01.toml	fnv64:6c7c943f41931166	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/s00.toml	fnv64:48e7830de61c4c9a	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/s01.toml	fnv64:8e713770ae0f10be	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/s02.toml	fnv64:a88b105a3a4ea1d5	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_corrected_f1032/s03.toml	fnv64:1af098e997635b3c	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_f1032/b01.toml	fnv64:38232977bb436e5b	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_f1032/b02.toml	fnv64:270196248f0aa014	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_f1032/b03.toml	fnv64:54fde459975d5077	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_f1032/b04.toml	fnv64:f05079ab3d86c7df	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_f1032/b05.toml	fnv64:b55a3c31953f2425	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/validate_case_f1032/b06.toml	fnv64:0296fa0880d56c90	internal_flow_and_turbomachinery	sources.spin.type = rotating_frame
+crates/rcfd-mcp/tests/validate_case_f1032/b07.toml	fnv64:ac510a745fd650b2	internal_flow_and_turbomachinery	boundaries: 7 named, none freestream
+crates/rcfd-mcp/tests/validate_case_f1032/b08.toml	fnv64:6eac2a95bab711e7	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_f1032/b09.toml	fnv64:733142dc32b00079	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_f1032/b10.toml	fnv64:5d70392e2b1aa9f6	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+crates/rcfd-mcp/tests/validate_case_f1032/b11.toml	fnv64:4427613fa181fea1	internal_flow_and_turbomachinery	boundaries: 9 named, none freestream
+crates/rcfd-mcp/tests/validate_case_f1032/b12.toml	fnv64:47b6368d89dfc949	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_f1032/c01.toml	fnv64:974d1d95edb8daaa	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_f1032/s00.toml	fnv64:eb896fd94596ea5e	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_f1032/s01.toml	fnv64:2d81900a98b8c9ca	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_f1032/s02.toml	fnv64:6afa5d630860f841	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_f1032/s03.toml	fnv64:3ee07a146fbcae38	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/a01.toml	fnv64:408ca12601835920	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/a02.toml	fnv64:be084ce8ae2957dc	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f01.toml	fnv64:128b183587ab28d3	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f02.toml	fnv64:20afb9f2f88f779e	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f03.toml	fnv64:94b2fa49f6de52e4	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f04.toml	fnv64:89fcdeeb11916e81	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f05.toml	fnv64:199558bf96b08909	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f06.toml	fnv64:163491a4dc99f67d	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/f07.toml	fnv64:f5eb4a16beec07d5	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/n00.toml	fnv64:7c57fb96ef1d17d6	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/n01.toml	fnv64:838dcb83d89f032e	internal_flow_and_turbomachinery	boundaries: 6 named, none freestream
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/s11.toml	fnv64:fec270e39de404fa	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/s12.toml	fnv64:a3768c50a68e37aa	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/s13.toml	fnv64:5748eeb3d6bf282a	general	the case of the run does not read
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/s14.toml	fnv64:927af22facfe7d3f	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-mcp/tests/validate_case_feature_rules_f1116/s15.toml	fnv64:1d9f21346afd5d7a	structural	a solid case file (docs/solid-case-file.md)
+crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/cavity.toml	fnv64:bd02e5f14452c82f	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+crates/rcfd-project/tests/fixtures/legacy_runner_1248a76/r-20261028T010219-cc06/case.snapshot	fnv64:bd02e5f14452c82f	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects-linux/axial-fan/cases/fan01-passage-upwind.toml	fnv64:d8d47c2af9741343	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+example-projects-linux/axial-fan/runs/r-20261030T223744-ad62/case.snapshot	fnv64:d8d47c2af9741343	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+example-projects-linux/quick-start/cases/cavity-re100.toml	fnv64:60c6d7ad31d15417	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects-linux/quick-start/cases/cavity-re400.toml	fnv64:d5320b0fdb34352b	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects-linux/quick-start/cases/heated-cavity-ra1e3.toml	fnv64:b83260cda827874e	heat_transfer	energy.enabled = true
+example-projects-linux/quick-start/cases/heated-cavity-ra1e4.toml	fnv64:6166c8f999848972	heat_transfer	energy.enabled = true
+example-projects-linux/quick-start/runs/r-20261028T220751-76ca/case.snapshot	fnv64:60c6d7ad31d15417	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects-linux/quick-start/runs/r-20261028T220751-919f/case.snapshot	fnv64:d5320b0fdb34352b	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects-linux/quick-start/runs/r-20261028T220751-9dc3/case.snapshot	fnv64:b83260cda827874e	heat_transfer	energy.enabled = true
+example-projects-linux/quick-start/runs/r-20261028T220751-d599/case.snapshot	fnv64:6166c8f999848972	heat_transfer	energy.enabled = true
+example-projects-linux/wind-tunnel/cases/cylinder-re100.toml	fnv64:95119f22923ad8df	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/cases/cylinder-re200.toml	fnv64:6efee91c132380cf	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/cases/naca0012-aoa2-rotated.toml	fnv64:772341130c85228f	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/cases/naca0012-aoa2.toml	fnv64:ceacfc784a5326aa	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/cases/naca0012-aoa4-rotated.toml	fnv64:815b063532f210f8	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/cases/naca0012-aoa4.toml	fnv64:0afd0461ce0ab0d9	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/cases/step-re400.toml	fnv64:31b4b3b620d77117	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects-linux/wind-tunnel/cases/step-re800.toml	fnv64:d175f92a7807ee71	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects-linux/wind-tunnel/meshes/naca0012-ogrid.recipe.toml	fnv64:10fd492476b291db	general	no boundaries are named
+example-projects-linux/wind-tunnel/runs/r-20261028T220207-1173/case.snapshot	fnv64:31b4b3b620d77117	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects-linux/wind-tunnel/runs/r-20261028T220207-7213/case.snapshot	fnv64:d175f92a7807ee71	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects-linux/wind-tunnel/runs/r-20261028T220207-7a4b/case.snapshot	fnv64:95119f22923ad8df	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/runs/r-20261028T220207-b94d/case.snapshot	fnv64:6efee91c132380cf	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/runs/r-20261029T231217-4d9c/case.snapshot	fnv64:772341130c85228f	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/runs/r-20261029T231217-5606/case.snapshot	fnv64:ceacfc784a5326aa	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/runs/r-20261029T231217-99f7/case.snapshot	fnv64:0afd0461ce0ab0d9	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects-linux/wind-tunnel/runs/r-20261029T231217-fede/case.snapshot	fnv64:815b063532f210f8	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/axial-fan/cases/fan01-passage-upwind.toml	fnv64:d8d47c2af9741343	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+example-projects/axial-fan/runs/r-20261030T223519-0489/case.snapshot	fnv64:d8d47c2af9741343	internal_flow_and_turbomachinery	sources.frame.type = rotating_frame
+example-projects/quick-start/cases/cavity-re100.toml	fnv64:60c6d7ad31d15417	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects/quick-start/cases/cavity-re400.toml	fnv64:d5320b0fdb34352b	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects/quick-start/cases/heated-cavity-ra1e3.toml	fnv64:b83260cda827874e	heat_transfer	energy.enabled = true
+example-projects/quick-start/cases/heated-cavity-ra1e4.toml	fnv64:6166c8f999848972	heat_transfer	energy.enabled = true
+example-projects/quick-start/runs/r-20261028T152641-3900/case.snapshot	fnv64:6166c8f999848972	heat_transfer	energy.enabled = true
+example-projects/quick-start/runs/r-20261028T152641-5cc1/case.snapshot	fnv64:b83260cda827874e	heat_transfer	energy.enabled = true
+example-projects/quick-start/runs/r-20261028T152641-97f1/case.snapshot	fnv64:d5320b0fdb34352b	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects/quick-start/runs/r-20261028T152641-f8c2/case.snapshot	fnv64:60c6d7ad31d15417	internal_flow_and_turbomachinery	boundaries: 2 named, none freestream
+example-projects/wind-tunnel/cases/cylinder-re100.toml	fnv64:95119f22923ad8df	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/cases/cylinder-re200.toml	fnv64:6efee91c132380cf	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/cases/naca0012-aoa2-rotated.toml	fnv64:772341130c85228f	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/cases/naca0012-aoa2.toml	fnv64:ceacfc784a5326aa	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/cases/naca0012-aoa4-rotated.toml	fnv64:815b063532f210f8	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/cases/naca0012-aoa4.toml	fnv64:0afd0461ce0ab0d9	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/cases/step-re400.toml	fnv64:31b4b3b620d77117	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects/wind-tunnel/cases/step-re800.toml	fnv64:d175f92a7807ee71	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects/wind-tunnel/meshes/naca0012-ogrid.recipe.toml	fnv64:10fd492476b291db	general	no boundaries are named
+example-projects/wind-tunnel/runs/r-20261028T152128-37c8/case.snapshot	fnv64:31b4b3b620d77117	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects/wind-tunnel/runs/r-20261028T152128-806b/case.snapshot	fnv64:d175f92a7807ee71	internal_flow_and_turbomachinery	boundaries: 4 named, none freestream
+example-projects/wind-tunnel/runs/r-20261028T152128-d5cb/case.snapshot	fnv64:95119f22923ad8df	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/runs/r-20261028T152128-db3f/case.snapshot	fnv64:6efee91c132380cf	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/runs/r-20261029T230332-0566/case.snapshot	fnv64:0afd0461ce0ab0d9	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/runs/r-20261029T230332-2b1f/case.snapshot	fnv64:815b063532f210f8	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/runs/r-20261029T230332-3d8a/case.snapshot	fnv64:ceacfc784a5326aa	external_aerodynamics	boundaries.farfield.velocity = freestream
+example-projects/wind-tunnel/runs/r-20261029T230332-c6be/case.snapshot	fnv64:772341130c85228f	external_aerodynamics	boundaries.farfield.velocity = freestream
