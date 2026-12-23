@@ -123,3 +123,25 @@ The remedy is D1 to D4 as registered, with two additions:
 - For a named pair the pitch is read from the case: every rotational entry of `mesh.periodic_pairs` needs an angle that is a multiple of 90 degrees and an axis along a coordinate.
 
 **Rows G, L and N are no longer blind** for the runs above. Their limits stay. G1, G2 beyond 20 steps, G4, E, K1, K2, W1 and B have not run.
+
+## Amendment 2 (2026-12-23): one part of G2 missed, because the annulus itself runs away; before the corrected run
+
+The registered run on df9739075 met every row it covers (G1, G3, G4, C1, L, W1, K1, V, E) and three of the four parts of G2. The fourth **missed**: D, 60 steps, SST with `linear_upwind` for the velocity and for k and omega gave `G` 5.0e-1, k 2.0e3 and omega 4.3e8 of the largest value.
+
+**Diagnosis**, by a test that was not committed, step by step:
+
+| Step | `G` | The annulus from itself | Smallest and largest omega of the annulus |
+| --- | --- | --- | --- |
+| 4 | 1.3e-13 | 1.6e-13 | 1e-10; 88 |
+| 22 | 3.1e-13 | 3.6e-13 | 1e-10; 171 |
+| 23 | 3.2e-13 | 3.9e-13 | 1e-10; 2.6e10 |
+| 24 | 1.5e-2 | 1.5e-2 | 1e-10; 7.1e10 |
+| 32 | 3.0e-1 | 2.7e-1 | 1e-10; 7.8e80 |
+
+`linear_upwind` has no limiter. In the full annulus, which has no coupled face, omega undershoots to its floor of 1e-10 by step 4 and runs away at step 23. The two runs agree until then. After it round-off grows, so the annulus is no longer periodic by the pitch either, and there is no solution for the sector to equal. The set-up is defective; the coupled faces are not the cause. No run reports a failure while omega is 1e80.
+
+By rule 2 the part stays, with its limit, as the ignored test `g2_linear_upwind_for_k_and_omega_known_miss`. The other three parts stay as they are.
+
+**G2b, the corrected set-up**: the same 60 steps, with `linear_upwind` for the velocity and `tvd_van_leer` for k and omega, `<= 1e-8` each, with its control C1. Not blind: the diagnosis gave `G` 6.7e-13 and an annulus whose omega stays between 4.7 and 162. `linear_upwind` for k and omega is covered over 20 steps by G3 and over the order case by G1.
+
+By the decision rule above a missed row makes the item **partial**. That rule is not changed here.
