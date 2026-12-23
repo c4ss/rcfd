@@ -236,3 +236,11 @@ Decision: offered when R8, A8, M8 and G8 are met.
 
 The cause is the one proposed, forced; the two failures seen after K are not themselves traced. The fault is the test's: the event log of a right runner says 2. The fifth patch,
 `docs/investigations/adr-1320/runner_w47b_s1_after_s9.patch`, is **offered** by the rule. It needs `runner_w47b_s9.patch` before it. Nothing is applied.
+
+## Addendum 4 (2026-12-23): the five patches are applied
+
+Approved: the maintainer's answer of 2026-12-23, item 2 (as the lead's list of that day records it). All five patches of `docs/investigations/adr-1320/` are applied unchanged, in the order S9, S6, S4c, S1 of
+`runner_w47b`, and S1 of the edit lock, in commit 629c9bfd5. The five tests then ran 20 times each, release, on the shared machine under load with four busy
+loops beside it: 0 of 100 failed. The two whole files passed before that, `runner_w47b` with `runner_wfix` 19 of 19 and `edit_lock_f755` 7 of 7.
+
+Question 1 is answered with (a); question 2 was taken as (a) in addendum 2. The work is **done** by the rule.

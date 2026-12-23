@@ -121,3 +121,12 @@ Size (actual): done; 0; 0; 1; not measured
 Status proposed: done, in `docs/roadmap/proposals/1334-F-1255.json`, once the edit is made. No follow-up.
 
 > ADR 1334, 2026-12-22, done: [transient] of the solid case runs with rigid sets, by set or by element_set, from rest and from a mode, instead of the refusal of the start vector's length; from a mode the start includes the motion of the reference points. A bar with a rigid region follows ADR 0866's T1 to T4 within their limits (amplitude 6.4e-15 of 1e-9, energy 1.5e-14 of 1e-10, period error 2.6e-3 of 0.05, order 1.997) and the exact step solution to 7.3e-14; from rest under a load 2.0e-14 (1e-9). Cases without a rigid set keep their bits. One existing test asserted the refusal (solid_case_rigid_region_f1121.rs, b1_modes_and_motion_corrected_3); its edit needs the maintainer's approval before the merge.
+
+## Addendum 2 (2026-12-23): the edit is made, the item is done
+
+Approved: the maintainer's answer of 2026-12-23, item 10 (as the lead's list of that day records it). `b1_modes_and_motion_corrected_3` compares the files, with the text of
+addendum 1, and the branch is merged (0219957f3). The first commit of the edit, c729f1bab, changed by mistake the
+ignored record `..._corrected_2` in place of the named test; d980f9dc7 restores that record byte for byte and makes the edit where it belongs.
+The file passes, 8 of 8 that are not ignored; the row "B1 transient" reads "report.json 459 bytes, result.vtu 5397 bytes equal: true".
+
+**Decision by the rule: done.** The status in `docs/roadmap/proposals/1334-F-1255.json` holds.

@@ -225,3 +225,13 @@ The two edits above. Recommendation: both.
 Proposed status: done, to be applied at the landing and not before. The follow-up of addendum 1 is F-1307, done in ADR 1396.
 
 > ADR 1330, 2026-12-23, done: dynamic_mesh.six_dof.angular_velocity sets the start rate of a body with rotation = "about_axis" or "hinge"; before, it was dropped without a message. The components are along the body's axes. A part across the axis is a located error that gives the vector to write, and so is any value with "locked". Against the closed form, without a moment and with a constant one, angle and rate are off by 1.1e-14; against a named motion with the same start by 1e-8 at most, loose and strong. The centre of mass of a hinge starts with the velocity that belongs to the rate, and an agreeing six_dof.velocity is accepted (ADR 1396). Cases without the key and free bodies keep their bits. The line that stated the key without effect in motion_mesh_bits_f1065.rs goes with the maintainer's word; the recorded hash D4 holds. A run with a moving mesh still cannot restart.
+
+## Addendum 4 (2026-12-23): the edits are made, the item lands
+
+Approved: the maintainer's answer of 2026-12-23, item 7 (as the lead's list of that day records it). The branch is merged (1a7c7b863); line 200 of `motion_mesh_bits_f1065.rs` is deleted and
+the comment of `numbering_case_f1268.rs` has the text of addendum 3 (2bdc5a4ca). The edit of `r1_a_hinge` and the refreshed patch of ADR 1396 came with the branch.
+
+On the merged tree every test of the four files passes, D4 with its recorded hash. S1 gives, against 1e-8: `about_axis` 2.332e-9 loose and 1.586e-10 strong; hinge **9.953e-9** loose and
+8.457e-10 strong. The margin of the loose hinge is as thin as addendum 3 says, and the values are the same to the digits given.
+
+Status: **done**, the decision of addendum 3. It rests on that addendum's reading of the rule: S1 is a row of addendum 2, and its strong part was met after the set-up was corrected by an amendment.
