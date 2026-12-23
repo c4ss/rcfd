@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1365",
+  "item": "F-1266",
+  "base": "8c35a729f732a7215144d81be2bc848c7c9c2572",
+  "status": "done",
+  "note": "ADR 1365, 2026-12-22, done: mesh.fan.span_grading = \"capped\" brings the default h_slit passage from a skewness of 7.57 to 1.60 and from 73.4 to 61.1 degrees with the same 138192 cells, wall layers and smallest cell; defaults keep their bits. On 300 iterations of the shipped flow the default passage runs away and the capped one does not. A 120 mm fan stays at 81 to 82 degrees with this topology.",
+  "follow_ups": []
+}

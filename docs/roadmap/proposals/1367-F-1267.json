@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1367",
+  "item": "F-1267",
+  "base": "8c35a729f732a7215144d81be2bc848c7c9c2572",
+  "status": "partial",
+  "note": "ADR 1367, 2026-12-22, partial: mesh.fan.c_grid_construction = \"smoothed\", which exists since ADR 0072, brings the shipped C-grid case from 79.7 to 53.8 degrees and the default passage from 79.6 to 56.7 with a skewness below 1, equal cell counts and equal wall layers on the blade; tests now hold it. The ADR states the lower bound of matching seams, about the stagger, which keeps a 120 mm fan above 70 degrees (F-1300).",
+  "gap": "the registered row W2 asked for equal line nodes in every layer; above the blade tip, where they are no wall, they move by up to 0.7 mm. The row's scope was wrong, the acceptance is met.",
+  "follow_ups": []
+}

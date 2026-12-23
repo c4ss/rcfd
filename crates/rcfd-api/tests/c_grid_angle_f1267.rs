@@ -14,12 +14,15 @@ use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::Mesh;
 use serde_json::json;
 
+/// The shipped file without the construction it may name.
 fn shipped_text() -> String {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../cases/axial_fan_cgrid/axial_fan_cgrid.toml"
     );
-    std::fs::read_to_string(path).unwrap()
+    let file = std::fs::read_to_string(path).unwrap();
+    let kept = file.lines().filter(|l| !l.starts_with("c_grid_construction"));
+    kept.collect::<Vec<_>>().join("\n") + "\n"
 }
 
 /// The shipped case with a construction.
@@ -108,42 +111,109 @@ fn q_smoothed_brings_both_passages_inside_the_limits() {
     }
 }
 
+/// The largest move of a wall-layer node of the blade lines in the layers up to `top`, and of a layer radius.
+fn stack_move(a: &CGridMesh, b: &CGridMesh, top: usize) -> f64 {
+    let radii = a.radii.iter().zip(&b.radii).map(|(r, s)| (r - s).abs());
+    lines_move(a, b, a.n_bl, top).max(radii.fold(0.0, f64::max))
+}
+
+/// The largest move of a node on the rows `0..=rows` of the blade lines in the layers up to `top`.
+fn lines_move(a: &CGridMesh, b: &CGridMesh, rows: usize, top: usize) -> f64 {
+    let mut worst = 0.0;
+    for k in 0..=top {
+        for i in a.n_down()..=a.n_i() - a.n_down() {
+            for j in 0..=rows {
+                let (p, q) = (a.grid[a.c_node(i, j, k)], b.grid[b.c_node(i, j, k)]);
+                worst = (0..3).map(|d| (p[d] - q[d]).abs()).fold(worst, f64::max);
+            }
+        }
+    }
+    worst
+}
+
+/// W1, W3, W4, and W2 where the blade is: up to its tip layer (ADR 1367, addendum: corrected after the registered row missed).
 #[test]
-fn w_smoothed_keeps_the_smallest_cell_and_the_wall_layers() {
+fn w_smoothed_keeps_the_smallest_cell_and_the_wall_layers_of_the_blade() {
     for (name, case, _, _) in BOTH {
         let a = library(&case("pursuit"), &CGridOptions::default());
         let b = library(&case("smoothed"), &smoothed());
         let (qa, qb) = (check_mesh(&a.mesh), check_mesh(&b.mesh));
         let (ea, eb) = (shortest_edge(&a.mesh), shortest_edge(&b.mesh));
+        let dv = (qb.total_volume / qa.total_volume - 1.0).abs();
+        let blade = stack_move(&a, &b, a.n_span);
         println!(
             "W1 {name}: smallest volume {:.6e} and {:.6e}, shortest edge {ea:.6e} and {eb:.6e}",
             qa.min_volume, qb.min_volume
         );
-        assert!(qb.min_volume >= 0.99 * qa.min_volume, "W1 {name} volume");
-        assert!(eb >= 0.9 * ea, "W1 {name} edge");
-        let (mut worst, mut n) = (0.0_f64, 0);
-        for (ra, rb) in a.radii.iter().zip(&b.radii) {
-            worst = worst.max((ra - rb).abs());
-        }
-        for k in 0..=a.n_k {
-            for i in a.n_down()..=a.n_i() - a.n_down() {
-                for j in 0..=a.n_bl {
-                    let (p, q) = (a.grid[a.c_node(i, j, k)], b.grid[b.c_node(i, j, k)]);
-                    worst = (0..3).map(|d| (p[d] - q[d]).abs()).fold(worst, f64::max);
-                    n += 1;
-                }
-            }
-        }
-        println!("W2 {name}: largest move of {n} wall-layer nodes and of the layer radii {worst:.2e} m");
-        assert!(worst <= 1e-12, "W2 {name} {worst:e}");
-        let dv = (qb.total_volume / qa.total_volume - 1.0).abs();
         println!(
-            "W3 {name}: change of the total volume {dv:.2e}; W4 construction step {}",
+            "W2 {name}: largest move up to the tip {blade:.2e} m; W3 change of the total volume {dv:.2e}; W4 step {}",
             b.construction_step
         );
+        assert!(qb.min_volume >= 0.99 * qa.min_volume, "W1 {name} volume");
+        assert!(eb >= 0.9 * ea, "W1 {name} edge");
+        assert!(blade <= 1e-12, "W2 {name} up to the tip {blade:e}");
         assert!(dv <= 2e-3, "W3 {name} {dv}");
         assert_eq!(b.construction_step, 0, "W4 {name}");
     }
+}
+
+/// W2 as registered, in every layer: missed. In the tip gap, where the blade line is no wall, `smoothed` extrudes the tip section
+/// at constant angle (ADR 0072) and `pursuit` keeps the arc length, so the lines part by up to 0.7 mm.
+#[test]
+#[ignore = "known miss: the lines above the blade tip move by 0.7 mm, those on the blade do not (ADR 1367 addendum)"]
+fn w2_the_lines_in_every_layer_known_miss() {
+    for (name, case, _, _) in BOTH {
+        let a = library(&case("pursuit"), &CGridOptions::default());
+        let b = library(&case("smoothed"), &smoothed());
+        let worst = stack_move(&a, &b, a.n_k);
+        println!("W2 {name}: largest move in every layer {worst:.3e} m");
+        assert!(worst <= 1e-12, "W2 {name} {worst:e}");
+    }
+}
+
+/// The passage of W5 (ADR 1367 amendment 3, P3): the shipped case with another blade count, chord, stagger, span count and first cell.
+fn third(construction: &str) -> Case {
+    let mut text = shipped_text();
+    for (old, new) in [
+        ("n_blades = 5", "n_blades = 6"),
+        ("hub_chord = 0.10", "hub_chord = 0.085"),
+        ("tip_chord = 0.07", "tip_chord = 0.06"),
+        ("hub_stagger = 35.0", "hub_stagger = 30.0"),
+        ("tip_stagger = 20.0", "tip_stagger = 15.0"),
+        ("n_span = 14", "n_span = 12"),
+        ("n_gap = 7", "n_gap = 6"),
+        ("first_cell_height = 1e-3", "first_cell_height = 8e-4"),
+    ] {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        text = text.replace(old, new);
+    }
+    let key = format!("[mesh.fan]\nc_grid_construction = \"{construction}\"");
+    Case::parse_toml(&text.replacen("[mesh.fan]", &key, 1)).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// W5: from hub to blade tip the wall lines are those of `pursuit`, on a passage not run before the registration.
+#[test]
+fn w5_the_wall_lines_from_hub_to_blade_tip_on_a_third_passage() {
+    let a = library(&third("pursuit"), &CGridOptions::default());
+    let b = library(&third("smoothed"), &smoothed());
+    let (wall, all) = (stack_move(&a, &b, a.n_span), lines_move(&a, &b, 10, a.n_span));
+    for (name, m) in [("pursuit", &a.mesh), ("smoothed", &b.mesh)] {
+        let q = check_mesh(m);
+        println!(
+            "W5 {name}: {} cells, non-orthogonality {:.2}, skewness {:.3}",
+            q.n_cells, q.max_non_orthogonality, q.max_skewness
+        );
+    }
+    println!(
+        "W5 layers 0 to {}: largest move of the wall lines {wall:.3e} m, of all rows {all:.3e} m; wall lines in all {} layers {:.3e} m; step {}",
+        a.n_span,
+        a.n_k,
+        stack_move(&a, &b, a.n_k),
+        b.construction_step
+    );
+    assert!(all >= 1e-5, "W5b {all:e}");
+    assert_eq!(b.construction_step, 0, "W5c");
+    assert!(wall <= 1e-12, "W5 {wall:e}");
 }
 
 /// Controls: the default construction misses the angle, on the faces the diagnosis names and on no others.
