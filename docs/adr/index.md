@@ -795,7 +795,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | done |
 | [1355](1355-f1101-registration-a-study-over-a-build-parameter.md) | F-1101 registration: a study over a build parameter builds the mesh file of each variant | REGISTERED | 2026-12-22 | 1 | F-1101 | todo |
 
-## Command line, Python and API (15)
+## Command line, Python and API (16)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -814,6 +814,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1324](1324-f1215-registration-ci-job-for-the-python-wheel.md) | F-1215 registration: a CI job that builds the rcfd_py wheel and runs its cavity test on Windows and Linux | REGISTERED | 2026-12-22 | 4 | F-1215 | done |
 | [1325](1325-f1117-registration-the-excluded-role-in-the-flow.md) | F-1117 registration: an excluded cell zone has the role `excluded` in the flow | REGISTERED | 2026-12-22 | 1 | F-1117 | done |
 | [1328](1328-f1277-registration-a-script-test-for-the-wheels-lock-file.md) | F-1277 registration: a script test that finds a stale lock file of the Python wheel | REGISTERED | 2026-12-22 | 1 | F-1277 | done |
+| [1378](1378-f1216-registration-rcfd-py-check-monitors-and-the-settings-mirror.md) | F-1216 registration: rcfd_py gives check, the reports and monitors of a run, and the settings by attribute | REGISTERED | 2026-12-23 | 1 | F-1216 | todo |
 
 ## Claude and the MCP server (74)
 
@@ -1102,7 +1103,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-875 | partial |
 | [1362](1362-f1084-registration-a-sprung-flap-in-a-stream-against-its-own-moment-curve.md) | F-1084 registration: a sprung flap in a stream against the solver's own moment curve | REGISTERED | 2026-12-22 | 3 | F-1084 | todo |
 
-## Records with no item in the file name (287)
+## Records with no item in the file name (288)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1392,4 +1393,5 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1358](1358-f1294-registration-check-uses-root-and-no-command-ignores-it.md) | F-1294 registration: `rcfd check` uses `--root`, and no command ignores it | REGISTERED | 2026-12-22 | 2 |  |
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 |  |
 | [1371](1371-f1292-registration-the-design-loop-varies-a-build-parameter.md) | F-1292 registration: the design loop varies a build parameter, with a mesh of its own for each candidate | REGISTERED | 2026-12-22 | 1 |  |
-| [1375](1375-f1306-registration-the-root-as-an-absolute-path.md) | F-1306 registration: the root as an absolute path | REGISTERED | 2026-12-23 | 0 |  |
+| [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 |  |
+| [1375](1375-f1306-registration-the-root-as-an-absolute-path.md) | F-1306 registration: the root as an absolute path | REGISTERED | 2026-12-23 | 1 |  |
