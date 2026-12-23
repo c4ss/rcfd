@@ -124,3 +124,87 @@ The first run of the new tests (run 51252196576 at f7dea9b3c) met every row it h
 * **O1 is missed**: 3.0e-3 against `<= 1e-10` (averaged: 0.41). A diagnosis run (51253920863) shows that the set-up is not a plug. The same case with `fixed` sides, where the key changes no digit, is 2.9e-3 off the uniform flow with either value, in a cell next to the component's cylinder wall. The registration assumed an exact solution there. The limit stays; the test stays as `o1_overset_plug_between_symmetry_planes_known_miss`, ignored. Why an O-grid cylinder that moves with the flow disturbs it is not examined here; it does not depend on this item.
 * **O1b** (new, row a): the uniform flow of ADR 0219 U, whose component has no wall, with `u = (1, 0, 0)`, the component moving at `(1, 0)` and turning at 1 rad/s, `ymin` and `ymax` `Symmetry`, `corrected`, 20 steps of 0.01, over the cells that are not holes: largest velocity deviation `<= 1e-10`, ADR 0219 U1's limit. Control: `averaged` above 1e-4. Prediction: 1e-13. Mutation M4 is caught by O1b instead of O1.
 * **R2**'s test wrote a `status.json` without the required fields `step` and `time`, so no run was read. The file is completed; the check and its limit are unchanged. The diagnosis run met it.
+
+## Addendum 1: results (2026-12-23)
+
+Hosted Windows runs; nothing was built or run on the maintainer's machine beyond `cargo check`.
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| G1, G2, G5 walls-only box, fixed and moving mesh, lag estimate | equal bits | equal | yes |
+| G3; G3n plug beside a symmetry plane | `<= 1e-10`; `>= 0.1` | passed; passed | yes |
+| G4 one layer between symmetry planes, eight set-ups | `<= 1` | passed | yes |
+| G6 full gate, default unchanged (run 51252208796, f7dea9b3c) | 0 failures the base does not have | 8095 passed; the 2 failures are this item's own O1 and R2 (amendment 1) | yes, see deviation 1 |
+| H half channel; H1 packed bed with a written value | `1e-6`; exact | passed; (60, 19e53df373637262) and (16, fb46cdfee5d0d781) | yes |
+| C1, C2 consistent correctors on a moving mesh | `<= 1e-10`; refused | passed | yes |
+| A1, A2 adaptive loop | `<= 1e-8`; equal bits | passed | yes |
+| **O1** overset plug, component with a wall | `<= 1e-10` | **3.0e-3** | **no** |
+| O1b overset uniform flow, component without a wall | `<= 1e-10` | passed; averaged 0.157 | yes |
+| O2 overset with fixed sides | equal bits | equal | yes |
+| R1, R2 restart report, study adoption | as D4 | passed | yes |
+| E1 full gate with the flip (run 51252570818) | complete list | 39 of 8101 tests change outcome, below | yes |
+| E2 rows of `baseline_hashes` that move | `packed_bed` alone | the test stops at `packed_bed`; with that row edited it passes, so the others stay | yes |
+| E3 t3d of `transient_sources` with the flip | its own limits | passes (592 s; 325 s without the flip, on another hosted machine) | yes |
+| E4 solvers built outside the case key | listed | `design/adjoint.rs` (no symmetry condition possible); the library's own defaults, unchanged | yes |
+
+A passing test does not print its numbers in the gate's log, so the rows say "passed" where the number is not on record.
+
+**Mutations**: M1 fails G1 (BDF2) and G2, M2 fails G3 (and G1, G2, C1), M3 fails A1, M4 fails O1b (0.157), M5 fails R2. Five of five.
+
+### E1: what the flip moves
+
+**Covered by the maintainer's answer of 2026-11-17 (19 tests, `records.patch`)**
+
+| Test | What moves |
+| --- | --- |
+| `baseline_hashes::shipped_cases_match_registered_hashes` | packed_bed (60, 19e53df373637262) to (16, fb46cdfee5d0d781) |
+| `component_diagonal::averaged_is_the_default...`, `w34c_component_diagonal_transient::w1` | name the default |
+| `duct_diagnosis::a6` | the defect it shows is gone, 4.4e-13; `averaged` written |
+| `lumped::z4_*` (2) | relative criterion on a zero pressure; floor 1e-4 m2/s2 for p |
+| `cosim_case_f444::k2`, `k3` | the hand-built solver takes the case's value; 2.9e-3 of the amplitude without it |
+| `film_gas_f292::d3`, `d3b` | settings hash |
+| `case_hashes_w48u::h1` | 29 recorded lines: settings, TOML and JSON hash; no mesh hash |
+| `dispersion_f255::d2` (2), `erosion_presets_f254::g8`, `inverse_volume_f290::d0`, `wall_pressure_defaults_flip::d0`, `sliding_deforming_case_f1044::d1` | settings hashes, 1, 2, 5, 3 and 3 cases |
+| `participation_checks_f1118::e1`, `validate_case_shell_default_bits_f1247::b1` | digests of reports that contain the settings, 3 and 1 |
+
+Of the 11 tests of ADR 0650 B3, `consistent_correctors_case_f301` c1 and c4 pass unedited, by D3.
+
+**Not covered (20 tests, `outside.patch`, 14 files)**
+
+| Test | Size of the change | Edit |
+| --- | --- | --- |
+| `sliding_named_interface_f1031::b1`, `sliding_sector_named_interface_f1092::b1`, `motion_mesh_bits_f1065::b1`, `b2` | recorded bits of braked sliding flow | `averaged` written in the case text; every recorded number stays |
+| `inertia_inside_project_f1261::e1`, `e2` | the same | the same, and one digest of reports: the written key is in them |
+| `sliding_defect_f1258::p` | keep alone: M 9.9e-3 and 2.1e-2 against 6.8e-3 and 1.4e-2 | `averaged` written |
+| `symmetry_uniform_f712::a2_a3`, `a5_a6` | the drag they show is gone, 4.4e-16 | `averaged` written |
+| `sliding_deforming_case_f1044::t1`, `t2`, `i3`, `sliding_point_numbering_f1044::k` | case against library: velocity 0.58 to 1.5, limit 1e-12 | `component_diagonal = true` in the library solver |
+| `consistent_correctors_case_f301::c2` | the refusal is lifted | its arm removed |
+| `feature_registry_f1111::z1`, `z2` (and the count of `z2b`) | one condition fewer | row removed; 125, 135, 270, 7154 to 124, 134, 268, 6960 |
+| `build_mesh_2d_blocks_f1090::e3` | a copy of the packed_bed row | as `baseline_hashes` |
+| `shipped_store_adr0748::d1` | store of packed_bed | one hash |
+| `design_journal_f274::b` | 25 of 48 lines: 11 by the settings hash, 14 `run.json` by the counter as well | new lines |
+| `continue_f287::r1c` | `run.json` has the key `numeric_defaults` | the key in the list |
+
+With both patches applied the affected binaries pass (runs 51300590519 and 51304418908).
+
+**Against the list of ADR 1382 addendum 1.** Its two recorded hash tables move as said. Of its 12 files of records only `sliding_defect_f1258` fails; of its 19 files of comparisons only `sliding_deforming_case_f1044` and `sliding_point_numbering_f1044`, both against a library run. The other files pass; numbers they print inside their limits, and their ignored records, belong to the braked flow and were not read or run again.
+
+**What users have to do**, if the default is flipped: nothing for a case without a symmetry-type condition. Otherwise expect new, better results, or write `component_diagonal = "averaged"` under `[solver]` for the old ones, which also gives the old settings hash. Studies in a project run anew; `rcfd study` refuses to continue an older study unless its base case writes the old value. The text for the changelog is in `docs.patch`.
+
+**Deviations.** (1) The base gate (51248597236) ended at its time limit after 6837 of 8084 tests, 0 failed; G6 is therefore judged by the branch's own run, which has no failure in an existing test. (2) That run is on f7dea9b3c; the commits after it change only this item's tests, documents and this record. (3) The first run of mutation set a stopped at the format check, as the patched lines were not in rustfmt's form; it ran again formatted. (4) Patch files of M4 and O1b were moved to `rcfd-fv` with amendment 1.
+
+**Not run**: tests marked ignored (2122), with either default; a Linux gate; user files.
+
+**Open.** The disturbance of O1, 2.9e-3 beside a cylinder wall that moves with the flow in an overset case, with either value. Studio does not show the counter `numeric_defaults`.
+
+Size (actual): partial; 1; 1; 0; about 600000
+
+Decision: **partial**, by the registered rule: the checks of group b are met, E1 to E3 are reported and the patches are ready. The flip, its records and the lifted refusals of the case tree wait for the maintainer.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1386, 2026-12-23, partial: solver.component_diagonal = corrected is ready to be the default, and the default is unchanged. The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit with either value; the split also works on overset meshes, in the library's adaptive loop and with the consistent correctors on a moving mesh; restart reports name a changed value, and runs can record the numerical defaults they were made under. The full Windows gate with the default flipped changes 39 of 8101 tests: 19 are covered by the maintainer's answer of 2026-11-17, 20 are not. All pass after the edits kept as patches. The transient_sources t3d test passes with the flip. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. One registered check is missed, an overset plug whose set-up is not exact with either value.
+
+> gap: The default is still averaged: the maintainer decides on the flip and on the edits of 20 tests that the answer of 2026-11-17 does not cover. Until then a case file with [mesh.adapt] or the consistent correctors still refuses corrected.
