@@ -146,6 +146,9 @@ The state and the exit code stay those of the run (`not_converged`, 5, at the ca
 `solver.velocity_correction = "face_flux"` when the run uses `simplec` with the gradient correction on a mesh with faces of 55
 degrees or more.
 
+Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
+scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
+
 ### A steady run whose pressure swings (ADR 1421)
 
 With `solver.velocity_correction = "gradient"`, the default, the pressure of a steady `simple` or `simplec` run can swing from one
@@ -157,11 +160,8 @@ same converged solution.
 The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
 them, or in the last 11 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
 is not reported, nor is any on a mesh without faces of 45 degrees, or with
-`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same key. The run goes on, and its state, results and exit code are
-those it would have had.
-
-Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
-scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
+`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same
+key. The run goes on, and its state, results and exit code are those it would have had.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.

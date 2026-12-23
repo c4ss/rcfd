@@ -1,7 +1,8 @@
 //! F-1346 (ADR 1421), part 2: a steady run says once that its pressure mode grows. T1 the ramps of 58 and 60 degrees at viscosity
 //! 0.1 that no set-up rule sees, T7 where nothing is said, the session. The ignored tests are the records T2 (the histories of
 //! ADR 1377 and ADR 1414, `F1346_RECORDS`: a file with one line `csv<TAB>iteration or none` each) and C1 (the cost,
-//! `F1346_CASE`). The ramp is a template, so `rules_w19c` E2 does not evaluate it.
+//! `F1346_CASE`), and T4 for the cases that `rcfd run` refuses (`F1346_LIST`: lines `name<TAB>case file`). The ramp is a
+//! template, so `rules_w19c` E2 does not evaluate it.
 
 use rcfd_api::case::Case;
 use rcfd_api::pressure_mode::{Judge, ModeWatch};
@@ -182,4 +183,17 @@ fn c1_the_cost_of_the_watch() {
         watch / step
     );
     assert!(watch <= 0.01 * step);
+}
+
+#[test]
+#[ignore = "T4 of ADR 1421, amendment 3: the cases of F1346_LIST through the loop of `rcfd run`"]
+fn t4_cases_of_a_list() {
+    for line in std::fs::read_to_string(std::env::var("F1346_LIST").unwrap())
+        .unwrap()
+        .lines()
+    {
+        let (name, file) = line.split_once('\t').unwrap();
+        let (out, seen) = run(&std::fs::read_to_string(file).unwrap());
+        println!("T4 {name}: {} at {}, notices {seen:?}", out.state, out.iterations);
+    }
 }

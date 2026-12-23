@@ -163,3 +163,81 @@ Committed before the first flow of these cases. "Part" is the estimate near the 
 ## Amendment 3 (2026-12-23, before the four runs it is about)
 
 T4 names the settling cases of H by the product. `rcfd run` refuses the passage M3: its steepest face has more than 85 degrees, the mesh check fails and the command ends with code 4 before the flow starts. This holds without F-1346 too. M3 and the three passages that come after it in the list (M2, M3 with `alpha_u = 0.7`, the coarse sector with `alpha_u = 0.7`) are therefore run through `runctl::drive`, the loop that `rcfd run` uses, by an ignored test. No limit changes.
+
+## Addendum 2 (2026-12-23): results
+
+**Part 2, the notice, is met. Part 1, the estimate near the steep faces, is not: today's SV306 stays, and no product code of part 1 was written.** The reason is a finding: on the fan passages the mode does not sit on the steep faces.
+
+### Part 2
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | noticed once, before the guard | iterations 61 and 37; the guard stops at 125 and 77; cell, patch `xmin`, `face_flux` named | yes |
+| T2 | the table, iteration for iteration | 88 records equal the script | yes |
+| T3 | no notice in a shipped steady case | none in 20 | yes |
+| T4 | no notice in a settling case | N: 14 of 14 silent; H: 10 of 10 that settle silent. The 13 of H that grow are noticed, all | yes |
+| T5 | H2 by the product | 7 grow, 7 noticed; 8 settle, 8 silent; one does not count | yes |
+| T6 | only growing swings | as registered, after amendment 1 | yes |
+| T7 | nothing below 45 degrees, with `face_flux`, `coupled`, transient, or beside the opt-in stop | nothing; transient by reading only | yes |
+| U1 | base and branch equal | 20 cases: every file, the exit code and the stream without wall times | yes |
+| U2 | one more event, else equal | so | yes |
+| U3 | 0 failed, none edited | 0 failed in the listed suites, `rules_w19c` besides | yes |
+| C1 | at most 1 % of an iteration | 0.009 % (1.9e-4 s of 2.0 s, 138192 cells) | yes |
+
+Over H and H2 the notice is right on all 38 cases that count, today's SV306 on 26. The two do not compete: SV306 speaks before the run, the notice after 18 to 2305 iterations. Where a mode grows fast the notice precedes the guard by 10 to 85 iterations. Where the run stands still at a high residual and no guard trips, it is the only word that names the cause: seven cases of H and H2.
+
+### Part 1
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| E1a | within 1e-6; flux sums to round-off | equal to every printed digit; within 1e-12 | yes |
+| **E2** | fewer wrong than today on P, N, R: 10, or 11 with K6 | **17 of 55** | **no** |
+| **E3** | fewer than today's 6 | **8 of 23** | **no** |
+| E4 | fewer than today's on H2, at least 10 count | 5 of 15 against 6 | yes |
+| E5 | no shipped case | none; largest `g` 0.52 | yes |
+| E6 | at most 60 s for 1000000 cells | 32.7 s for 1075008 cells: 31.5 s for the seeds and the first iteration, 1.2 s for the estimate on 10001 cells | yes |
+| E7 | at most 1e-5 | 5.9e-8 | yes |
+
+It is quick and silent, and silent is what is wrong with it: of the 18 labelled cases that grow it warns on one. All eight growing passages get a `g` of 0.59 to 0.82, where the full estimate gives 1.003 to 1.16.
+
+**Why.** Share of the square of the mode's pressure, by the steepest internal face of the cell (the full estimate):
+
+| Case | below 30 degrees | 30 to 40 | 40 to 45 | 45 and more | cells of 45 and more |
+|---|---|---|---|---|---|
+| G, default passage | 0.189 | 0.324 | 0.486 | 0.000 | 3502 of 138192 |
+| C, capped | 0.143 | 0.320 | 0.535 | 0.000 | 3268 |
+| G1, `n_mid = 1` | 0.035 | 0.664 | 0.302 | 0.000 | 3144 of 133104 |
+| S5 | 0.054 | 0.316 | 0.630 | 0.000 | 3502 |
+
+- On the passages the mode is largest in cells of 40 to 44 degrees with a face Reynolds number of 0.14 (1.12 in S5), the place that ADR 1377 found (A3). The 73 degree faces, which SV306 names, are elsewhere and take no part. SV306 warns on these passages for the wrong faces.
+- On the ramps under a fixed wall the mode fills the height of the channel; 63 to 72 % of it lies in cells below 10 degrees and 4 to 17 % in cells of 45 or more. Cut to the steep cells it loses what lets it grow.
+- Where every cell is steep, in the sheared channels, the part is the whole and the estimate is right as often as the full one.
+
+The boxes of ADR 0084, with square cells, are stable up to 57.5 degrees. Here cells of 40 degrees suffice. Which property sets the limit there (flat cells, viscous flow) was not measured.
+
+**The full estimate** of ADR 1414 on H2, for the record: 2 of 15 wrong, the two symmetry ramps of 60 degrees, whose mode turns unstable only in the run. The notice catches both.
+
+### Corrections and deviations
+
+- The registration speaks of 95 records. The list holds 88.
+- `since` was registered as the start of the streak. The product gives the iteration of the smallest swing from which `growth` counts; with the start of the streak the two fields would not belong together.
+- Amendment 2 says that a zero pressure on the cut can only hold the mode down. That is wrong: M1 settles, its full `g` is 0.691, and its part gives 1.041, a false warning. The cut makes a mode of its own.
+- The gate of 45 degrees looks at the steepest face of the mesh, not at the place of the swing, so the finding above does not touch it. A mesh whose steepest face has 40 to 45 degrees, and on which the mode could grow by that finding, gets no notice; no such case is on record.
+- The sentence of the notice says "the gradient correction on steep faces". For the passages "on non-orthogonal faces" would be exact. The text is as registered.
+- `residual_growth_f1315` in the command line crate is called `residual_growth_cli_f1315`.
+- T7's transient run was not made. It holds by the code: the watch returns unless the engine is the steady one.
+- H2: M2 with `alpha_u = 0.7` does not settle with `face_flux` in 3000 iterations either and does not count.
+
+### Mutations
+
+MU1 (committed) fails T6; MU2 fails T7; MU3 fails T1, T7 and the session test; MU4 fails the second half of E1a.
+
+Size (actual): done; 0; 3; 0; 300000
+
+### For the lead: what could follow
+
+An estimate before the run must see the whole mesh, or be cut by another rule than the angle. Neither is proposed: the notice catches what the estimate was for, some tens of iterations later, at no cost. If a check before the run is wanted all the same, the full estimate on meshes of up to about 20000 cells is the honest form; it takes seconds there and says nothing for larger ones.
+
+### For the lead: roadmap entries
+
+> F-1346: done. ADR 1421, 2026-12-23: a steady simple or simplec run says once, with a warning event and a log line, that its pressure swings with a period of two iterations and grows: the iteration, the cell, the nearest patch and the cure, solver.velocity_correction = "face_flux". Right on all 38 held-out cases that count; the ramps of 58 and 60 degrees at 0.1 are noticed at 61 and 37, before the guard; no shipped or settling case; results, exit codes and hashes unchanged. The estimate of ADR 1414 on the cells around the steep faces was measured and refused: wrong on 17 of 55 labelled cases against 11 for today's SV306, because on the fan passages the mode sits in cells of 30 to 45 degrees and not on the steep faces. SV306 stays as it is.
