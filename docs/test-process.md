@@ -680,8 +680,21 @@ Node 22.19.0 (the version the Studio was verified on; `package.json` asks for 22
 5. On Linux only: `cargo fetch --locked`, then `python scripts/third_party_licenses.py --check` from the repository root
    (the licence list covers the npm lock file too).
 
-Any failed step or test fails the job and the workflow (Playwright runs with `retries: 0` and `forbidOnly`). On a failure the
-job uploads `playwright-report/` and `test-results/` as the artifact `studio-web-<os>-<commit>`, kept 14 days.
+Any failed step or test fails the job and the workflow (Playwright runs with `retries: 0` and `forbidOnly`). The
+job, passed or failed, uploads `playwright-report/`, `test-results/`, `playwright-results.json` and the timing specs' numbers with the
+machine's name (`test-results-visual/`: `machine.json`, `f832/long-tasks.json`, `f807/p2.json`) as the artifact
+`studio-web-<os>-<commit>`, kept 7 days.
+
+**Traces (F-992, ADR 1373).** The job sets `RCFD_TEST_TRACE=windows`, and each failed test leaves
+`test-results/<test>/trace.zip`: the runner's steps and errors, and the Studio's window (DOM snapshots around each action, console,
+requests; no film). Open it with `npx playwright show-trace <trace.zip>` in `apps/studio-web`. `TRACE_OFF` in
+`tests/support/trace.ts` lists the spec files without a trace, because it could cost their timing limits. Without the
+variable nothing is traced; `steps`, `windows` and `all` work by hand too.
+
+The artifacts of a public repository are public. `scripts/check_studio_artifacts.py` reads every file before the upload, inside zip
+files too, and stops the upload on the value of a secret variable, the known form of a key, a dump of the environment, the
+commit's author or a home folder that is not the runner's. It names the file and the kind, never the value. It does not see
+words in a picture. Paths of the runner and the pages of the tests' example projects stay in a trace.
 
 To reproduce it locally, from the repository root:
 

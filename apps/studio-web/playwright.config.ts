@@ -8,6 +8,7 @@
 import { defineConfig } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { traceUse } from './tests/support/trace.js';
 
 // Headless by default: the Studio keeps its window hidden while tests drive it (src/main/index.ts, RCFD_TEST_HEADLESS).
 // Set RCFD_TEST_HEADLESS=0 to watch the windows.
@@ -23,6 +24,10 @@ export default defineConfig({
   forbidOnly: true,
   reporter: [['list']],
   timeout: 60_000,
+  // F-992 (ADR 1373): in CI, a trace of each failed test (RCFD_TEST_TRACE, tests/support/trace.ts); off by default
+  use: traceUse(),
+  // in CI Playwright puts the commit's author, with the email address, in the report; no report needs it
+  captureGitInfo: { commit: false, diff: false },
   globalTeardown: './tests/support/global-teardown.ts',
   projects: [
     { name: 'unit', testDir: 'tests/unit' },
