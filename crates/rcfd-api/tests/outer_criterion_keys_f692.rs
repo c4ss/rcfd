@@ -325,6 +325,13 @@ fn order_from(n: usize, outer: &str, tables: &str, exact: bool) -> f64 {
             format!("{mean:.2}/{}/{}", o["max"], o["at_cap"])
         })
     });
+    if outer.contains("outer_tolerance") {
+        // amendment 2: without the tolerance the run would make all n_outer iterations, which is as settled
+        assert!(
+            runs.iter().all(|s| s.outer_summary().is_some()),
+            "the tolerance does not act"
+        );
+    }
     let capped = runs
         .iter()
         .any(|s| s.outer_summary().is_some_and(|o| o["at_cap"].as_u64() != Some(0)));
@@ -403,6 +410,8 @@ fn h_the_defaults_stay_out_of_the_hash_and_the_text() {
         (c.tree.content_hash(), c.to_toml())
     };
     let without = of("");
+    // amendment 2: the hash of this text by the code of a018fda6e, before the keys
+    assert_eq!(without.0, 11438527974260944534);
     assert!(!without.1.contains("outer_tolerance") && !without.1.contains("outer_scale_window"));
     assert!(of("outer_tolerance = 0.0\nouter_scale_window = 18") == without);
     let tolerance = of("outer_tolerance = 1e-3");
