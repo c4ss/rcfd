@@ -26,13 +26,14 @@ use crate::journal::{append, put_list, Origin};
 use crate::runs::RunService;
 use crate::{err, Workspace, INTERNAL};
 use rcfd_api::case::Case;
-use rcfd_api::design::case_eval::{CaseEvaluator, CaseRun};
+use rcfd_api::design::case_eval::{CaseEvaluator, CaseRun, RunLimits};
 use rcfd_api::design::case_rules::{CaseRules, Short};
 use rcfd_api::design::meshes::{is_build, Builder};
 use rcfd_api::design::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
 use rcfd_api::design::store::{key_of, CondResult};
 use rcfd_api::design::study::{Condition, Evaluator, StudyDef};
 use rcfd_api::design::tools::{call_with, EvaluatorSource, MapRun, StudyRun};
+use rcfd_api::mesh_preview::run_over_limit;
 use rcfd_api::rules::{RuleDiagnostic, Severity};
 use rcfd_api::runctl::exit;
 use rcfd_api::service::{RpcError, Service};
@@ -685,6 +686,10 @@ impl RunnerEvaluator<'_> {
         self.q
             .check_tree(&want, &set, "candidate's")
             .map_err(|m| Self::fail(label, m))?;
+        // ADR 1439 D5: over the runner's cell limit no run is submitted
+        if let Some(m) = run_over_limit(&want, self.in_process.limits.max_cells) {
+            return Err(Self::fail(label, m));
+        }
         Ok((want, set))
     }
 
@@ -771,6 +776,9 @@ impl Evaluator for RunnerEvaluator<'_> {
         let key = key_of(x);
         (0..def.conditions.len()).for_each(|i| self.q.rules.start(&key, i));
         // ADR 1371 D3, D4: a candidate without a usable mesh of its own makes no run
+        if let Some(e) = self.in_process.mesh_over_limit(def, x) {
+            return CondResult::all_failed(def, &e);
+        }
         if let Err(e) = self.in_process.mesh_ready(def, x) {
             return CondResult::all_failed(def, &e);
         }
@@ -834,6 +842,7 @@ pub struct RunnerMapEvaluator<'s> {
     prefix: Vec<(String, Value)>,
     base: Case,
     max_steps: Option<u64>,
+    max_cells: usize,
 }
 
 impl RunnerMapEvaluator<'_> {
@@ -874,6 +883,13 @@ impl PointEvaluator for RunnerMapEvaluator<'_> {
             .collect();
         if let Err(m) = self.q.check_tree(&want, &set, "point's") {
             return PointResult::failed(m);
+        }
+        // ADR 1439 D5: over the runner's cell limit no run is submitted
+        if let Some(m) = run_over_limit(&want, self.max_cells) {
+            return PointResult {
+                exit_code: exit::INVALID,
+                ..PointResult::failed(m)
+            };
         }
         let (cont, mut note) = match warm {
             None => (None, None),
@@ -1174,11 +1190,13 @@ pub struct RunnerSource<'w> {
     recorder: Recorder,
     made: Mutex<Vec<Made>>,
     chosen: Mutex<Option<Result<(), String>>>,
+    /// The cell limit of the runs on the runner (ADR 1439 D5); `usize::MAX` = none.
+    max_cells: usize,
 }
 
 impl<'w> RunnerSource<'w> {
     /// The source of `ws` for a call of `method` that stores into the study at `dir`, when it does.
-    fn new(ws: &'w Workspace, method: &str, dir: Option<PathBuf>) -> Self {
+    fn new(ws: &'w Workspace, method: &str, dir: Option<PathBuf>, max_cells: Option<usize>) -> Self {
         let who = tool_of(method);
         RunnerSource {
             ws,
@@ -1187,6 +1205,7 @@ impl<'w> RunnerSource<'w> {
             who,
             made: Mutex::new(Vec::new()),
             chosen: Mutex::new(None),
+            max_cells: max_cells.unwrap_or(usize::MAX),
         }
     }
 
@@ -1208,18 +1227,15 @@ impl<'w> RunnerSource<'w> {
     }
 
     /// Why the runner cannot run this map's points (ADR 0200 S8), or nothing.
-    fn map_rule(&self, map: &MapRun<'_>) -> Result<(), String> {
-        if self.in_project(map.base_path).is_none() {
+    fn map_rule(&self, base_path: &Path, out_dir: &Path) -> Result<(), String> {
+        if self.in_project(base_path).is_none() {
             return Err(format!(
                 "the base case {} is not in the project, so the runner cannot run it",
-                map.base_path.display()
+                base_path.display()
             ));
         }
-        if self.in_project(map.out_dir).is_none() {
-            return Err(format!(
-                "the map folder {} is not in the project",
-                map.out_dir.display()
-            ));
+        if self.in_project(out_dir).is_none() {
+            return Err(format!("the map folder {} is not in the project", out_dir.display()));
         }
         Ok(())
     }
@@ -1339,11 +1355,15 @@ impl EvaluatorSource for RunnerSource<'_> {
         self.choose(Ok(()));
         // ADR 0200 S5: a study's own step cap is the in-process cap of its runs
         let max_steps = study.max_steps.and(study.limits.max_steps).map(|m| m as u64);
+        let limits = RunLimits {
+            max_cells: self.max_cells,
+            ..study.limits
+        };
         Ok(Some(Box::new(Journaled {
             inner: Box::new(RunnerEvaluator {
                 q: self.queue(study.base_path, Some(adoption), &study.rules),
                 study: folder,
-                in_process: CaseEvaluator::new(study.base.clone(), study.limits, study.chain)
+                in_process: CaseEvaluator::new(study.base.clone(), limits, study.chain)
                     .with_meshes(study.meshes.clone()),
                 chain: study.chain,
                 max_steps,
@@ -1358,7 +1378,7 @@ impl EvaluatorSource for RunnerSource<'_> {
     ) -> Result<Option<Box<dyn PointEvaluator<State = String> + 's>>, RpcError> {
         // asked after the stored table was looked for, so only for a map that runs
         self.recorder.map(map.out_dir);
-        if let Err(note) = self.map_rule(map) {
+        if let Err(note) = self.map_rule(map.base_path, map.out_dir) {
             self.choose(Err(note));
             return Ok(None);
         }
@@ -1370,7 +1390,15 @@ impl EvaluatorSource for RunnerSource<'_> {
             prefix: map.prefix.to_vec(),
             base: map.base.clone(),
             max_steps: map.max_steps.map(|m| m as u64),
+            max_cells: self.max_cells,
         })))
+    }
+
+    fn map_max_cells(&self, base_path: &Path, out_dir: &Path, max_cells: usize) -> usize {
+        match self.map_rule(base_path, out_dir) {
+            Ok(()) => self.max_cells,
+            Err(_) => max_cells,
+        }
     }
 
     fn meshes(&self) -> Result<Option<Builder>, RpcError> {
@@ -1393,7 +1421,7 @@ impl Workspace {
         let dir = args.get("dir").and_then(Value::as_str);
         let stores = matches!(method, "design.run_study" | "design.evaluate" | "design.record");
         let study = dir.filter(|_| stores).and_then(|d| svc.sandbox_path(d).ok());
-        let source = RunnerSource::new(self, method, study);
+        let source = RunnerSource::new(self, method, study, svc.config().runner_max_cells);
         let res = call_with(svc, method, args, &source);
         source.recorder.flush(true);
         let mut out = res?;
