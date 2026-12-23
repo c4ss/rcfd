@@ -112,3 +112,34 @@ The Arnoldi method, cited from memory above, was then read: Y. Saad, "Arnoldi Me
 **D1 is already missed.** The small cases of P, N and R are in, for both forms. Three cases of P are silent: the ramps of 58 and 60 degrees under a symmetry plane at viscosity 0.1 and the sheared channel at 0.001. The limit is two. It is not changed, so stage 1 cannot end with "separates". The other registered runs are made all the same: they show whether the estimate is better than today's rule, which the lead needs to know to decide.
 
 **Diagnosis, not a check and no third form.** For the three silent cases the flow is run from the start with each iteration's change recorded, as in ADR 1377: is the growth of period two, and what is `g` later in the run? This says whether another mode is at work or the frozen flux hides this one.
+
+## Addendum 1 (2026-12-23): the predictions for H, written before any of its flows
+
+Committed before the first flow run of these cases. E1 is `g` after 1 iteration and 28 vectors, E10 after 10 iterations and 19 vectors. "Today" is the rule of ADR 1393.
+
+| Case | E1 | says | E10 | says | Today |
+|---|---|---|---|---|---|
+| ramp50-0.3 | 0.9707 | settles | 0.9511 | settles | silent |
+| ramp50-0.7 | 1.0419 | grows | 1.0338 | grows | silent |
+| ramp57-0.3 | 1.0885 | grows | 1.0536 | grows | warned |
+| ramp57-0.7 | 1.1718 | grows | 1.1632 | grows | warned |
+| ramp59-0.3 | 1.1230 | grows | 1.0807 | grows | warned |
+| ramp59-0.7 | 1.2093 | grows | 1.2004 | grows | warned |
+| sym52-0.03 | 0.2929 | settles | 0.3802 | settles | silent |
+| sym52-0.15 | 0.9361 | settles | 0.9239 | settles | silent |
+| sym56-0.03 | 0.3162 | settles | 0.3592 | settles | silent |
+| sym56-0.15 | 1.0136 | grows | 0.6981 | settles | silent |
+| sym59-0.03 | 0.3314 | settles | 0.3900 | settles | silent |
+| sym59-0.15 | 1.0730 | grows | 0.9764 | settles | warned |
+| fine60-0.1 | 1.3530 | grows | 1.1462 | grows | warned |
+| fine60-0.3 | 1.4203 | grows | 1.3009 | grows | warned |
+| chan53-0.5 | 1.5408 | grows | 1.5482 | grows | silent |
+| chan53-0.005 | 0.4783 | settles | 0.5388 | settles | silent |
+| chan57-0.5 | 1.6287 | grows | 1.6350 | grows | warned |
+| chan57-0.005 | 0.5462 | settles | 0.8071 | settles | warned |
+| chan62-0.5 | 1.7286 | grows | 1.7266 | grows | warned |
+| chan62-0.005 | 0.6564 | settles | 0.9309 | settles | warned |
+| M3 | 0.5700 | settles | 0.5968 | settles | warned |
+| M2 | 0.6278 | settles | 0.6400 | settles | warned |
+| M3-au0.7 | 0.8466 | settles | 0.8481 | settles | warned |
+| sector-au0.7 | 0.9156 | settles | 0.9085 | settles | silent |
