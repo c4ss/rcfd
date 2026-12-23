@@ -335,3 +335,17 @@ Not counted, and still refused as before: a sink that comes only from chemistry,
 | SK3 | c | the same case with k = 0: no file, the reason once (R1b) | refused | amended clause c | refused | exact | code verification (negative control) |
 
 **Mutation** MU10: the sink does not count (SK1, SK2). Decision rule: as in amendment 3, with SK1 to SK3.
+
+## Amendment 5 (2026-12-23, by the lead's word; before the code and the runs below; nothing of amendments 3 and 4 has been built or tested yet)
+
+**The last paragraph of the new rule of amendment 4 ("Not counted, and still refused as before") is replaced.** A scalar whose only possible sink comes from chemistry, a user function or particles must not be refused either, although the case does not show whether it sets the level. Its file is written, with the note that the scalar is not in it and that its level is only kept if that sink sets it.
+
+Refused stays only what is known to have no level: a steady run with a transported scalar or species without a fixed value on any boundary or in any zone, without a linear sink, without `source_udf`, and, for a species, without `chemistry`; and the dynamic mesh.
+
+An inert species of a mechanism cannot be told from a reacting one by the case text, so it counts as open. The vapour of particles acts on species only in transient runs, and those write no file with species, so no steady case with that source needs the rule.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SK4 | c | closed cavity, `simplec`: a species with chemistry and no fixed value; a scalar with a `source_udf` and no fixed value. In R1a: file written, `meta.not_held` right, one warning at the end of each run and one at the continued run; all of them say that the level is only kept if the sink sets it, and those of the other cases of R1a do not | as said | amended clause c, the lead's word | as said | exact | code verification |
+
+SK4 makes no claim that such a continued run reaches the same solution; the words say that this is open. **Mutation** MU11: the open case is worded like a scalar with a fixed value (SK4). Decision rule: as in amendment 4, with SK4.
