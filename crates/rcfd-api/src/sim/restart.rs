@@ -8,6 +8,10 @@
 //!
 //! A run with a two-equation turbulence model writes the same container under a kind of its own (F-1314, ADR 1383 D2): no reader
 //! before it looks at `version`, so an older rcfd would otherwise drop the turbulence state of the file in silence.
+//!
+//! What the next iteration or step reads from the last one beside the fields (`Lagged`, F-1317, ADR 1395) is in sections of its
+//! own, written only when the case reads it. An older rcfd ignores them; a file without them is continued with a warning. The
+//! state of a further equation (`Simulation::not_held`) is not in the file: `meta.not_held` names it, and it starts anew.
 
 use super::{Engine, Simulation};
 use crate::case::Case;
@@ -27,6 +31,55 @@ const KIND: &str = "rcfd-sim-checkpoint";
 /// The kind of a file with the state of a two-equation model, and its version.
 const KIND_TURBULENT: &str = "rcfd-turbulent-checkpoint";
 const VERSION_TURBULENT: u64 = 1;
+
+/// A state by its name for the user, and what a continued run takes instead.
+type Missing = (&'static str, &'static str);
+
+/// One array the next iteration or step reads from the last one (ADR 1395): empty while it has no value yet.
+struct Lagged {
+    section: String,
+    what: Missing,
+    values: Vec<f64>,
+    len: usize,
+}
+
+/// The arrays found in a file, and what this run reads and the file lacks.
+pub(super) struct LaggedOfFile {
+    found: Vec<(String, Vec<f64>)>,
+    missing: Vec<Missing>,
+}
+
+const WALL_TERMS: Missing = (
+    "the wall pressure terms of the last iteration",
+    "the values of a first iteration",
+);
+const DRIVER: Missing = ("the acceleration of solver.bulk_velocity", "zero");
+const PSEUDO: Missing = ("the scale of solver.pseudo_control", "1");
+const JUMP: Missing = ("the relaxed pressure jump of the components", "zero");
+const VISCOSITY: Missing = ("the relaxed viscosity", "the viscosity of the flow in the file");
+const CATALOGUE: Missing = (
+    "the relaxed values of the bc_kind boundaries",
+    "those of the flow in the file",
+);
+const FROZEN: Missing = ("the number of the iteration", "zero");
+const CORRECTORS: Missing = (
+    "the state of solver.corrector_control",
+    "solver.n_correctors and a new estimate",
+);
+const COMPONENTS: Missing = ("the relaxed values of the components", "their first evaluation");
+
+/// The words for the user: each state with what it starts from.
+fn in_words(states: &[Missing]) -> String {
+    let each: Vec<String> = states
+        .iter()
+        .map(|(what, from)| format!("{what} (starts from {from})"))
+        .collect();
+    each.join(", ")
+}
+
+fn names_of(states: &[Missing]) -> Vec<&'static str> {
+    states.iter().map(|s| s.0).collect()
+}
 
 /// The model of a turbulent file's `meta`, `None` for a file without a turbulence state.
 pub(crate) fn turbulence_of(meta: &Value) -> Option<&str> {
@@ -136,6 +189,255 @@ impl Simulation {
             && self.overset.is_none()
     }
 
+    /// Why a laminar run that the engine could restart writes no file (ADR 1395 D1), and whether it wrote one before that ADR.
+    /// `None` for a run that writes one and for every other run.
+    pub fn restart_refusal(&self) -> Option<(String, bool)> {
+        let steady = matches!(self.engine, Engine::Steady(_));
+        if self.turb.is_some() || !(steady || self.transient_flow_restartable()) {
+            return None;
+        }
+        // ADR 0262 D4: a checkpoint of an adapted mesh cannot be loaded on the base lattice
+        if steady && self.adapt.is_some() {
+            return Some(("it would lack the state of an adapting mesh".into(), false));
+        }
+        let why = if self.dynmesh.is_some() {
+            "the mesh has moved, and a continued run starts on the mesh of the case (dynamic mesh)"
+        } else if !steady && self.mixing.is_some() {
+            "it would lack the exchanged values of the mixing plane, and a transient run that starts them anew takes another course"
+        } else if steady && self.scalars.is_some() && crate::scalars::any_without_fixed_value(&self.case) {
+            "it would lack a scalar or species without a fixed value on any boundary, whose level only its start sets"
+        } else {
+            return None;
+        };
+        Some((why.into(), true))
+    }
+
+    /// The states of further equations that the file of this laminar run does not hold; a continued run reaches the same solution
+    /// without them (ADR 1395, row C).
+    fn not_held(&self) -> Vec<Missing> {
+        let steady = matches!(self.engine, Engine::Steady(_));
+        if self.turb.is_some() || !(steady || self.mixing.is_some()) {
+            return Vec::new();
+        }
+        let species = if self.chem.is_some() {
+            "their initial values; a reaction with several steady states may reach another one"
+        } else {
+            "their initial values"
+        };
+        [
+            (self.scalars.is_some(), ("the scalars or species", species)),
+            (
+                self.radiation.as_ref().is_some_and(|r| r.incident().is_some()),
+                ("the incident radiation of the P1 model", "its initial value"),
+            ),
+            (self.electric.is_some(), ("the electric potential", "its initial value")),
+            (self.two_way.is_some(), ("the sources of the two-way particles", "zero")),
+            (
+                self.mixing.is_some(),
+                (
+                    "the exchanged values of the mixing plane",
+                    "those of the boundary conditions",
+                ),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(is, what)| is.then_some(what))
+        .collect()
+    }
+
+    /// The warning that goes with a restart file which lacks a state (ADR 1395 D4); `None` for a file with the whole state.
+    pub fn restart_not_held_warning(&self) -> Option<Value> {
+        let states = self.not_held();
+        (!states.is_empty()).then(|| {
+            json!({
+                "kind": "restart_state_not_held",
+                "not_held": names_of(&states),
+                "message": format!(
+                    "the restart file does not hold {}: a continued run needs more iterations to the same solution",
+                    in_words(&states)
+                ),
+            })
+        })
+    }
+
+    /// The names of the states that this run reads and the restart file `path` lacks (ADR 1395): what a run that continues from it
+    /// starts anew. Empty for a file with the whole state.
+    pub fn restart_lacks(&self, path: &Path) -> Result<Vec<&'static str>> {
+        Ok(names_of(&self.read_lagged(&Container::read_file(path)?)?.missing))
+    }
+
+    /// What the next iteration or step reads from the last one and the fields do not hold. Empty for a case that reads nothing of
+    /// the kind, so its file has the bytes it had before (ADR 1395 D1).
+    fn lagged(&self) -> Vec<Lagged> {
+        let mut out: Vec<Lagged> = Vec::new();
+        let mut add = |section: String, what: Missing, values: Vec<f64>, len: usize| {
+            out.push(Lagged {
+                section,
+                what,
+                values,
+                len,
+            })
+        };
+        let (nc, nf) = (self.geom.n_cells(), self.geom.mesh.n_faces());
+        match &self.engine {
+            Engine::Steady(s) => {
+                // the turbulent file has these three since ADR 1383
+                if self.turb.is_none() {
+                    let body = s.driver.is_some()
+                        || self.base_body.is_some()
+                        || self.udf_momentum.is_some()
+                        || self.two_way.is_some()
+                        || self.energy.as_ref().is_some_and(|e| e.buoyancy)
+                        || self.sources.as_ref().is_some_and(|x| x.has_force());
+                    if body && s.settings.coupling == rcfd_fv::simple::Coupling::Simplec {
+                        let (wall_grad, body_ratio) = s.lagged_state();
+                        // read only with the wall pressure of a rotating frame
+                        if self.sources.as_ref().is_some_and(|x| x.wall_pressure_trapezoid) {
+                            add(
+                                "lagged.wall_grad".into(),
+                                WALL_TERMS,
+                                wall_grad,
+                                nf - self.geom.n_internal,
+                            );
+                        }
+                        add("lagged.body_ratio".into(), WALL_TERMS, body_ratio, nc);
+                    }
+                    if let Some(d) = &s.driver {
+                        add("driver.accel".into(), DRIVER, vec![d.accel], 1);
+                    }
+                }
+                if let Some(c) = &s.pseudo_control {
+                    add("pseudo.control".into(), PSEUDO, c.to_f64s(), 2);
+                }
+                if self.components.as_ref().is_some_and(|c| c.has_jump()) {
+                    add("lagged.jump".into(), JUMP, s.jump_state().to_vec(), nf);
+                }
+                if let Some(nu) = self.rheology.as_ref().and_then(|r| r.lagged()) {
+                    add("lagged.nu".into(), VISCOSITY, nu.to_vec(), nf);
+                }
+                if let Some(cat) = &self.catalogue {
+                    for (name, v, n) in cat.restart_state(&self.geom, &s.u) {
+                        add(format!("bc.{name}"), CATALOGUE, v, n);
+                    }
+                }
+                if self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some()) {
+                    add("frozen.iteration".into(), FROZEN, vec![self.frozen_iter as f64], 1);
+                }
+            }
+            Engine::Transient(s) if s.settings.corrector_control.is_some() => {
+                let (state, mode) = s.correctors.restart_state();
+                add("correctors.state".into(), CORRECTORS, state, 7);
+                add("correctors.mode".into(), CORRECTORS, mode, nc);
+            }
+            _ => {}
+        }
+        if let Some(c) = &self.components {
+            for (name, v) in c.restart_state() {
+                add(format!("lumped.{name}"), COMPONENTS, v, 1);
+            }
+        }
+        out
+    }
+
+    pub(super) fn put_lagged(&self, c: &mut Container, meta: &mut Value) {
+        for l in self.lagged() {
+            c.put_f64s(&l.section, &l.values);
+        }
+        let not_held = self.not_held();
+        if !not_held.is_empty() {
+            meta["not_held"] = json!(names_of(&not_held));
+        }
+    }
+
+    /// The sections of [`lagged`](Self::lagged) in a file; an error for one of a wrong length.
+    pub(super) fn read_lagged(&self, c: &Container) -> Result<LaggedOfFile> {
+        let (mut found, mut missing) = (Vec::new(), Vec::new());
+        for l in self.lagged() {
+            if c.get(&l.section).is_none() {
+                if !missing.contains(&l.what) {
+                    missing.push(l.what);
+                }
+                continue;
+            }
+            let v = c.get_f64s(&l.section)?;
+            if v.len() == l.len {
+                found.push((l.section, v));
+            } else if !v.is_empty() {
+                return Err(io(format!(
+                    "checkpoint: '{}' has {} values, not {}",
+                    l.section,
+                    v.len(),
+                    l.len
+                )));
+            }
+        }
+        missing.extend(self.not_held());
+        Ok(LaggedOfFile { found, missing })
+    }
+
+    /// Take what [`read_lagged`](Self::read_lagged) found; what is missing starts anew, with one warning.
+    pub(super) fn set_lagged(&mut self, file: LaggedOfFile) {
+        for (section, v) in file.found {
+            if let (Some(name), Some(c)) = (section.strip_prefix("lumped."), &mut self.components) {
+                c.restore_state(name, v[0]);
+                continue;
+            }
+            match &mut self.engine {
+                Engine::Steady(s) => match section.as_str() {
+                    "lagged.wall_grad" => {
+                        let ratio = s.lagged_state().1;
+                        s.set_lagged_state(v, ratio);
+                    }
+                    "lagged.body_ratio" => {
+                        let grad = s.lagged_state().0;
+                        s.set_lagged_state(grad, v);
+                    }
+                    "driver.accel" => {
+                        if let Some(d) = &mut s.driver {
+                            d.accel = v[0];
+                        }
+                    }
+                    "pseudo.control" => {
+                        if let Some(c) = &mut s.pseudo_control {
+                            c.restore_f64s([v[0], v[1]]);
+                        }
+                    }
+                    "lagged.jump" => s.set_jump_state(v),
+                    "lagged.nu" => {
+                        if let Some(r) = &mut self.rheology {
+                            r.set_lagged(v);
+                        }
+                    }
+                    "frozen.iteration" => self.frozen_iter = v[0] as usize,
+                    other => {
+                        if let (Some(name), Some(cat)) = (other.strip_prefix("bc."), &mut self.catalogue) {
+                            cat.restore_state(&self.geom, &mut s.u, name, &v);
+                        }
+                    }
+                },
+                Engine::Transient(s) => {
+                    let (state, mode) = s.correctors.restart_state();
+                    let (state, mode) = match section.as_str() {
+                        "correctors.state" => (v, mode),
+                        _ => (state, v),
+                    };
+                    s.correctors.restore_state(std::array::from_fn(|i| state[i]), mode);
+                }
+                _ => {}
+            }
+        }
+        if !file.missing.is_empty() {
+            self.landing_warnings.push(json!({
+                "kind": "restart_state_missing",
+                "missing": names_of(&file.missing),
+                "message": format!(
+                    "the restart file does not hold {}: the run differs from one that was not stopped",
+                    in_words(&file.missing)
+                ),
+            }));
+        }
+    }
+
     /// The state of the turbulence model for a restart file (ADR 1383 D4), or why this run writes none. For runs with a model.
     fn turbulence_state(&self, t: &crate::turb::TurbState) -> Result<rcfd_turb::RestartState> {
         let refused = |why: String| Err(Error::Other(format!("no restart file for this run: {why}")));
@@ -181,7 +483,7 @@ impl Simulation {
     pub fn supports_restart(&self) -> bool {
         match &self.turb {
             Some(t) => self.turbulence_state(t).is_ok(),
-            None => self.supports_checkpoint() || self.transient_restartable(),
+            None => self.supports_checkpoint() || (self.transient_restartable() && self.restart_refusal().is_none()),
         }
     }
 
@@ -190,6 +492,9 @@ impl Simulation {
         let mut c = Container::new();
         let hash = self.mesh_hash_hex();
         let turbulence = self.turb.as_ref().map(|t| self.turbulence_state(t)).transpose()?;
+        if let Some((why, _)) = self.restart_refusal() {
+            return Err(Error::Other(format!("no restart file for this run: {why}")));
+        }
         let mut meta;
         match &self.engine {
             Engine::Steady(s) => {
@@ -258,6 +563,7 @@ impl Simulation {
             }
             c.put_f64s("turb.change", &[t.change]);
         }
+        self.put_lagged(&mut c, &mut meta);
         c.put("meta", meta.to_string().into_bytes());
         c.put("mesh", mesh_to_bytes(&self.geom.mesh));
         if let Some(dir) = path.parent() {
@@ -287,6 +593,7 @@ impl Simulation {
                     ));
                 }
                 let st = Self::transient_state(&c, &meta)?;
+                let lagged = self.read_lagged(&c)?;
                 let Engine::Transient(s) = &mut self.engine else {
                     unreachable!("checked by transient_restartable")
                 };
@@ -296,6 +603,7 @@ impl Simulation {
                         t.ctl.restore_f64s(&c.get_f64s("stepctl")?).map_err(Error::Other)?;
                     }
                 }
+                self.set_lagged(lagged);
                 self.reset_run_state();
                 Ok(())
             }
@@ -325,6 +633,7 @@ impl Simulation {
         if meta["mesh_hash"].as_str() != Some(self.mesh_hash_hex().as_str()) {
             return Err(io("checkpoint was written for a different mesh"));
         }
+        let lagged = self.read_lagged(c)?;
         let Some(t) = &mut self.turb else {
             return Err(io("the case has no turbulence model"));
         };
@@ -389,6 +698,7 @@ impl Simulation {
             }
         }
         t.change = change;
+        self.set_lagged(lagged);
         self.reset_run_state();
         Ok(())
     }
@@ -470,8 +780,13 @@ impl Simulation {
             ));
         }
         if same_mesh && file_engine == target_kind(target_transient) {
+            let missing = names_of(&self.read_lagged(&c)?.missing);
             self.load_restart(path)?;
-            return Ok(json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()}));
+            let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
+            if !missing.is_empty() {
+                report["missing"] = json!(missing);
+            }
+            return Ok(report);
         }
         // fields of the file
         let u_src = vec3s(&c.get_f64s("u")?);

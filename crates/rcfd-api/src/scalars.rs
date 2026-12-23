@@ -397,6 +397,31 @@ pub struct ScalarState {
     balance: String,
 }
 
+/// Whether a scalar or a transported species of the case has no fixed value on any boundary and in no zone: then only its start
+/// sets its level, and a run that starts it anew has another solution (ADR 1395).
+pub(crate) fn any_without_fixed_value(case: &Case) -> bool {
+    let balance = balance_of(case);
+    let held_in_zone = |n: &str| {
+        crate::zone_sources::names(case).iter().any(|z| {
+            gs(case, &format!("zone_sources.{z}.target")) == n
+                && gs(case, &format!("zone_sources.{z}.kind")) == "fixed_value"
+        })
+    };
+    SECTIONS.iter().any(|section| {
+        section_names(case, section)
+            .iter()
+            .filter(|n| *section != "species" || **n != balance)
+            .any(|n| {
+                let patches = case
+                    .tree
+                    .names(&format!("{section}.{n}.boundaries"))
+                    .unwrap_or_default();
+                let fixed = |b: &String| gs(case, &format!("{section}.{n}.boundaries.{b}.type")) == "fixed";
+                !patches.iter().any(fixed) && !held_in_zone(n)
+            })
+    })
+}
+
 fn boundary_condition(
     case: &Case,
     geom: &FvGeometry,
