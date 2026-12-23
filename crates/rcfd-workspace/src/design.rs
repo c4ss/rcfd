@@ -239,6 +239,17 @@ pub fn start_from(restart: &Path, next: &Case) -> StartFrom {
     }
 }
 
+/// The names of the states between two iterations that `next` reads and the restart file `restart` lacks (F-1317, ADR 1395): a
+/// run that continues from it starts them anew and reaches the same solution by other iterates. A file of an rcfd before that
+/// ADR lacks them all, and `solver_version` does not tell the two apart, so an adopted run says it too.
+pub fn start_lacks(restart: &Path, next: &Case) -> Vec<String> {
+    let lacks = rcfd_api::sim::Simulation::new(next)
+        .ok()
+        .and_then(|s| s.restart_lacks(restart).ok())
+        .unwrap_or_default();
+    lacks.into_iter().map(String::from).collect()
+}
+
 /// What a run must record to be the evaluation of a study's candidate at a condition (ADR 0201 S1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunKey {
@@ -381,6 +392,8 @@ struct Made {
     continue_from: Option<String>,
     state: String,
     adopted: bool,
+    /// What the restart file it continued from lacks ([`start_lacks`]).
+    start_lacks: Vec<String>,
 }
 
 /// What the two evaluators share: the run service, the base case file, the list of the runs they made, and for a study the
@@ -411,6 +424,23 @@ impl Queue<'_> {
     /// `runs/<id>/output/restart.rcfd`, the restart file run `id` leaves.
     fn restart_file(&self, id: &str) -> PathBuf {
         self.run_dir(id).join(extra::OUTPUT).join("restart.rcfd")
+    }
+
+    /// Record what run `id` started without ([`start_lacks`] of the restart file of run `from`), and the note for its message.
+    fn note_lacks(&self, id: Option<&String>, from: &str, next: &Case) -> Option<String> {
+        let lacks = start_lacks(&self.restart_file(from), next);
+        if lacks.is_empty() {
+            return None;
+        }
+        let note = format!(
+            "the run continued without {} (not in the restart file)",
+            lacks.join(", ")
+        );
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(m) = made.iter_mut().rev().find(|m| Some(&m.run) == id) {
+            m.start_lacks = lacks;
+        }
+        Some(note)
     }
 
     /// The base case file read as `rcfd run` reads it, with `set` applied as `rcfd run --set` applies it.
@@ -637,6 +667,7 @@ impl RunnerEvaluator<'_> {
                 StartFrom::Cold(n) => (None, n),
             },
         };
+        let continued = cont.is_some();
         let mut ran = match self.run_one(&set, variant, label, cont) {
             Ok(r) => r,
             Err(m) => return (Self::fail(label, m), None),
@@ -648,6 +679,9 @@ impl RunnerEvaluator<'_> {
                 Ok(r) => r,
                 Err(m) => return (Self::fail(label, m), None),
             };
+        }
+        if let (Some(p), true) = (prev, continued && note.is_none()) {
+            note = self.q.note_lacks(ran.run.as_ref(), p, &want);
         }
         let mut r = cond_result_from(label, &ran.metrics, &ran.reason, ran.start_iteration);
         if ran.start_iteration > 0 && r.status == PointStatus::NotConverged.name() {
@@ -782,6 +816,9 @@ impl PointEvaluator for RunnerMapEvaluator<'_> {
                 Ok(r) => r,
                 Err(m) => return PointResult::failed(m),
             };
+        }
+        if let (Some(p), true) = (warm, warm_applied) {
+            note = self.q.note_lacks(ran.run.as_ref(), p, &want);
         }
         let Some(run) = case_run(&ran.metrics, &ran.reason, ran.start_iteration) else {
             let why = if ran.reason.is_empty() {
@@ -1194,6 +1231,9 @@ fn run_object(m: &Made) -> Value {
     }
     if m.adopted {
         o["adopted"] = json!(true);
+    }
+    if !m.start_lacks.is_empty() {
+        o["start_lacks"] = json!(m.start_lacks);
     }
     o
 }

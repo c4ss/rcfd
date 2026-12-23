@@ -182,3 +182,13 @@ pub fn lacking() -> Vec<(&'static str, String)> {
         ("electric potential", electric()),
     ]
 }
+
+/// A small turning sector, the case of the file `f1317/old_rotating.rcfd`.
+pub fn small_rotating() -> String {
+    rotating(&simplec(), "")
+        .replace(
+            "nx = 24\nny = 6\nnx_right = 20\nny_right = 6",
+            "nx = 12\nny = 2\nnx_right = 10\nny_right = 2",
+        )
+        .replace("nz = 3\nnz_right = 3", "nz = 1\nnz_right = 1")
+}

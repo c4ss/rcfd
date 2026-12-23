@@ -2600,7 +2600,8 @@ keys have an explicit unset sentinel, so a case without them behaves exactly as 
 
 Behaviour of a restart:
 
-* A restart on the same mesh restores the state of the writing engine exactly.
+* A restart on the same mesh restores the state of the writing engine exactly; what a file lacks is named in a warning
+  (F-1317; [run control](run-control.md#checkpoints)).
 * A steady file starts a transient run on the same mesh (velocity, pressure and flux are taken over, time 0, fresh
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred

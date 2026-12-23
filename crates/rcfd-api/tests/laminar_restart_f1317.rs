@@ -5,7 +5,7 @@
 
 mod f1317;
 
-use f1317::{bulk, cavity, held, lacking, mixing, piso, rotating, simplec, FAN, TARGET, TOTAL};
+use f1317::{bulk, cavity, held, lacking, mixing, piso, simplec, small_rotating, FAN, TARGET, TOTAL};
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
@@ -385,16 +385,6 @@ fn r1b_a_run_that_cannot_be_continued_gives_the_reason() {
         assert!(s.save_checkpoint(&f).is_err() && !f.exists(), "{id}");
     }
     std::fs::remove_dir_all(&dir).unwrap();
-}
-
-/// A small turning sector, the case of the file `f1317/old_rotating.rcfd`.
-fn small_rotating() -> String {
-    rotating(&simplec(), "")
-        .replace(
-            "nx = 24\nny = 6\nnx_right = 20\nny_right = 6",
-            "nx = 12\nny = 2\nnx_right = 10\nny_right = 2",
-        )
-        .replace("nz = 3\nnz_right = 3", "nz = 1\nnz_right = 1")
 }
 
 /// O2: a file of the program before F-1317 (d73ce1749, 12 iterations) is continued, and one warning names what it lacks. A new
