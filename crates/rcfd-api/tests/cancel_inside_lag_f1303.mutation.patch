@@ -1,9 +1,9 @@
 # expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test cancel_inside_lag_f1303 a4_a_cancel_inside_the_estimate_does_not_wait_for_it
 diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
-index acecfa6..19c9c74 100644
+index da3c971..d04d4a8 100644
 --- a/crates/rcfd-fv/src/pimple.rs
 +++ b/crates/rcfd-fv/src/pimple.rs
-@@ -3201,7 +3201,6 @@ impl PimpleSolver {
+@@ -3373,7 +3373,6 @@ impl PimpleSolver {
                  let Some(m0) = &ctx.mats[k] else {
                      continue;
                  };
@@ -11,15 +11,15 @@ index acecfa6..19c9c74 100644
                  let mut m = m0.clone();
                  m.b.iter_mut().for_each(|b| *b = 0.0);
                  let uk: Vec<f64> = u.iter().map(|v| v[k]).collect();
-@@ -3236,7 +3235,6 @@ impl PimpleSolver {
-             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);
+@@ -3409,7 +3408,6 @@ impl PimpleSolver {
              let gamma = face_interpolate(g, r_c);
+             let split = split_cells(s.component_diagonal, &diag_k, n);
              for corr in 0..n_corr {
 -                point();
                  let mut hby_a = vec![[0.0; 3]; n];
                  for k in 0..3 {
                      if let Some(m) = &used[k] {
-@@ -3275,7 +3273,6 @@ impl PimpleSolver {
+@@ -3448,7 +3446,6 @@ impl PimpleSolver {
                          crate::pressure::solve_pressure_src(g, &gamma, pbc_h, &phi_h, &mut p_new, &controls, q);
                      }
                  }
@@ -27,8 +27,8 @@ index acecfa6..19c9c74 100644
                  let bvn = boundary_values_pbc(g, pbc_h, &p_new);
                  let gn = green_gauss(g, &p_new, &bvn, 0);
                  for c in 0..n {
-@@ -3385,7 +3382,6 @@ impl PimpleSolver {
-         e.iter_mut().for_each(|x| *x /= n0);
+@@ -3561,7 +3558,6 @@ impl PimpleSolver {
+         let least = LagStop::least_part(wv, n0);
          let mut logs = Vec::with_capacity(iterations);
          for _ in 0..iterations {
 -            point();
@@ -36,10 +36,10 @@ index acecfa6..19c9c74 100644
              let nn = norm(&mut next);
              if !(nn.is_finite() && nn > 0.0) {
 diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
-index c2c2612..8d11ce3 100644
+index 3bc56c4..2248603 100644
 --- a/crates/rcfd-fv/src/pressure.rs
 +++ b/crates/rcfd-fv/src/pressure.rs
-@@ -13,7 +13,6 @@ use crate::field::{ScalarField, VectorField};
+@@ -14,7 +14,6 @@ use crate::field::{ScalarField, VectorField};
  use crate::fvmatrix::FvMatrix;
  use crate::geometry::FvGeometry;
  use crate::gradient::least_squares;
@@ -47,7 +47,7 @@ index c2c2612..8d11ce3 100644
  use rcfd_core::vec3::{self, Vec3};
  use rcfd_linalg::{
      cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
-@@ -499,9 +498,7 @@ fn solve_pressure_inner(
+@@ -500,9 +499,7 @@ fn solve_pressure_inner(
              (Some(_), Some(_)) => Some(boundary_values_pbc(geom, bc, p)),
              _ => None,
          };

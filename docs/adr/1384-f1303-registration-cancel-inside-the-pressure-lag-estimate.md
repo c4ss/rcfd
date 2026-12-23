@@ -173,3 +173,11 @@ None from this ADR. The question on the F-1034 patch stands in ADR 1370.
 > Note: ADR 1384, 2026-12-23, done: a cancelled check of 1.5 million cells (1225 x 1225) stops within 1 s wherever the cancel comes. Steady, 20 cancels spread over the check: the longest stop 0.36 s; transient: 0.79 s over three runs (F-1281 measured up to 2.2 s and 117 s). The longest time between two looks at the cancel plus the longest unwinding is 0.40 s steady and 0.69 s transient. The pressure-lag estimate, the pressure solves and the AMG build now look for a cancel, and large lists of the mesh build are freed on another thread. Replies of uncancelled checks have the bytes of the base (58 of 58, and 9 of 9 that carry SV301), baseline_hashes passes unedited, and looking costs below 0.01 % of the time.
 
 > Follow-up: Stop the pre-run pressure-lag estimate when its question is settled. Deps F-1303. Acceptance: In a check of a transient case of 1.5 million cells the pressure-lag estimate takes at most a third of the time it takes today, measured in pairs on the same machine. SV301 is given for the same cases as before on the set-ups of ADR 0154, ADR 0160 and ADR 1384 A10b, and where it is given its number differs by at most 5 %. The adaptive corrector control and the in-step check keep their bits; baseline_hashes passes unedited.
+
+## Amendment 6 (2026-12-23, at the merge of lead-batch20-1223, before the runs on the merged tree)
+
+F-1335 (ADR 1408) is on that branch: a check now ends its pressure-lag estimate early when SV301 is out of the question, after 5 instead of 60 iterations for the case of A4. A quarter of the full estimate, the limit of A4 so far, is then longer than the estimate a check makes, and Y1 would no longer be caught.
+
+- **A4** takes its limit from the estimate a check makes: a quarter of the time of `pressure_lag_settled()`. The rest of the test stays. Estimate: about 0.3 s for that estimate, so a limit of about 70 ms, against stops of 10 to 18 ms.
+- **Y1** is the same mutation. Its patch is made again, because ADR 1408 changed lines beside one of its hunks. A4 must fail with it.
+- Run again on the merged tree: A4 with and without Y1, A5, A7 and `cancel_f1281`. The 1 s at 1.5 million cells is not measured again: no look and no freeing changed, and a check makes less of the same work.

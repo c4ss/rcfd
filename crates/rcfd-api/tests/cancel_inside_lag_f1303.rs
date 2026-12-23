@@ -33,9 +33,10 @@ end_time = 1.0
 fn a4_a_cancel_inside_the_estimate_does_not_wait_for_it() {
     let case = Case::parse_toml(PISO).expect("the case parses");
     let sim = Simulation::new(&case).expect("the case builds");
+    // the estimate a check makes: it ends early when SV301 is out of the question (ADR 1408; ADR 1384 amendment 6)
     let t0 = Instant::now();
     assert!(
-        sim.pressure_lag_preflight().is_some(),
+        sim.pressure_lag_settled().is_some(),
         "the estimate is made for this case"
     );
     let estimate = t0.elapsed().as_secs_f64();
