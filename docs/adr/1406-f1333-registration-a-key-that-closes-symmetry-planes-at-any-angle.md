@@ -78,7 +78,7 @@ Shall `"closed"` become the default? Recommended: yes. Results change only where
 
 **With the key a symmetry or slip plane is closed at any angle in every solver that takes one, except that relaxed `pimple` keeps a dependence on the angle of about 1e-5.** The default stays open and keeps every bit.
 
-Hosted run 51305583207: tests on `windows-latest`, shipped cases on `ubuntu-24.04`, at commit 089a7f175. The one commit after it changes the page only.
+Hosted run 51305583207: tests on `windows-latest`, shipped cases on `ubuntu-24.04`, at commit 089a7f175. Later commits change the page, and put one source line back that the mutation patch of ADR 1194 needs, with the same meaning. After that, run again on Windows: both test files of this item, `baseline_hashes`, `steep_faces_f1316`, `oblique_symmetry_pressure_f127`, `wedge_diagnosis_f127`, `w34c_symmetry`, `docs_site` and the first two mutations: same results, and the K1 hashes are the same bits. The suites as a whole were not run again.
 
 | Row | Limit | Measured | Met |
 |---|---|---|---|
