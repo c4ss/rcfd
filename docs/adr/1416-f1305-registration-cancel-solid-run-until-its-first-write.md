@@ -81,3 +81,7 @@ C1, C4, C5, C7 and C8 are run once and stay out of the suite; C2 and C3 run in i
 C2 ran once and met its limits. C3 failed in its set-up, not in its check: the test looked for the folder every 2 ms, and the small case had written its three files and answered between two looks. A cancel sent then would also have come after the answer and shown nothing.
 
 - **C3b**, in place of C3. The same call is made until three cancels were sent between the first write and the arrival of the answer, at most 30 times. Every one of these calls, also one whose cancel came late, must answer and have the three files of the uncancelled call. The time to the first write is taken without waiting for an answer in between.
+
+## Amendment 2 (2026-12-23, after the run of C4 and C5, before the corrected run)
+
+C4 and C5 ran once and met their limits, 57 of 57 each. Two of the 57, `gmsh_uniaxial` and `gmsh_uniaxial_v22`, compared only a refusal: they read a mesh of `crates/rcfd-io/tests/data`, which the copied folder did not hold. They run again, both checks, with the meshes at the same relative place (**C4b, C5b**; limits as C4 and C5, and both cases must succeed).
