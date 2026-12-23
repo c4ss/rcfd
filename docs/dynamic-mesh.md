@@ -363,6 +363,8 @@ as the flow treats a symmetry plane. `Simulation::set_independent_of_numbering(t
 layered or smoothed mesh too; it is off by default and has no case key. In the library the switches are `SimpleSettings::rounded_symmetry`,
 `PimpleSettings::set_independent_of_numbering`, `MovingMesh::set_independent_of_numbering`, `PeriodicSlidingMesh::set_edge_cut` and `CompressibleSolver::edge_cut`.
 The coupled, variable-density and VOF solvers and overset meshes refuse the call.
+Without it the strong coupling of a body may not converge where a smoothed mesh is tilted against a symmetry plane: on the hinged body of ADR 1353 it stops at 20
+iterations by default and converges with the call.
 
 Converge the non-orthogonal correction if the mass through the interface matters: with two correctors it is off by `5e-8` of the wall
 flux, with six by `1e-13`.

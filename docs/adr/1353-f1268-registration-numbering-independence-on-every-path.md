@@ -213,3 +213,96 @@ levels always comes first. A rotation about z moves the edges within a level in 
 | V1 X1 | control: without the opt-in, velocity | `>= 1e-9` | as X1 | 1e-4, from K2b |
 
 It is written after the misses and says so; it is not one of the rows registered before the first run. No library line and no limit changes. The files of K stay as they are.
+
+## Addendum 1: results (2026-12-23)
+
+"Registered" is the run on 861a33550. The library source has not changed since. The case file ran again after amendments 3, 4 (K5 alone) and 5, the library file after amendment 6; the rows of the registered run gave the same digits. Each range is over both renumberings.
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| S1 velocity; pressure | `1e-12` | `<= 1.2e-15`; `<= 9.5e-16` | yes |
+| T1 | `1e-12` | `<= 1.1e-15`; `<= 6.3e-15` | yes |
+| TF1 | `1e-12` | `<= 8.0e-16`; `<= 2.9e-15` | yes |
+| P1 | `1e-12` | `<= 2.7e-15`; `<= 1.5e-13` | yes |
+| Q1 | `1e-12` | `<= 3.1e-15`; `<= 4.7e-13` | yes |
+| L1 | `1e-12` | `<= 1.2e-15`; `<= 5.7e-15` | yes |
+| M1, with the points | `1e-12` | `<= 1.8e-15`; `<= 7.4e-15`; `<= 1.4e-16` | yes |
+| C1 conserved variables | `1e-12` | `<= 1.1e-15` | yes |
+| X1 controls: S; T; TF; P; Q; L; M; C | at least `1e-9` | 8.5e-5, 3.6e-5; 5.8e-5, 8.3e-5; 3.7e-5, 8.1e-5; 9.5e-3, 8.6e-3; 3.6e-3, 3.6e-3; 1.8e-5, 1.1e-4; 2.8e-4, 1.3e-4; 2.8e-4, 2.3e-4 | yes |
+| X2 the planes alone: P; Q; C | at least `1e-9` | 9.526e-3; 3.619e-3; 2.817e-4 | yes |
+| X3 the points of M without D5 | at least `1e-9` | 1.43e-7, 1.07e-7 | yes |
+| L0 the two cuts in L | `1e-12` | 0 | yes |
+| G balance: P; Q | `1e-12` | 4.6e-15; 5.5e-15 | yes |
+| K1 steady; transient; smoothed; hinged body (velocity, pressure) | `1e-12` | 1.1e-15, 6.8e-16; 8.4e-16, 3.1e-15; 1.0e-15, 1.3e-15; 8.3e-16, 4.5e-15 | yes, but see MU8 and MU9 |
+| K2 control: steady; transient; smoothed | at least `1e-9` | 8.8e-5; 7.3e-5; 1.3e-4 | yes |
+| **K2** hinged body | at least `1e-9` | **no value**: the run without the call stops in step 2 | **no** |
+| K3 the layering case | at least `1e-9` | 4.3e-3 | yes |
+| K4 the coupled solver | refused; equal bits | as stated | yes |
+| D1, with N4 | 0 failed | 33 passed, 0 failed, 3 ignored; N4 passed | yes |
+| D2 | 0 failed | 368, 142 and 13 passed, 0 failed | yes |
+| F | clean | rustfmt and clippy clean; `process_report.py --check` names the two files of the base | yes |
+
+Rows written after the first run, none of them blind to what had happened before:
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| K2b the hinged body, going on at the cap | at least `1e-9` | 1.442e-4 (known beforehand) | yes |
+| K5 the call reaches the smoothing | at least `1e-9` | 1.313e-7 | yes |
+| K6 a hinged body that turns: velocity; pressure; motion | `1e-12`; `1e-12`; at least `1e-2` | 6.3e-16; 3.6e-15; 2.9e-2 | yes |
+| V1 the strong step: velocity; pressure; points | `1e-12` | `<= 1.9e-15`; `<= 5.3e-15`; `<= 7.0e-17` | yes |
+| V1 X1 control | at least `1e-9` | 1.8e-4, 2.5e-4 | yes |
+
+**Mutations.** Caught by the row named for them: MU1 to MU7 and MU10 (five tests of `motion_mesh_bits_f1065`). **MU8 and MU9 were not caught by K1**, and MU9 not by K6 either. K5 catches MU8, V1 catches MU9 (1.9e-7 and 1.6e-7 in the velocity). In every case the test without the mutation passed first in the same copy.
+
+**What the rows from a case file show.** The renumbered files change the planes only; by the way the reader numbers the points they cannot show the cut (amendment 6). That the call hands the cut on is seen in the code and by the library rows, not by a case run. The call for a compressible case is in no row either: C1 sets the field of the solver.
+
+### H: what a changed default would move
+
+A list for the maintainer; nothing was changed for it. 59 test files hold a recorded hash or digest and name a symmetry plane, a slip wall or a moving mesh, or are `baseline_hashes`. In the unchanged copy 437 of their tests pass, none fails and 98 are ignored, so **a record inside an ignored test is not on the list**. The search is by words: a file it does not find is not on it either.
+
+**No test of `baseline_hashes.rs` that runs moves, in any of the three builds.** The tests that record a result and fail:
+
+| File | Test | Planes | Cut | Both |
+| --- | --- | --- | --- | --- |
+| rcfd-fv `compressible_ale_f258_records` | `r2_smoothing_with_a_static_outlet_record` | - | moves | moves |
+| | `r3_rigid_motion_with_a_pulse_record` | - | moves | moves |
+| rcfd-api `cylindrical_interface_w44b` | `t4_annulus_interface_case_without_the_keys_is_bit_identical` | moves | - | moves |
+| `inertia_inside_project_f1261` | `e1_cases_inside_the_project_keep_their_bytes` | moves | moves | moves |
+| | `e2_without_a_sandbox_nothing_changes` | moves | moves | moves |
+| `motion_files_default_f1072` | `w0_a_sliding_run_without_motions_writes_the_files_of_the_base` | moves | moves | moves |
+| `motion_mesh_bits_f1065` | `b1_annulus_constant_speed_keeps_its_bits` | moves | moves | moves |
+| | `b2_sector_constant_speed_keeps_its_bits` | moves | moves | moves |
+| | `d2_prescribed_rigid_rotation_and_translation_keep_their_bits` | - | moves | moves |
+| | `d3_six_dof_loose_smoothed_keeps_its_bits` | - | moves | moves |
+| | `d5_six_dof_strong_keeps_its_bits` | - | moves | moves |
+| `sliding_named_interface_f1031` | `b1_generator_sliding_runs_keep_their_bits` | moves | moves | moves |
+| `sliding_sector_named_interface_f1092` | `b1_cases_without_the_named_sector_keep_their_bits` | moves | moves | moves |
+| `turning_wall_shaft_f1224` | `b_bits_of_the_cases_the_item_leaves_alone` (three hashes) | moves | moves | moves |
+| `wall_pressure_defaults_flip` | `x1_explicit_old_value_equals_the_old_default` | - | moves | moves |
+| Tests | | 9 | 14 | 15 |
+
+Two more tests fail without a recorded hash. `sliding_point_numbering_f1044` N3 (planes, both): its control asks that the default run depends on the numbering, and with the planes cured one of its two orders no longer does (6.4e-15). `sliding_deforming_case_f1044` Z1 (planes alone, cut alone, not both): it compares a run with a zero wall displacement, which takes both switches already, with the plain run.
+
+**Recommendation for open question 1**, now that the list exists: (c), both, as an item of its own, since the planes alone leave P, Q and C as dependent as before (X2), no baseline of `baseline_hashes` moves, and the default can keep a strong coupling beside tilted planes from converging (amendment 3). It needs the approval of 15 recorded results and of the two tests above. Until then (a), the default stays.
+
+**Deviations.** The diagnostic runs of amendments 3 to 6 were outside the registered run, on temporary files that are not committed. The script stopped four times (K2, MU8, MU9 twice); after each the later steps ran, the passed steps not again. The user page says that a strong coupling may need the call.
+
+**Found beside the item.** `dynamic_mesh.six_dof.angular_velocity` is dropped without a word for `hinge` and `about_axis` (amendment 5): seen in a run and read in the code, not mended here.
+
+Size (actual): partial; 4; 1; 1; about 700000
+
+Decision: **partial** by the registered rule: K2 of the hinged body missed, and MU8 and MU9 were not caught by the row named for them. The clauses of the acceptance hold: the opt-ins exist on every path it names, the tilted box and the rotors give the same result within 1e-12 with them and differ without, the list is made, no default changed. The misses are in a control and in two rows from a case file, not in S1 to C1.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1353, 2026-12-23, partial by its own rule, with the acceptance met: opt-ins in the library, no case key, default runs bit for bit as before. SimpleSettings::rounded_symmetry (new) takes the symmetry-plane coefficient below 1e-12 as zero in the steady solver, PimpleSettings::set_independent_of_numbering does it with the mean cut EdgeCut::Mean in the transient solver with a sliding, periodic sliding, layered or smoothed mesh and in the strong coupling, MovingMesh::set_independent_of_numbering in the smoothing, CompressibleSolver::edge_cut in the compressible step; Simulation::set_independent_of_numbering asks for all of it. A tilted box and rotors with inclined edges give the same result for two random renumberings with random first corners within 4.8e-13 (limit 1e-12) and differ by 1.8e-5 to 9.5e-3 without the opt-in. The list of recorded results a changed default would move: none of baseline_hashes; 9 tests for the planes, 14 for the cut, 15 for both.
+
+> gap: Missed: control K2 of the hinged body has no value, since without the opt-in its strong coupling does not converge (it does with it); MU8 and MU9 were not caught by the row named for them, K5 and V1, written after, catch them. The renumbered case files show the planes only, not the cut. No case row for the compressible run. Not covered: smoothing inside RotorDeformation, another order of cells or faces, variable-density, VOF, coupled, overset. No case key.
+
+> Follow-up `six-dof-initial-angular-velocity` (The initial angular velocity of a hinged body or a body about an axis is used or refused; after F-1268): Every limit not stated here is registered in the ADR before the run. Today dynamic_mesh.six_dof.angular_velocity is dropped without a word when rotation is hinge or about_axis (Body::new recomputes it from the rate of the angle, which starts at zero; ADR 1353 amendment 5). The component along the axis becomes the initial rate of the angle, and a component across the axis is a located error. A hinged body without load turns by the rate times the time to rounding, for both integrators and both couplings; the same for about_axis. Cases without the key or with zeros keep their bits. Existing tests and cases that set the key on such a body are listed with what changes for them before the change is made.
+
+> Follow-up `numbering-independence-default` (Numbering independence by default: the decision and the recorded results it moves; after F-1268): Every limit not stated here is registered in the ADR before the run. The maintainer decides on the list of ADR 1353, addendum 1: no default changes, the planes alone, or the planes and the cut. For the chosen default the named recorded results are recorded again with the approval of each, no other test changes, baseline_hashes stays as it is, the old behaviour stays available, and the user page and the changelog say what moves and by how much.
+
+> Follow-up `numbering-independence-case-key` (A case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor; after F-1268): Every limit not stated here is registered in the ADR before the run. An optional key, absent by default, calls Simulation::set_independent_of_numbering; a case with it gives the bits of the library run, the solvers that ADR 1353 refuses give located errors, a case without it keeps its bits. The smoothing inside RotorDeformation takes the planes by the same switch: a rotor tilted in its reference position and deformed gives the same result within 1e-12 for two renumberings. The renumbered case files number the ends of the edges between levels in both orders, so a mutation of the cut is caught from a case file; one row runs a compressible case.
