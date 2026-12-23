@@ -147,13 +147,19 @@ impl Tools {
     }
 
     fn end(self) {
-        let Tools { dir, project, .. } = self;
-        if project.is_some() {
-            drop(project);
-            let exe = binaries().with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
-            let _ = rcfd_runner::client::Client::new(&dir, exe).shutdown(Duration::from_secs(10));
-        }
+        let dir = self.dir.clone();
+        drop(self);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// Stops the project's server and runner, also when a check fails.
+impl Drop for Tools {
+    fn drop(&mut self) {
+        if self.project.take().is_some() {
+            let exe = binaries().with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
+            let _ = rcfd_runner::client::Client::new(&self.dir, exe).shutdown(Duration::from_secs(10));
+        }
     }
 }
 
