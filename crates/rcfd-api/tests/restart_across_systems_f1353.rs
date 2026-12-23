@@ -119,7 +119,6 @@ fn a1_b1_the_files_of_both_systems_are_continued() {
                     let words = w[0]["message"].as_str().unwrap();
                     assert!(words.contains(&format!("{largest:e}")), "{id}: {words}");
                 }
-                assert_eq!(s.iteration(), 12, "{id}");
                 assert!(s.flux() == c.get_f64s("phi").unwrap(), "{id}: flux");
                 assert!(s.field("p").unwrap() == c.get_f64s("p").unwrap(), "{id}: p");
                 let u = c.get_f64s("u").unwrap();
@@ -135,10 +134,14 @@ fn a1_b1_the_files_of_both_systems_are_continued() {
                         );
                     }
                 }
-                // a file written now holds the mesh of this run
+                // a file written now holds the mesh of this run and the count of the file
                 let dir = tmp("a1");
-                s.save_restart(&dir.join("again.rcfd")).unwrap();
-                assert_eq!(mesh_in(&dir.join("again.rcfd")).content_hash(), own.content_hash());
+                let again = dir.join("again.rcfd");
+                s.save_restart(&again).unwrap();
+                assert_eq!(mesh_in(&again).content_hash(), own.content_hash());
+                let c = Container::read_file(&again).unwrap();
+                let meta: Value = serde_json::from_slice(c.get("meta").unwrap()).unwrap();
+                assert_eq!(meta["iteration"], 12, "{id}");
                 std::fs::remove_dir_all(&dir).unwrap();
             }
         }
