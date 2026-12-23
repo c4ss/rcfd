@@ -5,7 +5,7 @@
 //! test, `run_one_fan`, that reads its run from the environment:
 //!
 //! `F1312_RUN` (fan/point/mesh/setting, as `default/design/M/F`), `F1312_ITER`, `F1312_MINUTES` (the run stops itself),
-//! `F1312_OUT` (folder of the case file, the table of every iteration and the checkpoint).
+//! `F1312_OUT` (folder of the case file, the table of every iteration and the final fields).
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::{build_mesh, Simulation};
@@ -506,5 +506,5 @@ fn run_one_fan() {
         rise / model.dp_s,
         model.eta_t
     );
-    sim.save_checkpoint(&out.join(format!("{tag}.ckpt"))).unwrap();
+    sim.export_vtu(&out, &tag).unwrap();
 }
