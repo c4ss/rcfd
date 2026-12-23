@@ -223,3 +223,7 @@ Every run of check A, the references and the pairs, has symmetry planes in z and
 - **What does not change**: K, R, B, S and W compare runs of the same settings with each other. F-1289 stays partial.
 
 A runs again only in stage 2 of F-1313, with `"corrected"` in every run.
+
+## Addendum 3 (2026-12-23): check A with the corrected diagonal
+
+Stage 2 of F-1313 ran check A again with `solver.component_diagonal = "corrected"` in every run and a reference whose error is at most 0.006 of what it judges (ADR 1382, addendum 2). By the rule of the statement above the word is *makes no difference that this mesh can show* for velocity and pressure on both pairs. The pressure on the sector is the exception inside it: ratios 0.82 to 0.96 from 8 steps per rotor cell on, 0.99 to 1.00 at 4. The user page now says so in place of "not known". The averaged runs of this ADR stay unjudged, and `a0_the_reference_judges_known_miss` stays as it is.
