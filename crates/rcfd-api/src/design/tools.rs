@@ -734,7 +734,7 @@ impl Loaded {
         CaseEvaluator::new(self.base.clone(), self.limits(svc), self.meta.chain).with_meshes(meshes)
     }
 
-    /// The argument `ledger` of a call that will add the metrics `given` (`None`: the reports of the base case), checked
+    /// The argument `design_ledger` of a call that will add the metrics `given` (`None`: the reports of the base case), checked
     /// before anything is evaluated or written (F-1302, ADR 1376 D2); `None` without the argument.
     fn ledger(&self, svc: &Service, p: &Value, given: Option<&[CondResult]>) -> Rpc<Option<ToolLedger>> {
         let Some(t) = ToolLedger::parse(svc, p, &self.sig)? else {
@@ -1379,7 +1379,7 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
     out["evaluations_run"] = json!(study.evaluated);
     out["limit"] = json!(allowance);
     if let Some(t) = &log {
-        out["ledger"] = t.reply(logged + study.evaluated * l.def.conditions.len());
+        out["design_ledger"] = t.reply(logged + study.evaluated * l.def.conditions.len());
     }
     Ok(out)
 }
@@ -1409,7 +1409,7 @@ fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>)
     out["evaluations_run"] = json!(study.evaluated);
     out["cached"] = json!(study.evaluated == 0);
     if let Some(t) = &log {
-        out["ledger"] = t.reply(logged + study.evaluated * l.def.conditions.len());
+        out["design_ledger"] = t.reply(logged + study.evaluated * l.def.conditions.len());
     }
     Ok(out)
 }
@@ -1484,7 +1484,7 @@ fn record(svc: &Service, p: &Value) -> Rpc {
     let mut out = record_json(&study, idx);
     out["recorded"] = json!(true);
     if let Some(t) = &log {
-        out["ledger"] = t.reply(logged + l.def.conditions.len());
+        out["design_ledger"] = t.reply(logged + l.def.conditions.len());
     }
     Ok(out)
 }

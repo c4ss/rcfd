@@ -1,4 +1,4 @@
-//! The argument `ledger` of `design.run_study`, `design.evaluate` and `design.record` (F-1302, ADR 1376): the study's
+//! The argument `design_ledger` of `design.run_study`, `design.evaluate` and `design.record` (F-1302, ADR 1376): the study's
 //! evaluations also go to a design ledger, by the sink of [`super::study_ledger`].
 //!
 //! `{file, param_units, metric_units, recorded: {evaluator, evaluator_version, fidelity}}`. [`ToolLedger::check`] refuses
@@ -50,7 +50,7 @@ fn text(o: &Map<String, Value>, key: &str, at: &str) -> Rpc<String> {
 }
 
 fn units(o: &Map<String, Value>, key: &str) -> Rpc<BTreeMap<String, String>> {
-    let at = format!("ledger.{key}");
+    let at = format!("design_ledger.{key}");
     let u = o
         .get(key)
         .and_then(Value::as_object)
@@ -63,7 +63,7 @@ fn unit_there(units: &BTreeMap<String, String>, key: &str, what: &str, name: &st
         return Ok(());
     }
     Err(bad(format!(
-        "ledger.{key}: no unit for the {what} '{name}' (use \"1\" for dimensionless)"
+        "design_ledger.{key}: no unit for the {what} '{name}' (use \"1\" for dimensionless)"
     )))
 }
 
@@ -72,17 +72,21 @@ fn is_recorded(r: &Record) -> bool {
 }
 
 impl ToolLedger {
-    /// The argument `ledger` of `p` for a study with `signature`; `None` without it.
+    /// The argument `design_ledger` of `p` for a study with `signature`; `None` without it.
     pub(super) fn parse(svc: &Service, p: &Value, signature: &str) -> Rpc<Option<ToolLedger>> {
-        let arg = match p.get("ledger") {
+        let arg = match p.get("design_ledger") {
             None | Some(Value::Null) => return Ok(None),
             arg => arg,
         };
-        let o = object_at(arg, "ledger", &["file", "param_units", "metric_units", "recorded"])?;
+        let o = object_at(
+            arg,
+            "design_ledger",
+            &["file", "param_units", "metric_units", "recorded"],
+        )?;
         let recorded = match o.get("recorded") {
             None | Some(Value::Null) => None,
             r => {
-                let at = "ledger.recorded";
+                let at = "design_ledger.recorded";
                 let r = object_at(r, at, &["evaluator", "evaluator_version", "fidelity"])?;
                 let evaluator = text(r, "evaluator", at)?;
                 if evaluator == EVALUATOR {
@@ -103,7 +107,7 @@ impl ToolLedger {
             }
         };
         Ok(Some(ToolLedger {
-            ledger: Ledger::new(&svc.sandbox_path(&text(o, "file", "ledger")?)?),
+            ledger: Ledger::new(&svc.sandbox_path(&text(o, "file", "design_ledger")?)?),
             param_units: units(o, "param_units")?,
             metric_units: units(o, "metric_units")?,
             own: Identity {
@@ -154,17 +158,20 @@ impl ToolLedger {
         });
         if own_file && same_folder(file, &dir.join("study.json")) {
             return Err(bad(format!(
-                "ledger.file: {} is a file of the study itself",
+                "design_ledger.file: {} is a file of the study itself",
                 file.display()
             )));
         }
-        let c = self.ledger.read().map_err(|e| bad(format!("ledger.file: {e}")))?;
+        let c = self
+            .ledger
+            .read()
+            .map_err(|e| bad(format!("design_ledger.file: {e}")))?;
         // the one line of a ledger whose first write was cut off is no foreign file
         if c.entries.is_empty() && !c.skipped.is_empty() {
             let torn = c.skipped.len() == 1 && std::fs::read(file).is_ok_and(|b| b.last() != Some(&b'\n'));
             if !torn {
                 return Err(bad(format!(
-                    "ledger.file: {} has no ledger entry; it is another file",
+                    "design_ledger.file: {} has no ledger entry; it is another file",
                     file.display()
                 )));
             }
@@ -179,12 +186,12 @@ impl ToolLedger {
         if self.recorded.is_none() {
             if recording {
                 return Err(bad(
-                    "ledger.recorded: say what computed the recorded metrics: {evaluator, evaluator_version, fidelity}",
+                    "design_ledger.recorded: say what computed the recorded metrics: {evaluator, evaluator_version, fidelity}",
                 ));
             }
             if let Some(r) = store.records().iter().find(|r| is_recorded(r) && lacks(r)) {
                 return Err(bad(format!(
-                    "ledger.recorded: record {} was given to design_record and is not in the ledger; say what computed it: \
+                    "design_ledger.recorded: record {} was given to design_record and is not in the ledger; say what computed it: \
                      {{evaluator, evaluator_version, fidelity}}",
                     r.index
                 )));
@@ -201,7 +208,7 @@ impl ToolLedger {
             };
             let other = |why: &str| {
                 Err(bad(format!(
-                    "ledger.file: entry {i} of {} is of another study named '{}' ({why}); give another file",
+                    "design_ledger.file: entry {i} of {} is of another study named '{}' ({why}); give another file",
                     self.ledger.path().display(),
                     def.name
                 )))
@@ -250,7 +257,7 @@ impl ToolLedger {
         Ok(n + study.set_ledger_sink(self.sink(mine)).map_err(failed)?)
     }
 
-    /// The key `ledger` of the reply (D6).
+    /// The key `design_ledger` of the reply (D6).
     pub(super) fn reply(&self, appended: usize) -> Value {
         json!({"file": self.ledger.path().display().to_string(), "entries_appended": appended})
     }

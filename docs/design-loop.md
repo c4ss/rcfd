@@ -414,10 +414,10 @@ evaluator and fidelity tier in one JSON-lines file, so the design history surviv
   another id or version, re-evaluates from the stored parameters and compares metrics, units, verdict and geometry hash.
 
 The design tools write a study to a ledger (F-1302, ADR 1376): `design_run_study`, `design_evaluate` and `design_record` take one
-optional argument, `ledger`:
+optional argument, `design_ledger`:
 
 ```json
-"ledger": {
+"design_ledger": {
   "file": "fan/ledger.jsonl",
   "param_units": {"hub_stagger": "deg", "tip_chord": "m"},
   "metric_units": {"p_in": "Pa", "torque": "N m", "m_in": "kg/s", "m_out": "kg/s"},
@@ -426,7 +426,7 @@ optional argument, `ledger`:
 ```
 
 * Every (candidate, condition) pair of the study's store then has exactly one entry: earlier candidates are added first, and a repeated
-  call adds nothing. So the argument may also come after the study was run. The reply has `ledger`: `{file, entries_appended}`.
+  call adds nothing. So the argument may also come after the study was run. The reply has `design_ledger`: `{file, entries_appended}`.
 * Units are needed for every parameter, objective and constraint, every report of the base case and every metric already in the store.
   A missing one is refused by name before anything is evaluated.
 * Candidates that rcfd evaluated are entries of `rcfd.case`, tier `cfd`, with the study's signature as evaluator version: another base case or
@@ -687,7 +687,7 @@ The code is `crates/rcfd-api/src/design/`:
 | `nsga2` | NSGA-II, the multi-objective optimiser (ADR 0209) |
 | `pareto` | fast non-dominated sorting with constrained domination, crowding distance |
 | `meshes` | the mesh of each candidate of a study with a build parameter (ADR 1371) |
-| `tool_ledger` | the argument `ledger` of the design tools: units, checks, the sink (ADR 1376) |
+| `tool_ledger` | the argument `design_ledger` of the design tools: units, checks, the sink (ADR 1376) |
 | `store` | JSON-lines evaluation store, exact bit-pattern keys, resume |
 | `study` | study definition, robust scalarisation, concurrent evaluation, propose/record, best, Pareto front |
 | `opmap` | operating-map driver (generic over a point evaluator), CSV/JSON tables |

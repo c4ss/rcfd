@@ -1,4 +1,4 @@
-//! ADR 1376 (F-1302): the argument `ledger` of `design_run_study`, `design_evaluate` and `design_record`. V1 to V7, N1 and
+//! ADR 1376 (F-1302): the argument `design_ledger` of `design_run_study`, `design_evaluate` and `design_record`. V1 to V7, N1 and
 //! N2 of the registration. "The library's lines" are what a `LedgerSink` with the same ids writes for the same store. N1
 //! and N2 are the negative controls: a call that would leave the ledger wrong or without a unit is refused by name and
 //! writes nothing. Every row prints its numbers and `met` or `MISSED` before its assertion. Needs `rcfd` and
@@ -265,11 +265,15 @@ fn once(l: &[Value]) -> bool {
 fn whole_study(p: &mut Proj) -> (usize, usize, Value) {
     let sig = p.create("designs/a", "g.toml", &s1());
     let a = arg("fan/ledger.jsonl", "nu", "m2/s");
-    let r = p.call("design_run_study", json!({"dir": "designs/a", "ledger": a}));
+    let r = p.call("design_run_study", json!({"dir": "designs/a", "design_ledger": a}));
     let l = p.lines("fan/ledger.jsonl");
     let want = p.library_own("designs/a", &s1(), &sig, &a);
     assert_eq!(want.len(), 6, "{r}");
-    (equal(&l, &want), l.len(), r["ledger"]["entries_appended"].clone())
+    (
+        equal(&l, &want),
+        l.len(),
+        r["design_ledger"]["entries_appended"].clone(),
+    )
 }
 
 #[test]
@@ -299,12 +303,12 @@ fn v2_v7_a_study_without_a_project_and_without_the_argument() {
     p.create("designs/c", "g.toml", &s1());
     let mut with = p.call(
         "design_run_study",
-        json!({"dir": "designs/c", "ledger": arg("c.jsonl", "nu", "m2/s")}),
+        json!({"dir": "designs/c", "design_ledger": arg("c.jsonl", "nu", "m2/s")}),
     );
-    let had = with.as_object_mut().unwrap().remove("ledger").is_some();
+    let had = with.as_object_mut().unwrap().remove("design_ledger").is_some();
     let store = |d: &str| std::fs::read(p.at(d).join("evaluations.jsonl")).unwrap();
     let stores = store("designs/a") == store("designs/b") && store("designs/b") == store("designs/c");
-    let plain = without.get("ledger").is_none() && without["evaluations_run"] == 3;
+    let plain = without.get("design_ledger").is_none() && without["evaluations_run"] == 3;
     let replies = with == without;
     let v7 = had && stores && plain && replies;
     println!(
@@ -326,7 +330,7 @@ fn v3_every_pair_has_one_entry() {
             v["max_evaluations"] = json!(m);
         }
         if let Some(l) = ledger {
-            v["ledger"] = l.clone();
+            v["design_ledger"] = l.clone();
         }
         p.call("design_run_study", v)
     };
@@ -334,19 +338,19 @@ fn v3_every_pair_has_one_entry() {
     let late = run(&mut p, None, Some(&a), "designs/a");
     let want = p.library_own("designs/a", &s1(), &sig, &a);
     let i = equal(&p.lines("a.jsonl"), &want) == 6 && late["evaluations_run"] == 0;
-    let i = i && late["ledger"]["entries_appended"] == 6;
+    let i = i && late["design_ledger"]["entries_appended"] == 6;
 
     let bytes = std::fs::read(p.at("a.jsonl")).unwrap();
     let again = run(&mut p, None, Some(&a), "designs/a");
-    let ii = again["ledger"]["entries_appended"] == 0 && std::fs::read(p.at("a.jsonl")).unwrap() == bytes;
+    let ii = again["design_ledger"]["entries_appended"] == 0 && std::fs::read(p.at("a.jsonl")).unwrap() == bytes;
 
     p.create("designs/b", "g.toml", &s1());
     let b = arg("b.jsonl", "nu", "m2/s");
     let one = run(&mut p, Some(1), Some(&b), "designs/b");
     let rest = run(&mut p, None, Some(&b), "designs/b");
     let counts = (
-        one["ledger"]["entries_appended"].clone(),
-        rest["ledger"]["entries_appended"].clone(),
+        one["design_ledger"]["entries_appended"].clone(),
+        rest["design_ledger"]["entries_appended"].clone(),
     );
     let iii = equal(&p.lines("b.jsonl"), &want) == 6 && counts == (json!(2), json!(4)) && one["state"] == "interrupted";
 
@@ -356,7 +360,7 @@ fn v3_every_pair_has_one_entry() {
     let mended = run(&mut p, None, Some(&a), "designs/a");
     let c = Ledger::new(&p.at("a.jsonl")).read().unwrap();
     let l = p.lines("a.jsonl");
-    let iv = mended["ledger"]["entries_appended"] == 1 && c.entries.len() == 6 && c.skipped.len() == 1;
+    let iv = mended["design_ledger"]["entries_appended"] == 1 && c.entries.len() == 6 && c.skipped.len() == 1;
     let iv = iv && once(&l) && equal(&l, &want) == 6;
     let ok = i && ii && iii && iv && once(&want);
     println!(
@@ -388,15 +392,15 @@ fn v4_evaluated_and_recorded_candidates_keep_their_evaluators() {
     let evaluate = |nu: f64| json!({"dir": "designs/a", "params": {"nu": nu}});
     p.call("design_evaluate", evaluate(0.05));
     let mut r = json!({"dir": "designs/a", "params": {"nu": 0.1}, "conditions": given()});
-    r["ledger"] = with_recorded(a.clone());
+    r["design_ledger"] = with_recorded(a.clone());
     let r = p.call("design_record", r);
     let mut next = evaluate(0.2);
-    next["ledger"] = a.clone();
+    next["design_ledger"] = a.clone();
     let e = p.call("design_evaluate", next);
     let mut first = evaluate(0.05);
-    first["ledger"] = a.clone();
+    first["design_ledger"] = a.clone();
     let f = p.call("design_evaluate", first);
-    let said = [&r, &e, &f].map(|v| v["ledger"]["entries_appended"].clone());
+    let said = [&r, &e, &f].map(|v| v["design_ledger"]["entries_appended"].clone());
     let l = p.lines("a.jsonl");
     let kind = |l: Vec<Value>, recorded: bool| -> Vec<Value> {
         let is = |e: &Value| (e["provenance"]["source"] == "recorded") == recorded;
@@ -423,7 +427,7 @@ fn v5_a_study_over_a_build_parameter_is_logged_with_its_meshes() {
     std::fs::write(p.at("cases/c.toml"), cavity_on(FILE)).unwrap();
     let sig = p.create("designs/a", "c.toml", &s2());
     let a = arg("a.jsonl", "nx", "1");
-    p.call("design_run_study", json!({"dir": "designs/a", "ledger": a}));
+    p.call("design_run_study", json!({"dir": "designs/a", "design_ledger": a}));
     let l = p.lines("a.jsonl");
     let same = equal(&l, &p.library_own("designs/a", &s2(), &sig, &a));
     let bad = &l[0];
@@ -499,7 +503,7 @@ fn v6_a_fan_passage_is_built_again_from_its_ledger_line() {
     });
     let r = p.call(
         "design_evaluate",
-        json!({"dir": "designs/a", "params": {"hub_stagger": 36, "tip_chord": 0.07}, "ledger": units}),
+        json!({"dir": "designs/a", "params": {"hub_stagger": 36, "tip_chord": 0.07}, "design_ledger": units}),
     );
     let l = p.lines("a.jsonl");
     assert_eq!(l.len(), 1, "{r}");
@@ -553,9 +557,9 @@ fn n1_what_does_not_fit_is_refused_before_anything_is_done() {
         a["recorded"][key] = json!(v);
         a
     };
-    let run = |a: Value| ("design_run_study", json!({"dir": "designs/a", "ledger": a}));
+    let run = |a: Value| ("design_run_study", json!({"dir": "designs/a", "design_ledger": a}));
     let record = |a: Value, m: Value| {
-        let v = json!({"dir": "designs/a", "params": {"nx": 4}, "metrics": m, "ledger": a});
+        let v = json!({"dir": "designs/a", "params": {"nx": 4}, "metrics": m, "design_ledger": a});
         ("design_record", v)
     };
     let m = json!({"mean": 0.1, "top": 0.6});
@@ -598,7 +602,11 @@ fn n1_what_does_not_fit_is_refused_before_anything_is_done() {
             run(with(&|a| a["file"] = json!("cases/c.toml"))),
             "has no ledger entry",
         ),
-        ("who recorded", record(good.clone(), m.clone()), "ledger.recorded"),
+        (
+            "who recorded",
+            record(good.clone(), m.clone()),
+            "design_ledger.recorded",
+        ),
         (
             "measured",
             record(recorded("fidelity", "measured"), m.clone()),
@@ -636,14 +644,14 @@ fn n2_a_ledger_of_another_study_is_refused() {
     let mut p = Proj::plain("n2");
     p.create("designs/a", "g.toml", &s1());
     let a = arg("a.jsonl", "nu", "m2/s");
-    p.call("design_run_study", json!({"dir": "designs/a", "ledger": a}));
+    p.call("design_run_study", json!({"dir": "designs/a", "design_ledger": a}));
     let ledger = std::fs::read(p.at("a.jsonl")).unwrap();
     let store = std::fs::read(p.at("designs/a/evaluations.jsonl")).unwrap();
 
     let other = cavity_on(GENERATOR).replace("nx = 8", "nx = 6");
     std::fs::write(p.at("cases/o.toml"), other).unwrap();
     p.create("designs/o", "o.toml", &s1());
-    let r = p.ask("design_run_study", json!({"dir": "designs/o", "ledger": a}));
+    let r = p.ask("design_run_study", json!({"dir": "designs/o", "design_ledger": a}));
     let i = r.as_ref().is_err_and(|e| e.contains("another definition or base case"))
         && !p.at("designs/o/evaluations.jsonl").exists()
         && std::fs::read(p.at("a.jsonl")).unwrap() == ledger;
@@ -659,7 +667,7 @@ fn n2_a_ledger_of_another_study_is_refused() {
     std::fs::write(p.at("t.jsonl"), &text).unwrap();
     let r = p.ask(
         "design_run_study",
-        json!({"dir": "designs/a", "ledger": arg("t.jsonl", "nu", "m2/s")}),
+        json!({"dir": "designs/a", "design_ledger": arg("t.jsonl", "nu", "m2/s")}),
     );
     let ii = r
         .as_ref()
@@ -676,7 +684,7 @@ fn n2_a_ledger_of_another_study_is_refused() {
     let store = std::fs::read(p.at("designs/r/evaluations.jsonl")).unwrap();
     let r = p.ask(
         "design_run_study",
-        json!({"dir": "designs/r", "ledger": arg("r.jsonl", "nu", "m2/s")}),
+        json!({"dir": "designs/r", "design_ledger": arg("r.jsonl", "nu", "m2/s")}),
     );
     let iii = r
         .as_ref()
