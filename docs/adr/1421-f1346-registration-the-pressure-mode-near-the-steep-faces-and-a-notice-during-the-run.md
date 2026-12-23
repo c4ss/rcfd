@@ -132,3 +132,30 @@ A zero pressure on the cut can only hold the mode down. The part therefore errs 
 **Harness.** A new test file `crates/rcfd-api/tests/pressure_mode_near_faces_f1346.rs`, with E1a in the suite and the measurement ignored, steered by the environment.
 
 **Mutation MU4**, on E1a: the flux of a cut face whose kept cell was the neighbour is not turned round. E1a then needs a part that is not the whole; it gets a second half: a part that leaves out cells at the far end, where the mode is weak, has a flux sum in each of its cells equal to that of the full mesh to round-off.
+
+## Addendum 1 (2026-12-23): the predictions for H2, written before any of its flows
+
+Committed before the first flow of these cases. "Part" is the estimate near the steep faces with the pair that was chosen (`N` = 10000, S1), the one that E4 judges. "Full" is E1 of ADR 1414 on the whole mesh, for the record. "Today" is SV306 as it is.
+
+| Case | Cells in the part | Part, `g` | says | Full, `g` | says | Today |
+|---|---|---|---|---|---|---|
+| ramp53-0.25 | part 151 of 800 | 0.6228 | settles | 0.9844 | settles | silent |
+| ramp53-0.6 | part 151 of 800 | 0.6456 | settles | 1.0903 | grows | silent |
+| ramp58-0.15 | part 217 of 800 | 0.3834 | settles | 0.9112 | settles | warned |
+| ramp58-0.35 | part 217 of 800 | 0.7971 | settles | 1.1312 | grows | warned |
+| sym54-0.08 | part 293 of 800 | 0.0415 | settles | 0.4415 | settles | silent |
+| sym54-0.12 | part 293 of 800 | 0.1778 | settles | 0.5142 | settles | silent |
+| sym60-0.08 | part 404 of 800 | 0.3333 | settles | 0.4187 | settles | silent |
+| sym60-0.12 | part 404 of 800 | 0.0000 | settles | 0.4577 | settles | warned |
+| coarse60-0.1 | part 81 of 200 | 0.2220 | settles | 0.4641 | settles | silent |
+| coarse60-0.4 | part 81 of 200 | 0.5682 | settles | 0.7902 | settles | warned |
+| chan55-0.02 | part 400 of 400 | 1.0042 | grows | 1.0042 | grows | warned |
+| chan60-0.02 | part 400 of 400 | 1.1898 | grows | 1.1898 | grows | warned |
+| chan60-0.05 | part 400 of 400 | 1.5341 | grows | 1.5341 | grows | warned |
+| M1 | part 5412 of 36960 | 1.0406 | grows | 0.6906 | settles | warned |
+| M1-capped | part 4736 of 36960 | 0.6239 | settles | 0.7750 | settles | warned |
+| M2-au0.7 | part 5890 of 21288 | 0.9108 | settles | 0.8800 | settles | warned |
+
+**The choice of the pair.** In every labelled case all seeds with their rings are fewer than 10000 cells, at most 6829 of 138192. So the nine pairs give the same part. None is wrong on at most three cases; the first with the fewest wrong ones is `N` = 10000 with S1.
+
+**A fault of the harness, corrected before these numbers.** With the diagnosis switched on, the part was cut out of a solver whose flux the full estimate had changed. The estimate now gives the flux back, and E1a makes the full estimate first. The runs without the diagnosis, which are those of the labelled sets, were not touched by it. A first printing of the table above came from the faulty order; no flow had been run.
