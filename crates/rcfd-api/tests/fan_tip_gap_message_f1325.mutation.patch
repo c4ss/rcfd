@@ -1,0 +1,18 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test fan_tip_gap_message_f1325 t1_every_proposal_of_the_table_builds
+diff --git a/crates/rcfd-mesh/src/fan_gap.rs b/crates/rcfd-mesh/src/fan_gap.rs
+index 92a086720..f659ffdc6 100644
+--- a/crates/rcfd-mesh/src/fan_gap.rs
++++ b/crates/rcfd-mesh/src/fan_gap.rs
+@@ -161,10 +161,8 @@ impl Lines<'_> {
+         let (lo, hi) = self.window(nb)?;
+         let g = self.spec.growth;
+         let middle = (self.spec.n_gap - 2 * nb) as f64 * g.powi(nb as i32);
+-        let target = (self.fan.tip_clearance / (2.0 * stack(g, nb) + middle)).clamp(lo, hi);
+-        (2..=9)
+-            .flat_map(|digits| [rounded(target, digits, f64::floor), rounded(target, digits, f64::ceil)])
+-            .find(|h| self.all_divide(*h, nb))
++        let _ = (lo, hi);
++        Some(rounded(self.fan.tip_clearance / (stack(g, nb) + middle), 2, f64::floor))
+     }
+ }
+ 

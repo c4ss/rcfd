@@ -2865,3 +2865,19 @@ F-673 above, which belong to the old mass; the references of F-673 stay. Section
 | Two offsets, `y_0 = 0.03`, `z_0` of the section: lowest two `omega^2` of the first sine | 2.28723722481e4, 6.40375122619e4, from the closed 5 x 5 frequency equation | ADR 1389, numpy |
 | Measured, 8 / 16 / 32 / 64 elements: `omega_0` above `omega_T = 152.755814868645` | 2.6e-5 / 4.2e-6 / 9.2e-7 / 2.2e-7 (old mass 2.1e-3 / 5.2e-4 / 1.3e-4 / 3.2e-5) | ADR 1389 |
 | Measured, 16 elements, half the buckling load at the shear centre / centroid / flange 1 | `omega` 166.490009 / 161.053479 / 168.571223, 1.85e-3 / 1.86e-3 / 1.85e-3 below the references of ADR 0597 | ADR 1389 |
+
+## F-798 the hinged cylindrical roof of thickness 6.35 through its snap-back (ADR 1391)
+
+Recorded 2026-12-23 for [ADR 1391](adr/1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md). The paper was read as page images: K. Y. Sze, X. H. Liu and S. H. Lo, "Popular benchmark problems for geometric
+nonlinear analysis of shells", Finite Elem. Anal. Des. 40 (2004) 1551-1569. Its values are a finite-element solution (24 x 24 S4R on the quarter, Riks), not a measurement. Transcribed twice, 36 of 36 pairs equal.
+
+| Item | Status | Source |
+|---|---|---|
+| Roof: `R = 2540`, `theta = 0.1` rad from crown to hinge, `L = 254` on each side of the load (straight edges `508`; seen in the drawing, which confirms the reading of F-610), `h = 6.35`, `E = 3102.75`, `nu = 0.3`, `Pmax = 3000`, central point load, straight edges hinged, curved edges free | cited | Figure 9a |
+| Path of the loaded point, `(P/Pmax, -W_C)` in order: `(0.0517, 1.846)`, `(0.1182, 5.271)`, `(0.1583, 8.257)`, `(0.1837, 10.799)`, `(0.1914, 11.904)`, `(0.1953, 12.892)`, `(0.1950, 13.752)`, `(0.1901, 14.472)`, `(0.1806, 15.050)`, `(0.1671, 15.501)`, `(0.1323, 16.145)`, `(0.0923, 16.602)`, `(0.0504, 16.915)`, `(0.0083, 17.008)`, `(-0.0312, 16.697)`, `(-0.0622, 15.780)`, `(-0.0739, 15.206)`, `(-0.0861, 14.767)`, `(-0.1001, 14.520)`, `(-0.1142, 14.451)`, `(-0.1247, 14.862)`, `(-0.1288, 15.778)`, `(-0.1271, 16.961)`, `(-0.1196, 18.320)`, `(-0.1055, 19.817)`, `(-0.0825, 21.420)`, `(-0.0484, 23.100)`, `(-0.0006, 24.824)`, `(0.0626, 26.565)`, `(0.1427, 28.302)`, `(0.2403, 30.023)`, `(0.3559, 31.720)`, `(0.4898, 33.388)`, `(0.6417, 35.024)`, `(0.8114, 36.626)`, `(1.0313, 38.450)` | cited | Table 9d |
+| Upper limit load `0.1953 x 3000 = 585.9`; lower limit load `-0.1288 x 3000 = -386.4`; largest deflection before the snap-back `17.008`, smallest after it `14.451` (the extreme tabulated values) | cited | Table 9d |
+| Peaks of the parabolas through three tabulated points: `586.8` at `13.247`, `-387.4` at `16.114` (records) | computed | ADR 1391 |
+| Measured, quarter `24 x 24`: Shell4 `585.75`, `-385.07`, `17.012`, `14.433`; Shell3 `584.84`, `-385.29`, `17.017`, `14.465` | computed | ADR 1391 |
+| Measured, quarter `48 x 48`: Shell4 `584.74`, `-384.87`; Shell3 `584.54`, `-385.04` | computed | ADR 1391 |
+| Measured, Shell3 `96 x 96`: `584.42`, `-384.76`; the lower value still moves by `0.28` per halving of the mesh (`0.25` before), a known miss of the convergence row | computed | ADR 1391 |
+| Measured, Shell4 `96 x 96`: `584.46`, `-384.67`. First-order extrapolation of the lower limit load from meshes 24, 48, 96: `-384.40` (Shell4), `-384.37` (Shell3), an observation | computed | ADR 1391 addendum 3 |

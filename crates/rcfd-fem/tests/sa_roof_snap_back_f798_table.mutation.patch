@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_roof_snap_back_f798 f4_shell4_16_against_table_9d
+diff --git a/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs b/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs
+index f8fcbce..ffe3c4e 100644
+--- a/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs
++++ b/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs
+@@ -77,7 +77,7 @@ const TABLE_9D: [(f64, f64); 36] = [
+     (-0.1001, 14.520),
+     (-0.1142, 14.451),
+     (-0.1247, 14.862),
+-    (-0.1288, 15.778),
++    (-0.1388, 15.778),
+     (-0.1271, 16.961),
+     (-0.1196, 18.320),
+     (-0.1055, 19.817),

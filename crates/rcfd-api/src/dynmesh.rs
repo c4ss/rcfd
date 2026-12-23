@@ -439,7 +439,7 @@ pub fn schema() -> Schema {
         .field("mass", Schema::float(0.0).doc("Mass [kg] (> 0 required; 0 = unset)"))
         .field("inertia", nums("Principal moments [Ixx, Iyy, Izz] or the six components [xx, yy, zz, xy, xz, yz] about the centre of mass, kg m^2"))
         .field("position", nums("Initial centre of mass [x, y, z], m (empty = the origin)"))
-        .field("velocity", nums("Initial velocity [m/s] (empty = at rest)"))
+        .field("velocity", nums("Initial velocity along the world's axes [m/s] (empty = at rest). A part along a locked axis is refused, and so is any velocity of a hinged body but the one that follows from its rate about the pivot (F-1307, ADR 1396)"))
         .field("angular_velocity", nums("Initial angular velocity [rad/s] (empty = zero)"))
         .field("orientation_axis", nums("Axis of the initial orientation (empty = identity)"))
         .field("orientation_angle", Schema::float(0.0).doc("Angle of the initial orientation, rad"))
@@ -579,6 +579,93 @@ fn floats(case: &Case, path: &str) -> Vec<f64> {
         .iter()
         .filter_map(Value::as_f64)
         .collect()
+}
+
+/// The three numbers of `dynamic_mesh.{k}`, or `def`.
+fn vec_or(case: &Case, k: &str, def: Vec3) -> Vec3 {
+    let v = floats(case, &format!("dynamic_mesh.{k}"));
+    if v.len() == 3 {
+        [v[0], v[1], v[2]]
+    } else {
+        def
+    }
+}
+
+/// The body of `motion = "six_dof"` at its start.
+fn six_dof_body(case: &Case) -> Result<Body, Vec<Diagnostic>> {
+    let v3 = |k: &str, def: Vec3| vec_or(case, k, def);
+    let p = |k: &str| format!("dynamic_mesh.six_dof.{k}");
+    let inertia = floats(case, &p("inertia"));
+    let mut spec = BodySpec::new(get_f(case, &p("mass")), [inertia[0], inertia[1], inertia[2]]);
+    if inertia.len() == 6 {
+        spec.inertia[0][1] = inertia[3];
+        spec.inertia[1][0] = inertia[3];
+        spec.inertia[0][2] = inertia[4];
+        spec.inertia[2][0] = inertia[4];
+        spec.inertia[1][2] = inertia[5];
+        spec.inertia[2][1] = inertia[5];
+    }
+    let locked = case
+        .tree
+        .get(&p("translation_locked"))
+        .ok()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
+    for (i, l) in spec.translation_locked.iter_mut().enumerate() {
+        *l = locked.get(i).and_then(Value::as_bool).unwrap_or(false);
+    }
+    let axis = v3("six_dof.axis", [0.0, 0.0, 1.0]);
+    spec.rotation = match get_s(case, &p("rotation")).as_str() {
+        "free" => Rotation::Free,
+        "about_axis" => Rotation::AboutAxis { axis },
+        "hinge" => Rotation::Hinge {
+            point: v3("six_dof.pivot", vec3::ZERO),
+            axis,
+        },
+        _ => Rotation::Locked,
+    };
+    if get_b(case, &p("gravity")) {
+        spec.gravity = get_v(case, "physics.gravity", vec3::ZERO);
+    }
+    spec.stiffness = v3("six_dof.stiffness", vec3::ZERO);
+    spec.damping = v3("six_dof.damping", vec3::ZERO);
+    spec.rest_position = v3("six_dof.rest_position", vec3::ZERO);
+    spec.torsion_stiffness = get_f(case, &p("torsion_stiffness"));
+    spec.torsion_damping = get_f(case, &p("torsion_damping"));
+    spec.rest_angle = get_f(case, &p("torsion_rest_angle"));
+    let mut st = BodyState::at(v3("six_dof.position", vec3::ZERO));
+    st.v = v3("six_dof.velocity", vec3::ZERO);
+    st.w = v3("six_dof.angular_velocity", vec3::ZERO);
+    let oa = v3("six_dof.orientation_axis", vec3::ZERO);
+    if vec3::norm(oa) > 0.0 {
+        st.q = quat_from_axis_angle(oa, get_f(case, &p("orientation_angle")));
+    }
+    Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])
+}
+
+/// F-1307, ADR 1396 D1: why the body cannot start with the velocity `v` of its case, and what to write instead. Up to `1e-6 |v|`,
+/// the rounding of typed numbers, the difference is dropped.
+fn start_velocity(body: &Body, v: Vec3) -> Option<String> {
+    let v0 = body.state.v.map(|x| x + 0.0); // no "-0.0" in the message
+    let off = vec3::norm(vec3::sub(v, v0));
+    if off <= 1e-6 * vec3::norm(v) {
+        return None;
+    }
+    let hinge = matches!(body.spec.rotation, Rotation::Hinge { .. });
+    let why = if hinge {
+        "with rotation = \"hinge\" the velocity of the centre of mass follows from the rate about the pivot".to_string()
+    } else {
+        let held = ["x", "y", "z"].iter().zip(body.spec.translation_locked);
+        let held: Vec<&str> = held.filter_map(|(n, l)| l.then_some(*n)).collect();
+        format!("translation_locked holds the body along {}", held.join(", "))
+    };
+    // a body with a part left would start at rest without the key
+    let or = if hinge || v0 == vec3::ZERO {
+        " or leave the key out"
+    } else {
+        ""
+    };
+    Some(format!("{why}: it starts with {v0:?} m/s, not {v:?}; write {v0:?}{or}"))
 }
 
 pub(crate) fn compile_t(case: &Case, path: &str, dim: Dimension) -> Result<Option<Compiled>, Diagnostic> {
@@ -809,6 +896,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     if remeshing {
         check_remeshing(case, compressible, &mut out);
+    }
+    // F-1307, ADR 1396: last, and only for a body whose other keys are in order
+    if out.is_empty() && motion == "six_dof" {
+        let v = floats(case, "dynamic_mesh.six_dof.velocity");
+        if let (&[x, y, z], Ok(body)) = (&v[..], six_dof_body(case)) {
+            out.extend(start_velocity(&body, [x, y, z]).map(|e| d("dynamic_mesh.six_dof.velocity", e)));
+        }
     }
     out
 }
@@ -1261,67 +1355,14 @@ impl DynMesh {
             _ => SmoothingMethod::Laplacian,
         };
         let tol = get_f(case, "dynamic_mesh.smoothing.tolerance");
-        let v3 = |k: &str, def: Vec3| {
-            let v = floats(case, &format!("dynamic_mesh.{k}"));
-            if v.len() == 3 {
-                [v[0], v[1], v[2]]
-            } else {
-                def
-            }
-        };
+        let v3 = |k: &str, def: Vec3| vec_or(case, k, def);
         let integrator = if get_s(case, "dynamic_mesh.six_dof.integrator") == "newmark" {
             Integrator::Newmark
         } else {
             Integrator::Rk4
         };
         let (drive, force_patches) = if get_s(case, "dynamic_mesh.motion") == "six_dof" {
-            let p = |k: &str| format!("dynamic_mesh.six_dof.{k}");
-            let inertia = floats(case, &p("inertia"));
-            let mut spec = BodySpec::new(get_f(case, &p("mass")), [inertia[0], inertia[1], inertia[2]]);
-            if inertia.len() == 6 {
-                spec.inertia[0][1] = inertia[3];
-                spec.inertia[1][0] = inertia[3];
-                spec.inertia[0][2] = inertia[4];
-                spec.inertia[2][0] = inertia[4];
-                spec.inertia[1][2] = inertia[5];
-                spec.inertia[2][1] = inertia[5];
-            }
-            let locked = case
-                .tree
-                .get(&p("translation_locked"))
-                .ok()
-                .and_then(|v| v.as_array().cloned())
-                .unwrap_or_default();
-            for (i, l) in spec.translation_locked.iter_mut().enumerate() {
-                *l = locked.get(i).and_then(Value::as_bool).unwrap_or(false);
-            }
-            let axis = v3("six_dof.axis", [0.0, 0.0, 1.0]);
-            spec.rotation = match get_s(case, &p("rotation")).as_str() {
-                "free" => Rotation::Free,
-                "about_axis" => Rotation::AboutAxis { axis },
-                "hinge" => Rotation::Hinge {
-                    point: v3("six_dof.pivot", vec3::ZERO),
-                    axis,
-                },
-                _ => Rotation::Locked,
-            };
-            if get_b(case, &p("gravity")) {
-                spec.gravity = get_v(case, "physics.gravity", vec3::ZERO);
-            }
-            spec.stiffness = v3("six_dof.stiffness", vec3::ZERO);
-            spec.damping = v3("six_dof.damping", vec3::ZERO);
-            spec.rest_position = v3("six_dof.rest_position", vec3::ZERO);
-            spec.torsion_stiffness = get_f(case, &p("torsion_stiffness"));
-            spec.torsion_damping = get_f(case, &p("torsion_damping"));
-            spec.rest_angle = get_f(case, &p("torsion_rest_angle"));
-            let mut st = BodyState::at(v3("six_dof.position", vec3::ZERO));
-            st.v = v3("six_dof.velocity", vec3::ZERO);
-            st.w = v3("six_dof.angular_velocity", vec3::ZERO);
-            let oa = v3("six_dof.orientation_axis", vec3::ZERO);
-            if vec3::norm(oa) > 0.0 {
-                st.q = quat_from_axis_angle(oa, get_f(case, &p("orientation_angle")));
-            }
-            let body = Body::new(spec, st).map_err(|e| vec![d("dynamic_mesh.six_dof", e)])?;
+            let body = six_dof_body(case)?;
             let fp = if force_patches.is_empty() {
                 moving.clone()
             } else {
@@ -1792,4 +1833,29 @@ fn strong_solved(
 /// Wrap a run-time failure into the message the run reports.
 pub fn failure_message(step: usize, time: f64, e: &str) -> String {
     format!("dynamic_mesh: step {step}, t = {time:.6e}: {e}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A1 of ADR 1396: a hinge that starts with a rate, which no case can give before F-1278.
+    #[test]
+    fn a1_the_velocity_of_a_turning_hinge() {
+        let mut spec = BodySpec::new(1.0, [1.0; 3]);
+        spec.rotation = Rotation::Hinge {
+            point: vec3::ZERO,
+            axis: [0.0, 0.0, 1.0],
+        };
+        let mut st = BodyState::at([0.5, 0.0, 0.0]);
+        st.theta_dot = 2.0;
+        let body = Body::new(spec, st).unwrap();
+        for y in [1.0, 1.0 + 5e-7] {
+            assert_eq!(start_velocity(&body, [0.0, y, 0.0]), None);
+        }
+        for y in [1.0 + 5e-6, -1.0, 0.0] {
+            let e = start_velocity(&body, [0.0, y, 0.0]).unwrap();
+            assert!(e.contains("\"hinge\"") && e.contains("write [0.0, 1.0, 0.0]"), "{e}");
+        }
+    }
 }

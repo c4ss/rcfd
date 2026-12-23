@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_roof_snap_back_f798 f4_shell4_16_against_table_9d
+diff --git a/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs b/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs
+index f8fcbce..c0dba2b 100644
+--- a/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs
++++ b/crates/rcfd-fem/tests/sa_roof_snap_back_f798.rs
+@@ -143,7 +143,7 @@ fn r0(ck: &mut Checks) {
+ const R_R: f64 = 2540.0;
+ const HALF_LENGTH: f64 = 254.0;
+ const THETA_0: f64 = 0.1;
+-const T_R: f64 = 6.35;
++const T_R: f64 = 6.5;
+ const E_R: f64 = 3102.75;
+ const NU_R: f64 = 0.3;
+ const P_QUARTER: f64 = 250.0;

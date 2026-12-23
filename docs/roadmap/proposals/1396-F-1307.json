@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1396",
+  "item": "F-1307",
+  "base": "cf8d3afb882f8359190eba0faed39fb0a3525886",
+  "status": "done",
+  "note": "ADR 1396, 2026-12-23, done: dynamic_mesh.six_dof.velocity is compared with the velocity the body really starts with; beyond 1e-6 of its size it is a located error at the key that gives the vector to write. Shown first on a case: a hinge given 1 m/s started at rest, and a part along a locked world axis was set to zero, without a message. For a hinge the start velocity follows from the rate about the pivot; angular_velocity does not act there before F-1278, so today any velocity other than zero is refused, also one that agrees with angular_velocity. The rule reads the body, so the agreeing value is accepted once F-1278 sets the rate (shown on the library body, not on a case). Free axes keep their velocity; cases without the key, [] and zero keep their bits. No tracked case states the key; no existing test edited.",
+  "follow_ups": []
+}
