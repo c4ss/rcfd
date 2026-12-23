@@ -48,6 +48,32 @@ rcfd study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--
 * `--list` prints the design points without running; `--json` ends with one summary object (`points`, `run`, `skipped`,
   `failed`, `state`, `exit_code`, `table`).
 
+## Build parameters (F-1101, ADR 1355)
+
+For a case on a mesh that `build_mesh` wrote, `path = "recipe:<mesh>.<param>"` sweeps the build parameter `<param>` of its recipe. `<mesh>` is
+the mesh file's name without folder and extension.
+
+```toml
+[mesh]
+source = "file"
+file = "../meshes/cavity.rcfdmesh"
+[study.parameters.nx]
+path = "recipe:cavity.nx"
+values = [16, 32, 64]
+```
+
+* The case lies in a project folder and its mesh in the project's `meshes` folder. Each point's mesh is built by `build_mesh` as
+  `meshes/cavity_v<hash>.rcfdmesh`, with its recipe and a journal line, and the point runs on that file. The hash is that of the family and all
+  its parameters, so points that differ in other settings only share a file. The base mesh stays as it is.
+* A point whose mesh is not built is a failed row (exit code 3) whose message names the mesh file, the parameters and the reason; it is not run
+  on another mesh. A file that is already there is used only if it equals its recipe and its recipe is the point's; otherwise the point fails and
+  the file is left alone.
+* A wrong mesh name or parameter is a static error; nothing is written. `mesh.file` and `mesh.source` cannot be swept beside a build parameter.
+* The meshes stay after the study, and `--resume` uses them again.
+* The design loop takes the same path as a parameter target: [build parameters](design-loop.md#build-parameters-f-1292-adr-1371).
+
+## Measured checks
+
 Measured checks and the deviations from the registered set-up are in the addendum of `docs/adr/0034-wave20c-study-python.md`.
 
 ## Not delivered (F-095 stays `partial`)
