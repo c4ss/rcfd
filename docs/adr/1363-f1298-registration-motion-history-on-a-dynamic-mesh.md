@@ -183,3 +183,28 @@ Size (actual): partial; 0; 1; 0; 300000
 > gap: One registered row missed: K2, the residual column against the coupling record, relative to the residual itself, 3.8e-6 against 1e-12. The check was wrong, not the code: the residual falls to 1e-15 N, where transverse round-off counts. Over the largest force the two agree to 2.1e-19 (K2b, written with its result known). To close: register that form on a case not yet run.
 
 The same entries are in `docs/roadmap/proposals/1363-F-1298.json`.
+
+## Amendment 3 (2026-12-23): the residual against the record on a new case, and two mutations at the checks they were meant for
+
+Written before any code or run of the rows below, on the lead's decision of 2026-12-22. K2 stays recorded as missed and stays ignored.
+
+**The form of K4 was chosen knowing the results of K2 and K2b.** What is not known is the outcome on this case, which has not been run.
+
+**The case.** The sprung plate again (coarse mesh, smoothed, `dt` 0.04 s), as a rotation with other numbers: stiffness 1.7, damping 0.4 and inertia 0.3 times the slope `a` = 5.783888e-2, rest angle -0.05 rad, start speed 0.02 rad/s, 60 steps (2.4 s), in which the plate turns towards its rest. The moment of the stream on the turning plate is no difference of two equal
+sides. The hinge point is put at mid-depth, `origin = [0, 0, 0.05]`, so that the forces in the plane give no moment across the axis. Strong coupling with `relaxation = "fixed"` and `added_mass` 0.857 times the inertia, so a factor 0.7: with the plate's added inertia of about 0.14 of its inertia the change shrinks by about 4 an iteration instead of falling to round-off. `tolerance` 1e-7,
+`moment_scale` 1 N m, above every moment of the run, `force_scale` 1e6 N, so that the force never decides: the record's residual is then the size of the last change of the moment vector in N m, expected between 2e-8 and 1e-7.
+
+**The limit of K5, derived beforehand.** The column is `abs(r_z)`, the record `sqrt(r_z^2 + r_x^2 + r_y^2)`, of the same numbers. Their relative difference is `t^2 / (2 r^2)` with `t` the part across the axis, plus a few units of round-off `u` = 1.1e-16 for the root. Across the axis there is only round-off: a sum over `n` = 30 wall faces is wrong by at most `n u S`, `S` the sum of the sizes
+of the face moments, and the difference of two such sums by twice that. With pressures of the order of `rho U^2` = 1 Pa on two sides of 0.1 m^2 at arms up to 0.5 m, `S <= 0.1` N m, so `t <= 7e-16` N m. For `r >= 1e-9` N m the relative difference is at most 2.4e-13. The limit is K2's 1e-12, a factor 4 above. The first five steps are left out: the plate starts into a moving
+fluid, and the pressure of that start is far above `rho U^2`.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| K4 the new case, all 60 steps: the largest difference of `coupling_residual_nm` and the record's residual times 1 N m, over the largest fluid moment | `<= 1e-12` | tolerances row 2; K2's limit, K2b's form | 1e-18 | 1e6 | code verification |
+| K5 the new case, steps 6 to 60 with a residual of at least 1e-9 N m: the difference over the record's residual | `<= 1e-12` | the derivation above; what K2 was meant to show | 1e-15 | 1000 | code verification |
+| K6 the premise: the number of steps K5 looks at; the largest fluid moment | at least 30 of 55; `< 1` N m | the lead ("a good part of the history"); the scale must decide | 55; 5e-3 | 1.8 | code verification |
+| K7 the new case: `coupling_iterations` against the records | equal, some step above 1 | as K1 | 6 to 8 | exact | code verification |
+
+**Mutations.** MU3 and MU4 stopped at T1, so that T2 and K2b were never reached. T2 and K2b get test functions of their own, without T1 before them, and so do K4 to K7. One run each, on a scratch copy of the tip after a clean control: **MU3 must fail T2** (`t2_...`), and **MU4 must fail K2b** (`k2b_...`) **and K4** (`k4_...`).
+
+**Decision.** K4 to K7 stand in for K2 in the decision rule: **done** if all four are met in the one registered run, both mutations fail where they must, and the file's other tests still pass. Otherwise **partial**, with what is missing in the gap.
