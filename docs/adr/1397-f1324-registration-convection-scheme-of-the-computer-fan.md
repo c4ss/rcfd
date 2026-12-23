@@ -253,3 +253,91 @@ Proposed status: partial.
 ## Open questions for the maintainer
 
 None. That `tvd_minmod` is the recommendation although `linear_upwind` with its limiter closes the balance better follows from the rule registered before the runs.
+
+## Addendum 2 (2026-12-23): steps 3 and 4, wall cells and two lower flows
+
+Hosted run [51342676281](https://github.com/c4ss/rcfd/actions/runs/51342676281), same harness: four runs with T, each made once, all four jobs succeeded. The decision of addendum 1 stands: **partial**.
+
+### 1. Wall cells and wall treatment
+
+| Run | y+ on the blade, largest and mean | Total rise [Pa] | Static rise [Pa] | Wall torque [N m] | Efficiency | False part | Settled |
+|---|---|---|---|---|---|---|---|
+| T on M (addendum 1) | 5.4, 1.6 | 49.73 | 7.30 | 0.012978 | 0.7931 | 0.83 % | yes |
+| T on W | 3.5, 0.8 | 50.28 | 7.65 | 0.013084 | 0.7954 | 0.92 % | yes |
+| T on W, `low_re` | 3.5, 0.8 | 50.27 | 7.66 | 0.013083 | 0.7954 | 0.93 % | yes |
+
+| Id | Torque | Total rise | Efficiency | Limit | Met |
+|---|---|---|---|---|---|
+| Y1, W against M | +0.81 % | +1.10 % | +0.28 % | 3 % | **yes** |
+| Y2, `low_re` against `automatic` on W | -0.012 % | -0.007 % | +0.005 % | 3 % | **yes** |
+
+Y2 is a weak test: `automatic` fixes omega in the wall cell only above y+ 5 (`crates/rcfd-turb/src/sst.rs`), and no blade cell of W is above 3.5. It shows that the two agree where they should. It says nothing about M or C, where the largest y+ is above 5. My estimate, 2 to 6 %, was wrong.
+
+### 2. What this says about the missing mesh convergence
+
+| | M to F | M to W, wall cells alone | Share |
+|---|---|---|---|
+| Wall torque | +0.82 % | +0.81 % | all of it |
+| Total rise | +1.38 Pa | +0.55 Pa | 40 % |
+| Static rise | +1.28 Pa | +0.35 Pa | 27 % |
+| Efficiency | +0.0153 | +0.0022 | 15 % |
+
+W halves the first cell, F divides it by 1.43; W also has two more cells across the passage and four more in the gap. So the shares are upper bounds for the wall cell, not measurements of its part in F.
+
+- **The torque** can be explained by the wall cells: thinner ones raise it as much as F does.
+- **Total rise and efficiency cannot.** At least 60 and 85 % of their change comes from something else in F: the finer passage or the angle of the mesh. No run here separates the two.
+- From C to M, T goes down in torque and total rise, from M to F up. Two effects with opposite signs fit that; they are not shown.
+
+**The angle of F.** The registration names it: 70.8 degrees, above the 70 of SV101, and F was chosen knowing this. New since then is [ADR 1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md): the largest angle sits at the hub beside the suction node where the seam begins, it grows with refinement for this fan (66.4, 67.4, 70.8 on C, M, F), and a family with fewer cells along the chord (S1, S2, S3) stays below 70. C, M, F are therefore not equally good meshes, and the index of addendum 1 holds that difference too. The next study should use S1, S2, S3.
+
+### 3. The outlet: an error that the index does not contain
+
+All runs of this ADR hold one uniform pressure at the outlet. F-1338 ran the default fan on M at the same flow with `upwind` and `radial_equilibrium_outlet` (run `default/M` of [51326642646](https://github.com/c4ss/rcfd/actions/runs/51326642646), read from its log; its ADR 1412 is on branch `f1338-fan-radial-outlet` and does not hold the result yet):
+
+| `upwind`, M | Uniform pressure (ADR 1381) | Radial equilibrium | Change |
+|---|---|---|---|
+| Static rise | 4.08 Pa | 7.73 Pa | **+3.65 Pa** |
+| Total rise | 47.79 Pa | 48.24 Pa | +0.9 % |
+| Wall torque | 0.012556 N m | 0.012544 N m | -0.1 % |
+| Efficiency | 0.788 | 0.796 | +1.0 % |
+
+**The static rise of 8.6 Pa in addendum 1 has therefore a second error, of about the same size as the 3.9 Pa from the mesh and not contained in it.** The sign seen with `upwind` is upwards. How large it is with `tvd_minmod` was not run, so 3.65 Pa must not be added to 8.6. Torque, total rise and efficiency hardly feel the outlet, and the choice of the scheme does not hang on it. Why one pressure is wrong behind a rotor is in [ADR 1402](1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md), for the small fan.
+
+### 4. Three flows (Q1)
+
+T on M, uniform outlet pressure, 3000 rpm.
+
+| Flow [m^3/s] | Static rise, the "pressure" of a data sheet [Pa] | Total rise [Pa] | Wall torque [N m] | Efficiency, total and static | False part | Backflow | Settled |
+|---|---|---|---|---|---|---|---|
+| 0.065025 | 7.3 | 49.7 | 0.01298 | 0.793, 0.116 | 0.83 % | 0.7 % | yes |
+| 0.0554625 | 16.6 | 58.4 | 0.01360 | 0.759, 0.216 | 0.63 % | 2.1 % | yes |
+| 0.0459 | *11.9 to 22.9* | *56.2 to 63.1* | *0.01267 to 0.01271* | - | *cycles* | *8.9 % at the end* | **no** |
+
+At 0.0459 the run repeats itself every 33 iterations, with the same smallest and largest values in each of the last three thousand: more iterations will not settle it. No growth is reported. The mean of a cycle is no result (ADR 1402), so none is given and no efficiency. **The curve has two points, not three.** The cycle looks like that of the small fan, which its outlet caused; for this fan and flow that is not shown.
+
+The two points carry the mesh and the outlet error of the design point at least; neither was measured at 0.0555.
+
+### 5. Checks and decision
+
+| Id | Result | Met |
+|---|---|---|
+| Y1 | at most 1.10 %, limit 3 % | yes |
+| Y2 | at most 0.012 %, limit 3 % | yes |
+| Q1 | stated; the lowest flow does not settle | stated |
+| A1 | mass at most 2.0e-10; efficiency 0.76 to 0.80, settled runs | yes |
+
+Expectation for Q1 was 4, 10 and 17 Pa: too low at the first two flows.
+
+**Decision by the rule: partial**, as in addendum 1: B2 and G1 are missed, everything else is met or stated.
+
+**What a user should set** is unchanged, `solver.convection = "tvd_minmod"`, with one addition for the static rise: an outlet with one pressure falsifies it, see [the page on fan flow](../fan-flow.md).
+
+Size (actual): partial; 0 further registrations; 12 heavy runs, hosted; 0 questions; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+These replace the entries of addendum 1.
+
+> ADR 1397, 2026-12-23, partial: with tvd_minmod, or with linear_upwind and the Barth-Jespersen limiter, the torque balance of ComputerFan::default() at 0.0650 m3/s closes to 0.4 to 1.0 % of the rotor torque on meshes of 36675, 102420 and 287438 cells, where upwind leaves 11 to 21 %. All these runs settle with the default relaxation. By the registered rule tvd_minmod is the scheme to use: total rise 51.1 Pa, static rise 8.6 Pa, wall torque 0.01308 N m, efficiency 0.81 on the finest mesh. The grid convergence index is 2.5 % for the torque but 8.2 % for the total rise and 5.7 % for the efficiency, limit 3 %. Halving the wall cell moves these three by at most 1.1 %, low_re by 0.01 %. The uniform outlet pressure is a further error of the static rise, 3.7 Pa with upwind. At 0.0555 m3/s the static rise is 16.6 Pa on 102420 cells; at 0.0459 m3/s the run cycles. No validation, no measured data exist.
+
+> Gap: The total rise and the efficiency are not mesh-converged to 3 % (index 8.2 and 5.7 %), because the values do not run one way over the three meshes, the finest of which has 70.8 degrees; wall cells explain at most 40 % of the change. The false part of the torque does not fall with the registered order 1.5.
