@@ -82,3 +82,43 @@ Done when C1, L1 to L3, B1, V1, W1, W2 and G1 are met, or when equal bits are bu
 ## Open questions for the maintainer
 
 None yet; the texts for `p1` and for recorded values go into the addendum.
+
+## Amendment 1 (2026-12-23): stage 1 measured, the design of stage 2, a corrected sweep
+
+Written before any product code. Nothing of the product was changed for the measurements; S1 used a temporary print, removed again.
+
+**C1, the first step.** Hosted run 51299799618 (`ubuntu-24.04`) and Windows. Equal on both in every step: the cubes, spheres and boxes that call no `sin` or `cos`. In the torus, the cylinders and the cylinders in a box the first step that differs is the first one, the points of the built surface:
+the last digit of `sin` and `cos` of the C library. The crossed runs settle the rest: Linux on the Windows points gives the Windows digests of the remeshed surface and of the tet mesh for all fourteen members, and Windows on the Linux points gives the Linux ones for the nine members that finished there. So neither the
+remesher nor the mesher parts by itself; no sort, no hash order.
+
+**C2.** Of 41938 values, 1388 of the Windows C library are not the correctly rounded ones, and 53 of the Linux one. No rule is known that gives the Windows bits, so equal bits would change Windows meshes. The improvement is built.
+
+**The limit is missed on Windows too.** Of the fourteen members of R, four are above 85 degrees on Windows: long cylinder 86.6, thin box 88.2, p1 x 0.01 87.2, sphere in a box 88.8. The p1 of the existing test passes at **84.996**.
+
+**S1.** The survey of the existing test files that call the mesher holds 54 different meshes without quality sweeps. Between 80 and 85: 2 (p1 at 84.996; the STL cylinder in a box at 81.8). Above 85: 8 (three thin boxes and a plate of ADRs 0228 and 0231, 87.4 to 89.9; one more box, 88.1; an STL case, 88.3; the box
+of size 0.0333, 89.7; the fan blade without refinement, 89.8). With sweeps, not default: 4 between, 6 above, of 89. No shipped example uses the mesher; the recipe of `[dynamic_mesh.remeshing]` in the tests is below 80.
+
+**Worse than an angle.** On Linux the long cylinder gives no mesh at all: `to_mesh` refuses it, "internal face 23745: normal does not point from owner to neighbour". Windows does the same on the Linux points: 15818 cells instead of 1774, the smallest of volume 1e-48. The refinement puts points next to each other until
+they coincide. In a Delaunay mesh a circumcentre is at least one circumradius from every vertex, so refinement cannot shorten an edge; but the flips and the enlarged cavities leave a mesh that is not Delaunay everywhere, and there it can.
+
+**A trial of the last digit** (the unchanged mesher, Windows, equal numbers moved together, by -1, 0 or +1 last digit): p1, 100 variants: 38 above 85. Long cylinder, 30 variants: 25 above 85 and 1 refused. So the last digit decides on every system, and p1 on Windows is luck.
+
+**L3 is corrected.** The committed sweep moved each point by itself, so that points above each other no longer had equal x and y. No C library does that. One such variant ends in "Steiner point budget exhausted", which is a separate fault of the mesher and is proposed as an item. The corrected sweep moves equal numbers together.
+The old test stays as an ignored record. L3 has 100 variants of p1 as registered; **L4** is new: 100 variants of the long cylinder, limit 0 above 85 degrees or without a mesh, the same source.
+
+### Design
+
+- **D1, when.** At the end of `tetrahedralize`, if refinement is on and a face is above 85 degrees. A new option `limit_face_angle`, default on, switches it off. With refinement off nothing is done, because the caller asked for no inner points. It acts with sweeps as well, since S1 shows such meshes above the limit.
+- **D2, the measure.** The cosine of the angle between the face normal and the line of the two cell centres (the face centre at the boundary), compared with cos 85 degrees written as a number. Only `+ - * / sqrt` are used, so equal points still give equal bits on both systems.
+- **D3, one operation.** A region of cells round the bad face is emptied and filled again from one apex: every boundary face of the region that does not hold the apex is joined to it. The regions are the ring of each edge of the two cells, the two cells, each with its neighbours, both with their neighbours, and all cells round each inner
+  vertex of the two. The apex is a vertex of the region's boundary or a new point: the mean of the vertices or the centre of volume, then moved by a pattern search with halved steps to lower the worst angle. This contains the 3-2 flip, edge removal by fans, and moving a vertex. Surface faces always bound a region, so the surface stays.
+- **D4, when a change is taken.** Every new cell is positive by the exact predicate; each boundary face of the region is met once and each other face twice; the worst angle over the region's faces falls; and the smallest volume quality does not fall unless it stays above the mesher's own bound `sliver_q`. The best candidate is taken. The worst face
+  comes first. Each change lowers the worst angle of its region, so it cannot cycle; at most 20 passes.
+- **D5, the second try.** If faces are left, the mesh is built again with one rule more: a point is not inserted when it lies nearer to a vertex of its cavity than the shortest edge of the cell it is to remove. In a Delaunay mesh that never happens. Then D3 again. If faces are still left, the first mesh is returned as it is today.
+- **D6, the report.** `TetReport` gets `angle_changes` and `angle_left`, the faces still above the limit.
+- **D7, the quality report.** As registered.
+
+**Existing tests that this meets.** Seven of the eight default meshes above the limit, and the six with sweeps, have their cells or hashes recorded in `tetmesh_fold_f306.rs`, `tetmesh_check_f324.rs` and `tet_fold_f306.rs`. They must change if the item is met, and a conflict cannot be avoided in the code without excepting just those inputs. I do not edit them.
+With D1 the records can stay as they are: one line, `limit_face_angle: false`, in the options of those tests. The exact text goes to the maintainer; until then those tests fail on the branch, and the branch is held. On Linux the recorded fingerprint of p1 in `w0_default_output_bit_identical` changes too.
+
+G1 therefore reads: the existing tests pass, except the named ones, and those pass with the proposed line in a scratch copy.
