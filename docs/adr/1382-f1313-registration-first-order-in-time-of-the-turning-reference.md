@@ -95,3 +95,48 @@ Turbulence, energy, sliding meshes (`step_consistent` is off across a sliding in
 ## Open questions for the maintainer
 
 None. The default of `step_consistent` stays as it is.
+
+## Amendment 1 (2026-12-23, after the records of TG, U and B; before the code and the runs of X and Q below)
+
+**Known when this was written.** `s_taylor_green_orders`, `tg_arms_record`, `u_second_order_with_the_defaults` and `b_arms_record` have had their one run. The other records have not run: the lead held the machine for timings. The records ran on the test file with the blob hash 16ffff2bbbe88a6e240f0729837906690015a1f7, which was committed as 68b5956f0 while the last of them ran, not before the first, because the formatter failed and took the commit with it. The file was not edited in between.
+
+Read by the registered rule, on B (`d3` over that of base, velocity and pressure):
+
+| Cause | Arm | `d3` ratio | Part |
+| --- | --- | --- | --- |
+| V1 face flux | base + rc; conv + rc | 1.000, 1.000 | none |
+| V2 outer iterations | 4; 8; settled | 1.000, 1.000 | none |
+| V2 pressure correctors | six instead of two | 0.005, 0.004; order 3.15, 3.51 | **makes it**, by the rule |
+| V3 first step | developed: Euler against true older level | 0.952, 0.958 against 0.919, 0.927 | none |
+| V4, V5 start flow | developed | 0.952, 0.958 | none |
+
+S1 to S4 and D1 are met. U is missed on both cases: 1.791 on TG, 1.465 on B. Euler from the developed flow has 1.25, 1.28 and differences less than twice those of BDF2, so the error of B is not set by the time scheme.
+
+**Why this does not answer stage 1 yet.** When the outer iterations settle, the pressure of the predictor is that of the corrector, and the corrected velocity is the predicted one. That holds for any number of correctors, so the settled step has **one** solution. By that, *conv* and *six correctors* must agree up to their splitting error, and the outer iterations show that this is about 1 % of `d`. They differ by a factor of 200. So the step depends on the number of correctors in a way that this reading does not show, or one of the two arms is not what it is called. The order above 3 of six correctors is no proof of second order either.
+
+**A second open point.** On TG with rc, the exact older level gives order 1.02 at 16 cells and 0.79 at 32, the Euler first step 2.02 and 2.01.
+
+### The rivals and the runs, in the order the lead set
+
+**X, the exact start on TG.** X1: the older level is exact for the flow but not for the mesh, whose vortex decays at another rate. With `e` the relative difference of the two rates, the older level is off by `e dt`, and BDF2 carries `-e dt / 2` for good (the roots of the scheme are 1 and 1/3): first order, small with the cell, no fault. X2: a fault in the first step from a given older level, or in the old terms (flux, pressure, the two levels).
+
+- *Run*: conv + rc on 16 and 32 cells to `t = 0.2` with `dt` = 0.0015625, then from there the four steps of TG for 1 s, with the older level of that same run, 64, 32, 16 and 8 of its steps before. X1 predicts order 2, X2 keeps order 1.
+- *Beside it*: `e` from the first fine step at `t = 0`. A hand fit of the recorded `d` to `A dt + B dt^2` asks for `e` = 0.020 at 16 cells and 0.0014 at 32.
+
+**Q, the number of correctors.** Q-a: the settled step really depends on it, a fault of the solver. Q-b: the settling test ends too early. Q-c: the lagged non-orthogonal part of the pressure equation.
+
+- *Run*: one BDF2 step of `P`/4 and one of `P`/32 on B at 16, 32 and 64 cells across, from the developed flow with its true older level, outer iterations settled to 1e-12 (at most 200), with 2, 3 and 6 correctors; printed: the distance of the results in velocity, pressure and face flux, and the radius of the largest velocity difference. The same without non-orthogonal correctors (Q-c). Q-b is the cause if the distance falls with the tolerance: 1e-8 beside 1e-12.
+- *Beside it*: the distance between the runs of base and of six correctors at the same step size, over six `P`, at 4, 8, 16 and 32 steps; and six correctors with settled outer iterations.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| X | a | TG 16 and 32, conv + rc, older level of the same mesh: `p` | `>= 1.9` | tolerances.md, observed order | 2.0 | 0.1 | solution verification |
+| Q | a | settled step, 2 against 3 and 6 correctors: velocity, every mesh and both steps | `<= 1e-8` | tolerances.md, same discrete problem by two routes | none; the argument above says met, the records say missed | none | code verification |
+
+**Decision, added to the rule**: if X is met, the exact start is no fault, and ADR 0822's own exact start (1.064) is read the same way. If Q is missed with settled outer iterations, the first order of B is a fault of the solver; then the smallest case of it, the cause if reading finds it, and a proposed item, and **no correction in this item** (the lead's word). If Q is met, the arm of six correctors is looked at before anything is said about B.
+
+**Order of the runs**: X, Q, then the meshes, the turning block, stability, cost, mutation, H and P as registered.
+
+**The users' passage** changes by the lead's word: it states what was measured, with cell counts and settings, and takes back the unconditional "second order" of docs/case-schema.md by the same measure. `step_consistent = true` alone does not restore the order at the case defaults (TG 32: 1.80; B: 1.47), so the passage may not promise that.
+
+The registered size stays: partial; 1; 1; 0.
