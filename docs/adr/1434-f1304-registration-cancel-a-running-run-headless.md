@@ -53,3 +53,7 @@ H7 is run once, by a script, and stays out of the suite; H1 to H6 run in it. A r
 **Decision rule.** Done if H1 to H8, U1 and Q1 hold on one commit and all three mutations are caught; else partial.
 
 **Not covered.** How long one step takes: the run ends at the next step, not within a time. The other tools that run a solver (`run`, `run_workflow_task`, the design tools).
+
+## Amendment 1 (2026-12-23, after the first start of H1 to H7, before the corrected run)
+
+No check was reached. The cases themselves were refused: the tests asked for a tolerance of 1e-30, below the smallest the settings take, and the turbulent case of H7 had no `turbulence_length` at its lid. The tests now ask for 1e-14, the smallest allowed, and the case names its length (0.05 m). Limits and code stay. H4 goes on with `continue_from` the restart file of the cancelled run, as a user goes on after a `stop_file`: without it a stopped session starts anew.

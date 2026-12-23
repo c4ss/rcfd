@@ -34,7 +34,7 @@ fn case(n: usize) -> String {
     format!(
         "[mesh]\ngenerator = \"cavity_2d\"\nnx = {n}\nny = {n}\n[physics]\nnu = 0.01\n[boundaries.lid]\nvelocity = \"fixed\"\n\
          velocity_value = [1.0, 0.0, 0.0]\n[boundaries.walls]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\n\
-         convection = \"upwind\"\nmax_iterations = 100000\ntolerance_u = 1e-30\ntolerance_p = 1e-30\n\
+         convection = \"upwind\"\nmax_iterations = 100000\ntolerance_u = 1e-14\ntolerance_p = 1e-14\n\
          [output]\nwrite_interval = {EVERY}\n"
     )
 }
