@@ -117,3 +117,12 @@ D2 to D4 stay as registered.
 - "On the boundaries now" means **prescribed** values, those of a face whose value does not depend on the cell. A zero-gradient or periodic face repeats the value of its cell, so a runaway beside it would raise its own limit.
 - A run without a wall takes for `y` the smallest cell size, the cube root of the smallest volume.
 - R3 for a value that is not finite is checked on the watch itself: the models clip with `max`, which turns a NaN into the lower limit, so a NaN set between two iterations need not be there after the next.
+
+## Amendment 3 (2026-12-23): row A's first run, and what follows from it; before the registered run of the tests
+
+`linear_upwind` for k and omega **ran away in row A itself**: 160 x 64 cells, the steady channel, omega 1.5e12 at iteration 3 in the cell row at the wall beside the inlet. The run then went on for 20 000 iterations with a velocity residual between 0.2 and 0.8 and an outlet k of 3.6e-8, against 8.27e-3 with `tvd_van_leer`. The other eight runs converged in 246 to 492 iterations. So the row's "every run converged" is **missed** by that run, and the defect does not need a sliding mesh or a time step.
+
+- `quick` is run on the three meshes too, as the row says. The report ends a run at its first runaway.
+- The cost of `tvd_van_leer` in the text of `SV309` is that against `linear_upwind` on the two meshes on which that converged.
+- New row **R6** (clause c, D3): that channel through `runctl::drive`, at most 5 iterations: one `warning` at iteration 3 for omega, the sentence in the reason, state `not_converged` and exit code 5 as without it. Limit: exact.
+- R4 uses `time_scheme = "euler"` and a rotor whose angle is an expression, since the annulus takes no boundary value that changes in time and such a motion needs Euler. Stage 1 (row XO) has the runaway with Euler too.
