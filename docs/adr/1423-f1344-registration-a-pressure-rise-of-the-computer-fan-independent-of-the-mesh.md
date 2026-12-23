@@ -124,3 +124,34 @@ None for the maintainer. For the lead, before step 1: whether the acceptance abo
 | L1 S3-L against S3: difference of total rise, static rise, torque and efficiency; settled or not; false part of both | stated, no limit; **it decides nothing about done** | the lead's answer | total rise +2 %, static rise +1 Pa, torque +0.7 %, efficiency +1.3 %: as on F in ADR 1397 | none | solution verification |
 
 What I expect: S3-L settles, and L lies above T by about what it did on F, since S3 is about as fine. A clearly smaller difference would say that part of that on F came from the angle or the outlet. Two schemes that agree on one mesh do not show that the mesh is fine enough; L is run on S3 only, so it has no index of its own. P1 is extended: S3-L differs from S3 in title, scheme and limiter only.
+
+## Amendment 2 (2026-12-23): the family N1 to N4, refined evenly at the wall
+
+**What was known when this was written.** The runs S1, S2, S3 and M-outlet had started and S1 had ended. I had looked at none of their results. I had seen the test of the harness in the build job: S1 after 20 iterations, which says nothing about the end of a run. The choice below comes from the heights of the wall layers and from the lead's answer.
+
+**Why.** F-1347 (ADR 1422) gives `c_grid_construction = "offset_seam_refinable"`, whose angle does not grow with refinement, so S4 can be built. It changes the other three meshes as well; by the section "Meshes" they then run again and only the new family counts for G1. And my registration had a fault: with growth 1.2 on every mesh the stack of wall layers becomes higher as the mesh becomes finer, 0.257, 0.268, 0.352 and 0.412 mm on S1 to S4. The index assumes that all lengths of the mesh fall by one ratio. The new family takes the growth `1.2^(1/l)` with `l` the refinement against N2.
+
+| Mesh | Counts as | First cell [m] | l | Growth | Height of the stack [mm] |
+|---|---|---|---|---|---|
+| N1 | S1 | 7.07e-5 | 0.7071 | 1.2942 | 0.281 |
+| N2 | S2 | 5e-5 | 1 | 1.2 | 0.268 |
+| N3 | S3 | 3.54e-5 | 1.4142 | 1.1376 | 0.300 |
+| N4 | S4 | 2.5e-5 | 2 | 1.0954 | 0.281 |
+
+What is left (12 % between the lowest and the highest) comes from `n_bl` 3, 4, 6, 8, where the ratio asks for 2.8, 4, 5.7, 8. The other counts are rounded in the same way.
+
+**What changes**
+
+1. N1 to N4 run when three things hold: the registered mesh rows of ADR 1422, its flow check on mesh M (limit 3 %), and the measured cells, angle and skewness of N1 to N4 with the committed generator, added here before the first run. If the flow check misses, nothing of the new family runs and I report to the lead with S1 to S3.
+2. C1, G1, G2, B1, A1, P1, P2 and P3 are judged on N1 to N4, with the **same limits**. G1 and G2 are taken on N2, N3, N4; the index on N3 from N1, N2, N3 is given beside them. P2 has no source outside the generator for these meshes: its counts are the measured ones and it only guards that the runs use the meshes named here.
+3. S1, S2, S3 and M-outlet are finished, kept and stated, with their own index and with the limitation at the wall. They decide nothing about done. O1 and F1 stay on them, as registered; S3-L stays on S3.
+4. Step 3, if G1 or G2 is missed, refines N2 in one direction (NX, NY, NZ), with the counts of X, Y and Z, the new construction and growth 1.2; K1 compares with the change from N2 to N3.
+5. One row more:
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| W1 N2 against S2, N3 against S3: total rise, static rise, torque, efficiency | stated | the two families differ in the construction and, on N3, in the growth | below 2 % | none | solution verification |
+
+**Cost**: N1 to N3 about 6 runner hours, N4 about 12 in three jobs one after the other. With the other fan jobs of all agents at most six at a time.
+
+**What I expect**: all four settle; the index of the torque and of the efficiency meets 3 %; for the total rise I give 55 %, more than the 40 % above, because the finest mesh is finer by one step and the wall is refined evenly.
