@@ -38,7 +38,7 @@ rcfd check <case> [--json] [--set path=json]...
 
 | flag | meaning |
 | --- | --- |
-| `--check-only` | validate the settings, build the simulation, check the mesh quality, print the result and exit without running |
+| `--check-only` | validate the settings, build the simulation, check the mesh quality, print the result and exit without running. The plain output lists the set-up rules that fired, one line each, as `rcfd check` does (not with `--quiet`); with `--json` or `--status-json` they are in the `check` event |
 | `--status-json` | write the status stream (below) to stdout, one JSON object per line; all human text goes to stderr |
 | `--status-file f` | additionally write the stream to a file (for another process to tail) |
 | `--status-every n` | iteration event every n steps (default 10); iterations 1-5 and the last one are always reported |
