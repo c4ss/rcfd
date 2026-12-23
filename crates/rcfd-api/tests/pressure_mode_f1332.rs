@@ -281,3 +281,65 @@ fn write_channels() {
         rcfd_io::openfoam::write_dir(&m, &dir.join(format!("chan{degrees}"))).unwrap();
     }
 }
+
+/// Runs every case of `F1332_LIST` with the lines `F1332_SET` added to `[solver]` and writes the record of each iteration to
+/// `F1332_OUT`: residuals, the product of successive pressure changes, and the alternating and smooth parts of ADR 1377.
+#[test]
+#[ignore = "the flow runs of ADR 1414, stage 1, steered by the environment"]
+fn flow() {
+    use std::fmt::Write as _;
+    let set = std::env::var("F1332_SET").unwrap_or_default();
+    let out = std::path::PathBuf::from(std::env::var("F1332_OUT").unwrap());
+    std::fs::create_dir_all(&out).unwrap();
+    for line in std::fs::read_to_string(std::env::var("F1332_LIST").unwrap())
+        .unwrap()
+        .lines()
+    {
+        let (name, file) = line.split_once('\t').unwrap();
+        let text = std::fs::read_to_string(file).unwrap();
+        assert_eq!(text.matches("[solver]\n").count(), 1, "{name}");
+        let text = text.replace("[solver]\n", &format!("[solver]\n{set}\n"));
+        let mut sim = Simulation::new(&Case::parse_toml(&text).unwrap()).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let mut p0 = sim.pressure().values.clone();
+        let mut d0 = vec![0.0; p0.len()];
+        let mut csv = String::from("iteration,res_u,res_p,alternation,alternating_rms,smooth_rms\n");
+        let t0 = Instant::now();
+        let last = loop {
+            let st = sim.step();
+            let p = &sim.pressure().values;
+            let d: Vec<f64> = p.iter().zip(&p0).map(|(a, b)| a - b).collect();
+            let sum = |f: &dyn Fn(f64, f64) -> f64| d.iter().zip(&d0).map(|(a, b)| f(*a, *b)).sum::<f64>();
+            let (aa, bb, ab) = (sum(&|a, _| a * a), sum(&|_, b| b * b), sum(&|a, b| a * b));
+            let rms = |x: f64| (0.25 * x.max(0.0) / d.len() as f64).sqrt();
+            let _ = writeln!(
+                csv,
+                "{},{:e},{:e},{:.4},{:e},{:e}",
+                st.index,
+                st.res_u,
+                st.res_p,
+                ab / (aa * bb).sqrt().max(1e-300),
+                rms(aa + bb - 2.0 * ab),
+                rms(aa + bb + 2.0 * ab)
+            );
+            (p0, d0) = (p.clone(), d);
+            if st.done || sim.divergence_json().is_some() {
+                break st;
+            }
+        };
+        std::fs::write(out.join(format!("{}.csv", name.replace(':', "_"))), csv).unwrap();
+        let end = if sim.divergence_json().is_some() {
+            "stopped by the guard"
+        } else if sim.is_converged() {
+            "converged"
+        } else {
+            "not converged"
+        };
+        println!(
+            "FLOW {name}\t{end}\t{}\tu {:.1e}\tp {:.1e}\t{:.0} s",
+            last.index,
+            last.res_u,
+            last.res_p,
+            t0.elapsed().as_secs_f64()
+        );
+    }
+}
