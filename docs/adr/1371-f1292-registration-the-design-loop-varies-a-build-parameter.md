@@ -128,3 +128,51 @@ T ran once at fac9e5c34. Clippy then named one line of `study_ledger.rs`, a `..D
 changes nothing. I had started T before I read clippy's output. The line is removed in the commit of this amendment, and B1, B2, B3 and the
 mutations run on that commit. T is not run again for its own sake; each mutant's run compiles the changed file, and rows its mutation does not touch
 are then T's rows on the new commit. No limit changes.
+
+## Addendum 1: results (2026-12-23)
+
+T ran on fac9e5c34, every other row on 770e3a517 (amendment 1). The code compiled at the first try.
+
+| # | Limit | Measured | |
+|---|---|---|---|
+| V1 | equal, 3 of 3 and 6 of 6, all ok | 3 of 3 records, 6 of 6 `solution.vtu`, all ok | met |
+| V2 | 6 of 6 | 6 of 6 | met |
+| V3 | equal, 3 of 3 | 3 of 3 | met |
+| V4 | as stated | nothing evaluated; then 0 submitted, 6 adopted, store and journal unchanged | met |
+| V5 | equal and 0 differences for every record, at least 5 | 11 records, all equal and ok; 0 differences in 11 meshes of 13332 cells; 11 mesh files; same best and front | met |
+| V6 | equal for every line | 11 of 11 lines: hash, mesh bytes and recipe bytes | met |
+| V7 | as stated | 6 entries, live equal to reconciled; the rerun check passes, and names `geometry_hash` when one digit is changed | met |
+| V8 | equal rows, 2 of 2; as stated | 2 of 2; the variant names the file of 10 cells; the other folder is refused | met |
+| V9 | as stated | 0 evaluated, 0 built; then 3 built with the same names and bytes, 6 adopted | met |
+| N1 | as stated | failed by name (`/params/nx: 0`), no file, no run, not scored; records 1 and 2 equal the twin's | met |
+| N2 | as stated | failed by name (89.1 degrees, limit 85.0), file kept, no run, not scored; record 1 ok | met |
+| N3 | as stated | failed by name ("another variant's: it was built with nx = 16, not 4"), no run, planted files unchanged | met |
+| N4 | 7 of 7 | 7 of 7 | met |
+| N5 | as stated | 4.5 cells failed by name, no run; the other base mesh refused, store unchanged | met |
+| B1 | equal bytes, 3 of 3 | 3 of 3: 7 files, 16 runs on each side | met |
+| B2 | 0 failed | 0 failed: 3, 1, 13, 1, 1 and `--lib` 169 | met |
+| B3 | 0 failed | 0 failed: `rcfd-mcp` 32, `rcfd-workspace` 10 and `--lib` 35, `rcfd-cli` 6 | met |
+
+**Mutations**: five of five caught, each by every row named for it. MU1: V1, V2, and V5 and N1. MU2: N1, N3, and N5. MU3: N2. MU4: V6, V7. MU5: N5.
+
+**Disk space, measured.** S1: 70198 bytes for three meshes of 32, 80 and 128 cells with their recipes. S2: 30371728 bytes for eleven meshes of 13332 cells, 2.8 MB each. So a study of 200 candidates on a passage of a million cells leaves about 40 GB of meshes, if the size grows with the cells; D9 says what may be deleted.
+
+Beside the run: `docs_site` 2 passed; rustfmt 0 differences on every tracked `.rs` file; clippy of the three crates clean with `-D warnings` on 770e3a517; every committed mutation patch applies; `process_report` names only the two generated pages, which the lead writes. The proposal check needs F-1292 in the roadmap, where this branch does not have it yet.
+
+**What the rows do not show.** S2 checks the loop on a coarse laminar passage, not a fan. The ignored tests of B2 and B3 (6 and 1) were ignored before this item; among them is `rotating_channel` of `baseline_hashes`. V6 and V7 write the ledger through the library, not through a tool (question 1).
+
+**Deviations.** (1) Amendment 1: T ran before clippy's finding was read, on the commit before the line was dropped. The mutants' runs of T are on the later commit, and the rows no mutation touches are met there. (2) B1 took three attempts, by faults of its driver script, none of which compared anything: the first stopped on an argument name before any study was made; the second ended after
+the base side, because the project's runner had not been told to stop and held the folder, so the branch side did not start; the third ran the branch side. The base side's files are those of the second attempt. The logs of the void attempts are kept.
+
+Not run: nothing else.
+
+Size (actual): done; 0 further registrations, 1 amendment; 0 heavy runs; 1 new question; about 120000 bytes of diff over F-1101.
+
+**Decision**, by the registered rule: **done**. Every row is met and every mutation is caught. It lands after F-1101.
+
+**Question 1** is decided by the lead: (a), a new item, F-1302 "The design tools write to the ledger".
+
+### For the lead: roadmap entries
+
+- Status: `done`.
+- Note and follow-up F-1302: as in `docs/roadmap/proposals/1371-F-1292.json`. The form takes no number as a key, so F-1302 stands there as `design-tools-ledger`.
