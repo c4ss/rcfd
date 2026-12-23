@@ -858,18 +858,22 @@ fn k2_order_with_the_corrected_diagonal() {
 // ---- N (ADR 1382, amendment 3) ---------------------------------------------------------------------------------------
 
 /// The velocity distance between 2 and 6 correctors after two settled steps (Euler, then BDF2) of the averaged diagonal, on
-/// the block with two cells in z whose ends are a periodic pair or symmetry planes.
-fn ends(radial: usize, periodic: bool, tol: f64) -> f64 {
+/// the block with two cells in z whose ends are a periodic pair (set in both directions, or in one: a defective set-up) or
+/// symmetry planes (`None`).
+fn ends(radial: usize, periodic: Option<bool>) -> f64 {
     let run = |correctors: usize| {
         let mut sim = block_sim_deep(radial, 2);
         let s = sim.pimple_solver_mut().unwrap();
         let mut set = s.settings.clone();
         apply(&mut set, Arm { correctors, ..CONV });
-        (set.n_outer, set.outer_pressure_tolerance) = (200, Some(tol));
+        (set.n_outer, set.outer_pressure_tolerance) = (200, Some(1e-8));
         let mut own = None;
-        if periodic {
+        if let Some(both) = periodic {
             let mut mesh = (*s.geom.mesh).clone();
             mesh.set_periodic("zmin", "zmax").unwrap();
+            if both {
+                mesh.set_periodic("zmax", "zmin").unwrap();
+            }
             let g = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
             let mut u = VectorField::uniform("U", &g, [0.0; 3]);
             u.values.clone_from(&s.u.values);
@@ -892,10 +896,10 @@ fn ends(radial: usize, periodic: bool, tol: f64) -> f64 {
 }
 
 /// N1, N2: without a condition on one component alone the averaged diagonal is every component's own.
-fn control(cells: &[usize], tol: f64) {
+fn control(both: bool) {
     let mut ok = true;
-    for &radial in cells {
-        let (p, s) = (ends(radial, true, tol), ends(radial, false, tol));
+    for radial in [16, 32] {
+        let (p, s) = (ends(radial, Some(both)), ends(radial, None));
         ok &= met(
             "N1",
             p <= 1e-8,
@@ -911,21 +915,14 @@ fn control(cells: &[usize], tol: f64) {
 }
 
 #[test]
-#[ignore = "superseded, ADR 1382 amendment 5: the same with the tighter test 1e-10 (16 cells: N1 2.0e-12, N2 3.1e-3, met; 32 cells: as the known miss)"]
-fn n_as_first_registered_defective_setup() {
-    control(&[16, 32], 1e-10);
+#[ignore = "defective set-up, ADR 1382 amendment 6: the periodic pair is set in one direction only, and the block diverges at 32 cells"]
+fn n_with_half_a_periodic_pair_defective_setup() {
+    control(false);
 }
 
 #[test]
 fn n_the_correctors_agree_without_symmetry_planes() {
-    control(&[16], 1e-8);
-}
-
-/// The registered control at 32 cells: the periodic block diverges in its first step, with 2 and with 6 correctors.
-#[test]
-#[ignore = "known miss, ADR 1382: N1 has no value at 32 cells, the periodic block with two cells in z diverges (N2 6.2e-3 is met): cargo test --release -p rcfd-api --test time_order_f1313 n_at_32 -- --ignored --nocapture"]
-fn n_at_32_cells_known_miss() {
-    control(&[32], 1e-8);
+    control(true);
 }
 
 // ---- C, L -------------------------------------------------------------------------------------------------------------
