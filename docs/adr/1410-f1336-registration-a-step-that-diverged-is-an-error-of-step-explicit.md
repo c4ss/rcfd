@@ -82,3 +82,61 @@ Done when every row is met on Windows and the four mutations are caught; an exis
 
 - The solver's own steps (`PimpleSolver::step` and the moving ones) still return their `StepInfo` and set `diverged`: their contract of ADR 0067.
 - What the service says after its own background run of a tripped case is recorded and not changed.
+
+## Addendum 1: results (2026-12-23)
+
+Windows, release profile, two threads.
+
+| Id | Result | |
+|---|---|---|
+| E1 to E4 | annulus, sector (Euler and BDF2), deforming rotor and moved mesh, prescribed and solved; a trip and a real divergence: the error names the step, both times and the guard's message; mesh, angle and motion stay those of the last good step; a second call gives the same error; from the copy the steps are those of a run that never tripped, bit for bit | met, second run |
+| I1 | one and several iterations; the text for a velocity that is not finite is that of before | met, second run |
+| I2 | the strong coupling, `FlowWall::advance` and `coupled_step` | met |
+| Control | the same steps under the usual limit: no error | met |
+| K1, K2 | old and new program compared by bytes: state, exit code and message equal; the third row of the join's monitors and of the motion's history is gone, as D6 says; `at_cap = "stop"` ends with the guard's message, as named | met |
+| B1 | runs that do not diverge: every byte equal | met |
+| B2 | unedited, on the merge with 9cae3842c, every test file whose text can hold such a case, with `baseline_hashes`: rcfd-api 1196, rcfd-fv 417, rcfd-turb 35, rcfd-cli 36, rcfd-mcp 96, rcfd-runner 1, rcfd-post 82, rcfd-workspace 15 passed; 1 failed, `steep_faces_f1316::s1_every_shipped_case_is_silent`. It counts shipped cases with steep faces, 6 where it wants 7, since b1bbf6018 of the merged base changed the mesh of `cases/axial_fan_cgrid`; this item changes no case and not that rule | met but for that test |
+
+**A miss, kept.** In the first run E2 and I1 failed for the solved motions. The mesh, the angle and the speed were right, but the state that a caller reads showed the fluid's load of the failed step. The solved rotation and translation now keep the load of the last accepted step and show that.
+Two parts of the case test were changed before its first recorded comparison: the results are written before they are asserted, and the case with `at_cap = "stop"` is a test of its own that trips at step 1, because its cap stopped it in the good steps. A row with values that are not finite was added to K1.
+
+**A gap in the first run of B2, closed.** Its selection left out test files whose names begin with `solid` or that only use such a case. They ran afterwards. Ten tests of `solid_reads_motion_history_f1074` failed there, with the early refusal of ADR 1398 that the base 4d47944a8 still had (amendment 7 of ADR 1398 takes it away). On the merge with the repair they pass; B2 above is that merge.
+
+**Mutations: 5 of 5 caught.** MU1 by E1, E2 and K1; MU2 by E2; MU3 by I1 and K1; MU4 by K1; MU5, added, the strong coupling does not ask, by I2 and K1. A first pass fell into minutes in which the machine had no memory left; it was thrown away and repeated. MU1 is committed as `crates/rcfd-fv/tests/diverged_step_f1336.mutation.patch`.
+
+**Existing tests that rely on Ok after a divergence:** none was found. The four files named above pass unedited.
+
+### What each caller shows
+
+"Same" is state `diverged`, exit code 6 and the guard's message, `PIMPLE divergence guard: ...`, or `PIMPLE pressure-lag check: ...` for the refusal of the lag check.
+
+| Caller | Before | After |
+|---|---|---|
+| `step_explicit`, called from Rust | `Ok`, with the clock standing still and the angle running on | error `step 4 (t = 0.03 to 0.04 s) diverged: PIMPLE divergence guard: ...` |
+| `step_implicit`, called from Rust | a finite trip: `Ok`; not finite: an error, the solver put back | a finite trip: the error above; not finite: as before |
+| case run, explicit: annulus, sector, planar, deforming, solved, prescribed, layered, body, region | same | same |
+| case run, implicit or strong, a finite trip | same; with `at_cap = "stop"` the cap's message | same; the guard's message too with `at_cap = "stop"` |
+| case run, implicit or strong, not finite | state `failed`, exit code 1, "... the flow step gave a velocity or a torque that is not finite", or "strong coupling: non-finite velocity" | unchanged |
+| case run, overset | its library's own error | unchanged |
+| adaptive loop | does not call these steps: the error-controlled step is refused with a moving mesh; with `max_courant` the planned step goes through `step_explicit` | the case run's rows |
+| service, its own background run | state `finished`, the outer `converged` true and that of `simulation` false, the guard's message only in `simulation.stop_reason` | unchanged |
+| MCP `run_headless` | starts the runner: the case run's rows | unchanged |
+| `coupled_step`, solid coupling | an error about the participant's time after the step | "flow wall: step N (t = ...) diverged: ..." |
+| service-hosted participant | an answer with forces, the time standing still | the participant's error |
+| aerodynamic damping | ran on without a word | "aerodynamic damping: step n: flow wall: ..." |
+
+**Seen, not changed here; numbers from the lead: F-1357 (ADR 1436) and F-1358 (ADR 1437).** (1) The service's background run calls a run that diverged `finished`, with `converged` true. (2) A sub-iterated or strongly coupled case whose flow is not finite ends as `failed` with exit code 1, where the explicit one ends as `diverged` with 6.
+
+### Size (agent), actual
+
+done; 0 further registrations; 1 heavy run (the suites, in three parts); 0 questions; the bytes read were not counted.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1410, 2026-12-23, done: a moving-mesh step whose flow diverged is an error of step_explicit that names the step, its times and the guard's message; the mesh, the angle and the motion stay those of the last good step, and the same holds for step_implicit, the strong coupling, the layered and the planar mesh and the flow wall of the solid coupling. A case run ends with the state diverged, exit code 6 and the message it had; the row of the step that did not happen is no longer written to the monitors of the join and the motion's history, and with at_cap = "stop" the guard's message stands in place of the cap's. Aerodynamic damping, which ran on in silence, now stops with the error. Runs that do not diverge keep every bit. 5 of 5 mutations caught.
+
+> Proposed new item: "The service reports a diverged background run as diverged". Deps F-1336. Acceptance: Every limit not stated here is registered in the ADR before the run. A run started in the service whose divergence guard trips is reported today with the state finished and the outer converged true, the guard's message only in simulation.stop_reason. State, flag and event say diverged, with the message; what Studio and the MCP tools show of it is looked at and named; a run that ends well keeps its answer. At least one mutation.
+
+> Proposed new item: "A non-finite flow in implicit and strong coupling ends as diverged with exit code 6". Deps F-1336. Acceptance: Every limit not stated here is registered in the ADR before the run. A case with an implicit or strong coupling whose velocity is not finite ends today with the state failed and exit code 1, the explicit one with diverged and 6. All end as diverged with exit code 6 and a message that names the step and the coupling's iteration; runs that do not diverge keep every bit; an existing test that pins failed is reported with its text. At least one mutation.
