@@ -2974,11 +2974,17 @@ solved motion, each by a fixed rule, with the list `fired`:
 
 | Outcome | It fires when |
 | --- | --- |
-| `spin_up` | the start speed is at most half the final speed (the balance speed, an oscillation's mean, else the end speed) and the speed, once past half of it, stays there; the times to 0.5, 0.632, 0.9 and 0.95 of it |
+| `spin_up` | the start speed is at most half the final speed (the balance speed, an oscillation's mean, else the end speed) and the speed, once past half of it, stays there; the times to 0.5, 0.632, 0.9 and 0.95 of it. The final speed is a large enough share of the largest speed (below) |
 | `balance` | over the last fifth of the run the speed stays within 1 % of its mean and the mean net torque is within 1 % of the opposing torques; otherwise `steady` is false and `speed` is the predicted balance speed, or null |
 | `overspeed` | the speed reaches a bound of a `limit` connector on the speed; the events with their start, end and extreme speed |
 | `runaway` | at the end the net torque drives the motion, the speed rises beyond every earlier one, and no balance is predicted inside the range of the tables against speed (without one, within ten times the end speed) |
 | `oscillation` | in the last half of the run the speed crosses its mean upwards at least three times with an amplitude of 1 % or more; period, amplitude and mean |
+
+A motion that comes to rest is no spin-up (F-1298, [ADR 1363](adr/1363-f1298-registration-motion-history-on-a-dynamic-mesh.md)): the
+final speed must be at least 0.5 of the largest speed of the run, in either direction, when it is the speed at the end of the run, and at least 0.01 of it when
+it is a balance speed or an oscillation's mean. Both shares are chosen values, not derived ones. Runs from before this rule can therefore lose the
+entry `spin_up`: a motion that comes to rest, and a run that ends, not steady, below half its largest speed, such as a spin-up followed by a
+coast-down. The history and `speed.max` still show the earlier rise.
 
 More than one can fire. A run that is too short for a rule can mislead it: a spin-up stopped before about a tenth of its
 time constant reads as a runaway.
@@ -3024,6 +3030,13 @@ The optional table `[dynamic_mesh.region_coupling]` has the keys, defaults and c
 `[dynamic_mesh.six_dof.coupling]`; absent, the coupling is loose. Its `added_mass` is in the unit of `inertia` (kg m^2 for
 a rotation). A body with one free degree of freedom gives the same run either way: the falling block and the pistons of
 ADR 0211 and ADR 0250 written with a motion and connectors equal their `six_dof` runs bit for bit.
+
+A run with a solved `region_motion` writes the history and the outcomes of its solved motions as a sliding pair does
+(`motions/<name>.csv` and `motions/summary.json`, F-1298, ADR 1363; a prescribed motion writes none here). With the strong scheme
+`coupling_iterations` is that of the coupling and `coupling_residual_nm` the change of the fluid torque in the last iteration.
+The file of a translation has the columns `time_s`, `position_m`, `speed_m_s`, `acceleration_m_s2`, `fluid_force_n`,
+`connector.<name>_n`, `power_w`, `coupling_iterations` and `coupling_residual_n`, and its entry of the summary has
+`"dof": "translation"` with speeds in m/s.
 
 Located errors: `region_motion` with `motion = "six_dof"` or a key of `[dynamic_mesh.six_dof]`; an unknown or fixed motion;
 the compressible solver, layering or remeshing; a displacement or rotation expression beside it; a motion with a `region`;

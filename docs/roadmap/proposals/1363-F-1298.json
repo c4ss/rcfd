@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1363",
+  "item": "F-1298",
+  "base": "be2bcb4f150e3cdef681e35b8723373865e64d30",
+  "status": "done",
+  "note": "ADR 1363, 2026-12-22, done: a run with a solved dynamic_mesh.region_motion, rotation or translation, explicit or strong coupling, writes motions/<name>.csv and motions/summary.json, and read_metrics returns the summary. For the sprung flap of ADR 1362 the recorded history equals the one its test makes (time to 1.8e-14, every other column to the bit); it is runaway at 0.7 times the slope and has no outcome at 1.3 times. The spin-up rule gained a clause: the final speed is at least 0.5 (end of the run) or 0.01 (balance, oscillation) of the largest speed; both shares are chosen, not derived. Of 459 outcome lines that the existing tests make, one changed, that flap's false spin_up. Existing files keep their bytes. A translation has columns in m, m/s and N. The coupling columns equal the coupling records on a turning plate, over the load and over the residual itself (limit 1e-12). The first form of that check (K2) missed on a residual that was itself round-off; it stays recorded as a known miss. Six of six mutations caught. Prescribed motions on a dynamic mesh are not recorded.",
+  "follow_ups": []
+}
