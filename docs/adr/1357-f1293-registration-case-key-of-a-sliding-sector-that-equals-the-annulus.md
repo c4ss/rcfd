@@ -158,3 +158,13 @@ A warning and no refusal: the key still removes the two differences of ADR 1350,
 | W4 | D for 20 steps with the key: the 12 convection schemes, the full stress, the consistent correctors, SST with `linear_upwind` and `blended` for k and omega and with the default diffusivity, and `component_diagonal`, no `ddt_correction`, the step-consistent form, no correctors: the largest of `G`, k and omega | above `1e-8` exactly where `SV304` fires (partly known) | tolerances row 2 | as the table | 1e2 | code verification |
 
 Mutation MW: the check leaves out the diffusivity: W1, W2, W3, W4. Committed beside W3's test. As library code is added, the corrected run repeats every row of the table above, B2, S1 and S2 included, which had not run yet.
+
+## Amendment 2 (2026-12-23): row S2 missed once, on the text of a new test; before the corrected run
+
+The run of B2 and S2 on 024031ccc met B2. In S2 one existing test failed: `rules_w19c`, `e2_no_error_level_false_positives_and_warnings_are_only_sv103`. It evaluates every case text it finds in the sources of the tests and accepts only `SV101` and `SV103` as warnings. The case text of `sector_as_annulus_warning_f1293` leaves out the diffusivity on purpose, so it gets `SV304`, rightly.
+
+The existing test is not edited and no limit changes. The case text of W3 becomes the right set-up, with `diffusivity = "pair"`, and the test takes those two lines out for the run that must warn. So W3 runs the same two cases as before, and `rules_w19c` now also checks that `SV304` is silent on a right set-up. No library code changes.
+
+Ten files of rcfd-mcp failed in the same run for another reason: `rcfd-runner` had not been built beside the test programs, which they ask for by name. That is no miss of the code; they run again with the two programs built.
+
+The corrected run repeats W3, MW and the whole of S2. No other row reads the changed file.
