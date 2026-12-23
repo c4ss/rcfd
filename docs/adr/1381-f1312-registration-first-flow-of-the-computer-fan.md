@@ -103,3 +103,11 @@ P1 to P4 stay in the suite. The flow runs are one ignored test, chosen by the en
 ## Not covered
 
 Any statement about a real fan; frame, struts, inlet bell and the finite hub; transition; an error band (two meshes); second-order convection; the empty passage, which would isolate the spurious swirl; a fan curve; noise.
+
+## Amendment 1 (2026-12-23): no checkpoint; what the smoke run showed
+
+Written before any registered run. Hosted run 51234495089 stopped in its build job, so none of the 20 runs started. The job makes a short run of 20 iterations (`default`, design, mesh C, setting F) to find a broken harness, and it did: the harness saved a checkpoint at the end, and the solver has none for a case with a turbulence model ("the k-epsilon / k-omega SST state is not part of a checkpoint yet"). The fault is mine. The final fields are written as a VTU file in its place, so that swirl ahead of the blade can be looked at afterwards; the case file and the table of every iteration stay. A run can therefore not be continued, only made again.
+
+P1 to P4 passed and the mutation was caught in the same run.
+
+The smoke run printed numbers, which I have seen: after 20 iterations blade torque 0.0126 N m (0.73 of the model's), total rise 49.6 Pa, static rise 6.6 Pa, efficiency 0.81, angular momentum not from the walls 16 % of the rotor torque, y+ at most 6.4 on the blade. They are not a result. No limit, run, setting or expectation is changed by them.
