@@ -125,3 +125,12 @@ So I now expect **W3 to miss**. My estimate of 0.6 was made without that measure
 the largest velocity difference, of the sector with carrying and of the sector without it, against the same ring that carries. The factor 2.6 is therefore no prediction of the ratio of W3.
 
 The rule stands: if W2 or W3 misses, `carry_interface_defect` with `solver.periodic_partner = "implicit"` is refused by name at the key, by an amendment, with a test of the refusal. The opt-ins with which ADR 1350 makes the sector equal to the ring get their case key in F-1293, which registers that combination; nothing of it is done here. No check, limit or line of code changes.
+
+## Amendment 4 (2026-12-23, after A stopped, before any number of A): the test's own check of the nesting was too tight
+
+Every row but A is through. **A of the annulus stopped before it printed a number**: `averaged` checks that a cell of the pair begins at a cell of the reference, within `1e-6` of a reference cell, and one cell was off by `1.0e-3`.
+
+**Cause**, from a diagnostic of the places alone, without any error of a field, on a temporary test file that is not committed: only the cells beside the interface are off, by at most `1.5e-3` of a reference cell (`5.6e-3` on the pair with half the cells); all others by at most `1.1e-13`. The join adds the nodes of the other side to the arc of such a cell, so its centroid is not
+exactly at its middle angle. The cells nest as registered, and the rounding to the nearest reference cell picks the right ones. The match with the frozen join is within `1.8e-15` and stays as it is.
+
+**Change**, in the test alone: the check allows `0.05` of a reference cell. It guards the bookkeeping and is no row. No set-up, measure, limit or rule of the statement changes. A then has its one registered run.
