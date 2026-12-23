@@ -195,3 +195,11 @@ Nothing else changes.
 N ran once on f76d8ecd9. At 16 cells N1 is met (2.0e-12) and N2 is met (3.1e-3). At 32 cells it stopped without a number: in one of the two blocks the pressure change did not fall to 1e-10 of the step's first within 200 outer iterations. That is a defect of the set-up, not a result: Q and K1 had shown that settling to 1e-8 gives the same distances as a tighter test, and that 1e-12 is below what some steps reach.
 
 **Change**: the steps settle to 1e-8, as in Q and K1. The limits of N1 and N2, the meshes and the steps stay. The old test stays as an ignored record; the corrected one runs once at 16 and 32 cells.
+
+## Amendment 6 (2026-12-23, after a diagnostic of N, before its corrected run)
+
+**Amendment 5 named the wrong cause.** With the 1e-8 test N1 is met at 16 cells (5.8e-11) and has no value at 32. A diagnostic on a temporary edit, not committed, shows why: at 32 cells the block with symmetry planes settles in 7 or 8 iterations (N2 6.2e-3, met), and the periodic block **diverges** in its first step, with 2 and with 6 correctors.
+
+**The set-up is defective**: `Mesh::set_periodic(patch, partner)` sets one direction only. Every other caller sets both (`zmin` to `zmax` and back); the control set the first alone, so one end of the block had a partner and the other had none. The value met at 16 cells was measured on the same defective block and does not count either.
+
+**Change**: both directions are set. Meshes, steps, settling to 1e-8 and the limits stay as in amendment 5. The corrected control runs once at 16 and 32 cells. The defective one stays as an ignored record. If the corrected block diverges too, N1 is a missed row and is reported as one.
