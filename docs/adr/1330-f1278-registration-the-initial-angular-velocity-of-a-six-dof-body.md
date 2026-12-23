@@ -162,3 +162,66 @@ X also takes `six_dof_start_velocity_f1307`, `strong_coupling_case_f350`, `wall_
 
 Every row of the new tests was met in its one run but S1: its loose part with `about_axis` gave 2.3e-9, and then the case with the strong coupling was refused, since that coupling takes no `rest_patches`. A defect of the set-up.
 *Corrected*, S1c: with the strong coupling the mesh is smoothed with the outer wall in `fixed_patches`, for both routes. Limit, steps and bodies stay.
+
+## Addendum 3 (2026-12-23): results
+
+Status: **done, held**: every row is met and every mutation caught; the branch lands with the maintainer's word on line 200 of `motion_mesh_bits_f1065.rs`, and not before. Actual size: done; 1 amendment; 0; 1 open question (that line); bytes not measured.
+
+| Check | Result | Met |
+|---|---|---|
+| B0, B1 | addendum 1 | yes |
+| C1 | angle off by 5.6e-10 (`about_axis`), 4.6e-10 (hinge); centre of mass 4.3e-10 (limit 1e-6) | yes |
+| C2 | 5.2e-10; 4.1e-10 (limit 1e-6) | yes |
+| C3 | 3.3e-13, while the flow slows the body to 0.768 (limit 1e-8) | yes |
+| C4 | length of the axis: 0; orientation: rate 8.6e-12, velocity 9.5e-12, points 8.0e-13, pressure 4.8e-9 (limit 1e-8) | yes |
+| R1 | each refused at the key; the vector of the message is accepted | yes |
+| T1 | 1.1e-14 (limit 1e-12) | yes |
+| V | the same bits with and without the agreeing velocity; the opposite sign refused with the right vector | yes |
+| S1, S1c | loose: 2.3e-9 (`about_axis`), **9.95e-9** (hinge); strong: 1.6e-10, 8.5e-10 (limit 1e-8) | yes, see below |
+| RS | refused at `dynamic_mesh.enabled` | yes |
+| Z | 0 differing bits, four kinds | yes |
+| N, copy with line 200 deleted | D4 = 0x35bf92d05f348bbd, the recorded hash, and the eight other tests pass; `numbering_case_f1268`: K1 of the hinged body, which turns now, 7.4e-16 and 1.7e-15 (limit 1e-12), K2b 1.9e-4 (at least 1e-9), the other rows pass; its known miss `k2_the_hinged_body` misses as before (no convergence in step 2) | yes |
+| N, without the deletion | D4 alone fails, 0x55e0b82e2d04387e | yes |
+| X | with the unit tests 291 passed and 1 failed, D4, as it must on this branch; `docs_site` passes; clippy and rustfmt clean; the tracked patches apply | yes |
+
+**Mutations**: 5 of 5 caught. MW1 by C1 to C4, T1, V, S1; MW2 by C4; MW3 by C4 and R1; MW4 and MW5 by R1. The patch of ADR 1396 was made again in the changed text and is caught as before.
+
+**The margin of S1** is 0.5 % for the loose hinge, against an estimate of 1e-12, which was wrong. The difference is in the pressure alone; the velocity differs by 2.5e-13 m/s and the points by 6.7e-16 m, the rounding of two ways to turn a
+point. It is not the solver's tolerance: with 1e-10, 1e-12 and 1e-14 the pressure differs by the same 1.60e-10. It follows the step (diagnosis after the run, 20 steps, tolerance 1e-12):
+
+| `dt` | pressure difference | times `dt^2` |
+|---|---|---|
+| 0.01 | 8.1e-11 | 8.1e-15 |
+| 0.005 | 1.6e-10 | 4.0e-15 |
+| 0.0025 | 7.5e-10 | 4.7e-15 |
+| 0.00125 | 2.2e-9 | 3.4e-15 |
+
+So the rounding of the points enters the swept volumes, divided by `dt`, and the pressure that corrects them, divided by `dt` again; that is relative to a largest pressure of only about 0.02 to 0.05. No tighter solver helps, so there is no amendment for one, and the limit stays.
+Another processor or C library may round otherwise and pass the limit by a little; such a failure of S1 would be this, not a fault of the key.
+
+### Edits of existing tests that go with the landing
+
+1. `crates/rcfd-api/tests/motion_mesh_bits_f1065.rs`, line 200, to be deleted (**needs the maintainer's word**): `angular_velocity = [0.0, 0.0, 0.5]`.
+2. `crates/rcfd-api/tests/numbering_case_f1268.rs`, lines 353 and 354, a comment that is no longer true (**needs the maintainer's word**). Old:
+
+```text
+/// The body of K1 hardly moves, since a hinge drops the initial angular velocity; here a torsion spring turns it (ADR 1353,
+/// amendment 5).
+```
+
+New:
+
+```text
+/// The body of K1 hardly moved before F-1278 (ADR 1330), since a hinge dropped the initial angular velocity; here a torsion
+/// spring turns it (ADR 1353, amendment 5).
+```
+
+### Open questions for the maintainer
+
+The two edits above. Recommendation: both.
+
+### For the lead: roadmap entries
+
+Proposed status: done, to be applied at the landing and not before. The follow-up of addendum 1 is F-1307, done in ADR 1396.
+
+> ADR 1330, 2026-12-23, done: dynamic_mesh.six_dof.angular_velocity sets the start rate of a body with rotation = "about_axis" or "hinge"; before, it was dropped without a message. The components are along the body's axes. A part across the axis is a located error that gives the vector to write, and so is any value with "locked". Against the closed form, without a moment and with a constant one, angle and rate are off by 1.1e-14; against a named motion with the same start by 1e-8 at most, loose and strong. The centre of mass of a hinge starts with the velocity that belongs to the rate, and an agreeing six_dof.velocity is accepted (ADR 1396). Cases without the key and free bodies keep their bits. The line that stated the key without effect in motion_mesh_bits_f1065.rs goes with the maintainer's word; the recorded hash D4 holds. A run with a moving mesh still cannot restart.
