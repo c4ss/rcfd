@@ -126,3 +126,58 @@ The registered run passed before this text (addendum 1). In the first run of MU2
 `rcfd-workspace` builds in by `include_str!`. So the copy's `rcfd` did not compile (exit 101), each test stopped in `setUpModule`, and 0 tests ran: five commands that failed and no mutation caught. That is a defective set-up and is counted as no catch.
 
 Corrected: the copy is the whole tree of 8ee5a6216, the script stops when `rcfd` does not build, and T runs first on the unmutated copy, where its 9 tests must pass. MU2 to MU6 then run once more, unchanged. No check, limit or mutation is changed.
+
+## Addendum 1 (2026-12-23): results
+
+The registered run is [51222564437](https://github.com/c4ss/rcfd/actions/runs/51222564437), started by `workflow_dispatch` at 8ee5a6216 on the branch `gate/f1216-rcfd-py`, which was deleted afterwards. It is the first and only
+run of T hosted, and the first run of the binding at all. Before it `cargo check` and clippy with `-D warnings` were clean at the first attempt. Both jobs are green.
+
+| Id | Limit | Windows | Linux | Met |
+|---|---|---|---|---|
+| A1 | equal, 4 of 4 | 4 of 4 | 4 of 4 | yes |
+| A2 | equal, 5 of 5; none empty | 5 of 5: exit 3, 3, 3, 0, 3; 1, 1, 2, 0 and 1 diagnostics, one rule (SV103) | the same, with the system's own words for the missing file | yes |
+| B1 | equal, 4 of 4 | 4 of 4: 4, 4, 6 and 6 series of 121, 158, 339 and 278 samples | the same | yes |
+| B2 | equal, 4 of 4; no value is 0 | 4 of 4: `lid_drag` -0.004911 and -0.001609; `nu_hot` 1.11879 and 2.25718 with `q_hot` | the same | yes |
+| C1 | equal, every path | 87 sections, 26 collections and 856 keys in each cavity; 91, 26 and 1015 in each heated cavity | the same | yes |
+| C2 | the sets equal; every value equal | 1052 keys, 144 sections and collections; none missing, none extra | the same | yes |
+| C3 | all; `restart.from` found | `restart.from` alone; `inlet-1` and `2nd` read and set | the same | yes |
+| C4 | as stated | as stated | as stated | yes |
+| S1 | none | none of 843 names; the mirror's one literal is the path's format | the same | yes |
+| W | as ADR 1324 | W1 to W3 hold, C1 bit for bit, C2 0.00316, M1 caught | the same | yes |
+| M | C2's test fails | `missing ['physics.thermal_expansion']` | the same | yes |
+| D1 | the design's files | `git diff --stat ee62a9bc5..HEAD`: the workflow, this ADR, its brief and proposal, `docs/python.md`, `src/lib.rs`, the test and its patch; nothing under `crates/`, no lock file, no existing test | - | yes |
+
+In C1 the printed tree leaves out 121 or 122 keys of each case; each holds its default.
+
+**Mutations** (MU1 hosted; the others here, in the corrected copy of amendment 2, where the unmutated copy passed 9 of 9 first):
+
+| Id | Caught by | First difference |
+|---|---|---|
+| MU1 | C2; also C1 and S1 | the key by its name |
+| MU2 | C1; also C2 and C4 | `electric_current`: -1.0000000150474662e+30 and -1e+30 |
+| MU3 | A2, `long_cells` | rules: lengths 0 and 1 |
+| MU4 | A2, `unknown_key` | line: none and 9 |
+| MU5 | B1, 4 of 4 | lengths 120 and 121 |
+| MU6 | C4 | `AttributeError` not raised |
+
+6 of 6 are caught by the rows named before the run. MU3 and MU4 pass A1: with the four cases of the acceptance alone, a binding that loses every rule and every line number would have passed.
+
+**"Typed"** (the lead's answer of this day to the open question): the values have the type of the schema and an assignment is checked by the schema. There are no `.pyi` stubs, so a static type checker sees nothing.
+Stubs are possible as an item of their own; none is proposed here.
+
+**Beside it**: rustfmt clean; `test_wheel_lock_f1277.py` passes; every `*.mutation.patch` and both record patches apply, the two in the order of the workflow; `docs_site` 2 of 2 (in S, on the pages of this branch); the proposal check passes; `process_report.py --check` names only the index of the ADRs, which the lead makes again.
+
+**Deviations.** (1) Before the build word the test's own code was tried in S against a stand-in for the binding written in Python, with an older `rcfd`; it showed no fault of the test and says nothing about the binding.
+(2) The new methods stood first between `field` and `cell_centres`, where the patch of `test_cavity.py` has its context, so that it no longer applied; they were moved before the test was committed with its patch. (3) The first run of MU2 to MU6 tested nothing (amendment 2).
+
+**Not run**: `ci.yml` and the full gate, since nothing they build changed; Python other than 3.14.11.
+
+Actual size: done; 0 further registrations; 1 heavy run here (the release `rcfd` for the mutations); 0 questions for the maintainer; the bytes read were not measured.
+
+**Decision by the rule: done.** Every row is met and every mutation is caught. Amendment 1 narrowed S1 before any compilation; amendment 2 corrects the copy of the mutations. `apply_proposals.py check` refuses `done` for an ADR with an amendment, so the lead decides it.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1378, 2026-12-23, done: rcfd_py gives check (what rcfd check --json prints), the monitors and reports of a run, Case.get, and every section of the settings by attribute. The mirror is one class that asks the schema when a name is read, so a new key needs no edit; a name that is no Python name is an item, case.settings.restart["from"]. In the dispatched run 51222564437 of python-wheel.yml, on Windows and Linux, all equal the rcfd of the same commit bit for bit: check for the four quick-start cases, which give no diagnostic, and for five faulty ones; the monitors.json of the four cases; all 1052 keys of the schema. 6 of 6 mutations caught, among them a schema key missing from the mirror. Values are typed and checked by the schema; there are no .pyi stubs.
