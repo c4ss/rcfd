@@ -7,7 +7,7 @@
   "note": "ADR 1439, 2026-12-23, done: design_run_study, design_evaluate, design_run_operating_map and the initialisation of a session refuse a case over max_cells by its count before a mesh is built; six calls with 5000 x 5000 cells end at a peak of 10.6 MB (bound 300 MB), and replies and files up to and above the limit are equal byte for byte to those of before on the compared cavity cases. A candidate whose mesh a recipe parameter would build is refused before the build, too. Runs on the project's runner get a limit only with the new option --runner-max-cells; the default is a question for the maintainer. Where the cells cannot be counted first (excluded zones, recipe, CGNS, Exodus and CalculiX files) the check stays after the build.",
   "follow_ups": [
     {
-      "title": "The other calls that build a mesh in the server process have the cell limit",
+      "title": "The other calls that build a mesh in the server process have the cell limit (F-1362, ADR 1443)",
       "deps": [
         "F-1359"
       ],
