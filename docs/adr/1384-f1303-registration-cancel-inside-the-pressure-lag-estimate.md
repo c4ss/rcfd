@@ -100,3 +100,11 @@ A1, A2, A3, A6, A8 and A9 are ignored records, run once; A4 and A5 run in the su
 - **Y1 as registered is too narrow.** The lag map solves its pressure systems with `solve_pressure_src`, which looks before and after the assembly of each system (D1). With those two looks left in, a cancel waits for one of about 120 pressure solves, not for the estimate, so A4 would pass on the mutant. Y1 therefore also takes out the two looks in `pressure.rs`. A4 and its limit do not change.
 - **A6 in projects.** `check_case_mesh` needs a project. The files of `cases/` and the five cavities are copied into a new project, and the three example projects are used as they are. Each file is asked for both checks: 58 replies.
 - **A4 and A5** ran once on the uncommitted code, which is the committed one: A4 longest stop 10 ms (limit 612 ms), A5 met. They run again on the final commit with A7.
+
+## Amendment 2 (2026-12-23, after A1, A2, A4 to A7, before the other runs)
+
+A6 ran once and met its limit (58 of 58 replies equal), but none of its replies carries SV301. The number of the estimate appears in a reply only at 1.3 or above, so A6 says nothing about that number. An additional check closes this:
+
+- **A10** (clause c, code verification, limit: equal bytes, source: the lead's message). Base against branch, a cavity with PIMPLE and one corrector (the unstable set-up of ADR 0077 C2) at 32, 64 and 96 cells a side and Courant numbers 4, 6 and 8: the reply of `check_case_headless`, and the `pressure_lag` event of a run of two steps, which holds the estimate at full precision. At least 6 of the 9 replies must carry SV301 and at least 6 of the 9 runs an event, or the check says nothing. Script `a10.py` in the scratch folder.
+
+A10 decides like A6.
