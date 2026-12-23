@@ -203,3 +203,74 @@ N ran once on f76d8ecd9. At 16 cells N1 is met (2.0e-12) and N2 is met (3.1e-3).
 **The set-up is defective**: `Mesh::set_periodic(patch, partner)` sets one direction only. Every other caller sets both (`zmin` to `zmax` and back); the control set the first alone, so one end of the block had a partner and the other had none. The value met at 16 cells was measured on the same defective block and does not count either.
 
 **Change**: both directions are set. Meshes, steps, settling to 1e-8 and the limits stay as in amendment 5. The corrected control runs once at 16 and 32 cells. The defective one stays as an ignored record. If the corrected block diverges too, N1 is a missed row and is reported as one.
+
+## Addendum 1: results of stage 1 (2026-12-23)
+
+**Answer.** The first order in time is a fault of the solver's default, not of two outer iterations, and it is a known one: `solver.component_diagonal = "averaged"` between symmetry planes (ADR 0010, 0074, 0650).
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| S1 TG 16, default face flux: order | 0.5 to 1.5 | 1.023 | yes |
+| S2 TG 16, step_consistent: order | `1.9` | 2.021 | yes |
+| S3 Euler, TG; B (velocity, pressure) | 0.5 to 1.5 | 0.991; 1.252, 1.275 | yes |
+| S4 B, base | 0.5 to 1.5 | 1.468, 1.485 | yes |
+| D1 an arm of B with order 1.9 | `1.9` | six correctors, 3.15, 3.51 | yes, **but it proves nothing**: that arm converges to the braked flow |
+| **U** case defaults: TG 32; B | `1.9` | **1.791; 1.465** | **no** |
+| **Q** settled step, 2 against 3 and 6 correctors | `1e-8` | **1.9e-3** | **no** |
+| K1 the same with corrected | `1e-8` | 2.1e-14 | yes |
+| K2 B, corrected: order | `1.9` | 1.994, 1.998 | yes |
+| K3 the brake over `4 nu / (3 dz^2)` (a reading) | 0.8 to 1.2 | 0.997 | yes |
+| N1 periodic in z, averaged, 16; 32 cells | `1e-8` | 5.1e-11; 2.5e-10 | yes |
+| N2 symmetry planes, averaged, 16; 32 cells | at least `1e-6` | 3.1e-3; 6.2e-3 | yes |
+| X exact start with the older level of the mesh, TG 16; 32 | `1.9` | 2.082; 1.983 | yes |
+| L step_consistent lost where the default is not | none | none of 16 set-ups; both lost at 4 `P`, two outer iterations | yes |
+| P docs_site | 0 failures | 2 passed | yes |
+
+**Measured, corrected diagonal.** B from the cold start: base 1.96, 1.89; user 2.28, 2.40. Turning as a whole: base 2.00, 1.99; conv + rc 2.00, 1.99. Meshes at 8 steps, 32 to 64 and 64 to 128 cells: velocity 4.8e-3, 1.3e-3; pressure 6.2e-3, 1.6e-3, so the growth is gone.
+
+**The size of the brake** at the working step (64 cells across, 32 steps in `P`, base): 0.197 of the velocity, 0.341 of the pressure, root mean square over six `P`. It does not fall with the step.
+
+**C, the cost of step_consistent** (median of three): TG 32 user 1.055 in time, B user 1.037, B base 0.998; pressure iterations 1.000, 1.000, 0.999. The spread of the three runs is larger than these differences.
+
+**H, step_consistent as the default**: of the 12 entries of `baseline_hashes`, `cavity-piso`, `cavity-pimple` and `heated-piso` move; the other nine stay. Checked in a scratch copy, whose control without the change kept all 12.
+
+**The exact start is no fault.** With the older level taken from the same mesh the order is 2. The rate differences I had predicted from a hand fit (0.020, 0.0014) are not the measured ones (0.100, 0.026), so that estimate was wrong in size; the check does not rest on it.
+
+**The rivals.** V1, V3, V4, V5: no part in the first order of B (0 to 8 % of the finest difference). V2, outer iterations: none; correctors: they only show the cause.
+
+**Mutation**: with `step_consistent` ignored S2 fails (1.023); the control passed after it.
+
+**Mistakes and deviations.** My argument in amendment 1, one solution of a settled step, left out unequal diagonals. The control N first had its periodic pair set in one direction only, and amendment 5 gave a wrong reason for its failure; amendment 6 corrects both. The first four records ran on a file not yet committed (blob 16ffff2b, committed unchanged as 68b5956f0). `b_meshes_record` and `bt_turning_record` were not run (amendment 4). The brake on this kind of block was on record since ADR 0650, and I did not look there when I set up ADR 1356.
+
+**Not run**: `baseline_hashes` on the branch itself, since no library line changed.
+
+### For the decision on the default (F-738)
+
+By name, from the test sources; **nothing was run again**, so "may move" is a reading. Searched: files with `velocity` = symmetry, partial_slip, shear or marangoni that do not set `"corrected"`.
+
+- **Shipped cases** that slide between z symmetry planes with `averaged`: `bench/speed/c11_sliding_annulus.toml`; in the tests `rotor_rules_f1033/a3.toml`, `d0.toml`, `d1.toml`. Under `cases/`, `packed_bed` moves as before; `wedge` is compressible and does not read the key.
+- **Recorded hashes of such runs, which would move**: `motion_mesh_bits_f1065`, `sliding_named_interface_f1031` (B1).
+- **Records and known misses of such runs, whose numbers belong to the braked flow**: `sliding_case_f303` (its `ut_known_miss_symmetry_planes` is this fault), `sliding_sector_case_f711`, `sliding_sector_coincidence_f730`, `sliding_defect_f1258`, `sliding_keep_flux_f1251`, `sliding_sst_f1046`, `sst_true_seams_f1252`, `sst_bdf2_decay_f1262`, `sliding_large_step_f1272`, `motion_mesh_f1065`, `sst_dynamic_mesh_f1048`, `carry_defect_accuracy_f1289`.
+- **Tests that compare two runs of one program between such planes**, not expected to fail, but not checked: `carry_defect_case_f1289`, `keep_flux_partner_f1283`, `lag_follow_f1273`, `numbering_case_f1268`, `rotor_walls_f1250`, `sliding_bdf2_case_f1047`, `sliding_bdf2_f1047`, `sliding_deforming_case_f1044`, `sliding_keep_flux_case_f1257`, `sliding_lag_f1269`, `sliding_planar_case_f729`, `sliding_point_numbering_f1044`, `sliding_pressure_keys_f1199`, `sliding_sector_named_interface_f1092`, `sliding_swirl_report_f1203`, `solved_rotation_implicit_sst_f1067`, `motion_diagnostics_f1077`, `inertia_inside_project_f1261`, `validate_case_sliding_join_f1270`.
+- **Library tests** take the default of `PimpleSettings`, not of the case key; a new case default does not reach them.
+
+**What is out of date in option 2 of docs/component-diagonal-default.md** (measured 2026-10-19 and 2026-11-16):
+
+1. "Three tests need rewording": ADR 0650 already counted 11. Since then 40 more test and case files with such a condition and without `"corrected"` were added; no flipped run has covered them.
+2. "Every shipped case other than packed_bed is bit-identical": `c11_sliding_annulus` came after it and has symmetry planes in z.
+3. "One registered baseline moves" holds for `baseline_hashes`; the two hash tables above are new beside it.
+4. The page weighs steady flows at a wall. For transient flow between close planes the error is 20 % of the velocity and does not fall with the step, and it lowers the order of BDF2 from 2.0 to 1.5.
+
+Size (actual): partial; 6; 3; 0; about 900000
+
+Decision: **stage 1 is answered** by the registered rule with amendment 2: K1 and K2 are met. U and Q stay recorded as missed. F-1313 is **partial**: stage 2 is not registered.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1382, 2026-12-23, stage 1 done, the item partial: the reference of ADR 1356 is first order in time, and changes more from 64 to 128 cells than from 32 to 64, because of the known default solver.component_diagonal = averaged between its symmetry planes. The predictor uses each component's own diagonal, the correctors their mean, which brakes the flow in the plane at 4 nu / (3 dz^2) (measured 0.997 of it). Two outer iterations, the face flux, the first BDF2 step and the start flow are not the cause. With corrected, BDF2 has order 1.99 and 2.00 (velocity, pressure), a settled step no longer depends on the number of correctors (2.1e-14 against 1.9e-3), and the change between meshes falls by 0.26 and 0.25 per halving. The averaged reference is off by 20 % in the velocity and 34 % in the pressure at 32 steps. BDF2 with the case defaults misses second order: 1.79 on Taylor-Green with 32 cells, 1.47 on the block; docs/case-schema.md no longer promises it and says how to check a run. step_consistent costs 0 to 6 % in time, no pressure iterations, and was stable wherever the default was; as a default it would move 3 of 12 baseline hashes. No library line and no default changed.
+
+> gap: Stage 2 is open: a reference with component_diagonal = corrected whose own error is at most 0.1 of the smallest error it judges, then check A of ADR 1356 once on the annulus and the sector, with corrected in every run. BDF2 with the case defaults stays below second order on Taylor-Green with 32 cells (1.79 against 1.9), from the default face flux and one outer iteration.
+
+No follow-up: the default is F-738, the warning F-1223. F-1315 is not needed for them.
