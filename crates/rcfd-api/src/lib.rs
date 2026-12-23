@@ -45,6 +45,7 @@ pub mod motion_outcomes;
 pub mod motions;
 mod numbering_opt;
 mod outer_opts;
+mod sponge_opts;
 pub mod particle_coupling;
 pub mod particle_run;
 pub mod particles;
