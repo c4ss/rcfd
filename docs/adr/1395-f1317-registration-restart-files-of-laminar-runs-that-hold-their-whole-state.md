@@ -319,3 +319,19 @@ This replaces row C5 (kept with the note) and the judgement on C7 (refused); the
 **Mutations**: MU8 the steps modulo `every` not restored (MX1); MU9 the installed values not restored (MX1).
 
 Decision rule: **done** if MX1 to X' are met.
+
+## Amendment 4 (2026-12-23, by the lead's word; before the code and the runs below; nothing of amendment 3 has been tested yet)
+
+**A linear sink counts as a fixed value.** Addendum 1 refuses a restart file to a steady run with a scalar or species that has no fixed value on any boundary or in any zone. A zone source with `linear_coefficient` k > 0 adds k times the scalar as an implicit sink, `S = value - k (phi - reference)`, and so sets the level: the solution does not depend on the start. The rule did not count it, and took a file away from runs that had one before F-1317 and continue to the same solution. Found by reading, while F-1330 was being prepared.
+
+New rule: refused is a steady run with a transported scalar or species that has no fixed value on any boundary and is the target of no zone source with `kind = "fixed_value"` or with `linear_coefficient` above 0. With such a sink the file is written, names the scalars in `meta.not_held`, and both runs say so, as for every other scalar.
+
+Not counted, and still refused as before: a sink that comes only from chemistry, a user function or particles, since the case does not show whether it sets the level.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SK1 | c | closed cavity, `simplec`, one scalar without a fixed value on any boundary: source 1 in the whole domain, k = 2 in the half x < 0.5, start 0.5. Stopped at 40 iterations, saved, continued, against the uninterrupted run, both to residuals below 1e-10; largest difference of velocity, pressure and scalar over the largest value | <= 1e-8 | row C of amendment 1 | 1e-10 | 100 | code verification |
+| SK2 | c | the same case in row R1a: file written, `meta.not_held` right, one warning at the end of each run and one at the continued run | as said | amended clause c | as said | exact | code verification |
+| SK3 | c | the same case with k = 0: no file, the reason once (R1b) | refused | amended clause c | refused | exact | code verification (negative control) |
+
+**Mutation** MU10: the sink does not count (SK1, SK2). Decision rule: as in amendment 3, with SK1 to SK3.
