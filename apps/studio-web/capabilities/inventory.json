@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1051,
+    "case_key": 1052,
     "monitor_format_key": 6,
-    "total": 1487
+    "total": 1488
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -823,6 +823,7 @@
     {"id":"case:mesh.fan.r_hub","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.r_tip","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.ref_speed","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.fan.span_grading","kind":"case_key","source":"settings.schema","type":"string","enum":["geometric","capped"]},
     {"id":"case:mesh.fan.station_camber","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.fan.station_camber_pos","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.fan.station_chord","kind":"case_key","source":"settings.schema","type":"array"},

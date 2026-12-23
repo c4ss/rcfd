@@ -484,6 +484,10 @@ label = "Speed for y+"
 help = "Blade speed used only to estimate the first cell height."
 unit = "m/s"
 
+[keys."mesh.fan.span_grading"]
+label = "Span cell growth"
+help = "How the cells between hub and tip grow: one ratio up to mid-span, or capped for a less skewed mesh."
+
 [keys."mesh.fan.station_camber"]
 label = "Camber at each station"
 help = "How curved the blade section is at each station radius, as a fraction of the chord."

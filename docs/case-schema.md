@@ -743,6 +743,10 @@ Mesh keys:
 - `first_cell_height` (or, when 0, `y_plus`, `ref_speed`, `nu` for a flat-plate estimate)
 - `trunc_le`, `trunc_te`: chord fractions cut off by the flat blunt edge faces
 - `include_blade`: false = empty passage
+- `span_grading` (`h_slit` only, ADR 1365): `geometric` (the default) lets the span cells between the wall layers grow by one ratio
+  up to mid-span; `capped` stops them at 1.5 times their mean. The default passage then goes from skewness 7.57 and 73.4 degrees
+  to inside the limits of SV102 and SV101 with the same cell count, wall layers and smallest cell (docs/meshing.md). Refused with `c_grid`.
+  It does not cure the angle of a strongly staggered blade: a 120 mm fan with 40 to 78 degrees of stagger stays near 80 degrees
 
 Patches: `inlet` (z = 0), `outlet`, `hub`, `shroud`, `blade`, and the cyclic rotational pair `seam_lo` / `seam_hi` (no boundary
 entry is needed for the pair). Cell zone: `rotor` (all cells).
@@ -787,6 +791,11 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
 - `radial_geometric`: span layers `h1 rho^min(k, n_span - 1 - k)` with one solved ratio, no stack-to-middle jump
 - `wake_geometric`: wake axial cells with one solved ratio from the trailing-edge spacing, no cap
 - `radial_wake_geometric`: both
+
+Which one to take (ADR 1367): for a blade that fits between straight seams, `smoothed`. It takes the default passage from 79.6 to
+56.7 degrees and the shipped example from 79.7 to 53.8, inside SV101 and SV102, with the same cells and wall layers. `pursuit` stays
+the default so that earlier cases keep their mesh. Where the wake leaves the straight seams (`mesh.fan.n_down` is refused), as on
+a 120 mm computer fan, `camber_seam_h` builds some blades, but no construction gets the angle much below the stagger there.
 
 Measured quality and robustness are in docs/meshing.md.
 
