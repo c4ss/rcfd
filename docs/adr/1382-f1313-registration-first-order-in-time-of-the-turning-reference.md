@@ -179,3 +179,13 @@ The lead asked for two additions before the run of K. K1 had ended when the mess
 | N2 | a | the same procedure and mesh with symmetry planes, averaged: velocity | `>= 1e-6` | the size Q measured, 2.3e-4, less two decades | 1e-4 | 100 | code verification (negative control) |
 
 **If the reading holds**, by the lead's word: the size of the sink on the block at the working step relative to the flow (the K base record), a list by name of the recorded sliding results and shipped cases that run `averaged` between z symmetry planes, an addendum for ADR 1356 (check A), and a proposed item (F-1315) for the default. No default changes here. Q stays recorded as missed.
+
+## Amendment 4 (2026-12-23, by the lead's word; K1 to K3, X and the runs beside Q known, the records below not begun)
+
+K1, K2, K3 and X are met. The lead has the meshes, the turning block and the stability run with `component_diagonal = "corrected"`, since a record of the averaged flow measures the sink. So:
+
+- the registered records of B on three meshes and of BT with `averaged` (`b_meshes_record`, `bt_turning_record`) are **not run**; `k_meshes_record` and `k_turning_record` of amendment 2 stand for them;
+- **L** and **C** take the corrected diagonal on B, with the same steps, arms and limit. TG has no component-specific condition, and its rows stay;
+- **N1, N2** run as registered in amendment 3.
+
+Nothing else changes.
