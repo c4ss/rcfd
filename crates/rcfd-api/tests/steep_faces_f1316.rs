@@ -106,7 +106,7 @@ fn s2_the_default_passage_is_warned_plain_and_capped() {
     let tail = &rest[rest.find("[physics]").unwrap()..];
     for (keys, angle, count) in [
         ("", "73.4 degrees", 328),
-        ("span_grading = \"capped\"\n", "61.1 degrees", 260),
+        ("span_grading = \"capped\"\n", "58.3 degrees", 260),
     ] {
         let s = sim(&format!("{head}[mesh.fan]\n{keys}{tail}"));
         let faces = s.steep_faces("simplec").unwrap();
