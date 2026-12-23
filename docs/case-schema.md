@@ -154,7 +154,8 @@ Wall treatment: automatic.
 Wall-resolved meshes (y+ about 1) and wall-function-like meshes (y+ 30 to 300) both work. The least accurate range is y+
 between about 3 and 20, and `validate_case` of the assistant warns with a y+ estimate.
 
-Convection of k and omega uses `turbulence.convection` (`upwind` is the safe choice; `linearUpwind` diverged in tests).
+Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
+limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
 
 Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; the other inlet specifications derive
 `omega = epsilon/(beta* k)`.
@@ -2746,6 +2747,10 @@ made this growth faster (ADR 1377).
 
 **SV307** (warning, `solver`, at `motions.<name>.angle_expression`; ADR 1398) needs the case only: the prescribed motion of a sector pair passes more than one image in a step, or is not finite, after the first 1000 and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
+
+**SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
 
 ### Feature registry (F-1108)
 

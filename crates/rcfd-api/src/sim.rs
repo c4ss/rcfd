@@ -1520,6 +1520,8 @@ pub struct Simulation {
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
+    /// The watch of the turbulence quantities (F-1340, ADR 1415).
+    range: crate::turbulence_range::RangeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
     start_speed: f64,
     /// Pressure-lag warnings of the transient solver already handed out (ADR 0077 part C).
@@ -2849,6 +2851,7 @@ impl Simulation {
             steady_guard,
             steady_diverged: None,
             growth: Default::default(),
+            range: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
             corrector_reported: 0,
@@ -4096,6 +4099,9 @@ impl Simulation {
             return self.step_adaptive();
         }
         self.time_snap = None;
+        if let Some(t) = &self.turb {
+            self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
+        }
         // ADR 0160 D1: the step is one of `fixed_step`'s (fixed solver.dt or the legacy Courant controller)
         let mut fixed_end = false;
         self.update_marangoni();
@@ -5161,6 +5167,7 @@ impl Simulation {
         self.done = summary.done;
         self.converged = summary.converged;
         self.watch_growth(&summary);
+        self.watch_range(&summary);
         self.last = Some(summary);
         summary
     }
@@ -5201,6 +5208,28 @@ impl Simulation {
         let mut w = g.to_json(false);
         w["kind"] = json!("residual_growth");
         self.landing_warnings.push(w);
+    }
+
+    /// F-1340, ADR 1415: looks at the turbulence quantities after an iteration or step and hands out one warning when one of them
+    /// has left its range. Nothing is changed in the run.
+    fn watch_range(&mut self, step: &StepSummary) {
+        let mut range = std::mem::take(&mut self.range);
+        if let Some(t) = &self.turb {
+            if range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index) {
+                range.advise(crate::turbulence_range::unlimited_scheme(&self.case));
+                if let Some(r) = range.found() {
+                    let mut w = r.to_json();
+                    w["kind"] = json!("turbulence_range");
+                    self.landing_warnings.push(w);
+                }
+            }
+        }
+        self.range = range;
+    }
+
+    /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
+    pub fn turbulence_runaway(&self) -> Option<&crate::turbulence_range::Runaway> {
+        self.range.found()
     }
 
     /// The growth of the residuals a steady run is in (F-1315, ADR 1387); `None` for a converged run and for every other one.
@@ -5902,6 +5931,9 @@ impl Simulation {
         if let Some(g) = self.residual_growth() {
             summary.push(("Not a solution".to_string(), g.message(true)));
         }
+        if let Some(r) = self.turbulence_runaway() {
+            summary.push(("Turbulence ran away".to_string(), r.message()));
+        }
         let values: Vec<ReportValue> = self.report_values().into_iter().filter_map(|(_, v)| v.ok()).collect();
         rcfd_post::monitors::html_report(&get_s(&self.case, "title"), &summary, &self.monitors, &values)
     }
@@ -5943,6 +5975,9 @@ impl Simulation {
         });
         if let Some(g) = self.residual_growth() {
             v["residual_growth"] = g.to_json(self.done);
+        }
+        if let Some(r) = self.turbulence_runaway() {
+            v["turbulence_runaway"] = r.to_json();
         }
         v
     }

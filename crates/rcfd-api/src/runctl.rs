@@ -612,6 +612,11 @@ pub fn drive(
     if let Some(g) = &growth {
         outcome.reason = format!("{}; {}", outcome.reason, g.message(true));
     }
+    // F-1340, ADR 1415 D3: likewise a run whose turbulence quantities ran away; one that ends with its own message keeps it
+    let runaway = lock_sim(sim).turbulence_runaway().cloned();
+    if let Some(r) = runaway.as_ref().filter(|_| !matches!(outcome.state, "diverged" | "failed")) {
+        outcome.reason = format!("{}; {}", outcome.reason, r.message());
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -630,6 +635,9 @@ pub fn drive(
     }
     if let Some(g) = growth {
         body["residual_growth"] = g.to_json(true);
+    }
+    if let Some(r) = runaway {
+        body["turbulence_runaway"] = r.to_json();
     }
     if let Some(c) = lock_sim(sim).outer_summary() {
         // ADR 1388 D5: only with solver.outer_tolerance

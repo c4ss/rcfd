@@ -384,7 +384,8 @@ At another pitch the limited schemes cannot agree. They limit each Cartesian com
 With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % more. Second order in all of them.
 
 **Do not use `linear_upwind` for k and omega** (`turbulence.convection`) without watching omega. It has no limiter, and omega can run away on the full annulus too, so this has nothing to do with the sector. In one run of ADR 1394 omega fell to its floor within 4 steps, jumped from 171 to 2.6e10 at step 23
-and reached 1e80 by step 32, and no message was given. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
+and reached 1e80 by step 32. Such a run now says so (F-1340, ADR 1415), and the check of a case warns of the scheme (`SV309`). The cause: the extrapolated face value of omega falls below zero beside the steep fall off the wall, the cell drops to the floor of 1e-10,
+and the cross-diffusion source, which is divided by omega, becomes 1e10 there. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
