@@ -94,3 +94,9 @@ A1, A2, A3, A6, A8 and A9 are ignored records, run once; A4 and A5 run in the su
 **Decision rule.** Done if A1 to A8 and Q1 hold on one commit and both mutations are caught; else partial. A9 does not decide.
 
 **Not covered.** Meshes from files and the solid build (ADR 1370), device solves, meshes above 1.5 million cells, checks with sliding, overset or adaptive meshes, writes. A single AMG level, a single matrix assembly or a single sort is not interrupted.
+
+## Amendment 1 (2026-12-23, before any registered run but A4 and A5)
+
+- **Y1 as registered is too narrow.** The lag map solves its pressure systems with `solve_pressure_src`, which looks before and after the assembly of each system (D1). With those two looks left in, a cancel waits for one of about 120 pressure solves, not for the estimate, so A4 would pass on the mutant. Y1 therefore also takes out the two looks in `pressure.rs`. A4 and its limit do not change.
+- **A6 in projects.** `check_case_mesh` needs a project. The files of `cases/` and the five cavities are copied into a new project, and the three example projects are used as they are. Each file is asked for both checks: 58 replies.
+- **A4 and A5** ran once on the uncommitted code, which is the committed one: A4 longest stop 10 ms (limit 612 ms), A5 met. They run again on the final commit with A7.
