@@ -228,7 +228,7 @@ Registered run on a9deb906b: Q, B, P1, W, F. Corrected run of N2, S1, S2 and P2 
 
 Size (actual): done; 2; 0; 0; not measured
 
-**Decision by the rule: done.** Every row with a limit is met and every mutation is caught. Two set-ups were corrected openly after the first run, before any of their limits had been measured; if the lead reads "one registered run" otherwise, N2, S1, S2 and P2 are the rows concerned.**
+**Decision by the rule: done.** Every row with a limit is met and every mutation is caught. Two set-ups were corrected openly after the first run, before any of their limits had been measured; if the lead reads "one registered run" otherwise, N2, S1, S2 and P2 are the rows concerned.
 
 ### For the lead: roadmap entries
 
