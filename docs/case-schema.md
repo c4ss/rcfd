@@ -2694,12 +2694,13 @@ One computed rule needs a built simulation and is not in the rule file: **SV301*
 SV301 applies to a transient `piso`/`pimple` case with `time_advance = "iterative"`, no dynamic mesh, `n_correctors >= 2`,
 `corrector_control = "fixed"` and `pressure_lag_check != "off"`. For such a case, `rcfd check`, `--check-only` and
 `rcfd run` let a copy of the solver take its next step with the ADR 0073 pressure-lag estimate (60 power iterations, the
-case's correctors). They warn when a lagged pressure error is amplified by 1.3 or more per step: the coupling is then
+case's correctors; fewer when it is settled that the case is far from the warning, F-1335,
+[ADR 1408](adr/1408-f1335-registration-the-pre-run-pressure-lag-estimate-stops-when-settled.md)). They warn when a lagged pressure error is amplified by 1.3 or more per step: the coupling is then
 likely unstable (in ADR 0154's cylinder runs every clean set-up was at most 1.166, every spoky or diverged one at least
 2.418). The message names the cell of the estimate's largest entry and the remedy
 `solver.corrector_control = "adaptive"`.
 
-The estimate changes no result (the solver itself is not touched) and costs about 61 steps' worth of linear algebra once.
+The estimate changes no result (the solver itself is not touched) and costs at most about 61 steps' worth of linear algebra once.
 The trial step uses the viscosity the first step would use (ADR 0160): a rheology law's on the current velocity, else a
 turbulence model's present eddy viscosity.
 
