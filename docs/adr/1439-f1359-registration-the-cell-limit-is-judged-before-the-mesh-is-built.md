@@ -86,3 +86,11 @@ Written after a first run of `cell_limit_before_build_f1359` in `rcfd-api` that 
 - The service has no method `session.initialize`; the acceptance's name stands for the method `run.initialize` (and the calls that initialise by themselves: `run.start`, `run.headless`, `step`), which all go through `Service::initialize`. S1, S3 and S5 use `run.initialize`.
 - A factorial study with one level takes the middle of the range, not its lower end (240 cells in place of 110). The range is now centred on the wanted count.
 - `mesh.sliding.rotor_walls` has the values `rotating` and `rest`; S4's planar pair now has `rest`.
+
+## Amendment 2 (2026-12-23): set-up of S4
+
+Written after S1, S3 and S5 gave their results on the set-up of amendment 1 (they stand and are not run again for a verdict) and before the corrected run of S4, which gave no verdict: 18 of its 22 cases did not make a simulation, and the other 4 were equal. No limit changes.
+
+- The generator cases have no boundary conditions. Every patch that needs one becomes a wall.
+- The two fan cases keep their own `n_gap`, which the wall layers of the tip clearance need; `n_span` stays 5.
+- The overset case has `solver.convection = "central"`.
