@@ -99,3 +99,13 @@ Every row met in its one registered run and both mutations caught: **done**. A m
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-23, before any test was written): the survey counted again by a script
+
+No set, limit, mutation or rule changes. Three statements of the survey were wrong or too broad:
+
+- It holds **100** different meshes, not 76. Four more were refused, since `n_gap` could not hold two wall stacks (`n_gap` 8 with `n_bl` 4, `n_bl` 6 with `n_gap` 12, both fans).
+- Faces between layers: at most 32.3 degrees in 98 meshes, and 36.1 and 48.5 in the other two.
+- Where the largest angle lies. The column next to `u_s` at the hub holds for the default fan only, from M upwards. In its coarser meshes, and with few cells across, the largest angle is in the topmost layer of the gap within three columns of the pressure node `u_p`. For `rom_reference()` it is up to eight columns from `u_p` towards the nose, at the hub or at mid-span. Exceptions: `n_down` 12 on the default fan (at the tail, 72.6 degrees), the set 36/12 times 1.414 of `rom_reference()` (at the tail, 68.5), and a first cell of 2.5e-5 m there (at the edge of the tip-gap core, 60.1).
+
+[ADR 1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md), which came with the lead branch, gives the same 70.8 degrees for F of the default fan and says that thirteen sets near its counts lie between 70.6 and 71.2. S3 has the same `n_side` with 42 cells along the chord instead of 56, and 233624 cells instead of 287438.
