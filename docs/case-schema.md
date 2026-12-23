@@ -664,7 +664,7 @@ zone `rotor` of the run is the rotor block. The entry's own checks and its 70 de
 or `rotor`, the fixed name of the generator's own pair; another name is a located error. A mesh file without the key is
 refused as before. The sector form is in the next paragraph. The axis may point anywhere (ADR 1262); where it is not along x, y
 or z, the end planes with `velocity = "symmetry"` are oblique, and a run agrees with the same run about z only with
-`solver.component_diagonal = "corrected"` and enough outer iterations of `pimple` (`solver.n_outer`).
+the default `solver.component_diagonal = "corrected"` and enough outer iterations of `pimple` (`solver.n_outer`).
 
 Periodic sector sliding on a named pair (F-1092, ADR 1231): when `mesh.periodic_pairs` (F-1029) holds a rotational
 entry, the named pair is a sector pair and runs the periodic sliding of `annulus_3d_sector_cylindrical_interface` (F-711):
@@ -1073,7 +1073,7 @@ mesh rotation), the flow laminar with constant properties: turbulence, energy, s
 properties, user functions, velocity expressions, catalogue conditions, moving meshes, particles, body forces and the
 steady-solver options that the loop's solver would not carry (`linear_upwind_limiter`, `periodic_gradient`,
 `velocity_correction`, `simplec_boundary_compensation`, `pressure_interpolation`, the pseudo-time keys, `residual_norm`,
-`component_diagonal`, `initial.method` other than `uniform`) are located errors, as are `[convergence.*]` conditions
+`initial.method` other than `uniform`) are located errors, as are `[convergence.*]` conditions
 (each solve of the loop stops by `tolerance`; `solver.max_iterations` is not used). Reports are evaluated on the final
 mesh. The run is one step for the run-control driver: `rcfd run` writes the final mesh's solution, one monitor row and
 the stop reason with each solve's cells and iterations; the run cannot be checkpointed.
@@ -1316,24 +1316,25 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * `physics.body_force` (m/s^2); steady incompressible algorithms only (rejected with piso, pimple and compressible).
 * `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only).
 * `solver.h_operator` = `default` | `from_solution` | `previous_iterate`.
-* `solver.component_diagonal` = `averaged` (default) | `corrected` (ADR 0010): `corrected` makes the H operator consistent
+* `solver.component_diagonal` = `corrected` (default) | `averaged` (ADR 0010, 1386): `corrected` makes the H operator consistent
   with the component-averaged diagonal where a symmetry plane (or any component-specific condition) gives the velocity
   components different diagonals. It applies to the segregated steady/transient constant-density kernels (the transient
   `piso`/`pimple` kernel only since ADR 0074: before, the key was silently ignored there) and to the variable-density
   kernel; MRF zones always use it. Wall-resolved cells next to a symmetry plane (half channels, symmetry run-ups) need it:
   with `averaged` such a plane acts like a no-slip wall (ADR 0074 part A). `docs/component-diagonal-default.md` lists what
-  a `corrected` default would change. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
-  in 16 instead of stalling at 1700 iterations), so it is opt-in. Where `averaged` slows the flow noticeably the case gets
+  the change of the default moved. It changes results of cases with symmetry planes (e.g. `cases/packed_bed` converges
+  in 16 instead of stalling at 1700 iterations); write `averaged` to repeat a result from before the change. Where
+  `averaged` slows the flow noticeably the case gets
   the warning [SV305](#sv305-the-averaged-diagonal-beside-symmetry-planes-f-1223-adr-1385). `corrected` acts only in cells whose component diagonals differ: a
   case without such conditions gives the same bits with either value, transient 3-D cases included (ADR 1386), and it also
   works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
   restart report then has a field `component_diagonal` with both values. A file that names no value was computed with
   `averaged`, or is older than the entry and does not record the value; the report says so.
-  **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
-  still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
+  **How to recognise the defect of `averaged` in a steady run** (ADR 1403): the pressure residual falls to round-off, the
+  velocity residual stands still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
   30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
-  other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Set `corrected`.
+  other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Remove `averaged`.
 * Lay `symmetry` planes along the axes of the coordinates. The pressure equation of the steady segregated solvers treats a
   symmetry plane that is oblique to them as open (ADR 1403): a channel turned by 45 degrees lost 1.9 percent of its flow through
   the plane and still converged, and ramps turned by 5 to 45 degrees ran away. A turn by 90 degrees is safe.
@@ -1449,7 +1450,7 @@ ADR 0078 S2; give the wall `turbulence = "wall"`). Kinds:
   `moving_wall` keys; alternatively `specularity` in [0, 1) with `mean_free_path` (Maxwell, `l = lambda (1 + s)/(1 - s)`; 1 is a located error).
 * `marangoni`: `marangoni_coefficient` = d sigma/d T times the tangential temperature gradient of the boundary cell as a shear stress,
   refreshed every iteration / step; needs `energy.enabled` and one of simple, simplec, piso, pimple.
-`shear`, `partial_slip` and `marangoni` behave like a symmetry plane in the momentum matrices: use `solver.component_diagonal = "corrected"`
+`shear`, `partial_slip` and `marangoni` behave like a symmetry plane in the momentum matrices: keep the default `solver.component_diagonal = "corrected"`
 with the steady algorithms, otherwise the iteration stalls (ADR 0010; reproduced for the existing `symmetry` kind in ADR 0016).
 
 **Solution limits** `limits.temperature.{enabled, min, max}` and `limits.scalar.{enabled, min, max}` (off by default): after every
@@ -2323,7 +2324,7 @@ Practical notes:
   fixed relaxation weight 0.5.
 * A frictionless duct driven by two pressure ends does not start from rest with plain under-relaxation (the first iterations
   diverge); use `solver.pseudo_mode = "physical"` with a small `pseudo_dt`.
-* Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"`.
+* Walls that behave as symmetry planes need `solver.component_diagonal = "corrected"` (the default).
 * `pressure_update = "secant"` is a known miss (diverges on the registered case, ADR 0022 addendum); use `bernoulli` or
   `guarded_secant` (ADR 0055 D5: the secant slope is taken only when the last mass-flow change is at most half the present
   error and the slope lies within 0.1 to 10 times the dynamic-head slope, else the dynamic-head slope; the registered F1 case
@@ -3187,7 +3188,7 @@ together are a located error. A `rotating_frame` source takes one with `sources.
 | `[motions.<name>.coupling]` | solved: `scheme = "explicit"` (default): the fluid torque of the start of the step (ADR 1233), or `"implicit"` (F-1067, below) |
 
 A solved motion is integrated with the fourth-order Runge-Kutta scheme from the fluid torque and the connectors, and
-the rotor walls take the speed of the end of each step. Set `solver.component_diagonal = "corrected"` where the ends
+the rotor walls take the speed of the end of each step. Keep `solver.component_diagonal = "corrected"` (the default) where the ends
 are symmetry planes, and keep `nu dt / h^2` below about 10 with non-orthogonal correctors (ADR 1233). The angle is the
 monitor `sliding_angle`. A solved motion that no technique names is checked and not advanced.
 
@@ -3677,7 +3678,7 @@ variable density, VOF and `time_advance = "fractional_step"`.
 | `periodic` | `true` | periodic patches | |
 | `body_force` | `true` | buoyancy, a momentum UDF, sources other than porous, two-way particles | |
 | `non_orthogonal` | `false` | `non_orthogonal_correctors > 0` | `gradient_equations.pressure`, periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
-| `component_diagonal` | `false` | `component_diagonal = "corrected"` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
+| `component_diagonal` | `true` | `component_diagonal = "corrected"`, the default (ADR 1386) | |
 | `face_jump` | `false` | lumped `[components]` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
 
 A case with a combination whose key is `false`, or with one of the last column, is refused with an error at that key; every such

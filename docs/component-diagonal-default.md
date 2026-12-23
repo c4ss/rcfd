@@ -1,8 +1,8 @@
 # `solver.component_diagonal = "corrected"` as the default: what would change
 
 This page is the analysis record of what would change if the corrected component diagonal became the default for the
-segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. Nothing
-here changes the default: `averaged` stays the default and no baseline hash was re-recorded. For the key itself and its
+segregated kernels. It is for the user, who decides, and for anyone who wants to know what that change would move. The
+default changed to `corrected` with ADR 1386; the text up to that update describes the time before, when `averaged` was the default. For the key itself and its
 values see the solver keys in [case-schema.md](case-schema.md).
 
 ## Summary
