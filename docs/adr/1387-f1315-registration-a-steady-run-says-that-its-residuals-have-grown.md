@@ -135,7 +135,7 @@ What is used: the ramp of 60 degrees, viscosity 0.5, 800 cells, taken to 1e-7 wi
 
 **Mutations.** MU1 (committed): caught by n1 and n2. MU2: caught by a5 and a6.
 
-**With F-1281** (2ebcb16e6): `git merge-tree` of the two branches gives no conflict. `runctl.rs` is changed at the end of `drive` only: the warning during the run uses the list of run-time warnings that `drive` reads already.
+**With F-1281** (2ebcb16e6): `git merge-tree` of the two branches gives one conflict, in the module list of `crates/rcfd-api/src/lib.rs`: keep both lines, `requests` before `residual_growth`. The merged tree was not compiled. `runctl.rs` is changed at the end of `drive` only: the warning during the run uses the list of run-time warnings that `drive` reads already.
 
 **Additive golden edits.** `apps/studio-web/capabilities/inventory.json`, one line: the `enum` of `case:solver.steady_divergence_guard` is `["on","off","residual_growth"]`, it was `["on","off"]`. `docs/studio-coverage.md` does not change. The vitest check of the inventory was not run. No golden pins the record of a run that has grown.
 
