@@ -78,7 +78,7 @@ fn s1_the_two_checks_stop_over_stdio_and_tcp() {
     let mut good = 0;
     for (kind, mut s) in [("stdio", Session::stdio(&mut serve(&["--stdio"]), BY)), ("tcp", tcp())] {
         let info = whole(&mut s, "service.info", json!({})).1;
-        let big = whole(&mut s, "session.create", json!({"toml": cavity(1225, 30)})).1["session"].clone();
+        let big = whole(&mut s, "session.create", json!({"toml": cavity(800, 30)})).1["session"].clone();
         let small = whole(&mut s, "session.create", json!({"toml": cavity(8, 30)})).1["session"].clone();
         let mut met = true;
         for method in ["mesh.check", "run.check"] {

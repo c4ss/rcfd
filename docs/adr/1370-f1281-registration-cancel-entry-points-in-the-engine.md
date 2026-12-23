@@ -131,3 +131,22 @@ G2 does not decide, but its meaning is fixed now. E grows with the number of cel
 **The F-1034 mutation.** The patch `case_revisions_f1034.mutation.patch` no longer applies, because the code it changes moved into `revisions.rs::pass`. It stays unedited. The same mutation at its new place is run on a scratch copy; `r4_start_run_refuses_a_revision_with_an_error` must fail there. The maintainer is asked with that result, and the item does not land before the answer.
 
 **Documentation.** `docs/mcp-tools.md` and `docs/service-protocol.md` name the readers of mesh files, which have no points, and what a user sees; `docs/mcp-tools.md` lists the tools that can be cancelled only while they wait.
+
+## Amendment 4, 2026-12-23 (after the first build, before any registered run): the size of the big case, and the rule for clause d
+
+**Timings.** The programs of the branch, one uncancelled call each at 1225 cells a side, on a machine that other work loaded to 70 to 100 % (4 to 5 cargo processes): `check_mesh` 24.13 s, `check_case_headless` 44.24 s, `check_case_mesh` 23.73 s, `validate_case` 51.40 s, `read_residuals` of 200 MB 2.72 s; `edit_case` 25.79 s, `start_run` 52.83 s and 51.92 s, `build_mesh` 24.43 s,
+`refine_case_mesh` 28.40 s. By the rule of amendment 3 (1.3 times each plus 1 s; the mesh calls scaled by the number of cells):
+
+| Cells a side | M1 | M2 | S1 (`mesh.check` and `run.check` over two connections) |
+|---|---|---|---|
+| 1225 | 195 s | 243 s | 182 s |
+| 1000 | 133 s | 164 s | 122 s |
+| 800 | 88 s | 107 s | 80 s |
+
+So the case is 800 cells a side, 640 000 cells, in `cancel_f1281.rs` and `serve_cancel_f1281.rs`. The shortest call then takes about 2.7 s. No limit changes. P1 keeps 1225.
+
+**Clause d on a large transient check** (the lead's rule of 2026-12-22, which replaces the last sentence on G2 in amendment 3). The case of M9 at 1225 cells a side, with the time step scaled with the cell size, decides, not the small mesh of G2. A script of the scratch folder (`lag.py`) sends `check_case_headless` to `rcfd-mcp` with `pressure_lag_check` `off` and `warn`; the difference of the times is the estimate E.
+A third call is cancelled inside the estimate, and its record gives the stop. If E or the stop is above 1000 ms, clause d is not met, the item is **partial**, and its gap names F-1303; else it holds. The limit does not move after the measurement. The same script is run first at 160, 320 and 640 cells a side. If these predict more than 60 minutes for the large case, E there is scaled from them, and the
+addendum says so; else it is measured.
+
+The follow-ups have numbers: F-1303 cancel inside the pressure-lag estimate, F-1304 cancel a running `run_headless`, F-1305 cancel `solid_run` until its first write; deps F-1281 each.

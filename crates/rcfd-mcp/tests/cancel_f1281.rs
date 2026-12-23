@@ -19,8 +19,8 @@ use std::process::{Command, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// Cells per side of the big case: 1 500 625 cells, under the server's 2 000 000.
-const BIG: usize = 1225;
+/// Cells per side of the big case: 640 000 cells (ADR 1370 amendment 4: chosen from a timing, before the run).
+const BIG: usize = 800;
 const BY: (&str, &str) = ("notifications/cancelled", "requestId");
 
 /// The checks measure times: one at a time.
