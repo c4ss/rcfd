@@ -11594,9 +11594,9 @@
       "F-1070",
       "F-1072"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A hinged flat plate on a torsional spring in a laminar stream at a registered Reynolds number, on the smoothed dynamic mesh (ADR 0941 D10): the fluid moment M(theta) from fixed-angle runs at registered angles on the same mesh; the solved equilibrium angle equals the root of k (theta - theta0) = M(theta) interpolated from those runs within a registered limit at two stiffnesses above the divergence stiffness; at a stiffness registered below dM/dtheta the angle departs from zero and the run is classified as divergence by motion-history-and-outcomes, and above it does not; halving dt changes the equilibrium angle by less than a registered limit. Kind: solution verification.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key sprung-flap-in-flow-verification) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key sprung-flap-in-flow-verification) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1362, 2026-12-22, done: the reference is the flow solver's own moment curve, so this shows that the coupling is consistent, not that the moment agrees with a measurement. A flat plate hinged at mid-chord on a torsional spring at Re 100, on the smoothed dynamic mesh: at 2 and 4 times the slope dM/dtheta of the fixed-angle runs the solved angle equals the root of k (theta - theta0) = M(theta) within 2.2e-6 relative (limit 5e-3), and 8.3e-6 on the coarse mesh. At 0.7 times the slope the flap leaves zero, passes 3 degrees and is classified runaway; at 1.3 times it returns. Halving dt changes the equilibrium angle by 2.3e-3 (limit 5e-3); the base step's angle is about 0.5 % low. The moment is not grid converged: by a rough extrapolation it is about 4 % low on the fine mesh (15808 cells) and 6 % on the base mesh. An error common to both flaps would not show. Four of four mutations caught. Test only; a dynamic mesh records no motion history (F-1298)."
   },
   {
     "id": "F-1085",
@@ -11802,9 +11802,10 @@
       "F-1090",
       "F-1091"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. For a case whose mesh.file is a built mesh, refine_case_mesh builds a new mesh file from the recorded recipe with every count of crates/rcfd-api/src/refine.rs count_keys doubled and edits mesh.file through edit_case's rule; initial.method = coarse (crates/rcfd-api/src/init.rs) builds its coarse mesh in memory from the recipe with the counts divided; the cell estimates of plan.rs and mesh_preview.rs read the recipe counts; on built cavity, annulus and pipe cases the refined file equals the mesh of the generator at doubled counts bit for bit and the coarse pre-solve gives the generator path's bits; a mesh file without a recipe keeps today's refusal texts; generator cases keep their results and texts. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key refine-and-coarse-by-recipe) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "gap": "The coarse pre-solve of a built pipe has no generator bits to equal, because the generator path refuses initial.method = coarse for pipe_sweep; F-1285 adds it on both paths. The description of refine_case_mesh and the schema doc of initial.coarse_factor do not yet name built meshes; their wording is in ADR 1343, addendum 1, for the maintainer.",
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key refine-and-coarse-by-recipe) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1343, 2026-12-22, partial: for a case on a mesh that build_mesh wrote, refine_case_mesh builds the mesh again from its recipe at twice the counts (equal to the generator's mesh bit for bit on 13 of 13 set-ups) and edits mesh.file, initial.method = coarse gives the generator path's bits on 7 of 7 cases, and the plan and preview estimates read the recipe (13 of 13); mesh files without a recipe keep today's texts, defaults keep their bits, 5 of 5 mutations caught; the coarse method on a pipe is left to F-1285."
   },
   {
     "id": "F-1100",
@@ -13252,8 +13253,10 @@
     "deps": [
       "F-1121"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in adds to the pre-stressed, buckling and rotating analyses the second-order term of the loads that act on a rigid set (dead, pressure and centrifugal loads and the forces of its neighbours), which a rigid set without stress lacks; on the rigid box on springs of ADR 1280 spinning at 10 rad/s the eigenvalues of the rotations equal the closed form of the stiff body (1489.466 and 2525.860 1/s^2) within 1e-6, and the block of ADR 1280 with its modulus raised by 1e3 and 1e6 approaches the rigid result in [rotating] at first order; without the opt-in every result keeps its bits."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in adds to the pre-stressed, buckling and rotating analyses the second-order term of the loads that act on a rigid set (dead, pressure and centrifugal loads and the forces of its neighbours), which a rigid set without stress lacks; on the rigid box on springs of ADR 1280 spinning at 10 rad/s the eigenvalues of the rotations equal the closed form of the stiff body (1489.466 and 2525.860 1/s^2) within 1e-6, and the block of ADR 1280 with its modulus raised by 1e3 and 1e6 approaches the rigid result in [rotating] at first order; without the opt-in every result keeps its bits.",
+    "gap": "The case key rigid_set_stiffening of [buckling], [prestressed_modal] and [rotating] is finished on the local branch f1254-held-case-key and waits for the maintainer's approval of five schema digests in five existing tests (values in ADR 1352, addendum 1). A model that is one rigid set and nothing else gets no buckling factor from a case file: the eigensolver refuses a K_sigma of rank below its subspace. Sectors and sets joined to other constraints are refused by name.",
+    "note": "ADR 1352, 2026-12-22, partial: an opt-in of the library adds the stress stiffening of a rigid set (the second-order term of the forces on its nodes) to pre-stressed modes, buckling and rotating parts. On the box of ADR 1280 at 10 rad/s the eigenvalues of the rotations are 1489.466 and 2525.860 1/s^2 within 3e-15; the block of ADR 1280 approaches the rigid result at order 0.9995; columns, beams and a hinged blade agree with closed forms within 8.1e-7; without the opt-in every result keeps its bits. Six of six mutations caught. The buckling check of the box was missed on its registered set-up and met on a corrected one."
   },
   {
     "id": "F-1255",
@@ -13425,8 +13428,9 @@
     "deps": [
       "F-1269"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The divergence noted in ADR 1286 (order case, 2 rad/s, steps of 8 q720 and more, nu_eff about 0.012, below the limit of ADR 1311) is reproduced and its cause isolated by switching one part of the step at a time, with a fixed mesh as control. Either it is removed, behind an opt-in if default bits would change, or the run is warned of by name above a limit checked from both sides."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The divergence noted in ADR 1286 (order case, 2 rad/s, steps of 8 q720 and more, nu_eff about 0.012, below the limit of ADR 1311) is reproduced and its cause isolated by switching one part of the step at a time, with a fixed mesh as control. Either it is removed, behind an opt-in if default bits would change, or the run is warned of by name above a limit checked from both sides.",
+    "note": "ADR 1315, 2026-12-22, done: the sliding order case of ADR 1286 diverges at steps of 8 q720 with Euler (12 q720 with BDF2) through the pressure lag of one pressure corrector without relaxation, the cause found in ADR 1311, and not through the sliding step: the same joined mesh at rest diverges too. ADR 1311 had left out the implicit part of convection (corrected there). With two correctors, the default of a case, both runs are stable over 100 steps. Since F-1269 a [mesh.sliding] run with one corrector is warned of by name when the ADR 0073 estimate reaches 1; that is now checked for this case from both sides: Euler 5 q720 decays (0.51) and 7 q720 grows (1.34), BDF2 7.5 q720 decays (0.51) and 11 q720 grows (1.51). The closed-form step with both parts, 4.7 q720, is safe; with the viscous part alone it would be 13 q720. No solver line changed. The shipped sliding cases use two correctors and have estimates of 0.002 to 0.07. For a fan the limit of one corrector is a Courant number of about 1.5; a probe with two correctors and nu 1e-5 was stable at 6 and grew at 11, which is not covered by a check. Three of three mutations caught."
   },
   {
     "id": "F-1273",
@@ -13435,8 +13439,10 @@
     "deps": [
       "F-1269"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with one pressure corrector whose eddy viscosity carries the ADR 0073 estimate past 1 after its first step is warned of by name before the velocity error has grown by a factor of 1000, on a mesh at rest, a [mesh.sliding], a [dynamic_mesh] and a [mesh.overset] run. A run whose estimate stays below 1 gets no warning, fields are bit-identical with warn and off, and the estimates cost at most 5 percent of the run time of a 1000-step case."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with one pressure corrector whose eddy viscosity carries the ADR 0073 estimate past 1 after its first step is warned of by name before the velocity error has grown by a factor of 1000, on a mesh at rest, a [mesh.sliding], a [dynamic_mesh] and a [mesh.overset] run. A run whose estimate stays below 1 gets no warning, fields are bit-identical with warn and off, and the estimates cost at most 5 percent of the run time of a 1000-step case.",
+    "gap": "Row T, the time of a 1000-step run with and without the estimates (limit 5 percent, median of 3), is written as an ignored test and not run: it needs a quiet machine.",
+    "note": "ADR 1316, 2026-12-22, partial until its timing is run: a run with one pressure corrector makes the pressure-lag estimate again when the lag number of a cell (dt times its viscous and outflow coefficients) has grown enough to carry it past 1, on a mesh at rest and on [dynamic_mesh], [mesh.sliding] and [mesh.overset] runs, and is warned of by name once. In four library runs whose viscosity grows by a tenth per step the warning comes before the velocity error has grown at all (limit a factor of 1000), and none comes below the limit; the same with a k-omega SST eddy viscosity that enters a channel at rest or translating with its mesh. The estimate on the overset rows is within 3 percent of the measured growth of the error. An overset case with one corrector was refused with a message that named no key; it now runs with the check. Fields are bit-identical with warn and off. The work is bounded: at most 5 repeated estimates and one more per 500 steps, 56 applications of the step map in 1000 steps. No tracked case file sets one corrector. Five of five mutations caught. Decided after registration, reached by no check: an overset estimate that cannot be evaluated counts as unbounded growth."
   },
   {
     "id": "F-1270",
@@ -13564,5 +13570,79 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd-mcp accepts notifications/cancelled for a running or waiting request and answers nothing further for it, unless its write has already begun; rcfd serve has the same for mesh.check and run.check; read_residuals and check_case_headless stop too. The work stops within a registered time, shown by the engine's own record. A cancelled write leaves the project folder byte for byte as before. A client that never cancels sees unchanged answers."
+  },
+  {
+    "id": "F-1284",
+    "title": "The velocity excess of a sector over the full annulus at the interface seam",
+    "phase": 9,
+    "deps": [
+      "F-1279",
+      "F-1282"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On the order case of ADR 1341 the velocity excess of the implicit run over the annulus, which grows from 0.035 to 0.093 as the steps shrink from 4q to q and is largest in the stator cells at the interface seam, is (a) traced to a cause by switching each registered candidate alone, the missing non-orthogonal correction on coupled faces (ADR 0667) being one of them. Done when (b) one change brings the excess at the smallest step to at most 0.035 with (c) defaults bit-identical, or when (d) the cause is measured and recorded with the reason it stays.",
+    "note": "ADR 1350, 2026-12-22, done: the velocity excess of a sliding sector with the implicit periodic partner over the full annulus on ADR 1341's order case has exactly two causes, both in the coupled faces: the missing non-orthogonal correction on the wrap pairs (ADR 0667's opt-in coupled_non_orth: 0.093 to 0.038 at the smallest step, 83 % of its square) and the old Rhie-Chow defect that the side seam pairs did not get on a moving mesh (new opt-in PimpleSettings::sliding_seam_ddt: 0.093 to 0.086 alone, 16 % of its square). With both on the sector equals the annulus to 3.4e-13 of the rotor speed after 128 steps, laminar and with k-omega SST (limit 1e-8). No single change meets 0.035, so the item is done by its second way: the cause measured and recorded; it stays in default runs because defaults are bit-identical. The outer iterations and the coupling of interface parts are ruled out; without a re-imaging step, or with the interface defect of ADR 1340 carried, the excess is larger. Four of four mutations caught. Library only, no case key."
+  },
+  {
+    "id": "F-1293",
+    "title": "A case key for the coupled faces of a sliding sector that equal the annulus's",
+    "phase": 9,
+    "deps": [
+      "F-1284"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of the case file, absent by default, switches on the two opt-ins of ADR 1350 (coupled_non_orth and sliding_seam_ddt) for a [mesh.sliding] sector whose periodic partner is implicit; a case with it equals the full annulus case within 1e-8 of the rotor speed on ADR 1341's order case, laminar and with k_omega_sst; the settings that either opt-in refuses give located errors; a case without the key keeps its bits and its schema output apart from the additive row."
+  },
+  {
+    "id": "F-1285",
+    "title": "The coarse pre-solve (initial.method = coarse) for pipe_sweep, on the generator path and on a built pipe",
+    "phase": 9,
+    "deps": [
+      "F-1099"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. initial.method = \"coarse\" with pipe_sweep divides mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor, as for the other families, and starts the run from the interpolated solution on that mesh; a count that the factor does not divide into at least 2 is refused at initial.coarse_factor. On a periodic and an open pipe, a mesh built by build_mesh gives the generator path's bits at the start and after iterations. Every other case keeps its bits and its texts; baseline_hashes.rs and the case hash tables pass unedited.",
+    "note": "ADR 1344, 2026-12-22, done: initial.method = coarse takes pipe_sweep on the generator path and on a built pipe, dividing mesh.nx, mesh.ny and mesh.nz by initial.coarse_factor; on a periodic and two open pipes the built file gives the generator path's bits at the start and after 5 iterations, and the start equals a transfer done by hand with 0 differing values; the families without the method keep their refusal texts (8 of 8), defaults keep their bits, 3 of 3 mutations caught."
+  },
+  {
+    "id": "F-1276",
+    "title": "The limit of two pressure correctors at the Courant numbers of a fan",
+    "phase": 9,
+    "deps": [
+      "F-1272"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. For the order case of ADR 1286 with nu 1e-5 the largest Courant number at which a run with the default of two pressure correctors stays bounded is found for Euler and BDF2, with piso and with pimple of 3 outer iterations, on the turning pair and on the mesh at rest (the probe of ADR 1315: stable at 6, growing at 11). The pre-run estimate SV301 is compared with it from both sides, also when the estimate rises during the run. Either SV301 or a run-time check warns by name above the limit, or the docs name the Courant number and the settings that raise it.",
+    "note": "ADR 1316, 2026-12-22, todo: entered from the probe of ADR 1315: with the default of two pressure correctors and nu 1e-5 the order case of ADR 1286 is stable at a Courant number of 6 and grows at 11 (pressure-lag estimate 1.4 to 1.9 with piso, 0.8 to 6 with 3 outer iterations). A mesh that resolves a blade tip reaches this, and the user gets no warning during the run: the run-time check looks at one corrector only, and SV301 looks once, at the start field."
+  },
+  {
+    "id": "F-1298",
+    "title": "A run on a dynamic mesh records the history and the outcome of its motions",
+    "phase": 9,
+    "deps": [
+      "F-1072",
+      "F-1084"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with dynamic_mesh.region_motion, solved rotation, rigid or smoothed mesh, explicit or strong coupling, writes results/motions/<name>.csv and summary.json with the columns and rules of ADR 1260, and read_metrics returns the summary; coupling_iterations and coupling_residual_nm are those of the run's coupling records. For the sprung flap of ADR 1362 the recorded history equals the one its test makes, row by row to round-off, and the summary has runaway at 0.7 times the slope of the moment and not at 1.3 times. A solved translation is recorded with its own units or refused by name in the registration. Flow, mesh and motion keep their bits; a run without a motion writes exactly the files it wrote before; the files that a dynamic-mesh run with a motion gains are named."
+  },
+  {
+    "id": "F-1294",
+    "title": "Plain rcfd check uses --root or refuses it",
+    "phase": 8,
+    "deps": [
+      "F-1264"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. rcfd check --root confines the same file keys as rcfd run --root and refuses at the same key with the same text; a form of check that cannot do that refuses the flag by name. Every other subcommand that accepts --root and ignores it is listed in the registration and treated alike, and the form --root=<dir> is refused or honoured, never ignored. Without --root every output keeps its bytes."
+  },
+  {
+    "id": "F-1306",
+    "title": "The folder limit holds for a relative --root",
+    "phase": 8,
+    "deps": [],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With --root given as a relative path, rcfd-mcp and rcfd serve refuse exactly what they refuse with the same folder given as an absolute path, and accept exactly what they accept then, for every tool and file key that takes a path; results are bit for bit the same; without --root nothing changes. The solid tools judge each path where the system opens it, on Windows also a path with a drive and no slash, output names included. Each of the causes has a check that fails when only the others are corrected.",
+    "note": "ADR 1375, 2026-12-23, done: rcfd-mcp and rcfd serve make a relative --root absolute once, at the start, so they refuse and accept what they do with the same folder given as an absolute path; solid_check and solid_run judge each file a case names, output names included, where the system opens it, also a Windows path with a drive and no slash. Table of 44 tool arguments and 9 file keys, five forms of the root, one to three levels up, absolute and by a link: 1335 of 1335 replies equal and refused, nothing written outside; inside 100 of 100, .vtu equal in every byte; rcfd serve by stdio and TCP 800 of 800; the README's and the plugin's command lines 149 of 149; the drive form 57 of 57. Each of the three causes has a mutation that its own check catches. An absolute root and no root behave as before. Existing suites of rcfd-mcp and rcfd-cli and the service tests of rcfd-api pass; the full Windows gate of the merge is green (run 51219077974), and the folder-limit tests pass on Linux (run 51226570725). Left to F-1297: links before .. on Unix, and the project edit hook, which takes .. out by name."
   }
 ]
