@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1052,
+    "case_key": 1053,
     "monitor_format_key": 6,
-    "total": 1488
+    "total": 1489
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
