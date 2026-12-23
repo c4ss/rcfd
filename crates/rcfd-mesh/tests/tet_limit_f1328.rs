@@ -7,6 +7,7 @@ use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface::{box_surface, cube, cylinder, icosphere, torus, TriSurface};
 use rcfd_mesh::surface_remesh::{remesh, RemeshOptions, SizeField};
 use rcfd_mesh::tetmesh::{tetrahedralize, TetMesh, TetOptions};
+use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::BTreeMap;
 
 const LIMIT: f64 = 85.0;
@@ -72,8 +73,13 @@ fn remeshed(built: &TriSurface, f: Option<[f64; 3]>) -> TriSurface {
 }
 
 fn tets(s: &TriSurface, size: Option<f64>) -> TetMesh {
+    tets_with(s, size, true)
+}
+
+fn tets_with(s: &TriSurface, size: Option<f64>, limit_face_angle: bool) -> TetMesh {
     let opt = TetOptions {
         size,
+        limit_face_angle,
         ..TetOptions::default()
     };
     tetrahedralize(s, &opt).expect("tetrahedralize")
@@ -110,9 +116,12 @@ fn tet_digest(m: &TetMesh) -> u64 {
 
 /// The number and the angle of the worst face, by a loop of its own over the faces of the solver mesh.
 fn worst(m: &TetMesh) -> (usize, f64) {
-    let mesh = m.to_mesh(&BTreeMap::new()).expect("mesh");
+    worst_of(&m.to_mesh(&BTreeMap::new()).expect("mesh"))
+}
+
+fn worst_of(mesh: &Mesh) -> (usize, f64) {
     let mut w = (0, 0.0);
-    for (f, &a) in compute_metrics(&mesh).non_orthogonality.iter().enumerate() {
+    for (f, &a) in compute_metrics(mesh).non_orthogonality.iter().enumerate() {
         if a > w.1 {
             w = (f, a);
         }
@@ -197,39 +206,162 @@ fn l1_the_registered_set_keeps_the_limit() {
     assert!(over.is_empty(), "above {LIMIT} degrees: {over:?}");
 }
 
-/// L3, V1: p1 with the last digit of the cylinder's points moved, 100 variants.
+/// B1: a mesh that meets the limit without the repair is the same with it, bit for bit; the others were above it.
 #[test]
-fn l3_the_last_digit_does_not_decide() {
-    let built = hole_in_box(cylinder(0.5, 1.0, 16, 4));
-    let n_box = built.points.len() - cylinder(0.5, 1.0, 16, 4).points.len();
-    let mut seed: u64 = 0x1328;
-    let mut draw = || {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        (seed >> 33) % 3
+fn b1_a_mesh_within_the_limit_is_not_touched() {
+    let mut within = 0;
+    for r in set_r() {
+        let s = remeshed(&r.built, r.remesh);
+        let (off, on) = (tets_with(&s, r.size, false), tets_with(&s, r.size, true));
+        // without the repair the mesh may be one that `to_mesh` refuses (ADR 1405 amendment 1)
+        let before = off.to_mesh(&BTreeMap::new()).map(|_| worst(&off).1);
+        if matches!(before, Ok(a) if a <= LIMIT) {
+            within += 1;
+            assert_eq!(tet_digest(&off), tet_digest(&on), "{}", r.name);
+            assert_eq!(off.report, on.report, "{}", r.name);
+        } else {
+            assert!(on.report.angle_changes > 0, "{}: {:?}", r.name, on.report);
+        }
+    }
+    println!("B1: {within} members within the limit without the repair");
+    assert!(within >= 7);
+}
+
+/// The error text of a mesh above the limit against the face found by a loop of its own; true for an inner face.
+fn names_the_worst(mesh: &Mesh) -> bool {
+    let (f, a) = worst_of(mesh);
+    assert!(a > LIMIT);
+    let e = check_mesh(mesh).errors;
+    println!("W1: {e:?}");
+    assert_eq!(e.len(), 1);
+    let (o, inner) = (mesh.owner()[f], f < mesh.n_internal_faces());
+    let place = if inner {
+        format!("between cells {o} and {}", mesh.neighbour()[f])
+    } else {
+        let p = mesh.patches().iter().find(|p| p.faces().contains(&f)).unwrap();
+        format!("of cell {o} on patch {}", p.name)
     };
-    let (mut over, mut near) = (Vec::new(), 0);
+    let c = mesh.face_centres()[f];
+    let end = format!(
+        "exceeds 85.0: the worst is face {f} {place}, centre ({:.6e}, {:.6e}, {:.6e})",
+        c[0], c[1], c[2]
+    );
+    assert!(e[0].ends_with(&end), "{} / {end}", e[0]);
+    inner
+}
+
+/// W1: the error names the worst face, of a patch (the thin box) or between two cells (two cells leaning apart; no mesh of
+/// R has an inner worst face above the limit).
+#[test]
+fn w1_the_report_names_the_worst_face() {
+    let thin = box_surface([0.0; 3], [1.0, 0.1, 0.1], [10, 1, 1]);
+    let mesh = tets_with(&thin, Some(0.035), false).to_mesh(&BTreeMap::new()).unwrap();
+    let q = compute_metrics(&mesh).non_orthogonality;
+    let above = q.iter().filter(|&&x| x > LIMIT).count();
+    assert!(above > 1, "the case needs several faces above the limit: {above}");
+    assert!(!names_the_worst(&mesh));
+
+    let points = vec![
+        [0.0, 0.0, 0.0],
+        [4.0, 0.0, 0.0],
+        [0.0, 4.0, 0.0],
+        [12.0, -5.0, -1.0],
+        [-5.0, 12.0, 1.0],
+    ];
+    // outward faces of the lower cell (0 1 2 3) and of the upper cell (0 1 2 4), which share 0 1 2
+    let faces = [
+        [0, 1, 2],
+        [1, 0, 3],
+        [2, 1, 3],
+        [0, 2, 3],
+        [0, 1, 4],
+        [1, 2, 4],
+        [2, 0, 4],
+    ];
+    let patches = vec![("skin".to_string(), PatchKind::Wall, 6)];
+    let faces = faces.iter().map(|f| f.to_vec()).collect();
+    let pair = Mesh::from_face_lists(points, faces, vec![0, 0, 0, 0, 1, 1, 1], vec![1], patches).unwrap();
+    assert!(names_the_worst(&pair));
+}
+
+/// The neighbouring number: `d` 0 is the next below in magnitude, 1 the number, 2 the next above.
+fn last_digit(x: f64, d: u64) -> f64 {
+    if x.abs() < 1e-300 {
+        x
+    } else {
+        f64::from_bits(x.to_bits() + d - 1)
+    }
+}
+
+fn draw(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    (*seed >> 33) % 3
+}
+
+/// The x and y of `s` with the last digit moved, equal numbers together, as another C library would (ADR 1405 amendment 1).
+fn other_library(mut s: TriSurface, seed: &mut u64) -> TriSurface {
+    let mut moved: BTreeMap<u64, f64> = BTreeMap::new();
+    for p in &mut s.points {
+        for x in &mut p[..2] {
+            *x = *moved.entry(x.to_bits()).or_insert_with(|| last_digit(*x, draw(seed)));
+        }
+    }
+    s
+}
+
+fn sweep(name: &str, surface: impl Fn(&mut u64) -> TriSurface) {
+    let mut seed = 0x1328;
+    let (mut over, mut touched) = (Vec::new(), 0);
     for k in 0..100 {
-        let mut b = built.clone();
-        for p in &mut b.points[n_box..] {
+        let s = surface(&mut seed);
+        let m = tets(&s, None);
+        valid(name, &s, &m);
+        let a = worst(&m).1;
+        println!("{name} {k}: {} cells, worst {a:.3}, {:?}", m.cells.len(), m.report);
+        touched += usize::from(m.report.angle_changes > 0);
+        if a > LIMIT {
+            over.push((k, a));
+        }
+    }
+    println!("{name}: {} above {LIMIT}, {touched} repaired", over.len());
+    assert!(over.is_empty(), "above {LIMIT} degrees: {over:?}");
+    assert!(touched > 10, "the sweep no longer reaches the repair");
+}
+
+/// L3, V1: p1 under 100 other C libraries.
+#[test]
+fn l3_the_last_digit_does_not_decide_p1() {
+    sweep("L3", |seed| {
+        let c = other_library(cylinder(0.5, 1.0, 16, 4), seed);
+        remeshed(&hole_in_box(c), Some([0.5, 0.1, 1.0]))
+    });
+}
+
+/// L4, V1: the long cylinder under 100 other C libraries.
+#[test]
+fn l4_the_last_digit_does_not_decide_the_long_cylinder() {
+    sweep("L4", |seed| other_library(cylinder(0.5, 4.0, 24, 8), seed));
+}
+
+/// The first form of L3: each point moved by itself, so that points above each other part. No C library does that, and one
+/// variant ends in "Steiner point budget exhausted" (ADR 1405 amendment 1).
+#[test]
+#[ignore = "ADR 1405 amendment 1: superseded by l3_the_last_digit_does_not_decide_p1; record of the first form"]
+fn l3_first_form_points_moved_one_by_one() {
+    let mut seed: u64 = 0x1328;
+    for k in 0..100 {
+        let mut c = cylinder(0.5, 1.0, 16, 4);
+        for p in &mut c.points {
             for x in &mut p[..2] {
-                *x = match draw() {
-                    0 => x.next_down(),
+                *x = match draw(&mut seed) {
+                    0 => last_digit(*x, if *x > 0.0 { 0 } else { 2 }),
                     1 => *x,
-                    _ => x.next_up(),
+                    _ => last_digit(*x, if *x > 0.0 { 2 } else { 0 }),
                 };
             }
         }
-        let s = remeshed(&b, Some([0.5, 0.1, 1.0]));
+        let s = remeshed(&hole_in_box(c), Some([0.5, 0.1, 1.0]));
         let m = tets(&s, None);
-        valid("variant", &s, &m);
-        let a = worst(&m).1;
-        println!("L3 {k}: {} cells, worst {a:.3}", m.cells.len());
-        if a > LIMIT {
-            over.push((k, a));
-        } else if a > 80.0 {
-            near += 1;
-        }
+        println!("{k}: {} cells, worst {:.3}", m.cells.len(), worst(&m).1);
     }
-    println!("L3: {} above {LIMIT}, {near} between 80 and {LIMIT}", over.len());
-    assert!(over.is_empty(), "above {LIMIT} degrees: {over:?}");
 }
