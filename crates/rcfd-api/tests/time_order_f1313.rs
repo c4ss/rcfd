@@ -559,6 +559,155 @@ fn the_block_case_steps_as_its_solver() {
     assert!(bits(&a) == bits(&b), "the case and its solver differ");
 }
 
+// ---- X, Q (ADR 1382, amendment 1) ------------------------------------------------------------------------------------
+
+/// X: TG from a flow of the same mesh, whose older level is that of the same run and not the exact one.
+#[test]
+#[ignore = "record of ADR 1382, amendment 1, run once: BDF2 on TG with the older level of its own mesh (a minute)"]
+fn x_older_level_of_the_mesh() {
+    let (fine, per) = (TG_DTS[3] / 8.0, 128);
+    let mut ok = true;
+    for n in [16, 32] {
+        let a = bdf2(0, true);
+        let mut s = tg_start(n, 0.0, a);
+        let start = state(&s);
+        let v = s.geom.mesh.cell_volumes().to_vec();
+        let mut before = Vec::new();
+        for k in 0..per {
+            before.push((s.u.values.clone(), s.phi.clone()));
+            s.step(fine);
+            if k == 0 {
+                // the rate of the mesh against that of the flow over the first fine step
+                let d = (-2.0 * TG_NU * fine).exp();
+                let exact = (
+                    start.0.iter().map(|u| u.map(|x| x * d)).collect(),
+                    start.1.iter().map(|p| p * d * d).collect(),
+                );
+                println!("X {n}: rates differ by {:.3e}", apart(&state(&s), &exact, &v)[0] / fine);
+            }
+        }
+        assert!(s.diverged.is_none() && outer_word(&s).0);
+        let flow = s.snapshot();
+        let ends: Vec<Fields> = TG_DTS
+            .iter()
+            .map(|&dt| {
+                let (u, phi) = &before[per - (dt / fine).round() as usize];
+                let mut s = tg_start(n, 0.0, a);
+                s.restore(&with_older(flow.clone(), Some((u, phi)), dt)).unwrap();
+                for _ in 0..(1.0 / dt).round() as usize {
+                    s.step(dt);
+                }
+                assert!(s.diverged.is_none() && outer_word(&s).0);
+                state(&s)
+            })
+            .collect();
+        let d: Vec<f64> = ends.windows(2).map(|w| apart(&w[0], &w[1], &v)[0]).collect();
+        let p = orders(&d);
+        ok &= met(
+            "X",
+            p[1] >= 1.9,
+            format!(
+                "TG {n}, d {:.3e} {:.3e} {:.3e}, order {:.3} {:.3} (1.9)",
+                d[0], d[1], d[2], p[0], p[1]
+            ),
+        );
+    }
+    assert!(ok);
+}
+
+/// One settled BDF2 step of the block from its developed flow: the solver after it.
+fn settled_step(
+    radial: usize,
+    flow: &Developed,
+    steps: usize,
+    correctors: usize,
+    tol: f64,
+    passes: usize,
+) -> Simulation {
+    let mut sim = block_sim(radial);
+    let s = sim.pimple_solver_mut().unwrap();
+    apply(&mut s.settings, Arm { correctors, ..CONV });
+    (s.settings.n_outer, s.settings.outer_pressure_tolerance) = (200, Some(tol));
+    s.settings.non_orth_correctors = passes;
+    let dt = PITCH / steps as f64;
+    let (u, phi) = &flow.before[FINE / steps - 1];
+    s.restore(&with_older(flow.state.clone(), Some((u, phi)), dt)).unwrap();
+    s.step(dt);
+    assert!(s.diverged.is_none());
+    sim
+}
+
+/// Q: a step whose outer iterations have settled does not depend on the number of pressure correctors.
+#[test]
+#[ignore = "record of ADR 1382, amendment 1, run once: a settled step with 2, 3 and 6 correctors (minutes)"]
+fn q_settled_step_whatever_the_correctors() {
+    let mut worst = 0.0f64;
+    for radial in [16, 32, 64] {
+        let flow = developed(radial);
+        for steps in [4, 32] {
+            for (tol, passes) in [(1e-12, 6), (1e-8, 6), (1e-12, 0)] {
+                let two = settled_step(radial, &flow, steps, 2, tol, passes);
+                let a = two.pimple_solver().unwrap();
+                let v = a.geom.mesh.cell_volumes();
+                for correctors in [3, 6] {
+                    let other = settled_step(radial, &flow, steps, correctors, tol, passes);
+                    let b = other.pimple_solver().unwrap();
+                    let e = apart(&state(a), &state(b), v);
+                    let far = |x: &[f64], y: &[f64]| x.iter().zip(y).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()));
+                    let flux = far(&a.phi, &b.phi) / a.phi.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                    let gap = |c: &usize| {
+                        (0..3)
+                            .map(|k| (a.u.values[*c][k] - b.u.values[*c][k]).powi(2))
+                            .sum::<f64>()
+                    };
+                    let c = (0..v.len()).max_by(|x, y| gap(x).total_cmp(&gap(y))).unwrap();
+                    let x = a.geom.mesh.cell_centres()[c];
+                    println!(
+                        "Q {radial}, P/{steps}, settled {tol:e}, {passes} passes, 2 against {correctors}: velocity {:.3e}, \
+                         pressure {:.3e}, flux {flux:.3e}, largest at r {:.4}{}{}",
+                        e[0],
+                        e[1],
+                        x[0].hypot(x[1]),
+                        outer_word(a).1,
+                        outer_word(b).1
+                    );
+                    if tol < 1e-10 && passes == 6 {
+                        worst = worst.max(e[0]);
+                    }
+                }
+            }
+        }
+    }
+    assert!(met(
+        "Q",
+        worst <= 1e-8,
+        format!("largest velocity distance {worst:.3e} (1e-8)")
+    ));
+}
+
+#[test]
+#[ignore = "record of ADR 1382, amendment 1, run once: B with two against six correctors (minutes)"]
+fn q_runs_record() {
+    let six = Arm { correctors: 6, ..BASE };
+    for n in STEPS {
+        let (a, b) = (
+            block_run(64, BASE, n, Start::Cold, false),
+            block_run(64, six, n, Start::Cold, false),
+        );
+        let e = measure(&a.at, &b.at, &a.volume);
+        println!(
+            "Q runs, {n} steps: base against six correctors {:.3e} {:.3e}",
+            e[0], e[1]
+        );
+    }
+    block_order(
+        "six correctors, settled",
+        Arm { correctors: 6, ..CONV },
+        Start::Cold,
+        false,
+    );
+}
+
 // ---- C, L -------------------------------------------------------------------------------------------------------------
 
 /// `steps` steps: seconds, pressure iterations, and whether the run stopped or passed twice the start's largest speed.
