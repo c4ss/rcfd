@@ -161,3 +161,61 @@ Warping inertia; the case key (F-625); load height on the harmonic and transient
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-23): results
+
+Local, Windows, release, 2 threads. Commits: b1f4c1014 (this registration), then the code and the tests, then one run of each row. Nothing above is changed, no limit was moved, no set-up had to be corrected.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| **M0** | 1e-4 | **4.247e-6** (`omega_0^2 = 2.333453717736e4`; before 5.219e-4) | yes |
+| **A**-S / C / F | 1e-2 | **1.853e-3 / 1.864e-3 / 1.852e-3** (before 2.264e-3 / 2.263e-3 / 2.259e-3) | yes |
+| M2 | 1e-4 | 4.10e-6, 4.45e-6 | yes |
+| O, 8 to 16, 16 to 32, 32 to 64 | at least 1.9 | 2.604, 2.202, 2.055 (errors 2.58e-5, 4.25e-6, 9.23e-7, 2.22e-7) | yes |
+| V | 1e-8 | 4.2e-10 at the most, over eight values | yes |
+| E | 1e-12 | 1.33e-15 | yes |
+| R | 1e-12 | 2.98e-16 | yes |
+| P | bits; above 0 | symmetric to the bit; 1.81e-4 | yes |
+| F, three set-ups, three modes | 1e-8 | 1.23e-11 at the most | yes |
+| H | 1e-8 | 2.45e-12 | yes |
+| HP | 1e-6 | 2.29e-9, the reciprocal changes sign | yes |
+| T | 1e-8 | 2.48e-11 | yes |
+| TP | 1e-8 | 5.44e-12 | yes |
+| B0 | bits | equal; the six `_bits` files pass unedited | yes |
+| B1 | pass, values as listed | all pass unedited; every moved value as in the table, to the last digit shown | yes |
+| N | above 1e-4 | 5.219e-4 | yes |
+| `baseline_hashes` | unchanged | 3 passed, 1 ignored (as before), nothing moved | yes |
+
+**Moved results.** The table "Results that change" holds as predicted. Measured new values: V1 2.333453717735e4 and 7.182275708828e4; `omega_0^2` at 32 and 64 elements 2.333438206361e4 and 2.333434934362e4; DM-1 0.2174, DM-2 0.2406, DM-3 2.22e-7; A 166.490009392, 161.053479095, 168.571223065. **No record was re-recorded and no existing test file was edited.** The ignored record `m0_unloaded_coupled_mass_known_miss` meets its limit when it is run (4.247e-6).
+
+**One sentence above is too narrow.** "Up to about 5e-4 with 16 elements over the span" holds for the first pair of modes. What counts is the number of elements per half-wave: the third lateral-torsional value of V1, two half-waves, went from 2.348774647e5 to 2.335202912e5, 2.9e-3 in frequency. The documentation says it that way.
+
+**Mutations**, each on a `git archive` copy with its own target folder; the unmutated copy passes. Six of six caught by the row registered for them:
+
+| Id | Patch beside the test | Registered row | Also |
+|---|---|---|---|
+| MU1 | `sa_beam_warping_mass_f678.mutation.patch` | M0 | A (V), M2, O, E, P (the old matrix is not symmetric to the bit), F, H, HP, T, TP |
+| MU2 | `..._coupling_sign` | A (0.32 to 0.36) | E, R, H, HP, TP; not M0, as registered |
+| MU3 | `..._no_node_shift` | R | all but B0, N, P |
+| MU4 | `..._no_y_offset` | M2 (1.0e-2, 5.9e-2) | E, R, F |
+| MU5 | `..._rotary_on_centroid` | E (7.7e-2) | A (V), M2, O, F, H, HP, T, TP |
+| MU6 | `..._dynamic_paths` | H (5.1e-3), T (4.5e-4) | HP, TP |
+
+**Other runs.** `rcfd-fem --lib` 17 passed, 1 ignored. `cargo clippy -p rcfd-fem --all-targets -- -D warnings`: one complaint about a type in the new test, corrected without a change of a value, then clean, and the 14 tests again pass. `scripts/fmt_check.py` over all crates: clean. `docs_site`: 2 passed. Every tracked mutation patch still applies. Not run: the rest of the `rcfd-fem` tests and the workspace.
+
+**Left as they are, for the lead**
+
+- *Saved states.* A `TransientState` made with the old mass is accepted by the new one, see "Stored results". Nothing in the repository saves one for a warping beam. The documentation tells users to start such a run again. A mark of the model in the file would touch every transient and is not done here.
+- *Axial force.* The fault named under "Not covered" is of the same size: a numpy model of the fork-supported column (`axial.py`, made after the runs) gives the library's present load, 607505.8 N, which is 1.35e-3 below the coupled closed form with shear flexibility (608325.7 N) at 16 elements, and 8.5e-6 with the consistent slope. Proposed as a follow-up; it changes buckling results, so it needs the maintainer.
+
+Size (actual): done; 0 further registrations; 0 heavy runs; 0 questions; the bytes read were not measured.
+
+**Decision by the rule: done.** Every row is met.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1389, 2026-12-23, done: the mass of a warping element with a shear-centre offset is built on the fields of its stiffness (v_c = v_s + z_0 phi, w_c = w_s - y_0 phi inside the element), by default, on the maintainer's approval of 2026-11-18. The lowest unloaded frequency of the fork-supported monosymmetric I of ADR 0553 is 4.2e-6 above the coupled closed form at 16 elements (before 5.2e-4, limit 1e-4); the pre-stressed frequencies of ADR 0597 are 1.85e-3 to 1.86e-3 below their references (limit 1e-2). Modes, pre-stressed modes, harmonic and transient responses of offset sections change, by about 5e-4 in frequency with 16 elements per half-wave; static and buckling results and sections without an offset keep their bits. No record in an existing test had to be re-recorded. 6 of 6 mutations caught. A TransientState saved with the old mass carries no mark of it.
+
+> Proposed new item: "Axial-force geometric stiffness of warping sections with a shear-centre offset on the element's own fields". Deps F-678. Acceptance: Every limit not stated here is registered in the ADR before the run. The axial-force part of the geometric stiffness of a warping element with a shear-centre offset takes the slope of the centroid line from v_c = v_s + z_0 phi inside the element (ADR 0553 D2 takes it from the centroid's nodal values and the section rotations); the lowest flexural-torsional buckling load of the fork-supported ADR 0553 monosymmetric I under axial force equals the coupled closed form with shear flexibility, derived in the ADR, within 1e-4 at 16 elements; sections without an offset bit-identical. It changes buckling results of offset columns, so it needs the maintainer's approval first.
