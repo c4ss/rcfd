@@ -87,3 +87,9 @@ T gave 3 of 5. No limit and no product code changes. Both failures are in E4 (P2
 - **The text of the record was assumed wrongly.** A mesh of 86 degrees fails the quality check, whose text (`mesh error: ...`) comes before that of the rule, on the base too. The test expects that text now. No other rule of error level reaches a run: the case refuses them when it is read (ADR 1390 amendment 1; SV007 tried here by hand).
 
 Not reached in the first run: E6, E7 in process and the end of E4. All rows are judged by the corrected run.
+
+## Amendment 2, 2026-12-23, written after the first run of U and before the corrected one
+
+T gave 5 of 5 in its corrected run. U gave 36 differences in 825 comparisons. All read, they are of two kinds, and both are in the script, not in the products: the names of the two working folders (inside JSON text that is escaped twice, and in the hash of a `study.json` that holds the path), and the time stamp `recorded_at_ms` of the ledger entry. No limit changes.
+
+The script now runs both sides in a folder of one name, one after the other, and sets that time stamp to 0 too. In the journal the hashes of the files of the refused case are left out: the message of its record names the run (`runs/<id>`), so they differ with every run. The files themselves are compared with the run ids made equal.
