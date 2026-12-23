@@ -42,8 +42,9 @@ fn verdict(ok: bool) -> &'static str {
     }
 }
 
-/// 20 cancels spread over the check of `toml`.
-fn spread(row: &str, toml: &str) {
+/// 20 cancels spread over the check of `toml`. A check that has answered before its cancel was sent tells nothing about a stop:
+/// with `retakes` it gives the new uncancelled time, and the same place is tried again, that many times at most.
+fn spread(row: &str, toml: &str, retakes: usize) {
     let dir = scratch(&format!("f1303-{row}"));
     let case = dir.join("big.toml");
     std::fs::write(&case, toml).unwrap();
@@ -52,35 +53,47 @@ fn spread(row: &str, toml: &str) {
     let t0 = Instant::now();
     s.tool(&json!("whole"), "check_case_headless", args.clone());
     let whole = s.answer(&json!("whole"), 4 * LONG).expect("answers").1;
-    let t = t0.elapsed().as_secs_f64();
+    let mut t = t0.elapsed().as_secs_f64();
+    let first = t;
     assert_eq!(whole["result"]["isError"], false, "{whole}");
     let (mut good, mut longest) = (0, 0.0f64);
-    for k in 0..20 {
-        let (id, after) = (json!(k), json!(format!("after {k}")));
+    let (mut k, mut taken) = (0, 0);
+    while k < 20 {
+        let (id, after) = (json!(format!("{k} {taken}")), json!(format!("after {k} {taken}")));
+        let began = Instant::now();
         s.tool(&id, "check_case_headless", args.clone());
         std::thread::sleep(Duration::from_secs_f64(t * (k as f64 + 0.5) / 20.0));
+        let sent = Instant::now();
         s.cancel(&id);
         s.send(&after, "ping", json!({}));
         s.answer(&after, 4 * LONG).unwrap();
+        let answered = s.answered(&id).then(|| s.answer(&id, LONG).unwrap().0);
+        if let Some(at) = answered.filter(|at| taken < retakes && *at < sent) {
+            let was = std::mem::replace(&mut t, at.duration_since(began).as_secs_f64());
+            println!("  answered before its cancel: the check takes {t:.1} s now, not {was:.1} s; taken again");
+            taken += 1;
+            continue;
+        }
         let r = s.record(&id);
         let stop = r
             .first()
             .and_then(|r| r["stopped_after_ms"].as_f64())
             .unwrap_or(f64::NAN);
-        let ok = r.len() == 1 && r[0]["state"] == "running" && !s.answered(&id) && stop <= STOP_MS;
+        let ok = r.len() == 1 && r[0]["state"] == "running" && answered.is_none() && stop <= STOP_MS;
         println!(
             "  cancelled at {:.1} s: stopped after {stop} ms, answered {}: {}",
             t * (k as f64 + 0.5) / 20.0,
-            s.answered(&id),
+            answered.is_some(),
             verdict(ok)
         );
         good += ok as usize;
         longest = longest.max(stop);
+        (k, taken) = (k + 1, 0);
         // what was set aside is freed before the next one
         std::thread::sleep(Duration::from_secs(3));
     }
     println!(
-        "{row}: {t:.1} s uncancelled; {good} of 20 without an answer and within {STOP_MS} ms, the longest {longest} ms: {}",
+        "{row}: {first:.1} s uncancelled; {good} of 20 without an answer and within {STOP_MS} ms, the longest {longest} ms: {}",
         verdict(good == 20)
     );
     assert_eq!(good, 20);
@@ -89,13 +102,19 @@ fn spread(row: &str, toml: &str) {
 #[test]
 #[ignore = "ADR 1384 A1, a heavy record: 21 checks of 1.5 million cells, about 10 minutes"]
 fn a1_a_steady_check_of_a_large_case_stops_anywhere() {
-    spread("A1", &cavity(SIDE, STEADY));
+    spread("A1", &cavity(SIDE, STEADY), 0);
 }
 
 #[test]
 #[ignore = "ADR 1384 A2, a heavy record: 21 checks of 1.5 million cells, about 45 minutes"]
 fn a2_a_transient_check_of_a_large_case_stops_anywhere() {
-    spread("A2", &transient("piso", SIDE, ""));
+    spread("A2", &transient("piso", SIDE, ""), 0);
+}
+
+#[test]
+#[ignore = "ADR 1384 amendment 5, A2b, a heavy record: 21 checks of 1.5 million cells, about 45 minutes"]
+fn a2b_a_transient_check_stops_anywhere_at_a_changing_load() {
+    spread("A2b", &transient("piso", SIDE, ""), 3);
 }
 
 fn copy(from: &Path, to: &Path, cases: &mut Vec<PathBuf>) {

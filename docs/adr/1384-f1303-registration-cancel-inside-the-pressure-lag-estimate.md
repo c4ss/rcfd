@@ -118,3 +118,9 @@ A10 ran once. All 9 run events are equal and hold the estimate (2.25 to 32.57), 
 ## Amendment 4 (2026-12-23, before the repeated runs)
 
 All registered checks have run on 9f672a774 and its instrumented copy and met their limits; the numbers go into the addendum. Q1 then found that `crates/rcfd-api/tests/f885_check_h_outer_record.mutation.patch` no longer applies: the look at the start of an outer iteration (D1) stands in the lines it is anchored to. The patch is not edited. The look moves past the hook's block, a few lines down in the same iteration. The decision rule asks for all checks on one commit, so A1 to A8, A10 (its event half), A10b, Y1 and Y2 run once more on the commit with the moved look, with the limits as they are. Both sets of numbers are reported and both must meet the limits. A9 decides nothing and is not repeated.
+
+## Amendment 5 (2026-12-23, after the repeated A2, before the corrected run)
+
+The repeated A2 missed. At its start a check took 423 s, under full load, and the places of the 20 cancels are fractions of that one time. Then the load fell, the check became shorter than the later places, and it had answered before the cancel was sent. Those rows say nothing about a stop. The 14 cancels that met a running check all stopped it, after 792 ms at the longest. The set-up is defective: it takes the length of the check for constant on a shared machine. The run stays recorded as missed and its test stays as it is.
+
+- **A2b** (in place of the repeated A2; same case, same 20 places, same limit). When a check has answered before its cancel was sent, its duration becomes the new uncancelled time and the same place is tried again, three times at most. An answer after the cancel was sent counts as missed, and so does a place without a stop after three more tries. Every retake is printed. Test `a2b_a_transient_check_stops_anywhere_at_a_changing_load`; A1 and A2 take no retakes.
