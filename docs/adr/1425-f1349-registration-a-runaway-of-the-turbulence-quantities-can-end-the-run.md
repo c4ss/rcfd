@@ -67,3 +67,55 @@ For MC, S5 has a second part: k is set outside its range just before the step in
 ## Not covered
 
 A default of `true`; a stop on low values; a stop for the library without `Simulation`; the exit of a run that ran away without the key, which stays as it is.
+
+
+## Addendum 1 (2026-12-23): results
+
+Library of the runs: f7b772330, the only library commit.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| S1 | `diverged`, 6, 23, the sentence; equal bits | so: omega 2.553e10 at step 23; velocity, p, k, omega and nut equal bit for bit to 23 steps without the key | yes |
+| S2 | `diverged`, 6, 3, the sentence | so: omega 1.542e12 at iteration 3 | yes |
+| S3 | iteration 6, named | k, omega, epsilon, nuTilda, each at iteration 6 | yes |
+| S4 | `diverged`, 6 | so, with 3 iterations allowed and with `max_steps` 3 | yes |
+| S5 | equal, the guard's | Courant guard at step 18 with and without the key; in one step with a runaway of k (step 17) the guard's message stays | yes, second part at the fifth form, see below |
+| S6 | as stated | so, in all three calls | yes, after a repair, see below |
+| S7 | equal | equal | yes |
+| S8 | goes on, no failure | 20 iterations with `tvd_van_leer` | yes |
+| C1 | 6, the sentence | S1: 6 (0 without the key); S2: 6 (5 without) | yes |
+| B1 | equal bytes | 18 of 18; no file has an echo of the case, so nothing was left out of the comparison | yes |
+| B2 | equal bytes | 21 of 21, the standard error too | yes |
+| H | as stated | so; base value d3bf00074c6e0476 | yes |
+| B3 | 0 failed | rcfd-api with its lib tests 1108 passed (the 8 new ones among them), rcfd-cli 54, rcfd-mcp 318 and 1 failed, rcfd-workspace 46, rcfd-runner 11, `docs_site` 2, the Studio's four test files on the schema and the inventory 38. The one failure, `structural_run_f990`, asks for `rcfd-solid-run.exe`, which this build folder did not have; with it built the test passes | yes, see left |
+| F | 0 failed | the merge has no conflict; the 8 tests here, 6 and 6 of the two files of F-1336 pass, see below | yes |
+| Q | clean | rustfmt and clippy clean; `process_report.py --check` names `docs/adr/index.md` only; all 538 tracked mutation patches still apply | yes |
+
+**Mutations.** Six of six caught; the control passed first in the same copy. MA: S2, S3, S6, S8. MB: H. MC: S5. MD: S7. ME: S1, S2. MF: S6. MB and ME are committed beside the test.
+
+**Additive edits of generated files.** One row and its counts in the Studio's `inventory.json`, and the counts in `docs/studio-coverage.md`, both written by `npm run capabilities` from this engine. No other list or golden needed an edit.
+
+**By clause.** (a) S1 to S6, S8, C1. (b) S1, S2. (c) B1, S7. (d) B2, H, B3. (e) F.
+
+**Deviations.**
+
+- **S6 failed in its first run**: `run.wait` returned before the `error` event was there, because the worker set the state first. The event now goes first for this end. The older ends of the worker have the same order still and are not changed here.
+- **The second part of S5 needed five forms** to get both ends into one step; no limit was changed. With k at 1e15 the flow became so viscous that the guard did not trip and the runaway rightly ended the run (forms one and four); omega at 1e15, and k in one cell only, were back in range after the step (two and three). In the last one the rotor jumps by about 50 rad in step 17. An intermediate try of that form had the jump one step before k was set; it passed and was corrected, since it did not show what it says.
+- **Row F failed in its first run**, 3 tests of F-1336 and S6: the build folder was that of the mutations, and cargo took the library of the last one, MF, for current, since the files of the merged copy were older. After a touch of all sources the same copy passed.
+- The hand-written inventory row lacked the counts; four tests of the Studio failed until the file was generated.
+
+Size (actual): done; 0; 1; 0; about 450000
+
+**Decision by the rule: done.**
+
+**Not shown.** The end was run in the library, the program and the service, not in the Studio's window. The stop on a value that is not finite is held by the watch's own test of ADR 1415; no run of this item ends that way. The library's `Simulation` ends at a runaway only if the step has no residual that is not finite (D3).
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1425, 2026-12-23. The new key turbulence.stop_on_runaway, false by default, ends a steady or transient run at the first iteration or step after which k, omega, epsilon or nuTilda is outside the range of ADR 1415, or a turbulence quantity is not finite: state diverged, exit code 6 and the sentence of ADR 1415 as the reason, with a divergence record of kind turbulence_range. The sliding annulus ends at step 23 and the steady channel at iteration 3, also when that iteration is the last one allowed. If the same step ends with a message of its own, such as that of the Courant guard, that message stays. A session of the service ends as failed with the sentence. The coarse pre-solve of initial.method ignores the key. In 18 runs in range (three models, three schemes, steady and transient) every output file is the same byte for byte with and without the key; without it the files, the hash and the text of a case are those of the base. It merges cleanly with F-1336 and the tests of both pass together. Six of six mutations caught.
