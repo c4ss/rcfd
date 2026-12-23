@@ -168,3 +168,31 @@ If a state is kept in one case and refused in another, the state is refused as a
 **Mutation** MU6 becomes: a refused run writes its file (R1b); MU7 is added: no `meta.not_held` (R1a).
 
 Decision rule: unchanged, with clause c as amended.
+
+## Amendment 2 (2026-12-23, after rows C and M1 were run on the program of d73ce1749; still no code of F-1317)
+
+Rows C1 to C7 and M1 ran once and stay as recorded (`log/03-measure.log`; the numbers go to the addendum). Four of my cases could not show what they were for. I looked at them again with a separate diagnosis (`log/04-diagnose.log`), then wrote this. **No limit and no rule changes.** The replacements were chosen after seeing the first results, so this is a second attempt at those rows and is reported as one.
+
+| Row | What was run | Why it shows nothing |
+| --- | --- | --- |
+| C1 scalar with an inlet | inlet 1, nothing else fixed | the solution is c = 1 everywhere, and the residual is divided by the variation of c: it stays near 5e-3. By the rule the row says "refused", although both runs differ by 6.7e-16 |
+| C2 autocatalytic | A + B to 2 B | the run without any B at the start reaches the same burning state, so the case has one reachable solution, not two |
+| M1 vent | loss coefficient 2 | the uninterrupted run diverges (1e17 at 40 iterations) |
+| M1 adaptive correctors | cavity, dt 0.01 | the count never changes, so nothing is lost |
+
+My comparison also turned a value that is not a number into "0"; the ends of "vent" and "scalar, closed" in that log are therefore void. The program is corrected: such a value counts as infinite.
+
+**C1, closed cavity**: stands as run, *refused*. The scalar without any fixed value drifts in the uninterrupted run too (from 0.5 to -5.6e31 in 2000 iterations), a fault of the steady scalar solve that this item does not touch; it goes to the lead as a finding.
+
+**C7 (mixing plane, transient)**: the row named no end time, which is my omission. Measured: 7.3e-2 one step after the stop, 9.9e-5 after 40, 4.4e-15 after 200, when the flow has become steady. The answer of a transient run is its course, and for every end time up to 40 steps the limit of 1e-8 is missed. *Refused*, as expected; a judgement, open to the lead's objection.
+
+Second attempts, one run each, same limits:
+
+| Row | Case | Decision |
+| --- | --- | --- |
+| C1b | the channel with inlet 1 and walls 0 | the rule of amendment 1; it decides for scalars with a fixed value somewhere |
+| C2b | A + 2 B to 3 B, rate about 100 per second, which cannot start without B. First two uninterrupted runs, B 0 and 0.5 at the start, to show two solutions; then the comparison of row C for B = 0.05, 0.10 to 0.50 at the start | one start that ends above 1e-8 refuses chemistry. If the two runs end in the same state, the case shows nothing about several solutions, and chemistry keeps its file with a note that says so |
+| M1 vent | the first of the loss coefficients 0.5, 0.2, 0.1, 0.05 whose uninterrupted run converges | measured |
+| M1 correctors | cavity, nu 0.1, the first dt of 0.05, 0.1, 0.2, 0.5 whose corrector count rises above `n_correctors` | measured |
+
+**Decided by the first run**: two-way particles (1.3e-11), steady mixing plane (1.7e-10), P1 radiation (1.0e-15), electric potential (6.5e-16) and chemistry with one solution (2.2e-16): *kept with the note*. Dynamic mesh: the file is written and then refused by the case that wrote it ("checkpoint was written for a different mesh"): *refused*.
