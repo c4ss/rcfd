@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_roof_snap_back_f798 f4_shell4_16_against_table_9d
+diff --git a/crates/rcfd-fem/src/shell_corot.rs b/crates/rcfd-fem/src/shell_corot.rs
+index 2e115c5..a13a04b 100644
+--- a/crates/rcfd-fem/src/shell_corot.rs
++++ b/crates/rcfd-fem/src/shell_corot.rs
+@@ -600,7 +600,7 @@ fn evaluate_in(c: &Corotated, ue: &[f64], want: Want) -> Result<Evaluated> {
+             };
+             let (e1, e2) = (&c.axes0[0], &c.axes0[1]);
+             let eps = [
+-                along(e1, &hx).add(&v_dot(&hx, &hx).scale(0.5)),
++                along(e1, &hx).add(&v_dot(&hx, &hx).scale(0.45)),
+                 along(e2, &hy).add(&v_dot(&hy, &hy).scale(0.5)),
+                 along(e1, &hy).add(&along(e2, &hx)).add(&v_dot(&hx, &hy)),
+             ];
