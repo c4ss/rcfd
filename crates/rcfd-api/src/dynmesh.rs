@@ -564,10 +564,10 @@ pub fn schema() -> Schema {
                 )
                 .field(
                     "limit_face_angle",
-                    Schema::boolean(false)
+                    Schema::boolean(true)
                         .hash_omit_default()
                         .write_omit_default()
-                        .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed. false = the mesh as the mesher leaves it"),
+                        .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed (default). false = the mesh as the mesher leaves it"),
                 ),
         )
 }

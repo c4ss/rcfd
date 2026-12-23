@@ -21,6 +21,7 @@ fn input(name: String, s: TriSurface, size: Option<f64>, quality_sweeps: usize) 
     let o = TetOptions {
         size,
         quality_sweeps,
+        limit_face_angle: false,
         ..TetOptions::default()
     };
     Input { name, s, o }

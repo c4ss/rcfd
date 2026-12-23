@@ -72,11 +72,14 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   gives minimum dihedral 17.7 degrees and radius-edge fraction 1.0 from the STL file, 16.3 degrees and 0.997 from the in-code
   surface.
 * The 85 degree limit (F-1328, ADR 1405). `check_mesh` rejects a mesh with a face above 85 degrees non-orthogonality; its error
-  names the worst face, its cells or patch, and its centre. The default mesh of `tetrahedralize` can have such faces. With
-  `TetOptions::limit_face_angle: true`, or `limit_face_angle = true` in `[dynamic_mesh.remeshing]` of a case, a refined mesh that
+  names the worst face, its cells or patch, and its centre. By default `tetrahedralize` repairs such a mesh; `false` in
+  `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
   misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
   the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
   `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
+  The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
+  its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
+  restart file of the old mesh is refused on the new one.
 * The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
   last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry

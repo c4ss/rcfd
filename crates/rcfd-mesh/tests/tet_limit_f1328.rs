@@ -1,4 +1,4 @@
-//! F-1328 (ADR 1405): with `TetOptions::limit_face_angle` the default tet mesh keeps the 85 degree limit of `check_mesh` on every system. The set R of fourteen
+//! F-1328 (ADR 1405): the default tet mesh keeps the 85 degree limit of `check_mesh` on every system. The set R of fourteen
 //! default meshes, the last-digit sweep P and the limits are those registered in ADR 1405.
 
 use rcfd_core::vec3::{cross, dot, sub, Vec3};
@@ -227,9 +227,9 @@ fn b1_a_mesh_within_the_limit_is_not_touched() {
     assert!(within >= 7);
 }
 
-/// K4: the repair is opt-in; default options give the mesh without it, for the members above the limit too.
+/// K4: the repair is on by default.
 #[test]
-fn k4_default_options_do_not_repair() {
+fn k4_default_options_repair() {
     for r in set_r() {
         let s = remeshed(&r.built, r.remesh);
         let opt = TetOptions {
@@ -237,7 +237,7 @@ fn k4_default_options_do_not_repair() {
             ..TetOptions::default()
         };
         let m = tetrahedralize(&s, &opt).expect("tetrahedralize");
-        assert_eq!(tet_digest(&m), tet_digest(&tets_with(&s, r.size, false)), "{}", r.name);
+        assert_eq!(tet_digest(&m), tet_digest(&tets_with(&s, r.size, true)), "{}", r.name);
     }
 }
 
