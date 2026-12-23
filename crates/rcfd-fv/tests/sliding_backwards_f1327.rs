@@ -130,6 +130,9 @@ const TORQUE: f64 = 1.7;
 /// Largest balances of C1 over the steps: volume, flux taken over, continuity, wrap pairs.
 type Balance = [f64; 4];
 
+/// A motion: its name, its angle, the steps, the least and the largest image.
+type Row = (&'static str, fn(f64) -> f64, usize, [i64; 2]);
+
 struct Run {
     s: PimpleSolver,
     join: SlidingJoin,
@@ -312,7 +315,7 @@ fn m1_a_prescribed_backward_motion_is_the_mirror_of_the_forward_one() {
     let rounding = |t: f64| 1e-9 * t / DT;
     let far = |t: f64| 2.0 * t;
     let there_and_back = |t: f64| 1.4 * (2.0 * t).sin();
-    let motions: [(&str, fn(f64) -> f64, usize, [i64; 2]); 3] = [
+    let motions: [Row; 3] = [
         ("1e-9 a step", rounding, 40, [0, 0]),
         ("3.2 pitches", far, 168, [-3, 0]),
         ("a reversal", there_and_back, 314, [-1, 1]),
