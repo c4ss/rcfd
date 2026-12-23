@@ -30,6 +30,8 @@ struct Arm {
     outer: usize,
     correctors: usize,
     rc: bool,
+    /// `solver.component_diagonal = "corrected"` (amendment 2).
+    split: bool,
 }
 
 const fn bdf2(outer: usize, rc: bool) -> Arm {
@@ -38,6 +40,7 @@ const fn bdf2(outer: usize, rc: bool) -> Arm {
         outer,
         correctors: 2,
         rc,
+        split: false,
     }
 }
 
@@ -46,6 +49,7 @@ const EULER: Arm = Arm {
     outer: 0,
     correctors: 2,
     rc: true,
+    split: false,
 };
 /// The case defaults with BDF2: `piso`, one outer iteration.
 const USER: Arm = bdf2(1, false);
@@ -57,6 +61,7 @@ fn apply(s: &mut PimpleSettings, a: Arm) {
     s.time_scheme = a.scheme;
     s.n_correctors = a.correctors;
     s.rhie_chow_step_consistent = a.rc;
+    s.component_diagonal = a.split;
     (s.alpha_u, s.alpha_p) = (1.0, 1.0);
     (s.n_outer, s.outer_pressure_tolerance) = if a.outer == 0 {
         (CAP, Some(1e-8))
@@ -301,9 +306,13 @@ struct Developed {
 }
 
 fn developed(radial: usize) -> Developed {
+    developed_with(radial, bdf2(0, true))
+}
+
+fn developed_with(radial: usize, a: Arm) -> Developed {
     let mut sim = block_sim(radial);
     let s = sim.pimple_solver_mut().unwrap();
-    apply(&mut s.settings, bdf2(0, true));
+    apply(&mut s.settings, a);
     let mut before = Vec::new();
     for _ in 0..2 * FINE {
         before.insert(0, (s.u.values.clone(), s.phi.clone()));
@@ -508,6 +517,30 @@ fn b_meshes_record() {
 }
 
 #[test]
+#[ignore = "record of ADR 1382, amendment 2, run once: base on 32, 64 and 128 cells with the corrected diagonal (minutes)"]
+fn k_meshes_record() {
+    let runs = [32, 64, 128].map(|n| block_run(n, split(BASE), 8, Start::Cold, false));
+    let e = [0, 1].map(|i| measure(&halved(&runs[i + 1], &runs[i]), &runs[i].at, &runs[i].volume));
+    println!(
+        "K meshes, base, cold: 32 to 64 {:.3e} {:.3e}, 64 to 128 {:.3e} {:.3e}, growth {:.3} {:.3}",
+        e[0][0],
+        e[0][1],
+        e[1][0],
+        e[1][1],
+        e[1][0] / e[0][0],
+        e[1][1] / e[0][1]
+    );
+}
+
+#[test]
+#[ignore = "record of ADR 1382, amendment 2, run once: B turning with the corrected diagonal (minutes)"]
+fn k_turning_record() {
+    for (name, a) in DEVELOPED_FROM {
+        block_order(&format!("turning, corrected, {name}"), split(a), Start::Cold, true);
+    }
+}
+
+#[test]
 #[ignore = "record of ADR 1382, run once: B turning as a whole (minutes)"]
 fn bt_turning_record() {
     for (name, a) in DEVELOPED_FROM {
@@ -706,6 +739,113 @@ fn q_runs_record() {
         Start::Cold,
         false,
     );
+}
+
+// ---- K (ADR 1382, amendment 2) ---------------------------------------------------------------------------------------
+
+/// `a` with `solver.component_diagonal = "corrected"`.
+fn split(a: Arm) -> Arm {
+    Arm { split: true, ..a }
+}
+
+/// K1: with the corrected component diagonal a settled step does not depend on the number of pressure correctors.
+#[test]
+#[ignore = "record of ADR 1382, amendment 2, run once: Q with the corrected component diagonal (minutes)"]
+fn k1_settled_step_with_the_corrected_diagonal() {
+    let mut worst = 0.0f64;
+    for radial in [16, 32, 64] {
+        let flow = developed_with(radial, split(bdf2(0, true)));
+        for steps in [4, 32] {
+            let dt = PITCH / steps as f64;
+            let one = |correctors: usize, tol: f64| {
+                let mut sim = block_sim(radial);
+                let s = sim.pimple_solver_mut().unwrap();
+                apply(
+                    &mut s.settings,
+                    Arm {
+                        correctors,
+                        ..split(CONV)
+                    },
+                );
+                (s.settings.n_outer, s.settings.outer_pressure_tolerance) = (200, Some(tol));
+                let (u, phi) = &flow.before[FINE / steps - 1];
+                s.restore(&with_older(flow.state.clone(), Some((u, phi)), dt)).unwrap();
+                s.step(dt);
+                assert!(s.diverged.is_none());
+                (state(s), outer_word(s), s.geom.mesh.cell_volumes().to_vec())
+            };
+            // the distance at the tighter tolerance that settles
+            let mut last = [f64::INFINITY; 2];
+            for tol in [1e-8, 1e-10] {
+                let two = one(2, tol);
+                for (i, correctors) in [3, 6].into_iter().enumerate() {
+                    let other = one(correctors, tol);
+                    let e = apart(&two.0, &other.0, &two.2);
+                    println!(
+                        "K1 {radial}, P/{steps}, settled {tol:e}, 2 against {correctors}: velocity {:.3e}, pressure {:.3e}{}{}",
+                        e[0], e[1], two.1 .1, other.1 .1
+                    );
+                    if two.1 .0 && other.1 .0 {
+                        last[i] = e[0];
+                    }
+                }
+            }
+            worst = worst.max(last[0]).max(last[1]);
+        }
+    }
+    assert!(met(
+        "K1",
+        worst <= 1e-8,
+        format!("largest velocity distance {worst:.3e} (1e-8)")
+    ));
+}
+
+/// K2: BDF2 is second order on the block with the corrected component diagonal; K3 and the runs beside them.
+#[test]
+#[ignore = "record of ADR 1382, amendment 2, run once: the order of B with the corrected component diagonal (minutes)"]
+fn k2_order_with_the_corrected_diagonal() {
+    let flow = developed_with(64, split(bdf2(0, true)));
+    let (p, _) = block_order(
+        "corrected, conv + rc, developed, exact first",
+        split(bdf2(0, true)),
+        Start::From(&flow, true),
+        false,
+    );
+    let ok = met(
+        "K2",
+        p.iter().all(|x| *x >= 1.9),
+        format!("B corrected, order {:.3} {:.3} (1.9)", p[0], p[1]),
+    );
+    for (name, a) in [
+        ("base", BASE),
+        ("user", USER),
+        ("base + rc", bdf2(2, true)),
+        ("conv + rc", bdf2(0, true)),
+    ] {
+        block_order(&format!("corrected, {name}, cold"), split(a), Start::Cold, false);
+    }
+    let six = Arm { correctors: 6, ..BASE };
+    let energy = |r: &Run, t: usize| -> f64 {
+        let u = &r.at[t].0;
+        u.iter()
+            .zip(&r.volume)
+            .map(|(u, v)| v * (u[0] * u[0] + u[1] * u[1]))
+            .sum()
+    };
+    let run = |a: Arm| block_run(64, a, 32, Start::Cold, false);
+    let (with, without) = (run(split(six)), run(six));
+    let time = (TURNS - 1) as f64 * PITCH;
+    let rate = |r: &Run| (energy(r, 0) / energy(r, TURNS - 1)).ln() / time;
+    let sink = (rate(&without) - rate(&with)) / (2.0 * 4.0 * 0.01 / 0.01 / 3.0);
+    met(
+        "K3",
+        (0.8..=1.2).contains(&sink),
+        format!("sink over the derived one {sink:.3} (0.8 to 1.2)"),
+    );
+    let (with, without) = (run(split(BASE)), run(BASE));
+    let e = measure(&without.at, &with.at, &with.volume);
+    println!("K base, 32 steps: averaged against corrected {:.3e} {:.3e}", e[0], e[1]);
+    assert!(ok);
 }
 
 // ---- C, L -------------------------------------------------------------------------------------------------------------
