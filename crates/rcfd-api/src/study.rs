@@ -794,7 +794,7 @@ fn run_point_inner(
             return;
         }
     };
-    let q = crate::dynmesh::check_case_mesh(&case, &sim.geom.mesh);
+    let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
     if let Some(r) = rules {
         let facts = crate::rules::SimFacts::of(&sim);
         r.file(
@@ -803,6 +803,7 @@ fn run_point_inner(
         );
     }
     if !q.is_ok() {
+        let q = crate::dynmesh::name_limit_key(&case, q);
         row.exit_code = exit::BAD_MESH;
         row.message = format!("mesh error: {}", q.errors.join("; "));
         return;

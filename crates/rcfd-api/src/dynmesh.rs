@@ -62,10 +62,17 @@ pub const REMESHING: &str = "dynamic_mesh.remeshing";
 /// The key that repairs a tetrahedral mesh with a face above 85 degrees (F-1328, ADR 1405 D9).
 const LIMIT_FACE_ANGLE: &str = "dynamic_mesh.remeshing.limit_face_angle";
 
-/// [`rcfd_mesh::quality::check_mesh`] of the mesh of `case`. When the mesh misses the limit and the case makes it with the
-/// tetrahedral mesher without the repair, the error names the key (ADR 1405 D10).
+/// [`rcfd_mesh::quality::check_mesh`] of the mesh of `case`, with [`name_limit_key`].
 pub fn check_case_mesh(case: &Case, mesh: &rcfd_mesh::Mesh) -> rcfd_mesh::quality::QualityReport {
-    let mut q = rcfd_mesh::quality::check_mesh(mesh);
+    name_limit_key(case, rcfd_mesh::quality::check_mesh(mesh))
+}
+
+/// When the mesh of `case` misses the angle limit and the case makes it with the tetrahedral mesher without the repair, the
+/// error of its report names the key (ADR 1405 D10).
+pub(crate) fn name_limit_key(
+    case: &Case,
+    mut q: rcfd_mesh::quality::QualityReport,
+) -> rcfd_mesh::quality::QualityReport {
     let limit = rcfd_mesh::quality::Thresholds::default().non_orthogonality_error;
     if q.max_non_orthogonality > limit && remeshing_written(case) && !get_b(case, LIMIT_FACE_ANGLE) {
         if let Some(e) = q.errors.iter_mut().find(|e| e.starts_with("max non-orthogonality")) {
@@ -99,13 +106,15 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     let opt = TetOptions {
         size: Some(h0),
         quality_sweeps: 3,
-        // F-1328, ADR 1405 D9
-        limit_face_angle: get_b(case, LIMIT_FACE_ANGLE),
         ..TetOptions::default()
     };
     let tm = tetrahedralize(
         &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
-        &opt,
+        // F-1328, ADR 1405 D9
+        &TetOptions {
+            limit_face_angle: get_b(case, LIMIT_FACE_ANGLE),
+            ..opt
+        },
     )
     .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
     // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
