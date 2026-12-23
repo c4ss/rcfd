@@ -1134,7 +1134,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (307)
+## Records with no item in the file name (308)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1440,6 +1440,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1407](1407-f1334-registration-the-design-tools-show-the-rule-diagnostics.md) | F-1334 registration: the design tools show the rule diagnostics | REGISTERED | 2026-12-23 | 1 |  |
 | [1408](1408-f1335-registration-the-pre-run-pressure-lag-estimate-stops-when-settled.md) | F-1335 registration: the pre-run pressure-lag estimate stops when its question is settled | REGISTERED | 2026-12-23 | 1 |  |
 | [1412](1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md) | F-1338 registration: the small 120 mm fan with an outlet in radial equilibrium, mesh study and stall point | REGISTERED | 2026-12-23 | 5 |  |
+| [1413](1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md) | F-1339 registration: the outlet for a fan that blows into a free room | REGISTERED | 2026-12-23 | 1 |  |
 | [1414](1414-f1332-registration-sv306-from-the-growth-of-the-pressure-mode.md) | F-1332 registration: SV306 from the growth of the pressure mode itself |  |  | 3 |  |
 | [1415](1415-f1340-registration-a-runaway-of-the-turbulence-quantities-is-reported.md) | F-1340 registration: a runaway of the turbulence quantities is reported | REGISTERED | 2026-12-23 | 1 |  |
 | [1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md) | F-1343 registration: a full gate on Linux, weekly and before a release | REGISTERED | 2026-12-23 | 1 |  |

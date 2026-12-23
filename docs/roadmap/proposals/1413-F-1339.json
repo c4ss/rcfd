@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1413",
+  "item": "F-1339",
+  "base": "11a70ef553623f834f90bf63c0f3945f1fa3538c",
+  "status": "partial",
+  "note": "ADR 1413, 2026-12-23, partial: the small 120 mm fan blowing into a free room, computed as two domains that exchange profiles at the frame's exit plane (mesh C, upwind). Static rise into the room 18.7 Pa after four rounds against 15.6 Pa with the short duct and radial equilibrium; torque the same within 0.2 percent; backflow 13 against 1.3 percent. The exchange did not come to rest: the last round still moved the rise by 2.1 Pa. The expected 30 Pa, the duct's result read with the pressure at the casing, is refuted. A finer room, a larger room and more turbulence each move the pressure behind the fan by less than 1 Pa. By the registered rule neither duct reading replaces the room; the two domains exist only as a test harness. No validation, no measured data, no default changed.",
+  "gap": "The exchange between passage and room is not at rest after four rounds (9.6, 22.7, 16.7, 18.7 Pa; limit 0.33 Pa between rounds), and the means over the rings lose more than 2 percent of volume flow or swirl in some rounds. So the difference to the duct, about 3 Pa, is not a settled number.",
+  "follow_ups": [
+    {
+      "title": "Bring the exchange between fan passage and room to rest",
+      "deps": [
+        "F-1339"
+      ],
+      "key": "fan-room-exchange-at-rest",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The two domains of ADR 1413 (passage of ComputerFan::rom_reference() on mesh C, room at rest) exchange profiles until static rise into the room and torque change by at most 1 percent between two rounds (of the scale 32.64 Pa, of the torque), with a relaxation registered beforehand and starting from the last state of ADR 1413. The means that are exchanged leave out the start of a run that converges early. The factors that restore volume flow and angular momentum lie within 0.98 to 1.02, also where air flows back through the plane. The static rise into the room is given with the change of the last round and with the change that a finer room makes at the same profile. The page on fan flow gets the result. If the exchange does not come to rest, it is said whether the room or the passage causes it. No validation: no measured data of this fan exist."
+    }
+  ]
+}
