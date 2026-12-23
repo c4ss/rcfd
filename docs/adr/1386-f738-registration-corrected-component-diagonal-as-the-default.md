@@ -116,3 +116,11 @@ VOF (its own key, corrected since ADR 0114), the coupled and the density-based s
 ## Open questions for the maintainer
 
 1. The default, asked by the lead with the result of E1. Options: (a) flip with this guard and support; (b) keep `averaged` and rely on the warning SV305 of F-1223. My recommendation before the run: (a).
+
+## Amendment 1 (2026-12-23, after the first run of the new tests, before any run of O1b)
+
+The first run of the new tests (run 51252196576 at f7dea9b3c) met every row it holds except O1 and R2.
+
+* **O1 is missed**: 3.0e-3 against `<= 1e-10` (averaged: 0.41). A diagnosis run (51253920863) shows that the set-up is not a plug. The same case with `fixed` sides, where the key changes no digit, is 2.9e-3 off the uniform flow with either value, in a cell next to the component's cylinder wall. The registration assumed an exact solution there. The limit stays; the test stays as `o1_overset_plug_between_symmetry_planes_known_miss`, ignored. Why an O-grid cylinder that moves with the flow disturbs it is not examined here; it does not depend on this item.
+* **O1b** (new, row a): the uniform flow of ADR 0219 U, whose component has no wall, with `u = (1, 0, 0)`, the component moving at `(1, 0)` and turning at 1 rad/s, `ymin` and `ymax` `Symmetry`, `corrected`, 20 steps of 0.01, over the cells that are not holes: largest velocity deviation `<= 1e-10`, ADR 0219 U1's limit. Control: `averaged` above 1e-4. Prediction: 1e-13. Mutation M4 is caught by O1b instead of O1.
+* **R2**'s test wrote a `status.json` without the required fields `step` and `time`, so no run was read. The file is completed; the check and its limit are unchanged. The diagnosis run met it.

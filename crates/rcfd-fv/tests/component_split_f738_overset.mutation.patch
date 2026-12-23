@@ -1,4 +1,4 @@
-# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test component_diagonal_f738 o1_overset_plug_between_symmetry_planes
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test component_split_f738 o1b_uniform_flow_through_an_overset_component_between_symmetry_planes
 diff --git a/crates/rcfd-fv/src/overset.rs b/crates/rcfd-fv/src/overset.rs
 index 0bd4b5553..fda8858d6 100644
 --- a/crates/rcfd-fv/src/overset.rs

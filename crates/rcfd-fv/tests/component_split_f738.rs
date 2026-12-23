@@ -1,18 +1,21 @@
 //! F-738, ADR 1386: the component-consistent split of the momentum matrix acts only in cells whose component diagonals differ
-//! (G1 to G5), and the paths that refused it take it: the consistent correctors on a moving mesh (C1, C2) and the adaptive
-//! steady loop (A1, A2). Limits as registered in ADR 1386 before any of this ran.
+//! (G1 to G5), and the paths that refused it take it: the consistent correctors on a moving mesh (C1, C2), the adaptive
+//! steady loop (A1, A2) and overset meshes (O1b). Limits as registered in ADR 1386 (O1b: its amendment 1) before any of this ran.
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fv::adaptive::{run_adaptive_simple, AdaptiveRun, AdaptiveSettings};
 use rcfd_fv::ale::move_mesh;
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::ddt::TimeScheme;
+use rcfd_fv::overset::{MassMode, OversetCoupling, OversetSolver};
 use rcfd_fv::pimple::{ConsistentCorrectors, LagAction, LagCheck, PimpleSettings, PimpleSolver};
 use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, Symmetry, VectorField, ZeroGradient};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::adapt::{AmrMesh, RefineTransfer};
-use rcfd_mesh::gen::{axis_coords, box_2d, box_mesh, Grading};
+use rcfd_mesh::gen::{axis_coords, box_2d, box_mesh, rectilinear_2d, Grading};
+use rcfd_mesh::motion::{moved_mesh, Pose};
+use rcfd_mesh::overset::{compose, CellKind, Overset, OversetSpec};
 use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
 
@@ -354,4 +357,58 @@ fn a2_the_adapted_cavity_keeps_its_bits() {
     let same = run(true) == run(false);
     println!("A2: every bit equal {same}");
     assert!(same, "A2");
+}
+
+/// O1b: the uniform flow of ADR 0219 U (a moving, turning component without a wall) between symmetry planes.
+#[test]
+fn o1b_uniform_flow_through_an_overset_component_between_symmetry_planes() {
+    const DT: f64 = 0.01;
+    let line =
+        |half: f64, n: usize| -> Vec<f64> { (0..=n).map(|i| half * (2.0 * i as f64 / n as f64 - 1.0)).collect() };
+    let pose = |t: f64| Pose {
+        origin: [0.0; 3],
+        axis: [0.0, 0.0, 1.0],
+        angle: t,
+        translation: [t, 0.0, 0.0],
+    };
+    let run = |on: bool| {
+        let (b, c) = (line(2.5, 50), line(0.6, 16));
+        let bg = rectilinear_2d(&b, &b, 0.1).unwrap();
+        let comp = rectilinear_2d(&c, &c, 0.1).unwrap();
+        let spec = OversetSpec {
+            outer_patches: ["c_xmin", "c_xmax", "c_ymin", "c_ymax"].map(String::from).to_vec(),
+            hole: Arc::new(|x: Vec3| x[0].abs().max(x[1].abs()) < 0.25),
+        };
+        let overset = Overset::new(compose(&bg, &comp, "c_").unwrap(), spec).unwrap();
+        let g = geom_of(moved_mesh(&overset.composite.mesh, overset.composite.points_at(&pose(0.0))).unwrap());
+        let flow = [1.0, 0.0, 0.0];
+        let mut u = VectorField::uniform("U", &g, flow);
+        u.set_bc(&g, "xmin", Box::new(FixedValue::vector(flow))).unwrap();
+        for n in ["ymin", "ymax"] {
+            u.set_bc(&g, n, Box::new(Symmetry)).unwrap();
+        }
+        let mut p = ScalarField::uniform("p", &g, 0.0);
+        p.set_bc(&g, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
+        let mut s = PimpleSettings::piso(0.01);
+        s.component_diagonal = on;
+        s.momentum_solver = tight();
+        s.pressure_solver = tight();
+        let start = OversetCoupling {
+            overset,
+            pose: pose(0.0),
+        };
+        let mut sol = OversetSolver::new(g, u, p, s, MassMode::Conservative, Some(start)).unwrap();
+        for k in 1..=20 {
+            sol.step(DT, pose(f64::from(k) * DT), &[]).unwrap();
+        }
+        let cells = sol.u.values.iter().zip(&sol.conn.kind);
+        cells
+            .filter(|(_, k)| **k != CellKind::Hole)
+            .map(|(v, _)| (v[0] - 1.0).abs().max(v[1].abs()))
+            .fold(0.0, f64::max)
+    };
+    let (c, a) = (run(true), run(false));
+    println!("O1b: corrected {c:e} (<= 1e-10), averaged {a:e} (> 1e-4)");
+    assert!(c <= 1e-10, "O1b: {c:e}");
+    assert!(a > 1e-4, "O1b: the averaged diagonal shows no defect");
 }

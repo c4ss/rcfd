@@ -26,7 +26,7 @@ fn r2_a_run_under_other_defaults_is_not_adopted() {
             "study": "designs/s", "variant": "nu=1", "condition": "base"
         });
         std::fs::write(run.join("run.json"), rec.to_string()).unwrap();
-        let st = json!({"state": "finished", "updated": "2026-11-06T12:00:00.000000000Z"});
+        let st = json!({"state": "finished", "step": 60, "time": 0.0, "updated": "2026-11-06T12:00:00.000000000Z"});
         std::fs::write(run.join("status.json"), st.to_string()).unwrap();
     }
     let key = RunKey {

@@ -34,7 +34,8 @@ extra sink `(a_P - a_t) u_t` (with under-relaxation, of the relaxed diagonals) t
 | kernel | with `corrected` | default today |
 |--------|------------------|---------------|
 | steady SIMPLE/SIMPLEC (`simple`, `simplec`) | correction in every cell whose component diagonals are not bit-equal; bit-identical elsewhere | averaged |
-| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); the split is applied in every cell, without the bit-equality guard of the steady kernel | averaged |
+| transient PISO/PIMPLE constant density (`piso`, `pimple`) | the key reaches this kernel since ADR 0074 W1 (before: silently ignored although documented); correction in every cell whose component diagonals are not bit-equal, bit-identical elsewhere (ADR 1386; before, the split was applied in every cell) | averaged |
+| overset meshes (`[mesh.overset]`) | as the transient kernel, also in its pressure-lag estimate (ADR 1386; before, refused) | averaged |
 | variable density (`vd.rs`) | `VdSettings.component_diag_correction` | averaged |
 | MRF zones | always corrected, whatever the key | corrected |
 | VOF (`multiphase.enabled`) | not affected by this key; its own key `multiphase.component_diagonal` (library `VofSettings::component_diagonal`, ADR 0103) is `corrected` by default since ADR 0114 | corrected |
