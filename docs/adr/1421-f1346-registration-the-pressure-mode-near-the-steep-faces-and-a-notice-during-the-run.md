@@ -94,3 +94,41 @@ The first build ran T1, T6, T7 and an existing test. Two things came up.
 **The steep form was written wrongly.** T6's dying swing after a jump was noticed: with a streak of exactly 10 the value "10 iterations ago" lies before the streak, so the jump itself counted as growth. The text above says that both forms ask for growth *inside* the streak; the formula did not. Corrected: the swing 10 iterations ago must belong to the streak, so the streak has at least 11 iterations. No number changes. T2's expected iterations are formed anew with the script corrected in the same way; those of T1 are looked at in that step.
 
 **With `solver.steady_divergence_guard = "residual_growth"` no notice is given.** ADR 1387 decided that a run with this opt-in stop has no separate warning, since the reason of its end says everything, `face_flux` included, and `residual_growth_f1315` a5 checks that its stream has no `warning` event. That test is not edited. The price: a run with this value that swings but is stopped by another trip first is not told. T7 gets this as a further case.
+
+## Amendment 2 (2026-12-23, before any code of part 1): the estimate near the steep faces
+
+**The estimate** is E1 of ADR 1414 (one iteration of the run, then 28 vectors, solves to a relative 1e-9, warned if `g >= 1`), made on a part of the mesh cut out of it. Nothing of E1 is changed or fitted.
+
+**The part.**
+
+1. Seeds: the cells with an internal face of 45 degrees or more. Without a seed nothing is estimated and nothing is said. 45, not 55 as today, because ADR 1414 saw a ramp of 50 degrees grow.
+2. The seeds are ranked by a score of their worst face and taken in that order. Each brings two rings of face neighbours, and across a periodic seam the partner cells, until the part holds `N` cells. If all seeds with their rings are fewer, the part is smaller.
+3. The cells are cut out with `rcfd_mesh::subset::remove_cells`. Every remaining patch keeps its conditions, face for face. On the cut the change of the pressure is zero and the velocity has no gradient; the convecting flux, the face viscosity and the sinks are those of the full solver after its first iteration.
+
+A zero pressure on the cut can only hold the mode down. The part therefore errs towards silence.
+
+**Three scores**, with `Re = U d / nu` of the face as in SV306: S1 the angle; S2 the smallest `Re`; S3 the largest `tan^2(angle) / (1 + Re)`. **Three sizes**: `N` = 10000, 20000, 40000.
+
+**Diagnosis first**, on G, C, G1 and S5 only: where the pressure part of the full mode lies, and how many of the first cells of each score hold 90 % of its square. It is printed for the record. It chooses nothing.
+
+**Choice of score and size**, on the labelled sets P, N and R of ADR 1414. The channel of 60 degrees at 0.001 is labelled *settles* here, since its flow was run and converges. For meshes of at most `N` cells with all seeds in, the size makes no difference, so only the large cases decide. The sizes are gone through from the smallest, within a size S1, S2, S3; the first pair that is wrong on at most as many cases as the full E1 (3 of 55: two symmetry ramps, the ramp of 60 at 0.2) and warns on no shipped case is taken. If no pair is, the one with the fewest wrong verdicts is taken, the smaller first. After the choice nothing is changed.
+
+**Then**, with that pair: the verdicts on H, whose flows are known since ADR 1414, and the predictions for H2, which are committed as an addendum before any flow of H2.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E1a | the part is the whole: with every cell in the part, `g` against the full estimate, on a ramp and the sheared channel | within 1e-6 | solves to 1e-9, condition of the eigenvalue 1e2 | 1e-8 | 100 | code verification |
+| E2 | labelled cases (P, N, R): wrong verdicts | fewer than today's rule on the same cases | the acceptance | 5 against 10 | 5 | code verification |
+| E3 | held-out cases of ADR 1414 that count (23) | fewer than today's 6 | the acceptance | 3 | 3 | code verification |
+| E4 | H2, the cases that count | fewer than today's rule, on at least 10 that count | the acceptance | 2 against 4 | 2 | code verification |
+| E5 | the 20 shipped cases | none warned | the acceptance | 0 | none | code verification |
+| E6 | time of all that `rcfd check` would do besides what it does today, on a passage of at least 1000000 cells, two threads | at most 60 s | threshold of this protocol: a check is waited for | 40 s | 1.5 | code verification |
+| E7 | linearity defect, every case | at most 1e-5 | ADR 1414 V2 | 1e-6 | 10 | code verification |
+
+"Today's rule" is SV306 without its restriction to `simplec` where a case is `simple` (K6): there it is silent, and that counts as wrong, as ADR 1414 counts it not; both numbers are given and the smaller one is the limit.
+
+**Decision of part 1.** If E1a to E7 all hold, the estimate replaces today's rule. The code, its tests, its mutation and the stop request get their checks in a further amendment. Any existing test that pins today's rule is not edited; the change is then held with old and new text for the maintainer. If one of E2 to E6 fails, today's rule stays, no product code of part 1 is written, and the addendum says why.
+
+**Harness.** A new test file `crates/rcfd-api/tests/pressure_mode_near_faces_f1346.rs`, with E1a in the suite and the measurement ignored, steered by the environment.
+
+**Mutation MU4**, on E1a: the flux of a cut face whose kept cell was the neighbour is not turned round. E1a then needs a part that is not the whole; it gets a second half: a part that leaves out cells at the far end, where the mode is weak, has a flux sum in each of its cells equal to that of the full mesh to round-off.
