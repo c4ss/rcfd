@@ -786,7 +786,7 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
     let size = if s.da >= 0.5 {
         "more than half".to_string()
     } else {
-        format!("up to about {:.0} %", 100.0 * s.da)
+        format!("about {:.0} %", 100.0 * s.da)
     };
     let remedy = match s.refused_by {
         None => format!("Set {KEY} = \"corrected\", which removes it"),
@@ -803,8 +803,8 @@ pub fn symmetry_sink_rule(s: &crate::sim::SymmetrySink) -> Option<RuleDiagnostic
         path: KEY.into(),
         message: format!(
             "the flow along {} is slowed as by a partial wall: these conditions fix one velocity component only, and {KEY} = \
-             \"averaged\" then brakes the others too, here {size} of the velocity in the cells beside them (an estimate and an \
-             upper bound; warning level {} %, ADR 1385). Smaller time steps and finer cells do not remove it. {remedy}",
+             \"averaged\" then brakes the others too, here {size} of the velocity in the cells beside them (an \
+             estimate; warning level {} %, ADR 1385). Smaller time steps and finer cells do not remove it. {remedy}",
             names.join(", "),
             100.0 * SV305_LEVEL
         ),

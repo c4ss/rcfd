@@ -9,7 +9,7 @@ use rcfd_mesh::PatchKind;
 /// The estimate of [`Simulation::symmetry_sink`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct SymmetrySink {
-    /// Largest `s / (1/T + K)`: a bound of the relative change of the velocity beside the planes (infinite: nothing bounds it).
+    /// Largest `s / (1/T + K)`: the estimated relative change of the velocity beside the planes (infinite: nothing limits it).
     pub da: f64,
     /// The false sink `s` (1/s) of that cell.
     pub rate: f64,

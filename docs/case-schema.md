@@ -2676,8 +2676,8 @@ planes a distance `dz` apart, divided by `alpha_u` in a steady run. Smaller time
 
 The rule estimates the size, `Da = s / (1/T + K)`, and warns from `Da = 0.01`, one percent of the velocity beside the plane.
 `T` is the volume of the domain over its inflow at the start, in a transient run at most `end_time`. `K` is the drag that is
-there anyway: porous zones and the laminar friction of the no-slip walls. It is an upper bound, and it names each patch that
-reaches the level.
+there anyway: porous zones and the laminar friction of the no-slip walls. `Da` is an estimate: the measured change was up to
+1.13 times as large in a transient flow, and much smaller in most others. The warning names each patch that reaches the level.
 
 * It reads the value in force, so a case with `corrected` never gets it.
 * It applies to `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. It stays silent where the key does not
