@@ -115,7 +115,8 @@ within one launch) and `wall_s`. Events:
   `start`). A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
-  (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`
+  (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A steady run whose pressure
+  swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
@@ -144,6 +145,19 @@ The state and the exit code stay those of the run (`not_converged`, 5, at the ca
 "residual_growth"` ends the run at once instead, with state `diverged` and exit code 6. The message names
 `solver.velocity_correction = "face_flux"` when the run uses `simplec` with the gradient correction on a mesh with faces of 55
 degrees or more.
+
+### A steady run whose pressure swings (ADR 1421)
+
+With `solver.velocity_correction = "gradient"`, the default, the pressure of a steady `simple` or `simplec` run can swing from one
+iteration to the next on steep faces, and the swing can grow. `rcfd run` and the service say so once, with a `warning` event of
+`kind = "pressure_mode"`: `iteration`, the iteration `since` which it has grown and how many times (`growth`), the `cell` where
+it is largest, its `position` and the nearest `patch`. `solver.velocity_correction = "face_flux"` (in `fix`) cures it and has the
+same converged solution.
+
+The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
+them, or in the last 10 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
+is not reported, nor is any on a mesh without faces of 45 degrees. The run goes on, and its state, results and exit code are
+those it would have had.
 
 Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
 scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.

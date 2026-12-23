@@ -86,3 +86,11 @@ Sixteen cases, none of them run before as far as the records show. Built like th
 **Not covered:** the inner loop of `[mesh.adapt]`; `coupled`; a growth like C1's. A passage that is already at its ceiling when a run is continued: nothing grows there any more.
 
 **Decision rule of part 2:** met if T1 to T6 and U1 to U3 hold. A settling case that is noticed is a miss, and the numbers above are not moved after it. The status of the item is judged when both parts are in.
+
+## Amendment 1 (2026-12-23, before the registered runs of T2 to T5, U1, U2 and C1)
+
+The first build ran T1, T6, T7 and an existing test. Two things came up.
+
+**The steep form was written wrongly.** T6's dying swing after a jump was noticed: with a streak of exactly 10 the value "10 iterations ago" lies before the streak, so the jump itself counted as growth. The text above says that both forms ask for growth *inside* the streak; the formula did not. Corrected: the swing 10 iterations ago must belong to the streak, so the streak has at least 11 iterations. No number changes. T2's expected iterations are formed anew with the script corrected in the same way; those of T1 are looked at in that step.
+
+**With `solver.steady_divergence_guard = "residual_growth"` no notice is given.** ADR 1387 decided that a run with this opt-in stop has no separate warning, since the reason of its end says everything, `face_flux` included, and `residual_growth_f1315` a5 checks that its stream has no `warning` event. That test is not edited. The price: a run with this value that swings but is stopped by another trip first is not told. T7 gets this as a further case.
