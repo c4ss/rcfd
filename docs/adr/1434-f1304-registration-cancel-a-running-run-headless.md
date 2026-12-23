@@ -57,3 +57,9 @@ H7 is run once, by a script, and stays out of the suite; H1 to H6 run in it. A r
 ## Amendment 1 (2026-12-23, after the first start of H1 to H7, before the corrected run)
 
 No check was reached. The cases themselves were refused: the tests asked for a tolerance of 1e-30, below the smallest the settings take, and the turbulent case of H7 had no `turbulence_length` at its lid. The tests now ask for 1e-14, the smallest allowed, and the case names its length (0.05 m). Limits and code stay. H4 goes on with `continue_from` the restart file of the cancelled run, as a user goes on after a `stop_file`: without it a stopped session starts anew.
+
+## Amendment 2 (2026-12-23, after the first run of H1 to H7, before the corrected run of H5)
+
+H1 to H4, H6 and H7 ran once and met their limits. H5 failed in its set-up: the cancel followed the call at once and reached the server while the call still waited, so no run began and no status file was there to read (ADR 1370: a waiting request is dropped).
+
+- **H5** now waits 100 ms before it cancels, and holds only when the engine's record says `running` and the status file, which is made after the set-up, is not there yet. Else it fails as not carried out. Its limits stay.

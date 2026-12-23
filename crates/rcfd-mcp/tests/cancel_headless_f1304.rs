@@ -225,7 +225,13 @@ fn h5_a_cancel_during_the_set_up_ends_the_run_before_its_first_step() {
     let _one = alone();
     let mut p = Place::new("h5");
     let (id, dir) = p.send(400, 1000, json!({}));
+    // the server has taken the call, and the set-up has not reached the status file
+    std::thread::sleep(Duration::from_millis(100));
+    let set_up = !dir.join("status.jsonl").exists();
     let quiet = !p.cancel(&id);
+    let rec = p.s.record(&id);
+    let running = rec.len() == 1 && rec[0]["state"] == "running";
+    assert!(set_up && running, "not cancelled during the set-up: {rec:?}");
     std::fs::write(p.root.join("stop"), "").unwrap();
     let mut by_file = Vec::new();
     for _ in 0..2 {
