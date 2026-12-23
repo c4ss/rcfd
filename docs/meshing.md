@@ -76,6 +76,8 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
   misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
   the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
+  Where no filling keeps the volume quality `sliver_q`, one that gives up as little of it as the limit needs is taken; where
+  the first refinement ends without a mesh, for example out of points, the second is used (F-1342, ADR 1444).
   `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
   The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
   its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
