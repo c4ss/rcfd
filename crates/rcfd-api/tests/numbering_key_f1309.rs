@@ -497,7 +497,9 @@ fn h_hash_and_text() {
     let of = |t: &str| Case::parse_toml(t).unwrap_or_else(|e| panic!("{e:?}"));
     let (none, off, on) = (of(&text), of(&with_key(&text, false)), of(&keyed(&text)));
     assert_eq!(none.tree.content_hash(), off.tree.content_hash(), "H1");
-    assert_eq!(none.tree.content_hash(), BASE_HASH, "H3");
+    // that build had the averaged component diagonal as the default (ADR 1386)
+    let averaged = of(&text.replace("[solver]\n", "[solver]\ncomponent_diagonal = \"averaged\"\n"));
+    assert_eq!(averaged.tree.content_hash(), BASE_HASH, "H3");
     assert_eq!(none.to_toml(), off.to_toml(), "H1");
     assert_eq!(none.to_json_string(), off.to_json_string(), "H1");
     assert_ne!(none.tree.content_hash(), on.tree.content_hash(), "H2");
