@@ -58,3 +58,12 @@ Cases: a lid-driven cavity of 12 x 12 cells, `piso`, dt 0.01, diffusivity 0.1. P
 ## Amendment 1 (2026-12-23, after the first run of the new tests, `log/01-new`)
 
 A1, A2, A3, A5, A6 and A7 were met in that run. Row W could not show what it is for: P2 starts from x, which is antisymmetric about the middle, and without convection the mean weighted with the matrix diagonal is then 0.5 too. My estimate "1e-3 off" was wrong for this case, and the test that expected a difference failed. No limit moves. Added: **P4**, the start `x^2`, with `relax` 0.9: row W measures its end mean at the default, and row A4 is run for it as well as for P2, same limit. B2 runs P4 too.
+
+## Amendment 2 (2026-12-23, after the mutations, before the runs below)
+
+MU2, no cell held, was not caught: on the 12 x 12 cavity the conjugate gradients solve the singular but consistent system, and the shift takes out the constant. The held cell must earn its place. I expect it to matter where the incomplete factorisation of the matrix is exact, because its last pivot is then the zero of the singular matrix: a mesh of one row of cells. Added rows, same limits:
+
+- **A1, A2 for P5**: P2 on 32 x 1 cells.
+- **A1 for P6**: P3 on 32 x 1 cells.
+
+MU2 must be caught by one of them. If it is not, the held cell is taken out of the code, since nothing shows that it is needed.
