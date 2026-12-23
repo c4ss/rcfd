@@ -828,12 +828,7 @@ pub trait EvaluatorSource {
 }
 
 impl Loaded {
-    fn study_run<'a>(
-        &'a self,
-        svc: &Service,
-        meshes: Option<CandidateMeshes>,
-        rules: &Arc<CaseRules>,
-    ) -> StudyRun<'a> {
+    fn study_run<'a>(&'a self, svc: &Service, meshes: Option<CandidateMeshes>, rules: &Arc<CaseRules>) -> StudyRun<'a> {
         StudyRun {
             dir: &self.dir,
             def: &self.def,
@@ -1321,7 +1316,10 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
         warm: WarmStart::Flow,
         rules: Default::default(),
     };
-    let ev = Counting { inner: own, runs: &runs };
+    let ev = Counting {
+        inner: own,
+        runs: &runs,
+    };
     let other = match source {
         Some(s) => s.map_evaluator(&MapRun {
             base_path: &base_path,

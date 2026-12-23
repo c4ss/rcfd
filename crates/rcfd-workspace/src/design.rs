@@ -597,7 +597,9 @@ impl Queue<'_> {
         let ended = self.wait_end(&id);
         match rules_of_run(&self.run_dir(&id)) {
             (list, None) => self.rules.file(case.0, case.1, list),
-            (list, Some((from, why))) => self.rules.file_short(case.0, case.1, list, from, format!("run {id}: {why}")),
+            (list, Some((from, why))) => self
+                .rules
+                .file_short(case.0, case.1, list, from, format!("run {id}: {why}")),
         }
         let (metrics, reason) = ended?;
         let continued = launch.continue_from.is_some();

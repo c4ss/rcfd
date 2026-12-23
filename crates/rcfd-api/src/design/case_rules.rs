@@ -54,10 +54,8 @@ impl CaseRules {
     /// D4). `order` is the place of a key among the keys, `None` for one the reply does not know.
     pub fn add_to(&self, out: &mut Value, order: &dyn Fn(&str) -> Option<usize>, name: &dyn Fn(usize, usize) -> Value) {
         let all = self.lock();
-        let mut cases: Vec<(usize, usize, &Filed)> = all
-            .iter()
-            .filter_map(|((k, i), f)| Some((order(k)?, *i, f)))
-            .collect();
+        let mut cases: Vec<(usize, usize, &Filed)> =
+            all.iter().filter_map(|((k, i), f)| Some((order(k)?, *i, f))).collect();
         cases.sort_by_key(|c| (c.0, c.1));
         let points = PointRules::default();
         let mut short = Vec::new();
