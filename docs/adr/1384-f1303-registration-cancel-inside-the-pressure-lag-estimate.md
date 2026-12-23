@@ -1,0 +1,96 @@
+# ADR 1384: F-1303 registration: a check of 1.5 million cells stops within 1 s of a cancel
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1303 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1303-cancel-in-lag-estimate.md` ([the brief](briefs/f1303-cancel-in-lag-estimate.md)) and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1303-cancel-in-lag-estimate` on 2ebcb16e6 ("the base", the tip of F-1281, ADR 1370). Scratch folder `E:/projects/cfd/w49i-work/f1303-scratch`.
+
+Size (agent): done; 0; 3; 0; 400000
+
+## The acceptance, by clause
+
+- **a.** A cancelled `run.check` of a transient case of 1.5 million cells stops within 1 s, wherever the cancel comes.
+- **b.** A steady `run.check` of 1.5 million cells stops within 1 s wherever the cancel comes.
+- **c.** `baseline_hashes` passes unedited; replies and results of an uncancelled check keep their bits (the lead's message).
+- **d.** The cost of looking at the token is below 1 %, measured (the lead's message).
+
+## Where the time goes: the profile
+
+The stop has two parts: the time from the cancel to the next look at the token (the gap), and the time the unwinding takes to free what the work held. Both were measured on a scratch copy in which every look records its place and the time since the last one (`instrument.py`, `gaps_f1303.rs`), in the release build, 1225 x 1225 cells of `cavity_2d`, while other work loaded the machine to 46 to 96 %.
+
+**Gaps of the base above 50 ms**
+
+| From | To | Longest | Times | What runs there |
+|---|---|---|---|---|
+| `sim.rs` before the estimate | `sim.rs`, the next mesh build | 171 099 ms | 1 | the whole pressure-lag estimate (transient only) |
+| `mesh.rs::validate`, cells | `sim.rs::build_mesh`, end | 3 527 ms | 2 | the end of `validate`, then the freeing of the cell, face and boundary lists of the mesh build |
+| `mesh.rs::from_cell_faces`, loop over cells | the same loop | 773 ms | 732 gaps above 1 ms | one growth of the table of faces |
+| `mesh.rs::from_cell_faces`, loop over faces | the same loop | 394 ms | 2932 gaps above 1 ms | one growth of the table of boundary faces |
+| `mesh.rs`, boundary faces | `mesh.rs`, face lists | 374 ms | 2 | the patches from the table |
+| `sim.rs::from_geometry` | the estimate or the next mesh | 158 ms | 1 | the solver's fields |
+| `mesh.rs`, after the sort | boundary faces | 78 ms | 2 | owner and neighbour lists |
+| `runctl.rs`, end | the end of the work | 58 ms | 1 | the report |
+
+**Unwinding.** Nine cancels spread over the steady check (45.8 s) took 0.05 to 1.63 s, of it the unwinding 54 to 1600 ms: 366, 691, 1600, 66, 242, 345, 367, 1338 and 54 ms. The lists of the boundary faces (`specs`, `boundary_faces`, `boundary_order`: about 9 million small vectors for a mesh one cell thick) are not held in an `Aside`, so the request's own thread frees them.
+
+**Inside the estimate** (looks added in the scratch copy at the places of D1)
+
+The longest gap of the transient check is then 431 ms and no stop of nine is longer than 278 ms (81 986 looks, 207.8 s; load 21 to 96 %):
+
+| From | To | Longest | Times | What runs there |
+|---|---|---|---|---|
+| AMG build, after the prolongator's transpose | after the product of matrix and prolongator | 431 ms | 4 | one sparse product on the finest level |
+| `from_cell_faces`, loop over faces | the same loop | 411 ms | 2932 above 1 ms | one growth of the table of boundary faces |
+| `from_cell_faces`, boundary faces | face lists | 382 ms | 2 | the patches from the table |
+| the step's start | its first component | 235 ms | 1 | boundary values, gradient, copies |
+| last power iteration | the next mesh build | 187 ms | 1 | the result, freeing the copy of the solver |
+| pressure system assembled | first AMG cycle | 160 ms | 121 | the matrix form for the AMG, comparing it with the kept one, the first residual |
+| a component | its Laplacian | 156 ms | 2 | one convection matrix |
+| everything else | | at most 137 ms | | |
+
+In sum over the estimate the largest parts are the AMG cycles (46.2 s in the gaps above 1 ms), the start of the 121 pressure solves (12.7 s), the 120 momentum solves (9.7 s) and the lag map between them (9.0 s).
+
+With D3 to D5 in the same copy the steady check has a longest gap of 382 ms, and nine cancels stop after 3 to 32 ms, of it at most 21 ms unwinding (34.9 s for the whole check, against 45.8 s before at another load).
+
+## Is the estimate itself needlessly slow?
+
+Yes, for what it is used for. SV301 only asks whether the amplification reaches 1.3. The estimate always makes 60 power iterations with pressure solves to a relative 1e-7. In this case, printed per iteration in the scratch copy:
+
+| Cells a side | Tolerance of the map's pressure solves | Time | Estimate | After 12 iterations |
+|---|---|---|---|---|
+| 160 | as today | 2.34 s | 0.09944 | 0.0959 |
+| 160 | 1e-2 | 1.67 s | 0.09914 | 0.0957 |
+| 640 | as today | 42.24 s | 0.29919 | 0.2890 |
+| 640 | 1e-2 | 28.31 s | 0.29898 | 0.2889 |
+
+A tolerance of 1e-2 takes a third off and changes the value by at most 0.3 %. After 12 of 60 iterations the value is within 4 % of the last one, and far from 1.3. Stopping when the answer to the question is settled would save about four fifths. Both change the number in the reply, so neither belongs here. I propose an item for it in the addendum.
+
+## Design
+
+- **D1. Looks inside the estimate and what it calls.** `cancel::point()` at: each iteration of `cg`, `bicgstab` and `gmres`; each level of an AMG build and the stages within a level; each visit of a level in an AMG cycle; before and after the assembly of a pressure system; in `PimpleSolver::step` each outer iteration, each velocity component (before the matrix, before the Laplacian, before its solve), each corrector and before the estimate; in the lag map each component, each corrector and after each pressure solve; each power iteration. No arithmetic is touched. A step of a real run passes the same places without a token, where a look is one read of a thread-local.
+- **D2. What a stop inside a solver leaves.** The estimate works on a copy of the solver, which the unwinding drops with the simulation. The kept AMG hierarchy of the thread (ADR 1098) is replaced only after a build has finished, so an interrupted build leaves the old one, which is used again only for a matrix equal to its own bit for bit. Work that changes a session or files has begun its write (ADR 1370 D5), so a look never stops it.
+- **D3. Freeing.** `Aside::leave(self)`: at the normal end of its use a collection is freed on a thread of its own if the request can be cancelled at all (a token is present), else here as before. The mesh build uses it for its lists of cells, faces and boundary faces, and the boundary lists become `Aside`s too, for the unwinding. The behaviour of a dropped `Aside` (ADR 1370 U2) does not change. The cost is that the freeing overlaps the next phase; the peak memory is recorded.
+- **D4. One growth fewer.** The table of faces starts with room for two thirds of the listed faces, which is the number of distinct ones in a mesh one cell thick and more than a mesh with many layers has (one half). The table is only asked by key, never walked, so its size cannot change a result.
+- **D5.** A look between the two loops at the end of `validate`.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| A1 | b | steady, 1225 x 1225, through `rcfd-mcp`: 20 cancels of `check_case_headless` at (k + 0.5)/20 of its uncancelled time | each: no answer, `stopped_after_ms` at most 1000 | the acceptance | 0.4 s (longest gap) | 2.5 | code verification |
+| A2 | a | the same for the transient case (`piso`, two correctors) | as A1 | the acceptance | 0.43 s (longest gap) | 2.3 | code verification |
+| A3 | a, b | "wherever the cancel comes": the scratch instrument on the branch's code, both cases: the longest gap anywhere, and nine cancels spread over the check | the longest gap plus the longest unwinding of nine cancels at most 1000 ms, both | the acceptance | 0.70 s | 1.4 | code verification |
+| A4 | a | fast test on the same path: transient, 160 x 160 cells, 20 cancels in the test's process | the longest stop at most a quarter of the time of the estimate alone | derivation: without looks inside it a cancel at its start waits for all of it; 20 cancels hit its first tenth | 0.02 of it | 12 | code verification |
+| A5 | b | unit: a collection left under a token is freed on another thread, and on this one without a token | as stated | D3 | met | exact | code verification |
+| A6 | c | replies of `check_case_headless` and `check_case_mesh`, base against branch: the 24 case files of `cases/` and `example-projects/`, and a cavity with `piso`, `pimple` with bdf2, consistent correctors, and one that is refused | equal bytes | the lead's message | equal | exact | unchanged default output |
+| A7 | c | unedited: `baseline_hashes`, `case_hashes_w48u`, `mesh_transform_w48u`, `f885_kept_gradient_lag`, `lag_follow_f1273`, `sliding_lag_f1269`, `w35b_lag_check`, `w36b_lag_known`, `cancel_f1281`, `cancel_lag_f1281`; lib tests of `rcfd-core`, `-linalg`, `-mesh`, `-fv`, `-api` | pass | rule 3 | pass | exact | unchanged default output |
+| A8 | d | the cost of looking: the number of looks times the time of one look (10 million looks timed, with and without a token), over the time of the work: both checks at 1225, and a run of 200 steps of `piso` on 32 x 32 cells without a token | below 1 %, all three | the lead's message | 0.1 % | 10 | code verification |
+| A9 | c | peak memory of the uncancelled steady check at 1225, base and branch; time of both checks in pairs | recorded, no limit | D3 | – | – | code verification |
+| Q1 | rule 7 | fmt, clippy `-D warnings` of the crates touched, `docs_site`, every tracked mutation patch applies but the F-1034 one, the proposal check, `process_report.py --check` | as stated | rule 7 | met | exact | code verification |
+
+A1, A2, A3, A6, A8 and A9 are ignored records, run once; A4 and A5 run in the suite.
+
+**Mutations.** Y1, no look in the solver iterations and AMG cycles, in the power iterations and the lag map (A4 must fail). Y2, `leave` drops here (A5). Y1 is committed as `cancel_inside_lag_f1303.mutation.patch`.
+
+**Decision rule.** Done if A1 to A8 and Q1 hold on one commit and both mutations are caught; else partial. A9 does not decide.
+
+**Not covered.** Meshes from files and the solid build (ADR 1370), device solves, meshes above 1.5 million cells, checks with sliding, overset or adaptive meshes, writes. A single AMG level, a single matrix assembly or a single sort is not interrupted.
