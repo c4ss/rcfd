@@ -150,3 +150,9 @@ A third call is cancelled inside the estimate, and its record gives the stop. If
 addendum says so; else it is measured.
 
 The follow-ups have numbers: F-1303 cancel inside the pressure-lag estimate, F-1304 cancel a running `run_headless`, F-1305 cancel `solid_run` until its first write; deps F-1281 each.
+
+## Amendment 5, 2026-12-23 (after the first run of B2, before the corrected one): B2 had a defective set-up
+
+B2 failed: 6 of 10 replies equal, 6 refusals instead of 5, and the paths under `runs/` different. Both causes are in the test.
+The mask looked for run ids of the form `r-00000000-000000-xxxx`; the true form is `r-00000000T000000-xxxx`, so no id was masked, and the four replies that differ do so in the run id. The `new_case` by settings had no boundaries, so the base and the branch both refused it by the check, which also made the later start with an existing case test nothing.
+`b2_corrected_...` has the true form of the id and a case with its two boundaries. Everything else, the comparison and the limit (all equal, 5 refusals) stay as registered. The first B2 stays in the file as an ignored record.
