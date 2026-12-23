@@ -6,7 +6,7 @@ ADR: 1394
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): done; 0; 0; 0; 65655
+Size (lead): done; 0; 0; 0; 66253
 
 The lead gave this work in a message; the agent filed it here word for word, because no brief file was issued. The Size (lead) line is the agent's, its last value the sum of the reading list.
 
