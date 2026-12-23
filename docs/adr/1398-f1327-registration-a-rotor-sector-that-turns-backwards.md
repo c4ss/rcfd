@@ -1,0 +1,92 @@
+# ADR 1398: F-1327 registration: a rotor sector that turns backwards
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1327 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1327-backwards-sector.md` ([the brief](briefs/f1327-backwards-sector.md)) and follows `docs/process/agent-rules.md`
+([the rules](../process/agent-rules.md)), version 7. Branch `f1327-backwards-sector`, base d73ce1749, scratch folder `E:/projects/cfd/w49i-work/f1327-backwards-sector-scratch`.
+
+Size (agent): done; 0; 1; 1; 500000
+
+## The acceptance, by clause
+
+(a) A case whose motion turns a periodic rotor sector backwards runs: by any amount from round-off to several pitches, at the start and by a reversal, prescribed and solved, Euler and BDF2. (b) Its result equals that of the mirrored case turned
+forwards, the geometry mirrored too, within a round-off limit. (c) Mass and momentum of the seam at round-off. (d) A rotor at rest with an angle of +-5e-162 runs on Windows and Linux. (e) Cases that turn forwards keep every bit. (f) `rcfd check` and the
+run agree: what stays impossible is refused by the check at its key. (g) Every other place with the same pattern is named.
+
+## The cause
+
+ADR 1380 addendum 1 found it by a hosted Linux run, and reproduced it on Windows. It is a stated limit of ADR 0634 and not a wrong wrap: `PeriodicSlidingInterface::reduce` (`rcfd-mesh`) refuses every turned offset below zero, and `periodic_sliding_step`
+(`rcfd-fv`) refuses an image change of -1. The check refuses a constant negative speed (ADR 0646); ADR 1241 left a motion that turns backwards by an expression or as a solved rotation "to the join, which refuses the step". So a check that says ok is
+followed by a run that stops.
+
+**Other places (clause g), read.**
+
+| Place | Finding |
+|---|---|
+| named sector pairs (ADR 1231) | the same interface and join: same fault, same correction |
+| the implicit coupling (`step_implicit`) | a trial angle below zero stops the step: same correction |
+| `carry_interface_defect`, BDF2 history, wall conditions, `keep_interface_flux` | use the step's image change and rotation in general form; the faces are laid over each other in the stator's frame; no sign is assumed |
+| `periodic_partner = "implicit"`, `sector_as_annulus` | work on the wrap pairs of the joined mesh, whose rotation carries the sign of the seam (`shift`) |
+| the planar slider | a constant speed only, refused below zero by the check at its key: check and run agree; not changed |
+| the full annulus | takes any angle |
+| overset | the angle enters no floor or modulo; the `floor` in its search is of positions in a box |
+| the pressure-lag estimate | takes no angle |
+| restart | a sliding run writes no restart file |
+
+## Design
+
+**D1, the angle of either sign.** A new `PeriodicSlidingInterface::mesh_turned_either_way(turned)` writes `turned = r + k P` with `k` the whole pitches towards zero and `r` in `(-P, P)` with the sign of `turned`. For `turned >= 0` it is `mesh_turned`, the same
+operations. For `turned < 0` the rotor stands behind the stator by `|r|` and the join wraps over the other seam (`shift = -1`), which `join_non_conformal_periodic` already does. With `S` the mirror that turns the sense of the axis, `S` maps the pair at `turned` to
+the mirrored pair at `-turned`, with `k` to `-k` and `r` to `-r`: a backward run is the mirror of the forward one, step by step. An angle of round-off on either side of zero keeps the image 0. (Rounding down instead would put -5e-162 at one pitch less
+nothing, in image -1.)
+
+**D2, the image change.** On meshes of D1 a step may change the image by -1 as well as by +1. The formulas of ADR 0634 R2 hold for both: the old mesh is read `images` pitches back, and the rotor's vectors turn by `-images` pitches. A change of two or more
+is refused as before, and so is -1 on meshes of `mesh_turned`, whose limits stay (tests K4 and E1 of ADR 0634).
+
+**D3, who uses it.** The sector of `SlidingJoin`, so every motion of a case: constant, expression, solved, explicit and implicit.
+
+**D4, the check.** A sector may turn at most over one image per step. For a prescribed motion and for a constant speed the angle is known at every step of `solver.dt`, so the check now refuses, at the key that gives the motion, a case in which a step of the first
+100 000 changes the image by more than one. For a solved motion this cannot be known before the run; the run then stops with the step, as before. A constant negative speed stays refused at its key: six existing tests pin it, see the question below. The message at
+`motions.<name>.angular_velocity` names `angle_expression` as the way to turn backwards. The message at `mesh.sliding.angular_velocity` is pinned to the byte by `BASE_B2`, so `docs/case-schema.md` says it there.
+
+## Checks
+
+The mirrored pair: a sector of 60 degrees, 24 by 8 cells against 20 by 8, its nodes moved around by `t + 0.05 (1 - cos 2 pi t)` so that it is not its own mirror image. Its mirror has every point at `-y` and every face loop reversed, the cells and faces numbered alike.
+The flow starts from a field with waves around, mirrored for the mirror. Differences are relative to the largest speed; the pressure to its largest value.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| M1 | a, b | prescribed, Euler and BDF2: 1e-9 of a radian a step; 3.2 pitches; a reversal through zero that crosses a pitch on both sides; each against its mirror turned the other way: velocity, pressure, angle | 1e-10 | tolerance table, "same discrete problem by two routes" (1e-8), tighter | 1e-12 | 100 | code verification |
+| M2 | a, b | solved, explicit and implicit, Euler and BDF2, the fluid torque acting: the rotor starts forwards, turns back through zero and ends past -2 pitches | 1e-10 | as M1 | 1e-11 | 10 | code verification |
+| M3 | a, b | the same motion as an expression and as a solved motion of a very heavy rotor under a constant torque, walls at rest, over image changes in both directions | 1e-8 | tolerance table, two routes | 1e-10 | 100 | code verification |
+| M4 | a, b | the angle exactly on -2, -1, 1 and 2 pitches, reached from both sides, the run going on and turning back: the images are those of D1, mirror as M1; and against the angle 1e-13 beside it | 1e-10; 1e-8 | as M1; two routes | 1e-12; 1e-11 | 100; 1000 | code verification |
+| C1 | c | M1, M2 and M4: the volume balance of every cell, the divergence of the old flux taken over, the continuity after the step, the sum of the fluxes of each wrap pair | 1e-12, 1e-10, 1e-10, 1e-12 | ADR 0634 and ADR 1286 (their limits of the same quantities) | round-off | 10 | code verification |
+| C2 | c | an axial uniform flow on a 3-D sector turned backwards over 3 pitches, Euler and BDF2: velocity and pressure | 1e-10 | ADR 1286 U1, U2 | 1e-13 | 1000 | code verification |
+| A1 | b, c | a case with `sector_as_annulus = true`, backwards and with a reversal by an expression, against the full annulus with the same motion, 60 steps, Euler and BDF2 as far as the case allows them | 1e-8 | ADR 1357 (its limit forwards) | 1e-10 | 100 | code verification |
+| R1 | d | `sliding_keep_flux_f1251` `s_a` unedited; a prescribed angle of +5e-162 and -5e-162 against 0, on the sector | passes; 1e-12 | acceptance; tolerance table, only rounding separates | 0 | 1 | code verification |
+| N1 | a, g | the named pair turned backwards gives the generator's bits; a sector with k-omega SST turned backwards runs its steps | equal; no failure | ADR 1231 S1; acceptance | equal | 1 | code verification |
+| K1 | f | a table of cases, each through the check and the run: motions backwards by an expression, solved and at round-off; a constant negative speed; a step over two pitches, forwards and backwards | both accept or the check refuses at the key; the run never stops on an angle | acceptance | all | 1 | code verification |
+| B1 | e | meshes of D1 for angles from 0 to 3.5 pitches against `mesh_turned` | every bit | rule 3 | equal | 1 | unchanged default output |
+| B2 | e | the existing tests with records of sectors: `sliding_named_interface_f1031`, `sliding_sector_named_interface_f1092`, `motion_mesh_bits_f1065`, `sliding_keep_flux_f1251`, `sliding_reimaging_f704`, `sliding_bdf2_f1047`, `sector_as_annulus_flow_f1293`, `sliding_sector_case_f711` (both), `solved_rotation_implicit_sector_f1067`, `motions_connectors_f1069`, `feature_registry_f1111`, the sliding tests of `rcfd-turb`, `baseline_hashes`; unedited | 0 failed | rule 3 | 0 | 1 | unchanged default output |
+
+Linux: one hosted run of the new tests and of `sliding_keep_flux_f1251`; the rows of bits recorded on Windows are not part of it.
+
+Mutations: MU1 the angle is rounded down instead of towards zero (M1, M4); MU2 the rotor's vectors turn by one pitch forwards whatever the sign (M1); MU3 the old mesh is read one pitch on the wrong side on a change of -1 (M1, C1); MU4 the join of the motion uses `mesh_turned` again
+(M1, R1, K1). MU2 is committed as a patch.
+
+Negative control: the mirrored geometry turned the same way, not the other, must differ in velocity by more than 1e-3.
+
+## Decision rule
+
+Done when every row is met on Windows, the new tests pass on Linux and the four mutations are caught. Partial when a clause is missed. Todo when a backward motion still stops a run.
+
+## Not covered
+
+- A constant negative speed written as `angular_velocity` (the question below).
+- A solved motion that turns over more than one pitch in a step, and an interface that becomes too skewed on the way: known only in the run.
+- The planar slider backwards.
+
+## Open questions for the maintainer
+
+1. **A constant negative speed on a sector.** After this item nothing stands against it but the check. Lifting the refusal changes existing tests; the exact texts follow in addendum 1. (a) Lift it, with those edits. (b) Keep it; the same motion is written as an
+   `angle_expression`. Recommendation: (a).
