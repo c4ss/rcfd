@@ -7,6 +7,7 @@ use rcfd_api::runctl::check_only;
 use rcfd_api::sim::Simulation;
 use std::time::{Duration, Instant};
 
+/// The time step is long enough for SV301, so a check makes the whole estimate (ADR 1384 amendment 7).
 const PISO: &str = r#"title = "f1303 transient cavity"
 [mesh]
 generator = "cavity_2d"
@@ -25,7 +26,7 @@ time_advance = "iterative"
 n_correctors = 2
 corrector_control = "fixed"
 pressure_lag_check = "warn"
-dt = 0.002
+dt = 0.2
 end_time = 1.0
 "#;
 
@@ -33,7 +34,7 @@ end_time = 1.0
 fn a4_a_cancel_inside_the_estimate_does_not_wait_for_it() {
     let case = Case::parse_toml(PISO).expect("the case parses");
     let sim = Simulation::new(&case).expect("the case builds");
-    // the estimate a check makes: it ends early when SV301 is out of the question (ADR 1408; ADR 1384 amendment 6)
+    // the estimate a check makes (ADR 1384 amendment 6)
     let t0 = Instant::now();
     assert!(
         sim.pressure_lag_settled().is_some(),

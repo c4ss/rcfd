@@ -181,3 +181,9 @@ F-1335 (ADR 1408) is on that branch: a check now ends its pressure-lag estimate 
 - **A4** takes its limit from the estimate a check makes: a quarter of the time of `pressure_lag_settled()`. The rest of the test stays. Estimate: about 0.3 s for that estimate, so a limit of about 70 ms, against stops of 10 to 18 ms.
 - **Y1** is the same mutation. Its patch is made again, because ADR 1408 changed lines beside one of its hunks. A4 must fail with it.
 - Run again on the merged tree: A4 with and without Y1, A5, A7 and `cancel_f1281`. The 1 s at 1.5 million cells is not measured again: no look and no freeing changed, and a check makes less of the same work.
+
+## Amendment 7 (2026-12-23, after the run of A4 by amendment 6, before the corrected run)
+
+A4 by amendment 6 ran once on the merged tree (e68f380a1) and met its limit, but closely: longest stop 248 ms, limit 362 ms, estimate 1.45 s, on a machine at 100 % load. A stop on a loaded machine takes about as long as a tenth of so short an estimate, so the test could fail later without a fault in the code.
+
+- **A4b.** The same test with `dt = 0.2` instead of 0.002. SV301 is given for this case (amplification 1.78, found with `rcfd run --check-only`), so the check makes all 60 iterations and a cancel has more to wait for; the check takes about five times as long. The limit stays a quarter of the estimate a check makes, and at least 10 of 20 cancels must stop it. A4b takes the place of A4 in the test file and in the decision; it was never on main. Y1 must fail it.
