@@ -76,3 +76,61 @@ Three dimensions, turbulence, solved motions, and an exact stability bound for e
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-23, after stage 1, before any test code): the cause
+
+**The growth is the pressure lag of one pressure corrector without relaxation at a cell Courant number above about 1** ([ADR 0073](0073-wave34b-transient-floor-pimple-lag.md) R5, [ADR 1311](1311-f1269-registration-uniform-flow-divergence-at-high-eddy-viscosity.md), its convective part [ADR 1315](1315-f1272-registration-sliding-order-case-at-large-steps.md)). The implicit partner, the uneven nodes, the reversal and the sliding interface do not cause it.
+
+One thing changed at a time in a scratch probe (3 outer iterations, step 0.01, viscosity 0.01, 14 non-orthogonal corrections). *Estimate* is the growth per step of the existing pressure-lag estimate, *Courant* half the sum of `|u_rel . S|` over a cell's faces times the step over its volume. "Forward" is the path as `ON` gives it, "backward" with the other sign.
+
+| Run | Largest speed passes 10 at step | Estimate |
+| --- | --- | --- |
+| forward, sector | **232**, as in ADR 1398 | 0.46 at step 53, 1.10 at step 209 |
+| backward, sector; annulus | 515; 515, the same speeds to all printed digits | 1.25 at 509; 1.33 at 482 |
+| **forward and backward, two correctors** (backward also three) | never | - |
+| backward, relaxation 0.8 and 0.5 | never | 0.09 at step 1 |
+| backward, step 0.005 | never | 0.08 at step 1 |
+| backward, one outer iteration; BDF2 | never; never | 0.79; 0.47 at step 1 |
+| backward, 2, 6, 12 outer iterations | 528, 495, 488 | - |
+| backward, no transient Rhie-Chow term | 518 | - |
+| backward, upwind; linear upwind; 0 or 2 non-orthogonal corrections | 523; 514; 515 | - |
+| backward, `coupled_non_orth` off; `sliding_seam_ddt` off; both off | 515 in all three | - |
+| backward, lagged partner, with or without the other two | never | - |
+| backward, the fast legs at 2 rad/s, all reversals kept | **never** | - |
+| 2 rad/s, no reversal; reversals at every quarter pitch | never; never | - |
+| **4 rad/s against the flow from the start, no reversal** | **13** | 1.40 at step 1 |
+| the same with the **lagged partner**; on **uniform nodes** | 22; 15 | 1.40; 1.44 |
+| the same with two correctors; step 0.005; relaxed; BDF2 | never in all four | - |
+| 4 rad/s with the flow | never | 0.41 |
+
+And with **no sliding, no periodic faces and a mesh at rest**: one uneven ring in solid rotation at `W`, both walls turning with it. One corrector stays bounded over 200 steps at 2, 3 and 4 rad/s (estimates 0.18, 0.51, 1.04 to 1.07) and diverges within 10 steps at 5 and 6 rad/s (1.90, 3.11). At 6 rad/s two correctors, or the step 0.005 (0.40), are bounded. On uniform nodes it stays bounded at 6 rad/s, although the estimate at the first step is 3.0, and diverges at 8 (6.8).
+
+**Why it looked otherwise.** On M4's path the first leg at 4 rad/s puts the Courant number at 1.67, just past the limit, for 52 steps only. Uniform nodes (1.15) and the lagged partner, whose coupling at the seam leaves the iteration, lie near the limit too: there the leg ends before the growth shows. At 4 rad/s from the start neither saves the run.
+
+**What the estimate is worth.** Every run above that grew had an estimate above 1 before it did, where one was made. The reverse does not hold: up to 1.24 on the short legs, 1.07 on the ring at 4 rad/s and 3.0 at the start of the uniform ring at 6 rad/s were followed by no growth to 10. It warns early, not exactly.
+
+## Amendment 1, design
+
+**D1. No library code.** The remedy exists: a second pressure corrector (`PimpleSettings::n_correctors`, `solver.n_correctors`), the default of a case. M4 set one corrector by `PimpleSettings::pimple` and took away its relaxation. No case with default correctors is on the growing side.
+
+**D2. The warning exists.** A case with one corrector gets the `pressure_lag` warning of ADR 1311 and ADR 1316 on its sliding steps, at the start and again when the Courant number grows. It names the estimate, `solver.n_correctors` and `solver.dt`. A rule at `solver.periodic_partner` would name the wrong key, so none is added. W1 shows the warning with this key set.
+
+**D3. Documentation:** a paragraph in `docs/dynamic-mesh.md`.
+
+## Amendment 1, checks
+
+These rows make B1 to B3, E1 and W1 concrete. Limits are unchanged. Library tests in `crates/rcfd-fv/tests/reversing_partner_lag_f1337.rs`, forward path; case test in `crates/rcfd-api/tests/reversing_partner_lag_case_f1337.rs`. `V` is the largest speed on uniform nodes on M4's path with two correctors.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| B1 | path M4, one corrector, sector and annulus | both pass `10 V`, between steps 209 and 260 (the first fast leg) | ADR 1398 amendment 3 | 233 | - | code verification (negative control) |
+| B2 | the same with two correctors, whole path | both `<= 2 V` | registered | 1.0 V | 2 | code verification |
+| B3 | no reversal, 260 steps, sector: 4 rad/s against the flow with one and two correctors; 2 rad/s with one | passes `10 V`; `<= 2 V`; `<= 2 V` | registered | step 14; 1.2 V; 0.6 V | 1.7 | code verification |
+| B4 | the ring at rest, 6 rad/s, 200 steps: one corrector; two; one at step 0.005 | error of the velocity above 100; `<= 2 W r_o`; `<= 2 W r_o` with `r_o` 1.5 | registered: a bounded speed is at most twice that of the walls | 1.8e3; 1.1; 1.1 | 16 | code verification |
+| E1 | two correctors, whole path, at least ten reversals counted: velocity of the sector against its six images, every step, over the largest speed of the step; Euler and BDF2 | `<= 1e-8` | acceptance | 1e-11 | 1000 | code verification |
+| W1 | case, sector, `periodic_partner = "implicit"`, `sector_as_annulus`, 4 rad/s against the flow, no relaxation, 40 steps: `n_correctors = 1` | one `pressure_lag` warning at step 1 that names `solver.n_correctors` and `solver.dt` with an estimate of at least 1; the run then diverges | acceptance | 1.4 | exact | code verification |
+| W2 | the same without the key `n_correctors` | no such warning; not diverged; largest speed `<= 2 V` | acceptance | none | exact | code verification |
+
+V is about 2.9 and is computed by the test.
+
+**Mutations.** MU1: the correctors' loop runs once whatever is asked (B2, E1). MU2: the links of the implicit partner are left out of the correctors' `H` (E1). MU3: the estimate is not made on a moving mesh (W1).
