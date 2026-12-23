@@ -111,3 +111,135 @@ Written before any registered run. Hosted run 51234495089 stopped in its build j
 P1 to P4 passed and the mutation was caught in the same run.
 
 The smoke run printed numbers, which I have seen: after 20 iterations blade torque 0.0126 N m (0.73 of the model's), total rise 49.6 Pa, static rise 6.6 Pa, efficiency 0.81, angular momentum not from the walls 16 % of the rotor torque, y+ at most 6.4 on the blade. They are not a result. No limit, run, setting or expectation is changed by them.
+
+## Amendment 2 (2026-12-23, after the runs): the kind of one row
+
+The table of checks has a row that only gives the thresholds of A1 and was left without a kind. Nothing else changes.
+
+| Id | Kind |
+|---|---|
+| the thresholds of "settled" | solution verification |
+
+## Addendum 1 (2026-12-23): results
+
+**Two things to know first.** The mesh "H" is not the default mesh: with every key at its default the generator refuses both fans, so `first_cell_height` is 5e-5 m instead of the default. And the operating points are this item's own choice from the reduced-order model; the repository names none.
+
+Hosted run [51235447195](https://github.com/c4ss/rcfd/actions/runs/51235447195): 20 runs, each made once. After it, and not registered, run [51257673755](https://github.com/c4ss/rcfd/actions/runs/51257673755) repeated four settled runs with a budget added to the harness (8d1e7dbc1), because the saved fields do not hold the face fluxes; its verdicts, torques and rises equal those of the first run in every printed digit. The gate branch is deleted; the artifacts stay 14 days.
+
+### 1. Did the flow settle?
+
+`face_flux` was on in F and off in G.
+
+| Fan | Point | Mesh C (coarse) | Mesh M (fine) | Mesh H (`h_slit`) |
+|---|---|---|---|---|
+| `default` | design | settled, F and G | settled, F and G | settled, F and G |
+| `default` | towards stall | settled, F and G | **not**, F and G: cycle of 56 iterations | not run |
+| `rom_reference` | design | **not**, F and G: cycle of about 170 | **not**, F and G: cycle of about 110 | **not**: F a cycle of 59; G **diverged** at iteration 12 |
+| `rom_reference` | towards stall | **not**, F and G: about 170 | **not**, F and G: about 170 | not run |
+
+**Cycle or growth.** The measure of F-1315 (ADR 1387: window 50, factor 10), applied by a script of its definition to the recorded residuals, calls none of the 20 runs grown. The largest ratio is 6.3 (`rom_reference` design M, velocity residual) and belongs to the first rise into the cycle. In the eleven unsettled runs, 3000 iterations each, the swing of torque and static rise is the same in both halves of the last 1000 iterations, to 1 % or better, and the median residual stands: they cycle, and more iterations will not settle them.
+The diverged run is too short for the measure (12 iterations). Its pressure change flips its sign every iteration (-0.98) and the speed passes 180 m/s: the mode of ADR 1377, on faces of 81 degrees, which `face_flux` removes.
+**The cycles are not that mode**: successive changes of the pressure agree (+0.94 to +1.0), and F and G give the same cycle, with means of the torque equal to 0.01 %. `face_flux` neither causes nor cures them.
+
+### 2. The numbers
+
+Settled runs; F and G agree in every digit shown. Efficiency is total, on the wall torque.
+
+| Fan, point | Flow [m^3/s] | Mesh | Total rise [Pa] | Static rise [Pa] | Rotor torque at the walls [N m] | Efficiency |
+|---|---|---|---|---|---|---|
+| `default`, design | 0.0650 | C | 46.94 | 3.23 | 0.012401 | 0.783 |
+| | | M | 47.79 | 4.08 | 0.012556 | 0.788 |
+| | | *spread C to M* | *1.8 %* | *0.85 Pa (21 %)* | *1.2 %* | *0.5 %* |
+| | | H | 31.37 | -8.57 | 0.009111 | 0.713 |
+| `default`, towards stall | 0.0459 | C | 67.76 | 14.96 | 0.013690 | 0.723 |
+
+Runs that did not settle: mean over the last 1000 iterations, in brackets the smallest and the largest value. The total rise was recorded at the last iteration only, so there is no mean of it and no efficiency.
+
+| Fan, point | Flow [m^3/s] | Mesh | Static rise [Pa] | Rotor torque [N m] |
+|---|---|---|---|---|
+| `default`, towards stall | 0.0459 | M | 14.9 (5.8 to 24.4) | 0.013676 (range 0.3 %) |
+| `rom_reference`, design | 0.0184 | C | 7.0 (-1.7 to 15.1) | 0.002965 (4.5 %) |
+| | | M | 5.8 (-3.3 to 14.9) | 0.003050 (1.4 %) |
+| | | H, F | -0.3 (-1.2 to 0.5) | 0.001369 (0.1 %) |
+| `rom_reference`, towards stall | 0.0113 | C | 11.1 (0.0 to 20.9) | 0.003684 (3.4 %) |
+| | | M | 8.2 (-9.8 to 24.2) | 0.003736 (3.8 %) |
+
+An iteration is no time step, so a mean over a cycle is no mean over time. The torque hardly takes part in the cycle and the static rise does; the flow at the outlet runs back (24 to 38 % of the net flow at the design point of `rom_reference`, 77 to 178 % towards stall). That points at the outlet, a uniform pressure 40 mm behind the frame for a flow that swirls; no run separates it.
+
+**Two meshes are no error band.** And the type of the mesh matters far more than its size: H gives a torque 27 % and a total rise 34 % below M, with more cells than M.
+
+### 3. The torque that is not at the walls
+
+The flow leaves with more angular momentum than blade, hub and shroud give it. The budget multiplies each momentum equation of the solver by the arm of its cell and adds them, with the solver's own fluxes. Parts in 1e-3 N m; the scheme's part is the upwind flux less a linear one on the same fields.
+
+| Run (F) | Not from the walls | Share of the rotor torque | Upwind scheme | of it on the seams | Seam without the scheme | Pressure | Coriolis source | Rest |
+|---|---|---|---|---|---|---|---|---|
+| `default` design C | 2.576 | 20.8 % | 2.520 | 0.125 | 0.056 | 0.005 | -0.008 | 0.024 |
+| `default` design M | 1.879 | 15.0 % | 1.826 | 0.063 | 0.047 | 0.003 | 0.018 | 0.023 |
+| `default` design H | 4.608 | 50.6 % | 3.929 | 0.614 | 0.030 | 0.005 | 0.412 | 0.111 |
+| `default` stall C | 2.261 | 16.5 % | 2.203 | 0.100 | 0.123 | 0.004 | 0.033 | -0.004 |
+
+(The columns "Upwind scheme" and "Seam without the scheme" do not add up with the rest to the total: the linear flux inside the passage, -0.021, -0.037, 0.120 and -0.097, is left out.)
+
+**It is the scheme**: 97 to 98 % on the C-grid meshes and 85 % on H. The offset seam is not the cause: without the scheme it gives 2 to 5 % of the excess, and H, which has none, has the largest excess. The Coriolis source matters only on H (9 %), the pressure nowhere.
+About half of the scheme's part arises **before** the blade (C 51 %, M 50 %, stall C 55 %; H 42 %), in a flow that should not swirl there at all. This is the source that ADR 0082 found on FAN-01: first-order `upwind` applied to the rigid part of the relative velocity. It falls by the factor 1.37 from C to M for a ratio of 1.41 in length: first order, as there.
+
+**Which torque to trust.** The **wall torque**, not the balance. The balance (flux out less in, less the shroud: 0.01498 on C, 0.01444 on M) contains the false part in full. The wall torque contains it only through its effect on the flow. It moves by +1.2 % from C to M, the balance by -3.8 %, and they approach each other: a first-order extrapolation from these two meshes gives 0.0129 and 0.0131 N m. That is an indication and no error band.
+But the wall torque is the torque of a blade in a false pre-swirl, which unloads it, so it is probably low. The efficiency is doubtful by the same share: 0.79 on the wall torque of M, 0.69 on the balance.
+
+### 4. May these numbers be used for a design decision?
+
+**No**, for neither fan. What is missing:
+
+1. The angular momentum balance of the design point closed to a few per cent, with a scheme that does not make swirl.
+2. A third mesh of the same kind, for an error band; today a change of the mesh type changes the torque by 27 %.
+3. For `rom_reference`, and for `default` towards stall: a flow that settles, or a transient run with a mean over time.
+4. A measurement of either fan. None exists.
+
+What can be used: that the cases build, run and are cheap enough (0.3 to 1.5 hours each on four threads), and that the default settings did not diverge on the seam-offset meshes, and did on `h_slit` for one fan.
+
+### 5. Beside the reduced-order model (no validation)
+
+| Settled run | Blade torque | Total rise | Static rise |
+|---|---|---|---|
+| `default` design C / M / H | 0.716 / 0.725 / 0.525 of the model's | 0.677 / 0.689 / 0.453 | 0.138 / 0.175 / -0.367 |
+| `default` stall C | 1.158 | 1.650 | 1.320 |
+
+The torque is 27 % below the model on M. **The likelier cause is the difference between the two models, not the numerics**: the extrapolation above recovers only 3 of the 27 points. This is not proved. The pre-swirl is about a tenth of the swirl that the blade makes, and on FAN-01 a sharper scheme raised the torque by 27 %; the run named below decides it.
+
+### 6. Checks and expectations
+
+| Id | Result | Met |
+|---|---|---|
+| A1 | 20 verdicts: 8 settled, 11 not settled, 1 diverged | yes |
+| A2 | at most 3e-10 on the settled runs, limit 1e-3 | yes |
+| A3 | 0.71 to 0.79 on the settled runs | yes |
+| A4 | stated for `default` design; the other three have no pair of settled runs | stated |
+| A5, A6, A7 | stated above | stated |
+| A8 | at most 2.2e-5 in four pairs, limit 1e-2 | yes |
+| P1 to P4, mutation | passed; caught, hosted | yes |
+
+Expectations: (1) G diverges or does not settle for `default`: **wrong**, it settles as F does; for `rom_reference` "leaning to settled": **wrong**. (2) F settles at the design points: right for `default`, **wrong** for `rom_reference`; `default` towards stall does not settle: right on M, wrong on C; `rom_reference` at 0.40 settles: **wrong**. (3) On H, G diverges and F settles for both: G only for `rom_reference`, F only for `default`. (4) Torque 20 to 40 % below the model: right for `default`; static rise below half: right; more torque than the model towards stall: right. (5) Torque rises from C to M: right.
+
+### 7. The one change to try next
+
+`solver.convection = "tvd_minmod"`, nothing else, on `default` at the design point, meshes C and M. On FAN-01 it removed the net false angular momentum and converged (ADR 0078, ADR 0077). It answers points 1 and 5 at once. The absolute-velocity form (`mrf`) would remove the cause, but it is refused on a passage with a blade (ADR 0113). Not run here.
+
+The message for the tip gap: with default keys `mesh.fan` stops at `mesh.fan.n_gap` with "the boundary-layer cells (total 2.93e-3) fill the whole length 1e-3; reduce the layers or the first cell height". **For the maintainer, in one sentence:** the default mesh of `mesh.fan` does not fit the 1 mm tip gap of this fan, and the message names neither the key to change (`first_cell_height`) nor a value that would fit.
+Restart files for such runs exist since F-1314 (ADR 1383).
+
+Size (actual): partial; 0 further registrations; 24 heavy runs, hosted; 0 questions; the bytes read were not measured.
+
+**Decision by the rule: partial.** The design point of `rom_reference` settled on neither C nor M with either setting, so no difference between two mesh sizes exists for it. All else that the rule asks for is met.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1381, 2026-12-23, partial: first flow of the two 120 mm library fans on the seam-offset mesh, steady, SST, upwind, 20 hosted runs; no validation, no measured data exist. ComputerFan::default() settles at its design point (0.0650 m3/s): total rise 47.8 Pa, static rise 4.1 Pa, rotor torque 0.01256 N m, efficiency 0.79 on 102420 cells; the coarser mesh of 36675 cells differs by 1.8 %, 0.85 Pa, 1.2 % and 0.5 %. Towards stall it settles on the coarse mesh only. rom_reference() cycles on every mesh, with and without face_flux; no residual grows by the measure of F-1315. Of the angular momentum that leaves, 15 to 21 % of the rotor torque does not come from the walls; 97 to 98 % of that is made by the upwind scheme, half of it before the blade, and not by the offset seam. The wall torque is the number to trust, not the balance, and it is probably low. Not usable for a design decision. On h_slit the torque is 27 % lower, and the default settings diverge for rom_reference.
+
+> Proposed new items: the angular momentum of the fan passage with `tvd_minmod`; the message for the tip gap; the cycle of the `rom_reference` fan. Texts in the proposal.
+
+## Open questions for the maintainer
+
+None.
