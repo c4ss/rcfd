@@ -10,9 +10,7 @@ use rcfd_project::records::hash_bytes;
 use rcfd_project::{Project, ProjectError};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
-#[cfg(windows)]
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const NOT_HOLDING: u64 = u64::MAX;
@@ -44,10 +42,12 @@ fn failure_lines(root: &Path) -> Vec<serde_json::Value> {
 
 /// The holder of S1 / S2: a cooperating writer that holds the lock 100 ms and, without a claim, re-takes it within one
 /// remove and one create (ADR 0669 F1c); with a claim it releases, yields until the claim is gone, and takes it again. It
-/// publishes the start of its current hold (microseconds since `epoch`, `NOT_HOLDING` between holds) and its yield.
+/// publishes the start of its current hold (microseconds since `epoch`, `NOT_HOLDING` between holds) and its yield. It does
+/// not release while the waiter's attempt is under way (`attempting`, ADR 1320), so a stall of either side opens no gap.
 struct Holder {
     hold_since: Arc<AtomicU64>,
     yielded: Arc<AtomicBool>,
+    attempting: Arc<Mutex<bool>>,
     stop: Arc<AtomicBool>,
     epoch: Instant,
     thread: std::thread::JoinHandle<usize>,
@@ -56,10 +56,12 @@ struct Holder {
 fn start_holder(lock: PathBuf, claim: PathBuf) -> Holder {
     let hold_since = Arc::new(AtomicU64::new(NOT_HOLDING));
     let yielded = Arc::new(AtomicBool::new(false));
+    let attempting = Arc::new(Mutex::new(false));
     let stop = Arc::new(AtomicBool::new(false));
     let epoch = Instant::now();
     let thread = {
         let (hold_since, yielded, stop) = (hold_since.clone(), yielded.clone(), stop.clone());
+        let attempting = attempting.clone();
         std::thread::spawn(move || {
             let us = || epoch.elapsed().as_micros() as u64;
             let take = || {
@@ -72,7 +74,15 @@ fn start_holder(lock: PathBuf, claim: PathBuf) -> Holder {
                 hold_since.store(us(), Ordering::SeqCst);
             };
             let release = || {
-                hold_since.store(NOT_HOLDING, Ordering::SeqCst);
+                loop {
+                    let under_way = attempting.lock().unwrap();
+                    if !*under_way || stop.load(Ordering::SeqCst) {
+                        hold_since.store(NOT_HOLDING, Ordering::SeqCst);
+                        break;
+                    }
+                    drop(under_way);
+                    std::thread::sleep(Duration::from_micros(200));
+                }
                 while std::fs::remove_file(&lock).is_err() && lock.exists() {}
             };
             let mut cycles = 0usize;
@@ -103,6 +113,7 @@ fn start_holder(lock: PathBuf, claim: PathBuf) -> Holder {
     Holder {
         hold_since,
         yielded,
+        attempting,
         stop,
         epoch,
         thread,
@@ -110,23 +121,31 @@ fn start_holder(lock: PathBuf, claim: PathBuf) -> Holder {
 }
 
 /// The adversarial delay of the waiter's attempt (ADR 0676): return once the holder is in the first 50 ms of a hold, or has
-/// yielded to a claim, or after 150 ms.
+/// yielded to a claim. ADR 1320: there is no return by time (a stalled holder let the attempt through); 30 s without either
+/// is a panic.
 fn adversarial_delay(h: &Holder) -> Callback {
     let (hold_since, yielded, epoch) = (h.hold_since.clone(), h.yielded.clone(), h.epoch);
+    let attempting = h.attempting.clone();
     Box::new(move |_lock: &Path| {
+        *attempting.lock().unwrap() = false;
         let t = Instant::now();
         loop {
             if yielded.load(Ordering::SeqCst) {
                 return;
             }
-            let hs = hold_since.load(Ordering::SeqCst);
-            let now = epoch.elapsed().as_micros() as u64;
-            if hs != NOT_HOLDING && now.saturating_sub(hs) < 50_000 {
-                return;
+            {
+                let mut under_way = attempting.lock().unwrap();
+                let hs = hold_since.load(Ordering::SeqCst);
+                let now = epoch.elapsed().as_micros() as u64;
+                if hs != NOT_HOLDING && now.saturating_sub(hs) < 50_000 {
+                    *under_way = true;
+                    return;
+                }
             }
-            if t.elapsed() >= Duration::from_millis(150) {
-                return;
-            }
+            assert!(
+                t.elapsed() < Duration::from_secs(30),
+                "the holder took no lock for 30 s"
+            );
             std::thread::sleep(Duration::from_micros(200));
         }
     })
@@ -137,6 +156,7 @@ struct Trial {
     busy: bool,
     dt: Duration,
     claims: usize,
+    cycles: usize,
 }
 
 fn starvation_trials(name: &str, claim_off: bool) -> Vec<Trial> {
@@ -174,6 +194,7 @@ fn starvation_trials(name: &str, claim_off: bool) -> Vec<Trial> {
             busy,
             dt,
             claims,
+            cycles,
         });
     }
     out
@@ -194,6 +215,11 @@ fn s1_the_old_acquire_starves_to_lock_busy_under_an_adversarial_delay() {
             .filter(|t| t.busy)
             .all(|t| t.dt >= Duration::from_secs(2) && t.dt < Duration::from_secs(30)),
         "S1: {busy_times:?}"
+    );
+    // ADR 1320: starved, not shut out: 2 s of waiting, counted at most 100 + 50 + 100 ms per hold, take 8 holds
+    assert!(
+        trials.iter().filter(|t| t.busy).all(|t| t.cycles >= 7),
+        "S1: the holder released fewer than 7 times in a trial"
     );
     assert_eq!(claims, 0, "S1: a claim file with the claim off");
 }
