@@ -1,0 +1,45 @@
+# ADR 1433: F-1355 registration: the answer after a cancelled mesh check on Linux
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1355 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1355-answer-after-cancel-linux.md` ([the brief](briefs/f1355-answer-after-cancel-linux.md)) and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1355-aside-linux` on 99f5da61e ("the base"). Scratch folders `E:/projects/cfd/w49i-work/f1355-scratch` and, in WSL, `~/f1355-scratch`.
+
+Size (agent): done; 0; 2; 0; 80000
+
+## What was seen
+
+The first full Linux gate (hosted run 51401412178, 76098cc06, 3 tests at once) failed S1 of ADR 1370 (`serve_cancel_f1281`). Its log says, for cancels at 0.3 of the uncancelled time:
+
+| Connection, request | Stopped after | Next request answered after | Between |
+|---|---|---|---|
+| stdio `mesh.check` | 218.8 ms | **1081.8 ms** (limit 1000) | 863 ms |
+| stdio `run.check` | 190.4 ms | 189.2 ms | 0 |
+| tcp `mesh.check` | 141.3 ms | 903.8 ms | 763 ms |
+| tcp `run.check` | 17 ms | 18.9 ms | 2 ms |
+
+The next request is `service.info`, a small reply built in memory. On Windows the same step took 0 to 94 ms after `mesh.check` in five runs of S1 under load. The code of the two trees is the same here.
+
+## What may cause it
+
+Between the stop and the next answer the worker writes one line to stderr, takes the next request and builds the reply. All of it allocates memory. At 0.3 of a `mesh.check` of 800 x 800 cells the work is in the mesh build, which holds millions of small vectors in `cancel::Aside`. A cancel hands them to other threads, which free them (ADR 1370 amendment 1). In glibc every freed block goes back to the arena it came from, here the worker's, under that arena's lock. The worker needs the same lock for its next allocation. At 0.3 of a `run.check` the mesh is finished, and there is little to free. This fits the table but is **a guess until D1**.
+
+## Checks
+
+One new ignored test, `crates/rcfd-cli/tests/serve_gap_f1355.rs`, sends `mesh.check` of 800 x 800 cells to `rcfd serve --stdio`, cancels it at 0.3 of its time and sends `service.info` right after, ten times, and prints the stop, the next answer and the time between ("the gap"). A call that answers before its cancel is taken again as in ADR 1384 amendment 5. It runs in the release build in WSL (Ubuntu, glibc 2.35), with no other load of mine, 2 rayon threads. Load of others on the machine is noted.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| D1 | the gap in ten cancels on the base, and in ten with the freeing left out (`free_aside` forgets its value; scratch copy only) | none; the cause is **confirmed** when the median gap of the base is at least 100 ms and at least five times the longest gap without the freeing | – | 500 ms against 5 ms | – | code verification |
+| L1 | after the fix: ten cancels, as D1 | no answer to the cancelled request, one record, the stop and the next answer each within 1000 ms, ten of ten | ADR 1370 M1 and S1 | 100 ms | 10 | code verification |
+| L2 | after the fix: the longest gap | at most 250 ms, a quarter of the limit: the hosted runner with three tests at once needs more time than this machine | the limit of ADR 1370, divided by 4 | 50 ms | 5 | code verification |
+| L3 | S1 and S2 of `serve_cancel_f1281` in WSL, unedited | pass | ADR 1370 | pass | exact | code verification |
+| W1 | on Windows, unedited: `cancel_f1281`, `serve_cancel_f1281`, `cancel_inside_lag_f1303`, lib tests of `rcfd-core` and `rcfd-mesh`, `baseline_hashes` | pass | rule 3 | pass | exact | unchanged default output |
+| Q1 | fmt, clippy `-D warnings` of the crates touched, `docs_site`, every tracked mutation patch applies, the proposal check, `process_report.py --check` | as stated | rule 7 | met | exact | code verification |
+
+If D1 does not show the gap on the base (median below 100 ms), it is run once more, both arms, beside two processes that keep two cores busy, because the hosted runner had other tests beside it. This second form is **D1b**, with the same rule.
+
+**The fix** is chosen after D1 and written in an amendment before its code, with a fast test for it if one can be made and the mutations. It lies in `cancel::Aside` if D1 confirms the guess. No limit of ADR 1370 moves, and no retake covers a late answer.
+
+**Decision rule.** Done if D1 or D1b names the cause and L1 to L3, W1 and Q1 hold on one commit with the committed mutation caught. If the guess is refuted, the ADR says so and the item stays open, or an amendment registers the next guess. Else partial.
+
+**Not covered.** The hosted runner itself: only a gate run there shows S1 passing on it. Other allocators, macOS. The memory held until the freeing is done.
