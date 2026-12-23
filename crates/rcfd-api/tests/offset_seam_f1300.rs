@@ -1,24 +1,24 @@
 // ADR 1368: the record of this file, the primary ADR of its tests.
 //! F-1300 (ADR 1368): `mesh.fan.c_grid_construction = "offset_seam"`, a fan passage whose periodic seams match with an offset
 //! along the blade. Both 120 mm fans of the library come below 70 degrees and a skewness of 4 from a case file; the seam pairs are exact
-//! rotation images and conserve; uniform flow and solid-body swirl are as exact as with no offset.
+//! rotation images. The rows that solve a flow (S1, S2 with P2) are in `offset_seam_flow_f1300.rs`.
 
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::fan_case::{cgrid_spec_of, fan_of};
 use rcfd_api::mesh_preview::cell_estimate;
-use rcfd_api::sim::{build_mesh, Simulation};
+use rcfd_api::sim::build_mesh;
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::fan::AxialFan;
-use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
 use rcfd_mesh::fan_design::ComputerFan;
-use rcfd_mesh::fan_mesh::FirstCell;
-use rcfd_mesh::fan_offset::{build_offset_seam_mesh, build_with_offset, walk_angle, OffsetSeamMesh};
+use rcfd_mesh::fan_offset::{build_offset_seam_mesh, walk_angle, OffsetSeamMesh};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::Mesh;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-type V3 = [f64; 3];
+#[path = "offset_seam_common/mod.rs"]
+mod common;
+use common::{dot, norm, pairs, sub, turn, write_native};
 
 /// `mesh.fan` of the fan `f` with the registered counts.
 fn fan_keys(f: &AxialFan) -> Value {
@@ -57,34 +57,6 @@ fn both() -> [(&'static str, AxialFan, usize, usize); 2] {
 /// The library mesh of a case, with its bookkeeping.
 fn library(c: &Case) -> OffsetSeamMesh {
     build_offset_seam_mesh(&fan_of(c), &cgrid_spec_of(c)).unwrap_or_else(|e| panic!("{e:?}"))
-}
-
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn dot(a: V3, b: V3) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn norm(a: V3) -> f64 {
-    dot(a, a).sqrt()
-}
-
-/// `a` turned by `angle` about the z axis.
-fn turn(a: V3, angle: f64) -> V3 {
-    let (s, c) = angle.sin_cos();
-    [c * a[0] - s * a[1], s * a[0] + c * a[1], a[2]]
-}
-
-/// The seam pairs `(f, g, angle)` as the solver pairs them: turning `f` by `angle` gives `g`.
-fn pairs(geom: &FvGeometry, sector: f64) -> Vec<(usize, usize, f64)> {
-    let lo = geom.mesh.patch("seam_lo").unwrap().faces();
-    let list = geom.periodic_pairs().unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(list.len(), lo.len(), "every seam face has a partner");
-    list.iter()
-        .map(|p| (p.f, p.g, if lo.contains(&p.f) { sector } else { -sector }))
-        .collect()
 }
 
 fn shortest_edge(m: &Mesh) -> f64 {
@@ -299,190 +271,6 @@ fn p1_every_seam_node_and_face_has_its_rotation_image() {
         println!("P1 {name}: {n} pairs, nodes {nodes:.2e} m, face centres {faces:.2e} m");
         assert!(nodes <= 1e-12 && faces <= 1e-12, "P1 {name}");
     }
-}
-
-/// The empty passage of the test blade: the default fan with 30, 35 and 40 degrees of stagger, on small counts.
-fn test_passage() -> (AxialFan, CGridSpec) {
-    let mut fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
-    for (s, deg) in fan.stations.iter_mut().zip([30.0_f64, 35.0, 40.0]) {
-        s.stagger = deg.to_radians();
-    }
-    let spec = CGridSpec {
-        n_up: 8,
-        n_chord: 24,
-        n_down: 12,
-        n_side: 10,
-        n_nose: 4,
-        n_core: 2,
-        n_span: 14,
-        n_gap: 7,
-        n_bl: 2,
-        growth: 1.2,
-        first_cell: FirstCell::Height(2e-4),
-        front_gap: 0.3,
-        include_blade: false,
-    };
-    (fan, spec)
-}
-
-/// The offsets of rows S: a matching seam and nine nodes.
-const OFFSETS: [usize; 2] = [0, 9];
-
-/// A flow case on the test passage with `offset` nodes, through a native mesh file.
-fn flow(offset: usize, tail: &str) -> Simulation {
-    let (fan, spec) = test_passage();
-    let g = build_with_offset(&fan, &spec, offset).unwrap_or_else(|e| panic!("{e:?}"));
-    flow_on(g.mesh, &format!("offset {offset}"), tail)
-}
-
-/// A flow case on `mesh`, through a native mesh file.
-fn flow_on(mesh: Mesh, name: &str, tail: &str) -> Simulation {
-    let r = check_mesh(&mesh);
-    println!(
-        "S {name}: {} cells, non-orthogonality {:.2}, skewness {:.3}",
-        r.n_cells, r.max_non_orthogonality, r.max_skewness
-    );
-    let file = std::env::temp_dir().join(format!(
-        "rcfd_f1300_{}_{}_{}.rcfdmesh",
-        std::process::id(),
-        name.replace(' ', "_"),
-        tail.len()
-    ));
-    write_native(&file, mesh);
-    let path = file.to_string_lossy().replace('\\', "/");
-    let text = format!("[mesh]\nsource = \"file\"\nfile = \"{path}\"\n[physics]\nnu = 1e-3\nrho = 1.0\n{tail}");
-    let case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
-    let sim = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
-    std::fs::remove_file(&file).unwrap();
-    sim
-}
-
-fn write_native(file: &std::path::Path, mesh: Mesh) {
-    let native = rcfd_io::native_mesh::NativeMesh {
-        mesh: Some(mesh),
-        ..Default::default()
-    };
-    rcfd_io::native_mesh::write_file(file, &native).unwrap();
-}
-
-fn solver(iterations: usize) -> String {
-    format!("[solver]\nalgorithm = \"simplec\"\nconvection = \"upwind\"\nmax_iterations = {iterations}\ntolerance_u = 1e-11\ntolerance_p = 1e-11\n")
-}
-
-/// Largest and root-mean-square distance of the velocity from `exact` at the cell centres.
-fn error(sim: &Simulation, exact: impl Fn(V3) -> V3) -> (f64, f64) {
-    let [x, y, z] = ["ux", "uy", "uz"].map(|n| sim.field(n).unwrap());
-    let centres = sim.geom.mesh.cell_centres();
-    let (mut most, mut sum) = (0.0_f64, 0.0);
-    for (c, &at) in centres.iter().enumerate() {
-        let e = norm(sub([x[c], y[c], z[c]], exact(at)));
-        most = most.max(e);
-        sum += e * e;
-    }
-    (most, (sum / centres.len() as f64).sqrt())
-}
-
-#[test]
-fn s1_a_uniform_flow_crosses_the_offset_seam() {
-    let fixed = "velocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n";
-    let mut tail = String::from("[initial]\nvelocity = [0.0, 0.0, 1.0]\n");
-    for p in ["inlet", "hub", "shroud"] {
-        tail += &format!("[boundaries.{p}]\n{fixed}");
-    }
-    tail += "[boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n";
-    tail += &solver(400);
-    let errors = OFFSETS.map(|offset| {
-        let mut sim = flow(offset, &tail);
-        let n = sim.run(400);
-        assert!(sim.failure().is_none(), "{:?}", sim.failure());
-        let e = error(&sim, |_| [0.0, 0.0, 1.0]);
-        println!(
-            "S1 offset {offset}: {n} iterations, error {:.2e} at most, {:.2e} rms",
-            e.0, e.1
-        );
-        e.0
-    });
-    assert!(errors.iter().all(|e| *e <= 1e-8), "S1 {errors:?}");
-}
-
-/// The swirl of S2: every boundary moves with it.
-fn swirl() -> String {
-    let mut tail = String::new();
-    for p in ["inlet", "outlet", "hub", "shroud"] {
-        tail += &format!("[boundaries.{p}]\nvelocity = \"fixed\"\nvelocity_expression_x = \"-20.0 [1/s] * y\"\nvelocity_expression_y = \"20.0 [1/s] * x\"\nvelocity_expression_z = \"0.0 [m/s]\"\n");
-    }
-    tail + &solver(1500)
-}
-
-/// Without a limit (ADR 1368 amendment 2): the swirl of S2 on the same blade with the older matching construction `smoothed`.
-#[test]
-#[ignore = "information without a limit (ADR 1368 amendment 2)"]
-fn a2_the_swirl_on_the_older_matching_construction_is_reported() {
-    let (fan, mut spec) = test_passage();
-    spec.n_nose = 6;
-    let opts = CGridOptions {
-        radial_remap: true,
-        smoothing: true,
-        ..CGridOptions::default()
-    };
-    match build_cgrid_mesh_with(&fan, &spec, &opts) {
-        Err(e) => println!("A2 smoothed: refused, {e:?}"),
-        Ok(g) => {
-            let mut sim = flow_on(g.mesh, "smoothed", &swirl());
-            let n = sim.run(1500);
-            let e = error(&sim, |x| [-20.0 * x[1], 20.0 * x[0], 0.0]);
-            println!(
-                "A2 smoothed: {n} iterations, failure {:?}, error {:.4e} at most, {:.4e} rms (m/s)",
-                sim.failure(),
-                e.0,
-                e.1
-            );
-        }
-    }
-}
-
-/// S2 and P2 on the same runs.
-#[test]
-fn s2_a_solid_body_swirl_is_as_exact_and_its_fluxes_cancel_over_the_pairs() {
-    let tail = swirl();
-    let sector = test_passage().0.sector_angle();
-    let mut fluxes = Vec::new();
-    let errors = OFFSETS.map(|offset| {
-        let mut sim = flow(offset, &tail);
-        let n = sim.run(1500);
-        assert!(sim.failure().is_none(), "{:?}", sim.failure());
-        let e = error(&sim, |x| [-20.0 * x[1], 20.0 * x[0], 0.0]);
-        // rho = 1: mass flux and rho phi u + p S of every seam face
-        let geom = &sim.geom;
-        let (phi, first) = (sim.flux(), geom.mesh.n_internal_faces());
-        let (u, p) = (sim.velocity().boundary_values(geom), sim.pressure().boundary_values(geom));
-        let momentum = |f: usize| -> V3 {
-            let s = geom.mesh.face_area_vectors()[f];
-            [0, 1, 2].map(|d| phi[f] * u[f - first][d] + p[f - first] * s[d])
-        };
-        let (mut mass, mut all_mass, mut force, mut all_force) = (0.0_f64, 0.0, 0.0_f64, 0.0);
-        for (f, g, angle) in pairs(geom, sector) {
-            let (a, b) = (turn(momentum(f), angle), momentum(g));
-            mass = mass.max((phi[f] + phi[g]).abs());
-            force = force.max(norm([a[0] + b[0], a[1] + b[1], a[2] + b[2]]));
-            all_mass += phi[f].abs() + phi[g].abs();
-            all_force += norm(a) + norm(b);
-        }
-        println!(
-            "S2 offset {offset}: {n} iterations, error {:.4e} at most, {:.4e} rms (m/s); P2 worst pair: mass {:.2e}, momentum {:.2e} of the seam's",
-            e.0,
-            e.1,
-            mass / all_mass,
-            force / all_force
-        );
-        assert!(all_mass > 0.0 && all_force > 0.0, "something crosses the seam");
-        fluxes.push((mass / all_mass).max(force / all_force));
-        e
-    });
-    let [a, b] = errors;
-    println!("S2 ratios {:.3} and {:.3}", b.0 / a.0, b.1 / a.1);
-    assert!(fluxes[1] <= 1e-12, "P2 {fluxes:?}");
-    assert!(b.0 <= 1.1 * a.0 && b.1 <= 1.1 * a.1, "S2 {errors:?}");
 }
 
 #[test]
