@@ -124,3 +124,36 @@ the constant and what the test guards. The tracked file is not edited; the edit 
 > Follow-up `six-dof-initial-velocity-of-constrained-body`: The initial velocity of a six-dof body on a hinge or along a locked axis. Every limit not stated here is registered in the ADR before the run. dynamic_mesh.six_dof.velocity is used or refused by name. Today it is overwritten without a message for rotation = "hinge", where the velocity of the centre of mass follows from the rate about the pivot, and its component along a locked world axis is set to zero (ADR 1330, by reading). It is first shown on a case; then a value that the freedoms of the body cannot have is a located error at the key that says what to write instead. Cases without the key keep their bits; tracked cases that state such a value are listed in the ADR.
 
 The same entries are in `docs/roadmap/proposals/1330-F-1278.json`.
+
+## Addendum 2 (2026-12-23): what the registration lacked, before any code
+
+Brief: `docs/adr/briefs/f1278-held-start-rate.md`. Written by Claude Opus 5.6. Branch `f1278-held-start-rate` from 7483d397c (F-1307, ADR 1396), scratch folder `E:/projects/cfd/w49i-work/f1278-held-start-rate-scratch`. The design
+E1 to E5 and the checks C1 to Z stand. The word on line 200 of `motion_mesh_bits_f1065.rs` is still open: that file is not edited here, and the branch is not to be merged before.
+
+**Tracked cases that state the key**, searched again in the 77 tracked files with `six_dof`:
+
+| Case | `rotation` | with this item |
+|---|---|---|
+| `motion_mesh_bits_f1065.rs` line 200, `d4()` | `about_axis`, `[0, 0, 0.5]` | the body starts turning; the hash `D4` changes: held |
+| `numbering_case_f1268.rs` line 236, `kinds()`, on main since F-1268 and not known to the search above | `hinge` through the centre of mass, `[0, 0, 0.4]`, strong coupling | the body starts turning, as ADR 1353 amendment 5 meant it to: K1 and K2b compare two runs, no recorded value, and may hold; measured in row N |
+| `wall_velocity_consumers_f1271.rs` line 452 | `free` | nothing |
+| `six_dof_start_velocity_f1307.rs`, `r1_a_hinge` (ADR 1396) | `hinge`, `[0, 0, 2]` with `velocity = [0, 1, 0]` | the velocity agrees with the rate and is accepted: the entry becomes row V |
+
+**Where.** The rate is set in `six_dof_body` of `dynmesh.rs` (ADR 1396), which builds the body for the checks of the case and for the run; only for a key that is not zero, so that E5 holds to the sign of a zero. The refusals E3 and E4 stand
+with the static checks, before the one of ADR 1396.
+
+**Further checks**, limits set now, estimates by hand. T1 is a unit test in `dynmesh.rs`, where a moment can be given; the rest are in the registered file.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T1 the body of a case text, `about_axis` and `hinge`, RK4 and Newmark, start rate 2 rad/s, inertia 1.5 (hinge: mass 2 at 0.5 m, so 2), with the moment 0 and 3 N m held for 200 steps of 0.005: `theta = w0 t + M t^2 / (2 I)`, rate `w0 + M t / I` | relative 1e-12 | closed form, exact for both schemes; only rounding separates them (`docs/process/tolerances.md`) | 1e-14 | 100 | code verification |
+| V a hinge with the agreeing `velocity`: accepted, the start velocity of the centre is `w0 a x (x - pivot)`, and the run has the bits of the one without the key; the opposite sign | 0 differing bits; refused with the right vector | ADR 1396 D1 | exact | none | code verification |
+| S1 `about_axis` and `hinge` with a start rate against `region_motion` with `[motions.<name>.initial] angular_velocity` and the inertia about the axis, loose and strong coupling, light body, 20 steps: velocity, pressure, points, rate | relative 1e-8 | same problem by two routes; ADR 1258 E1 | 1e-12 loose; strong 1e-9, both stop at the same tolerance | 10 | code verification |
+| RS the key with a restart asked for | refused as today, at `dynamic_mesh.enabled` | ADR 0033 D2: no moving mesh restarts | met | exact | unchanged default output |
+| N in a throwaway copy with line 200 deleted: `motion_mesh_bits_f1065`, whole; without the deletion: D4 alone fails; `numbering_case_f1268`, whole, with its known miss `k2_the_hinged_body` read again | D4 the recorded hash; the other rows by their own limits | B1; ADR 1353 | pass | none | unchanged default output |
+
+*Implicit coupling*: the strong coupling of the six-dof body and of `region_motion` is row S1. `[motions.<name>.coupling] scheme = "implicit"` belongs to the sliding mesh, has its own `initial.angular_velocity`, and never reads this key.
+
+X also takes `six_dof_start_velocity_f1307`, `strong_coupling_case_f350`, `wall_loads_key_f1271`, `baseline_hashes`, the unit tests of rcfd-api and `docs_site`. The mutations are MW1 to MW5 as registered; MW1 must also fail T1, V and S1.
+
+**Decision rule**, added: a tracked test other than D4 that fails stops the work, and its exact text goes to the lead. If all is met the item is *done, held*: it lands with the maintainer's word.
