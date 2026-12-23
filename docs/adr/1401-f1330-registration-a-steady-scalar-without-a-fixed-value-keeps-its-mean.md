@@ -102,3 +102,60 @@ Compressible, variable-density and coupled flow; a species whose level is set by
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-23, after stage 1; no code of F-1330 written)
+
+### Stage 1, on the program of c5e303f3e
+
+Each run once, 5000 iterations or convergence at 1e-10 (`log/01-stage1`, `log/02-e5b`). D4b, E3b and E5b were added while the cases were written and are diagnosis only. "Drift" is the change of the volume mean over its start.
+
+| Run | Largest drift | End |
+| --- | --- | --- |
+| D1 closed, `relax` 1 | 4.8e67, above 1e-12 from the first iteration | grows, never converged |
+| D2 the same, `relax` 0.9 | 5.9e-13 | 0.5 everywhere (range 1e-12), residual 2.4e-3, never converged |
+| D3 `equation = "diffusive"`, `relax` 1 | 1 | **falls to 2e-32 and counts as converged after 180 iterations** |
+| D4 start varying in x, `relax` 1 | 1.2e69 | grows |
+| D4b the same, `relax` 0.9 | 2.2e-3 | uniform at 0.50104 instead of 0.5, never converged |
+| D5 channel without an inlet value, `relax` 1 | not a number | NaN after 1269 iterations, no failure reported |
+| D6 source 1, `relax` 0.9 | 1.6e3 | grows by about 0.16 per iteration |
+| D7 channel with inlet value 1 | - | 1 everywhere (range 1.4e-13), residual 5.0e-3, never converged |
+| E1 energy, adiabatic, `relax` 0.9 | 6.0e-13 | 300 K, residual 2.4e-3, never converged |
+| E2 the same, `relax` 1 | 2.0e-3 | 299.4 K |
+| E3 solid and fluid, `relax` 0.9 | 1.5e-15 | 300 K, residual 0.45, never converged |
+| E3b the same, solid 400 K and fluid 300 K at the start | 0.12 | 390 K everywhere |
+| E3, E3b, `relax` 1 | 1 | **temperature falls to 0 K and counts as converged after 179 and 197 iterations** |
+| E4 P1, all patches `symmetry`, `a` 1e-3 | 2.2e-8 | grows by 4.5e-12 per iteration |
+| E4 `a` 0, scattering 1 | not a number | `G` grows, `T` is NaN after 91 iterations, no failure reported |
+| E5 cut-off conductor without a current | - | its potential stays at the start value 0: sound |
+| E5b the same with a current of 1 A into it | - | potential 1e17 after one iteration; a failure is reported in the end |
+
+**Cause, by the rivals**: the singular matrix. Without the diagonal term of `relax` the mean drifts whatever the linear solver, BiCGStab (D1) or CG (D3); with it there is no drift from a uniform start (D2, E1). It keeps a mean weighted with the matrix diagonal and not the volume mean (D4b, E3b). The residual at a uniform answer is noise between 2e-3 and 0.5, with a fixed value too (D7).
+
+### Design
+
+**D1** as registered, for scalars and for the temperature of a steady run. The temperature has a level if a patch has `fixed` or `convection`, or a zone source on it has `kind = "fixed_value"` or a `linear_coefficient` above 0. It is open, and left as it is, with chemistry, particles that give heat, exchanger components or a user energy source.
+
+**D2, holding the mean.** For these the relaxation is at most 0.9, which makes the matrix regular, and after each iteration a uniform shift brings the mean back to that of the start. The shift is made only when the mean is off by more than 1e-12 of the largest value, so a run that does not drift today, such as E1, keeps its bits. For the temperature the mean is weighted with rho cp per cell, so that an adiabatic box of solid and fluid ends at the temperature that keeps its heat; for one material this is the volume mean.
+
+**D2a, reaching a uniform answer.** Replaces the backward residual of the registration, which is not needed: a scalar or temperature without any source, sink or prescribed gradient has reached its answer when it is uniform, boundary values included. It counts as converged if (largest - smallest) over cells and boundary faces is at most **1e-9** of the largest magnitude. Measured noise is at most 5e-12 at the end of these runs, so the margin is 200, and the limit lies below the 1e-8 of row R1. An inlet value that has not spread yet is seen through the boundary faces. The recorded residual does not change.
+
+**D3, refused before the run**, at the key: (i) closed domain, net source with prescribed gradients or heat fluxes above 1e-8 of the sum of their magnitudes; a smaller remainder is rounding of the cell sums and is taken out uniformly; (ii) an open domain without any value, with any source or gradient, since its balance cannot be stated; (iii) P1 with `a = 0` and no wall that emits; (iv) a current into a conducting region that no patch with a potential touches, if the currents into that region do not cancel.
+
+**D4, open domain without an inlet value and without a source** (D5 drifts): the mean of the start is held too, since every uniform value is an answer. The message says that the inlet has no value.
+
+**D6**, transient runs, as registered: unchanged. `equation = "poisson"` is solved without a time derivative there too, so it may fall to zero like D3; this is reported as a finding and not touched.
+
+**Clause c**: a setup warning at `scalars.<n>.boundaries`, `species.<n>.boundaries` or `energy` says that nothing fixes the level and that the mean of the start is held.
+
+### Rows changed or added
+
+A1 to A3 also for D3, and for E1, E2, E3 and E3b (row E), the last against the heat-weighted mean. D4 with the new program must end at the volume mean 0.5. P1 with `a` 1e-3: A1 and A3.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A7 | a, d | D5 with the new program: mean held, uniform, converged | as A1 to A3 | acceptance | as A1 | as A1 | code verification |
+| A8 | d | (iii) and (iv) are refused at the key; E5 and a cut-off region with currents that cancel are not | refused; accepted | the lead's word | as said | exact | code verification |
+
+R3 now reads: a start of 0.5 with one cell at 0.5 (1 + 1e-6) does not count as converged while its range is above 1e-9. R2 and B1 stay. **Mutations** MU2: the uniform test is gone (R1). MU5: the uniform test leaves out the boundary faces (D7 would count as converged at its start). MU6: `relax` is not limited (A1).
+
+Risk for clause e: steady energy tests with adiabatic walls and a heat source or heat flux would now be refused, or end earlier. Row S runs them unedited; if one changes I stop with its text.
