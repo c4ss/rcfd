@@ -1537,6 +1537,10 @@ The check of a case and the start of a run say so in a warning, `SV310` or `SV31
 With `radiation.model = "p1"` the temperature belongs to the lower rows whatever the factor. Chemistry, particles, a heat exchanger, a user source, and
 P1 beside a wall that is not `symmetry` may set the level by themselves; such an equation is left alone, without a warning.
 
+In a transient run (`piso`, `pimple`) this concerns only a scalar with `equation = "poisson"`, which has no time derivative (F-1352, ADR 1430). The same table and the same
+warnings apply: with `relax` 1 every step keeps the volume mean of the start. Its sources and gradients must cancel at every time; if they do not at the start,
+the case is refused at their key, and if they stop cancelling later, the run ends at that step and names the key.
+
 A set-up without a steady solution is an error at its key: sources and prescribed fluxes that do not cancel in a closed domain; any of them in a domain with
 through-flow whose inlet has no value; P1 without absorption between symmetry planes only; a current into a conductor that no `potential` boundary touches.
 Fix a value, balance the sources, or run the case in time.

@@ -54,3 +54,7 @@ Cases: a lid-driven cavity of 12 x 12 cells, `piso`, dt 0.01, diffusivity 0.1. P
 **Decision**: done if every row but W is met; partial otherwise, a missed row as an ignored `*_known_miss` test. If an existing test or golden would change, I stop with its text.
 
 **Not covered**: a moving mesh, where the volume mean is taken with the volumes of each step; parallel runs of `rcfd-dist`.
+
+## Amendment 1 (2026-12-23, after the first run of the new tests, `log/01-new`)
+
+A1, A2, A3, A5, A6 and A7 were met in that run. Row W could not show what it is for: P2 starts from x, which is antisymmetric about the middle, and without convection the mean weighted with the matrix diagonal is then 0.5 too. My estimate "1e-3 off" was wrong for this case, and the test that expected a difference failed. No limit moves. Added: **P4**, the start `x^2`, with `relax` 0.9: row W measures its end mean at the default, and row A4 is run for it as well as for P2, same limit. B2 runs P4 too.
