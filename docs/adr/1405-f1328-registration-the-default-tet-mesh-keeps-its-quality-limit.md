@@ -122,3 +122,5 @@ The old test stays as an ignored record. L3 has 100 variants of p1 as registered
 With D1 the records can stay as they are: one line, `limit_face_angle: false`, in the options of those tests. The exact text goes to the maintainer; until then those tests fail on the branch, and the branch is held. On Linux the recorded fingerprint of p1 in `w0_default_output_bit_identical` changes too.
 
 G1 therefore reads: the existing tests pass, except the named ones, and those pass with the proposed line in a scratch copy.
+
+**Correction to amendment 1 (2026-12-23, before any product code).** In the trial of the last digit, p1 has 33 of 100 variants above 85 degrees and 51 between 80 and 85, not 38 above: the first number was counted by eye, this one by a script on the same log. The long cylinder is as stated: 25 of 30 above, 1 refused, 4 between.
