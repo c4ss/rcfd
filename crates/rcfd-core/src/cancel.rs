@@ -5,6 +5,10 @@
 //! outlives the request calls [`begin_write`] first, the point of no return: after it a cancel has no effect. Both are
 //! one step of one atomic value, so a request is either cancelled with nothing written or written and answered.
 //!
+//! Work that writes as it goes and can end early in order, as a run between two steps, calls [`by_steps`] instead and
+//! looks at [`asked`] (F-1304, ADR 1434): a cancel then unwinds nothing, the work ends by itself with its files written,
+//! and the request gets no answer.
+//!
 //! Without a token on the thread, which is every program but those servers, all of this does nothing.
 
 use std::any::Any;
@@ -18,6 +22,8 @@ use std::time::{Duration, Instant};
 const OPEN: u8 = 0;
 const CANCELLED: u8 = 1;
 const BEGUN: u8 = 2;
+const BY_STEPS: u8 = 3;
+const ENDING: u8 = 4;
 /// Loops look at the token at every step whose number has these bits zero.
 const EVERY: usize = 0xFFF;
 
@@ -39,28 +45,39 @@ impl Token {
     }
 
     fn step(&self, to: u8) -> bool {
+        self.change(OPEN, to)
+    }
+
+    fn change(&self, from: u8, to: u8) -> bool {
         self.0
             .state
-            .compare_exchange(OPEN, to, Ordering::SeqCst, Ordering::SeqCst)
+            .compare_exchange(from, to, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     }
 
     /// Cancel the request; true when this call did it, false when it was cancelled before or has begun to write.
     pub fn cancel(&self) -> bool {
         let now = Instant::now();
-        let done = self.step(CANCELLED);
+        // the state goes from open to by steps and never back, so one of the two changes finds it
+        let done = self.step(CANCELLED) || self.change(BY_STEPS, ENDING);
         if done {
             let _ = self.0.at.set(now);
         }
         done
     }
 
-    /// The point of no return; false when the request was cancelled before it.
+    /// The point of no return; false when the request was cancelled before it. Work by steps that was asked to end goes
+    /// on writing and gets no answer all the same.
     pub fn begin_write(&self) -> bool {
-        self.step(BEGUN) || !self.is_cancelled()
+        self.step(BEGUN) || self.change(BY_STEPS, BEGUN) || !self.is_cancelled()
     }
 
-    /// Whether the cancel took effect.
+    /// Whether work by steps was asked to end.
+    pub fn is_ending(&self) -> bool {
+        self.0.state.load(Ordering::SeqCst) == ENDING
+    }
+
+    /// Whether the cancel took effect and ends the work at its next look.
     pub fn is_cancelled(&self) -> bool {
         self.0.state.load(Ordering::SeqCst) == CANCELLED
     }
@@ -103,7 +120,7 @@ pub fn run<T>(token: &Token, work: impl FnOnce() -> T) -> Option<T> {
     CURRENT.with(|c| *c.borrow_mut() = before);
     match r {
         // the last step: from here a cancel is one that comes after the answer
-        Ok(v) => token.begin_write().then_some(v),
+        Ok(v) => (token.begin_write() && !token.is_ending()).then_some(v),
         Err(e) if is_stop(&*e) => None,
         Err(e) => resume_unwind(e),
     }
@@ -141,6 +158,19 @@ pub fn begin_write() {
     if with_current(Token::begin_write) == Some(false) {
         stop();
     }
+}
+
+/// From here to [`begin_write`] this thread's request writes as it goes and can end between two steps: a cancel makes
+/// [`asked`] true and takes the answer away, and no look ends the work. Ends the work when the request was cancelled
+/// before.
+pub fn by_steps() {
+    with_current(|t| t.step(BY_STEPS));
+    point();
+}
+
+/// Whether the request of this thread, which works [`by_steps`], was cancelled and shall end at its next step.
+pub fn asked() -> bool {
+    with_current(Token::is_ending) == Some(true)
 }
 
 /// A large collection of small allocations. When it is dropped by the unwinding of a cancelled request, a thread of its
@@ -305,6 +335,43 @@ mod tests {
                 self.cancel();
             }
         }
+    }
+
+    /// ADR 1434 U1: work by steps is asked to end, not unwound, and gets no answer.
+    #[test]
+    fn u1_work_by_steps_ends_by_itself_without_an_answer() {
+        let t = Token::new();
+        let mut went_on = false;
+        let r = run(&t, || {
+            by_steps();
+            let before = asked();
+            let took = t.cancel();
+            point();
+            went_on = !before && took && asked() && !t.cancel();
+            // the files of the end are still written
+            begin_write();
+            point();
+        });
+        assert!(r.is_none() && went_on && t.since_cancel().is_some());
+        // once the write has begun a cancel has no effect
+        let t = Token::new();
+        let r = run(&t, || {
+            by_steps();
+            begin_write();
+            (t.cancel(), asked())
+        });
+        assert_eq!(r, Some((false, false)));
+        // a cancel that came before ends the work there
+        let t = Token::new();
+        let mut reached = false;
+        let r = run(&t, || {
+            t.cancel();
+            by_steps();
+            reached = true;
+        });
+        assert!(r.is_none() && !reached);
+        by_steps();
+        assert!(!asked());
     }
 
     #[test]
