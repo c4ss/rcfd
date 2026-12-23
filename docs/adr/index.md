@@ -1112,7 +1112,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-875 | partial |
 | [1362](1362-f1084-registration-a-sprung-flap-in-a-stream-against-its-own-moment-curve.md) | F-1084 registration: a sprung flap in a stream against the solver's own moment curve | REGISTERED | 2026-12-22 | 3 | F-1084 | done |
 
-## Records with no item in the file name (286)
+## Records with no item in the file name (287)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1402,3 +1402,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 |  |
 | [1377](1377-f1310-registration-the-growing-flow-on-the-default-fan-passage.md) | F-1310 registration: why the flow on the default h_slit fan passage grows, and what capped span cells as the default would move | REGISTERED | 2026-12-23 | 2 |  |
 | [1382](1382-f1313-registration-first-order-in-time-of-the-turning-reference.md) | F-1313 registration, stage 1: why the reference of ADR 1356 is first order in time |  |  | 1 |  |
+| [1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md) | F-1314 registration: checkpoint and restart of the k-omega SST and k-epsilon state | REGISTERED | 2026-12-23 | 1 |  |
