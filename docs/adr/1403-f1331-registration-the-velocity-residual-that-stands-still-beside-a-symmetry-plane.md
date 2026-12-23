@@ -85,3 +85,36 @@ Three dimensions, turbulence, transient runs (F-1313, F-738), `shear`, `partial_
 ## Open questions for the maintainer
 
 None new. The default is the question of F-738.
+
+## Amendment 1 (2026-12-23): an exact reference, finer meshes, and a new fault beside an oblique plane
+
+Written after run 51291820403, which made every arm above, and before the runs named here. No limit above is changed; what missed stays missed.
+
+**What the first runs gave.** A1, A2, A3 and L1 are met, N1 and N2 too, W1 warns. Missed:
+
+- **T1, T2, T3**: turned by 30 and 45 degrees the ramp **runs away**, with `averaged` and with `corrected`, within 42 iterations. Turned by 90 it is as at 0. So T4 cannot be read either.
+- **L2**: `corrected` with `alpha_u` 0.5 and 0.95 differs by 3.7e-2. My derivation left out that the face flux depends on `alpha_u` anyway (ADR 0029, ADR 0810). L1 is met and proves nothing.
+- **E1**: 6.6 and 24.8 (30 degrees), **2.5** and 9.7 (45), **1.2** and **2.9** (60). On a coarse mesh of a steep ramp the error of the mesh is as large as that of the diagonal. **E2** misses for 60 degrees with 0.67.
+
+By the letter of the decision rule a missed E1 with A3 met means "the residual is at fault". The same runs speak against it: the mean speed along the plane is 1.79, 1.64, 1.42 with `averaged` on the three meshes of the ramp of 60 degrees, and 1.96, 1.98, 1.99 with `corrected`. The rule was badly made, as it did not foresee a mesh error of that size, and the independent reference it relied on, T2, is lost. So the question is put again, with a reference that uses neither setting.
+
+**X, the exact solution.** The straight channel (0 degrees, height 1, length 4, `Re` 10) under a symmetry plane is one half of a plane channel. Far from the inlet its flow is `u = 1.5 (1 - (1 - y)^2)`. Read in the column of cells next to x = 3.5, on 40 x 20, 80 x 40 and 160 x 80 cells; error: root mean square over the column, relative to that of the exact profile. The arm R7 has run on the first mesh; of its field I know only the distance of the two settings, 0.17.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| X1 | `corrected`, 80 x 40: error | `<= 1e-2` | second order: `h^2` times a few | 1e-3 | 10 | code verification |
+| X2 | `averaged` over `corrected`, each mesh | `>= 10` | as E1, with the mesh error out of the way | 100 | 10 | code verification |
+| X3 | `averaged`, 160 x 80 over 40 x 20 | `>= 0.9` | ADR 1385: finer cells do not remove it | 1.2 | 0.3 | code verification |
+| H1 | hold-out, ramps of 30 and 60 degrees on 320 x 160: distance of `averaged` from `corrected` on the same mesh, over that on 160 x 80 | `>= 1` | the same | 1.2 | 0.2 | code verification |
+| H2 | the change of `corrected` from 160 x 80 to 320 x 160, over that from 80 x 40 to 160 x 80 | `<= 0.6` | it converges, at order 0.74 or better | 0.3 | 0.3 | code verification |
+
+**The solution is at fault, not the residual**, if A3, X1, X2 and X3 are met. H1 and H2 say whether this holds on the ramps. If X2 misses, the question stays open and the item is partial.
+
+**O, the oblique plane.** Not part of the item, but a user who turns a mesh meets it, and nothing in the records names it. All arms turned by 45 degrees, where both settings are the same, if not said otherwise. They are to name the place of the fault for an item of its own; no limits.
+
+- a fixed wall on top instead of the symmetry plane (if this converges, the plane is the cause, not the turned mesh or the outlet)
+- the straight channel; the ramp turned by 5, 10 and 20 degrees, both settings
+- `simple`; `coupled`; `gradient` (straight channel); `alpha_u` 0.5; `simplec_boundary_compensation = true`; `h_operator` = `from_solution`; viscosity 0.01 and 0.001
+- where a turned arm converges, its distance from the same arm not turned.
+
+The test of the suite loses its third part (`averaged` turned by 45): it takes the channel of X in its place, `averaged` and `corrected` against the exact profile.
