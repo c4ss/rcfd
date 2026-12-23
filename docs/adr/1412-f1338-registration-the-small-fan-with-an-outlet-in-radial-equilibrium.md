@@ -186,7 +186,7 @@ The run repeats itself every 53 iterations. The torque swings by 1.35 %, above t
 
 **Correction.** Addendum 3 says that the step from C to M moves the static rise by only 0.28 Pa and draws from it that refinement does not show the error of the outlet's place. The number is right, the conclusion is not: the next step moves it by 5.3 Pa, twice the effect of the place. C and M agree by chance. Both errors are there, and neither is bounded. The page on fan flow is corrected with this addendum.
 
-## Addendum 5 (2026-12-23): the scheme, all checks, the decision
+## Addendum 5 (2026-12-23): results of all checks, the scheme, the decision
 
 Hosted run 51379826742, on the binary and the restart file of run 51326642646.
 
