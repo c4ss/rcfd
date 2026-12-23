@@ -81,3 +81,60 @@ U1 is missed as written: three files stop at `import yaml`, not two. The third, 
 | E2 | e | the head's tree, one changed `src/lib.rs` (or `main.rs`) at a time, for each crate: binaries and seconds selected by B and by the head | reported | the lead's message: the cost per change | at most 8 more | none (reported) | solution verification |
 
 The decision rule reads U1b in place of U1.
+
+## Addendum 1: results (2026-12-23)
+
+Code: the commit "select_tests.py: every changed Rust file of a crate ..." with its test; the committed mutation: 571ed91de. The replay, the comparison and the script tests ran at 571ed91de, one after the other.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1 to T4 | pass | 4 of 4; the older selector tests (9, 7 and 5) pass unedited | yes |
+| R1 | 14 of 14 tests | 14 of 14 (13 of 13 binaries) | yes |
+| R2 | V1 equal; R3 met; median at most 10.1 % | equal (19 crates, 1673 targets); met (leaf 127, root 1663, data 22 of 1671); 0.632 % | yes |
+| C1 | 0 dropped | 0 over 2023 commits; no reason of a shared binary changed | yes |
+| C2 | only the eight readers, by D1 | 12 commits gain 1 to 5 binaries, all by D1; 96 commits are `ALL` for both | yes |
+| E1 | reported | below | - |
+| U1 | no fault but two imports without `yaml` | 48 files: 45 pass, three stop at `import yaml` | **no** (amendment 1) |
+| U1b | the same faults at the base | the same three, the same fault | yes |
+| E2 | reported | below | - |
+| L | valid; only `docs/adr/index.md` | the selector's patches apply; the proposal is valid; only the index is not current | yes |
+
+**E1, share of the test time selected.**
+
+| | commits | median | mean | above 10.1 % |
+| --- | --- | --- | --- | --- |
+| ADR 1322, its head | 1981 | 0.631 % | 17.83 % | 571 |
+| base (B) | 2023 | 0.632 % | 18.4959 % | 597 |
+| head | 2023 | 0.632 % | 18.4960 % | 597 |
+
+The difference to ADR 1322 comes from the 42 newer commits, not from this change. The 12 commits that gain binaries gain 3.5 s in the median, 5.8 s at most. `policy` is added in all 12. Most merges with a source also change a test file, for which ADR 1322 D4 selected the readers already.
+
+**E2, one changed source at a time.** `policy` was selected for 3 of the 19 crates (rcfd-core, -linalg, -gpu), now for all.
+
+| Changed crate | Added binaries | Added s |
+| --- | --- | --- |
+| rcfd-core | 0 | 0 |
+| rcfd-project, rcfd-runner | 1: `policy` | 0.5 |
+| rcfd-gpu, rcfd-linalg | 3: `native_start_w48i`, `no_window_scan`, `start_f997` | 5.3 |
+| rcfd-api, -dist, -fem, -fv, -io, -mesh, -particles, -post, -reactor, -tsstore, -turb | 4: these and `policy` | 5.8 |
+| rcfd-cli, -mcp, -workspace | 5: these and `case_schema_page` | 5.8 |
+
+Before, the least selected was 87 binaries and 515 s (rcfd-cli). The seconds are those of gate run 49646095945, running time only; what it costs to build rcfd-gpu's and rcfd-runner's tests was not measured.
+
+**Correction to "What was read".** `errors_catalogue_adr0730` had no gap for rcfd-workspace, -mcp and -cli: the scan found it already, as it did `rules_w19c` and `w48v_adaptive_correctors`, and none of the three is ever added. So the cost is 5.8 s at most and not the 139 s of D2. `no_window_scan` did have the gap.
+
+**Mutations.** M1 (committed) caught by T1 to T4, M2 by T2, M3 by T1, M4 by T4; the unchanged copy passes.
+
+Not proven: what "Not covered" lists. `policy` itself was not built or run here, so that it fails on a planted unsafe block is taken from its text. The pull-request check and push_main were not run end to end with the new selection.
+
+Deviations: U1's wrong count, by amendment 1. Existing tests, goldens and patches edited: none.
+
+Size (actual): done; 0; 0; 0; 165000
+
+Decision by the registered rule, as amended: F-1318 **done**.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1442, 2026-12-23, done: scripts/select_tests.py selects rcfd-gpu's policy, the scan for unsafe code, and the seven other tests that hold the literal "rs" for every changed .rs file of a crate, under src/ or not. For one changed source it adds at most 5 of 1671 binaries and 5.8 s. Over the 2023 first-parent commits since 2026-11-12 no binary is dropped, 12 commits gain 1 to 5, and ADR 1133's fourteen tests are still selected; the share stays at median 0.632 % and mean 18.50 % (ADR 1322: 0.631 % and 17.83 % over 1981 commits). Four of four mutations caught.
