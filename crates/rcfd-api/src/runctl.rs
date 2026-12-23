@@ -360,7 +360,7 @@ pub fn drive(
                 "warning",
                 seq,
                 t0.elapsed().as_secs_f64(),
-                json!({"message": "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC without turbulence, and transient laminar PISO/PIMPLE without energy, scalars or statistics)"}),
+                json!({"message": "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC, and transient PISO/PIMPLE without energy, scalars or statistics, each laminar or with k_epsilon or k_omega_sst)"}),
             ));
             return;
         }

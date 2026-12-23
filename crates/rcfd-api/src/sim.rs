@@ -5880,9 +5880,7 @@ impl Simulation {
                 .ok_or_else(|| Error::Io("checkpoint: no meta section".into()))?,
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
-        if meta["kind"] != "rcfd-sim-checkpoint" {
-            return Err(Error::Io("not an rcfd simulation checkpoint".into()));
-        }
+        restart::check_laminar(&meta)?;
         if meta["mesh_hash"].as_str() != Some(format!("{:016x}", self.geom.mesh.content_hash()).as_str()) {
             return Err(Error::Io("checkpoint was written for a different mesh".into()));
         }
@@ -5967,9 +5965,7 @@ impl Simulation {
                 .ok_or_else(|| Error::Io("checkpoint: no meta section".into()))?,
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
-        if meta["kind"] != "rcfd-sim-checkpoint" {
-            return Err(Error::Io("not an rcfd simulation checkpoint".into()));
-        }
+        restart::check_laminar(&meta)?;
         if meta["mesh_hash"].as_str() != Some(format!("{:016x}", src_mesh.content_hash()).as_str()) {
             return Err(Error::Io(
                 "the checkpoint was not written for the mesh of the given source case".into(),

@@ -2599,6 +2599,8 @@ Behaviour of a restart:
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
+* A run with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` starts from a file of the same model on the same mesh only
+  (F-1314, ADR 1383; [run control](run-control.md#checkpoints)); with any other turbulence model a restart is refused.
 
 Command line:
 

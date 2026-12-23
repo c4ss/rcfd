@@ -20,6 +20,7 @@
 use crate::eddy::{effective_viscosity, patch_faces};
 use crate::kepsilon::velocity_gradient;
 use crate::model::{CoefficientInfo, ModelContext, TurbulenceModel};
+use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::wall_distance;
 use rcfd_core::{vec3, Error, Result};
 use rcfd_fv::convection::{convection, ConvScheme};
@@ -193,6 +194,45 @@ impl KOmegaWilcox {
             started: false,
             time: None,
         })
+    }
+
+    /// The state for a restart file (F-1314, ADR 1383 D1).
+    pub fn restart_state(&self) -> RestartState {
+        let mut out = vec![
+            ("k".to_string(), self.k.values.clone()),
+            ("omega".to_string(), self.omega.values.clone()),
+            ("nut".to_string(), self.nut.clone()),
+            ("started".to_string(), vec![f64::from(u8::from(self.started))]),
+        ];
+        restart::put(&mut out, "y_plus", self.y_plus.clone());
+        if let Some(t) = &self.time {
+            restart::put_levels(&mut out, t.dt, ["k", "omega"], [&t.k, &t.w]);
+        }
+        out
+    }
+
+    /// Take the state of [`KOmegaWilcox::restart_state`]; an error changes nothing.
+    pub fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        let (r, n) = (Reader(state), self.nut.len());
+        let (k, second, nut) = (r.array("k", n)?, r.array("omega", n)?, r.array("nut", n)?);
+        let started = r.flag("started")?;
+        let y_plus = r.array("y_plus", self.y_plus.len())?;
+        let time = r.levels(["k", "omega"], n)?;
+        self.k.values = k;
+        self.omega.values = second;
+        self.nut = nut;
+        self.started = started;
+        self.y_plus = y_plus;
+        self.time = time.map(|l| {
+            let [k, w] = l.fields;
+            WilcoxTime {
+                scheme: Levels::SCHEME,
+                dt: l.dt,
+                k,
+                w,
+            }
+        });
+        Ok(())
     }
 
     /// Start a transient step of size `dt` (as `KOmegaSst::begin_step`, ADR 0199 D1): the time derivative replaces the
@@ -396,6 +436,12 @@ impl WilcoxModel {
 }
 
 impl TurbulenceModel for WilcoxModel {
+    fn restart_state(&self) -> Option<RestartState> {
+        Some(self.m.restart_state())
+    }
+    fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        self.m.restore_state(state)
+    }
     fn key(&self) -> &str {
         "k_omega_wilcox"
     }

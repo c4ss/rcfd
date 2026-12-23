@@ -56,7 +56,7 @@ COMMANDS:
                                  human text goes to stderr (format: docs/run-control.md)
         --status-file <file>     also write the status stream to a file
         --status-every <n>       iteration events every n steps (default 10; first 5 and last always)
-        --continue-from <file>   restart from a checkpoint (steady SIMPLE/SIMPLEC without turbulence)
+        --continue-from <file>   restart from a checkpoint (steady or transient, laminar, k_epsilon or k_omega_sst)
         --interpolate-case <case> --interpolate-checkpoint <file> [--interpolate-mode conservative|nonconservative]
                                  initialise from a solution of another mesh (the source case and a checkpoint
                                  written for it); not combinable with --continue-from

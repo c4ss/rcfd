@@ -5,6 +5,9 @@
 //! `transient`) and a `mesh` section holding the run mesh, so that a restart onto another mesh
 //! needs no source case. The older `save_checkpoint` / `load_checkpoint` keep their steady-only
 //! contract; the run-control driver uses the methods of this file.
+//!
+//! A run with a two-equation turbulence model writes the same container under a kind of its own (F-1314, ADR 1383 D2): no reader
+//! before it looks at `version`, so an older rcfd would otherwise drop the turbulence state of the file in silence.
 
 use super::{Engine, Simulation};
 use crate::case::Case;
@@ -18,6 +21,30 @@ use rcfd_mesh::Mesh;
 use rcfd_post::remap::{RemapMethod, Remapper};
 use serde_json::{json, Value};
 use std::path::Path;
+
+/// The kind of a file without a turbulence state.
+const KIND: &str = "rcfd-sim-checkpoint";
+/// The kind of a file with the state of a two-equation model, and its version.
+const KIND_TURBULENT: &str = "rcfd-turbulent-checkpoint";
+const VERSION_TURBULENT: u64 = 1;
+
+/// The model of a turbulent file's `meta`, `None` for a file without a turbulence state.
+pub(crate) fn turbulence_of(meta: &Value) -> Option<&str> {
+    (meta["kind"] == KIND_TURBULENT).then(|| meta["turbulence"].as_str().unwrap_or("unknown"))
+}
+
+/// `kind` is that of a file without a turbulence state; the error of any other says what the file is.
+pub(crate) fn check_laminar(meta: &Value) -> Result<()> {
+    if let Some(model) = turbulence_of(meta) {
+        return Err(io(format!(
+            "the file holds a run with the turbulence model {model}: only a case with this model can start from it"
+        )));
+    }
+    if meta["kind"] != KIND {
+        return Err(io("not an rcfd simulation checkpoint"));
+    }
+    Ok(())
+}
 
 fn io(msg: impl Into<String>) -> Error {
     Error::Io(msg.into())
@@ -67,8 +94,13 @@ fn get_hist(c: &Container, prefix: &str) -> Result<History> {
 fn meta_of(c: &Container) -> Result<Value> {
     let meta: Value = serde_json::from_slice(c.get("meta").ok_or_else(|| io("checkpoint: no meta section"))?)
         .map_err(|e| io(format!("checkpoint meta: {e}")))?;
-    if meta["kind"] != "rcfd-sim-checkpoint" {
-        return Err(io("not an rcfd simulation checkpoint"));
+    if turbulence_of(&meta).is_none() {
+        check_laminar(&meta)?;
+    } else if meta["version"] != VERSION_TURBULENT {
+        return Err(io(format!(
+            "the {KIND_TURBULENT} file has version {}, this rcfd reads version {VERSION_TURBULENT}",
+            meta["version"]
+        )));
     }
     Ok(meta)
 }
@@ -80,9 +112,13 @@ impl Simulation {
 
     /// Transient laminar constant-density PISO/PIMPLE without any additional transported state.
     fn transient_restartable(&self) -> bool {
+        self.turb.is_none() && self.transient_flow_restartable()
+    }
+
+    /// [`transient_restartable`](Self::transient_restartable) whatever the turbulence model.
+    fn transient_flow_restartable(&self) -> bool {
         // the fractional-step advance keeps the lagged pressure increment, which a checkpoint does not hold
         matches!(&self.engine, Engine::Transient(s) if s.settings.fractional.is_none())
-            && self.turb.is_none()
             && self.energy.is_none()
             && self.scalars.is_none()
             && self.chem.is_none()
@@ -100,32 +136,79 @@ impl Simulation {
             && self.overset.is_none()
     }
 
+    /// The state of the turbulence model for a restart file (ADR 1383 D4), or why this run writes none. For runs with a model.
+    fn turbulence_state(&self, t: &crate::turb::TurbState) -> Result<rcfd_turb::RestartState> {
+        let refused = |why: String| Err(Error::Other(format!("no restart file for this run: {why}")));
+        let Some(state) = t.model.restart_state() else {
+            return refused(format!(
+                "the state of the turbulence model {} is not part of one (k_epsilon, k_omega_sst and k_omega_wilcox are)",
+                t.model.key()
+            ));
+        };
+        let more: &[(bool, &str)] = &[
+            (self.energy.is_some(), "the energy equation"),
+            (self.scalars.is_some(), "scalars or species"),
+            (self.chem.is_some(), "chemistry"),
+            (self.cht.is_some(), "conjugate heat transfer"),
+            (self.radiation.is_some(), "radiation"),
+            (self.electric.is_some(), "an electric potential"),
+            (self.phase.is_some(), "phase change"),
+            (self.two_way.is_some(), "two-way particle coupling"),
+            (self.mixing.is_some(), "a mixing plane"),
+            (self.adapt.is_some(), "an adapting mesh"),
+            (self.dynmesh.is_some(), "a dynamic mesh"),
+        ];
+        if let Some((_, what)) = more.iter().find(|m| m.0) {
+            return refused(format!("it would lack the state of {what}"));
+        }
+        match &self.engine {
+            Engine::Steady(_) => Ok(state),
+            Engine::Transient(_) if self.transient_flow_restartable() => Ok(state),
+            Engine::Transient(_) => refused(
+                "a transient one holds no energy, scalars, statistics, rheology, catalogue boundary conditions, user \
+                 functions, particles, fractional step, sliding or overset mesh, nor a motion that turns a frame"
+                    .into(),
+            ),
+            _ => refused("it is written by simple, simplec, piso and pimple only".into()),
+        }
+    }
+
     /// Whether [`save_restart`](Self::save_restart) works for this run: steady SIMPLE/SIMPLEC without
     /// a turbulence model (as [`supports_checkpoint`](Self::supports_checkpoint)), or a transient
     /// laminar constant-density PISO/PIMPLE run without energy, scalars, statistics, rheology,
-    /// catalogue boundary conditions, user functions or conjugate heat transfer.
+    /// catalogue boundary conditions, user functions or conjugate heat transfer; and the same runs with a
+    /// two-equation turbulence model (ADR 1383 D4).
     pub fn supports_restart(&self) -> bool {
-        self.supports_checkpoint() || self.transient_restartable()
+        match &self.turb {
+            Some(t) => self.turbulence_state(t).is_ok(),
+            None => self.supports_checkpoint() || self.transient_restartable(),
+        }
     }
 
     /// Write a restart file (see the module documentation). Errors when the run is not supported.
     pub fn save_restart(&self, path: &Path) -> Result<()> {
         let mut c = Container::new();
         let hash = self.mesh_hash_hex();
+        let turbulence = self.turb.as_ref().map(|t| self.turbulence_state(t)).transpose()?;
+        let mut meta;
         match &self.engine {
-            Engine::Steady(s) if self.turb.is_none() => {
+            Engine::Steady(s) => {
                 let st = s.snapshot();
-                c.put(
-                    "meta",
-                    json!({
-                        "kind": "rcfd-sim-checkpoint", "version": 1, "engine": "steady",
-                        "iteration": st.iteration, "mesh_hash": hash,
-                        "n_cells": st.p.len(), "n_faces": st.phi.len(),
-                        "energy": self.energy.is_some(),
-                    })
-                    .to_string()
-                    .into_bytes(),
-                );
+                meta = json!({
+                    "kind": KIND, "version": 1, "engine": "steady",
+                    "iteration": st.iteration, "mesh_hash": hash,
+                    "n_cells": st.p.len(), "n_faces": st.phi.len(),
+                    "energy": self.energy.is_some(),
+                });
+                if turbulence.is_some() {
+                    // the wall pressure of the next iteration takes these from the last one (ADR 1383, probe)
+                    let (wall_grad, body_ratio) = s.lagged_state();
+                    c.put_f64s("lagged.wall_grad", &wall_grad);
+                    c.put_f64s("lagged.body_ratio", &body_ratio);
+                    if let Some(d) = &s.driver {
+                        c.put_f64s("driver.accel", &[d.accel]);
+                    }
+                }
                 c.put_f64s("u", &st.u.iter().flatten().copied().collect::<Vec<_>>());
                 c.put_f64s("p", &st.p);
                 c.put_f64s("phi", &st.phi);
@@ -133,20 +216,15 @@ impl Simulation {
                     c.put_f64s("T", &en.solver.t.values);
                 }
             }
-            Engine::Transient(s) if self.transient_restartable() => {
+            Engine::Transient(s) if self.transient_flow_restartable() => {
                 let st = s.snapshot();
-                c.put(
-                    "meta",
-                    json!({
-                        "kind": "rcfd-sim-checkpoint", "version": 1, "engine": "transient",
-                        "iteration": st.step_no, "step_no": st.step_no, "mesh_hash": hash,
-                        "n_cells": st.p.len(), "n_faces": st.phi.len(), "energy": false,
-                        "has_last": st.last.is_some(),
-                        "last_step": st.last.map(|l| l.step), "last_p_iters": st.last.map(|l| l.p_iters),
-                    })
-                    .to_string()
-                    .into_bytes(),
-                );
+                meta = json!({
+                    "kind": KIND, "version": 1, "engine": "transient",
+                    "iteration": st.step_no, "step_no": st.step_no, "mesh_hash": hash,
+                    "n_cells": st.p.len(), "n_faces": st.phi.len(), "energy": false,
+                    "has_last": st.last.is_some(),
+                    "last_step": st.last.map(|l| l.step), "last_p_iters": st.last.map(|l| l.p_iters),
+                });
                 c.put_f64s("u", &st.u.iter().flatten().copied().collect::<Vec<_>>());
                 c.put_f64s("p", &st.p);
                 c.put_f64s("phi", &st.phi);
@@ -171,6 +249,16 @@ impl Simulation {
                 ))
             }
         }
+        if let (Some(state), Some(t)) = (turbulence, &self.turb) {
+            meta["kind"] = json!(KIND_TURBULENT);
+            meta["version"] = json!(VERSION_TURBULENT);
+            meta["turbulence"] = json!(t.model.key());
+            for (name, v) in &state {
+                c.put_f64s(&format!("turb.{name}"), v);
+            }
+            c.put_f64s("turb.change", &[t.change]);
+        }
+        c.put("meta", meta.to_string().into_bytes());
         c.put("mesh", mesh_to_bytes(&self.geom.mesh));
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -184,6 +272,9 @@ impl Simulation {
     pub fn load_restart(&mut self, path: &Path) -> Result<()> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
+        if self.check_turbulence(&meta)? {
+            return self.load_turbulent(&c, &meta);
+        }
         match meta["engine"].as_str().unwrap_or("steady") {
             "steady" => self.load_checkpoint(path),
             "transient" => {
@@ -210,6 +301,96 @@ impl Simulation {
             }
             other => Err(io(format!("unknown checkpoint engine '{other}'"))),
         }
+    }
+
+    /// Whether the file has a turbulence state; an error unless the file and the case agree about the model.
+    fn check_turbulence(&self, meta: &Value) -> Result<bool> {
+        let of_case = self.turb.as_ref().map(|t| t.model.key());
+        match (turbulence_of(meta), of_case) {
+            (None, None) => Ok(false),
+            (Some(_), None) => check_laminar(meta).map(|()| false),
+            (None, Some(m)) => Err(Error::Other(format!(
+                "the file holds no turbulence state and the case uses the turbulence model {m}: a run with a model starts from a \
+                 file of the same model only"
+            ))),
+            (Some(f), Some(m)) if f != m => Err(Error::Other(format!(
+                "the file holds the state of the turbulence model {f} and the case uses {m}"
+            ))),
+            _ => Ok(true),
+        }
+    }
+
+    /// The exact restart of a run with a turbulence model (ADR 1383 D3); an error leaves the simulation as it was.
+    fn load_turbulent(&mut self, c: &Container, meta: &Value) -> Result<()> {
+        if meta["mesh_hash"].as_str() != Some(self.mesh_hash_hex().as_str()) {
+            return Err(io("checkpoint was written for a different mesh"));
+        }
+        let Some(t) = &mut self.turb else {
+            return Err(io("the case has no turbulence model"));
+        };
+        let (state, change) = turbulence_sections(c)?;
+        let file_engine = meta["engine"].as_str().unwrap_or("steady");
+        let (nc, nb) = (self.geom.n_cells(), self.geom.mesh.n_faces() - self.geom.n_internal);
+        let sized = |name: &str, len: usize, empty: bool| -> Result<Vec<f64>> {
+            let v = c.get_f64s(name)?;
+            if v.len() == len || (empty && v.is_empty()) {
+                Ok(v)
+            } else {
+                Err(io(format!("checkpoint: '{name}' has {} values, not {len}", v.len())))
+            }
+        };
+        match (&mut self.engine, file_engine) {
+            (Engine::Steady(s), "steady") => {
+                let st = rcfd_fv::simple::SimpleState {
+                    iteration: meta["iteration"].as_u64().unwrap_or(0) as usize,
+                    u: vec3s(&sized("u", 3 * nc, false)?),
+                    p: c.get_f64s("p")?,
+                    phi: c.get_f64s("phi")?,
+                };
+                let lagged = (
+                    sized("lagged.wall_grad", nb, true)?,
+                    sized("lagged.body_ratio", nc, true)?,
+                );
+                let accel = match (&s.driver, c.get("driver.accel")) {
+                    (Some(_), Some(_)) => sized("driver.accel", 1, false)?.first().copied(),
+                    _ => None,
+                };
+                let before = s.snapshot();
+                s.restore(&st)?;
+                if let Err(e) = t.model.restore_state(&state) {
+                    s.restore(&before)?;
+                    return Err(io(format!("checkpoint: {e}")));
+                }
+                s.set_lagged_state(lagged.0, lagged.1);
+                if let (Some(d), Some(a)) = (&mut s.driver, accel) {
+                    d.accel = a;
+                }
+                s.nu_face = Some(t.nu_face());
+            }
+            (Engine::Transient(s), "transient") => {
+                sized("u", 3 * nc, false)?;
+                let st = Self::transient_state(c, meta)?;
+                let stepctl = c.get("stepctl").map(|_| c.get_f64s("stepctl")).transpose()?;
+                let before = s.snapshot();
+                s.restore(&st)?;
+                if let Err(e) = t.model.restore_state(&state) {
+                    s.restore(&before)?;
+                    return Err(io(format!("checkpoint: {e}")));
+                }
+                if let (Some(tc), Some(v)) = (&mut self.timectl, stepctl) {
+                    tc.ctl.restore_f64s(&v).map_err(Error::Other)?;
+                }
+                s.nu_face = Some(t.nu_face());
+            }
+            _ => {
+                return Err(Error::Other(format!(
+                    "the file is of a {file_engine} run and the case is not"
+                )))
+            }
+        }
+        t.change = change;
+        self.reset_run_state();
+        Ok(())
     }
 
     fn reset_run_state(&mut self) {
@@ -268,13 +449,14 @@ impl Simulation {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
         let file_engine = meta["engine"].as_str().unwrap_or("steady").to_string();
-        if self.turb.is_some() {
+        let turbulent = self.check_turbulence(&meta)?;
+        let same_mesh = meta["mesh_hash"].as_str() == Some(self.mesh_hash_hex().as_str());
+        if turbulent && !same_mesh {
             return Err(Error::Other(
-                "the turbulence-model state is not part of a restart file; restarting a turbulence run is not supported yet"
+                "the file was written on another mesh, and the state of a turbulence model is not transferred between meshes"
                     .into(),
             ));
         }
-        let same_mesh = meta["mesh_hash"].as_str() == Some(self.mesh_hash_hex().as_str());
         let target_transient = matches!(self.engine, Engine::Transient(_));
         let target_steady = matches!(self.engine, Engine::Steady(_));
         if !target_transient && !target_steady {
@@ -360,6 +542,12 @@ impl Simulation {
             )
         };
         let mut report = report;
+        if let (true, Some(t)) = (turbulent, &mut self.turb) {
+            // a steady file starts a transient run: the fields and the wall state, without old levels
+            let (state, change) = turbulence_sections(&c)?;
+            t.model.restore_state(&state).map_err(Error::Other)?;
+            t.change = change;
+        }
         match &mut self.engine {
             Engine::Steady(s) => {
                 match phi {
@@ -389,6 +577,18 @@ impl Simulation {
         self.reset_run_state();
         Ok(report)
     }
+}
+
+/// The arrays of the turbulence model in a file (without the prefix `turb.`), and the last change of its eddy viscosity.
+fn turbulence_sections(c: &Container) -> Result<(rcfd_turb::RestartState, f64)> {
+    let names = c.names();
+    let state = (names.iter().filter_map(|n| n.strip_prefix("turb.")))
+        .filter(|n| *n != "change")
+        .map(|n| Ok((n.to_string(), c.get_f64s(&format!("turb.{n}"))?)))
+        .collect::<Result<_>>()?;
+    let change = c.get_f64s("turb.change")?;
+    let change = change.first().ok_or_else(|| io("checkpoint: 'turb.change' is empty"))?;
+    Ok((state, *change))
 }
 
 fn target_kind(transient: bool) -> &'static str {
