@@ -26,6 +26,8 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 type P2 = [f64; 2];
+/// `(block, first index, second index, corners)`; a corner is a node and the pitches it lies away.
+type Quad = (u8, usize, usize, [(usize, f64); 4]);
 
 /// The largest angle [deg] by which the offset may overshoot a square crossing (ADR 1368 D3).
 const OVERSHOOT_DEG: f64 = 20.0;
@@ -212,7 +214,7 @@ impl Blocks {
     }
 
     /// The quadrilaterals `(block, first, second, corners)`, counter-clockwise in `(z, s)`.
-    fn quads(&self) -> Vec<(u8, usize, usize, [(usize, f64); 4])> {
+    fn quads(&self) -> Vec<Quad> {
         let mut q = Vec::new();
         for (tag, t) in [(0, &self.c), (1, &self.f)] {
             for a in 0..t.len() - 1 {
@@ -813,7 +815,9 @@ fn build(p: &Passage, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>>
         // every corner still opens
         for (tag, a, b, cs) in blocks.quads() {
             let x = cs.map(|(n, _)| layer[n]);
-            if (0..4).any(|v| !(cross(sub(x[(v + 1) % 4], x[v]), sub(x[(v + 3) % 4], x[v])) > 0.0)) {
+            let turned = |v: usize| cross(sub(x[(v + 1) % 4], x[v]), sub(x[(v + 3) % 4], x[v]));
+            // a NaN is no convex corner either
+            if !(0..4).all(|v| turned(v) > 0.0) {
                 return Err(one(
                     "c_grid_construction",
                     format!(
@@ -945,7 +949,7 @@ fn build(p: &Passage, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>>
         .map_err(mesh_error)?;
     mesh.add_cell_zone("rotor", (0..mesh.n_cells()).collect())
         .map_err(mesh_error)?;
-    if let Some(n) = mesh.cell_volumes().iter().position(|&v| !(v > 0.0)) {
+    if let Some(n) = mesh.cell_volumes().iter().position(|&v| v.is_nan() || v <= 0.0) {
         return Err(one(
             "mesh",
             format!(
