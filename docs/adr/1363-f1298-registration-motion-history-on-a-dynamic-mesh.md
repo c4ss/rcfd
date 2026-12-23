@@ -208,3 +208,37 @@ fluid, and the pressure of that start is far above `rho U^2`.
 **Mutations.** MU3 and MU4 stopped at T1, so that T2 and K2b were never reached. T2 and K2b get test functions of their own, without T1 before them, and so do K4 to K7. One run each, on a scratch copy of the tip after a clean control: **MU3 must fail T2** (`t2_...`), and **MU4 must fail K2b** (`k2b_...`) **and K4** (`k4_...`).
 
 **Decision.** K4 to K7 stand in for K2 in the decision rule: **done** if all four are met in the one registered run, both mutations fail where they must, and the file's other tests still pass. Otherwise **partial**, with what is missing in the gap.
+
+## Addendum 2: results of amendment 3 (2026-12-23)
+
+One registered run, on 0c414462b, with no run of the new case before it. Build and clippy (rcfd-api, all targets, `-D warnings`) were clean at the first try. The commit changes tests only, so the other rows of addendum 1 stand.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K4 | `<= 1e-12` | 0, all 60 steps | yes |
+| K5 | `<= 1e-12` | 0, steps 6 to 60 | yes |
+| K6 | at least 30 of 55; `< 1` N m | 55, records from 2.3e-8 to 9.8e-8 N m; 6.2e-3 N m | yes |
+| K7 | equal, some above 1 | equal; 5 to 8 iterations in the first 20 steps | yes |
+| The file's other tests | pass | 10 passed, 0 failed; the known miss of K2 and the base-mesh record are ignored | yes |
+
+The two numbers agree to the last bit here: where the residual is 1e-8 N m the round-off across the axis is lost in the sum of squares. In K2's piston the residual itself was round-off in some steps.
+
+**Mutations**, one run each on a scratch copy of 0c414462b after a clean control of the same functions:
+
+| Mutation | Must fail | Measured | Caught |
+| --- | --- | --- | --- |
+| MU3 the load of a translation read from the moment | T2 | equation of motion 0.19 against 1e-12 | yes |
+| MU4 the recorder keeps the first trial's load | K2b | 0.75 against 1e-12 | yes |
+| | K4 | 0.36 against 1e-12 (K5, printed before the assertion: 6.5e3) | yes |
+
+**Verdict: done** by the decision rule of amendment 3. K2 stays recorded as missed. This entry replaces that of addendum 1.
+
+Size (actual): done; 2; 2; 0; 350000
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1363, 2026-12-22, done: a run with a solved dynamic_mesh.region_motion, rotation or translation, explicit or strong coupling, writes motions/<name>.csv and motions/summary.json, and read_metrics returns the summary. For the sprung flap of ADR 1362 the recorded history equals the one its test makes (time to 1.8e-14, every other column to the bit); it is runaway at 0.7 times the slope and has no outcome at 1.3 times. The spin-up rule gained a clause: the final speed is at least 0.5 (end of the run) or 0.01 (balance, oscillation) of the largest speed; both shares are chosen, not derived. Of 459 outcome lines that the existing tests make, one changed, that flap's false spin_up. Existing files keep their bytes. A translation has columns in m, m/s and N. The coupling columns equal the coupling records on a turning plate, over the load and over the residual itself (limit 1e-12). The first form of that check (K2) missed on a residual that was itself round-off; it stays recorded as a known miss. Six of six mutations caught. Prescribed motions on a dynamic mesh are not recorded.
+
+The same entries are in `docs/roadmap/proposals/1363-F-1298.json`.
