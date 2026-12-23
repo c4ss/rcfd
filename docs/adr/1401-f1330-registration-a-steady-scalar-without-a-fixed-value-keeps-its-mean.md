@@ -211,3 +211,7 @@ Four points settled while writing the code:
 4. The warnings are `SV305` (class a, or the key: the mean of the start is held) and `SV306` (class b), at `energy`, `scalars.<n>` or `species.<n>`. They need the case only.
 
 R3 is run on the temperature with prescribed flow, solid 300.0003 K and fluid 300 K, because there no other equation can delay convergence and make the row empty. A cut-off region with currents that cancel must keep a finite potential: its largest magnitude stays below 10 times the voltage I L / (sigma A) of the currents.
+
+## Amendment 4 (2026-12-23, after the first run of the new tests)
+
+The first run met every row but the second half of A8 (10 of 11 tests, `log/10-new`): currents that cancel in a cut-off conductor. Its potential grew to 1e103 V in 50 iterations and was 0 everywhere after 200, so today's program has the same fault there, and I had only assumed that it was sound. The limit stays. The code now holds one cell of each such region at 0 V, which a potential without a reference allows; the currents and the heat do not depend on it. A cut-off conductor without a current keeps its bits. With that all 11 pass (`log/13-new`); the potential of the row lies between -0.13 V and 2.0 V, limit 2.88 V.
