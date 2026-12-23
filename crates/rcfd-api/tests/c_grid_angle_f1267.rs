@@ -171,17 +171,15 @@ fn w2_the_lines_in_every_layer_known_miss() {
     }
 }
 
-/// The passage of W5 (ADR 1367 amendment 2): the shipped case with another blade count, chord, stagger, cell counts and first cell.
+/// The passage of W5 (ADR 1367 amendment 3, P3): the shipped case with another blade count, chord, stagger, span count and first cell.
 fn third(construction: &str) -> Case {
     let mut text = shipped_text();
     for (old, new) in [
-        ("n_blades = 5", "n_blades = 7"),
-        ("hub_chord = 0.10", "hub_chord = 0.075"),
-        ("tip_chord = 0.07", "tip_chord = 0.055"),
-        ("hub_stagger = 35.0", "hub_stagger = 42.0"),
-        ("tip_stagger = 20.0", "tip_stagger = 25.0"),
-        ("n_chord = 16", "n_chord = 20"),
-        ("n_side = 10", "n_side = 11"),
+        ("n_blades = 5", "n_blades = 6"),
+        ("hub_chord = 0.10", "hub_chord = 0.085"),
+        ("tip_chord = 0.07", "tip_chord = 0.06"),
+        ("hub_stagger = 35.0", "hub_stagger = 30.0"),
+        ("tip_stagger = 20.0", "tip_stagger = 15.0"),
         ("n_span = 14", "n_span = 12"),
         ("n_gap = 7", "n_gap = 6"),
         ("first_cell_height = 1e-3", "first_cell_height = 8e-4"),
@@ -198,7 +196,7 @@ fn third(construction: &str) -> Case {
 fn w5_the_wall_lines_from_hub_to_blade_tip_on_a_third_passage() {
     let a = library(&third("pursuit"), &CGridOptions::default());
     let b = library(&third("smoothed"), &smoothed());
-    let (wall, all) = (stack_move(&a, &b, a.n_span), lines_move(&a, &b, 11, a.n_span));
+    let (wall, all) = (stack_move(&a, &b, a.n_span), lines_move(&a, &b, 10, a.n_span));
     for (name, m) in [("pursuit", &a.mesh), ("smoothed", &b.mesh)] {
         let q = check_mesh(m);
         println!(
