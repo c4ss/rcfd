@@ -55,12 +55,14 @@ fn settings(scheme: TimeScheme) -> PimpleSettings {
     st
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Technique {
     Join(SlidingJoin),
     Deforming(DeformingRotorJoin),
     Moving(MovingMesh),
 }
 
+#[allow(clippy::large_enum_variant)]
 enum Source {
     Prescribed(Prescribed),
     Solved(SolvedRotation),
@@ -440,7 +442,7 @@ fn i2_the_strong_coupling_of_a_body() {
         moment_scale: 0.0,
         max_iterations: 30,
     };
-    let mut step = |flow: &mut PimpleSolver, body: &mut Body, strong: &StrongCoupling| {
+    let step = |flow: &mut PimpleSolver, body: &mut Body, strong: &StrongCoupling| {
         let points = &mut |b: &Body| Ok(squeezed(&mesh, b.state.x[0]));
         strong_step(flow, body, DT, &coupling, strong, points)
     };
