@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test flow_category_regions_f1100 n1_n2_a_look_alike_keeps_its_category
+diff --git a/crates/rcfd-api/src/rotor_region.rs b/crates/rcfd-api/src/rotor_region.rs
+index affbb786d..e6269d889 100644
+--- a/crates/rcfd-api/src/rotor_region.rs
++++ b/crates/rcfd-api/src/rotor_region.rs
+@@ -72,7 +72,7 @@ fn region(case: &Case, path: &Path) -> Option<String> {
+         .into_iter()
+         .find(|(name, cells)| *cells > 0 && is_rotor(name) && !excluded.contains(name))?;
+     let has = |name: &str| patches.iter().any(|p| p.name == name);
+-    let pair = of_file(&patches, &named).or_else(|| named.into_iter().find(|p| has(&p.a) && has(&p.b)))?;
++    let pair = of_file(&patches, &named).or_else(|| named.into_iter().find(|p| has(&p.a) && has(&p.b))).unwrap_or(Pair { a: String::new(), b: String::new(), from: String::new() });
+     Some(format!(
+         "the cell zone {zone} with the rotational pair {} / {} of {}",
+         pair.a, pair.b, pair.from

@@ -337,6 +337,12 @@ the same way, the Studio asking the engine for the picture again for each new sn
 ([ADR 1043](adr/1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md), F-1146); a `picture`
 panel with `snapshot` keeps that snapshot and its picture.
 
+In the view of a run, a fan passage or another rotor sector on a mesh file has the category of its generator, by the regions and the recipe of the
+file ([ADR 1366](adr/1366-f1100-registration-flow-category-from-the-mesh-files-regions-and-recipe.md), F-1100): the recorded
+family `axial_fan_sector`, or a cell zone with the word `rotor` in its name together with a rotational periodic pair,
+which the file holds or the case makes with `mesh.periodic_pairs`; the reason names the zone, the pair and where the pair is from.
+With a free stream such a case had the category external aerodynamics before F-1100, and has internal flow and turbomachinery now.
+
 On Windows the runner that `start_run` starts (and the solvers it starts) also inherit `rcfd-mcp`'s standard input and output
 pipes, because std starts processes with handle inheritance on and the workspace allows no unsafe code. Measured: after the
 server has exited, its standard output reaches EOF only when that runner exits ([ADR 0146](adr/0146-job48l-runner-output-early-exit-windows-inherited-handles.md)
