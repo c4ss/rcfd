@@ -189,3 +189,9 @@ K1, K2, K3 and X are met. The lead has the meshes, the turning block and the sta
 - **N1, N2** run as registered in amendment 3.
 
 Nothing else changes.
+
+## Amendment 5 (2026-12-23, after the run of N, before its corrected run)
+
+N ran once on f76d8ecd9. At 16 cells N1 is met (2.0e-12) and N2 is met (3.1e-3). At 32 cells it stopped without a number: in one of the two blocks the pressure change did not fall to 1e-10 of the step's first within 200 outer iterations. That is a defect of the set-up, not a result: Q and K1 had shown that settling to 1e-8 gives the same distances as a tighter test, and that 1e-12 is below what some steps reach.
+
+**Change**: the steps settle to 1e-8, as in Q and K1. The limits of N1 and N2, the meshes and the steps stay. The old test stays as an ignored record; the corrected one runs once at 16 and 32 cells.
