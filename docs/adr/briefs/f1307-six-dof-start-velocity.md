@@ -15,9 +15,9 @@ Written down by the agent from the lead's message of 2026-12-23, which is the or
 
 ## Reading list
 
-- AGENTS.md
-- docs/process/agent-rules.md
-- docs/adr/1330-f1278-registration-the-initial-angular-velocity-of-a-six-dof-body.md
+- AGENTS.md 1698
+- docs/process/agent-rules.md 14341
+- docs/adr/1330-f1278-registration-the-initial-angular-velocity-of-a-six-dof-body.md 10681
 
 ## Task
 
