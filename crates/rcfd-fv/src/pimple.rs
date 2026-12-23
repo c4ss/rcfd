@@ -2046,7 +2046,6 @@ impl PimpleSolver {
             .collect();
         let mut probe_iters: Vec<Vec<ProbeIteration>> = vec![Vec::new(); probe_topo.len()];
         for outer in 0..s.n_outer {
-            point();
             let last = outer + 1 == s.n_outer || final_next;
             let (alpha_u, alpha_p) = if last { (1.0, 1.0) } else { (s.alpha_u, s.alpha_p) };
             let p_outer_start = s.outer_pressure_tolerance.map(|_| self.p.values.clone());
@@ -2073,6 +2072,7 @@ impl PimpleSolver {
                     self.nu_face = Some(nu);
                 }
             }
+            point();
             // ADR 0214 F0, ADR 0258 V2: a source the hook supplied for this outer iteration that the flags do not accept (a
             // face-jump refusal first, as before)
             let source_conflict = if cf.enabled

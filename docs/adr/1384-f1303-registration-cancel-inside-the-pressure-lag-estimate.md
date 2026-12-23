@@ -114,3 +114,7 @@ A10 decides like A6.
 A10 ran once. All 9 run events are equal and hold the estimate (2.25 to 32.57), but none of the 9 equal replies carries SV301, where at least 6 were registered: that rule is made only for two correctors or more, and the set-up has one. The reply half of A10 is defective. The corrected set-up:
 
 - **A10b.** Base against branch, `check_case_headless` of `example-projects/wind-tunnel/cases/cylinder-re100.toml` with `nx = 64`, `ny` 192, 256 and 320, and `dt` 1/128, 1/64 and 1/32. ADR 0160 P2 finds SV301 on the one with 256 and 1/64. Limit: all 9 replies equal in bytes, and at least 3 of them with SV301. Script `a10b.py`. A10b decides in place of the reply half of A10.
+
+## Amendment 4 (2026-12-23, before the repeated runs)
+
+All registered checks have run on 9f672a774 and its instrumented copy and met their limits; the numbers go into the addendum. Q1 then found that `crates/rcfd-api/tests/f885_check_h_outer_record.mutation.patch` no longer applies: the look at the start of an outer iteration (D1) stands in the lines it is anchored to. The patch is not edited. The look moves past the hook's block, a few lines down in the same iteration. The decision rule asks for all checks on one commit, so A1 to A8, A10 (its event half), A10b, Y1 and Y2 run once more on the commit with the moved look, with the limits as they are. Both sets of numbers are reported and both must meet the limits. A9 decides nothing and is not repeated.
