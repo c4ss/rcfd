@@ -272,3 +272,16 @@ M1 failed once in the batch gate, reported by the lead: at full load the uncance
 - No limit moves: 1000 ms, no answer, one record, no changed path, 0 torn, 10 and 10.
 - **Not changed.** M4, M6, M7 and M8 wait for an event or have a request far longer than their fixed delay. M9 cancels at 0.3 of the build, about a tenth of the whole check, and its limit is made of the times it measured. G2 has no limit.
 - **Runs.** M1 20 times under a load that is switched on and off, all must pass. M2, M5 and S1 5 times each under the same load. X5 (the committed patch) and X4 must be caught again.
+
+## Addendum 4, 2026-12-23: results of amendment 7
+
+All runs on ded9ffc9e, release build, 16 extra processes switched on and off every 20 s, other builds beside them.
+
+| Test | Runs | Passed | Retakes needed |
+|---|---|---|---|
+| M1 | 20 | 20; `read_residuals` took 3.2 to 11.8 s; longest stop 232 ms (limit 1000) | 0 |
+| M2, M5, S1 | 5 each | 5 each | 0 |
+
+No run needed a retake, so these runs do not show that it works. A temporary edit of the tests, not committed, made the first cancel come late on purpose: the measured time times 5 in M1 and M2, times 0.02 in M5. All five samples of M1 and all five of M2 were then answered before their cancel, were taken again once and met their limits (M1: longest stop 28 ms). M5 had 199 cancels before the write and 1 after it, and in the second round 18 and 182, none torn. S1 uses the same function as M1 and was not forced.
+
+The mutations are caught with the retakes in place: X5 (committed) by M2, 2 of 5; X4 by M1, 0 of 5, all answered; X1 by M1, 0 of 5, stops of 2.5 to 27 s.
