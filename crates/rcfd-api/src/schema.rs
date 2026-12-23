@@ -1078,7 +1078,7 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("relaxed", &["relaxed", "start_mean"])
                 .hash_omit_default()
                 .write_omit_default()
-                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
+                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401), and of a scalar with equation = poisson in a transient piso or pimple run (F-1352, ADR 1430): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
         )
         .field(
             "wall_loads",

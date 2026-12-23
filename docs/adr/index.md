@@ -1154,7 +1154,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1380](1380-f1311-registration-the-integration-tests-on-linux.md) | F-1311 registration: the integration tests on Linux | REGISTERED | 2026-12-23 | 1 | F-1311 | done |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | done |
 
-## Records with no item in the file name (289)
+## Records with no item in the file name (290)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1447,3 +1447,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md) | F-1343 registration: a full gate on Linux, weekly and before a release | REGISTERED | 2026-12-23 | 1 |  |
 | [1421](1421-f1346-registration-the-pressure-mode-near-the-steep-faces-and-a-notice-during-the-run.md) | F-1346 registration: the pressure mode near the steep faces, and a notice during the run |  |  | 3 |  |
 | [1422](1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md) | F-1347 registration: an offset-seam fan passage whose largest angle does not grow with refinement | REGISTERED | 2026-12-23 | 1 |  |
+| [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 |  |

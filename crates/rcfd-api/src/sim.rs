@@ -2990,6 +2990,15 @@ impl Simulation {
         let (u, p, frozen) = match &self.engine {
             Engine::Steady(s) => (&s.u, &s.p, self.cht.as_ref().and_then(|c| c.frozen_flux.as_deref())),
             Engine::Coupled(s) => (&s.u, &s.p, None),
+            Engine::Transient(_) => {
+                let ctx = StepCtx {
+                    zone: self.zone_sources.as_ref(),
+                    temperature: self.energy.as_ref().map(|e| e.solver.t.values.as_slice()),
+                    time: 0.0,
+                };
+                let sc = self.scalars.as_mut();
+                return sc.map_or_else(Vec::new, |sc| sc.refusals(case, &ctx, false, true));
+            }
             _ => return Vec::new(),
         };
         let boundary = geom.n_internal..geom.mesh.n_faces();
@@ -3044,7 +3053,7 @@ impl Simulation {
             time: 0.0,
         };
         if let Some(sc) = &mut self.scalars {
-            out.extend(sc.refusals(case, &ctx, open));
+            out.extend(sc.refusals(case, &ctx, open, false));
         }
         out.extend(self.radiation.as_ref().and_then(Radiation::refusal));
         out
@@ -5198,6 +5207,9 @@ impl Simulation {
                         time: s.time,
                     };
                     sc.advance(&s.phi, dt, s.settings.time_scheme, s.nu_face.as_deref(), &sctx);
+                    if let Some(why) = sc.take_failure() {
+                        udf_error.get_or_insert(why);
+                    }
                 }
                 if let Some(ch) = &self.chem {
                     if let Err(e) = crate::chemistry::apply_split(
