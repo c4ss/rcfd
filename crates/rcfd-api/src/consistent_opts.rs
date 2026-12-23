@@ -77,7 +77,7 @@ fn message(r: ConsistentRefusal) -> String {
         R::ComponentDiagonal => missing(DIAGONAL),
         R::ComponentDiagonalPeriodic => both(DIAGONAL, PERIODIC),
         R::ComponentDiagonalMovingMesh => both(DIAGONAL, MOVING),
-        R::BodyForce => missing("a body force (physics.body_force, buoyancy, a momentum UDF, sources other than porous, solver.bulk_velocity, two-way particles)"),
+        R::BodyForce => missing("a body force (buoyancy, a momentum UDF, sources other than porous, two-way particles)"),
         R::FaceJump => missing(JUMP),
         R::FaceJumpPeriodic => both(JUMP, PERIODIC),
         R::FaceJumpMovingMesh => both(JUMP, MOVING),

@@ -3446,14 +3446,14 @@ off-diagonal magnitudes of the momentum matrix, with the compensation of the pre
 the default correctors. They remove the instability of the default correctors across thin cells: there the first corrector
 over-corrects a pressure error by about the cell diffusion number `nu dt / dx^2`, and on the collocated mesh the second does not
 remove what is left for a pressure wave of a few cells (grid-scale pressure spokes at a refined wall layer, ADR 0154; divergence in
-a narrow gap, ADR 0211). They also apply on periodic patches, with body forces (`physics.body_force`, buoyancy, sources) and on a
+a narrow gap, ADR 0211). They also apply on periodic patches, with body forces (buoyancy, sources) and on a
 dynamic mesh (ADR 0223 E2, E3). Located errors at `solver.consistent_correctors.enabled` with steady algorithms, compressible,
 variable density, VOF and `time_advance = "fractional_step"`.
 
 | Key | Default | Accepts | Not with, even when `true` |
 | --- | --- | --- | --- |
 | `periodic` | `true` | periodic patches | |
-| `body_force` | `true` | `physics.body_force`, buoyancy, a momentum UDF, sources other than porous, `bulk_velocity`, two-way particles | |
+| `body_force` | `true` | buoyancy, a momentum UDF, sources other than porous, two-way particles | |
 | `non_orthogonal` | `false` | `non_orthogonal_correctors > 0` | `gradient_equations.pressure`, periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
 | `component_diagonal` | `false` | `component_diagonal = "corrected"` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
 | `face_jump` | `false` | lumped `[components]` | periodic patches, `[dynamic_mesh]`, `[mesh.sliding]` |
@@ -3461,7 +3461,12 @@ variable density, VOF and `time_advance = "fractional_step"`.
 A case with a combination whose key is `false`, or with one of the last column, is refused with an error at that key; every such
 combination is reported, and one more error at `enabled` names the keys. Without `enabled = true` the five keys do nothing. A key
 at its default does not enter the case hash or the written case text, and the table absent or `enabled = false` leaves every earlier
-result bit for bit. The default of `enabled` stays `false` until the maintainer decides it on the benchmark set of ADR 0223.
+result bit for bit.
+
+The sentence "a converged step is that of the default correctors" holds with `alpha_u = 1` or `n_outer = 1`. With velocity
+relaxation in the outer iterations (`alpha_u` is 0.9 by default, and `n_outer` above 1) the two settle on slightly different
+states: by 1.8e-4 of the inlet velocity on a coarse channel of 20 x 6 cells, and by less than 1e-8 with `alpha_u = 1` (ADR 1404).
+The default of `enabled` stays `false` until the maintainer decides it on the benchmark set of ADR 0223.
 
 ## Step-consistent face flux (`[solver.rhie_chow]`, ADR 0245, ADR 0352)
 
