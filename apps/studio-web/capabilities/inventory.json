@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1061,
+    "case_key": 1062,
     "monitor_format_key": 6,
-    "total": 1497
+    "total": 1498
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1303,6 +1303,7 @@
     {"id":"case:solver.gradient_secondary_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen","venkatakrishnan"]},
     {"id":"case:solver.h_operator","kind":"case_key","source":"settings.schema","type":"string","enum":["default","from_solution","previous_iterate"]},
     {"id":"case:solver.high_resolution_beta","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.level_without_value","kind":"case_key","source":"settings.schema","type":"string","enum":["relaxed","start_mean"]},
     {"id":"case:solver.linear_upwind_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen"]},
     {"id":"case:solver.max_courant","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.max_courant_rms","kind":"case_key","source":"settings.schema","type":"number"},
