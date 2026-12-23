@@ -136,7 +136,7 @@ pub fn schema() -> Schema {
             Schema::boolean(false)
                 .hash_omit_default()
                 .write_omit_default()
-                .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance; with k_omega_sst it also needs turbulence.periodic_seam.diffusivity = pair. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
+                .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance with convection = upwind, central or blended and, for k_omega_sst, turbulence.periodic_seam.diffusivity = pair; the warning SV304 names the settings with which it does not. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
         )
         .field(
             "pressure",
@@ -619,6 +619,49 @@ fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
             format!("sector_as_annulus = true together with {what} is not available (ADR 1357); remove sector_as_annulus or change that setting"),
         )
     })
+    .collect()
+}
+
+/// The settings of a case with `sector_as_annulus = true` that keep its sector from being the annulus (ADR 1357 D6): each path,
+/// what the periodic faces do with it, and the value that would not.
+pub(crate) fn sector_not_annulus(case: &Case) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
+    if !present(case) || !sector_as_annulus(case) {
+        return Vec::new();
+    }
+    // a periodic face takes the central correction, or none, whatever the scheme
+    let other = |path: &str| !matches!(get_s(case, path).as_str(), "upwind" | "central" | "blended");
+    let scheme = "the periodic faces do not take this scheme; upwind, central and blended are the same on both";
+    let sst = get_s(case, "turbulence.model") == "k_omega_sst";
+    [
+        (other("solver.convection"), "solver.convection", scheme, None),
+        (
+            get_s(case, "solver.viscous_stress") == "full",
+            "solver.viscous_stress",
+            "the full viscous stress is not the same on the periodic faces",
+            None,
+        ),
+        (
+            super::get_b(case, "solver.consistent_correctors.enabled"),
+            "solver.consistent_correctors.enabled",
+            "the consistent correctors are not the same on the periodic faces",
+            None,
+        ),
+        (
+            sst && get_s(case, crate::turb::PERIODIC_SEAM_KEY) != "pair",
+            crate::turb::PERIODIC_SEAM_KEY,
+            "a periodic face takes the diffusivity of one side, an internal face the mean of both",
+            Some("pair"),
+        ),
+        (
+            sst && other("turbulence.convection"),
+            "turbulence.convection",
+            scheme,
+            None,
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, path, why, fix)| (path, why, fix))
     .collect()
 }
 
