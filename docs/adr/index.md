@@ -704,7 +704,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (46)
+## Meshing and mesh formats (47)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -754,6 +754,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1365](1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md) | F-1266 registration: capped span cells bring the default h_slit fan passage inside the quality limits | REGISTERED | 2026-12-22 | 2 | F-1266 | done |
 | [1367](1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md) | F-1267 registration: the opt-in that brings the C-grid fan passages below 70 degrees exists already, and the lower bound on a 120 mm fan | REGISTERED | 2026-12-22 | 3 | F-1267 | done |
 | [1368](1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md) | F-1300 registration: fan passage seams that match with an offset along the seam | REGISTERED | 2026-12-22 | 2 | F-1300 | done |
+| [1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md) | F-1319 registration: counts for the offset-seam fan passage | REGISTERED | 2026-12-23 | 1 | F-1319 | todo |
 
 ## Post-processing and output (4)
 
