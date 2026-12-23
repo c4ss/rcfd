@@ -667,7 +667,9 @@ Windows is the platform of record: only a Windows gate counts as green in the le
 gh workflow run gate.yml --ref <branch> -f os=ubuntu-24.04 -f shards=4
 ```
 
-**What it costs.** Four shards on `ubuntu-24.04`. Run 51252952823 (2026-12-23, commit 410e47451, before the list was in force) took 100 minutes and 358 machine minutes. Each shard builds for itself, 17 to 23 minutes of that. The time limit of a job is 340 minutes. So the weekly run costs about 6 machine hours, and so does each release.
+**What it costs.** Four shards on `ubuntu-24.04`. Run 51401412178 (2026-12-23, commit 76098cc06) took 103 minutes and 323 machine minutes; its longest job had used 103 of its 340 minutes. Each shard builds for itself, 17 to 23 minutes of that. So the weekly run costs about 5.5 machine hours, and so does each release.
+
+**Its first run was red**, 5 failures in 8183 tests. ADR 1418, addendum 1, has the cause of each. Four of them return in every run until they are settled.
 
 **When it is red.** It reports as the Windows gate does: a red run, the failed tests in the job summary, the logs in `gate-ubuntu-24.04-<sha>-shard-K` and the attribution in `gate-attribution-ubuntu-24.04-<sha>-shard-K`. It opens no issue. A new failure is not put on the list below: it is read by hand, and a defect of the product becomes an item. To sort many failures at once:
 

@@ -115,7 +115,7 @@ failed test its primary ADR and item (`scripts/gate_attribute.py`). On a green r
 On a failure, issue the fix as an item against the failing test's ADR before any new work on that line; its result is a
 further addendum of that ADR. Main may be red on a test that was left out of a push budget until that fix lands.
 
-A full gate on Linux runs on Sundays at 10:00 UTC and before each release, for about 6 machine hours (the workflow `Linux gate`, ADR
+A full gate on Linux runs on Sundays at 10:00 UTC and before each release, for about 5.5 machine hours (the workflow `Linux gate`, ADR
 1418; the maintainer's answer of 2026-12-23, item 36). It gets no gate line and does not move `verified`: Windows stays the platform of
 record. Read a red one and issue the fix in the same way. How to run it, what it costs, the list of tests it skips and how a row leaves
 that list are in [the test process](../test-process.md), section 7.6; a new row is the maintainer's to approve.

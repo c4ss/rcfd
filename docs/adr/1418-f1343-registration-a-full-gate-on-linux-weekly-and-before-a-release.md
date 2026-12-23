@@ -74,3 +74,67 @@ L1 and L2 start after 18:00 local time. L4 exists because a scheduled or called 
 **Decision rule.** Done if C1 to C8, L2 to L4 and Q1 hold, the mutations are caught, and L1 is green or every failure has its cause. A failure of L1 is not put on the list; it is reported. Else partial.
 
 **Not covered.** macOS. The ignored tests and the schedule-only tier on Linux. The size of the differences behind the listed hashes. A listed test that starts to pass is noticed only when somebody runs it without the list.
+
+## Addendum 1 (2026-12-23): results
+
+Hosted runs at 76098cc06, this branch with `lead-batch20-1223` (d82b8b9e5) merged in: the gate 51401412178, the selected run 51401417801, the call 51427311909 (one commit more, on the gate branch only). Each was made once.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | pass | 575 tests of `scripts/`, 11 skipped as before, none edited | yes |
+| C2 to C5, C7, C8 | as registered | 12 tests of `scripts/test_gate_linux_f1343.py` pass | yes |
+| C6 | 0 faults; 0 rows more | 129 rows, 0 faults; the rows are those of ADR 1380, the column `approved` filled in | yes |
+| L1 | green, or every failure with its cause | **red**: 8178 passed, 5 failed, 129 skipped (4 tests of the schedule-only tier are left out as on Windows); `complete` succeeds; causes below | yes, by the second half |
+| L2 | every listed test fails | 129 of 129; no other test of the 108 binaries failed | yes |
+| L3 | longest job at most 170 min | 102.6 min (the others 62.4, 73.4 and 83.9), of 340 | yes |
+| L4 | the call gets its shard jobs | `linux / full gate, ubuntu-24.04, shard 1/4` to `4/4` started after `linux / decide`; then cancelled | yes |
+| Q1 | as registered | `actionlint`: no finding on the three workflows, none on the base; every mutation patch applies; `process_report.py --check` names only `docs/adr/index.md` (the lead's) | yes |
+
+**No row leaves the list.** Reading took none off, and L2 shows that every listed test still fails on Linux.
+
+**The five failures.** None is on the list, and I have put none there.
+
+| Test | What happened | Cause |
+|---|---|---|
+| `rcfd-api/consistent_corrector_keys_f366::b0_a_case_with_enabled_alone_is_as_before` | of three hashes, those of the case and its text agree; that of the fields after 16 steps does not | recorded bits that hold on Windows only, as in part A of the list; the test is newer than the list |
+| `rcfd-api/offset_seam_counts_f1319::q_the_study_family_keeps_the_limits` | mesh S1 of the default fan: faces between layers 63.7 degrees, limit 60; largest angle 68.11 | a decision of the mesher that hangs on the last digit. ADR 1422 amendment 1 found it with the same two numbers (62.84 on Windows, 68.11 on Linux) and showed it on Windows by changing last digits. `offset_seam` keeps the fault, since a cure would change meshes that exist; `offset_seam_refinable` does not have it |
+| `rcfd-api/laminar_restart_f1317::o2_an_old_file_is_continued_and_named` and `rcfd-cli/laminar_restart_f1317::o2_the_words_for_an_old_file` | the CLI says "checkpoint was written for a different mesh"; in the API test the report names no missing part | both read `tests/f1317/old_rotating.rcfd`, a restart file written on Windows. A restart compares the hash of the mesh (`sim/restart.rs`), and the mesh of this case, a turning sector, has other bits on Linux |
+| `rcfd-cli/serve_cancel_f1281::s1_the_two_checks_stop_over_stdio_and_tcp` | after a cancel the next request was answered after 1082 ms, limit 1000; the check itself had stopped after 219 ms. The other three samples are within the limit, 903.8 ms the largest | a limit of time on a small machine that runs three tests at once; the second run passed. The retake of ADR 1370 amendment 7 does not cover it: it is for a request that answered before its cancel |
+
+For the restart pair the refusal and the comparison were read in the source; that the two hashes differ follows from the refusal. By how much the points differ was not measured.
+
+**It also concerns users.** A restart file written on Windows is refused on Linux when the generated mesh differs in a last digit, although it is the same mesh. The follow-up below is for that.
+
+**Until these are settled the weekly gate is red**, and a release would get no draft: four of the five fail every time.
+
+**What it costs.** 103 minutes from start to end and 323 machine minutes, without recorded times to split by, since no run of `gate-linux.yml` exists yet. The skipped tests save little, as ADR 1380 said.
+
+**Mutations.** V1 is caught by the test of C3, V2 by C4, V3 by C2 and C7, V4 by C8. V1 is committed.
+
+**Deviations.** L2 waited for L1, because both are in one concurrency group. L4's trigger was a commit on the gate branch, as registered; that run was cancelled when its four shards had started. The gate branch is deleted. Not run: `docs_site` on the last text of the docs; it passed in L1 with the text of 72bfdb8c0.
+
+**Decision by the rule: done.** The gate is in place and its one run has a cause for every failure; it is not green.
+
+Size (agent), actual: done; 0; 0; 1; 300000
+
+## Open questions for the maintainer
+
+1. **Three tests newer than the list, and one with a limit.** (a) Put four rows on the list, with these words:
+   - `rcfd-api`, `consistent_corrector_keys_f366`, `b0_a_case_with_enabled_alone_is_as_before`: "A: hash recorded on Windows"
+   - `rcfd-api`, `laminar_restart_f1317`, `o2_an_old_file_is_continued_and_named`: "B: reads a restart file written on Windows, whose mesh differs in last digits; until the follow-up of ADR 1418"
+   - `rcfd-cli`, `laminar_restart_f1317`, `o2_the_words_for_an_old_file`: the same words
+   - `rcfd-api`, `offset_seam_counts_f1319`, `q_the_study_family_keeps_the_limits`: "B: a decision of offset_seam that hangs on the last digit (ADR 1422 amendment 1)"
+
+   (b) Only the first three; the last keeps the gate red until its test or the mesher is changed. (c) None. Recommendation: (a). The fault of `offset_seam` is known, written in the docs and kept on purpose, so a red gate each week would say nothing new. The cost: the other five meshes of that test are not checked on Linux either.
+
+   `s1` is not proposed: it passes on its second run, and its limit is for F-1281 to judge.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1418, 2026-12-23, done: a full gate on Linux runs on Sundays at 10:00 UTC and before each release (gate-linux.yml, release.yml), and gate_test.py --linux-skip skips the 129 approved tests by name; a row that names no test ends the gate. The hosted run 51401412178 at 76098cc06 took 103 minutes and 323 machine minutes: 8178 passed, 5 failed, 129 skipped, each failure with its cause. All 129 listed tests still fail on Linux. The gate stays red until four newer tests are settled (one recorded hash, two that read a restart file written on Windows, one mesh of offset_seam).
+
+> Follow-up: A restart file goes from one system to the other. Deps: F-1343, F-1317. Acceptance: Every limit not stated here is registered in the ADR before the run. A restart file written on Windows continues on Linux, and the other way round, where the two meshes have the same topology and their points differ by no more than a registered bound on rounding; the program says so in one message that names the largest difference. A mesh that differs by more is refused as today. On one system every restart keeps its bits. The two tests o2 of laminar_restart_f1317 pass on Linux unedited. At least two mutations.
+
+The same entries are in `docs/roadmap/proposals/1418-F-1343.json`.
