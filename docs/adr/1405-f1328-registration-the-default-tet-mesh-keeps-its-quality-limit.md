@@ -296,3 +296,35 @@ Size (agent), actual, with this addendum: partial; 1; 0; 2; 420000
 > Gap: The repair is off by default, so a default mesh can still be above 85 degrees and p1 stays ignored on Linux; four patches for the switch wait for the maintainer (ADR 1405 addendum 2). With the repair, two of 800 last-digit variants miss: one p1 on Linux keeps a face at 85.89 degrees; one long cylinder on Windows gives no mesh.
 
 > Follow-up: The tet mesher repairs where the refinement runs away. Deps: F-1328. Acceptance: when the first refinement ends without a mesh, the spaced one is tried; when no filling keeps the volume quality, one with positive cells that meets the limit is taken; no surveyed mesh within the limit changes; the two known misses of ADR 1405 pass, and a new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on Windows and Linux.
+
+## Addendum 3 (2026-12-23): the switch to on by default
+
+The coordinator relayed the approval: the maintainer's answer of 2026-12-23, item 39, "mesh repair is also approved". Branch `f1328-switch` on 3dd52149d: patch 01 as one commit, 02 to 04 as the second, as listed in addendum 2 and without a change. Then this record, the proposal and three sentences on [the page on meshing](../meshing.md).
+
+**Old results.** A case without the key keeps its hash although its mesh can change. Could an old result pass for a current one? Found by reading; the repair starts only when a face is above 85 degrees, and that is what `check_mesh` rejects, so every mesh that changes was a rejected one.
+
+| Stored thing | What happens |
+|---|---|
+| rows of `rcfd study` | the point fails on such a mesh with exit code 4, and `--resume` takes only rows with status `ok`: run again |
+| runs of a project | the check before the start fails; a study adopts no failed run |
+| restart files | they hold the hash of the mesh and are refused on another, unless they are interpolated |
+| failed evaluations of a design study | the record of the failure stays, though the point might work now; no wrong number |
+| results of a session of the service, MCP or Python | **exposed**: a session warns but does not refuse a rejected mesh, so such a result can exist; its files hold the hash of its mesh, the case hash does not tell |
+
+The counter `NUMERIC_DEFAULTS` ([ADR 1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) D4) would add no protection for the first two rows, which are safe without it, and does not reach the last two. Raising it changes the records of `continue_f287::r1c` and `design_journal_f274::b`, existing tests. So it stays 0.
+
+**Checked** (Windows, release, on the two commits): the mesher tests of `rcfd-mesh`, `rcfd-io` and `rcfd-fem` named in addendum 1, K1 to K4, `baseline_hashes`, `case_hashes_w48u`, the remeshing tests of F-305 and F-1233, `rcfd-api --lib` and `docs_site` pass; clippy is clean.
+
+The Linux side of 03 and 04 rests on run 51307593821 until the next hosted Linux gate.
+
+Open question 1 of addendum 2 is answered: (a). The decision stays **partial**, by L3 on Linux and H4 on Windows; F-1342 takes them up.
+
+### For the lead: roadmap entries, replacing those of addendum 2
+
+> Status: partial.
+
+> Note: ADR 1405, 2026-12-23, partial: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees is now repaired by default (the maintainer's answer of 2026-12-23, item 39); limit_face_angle = false, in TetOptions or in [dynamic_mesh.remeshing] of a case, gives the old mesh, and a mesh within the limit keeps its bits. The worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh; p1 is no longer ignored there. Two of 800 last-digit variants still miss. check_mesh names the worst face, and for a case the key.
+
+> Gap: Two of 800 last-digit variants miss (F-1342): one p1 on Linux keeps a face at 85.89 degrees, because the repair refuses a filling of low volume quality; one long cylinder on Windows gives no mesh, because the refinement runs out of points before the repair.
+
+The follow-up is entered as F-1342.

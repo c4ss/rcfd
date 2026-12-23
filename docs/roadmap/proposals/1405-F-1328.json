@@ -4,8 +4,8 @@
   "item": "F-1328",
   "base": "889575fa5a3978d5d37344d9eb70e4f17755df62",
   "status": "partial",
-  "note": "ADR 1405, 2026-12-23, partial: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees can be repaired, opt-in: TetOptions::limit_face_angle, or limit_face_angle = true in [dynamic_mesh.remeshing] of a case; by default every mesh keeps its bits. With it the worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh; two of 800 last-digit variants still miss. check_mesh names the worst face, and for a case the key.",
-  "gap": "The repair is off by default, so a default mesh can still be above 85 degrees and p1 stays ignored on Linux; four patches for the switch wait for the maintainer (ADR 1405 addendum 2). With the repair, two of 800 last-digit variants miss: one p1 on Linux keeps a face at 85.89 degrees; one long cylinder on Windows gives no mesh.",
+  "note": "ADR 1405, 2026-12-23, partial: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees is now repaired by default (the maintainer's answer of 2026-12-23, item 39); limit_face_angle = false, in TetOptions or in [dynamic_mesh.remeshing] of a case, gives the old mesh, and a mesh within the limit keeps its bits. The worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh; p1 is no longer ignored there. Two of 800 last-digit variants still miss. check_mesh names the worst face, and for a case the key.",
+  "gap": "Two of 800 last-digit variants miss (F-1342): one p1 on Linux keeps a face at 85.89 degrees, because the repair refuses a filling of low volume quality; one long cylinder on Windows gives no mesh, because the refinement runs out of points before the repair.",
   "follow_ups": [
     {
       "title": "The tet mesher repairs where the refinement runs away",
