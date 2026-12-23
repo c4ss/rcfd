@@ -15,6 +15,7 @@
 
 use super::{Engine, Simulation};
 use crate::case::Case;
+use crate::scalars::{weakest_level, Level};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fv::ddt::History;
@@ -70,6 +71,8 @@ const MIXING: Missing = (
     "the exchanged values of the mixing plane",
     "those of the boundary conditions",
 );
+/// What a scalar starts from whose level may be set by the source of the chemistry or of a user function.
+const OPEN_LEVEL: &str = "their initial values; one without a fixed value keeps its level only if the source of the chemistry or user function sets it";
 const COMPONENTS: Missing = ("the relaxed values of the components", "their first evaluation");
 
 /// The words for the user: each state with what it starts from.
@@ -206,7 +209,7 @@ impl Simulation {
         }
         let why = if self.dynmesh.is_some() {
             "the mesh has moved, and a continued run starts on the mesh of the case (dynamic mesh)"
-        } else if steady && self.scalars.is_some() && crate::scalars::any_without_level(&self.case) {
+        } else if steady && self.scalars.is_some() && weakest_level(&self.case) == Level::Start {
             "it would lack a scalar or species without a fixed value or a linear sink anywhere, whose level only its start sets"
         } else {
             return None;
@@ -221,7 +224,10 @@ impl Simulation {
         if self.turb.is_some() || !steady {
             return Vec::new();
         }
-        let species = if self.chem.is_some() {
+        let open = self.scalars.is_some() && weakest_level(&self.case) == Level::Open;
+        let species = if open {
+            OPEN_LEVEL
+        } else if self.chem.is_some() {
             "their initial values; a reaction with several steady states may reach another one"
         } else {
             "their initial values"
@@ -248,8 +254,13 @@ impl Simulation {
                 "kind": "restart_state_not_held",
                 "not_held": names_of(&states),
                 "message": format!(
-                    "the restart file does not hold {}: a continued run needs more iterations to the same solution",
-                    in_words(&states)
+                    "the restart file does not hold {}: a continued run needs more iterations{}",
+                    in_words(&states),
+                    if states.iter().any(|s| s.1 == OPEN_LEVEL) {
+                        ", and it may reach another solution"
+                    } else {
+                        " to the same solution"
+                    }
                 ),
             })
         })

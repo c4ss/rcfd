@@ -5,7 +5,10 @@
 
 mod f1317;
 
-use f1317::{bulk, cavity, closed_scalar, held, lacking, piso, simplec, small_rotating, FAN, TARGET, TOTAL};
+use f1317::{
+    bulk, cavity, closed_chemistry, closed_scalar, closed_udf, held, lacking, piso, simplec, small_rotating, FAN,
+    TARGET, TOTAL,
+};
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
@@ -336,9 +339,26 @@ fn stopped_and_ended(t: &str, dir: &Path) -> Vec<(Vec<Value>, Value, bool)> {
 #[test]
 fn r1a_a_file_that_lacks_a_state_says_so() {
     let dir = tmp("lacks");
-    for (id, t) in lacking() {
+    // the sink 1 - 2 c of a user function
+    let module = dir.join("s.wasm");
+    let wat = format!(
+        "(module (func (export \"rcfd_abi_version\") (result i32) i32.const {})
+         (func (export \"scalar_source\") (param f64 f64 f64 f64 f64) (result f64)
+         (f64.sub (f64.const 1) (f64.mul (f64.const 2) (local.get 4)))))",
+        rcfd_api::udf::ABI_VERSION
+    );
+    std::fs::write(&module, wat::parse_str(wat).unwrap()).unwrap();
+    let mut cases = lacking();
+    // SK4: the case does not show whether the sink sets the level
+    cases.push(("open, chemistry", closed_chemistry()));
+    cases.push((
+        "open, udf",
+        closed_udf(&module.display().to_string().replace('\\', "/")),
+    ));
+    for (id, t) in cases {
+        let open = "keeps its level only if";
         let word = match id {
-            "scalar" | "scalar, sink" | "chemistry" => "scalars or species",
+            "scalar" | "scalar, sink" | "chemistry" | "open, chemistry" | "open, udf" => "scalars or species",
             "p1 radiation" => "P1 model",
             "two-way particles" => "two-way particles",
             _ => "electric potential",
@@ -351,6 +371,12 @@ fn r1a_a_file_that_lacks_a_state_says_so() {
                 message.contains(word) && message.contains("starts from"),
                 "{id}: {message}"
             );
+            assert_eq!(message.contains(open), id.starts_with("open"), "{id}: {message}");
+            assert_eq!(
+                message.contains("to the same solution"),
+                !id.starts_with("open"),
+                "{id}: {message}"
+            );
             assert_eq!(names.as_array().map(Vec::len), Some(1), "{id}: {names}");
             assert!(names[0].as_str().unwrap().contains(word), "{id}: {names}");
         }
@@ -361,6 +387,8 @@ fn r1a_a_file_that_lacks_a_state_says_so() {
         assert!(report["missing"].to_string().contains(word), "{id}: {report}");
         let said = warnings(&mut b, "restart_state_missing");
         assert_eq!(said.len(), 1, "{id}: {said:?}");
+        let message = said[0]["message"].as_str().unwrap();
+        assert_eq!(message.contains(open), id.starts_with("open"), "{id}: {message}");
         println!("R1a {id}: {}", said[0]["message"]);
         steps(&mut b, 2);
     }

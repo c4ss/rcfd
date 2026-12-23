@@ -170,7 +170,8 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 | steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, a mixing plane, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
 | transient, also with components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
 | steady with scalars or species (chemistry too), P1 radiation, an electric potential or two-way particles | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
-| steady with a scalar or species that has no fixed value on any boundary or in any zone, and no zone source with a `linear_coefficient` above 0: only its start sets its level | none | - |
+| the same, where a species with chemistry or a scalar with `source_udf` has no fixed value on any boundary or in any zone and no zone source with a `linear_coefficient` above 0 | written, with the same note | the level is only kept if the source of the chemistry or user function sets it; the messages say so |
+| steady with a scalar or species that has none of these: only its start sets its level | none | - |
 | any run with a dynamic mesh; an adapting mesh | none | - |
 
 - A run whose file lacks a state says so once, when it ends or stops: a `warning` event of `kind = "restart_state_not_held"` with the

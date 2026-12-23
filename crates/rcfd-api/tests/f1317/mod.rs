@@ -199,6 +199,19 @@ pub fn closed_scalar(k: f64) -> String {
     cavity(&simplec(), &zones)
 }
 
+/// A closed cavity with a species that only the chemistry can hold.
+pub fn closed_chemistry() -> String {
+    let (m, t) = rcfd_reactor::toy::isomer_texts(5.0, 0.0, 0.0, false);
+    cavity(&simplec(), &format!("[species.A]\ndiffusivity = 0.1\ninitial = 1.0\n[species.B]\nremainder = true\ninitial = 0.0\n[chemistry]\nmechanism_text = '''\n{m}'''\nthermo_text = '''\n{t}'''\nmodel = \"finite_rate\"\ndensity = 1.0\ntemperature = 1000.0\n"))
+}
+
+/// A closed cavity whose scalar only the user function in `file` can hold.
+pub fn closed_udf(file: &str) -> String {
+    let extra =
+        format!("[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\nsource_udf = \"s\"\n[udf.s]\nfile = \"{file}\"\n");
+    cavity(&simplec(), &extra)
+}
+
 /// A small turning sector, the case of the file `f1317/old_rotating.rcfd`.
 pub fn small_rotating() -> String {
     rotating(&simplec(), "")
