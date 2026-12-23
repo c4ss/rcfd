@@ -41,10 +41,17 @@ fn bits(s: &PimpleSolver) -> Vec<u64> {
     u.chain(&s.p.values).chain(&s.phi).map(|x| x.to_bits()).collect()
 }
 
+/// L from step 5, and from step 10 (amendment 1), the peak of the inflow, after which the window acts.
 #[test]
 fn l_steps_taken_back_leave_the_window_as_it_was() {
+    assert!(!taken_back_at(5));
+    assert!(taken_back_at(10), "the window acts");
+}
+
+/// Whether an earlier step sets the scale of one of the six steps after the trials at step `first`.
+fn taken_back_at(first: usize) -> bool {
     let (mut plain, mut tried) = (solver(), solver());
-    for _ in 0..5 {
+    for _ in 0..first {
         step(&mut plain, DT);
         step(&mut tried, DT);
     }
@@ -65,12 +72,12 @@ fn l_steps_taken_back_leave_the_window_as_it_was() {
         step(&mut tried, DT);
     }
     let differ = bits(&plain).iter().zip(bits(&tried)).filter(|(a, b)| **a != *b).count();
-    println!("L: {differ} values differ after 6 steps");
+    println!("L from step {first}: {differ} values differ after 6 steps");
     assert_eq!(differ, 0, "L");
     let (a, b) = (
-        &plain.outer_record[5..],
+        &plain.outer_record[first..],
         &tried.outer_record[tried.outer_record.len() - 6..],
     );
     assert!(a == b, "L: {a:?}\n{b:?}");
-    assert!(a.iter().any(|r| r.scale > r.first), "the window acts");
+    a.iter().any(|r| r.scale > r.first)
 }

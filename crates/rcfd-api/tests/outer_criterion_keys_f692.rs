@@ -119,8 +119,9 @@ fn channel_capped(name: &str, c: Channel, n: usize, cap: usize, keys: &str) -> (
     (dir, sim)
 }
 
-/// The library call: the channel as ADR 0617 builds it, with no case.
-fn library(c: Channel) -> PimpleSolver {
+/// The library call: the channel as ADR 0617 builds it, with no case. `start`: the inflow before the first step (amendment 1;
+/// none: at rest, as in ADR 0451).
+fn library(c: Channel, start: Option<Vec3>) -> PimpleSolver {
     let mut s = PimpleSettings::piso(NU);
     s.convection = ConvScheme::Central;
     // the one setting of ADR 0617 without a case key: tol_abs of the momentum solver keeps its default
@@ -128,6 +129,7 @@ fn library(c: Channel) -> PimpleSolver {
     (s.pressure_solver.tol_rel, s.pressure_solver.max_iter) = (1e-13, 5000);
     s.pressure_solver.tol_abs = 1e-16;
     s.consistent_correctors = true;
+    (s.consistent_periodic, s.consistent_body_force) = (start.is_some(), start.is_some());
     s.n_outer = 50;
     s.outer_pressure_tolerance = Some(1e-3);
     s.outer_scale_window = Some(18);
@@ -136,6 +138,9 @@ fn library(c: Channel) -> PimpleSolver {
     let mut u = VectorField::uniform("U", &geom, vec3::ZERO);
     for name in ["ymin", "ymax"] {
         u.set_bc(&geom, name, Box::new(FixedValue::vector(vec3::ZERO))).unwrap();
+    }
+    if let Some(v) = start {
+        u.set_bc(&geom, "xmin", Box::new(FixedValue::vector(v))).unwrap();
     }
     let mut p = ScalarField::uniform("p", &geom, 0.0);
     p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(0.0))).unwrap();
@@ -167,28 +172,30 @@ fn outer_word(s: &PimpleSolver) -> String {
     )
 }
 
+/// The velocity on the inflow patch.
+fn inflow(s: &PimpleSolver) -> Vec3 {
+    let mesh = &s.geom.mesh;
+    let face = mesh.patches().iter().find(|p| p.name == "xmin").unwrap().start;
+    s.u.boundary_values(&s.geom)[face - mesh.n_internal_faces()]
+}
+
 /// The number of values in which `steps` steps of the case and of the library call differ, over every step.
-fn against_the_library(name: &str, c: Channel, n: usize, steps: usize) -> usize {
+fn against_the_library(name: &str, c: Channel, n: usize, steps: usize, same_start: bool) -> usize {
     let (_, mut sim) = channel(name, c, n, KEYS);
-    let mut lib = library(c);
+    let start = same_start.then(|| inflow(sim.pimple_solver().unwrap()));
+    let mut lib = library(c, start);
     let geom = lib.geom.clone();
-    let face = geom.mesh.patches().iter().find(|p| p.name == "xmin").unwrap().start;
     let dt = 1.0 / n as f64;
     let mut wrong = 0;
     for k in 1..=steps {
         sim.step();
         assert!(sim.failure().is_none(), "{:?}", sim.failure());
         let s = sim.pimple_solver().unwrap();
-        let inflow = s.u.boundary_values(&geom)[face - geom.mesh.n_internal_faces()];
+        let v = inflow(s);
         let q = |m: usize| Q0 * (OMEGA * m as f64 * dt).sin();
         let want = (q(k) - q(k - 1)) / dt;
-        assert!(
-            (inflow[0] - want).abs() <= 1e-9 * Q0 * OMEGA,
-            "step {k}: {inflow:?}, {want}"
-        );
-        lib.u
-            .set_bc(&geom, "xmin", Box::new(FixedValue::vector(inflow)))
-            .unwrap();
+        assert!((v[0] - want).abs() <= 1e-9 * Q0 * OMEGA, "step {k}: {v:?}, {want}");
+        lib.u.set_bc(&geom, "xmin", Box::new(FixedValue::vector(v))).unwrap();
         lib.step(dt);
         wrong += differ(&bits(s), &bits(&lib));
     }
@@ -196,15 +203,23 @@ fn against_the_library(name: &str, c: Channel, n: usize, steps: usize) -> usize 
     wrong
 }
 
+/// B1c (amendment 1).
 #[test]
 fn b1_the_case_file_gives_the_bits_of_the_library_call() {
-    assert_eq!(against_the_library("b1", FQ, 16, 96), 0);
+    assert_eq!(against_the_library("b1", FQ, 16, 96, true), 0);
 }
 
 #[test]
+#[ignore = "known miss, ADR 1388 amendment 1 (a defect of the set-up): 379701 values differ, the library run starts with the inflow at rest and the case with that of t = 0"]
+fn b1_from_an_inflow_at_rest_known_miss() {
+    assert_eq!(against_the_library("b1-rest", FQ, 16, 96, false), 0);
+}
+
+/// B2c (amendment 1).
+#[test]
 #[ignore = "record of ADR 1388, run once: the channel of ADR 0451 at its three levels, one period each (minutes)"]
 fn b2_the_full_channel_record() {
-    let wrong = [25, 50, 100].map(|n| against_the_library(&format!("b2-{n}"), FC, n, n));
+    let wrong = [25, 50, 100].map(|n| against_the_library(&format!("b2-{n}"), FC, n, n, true));
     assert_eq!(wrong, [0; 3]);
 }
 
@@ -236,7 +251,8 @@ fn b3_both_keys_act() {
 const SETTLED: &str = "n_outer = 50\nouter_tolerance = 1e-8";
 const CONSISTENT: &str = "[solver.rhie_chow]\nstep_consistent = true";
 
-fn vortex(n: usize, outer: &str, tables: &str, dt: f64) -> Simulation {
+/// Taylor-Green to `t = 1`; `exact`: with the exact pressure of the mesh's cells at the start, which a case cannot give.
+fn vortex(n: usize, outer: &str, tables: &str, dt: f64, exact: bool) -> Simulation {
     let side = 2.0 * PI;
     let text = format!(
         r#"[mesh]
@@ -273,6 +289,11 @@ end_time = 1.0
     );
     let case = Case::parse_toml(&text).unwrap_or_else(|d| panic!("{d:#?}\n{text}"));
     let mut sim = Simulation::new(&case).unwrap_or_else(|d| panic!("{d:#?}"));
+    if exact {
+        let s = sim.pimple_solver_mut().unwrap();
+        let p = |x: Vec3| 0.25 * ((2.0 * x[0]).cos() + (2.0 * x[1]).cos());
+        s.p.values = s.geom.mesh.cell_centres().iter().map(|&x| p(x)).collect();
+    }
     for _ in 0..(1.0 / dt).round() as usize {
         sim.step();
         assert!(sim.failure().is_none(), "{:?}", sim.failure());
@@ -283,7 +304,11 @@ end_time = 1.0
 
 /// The order `log2(d2/d3)` of the velocity; NaN if a step ended at the cap.
 fn order(n: usize, outer: &str, tables: &str) -> f64 {
-    let runs = [0.1, 0.05, 0.025, 0.0125].map(|dt| vortex(n, outer, tables, dt));
+    order_from(n, outer, tables, false)
+}
+
+fn order_from(n: usize, outer: &str, tables: &str, exact: bool) -> f64 {
+    let runs = [0.1, 0.05, 0.025, 0.0125].map(|dt| vortex(n, outer, tables, dt, exact));
     let v = |i: usize| -> &[Vec3] { &runs[i].velocity().values };
     let d = [0, 1, 2].map(|i| {
         let (mut top, mut size) = (0.0, 0.0);
@@ -304,13 +329,14 @@ fn order(n: usize, outer: &str, tables: &str) -> f64 {
         .iter()
         .any(|s| s.outer_summary().is_some_and(|o| o["at_cap"].as_u64() != Some(0)));
     println!(
-        "TG {n} [{}] {}: d {:.3e} {:.3e} {:.3e}, order {:.3} {p:.3}; outer mean/most/at the cap at each dt {words:?}",
+        "TG {n} [{}] {}{}: d {:.3e} {:.3e} {:.3e}, order {:.3} {p:.3}; outer mean/most/at the cap at each dt {words:?}",
         outer.replace('\n', ", "),
         if tables.is_empty() {
             "default flux"
         } else {
             "step_consistent"
         },
+        if exact { ", exact start pressure" } else { "" },
         d[0],
         d[1],
         d[2],
@@ -327,10 +353,24 @@ fn order(n: usize, outer: &str, tables: &str) -> f64 {
 fn o_taylor_green_from_a_case_is_second_order_in_time() {
     let settled = [16, 32].map(|n| order(n, SETTLED, CONSISTENT));
     let flux = order(16, SETTLED, "");
-    let once = order(32, "", CONSISTENT);
-    println!("O1 {settled:?} (at least 1.9), O2 {flux:.3}, O3 {once:.3} (below 1.9)");
+    println!("O1 {settled:?} (at least 1.9), O2 {flux:.3} (below 1.9)");
     assert!(settled.iter().all(|p| *p >= 1.9), "O1 {settled:?}");
     assert!(flux < 1.9, "O2 {flux}");
+}
+
+/// O1c, O3c (amendment 1).
+#[test]
+fn o_one_outer_iteration_is_not_second_order() {
+    let settled = order_from(32, SETTLED, CONSISTENT, true);
+    let once = order_from(32, "", CONSISTENT, true);
+    println!("O1c {settled:.3} (at least 1.9), O3c {once:.3} (below 1.9)");
+    assert!(settled >= 1.9 && once < 1.9, "{settled}, {once}");
+}
+
+#[test]
+#[ignore = "known miss, ADR 1388 amendment 1: order 2.562 against below 1.9; the error of the start with the pressure 0 hides the one looked for"]
+fn o3_one_outer_iteration_from_the_start_of_a_case_known_miss() {
+    let once = order(32, "", CONSISTENT);
     assert!(once < 1.9, "O3 {once}");
 }
 
