@@ -216,3 +216,19 @@ Printed without a limit: the largest move of the same lines above the tip, angle
 **Mutation MU5**, which must make W5 fail: MU3's edit, the smoothing moves the last node of the wall stack (`j0` one smaller in `fan_cgrid.rs`), on this passage.
 
 **Decision.** W5, W5b and W5c met in one run and MU5 caught by W5: F-1267 is **done**, with W2 recorded as missed. W5 missed: a second known miss, and the item stays partial. If either construction refuses the passage, the set-up is at fault, not the claim: the refusal is recorded and another passage is named in an amendment before it is run.
+
+## Amendment 3 (2026-12-23): the passage of amendment 2 cannot be built with `pursuit`; how the next one is found
+
+The run of W5 on 3c9ea5b7f stopped at the set-up: `pursuit` refuses the passage ("the line family is folded at layer 0", `mesh.fan.front_gap`); `smoothed` builds it. No row of W5 was measured. `docs/case-schema.md` says that most neighbouring combinations of `n_nose`, `n_side` and `n_chord` fold, and amendment 2 had changed two of them: my choice of set-up was poor. Those two keep the shipped values below.
+
+To avoid a guess per run, the passage is found by this rule, fixed here before any of them is built: the **first** of the following list that both constructions build. The search (`rcfd check`) reads only "ok" or the refusal, never a distance between the two meshes. All have `n_span` 12, `n_gap` 6 and `first_cell_height` 8e-4; the rest is the shipped case.
+
+| | `n_blades` | chord hub, tip | stagger hub, tip |
+| --- | --- | --- | --- |
+| P1 | 7 | 0.075, 0.055 | 42, 25 |
+| P2 | 6 | 0.085, 0.06 | 40, 25 |
+| P3 | 6 | 0.085, 0.06 | 30, 15 |
+| P4 | 4 | 0.12, 0.08 | 40, 25 |
+| P5 | 4 | 0.12, 0.08 | 30, 15 |
+
+W5, W5b, W5c, their limits, MU5 and the decision are those of amendment 2. If none is built by both, W5 is recorded as not run and the item stays partial.
