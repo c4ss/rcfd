@@ -68,3 +68,10 @@ None.
 ## Amendment 1 (2026-12-23, before any check ran): the patch before a mixing plane
 
 The upstream patch of a `mixing_plane` is written with `pressure = "fixed"`, but the plane sets its pressure band by band. It does not hold one pressure, so RP106 is silent for it when the plane is enabled. F3 gets this case as its eighth: 8 of 8. Found while the case texts for C3 were read.
+
+## Amendment 2 (2026-12-23, after the first runs of F1 to F4, before C1 to T1)
+
+F1, F2 and F4 were met on the first run. F3 stopped at its last case, before the rule was asked:
+
+- `coupled` refuses a `rotating_frame`, so that control was no valid case. It now uses an `mrf` zone with `transient_coupled = true`, and first asserts that the same case with `simplec` gets the warning. The limit stays: silent.
+- `initial.method = "potential"` refuses `radial_equilibrium_outlet` too. Condition 5 as written would leave a fan case silent only because of its start, against the acceptance. The rule now tries the outlet with the start `uniform` and says so in the suggestion. F4 gets this case; with `opening`, which the test also covers, that makes 8 of 8.
