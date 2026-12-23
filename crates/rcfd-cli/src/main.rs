@@ -637,7 +637,7 @@ fn cmd_run(args: &[String]) -> u8 {
             return INVALID;
         }
     };
-    let q = check_mesh(&sim.geom.mesh);
+    let q = rcfd_api::dynmesh::check_case_mesh(&case, &sim.geom.mesh);
     if !q.is_ok() {
         for e in &q.errors {
             eprintln!("{label}: mesh error: {e}");
@@ -914,7 +914,12 @@ fn cmd_check_mesh(args: &[String]) -> u8 {
             return FAIL;
         }
     };
-    let q = check_mesh(&mesh);
+    // a case that `read_mesh` could build a mesh of loads again; its error may name a key (ADR 1405 D10)
+    let is_case = Path::new(path).extension().is_some_and(|e| e == "toml" || e == "json");
+    let q = match Case::load(path) {
+        Ok(case) if is_case => rcfd_api::dynmesh::check_case_mesh(&case, &mesh),
+        _ => check_mesh(&mesh),
+    };
     if flag(args, "--json") {
         println!("{}", serde_json::to_string_pretty(&q).unwrap_or_default());
     } else {

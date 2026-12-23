@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test tet_limit_key_f1328 k2_the_key_repairs_the_mesh
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index ffb7f990f..0ebe8dced 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -112,7 +112,7 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
+         &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
+         // F-1328, ADR 1405 D9
+         &TetOptions {
+-            limit_face_angle: get_b(case, LIMIT_FACE_ANGLE),
++            limit_face_angle: false && get_b(case, LIMIT_FACE_ANGLE),
+             ..opt
+         },
+     )

@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1405",
+  "item": "F-1328",
+  "base": "889575fa5a3978d5d37344d9eb70e4f17755df62",
+  "status": "partial",
+  "note": "ADR 1405, 2026-12-23, partial: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees can be repaired, opt-in: TetOptions::limit_face_angle, or limit_face_angle = true in [dynamic_mesh.remeshing] of a case; by default every mesh keeps its bits. With it the worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh; two of 800 last-digit variants still miss. check_mesh names the worst face, and for a case the key.",
+  "gap": "The repair is off by default, so a default mesh can still be above 85 degrees and p1 stays ignored on Linux; four patches for the switch wait for the maintainer (ADR 1405 addendum 2). With the repair, two of 800 last-digit variants miss: one p1 on Linux keeps a face at 85.89 degrees; one long cylinder on Windows gives no mesh.",
+  "follow_ups": [
+    {
+      "title": "The tet mesher repairs where the refinement runs away",
+      "deps": [
+        "F-1328"
+      ],
+      "acceptance": "when the first refinement ends without a mesh, the spaced one is tried; when no filling keeps the volume quality, one with positive cells that meets the limit is taken; no surveyed mesh within the limit changes; the two known misses of ADR 1405 pass, and a new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on Windows and Linux.",
+      "phase": 9,
+      "key": "tet-refinement-runaway"
+    }
+  ]
+}
