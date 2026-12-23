@@ -138,6 +138,10 @@ pub struct PimpleSettings {
     /// correctors, the component diagonal, face jumps, each with periodic pressure faces), whose periodic steady identity is met
     /// (ADR 0360). They need no term beyond the extension's own and E2's. Default `false`: refused as in ADR 0258.
     pub consistent_periodic_extensions: bool,
+    /// With the consistent correctors: accept the component diagonal on a moving mesh too
+    /// (`ConsistentRefusal::ComponentDiagonalMovingMesh`; ADR 1386 D3). It needs no term of its own: the compensation cancels at
+    /// the pressure that drove it whatever `HbyA` is (ADR 0258 X2). Default `false`: refused as in ADR 0258.
+    pub consistent_moving_component_diagonal: bool,
     /// Make the pressure-lag check (`pressure_lag_check`) and the adaptive corrector count (`corrector_control`) also on a
     /// moving-mesh step (`step_ale`, `step_ale_with_walls`, `step_sliding`; ADR 0223 E0), on that step's own frozen matrices (the
     /// moved geometry, the relative flux, the step's wall conditions made homogeneous), exactly as on a fixed mesh. Default `false`:
@@ -1229,6 +1233,7 @@ impl PimpleSettings {
             consistent_body_force: false,
             consistent: ConsistentCorrectors::default(),
             consistent_periodic_extensions: false,
+            consistent_moving_component_diagonal: false,
             moving_mesh_lag: false,
             rhie_chow_step_consistent: false,
             fractional_step_consistent: false,
@@ -1876,12 +1881,17 @@ impl PimpleSolver {
     fn consistent_conflict(&self) -> Option<ConsistentRefusal> {
         let flags = self.settings.consistent_flags();
         // ADR 0360 D2: with the opt-in, the combinations with periodic faces whose identity is met are accepted
-        flags
-            .validate_extended(
-                &self.consistent_context(&flags),
-                self.settings.consistent_periodic_extensions,
-            )
-            .err()
+        self.consistent_refusals(&flags).first().copied()
+    }
+
+    /// The refusals of `flags` with the settings of this step, less those an opt-in accepts (ADR 0360 D2, ADR 1386 D3).
+    fn consistent_refusals(&self, flags: &ConsistentCorrectors) -> Vec<ConsistentRefusal> {
+        let s = &self.settings;
+        let mut out = flags.conflicts_extended(&self.consistent_context(flags), s.consistent_periodic_extensions);
+        if s.consistent_moving_component_diagonal {
+            out.retain(|r| *r != ConsistentRefusal::ComponentDiagonalMovingMesh);
+        }
+        out
     }
 
     /// First cell with a non-finite velocity component.
@@ -2104,7 +2114,7 @@ impl PimpleSolver {
                 && (self.body_force.is_some() || self.source_force.is_some() || self.face_jump.is_some())
             {
                 use ConsistentRefusal as R;
-                let found = cf.conflicts_extended(&self.consistent_context(&cf), s.consistent_periodic_extensions);
+                let found = self.consistent_refusals(&cf);
                 let is_jump = |r: &&R| matches!(r, R::FaceJump | R::FaceJumpPeriodic | R::FaceJumpMovingMesh);
                 found
                     .iter()

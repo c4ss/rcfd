@@ -195,6 +195,9 @@ pub struct SimpleSettings {
     /// result does not depend on how the mesh is numbered (F-1268, ADR 1353), as
     /// [`crate::pimple::PimpleSettings::rounded_symmetry`] does for a transient run. Default off.
     pub rounded_symmetry: bool,
+    /// Start value of [`SimpleSolver::component_diag_correction`] (`solver.component_diagonal = "corrected"`, ADR 0010), for a
+    /// loop that builds its solvers from the settings alone ([`crate::adaptive`]; ADR 1386 D3). Default off.
+    pub component_diagonal: bool,
 }
 
 impl SimpleSettings {
@@ -226,6 +229,7 @@ impl SimpleSettings {
             },
             linear: LinearOptions::default(),
             rounded_symmetry: false,
+            component_diagonal: false,
         }
     }
 }
@@ -733,6 +737,7 @@ impl SimpleSolver {
     pub fn new(geom: Arc<FvGeometry>, u: VectorField, p: ScalarField, settings: SimpleSettings) -> Self {
         let bu = u.boundary_values(&geom);
         let phi = face_flux(&geom, &u.values, &bu);
+        let component_diag_correction = settings.component_diagonal;
         SimpleSolver {
             geom,
             settings,
@@ -774,7 +779,7 @@ impl SimpleSolver {
             conv_flux_offset: None,
             coupled_offdiag_in_h1: false,
             cyclic_partner_in_h1_test_only: false,
-            component_diag_correction: false,
+            component_diag_correction,
             iteration: 0,
             wall_grad: Vec::new(),
             body_ratio: Vec::new(),
