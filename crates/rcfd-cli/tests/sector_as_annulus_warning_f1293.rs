@@ -4,6 +4,7 @@
 use serde_json::Value;
 use std::process::Command;
 
+/// The right set-up; the run that must warn leaves [`PAIR`] out (ADR 1357 amendment 2).
 const CASE: &str = r#"[mesh]
 generator = "annulus_3d_sector_cylindrical_interface"
 sector_angle = 60.0
@@ -26,6 +27,8 @@ nu = 0.01
 model = "k_omega_sst"
 k_initial = 0.01
 omega_initial = 5.0
+[turbulence.periodic_seam]
+diffusivity = "pair"
 [boundaries.inner]
 velocity = "fixed"
 [boundaries.outer]
@@ -42,13 +45,16 @@ dt = 0.005
 end_time = 0.01
 "#;
 
+/// The two lines of [`CASE`] without which the sector is not the annulus.
+const PAIR: &str = "[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n";
+
 /// The events of the run as `event` or `event:rule`, and what it prints beside them.
-fn run(name: &str, more: &str) -> (Vec<String>, String) {
+fn run(name: &str, text: &str) -> (Vec<String>, String) {
     let d = std::env::temp_dir().join(format!("rcfd_f1293_{}_{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     let (case, out) = (d.join("case.toml"), d.join("out"));
-    std::fs::write(&case, format!("{CASE}{more}")).unwrap();
+    std::fs::write(&case, text).unwrap();
     let o = Command::new(env!("CARGO_BIN_EXE_rcfd"))
         .arg("run")
         .arg(&case)
@@ -72,7 +78,8 @@ fn run(name: &str, more: &str) -> (Vec<String>, String) {
 
 #[test]
 fn w3_the_run_warns_at_its_start() {
-    let (events, said) = run("default", "");
+    assert_eq!(CASE.matches(PAIR).count(), 1);
+    let (events, said) = run("default", &CASE.replace(PAIR, ""));
     println!("W3: {events:?}\n{said}");
     let at = |k: &str| events.iter().position(|e| e == k);
     let (warning, first) = (at("warning:SV304"), at("iteration"));
@@ -82,7 +89,7 @@ fn w3_the_run_warns_at_its_start() {
     );
     let line = said.lines().find(|l| l.contains("SV304")).expect("W3: no line");
     assert!(line.contains("turbulence.periodic_seam.diffusivity"), "W3: {line}");
-    let (events, said) = run("pair", "[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n");
+    let (events, said) = run("pair", CASE);
     assert!(
         !events.iter().any(|e| e.contains("SV304")) && !said.contains("SV304"),
         "W3 with pair: {events:?} {said}"
