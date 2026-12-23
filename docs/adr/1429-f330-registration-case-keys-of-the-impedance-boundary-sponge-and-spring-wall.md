@@ -100,3 +100,13 @@ The derivations of ADR 0233 (DR1, DR2, DR5), ADR 0237 (DR1, DR4, DR5) and ADR 02
 ## Open questions for the maintainer
 
 None before the runs. The initial field from expressions (D5) and the new library call (D4) are named in the report, because the item's text does not name them.
+
+## Amendment 1 (2026-12-23, after the first run of the fast rows at c7e87ebf1, before the corrected run)
+
+The first run met I, S1 to S3, M2f, M2s, C1, C0, W, V2, L1, L2, L3 and L5. Three rows stopped on a defect of the test, not of a measured value. No limit is changed.
+
+- **L4.** The row says 400 steps. On the grid of N that is t = 0.4, and the pulse from 0.5 meets the wall at 1.2 only at t = 0.7, so the wall never moved; the test's own check of that stopped it. Corrected to 1000 steps (t = 1.0). The three forms with Euler had been bit-identical at 400 steps.
+- **H1.** The check "no new key in the text" looked for the name anywhere in the text, and the name occurs in another table of the settings. Corrected to look in the table of the key.
+- **V, two forms.** The test expected the error at `xmax`; boundaries are read in the order of their names, `xmax` before `xmin`, so the error stands at `boundaries.xmin.sponge_form` and names `xmax`. Corrected expectation.
+
+**S0 is a miss and stays one**: 0.8904 against `>= 0.9`. The set-up ran as registered; the estimate 0.93 was wrong for it. The row becomes the ignored record `s0_rigid_wall_without_a_sponge_known_miss` with its limit.
