@@ -776,7 +776,7 @@ fn flow(input: &Input) -> Report {
         }
     }
     let mut ctx = None;
-    let mut steep = None;
+    let (mut slowed, mut steep) = (None, None);
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -794,10 +794,13 @@ fn flow(input: &Input) -> Report {
             )),
         }
         if sem_empty {
-            match catch_unwind(AssertUnwindSafe(|| {
-                crate::sim::Simulation::new(&case).map(|s| s.steep_faces("simplec"))
-            })) {
-                Ok(Ok(s)) => steep = s,
+            // SV305 (ADR 1385 D2) and SV306 (ADR 1393) need the built simulation
+            let built = || crate::sim::Simulation::new(&case).map(|s| (s.symmetry_sink(), s.steep_faces("simplec")));
+            match catch_unwind(AssertUnwindSafe(built)) {
+                Ok(Ok((sink, faces))) => {
+                    slowed = sink.as_ref().and_then(rules::symmetry_sink_rule);
+                    steep = faces.and_then(|s| s.rule());
+                }
                 Ok(Err(ds)) => {
                     for d in ds {
                         out.push(coded("VC120", "simulation", d, input, &atts, &settings));
@@ -818,9 +821,11 @@ fn flow(input: &Input) -> Report {
             }
         }
     }
-    // SV306 needs the simulation (ADR 1393)
-    let steep = steep.and_then(|s| s.rule());
-    for r in rules::check_case(&case, ctx.as_ref()).into_iter().chain(steep) {
+    for r in rules::check_case(&case, ctx.as_ref())
+        .into_iter()
+        .chain(slowed)
+        .chain(steep)
+    {
         let mut v = diag(
             &r.id,
             r.severity.name(),
