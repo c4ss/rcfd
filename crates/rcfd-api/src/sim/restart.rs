@@ -121,7 +121,7 @@ impl Simulation {
                         "kind": "rcfd-sim-checkpoint", "version": 1, "engine": "steady",
                         "iteration": st.iteration, "mesh_hash": hash,
                         "n_cells": st.p.len(), "n_faces": st.phi.len(),
-                        "energy": self.energy.is_some(),
+                        "energy": self.energy.is_some(), "component_diagonal": self.component_diagonal(),
                     })
                     .to_string()
                     .into_bytes(),
@@ -141,6 +141,7 @@ impl Simulation {
                         "kind": "rcfd-sim-checkpoint", "version": 1, "engine": "transient",
                         "iteration": st.step_no, "step_no": st.step_no, "mesh_hash": hash,
                         "n_cells": st.p.len(), "n_faces": st.phi.len(), "energy": false,
+                        "component_diagonal": self.component_diagonal(),
                         "has_last": st.last.is_some(),
                         "last_step": st.last.map(|l| l.step), "last_p_iters": st.last.map(|l| l.p_iters),
                     })
@@ -263,7 +264,9 @@ impl Simulation {
     ///   the file, else the mesh of `source_case`. `conservative_overlap` on a mesh pair that is not
     ///   made of box cells falls back to `conservative` (reported).
     ///
-    /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details).
+    /// Returns a report (`restart`: `exact`, `initialised` or `transferred`, and details). It has the field
+    /// `component_diagonal` when the file's state was computed with another `solver.component_diagonal` than this run's
+    /// (`file`, null in a file older than the entry, which counts as `averaged`, and `run`; ADR 1386 D4).
     pub fn restart_from(&mut self, path: &Path, method: RemapMethod, source_case: Option<&Case>) -> Result<Value> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
@@ -289,7 +292,9 @@ impl Simulation {
         }
         if same_mesh && file_engine == target_kind(target_transient) {
             self.load_restart(path)?;
-            return Ok(json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()}));
+            let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
+            self.note_diagonal(&meta, &mut report);
+            return Ok(report);
         }
         // fields of the file
         let u_src = vec3s(&c.get_f64s("u")?);
@@ -387,7 +392,21 @@ impl Simulation {
             en.solver.t.values = t;
         }
         self.reset_run_state();
+        self.note_diagonal(&meta, &mut report);
         Ok(report)
+    }
+
+    /// `solver.component_diagonal` of this run.
+    pub(super) fn component_diagonal(&self) -> String {
+        super::get_s(&self.case, "solver.component_diagonal")
+    }
+
+    /// The field `component_diagonal` of [`restart_from`](Self::restart_from)'s report, when the two differ.
+    fn note_diagonal(&self, meta: &Value, report: &mut Value) {
+        let (file, run) = (&meta["component_diagonal"], self.component_diagonal());
+        if file.as_str().unwrap_or("averaged") != run {
+            report["component_diagonal"] = json!({"file": file, "run": run});
+        }
     }
 }
 

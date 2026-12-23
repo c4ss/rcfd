@@ -309,6 +309,14 @@ impl RunIndex {
         }
     }
 
+    /// Only the runs made under the numerical defaults `n` (`rcfd_project::records::NUMERIC_DEFAULTS`): with other defaults the
+    /// same case text gives another result, so such a run is no evaluation of a study now (ADR 1386 D4).
+    pub fn with_defaults(mut self, n: u64) -> RunIndex {
+        self.runs
+            .retain(|(rec, _)| rcfd_project::records::numeric_defaults_of(&rec.settings) == n);
+        self
+    }
+
     /// The number of runs read.
     pub fn len(&self) -> usize {
         self.runs.len()
@@ -1127,7 +1135,7 @@ impl<'w> RunnerSource<'w> {
             )
         })?;
         Ok(Adoption {
-            index: RunIndex::read(&self.ws.runs),
+            index: RunIndex::read(&self.ws.runs).with_defaults(rcfd_project::records::NUMERIC_DEFAULTS),
             case: self
                 .in_project(base_path)
                 .unwrap_or_else(|| base_path.display().to_string()),

@@ -5854,7 +5854,7 @@ impl Simulation {
                 "iteration": st.iteration,
                 "mesh_hash": format!("{:016x}", self.geom.mesh.content_hash()),
                 "n_cells": st.p.len(), "n_faces": st.phi.len(),
-                "energy": self.energy.is_some(),
+                "energy": self.energy.is_some(), "component_diagonal": self.component_diagonal(),
             })
             .to_string()
             .into_bytes(),
