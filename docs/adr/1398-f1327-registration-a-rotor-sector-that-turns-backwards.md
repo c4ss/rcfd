@@ -141,3 +141,18 @@ The two older defects (D5, D6) were found on motions with reversals. These rows 
 | B3 | e | every run of F1 to F3 that ends on the old program: velocity, pressure and face flux on the new one | every bit | rule 3 | equal | 1 | unchanged default output |
 
 A flow that diverges at the large step of F2 is recorded as such on both programs; it is not a miss if both do the same.
+
+## Amendment 5 (2026-12-23, after the first hosted Linux run of the tests, before the corrected code)
+
+**A miss, kept.** On Linux 22 of 23 tests passed. The existing test `sliding_keep_flux_f1251::u_a_rotor_that_stops_and_starts_with_the_opt_in` failed: D4 refused its case. The motion speeds up without end and passes two images in a step at t = 21.55 s, near step 4311; the case says `end_time = 1000.0` and the test runs 120 steps.
+`sliding_defect_f1258::u_a_rotor_that_stops_and_starts_with_the_options` has the same case. The refusal is right about a full run, but cases like these ran before, and no existing test is edited here.
+
+**D4, changed (the lead's decision).** A constant speed and the planar slider: an error, looked for in the first 100 000 steps, as before. An `angle_expression`: an error in the first 1000 steps; from step 1001 to step 100 000 a warning at the key, `SV307`, that names the step and the time at which the run would stop, the `end_time` that ends
+before it, and, where one was found, a `solver.dt` with which the whole run stays within one image a step. 1000 is a plain bound, chosen so that existing cases keep running, those of the two tests above. The warning is in the list that the check of a case and the start of a run show; it refuses nothing. An angle that is not finite is treated the same.
+Check and run then agree in what they say: what the check knows to stop is refused or named, never passed in silence.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| K2 | f | an expression that gets too fast after step 1000: no error; `SV307` at the key; the run stops at the step and time that it names; with its `end_time`, and with its `solver.dt`, no warning is left | exact | acceptance | exact | none | code verification |
+| K3 | f | the case of the two tests: no error, one `SV307` at the key, beyond step 1000; and none for the forward and backward expressions of K1 that run | exact | acceptance | exact | none | code verification |
+| T1 | f | the time of the errors' and of the warning's look-ahead over 100 000 steps of an expression, each the least of five | 0.1 s | the lead | 0.03 s | 3 | cost |
