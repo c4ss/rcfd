@@ -96,7 +96,7 @@ fn k6_rcfd_run_and_check_show_the_warning() {
         let at = |f: &dyn Fn(&Value) -> bool| ev.iter().position(f);
         let start = at(&|e| e["event"] == "start").unwrap();
         let warned: Vec<&Value> = ev.iter().filter(|e| e["rule"] == "SV305").collect();
-        let check = rcfd(&["run", &file, "--check-only"]);
+        let check = rcfd(&["run", &file, "--check-only", "--json"]);
         let check2 = rcfd(&["check", &file]);
         let all = |o: &Output| {
             format!(

@@ -729,7 +729,7 @@ total_pressure_value = 101325.0
 temperature_value = 300.0
 flow_direction = [1.0, 0.0, 0.0]
 [boundaries.xmax]
-compressible_bc = "subsonic_outlet"
+compressible_bc = "pressure_outlet"
 pressure_value = 98000.0
 [boundaries.ymin]
 velocity = "symmetry"
