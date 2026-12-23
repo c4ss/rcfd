@@ -134,3 +134,7 @@ New rows:
 In the suite: X1 on S1 of the default fan with `k` = -2 to 2. X1 with all, and X2, are ignored and run once. A fourth mutation, MU4: the phase ends at a smallest corner above zero, as in `offset_seam`. It must fail X1 with all its meshes or Q on R4 of the default fan (75.7 degrees in the study).
 
 If the lead allows a hosted run, S1, R1 and R2 are also built on Linux and compared; that is not a row.
+
+## Amendment 2 (2026-12-23, before any registered run): where the runs are made
+
+The lead moved the flow runs off this machine. Both run at the same time on hosted runners, `ubuntu-24.04`, four threads, on `gate/f1347-seam-angle`, which is deleted afterwards; each writes its result to a file, and the comparison F1, F2 is one run of the same test over the two files. The mutations run there too. The mesh rows Q, W1, X1, X2 and H1 are run on Windows as registered; the tests of the suite run on both systems, and their printed angles are compared. No limit changes. The order of the mutations on the hosted runner is MU1, MU3, MU2, MU4.
