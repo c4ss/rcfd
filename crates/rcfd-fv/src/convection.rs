@@ -130,36 +130,46 @@ fn face_value(
         ConvScheme::Upwind => pu,
         ConvScheme::Central => w * cells[o] + (1.0 - w) * cells[n],
         ConvScheme::Blended(beta) => pu + beta * (w * cells[o] + (1.0 - w) * cells[n] - pu),
-        ConvScheme::LinearUpwind => {
+        ConvScheme::LinearUpwind | ConvScheme::Quick | ConvScheme::Tvd(_) => {
             let g = grad.expect("gradient required")[u];
-            pu + vec3::dot(g, vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[u]))
-        }
-        ConvScheme::Quick | ConvScheme::Tvd(_) => {
-            let g = grad.expect("gradient required")[u];
-            let dvec = if forward {
+            let to_face = vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[u]);
+            let to_down = if forward {
                 geom.delta[f]
             } else {
                 vec3::scale(geom.delta[f], -1.0)
             };
-            let gd = vec3::dot(g, dvec);
-            match scheme {
-                ConvScheme::Quick => {
-                    let p_uu = pd - 2.0 * gd;
-                    0.375 * pd + 0.75 * pu - 0.125 * p_uu
-                }
-                ConvScheme::Tvd(lim) => {
-                    let diff = pd - pu;
-                    let r = if diff.abs() < 1e-300 {
-                        0.0
-                    } else {
-                        2.0 * gd / diff - 1.0
-                    };
-                    let lambda = if forward { 1.0 - w } else { w };
-                    pu + lim.psi(r) * lambda * diff
-                }
-                _ => unreachable!(),
-            }
+            let lambda = if forward { 1.0 - w } else { w };
+            gradient_scheme_value(scheme, [pu, pd], g, to_face, to_down, lambda)
         }
+    }
+}
+
+/// The face value of a scheme that needs a gradient ([`ConvScheme::needs_gradient`]): the values of the upwind and the downwind
+/// cell, the upwind cell's gradient `g`, the vectors from the upwind centre to the face centre and to the downwind centre, and
+/// the interpolation weight `lambda` of the downwind cell.
+pub(crate) fn gradient_scheme_value(
+    scheme: ConvScheme,
+    [pu, pd]: [f64; 2],
+    g: Vec3,
+    to_face: Vec3,
+    to_down: Vec3,
+    lambda: f64,
+) -> f64 {
+    match scheme {
+        ConvScheme::Quick => {
+            let p_uu = pd - 2.0 * vec3::dot(g, to_down);
+            0.375 * pd + 0.75 * pu - 0.125 * p_uu
+        }
+        ConvScheme::Tvd(lim) => {
+            let diff = pd - pu;
+            let r = if diff.abs() < 1e-300 {
+                0.0
+            } else {
+                2.0 * vec3::dot(g, to_down) / diff - 1.0
+            };
+            pu + lim.psi(r) * lambda * diff
+        }
+        _ => pu + vec3::dot(g, to_face),
     }
 }
 
@@ -180,7 +190,8 @@ pub fn convection(
 }
 
 /// [`convection`] with the deferred correction removed on the faces where `face_mask` is true (internal faces: the
-/// high-order correction; periodic faces: the central correction). Test-only diagnostic of ADR 0175.
+/// high-order correction; periodic faces: the central correction): a diagnostic of ADR 0175, and the first part of
+/// [`crate::pressure::CoupledNonOrth::vector_convection`] (ADR 1394).
 #[doc(hidden)]
 pub fn convection_masked(
     geom: &FvGeometry,
