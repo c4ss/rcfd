@@ -39,6 +39,15 @@ fn loose() -> String {
     channel(WALL, &format!("{STEADY}\ntolerance_u = 0.1"), "")
 }
 
+/// The SV305 case; the key is written out, so that the case does not hang on the default.
+fn symmetry() -> String {
+    channel(
+        "velocity = \"symmetry\"",
+        &format!("{STEADY}\ncomponent_diagonal = \"averaged\""),
+        "",
+    )
+}
+
 /// A channel of 16 x 20 cells sheared by 86 degrees, read from a polyMesh in `d`.
 fn sheared(d: &Path) -> String {
     use rcfd_mesh::gen::{channel, warp, Grading};
@@ -135,6 +144,7 @@ fn p2_one_case_per_code_family() {
         ("SV011", sheared(&d)),
         ("SV105", loose()),
         ("SV203", channel(WALL, STEADY, mean)),
+        ("SV305", symmetry()),
         (
             "MT101",
             channel(WALL, STEADY, "[mesh.transform]\nrotate_z_deg = 5.0\n[reports.spot]\ntype = \"probe\"\nfield = \"ux\"\npoint = [1.0, 0.5, 0.0]\n"),

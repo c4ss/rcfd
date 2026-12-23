@@ -114,7 +114,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 
-## Moving meshes, rotors and coupling (153)
+## Moving meshes, rotors and coupling (154)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -257,7 +257,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1316](1316-f1273-registration-pressure-lag-check-at-later-steps-and-on-every-moving-mesh.md) | F-1273 registration: the pressure-lag check follows a growing eddy viscosity and covers every moving mesh | REGISTERED | 2026-12-22 | 3 | F-1273 | partial |
 | [1318](1318-f1253-registration-the-case-key-of-the-implicit-periodic-partner.md) | F-1253 registration: the case key of the implicit periodic partner, and the warning for a light rotor on a sector without it | REGISTERED | 2026-12-22 | 1 | F-1253 | done |
 | [1327](1327-f1257-registration-case-key-of-the-kept-interface-flux.md) | F-1257 registration: `[mesh.sliding] keep_interface_flux`, the case key of the kept interface flux | REGISTERED | 2026-12-22 | 1 | F-1257 | done |
-| [1330](1330-f1278-registration-the-initial-angular-velocity-of-a-six-dof-body.md) | F-1278 registration: the initial angular velocity of a six-dof body | REGISTERED | 2026-12-22 | 4 | F-1278 | todo |
+| [1330](1330-f1278-registration-the-initial-angular-velocity-of-a-six-dof-body.md) | F-1278 registration: the initial angular velocity of a six-dof body | REGISTERED | 2026-12-22 | 5 | F-1278 | todo |
 | [1332](1332-f1279-registration-the-periodic-partner-key-with-bdf2-a-dynamic-mesh-and-the-implicit-coupling.md) | F-1279 registration: the periodic partner key with BDF2, on a dynamic mesh and with the implicit coupling | REGISTERED | 2026-12-22 | 2 | F-1279 | partial |
 | [1340](1340-f1258-registration-interface-defect-carried-over-a-turning-step.md) | F-1258 registration: the interface defect carried over a turning step by overlap | REGISTERED | 2026-12-22 | 2 | F-1258 | partial |
 | [1341](1341-f1282-registration-the-order-in-time-of-bdf2-on-a-sector-against-the-full-annulus.md) | F-1282 registration: the order in time of BDF2 on a sector against the full annulus | REGISTERED | 2026-12-22 | 1 | F-1282 | done |
@@ -269,6 +269,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 | F-1298 | done |
 | [1377](1377-f1310-registration-the-growing-flow-on-the-default-fan-passage.md) | F-1310 registration: why the flow on the default h_slit fan passage grows, and what capped span cells as the default would move | REGISTERED | 2026-12-23 | 2 | F-1310 | todo |
 | [1382](1382-f1313-registration-first-order-in-time-of-the-turning-reference.md) | F-1313 registration, stage 1: why the reference of ADR 1356 is first order in time |  |  | 2 | F-1313 | todo |
+| [1385](1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md) | F-1223 registration: a warning for the averaged diagonal at symmetry planes | REGISTERED | 2026-12-23 | 2 | F-1223 | todo |
 | [1396](1396-f1307-registration-the-start-velocity-of-a-constrained-six-dof-body.md) | F-1307 registration: the start velocity of a constrained six-dof body | REGISTERED | 2026-12-23 | 1 | F-1307 | todo |
 | [1409](1409-f1309-registration-case-key-for-numbering-independence-and-rotor-smoothing.md) | F-1309 registration: a case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor | REGISTERED | 2026-12-23 | 2 | F-1309 | todo |
 

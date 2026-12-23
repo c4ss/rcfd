@@ -58,6 +58,7 @@ mod restart;
 mod sliding;
 pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
+mod symmetry_sink;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -76,6 +77,7 @@ pub use sliding::{
 // F-312, ADR 1163: the optional table [mesh.overset]
 pub use overset::present as has_mesh_overset;
 pub(crate) use overset::{check as overset_check, schema as overset_schema};
+pub use symmetry_sink::SymmetrySink;
 
 pub use warm::{TurbWarm, WarmState};
 

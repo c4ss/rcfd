@@ -235,3 +235,14 @@ On the merged tree every test of the four files passes, D4 with its recorded has
 8.457e-10 strong. The margin of the loose hinge is as thin as addendum 3 says, and the values are the same to the digits given.
 
 Status: **done**, the decision of addendum 3. It rests on that addendum's reading of the rule: S1 is a row of addendum 2, and its strong part was met after the set-up was corrected by an amendment.
+
+## Addendum 5 (2026-12-23): the status checked against the commits
+
+The lead asked whether the amended row S1 leaves the item done, by four conditions. Each was read from the commits and the logs of the scratch folder.
+
+1. No numeric limit changed: S1 has 1e-8 in addendum 2 (6b3320603), in the first test (c3cd43758) and in the corrected one (f835c2d62).
+2. The amendment corrects a defective set-up only: f835c2d62 changes the mesh motion of the strong coupling, for both routes, because that coupling refuses `rest_patches`; steps, bodies and the loose part are as they were.
+3. It was committed before the corrected run: the amendment at 07:59:23 (8200e730d) and the test at 07:59:24; the log of the corrected run was created at 07:59:25.
+4. The first run is kept: `new.log`, with 2.332e-9 for the loose `about_axis` and the refusal of the strong case, both also in the amendment.
+
+All four hold: **done**. One departure from rule 2 of the house rules: the first form of the test was corrected in place and not kept as an ignored record; it is in c3cd43758.
