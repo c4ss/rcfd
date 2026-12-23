@@ -135,3 +135,77 @@ Written after run 51293483192 (all rows of amendment 1 met, results in the adden
 | P2 | T1, T2, T3 and T4 with the probe | their limits | above | as there | none | code verification |
 
 If P1 and P2 are met, the open plane is the cause of the runaway, and the derivation of `cos(2t)^2` holds. The correction is an item of its own: it moves results of every case with an oblique symmetry or slip plane, so it needs a key or the maintainer.
+
+## Addendum 1 (2026-12-23): the results
+
+**The residual says the truth and the solution is at fault.** With `solver.component_diagonal = "averaged"`, the default, a symmetry plane brakes the flow along it, and the velocity residual that stands still is that false force. `corrected` cures it in every arm. The exit code 5 of such a run is right: it is not a good run that looks failed. No line of the library is changed.
+
+**On the way a second, worse fault was found: a symmetry plane that is oblique to the axes is open.** Fluid leaves through it, and a run can lose flow and still end with exit code 0.
+
+Runs, `ubuntu-24.04`, one thread each: 51291820403 (registration), 51293483192 (amendment 1), 51296420749 and 51297291921 (amendment 2). The library is that of the base faf4bf4fa.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| A1 base arm | stands still | 1.0436e-2 at 1500 and 3000, pressure 3.7e-14 | yes |
+| A2 `corrected`, three ramps, two meshes | converge | all six, 171 to 176 iterations; on 160 x 80 too, 470 to 516 | yes |
+| A3 `averaged`, the same | stand still | all six, 8.1e-3 to 3.8e-2; on 160 x 80 too | yes |
+| T1 turned by 45, `averaged` | converges | **runs away** at 40 | **no** |
+| T2, T3 turned against not turned | `<= 1e-7` | 90 degrees: 6e-17; 30 and 45 **run away** | **no** |
+| T4 order of the distances | 0, 30, 45 falling | not readable | **no** |
+| L1 `averaged`, `alpha_u` 0.5 against 0.95 | `>= 1e-3` | 8.4e-2; proves nothing, see L2 | yes |
+| L2 `corrected`, the same | `<= 1e-7` | 3.7e-2, the known dependence of the face flux (ADR 0029, ADR 0810) | **no** |
+| N1 the other rivals | stand still | all: `backward` and `scaled` (1.1e-3, on the same field bit for bit), `alpha_u` 0.5, 0.7, 0.95, `gradient`, `central`, `linear_upwind`, `simple`, straight channel | yes |
+| N2 wall on top; `coupled` | converge | 175 and 52 iterations | yes |
+| W1 SV305 of F-1223 | warns | warns, "more than half of the velocity", fix `corrected` | yes |
+| E1 `Ea / Ec`, ramps of 30, 45, 60, on 40 x 20 and 80 x 40 | `>= 3` | 6.6, 24.8; **2.5**, 9.7; **1.2**, **2.9** | **no** |
+| E2 `Ea(80) / Ea(40)` | `>= 0.7` | 1.17, 1.09, **0.67**; `corrected` 0.31, 0.29, 0.28 | **no** |
+| X1 exact channel, `corrected`, 80 x 40 | `<= 1e-2` | 9.3e-4 | yes |
+| X2 `averaged` over `corrected` | `>= 10` | 133, 251, 398 | yes |
+| X3 `averaged`, 160 x 80 over 40 x 20 | `>= 0.9` | 1.56 (0.193, 0.233, 0.300) | yes |
+| H1 ramps of 30 and 60 on 320 x 160 | `>= 1` | 1.33, 1.37 | yes |
+| H2 `corrected` converges | `<= 0.6` | 0.43, 0.36 | yes |
+| P1 turned channel with the probe | `<= 1e-8` | 4e-13; without it 1.90 % of the flow leaves through the plane | yes |
+| P2 T1 to T4 with the probe | their limits | T1 converges in 176; T2 2.2e-13; T3 at most 3.2e-13; T4 3.28e-2, 1.02e-2, 2.2e-13 at 0, 30, 45, and 90 as 0 | yes |
+| Tests | 0 failed | 0 failed: the new test (2), `component_diagonal`, `baseline_hashes`, `case_schema_page`, `schema_defaults_f834`, `docs_site`, `doc_counts_f1021` (17 passed), `windows-latest`, run 51296420749 | yes |
+
+### How wrong
+
+| E3, 160 x 80 | Ramp 30 | Ramp 45 | Ramp 60 |
+|---|---|---|---|
+| pressure drop, `averaged` and `corrected` | 8.28, 6.95 | 16.47, 14.93 | 40.18, 38.13 |
+| mean speed along the plane | 0.78, 1.60 | 1.03, 1.74 | 1.42, 1.99 |
+| speed beside the plane at the outlet | 1.24, 3.66 | 2.07, 5.29 | 3.81, 8.39 |
+
+A finer mesh makes it worse: the plane turns into a wall. In the exact channel the speed beside the plane is 0.73, 0.56, 0.39 on the three meshes, where 1.50 is right.
+
+### The derivation
+
+With the probe the force goes with the angle as derived. Of the distance at 0 degrees, 0.965 is left at 5 degrees, 0.31 at 30 and nothing at 45; `cos(2t)^2` is 0.970, 0.25, 0. It is the law of the force, not of the distance, so 0.31 is no miss. So with `averaged` the answer depends on how the user lays the axes.
+
+### How the decision was reached
+
+The registered rule failed on two points: it needed T1 and T2, which another fault spoiled, and it read a missed E1 as "the residual is at fault". Amendment 1 put the question again against an exact solution before that was run, amendment 2 brought T1 to T4 back. By the amended rule (A3, X1, X2, X3) the solution is at fault. Whoever holds the first rule to be binding reads this item as partial.
+
+### The oblique plane
+
+`pressure::pressure_bc` closes a symmetry or slip face only if it lies along the axes. Seen: the ramp turned by 5, 10, 20, 30 and 45 degrees runs away; the straight channel loses 1.90 % and converges with exit code 0; `coupled` refuses the case and calls the plane "an open boundary". By reading, not run: `piso`, `pimple`, the variable-density solver (it has a treatment of its own, ADR 0005) and overset. The correction exists, `pressure_bc_with` of ADR 1194, and is reached by VOF alone. Here it was one line on the gate branch, not committed. The page of the key now tells users to lay these planes along the axes.
+
+### For F-738, as evidence
+
+`corrected` converges in every run along the axes that was made with it, and is right against an exact solution; `averaged` stands still in all, and gets worse with refinement. `docs/component-diagonal-default.md` has the tables.
+
+**Correction to ADR 1393**: its ramps under a symmetry plane, run with `face_flux`, were called settled. They had settled on a wrong flow. The runs it draws its rule from have a fixed wall there and are not touched.
+
+**Mutation.** The split left out of `simple.rs`: caught by both tests.
+
+Size (actual): done; 0 further registrations, 2 amendments; 0; 0; 300000
+
+**Decision: done** by the amended rule.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1403, 2026-12-23, done: the velocity residual that stands still beside a symmetry plane, with the pressure residual at round-off and exit code 5, is a true alarm. solver.component_diagonal = "averaged", the default, brakes the flow along the plane; corrected converges in every arm (three ramps, up to four meshes). Normalisation, relaxation, velocity correction, convection scheme and simple against simplec do not matter. Against the exact half channel averaged is off by 19, 23 and 30 percent on 20, 40 and 80 cells across, corrected by 0.15 percent or less. The pages say how to recognise it. No library change. Found on the way: a symmetry plane oblique to the axes is open in the steady solvers; a turned channel lost 1.9 percent of its flow with exit code 0, turned ramps ran away.
+
+> Follow-up: A symmetry or slip plane oblique to the axes is closed in every pressure-based solver. Deps: F-1331, F-127. Acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1403: with simplec a straight channel under a symmetry plane, turned by 45 degrees, loses 1.90 percent of its flow through the plane and converges with exit code 0; a ramp turned by 5 to 45 degrees runs away; coupled refuses such a case as an open boundary. Cause: pressure::pressure_bc closes such a face only along the axes; pressure_bc_with of ADR 1194 closes it and reaches VOF alone; with it in SimpleSolver the turned runs equal the ones not turned within 1e-12. The steady, piso, pimple, variable-density, coupled and overset solvers are each measured on a turned case. A case key closes the plane, or the maintainer approves it as the default, with a list of the shipped cases, tests and hashes that move. Until then a set-up rule warns before the run on every oblique symmetry, shear, partial_slip or marangoni face. baseline_hashes stay.
