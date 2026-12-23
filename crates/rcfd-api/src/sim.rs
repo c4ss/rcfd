@@ -1370,6 +1370,8 @@ pub struct LagPreflight {
     pub position: [f64; 3],
     /// The configured `solver.n_correctors`.
     pub n_correctors: usize,
+    /// Power iterations made ([`LAG_PREFLIGHT_ITERATIONS`] unless the estimate stopped early, ADR 1408).
+    pub iterations: usize,
 }
 
 /// A fixed-step transient run whose summed steps stop short of `solver.end_time` by more than the end tolerance (1e-12)
@@ -3755,6 +3757,7 @@ impl Simulation {
             cell: w.cell,
             position: x,
             n_correctors: n,
+            iterations,
         })
     }
 
@@ -3784,10 +3787,25 @@ impl Simulation {
 
     /// [`pressure_lag_preflight`](Self::pressure_lag_preflight) at the step `dt` (ADR 0172 D1).
     pub fn pressure_lag_preflight_at(&self, dt: f64) -> Option<LagPreflight> {
+        self.lag_preflight_until(dt, None)
+    }
+
+    /// The pre-run estimate for the question of SV301 alone (ADR 1408): as [`pressure_lag_preflight`](Self::pressure_lag_preflight),
+    /// but it stops as soon as it is settled that `rho` stays below [`crate::rules::SV301_LEVEL`]. An estimate at or near the
+    /// level makes all iterations and has the bits of `pressure_lag_preflight`; the `rho` of a stopped one is a rough value.
+    pub fn pressure_lag_settled(&self) -> Option<LagPreflight> {
+        self.lag_preflight_until(self.settled_dt_estimate(), Some(crate::rules::SV301_LEVEL))
+    }
+
+    fn lag_preflight_until(&self, dt: f64, level: Option<f64>) -> Option<LagPreflight> {
         let s = self.lag_watch_solver()?;
         // ADR 0160 D6: the trial step gets the face viscosity the next step would set (a law's error: no estimate)
         let nu = self.next_step_viscosity_of(s).ok()?;
-        let w = s.lag_preflight_with(dt, LAG_PREFLIGHT_ITERATIONS, nu.as_deref())?;
+        let all = LAG_PREFLIGHT_ITERATIONS;
+        let (w, iterations) = match level {
+            Some(l) => s.lag_preflight_below(dt, all, nu.as_deref(), l)?,
+            None => (s.lag_preflight_with(dt, all, nu.as_deref())?, all),
+        };
         let x = self
             .geom
             .mesh
@@ -3801,6 +3819,7 @@ impl Simulation {
             cell: w.cell,
             position: x,
             n_correctors: s.settings.n_correctors,
+            iterations,
         })
     }
 

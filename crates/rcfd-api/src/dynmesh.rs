@@ -59,6 +59,29 @@ pub const TIME_STEP: &str = "dynamic_mesh.compressible.time_step";
 /// Path of the optional table of local remeshing (F-305, ADR 1165 D1).
 pub const REMESHING: &str = "dynamic_mesh.remeshing";
 
+/// The key that repairs a tetrahedral mesh with a face above 85 degrees (F-1328, ADR 1405 D9).
+const LIMIT_FACE_ANGLE: &str = "dynamic_mesh.remeshing.limit_face_angle";
+
+/// [`rcfd_mesh::quality::check_mesh`] of the mesh of `case`, with [`name_limit_key`].
+pub fn check_case_mesh(case: &Case, mesh: &rcfd_mesh::Mesh) -> rcfd_mesh::quality::QualityReport {
+    name_limit_key(case, rcfd_mesh::quality::check_mesh(mesh))
+}
+
+/// When the mesh of `case` misses the angle limit and the case makes it with the tetrahedral mesher without the repair, the
+/// error of its report names the key (ADR 1405 D10).
+pub(crate) fn name_limit_key(
+    case: &Case,
+    mut q: rcfd_mesh::quality::QualityReport,
+) -> rcfd_mesh::quality::QualityReport {
+    let limit = rcfd_mesh::quality::Thresholds::default().non_orthogonality_error;
+    if q.max_non_orthogonality > limit && remeshing_written(case) && !get_b(case, LIMIT_FACE_ANGLE) {
+        if let Some(e) = q.errors.iter_mut().find(|e| e.starts_with("max non-orthogonality")) {
+            e.push_str(&format!("; {LIMIT_FACE_ANGLE} = true repairs such faces"));
+        }
+    }
+    q
+}
+
 /// True when the case writes the table `[dynamic_mesh.remeshing]`.
 pub(crate) fn remeshing_written(case: &Case) -> bool {
     case.tree.to_json().pointer("/dynamic_mesh/remeshing").is_some()
@@ -87,7 +110,11 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     };
     let tm = tetrahedralize(
         &box_surface([0.0; 3], hi, [n("mesh.nx"), n("mesh.ny"), n("mesh.nz")]),
-        &opt,
+        // F-1328, ADR 1405 D9
+        &TetOptions {
+            limit_face_angle: get_b(case, LIMIT_FACE_ANGLE),
+            ..opt
+        },
     )
     .map_err(|e| vec![d(REMESHING, format!("the tetrahedral mesh of the box_3d box: {e}"))])?;
     // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
@@ -534,6 +561,13 @@ pub fn schema() -> Schema {
                     "improvement_collapse",
                     Schema::enumeration("cavity_edges", &["cavity_edges", "made_edges"])
                         .doc("Which edges refuse a collapse that would improve a poor cell when they are longer than 2 h0: cavity_edges = every edge of the cells it leaves (default, ADR 0215 amendment 2); made_edges = only the edges the collapse makes, so a long edge already in the cavity does not hold a poor cell (F-1233, ADR 1243)"),
+                )
+                .field(
+                    "limit_face_angle",
+                    Schema::boolean(false)
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed. false = the mesh as the mesher leaves it"),
                 ),
         )
 }

@@ -1128,7 +1128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (295)
+## Records with no item in the file name (298)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1421,9 +1421,12 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 |  |
 | [1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) | F-1322 registration: the convection schemes with a gradient on the coupled faces of a sliding sector | REGISTERED | 2026-12-23 | 2 |  |
 | [1395](1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md) | F-1317 registration: restart files of laminar runs that hold their whole state | REGISTERED | 2026-12-23 | 2 |  |
+| [1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md) | F-1324 registration: a convection scheme with which the torque balance of the 120 mm fan closes | REGISTERED | 2026-12-23 | 1 |  |
 | [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 1 |  |
 | [1399](1399-f1325-registration-a-first-cell-height-that-fits-the-tip-gap.md) | F-1325 registration: mesh.fan names a first cell height that fits when the wall layers do not fit the tip gap | REGISTERED | 2026-12-23 | 1 |  |
 | [1400](1400-f1329-registration-study-map-and-workflow-run-show-the-rule-diagnostics.md) | F-1329 registration: `study`, `map` and `workflow run` show the rule diagnostics | REGISTERED | 2026-12-23 | 1 |  |
 | [1402](1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md) | F-1326 registration: does the cycle of the small 120 mm fan belong to the outlet or to the blade | REGISTERED | 2026-12-23 | 1 |  |
 | [1403](1403-f1331-registration-the-velocity-residual-that-stands-still-beside-a-symmetry-plane.md) | F-1331 registration: the velocity residual that stands still beside a symmetry plane |  |  | 1 |  |
+| [1405](1405-f1328-registration-the-default-tet-mesh-keeps-its-quality-limit.md) | F-1328 registration: the default tet mesh keeps its quality limit on every system | REGISTERED | 2026-12-23 | 2 |  |
 | [1407](1407-f1334-registration-the-design-tools-show-the-rule-diagnostics.md) | F-1334 registration: the design tools show the rule diagnostics | REGISTERED | 2026-12-23 | 1 |  |
+| [1408](1408-f1335-registration-the-pre-run-pressure-lag-estimate-stops-when-settled.md) | F-1335 registration: the pre-run pressure-lag estimate stops when its question is settled | REGISTERED | 2026-12-23 | 1 |  |
