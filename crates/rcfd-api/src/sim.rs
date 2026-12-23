@@ -8,6 +8,7 @@ use crate::cht::ChtModel;
 use crate::comp::{self, CompState};
 use crate::electric::ElectricState;
 use crate::exprs;
+use crate::level::{settled, Hold};
 use crate::lumped::Components;
 use crate::phase_change::PhaseState;
 use crate::properties::Properties;
@@ -1327,6 +1328,41 @@ struct EnergyState {
     /// rho cp (J/m^3/K), converts user-function conductivities and heat sources (F-239).
     rho_cp: f64,
     res_t: f64,
+    /// The mean of the start that a steady run without any value holds (F-1330).
+    hold: Option<Hold>,
+    /// The temperature has reached its uniform answer (F-1330).
+    settled: bool,
+}
+
+impl EnergyState {
+    /// One steady sweep on the flux `phi`, with the radiation and its non-radiative face diffusivity when it is on.
+    fn sweep(&mut self, phi: &[f64], radiation: Option<(&mut Radiation, Option<Vec<f64>>)>) {
+        let geom = self.solver.geom.clone();
+        if let Some(h) = &mut self.hold {
+            let en = &mut self.solver;
+            let gamma = |f: usize| en.alpha_face.as_ref().map_or(en.alpha, |a| a[f]);
+            h.before(&geom, &en.t, &gamma, &mut en.source);
+        }
+        let mut balanced = true;
+        self.res_t = match radiation {
+            Some((r, base_alpha)) => {
+                let res = r.iterate_energy(&mut self.solver, phi, base_alpha);
+                balanced = r.balanced(&self.solver.t.values);
+                res
+            }
+            None => self.solver.iterate(phi),
+        };
+        let en = &mut self.solver;
+        if let Some(h) = &self.hold {
+            h.after(&geom, &mut en.t.values);
+        }
+        self.settled = balanced && settled(&geom, &en.t, en.source.as_deref(), en.sink.as_deref());
+    }
+
+    /// Has the temperature converged to `tol`, or reached its uniform answer?
+    fn converged(&self, tol: f64) -> bool {
+        self.settled || self.res_t < tol
+    }
 }
 
 enum Engine {
@@ -2407,6 +2443,7 @@ impl Simulation {
             if let Some(m) = &cht {
                 m.configure(&geom, &mut solver);
             }
+            let hold = Hold::temperature(case, &mut solver.relax, solver.ddt_weight.clone());
             Some(EnergyState {
                 solver,
                 beta: get_f(case, "physics.thermal_expansion"),
@@ -2416,6 +2453,8 @@ impl Simulation {
                 k: kth,
                 rho_cp: rho * cp,
                 res_t: 1.0,
+                hold,
+                settled: false,
             })
         } else {
             None
@@ -2928,6 +2967,7 @@ impl Simulation {
             sim.mixing = Some(crate::mixing_run::MixingRun::new(case, &sim.geom)?);
         }
         let mut post_diags = crate::postproc::check_sim(&sim);
+        post_diags.extend(sim.level_refusals(case));
         post_diags.extend(crate::decomp::check_mesh(case, &sim.geom.mesh));
         if !post_diags.is_empty() {
             return Err(post_diags);
@@ -2942,6 +2982,72 @@ impl Simulation {
                     .fold(0.0, f64::max);
         }
         Ok(sim)
+    }
+
+    /// The refusals of a steady run whose temperature or scalars have no level and no steady solution (F-1330, ADR 1401).
+    fn level_refusals(&mut self, case: &Case) -> Vec<Diagnostic> {
+        let geom = self.geom.clone();
+        let (u, p, frozen) = match &self.engine {
+            Engine::Steady(s) => (&s.u, &s.p, self.cht.as_ref().and_then(|c| c.frozen_flux.as_deref())),
+            Engine::Coupled(s) => (&s.u, &s.p, None),
+            _ => return Vec::new(),
+        };
+        let boundary = geom.n_internal..geom.mesh.n_faces();
+        let open = match frozen {
+            Some(phi) => {
+                let largest = phi.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                let mut own = boundary.filter(|&f| !geom.empty[f] && !geom.coupled_face[f - geom.n_internal]);
+                own.any(|f| phi[f].abs() > 1e-12 * largest)
+            }
+            None => {
+                let bc = rcfd_fv::pressure::pressure_bc(&geom, u, p);
+                let ub = u.boundary_values(&geom);
+                let sf = geom.mesh.face_area_vectors();
+                boundary.filter(|&f| !geom.empty[f]).any(|f| {
+                    let i = f - geom.n_internal;
+                    let through = rcfd_core::vec3::dot(ub[i], sf[f]).abs();
+                    let full = rcfd_core::vec3::norm(ub[i]) * rcfd_core::vec3::norm(sf[f]);
+                    bc.coupled[i].is_none() && (!bc.fixed_u[i] || through > 1e-9 * full)
+                })
+            }
+        };
+        let mut out = Vec::new();
+        if let Some(en) = &self.energy {
+            let s = &en.solver;
+            let mut source = self
+                .zone_sources
+                .as_ref()
+                .and_then(|z| z.terms(None, 0.0))
+                .map(|z| z.source);
+            // a second copy of the potential: solving the one of the run would change its first iterate
+            if let Ok(Some(mut el)) = ElectricState::from_case(case, &geom, self.cht.as_ref()) {
+                if let Ok(Some(heat)) = el.update(&geom, &s.t.values) {
+                    let all = source.get_or_insert_with(|| vec![0.0; heat.len()]);
+                    all.iter_mut().zip(&heat).for_each(|(a, h)| *a += h);
+                }
+            }
+            let gamma = |f: usize| s.alpha_face.as_ref().map_or(s.alpha, |a| a[f]);
+            let name = ("energy", "the temperature");
+            out.extend(crate::level::refusal(
+                case,
+                &geom,
+                &s.t,
+                &gamma,
+                source.as_deref(),
+                name,
+                open,
+            ));
+        }
+        let ctx = StepCtx {
+            zone: self.zone_sources.as_ref(),
+            temperature: self.energy.as_ref().map(|e| e.solver.t.values.as_slice()),
+            time: 0.0,
+        };
+        if let Some(sc) = &mut self.scalars {
+            out.extend(sc.refusals(case, &ctx, open));
+        }
+        out.extend(self.radiation.as_ref().and_then(Radiation::refusal));
+        out
     }
 
     /// Localised turbulence initialisation (`initial.patches` with a turbulence variable) and `initial.method`
@@ -4192,9 +4298,9 @@ impl Simulation {
                     } else if self.electric.is_some() {
                         en.solver.source = joule;
                     }
-                    en.res_t = en.solver.iterate(&s.phi);
+                    en.sweep(&s.phi, None);
                 }
-                let converged = self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u);
+                let converged = self.energy.as_ref().is_none_or(|e| e.converged(self.tol_u));
                 StepSummary {
                     index: iteration,
                     time: 0.0,
@@ -4438,10 +4544,7 @@ impl Simulation {
                             Err(e) => udf_error = Some(e),
                         }
                     }
-                    en.res_t = match &mut self.radiation {
-                        Some(r) => r.iterate_energy(&mut en.solver, &s.phi, base_alpha),
-                        None => en.solver.iterate(&s.phi),
-                    };
+                    en.sweep(&s.phi, self.radiation.as_mut().map(|r| (r, base_alpha)));
                 }
                 if let Some(cm) = &self.components {
                     for (name, v) in cm.values() {
@@ -4466,14 +4569,13 @@ impl Simulation {
                     temperature: self.energy.as_ref().map(|e| e.solver.t.values.as_slice()),
                     time: 0.0,
                 };
-                let res_sc = self
-                    .scalars
-                    .as_mut()
-                    .map_or(0.0, |sc| sc.iterate(&s.phi, s.nu_face.as_deref(), &sctx));
+                if let Some(sc) = &mut self.scalars {
+                    sc.iterate(&s.phi, s.nu_face.as_deref(), &sctx);
+                }
                 let converged = i.res_u < self.tol_u
                     && i.res_p < self.tol_p
-                    && res_sc < self.tol_u
-                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u)
+                    && self.scalars.as_ref().is_none_or(|sc| sc.converged(self.tol_u))
+                    && self.energy.as_ref().is_none_or(|e| e.converged(self.tol_u))
                     && self.turb.as_ref().is_none_or(|t| t.change < self.tol_u)
                     && self.two_way.as_ref().is_none_or(|t| t.converged())
                     && self.mixing.as_ref().is_none_or(|m| m.converged());
@@ -4528,16 +4630,15 @@ impl Simulation {
                     }
                 }
                 if let Some(en) = &mut self.energy {
-                    en.res_t = en.solver.iterate(&s.phi);
+                    en.sweep(&s.phi, None);
                 }
-                let res_sc = self
-                    .scalars
-                    .as_mut()
-                    .map_or(0.0, |sc| sc.iterate(&s.phi, None, &StepCtx::default()));
+                if let Some(sc) = &mut self.scalars {
+                    sc.iterate(&s.phi, None, &StepCtx::default());
+                }
                 let converged = i.res_u < self.tol_u
                     && i.res_p < self.tol_p
-                    && res_sc < self.tol_u
-                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u)
+                    && self.scalars.as_ref().is_none_or(|sc| sc.converged(self.tol_u))
+                    && self.energy.as_ref().is_none_or(|e| e.converged(self.tol_u))
                     && self.mixing.as_ref().is_none_or(|m| m.converged());
                 StepSummary {
                     index: i.iteration,

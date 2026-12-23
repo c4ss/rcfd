@@ -605,6 +605,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     let broken = crate::sim::sector_not_annulus(case);
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
+    mt.extend(crate::level::diagnostics(case));
     mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     mt.extend(crate::turbulence_range::unlimited_scheme(case).map(unlimited_turbulence_rule));
     if !mt.is_empty() {

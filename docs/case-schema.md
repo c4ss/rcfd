@@ -1477,6 +1477,28 @@ Remaining limit (ADR 0102): with the key, plain SIMPLEC with a strong vent (K = 
 the vent faces that grows from the first iteration (the X7 duct does not settle in 3000 iterations, the F-200 C3 channel is
 non-finite at iteration 2767); use pseudo-time there. `false` keeps every earlier result bit for bit.
 
+### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
+
+Without a boundary value (`fixed`; for the temperature also `convection`), a zone source of `kind = "fixed_value"` or a positive `linear_coefficient`, the
+equations of a steady run (`simple`, `simplec`, `coupled`) leave the level of a scalar, species or temperature open: only its start sets it.
+The check of a case and the start of a run say so in a warning, `SV310` or `SV311`.
+
+| relaxation factor (`scalars.<name>.relax`, `species.<name>.relax`, `energy.relax`) | what the run keeps |
+| --- | --- |
+| 1 | the volume mean of the start; for the temperature its heat content |
+| below 1, `solver.level_without_value = "relaxed"` (default) | a mean weighted with the matrix. From a uniform start nothing changes; from a start that varies it ends elsewhere: a solid at 400 K with three times the heat capacity beside fluid at 300 K ends at 390 K where 375 K keeps the heat |
+| below 1, `solver.level_without_value = "start_mean"` | the mean of the start, as with 1 |
+
+With `radiation.model = "p1"` the temperature belongs to the lower rows whatever the factor. Chemistry, particles, a heat exchanger, a user source, and
+P1 beside a wall that is not `symmetry` may set the level by themselves; such an equation is left alone, without a warning.
+
+A set-up without a steady solution is an error at its key: sources and prescribed fluxes that do not cancel in a closed domain; any of them in a domain with
+through-flow whose inlet has no value; P1 without absorption between symmetry planes only; a current into a conductor that no `potential` boundary touches.
+Fix a value, balance the sources, or run the case in time.
+
+A scalar or temperature without sources counts as converged when its cells and boundary values agree to 1e-9 of the largest magnitude. The residual in the
+history stays large there, since it divides by the variation of the field.
+
 ### Wall loads (`[solver.wall_loads]`)
 
 The optional table `[solver.wall_loads]` (F-1271, ADR 1313) has one key, `stress`: where the loads and the shear of a wall take the
@@ -2783,6 +2805,12 @@ there anyway: porous zones and the laminar friction of the no-slip walls. `Da` i
   beside the plane can grow by decades after the start, and no check before the run sees that.
 * The openings of the `bc_kind` catalogue that prescribe a flow direction also act on single components. They are left out:
   there the flow through the face sets the difference, not a partial wall.
+
+**SV310** (warning, `solver`, path `energy`, `scalars.<name>` or `species.<name>`; ADR 1401) needs the case only: nothing fixes the level of this equation in a steady run, and the
+run keeps the mean of its start.
+
+**SV311** (warning, the same paths, fix `solver.level_without_value = "start_mean"`; ADR 1401): nothing fixes the level, and the relaxation keeps a mean weighted with the matrix instead of that of the start;
+see [the section on such equations](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401).
 
 ### Feature registry (F-1108)
 

@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1401",
+  "item": "F-1330",
+  "base": "c5e303f3eb5c8a3985785de68944800646deb871",
+  "status": "done",
+  "note": "ADR 1401, 2026-12-23, done: a steady scalar, species or temperature that no value fixes keeps the mean of its start (for the temperature the heat) where its relaxation factor is 1. Before, the level drifted, or fell to 0 or 0 K and counted as converged. A set-up without a steady solution is refused at its key: sources or fluxes that do not cancel, P1 without absorption between symmetry planes, a current into a cut-off conductor. A uniform answer now counts as converged. With a factor below 1 results keep their bits and may end off the mean; rcfd check says so (SV311), and solver.level_without_value = \"start_mean\" holds the mean. Runs with a fixed value and transient runs keep their bits.",
+  "follow_ups": [
+    {
+      "key": "transient-poisson-level",
+      "title": "A transient Poisson scalar without a fixed value keeps its mean",
+      "deps": [
+        "F-1330"
+      ],
+      "acceptance": "A transient run with equation = \"poisson\" and no fixed value keeps the volume mean of its start to 1e-12 in every step, or is refused at its key if its sources do not balance; runs with a fixed value keep their bits. Today such a scalar falls from 0.5 to 1.4e-35 in 200 steps (ADR 1401, row T1)."
+    }
+  ]
+}

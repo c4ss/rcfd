@@ -31,6 +31,7 @@ pub mod inertia_from;
 pub mod inflate;
 pub mod init;
 pub mod inputs;
+mod level;
 pub mod linsolver;
 pub mod lumped;
 pub mod mesh_exclude;
