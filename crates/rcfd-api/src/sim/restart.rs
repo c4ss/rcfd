@@ -206,8 +206,8 @@ impl Simulation {
         }
         let why = if self.dynmesh.is_some() {
             "the mesh has moved, and a continued run starts on the mesh of the case (dynamic mesh)"
-        } else if steady && self.scalars.is_some() && crate::scalars::any_without_fixed_value(&self.case) {
-            "it would lack a scalar or species without a fixed value on any boundary, whose level only its start sets"
+        } else if steady && self.scalars.is_some() && crate::scalars::any_without_level(&self.case) {
+            "it would lack a scalar or species without a fixed value or a linear sink anywhere, whose level only its start sets"
         } else {
             return None;
         };

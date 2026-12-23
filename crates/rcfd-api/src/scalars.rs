@@ -397,14 +397,16 @@ pub struct ScalarState {
     balance: String,
 }
 
-/// Whether a scalar or a transported species of the case has no fixed value on any boundary and in no zone: then only its start
-/// sets its level, and a run that starts it anew has another solution (ADR 1395).
-pub(crate) fn any_without_fixed_value(case: &Case) -> bool {
+/// Whether a scalar or a transported species of the case has no fixed value on any boundary, and no zone source that holds a value
+/// or has a linear sink: then only its start sets its level, and a run that starts it anew has another solution (ADR 1395,
+/// amendment 4).
+pub(crate) fn any_without_level(case: &Case) -> bool {
     let balance = balance_of(case);
     let held_in_zone = |n: &str| {
         crate::zone_sources::names(case).iter().any(|z| {
             gs(case, &format!("zone_sources.{z}.target")) == n
-                && gs(case, &format!("zone_sources.{z}.kind")) == "fixed_value"
+                && (gs(case, &format!("zone_sources.{z}.kind")) == "fixed_value"
+                    || gf(case, &format!("zone_sources.{z}.linear_coefficient")) > 0.0)
         })
     };
     SECTIONS.iter().any(|section| {

@@ -185,11 +185,18 @@ pub fn lacking() -> Vec<(&'static str, String)> {
     let scalar = "[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\n";
     vec![
         ("scalar", channel(V_IN, P_OUT, NU, &simplec(), &format!("{scalar}[scalars.c.boundaries.inlet]\ntype = \"fixed\"\nvalue = 1.0\n[scalars.c.boundaries.walls]\ntype = \"fixed\"\nvalue = 0.0\n"))),
+        ("scalar, sink", closed_scalar(2.0)),
         ("chemistry", chemistry(&m, &t, 0.0, 0.1, "")),
         ("p1 radiation", radiation("p1")),
         ("two-way particles", plug()),
         ("electric potential", electric()),
     ]
+}
+
+/// A closed cavity whose scalar has no fixed value: a source everywhere and a linear sink `k` in one half.
+pub fn closed_scalar(k: f64) -> String {
+    let zones = format!("[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\n[zone_sources.all]\ntarget = \"c\"\nvalue = 1.0\n[zone_sources.half]\ntarget = \"c\"\nzone = \"box\"\nbox_min = [-1.0, -1.0, -1.0]\nbox_max = [0.5, 2.0, 2.0]\nlinear_coefficient = {k:?}\n");
+    cavity(&simplec(), &zones)
 }
 
 /// A small turning sector, the case of the file `f1317/old_rotating.rcfd`.

@@ -167,11 +167,11 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 
 | Run | File | Continued run |
 | --- | --- | --- |
-| steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
-| transient, also with components and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
-| steady with scalars or species (chemistry too), P1 radiation, an electric potential, two-way particles or a mixing plane | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
-| steady with a scalar or species that has no fixed value on any boundary or in any zone | none | - |
-| transient with a mixing plane; any run with a dynamic mesh; an adapting mesh | none | - |
+| steady, also with a rotating frame, `solver.bulk_velocity`, `physics.body_force`, buoyancy, `solver.pseudo_control`, `bc_kind` boundaries, components, a mixing plane, `rheology`, solids in a prescribed flow, Rosseland radiation | holds the whole state | the bits of the uninterrupted run |
+| transient, also with components, a mixing plane and `solver.corrector_control = "adaptive"` | holds the whole state | the bits of the uninterrupted run |
+| steady with scalars or species (chemistry too), P1 radiation, an electric potential or two-way particles | written; lacks that state and names it in `meta.not_held` | the same converged solution, after some more iterations |
+| steady with a scalar or species that has no fixed value on any boundary or in any zone, and no zone source with a `linear_coefficient` above 0: only its start sets its level | none | - |
+| any run with a dynamic mesh; an adapting mesh | none | - |
 
 - A run whose file lacks a state says so once, when it ends or stops: a `warning` event of `kind = "restart_state_not_held"` with the
   names and what each starts from. A run that writes no file gives the reason in the same place.
@@ -203,6 +203,8 @@ difference of velocity or pressure over its largest value):
 | radial equilibrium | 0.4 | 2e-5 | 1e-11 |
 | `rheology.relax` below 1 | 1e-4 | 4e-8 | 2e-15 |
 | fan, transient | 0.7 | 3e-2 | not steady |
+| mixing plane | 0.2 | 6e-5 | 2e-10 |
+| mixing plane, transient | 7e-2 | 1e-4 | 4e-15 (200 later) |
 
 A steady run that had converged after it was continued is right; one that ended at its iteration cap soon after is off by about the
 middle column, and a transient run with a fan is off for good.

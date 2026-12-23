@@ -5,7 +5,7 @@
 
 mod f1317;
 
-use f1317::{bulk, cavity, held, lacking, piso, simplec, small_rotating, FAN, TARGET, TOTAL};
+use f1317::{bulk, cavity, closed_scalar, held, lacking, piso, simplec, small_rotating, FAN, TARGET, TOTAL};
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
@@ -338,7 +338,7 @@ fn r1a_a_file_that_lacks_a_state_says_so() {
     let dir = tmp("lacks");
     for (id, t) in lacking() {
         let word = match id {
-            "scalar" | "chemistry" => "scalars or species",
+            "scalar" | "scalar, sink" | "chemistry" => "scalars or species",
             "p1 radiation" => "P1 model",
             "two-way particles" => "two-way particles",
             _ => "electric potential",
@@ -367,6 +367,44 @@ fn r1a_a_file_that_lacks_a_state_says_so() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// SK1 (ADR 1395 amendment 4): a linear sink sets the level of a scalar without a fixed value, so a run that starts the scalar anew
+/// reaches the solution of the uninterrupted one.
+#[test]
+fn sk1_a_linear_sink_sets_the_level_of_a_scalar() {
+    let dir = tmp("sink");
+    let file = dir.join("r.rcfd");
+    // the end is where the residuals of velocity, pressure and scalar are below 1e-10
+    let t = closed_scalar(2.0).replace("1e-14", "1e-10");
+    let to_the_end = |s: &mut Simulation| {
+        for _ in 0..20000 {
+            steps(s, 1);
+            if s.is_converged() {
+                return;
+            }
+        }
+        panic!("no convergence");
+    };
+    let mut whole = sim(&t);
+    steps(&mut whole, 40);
+    whole.save_restart(&file).unwrap();
+    let mut b = sim(&t);
+    b.load_restart(&file).unwrap();
+    assert!(
+        b.field("c").unwrap().iter().all(|v| *v == 0.5),
+        "the scalar starts anew"
+    );
+    to_the_end(&mut whole);
+    to_the_end(&mut b);
+    for name in ["ux", "uy", "p", "c"] {
+        let (x, y) = (whole.field(name).unwrap(), b.field(name).unwrap());
+        let largest = x.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+        let most = x.iter().zip(&y).map(|(p, q)| (p - q).abs()).fold(0.0, f64::max) / largest;
+        println!("SK1 {name}: {most:e}");
+        assert!(most <= 1e-8, "{name}: {most:e}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 const PISTON: &str = "[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 2\nlx = 1.0\nly = 0.2\n[physics]\nnu = 0.01\n[boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.ymin]\nvelocity = \"zero_gradient\"\n[boundaries.ymax]\nvelocity = \"zero_gradient\"\n[solver]\nalgorithm = \"piso\"\nconvection = \"central\"\ndt = 0.02\nend_time = 1000.0\n[dynamic_mesh]\nenabled = true\nmoving_patches = [\"xmin\"]\ndeformation = \"smoothing\"\ndisplacement_expression_x = \"1 [m/s^2] * t^2\"\nfixed_patches = [\"xmax\"]\n";
 
 /// R1b: a run whose continuation would take another course writes no file and gives the reason once.
@@ -379,6 +417,7 @@ fn r1b_a_run_that_cannot_be_continued_gives_the_reason() {
             cavity(&simplec(), "[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\n"),
             "fixed value",
         ),
+        ("scalar, sink of 0", closed_scalar(0.0), "linear sink"),
         ("dynamic mesh", PISTON.to_string(), "dynamic mesh"),
     ] {
         for (said, _, exists) in stopped_and_ended(&t, &dir) {
