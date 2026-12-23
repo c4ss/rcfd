@@ -170,7 +170,7 @@ For a base case on a mesh that `build_mesh` wrote, a target may be a build param
   for them (`factorial`), or expect failed candidates.
 * A bad mesh name or parameter, or a target or condition that sets `mesh.file` as well, is refused when the study is created.
 * The record of a candidate has the key `mesh`: `file`, `recipe` (`family`, and `params` with `value` and `default` for each), `content_hash`,
-  `cells` and `bytes`. With the ledger sink (library), each entry has the content hash as `geometry_hash` and the rest as `settings.mesh`.
+  `cells` and `bytes`. In a [ledger](#design-ledger-adr-0121) each entry has the content hash as `geometry_hash` and the rest as `settings.mesh`.
 * To build a design again from its record or entry: call `build_mesh` with the `family` and the parameters whose `default` is false, under a
   name of your choice, and compare the `content_hash` of the reply. If a default of the program has changed since, the hashes differ; then give all
   the parameters.
@@ -412,6 +412,29 @@ evaluator and fidelity tier in one JSON-lines file, so the design history surviv
   `ok` evaluation entries of one evaluator and tier only, and refuse a metric recorded in two units.
 * Re-run: an evaluator implements `ledger::Model` (id, version, tier, evaluate over named parameters); `ledger::rerun_check` refuses
   another id or version, re-evaluates from the stored parameters and compares metrics, units, verdict and geometry hash.
+
+The design tools write a study to a ledger (F-1302, ADR 1376): `design_run_study`, `design_evaluate` and `design_record` take one
+optional argument, `ledger`:
+
+```json
+"ledger": {
+  "file": "fan/ledger.jsonl",
+  "param_units": {"hub_stagger": "deg", "tip_chord": "m"},
+  "metric_units": {"p_in": "Pa", "torque": "N m", "m_in": "kg/s", "m_out": "kg/s"},
+  "recorded": {"evaluator": "bench.lookup", "evaluator_version": "3", "fidelity": "analytic"}
+}
+```
+
+* Every (candidate, condition) pair of the study's store then has exactly one entry: earlier candidates are added first, and a repeated
+  call adds nothing. So the argument may also come after the study was run. The reply has `ledger`: `{file, entries_appended}`.
+* Units are needed for every parameter, objective and constraint, every report of the base case and every metric already in the store.
+  A missing one is refused by name before anything is evaluated.
+* Candidates that rcfd evaluated are entries of `rcfd.case`, tier `cfd`, with the study's signature as evaluator version: another base case or
+  definition is another version. Candidates given to `design_record` were computed elsewhere, so `recorded` says by what. It is needed
+  by `design_record`, and by the other two while the ledger lacks such a candidate.
+* One file may hold many studies, but each name only once: a ledger with entries of another study of the same name is refused.
+* With a build parameter, `geometry_hash` and `settings.mesh` are in the entry, and [the mesh can be built again](#build-parameters-f-1292-adr-1371) from it.
+* The ledger gets no line in the project's journal.
 
 Records for objectives, surrogates and multi-fidelity or measured data (ADR 0632, library only; no MCP tool until F-702):
 
@@ -664,6 +687,7 @@ The code is `crates/rcfd-api/src/design/`:
 | `nsga2` | NSGA-II, the multi-objective optimiser (ADR 0209) |
 | `pareto` | fast non-dominated sorting with constrained domination, crowding distance |
 | `meshes` | the mesh of each candidate of a study with a build parameter (ADR 1371) |
+| `tool_ledger` | the argument `ledger` of the design tools: units, checks, the sink (ADR 1376) |
 | `store` | JSON-lines evaluation store, exact bit-pattern keys, resume |
 | `study` | study definition, robust scalarisation, concurrent evaluation, propose/record, best, Pareto front |
 | `opmap` | operating-map driver (generic over a point evaluator), CSV/JSON tables |

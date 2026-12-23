@@ -25,6 +25,7 @@ use super::study::{
     Cmp, Condition, ConstraintDef, Doe, Evaluator, Method, ObjectiveDef, ParamDef, Proposal, Robust, Sense, Study,
     StudyDef, Target,
 };
+use super::tool_ledger::ToolLedger;
 use crate::case::Case;
 use crate::service::{code, Rpc, RpcError, Service};
 use serde_json::{json, Map, Value};
@@ -35,7 +36,7 @@ use std::sync::Arc;
 /// `format` member of `study.json`.
 pub const STUDY_FORMAT: &str = "rcfd-design-study";
 
-fn bad(msg: impl Into<String>) -> RpcError {
+pub(super) fn bad(msg: impl Into<String>) -> RpcError {
     RpcError::params(msg)
 }
 
@@ -78,7 +79,7 @@ fn f64_of(v: &Value, what: &str) -> Rpc<f64> {
     }
 }
 
-fn str_arg<'a>(p: &'a Value, key: &str) -> Rpc<&'a str> {
+pub(super) fn str_arg<'a>(p: &'a Value, key: &str) -> Rpc<&'a str> {
     p.get(key)
         .and_then(Value::as_str)
         .ok_or_else(|| bad(format!("missing string parameter '{key}'")))
@@ -733,6 +734,20 @@ impl Loaded {
         CaseEvaluator::new(self.base.clone(), self.limits(svc), self.meta.chain).with_meshes(meshes)
     }
 
+    /// The argument `ledger` of a call that will add the metrics `given` (`None`: the reports of the base case), checked
+    /// before anything is evaluated or written (F-1302, ADR 1376 D2); `None` without the argument.
+    fn ledger(&self, svc: &Service, p: &Value, given: Option<&[CondResult]>) -> Rpc<Option<ToolLedger>> {
+        let Some(t) = ToolLedger::parse(svc, p, &self.sig)? else {
+            return Ok(None);
+        };
+        let names = match given {
+            Some(cs) => cs.iter().flat_map(|c| c.metrics.keys().cloned()).collect(),
+            None => self.base.tree.names("reports").unwrap_or_default(),
+        };
+        t.check(&self.def, &self.dir, &self.store(false)?, &names, given.is_some())?;
+        Ok(Some(t))
+    }
+
     /// The meshes of the study's candidates: `None` for a study without a build parameter, an error when `source` cannot
     /// build them.
     fn meshes(&self, source: Option<&dyn EvaluatorSource>) -> Rpc<Option<CandidateMeshes>> {
@@ -1096,7 +1111,7 @@ fn create_variant_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSo
 }
 
 /// Whether the files `a` (new or not) and `b` lie in one folder.
-fn same_folder(a: &Path, b: &Path) -> bool {
+pub(super) fn same_folder(a: &Path, b: &Path) -> bool {
     let folder = |p: &Path| p.parent().and_then(|d| d.canonicalize().ok());
     folder(a).is_some() && folder(a) == folder(b)
 }
@@ -1342,6 +1357,7 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
     let l = load_study(svc, p)?;
     let cap = svc.config().max_design_evaluations;
     let allowance = opt_usize(p, "max_evaluations")?.unwrap_or(cap).min(cap);
+    let log = l.ledger(svc, p, None)?;
     let meshes = l.meshes(source)?;
     let other = match source {
         Some(s) => s.evaluator(&l.study_run(svc, meshes.clone()))?,
@@ -1352,6 +1368,7 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
     let store = l.store(true)?;
     let mut study = Study::new(l.def.clone(), store, ev).map_err(bad)?;
     study.allowance = Some(allowance);
+    let logged = log.as_ref().map_or(Ok(0), |t| t.attach(&mut study, false))?;
     let state = match study.run(&l.meta.method) {
         Ok(_) => "complete",
         Err(Stop::Interrupted) => "interrupted",
@@ -1361,6 +1378,9 @@ fn run_study_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>
     out["state"] = json!(state);
     out["evaluations_run"] = json!(study.evaluated);
     out["limit"] = json!(allowance);
+    if let Some(t) = &log {
+        out["ledger"] = t.reply(logged + study.evaluated * l.def.conditions.len());
+    }
     Ok(out)
 }
 
@@ -1371,6 +1391,7 @@ fn evaluate(svc: &Service, p: &Value) -> Rpc {
 fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) -> Rpc {
     let l = load_study(svc, p)?;
     let x = l.x_from(p)?;
+    let log = l.ledger(svc, p, None)?;
     let meshes = l.meshes(source)?;
     let other = match source {
         Some(s) => s.evaluator(&l.study_run(svc, meshes.clone()))?,
@@ -1382,10 +1403,14 @@ fn evaluate_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>)
     let mut study = Study::new(l.def.clone(), store, ev).map_err(bad)?;
     let cap = svc.config().max_design_evaluations;
     study.allowance = Some(cap);
+    let logged = log.as_ref().map_or(Ok(0), |t| t.attach(&mut study, false))?;
     let pos = study.eval_points(&[x], "evaluated").map_err(stop_error)?;
     let mut out = record_json(&study, pos[0]);
     out["evaluations_run"] = json!(study.evaluated);
     out["cached"] = json!(study.evaluated == 0);
+    if let Some(t) = &log {
+        out["ledger"] = t.reply(logged + study.evaluated * l.def.conditions.len());
+    }
     Ok(out)
 }
 
@@ -1449,13 +1474,18 @@ fn record(svc: &Service, p: &Value) -> Rpc {
             l.def.conditions.len()
         )));
     }
+    let log = l.ledger(svc, p, Some(&conditions))?;
     let ev = NoEval;
     let store = l.store(true)?;
     let mut study = Study::new(l.def.clone(), store, &ev).map_err(bad)?;
     let note = opt_str(p, "note")?.unwrap_or("");
+    let logged = log.as_ref().map_or(Ok(0), |t| t.attach(&mut study, true))?;
     let idx = study.record(&x, conditions, note).map_err(bad)?;
     let mut out = record_json(&study, idx);
     out["recorded"] = json!(true);
+    if let Some(t) = &log {
+        out["ledger"] = t.reply(logged + l.def.conditions.len());
+    }
     Ok(out)
 }
 
@@ -1807,7 +1837,7 @@ use rcfd_post::fan_rom::{FanRom, Operating, PcFanEffects, RomFan, RomModel, RomS
 pub const STUDY_EVALUATORS: [&str; 2] = [FAN_ROM_MODEL_ID, PC_FAN_ROM_MODEL_ID];
 
 /// The members of the object at `at`; a value that is not an object and a key outside `allowed` are refused with the place.
-fn object_at<'a>(v: Option<&'a Value>, at: &str, allowed: &[&str]) -> Rpc<&'a Map<String, Value>> {
+pub(super) fn object_at<'a>(v: Option<&'a Value>, at: &str, allowed: &[&str]) -> Rpc<&'a Map<String, Value>> {
     let o = v
         .and_then(Value::as_object)
         .ok_or_else(|| bad(format!("{at}: expected an object")))?;

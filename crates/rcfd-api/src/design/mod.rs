@@ -14,6 +14,7 @@
 //! `hypothesis` is the opt-in hypothesis record of the long-horizon loop: tests registered before their runs, verdicts recomputed
 //! from the evidence and scoped to the evaluator and its tier, and the lessons query (ADR 0624).
 //! `meshes` gives each candidate a mesh file of its own when a build parameter is a design parameter (F-1292, ADR 1371).
+//! `tool_ledger` is the argument `ledger` of the design tools, which attaches the sink (F-1302, ADR 1376).
 //! `nsga2` is the multi-objective optimiser (ADR 0209). `cmaes` is CMA-ES with restarts of increasing population (ADR 0222).
 
 pub mod adjoint;
@@ -37,5 +38,6 @@ pub mod store;
 pub mod study;
 pub mod study_ledger;
 pub mod surrogate;
+mod tool_ledger;
 pub mod tools;
 pub mod uq;

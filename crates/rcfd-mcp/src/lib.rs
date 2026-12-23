@@ -80,6 +80,30 @@ pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
 }
 
+/// The argument `ledger` of `design_run_study`, `design_evaluate` and `design_record` (F-1302, ADR 1376 D1).
+fn study_ledger_arg() -> Value {
+    let mut v = obj(
+        json!({
+            "file": {"type": "string", "description": "ledger file inside the sandbox, created on first use, e.g. fan/ledger.jsonl"},
+            "param_units": {"type": "object", "description": "{parameter: unit} for every parameter; unit \"1\" for dimensionless"},
+            "metric_units": {"type": "object", "description": "{metric: unit} for every report of the base case and every recorded metric"},
+            "recorded": obj(
+                json!({
+                    "evaluator": {"type": "string"},
+                    "evaluator_version": {"type": "string"},
+                    "fidelity": {"type": "string", "enum": ["analytic", "reduced_order", "cfd"]}
+                }),
+                &["evaluator", "evaluator_version", "fidelity"],
+            )
+        }),
+        &["file", "param_units", "metric_units"],
+    );
+    v["properties"]["recorded"]["description"] =
+        json!("what computed the metrics given to design_record; needed when the study has such records");
+    v["description"] = json!("also log every evaluation of the study, earlier ones included, in this design ledger");
+    v
+}
+
 fn tools() -> Vec<Tool> {
     let mut t = vec![
         Tool {
@@ -351,7 +375,7 @@ fn tools() -> Vec<Tool> {
             access: Access::WriteFiles,
             schema: || {
                 obj(
-                    json!({"dir": {"type": "string"}, "max_evaluations": {"type": "integer", "minimum": 1}}),
+                    json!({"dir": {"type": "string"}, "max_evaluations": {"type": "integer", "minimum": 1}, "ledger": study_ledger_arg()}),
                     &["dir"],
                 )
             },
@@ -360,7 +384,7 @@ fn tools() -> Vec<Tool> {
             name: "design_evaluate",
             description: "Evaluate one candidate of a study (all its operating conditions) with the case solver and store the result; a candidate already in the store is returned without running.",
             access: Access::WriteFiles,
-            schema: || obj(json!({"dir": {"type": "string"}, "params": {"type": "object", "description": "{parameter name: value}"}}), &["dir", "params"]),
+            schema: || obj(json!({"dir": {"type": "string"}, "params": {"type": "object", "description": "{parameter name: value}"}, "ledger": study_ledger_arg()}), &["dir", "params"]),
         },
         Tool {
             name: "design_record",
@@ -374,7 +398,8 @@ fn tools() -> Vec<Tool> {
                         "metrics": {"type": "object"},
                         "conditions": {"type": "array", "items": {"type": "object"}},
                         "ok": {"type": "boolean"},
-                        "note": {"type": "string"}
+                        "note": {"type": "string"},
+                        "ledger": study_ledger_arg()
                     }),
                     &["dir", "params"],
                 )
