@@ -78,7 +78,10 @@ fn r1_a_hinge() {
     let turning = "[0.0, 1.0, 0.0]\nangular_velocity = [0.0, 0.0, 2.0]";
     for v in ["[0.0, 1.0, 0.0]", "[0.0, 0.0, 1.0]", "[1e-9, 0.0, 0.0]", turning] {
         let (e, vector) = refused(&ring("hinge", 1.0, &format!("velocity = {v}")));
-        assert!(e.contains("rotation = \"hinge\""), "{e}");
+        assert!(
+            e.contains("rotation = \"hinge\"") && e.ends_with("or leave the key out"),
+            "{e}"
+        );
         start(&ring("hinge", 1.0, &format!("velocity = {vector}")));
     }
 }
@@ -93,6 +96,8 @@ fn r2_a_locked_axis() {
             let of = |v: &str| ring(kind, 1.0, &format!("translation_locked = {locked}\nvelocity = {v}"));
             let (e, vector) = refused(&of("[1.0, 0.5, 0.0]"));
             assert!(e.contains(names), "{e}");
+            // without the key the body starts at rest (amendment 1)
+            assert_eq!(e.ends_with("or leave the key out"), want == [0.0; 3], "{e}");
             assert_eq!(start(&of(&vector)).dynamic_body().unwrap().state.v, want, "{kind}");
         }
     }

@@ -651,16 +651,21 @@ fn start_velocity(body: &Body, v: Vec3) -> Option<String> {
     if off <= 1e-6 * vec3::norm(v) {
         return None;
     }
-    let why = if let Rotation::Hinge { .. } = body.spec.rotation {
+    let hinge = matches!(body.spec.rotation, Rotation::Hinge { .. });
+    let why = if hinge {
         "with rotation = \"hinge\" the velocity of the centre of mass follows from the rate about the pivot".to_string()
     } else {
         let held = ["x", "y", "z"].iter().zip(body.spec.translation_locked);
         let held: Vec<&str> = held.filter_map(|(n, l)| l.then_some(*n)).collect();
         format!("translation_locked holds the body along {}", held.join(", "))
     };
-    Some(format!(
-        "{why}: it starts with {v0:?} m/s, not {v:?}; write {v0:?} or leave the key out"
-    ))
+    // a body with a part left would start at rest without the key
+    let or = if hinge || v0 == vec3::ZERO {
+        " or leave the key out"
+    } else {
+        ""
+    };
+    Some(format!("{why}: it starts with {v0:?} m/s, not {v:?}; write {v0:?}{or}"))
 }
 
 pub(crate) fn compile_t(case: &Case, path: &str, dim: Dimension) -> Result<Option<Compiled>, Diagnostic> {
