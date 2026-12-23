@@ -8,6 +8,7 @@ use super::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
 use super::store::CondResult;
 use super::study::{Condition, Evaluator, StudyDef};
 use crate::case::Case;
+use crate::point_rules::PointRules;
 use crate::runctl::{self, exit, RunOptions};
 use crate::sim::{Simulation, WarmState};
 use rcfd_core::vec3::Vec3;
@@ -108,7 +109,18 @@ pub fn run_case(case: &Case, seed: Option<&Fields>, limits: &RunLimits) -> CaseR
 /// [`run_case`] with the warm start `warm` (ADR 0209 D4): under [`WarmStart::Extended`] the seed is applied by
 /// [`Simulation::seed_state`] and a converged steady run returns its [`Simulation::warm_state`] in `fields.state`.
 pub fn run_case_with(case: &Case, seed: Option<&Fields>, limits: &RunLimits, warm: WarmStart) -> CaseRun {
-    match catch_unwind(AssertUnwindSafe(|| run_case_inner(case, seed, limits, warm))) {
+    run_case_filed(case, seed, limits, warm, None)
+}
+
+/// [`run_case_with`]; `rules` files the set-up diagnostics of the case under a point index (ADR 1400 D1).
+fn run_case_filed(
+    case: &Case,
+    seed: Option<&Fields>,
+    limits: &RunLimits,
+    warm: WarmStart,
+    rules: Option<(&PointRules, usize)>,
+) -> CaseRun {
+    match catch_unwind(AssertUnwindSafe(|| run_case_inner(case, seed, limits, warm, rules))) {
         Ok(r) => r,
         Err(p) => {
             let msg = p
@@ -121,7 +133,13 @@ pub fn run_case_with(case: &Case, seed: Option<&Fields>, limits: &RunLimits, war
     }
 }
 
-fn run_case_inner(case: &Case, seed: Option<&Fields>, limits: &RunLimits, mode: WarmStart) -> CaseRun {
+fn run_case_inner(
+    case: &Case,
+    seed: Option<&Fields>,
+    limits: &RunLimits,
+    mode: WarmStart,
+    rules: Option<(&PointRules, usize)>,
+) -> CaseRun {
     let sem = case.semantic_errors();
     if !sem.is_empty() {
         return CaseRun::failed(
@@ -148,6 +166,10 @@ fn run_case_inner(case: &Case, seed: Option<&Fields>, limits: &RunLimits, mode: 
         );
     }
     let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    if let Some((r, i)) = rules {
+        let facts = crate::rules::SimFacts::of(&sim);
+        r.file(i, crate::rules::setup_diagnostics(case, &facts, &sim.geom.mesh, &q));
+    }
     if !q.is_ok() {
         return CaseRun::failed(exit::BAD_MESH, "failed", format!("mesh error: {}", q.errors.join("; ")));
     }
@@ -369,7 +391,7 @@ impl PointEvaluator for CaseMapEvaluator {
     type State = Fields;
 
     fn run(&self, point: &MapPoint, warm: Option<&Fields>) -> PointResult<Fields> {
-        map_point(&self.base, &self.limits, point, warm, WarmStart::Flow)
+        map_point(&self.base, &self.limits, point, warm, WarmStart::Flow, None)
     }
 }
 
@@ -382,11 +404,32 @@ pub struct ExtendedMapEvaluator {
     pub limits: RunLimits,
 }
 
+/// [`CaseMapEvaluator`] or, with [`WarmStart::Extended`], [`ExtendedMapEvaluator`] that also files the set-up diagnostics of each
+/// point (ADR 1400): the evaluator of `rcfd map`.
+pub struct FilingMapEvaluator {
+    /// The base case.
+    pub base: Case,
+    /// Run limits.
+    pub limits: RunLimits,
+    /// What a warm start carries.
+    pub warm: WarmStart,
+    /// The diagnostics filed so far.
+    pub rules: PointRules,
+}
+
+impl PointEvaluator for FilingMapEvaluator {
+    type State = Fields;
+
+    fn run(&self, point: &MapPoint, warm: Option<&Fields>) -> PointResult<Fields> {
+        map_point(&self.base, &self.limits, point, warm, self.warm, Some(&self.rules))
+    }
+}
+
 impl PointEvaluator for ExtendedMapEvaluator {
     type State = Fields;
 
     fn run(&self, point: &MapPoint, warm: Option<&Fields>) -> PointResult<Fields> {
-        map_point(&self.base, &self.limits, point, warm, WarmStart::Extended)
+        map_point(&self.base, &self.limits, point, warm, WarmStart::Extended, None)
     }
 }
 
@@ -396,14 +439,18 @@ fn map_point(
     point: &MapPoint,
     warm: Option<&Fields>,
     mode: WarmStart,
+    rules: Option<&PointRules>,
 ) -> PointResult<Fields> {
+    if let Some(r) = rules {
+        r.start(point.index);
+    }
     let mut c = base.clone();
     for (path, v) in &point.set {
         if let Err(e) = crate::study::apply_value(&mut c, path, v) {
             return PointResult::failed(format!("{path}: {e}"));
         }
     }
-    let run = run_case_with(&c, warm, limits, mode);
+    let run = run_case_filed(&c, warm, limits, mode, rules.map(|r| (r, point.index)));
     let status = run.status();
     let usable = status == PointStatus::Converged;
     PointResult {

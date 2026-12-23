@@ -47,7 +47,10 @@ Options:
 * `--warm-start extended` restarts each point from the previous one with the extended warm start (ADR 0209 D4: velocity,
   pressure, the temperature and the k-epsilon or k-omega SST fields, steady SIMPLE and SIMPLEC only; ADR 0235 B). The default,
   `--warm-start flow`, carries velocity and pressure only and runs a case with energy or turbulence cold.
-* `--json` prints the table.
+* `--json` prints the table and the field `rules`.
+
+The setup rules that `rcfd check` shows for the points are listed once each, on standard error (not with `--quiet`) or in `rules`, with
+the points when a diagnostic does not apply to every point, in the form of [a study](studies.md). `map.json` and `map.csv` do not hold them.
 
 The exit code is 0 when all points converged, 5 otherwise, 2 for usage errors and 3 for an invalid axis path or value.
 

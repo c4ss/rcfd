@@ -2652,7 +2652,7 @@ Located static errors:
 `crates/rcfd-api/rules/setup_rules.json` (format `rcfd-setup-rules` version 1) on the resolved settings and the mesh quality
 before anything is solved. Each diagnostic has `id`, `severity` (`error`, `warning`, `info`), `category`, a located `path`, `message`
 and sometimes a suggested `fix` (never applied). Errors stop the run with exit 3; warnings go to stderr and to `warning` status events
-with the rule id. The 21 rules (SV001-SV013 errors, SV101-SV105 warnings, SV201-SV203 infos) and the grammar are in ADR 0031.
+with the rule id. `rcfd validate` does not evaluate the rules computed from the built simulation (SV301, SV302) and says that `rcfd check` shows them. The 21 rules (SV001-SV013 errors, SV101-SV105 warnings, SV201-SV203 infos) and the grammar are in ADR 0031.
 A rule's message can depend on the case (`first_of`, as a path can, ADR 0196 C): SV202 (no boundary conditions) says, when
 `solver.algorithm = "compressible"`, that every patch is a slip wall except a patch of kind outlet, which is extrapolated; for
 every other solver it says that the case is refused, since each mesh patch that is not empty or cyclic needs a
