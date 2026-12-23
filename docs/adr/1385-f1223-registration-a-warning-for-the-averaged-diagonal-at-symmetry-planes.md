@@ -209,3 +209,19 @@ Size (actual): partial; 0; 2; 1; 300000
 ### For the lead: roadmap entries
 
 > F-1223: partial. ADR 1385, 2026-12-23: SV305 warns where solver.component_diagonal = averaged slows the flow along symmetry, shear, partial_slip or marangoni patches, in simple, simplec, piso, pimple and the variable-density solver, from an estimate with the level 0.01. It is shown by validate_case, rcfd check, rcfd run, the run service and the chain, and once more at the end of a run whose start did not show it. No default and no bit of a run changes.
+
+## Amendment 3, 2026-12-23, written before any run of it: where `corrected` is refused, after F-738 and F-366
+
+SV305 comes to a tree in which two of the refusals of D4 have changed.
+
+- **`[mesh.overset]`.** The row of K4 was right when it was written. Since F-738 (ADR 1386 D3) the overset solver takes `corrected`, so the row is wrong, and so was the message. The merge took the
+  refusal out of `symmetry_sink.rs`; K4 as registered fails on the merged tree ("corrected is accepted"), which is recorded here. The row now asks that `corrected` is accepted and that the warning has the fix.
+- **`solver.consistent_correctors.component_diagonal = true`** (ADR 0258 X2, ADR 1404) accepts `corrected` beside the consistent correctors, but not with periodic patches or on a moving mesh. By reading, the message says
+  "refused" there in every case. Row K4b settles it by a run, first on the unchanged code. If the message is wrong, the refusal is taken from the function that makes it, `ConsistentCorrectors::conflicts`.
+
+| Row | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| K4o | a8 | the overset case of K4: `corrected` is accepted; the warning at `averaged` has the fix and says to set it | as stated | the acceptance (a8) | as stated | exact | code verification |
+| K4b | a8 | the consistent-corrector case of K4 with `component_diagonal = true`: `corrected` is accepted, the warning has the fix. The same between periodic patches with `periodic = true`: `corrected` is refused, the warning has no fix and names `solver.consistent_correctors.enabled` | 2 of 2 | the acceptance (a8) | the first fails on the unchanged code | exact | code verification |
+
+No limit, level or default changes. The whole of T is run again.
