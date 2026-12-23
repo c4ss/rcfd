@@ -109,3 +109,74 @@ Validation; mesh M; the point towards stall; `ComputerFan::default()`; the two o
 ## Open questions
 
 None.
+
+## Addendum 1, 2026-12-23: results
+
+Hosted run 51290722443, `ubuntu-24.04`, four threads, at most three jobs at a time. All five flow runs went to 6000 iterations; none was cut off and none diverged, so `minmod-restarted` was not needed. No amendment.
+
+**The runs.** The verdicts at 3000 and at 6000 iterations agree for every run. Values are of iterations 5001 to 6000; those of 2001 to 3000 differ in the mean static rise by at most 0.21 Pa, because the window does not hold a whole number of periods.
+
+| Run | Verdict, both times | Torque [N m], range | Static rise [Pa], mean, range (share of the scale) | Backflow, mean, smallest to largest | Period |
+|---|---|---|---|---|---|
+| `base` | not settled | 2.9630e-3, 4.46 % | 6.74, 16.96 (0.520) | 0.368, 0.088 to 0.608 | 164 |
+| `radial` | **settled** | 2.90296e-3, 0.001 % | 15.597, below 1e-4 | 0.0134, constant | none |
+| `far` | not settled | 3.0718e-3, 0.91 % | 5.83, 16.07 (0.492) | 0.419, 0.166 to 0.640 | 193 |
+| `minmod` | not settled | 3.2908e-3, 0.90 % | 11.72, 13.21 (0.405) | 0.385, 0.094 to 0.609 | 58 |
+| `lowre` | not settled | 2.9641e-3, 4.39 % | 6.95, 16.79 (0.514) | 0.363, 0.091 to 0.604 | 166 |
+
+**The checks.**
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | stated for 5 of 5 | table above | yes |
+| R2 | stated for the runs that do not settle | wake, 4 of 4: 0.75, 0.88, 1.00, 0.75 of the volume with the largest swing; the rest lies in the outlet zone | yes |
+| C1 | 5e-3; 5 %; 2 iterations | mean torque 1.3e-6; range 16.9616 against 16.96 Pa; period 164 against 164 | yes |
+| C2 | equal | equal, byte for byte | yes |
+| A1 | `<= 1e-3` | at most 1.7e-7 at the end | yes |
+| P1 | one change each | as said | yes |
+| P2 | found, below 41 | `n_down` = 24: 57255 cells, 58.60 degrees, skewness 1.545, outlet cell 11.995 against 12.057 mm | yes |
+| P3 | as said | 164; none for noise and constant; the criterion tells them apart | yes |
+| P4 | 6 of 6 | 6 of 6, smallest share 0.70 | yes |
+
+The three mutations were caught by the tests named above, MU1 as the committed patch.
+
+**Decision by the table: the cycle belongs to the outlet**, because `radial` settles. It belongs to the condition there, not to its distance: `far` settles by neither verdict and swings almost as much as `base`. No transient run is proposed; the rule asks for one only for "not the outlet". The scheme changes the period and the wall treatment changes nothing; neither removes the cycle.
+
+**Where it sits.** Velocity: near the hub (r 22 to 25 mm; the hub is at 21.5), where it swings by up to 8.1 m/s against a mean axial speed of 1.9 m/s. Pressure: the passage ahead of the outlet zone rises and falls almost as a whole, within 7 iterations of the backflow. The blade hardly takes part: the axial velocity beside it swings by 0.05 m/s in the mean, in the hub corner by 0.7.
+
+**Seen beyond the registration**, from the recorded tables:
+
+- The cell with the largest swing is 18 mm before the outlet in `base` and in `minmod`, and again 18 mm before it in `far`, where the outlet is 40 mm further back. The seat goes with the outlet, not with the blade. By the registered zones it is "wake", by 3 mm.
+- The settled flow is another flow, not the mean of the cycle. Means of the last layer of cells, final field:
+
+| r [mm] | `base`: axial, swirl [m/s], p [Pa] | `radial` |
+|---|---|---|
+| 24.4 | -5.3, 4.5, -4.5 | 4.0, 3.4, -15.9 |
+| 38.1 | 0.0, 2.3, 0.1 | 3.3, 5.6, -6.8 |
+| 52.4 | 5.7, 3.2, 3.0 | 0.1, 7.3, 9.8 |
+
+  The swirling flow needs about 30 Pa between hub and casing. One uniform pressure does not allow it, and the flow comes back along the hub. The field of `base` is one moment of the cycle.
+- `radial` stays within 5e-3 of the scale of its final static rise from iteration 790. Total rise 29.41 Pa, efficiency 0.592; the reduced-order model has 32.64 Pa and 0.549, static 22.38 Pa. That compares two models on one coarse mesh with `upwind`; it validates neither.
+- Its residuals stop at 1.4e-6 (u) and 6.2e-6 (p), above the tolerance of 1e-9. One cell at the leading edge on the hub still moves by 0.18 m/s; torque and rise do not feel it. The criterion calls this settled.
+
+**The static rise of ADR 1381 for this fan** (mean 7.0 Pa) is therefore bound to its uniform outlet pressure and is no property of the fan. Its record is not changed.
+
+**The two findings of ADR 1403.** The fan case has neither. Its patches are an inlet, an outlet, three no-slip walls (the casing as a moving wall) and the periodic seam; there is no symmetry, slip, `shear`, `partial_slip` or `marangoni` patch, so no plane that `component_diagonal = "averaged"` could brake along and none that could be open. Checked: 20 iterations of `base` with `averaged` and with `corrected` give the same table and the same final fields bit for bit, so the diagonals never differ here (hosted run 51321725990).
+
+**What I expected and what came.** Right: the outlet, `radial` settles, `far` goes on with a longer period, the seat near the hub, `lowre` as `base`. The period of `minmod` (58) was not foreseen.
+
+**Deviations.** None from the plan. P1 lists `bc_pressure` among the keys that `radial` may change; it equals the default and does not differ. The base was moved after the runs: lead-batch19-1223 at 84d148ea8 is merged. The runs are of the tree before that. On the merged tree P1 to P4 and clippy pass, and the first 20 iterations of `base` equal the recorded ones bit for bit (hosted run 51321725990).
+
+**Not run:** what "Not covered" names; above all a second mesh and the point towards stall with this outlet. That the cycle is gone there too is not shown.
+
+**Decision by the rule:** all rows are met and the table gives "the outlet": done.
+
+Actual size: done; 0 further registrations; 5 heavy runs (1.0 to 1.3 h each); 0 questions; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1402, 2026-12-23, done: the steady cycle of the small 120 mm fan (rom_reference, design point, mesh C) belongs to the outlet condition. With radial_equilibrium_outlet in place of one uniform pressure the run settles after about 800 iterations; the outlet twice as far away does not stop it (static rise still swings by 16.1 Pa against 17.0), nor do tvd_minmod or wall_omega = low_re. The largest swing sits near the hub, 18 mm before the outlet, wherever the outlet is. The settled flow is another one: static rise 15.6 Pa against a mean of 6.7 to 6.9, backflow 1.3 percent against 36. One mesh, one operating point; no validation, no default changed.
+
+One follow-up: the small fan with this outlet on three meshes and towards stall, and a word in the page on fans. File: `docs/roadmap/proposals/1402-F-1326.json`.
