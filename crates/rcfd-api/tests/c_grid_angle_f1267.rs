@@ -114,10 +114,15 @@ fn q_smoothed_brings_both_passages_inside_the_limits() {
 /// The largest move of a wall-layer node of the blade lines in the layers up to `top`, and of a layer radius.
 fn stack_move(a: &CGridMesh, b: &CGridMesh, top: usize) -> f64 {
     let radii = a.radii.iter().zip(&b.radii).map(|(r, s)| (r - s).abs());
-    let mut worst = radii.fold(0.0, f64::max);
+    lines_move(a, b, a.n_bl, top).max(radii.fold(0.0, f64::max))
+}
+
+/// The largest move of a node on the rows `0..=rows` of the blade lines in the layers up to `top`.
+fn lines_move(a: &CGridMesh, b: &CGridMesh, rows: usize, top: usize) -> f64 {
+    let mut worst = 0.0;
     for k in 0..=top {
         for i in a.n_down()..=a.n_i() - a.n_down() {
-            for j in 0..=a.n_bl {
+            for j in 0..=rows {
                 let (p, q) = (a.grid[a.c_node(i, j, k)], b.grid[b.c_node(i, j, k)]);
                 worst = (0..3).map(|d| (p[d] - q[d]).abs()).fold(worst, f64::max);
             }
@@ -164,6 +169,53 @@ fn w2_the_lines_in_every_layer_known_miss() {
         println!("W2 {name}: largest move in every layer {worst:.3e} m");
         assert!(worst <= 1e-12, "W2 {name} {worst:e}");
     }
+}
+
+/// The passage of W5 (ADR 1367 amendment 2): the shipped case with another blade count, chord, stagger, cell counts and first cell.
+fn third(construction: &str) -> Case {
+    let mut text = shipped_text();
+    for (old, new) in [
+        ("n_blades = 5", "n_blades = 7"),
+        ("hub_chord = 0.10", "hub_chord = 0.075"),
+        ("tip_chord = 0.07", "tip_chord = 0.055"),
+        ("hub_stagger = 35.0", "hub_stagger = 42.0"),
+        ("tip_stagger = 20.0", "tip_stagger = 25.0"),
+        ("n_chord = 16", "n_chord = 20"),
+        ("n_side = 10", "n_side = 11"),
+        ("n_span = 14", "n_span = 12"),
+        ("n_gap = 7", "n_gap = 6"),
+        ("first_cell_height = 1e-3", "first_cell_height = 8e-4"),
+    ] {
+        assert_eq!(text.matches(old).count(), 1, "{old}");
+        text = text.replace(old, new);
+    }
+    let key = format!("[mesh.fan]\nc_grid_construction = \"{construction}\"");
+    Case::parse_toml(&text.replacen("[mesh.fan]", &key, 1)).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// W5: from hub to blade tip the wall lines are those of `pursuit`, on a passage not run before the registration.
+#[test]
+fn w5_the_wall_lines_from_hub_to_blade_tip_on_a_third_passage() {
+    let a = library(&third("pursuit"), &CGridOptions::default());
+    let b = library(&third("smoothed"), &smoothed());
+    let (wall, all) = (stack_move(&a, &b, a.n_span), lines_move(&a, &b, 11, a.n_span));
+    for (name, m) in [("pursuit", &a.mesh), ("smoothed", &b.mesh)] {
+        let q = check_mesh(m);
+        println!(
+            "W5 {name}: {} cells, non-orthogonality {:.2}, skewness {:.3}",
+            q.n_cells, q.max_non_orthogonality, q.max_skewness
+        );
+    }
+    println!(
+        "W5 layers 0 to {}: largest move of the wall lines {wall:.3e} m, of all rows {all:.3e} m; wall lines in all {} layers {:.3e} m; step {}",
+        a.n_span,
+        a.n_k,
+        stack_move(&a, &b, a.n_k),
+        b.construction_step
+    );
+    assert!(all >= 1e-5, "W5b {all:e}");
+    assert_eq!(b.construction_step, 0, "W5c");
+    assert!(wall <= 1e-12, "W5 {wall:e}");
 }
 
 /// Controls: the default construction misses the angle, on the faces the diagnosis names and on no others.
