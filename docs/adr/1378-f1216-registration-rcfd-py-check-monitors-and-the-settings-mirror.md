@@ -119,3 +119,10 @@ None for the maintainer. For the lead: D2 reads "typed" as values typed and chec
 
 S1 forbids every string literal of `src/lib.rs` that is a name in the schema. `mesh` is one, and it is also a member of the document of `check` (D6), where it names no setting. So S1 reads the text from `struct Settings` to
 the function `check`, which is the whole mirror, without its comments; the limit stays: none. Its control stays, and it must also find the two marks and at least one literal between them, so that a moved function cannot make the row empty.
+
+## Amendment 2 (2026-12-23, after the registered run and the first run of MU2 to MU6): the scratch copy takes `apps/`
+
+The registered run passed before this text (addendum 1). In the first run of MU2 to MU6 the `git archive` copy held `python/`, `crates/`, `example-projects/`, `cases/`, `docs/` and the root manifests, but not `apps/`, whose style sheets
+`rcfd-workspace` builds in by `include_str!`. So the copy's `rcfd` did not compile (exit 101), each test stopped in `setUpModule`, and 0 tests ran: five commands that failed and no mutation caught. That is a defective set-up and is counted as no catch.
+
+Corrected: the copy is the whole tree of 8ee5a6216, the script stops when `rcfd` does not build, and T runs first on the unmutated copy, where its 9 tests must pass. MU2 to MU6 then run once more, unchanged. No check, limit or mutation is changed.
