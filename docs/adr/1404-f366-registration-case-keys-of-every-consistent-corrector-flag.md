@@ -111,3 +111,48 @@ S stays as an ignored record with its limit. *Corrected*:
 | S2 SI with `alpha_u = 1`, both arms | `<= 1e-8` | as S | 1e-11 | 1e3 | code verification |
 
 The trial is not blind for the case without a component; with one nothing was run. The sentence "a converged step is that of the default correctors" in `docs/case-schema.md` gets its condition. The decision rule stays; S's miss is reported with the verdict.
+
+## Addendum 1 (2026-12-23): results
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| B0 content hash, text, field bits of CY with `enabled` alone | the base's three values | equal (`0x2f289c1f9f0fa3ea`, `0x6ef0b0e667079dd6`, `0xdb244a6c0c48ecca`) | yes |
+| H1 hash, TOML and JSON text with the five keys at their defaults | equal | equal | yes |
+| H2 hash with each other value; read back | differs; same | as stated for all five | yes |
+| M1 the six flags in the built solver, 7 tables | as set | equal | yes |
+| M2 case against library run: `non_orthogonal`, `component_diagonal`, `face_jump` | 0 values | 0, 0, 0 | yes |
+| M3 the same against the run without the correctors | at least 1 | 9216, 9216, 120 | yes |
+| R twelve refusals from a case, each at its flag with the other setting named | all | all; BodyForce after amendment 1 | yes |
+| R the 13th, FaceJumpMovingMesh | the rule function alone | reported at `face_jump`; no case reaches it | yes |
+| R2, R3 | both reported; all build | non_orthogonal, component_diagonal, then the pointer at `enabled`; all build | yes |
+| S as registered (`alpha_u` 0.9, `n_outer` 3): `u`; `p`; porous jump, network outlet | `1e-8` | `1.26e-4`, `1.26e-4`; `1.72e-4`, `2.05e-4` | **no**, ignored record |
+| S2 with `alpha_u = 1`: `u`; `p` | `1e-8` | `1.2e-12`, `7.6e-13`; `6.3e-12`, `1.7e-12` | yes |
+| O overset; BDF2 on a sliding mesh | refused | refused, refused; the overset test's control without the flag builds | yes |
+| I inventory and coverage page written from the built programs | 0 removed or changed, 5 added | equal byte for byte to the committed files: base plus 5 rows (1061 case keys, 1497 in all) | yes |
+| X existing tests, with BH | 0 failed, no file edited | 58 test programs, 380 passed, 0 failed, 61 ignored | yes |
+| Q | clean | clean; `process_report.py --check` names `docs/adr/index.md` only, which the lead writes | yes |
+
+**There is no schema golden to re-record.** The tests that compared the schema with a frozen recording were restated on 2026-11-17 (`ui_byte_identity_adr0730.rs`); every test that reads the schema passes unedited.
+
+**Mutations.** 5 of 5 caught, in a copy with its own target folder. MU1 by M1, M2 and R; MU2 by R; MU3 by M1 and H1; MU4 by O; MU5 (one key, `face_jump`) by B0. Two did not fail where the registration also expected it:
+MU3 passes B0, whose case has no periodic face and whose hash leaves out a default whatever it is; MU5 passes H1, which compares two cases that both hash the key. B0 and M1 carry these two.
+
+**The finding of S**, for users: with velocity relaxation in the outer iterations the consistent correctors settle on a slightly different state than the default ones. This is not new with these keys. `docs/case-schema.md` now says it, and the key's schema text has the condition.
+
+**The removal of the older fields, tried in a copy.** The change is made by a script over 1 source and 16 test files: `x.consistent_correctors`, `x.consistent_periodic`, `x.consistent_body_force` become `x.consistent.enabled`, `.periodic`, `.body_force`. Beyond that, six
+assertions that read the older fields beside the value go (five in `consistent_value_f322.rs`, one in `consistent_extensions_f322.rs`), and some comments change. All 16 test files compile with the fields gone. Seven were run there and pass
+(the two above, `consistent_correctors_f301`, `consistent_periodic_defaults_f367`, `step_consistent_paths_f443`, `consistent_correctors_case_f301`, `outer_criterion_keys_f692`), and so do `baseline_hashes` and the two new test files; the other nine were only compiled. The amendments to ADR 0214 and ADR 0223 belong to that change and are not written.
+
+**Verdict by the rule**: partial. The older fields stay, and S missed as registered.
+
+### Open questions for the maintainer
+
+1. May the existing tests that use the three older fields be edited as in the lead's patch, so that the fields can go? Recommendation: yes.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1404, 2026-12-23, partial: [solver.consistent_correctors] carries the library's six flags. New keys: periodic and body_force (default true, what enabled alone has always meant), non_orthogonal, component_diagonal and face_jump (default false). A case with enabled alone keeps hash, text and field bits. Each key gives the bits of the library flag. Each refusal of ConsistentCorrectors::conflicts is reported at solver.consistent_correctors.<flag>, and once more at enabled, as an existing test wants. sim.rs uses set_consistent; overset.rs and set_sliding_time_scheme read consistent_flags().enabled. Steady channel with a porous jump or a network outlet: equal to the default correctors to 1e-11 with alpha_u = 1. No golden changed; Studio inventory +5 rows; no existing test edited.
+
+> Gap: The three older PimpleSettings fields stay, and ADR 0214 and 0223 are not amended: 16 existing test files use the fields, and editing them is not approved (a tried patch is with the lead). Missed as registered: with alpha_u = 0.9 and n_outer = 3 the steady state with the correctors differs from the default's by 1.3e-4 (velocity) and 2.1e-4 (pressure), limit 1e-8; it does so without a component too, and not with alpha_u = 1.

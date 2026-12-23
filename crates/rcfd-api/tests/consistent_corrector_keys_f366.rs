@@ -279,7 +279,9 @@ fn differing(a: &Simulation, b: &Simulation) -> usize {
 #[test]
 fn m2_the_keys_are_the_library_flags() {
     type Make = fn(&[(&str, Value)]) -> Case;
-    let arms: [(&str, Make, Option<(&str, Value)>, usize); 3] = [
+    // key, case, setting, steps
+    type Arm<'a> = (&'a str, Make, Option<(&'a str, Value)>, usize);
+    let arms: [Arm; 3] = [
         (
             "non_orthogonal",
             cylinder,
