@@ -285,3 +285,41 @@ What the sets do show: without the stabilisation, and with the patch load, the S
 - +0.22 if it is `h`.
 
 Row K2 fails in either case (0.201 is the step before). This reading is made after the first stage and before the run; it adds no limit.
+
+## Addendum 3 (2026-12-23): Shell4 on mesh 96, and the end of the diagnosis
+
+One run at 3d5553e38 (`diag_s4_96.log`), 60 min with one test thread on a loaded machine. `P_L = -384.669`, `P_U = 584.457`.
+
+| Row | Holds if | Measured | Met |
+|---|---|---|---|
+| K1 | shrinks | not run: no case removed the drift | |
+| K2 Shell4, point load, steps 24 to 48 and 48 to 96 | second below 0.2005 | 0.2005, 0.2021 | **no** |
+
+**Outcome: neither suspect, and the drift is common to both elements.** That is the last row of the table of amendment 2, with one part of it not as foreseen: A2 (`alpha = 0.2`) read "partly". The registered combination is therefore not met to the letter; what is stated here is only that A0, L3 and L4 all keep the drift, so that neither the stabilisation nor the point load makes it.
+
+**What the drift looks like.** The step was foretold as +0.39 for a logarithm and +0.22 for a term of first order. It is +0.20, so for Shell4 the logarithm is out and first order fits. `P_0 + a h + b h^2` through the meshes 24, 48, 96 gives
+
+| | `P_0` | from the table | still to go from mesh 96 |
+|---|---|---|---|
+| Shell4 | -384.40 | 5.2e-3 | 7e-4 |
+| Shell3 | -384.37 | 5.3e-3 | 1.0e-3 |
+
+Two elements with different steps arrive at the same load within 1e-4 of it. This was computed after the runs and is an observation, not a check. For Shell3 alone the evidence is weaker: from its first three meshes the first-order form foretold +0.19 and the run gave +0.28. If the form is right, the steps would begin to halve beyond mesh 96; no run shows that.
+
+**What it means.** The converged lower limit load is about 0.5 percent from the tabulated one instead of the 0.3 percent seen on mesh 24, inside the 2 percent of the acceptance. The recorded rows U, L, D, S, W do not change. Shell3 needs no fix on this evidence, and none is proposed. As registered, the plate was not run, since the stabilisation is not the cause; so nothing is said here about other problems.
+
+**The cause of the first-order term is not found.** Both elements share the flat facets, the penalty on the drilling rotation, the hinge, the free edge and its corner with the hinge. None of these was varied.
+
+Deviations: none in the runs. Size of this part: four short sets, one run on 96 (two were allowed for).
+
+### Question to the lead
+
+(a) Stop here and leave F-798 partial with the gap below; (b) go on with the free edge and the drilling penalty as the next suspects. Recommendation: (a). What is left is about 1e-3 of the load, twenty times below the limit, in a comparison with another code whose own error is not stated.
+
+### For the lead: roadmap entries
+
+> Proposed status: partial
+
+> ADR 1391, 2026-12-23, amendment 2, still partial: the drift of the lower limit load of the 6.35 roof is not special to Shell3. On mesh 96 the step of Shell4 is 0.202 after 0.201, that of Shell3 0.283 after 0.245. Neither suspect is the cause: with the shear stabilisation of Shell3 off the drift measure is 1.23 of its value, with the load spread over a patch 1.12 (Shell3) and 1.09 (Shell4). The steps are consistent with an error of first order in the mesh size, by which both elements extrapolate to -384.4, 0.5 percent short of the tabulated -386.4; what causes that term is not found.
+
+> Gap: Every clause of the acceptance is met, but the lower limit load is not shown to settle: over meshes 24, 48, 96 it moves by 0.25 and 0.28 (Shell3) and by 0.20 and 0.20 (Shell4), 5e-4 to 7e-4 of it per halving. Neither the shear stabilisation of Shell3 nor the point load is the cause. The steps look like a first-order error common to both elements; its cause is not found.
