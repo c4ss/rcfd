@@ -43,6 +43,7 @@ mod motion_catalogue;
 pub mod motion_history;
 pub mod motion_outcomes;
 pub mod motions;
+mod numbering_opt;
 mod outer_opts;
 pub mod particle_coupling;
 pub mod particle_run;

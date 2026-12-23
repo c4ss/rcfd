@@ -1303,6 +1303,7 @@
     {"id":"case:solver.gradient_secondary_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen","venkatakrishnan"]},
     {"id":"case:solver.h_operator","kind":"case_key","source":"settings.schema","type":"string","enum":["default","from_solution","previous_iterate"]},
     {"id":"case:solver.high_resolution_beta","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.independent_of_numbering","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.linear_upwind_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen"]},
     {"id":"case:solver.max_courant","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.max_courant_rms","kind":"case_key","source":"settings.schema","type":"number"},

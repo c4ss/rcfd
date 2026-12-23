@@ -34,6 +34,7 @@ pub struct DeformingRotorJoin {
     /// The step may run with a turbulence closure (F-1048, ADR 1295 D4).
     closure: bool,
     independent: bool,
+    t0: f64,
 }
 
 impl DeformingRotorJoin {
@@ -95,7 +96,33 @@ impl DeformingRotorJoin {
             pending: None,
             closure: false,
             independent: false,
+            t0,
         })
+    }
+
+    /// The join whose rotor is smoothed by [`RotorDeformation::set_independent_of_numbering`] (F-1309, ADR 1409), its start
+    /// mesh too: take it before the solver is built on [`DeformingRotorJoin::mesh`].
+    pub fn with_independent_smoothing(mut self) -> Result<DeformingRotorJoin, String> {
+        self.rotor.set_independent_of_numbering(true);
+        let t0 = self.t0;
+        self.current = self
+            .rotor
+            .displaced(|x| (self.displacement)(x, t0))
+            .map_err(|e| format!("deforming rotor at t = {t0} s: {e}"))?;
+        if let (Some(pair), SlidingPair::Annulus { cur, .. }) = (&self.current, &mut self.join.pair) {
+            *cur = turned(pair, cur.angle)?.0;
+        }
+        Ok(self)
+    }
+
+    /// The smoothing of [`with_independent_smoothing`](Self::with_independent_smoothing) from the next step on. Refused, with
+    /// the join unchanged, when it is to be switched on while the walls are displaced: the present mesh was smoothed without it.
+    pub fn set_independent_smoothing(&mut self, on: bool) -> Result<(), String> {
+        if on && !self.rotor.is_independent_of_numbering() && self.current.is_some() {
+            return Err("rotor walls that are already displaced".into());
+        }
+        self.rotor.set_independent_of_numbering(on);
+        Ok(())
     }
 
     /// Let the steps run with a turbulence closure lent by [`PimpleSolver::with_sliding_closure`], which must renew its wall
@@ -108,7 +135,8 @@ impl DeformingRotorJoin {
     /// The join whose steps do not depend on how the mesh numbers its points and where it starts the loops of its faces, so a
     /// mesh and its import from a file give the same run (F-1044, ADR 1297). In every step that starts or ends displaced the
     /// edges sweep by [`EdgeCut::Mean`] and the solver has [`crate::pimple::PimpleSettings::rounded_symmetry`]; the other steps
-    /// are those of the join, without that setting.
+    /// are those of the join, without that setting. The smoothing of the rotor has its own switch,
+    /// [`with_independent_smoothing`](Self::with_independent_smoothing).
     pub fn independent_of_numbering(mut self) -> DeformingRotorJoin {
         self.independent = true;
         self

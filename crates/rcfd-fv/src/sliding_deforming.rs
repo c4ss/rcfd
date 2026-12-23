@@ -8,7 +8,7 @@
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
 use crate::sliding::{sliding_step_swept, wall_conditions, PartCoupling, SlidingStep};
-use crate::smoothing::{smooth_displacement, PatchClass, SmoothingMethod};
+use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{mat_vec, patch_points, rotation_matrix};
@@ -24,6 +24,7 @@ pub struct RotorDeformation {
     classes: Vec<PatchClass>,
     method: SmoothingMethod,
     control: SolveControl,
+    independent: bool,
 }
 
 impl RotorDeformation {
@@ -64,7 +65,20 @@ impl RotorDeformation {
             method,
             control,
             reference,
+            independent: false,
         })
+    }
+
+    /// Take the planes of the slip patches so that the smoothing does not depend on where the loops of the faces start
+    /// ([`smooth_displacement_rounded`]; F-1309, ADR 1409); off for a new one. It matters where the reference position is
+    /// tilted against such a plane.
+    pub fn set_independent_of_numbering(&mut self, on: bool) {
+        self.independent = on;
+    }
+
+    /// Whether [`set_independent_of_numbering`](Self::set_independent_of_numbering) is on.
+    pub fn is_independent_of_numbering(&self) -> bool {
+        self.independent
     }
 
     /// The pair with the rotor in its reference position.
@@ -93,7 +107,12 @@ impl RotorDeformation {
         if wall.iter().all(|v| *v == vec3::ZERO) {
             return Ok(None);
         }
-        let all = smooth_displacement(&self.geom, &self.classes, &wall, self.method, &self.control)?;
+        let smooth = if self.independent {
+            smooth_displacement_rounded
+        } else {
+            smooth_displacement
+        };
+        let all = smooth(&self.geom, &self.classes, &wall, self.method, &self.control)?;
         let points = x0.iter().zip(&all.displacement).map(|(x, d)| vec3::add(*x, *d));
         self.reference
             .with_rotor_points(points.collect())

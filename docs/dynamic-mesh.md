@@ -401,12 +401,15 @@ There are two reasons. The quad swept by an edge is cut along the diagonal that 
 diffusion of the normal velocity is taken only where the rounded face normal is exactly along an axis. `DeformingRotorJoin::independent_of_numbering`
 takes the mean of both diagonals (`rcfd_mesh::motion::EdgeCut::Mean`) and the plane by a tolerance (`PimpleSettings::rounded_symmetry`) in the steps with a
 displacement. A case with `[dynamic_mesh.wall_displacement]` always does.
+The smoothing of the rotor block is not part of that: where the rotor's cells are tilted against its end planes in the reference position, it still depends on
+the numbering. `DeformingRotorJoin::with_independent_smoothing`, or the case key below, takes it in too (F-1309, ADR 1409).
 
 Every other run may depend on the numbering in the same two ways, and a smoothed mesh in a third: the smoothing equation treats its sliding patches
 as the flow treats a symmetry plane. `Simulation::set_independent_of_numbering(true)` (ADR 1353) asks for all of it in a steady, transient or compressible run, with a sliding,
-layered or smoothed mesh too; it is off by default and has no case key. In the library the switches are `SimpleSettings::rounded_symmetry`,
+layered or smoothed mesh too; it is off by default, and `solver.independent_of_numbering = true` makes the call for a case (F-1309, ADR 1409). In the library the switches are `SimpleSettings::rounded_symmetry`,
 `PimpleSettings::set_independent_of_numbering`, `MovingMesh::set_independent_of_numbering`, `PeriodicSlidingMesh::set_edge_cut` and `CompressibleSolver::edge_cut`.
 The coupled, variable-density and VOF solvers and overset meshes refuse the call.
+So do rotor walls that are already displaced and a `[mesh.adapt]` run before it has adapted; there the case key does it.
 Without it the strong coupling of a body may not converge where a smoothed mesh is tilted against a symmetry plane: on the hinged body of ADR 1353 it stops at 20
 iterations by default and converges with the call.
 
