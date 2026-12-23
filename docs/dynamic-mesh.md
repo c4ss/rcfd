@@ -158,7 +158,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   level (`nu dt/dy^2` of 25, 50 and 100) matches the discrete model within 0.57 percent and the extrapolation the impedance
   within 0.61 percent, at a mean of 8.1, 11.1 and 14.4 outer iterations per step. Some steps reach the cap, though (10 of 250 at
   100 and at 50). At an extreme of the pressure history the step's own pressure change is nearly zero (diagnosed at 50: 4e-4 of
-  its largest value), and the criterion is met only near the cap (49 iterations). So keep a cap. There is no case key yet.
+  its largest value), and the criterion is met only near the cap (49 iterations). So keep a cap. The case key is
+  `solver.outer_tolerance` (ADR 1388).
 * A scale that does not vanish (F-550, ADR 0617): `PimpleSettings::outer_scale_window = Some(w)` (with the criterion above)
   forms the ratio against the largest first-iteration pressure change of the step and the `w - 1` steps before it. On a
   periodic history of `N` steps per period the scale then stays above `sin(pi (w - 1)/N)` of the period's largest, so the
@@ -175,7 +176,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   `nu dt/dx^2` (`PimpleSolver::max_cell_diffusion`), the estimate and the remedies (the consistent correctors with 8 outer
   iterations, a smaller step). On the channel above it refuses at `nu dt/dy^2` of 100, 50, 25, 5 and 3 (estimates 25.9, 16.2,
   9.2, 2.0, 1.2) and runs at 2.5 (0.96), bit for bit as without the option. The estimate depends on the iteration count (at 2.5
-  it is 0.96 with 20 iterations and 1.0003 with 200), and later steps are not examined. There is no case key yet.
+  it is 0.96 with 20 iterations and 1.0003 with 200), and later steps are not examined. The case key is
+  `solver.outer_scale_window` (ADR 1388), default 18.
 * The streamwise velocity in the cell next to an accelerating piston lags by about 3e-4 of the piston speed (registered limit
   1e-6 missed, cause not proven).
 * The cyclic-face lag of PISO that earlier needed 10 outer iterations no longer reproduces (test `g4b`, moving-vs-fixed mesh
@@ -229,7 +231,8 @@ The mesh as given is the one at the motion's initial angle: a solved rotation tu
 
 A plate hinged at mid-chord on a torsional spring at Re 100 (F-1084, ADR 1362) comes to rest at the root of `k (theta - theta0) = M(theta)`, with `M` the
 solver's own moment at fixed angles, to `2e-6`. Below the stiffness `dM/dtheta` it leaves zero, which the rules of the motion history call `runaway`; above it
-it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. A run on a dynamic mesh does not write a motion history yet.
+it returns. This checks the coupling, not the moment, which on the finest of the three meshes is still several percent from converged. The run writes this history and its outcomes itself, `motions/<name>.csv` and
+`motions/summary.json` (F-1298, ADR 1363), for a solved motion; a flap that comes to rest gets no outcome.
 
 ## k-omega SST on the sliding mesh (F-1046, ADR 1273)
 
@@ -322,30 +325,66 @@ rest, or to compare with a frozen join.
 It works with k-omega SST, BDF2, a solved rotation (explicit or sub-iterated) and `DeformingRotorJoin`. Refused by name: the planar
 slider, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
 
-### The defect carried over a turning step (F-1258, ADR 1340; library only)
+### The defect carried over a turning step (F-1258, ADR 1340; the case key F-1289, ADR 1356)
 
-`Simulation::set_sliding_carry_interface_defect(true)`, or `SlidingJoin::set_carry_interface_defect(true)`, gives every new interface face the old
+`carry_interface_defect = true` in `[mesh.sliding]`, and in the library `Simulation::set_sliding_carry_interface_defect(true)` or `SlidingJoin::set_carry_interface_defect(true)`, gives every new interface face the old
 Rhie-Chow defect of the faces it overlaps, per area, in the stator's frame. The old flux and the mesh flux are those of a step without it. It is off by default,
-has no case key, and is independent of `keep_interface_flux`:
+a case written out by the engine names the key only when it is `true`, and it is independent of `keep_interface_flux`:
 
 - both on: a step at rest is the frozen join, and a rotor that starts after a rest takes the defect with it instead of dropping it. This is the choice for a
   rotor that rests and turns;
 - carry alone: the defect is carried on every step, also at rest, where the old flux is still remapped, so a rotor at rest is not the frozen join.
 
 From a smooth start the pressure pulse of ADR 1292 halves with the step instead of doubling. From an abrupt start (2 rad/s at once) it stays bounded, at `4.1e-3` of the largest pressure for small steps,
-but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. Whether a turning run becomes more accurate was not checked.
+but it is not gone, and from `dt` 0.005 to 0.000625 it still rises to that value. What it does to the
+accuracy of a turning run was measured on one laminar flow between walls at rest, annulus and 60 degree sector, Euler and BDF2, at 4 to 32 steps per rotor cell, with
+`solver.component_diagonal = "corrected"` (ADR 1382). The reference is a finer run without an interface whose own error is at most 0.6 % of the errors it judges. By the rule fixed
+before the run, the key **makes no difference that this mesh can show**, for velocity and for pressure, because not every run gained 2 % and none lost 2 %. The ratios of the error with the key to that without it:
+
+| | Velocity | Pressure |
+| --- | --- | --- |
+| Annulus | 1.001 | 0.97 to 0.99 |
+| Sector | 1.000 to 1.001 | 0.82 to 1.00 |
+
+So the velocity does not become more accurate. The error of the pressure on the sector falls by 13 to 18 % with BDF2 at 8 steps per rotor cell or more, and with Euler by 4 % at 8 steps, 13 % at 16 and 16 % at 32;
+at 4 steps it changes by less than 1 %. Against the frozen join on the same mesh, which has its own error, the ratios are 0.85 to 1.00 for the velocity and 0.70 to 1.00 for the pressure. With the default
+`"averaged"` between symmetry planes the effect on the accuracy is not known: on such a thin mesh the velocity itself was off by about 20 %
+([the page on that key](component-diagonal-default.md)).
 
 With BDF2 the defect of the oldest level is carried too. Refused by name: the planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and
 `coupled_ddt_correction`.
 
-### The old defect on the side seams of a sector (F-1284, ADR 1350; library only)
+### A sector that equals the full annulus (F-1284, ADR 1350; the case key F-1293, ADR 1357)
 
 `PimpleSettings::sliding_seam_ddt` (default `false`) gives the side seam pairs of a sliding sector, in every sliding step with `ddt_correction`, the old Rhie-Chow defect that
 the internal face in the same place carries on the full annulus, with implicit Euler and BDF2. The wrap pairs of the interface keep none, as the direct interface faces. It is
-refused with the fractional step and has no case key.
+refused with the fractional step.
 
 Together with `rotational_periodic_implicit` and `coupled_non_orth` it makes a sliding sector the full annulus: on a 120-degree sector with BDF2 the velocity after 128 steps, a re-imaging among them, is that of the annulus to `3.4e-13` of the rotor speed, laminar and with
 k-omega SST. Without `coupled_non_orth` and this setting the difference is `2.8e-4`, most of it from the wrap pairs without the non-orthogonal correction.
+
+In a case file `sector_as_annulus = true` in `[mesh.sliding]` switches on both, for a sector pair with `solver.periodic_partner = "implicit"`. It is off by default. With k-omega SST set
+`turbulence.periodic_seam.diffusivity = "pair"` as well: the default takes the diffusivity of one side on a seam face, which no internal face does. The key is refused with `keep_interface_flux` and `carry_interface_defect`: they give
+an old defect to the interface faces but not to the wrap pairs, so the sector would not be the annulus. The agreement is with the annulus on the same mesh, not with an exact solution.
+
+ADR 1357 checked it on a second mesh and Reynolds number with BDF2: the velocity is that of the annulus to `6.1e-13` of the rotor speed, k and omega to `3.0e-13`; without the key the difference is `1.7e-3` (laminar) and `1.2e-3` (SST).
+A rotor that stops and starts again agrees to `2.6e-13`.
+
+**Which settings make the two equal** (F-1322, ADR 1394). With the key, a periodic face takes the convection scheme as an internal face does, so it holds with
+
+- `solver.convection` = `linear_upwind` (the default), `quick`, `upwind`, `central` and `blended`, at every pitch: `7.2e-13` of the rotor speed after 60 steps, against `3.3e-3` without the key;
+- every scheme in `turbulence.convection` of k-omega SST: k and omega to `7.1e-13` of their largest value;
+- the limited schemes (`tvd_*`, `high_resolution`, `compressive`, `bounded_central`) and `solver.linear_upwind_limiter` for the velocity **only when the pitch is a multiple of 90 degrees about a coordinate axis**: `6.9e-13`.
+
+At another pitch the limited schemes cannot agree. They limit each Cartesian component of the velocity by itself, which is not the same after a turn, so the full annulus is not periodic by the pitch either: turned by 60 degrees it differs from itself by `4.4e-3` to `6.8e-3` of the rotor speed
+(`1.7e-3` with the limiter). The sector is then `3.8e-3` to `6.8e-3` from the annulus (`1.0e-3`). Nor does it hold with `viscous_stress = "full"` (`1.0e-2`), the consistent correctors (`3.7e-5`) or, with SST, the seam's default diffusivity (`4.8e-5`) and
+`solver.gradient_equations.turbulence` beside a gradient scheme for k and omega (`3.8e-5` of the largest k). The key is allowed there. The check of a case and the start of a run name the setting, its size and the value that avoids it in the warning `SV304`.
+
+**The sector becomes the annulus, not more accurate in general.** Against an exact solution, the steady swirl between the walls, `linear_upwind` has a largest error of `1.80e-3` of the rotor speed on 48 and 40 x 8 cells and `4.29e-4` on twice as many each way, on the annulus and on the sector alike.
+With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % more. Second order in all of them.
+
+**Do not use `linear_upwind` for k and omega** (`turbulence.convection`) without watching omega. It has no limiter, and omega can run away on the full annulus too, so this has nothing to do with the sector. In one run of ADR 1394 omega fell to its floor within 4 steps, jumped from 171 to 2.6e10 at step 23
+and reached 1e80 by step 32, and no message was given. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
@@ -375,6 +414,14 @@ There are two reasons. The quad swept by an edge is cut along the diagonal that 
 diffusion of the normal velocity is taken only where the rounded face normal is exactly along an axis. `DeformingRotorJoin::independent_of_numbering`
 takes the mean of both diagonals (`rcfd_mesh::motion::EdgeCut::Mean`) and the plane by a tolerance (`PimpleSettings::rounded_symmetry`) in the steps with a
 displacement. A case with `[dynamic_mesh.wall_displacement]` always does.
+
+Every other run may depend on the numbering in the same two ways, and a smoothed mesh in a third: the smoothing equation treats its sliding patches
+as the flow treats a symmetry plane. `Simulation::set_independent_of_numbering(true)` (ADR 1353) asks for all of it in a steady, transient or compressible run, with a sliding,
+layered or smoothed mesh too; it is off by default and has no case key. In the library the switches are `SimpleSettings::rounded_symmetry`,
+`PimpleSettings::set_independent_of_numbering`, `MovingMesh::set_independent_of_numbering`, `PeriodicSlidingMesh::set_edge_cut` and `CompressibleSolver::edge_cut`.
+The coupled, variable-density and VOF solvers and overset meshes refuse the call.
+Without it the strong coupling of a body may not converge where a smoothed mesh is tilted against a symmetry plane: on the hinged body of ADR 1353 it stops at 20
+iterations by default and converges with the call.
 
 Converge the non-orthogonal correction if the mass through the interface matters: with two correctors it is off by `5e-8` of the wall
 flux, with six by `1e-13`.

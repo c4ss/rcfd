@@ -47,7 +47,10 @@ Options:
 * `--warm-start extended` restarts each point from the previous one with the extended warm start (ADR 0209 D4: velocity,
   pressure, the temperature and the k-epsilon or k-omega SST fields, steady SIMPLE and SIMPLEC only; ADR 0235 B). The default,
   `--warm-start flow`, carries velocity and pressure only and runs a case with energy or turbulence cold.
-* `--json` prints the table.
+* `--json` prints the table and the field `rules`.
+
+The setup rules that `rcfd check` shows for the points are listed once each, on standard error (not with `--quiet`) or in `rules`, with
+the points when a diagnostic does not apply to every point, in the form of [a study](studies.md). `map.json` and `map.csv` do not hold them.
 
 The exit code is 0 when all points converged, 5 otherwise, 2 for usage errors and 3 for an invalid axis path or value.
 
@@ -143,8 +146,49 @@ parameters, `params`, `source` (`evaluated` or `recorded`), the result of each c
 resumes and ends identical to an uninterrupted one. A truncated last line is dropped and that one evaluation is repeated; a
 kill inside the very first write (an empty file or a torn header) leaves an empty file, which gets the header on the next write
 (ADR 0644). A store
-belongs to a signature (base case fingerprint, parameters with targets, conditions, chaining, step cap): another definition refuses to
-open it.
+belongs to a signature (base case fingerprint, parameters with targets, conditions, chaining, step cap; with a build parameter also
+the base mesh's recipe): another definition refuses to open it.
+
+### Build parameters (F-1292, ADR 1371)
+
+For a base case on a mesh that `build_mesh` wrote, a target may be a build parameter of that mesh, `recipe:<mesh>.<param>`, where
+`<mesh>` is the mesh file's name without folder and extension. The blade angle and the chord of a fan passage are such parameters:
+
+```json
+"parameters": [
+  {"name": "hub_stagger", "lo": 32, "hi": 38, "path": "recipe:passage.hub_stagger"},
+  {"name": "tip_chord", "lo": 0.065, "hi": 0.075, "path": "recipe:passage.tip_chord"}
+]
+```
+
+* It needs a project (`rcfd-mcp --project`), with the base mesh in the project's `meshes` folder. A server without a project refuses to
+  run the study.
+* Each candidate has a mesh of its own, `meshes/<mesh>_v<hash>.rcfdmesh`, built by `build_mesh` with its recipe and a journal line. The hash
+  is that of the family and all parameters, so candidates or conditions that differ in other settings share a file. The candidate's case names
+  the file (`mesh.file`), and so do the `--set` entries of its runs. An operating map and a variant of such a study get their mesh the same way;
+  a variant must lie in the folder of the base case.
+* The mesh is built and checked before the candidate runs. If it does not build, fails the mesh checks, or a file that is not that mesh has its
+  name, the candidate is a failed evaluation: the message has the file, each `recipe:` target with its value and the reason, nothing is run, and
+  it is never the best record or on the front. An integer parameter (`nx`, `n_blades`) takes whole numbers only, so give it a method that asks
+  for them (`factorial`), or expect failed candidates.
+* A bad mesh name or parameter, or a target or condition that sets `mesh.file` as well, is refused when the study is created.
+* The record of a candidate has the key `mesh`: `file`, `recipe` (`family`, and `params` with `value` and `default` for each), `content_hash`,
+  `cells` and `bytes`. With the ledger sink (library), each entry has the content hash as `geometry_hash` and the rest as `settings.mesh`.
+* To build a design again from its record or entry: call `build_mesh` with the `family` and the parameters whose `default` is false, under a
+  name of your choice, and compare the `content_hash` of the reply. If a default of the program has changed since, the hashes differ; then give all
+  the parameters.
+* The store belongs to the base mesh's recipe too: another base mesh under the same name is another study.
+
+**Disk space.** Every distinct candidate leaves its mesh file and a small `.recipe.json`; nothing is removed by the program. The sum of `bytes` over
+the records says how much it is; the results of the runs (`runs/<id>/output`) come on top and have the size of a run on any mesh.
+
+* You may delete `meshes/<mesh>_v*.rcfdmesh`, each together with its `.recipe.json`, once no run of the study is queued or running and no case
+  file names it. The store and the ledger do not need the files: a study that is called again reads its records, and a mesh is built again, with
+  the same name and bytes, when its candidate is evaluated, mapped or made a variant.
+* Keep the base mesh `meshes/<mesh>.rcfdmesh`: without it the study does not load. Keep the mesh of a run that you want to run again from its
+  own record.
+* Do not delete the store (`evaluations.jsonl`) to save space: it is small and it is the only place that says which mesh belongs to which result,
+  unless you keep a ledger.
 
 ### Propose and record (ask/tell)
 
@@ -260,6 +304,21 @@ dot. Errors are located, for example `parameter 'angle': value 14 is outside [0,
 Limits: `max_design_evaluations` (service configuration; `rcfd-mcp --max-design-evaluations`) bounds the number of case runs one call
 may start (map points, study evaluations); `max_cells` and `max_steps_per_call` apply to every run in the server process.
 
+### Rule diagnostics in the replies (ADR 1407)
+
+`design_run_study`, `design_evaluate` and `design_run_operating_map` return what `rcfd check` says about the cases they ran, in the
+field `rules`: errors, warnings and information, each once, as `{id, severity, category, path, message, fix?}`.
+
+* `points` names the cases an entry applies to: `{index, condition}` for a study (the index of the stored evaluation and the label of
+  the condition), the point index for a map. Without `points` it applies to every case the call ran. When the texts differ from
+  case to case, the message is that of `message_of`.
+* A reply without `rules` means that no rule fired in the cases this call ran. Stored evaluations and tables are not evaluated again,
+  so a call answered from the store (`cached: true`, `evaluations_run: 0`) has no `rules`; `rcfd check` shows them for any setting.
+* A case that is refused before its rules, for example for a wrong setting, has none; its record says why.
+* In a project the list is that of the run's pre-launch check (`runs/<id>/check.json`). For a run without it, for example an adopted run
+  of an older rcfd, `rules_incomplete` names the case with `source` and `reason`: with `run_start` its warnings are those the run
+  gave at its start and information is missing; with `none` nothing is known, and a missing entry in `rules` says nothing about it.
+
 ### In a project: evaluations on the runner (ADR 0189)
 
 With `rcfd-mcp --project`, `design_run_study` and `design_evaluate` evaluate each candidate at each operating condition as one run of
@@ -277,14 +336,16 @@ the server process. Their arguments, the study folder and the store are the same
   Studio's run list (ADR 0123, ADR 0133; not checked again by F-274's tests).
 * The result adds `evaluator` (`runner`), `runs` (at most 50 objects {`run`, `variant`, `condition`, `state`} of the runs this
   call made or adopted, with `continue_from` for a continued run and `adopted: true` for an adopted one), `runs_total` (the runs
-  it submitted) and `runs_adopted`.
+  it submitted) and `runs_adopted`. A continued run whose start file lacks a state between iterations that its case reads (a file
+  of an rcfd from before F-1317, or scalars) has the names in `start_lacks`, and its condition says it in its message; the
+  `solver_version` that identifies a run does not tell such runs apart, so an adopted one says it too (ADR 1395).
 
 Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-runs-that-continue-from-a-previous-run-with-a-step-cap.md)):
 
 * With `chain` (true by default) and two or more conditions, the conditions of a candidate run one after another. A condition
   continues from the run of the condition before (`run.json` `settings.continue_from`, which the runner passes as `rcfd run
   --continue-from runs/<id>/output/restart.rcfd`) when that condition was usable and its restart file is of the steady engine,
-  without a temperature field, written for the same mesh; otherwise it runs cold and its message says why (`cold start: ...`).
+  without a temperature field or the state of a turbulence model, written for the same mesh; otherwise it runs cold and its message says why (`cold start: ...`).
   A continued run keeps the face flux and the iteration counter of the run before, where the in-process chain rebuilds the flux
   and counts from 0, so the two agree to the solver tolerance, not bit for bit: measured on the 16 x 16 cavity, 5.6e-10
   relative on `lid_drag` (ADR 0200 C-CH, limit 1e-4). Its `iterations` count the steps of that run; because `--continue-from`
@@ -622,7 +683,9 @@ The code is `crates/rcfd-api/src/design/`:
 | `cmaes` | CMA-ES with restarts of doubled population (ADR 0222) |
 | `nsga2` | NSGA-II, the multi-objective optimiser (ADR 0209) |
 | `pareto` | fast non-dominated sorting with constrained domination, crowding distance |
+| `meshes` | the mesh of each candidate of a study with a build parameter (ADR 1371) |
 | `store` | JSON-lines evaluation store, exact bit-pattern keys, resume |
+| `case_rules` | the rule diagnostics of the cases a design call runs (ADR 1407) |
 | `study` | study definition, robust scalarisation, concurrent evaluation, propose/record, best, Pareto front |
 | `opmap` | operating-map driver (generic over a point evaluator), CSV/JSON tables |
 | `case_eval` | running rcfd cases: the candidate evaluator, the map point evaluators, warm start (flow, or extended) |

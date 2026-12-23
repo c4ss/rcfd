@@ -3,10 +3,14 @@
 //! pressure ([`WarmStart::Flow`], the default), or also the temperature and the k-epsilon / k-omega SST fields
 //! ([`WarmStart::Extended`], ADR 0209 D4).
 
+use super::case_rules::CaseRules;
+use super::meshes::{is_build, CandidateMeshes};
 use super::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
-use super::store::CondResult;
+use super::store::{key_of, CondResult};
 use super::study::{Condition, Evaluator, StudyDef};
 use crate::case::Case;
+use crate::point_rules::PointRules;
+use crate::rules::RuleDiagnostic;
 use crate::runctl::{self, exit, RunOptions};
 use crate::sim::{Simulation, WarmState};
 use rcfd_core::vec3::Vec3;
@@ -14,7 +18,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Velocity and pressure of a converged run, used to start the next one.
 #[derive(Debug, Clone)]
@@ -107,7 +111,18 @@ pub fn run_case(case: &Case, seed: Option<&Fields>, limits: &RunLimits) -> CaseR
 /// [`run_case`] with the warm start `warm` (ADR 0209 D4): under [`WarmStart::Extended`] the seed is applied by
 /// [`Simulation::seed_state`] and a converged steady run returns its [`Simulation::warm_state`] in `fields.state`.
 pub fn run_case_with(case: &Case, seed: Option<&Fields>, limits: &RunLimits, warm: WarmStart) -> CaseRun {
-    match catch_unwind(AssertUnwindSafe(|| run_case_inner(case, seed, limits, warm))) {
+    run_case_filed(case, seed, limits, warm, None)
+}
+
+/// [`run_case_with`]; `rules` takes the set-up diagnostics of the case (ADR 1400 D1).
+fn run_case_filed(
+    case: &Case,
+    seed: Option<&Fields>,
+    limits: &RunLimits,
+    warm: WarmStart,
+    rules: Option<&dyn Fn(Vec<RuleDiagnostic>)>,
+) -> CaseRun {
+    match catch_unwind(AssertUnwindSafe(|| run_case_inner(case, seed, limits, warm, rules))) {
         Ok(r) => r,
         Err(p) => {
             let msg = p
@@ -120,7 +135,13 @@ pub fn run_case_with(case: &Case, seed: Option<&Fields>, limits: &RunLimits, war
     }
 }
 
-fn run_case_inner(case: &Case, seed: Option<&Fields>, limits: &RunLimits, mode: WarmStart) -> CaseRun {
+fn run_case_inner(
+    case: &Case,
+    seed: Option<&Fields>,
+    limits: &RunLimits,
+    mode: WarmStart,
+    rules: Option<&dyn Fn(Vec<RuleDiagnostic>)>,
+) -> CaseRun {
     let sem = case.semantic_errors();
     if !sem.is_empty() {
         return CaseRun::failed(
@@ -147,6 +168,10 @@ fn run_case_inner(case: &Case, seed: Option<&Fields>, limits: &RunLimits, mode: 
         );
     }
     let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    if let Some(file) = rules {
+        let facts = crate::rules::SimFacts::of(&sim);
+        file(crate::rules::setup_diagnostics(case, &facts, &sim.geom.mesh, &q));
+    }
     if !q.is_ok() {
         return CaseRun::failed(exit::BAD_MESH, "failed", format!("mesh error: {}", q.errors.join("; ")));
     }
@@ -249,6 +274,10 @@ pub struct CaseEvaluator {
     pub runs: AtomicUsize,
     /// What a chained condition carries from the one before (ADR 0209 D4; `Flow` from [`CaseEvaluator::new`]).
     pub warm: WarmStart,
+    /// The meshes of the candidates of a study with a build parameter (F-1292; `None` from [`CaseEvaluator::new`]).
+    pub meshes: Option<CandidateMeshes>,
+    /// Takes the set-up diagnostics of each case (F-1334; `None` from [`CaseEvaluator::new`]).
+    pub rules: Option<Arc<CaseRules>>,
 }
 
 impl CaseEvaluator {
@@ -261,6 +290,39 @@ impl CaseEvaluator {
             hook: None,
             runs: AtomicUsize::new(0),
             warm: WarmStart::Flow,
+            meshes: None,
+            rules: None,
+        }
+    }
+
+    /// This evaluator with the meshes of a study with a build parameter (ADR 1371 D3).
+    pub fn with_meshes(mut self, meshes: Option<CandidateMeshes>) -> CaseEvaluator {
+        self.meshes = meshes;
+        self
+    }
+
+    /// This evaluator with a collector of the cases' set-up diagnostics (ADR 1407 D1).
+    pub fn with_rules(mut self, rules: Arc<CaseRules>) -> CaseEvaluator {
+        self.rules = Some(rules);
+        self
+    }
+
+    /// The settings that name the mesh of candidate `x`: none for a study without a build parameter (ADR 1371 D2).
+    pub fn mesh_settings(&self, def: &StudyDef, x: &[f64]) -> Result<Vec<(String, Value)>, String> {
+        match &self.meshes {
+            Some(m) => m.settings(def, x),
+            None if super::meshes::varies(def) => Err(super::meshes::NO_BUILDER.into()),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// Build and check the mesh of candidate `x`, or say why the candidate fails (ADR 1371 D3, D4). Nothing to do for a
+    /// study without a build parameter.
+    pub fn mesh_ready(&self, def: &StudyDef, x: &[f64]) -> Result<(), String> {
+        match &self.meshes {
+            Some(m) => m.ready(def, x),
+            None if super::meshes::varies(def) => Err(super::meshes::NO_BUILDER.into()),
+            None => Ok(()),
         }
     }
 
@@ -268,10 +330,13 @@ impl CaseEvaluator {
     pub fn build_case(&self, def: &StudyDef, x: &[f64], cond: Option<&Condition>) -> Result<Case, String> {
         let mut c = self.base.clone();
         for (p, &v) in def.params.iter().zip(x) {
-            for t in &p.targets {
+            for t in p.targets.iter().filter(|t| !is_build(&t.path)) {
                 crate::study::apply_value(&mut c, &t.path, &num(t.scale * v + t.offset))
                     .map_err(|e| format!("parameter '{}': {}: {e}", p.name, t.path))?;
             }
+        }
+        for (path, v) in self.mesh_settings(def, x)? {
+            crate::study::apply_value(&mut c, &path, &v).map_err(|e| format!("{path}: {e}"))?;
         }
         if let Some(h) = &self.hook {
             h(&mut c, x).map_err(|e| format!("generator hook: {e}"))?;
@@ -288,9 +353,16 @@ impl CaseEvaluator {
 
 impl Evaluator for CaseEvaluator {
     fn evaluate(&self, def: &StudyDef, x: &[f64]) -> Vec<CondResult> {
+        let key = key_of(x);
+        if let Some(r) = &self.rules {
+            (0..def.conditions.len()).for_each(|i| r.start(&key, i));
+        }
+        if let Err(e) = self.mesh_ready(def, x) {
+            return CondResult::all_failed(def, &e);
+        }
         let mut out = Vec::new();
         let mut prev: Option<Fields> = None;
-        for cond in &def.conditions {
+        for (i, cond) in def.conditions.iter().enumerate() {
             let case = match self.build_case(def, x, Some(cond)) {
                 Ok(c) => c,
                 Err(e) => {
@@ -301,7 +373,9 @@ impl Evaluator for CaseEvaluator {
             };
             self.runs.fetch_add(1, Ordering::SeqCst);
             let seed = if self.chain { prev.as_ref() } else { None };
-            let run = run_case_with(&case, seed, &self.limits, self.warm);
+            let file = self.rules.as_ref().map(|r| |list| r.file(&key, i, list));
+            let file = file.as_ref().map(|f| f as &dyn Fn(Vec<RuleDiagnostic>));
+            let run = run_case_filed(&case, seed, &self.limits, self.warm, file);
             let status = run.status();
             let ok = status == PointStatus::Converged && !run.metrics.is_empty();
             out.push(CondResult {
@@ -315,6 +389,10 @@ impl Evaluator for CaseEvaluator {
             prev = if ok { run.fields } else { None };
         }
         out
+    }
+
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        self.meshes.as_ref()?.record(def, x)
     }
 }
 
@@ -330,7 +408,7 @@ impl PointEvaluator for CaseMapEvaluator {
     type State = Fields;
 
     fn run(&self, point: &MapPoint, warm: Option<&Fields>) -> PointResult<Fields> {
-        map_point(&self.base, &self.limits, point, warm, WarmStart::Flow)
+        map_point(&self.base, &self.limits, point, warm, WarmStart::Flow, None)
     }
 }
 
@@ -343,11 +421,32 @@ pub struct ExtendedMapEvaluator {
     pub limits: RunLimits,
 }
 
+/// [`CaseMapEvaluator`] or, with [`WarmStart::Extended`], [`ExtendedMapEvaluator`] that also files the set-up diagnostics of each
+/// point (ADR 1400): the evaluator of `rcfd map` and of `design.run_map` in process.
+pub struct FilingMapEvaluator {
+    /// The base case.
+    pub base: Case,
+    /// Run limits.
+    pub limits: RunLimits,
+    /// What a warm start carries.
+    pub warm: WarmStart,
+    /// The diagnostics filed so far.
+    pub rules: PointRules,
+}
+
+impl PointEvaluator for FilingMapEvaluator {
+    type State = Fields;
+
+    fn run(&self, point: &MapPoint, warm: Option<&Fields>) -> PointResult<Fields> {
+        map_point(&self.base, &self.limits, point, warm, self.warm, Some(&self.rules))
+    }
+}
+
 impl PointEvaluator for ExtendedMapEvaluator {
     type State = Fields;
 
     fn run(&self, point: &MapPoint, warm: Option<&Fields>) -> PointResult<Fields> {
-        map_point(&self.base, &self.limits, point, warm, WarmStart::Extended)
+        map_point(&self.base, &self.limits, point, warm, WarmStart::Extended, None)
     }
 }
 
@@ -357,14 +456,20 @@ fn map_point(
     point: &MapPoint,
     warm: Option<&Fields>,
     mode: WarmStart,
+    rules: Option<&PointRules>,
 ) -> PointResult<Fields> {
+    if let Some(r) = rules {
+        r.start(point.index);
+    }
     let mut c = base.clone();
     for (path, v) in &point.set {
         if let Err(e) = crate::study::apply_value(&mut c, path, v) {
             return PointResult::failed(format!("{path}: {e}"));
         }
     }
-    let run = run_case_with(&c, warm, limits, mode);
+    let file = rules.map(|r| |list| r.file(point.index, list));
+    let file = file.as_ref().map(|f| f as &dyn Fn(Vec<RuleDiagnostic>));
+    let run = run_case_filed(&c, warm, limits, mode, file);
     let status = run.status();
     let usable = status == PointStatus::Converged;
     PointResult {

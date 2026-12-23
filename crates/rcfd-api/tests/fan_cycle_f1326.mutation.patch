@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_cycle_f1326 p1_every_run_is_a_case_file_with_its_one_change
+diff --git a/crates/rcfd-api/tests/fan_cycle_f1326.rs b/crates/rcfd-api/tests/fan_cycle_f1326.rs
+--- a/crates/rcfd-api/tests/fan_cycle_f1326.rs
++++ b/crates/rcfd-api/tests/fan_cycle_f1326.rs
+@@ -121,7 +121,7 @@ fn change(run: &str, c: &mut Value) {
+     match run {
+         "base" => {}
+         "radial" => {
+-            c["boundaries"]["outlet"] = json!({
++            let _ = json!({
+                 "bc_kind": "radial_equilibrium_outlet", "radial_reference": "area_average", "bc_pressure": 0.0,
+                 "radial_frame_rate": omega()
+             });

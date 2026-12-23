@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1371",
+  "item": "F-1292",
+  "base": "be2bcb4f150e3cdef681e35b8723373865e64d30",
+  "status": "done",
+  "note": "ADR 1371, 2026-12-23, done: The design tools do not write to the ledger: the recipe and hash of a candidate's mesh are in the study's store, only the library puts them into a ledger, and F-1302 adds it to the tools. A parameter of a design study may be recipe:<mesh>.<param>, a build parameter of the base case's built mesh; each candidate has a mesh file of its own, built by build_mesh, checked and named in its case and in the entries of its runs. A study of a fan passage over blade angle and chord (11 candidates, three generations of nsga2) and one of the cavity over nx equal the same studies on the generator path bit for bit, and all 11 passages were built again from the ledger lines alone. A candidate whose mesh does not build, fails the mesh checks or is another file's is recorded as failed by name, makes no run and is never scored. Studies without such a parameter keep entries, stores and results byte for byte. Five of five mutations caught.",
+  "follow_ups": [
+    {
+      "key": "design-tools-ledger",
+      "title": "The design tools write to the ledger",
+      "phase": 7,
+      "deps": [
+        "F-1292"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. design_run_study, design_evaluate and design_record take one optional argument that names a design ledger file and gives the unit of every parameter and of every metric that is an objective, a constraint or recorded; a missing unit, or a path outside the sandbox, is refused by name before anything is evaluated or written. With the argument, every (record, condition) pair of the study's store has exactly one entry in the ledger, also for records stored before the argument was given and after a repeated call, and each entry equals the one that the library's LedgerSink writes for the same study, but for the time stamp, with geometry_hash and settings.mesh for a study with a build parameter, whose mesh can be built again from the entry alone. Without the argument the three tools give the same results, study.json, evaluations.jsonl, entries of runs and journal lines, byte for byte, as before. The goldens that change are crates/rcfd-mcp/tests/golden/tools_list_default.json and crates/rcfd-mcp/tests/golden/tools_list_project_f270.json, only in the input schema and description of these three tools; the exact text of each edit, and of any other pinned list found to change, is given to the maintainer before it is made."
+    }
+  ]
+}

@@ -180,7 +180,7 @@ pub struct Input<'a> {
     pub file: &'a str,
     /// The project root.
     pub root: &'a Path,
-    /// Refuses a file the set-up or one of its cases names (`key`, the file's project-relative path after the lexical
+    /// Refuses a file the set-up or one of its cases names (`key`, the file's project-relative path after the
     /// normalisation, which has already refused a path above the root).
     pub confine: &'a dyn Fn(&str, &str) -> Result<(), String>,
 }
@@ -236,9 +236,9 @@ fn diag(
     v
 }
 
-/// `parts` normalised lexically: `.` dropped, `..` removing one component; `None` above the start, or for a root or
-/// prefix component.
-fn normal(parts: &[&Path]) -> Option<Vec<String>> {
+/// `parts`, under the project folder `root`, normalised: `.` dropped, `..` as the system takes it
+/// ([`rcfd_project::paths::parent`]; F-1297, ADR 1374 D3); `None` above or outside the root, or for a root or prefix component.
+fn normal(root: &Path, parts: &[&Path]) -> Option<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
     for p in parts {
         for c in p.components() {
@@ -246,7 +246,14 @@ fn normal(parts: &[&Path]) -> Option<Vec<String>> {
                 Component::Normal(s) => out.push(s.to_string_lossy().into_owned()),
                 Component::CurDir => {}
                 Component::ParentDir => {
-                    out.pop()?;
+                    let at = out.iter().fold(root.to_path_buf(), |p, s| p.join(s));
+                    out.last()?;
+                    let up = rcfd_project::paths::parent(&at)?;
+                    let rel = up.strip_prefix(root).ok()?;
+                    out = rel
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect();
                 }
                 Component::Prefix(_) | Component::RootDir => return None,
             }
@@ -316,7 +323,7 @@ fn read_case(
         .map(Path::new)
         .chain([Path::new(name)])
         .collect::<Vec<_>>();
-    let Some(rel_parts) = normal(&parts).filter(|p| !p.is_empty()) else {
+    let Some(rel_parts) = normal(input.root, &parts).filter(|p| !p.is_empty()) else {
         su120(out, format!("{key} = {name:?} leaves the project folder"));
         return None;
     };
@@ -339,10 +346,10 @@ fn read_case(
     };
     let base = path.parent().unwrap_or(input.root).to_path_buf();
     let base_rel: Vec<String> = rel_parts[..rel_parts.len() - 1].to_vec();
-    // a file the case names, as written, confined by the caller's rule after the lexical normalisation
+    // a file the case names, as written, confined by the caller's rule after the normalisation
     let confine = |k: &str, f: &str| {
         let parts = base_rel.iter().map(Path::new).chain([Path::new(f)]).collect::<Vec<_>>();
-        match normal(&parts) {
+        match normal(input.root, &parts) {
             Some(p) if !p.is_empty() => (input.confine)(k, &p.join("/")),
             _ => Err(format!("{k} = {f:?} leaves the project folder")),
         }
@@ -414,7 +421,7 @@ fn read_case(
         .map(Path::new)
         .chain([Path::new(&mfile)])
         .collect::<Vec<_>>();
-    let target = normal(&mparts).map(|p| p.join("/"));
+    let target = normal(input.root, &mparts).map(|p| p.join("/"));
     let entry = meshes
         .iter()
         .find(|m| target.as_deref() == Some(format!("meshes/{m}").as_str()));

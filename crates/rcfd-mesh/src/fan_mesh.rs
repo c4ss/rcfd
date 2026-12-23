@@ -9,6 +9,7 @@
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use crate::fan::{AxialFan, FanError, Side, Station};
+use crate::fan_cgrid::graded_two_sided;
 use crate::mesh::{BoundarySpec, Mesh, PatchKind};
 use rcfd_core::vec3::Vec3;
 
@@ -66,6 +67,15 @@ pub struct SectorSpec {
     pub trunc_te: f64,
     /// `false` leaves the solid footprint filled (an empty passage with the same nodes).
     pub include_blade: bool,
+}
+
+/// Options of [`build_sector_mesh_with`]; the default is [`build_sector_mesh`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SectorOptions {
+    /// F-1266 (ADR 1365): the span cells between the wall stacks stop growing at 1.5 times their mean, as on the C-grid, instead
+    /// of growing by one ratio up to mid-span. The centre of a band cell behind the blunt trailing face lies off its middle by
+    /// the square of its span length, so the long mid-span cells are what makes the default passage skewed.
+    pub span_capped: bool,
 }
 
 /// Summary of the mesh quality distribution.
@@ -387,6 +397,15 @@ fn hex_faces(p: [usize; 8]) -> Vec<Vec<usize>> {
 
 /// Build the periodic single-passage mesh.
 pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh, Vec<FanError>> {
+    build_sector_mesh_with(fan, spec, &SectorOptions::default())
+}
+
+/// [`build_sector_mesh`] with [`SectorOptions`].
+pub fn build_sector_mesh_with(
+    fan: &AxialFan,
+    spec: &SectorSpec,
+    opts: &SectorOptions,
+) -> Result<SectorMesh, Vec<FanError>> {
     let mut errs = fan.validate();
     let mut bad = |p: &str, m: String| errs.push(FanError::new(p, m));
     for (name, v) in [
@@ -451,7 +470,12 @@ pub fn build_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh
     let id = |i: usize, j: usize, k: usize| i + ni1 * (j + nj1 * k);
 
     // radial layers
-    let rs_span = graded_cells(fan.r_tip - fan.r_hub, spec.n_span, wall, wall).map_err(|e| one(e, "n_span"))?;
+    let rs_span = if opts.span_capped {
+        graded_two_sided(fan.r_tip - fan.r_hub, spec.n_span, h1, g, nb)
+    } else {
+        graded_cells(fan.r_tip - fan.r_hub, spec.n_span, wall, wall)
+    }
+    .map_err(|e| one(e, "n_span"))?;
     let rs_gap = graded_cells(fan.tip_clearance, spec.n_gap, wall, wall).map_err(|e| one(e, "n_gap"))?;
     let mut radii: Vec<f64> = rs_span.iter().map(|x| fan.r_hub + x).collect();
     radii[spec.n_span] = fan.r_tip;

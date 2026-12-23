@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-runner --release --target-dir target/mutation --test ensure_holder_f1239
+diff --git a/crates/rcfd-runner/src/client.rs b/crates/rcfd-runner/src/client.rs
+index 6bd650a6c..320af74a7 100644
+--- a/crates/rcfd-runner/src/client.rs
++++ b/crates/rcfd-runner/src/client.rs
+@@ -99,7 +99,6 @@ fn record_pid(dot: &Path) -> Option<u32> {
+     v["pid"]
+         .as_u64()
+         .and_then(|p| u32::try_from(p).ok())
+-        .filter(|&p| sys::holds_project(dot, p))
+ }
+ 
+ /// The error of a start that found the lock held and no record of its holder in time.

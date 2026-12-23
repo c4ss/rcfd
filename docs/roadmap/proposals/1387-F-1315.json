@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1387",
+  "item": "F-1315",
+  "base": "a018fda6e63f2ad11378ad60760305f2980f22ca",
+  "status": "done",
+  "note": "ADR 1387, 2026-12-23, done: a steady run whose velocity or pressure residual has been above ten times its lowest held level for 50 iterations says so in words, with both iterations, the factor and that the numbers are not a solution: a warning event during the run, then the reason and residual_growth of the finish event, the last warning of rcfd run, the report page, run_headless, read_status_stream, run_status and read_metrics. It names velocity_correction = \"face_flux\" only for simplec with the gradient correction on faces of 55 degrees or more. The default passage of ADR 1377 is told at iteration 199, 158 after its lowest residual; 12 of 12 recorded growing runs are found, none of the 11 that settle or cycle, none of the 22 shipped cases run, whose files stay equal byte for byte. Ending the run early is opt-in: solver.steady_divergence_guard = \"residual_growth\" (exit code 6). Not reported: growth below ten times and residuals high from the start."
+}

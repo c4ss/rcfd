@@ -191,6 +191,9 @@ impl PimpleSolver {
             }
             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
             let mut bc = self.u.boundary_coeffs(&g, k);
+            if s.rounded_symmetry {
+                crate::bc::round_fixed_values(&mut bc);
+            }
             if extrap.is_some() && !bc_extrapolated.is_empty() {
                 // BDF2: the partner value of the periodic faces is extrapolated like the convected velocity (ADR 0043 D1),
                 // otherwise the explicit coupling across the periodic faces is only first order in time

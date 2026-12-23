@@ -36,16 +36,16 @@ Each milestone tracks the roadmap items needed to set up, run and trust a named 
 
 | Milestone | Roadmap items landed | Headline result (rcfd vs published reference) |
 | :--- | :---: | :--- |
-| Packed bed pressure drop (Ergun) | 96% | **Met** |
+| Packed bed pressure drop (Ergun) | 100% | **Met** |
+| Lid-driven cavity (Ghia et al., Re 100–1000) | 96% | **Met** |
+| Differentially heated cavity (de Vahl Davis, Ra 10³–10⁶) | 96% | **Met** |
 | Shock tube & oblique shock wedge (Sod / θ-β-M) | 94% | **Met** |
-| Differentially heated cavity (de Vahl Davis, Ra 10³–10⁶) | 92% | **Met** |
-| Vortex shedding behind a cylinder (Re 100, St & C<sub>D</sub>) | 90% | **Met** |
-| Lid-driven cavity (Ghia et al., Re 100–1000) | 92% | Not met *(u profiles met at every Re; the v profile is compared at Re 100 only)* |
-| Aerofoil lift (NACA 0012, Re 6×10⁶) | 90% | Not met *(lift curve met; SST/wall-treatment clauses open)* |
+| Vortex shedding behind a cylinder (Re 100, St & C<sub>D</sub>) | 92% | **Met** |
+| Aerofoil lift (NACA 0012, Re 6×10⁶) | 92% | Not met *(lift curve met; SST/wall-treatment clauses open)* |
+| Turbulent backward-facing step (Driver & Seegmiller) | 88% | Not met |
 | Structure & vibration of a fan rotor | 86% | Not met *(not yet validated against measured blades)* |
-| Turbulent backward-facing step (Driver & Seegmiller) | 84% | Not met |
-| Turbulent flat plate skin friction (NASA TMR) | 81% | Not met |
-| Assistant-driven fan design (FAN-01) | 73% | Not met *(steady MRF stalls / under-predicts pressure rise)* |
+| Turbulent flat plate skin friction (NASA TMR) | 83% | Not met |
+| Assistant-driven fan design (FAN-01) | 74% | Not met *(steady MRF stalls / under-predicts pressure rise)* |
 
 ![NACA 0012 lift curve comparing rcfd Spalart-Allmaras and k-omega SST runs against Ladson 1988 wind-tunnel data and NASA CFL3D](docs/images/naca0012-lift-validation.svg)
 

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test offset_seam_f1300 q_both_computer_fans_come_inside_the_limits
+diff --git a/crates/rcfd-mesh/src/fan_offset.rs b/crates/rcfd-mesh/src/fan_offset.rs
+--- a/crates/rcfd-mesh/src/fan_offset.rs
++++ b/crates/rcfd-mesh/src/fan_offset.rs
+@@ -697,7 +697,7 @@
+ /// Build the passage with the offset that pitch and stagger ask for (ADR 1368 D3).
+ pub fn build_offset_seam_mesh(fan: &AxialFan, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>> {
+     let mut p = passage(fan, spec)?;
+-    p.t.us = p.choose_offset().map_err(|e| vec![e])?;
++    p.t.us = p.choose_offset().map(|_| p.t.up).map_err(|e| vec![e])?;
+     build(&p, spec)
+ }
+ 

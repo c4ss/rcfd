@@ -780,6 +780,7 @@ fn flow(input: &Input) -> Report {
     // a cancelled request ends here: the catch above took its unwinding for a panic (ADR 1370 D3)
     cancel::point();
     let mut ctx = None;
+    let mut steep = None;
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -798,8 +799,10 @@ fn flow(input: &Input) -> Report {
         }
         cancel::point();
         if sem_empty {
-            match catch_unwind(AssertUnwindSafe(|| crate::sim::Simulation::new(&case).map(|_| ()))) {
-                Ok(Ok(())) => {}
+            match catch_unwind(AssertUnwindSafe(|| {
+                crate::sim::Simulation::new(&case).map(|s| s.steep_faces("simplec"))
+            })) {
+                Ok(Ok(s)) => steep = s,
                 Ok(Err(ds)) => {
                     for d in ds {
                         out.push(coded("VC120", "simulation", d, input, &atts, &settings));
@@ -821,7 +824,9 @@ fn flow(input: &Input) -> Report {
         }
     }
     cancel::point();
-    for r in rules::check_case(&case, ctx.as_ref()) {
+    // SV306 needs the simulation (ADR 1393)
+    let steep = steep.and_then(|s| s.rule());
+    for r in rules::check_case(&case, ctx.as_ref()).into_iter().chain(steep) {
         let mut v = diag(
             &r.id,
             r.severity.name(),

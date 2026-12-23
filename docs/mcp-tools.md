@@ -116,6 +116,11 @@ Repeating a call is safe:
 - `design_run_operating_map` returns the stored table when the case, the points and the options are unchanged.
 - `design_record` refuses a candidate that already has a record.
 
+`design_evaluate`, `design_run_study` and `design_run_operating_map` add `rules`, the diagnostics of `rcfd check` for the cases the call
+ran, with `points` where they differ. A reply without it means that none fired in the cases this call ran; stored answers are not
+evaluated again. `rules_incomplete` names cases whose list is not whole
+([design-loop.md](design-loop.md#rule-diagnostics-in-the-replies-adr-1407)).
+
 Metric values must be finite numbers. An unknown or missing parameter, a value outside its bounds, a name with separators or a
 leading dot, and a base case that changed since the study was created are located errors (-32602).
 
@@ -228,6 +233,7 @@ folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leav
 Without `--project` the tool list is unchanged. The server
 refuses to start (exit 2, a message naming the folder) when `<dir>` holds no `rcfd-project.json`. The Claude Code plugin in
 `clients/claude-plugin` starts `rcfd-mcp --project ${CLAUDE_PROJECT_DIR} --root ${CLAUDE_PROJECT_DIR}` from PATH (PATH only).
+A relative `<dir>` is read once, from the working folder at the start, and is then the same as its absolute path (F-1306).
 Write `--root <dir>` with a space: `--root=<dir>`, or `--root` without a folder, stops the server with exit code 2 (before F-1294 it was dropped
 without a word, which left the file access open unless `--project` was given).
 Without `--root`, `--project` also confines the existing tools' file access to the project. The run tools also need `rcfd-runner`
@@ -353,6 +359,12 @@ F-1008); a `field` panel with `snapshot` keeps that snapshot. A `picture` panel 
 the same way, the Studio asking the engine for the picture again for each new snapshot it shows
 ([ADR 1043](adr/1043-f1146-registration-a-picture-panel-of-a-run-follows-its-new-snapshots.md), F-1146); a `picture`
 panel with `snapshot` keeps that snapshot and its picture.
+
+In the view of a run, a fan passage or another rotor sector on a mesh file has the category of its generator, by the regions and the recipe of the
+file ([ADR 1366](adr/1366-f1100-registration-flow-category-from-the-mesh-files-regions-and-recipe.md), F-1100): the recorded
+family `axial_fan_sector`, or a cell zone with the word `rotor` in its name together with a rotational periodic pair,
+which the file holds or the case makes with `mesh.periodic_pairs`; the reason names the zone, the pair and where the pair is from.
+With a free stream such a case had the category external aerodynamics before F-1100, and has internal flow and turbomachinery now.
 
 On Windows the runner that `start_run` starts (and the solvers it starts) also inherit `rcfd-mcp`'s standard input and output
 pipes, because std starts processes with handle inheritance on and the workspace allows no unsafe code. Measured: after the

@@ -484,6 +484,10 @@ label = "Speed for y+"
 help = "Blade speed used only to estimate the first cell height."
 unit = "m/s"
 
+[keys."mesh.fan.span_grading"]
+label = "Span cell growth"
+help = "How the cells between hub and tip grow: one ratio up to mid-span, or capped for a less skewed mesh."
+
 [keys."mesh.fan.station_camber"]
 label = "Camber at each station"
 help = "How curved the blade section is at each station radius, as a fraction of the chord."
@@ -983,6 +987,14 @@ help = "PIMPLE passes per time step. More passes allow bigger steps."
 [keys."solver.non_orthogonal_correctors"]
 label = "Non-orthogonal correctors"
 help = "Extra pressure solves for skewed meshes. 0 is fine for square cells."
+
+[keys."solver.outer_scale_window"]
+see = "case-schema.md#outer-iterations-by-a-tolerance-solverouter_tolerance-f-692-adr-1388"
+advanced = "Only read with solver.outer_tolerance; the default suits a periodic flow."
+
+[keys."solver.outer_tolerance"]
+see = "case-schema.md#outer-iterations-by-a-tolerance-solverouter_tolerance-f-692-adr-1388"
+advanced = "Ends the outer iterations of a time step by a tolerance; needed for a converged step, such as second order in time."
 
 [keys."solver.p_ref_cell"]
 advanced = "Pins the pressure level when no boundary fixes it; the default cell works."

@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test flow_category_shipped_f1100 k1_every_shipped_case_keeps_its_category
+diff --git a/crates/rcfd-api/src/rotor_region.rs b/crates/rcfd-api/src/rotor_region.rs
+index affbb786d..69bf2f530 100644
+--- a/crates/rcfd-api/src/rotor_region.rs
++++ b/crates/rcfd-api/src/rotor_region.rs
+@@ -15,6 +15,9 @@ const FAMILY: &str = "axial_fan_sector";
+ /// regions, and for a file that is missing, does not read or lies outside the case's sandbox (D7).
+ pub fn of_mesh_file(case: &Case) -> Option<String> {
+     let path = file(case)?;
++    if path.exists() {
++        return Some("mesh.file".into());
++    }
+     let region = region(case, &path);
+     if records_family(&path) {
+         let at = region.map(|r| format!(": {r}")).unwrap_or_default();

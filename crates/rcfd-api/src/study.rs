@@ -10,10 +10,13 @@
 //! values = [1.0, 2.0]
 //! ```
 //!
+//! A path `recipe:<mesh>.<param>` names a build parameter of the case's built mesh ([`variant`], F-1101, ADR 1355).
+//!
 //! The table never contains wall-clock times or thread numbers, so it is byte-identical for any
 //! `parallel` setting.
 
 use crate::case::{Case, Diagnostic};
+use crate::point_rules::{self, PointRule, PointRules};
 use crate::runctl::{self, exit, RunOptions};
 use crate::sim::Simulation;
 use rcfd_core::settings::Schema;
@@ -21,6 +24,10 @@ use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+
+pub mod variant;
+
+pub use variant::VariantMeshes;
 
 /// Largest number of design points a study may define.
 pub const MAX_POINTS: usize = 100_000;
@@ -50,7 +57,7 @@ pub fn schema() -> Schema {
             Schema::named(
                 Schema::object()
                     .doc("One swept parameter")
-                    .field("path", Schema::string("").doc("Settings path the parameter overrides (as for --set)"))
+                    .field("path", Schema::string("").doc("Settings path the parameter overrides (as for --set), or recipe:<mesh>.<param>, a build parameter of the case's built mesh"))
                     .field(
                         "kind",
                         Schema::enumeration("list", &["list", "linspace", "logspace"]).doc("list: the given values; linspace: count values from start to stop; logspace: geometric progression from start to stop (both > 0)"),
@@ -342,6 +349,17 @@ pub fn plan(case: &Case, require: bool) -> Result<Plan, Vec<Diagnostic>> {
         if raw.is_empty() {
             continue;
         }
+        if let Some(rest) = path.strip_prefix(variant::PREFIX) {
+            match variant::recorded(case, rest) {
+                Ok(now) => params.push(Parameter {
+                    name: n.clone(),
+                    values: raw.into_iter().map(|v| variant::normalised(&now, v)).collect(),
+                    path,
+                }),
+                Err(m) => errs.push(diag(format!("{base}.path"), m)),
+            }
+            continue;
+        }
         let field = if !get_strs(case, &format!("{base}.json")).is_empty() {
             "json"
         } else if !get_strs(case, &format!("{base}.strings")).is_empty() {
@@ -385,6 +403,7 @@ pub fn plan(case: &Case, require: bool) -> Result<Plan, Vec<Diagnostic>> {
             });
         }
     }
+    errs.extend(variant::conflicts(&params));
     let all = case.tree.names("reports").map(|mut v| {
         v.sort();
         v
@@ -500,12 +519,24 @@ pub fn fingerprint(case: &Case) -> String {
     format!("{h:016x}")
 }
 
-/// The case of one design point: the base case with the overrides applied.
+/// The case of one design point: the base case with the overrides applied. A point of a build parameter has no case
+/// before its mesh file is named, so it is an error here ([`run_study_with`]).
 pub fn point_case(base: &Case, plan: &Plan, point: &Point) -> Result<Case, (u8, String)> {
+    point_case_on(base, plan, point, None)
+}
+
+/// [`point_case`] of a variant whose mesh file is `file`.
+fn point_case_on(base: &Case, plan: &Plan, point: &Point, file: Option<&str>) -> Result<Case, (u8, String)> {
     let mut c = base.clone();
     for (name, v) in &point.values {
         let path = plan.path_of(name);
+        if file.is_some() && path.starts_with(variant::PREFIX) {
+            continue;
+        }
         apply_value(&mut c, path, v).map_err(|e| (exit::INVALID, format!("{path}: {e}")))?;
+    }
+    if let Some(f) = file {
+        variant::name_mesh(&mut c, f).map_err(|m| (exit::INVALID, m))?;
     }
     let sem = c.semantic_errors();
     if !sem.is_empty() {
@@ -668,6 +699,8 @@ pub struct StudyOutcome {
     pub exit_code: u8,
     /// The rows, by point index (only completed ones).
     pub rows: Vec<Row>,
+    /// The set-up diagnostics of the points run in this launch, each once (ADR 1400).
+    pub rules: Vec<PointRule>,
 }
 
 impl StudyOutcome {
@@ -677,12 +710,24 @@ impl StudyOutcome {
             "format": "rcfd-study", "points": self.points, "run": self.run, "skipped": self.skipped,
             "failed": self.failed, "state": self.state, "exit_code": self.exit_code,
             "table": out_dir.join("table.json").display().to_string(),
+            "rules": point_rules::to_json(&self.rules, "points", &|i| json!(i)),
         })
     }
 }
 
 /// Run one design point. Never panics.
 pub fn run_point(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>) -> Row {
+    run_point_on(base, plan, point, dir, None, None)
+}
+
+fn run_point_on(
+    base: &Case,
+    plan: &Plan,
+    point: &Point,
+    dir: Option<&Path>,
+    maker: Option<&variant::Maker>,
+    rules: Option<&PointRules>,
+) -> Row {
     let mut row = Row {
         point: point.index,
         parameters: point.values.clone(),
@@ -695,7 +740,7 @@ pub fn run_point(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>) ->
         message: String::new(),
     };
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run_point_inner(base, plan, point, dir, &mut row)
+        run_point_inner(base, plan, point, dir, maker, rules, &mut row)
     }));
     if let Err(p) = caught {
         let msg = p
@@ -711,8 +756,28 @@ pub fn run_point(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>) ->
     row
 }
 
-fn run_point_inner(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>, row: &mut Row) {
-    let case = match point_case(base, plan, point) {
+fn run_point_inner(
+    base: &Case,
+    plan: &Plan,
+    point: &Point,
+    dir: Option<&Path>,
+    maker: Option<&variant::Maker>,
+    rules: Option<&PointRules>,
+    row: &mut Row,
+) {
+    if let Some(r) = rules {
+        r.start(point.index);
+    }
+    let case = variant::placed(base, plan, point, maker)
+        .and_then(|f| Ok((point_case_on(base, plan, point, f.as_deref())?, f)))
+        .and_then(|(c, f)| {
+            // the variant's own mesh or none: a failed build ends the point (ADR 1355 D5)
+            if let (Some(m), Some(f)) = (maker, &f) {
+                variant::build(base, plan, point, m, f).map_err(|e| (exit::INVALID, e))?;
+            }
+            Ok(c)
+        });
+    let case = match case {
         Ok(c) => c,
         Err((code, m)) => {
             row.exit_code = code;
@@ -730,6 +795,13 @@ fn run_point_inner(base: &Case, plan: &Plan, point: &Point, dir: Option<&Path>, 
         }
     };
     let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    if let Some(r) = rules {
+        let facts = crate::rules::SimFacts::of(&sim);
+        r.file(
+            point.index,
+            crate::rules::setup_diagnostics(&case, &facts, &sim.geom.mesh, &q),
+        );
+    }
     if !q.is_ok() {
         row.exit_code = exit::BAD_MESH;
         row.message = format!("mesh error: {}", q.errors.join("; "));
@@ -807,13 +879,34 @@ fn load_rows(path: &Path, plan: &Plan) -> Vec<Row> {
         .unwrap_or_default()
 }
 
-/// Run the study of `base`. Static errors are returned before anything is written.
+/// Run the study of `base`. Static errors are returned before anything is written; a study over a build parameter is one
+/// ([`run_study_with`]).
 pub fn run_study(
     base: &Case,
     opts: &StudyOptions,
     sink: &mut (dyn FnMut(&Value) + Send),
 ) -> Result<StudyOutcome, Vec<Diagnostic>> {
+    run_study_on(base, opts, None, sink)
+}
+
+/// [`run_study`] with the builder of the variants' mesh files, for a study over build parameters (ADR 1355 D3).
+pub fn run_study_with(
+    base: &Case,
+    opts: &StudyOptions,
+    meshes: &dyn VariantMeshes,
+    sink: &mut (dyn FnMut(&Value) + Send),
+) -> Result<StudyOutcome, Vec<Diagnostic>> {
+    run_study_on(base, opts, Some(meshes), sink)
+}
+
+fn run_study_on(
+    base: &Case,
+    opts: &StudyOptions,
+    meshes: Option<&dyn VariantMeshes>,
+    sink: &mut (dyn FnMut(&Value) + Send),
+) -> Result<StudyOutcome, Vec<Diagnostic>> {
     let plan = plan(base, true)?;
+    let maker = plan.maker(base, meshes)?;
     let points = plan.points();
     let parallel = opts.parallel.unwrap_or(plan.parallel).max(1);
     let write = plan.write_results && !opts.no_fields;
@@ -824,7 +917,11 @@ pub fn run_study(
     // fingerprints of the planned points (also the validity check of each point)
     let planned: Vec<Option<String>> = points
         .iter()
-        .map(|p| point_case(base, &plan, p).ok().map(|c| fingerprint(&c)))
+        .map(|p| {
+            let file = variant::placed(base, &plan, p, maker.as_ref()).ok()?;
+            let c = point_case_on(base, &plan, p, file.as_deref()).ok()?;
+            Some(fingerprint(&c))
+        })
         .collect();
     let old = if opts.resume {
         load_rows(&json_path, &plan)
@@ -859,11 +956,12 @@ pub fn run_study(
     };
     flush(&store.lock().unwrap_or_else(|e| e.into_inner()).0);
     let next = AtomicUsize::new(0);
+    let rules = PointRules::default();
     let worker = || loop {
         let k = next.fetch_add(1, Ordering::SeqCst);
         let Some(&i) = pending.get(k) else { break };
         let dir = write.then(|| point_dir(&opts.out_dir, i));
-        let row = run_point(base, &plan, &points[i], dir.as_deref());
+        let row = run_point_on(base, &plan, &points[i], dir.as_deref(), maker.as_ref(), Some(&rules));
         let mut g = store.lock().unwrap_or_else(|e| e.into_inner());
         (g.1)(&json!({
             "event": "point", "point": i, "status": row.status, "exit_code": row.exit_code, "state": row.state,
@@ -900,6 +998,7 @@ pub fn run_study(
         state,
         exit_code,
         rows,
+        rules: rules.grouped(),
     })
 }
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test numbering_paths_f1268 s_the_steady_solver_on_a_tilted_mesh
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 97a3709be..2f8477f8f 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -933,7 +933,7 @@ impl SimpleSolver {
+             n_active += 1.0;
+             let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
+             let mut bc = self.u.boundary_coeffs(&g, k);
+-            if s.rounded_symmetry {
++            if false {
+                 crate::bc::round_fixed_values(&mut bc);
+             }
+             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();

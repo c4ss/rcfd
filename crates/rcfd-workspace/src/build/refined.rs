@@ -25,15 +25,20 @@ fn refined_stem(stem: &str) -> String {
     }
 }
 
-/// The parameters of the refined build: those the recipe records as given, those whose recorded default is no longer the
-/// default, and the doubled counts.
-fn refined_params(params: &Map<String, Value>, r: &Refinement) -> Map<String, Value> {
+/// The parameters that build a recorded mesh again: those the recipe records as given and those whose recorded default is
+/// no longer the default.
+pub(super) fn given_again(params: &Map<String, Value>) -> Map<String, Value> {
     let now = Case::new();
-    let mut out: Map<String, Value> = params
+    params
         .iter()
         .filter(|(p, v)| v["default"] != true || now.get(&case_key(p)).ok().as_ref() != v.get("value"))
         .map(|(p, v)| (p.clone(), v["value"].clone()))
-        .collect();
+        .collect()
+}
+
+/// The parameters of the refined build: the recorded ones and the doubled counts.
+fn refined_params(params: &Map<String, Value>, r: &Refinement) -> Map<String, Value> {
+    let mut out = given_again(params);
     for e in &r.edits {
         out.insert(e.path.trim_start_matches("mesh.").to_string(), json!(e.after));
     }

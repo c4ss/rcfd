@@ -2,6 +2,7 @@
 
 use super::{cmd_w19c, flag, load_case, opt, parse_opt, positionals, usage_error, FAIL, INVALID, OK};
 use rcfd_api::study::{self, StudyOptions};
+use rcfd_workspace::build::variant::ProjectMeshes;
 use std::path::PathBuf;
 
 const VALUE_OPTS: &[&str] = &["--out", "--parallel", "--max-new-points", "--set"];
@@ -68,8 +69,20 @@ pub fn cmd_study(args: &[String]) -> u8 {
         max_new_points: max_new,
         no_fields: flag(args, "--no-fields"),
     };
+    // F-1101 (ADR 1355 D7): only a study over a build parameter needs the project of the case
+    let project = if plan.varies_a_recipe() {
+        match ProjectMeshes::of_case(&case) {
+            Ok(m) => Some(m),
+            Err(e) => {
+                eprintln!("{path}: {e}");
+                return INVALID;
+            }
+        }
+    } else {
+        None
+    };
     let quiet = flag(args, "--quiet");
-    let out = study::run_study(&case, &opts, &mut |ev| {
+    let mut sink = |ev: &serde_json::Value| {
         if !quiet && !json_out {
             eprintln!(
                 "point {} {} (exit {})",
@@ -78,12 +91,26 @@ pub fn cmd_study(args: &[String]) -> u8 {
                 ev["exit_code"]
             );
         }
-    });
+    };
+    let out = match &project {
+        Some(m) => study::run_study_with(&case, &opts, m, &mut sink),
+        None => study::run_study(&case, &opts, &mut sink),
+    };
     match out {
         Ok(o) => {
             if json_out {
                 println!("{}", o.to_json(&opts.out_dir));
             } else {
+                if !quiet {
+                    let rules = &o.to_json(&opts.out_dir)["rules"];
+                    super::cmd_w19c::eprint_point_rules(path, rules, "points");
+                    if o.skipped > 0 {
+                        eprintln!(
+                            "{path}: the rules of {} points taken from the table are not evaluated again",
+                            o.skipped
+                        );
+                    }
+                }
                 println!(
                     "study {}: {} points, {} run, {} skipped, {} failed; table in {}",
                     o.state,

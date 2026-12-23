@@ -24,6 +24,7 @@ mod fan;
 mod refined;
 mod registry;
 mod solid;
+pub mod variant;
 
 /// A mesh-build family: its name, its parameter names (sorted) and the generator it drives (ADR 0988 D1).
 pub struct Family {

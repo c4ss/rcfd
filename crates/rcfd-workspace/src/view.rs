@@ -1063,7 +1063,7 @@ fn names(case: &Case, collection: &str) -> Vec<String> {
     n
 }
 
-/// ADR 0817 D1, tests 3 to 12: the category of a flow case.
+/// ADR 0817 D1, tests 3 to 12, and ADR 1366 after test 9: the category of a flow case.
 pub fn flow_category(case: &Case) -> Category {
     for path in ["multiphase.enabled", "particles.enabled"] {
         if is_true(case, path) {
@@ -1086,6 +1086,10 @@ pub fn flow_category(case: &Case) -> Category {
     }
     if text_of(case, "mesh.source") == "generator" && text_of(case, "mesh.generator") == "axial_fan_sector" {
         return category("internal_flow_and_turbomachinery", "mesh.generator = axial_fan_sector");
+    }
+    // ADR 1366 D1: a built or imported passage, in the place of its generator
+    if let Some(rule) = rcfd_api::rotor_region::of_mesh_file(case) {
+        return category("internal_flow_and_turbomachinery", rule);
     }
     let patches = names(case, "boundaries");
     for p in &patches {

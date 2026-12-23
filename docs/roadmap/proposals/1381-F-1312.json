@@ -1,0 +1,33 @@
+{
+  "form": 1,
+  "adr": "1381",
+  "item": "F-1312",
+  "base": "d73ce1749a2fc27da67675221530cfadaf8f9c19",
+  "status": "partial",
+  "note": "ADR 1381, 2026-12-23, partial: first flow of the two 120 mm library fans on the seam-offset mesh, steady, SST, upwind, 20 hosted runs; no validation, no measured data exist. ComputerFan::default() settles at its design point (0.0650 m3/s): total rise 47.8 Pa, static rise 4.1 Pa, rotor torque 0.01256 N m, efficiency 0.79 on 102420 cells; the coarser mesh of 36675 cells differs by 1.8 %, 0.85 Pa, 1.2 % and 0.5 %. Towards stall it settles on the coarse mesh only. rom_reference() cycles on every mesh, with and without face_flux; no residual grows by the measure of F-1315. Of the angular momentum that leaves, 15 to 21 % of the rotor torque does not come from the walls; 97 to 98 % of that is made by the upwind scheme, half of it before the blade, and not by the offset seam. The wall torque is the number to trust, not the balance, and it is probably low. Not usable for a design decision. On h_slit the torque is 27 % lower, and the default settings diverge for rom_reference.",
+  "gap": "The design point of rom_reference() settles on neither of the two meshes, with either setting, so its torque and pressure rise have no mesh spread; the default fan towards stall settles on the coarse mesh only.",
+  "follow_ups": [
+    {
+      "title": "The angular momentum of the 120 mm fan passage with a sharper convection scheme",
+      "deps": [
+        "F-1312"
+      ],
+      "key": "fan-angular-momentum",
+      "acceptance": "ComputerFan::default() at the design point of ADR 1381 on its meshes C and M, with solver.convection = tvd_minmod and nothing else changed: whether each run settles by the criterion of ADR 1381; the budget of the angular momentum by scheme, seam, pressure and Coriolis source; wall torque and pressure rise beside the upwind runs. If the part not from the walls is below a limit registered before the run, a third mesh of the same kind gives an error band; if not, the next change is named."
+    },
+    {
+      "title": "mesh.fan names the key and a value that fit when the wall layers do not fit the tip gap",
+      "deps": [],
+      "key": "fan-tip-gap-message",
+      "acceptance": "With the default keys of mesh.fan and a tip clearance of 1 mm the error names first_cell_height and n_bl and a first cell height that fits, and the case with that value builds; no mesh that builds today changes."
+    },
+    {
+      "title": "The cycle of the small 120 mm fan: outlet or blade",
+      "deps": [
+        "F-1312"
+      ],
+      "key": "fan-steady-cycle",
+      "acceptance": "ComputerFan::rom_reference() at the design point of ADR 1381 on mesh C, one change per run: the outlet as radial_equilibrium_outlet; the outlet twice as far away. For each run whether it settles by the criterion of ADR 1381, the range of torque and static rise and the backflow at the outlet, and by that whether the cycle belongs to the outlet; if it does not, a transient run with a mean over time is proposed with its cost."
+    }
+  ]
+}

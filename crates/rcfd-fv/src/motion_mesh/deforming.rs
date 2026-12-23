@@ -211,7 +211,8 @@ impl MeshTechnique for DeformingRotorJoin {
             .map_err(|e| format!("deforming rotor at t = {t1} s: {e}"))?;
         let still = next.is_none() && self.current.is_none();
         if self.independent {
-            s.settings.rounded_symmetry = !still;
+            // ADR 1353 D8: a solver set not to depend on the numbering stays so
+            s.settings.rounded_symmetry = !still || s.settings.edge_cut == EdgeCut::Mean;
         }
         if still {
             let data = self.join.step_data(s, pose, dt)?;

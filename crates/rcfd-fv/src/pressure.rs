@@ -4,6 +4,7 @@
 //! correction `phi = phiHbyA - rAU snGrad(p) |S|`.
 
 use crate::bc::FaceCoeffs;
+use crate::convection::{convection_masked, gradient_scheme_value, ConvScheme};
 use crate::diffusion::{
     laplacian, laplacian_with, secondary_boundary_gradient, secondary_cell_gradient, secondary_face_gradient,
     BoundaryGradient, GradientOptions,
@@ -856,6 +857,8 @@ struct CoupledFace {
     d: Vec3,
     /// Non-orthogonal remainder `S - d |S|^2 / (S . d)`.
     k: Vec3,
+    /// Owner centre to the face centre.
+    to_face: Vec3,
 }
 
 /// F-744 (ADR 0667): the explicit non-orthogonal correction of the coupled (periodic) faces, each pair treated as the internal
@@ -905,6 +908,7 @@ impl CoupledNonOrth {
                     w: dq / (dp + dq),
                     d,
                     k,
+                    to_face: geom.delta[f],
                 });
             }
         }
@@ -988,21 +992,115 @@ impl CoupledNonOrth {
             return;
         };
         for e in &self.faces {
-            let gc = match &e.rot {
-                None => gk[e.c],
-                Some(m) => {
-                    let mut gc = [0.0; 3];
-                    for (i, gi) in grads.iter().enumerate() {
-                        if let Some(gi) = gi {
-                            vec3::axpy(&mut gc, m[k][i], rotate(m, gi[e.c]));
-                        }
-                    }
-                    gc
-                }
-            };
+            let gc = Self::partner_gradient(e, k, grads);
             let gf = [0, 1, 2].map(|i| e.w * gk[e.r][i] + (1.0 - e.w) * gc[i]);
             b[e.r] += gamma[e.f] * vec3::dot(e.k, gf);
         }
+    }
+
+    /// The partner cell's gradient of component `k` of a vector field in the owner's frame, `sum_i R_ki R grad u_i(c)`.
+    fn partner_gradient(e: &CoupledFace, k: usize, grads: &[Option<Vec<Vec3>>; 3]) -> Vec3 {
+        let Some(m) = &e.rot else {
+            return grads[k].as_ref().map_or([0.0; 3], |g| g[e.c]);
+        };
+        let mut gc = [0.0; 3];
+        for (i, gi) in grads.iter().enumerate() {
+            if let Some(gi) = gi {
+                vec3::axpy(&mut gc, m[k][i], rotate(m, gi[e.c]));
+            }
+        }
+        gc
+    }
+
+    /// F-1322 (ADR 1394): `div(F phi)` with a scheme that needs a gradient, every coupled face treated as the internal face between
+    /// the owner and the partner cell's image: [`crate::convection::convection`], whose correction on a coupled face is replaced
+    /// by the scheme's own, `F (phi_HO - phi_UD)`. `grad` is the gradient with the partner cell as the point of the coupled faces
+    /// (of [`Self::scalar_gradient`] or [`Self::vector_gradients`], limited or not); `partner` gives the partner cell's value and
+    /// gradient in the owner's frame.
+    #[allow(clippy::too_many_arguments)]
+    fn convection(
+        &self,
+        geom: &FvGeometry,
+        flux: &[f64],
+        cells: &[f64],
+        bc: &[FaceCoeffs],
+        scheme: ConvScheme,
+        grad: &[Vec3],
+        partner: impl Fn(&CoupledFace) -> (f64, Vec3),
+    ) -> FvMatrix {
+        let mut own_scheme = vec![false; geom.mesh.n_faces()];
+        self.faces.iter().for_each(|e| own_scheme[e.f] = true);
+        let mut m = convection_masked(geom, flux, cells, bc, scheme, Some(grad), &own_scheme);
+        for e in &self.faces {
+            let (value, slope) = partner(e);
+            let own = cells[e.r];
+            let (up, ho) = if flux[e.f] >= 0.0 {
+                let v = gradient_scheme_value(scheme, [own, value], grad[e.r], e.to_face, e.d, 1.0 - e.w);
+                (own, v)
+            } else {
+                let to_face = vec3::sub(e.to_face, e.d);
+                let back = vec3::scale(e.d, -1.0);
+                (
+                    value,
+                    gradient_scheme_value(scheme, [value, own], slope, to_face, back, e.w),
+                )
+            };
+            m.b[e.r] -= flux[e.f] * (ho - up);
+        }
+        m
+    }
+
+    /// [`Self::convection`] of a scalar.
+    pub fn scalar_convection(
+        &self,
+        geom: &FvGeometry,
+        flux: &[f64],
+        cells: &[f64],
+        bc: &[FaceCoeffs],
+        scheme: ConvScheme,
+        grad: &[Vec3],
+    ) -> FvMatrix {
+        self.convection(geom, flux, cells, bc, scheme, grad, |e| {
+            (cells[e.c], Self::rot(e, grad[e.c]))
+        })
+    }
+
+    /// [`Self::convection`] of component `k` of a vector field with the cell values `values`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn vector_convection(
+        &self,
+        geom: &FvGeometry,
+        flux: &[f64],
+        values: &[Vec3],
+        k: usize,
+        bc: &[FaceCoeffs],
+        scheme: ConvScheme,
+        grads: &[Option<Vec<Vec3>>; 3],
+    ) -> FvMatrix {
+        let cells: Vec<f64> = values.iter().map(|v| v[k]).collect();
+        let grad = grads[k].as_ref().expect("an active component");
+        self.convection(geom, flux, &cells, bc, scheme, grad, |e| {
+            (Self::rot(e, values[e.c])[k], Self::partner_gradient(e, k, grads))
+        })
+    }
+
+    /// The factors of `limiter` for component `k` of a vector field, the partner cell's value in place of the face value of every
+    /// coupled face, as an internal face has its neighbour's.
+    pub fn vector_limiter(
+        &self,
+        geom: &FvGeometry,
+        values: &[Vec3],
+        k: usize,
+        bvals: &[f64],
+        grad: &[Vec3],
+        kind: crate::gradient::Limiter,
+    ) -> Vec<f64> {
+        let cells: Vec<f64> = values.iter().map(|v| v[k]).collect();
+        let mut bounds = bvals.to_vec();
+        for e in &self.faces {
+            bounds[e.f - geom.n_internal] = Self::rot(e, values[e.c])[k];
+        }
+        crate::gradient::limiter(geom, &cells, &bounds, grad, kind)
     }
 }
 

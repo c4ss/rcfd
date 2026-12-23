@@ -14,7 +14,7 @@
 //! (exact for linear fields); points of prescribed patches take their prescribed value (prescribed wins over
 //! fixed wins over slip where patches share a point) and points of slip patches are projected onto the slip planes.
 
-use crate::bc::{FixedValue, Profile, Symmetry};
+use crate::bc::{round_fixed_values, FixedValue, Profile, Symmetry};
 use crate::diffusion::laplacian;
 use crate::field::VectorField;
 use crate::geometry::FvGeometry;
@@ -63,6 +63,29 @@ pub fn smooth_displacement(
     prescribed: &[Vec3],
     method: SmoothingMethod,
     control: &SolveControl,
+) -> Result<SmoothingResult, String> {
+    smooth(geom, classes, prescribed, method, control, false)
+}
+
+/// [`smooth_displacement`] whose result does not depend on where the loops of the faces start: on a slip patch the coefficient
+/// `1 - n_k^2` is taken as zero below 1e-12 (F-1268, ADR 1353). It matters where the cells are tilted against that patch.
+pub fn smooth_displacement_rounded(
+    geom: &FvGeometry,
+    classes: &[PatchClass],
+    prescribed: &[Vec3],
+    method: SmoothingMethod,
+    control: &SolveControl,
+) -> Result<SmoothingResult, String> {
+    smooth(geom, classes, prescribed, method, control, true)
+}
+
+fn smooth(
+    geom: &FvGeometry,
+    classes: &[PatchClass],
+    prescribed: &[Vec3],
+    method: SmoothingMethod,
+    control: &SolveControl,
+    rounded: bool,
 ) -> Result<SmoothingResult, String> {
     let mesh = &geom.mesh;
     let patches = mesh.patches();
@@ -149,7 +172,10 @@ pub fn smooth_displacement(
         if !geom.active[k] {
             continue;
         }
-        let bc = d.boundary_coeffs(geom, k);
+        let mut bc = d.boundary_coeffs(geom, k);
+        if rounded {
+            round_fixed_values(&mut bc);
+        }
         let mut x: Vec<f64> = vec![0.0; n];
         let mut grad: Option<Vec<Vec3>> = None;
         for _pass in 0..6 {
