@@ -165,7 +165,7 @@ fn run_case_inner(
             format!("mesh has {} cells, limit is {}", sim.geom.n_cells(), limits.max_cells),
         );
     }
-    let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    let q = crate::dynmesh::check_case_mesh(case, &sim.geom.mesh);
     if let Some((r, i)) = rules {
         let facts = crate::rules::SimFacts::of(&sim);
         r.file(i, crate::rules::setup_diagnostics(case, &facts, &sim.geom.mesh, &q));

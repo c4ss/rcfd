@@ -794,7 +794,7 @@ fn run_point_inner(
             return;
         }
     };
-    let q = rcfd_mesh::quality::check_mesh(&sim.geom.mesh);
+    let q = crate::dynmesh::check_case_mesh(&case, &sim.geom.mesh);
     if let Some(r) = rules {
         let facts = crate::rules::SimFacts::of(&sim);
         r.file(

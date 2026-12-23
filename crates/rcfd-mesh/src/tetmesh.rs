@@ -5,7 +5,7 @@
 //! Delaunay refinement (circumcentre insertion) for radius-edge ratio and size, bistellar flips. Opt-in quality pass
 //! (`TetOptions::quality_sweeps`, ADR 0104): constrained circumcentre insertion, interior-vertex smoothing and flips,
 //! which removes the slivers and most radius-edge failures left next to the surface. A finished mesh with a face above the
-//! 85 degree limit of `check_mesh` is repaired round that face (`TetOptions::limit_face_angle`, ADR 1405). Deterministic.
+//! 85 degree limit of `check_mesh` can be repaired round that face (opt-in, `TetOptions::limit_face_angle`, ADR 1405). Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
 use crate::predicates::{insphere, orient3d};
@@ -44,8 +44,9 @@ pub struct TetOptions {
     /// tetrahedra over the radius-edge bound, interior-vertex smoothing and flips of interior tetrahedra with volume
     /// quality below 0.06. 0 (the default) leaves the output unchanged.
     pub quality_sweeps: usize,
-    /// Repair a finished mesh that has a face above 85 degrees non-orthogonality, the error limit of
+    /// Opt-in: repair a finished mesh that has a face above 85 degrees non-orthogonality, the error limit of
     /// [`crate::quality::check_mesh`] (ADR 1405). A mesh within the limit is not touched, nor is one made without `refine`.
+    /// `false` (the default) leaves every output unchanged.
     pub limit_face_angle: bool,
 }
 
@@ -59,7 +60,7 @@ impl Default for TetOptions {
             sliver_q: 0.03,
             max_steiner_factor: 100,
             quality_sweeps: 0,
-            limit_face_angle: true,
+            limit_face_angle: false,
         }
     }
 }
