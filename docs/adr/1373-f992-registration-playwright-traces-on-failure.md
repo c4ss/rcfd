@@ -169,6 +169,9 @@ environment, is not in it, because the window joins the recorder after the launc
 turns that off. The older ones expire 14 days after their run; deleting them earlier is the maintainer's choice. The job's **log** is public too and is
 not read by this check; GitHub masks its own secrets there.
 
+**One change to the design.** The check also allows the home folders `u`, `a`, `me`, `public` and `default`: the Studio's unit tests have
+the first three as placeholders in their source, which the report quotes. A person's folder of exactly one of these names would pass.
+
 ## Open questions for the maintainer
 
 1. **`responsiveness.spec.ts` without a trace.** (a) It stays so, and the acceptance reads "each failed test but those of `TRACE_OFF`"; (b) a new
