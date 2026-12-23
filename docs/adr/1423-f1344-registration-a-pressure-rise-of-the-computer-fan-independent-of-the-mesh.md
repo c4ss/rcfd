@@ -171,3 +171,38 @@ Built from the committed generator of F-1347 (`58749ef7d`, its code that of `b12
 | NZ | 1.2 | 108619 | 54.24 | 1.520 |
 
 All are within P3 (70 degrees, 4). P2 now asks for the cells of N1 to N4. The ratios of the length `(cells)^(1/3)` are 1.426, 1.412 and 1.417; the index keeps 1.414. The runs use the meshes of Linux, whose node positions are not bit-equal to these (ADR 1422); the build job prints its own angles and the addendum states them. N4 takes more than a minute and is measured in the hosted job, as N3.
+
+## Addendum 1 (2026-12-23): M-outlet, S1, S2, S3 and S3-L, stated only
+
+Hosted run 51384435043, `ubuntu-24.04`, four threads, harness of commit `56bfa025d`. By amendment 2 these runs decide nothing about done. N1 and N2 had ended when this was written and N3 and N4 were running; none of their results had been read. No measured data of this fan exist: nothing here is a validation.
+
+All five settled at 3000 iterations; the ranges over the last 1000 are at most 1e-5. The mass balance is at most 7e-12 and no flow comes back through the outlet.
+
+| Run | Cells | Angle (Linux) | Total rise [Pa] | Static rise [Pa] | Torque [N m] | Efficiency | False part | s per iteration |
+|---|---|---|---|---|---|---|---|---|
+| S1 | 28617 | 68.11 | 50.37 | 10.91 | 0.013229 | 0.7881 | 1.70 % | 0.36 |
+| S2 | 83364 | 66.00 | 49.50 | 10.51 | 0.012905 | 0.7939 | 1.24 % | 1.23 |
+| S3 | 233624 | 69.54 | 50.57 | 11.43 | 0.012973 | 0.8069 | 0.94 % | 3.80 |
+| S3-L | 233624 | 69.54 | 51.58 | 11.91 | 0.013057 | 0.8177 | 0.69 % | 4.48 |
+| M-outlet | 102420 | 67.39 | 49.97 | 10.90 | 0.012970 | 0.7975 | 0.99 % | 1.41 |
+
+S1 has 68.11 degrees here and 62.84 on Windows (section "Meshes"): a fault of `offset_seam` that ADR 1422, amendment 1, explains.
+
+**Index on S3 from S1, S2, S3** (ratio 1.414). No quantity runs one way with falling differences, so factor 3 and order 2 hold for all:
+
+| Quantity | S1 to S2 | S2 to S3 | Course | Index on S3 | Limit of G1, G2 |
+|---|---|---|---|---|---|
+| Total rise | -0.87 Pa | +1.07 Pa | turns back | 6.4 % | 3 % |
+| Wall torque | -2.5 % | +0.5 % | turns back | 1.6 % | 3 % |
+| Efficiency | +0.0058 | +0.0130 | one way, differences grow | 4.8 % | 3 % |
+| Static rise | -0.40 Pa | +0.91 Pa | turns back | 2.7 Pa | 2.08 Pa |
+
+**This family would have missed G1 and G2.** It is refined unevenly at the wall and its angle goes 68, 66, 69.5 degrees, so the index is not a clean measure of the error; it is not evidence that a better family fails too.
+
+| Row | Result |
+|---|---|
+| O1 M-outlet against T on M of ADR 1397 | static rise +3.60 Pa (7.30 to 10.90), total rise +0.24 Pa (+0.5 %), torque -0.06 %, efficiency +0.005; backflow 0. Expected +3 Pa and below 1 % |
+| F1 S2 against M-outlet (30 against 40 cells along the chord) | total rise -0.94 %, static rise -0.39 Pa, torque -0.50 %, efficiency -0.45 %. Expected below 1.5 % |
+| L1 S3-L against S3 | total rise +2.0 %, static rise +0.48 Pa, torque +0.65 %, efficiency +1.3 %; both settled; false part 0.69 against 0.94 %. Expected +2 %, +1 Pa, +0.7 %, +1.3 %: only the static rise differs, by half |
+
+The difference between the two schemes, 1.0 Pa in total rise, is as large as the step from S2 to S3. It is the same as on F of ADR 1397, with another outlet and an angle about one degree smaller, so neither of these seems to be its cause.
