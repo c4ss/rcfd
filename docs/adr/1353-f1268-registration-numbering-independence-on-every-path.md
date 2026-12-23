@@ -310,3 +310,24 @@ Decision: **partial** by the registered rule: K2 of the hinged body missed, and 
 ## Addendum 2 (2026-12-23): one follow-up is an item already
 
 The dropped `dynamic_mesh.six_dof.angular_velocity` of a hinged body or a body about an axis (amendment 5) is F-1278, registered in ADR 1330, which waits for the maintainer. The follow-up `six-dof-initial-angular-velocity` of addendum 1 is withdrawn, also from the proposal file. The other two stay.
+
+## Amendment 7 (2026-12-23, before the code and the run of K7 and K8): two rows asked for by the lead
+
+The lead accepted F-1268 as partial and asked for two more rows, each registered here and run once: a control on a hinged body whose strong coupling converges without the call, on a case not run before, and a compressible case through `Simulation::set_independent_of_numbering`. If both are met the item becomes done; the misses of K2, MU8 and MU9 stay on record as they are.
+
+**The files.** Those of K cannot show the cut (amendment 6). The second file of these rows also has each hexahedron, by a further random number, written upside down: its upper face first, seen from the other side. The cells, their order and the seed stay. Its first use then numbers the upper end of some edges between the lowest two levels first.
+
+- **K7**: the body of K6 (torsion spring) with the coupling tolerance `1e-4` instead of `1e-8`. The jump of the force by which the default run failed to converge on K was `8e-7` and `2e-6`, so the coupling should converge in every step without the call; `at_cap` stays at its default, which stops a run that does not. The body without the call has not run from a file.
+- **K8**: B from the files with `algorithm = "compressible"` (`hllc`, `tvd_van_leer`, `rk_order` 3, `cfl` 0.4), start `rho = p = 1`, `u = (0.3, 0, 0)`, slip walls all round, and the motion and smoothing of M; 10 steps.
+
+| Id | Check | Limit | Source | Estimate |
+| --- | --- | --- | --- | --- |
+| K7a | without the call both files run all 10 steps, each coupling converged | converged | the lead's word: a control that has a value | converged |
+| K7b | control: without the call, velocity of the two files | `>= 1e-9` | as K2 | 1e-4, from V1 X1 |
+| K7c | with the call: velocity; pressure | `<= 1e-12` each | the acceptance, as K1 | 1e-14 |
+| K8a | with the call: velocity; pressure; density | `<= 1e-12` each | the acceptance, as C1 | 1e-14 |
+| K8b | control: without the call, velocity | `>= 1e-9` | as K2 | 1e-6 |
+
+**Mutations.** MU9 against K7c. MU11, new: `Simulation::set_independent_of_numbering` leaves the cut of the compressible solver as it is, against K8a.
+
+Before the run only these are looked at, on a temporary test file: that the two cases are accepted, and how many edges between levels change their order. No step is taken. If a row misses, its limit stays, it becomes a known miss and the item stays partial.
