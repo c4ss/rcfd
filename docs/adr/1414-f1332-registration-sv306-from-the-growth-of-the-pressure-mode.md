@@ -232,3 +232,12 @@ Taken literally the registration ends the work. The limit of D1 was a threshold 
 > F-1332: partial. ADR 1414, 2026-12-23: stage 1 measured, without product code, the growth factor of the period-two pressure mode with Arnoldi's method on the solver with its flux held fixed (29 iterations). Held-out set: 1 of 23 verdicts wrong, against 6 for today's SV306; every shipped case silent, every fan passage of ADR 1377 on the right side. The registered limit on the design set is missed (3 of 19 silent, 2 allowed), so no rule was built.
 
 > Gap: SV306 is still the rule of angle and Reynolds number. Silent under the estimate: symmetry ramps of 58 and 60 degrees at viscosity 0.1, whose mode turns unstable only in the run (a third label, the sheared channel at 0.001, was wrong: it converges). Open: the lead's word on stage 2, and a cheap form: the full estimate takes about 100 s for 138192 cells and needs tight solves.
+
+## Addendum 3 (2026-12-23): corrections to addendum 2
+
+Checked against the logs; no verdict changes.
+
+- Of the 23 held-out runs that count the guard stopped **8**, 5 stood still and **10** converged (not 9, 5 and 9).
+- The product of successive pressure changes in the three real misses lies between -0.99 and -1.00 in most of the listed iterations, with single values up to -0.79. It is not -0.998 throughout.
+- "The largest share of convection among the cases that grow" was not measured. What holds: each has the lowest viscosity at which a case of its own mesh family was seen to grow.
+- After 20 vectors T, too, still says "settles" (0.974), beside C, C1 and G.
