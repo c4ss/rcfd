@@ -171,3 +171,76 @@ These starts used a profile of the passage after 20 iterations. Their pressures 
 ## Amendment 5 (2026-12-23): the chain job starts with a trial of its room
 
 The three later rooms ran with the far end of amendment 4, but the room of the chain itself did not. So the chain job first runs a trial (`F1339_RUN=trial`): 400 iterations of the passage and 400 of the room behind it. If either diverges or trips the guard of amendment 3, the job fails there and no registered run starts. The trial writes to a folder of its own; the chain does not continue from it, and its pressures are not used.
+
+## Addendum 1 (2026-12-23): results
+
+Hosted run 51379828298, all 13 registered runs, each made once. The trial of amendment 5 passed first. MU1 to MU4 were caught there: MU1, MU2 and MU4 by X1, MU2 also by P3, MU3 by P4. No measured data of this fan exist; nothing here is a validation.
+
+### The exchange
+
+| Round | Static rise into the room [Pa] | At the exit plane [Pa] | Torque [N m] | Backflow | Mean pressure of the jet in the room [Pa] | At its edge [Pa] |
+|---|---|---|---|---|---|---|
+| `exit/0` (cut passage, radial equilibrium) | | 19.52 | 2.97909e-3 | 0.01 % | | |
+| 1 | 9.63 | 8.09 | 2.89678e-3 | 34.6 % | -1.54 | -5.94 |
+| 2 | 22.71 | 18.64 | 2.97945e-3 | 2.3 % | -6.66 | -2.71 |
+| 3 | 16.66 | 14.03 | 2.89782e-3 | 17.6 % | -1.16 | -1.69 |
+| 4 | **18.71** | 15.67 | 2.90617e-3 | 12.8 % | -3.46 | -1.56 |
+| `exit/M` with the profile of round 4 | 18.78 | 15.74 | 2.99826e-3 | 17.2 % | | |
+
+The rise swings from round to round by +13.1, -6.1 and +2.1 Pa. The swing shrinks, but the exchange is not at rest.
+
+`exit/1` to `exit/4` are settled. `exit/0` missed the criterion by its residual (3.5e-4) and swings by 0.04 Pa. `exit/M` did not settle; its means contain the start of the run (range 6.6 Pa) and are weak. No room is settled by the criterion: the residual of the speed stays near 8e-4, while the pressure of the jet moves by at most 0.02 Pa. By the rule of the decision the exchange went on.
+
+### Checks
+
+| id | Limit | Result | Met |
+|---|---|---|---|
+| R1 | stated | with the duct (`design/C` of ADR 1412): 15.60 Pa, 2.90296e-3 N m, backflow 1.3 %. Into the room, last round: 18.71 Pa, 2.90617e-3 N m, 12.8 %. Difference +3.11 Pa (20 % of the duct's figure), torque +0.1 % | stated |
+| R2 | stated by the decision | rule 3, see below; provisional | open, because of E1 |
+| E1 | both changes `<= 1 %` within four rounds | torque 0.29 %; static rise 2.05 Pa, 6.3 % of the scale | **no** |
+| E2 | 0.98 to 1.02 | volume flow 1.0016 to 1.0557; angular momentum 1.0080 to 1.0249 | **no** |
+| E3 | `<= 1e-3` | at most 1.6e-7 | yes |
+| V1 `room/fine`, `room/large` | `<= 0.98 Pa` each | +0.83 and +0.55 Pa | yes |
+| V1 `room/turb` | stated | +0.90 Pa, does not matter | stated |
+| V2 | stated | static rise +0.07 Pa; torque +3.2 %, matters | stated |
+| X1, X2, P1 to P4 | as said | pass on the hosted machine | yes |
+
+E2 is worst where air flows back through the plane: 1.056 follows round 1 with its 35 %. The means over the rings lose more there.
+
+### The expectation is refuted
+
+I expected 30 Pa. The result is 18.7 Pa, below the 22.8 Pa at which, by amendment 1, the explanation itself counts as refuted. Its second sign does not show: the pressure at the edge of the jet differs from the room's by 1.6 Pa, less than 3.
+
+What the numbers show, read afterwards and not registered: the pressure does stand near the room's at the edge of the jet, but it is hardly lower inside. The formula of the first section, put on the profile that the passage really sends into the room, gives 3.5 to 6.0 Pa of recovery and not 15.0. The 15.0 came from the solution **with** a duct. Without the duct air flows back along the hub, and the profile is another one.
+
+**The short form is refuted with it.** On the outlet of `design/C` the pressure at the casing is 13.7 Pa above the mean, so the short form gives 29.3 Pa, 10.6 Pa more than into the room.
+
+### What a designer should use
+
+- By the registered decision rule 3 applies: the duct is off by 3.1 Pa and the short form by 10.6 Pa, both more than 0.98 Pa. It stays rule 3 with the value of round 3 (16.66 Pa, 1.06 Pa from the duct), and with the largest change of V1. **So neither way of reading the duct replaces the room.**
+- This answer is provisional. E1 is missed, and the margin at round 3 is thin.
+- The two domains are a test harness and no function of the program. Until that changes: use the duct with radial equilibrium, always with the same length, **to compare** fans. Do not take its static rise as the rise into a room, and do not add the pressure at the casing.
+
+### Deviations and weak points
+
+- **V1 compares with `room/4`, which had the profile of `exit/3`, while the three variations had that of `exit/4`.** The registration did not see this. The changes of V1 therefore contain one more round of the exchange. Among themselves the three lie within 0.34 Pa.
+- **The mean over the last 1000 iterations contains the start of a run that converges early.** `exit/1` ended at iteration 926 and `exit/3` at 1045. Their exit-plane rise is 8.09 and 14.03 Pa as a mean, 7.94 and 13.99 Pa at the end. The harness does what amendment 1 says; the rule was badly chosen. For `exit/4` both are 15.67 Pa. The effect is far below the swing of the exchange.
+- `exit/M` ran its 4000 iterations without settling.
+- After the chain two runs went at a time in place of four, because other runs shared the machines.
+- The rest is as in ADR 1412: on mesh C the static rise with the duct is not converged with the mesh either (15.6, 15.9 and 21.2 Pa on C, M and F). The two set-ups are compared on the same mesh C.
+
+**Not run:** nothing that was registered.
+
+**Decision by the rule: partial.** E1 and E2 are missed, so R2 is not finally answered.
+
+Actual size: partial; 0; 13; 0; 250000
+
+### For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1413, 2026-12-23, partial: the small 120 mm fan blowing into a free room, computed as two domains that exchange profiles at the frame's exit plane (mesh C, upwind). Static rise into the room 18.7 Pa after four rounds against 15.6 Pa with the short duct and radial equilibrium; torque the same within 0.2 percent; backflow 13 against 1.3 percent. The exchange did not come to rest: the last round still moved the rise by 2.1 Pa. The expected 30 Pa, the duct's result read with the pressure at the casing, is refuted. A finer room, a larger room and more turbulence each move the pressure behind the fan by less than 1 Pa. By the registered rule neither duct reading replaces the room; the two domains exist only as a test harness. No validation, no measured data, no default changed.
+
+Gap: The exchange between passage and room is not at rest after four rounds (9.6, 22.7, 16.7, 18.7 Pa; limit 0.33 Pa between rounds), and the means over the rings lose more than 2 percent of volume flow or swirl in some rounds. So the difference to the duct, about 3 Pa, is not a settled number.
+
+Follow-up, with its acceptance in `docs/roadmap/proposals/1413-F-1339.json`: Bring the exchange between fan passage and room to rest.

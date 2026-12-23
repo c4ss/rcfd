@@ -41,8 +41,12 @@ centrifugal = true
 
 All keys are in the [case schema](case-schema.md).
 
-This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow, and which outlet
-fits it has not been examined here.
+This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow. For the small fan
+it was computed once, with the room as a second domain
+([ADR 1413](adr/1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md)): the static rise into the room was
+18.7 Pa, 3 Pa more than with the short duct, at the same torque. That computation had not come to rest, so take the 3 Pa as a sign
+and not as a correction. No case file can do it today. So use the duct **to compare** fans, always with the same length, and do not
+quote its static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
 
 ## How the cycle shows in the monitors
 
