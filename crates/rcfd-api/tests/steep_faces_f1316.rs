@@ -200,8 +200,12 @@ fn ends(text: &str) -> String {
 #[test]
 fn v1_the_guard_names_face_flux_on_steep_faces_and_keeps_its_text_elsewhere() {
     // SV306 is silent for the second one (ADR 1393, amendment 1): the guard looks at the angle alone
-    for (nu, warned) in [("0.5", true), ("0.1", false)] {
-        let text = ramp("60.0", nu, "simplec", "gradient");
+    for (nu, algorithm, warned) in [
+        ("0.5", "simplec", true),
+        ("0.1", "simplec", false),
+        ("0.5", "simple", false),
+    ] {
+        let text = ramp("60.0", nu, algorithm, "gradient");
         assert_eq!(sv306(&sim(&text)).is_some(), warned);
         let steep = ends(&text);
         assert!(
