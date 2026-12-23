@@ -996,7 +996,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (115)
+## Quality, docs and validation (118)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1067,8 +1067,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0824](0824-f885-registration-the-lag-of-the-kept-convection-gradient-its-arms-a-corrected-variant-and-check-h.md) | F-885 registration: the lag of the kept convection gradient, its arms fixed in advance, a corrected variant, then check H | REGISTERED | 2026-11-27 | 1 | F-885 | done |
 | [0827](0827-f879-registration-check-h-class-torque-and-pressure-rise-in-time.md) | F-879 registration: check H's class from ADR 0824's records, torque and pressure rise in time, and what it means for F-870 | REGISTERED | 2026-11-27 | 1 | F-879 | done |
 | [0831](0831-f870-registration-time-march-to-a-settled-state-on-b1.md) | F-870 registration: FAN-01 design point, a time march to a settled state on B1 at two steps, and the compared quantities read from it | REGISTERED | 2026-11-27 | 2 | F-870 | partial |
+| [1022](1022-f969-registration-laminar-step-re800-in-the-gate.md) | (F-969): never merged, superseded by [ADR 1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md), kept as a record | REGISTERED | 2026-12-05 | 1 | F-969 | todo |
 | [1023](1023-f970-registration-blasius-plate-checks-in-the-gate.md) | F-970 registration: the laminar flat plate against Blasius, ADR 0060's checks B1 to B4 as registered successors in a test the gate runs | REGISTERED | 2026-12-05 | 1 | F-970 | partial |
 | [1024](1024-f966-registration-second-order-wall-force-integral.md) | F-966 registration: a second-order wall force integral as an option of rcfd-post | REGISTERED | 2026-12-05 | 1 | F-966 | done |
+| [1026](1026-f969-registration-s2-s3-on-the-ratio-2-sequence-in-the-gate.md) | (F-969): never merged, superseded by [ADR 1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md), kept as a record | REGISTERED | 2026-12-05 | 0 | F-969 | todo |
 | [1027](1027-f967-registration-sa-relax-nut-on-the-flat-plate-and-the-stalled-residuals.md) | F-967 registration: steady Spalart-Allmaras with relax_nut = 1.0 on the flat plate, and the stalled residuals at 13 and 16 degrees | REGISTERED | 2026-12-05 | 1 | F-967 | done |
 | [1034](1034-f967-registration-adr-1027-checks-run-again-unamended.md) | F-967 registration: the checks of ADR 1027 run again unamended | REGISTERED | 2026-12-05 | 1 | F-967 | done |
 | [1038](1038-f968-registration-adopt-f288-a-n-ends-when-it-adopts-a-paused-decoy.md) | F-968 registration: adopt_f288 A-N ends when it adopts a paused decoy | REGISTERED | 2026-12-05 | 1 | F-968 | done |
@@ -1115,6 +1117,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1337](1337-f1204-f875-registration-the-rotating-beam-with-elements-of-one-shape.md) | F-1204 and F-875 registration: the rotating beam against the published table, with elements of one shape | REGISTERED | 2026-12-22 | 1 | F-875 | partial |
 | [1362](1362-f1084-registration-a-sprung-flap-in-a-stream-against-its-own-moment-curve.md) | F-1084 registration: a sprung flap in a stream against the solver's own moment curve | REGISTERED | 2026-12-22 | 3 | F-1084 | done |
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
+| [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
 ## Records with no item in the file name (290)
 
