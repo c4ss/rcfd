@@ -156,3 +156,8 @@ The follow-ups have numbers: F-1303 cancel inside the pressure-lag estimate, F-1
 B2 failed: 6 of 10 replies equal, 6 refusals instead of 5, and the paths under `runs/` different. Both causes are in the test.
 The mask looked for run ids of the form `r-00000000-000000-xxxx`; the true form is `r-00000000T000000-xxxx`, so no id was masked, and the four replies that differ do so in the run id. The `new_case` by settings had no boundaries, so the base and the branch both refused it by the check, which also made the later start with an existing case test nothing.
 `b2_corrected_...` has the true form of the id and a case with its two boundaries. Everything else, the comparison and the limit (all equal, 5 refusals) stay as registered. The first B2 stays in the file as an ignored record.
+
+## Amendment 6, 2026-12-23 (after the mutation runs, before the run of X10): X9 left a point of no return standing
+
+X9 survived M5. It removes the points of no return at the edit lock and at the temp file, but the lock makes its folder through `atomic::mkdirs`, which has one of its own and is called first. So under X9 the first point of no return still comes before any change. X9 stays recorded as survived. **X10** is X9 without the one in `mkdirs` too, so that the first is at the journal, after the file was replaced; M5 must fail.
+X10 shows whether M5 can see a torn write; it does not take the place of X9 in the decision rule.
