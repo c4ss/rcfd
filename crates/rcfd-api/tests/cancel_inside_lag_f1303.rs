@@ -7,12 +7,12 @@ use rcfd_api::runctl::check_only;
 use rcfd_api::sim::Simulation;
 use std::time::{Duration, Instant};
 
-/// The time step is long enough for SV301, so a check makes the whole estimate (ADR 1384 amendment 7).
+/// The time step is long enough for SV301, so a check makes the whole estimate (ADR 1384 amendments 7 and 8).
 const PISO: &str = r#"title = "f1303 transient cavity"
 [mesh]
 generator = "cavity_2d"
-nx = 160
-ny = 160
+nx = 80
+ny = 80
 [physics]
 nu = 0.01
 [boundaries.lid]
@@ -26,7 +26,7 @@ time_advance = "iterative"
 n_correctors = 2
 corrector_control = "fixed"
 pressure_lag_check = "warn"
-dt = 0.2
+dt = 0.8
 end_time = 1.0
 "#;
 

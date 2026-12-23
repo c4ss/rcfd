@@ -187,3 +187,9 @@ F-1335 (ADR 1408) is on that branch: a check now ends its pressure-lag estimate 
 A4 by amendment 6 ran once on the merged tree (e68f380a1) and met its limit, but closely: longest stop 248 ms, limit 362 ms, estimate 1.45 s, on a machine at 100 % load. A stop on a loaded machine takes about as long as a tenth of so short an estimate, so the test could fail later without a fault in the code.
 
 - **A4b.** The same test with `dt = 0.2` instead of 0.002. SV301 is given for this case (amplification 1.78, found with `rcfd run --check-only`), so the check makes all 60 iterations and a cancel has more to wait for; the check takes about five times as long. The limit stays a quarter of the estimate a check makes, and at least 10 of 20 cancels must stop it. A4b takes the place of A4 in the test file and in the decision; it was never on main. Y1 must fail it.
+
+## Amendment 8 (2026-12-23, after the runs of A4b, before the corrected run)
+
+A4b ran once with and once without the looks, at 100 % load. It met its limit (longest stop 110 ms, limit 3475 ms) and Y1 failed it (16 529 ms, limit 3274 ms), but it took 169 s, and rule 7 asks for at most about two minutes in a test of the suite.
+
+- **A4c.** The same test on 80 x 80 cells with `dt = 0.8`. SV301 gives the same amplification, 1.78, so all 60 iterations are made on a quarter of the cells. Limit and count stay. A4c takes the place of A4b. Y1 must fail it.
