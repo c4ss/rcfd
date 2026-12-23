@@ -229,7 +229,7 @@ Limits:
 * The mesh face does not move: the wall velocity is a transpiration velocity (displacements small against the cell size
   and the wavelength). Mass crosses the face and returns when the wall returns, so the totals of the solver are not
   conserved to round-off with a wall.
-* Checked at normal incidence and at 30 degrees (@O30@); gas at rest; Cartesian
+* Checked at normal incidence and at 30 degrees (ADR 1429: magnitude within 0.26 percent, phase within 1.0e-3 rad); gas at rest; Cartesian
   grids.
 * Together with a sponge layer only through `CompressibleSolver::set_sponge_with_walls`, after the walls (F-330, ADR 1429;
   a case file does this by itself): the step then advances the gas, the memories of the sponge and the wall with the same
