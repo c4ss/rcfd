@@ -125,6 +125,20 @@ pub fn schema() -> Schema {
                 .doc("Keep the old flux and its Rhie-Chow defect on the interface faces in a step in which the rotor does not turn (F-1257, ADR 1327; the opt-in of ADR 1292): a rotor at rest is then the run without [mesh.sliding]. A turning step is the same with and without it; the first turning step after a rest gets a pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst; no effect with [dynamic_mesh.wall_displacement]. Not with the planar slider, solver.rhie_chow.step_consistent or time_advance = fractional_step. false = as before"),
         )
         .field(
+            "carry_interface_defect",
+            Schema::boolean(false)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Give the new interface faces of every step the old Rhie-Chow defect of the faces they overlap, per area (F-1289, ADR 1356; the opt-in of ADR 1340). With keep_interface_flux too, a rotor that starts smoothly after a rest has no pressure pulse that grows as 1/dt. On the annulus and sector pairs, with euler or bdf2, laminar or k_omega_sst. Not with the planar slider, [dynamic_mesh.wall_displacement], solver.rhie_chow.step_consistent or time_advance = fractional_step. false = the defect is dropped"),
+        )
+        .field(
+            "sector_as_annulus",
+            Schema::boolean(false)
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("Give the periodic faces of a sliding sector what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect (F-1293, ADR 1357; the two opt-ins of ADR 1350). The sector then equals the full annulus to the solvers' tolerance with convection = upwind, central or blended and, for k_omega_sst, turbulence.periodic_seam.diffusivity = pair; the warning SV304 names the settings with which it does not. Sector pairs with solver.periodic_partner = implicit only. Not with solver.gradient_equations.momentum or pressure, the consistent correctors with non_orthogonal_correctors > 0, time_advance = fractional_step, keep_interface_flux or carry_interface_defect. false = as before"),
+        )
+        .field(
             "pressure",
             Schema::object()
                 .optional()
@@ -382,6 +396,8 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         out.push(refused("solver.time_scheme", &format!("solver.time_scheme = \"{ts}\"")));
     }
     out.extend(check_keep_interface_flux(case));
+    out.extend(check_carry_interface_defect(case));
+    out.extend(check_sector_as_annulus(case, generator == SECTOR_GENERATOR));
     // F-1044, ADR 1294 D1: only the walls of [dynamic_mesh.wall_displacement] deform beside the sliding
     if super::get_b(case, "dynamic_mesh.enabled") && !sliding_deforming::present(case) {
         out.push(refused("dynamic_mesh.enabled", "a dynamic mesh"));
@@ -517,6 +533,156 @@ fn check_keep_interface_flux(case: &Case) -> Vec<Diagnostic> {
             format!("keep_interface_flux = true together with {what} is not available (ADR 1292); remove keep_interface_flux or that setting"),
         )
     })
+    .collect()
+}
+
+/// Path of the key that carries the interface defect over the turning steps (F-1289, ADR 1356).
+const CARRY_INTERFACE_DEFECT: &str = "mesh.sliding.carry_interface_defect";
+
+/// `carry_interface_defect = true` with what ADR 1340 D7 refuses (ADR 1356 D2), each at the key; the registry condition
+/// `sl_carry_interface_defect` says the same. A run with deforming walls never reaches the library's switch.
+fn check_carry_interface_defect(case: &Case) -> Vec<Diagnostic> {
+    if !super::get_b(case, CARRY_INTERFACE_DEFECT) {
+        return Vec::new();
+    }
+    [
+        (is_planar(case), "the planar slider (mesh.generator = \"box_2d\")"),
+        (
+            sliding_deforming::present(case),
+            "deforming rotor walls ([dynamic_mesh.wall_displacement])",
+        ),
+        (
+            super::get_b(case, "solver.rhie_chow.step_consistent"),
+            "solver.rhie_chow.step_consistent = true",
+        ),
+        (
+            get_s(case, "solver.time_advance") == "fractional_step",
+            "solver.time_advance = \"fractional_step\"",
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            CARRY_INTERFACE_DEFECT,
+            format!("carry_interface_defect = true together with {what} is not available (ADR 1340); remove carry_interface_defect or that setting"),
+        )
+    })
+    .collect()
+}
+
+/// Path of the key that makes a sliding sector equal the full annulus (F-1293, ADR 1357).
+const SECTOR_AS_ANNULUS: &str = "mesh.sliding.sector_as_annulus";
+
+/// Whether the case asks for a sector that equals the full annulus.
+pub(super) fn sector_as_annulus(case: &Case) -> bool {
+    super::get_b(case, SECTOR_AS_ANNULUS)
+}
+
+/// `sector_as_annulus = true` where it does not apply or cannot hold (ADR 1357 D2, D4), each at the key; the registry condition
+/// `sl_sector_as_annulus` says the same.
+fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
+    if !sector_as_annulus(case) {
+        return Vec::new();
+    }
+    let on = |path: &str| super::get_b(case, path);
+    [
+        (!sector, "a pair that is not a sector"),
+        (
+            !crate::turb::implicit_partner(case),
+            "solver.periodic_partner = \"lagged\"",
+        ),
+        (
+            on("solver.gradient_equations.momentum"),
+            "solver.gradient_equations.momentum = true",
+        ),
+        (
+            on("solver.gradient_equations.pressure"),
+            "solver.gradient_equations.pressure = true",
+        ),
+        (
+            on("solver.consistent_correctors.enabled") && super::get_i(case, "solver.non_orthogonal_correctors") > 0,
+            "solver.consistent_correctors and solver.non_orthogonal_correctors > 0",
+        ),
+        (
+            get_s(case, "solver.time_advance") == "fractional_step",
+            "solver.time_advance = \"fractional_step\"",
+        ),
+        (on(KEEP_INTERFACE_FLUX), "keep_interface_flux = true"),
+        (on(CARRY_INTERFACE_DEFECT), "carry_interface_defect = true"),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|(_, what)| {
+        at(
+            SECTOR_AS_ANNULUS,
+            format!("sector_as_annulus = true together with {what} is not available (ADR 1357); remove sector_as_annulus or change that setting"),
+        )
+    })
+    .collect()
+}
+
+/// The settings of a case with `sector_as_annulus = true` that keep its sector from being the annulus (ADR 1357 D6): each path,
+/// what the periodic faces do with it, the value (as TOML) that would keep the promise with the others that do, and the measured
+/// difference (ADR 1357 W4).
+pub(crate) fn sector_not_annulus(case: &Case) -> Vec<[&'static str; 4]> {
+    if !present(case) || !sector_as_annulus(case) {
+        return Vec::new();
+    }
+    // a periodic face takes the central correction, or none, whatever the scheme
+    let other = |path: &str| !matches!(get_s(case, path).as_str(), "upwind" | "central" | "blended");
+    let scheme = "the periodic faces do not take this scheme; upwind, central and blended are the same on both";
+    let sst = get_s(case, "turbulence.model") == "k_omega_sst";
+    [
+        (
+            other("solver.convection"),
+            [
+                "solver.convection",
+                scheme,
+                "\"central\" (or \"upwind\", \"blended\")",
+                "2.8e-3 of the rotor speed with linear_upwind, the default, and up to 1.8e-2 with the other schemes",
+            ],
+        ),
+        (
+            get_s(case, "solver.viscous_stress") == "full",
+            [
+                "solver.viscous_stress",
+                "the full viscous stress is not the same on the periodic faces",
+                "\"laplacian\"",
+                "1.0e-2 of the rotor speed",
+            ],
+        ),
+        (
+            super::get_b(case, "solver.consistent_correctors.enabled"),
+            [
+                "solver.consistent_correctors.enabled",
+                "the consistent correctors are not the same on the periodic faces",
+                "false",
+                "3.7e-5 of the rotor speed",
+            ],
+        ),
+        (
+            sst && get_s(case, crate::turb::PERIODIC_SEAM_KEY) != "pair",
+            [
+                crate::turb::PERIODIC_SEAM_KEY,
+                "a periodic face takes the diffusivity of one side, an internal face the mean of both",
+                "\"pair\"",
+                "4.8e-5 of the rotor speed",
+            ],
+        ),
+        (
+            sst && other("turbulence.convection"),
+            [
+                "turbulence.convection",
+                scheme,
+                "\"upwind\" (or \"central\", \"blended\")",
+                "with linear_upwind 7.8e-3 of the largest omega and 7.5e-6 of the rotor speed",
+            ],
+        ),
+    ]
+    .into_iter()
+    .filter(|x| x.0)
+    .map(|x| x.1)
     .collect()
 }
 
@@ -1169,9 +1335,19 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         sim.set_sliding_keep_interface_flux(true)
             .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
     }
+    // F-1289, ADR 1356 D1: and this one
+    if super::get_b(case, CARRY_INTERFACE_DEFECT) {
+        sim.set_sliding_carry_interface_defect(true)
+            .map_err(|e| diag(CARRY_INTERFACE_DEFECT, e))?;
+    }
     // F-1067, ADR 1314: the motion's implicit coupling
     if let Some(run) = sim.sliding.as_mut().filter(|_| coupling.is_some()) {
         run.set_coupling(coupling).map_err(|e| diag(MOTION, e))?;
+    }
+    // F-1293, ADR 1357 D1: the two opt-ins of ADR 1350
+    if let Some(s) = sim.pimple_solver_mut().filter(|_| sector_as_annulus(case)) {
+        s.settings.coupled_non_orth = true;
+        s.settings.sliding_seam_ddt = true;
     }
     Ok(sim)
 }

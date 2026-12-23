@@ -360,7 +360,7 @@ pub fn drive(
                 "warning",
                 seq,
                 t0.elapsed().as_secs_f64(),
-                json!({"message": "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC without turbulence, and transient laminar PISO/PIMPLE without energy, scalars or statistics)"}),
+                json!({"message": "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC, and transient PISO/PIMPLE without energy, scalars or statistics, each laminar or with k_epsilon or k_omega_sst)"}),
             ));
             return;
         }
@@ -405,7 +405,7 @@ pub fn drive(
     };
     let mut steps = 0usize;
     let mut pending: Option<Value> = None;
-    let outcome = loop {
+    let mut outcome = loop {
         if should_stop() {
             break finish("interrupted", exit::INTERRUPTED, "stop requested".into());
         }
@@ -589,6 +589,12 @@ pub fn drive(
         // ADR 0373 D2: no step was taken; the store of the base lattice, as before F-476
         store = open_deferred_store(&lock_sim(sim), opts, &mut seq, outcome.elapsed_s, sink);
     }
+    // F-1315, ADR 1387: a run that ends with grown residuals says so in its reason, which every reader of the outcome shows
+    let growth = lock_sim(sim).residual_growth().cloned();
+    let growth = growth.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(g) = &growth {
+        outcome.reason = format!("{}; {}", outcome.reason, g.message(true));
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -604,6 +610,9 @@ pub fn drive(
     if let Some(c) = lock_sim(sim).corrector_summary() {
         // ADR 0156 D4: only with solver.corrector_control = "adaptive"
         body["correctors"] = c;
+    }
+    if let Some(g) = growth {
+        body["residual_growth"] = g.to_json(true);
     }
     if outcome.state == "diverged" {
         // machine-readable record of the guard trip (ADR 0077)

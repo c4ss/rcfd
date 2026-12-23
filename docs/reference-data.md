@@ -2841,3 +2841,27 @@ The last two sources were read after the runs, to judge the result; no limit res
 | v, Re 400 and 1000 | Ghia, Ghia and Shin (1982), Table II, `validation-data/reference/w31c_ghia1982_v_centerline_read.csv` (three secondary copies, ADR 0064) | compared at 14 and 15 interior points, limit 0.02 of the lid speed. Not used: Re 400, x = 0.9063 (-0.23827), a misprint; rcfd gives -0.3847 (n = 80) and -0.3885 (n = 160) there |
 | v, Re 1000, next to spectral values | University of Bonn, NaSt3DGP applications page, https://www.ins.uni-bonn.de/media/public/u/griebel/NaSt3DGP/applications.html, second table (read): columns Ghia et al. and Botella and Peyret, Computers and Fluids 27 (1998) 421-433, origin of x at the other wall (secondary copy; the paper was not read) | Ghia against the spectral values: 0.0185 at x = 0.9453, 0.0182 at 0.9531, 0.0170 at 0.9609, 0.0140 at 0.9688, 0.0109 at 0.9063. This copy also has Ghia's value at x = 0.9063 as -0.5155 |
 | v, Re 1000, on 601 x 601 points | Erturk, Corke and Gokcol, Int. J. Numer. Meth. Fluids 48 (2005) 747-774, arXiv:cs/0411047v3, Table 7 (read) | v(0.955) = -0.3400, v(0.940) = -0.4417, v(0.910) = -0.5263; agrees with the spectral column within 0.0012 where interpolated to Ghia's points from 0.8594 to 0.9688 |
+
+## F-969 laminar step of expansion ratio 2 at Re_D 800: two primary sources and their inlets (ADR 1379)
+
+Recorded 2026-12-23 for [ADR 1379](adr/1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md). Erturk's paper and the MFIX-Exa tutorial were read that day
+from open copies; the rows above that say Erturk's original was not read describe the time before. Lengths are in step heights h; Re_D = U_mean 2 h_i / nu. All are computed values, none is measured.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Reattachment x_r/h at Re_D 800 with an inlet channel of 20 h, outlet at 300 h, 101 points across the channel | E. Erturk, Comput. Fluids 37 (2008) 633, Table 5 p. 646 and Table 8 p. 649; set-up section 3, p. 636 (read) | 11.834; upper wall: separation 9.476, reattachment 20.553; `crates/rcfd-api/tests/bfs_step_re800_f969.rs` (M1) |
+| Reattachment without an inlet channel (Gartling's problem: the parabola on the upper half of the plane of the step, outlet at 60 h) | MFIX-Exa documentation, NETL, tutorial "Steady flow over a backward-facing step", commit 8cacffdb, table "Lower-wall eddy vs. mesh resolution" (read; its own runs) | L_1 = 4.9546, 5.8432, 6.0420, 6.0869, 6.0951 channel heights on 16, 32, 64, 128, 256 cells across the channel; Richardson 6.097, that is 12.194 h (M2) |
+| The values of other authors at Re_D 800: Gartling 12.20, Gresho et al. 12.20, Keskar and Lyn 12.19, Grigoriev and Dargush 12.18, Guj and Stella 12.05, Kim and Moin 11.90, Barton 11.51, Rogers and Kwak 11.48 | quoted in Erturk's Table 8, p. 649 (read there; the originals not read) | the same as in arXiv:2507.16509, Table 2, for these eight |
+| Why the published values spread by 6 % | Erturk, section 4: Gartling used no inlet channel; Cruchaga's runs without a channel agree with Gartling, those with one with Erturk | the two groups are compared apart, each with its inlet |
+
+## F-678 consistent mass of warping sections with a shear-centre offset (ADR 1389)
+
+Recorded 2026-12-23 for [ADR 1389](adr/1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md). It replaces the *measured* values of
+F-673 above, which belong to the old mass; the references of F-673 stay. Section of ADR 0553, `L = 3`, forks, steel, `kappa = 5/6`.
+
+| Quantity | Value | Source |
+|---|---|---|
+| Kinetic energy with both offsets: centroid at `v_s + z_0 phi`, `w_s - y_0 phi`; polar inertia about the shear centre `rho (I_y + I_z + A (y_0^2 + z_0^2))` | derived; the coupling for one offset agrees with Hashemi and Richard (2000), doi 10.1016/S0045-7949(00)00012-2, eqs. (1), (2) (read, first author's copy) | ADR 1389 |
+| Two offsets, `y_0 = 0.03`, `z_0` of the section: lowest two `omega^2` of the first sine | 2.28723722481e4, 6.40375122619e4, from the closed 5 x 5 frequency equation | ADR 1389, numpy |
+| Measured, 8 / 16 / 32 / 64 elements: `omega_0` above `omega_T = 152.755814868645` | 2.6e-5 / 4.2e-6 / 9.2e-7 / 2.2e-7 (old mass 2.1e-3 / 5.2e-4 / 1.3e-4 / 3.2e-5) | ADR 1389 |
+| Measured, 16 elements, half the buckling load at the shear centre / centroid / flange 1 | `omega` 166.490009 / 161.053479 / 168.571223, 1.85e-3 / 1.86e-3 / 1.85e-3 below the references of ADR 0597 | ADR 1389 |

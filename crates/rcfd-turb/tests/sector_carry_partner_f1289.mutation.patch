@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sector_carry_partner_f1289 w2_w3_w4_the_sector_that_carries_is_near_the_ring
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index cbaf9f953..069a8bfe7 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1007,7 +1007,7 @@ impl MeshTechnique for SlidingJoin {
+                         .carry(&sector_defect(&g, cur, &s.phi, &s.u.values))
+                         .ok_or("the sliding join: the interface faces do not fit the old mesh")?;
+                     if !self.kept {
+-                        by.put(&d, &mut st.old_defect);
++                        by.put(&vec![0.0; d.len()], &mut st.old_defect);
+                     }
+                     Some((by, d))
+                 } else {

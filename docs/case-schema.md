@@ -595,6 +595,18 @@ turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a r
 same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
 `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
 
+A rotor that turns (F-1289, ADR 1356, ADR 1340): `carry_interface_defect` (a boolean of `[mesh.sliding]`, default `false`). With `true`, every step gives its new interface
+faces the old Rhie-Chow defect of the faces they overlap. Together with `keep_interface_flux = true` a rotor that starts smoothly after a rest has no pressure pulse that grows as
+`1/dt`. It runs on the annulus and sector pairs with `"euler"` and `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider,
+`[dynamic_mesh.wall_displacement]`, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`. What it does to the accuracy of a turning run:
+[the topic page](dynamic-mesh.md#the-defect-carried-over-a-turning-step-f-1258-adr-1340-the-case-key-f-1289-adr-1356).
+
+A sector that equals the full annulus (F-1293, ADR 1357, ADR 1350): `sector_as_annulus` (a boolean of `[mesh.sliding]`, default `false`). With `true`, the periodic faces of a sector
+pair get what the same faces have on the full annulus: the non-orthogonal correction and, on the side seams, the old Rhie-Chow defect. It needs `solver.periodic_partner = "implicit"`, and the two runs
+agree with `solver.convection` `"upwind"`, `"central"` or `"blended"` and, with k-omega SST, `turbulence.periodic_seam.diffusivity = "pair"`; the warning `SV304` names the settings with which they do not. A located error at the key: a pair that is no sector, the lagged partner, `solver.gradient_equations.momentum` and `.pressure`, the consistent correctors
+with `non_orthogonal_correctors > 0`, `solver.time_advance = "fractional_step"`, `keep_interface_flux` and `carry_interface_defect`. How near the two runs come:
+[the topic page](dynamic-mesh.md#a-sector-that-equals-the-full-annulus-f-1284-adr-1350-the-case-key-f-1293-adr-1357).
+
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
 with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments
@@ -1150,8 +1162,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   Reports: `mass_flow` (kg/s through the patch of the mesh, positive out), `heat_flow` (W, conduction, positive out),
   averages, probes. Monitors: `res_u`, `res_p`, `res_T`, `continuity`.
 * Transient (ADR 0009): `solver.algorithm = "pimple"` advances the variable-density equations in time with
-  `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (second order, Euler
-  first step), including the density time derivative in continuity, momentum and energy. Each time step runs
+  `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
+  first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
   SIMPLE-inner iterations until the largest of `|dP|/max P`, `|dT|/max T` and `|du|/max(sound speed)` between two
   inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
@@ -1266,6 +1278,30 @@ compressive members can stall in a limit cycle of the limiter switching (ADR 001
 **Time scheme** `solver.time_scheme = "bdf2_bounded"`: per cell, BDF2 blended towards implicit Euler by the ratio of the
 last two backward difference quotients, so a temporal extremum or an accelerating front falls back to the monotone Euler
 (project-defined, no verified source, ADR 0016 D1).
+
+**Order in time** of `solver.time_scheme = "bdf2"`. The scheme is second order, a run need not be. Measured with laminar
+constant-density `piso` and `pimple` runs (ADR 0822, ADR 1382); other solvers were not measured:
+
+| Case, settings | Order |
+| --- | --- |
+| Taylor-Green vortex, 16, 32, 64 cells a side, ten outer iterations | 1.02, 1.45, 2.04 |
+| the same, 16 cells, `solver.rhie_chow.step_consistent = true` | 2.02 |
+| the same vortex, 32 cells, `piso` with the defaults | 1.79; with `step_consistent` 1.80 |
+| annulus one cell deep between `symmetry` planes, 144 x 64 cells, `piso` with the defaults | 1.47; with `step_consistent` 1.47 |
+| the same annulus, `solver.component_diagonal = "corrected"` | 2.28 |
+| the same annulus, `pimple`, two outer iterations, no relaxation, `"corrected"`, at rest; turning as a whole | 1.96; 2.00 |
+
+What to do:
+
+* With `symmetry` planes, set `solver.component_diagonal = "corrected"` first. With the default the planes brake the flow
+  along them, and a smaller step does not cure that: in the annulus above the velocity was off by 20 percent at the
+  smallest step.
+* On coarse meshes the default face flux adds an error that is first order in the step and falls with the square of the cell
+  size. `solver.rhie_chow.step_consistent = true` removes it. It shows only when the outer iterations are enough: with one
+  outer iteration the splitting of velocity and pressure can hide the gain, as in the third row.
+* To see the order of your own run, run it with `dt`, `dt/2` and `dt/4` to the same time and compare a value `Q`:
+  `(Q(dt) - Q(dt/2)) / (Q(dt/2) - Q(dt/4))` is about 4 for second order and about 2 for first order. A ratio of 4 does not
+  show that the result is right: a wrong equation converges too.
 
 **Velocity kinds** of `boundaries.<patch>.velocity` are all impermeable and all have `turbulence` role `wall`. The turbulence
 wall treatments themselves assume a wall at rest, so a turbulence model together with one of these kinds is a located error.
@@ -2569,6 +2605,8 @@ Behaviour of a restart:
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
+* A run with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` starts from a file of the same model on the same mesh only
+  (F-1314, ADR 1383; [run control](run-control.md#checkpoints)); with any other turbulence model a restart is refused.
 
 Command line:
 
@@ -2658,6 +2696,11 @@ ADR 0172 (job 49J) changes three things here:
 
 **SV303** (warning, `solver`, path `solver.periodic_partner`, fix `implicit`; ADR 1318) needs the case only: a solved motion
 with `coupling.scheme = "implicit"` turns the sector pair of `[mesh.sliding]` while `solver.periodic_partner` is `"lagged"`.
+
+**SV304** (warning, `solver`, at the path of the setting; ADR 1357) needs the case only: `mesh.sliding.sector_as_annulus = true` with a setting that the periodic faces do not treat as internal faces, so that the
+sector is not the full annulus. One warning each for `solver.convection` and, with k-omega SST, `turbulence.convection` other than `"upwind"`, `"central"` and `"blended"` (the default of `solver.convection` is `"linear_upwind"`),
+`solver.viscous_stress = "full"`, the consistent correctors, and with k-omega SST `turbulence.periodic_seam.diffusivity` other than `"pair"` (fix `pair`).
+The message names the value that makes the two equal (`"central"` for the convection) and the measured size of the difference, for a user who accepts it.
 
 ### Feature registry (F-1108)
 
@@ -3316,7 +3359,7 @@ read the state, so results are bit-identical to runs without the key.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
-`solver.steady_divergence_guard` (`on` default, `off`) applies to `solver.algorithm = "simple"`, `"simplec"` and
+`solver.steady_divergence_guard` (`on` default, `off`, `residual_growth`) applies to `solver.algorithm = "simple"`, `"simplec"` and
 `"coupled"` (ADR 0077). After every iteration the guard checks any non-finite residual, continuity, cell velocity, cell
 pressure or face flux (always, also with `off`). With `on`, from the second iteration, the guard also checks:
 
@@ -3336,6 +3379,10 @@ iteration with state `diverged`, exit code 6, the located message as reason and 
 (`divergence`, see `docs/run-control.md`). A simulation stepped directly (GUI, library) keeps iterating and exposes the
 record (`Simulation::steady_divergence`). The checks only read the state, so results are bit-identical with `on` and
 `off`.
+
+`residual_growth` does what `on` does and also ends the run when a flow residual has been above ten times its lowest level for
+50 iterations (kind `residual_growth`, ADR 1387). With `on` and `off` such a run goes on and only says so
+([run control](run-control.md)).
 
 ## Pressure-lag check of PIMPLE (`solver.pressure_lag_check`)
 

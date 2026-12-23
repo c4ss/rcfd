@@ -200,7 +200,7 @@ pub enum StartFrom {
 }
 
 /// Whether a run of `next` can continue from the restart file `restart` of the run before it (ADR 0200 S6 (b), (c)): a file
-/// of the steady engine (SIMPLE/SIMPLEC) without a temperature field, written for the mesh of `next`. A file of the
+/// of the steady engine (SIMPLE/SIMPLEC) without a temperature field or a turbulence state, written for the mesh of `next`. A file of the
 /// transient engine is no warm start, as in process (a transient run carries no fields), so it gives no note.
 pub fn start_from(restart: &Path, next: &Case) -> StartFrom {
     let cold = |why: String| StartFrom::Cold(Some(format!("cold start: {why}")));
@@ -213,6 +213,12 @@ pub fn start_from(restart: &Path, next: &Case) -> StartFrom {
     };
     if meta["engine"].as_str().unwrap_or("steady") != "steady" {
         return StartFrom::Cold(None);
+    }
+    if let Some(model) = meta["turbulence"].as_str() {
+        // ADR 1383 D6: as before such files existed, so that a study keeps its numbers
+        return cold(format!(
+            "a warm start carries velocity and pressure only; the restart file holds the state of the turbulence model {model}"
+        ));
     }
     if meta["energy"].as_bool().unwrap_or(false) {
         return cold(

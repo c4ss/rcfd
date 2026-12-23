@@ -3,18 +3,9 @@
   "adr": "1353",
   "item": "F-1268",
   "base": "be2bcb4f150e3cdef681e35b8723373865e64d30",
-  "status": "partial",
-  "note": "ADR 1353, 2026-12-23, partial by its own rule, with the acceptance met: opt-ins in the library, no case key, default runs bit for bit as before. SimpleSettings::rounded_symmetry (new) takes the symmetry-plane coefficient below 1e-12 as zero in the steady solver, PimpleSettings::set_independent_of_numbering does it with the mean cut EdgeCut::Mean in the transient solver with a sliding, periodic sliding, layered or smoothed mesh and in the strong coupling, MovingMesh::set_independent_of_numbering in the smoothing, CompressibleSolver::edge_cut in the compressible step; Simulation::set_independent_of_numbering asks for all of it. A tilted box and rotors with inclined edges give the same result for two random renumberings with random first corners within 4.8e-13 (limit 1e-12) and differ by 1.8e-5 to 9.5e-3 without the opt-in. The list of recorded results a changed default would move: none of baseline_hashes; 9 tests for the planes, 14 for the cut, 15 for both.",
-  "gap": "Missed: control K2 of the hinged body has no value, since without the opt-in its strong coupling does not converge (it does with it); MU8 and MU9 were not caught by the row named for them, K5 and V1, written after, catch them. The renumbered case files show the planes only, not the cut. No case row for the compressible run. Not covered: smoothing inside RotorDeformation, another order of cells or faces, variable-density, VOF, coupled, overset. No case key.",
+  "status": "done",
+  "note": "ADR 1353, 2026-12-23, done by the lead's decision after two more rows (amendment 7): opt-ins in the library, no case key, default runs bit for bit as before. SimpleSettings::rounded_symmetry (new) takes the symmetry-plane coefficient below 1e-12 as zero in the steady solver, PimpleSettings::set_independent_of_numbering does it with the mean cut EdgeCut::Mean in the transient solver with a sliding, periodic sliding, layered or smoothed mesh and in the strong coupling, MovingMesh::set_independent_of_numbering in the smoothing, CompressibleSolver::edge_cut in the compressible step; Simulation::set_independent_of_numbering asks for all of it. A tilted box and rotors with inclined edges give the same result for two random renumberings with random first corners within 4.8e-13 (limit 1e-12) and differ by 1.8e-5 to 9.5e-3 without the opt-in. The list of recorded results a changed default would move: none of baseline_hashes; 9 tests for the planes, 14 for the cut, 15 for both. On record: control K2 has no value for one hinged body, whose coupling does not converge without the opt-in (K7, a body that converges, differs by 1.7e-4 without it and by 1.1e-15 with it); mutations MU8 and MU9 were not caught by the row first named for them, later rows catch them. A compressible case through Simulation::set_independent_of_numbering agrees within 9.5e-15 and differs by 5.5e-8 without. Not covered: smoothing inside RotorDeformation, another order of cells or faces, variable-density, VOF, coupled, overset.",
   "follow_ups": [
-    {
-      "title": "The initial angular velocity of a hinged body or a body about an axis is used or refused",
-      "deps": [
-        "F-1268"
-      ],
-      "key": "six-dof-initial-angular-velocity",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. Today dynamic_mesh.six_dof.angular_velocity is dropped without a word when rotation is hinge or about_axis (Body::new recomputes it from the rate of the angle, which starts at zero; ADR 1353 amendment 5). The component along the axis becomes the initial rate of the angle, and a component across the axis is a located error. A hinged body without load turns by the rate times the time to rounding, for both integrators and both couplings; the same for about_axis. Cases without the key or with zeros keep their bits. Existing tests and cases that set the key on such a body are listed with what changes for them before the change is made."
-    },
     {
       "title": "Numbering independence by default: the decision and the recorded results it moves",
       "deps": [
@@ -29,7 +20,7 @@
         "F-1268"
       ],
       "key": "numbering-independence-case-key",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key, absent by default, calls Simulation::set_independent_of_numbering; a case with it gives the bits of the library run, the solvers that ADR 1353 refuses give located errors, a case without it keeps its bits. The smoothing inside RotorDeformation takes the planes by the same switch: a rotor tilted in its reference position and deformed gives the same result within 1e-12 for two renumberings. The renumbered case files number the ends of the edges between levels in both orders, so a mutation of the cut is caught from a case file; one row runs a compressible case."
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key, absent by default, calls Simulation::set_independent_of_numbering; a case with it gives the bits of the library run, the solvers that ADR 1353 refuses give located errors, a case without it keeps its bits. The smoothing inside RotorDeformation takes the planes by the same switch: a rotor tilted in its reference position and deformed gives the same result within 1e-12 for two renumberings."
     }
   ]
 }

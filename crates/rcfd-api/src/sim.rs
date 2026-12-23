@@ -66,6 +66,7 @@ pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools
 pub(crate) use sliding::{
     check as sliding_check, checked_mesh, join_patches, lagged_sector_motion, schema as sliding_schema,
+    sector_not_annulus,
 };
 pub use sliding::{
     is_planar as has_planar_sliding, planar_cells as planar_sliding_cells, planar_mesh as planar_sliding_mesh,
@@ -1517,6 +1518,8 @@ pub struct Simulation {
     steady_guard: Option<rcfd_fv::simple::SteadyGuard>,
     /// The first trip of the steady divergence guard (the run-control driver ends the run on it).
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
+    /// The watch of the residuals of a steady run (F-1315, ADR 1387).
+    growth: crate::residual_growth::GrowthWatch,
     /// Pressure-lag warnings of the transient solver already handed out (ADR 0077 part C).
     lag_reported: usize,
     /// Estimates of the adaptive corrector count already looked at for cap warnings (ADR 0156 D4).
@@ -2839,6 +2842,7 @@ impl Simulation {
             failure: None,
             steady_guard,
             steady_diverged: None,
+            growth: Default::default(),
             lag_reported: 0,
             corrector_reported: 0,
             landing_warnings: Vec::new(),
@@ -3245,12 +3249,18 @@ impl Simulation {
     /// rotor does not turn (F-1251, ADR 1292): a rotor at rest is then the run without the table. A new run does not. A rotor
     /// that starts after a rest gets a pressure pulse in its first turning step. Refused, with the run unchanged, for a run
     /// without `[mesh.sliding]`, the planar slider, the step-consistent Rhie-Chow form and the fractional step. A case with
-    /// `mesh.sliding.keep_interface_flux = true` makes this call when it is built (F-1257, ADR 1327).
+    /// `mesh.sliding.keep_interface_flux = true` makes this call when it is built (F-1257, ADR 1327). Refused too with
+    /// `mesh.sliding.sector_as_annulus = true`: the wrap pairs keep no defect (ADR 1357 D4).
     pub fn set_sliding_keep_interface_flux(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("keeping the interface flux: the case has no [mesh.sliding]".into());
         };
         if on {
+            if sliding::sector_as_annulus(&self.case) {
+                return Err(
+                    "keeping the interface flux is not available with mesh.sliding.sector_as_annulus (ADR 1357)".into(),
+                );
+            }
             rcfd_fv::motion_mesh::keep_interface_flux_available(&s.settings)?;
         }
         run.set_keep_interface_flux(on)
@@ -3259,12 +3269,20 @@ impl Simulation {
     /// Give the new interface faces of every step of a `[mesh.sliding]` run the old Rhie-Chow defect of the faces they overlap
     /// (F-1258, ADR 1340); a new run does not. With [`Self::set_sliding_keep_interface_flux`] on too, a rotor that starts after a rest
     /// has no pressure pulse that grows as the step shrinks. Refused, with the run unchanged, for a run without `[mesh.sliding]`, the
-    /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+    /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`,
+    /// and with `mesh.sliding.sector_as_annulus = true`: the wrap pairs get no defect (ADR 1357 D4).
+    /// A case with `mesh.sliding.carry_interface_defect = true` makes this call when it is built (F-1289, ADR 1356).
     pub fn set_sliding_carry_interface_defect(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("carrying the interface defect: the case has no [mesh.sliding]".into());
         };
         if on {
+            if sliding::sector_as_annulus(&self.case) {
+                return Err(
+                    "carrying the interface defect is not available with mesh.sliding.sector_as_annulus (ADR 1357)"
+                        .into(),
+                );
+            }
             rcfd_fv::motion_mesh::carry_interface_defect_available(&s.settings)?;
         }
         run.set_carry_interface_defect(on)
@@ -3447,6 +3465,9 @@ impl Simulation {
     /// Located message of [`Simulation::steady_divergence`].
     pub fn steady_divergence_message(&self) -> Option<String> {
         let d = self.steady_diverged.as_ref()?;
+        if let ("residual_growth", Some(g)) = (d.kind, self.growth.found()) {
+            return Some(format!("steady divergence guard: {}", g.message(true)));
+        }
         let limiter_hint = self.steady_guard_hint(d.cell);
         let mut m = d.message_with_hint(Some(self.geom.mesh.cell_centres()), limiter_hint);
         let conv = get_s(&self.case, "solver.convection");
@@ -5088,8 +5109,52 @@ impl Simulation {
         }
         self.done = summary.done;
         self.converged = summary.converged;
+        self.watch_growth(&summary);
         self.last = Some(summary);
         summary
+    }
+
+    /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with
+    /// `solver.steady_divergence_guard = "residual_growth"` the growth is recorded as a trip of the guard as well.
+    fn watch_growth(&mut self, step: &StepSummary) {
+        if !self.is_steady() {
+            return;
+        }
+        if self.last.is_none() {
+            // the first iteration, also after a restart or a warm start
+            self.growth = Default::default();
+        }
+        if !self.growth.observe(step.index, step.res_u, step.res_p) {
+            return;
+        }
+        let advice = crate::residual_growth::advice(
+            &get_s(&self.case, "solver.algorithm"),
+            &get_s(&self.case, "solver.velocity_correction"),
+            || rcfd_mesh::quality::check_mesh(&self.geom.mesh).max_non_orthogonality,
+        );
+        self.growth.advise(advice);
+        let Some(g) = self.growth.found() else { return };
+        if get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" && self.steady_diverged.is_none() {
+            self.steady_diverged = Some(rcfd_fv::simple::SteadyDivergence {
+                iteration: step.index,
+                kind: "residual_growth",
+                quantity: g.quantity,
+                cell: None,
+                value: g.largest.0,
+                limit: crate::residual_growth::FACTOR * g.level,
+                last_good: g.lowest.1,
+                last_good_continuity: f64::NAN,
+            });
+            return;
+        }
+        let mut w = g.to_json(false);
+        w["kind"] = json!("residual_growth");
+        self.landing_warnings.push(w);
+    }
+
+    /// The growth of the residuals a steady run is in (F-1315, ADR 1387); `None` for a converged run and for every other one.
+    pub fn residual_growth(&self) -> Option<&crate::residual_growth::Growth> {
+        self.growth.found().filter(|_| !self.converged)
     }
 
     /// Refresh the thermocapillary stress of every `marangoni` patch from the current temperature field (the
@@ -5764,7 +5829,7 @@ impl Simulation {
 
     /// Self-contained HTML report (summary, residual plots, report table, monitor plots).
     pub fn html_report(&self) -> String {
-        let summary = vec![
+        let mut summary = vec![
             ("Case".to_string(), get_s(&self.case, "title")),
             ("Algorithm".to_string(), get_s(&self.case, "solver.algorithm")),
             (
@@ -5783,6 +5848,9 @@ impl Simulation {
                 self.stop_reason.clone().unwrap_or_else(|| "still running".into()),
             ),
         ];
+        if let Some(g) = self.residual_growth() {
+            summary.push(("Not a solution".to_string(), g.message(true)));
+        }
         let values: Vec<ReportValue> = self.report_values().into_iter().filter_map(|(_, v)| v.ok()).collect();
         rcfd_post::monitors::html_report(&get_s(&self.case, "title"), &summary, &self.monitors, &values)
     }
@@ -5790,7 +5858,7 @@ impl Simulation {
     /// Short JSON status.
     pub fn status_json(&self) -> Value {
         let l = self.last;
-        json!({
+        let mut v = json!({
             "algorithm": get_s(&self.case, "solver.algorithm"),
             "steady": self.is_steady(),
             "cells": self.geom.n_cells(),
@@ -5821,7 +5889,11 @@ impl Simulation {
                     "nut_change": t.change,
                 })
             }),
-        })
+        });
+        if let Some(g) = self.residual_growth() {
+            v["residual_growth"] = g.to_json(self.done);
+        }
+        v
     }
 
     /// Whether [`save_checkpoint`](Self::save_checkpoint) works for this run (steady SIMPLE/SIMPLEC,
@@ -5879,9 +5951,7 @@ impl Simulation {
                 .ok_or_else(|| Error::Io("checkpoint: no meta section".into()))?,
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
-        if meta["kind"] != "rcfd-sim-checkpoint" {
-            return Err(Error::Io("not an rcfd simulation checkpoint".into()));
-        }
+        restart::check_laminar(&meta)?;
         if meta["mesh_hash"].as_str() != Some(format!("{:016x}", self.geom.mesh.content_hash()).as_str()) {
             return Err(Error::Io("checkpoint was written for a different mesh".into()));
         }
@@ -5966,9 +6036,7 @@ impl Simulation {
                 .ok_or_else(|| Error::Io("checkpoint: no meta section".into()))?,
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
-        if meta["kind"] != "rcfd-sim-checkpoint" {
-            return Err(Error::Io("not an rcfd simulation checkpoint".into()));
-        }
+        restart::check_laminar(&meta)?;
         if meta["mesh_hash"].as_str() != Some(format!("{:016x}", src_mesh.content_hash()).as_str()) {
             return Err(Error::Io(
                 "the checkpoint was not written for the mesh of the given source case".into(),

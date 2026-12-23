@@ -1,7 +1,8 @@
 //! ADR 1353, F-1268: `Simulation::set_independent_of_numbering` on runs from a case file. Rows K1 (a file and the same mesh with
 //! its nodes and the first corners of its hexahedra in a random order give the same steady, transient, smoothed and strongly
 //! coupled run), its control K2 with the corrected row K2b of amendment 3, K3 and K5 (the call reaches the layered step and the
-//! smoothing, K5 by amendment 4), K6 (K1 for a hinged body that turns, amendment 5) and K4 (the coupled solver refuses it).
+//! smoothing, K5 by amendment 4), K6 (K1 for a hinged body that turns, amendment 5), K7 and K8 (a hinged
+//! body with its control and a compressible case, amendment 7) and K4 (the coupled solver refuses it).
 //! Each limit was registered before its row was written. The library rows are in `numbering_paths_f1268.rs` of rcfd-fv. The
 //! case texts are assembled, so `rules_w19c` E2 does not evaluate them.
 
@@ -53,8 +54,8 @@ impl Random {
 }
 
 /// The tilted box B of ADR 1353 as a Gmsh 2.2 file; with a seed its nodes in a random order and every element written from a
-/// random corner.
-fn gmsh(seed: Option<u64>) -> String {
+/// random corner, and with `upside_down` a random half of the hexahedra from their upper face.
+fn gmsh(seed: Option<u64>, upside_down: bool) -> String {
     let [nx, ny, nz] = N;
     let id = |i: usize, j: usize, k: usize| i + (nx + 1) * (j + (ny + 1) * k);
     let count = (nx + 1) * (ny + 1) * (nz + 1);
@@ -80,8 +81,15 @@ fn gmsh(seed: Option<u64>) -> String {
     // each element from its first quad (and the one above it), started at a corner
     let mut add = |kind: usize, tag: usize, quads: &[[usize; 4]]| {
         let first = r.as_mut().map_or(0, |r| r.below(4));
-        let nodes = quads.iter().flat_map(|q| (0..4).map(move |c| q[(first + c) % 4]));
-        elements.push((kind, tag, nodes.map(|n| to[n] + 1).collect()));
+        let turn = upside_down && quads.len() == 2 && r.as_mut().is_some_and(|r| r.below(2) == 1);
+        let mut nodes: Vec<usize> = quads
+            .iter()
+            .flat_map(|q| (0..4).map(move |c| q[(first + c) % 4]))
+            .collect();
+        if turn {
+            nodes.reverse();
+        }
+        elements.push((kind, tag, nodes.iter().map(|n| to[*n] + 1).collect()));
     };
     for j in 0..ny {
         for k in 0..nz {
@@ -199,14 +207,20 @@ fn run(text: &str, independent: bool) -> [Vec<Vec3>; 2] {
 }
 
 const SMOOTHED: &str = "\n[dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"ymin\"]\n";
+const TURNING: &str = "rotation_angle_expression = \"0.1 * sin(4 [1/s] * t)\"\nrotation_origin = [1.0, 0.0, 0.0]\n";
 
 /// The two files of K, B as it is and renumbered, for as long as `run` takes; `name` tells the tests' folders apart.
 fn with_files(name: &str, run: impl FnOnce(&str, &str)) {
+    with_files_of(name, false, run);
+}
+
+/// [`with_files`], the second file with a half of its hexahedra upside down if so asked.
+fn with_files_of(name: &str, upside_down: bool, run: impl FnOnce(&str, &str)) {
     let dir = std::env::temp_dir().join(format!("rcfd_f1268_{name}_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = |name: &str, seed: Option<u64>| {
         let path = dir.join(name);
-        std::fs::write(&path, gmsh(seed)).unwrap();
+        std::fs::write(&path, gmsh(seed, upside_down)).unwrap();
         path.to_string_lossy().replace('\\', "/")
     };
     run(&file("first.msh", None), &file("other.msh", Some(1)));
@@ -216,7 +230,6 @@ fn with_files(name: &str, run: impl FnOnce(&str, &str)) {
 /// The four runs of K: their name and the tables of the solver and the motion.
 fn kinds() -> [(&'static str, String); 4] {
     let piso = solver("piso", "central", 0.02);
-    let turning = "rotation_angle_expression = \"0.1 * sin(4 [1/s] * t)\"\nrotation_origin = [1.0, 0.0, 0.0]\n";
     let body = [
         "motion = \"six_dof\"\n\n[dynamic_mesh.six_dof]\nmass = 1000.0\ninertia = [1000.0, 1000.0, 1000.0]\n",
         "position = [1.0, 0.0, 0.0]\nrotation = \"hinge\"\npivot = [1.0, 0.0, 0.0]\naxis = [0.0, 0.0, 1.0]\n",
@@ -227,7 +240,7 @@ fn kinds() -> [(&'static str, String); 4] {
     [
         ("steady", solver("simple", "linear_upwind", 0.02)),
         ("transient", piso.clone()),
-        ("smoothed", format!("{piso}{SMOOTHED}{turning}")),
+        ("smoothed", format!("{piso}{SMOOTHED}{TURNING}")),
         ("hinged body", format!("{piso}{SMOOTHED}{body}")),
     ]
 }
@@ -329,15 +342,20 @@ fn k5_the_call_reaches_the_smoothing() {
     });
 }
 
+/// The tables of the hinged body with a torsion spring in place of its initial speed.
+fn turning_body() -> String {
+    let [.., (_, more)] = kinds();
+    let speed = "angular_velocity = [0.0, 0.0, 0.4]\n";
+    assert!(more.contains(speed));
+    more.replace(speed, "torsion_stiffness = 40000.0\ntorsion_rest_angle = 0.1\n")
+}
+
 /// The body of K1 hardly moves, since a hinge drops the initial angular velocity; here a torsion spring turns it (ADR 1353,
 /// amendment 5).
 #[test]
 fn k6_a_hinged_body_that_turns() {
     with_files("k6", |first, other| {
-        let [.., (_, more)] = kinds();
-        let speed = "angular_velocity = [0.0, 0.0, 0.4]\n";
-        assert!(more.contains(speed));
-        let more = more.replace(speed, "torsion_stiffness = 40000.0\ntorsion_rest_angle = 0.1\n");
+        let more = turning_body();
         let of = |path: &str| {
             let mut s = simulation(&case(path, &more));
             s.set_independent_of_numbering(true).unwrap();
@@ -354,6 +372,77 @@ fn k6_a_hinged_body_that_turns() {
         let mut ok = met("K6 the turning body: velocity", u <= SAME, u, SAME);
         ok &= met("K6 the turning body: pressure", p <= SAME, p, SAME);
         ok &= met("K6 the turning body: motion of the points", b.2 >= 1e-2, b.2, 1e-2);
+        assert!(ok);
+    });
+}
+
+/// K7: the tables of the turning body whose coupling converges without the call too (ADR 1353, amendment 7).
+fn converging_body() -> String {
+    let more = turning_body();
+    assert!(more.contains("tolerance = 1e-8\n"));
+    more.replace("tolerance = 1e-8\n", "tolerance = 1e-4\n")
+}
+
+/// K8: B as a box of gas between slip walls, its wall `ymin` turning and the points between smoothed.
+fn gas(path: &str) -> String {
+    [
+        format!(
+            "[mesh]\nsource = \"file\"\nfile = \"{path}\"\n\n[solver]\nalgorithm = \"compressible\"\nend_time = 10.0\n"
+        ),
+        "\n[compressible]\nflux = \"hllc\"\nreconstruction = \"tvd_van_leer\"\nrk_order = 3\ncfl = 0.4\ngamma = 1.4\n"
+            .into(),
+        "gas_constant = 1.0\n\n[compressible.initial.left]\ndensity = 1.0\npressure = 1.0\n".into(),
+        "velocity = [0.3, 0.0, 0.0]\n".into(),
+        ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"]
+            .map(|name| format!("\n[boundaries.{name}]\ncompressible_bc = \"slip\"\n"))
+            .concat(),
+        SMOOTHED.into(),
+        TURNING.into(),
+    ]
+    .concat()
+}
+
+#[test]
+fn k7_a_hinged_body_that_converges_without_the_call() {
+    with_files_of("k7", true, |first, other| {
+        let more = converging_body();
+        // a coupling that does not converge stops the run, which `run` does not let pass
+        let of = |path: &str, on: bool| run(&case(path, &more), on);
+        let d = off(&of(other, false)[0], &of(first, false)[0]);
+        let mut ok = met("K7b without the call: velocity", d >= APART, d, APART);
+        for (field, (a, b)) in ["velocity", "pressure"]
+            .iter()
+            .zip(of(other, true).iter().zip(&of(first, true)))
+        {
+            let d = off(a, b);
+            ok &= met(&format!("K7c with the call: {field}"), d <= SAME, d, SAME);
+        }
+        assert!(ok);
+    });
+}
+
+#[test]
+fn k8_a_compressible_case() {
+    with_files_of("k8", true, |first, other| {
+        let of = |path: &str, on: bool| {
+            let mut s = simulation(&gas(path));
+            s.set_independent_of_numbering(on).unwrap();
+            for _ in 0..STEPS {
+                s.step();
+                assert!(s.failure().is_none(), "{:?}", s.failure());
+            }
+            let scalar = |name: &str| -> Vec<Vec3> { s.field(name).unwrap().iter().map(|x| [*x, 0.0, 0.0]).collect() };
+            [s.velocity().values.clone(), scalar("p"), scalar("rho")]
+        };
+        let d = off(&of(other, false)[0], &of(first, false)[0]);
+        let mut ok = met("K8b without the call: velocity", d >= APART, d, APART);
+        for (field, (a, b)) in ["velocity", "pressure", "density"]
+            .iter()
+            .zip(of(other, true).iter().zip(&of(first, true)))
+        {
+            let d = off(a, b);
+            ok &= met(&format!("K8a with the call: {field}"), d <= SAME, d, SAME);
+        }
         assert!(ok);
     });
 }

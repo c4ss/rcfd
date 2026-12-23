@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1052,
+    "case_key": 1054,
     "monitor_format_key": 6,
-    "total": 1488
+    "total": 1490
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -896,6 +896,7 @@
     {"id":"case:mesh.scale","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sector_angle","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.angular_velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.sliding.carry_interface_defect","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.coincidences.coupled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.interface","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.sliding.keep_interface_flux","kind":"case_key","source":"settings.schema","type":"boolean"},
@@ -906,6 +907,7 @@
     {"id":"case:mesh.sliding.pressure.turning_walls","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.sliding.radial_inlet.velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.rotor_walls","kind":"case_key","source":"settings.schema","type":"string","enum":["rotating","rest"]},
+    {"id":"case:mesh.sliding.sector_as_annulus","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.source","kind":"case_key","source":"settings.schema","type":"string","enum":["generator","file"]},
     {"id":"case:mesh.target_y_plus","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.throat_height","kind":"case_key","source":"settings.schema","type":"number"},
@@ -1328,7 +1330,7 @@
     {"id":"case:solver.rhie_chow.step_consistent","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_boundary_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.simplec_non_orthogonal_compensation","kind":"case_key","source":"settings.schema","type":"boolean"},
-    {"id":"case:solver.steady_divergence_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["on","off"]},
+    {"id":"case:solver.steady_divergence_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["on","off","residual_growth"]},
     {"id":"case:solver.steps_per_period","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:solver.stop_when","kind":"case_key","source":"settings.schema","type":"string","enum":["any","all"]},
     {"id":"case:solver.time_advance","kind":"case_key","source":"settings.schema","type":"string","enum":["iterative","fractional_step"]},

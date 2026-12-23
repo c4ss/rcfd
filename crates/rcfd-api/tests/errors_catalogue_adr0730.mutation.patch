@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test errors_catalogue_adr0730 test_sources_are_told_by_the_path_below_crates
+diff --git a/crates/rcfd-api/tests/errors_catalogue_adr0730.rs b/crates/rcfd-api/tests/errors_catalogue_adr0730.rs
+index 40c0f2e8f..9b1784cf9 100644
+--- a/crates/rcfd-api/tests/errors_catalogue_adr0730.rs
++++ b/crates/rcfd-api/tests/errors_catalogue_adr0730.rs
+@@ -24,7 +24,8 @@ fn below(p: &Path, crates: &Path) -> String {
+ 
+ /// Test code asserts codes, it does not give them.
+ fn is_test_source(p: &Path, crates: &Path) -> bool {
+-    below(p, crates).contains("tests")
++    let _ = crates;
++    p.display().to_string().contains("tests")
+ }
+ 
+ fn sources(dir: &str) -> Vec<(String, String)> {

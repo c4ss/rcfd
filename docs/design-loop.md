@@ -325,7 +325,7 @@ Chained conditions and step caps ([ADR 0200](adr/0200-f287-registration-runner-r
 * With `chain` (true by default) and two or more conditions, the conditions of a candidate run one after another. A condition
   continues from the run of the condition before (`run.json` `settings.continue_from`, which the runner passes as `rcfd run
   --continue-from runs/<id>/output/restart.rcfd`) when that condition was usable and its restart file is of the steady engine,
-  without a temperature field, written for the same mesh; otherwise it runs cold and its message says why (`cold start: ...`).
+  without a temperature field or the state of a turbulence model, written for the same mesh; otherwise it runs cold and its message says why (`cold start: ...`).
   A continued run keeps the face flux and the iteration counter of the run before, where the in-process chain rebuilds the flux
   and counts from 0, so the two agree to the solver tolerance, not bit for bit: measured on the 16 x 16 cavity, 5.6e-10
   relative on `lid_drag` (ADR 0200 C-CH, limit 1e-4). Its `iterations` count the steps of that run; because `--continue-from`

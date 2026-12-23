@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1322",
+  "item": "F-1236",
+  "base": "d1659c0e4aef8b587d275a364ef6a18152b6dffd",
+  "status": "done",
+  "note": "ADR 1322, 2026-12-22, done: a changed test file selects the binaries it is compiled into (mod, path attributes and include, followed to the root from any crate) and the tests that walk Rust sources, in place of its crate; the crate rule stays where no root is found, a src/ source reaches the file, or the file is deleted. Every join in the compiler's own dependency files is found (237, 0 missing); fourteen of fourteen tests selected over 1981 commits, no recorded failure lost; with F-1235 the 40 merges of ADR 1157 give median 36.4 % and mean 37.9 % (ADR 1236: 37.1 % and 44.7 %). Six of six mutations of the two items caught.",
+  "follow_ups": [
+    {
+      "title": "A changed src/ file selects the scan of every crate's Rust files for unsafe code",
+      "deps": [
+        "F-1236"
+      ],
+      "key": "src-file-selects-unsafe-scan",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. scripts/select_tests.py selects rcfd-gpu's test policy, which reads the .rs files of every crate by a path the scan cannot see, for a changed .rs file under src/ of a crate that rcfd-gpu does not depend on, as ADR 1322 D4 does for a changed test file; the readers that ADR 1322 D4 finds by the literal \"rs\" are selected with it or left out with a reason stated for each; a replay over every first-parent commit since 2026-11-12 drops no binary and still selects ADR 1133's fourteen tests; the median and mean share are reported beside those of ADR 1322."
+    }
+  ]
+}
