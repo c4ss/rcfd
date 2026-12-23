@@ -113,3 +113,17 @@ which the pre-flight has seen. Every run that did not stop keeps its bits. K1 ge
 **M2: the set-up.** The fluid's moment of inertia is 2.4, the rotor's was 0.05: the fluid carried the rotor to rest at 1.316 pitches, so it never turned back, and the test's own condition on the images failed. The rotor gets the inertia 1 and the torque 1.7. No limit changes.
 
 **Correction.** Amendment 1 says of the numbers for 2 and 14 corrections "measured forwards in formula". They were measured on the pair that is not mirrored, turned backwards at 2 rad/s, over 8 and 90 steps.
+
+## Amendment 3 (2026-12-23, after the third run and its probes, before the fourth)
+
+**Third run, kept.** Met: M1, M2 (at most 1.10e-14 in velocity, 2.84e-12 in pressure, 1.78e-15 in angle; images 1 to -3), C1, C2, B1, R1, M3, A1, N1 and all 23 rows of K1. Missed: M4, in two ways.
+
+**A third defect: BDF2.** `SlidingHistory` turns the wall values of the level before last into the new image by the owners of the present mesh. That older level may have more wrap faces than the present mesh, and the run then stopped with an index out of bounds. D6: the values past the present
+mesh's faces, all of them on wrap patches, are left as they are; nobody reads them. Nothing else changes a bit.
+
+**M4 beside the boundary.** The runs 1e-13 above and below the boundary missed 1e-8: 7.55e-5 and 2.29e-6 (Euler), 4.70e-5 and 5.40e-6 (BDF2, with D6). At 7 of the 42 marked angles the interface is direct in one run and a wrap pair in the other, and by default a periodic face is not
+discretised as an internal one; that is what `sector_as_annulus` is for (ADR 1357). With its settings and uniform nodes a probe gave at most 1.12e-12. So these runs, and the run they are compared with, take the three settings of ADR 1357 (the implicit partner, the coupled non-orthogonal part and
+the seam's transient term) on uniform nodes. The mirror check of M4 keeps the uneven nodes and the defaults. The limit stays.
+
+**Why uniform nodes.** With the implicit partner the path of M4 on the uneven nodes grows without bound after its first reversal (step 232). The sector is not the cause: the full annulus on the same uneven nodes with the same motion gives the same largest speed as the sector, to the five digits
+printed, from step 10 to step 234, the growth included. With uniform nodes, or with the lagged partner, it does not grow.
