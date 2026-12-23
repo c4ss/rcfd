@@ -155,3 +155,19 @@ What is left (12 % between the lowest and the highest) comes from `n_bl` 3, 4, 6
 **Cost**: N1 to N3 about 6 runner hours, N4 about 12 in three jobs one after the other. With the other fan jobs of all agents at most six at a time.
 
 **What I expect**: all four settle; the index of the torque and of the efficiency meets 3 %; for the total rise I give 55 %, more than the 40 % above, because the finest mesh is finer by one step and the wall is refined evenly.
+
+## Amendment 3 (2026-12-23): N1 to N4 as measured, before any run of them
+
+Built from the committed generator of F-1347 (`58749ef7d`, its code that of `b120b43ef`) with the growth of amendment 2 rounded to four decimals, on Windows. No flow result of any run of this ADR had been read, except the 20 iterations named in amendment 2.
+
+| Mesh | Growth | Cells | Largest angle | Skewness |
+|---|---|---|---|---|
+| N1 | 1.2942 | 26645 | 56.99 | 1.031 |
+| N2 | 1.2 | 77316 | 54.24 | 1.520 |
+| N3 | 1.1376 | 217576 | 53.71 | 2.081 |
+| N4 | 1.0954 | 618552 | 54.25 | 2.528 |
+| NX | 1.2 | 119100 | 53.68 | 1.387 |
+| NY | 1.2 | 102864 | 54.24 | 2.281 |
+| NZ | 1.2 | 108619 | 54.24 | 1.520 |
+
+All are within P3 (70 degrees, 4). P2 now asks for the cells of N1 to N4. The ratios of the length `(cells)^(1/3)` are 1.426, 1.412 and 1.417; the index keeps 1.414. The runs use the meshes of Linux, whose node positions are not bit-equal to these (ADR 1422); the build job prints its own angles and the addendum states them. N4 takes more than a minute and is measured in the hosted job, as N3.
