@@ -223,7 +223,7 @@ What the numbers show, read afterwards and not registered: the pressure does sta
 
 ### Deviations and weak points
 
-- **V1 compares with `room/4`, which had the profile of `exit/3`, while the three variations had that of `exit/4`.** The registration did not see this. The changes of V1 therefore contain one more round of the exchange. Among themselves the three lie within 0.34 Pa.
+- **V1 compares with `room/4`, which had the profile of `exit/3`, while the three variations had that of `exit/4`.** The registration did not see this. The changes of V1 therefore contain one more round of the exchange. Among themselves the three lie within 0.35 Pa.
 - **The mean over the last 1000 iterations contains the start of a run that converges early.** `exit/1` ended at iteration 926 and `exit/3` at 1045. Their exit-plane rise is 8.09 and 14.03 Pa as a mean, 7.94 and 13.99 Pa at the end. The harness does what amendment 1 says; the rule was badly chosen. For `exit/4` both are 15.67 Pa. The effect is far below the swing of the exchange.
 - `exit/M` ran its 4000 iterations without settling.
 - After the chain two runs went at a time in place of four, because other runs shared the machines.
