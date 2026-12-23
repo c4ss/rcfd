@@ -167,3 +167,82 @@ My code had moved the gradient schemes of `face_value` into a function shared wi
 - The F-028 patch is run again: it must be caught.
 
 The formulas are the same operations in the same order, so I expect no bit to move. Since the library changes, all rows and suites are run again on the new code: G1 to G4, C1, L, N, W1, K1, V, K2 and B. No limit changes. E, the heavy record, is not repeated.
+
+## Addendum 2 (2026-12-23): results
+
+Runs on 0410d80be, the final library before the merge. The first registered run, on df9739075, gave the same digits in every row of G, C1, L and N that both runs have.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G1 | `1e-8` | `2.9e-13` to `3.1e-13` | yes |
+| G2, three parts | `1e-8` | `G` `6.9e-13` to `7.2e-13`; k, omega `5.9e-13` | yes |
+| G2, `linear_upwind` for k and omega | `1e-8` | `G` `5.0e-1`; k `2.0e3`; omega `4.3e8` | **no**, known miss, amendment 2 |
+| G2b | `1e-8` | `6.7e-13`; `4.0e-13`; `2.9e-13` | yes |
+| G3, 11 schemes | `1e-8` | `G` `3.5e-13`; k, omega at most `7.1e-13` | yes |
+| G4, nine schemes, the limiter, one with SST | `1e-8` | at most `6.9e-13` | yes |
+| C1 | above `1e-8` | `8.3e-4` to `3.1e-2` | yes |
+| L | as stated | `3.0e-13` to `5.2e-13` where periodic; `1.7e-3` (limiter), `4.4e-3` to `6.8e-3` (limited) at 60 degrees | yes |
+| N | recorded | `3.8e-3` to `6.8e-3`; the limiter `1.0e-3` | |
+| W1, K1, V | as stated | as stated | yes |
+| I1 | equal bits | equal | yes |
+| K2 | equal bytes | 32 cases, all output files equal to those of d73ce1749 | yes |
+| B | 0 failed | below | yes |
+| E | `1e-8`; errors recorded | `6.5e-13` to `1.4e-12`; below. On df9739075 | yes |
+| Q | clean | rustfmt and clippy clean | yes |
+
+**B.** The files of row B2, 134 passed; rcfd-api with its lib tests 944; rcfd-turb 29; rcfd-fv lib 118; rcfd-cli 38; rcfd-mcp 302; rcfd-workspace 42; rcfd-runner 8; `docs_site` 2; 0 failed. The only existing test edited is `due_for`, by D5. The Studio's unit tests were not run: no case key was added; the text of one key changed.
+
+**D5.** With the old text W1 and W5 failed. With the new one all nine tests of the file pass, W4 among them.
+
+**E, against the exact swirl**, largest and rms error over all cells, over the rotor speed:
+
+| Scheme, mesh | Annulus | Sector, this item | Sector, ADR 1357 |
+| --- | --- | --- | --- |
+| `linear_upwind`, 1 | `1.800e-3`, `5.113e-4` | the same | `1.921e-3`, `5.135e-4` |
+| `linear_upwind`, 2 | `4.287e-4`, `1.032e-4` | the same | `4.452e-4`, `1.034e-4` |
+| `quick`, 1 | `1.800e-3`, `5.112e-4` | the same | `1.893e-3`, `5.142e-4` |
+| `quick`, 2 | `4.287e-4`, `1.032e-4` | the same | `4.406e-4`, `1.034e-4` |
+
+The errors fall by a factor of 4.2 and 5.0 from mesh 1 to mesh 2, with and without this item: second order. The largest error is 3 to 6 % smaller than before, the rms error at most 0.6 %. That is one smooth, steady flow. The gain of this item is that the sector is the annulus.
+
+**Mutations**, ten of ten caught; the control passed first in the same copy.
+
+| Mutation | Failed |
+| --- | --- |
+| MF, MP, MR | G1, G2, G4 as named; G3 too |
+| MT | G2, G3 as named; G1 and G4 too (their parts with SST) |
+| ML | G4, at `linear_upwind_limiter` |
+| MS | W1 |
+| MG, the planted fault of addendum 1 | W1, W4 and W5 of the flow test of F-1293; W1 of this item |
+| MI | I1 |
+| The two refreshed patches of F-1293 | the tests they name |
+
+The F-028 patch of main is not one of these ten rows. It applies unchanged, and the test it names fails with it.
+
+**Deviations.** Amendments 1 to 3. A first pass of row B was stopped for a pause of the machine; its files were all run again on the final code. The two patches of F-1293, not on main, were made again with the same mutations because the lines around them moved.
+
+**By clause.** (a) G1 to G4: holds, for the limited schemes where the annulus itself is periodic by the pitch. (b) W1. (c) K1, K2, B. (d) W1, V, N. (e) amendment 1. (f) E.
+
+**After the merge** of lead-batch19-1223 at 11a70ef55 (5283e559d, no conflict): the registered rows with the same digits, I1, the sliding, sector, periodic-partner and kept-flux tests, `sliding_backwards_case_f1327`, `baseline_hashes`, `case_hashes_w48u`, `rules_w19c` and the lib tests of rcfd-api, rcfd-fv and rcfd-turb: 525 passed, 0 failed; clippy and rustfmt clean. The other suites were not repeated on the merged tree.
+
+Size (actual): partial; 0; 1; 0; about 600000
+
+**Decision by the rule: partial**, because one part of G2 missed. The miss is the annulus's own. Nothing of the function is missing.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial.
+
+> ADR 1394, 2026-12-23, partial by its registered rule (one row missed because of its set-up; the function is complete): with [mesh.sliding] sector_as_annulus = true a periodic face of a sliding sector takes the convection scheme as an internal face does. With linear_upwind, the default, and quick the sector is the full annulus to 7.2e-13 of the rotor speed (limit 1e-8; 3.3e-3 without the key), on the order case and the second mesh of ADR 1357, laminar and with k-omega SST, and with all 11 gradient schemes for k and omega. The nine limited schemes and linear_upwind_limiter hold for the velocity only where the pitch is a multiple of 90 degrees about a coordinate axis (6.9e-13): they limit each Cartesian component by itself, so at 60 degrees the full annulus differs from itself turned by the pitch by 1.7e-3 to 6.8e-3; SV304 says so there and is silent elsewhere. The cause was the value at the periodic face (77 to 84 %), the gradient beside it and, for k and omega, the non-orthogonal part of the diffusion. Against the exact swirl the sector now has the errors of the annulus; with linear_upwind its largest error is 4 to 6 % smaller than before. Without the key the output files are equal byte for byte. In plain words about k and omega: with turbulence.convection = linear_upwind omega can run away on the full annulus too, without any message; in one run it jumped at step 23. Use upwind, the default, or tvd_van_leer. Ten of ten mutations caught.
+
+> Gap: One part of row G2 is a known miss: over 60 steps with linear_upwind for k and omega, omega runs away on the full annulus itself at step 23, so there is no solution for the sector to equal (5.0e-1 of the rotor speed). The corrected set-up with tvd_van_leer is met. The limited schemes at pitches other than multiples of 90 degrees, the full viscous stress and the consistent correctors do not hold; SV304 names them.
+
+> Follow-up `omega-linear-upwind-runaway` (Omega runs away with linear_upwind for k and omega, without a message; after F-1322): Every limit not stated here is registered in the ADR before the run. On the full annulus of ADR 1394 amendment 2 (row G2, no sector, no periodic face) the cause of the runaway of omega at step 23 with turbulence.convection = linear_upwind is found by one-change runs, among them the undershoot to the floor by step 4, the explicit part of the convection, the wall value of omega and the time step. Then either the cause is removed behind an opt-in and omega stays bounded over the 60 steps, or a warning of the case check names the scheme and what to use instead. In either case a run whose omega or k leaves a registered range stops, or says so, instead of finishing without a message. Defaults keep every bit.
+
+> Follow-up `sector-coupled-faces-viscous-stress` (The full viscous stress and the consistent correctors on the periodic faces of a sector; after F-1322): Every limit not stated here is registered in the ADR before the run. With sector_as_annulus = true and solver.viscous_stress = "full" the sector equals the full annulus within 1e-8 of the rotor speed on the second set-up of ADR 1357, laminar and with k-omega SST; today it is 1.0e-2 away, by reading because transposed_stress_source skips rotational pairs, which a one-change run confirms first. For the consistent correctors (3.7e-5) the cause is found by one-change runs and removed in the same way, or named. SV304 is then silent for what holds. Without the key every bit stays.
+
+The same entries are in `docs/roadmap/proposals/1394-F-1322.json`. Its base is lead-batch19-1223 at 11a70ef55, whose roadmap does not have F-1322 yet: the check says unknown item until the item is entered.
