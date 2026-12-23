@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1356",
+  "item": "F-1289",
+  "base": "50e8c45cbecfe2272421ca15f9d8a174fb355564",
+  "status": "partial",
+  "note": "ADR 1356, 2026-12-23, partial by its own rule: [mesh.sliding] carry_interface_defect (a boolean, absent by default) switches on the carried Rhie-Chow defect of ADR 1340 from a case file. A case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector, alone and beside keep_interface_flux, laminar and SST, Euler and BDF2, with solved motions too. The planar slider, deforming rotor walls, the step-consistent Rhie-Chow form and the fractional step are refused at the key. A case without it keeps its bits, its hash and its schema apart from the new key. With solver.periodic_partner = \"implicit\" it is allowed: the sector stays within 6.2e-4 of the full ring (limit 2e-2) and is nearer to it than without the key (0.79 to 0.83 times). The accuracy of a turning run was measured with and without the key at four time steps on both pairs, but the reference was not good enough to judge it, and the user page says that it is not known.",
+  "gap": "Missed: A0, the error of the reference over the smallest error it judges: 0.27 and 0.35 on the annulus, 0.21 and 0.21 on the sector (velocity, pressure; limit 0.1). So whether the key makes a turning run more accurate is not known. The reference (pimple, two outer iterations) converges with the first order in time only, and changes more from 64 to 128 cells than from 32 to 64.",
+  "follow_ups": [
+    {
+      "title": "The accuracy of a turning run with the carried interface defect, against a reference that converges",
+      "deps": [
+        "F-1289"
+      ],
+      "key": "carry-defect-accuracy-reference",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A reference for check A of ADR 1356 that is shown to converge before any pair is compared with it: its own error, from three levels in time and three in space with the observed orders, is at most 0.1 of the smallest error it judges, for velocity and pressure, on the annulus and the sector. It is found first why the reference of ADR 1356 (one conformal block, pimple with two outer iterations and no under-relaxation) changes more from 64 to 128 cells than from 32 to 64 at a fixed step and converges only with the first order in time with BDF2; if that is a fault of the solver and not of the outer iterations, it becomes an item of its own. Then check A runs once with its set-ups, measure and rule of the statement unchanged, and the user page states the result, also when the option does not help."
+    }
+  ]
+}
