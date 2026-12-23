@@ -385,9 +385,12 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
     if !diags.is_empty() {
         return Err(FactsError::Invalid(diags));
     }
-    if let (Some(limit), Some(n)) = (max_cells, crate::mesh_preview::cell_estimate(case)) {
-        if n > limit {
-            return Err(FactsError::TooLarge { cells: n, limit });
+    // F-1362 (ADR 1443 D5): the estimate counts excluded zones, whose cells the run does not have
+    if crate::mesh_exclude::zones(case).is_empty() {
+        if let (Some(limit), Some(n)) = (max_cells, crate::mesh_preview::cell_estimate(case)) {
+            if n > limit {
+                return Err(FactsError::TooLarge { cells: n, limit });
+            }
         }
     }
     // F-1147, ADR 1048 F: a planar pair's facts are those of the run's mesh

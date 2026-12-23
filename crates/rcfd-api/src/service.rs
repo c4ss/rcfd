@@ -668,14 +668,26 @@ impl Service {
                 let s = self.session(p)?;
                 let inner = lock(&s.inner);
                 let mut diags = inner.case.semantic_errors();
-                let mesh_err = Simulation::new(&inner.case).err();
-                diags.extend(mesh_err.unwrap_or_default());
+                // F-1362 (ADR 1443 D3): nothing is built for a case over the limit
+                match crate::mesh_preview::run_over_limit(&inner.case, self.cfg.max_cells) {
+                    Some(message) => diags.push(Diagnostic {
+                        path: "mesh".into(),
+                        line: None,
+                        message,
+                    }),
+                    None => diags.extend(Simulation::new(&inner.case).err().unwrap_or_default()),
+                }
                 Ok(json!({"ok": diags.is_empty(), "diagnostics": diags}))
             }
             "mesh.check" => {
                 let s = self.session(p)?;
                 let case = lock(&s.inner).case.clone();
                 self.check_case_paths(&case)?;
+                // F-1362 (ADR 1443 D2): nothing is built for a mesh over the limit
+                let cells = crate::mesh_preview::mesh_cells(&case);
+                if let Some(m) = cells.and_then(|n| crate::mesh_preview::over_limit(n, self.cfg.max_cells)) {
+                    return Err(RpcError::new(code::LIMIT, m));
+                }
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
                 let q = crate::dynmesh::check_case_mesh(&case, &mesh);
                 Ok(json!({
