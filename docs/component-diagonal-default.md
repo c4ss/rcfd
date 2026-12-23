@@ -244,8 +244,8 @@ The transient kernel now applies the split only in cells whose component diagona
 condition gives the same bits with either value. The split also works on overset meshes, and the library accepts it in the
 adaptive loop and with the consistent correctors on a moving mesh. The default is still `averaged`.
 
-The full Windows gate with the default flipped ran 8101 tests: 39 change their outcome. All 39 pass again after edits of their
-records, which are listed in ADR 1386 addendum 1; none shows a fault of `corrected`. What moves:
+The full Windows gate with the default flipped changes the outcome of 41 tests: 39 at a018fda6e and two that batch 19 added. All
+pass again after edits, which are listed in ADR 1386 addenda 1 and 2; none shows a fault of `corrected`. What moves:
 
 | what | size, `averaged` against `corrected` |
 |------|--------------------------------------|
@@ -254,4 +254,4 @@ records, which are listed in ADR 1386 addendum 1; none shows a fault of `correct
 | sliding runs of the tests between `symmetry` planes one cell apart | 0.58 to 1.5 m/s in the velocity |
 | every other file under `cases/` | the same bits (wave 34C; the first three steps again now); only the settings hash changes |
 
-Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 39 tests of ADR 1386.
+Correction to "Options" above: option 2 no longer moves one baseline and three tests, but the 41 tests of ADR 1386.

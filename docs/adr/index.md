@@ -33,7 +33,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1097](1097-f1130-registration-coupled-steady-solve-at-the-segregated-fixed-point.md) | F-1130 registration: the coupled steady solve at the fixed point of the segregated default, opt-in | REGISTERED | 2026-12-16 | 4 | F-1130 | partial |
 | [1098](1098-f1131-registration-amg-hierarchy-kept-while-the-matrix-bits-are-equal.md) | F-1131 registration: the AMG hierarchy kept while the matrix and the settings are equal bit for bit | REGISTERED | 2026-12-16 | 1 | F-1131 | done |
 | [1331](1331-f028-registration-the-cavity-v-profiles-at-re-400-and-1000.md) | F-028 registration: the v profiles of the lid-driven cavity at Re 400 and 1000 against Ghia et al. | REGISTERED | 2026-12-22 | 1 | F-028 | done |
-| [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 1 | F-738 | todo |
+| [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 2 | F-738 | todo |
 | [1388](1388-f692-registration-case-keys-of-the-outer-iteration-criterion.md) | F-692 registration: the case keys of the outer-iteration criterion and its window | REGISTERED | 2026-12-23 | 1 | F-692 | todo |
 | [1404](1404-f366-registration-case-keys-of-every-consistent-corrector-flag.md) | F-366 registration: the case table of the consistent correctors carries every flag | REGISTERED | 2026-12-23 | 1 | F-366 | todo |
 

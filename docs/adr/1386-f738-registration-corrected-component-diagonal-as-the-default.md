@@ -220,3 +220,22 @@ F-1314 (ADR 1383) and F-1317 (ADR 1395) rebuilt the restart file, and their test
 * An rcfd from before this item ignores the entry.
 
 The report's `file` is now `averaged` for an older file, not null. R1 checks this and that `averaged` leaves no entry; its limit, "in exactly the cases of D4", is unchanged.
+
+## Addendum 2: the merge with batch 19 (2026-12-23)
+
+**The merged tree, default unchanged** (f8402f6ce, selected run 51308268679: this item's tests, both restart suites, `baseline_hashes`, the tests of the key, 20 binaries): no failure; format check and clippy pass. No test of F-1314 or F-1317 is edited.
+
+**The merged tree with the flip and all edits of addendum 1** (full gate in four shards, run 51308874689): 8229 passed, 1 failed, 2163 ignored. t3d passes. The failure is new in batch 19. The list of E1 grows by two tests, both outside the answer of 2026-11-17:
+
+| Test | What moves | Edit |
+| --- | --- | --- |
+| `outer_criterion_keys_f692::h_the_defaults_stay_out...` | settings hash of a case without the key | 11438527974260944534 to 17281688529199541600 |
+| `turbulent_restart_f1314::f1_f3_the_kinds_the_keys_and_the_sections` | a file of a default run has the entry of amendment 2 | `component_diagonal` in two lists of keys; edited before the run, so its failure was not seen |
+
+With both edits these binaries pass (run 51333894178).
+
+**The sorting of addendum 1 is changed at the lead's request.** Six tests in four files leave the covered list, as the words of the answer do not clearly hold them: `lumped::z4_*` (2; a criterion changes, not a record), `cosim_case_f444::k2` and `k3`, `participation_checks_f1118::e1`, `validate_case_shell_default_bits_f1247::b1`. Now 13 tests are covered (11 files) and 28 are not (20 files), 41 in all.
+
+**New tests that take the default beside a symmetry plane and pass with the flip**: `sector_as_annulus_case_f1293`, `sector_as_annulus_flow_f1293`, `sector_as_annulus_warning_f1293` (rcfd-cli), `steep_faces_f1316` and `the_block_case_steps_as_its_solver` of `time_order_f1313`. The numbers that the flow tests print, and those of ADR 1357 and its addenda taken with the default, belong to the braked flow and were not read again. The other arms of `time_order_f1313` set the value in the solver, and `carry_defect_accuracy_corrected_f1313` and `residual_beside_symmetry_f1331` write it, so they do not move. `laminar_restart_f1317` has no symmetry plane.
+
+**Not run**: the 2163 ignored tests, a full gate of f8402f6ce with the default unchanged, a Linux gate.
