@@ -1803,6 +1803,17 @@ impl Service {
             };
             taken += 1;
             self.record(s, &step);
+            let grown = lock(sim)
+                .residual_growth()
+                .filter(|g| g.found_at == step.index)
+                .cloned();
+            if let Some(g) = grown {
+                // F-1315, ADR 1387: said once, as `runctl::drive` does
+                let m = g.message(false);
+                lock(&s.inner).log.push_back(format!("warning: {m}"));
+                self.events
+                    .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
+            }
             if let Some(m) = lock(sim).steady_divergence_message() {
                 // the steady divergence guard (ADR 0077 amendment 3): the background run ends as on non-finite residuals
                 s.set_state(RunState::Failed(m.clone()));

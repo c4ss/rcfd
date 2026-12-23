@@ -814,6 +814,10 @@ fn cmd_run(args: &[String]) -> u8 {
         ),
         _ => eprintln!("{}: {} (exit {})", outcome.state, outcome.reason, outcome.exit_code),
     }
+    // F-1315, ADR 1387: the last line of a run whose residuals have grown
+    if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", g.message(true));
+    }
     outcome.exit_code
 }
 
