@@ -308,7 +308,9 @@ fn names_the_step(what: &str, e: &str, s: &PimpleSolver, n: usize, dt: f64) {
 fn e1_to_e4_a_tripped_step_is_an_error_and_the_caller_stays_at_the_last_good_step() {
     for (what, make) in SETS {
         let mut a = make();
-        (0..GOOD).for_each(|_| drop(a.step(DT).unwrap()));
+        for _ in 0..GOOD {
+            a.step(DT).unwrap();
+        }
         let (held, copy) = (a.held(), a.copy());
         let limit = std::mem::replace(&mut a.s.settings.divergence_courant_limit, TRIP);
         let e = a.step(DT).expect_err(what);
@@ -320,7 +322,9 @@ fn e1_to_e4_a_tripped_step_is_an_error_and_the_caller_stays_at_the_last_good_ste
         a.s.settings.divergence_courant_limit = limit;
         a.put_back(&copy);
         let mut b = make();
-        (0..GOOD).for_each(|_| drop(b.step(DT).unwrap()));
+        for _ in 0..GOOD {
+            b.step(DT).unwrap();
+        }
         assert!(a.flow_bits() == b.flow_bits(), "{what}: E4, the copy");
         for _ in 0..3 {
             a.step(DT).unwrap();
