@@ -221,7 +221,7 @@ fn a_small_deviation_is_not_converged() {
 #[test]
 fn a_balanced_source_keeps_the_mean_and_converges_with_order_two() {
     use std::f64::consts::PI;
-    let source = "equation = \"diffusive\"\nsource_expression = \"cos(3.141592653589793 * x / 1 [m]) / 1 [s]\"\n";
+    let source = "equation = \"poisson\"\nsource_expression = \"cos(3.141592653589793 * x / 1 [m]) / 1 [s]\"\n";
     let mut errors = Vec::new();
     for n in [8, 16, 32] {
         let text = scalar(source);
