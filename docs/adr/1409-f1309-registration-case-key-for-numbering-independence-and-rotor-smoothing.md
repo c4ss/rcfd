@@ -83,3 +83,10 @@ The default (F-1308). The smoothing of `[cosim]`, refused with the key. The solv
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-23, after the first runs, before the corrected ones)
+
+First run on the commit "the case key solver.independent_of_numbering": **met** H1, H2, K1 and K2 on every kind of B, K3, A, E, R, R2. **No value measured**: L1 to L3, T1 to T3 and the kind TC of K1 and K2. The set-up TR stops in its first step, with and without the
+switch: the radial tilt takes the centres of the interface cells away from the interface, which leaves 9.5e-2 across it, and the interface is then 70.4 degrees non-orthogonal, above the limit of 70 (ADR 0112). A defect of the set-up.
+
+*Corrected TR*: the rotor points move by the angle `0.15 q s` and **inwards**, the radius by `-0.08 s sin(pi (r - 1)/0.5)`; all else as registered. TC, TC0, every limit, control and mutation and the decision rule stay. K1 and K2 are run again whole, since TC is in their test.
