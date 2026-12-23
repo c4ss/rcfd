@@ -168,7 +168,7 @@ fn l4_the_merged_step_is_bit_identical_in_its_two_limits() {
         })
     };
     let run = |a: &mut CompressibleSolver, b: &mut CompressibleSolver, what: &str| {
-        for step in 0..400 {
+        for step in 0..1000 {
             let (da, db) = (a.max_dt(), b.max_dt());
             assert_eq!(da.to_bits(), db.to_bits(), "{what}: step {step}");
             a.step(da).unwrap();
@@ -207,14 +207,14 @@ fn l4_the_merged_step_is_bit_identical_in_its_two_limits() {
             assert_eq!(a.sponge_memories(), b.sponge_memories(), "{what}: memories");
             let mut free = start(rk);
             free.set_bc("xmax", CompBc::Impedance { p: P0, z: 3.0 }).unwrap();
-            for _ in 0..400 {
+            for _ in 0..1000 {
                 let dt = free.max_dt();
                 free.step(dt).unwrap();
             }
             assert!(bits(&free) != bits(&a), "{what}: the sponge does nothing");
         }
     }
-    println!("L4: 9 combinations of form and scheme, 400 steps, bit-identical in both limits");
+    println!("L4: 9 combinations of form and scheme, 1000 steps, bit-identical in both limits");
 }
 
 /// L5: the refusals.
