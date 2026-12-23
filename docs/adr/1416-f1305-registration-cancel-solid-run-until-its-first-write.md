@@ -75,3 +75,9 @@ C1, C4, C5, C7 and C8 are run once and stay out of the suite; C2 and C3 run in i
 **Decision rule.** Done if C1 to C7 and Q1 hold on one commit and all three mutations are caught; else partial. C8 does not decide.
 
 **Not covered.** Models larger than those of C1: a single look-free step (a matrix-vector product, one CG iteration, a growth of a vector) grows with the model. Reading a mesh file has no look of its own (ADR 1370). The solid runs of a project (`start_run`) run in the runner and are cancelled there. A panic during the solve no longer leaves an empty `out_dir`. A mass properties file with the name of a file the case itself reads is written after the solve instead of before it.
+
+## Amendment 1 (2026-12-23, after the first run of C2 and C3 on the uncommitted code, before the corrected run)
+
+C2 ran once and met its limits. C3 failed in its set-up, not in its check: the test looked for the folder every 2 ms, and the small case had written its three files and answered between two looks. A cancel sent then would also have come after the answer and shown nothing.
+
+- **C3b**, in place of C3. The same call is made until three cancels were sent between the first write and the arrival of the answer, at most 30 times. Every one of these calls, also one whose cancel came late, must answer and have the three files of the uncancelled call. The time to the first write is taken without waiting for an answer in between.
