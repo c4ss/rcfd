@@ -831,9 +831,38 @@ end_time = 1.0
         assert!(!w.message.contains("Set solver"), "K4 {by}");
     }
     // an overset case takes the corrected diagonal since F-738 (ADR 1386): the warning has the fix
-    assert!(accepted(&with(overset, "corrected")), "K4 [mesh.overset]: corrected is refused");
+    assert!(
+        accepted(&with(overset, "corrected")),
+        "K4 [mesh.overset]: corrected is refused"
+    );
     let w = warning(&with(overset, "averaged")).expect("K4 [mesh.overset]: silent");
     assert!(w.fix.is_some() && w.message.contains("Set solver"), "K4 [mesh.overset]");
+}
+
+/// K4b (amendment 3): with `component_diagonal = true` the consistent correctors take the corrected diagonal, but not between
+/// periodic patches; the warning says what holds.
+#[test]
+fn k4b_consistent_correctors_that_accept_corrected() {
+    let table = "\n[solver.consistent_correctors]\nenabled = true\ncomponent_diagonal = true\n";
+    let open = channel(SYMMETRY, PISO, "") + table;
+    let mut periodic = open.replace("ly = 1.0\n", "ly = 1.0\nperiodic_x = true\n") + "periodic = true\n";
+    for side in ["xmin", "xmax"] {
+        let a = periodic.find(&format!("[boundaries.{side}]")).unwrap();
+        let b = a + 1 + periodic[a + 1..].find("\n[").unwrap() + 1;
+        periodic.replace_range(a..b, "");
+    }
+    for (what, text, takes) in [("open", open, true), ("periodic", periodic, false)] {
+        assert!(
+            accepted(&with(&text, "averaged")),
+            "K4b {what}: the case itself is refused"
+        );
+        assert_eq!(accepted(&with(&text, "corrected")), takes, "K4b {what}");
+        let w = warning(&with(&text, "averaged")).unwrap_or_else(|| panic!("K4b {what}: silent"));
+        println!("K4b {what}: {}", w.message);
+        assert_eq!(w.fix.is_some(), takes, "K4b {what}");
+        let by = "is refused with solver.consistent_correctors.enabled";
+        assert_eq!(w.message.contains(by), !takes, "K4b {what}");
+    }
 }
 
 /// K5: without the key the warning follows the default of the schema, whatever it is.

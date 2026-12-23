@@ -1,7 +1,7 @@
 //! F-1223 (ADR 1385): how much `solver.component_diagonal = "averaged"` slows the flow along the planes that fix only one
 //! velocity component (`symmetry`, `shear`, `partial_slip`, `marangoni`). An estimate from the state at hand; it only reads.
 
-use super::{get_b, get_s, Engine, Simulation};
+use super::{get_s, Engine, Simulation};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_mesh::PatchKind;
@@ -168,7 +168,22 @@ impl Simulation {
 
     /// The setting of this case that refuses `solver.component_diagonal = "corrected"`.
     fn corrected_refused_by(&self) -> Option<&'static str> {
-        if get_b(&self.case, "solver.consistent_correctors.enabled") {
+        use rcfd_fv::pimple::{ConsistentContext, ConsistentRefusal as R};
+        let correctors = crate::consistent_opts::flags(&self.case).is_some_and(|flags| {
+            let ctx = ConsistentContext {
+                component_diagonal: true,
+                periodic_faces: self.geom.mesh.patches().iter().any(|p| p.kind == PatchKind::Cyclic),
+                moving_mesh: self.dynmesh.is_some() || super::has_mesh_sliding(&self.case),
+                ..Default::default()
+            };
+            flags.conflicts(&ctx).iter().any(|r| {
+                matches!(
+                    r,
+                    R::ComponentDiagonal | R::ComponentDiagonalPeriodic | R::ComponentDiagonalMovingMesh
+                )
+            })
+        });
+        if correctors {
             Some("solver.consistent_correctors.enabled")
         } else if super::has_mesh_adapt(&self.case) {
             Some("[mesh.adapt]")

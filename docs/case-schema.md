@@ -2770,7 +2770,8 @@ there anyway: porous zones and the laminar friction of the no-slip walls. `Da` i
 * It reads the value in force, so a case with `corrected` never gets it.
 * It applies to `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. It stays silent where the key does not
   act: MRF zones (always corrected), VOF, `coupled`, `compressible`, `time_advance = "fractional_step"`, a prescribed flow.
-* `corrected` is refused with `solver.consistent_correctors.enabled` and `[mesh.adapt]`. The warning then has
+* `corrected` is refused with `[mesh.adapt]`, and with `solver.consistent_correctors.enabled` unless its flag
+  `component_diagonal` is true and the case has neither periodic patches nor a moving mesh. The warning then has
   no fix. It names the setting and the choice: give that setting up, or take the results beside these patches as no more
   accurate than the size given.
 * `validate_case`, `rcfd check`, `rcfd run`, `run.check`, `run.headless` and the chain show it. `rcfd validate` builds no
