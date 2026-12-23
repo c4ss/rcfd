@@ -118,3 +118,20 @@ By the letter of the decision rule a missed E1 with A3 met means "the residual i
 - where a turned arm converges, its distance from the same arm not turned.
 
 The test of the suite loses its third part (`averaged` turned by 45): it takes the channel of X in its place, `averaged` and `corrected` against the exact profile.
+
+## Amendment 2 (2026-12-23): the oblique plane is open, one probe
+
+Written after run 51293483192 (all rows of amendment 1 met, results in the addendum) and before the run named here.
+
+**What the O arms gave.** Under a fixed wall the turned ramp is the same as the one not turned (3.9e-13); under a symmetry plane it runs away at every angle tried, 5 degrees included, with `simple`, `alpha_u` 0.5 and viscosity 0.01 and 0.001 as well. The straight channel turned by 45 degrees converges with exit code 0, but **1.9 % of its flow is gone at the outlet**: it left through the symmetry plane.
+
+**The place, by reading.** `pressure::pressure_bc` calls a face closed only if the coefficient of the largest component of its normal is below 1e-12, so only on planes along the axes. On an oblique plane the pressure equation sees an open face. ADR 1194 (F-127) found this for the VOF solver and added `pressure_bc_with(.., oblique_symmetry)`, off by default and reached by VOF alone. The solvers `simple`, `simplec`, `piso`, `pimple`, the variable-density one and `coupled` call the plain function.
+
+**The probe.** On the gate branch only, `SimpleSolver` calls `pressure_bc_with(.., true)`. With it: the turned arms t30, t45, t90 with both settings, the channel turned by 45 degrees, and the ramp turned by 5 degrees. No line of it is committed here.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| P1 | the channel turned by 45: flow at the outlet over that at the inlet, less 1 | `<= 1e-8` | mass balance at tolerance 1e-10 | 1e-10 | 100 | code verification |
+| P2 | T1, T2, T3 and T4 with the probe | their limits | above | as there | none | code verification |
+
+If P1 and P2 are met, the open plane is the cause of the runaway, and the derivation of `cos(2t)^2` holds. The correction is an item of its own: it moves results of every case with an oblique symmetry or slip plane, so it needs a key or the maintainer.
