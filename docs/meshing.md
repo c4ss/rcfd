@@ -72,11 +72,14 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   gives minimum dihedral 17.7 degrees and radius-edge fraction 1.0 from the STL file, 16.3 degrees and 0.997 from the in-code
   surface.
 * The 85 degree limit (F-1328, ADR 1405). `check_mesh` rejects a mesh with a face above 85 degrees non-orthogonality; its error
-  names the worst face, its cells or patch, and its centre. The default mesh of `tetrahedralize` can have such faces. With
-  `TetOptions::limit_face_angle: true`, or `limit_face_angle = true` in `[dynamic_mesh.remeshing]` of a case, a refined mesh that
+  names the worst face, its cells or patch, and its centre. By default `tetrahedralize` repairs such a mesh; `false` in
+  `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
   misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
   the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
   `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
+  The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
+  its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
+  restart file of the old mesh is refused on the new one.
 * The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
   last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry
@@ -366,8 +369,22 @@ stacks `h1 g^q` are exact. Things to know:
 
 * It is for blades with a large positive stagger, such as a 120 mm fan. On the default passage take `smoothed`. A blade on which
   the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
-* The result depends on the counts. Start from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2,
-  `n_span` 30, `n_gap` 12, `n_bl` 4; coarser meshes come out above 70 degrees. Run `rcfd check-mesh` on yours.
+* The result depends on the counts (F-1319, [ADR 1417](adr/1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md)). Start
+  from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2, `n_span` 30, `n_gap` 12, `n_bl` 4 with a first
+  cell of 5e-5 m. For a coarser or finer mesh multiply all counts by one factor and divide the first cell by it. At 21 factors from
+  0.70 to 1.20, both 120 mm fans of the library stay below 70 degrees, with one exception: at 0.88 `n_side` rounds down to 12
+  and `ComputerFan::default()` has 70.2; with 13 it has 66.3. So round `n_side` up. At 1.3 times that fan is at 70.2 again.
+* What breaks the limits is one count that is too small beside the others: `n_side` 12 or `n_down` 12 with `n_chord` 40.
+* For a mesh study take these three; each is 1.41 times as fine as the one before, and both fans stay below 70 degrees and a
+  skewness of 4 on all of them:
+
+  | `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | first cell |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 10 | 21 | 14 | 10 | 3 | 1 | 21 | 8 | 3 | 7.07e-5 m |
+  | 14 | 30 | 20 | 14 | 4 | 2 | 30 | 12 | 4 | 5e-5 m |
+  | 20 | 42 | 28 | 20 | 6 | 3 | 42 | 17 | 6 | 3.54e-5 m |
+
+* Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
 

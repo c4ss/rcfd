@@ -242,3 +242,39 @@ Proposed status: done.
 > Proposed new item: "A step that diverged is an error of step_explicit". Deps F-1065. Acceptance: Every limit not stated here is registered in the ADR before the run. rcfd_fv::motion_mesh::step_explicit returns Ok today when the flow has diverged, and the clock of the solver stands still. It returns an error that names the step, the time and the divergence, and the caller's mesh and angle stay those of the last good step; the implicit step (step_implicit) and the dynamic mesh are looked at for the same and mended or shown right; a case run in the service still ends with the message it has today; runs that do not diverge keep every bit. At least two mutations.
 
 > Proposed new item: "No growth after a reversal with the implicit periodic partner on uneven nodes". Deps F-1327, F-1293. Acceptance: Every limit not stated here is registered in the ADR before the run. The path of M4 of ADR 1398 (a rotor of 60 degrees sectors at 2 rad/s that reverses on pitch boundaries, uneven nodes along the interface, solver.periodic_partner = implicit with the settings of ADR 1357) grows without bound from step 232 on, just after its first reversal; the full annulus on the same nodes grows in the same way, uniform nodes and the lagged partner do not. The cause is found and shown by a test that switches it alone on and off. Then either the growth is gone, the annulus and the sector staying bounded over at least ten reversals and equal within 1e-8, or the limit is refused or warned about at the key with the measured bound. Defaults keep every bit. At least two mutations.
+
+## Amendment 7 (2026-12-23, after the gate of the landing, before the corrected code)
+
+**A miss, kept.** The gate of the landing merge 066fbf388 was red: `solid_reads_motion_history_f1074`, tests a1, a2 and n1, on main and not edited here. Their case has `angle_expression = "100 [1/s^2] * t^2"`, `dt = 0.005` and `end_time = 100` and makes 60 steps. D4 refused it in `Simulation::new`, because step 227 would move the rotor over two images.
+Before F-1327 the case was taken and made its steps. Amendment 5 met the same fault in two other tests, and answered it with a plain bound of 1000 steps chosen from those two; the bound was wrong in kind, since a case that is stepped by hand, or stopped early, never reaches a later step, whatever its number. The run of the existing suites in addendum 1 did not show it:
+its selection of test files left out those whose names begin with `solid`.
+
+**D4, changed again (the lead's decision).** `Simulation::new` refuses no case that can make steps. The error stays only where the first step is not possible: it moves the rotor over more than one image, or its angle is not finite. A stop at a later step, within the first 100 000, is the warning `SV307` at the key that gives the motion, now for a constant speed and the planar slider too;
+the run stops there with its located error, as before. `EXPRESSION_STEPS` goes. K1 registered the refusal for later steps; its two such rows (a larger jump late in the run; an angle that is not finite) now expect no error, one `SV307`, and a run that stops at the step it names. K2, K3 and T1 stay.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| K4 | f | K1's two rows, a constant speed of 1.5 images a step and the slider at 1.5 periods a step: no error, one `SV307` at the key, and the run stops at the step named | exact | the lead's decision | exact | none | code verification |
+| K5 | f | `solid_reads_motion_history_f1074` unedited | 0 failed | rule 2 | 0 | none | unchanged behaviour |
+| K6 | f | every case text of `crates/*/tests` that turns or slides a periodic rotor, and of the case files in the repository: a record of what the check says of it. No case that ran before F-1327 is refused; the way of the search is given with its result | none refused | the lead | none | none | unchanged behaviour |
+
+Mutation MU9: the error looks at 1000 steps again (K4 and K5). It is committed as a patch.
+
+### Results of amendment 7 (2026-12-23, code 4137bfa72)
+
+Correction to the text above: not three but ten of the eleven tests of `solid_reads_motion_history_f1074` failed at 066fbf388 (all but n3), every one with the refusal of step 227; the gate shows the same ten and nothing else.
+
+| Id | Result | |
+|---|---|---|
+| K4 | five rows (the constant speed both by the key and by the motion): no error, one `SV307` at the key, the run stops at the step named, 2, 3 or 4 | met |
+| K5 | 11 of 11, unedited | met |
+| K6 | no case text outside K1 is refused; below | met |
+| K1, K2, K3, T1, A1, M3, N1 | as before, K1 with its two changed and three new rows | met |
+| suites | rcfd-api 938, rcfd-cli 22, rcfd-mcp 114, rcfd-workspace 40 passed, 0 failed, `baseline_hashes` among them, no test outside this item edited; clippy clean | met |
+
+**How K6 looked.** The files: every file of `crates/*/tests` whose text holds `mesh.sliding`, `slide_velocity`, `[motions`, `motions.`, `cylindrical_interface` or `angle_expression`, and those selected by name for the sliding, sector, motion, periodic, schema and registry groups. In a probe, not committed, the check wrote down for each case it saw the test, the key and the step at which the run would stop within 100 000 steps,
+and all these tests ran with it: 2225 checks. The suites in the table are this run; six files, `baseline_hashes` and the two files of this amendment among them, ran again without the probe: 48 passed. The ignored tests of these files ran with every step taken out, so that their cases are built and checked: 57 checks. Together 182 tests in 44 files have a periodic motion that is known before the run. An ignored test that stops at an
+assertion after its first case shows only the cases before it; 6 ignored tests of 150 did not run in the probe. Four tests, besides K1 to K3, have a case that would stop later, all beyond the steps they make: `sliding_defect_f1258` (two, steps 4257 and 4311), `sliding_keep_flux_f1251` (4311) and the case of `solid_reads_motion_history_f1074` (227). They now get the warning. The five case files of the repository outside the ADRs that slide or
+turn a rotor pass `rcfd validate`. By its commits, the item has no other new refusal of a case: D5 and D6 only take away stops, and the library refused a step over two images before.
+
+**Mutation MU9** (the error looks at 1000 steps again): caught by K1 with K4 and by ten tests of `solid_reads_motion_history_f1074`; committed as `crates/rcfd-api/tests/sliding_backwards_case_f1327.mutation.patch`. 9 of 9 caught in all.

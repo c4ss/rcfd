@@ -821,6 +821,10 @@ fn cmd_run(args: &[String]) -> u8 {
     if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", g.message(true));
     }
+    // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
+    if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
+    }
     outcome.exit_code
 }
 
@@ -1094,7 +1098,7 @@ fn cmd_serve(args: &[String]) -> u8 {
         }
     }
     if flag(args, "--stdio") {
-        let r = svc.serve_stream(std::io::stdin(), std::io::stdout());
+        let r = svc.serve_stream_cancellable(std::io::stdin(), std::io::stdout());
         svc.shutdown();
         return if r.is_ok() { OK } else { FAIL };
     }

@@ -40,7 +40,7 @@ h0 = 0.025
     Case::parse_toml(&text).unwrap_or_else(|d| panic!("{d:?}"))
 }
 
-/// K1: without the key, and with `false`, the mesh is that of the library's default options and the case hash is one.
+/// K1: without the key, and with `true`, the mesh is that of the library's default options and the case hash is one.
 #[test]
 fn k1_the_default_keeps_the_mesh_and_the_hash() {
     let opt = TetOptions {
@@ -52,17 +52,17 @@ fn k1_the_default_keeps_the_mesh_and_the_hash() {
     let tm = tetrahedralize(&box_surface([0.0; 3], hi, [20, 2, 2]), &opt).unwrap();
     let r = TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), RemeshSettings::for_size(0.025)).unwrap();
     let want = r.mesh().unwrap().content_hash();
-    let (absent, off) = (case(""), case("limit_face_angle = false"));
+    let (absent, on) = (case(""), case("limit_face_angle = true"));
     assert_eq!(build_mesh(&absent).unwrap().content_hash(), want);
-    assert_eq!(build_mesh(&off).unwrap().content_hash(), want);
-    assert_eq!(absent.tree.content_hash(), off.tree.content_hash());
-    assert!(!off.to_toml().contains("limit_face_angle"));
+    assert_eq!(build_mesh(&on).unwrap().content_hash(), want);
+    assert_eq!(absent.tree.content_hash(), on.tree.content_hash());
+    assert!(!on.to_toml().contains("limit_face_angle"));
 }
 
-/// K2: with `true` the mesh keeps the limit, and the case hash is another.
+/// K2: by default the mesh keeps the limit, and the case hash is another.
 #[test]
 fn k2_the_key_repairs_the_mesh() {
-    let (off, on) = (case(""), case("limit_face_angle = true"));
+    let (off, on) = (case("limit_face_angle = false"), case(""));
     let angle = |c: &Case| check_mesh(&build_mesh(c).unwrap()).max_non_orthogonality;
     let (a, b) = (angle(&off), angle(&on));
     println!("K2: worst face {a:.3} -> {b:.3}");
@@ -73,7 +73,7 @@ fn k2_the_key_repairs_the_mesh() {
 /// K3: the error names the worst face and the key, and the key only where it helps.
 #[test]
 fn k3_the_error_names_the_key() {
-    let off = case("");
+    let off = case("limit_face_angle = false");
     let mesh = build_mesh(&off).unwrap();
     let (plain, q) = (check_mesh(&mesh), check_case_mesh(&off, &mesh));
     println!("K3: {:?}", q.errors);

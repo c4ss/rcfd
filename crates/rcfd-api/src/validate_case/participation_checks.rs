@@ -253,6 +253,7 @@ fn linked_solid(input: &Input, key: &str, file: &str) -> Option<Solid> {
 
 /// The checks of a flow case whose mesh was built (ADR 1301).
 pub(super) fn flow(case: &Case, settings: &Value, input: &Input, out: &mut Vec<Value>) {
+    rcfd_core::cancel::point();
     if let Some(ex) = ExcludedFlow::of(case) {
         excluded_pairs(&ex, settings, input, out);
         excluded_loads(&ex, settings, input, out);

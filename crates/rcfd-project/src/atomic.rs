@@ -6,6 +6,7 @@
 //! exponential backoff and then returns a located [`ProjectError::Retry`].
 
 use crate::{io_err, ProjectError, Result};
+use rcfd_core::cancel::begin_write;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -95,6 +96,7 @@ fn write_temp(path: &Path, bytes: &[u8]) -> Result<PathBuf> {
 
 fn write_temp_sync(path: &Path, bytes: &[u8], sync: bool) -> Result<PathBuf> {
     let tmp = temp_path(path)?;
+    begin_write();
     let res = (|| {
         let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         f.write_all(bytes)?;
@@ -384,6 +386,8 @@ fn log_edit(root: &Path, line: serde_json::Value) {
 }
 
 fn acquire(root: &Path, rel: &str, file: &Path, who: &str) -> Result<(EditLock, bool)> {
+    // the point of no return of an edit is its lock: the lock file is a change of the folder (ADR 1370 D5)
+    begin_write();
     let lock = edit_lock_path(root, rel);
     let claim_path = edit_claim_path(root, rel);
     let mut claim = Claim(None);
@@ -589,6 +593,7 @@ fn may_have_raced(e: &ProjectError) -> bool {
 
 /// Create a directory and its parents.
 pub(crate) fn mkdirs(path: &Path) -> Result<()> {
+    begin_write();
     fs::create_dir_all(path).map_err(io_err("create directory", path))
 }
 

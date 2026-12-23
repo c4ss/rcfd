@@ -1,6 +1,7 @@
 //! Residual and monitor series of a run (`runs/<id>/residuals.jsonl`), and their decimation for results under the size
 //! budget.
 
+use rcfd_api::cancel;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -55,7 +56,8 @@ pub fn residual_series(
     let committed = bytes.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
     let mut series: BTreeMap<String, Vec<[f64; 2]>> = BTreeMap::new();
     let (mut lines, mut bad) = (0, 0);
-    for line in bytes[..committed].split(|&b| b == b'\n') {
+    for (i, line) in bytes[..committed].split(|&b| b == b'\n').enumerate() {
+        cancel::step(i);
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }

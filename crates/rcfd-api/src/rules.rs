@@ -606,6 +606,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     let broken = crate::sim::sector_not_annulus(case);
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
     mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
+    mt.extend(crate::turbulence_range::unlimited_scheme(case).map(unlimited_turbulence_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -648,8 +649,8 @@ fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic
     }
 }
 
-/// SV307 (F-1327, ADR 1398 amendment 5), emitted by code from the case alone: the angle expression at `path` stops the run at a
-/// later step.
+/// SV307 (F-1327, ADR 1398 amendments 5 and 7), emitted by code from the case alone: the motion at `path` stops the run at a step
+/// after the first.
 fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
     RuleDiagnostic {
         id: "SV307".into(),
@@ -658,6 +659,26 @@ fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
         path,
         message,
         fix: None,
+    }
+}
+
+/// SV309 (F-1340, ADR 1415 D4), emitted by code from the case alone: the turbulence equations take a convection scheme without a
+/// limiter.
+fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV309".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: "turbulence.convection".into(),
+        message: format!(
+            "turbulence.convection = \"{scheme}\" has no limiter: beside a steep fall, such as that of omega off a wall, a \
+             face value can be below zero, the cell falls to the smallest value the model allows, and the quantity can then run \
+             away. Omega of k_omega_sst did so with linear_upwind in a sliding annulus and in a steady channel (ADR 1415). Set \
+             turbulence.convection = \"tvd_van_leer\", which changed the wall drag of that channel by 1.0 % and 3.5 % on two \
+             meshes on which linear_upwind converged, or \"upwind\", the default (1.5 % and 4.3 %); from the one mesh to the \
+             other the drag changed by 48 %"
+        ),
+        fix: Some(json!({"path": "turbulence.convection", "value": "tvd_van_leer"})),
     }
 }
 

@@ -16,6 +16,7 @@ use crate::queries::state_name;
 use crate::{
     err, str_arg, u64_arg, RpcError, Workspace, BAD_STATE, INTERNAL, MAX_WAIT_S, NOT_FOUND, PARAMS, VALIDATION,
 };
+use rcfd_api::cancel::{self, begin_write};
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
 use rcfd_runner::client::Client;
@@ -101,6 +102,7 @@ impl RunService {
 
     /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock.
     pub fn ensure_runner(&self) -> Result<(), String> {
+        begin_write();
         self.client.ensure_runner()
     }
 
@@ -130,6 +132,7 @@ impl RunService {
         launch: &LaunchSettings,
         site: &str,
     ) -> Result<String, String> {
+        begin_write();
         let id = self
             .client
             .submit_on_site(case, settings, launch, &RunTags::default(), site, true)?;
@@ -150,6 +153,7 @@ impl RunService {
         over: &rcfd_runner::client::RerunOptions,
         site: Option<&str>,
     ) -> Result<String, String> {
+        begin_write();
         let id = match site {
             Some(s) => self.client.rerun_on_site(src, over, s, true)?,
             None => self.client.rerun(src, over)?,
@@ -248,6 +252,7 @@ impl RunService {
     /// Hold run `id`: a queued run is not launched, a running one stops between two steps. Journal: one `run_control`
     /// line when the request was accepted.
     pub fn pause(&self, id: &str) -> Result<(), String> {
+        begin_write();
         self.client.pause(id)?;
         self.control_line(id, "pause");
         Ok(())
@@ -255,6 +260,7 @@ impl RunService {
 
     /// Release a held run (journal as [`Self::pause`]).
     pub fn resume(&self, id: &str) -> Result<(), String> {
+        begin_write();
         self.client.resume(id)?;
         self.control_line(id, "resume");
         Ok(())
@@ -262,6 +268,7 @@ impl RunService {
 
     /// Cancel run `id` (a running solver stops cleanly and writes its results; journal as [`Self::pause`]).
     pub fn cancel(&self, id: &str) -> Result<(), String> {
+        begin_write();
         self.client.cancel(id)?;
         self.control_line(id, "cancel");
         Ok(())
@@ -292,6 +299,7 @@ impl RunService {
         launch: &LaunchSettings,
         tags: &RunTags,
     ) -> Result<String, String> {
+        begin_write();
         let id = self.client.submit_with(case, settings, launch, tags)?;
         self.submitted(&id, case, settings, launch, tags, None, None);
         Ok(id)
@@ -424,9 +432,18 @@ impl Workspace {
                     let path = self.project.root().join(&nc.rel);
                     (path, set, plan, None, timing, Some((nc.case.clone(), nc.rel.clone())))
                 } else {
+                    // ADR 1370 D6: checked before it is written, so that a cancel of the long check leaves nothing;
+                    // except where the check reads a data file that this call has yet to write
+                    let checked = self
+                        .checkable(&nc)
+                        .map(|path| self.check_revision(&path, nc.bytes.clone()))
+                        .transpose()?;
                     let created = self.write_case(&nc, "start_run", reason.clone())?;
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
-                    validation = Some(self.gate(&path, Some(&created))?);
+                    validation = Some(match checked {
+                        Some(c) => self.pass(&c, Some(&created))?,
+                        None => self.gate(&path, Some(&created))?,
+                    });
                     (path, set, plan, Some(created), timing, None)
                 }
             }
@@ -437,23 +454,43 @@ impl Workspace {
                     return Err(err(NOT_FOUND, format!("{rel}: no such case file")));
                 }
                 let set = set_of()?;
-                validation = match dry_run {
+                let checked = match dry_run {
                     true => None,
-                    false => Some(self.gate(&path, None)?),
-                };
-                let (timing, read) = if run_time.is_some() || dry_run {
-                    let (case, raw) = self.read_case_text(&path)?;
-                    (timed(&case, Some(&raw), &set, &self.rel(&path))?, Some(case))
-                } else {
-                    (None, None)
-                };
-                let plan = match planned {
-                    true => Some(
-                        Plan::with_set(self.read_case(&path)?, &timed_set(&timing, &set))
-                            .map_err(|m| err(VALIDATION, m))?,
+                    false => Some(
+                        self.check_revision(&path, rcfd_project::atomic::read(&path).map_err(crate::project_error)?)?,
                     ),
-                    false => None,
                 };
+                let plans = || -> Result<_, RpcError> {
+                    let (timing, read) = if run_time.is_some() || dry_run {
+                        let (case, raw) = self.read_case_text(&path)?;
+                        (timed(&case, Some(&raw), &set, &self.rel(&path))?, Some(case))
+                    } else {
+                        (None, None)
+                    };
+                    let plan = match planned {
+                        true => Some(
+                            Plan::with_set(self.read_case(&path)?, &timed_set(&timing, &set))
+                                .map_err(|m| err(VALIDATION, m))?,
+                        ),
+                        false => None,
+                    };
+                    Ok((timing, read, plan))
+                };
+                // ADR 1370 D6: all of the work, then the first write; a refusal by the check comes before one by the plan
+                let (made, passed) = match checked {
+                    Some(c) if c.refuses() => {
+                        self.pass(&c, None)?;
+                        let what = "start_run: the check refuses the case, but its summary counts no error; no run was started";
+                        return Err(err(INTERNAL, what));
+                    }
+                    Some(c) => {
+                        let made = plans();
+                        (made, Some(self.pass(&c, None)?))
+                    }
+                    None => (plans(), None),
+                };
+                validation = passed;
+                let (timing, read, plan) = made?;
                 let dry = if dry_run {
                     read.map(|c| (c, self.rel(&path)))
                 } else {
@@ -773,6 +810,8 @@ impl Workspace {
             if st.state != from || st.state.is_terminal() || t0.elapsed() >= timeout {
                 break;
             }
+            // a cancel ends the wait; the run goes on (ADR 1370 D5)
+            cancel::point();
             std::thread::sleep(Duration::from_millis(50).min(timeout.saturating_sub(t0.elapsed())));
             st = status(&id)?;
         }

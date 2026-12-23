@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1417",
+  "item": "F-1319",
+  "base": "3dd52149d4de8ad02b51e5582b93e4deafe8bbe2",
+  "status": "partial",
+  "note": "ADR 1417, 2026-12-23, partial: the acceptance is met without a change of the generator. With the counts of F-1300 times 0.75, 0.90 and 1.10 both 120 mm fans have at most 68.3 degrees and a skewness of 2.1 on 46579 to 157531 cells. A family for mesh studies, n_chord 30 beside n_side 14, each mesh 1.41 times as fine as the one before, has 62.8, 66.0, 69.5 (default) and 57.9, 62.7, 66.5 degrees (rom_reference). Coarse meshes failed because single counts were too small; the largest angle is inside a layer, and faces between layers have 31 degrees. Partial by the registered rule: of 32 scales that were not probed before, one missed, 70.16 degrees where n_side rounds down to 12. The mesh of F-1300 keeps its hash.",
+  "gap": "One of 32 held-out meshes misses: the default fan with F-1300's counts times 0.88 has 70.16 degrees, because n_side rounds down to 12 (66.3 with 13). The angle of the default fan grows with refinement, 70.8 degrees at 287438 cells with the counts of the fan studies.",
+  "follow_ups": [
+    {
+      "title": "The angle of an offset-seam mesh does not grow with refinement",
+      "deps": [
+        "F-1319"
+      ],
+      "acceptance": "behind a new opt-in, the default fan with the counts M of ADR 1417 times 1, 1.41 and 2 stays at or below 68 degrees and a skewness of 4; the cause at the block corner by suction node u_s is named; every mesh without the opt-in keeps its hash; every limit not stated here is registered in the ADR before the run.",
+      "phase": 1,
+      "key": "offset-seam-refinement"
+    }
+  ]
+}

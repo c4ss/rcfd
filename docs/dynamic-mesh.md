@@ -384,7 +384,8 @@ At another pitch the limited schemes cannot agree. They limit each Cartesian com
 With the treatment before F-1322 it was `1.92e-3` and `4.45e-4`: 7 % and 4 % more. Second order in all of them.
 
 **Do not use `linear_upwind` for k and omega** (`turbulence.convection`) without watching omega. It has no limiter, and omega can run away on the full annulus too, so this has nothing to do with the sector. In one run of ADR 1394 omega fell to its floor within 4 steps, jumped from 171 to 2.6e10 at step 23
-and reached 1e80 by step 32, and no message was given. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
+and reached 1e80 by step 32. Such a run now says so (F-1340, ADR 1415), and the check of a case warns of the scheme (`SV309`). The cause: the extrapolated face value of omega falls below zero beside the steep fall off the wall, the cell drops to the floor of 1e-10,
+and the cross-diffusion source, which is divided by omega, becomes 1e10 there. Until step 23 the sector and the annulus agreed; after it they did not. Use `upwind`, the default there, or `tvd_van_leer`, which stayed bounded for all 60 steps of the same run.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
@@ -414,12 +415,15 @@ There are two reasons. The quad swept by an edge is cut along the diagonal that 
 diffusion of the normal velocity is taken only where the rounded face normal is exactly along an axis. `DeformingRotorJoin::independent_of_numbering`
 takes the mean of both diagonals (`rcfd_mesh::motion::EdgeCut::Mean`) and the plane by a tolerance (`PimpleSettings::rounded_symmetry`) in the steps with a
 displacement. A case with `[dynamic_mesh.wall_displacement]` always does.
+The smoothing of the rotor block is not part of that: where the rotor's cells are tilted against its end planes in the reference position, it still depends on
+the numbering. `DeformingRotorJoin::with_independent_smoothing`, or the case key below, takes it in too (F-1309, ADR 1409).
 
 Every other run may depend on the numbering in the same two ways, and a smoothed mesh in a third: the smoothing equation treats its sliding patches
 as the flow treats a symmetry plane. `Simulation::set_independent_of_numbering(true)` (ADR 1353) asks for all of it in a steady, transient or compressible run, with a sliding,
-layered or smoothed mesh too; it is off by default and has no case key. In the library the switches are `SimpleSettings::rounded_symmetry`,
+layered or smoothed mesh too; it is off by default, and `solver.independent_of_numbering = true` makes the call for a case (F-1309, ADR 1409). In the library the switches are `SimpleSettings::rounded_symmetry`,
 `PimpleSettings::set_independent_of_numbering`, `MovingMesh::set_independent_of_numbering`, `PeriodicSlidingMesh::set_edge_cut` and `CompressibleSolver::edge_cut`.
 The coupled, variable-density and VOF solvers and overset meshes refuse the call.
+So do rotor walls that are already displaced and a `[mesh.adapt]` run before it has adapted; there the case key does it.
 Without it the strong coupling of a body may not converge where a smoothed mesh is tilted against a symmetry plane: on the hinged body of ADR 1353 it stops at 20
 iterations by default and converges with the call.
 
