@@ -81,3 +81,60 @@ The tests were tried once on Windows while they were written: every row was met,
 
 A committed patch is checked by the lead's push run on Windows, where MU1 changes nothing: links are not followed there by design. The committed patch is therefore MU5: MU1, and a root without a parent, which L1 catches on both systems. MU1 to MU4 stay as registered and are run by
 themselves; MU5 is run on Windows. No limit is changed.
+
+## Addendum 1 (2026-12-23): results
+
+The registered runs were made once: Linux on GitHub's `ubuntu-24.04` (run 51224577216, the first run there), Windows here on 7ab75796c. Every new row is met on both.
+
+| Row | Linux | Windows |
+|---|---|---|
+| L1 `parent` against the system | 16 of 16 | 19 of 19 |
+| S1, S3 `mesh.file` of the solid tools; the `.vtu` as without a root | 25 of 25 | 30 of 30 |
+| S2 the names a solid case writes, and its parts | 41 of 41 | 41 of 41 |
+| P1 `validate_case`, `inspect_mesh`, `check_case_mesh` | 50 of 50 | 50 of 50 |
+| U1 a set-up's check | 10 of 10 | 10 of 10 |
+| M1 a missing file | 10 of 10 | 10 of 10 |
+| H1 the edit hook | 16 of 16 | 21 of 21 |
+| N1 without a root | 11 of 11 | 11 of 11 |
+| E1 the existing suites | `rcfd-project`, `rcfd-workspace`, `rcfd-mcp`: 616 passed, 3 failed, the same 3 as on the base | `rcfd-project` 59 passed, `rcfd-workspace` 142, `rcfd-mcp` 424, `rcfd-api` 418; 0 failed |
+
+What the two systems do with the same text: of the ten seeds, five lead outside on Linux and one opens nothing; on Windows, by name, none leads outside but the one whose name leaves the root, which Linux finds inside. The tools now follow each system. On Windows no reply of a tool changed; the hook refuses three more forms, all with a drive and no slash.
+
+### Mutations
+
+| Mutation | System | Caught by |
+|---|---|---|
+| MU1 links not looked at | Linux | L1 9 of 16, S1 11 of 25, S2 12 of 41, P1 27 of 50, U1 8 of 10, M1 3 of 10, H1 14 of 16 |
+| MU2 a link that leads nowhere taken by name | Linux | L1 15 of 16, S1 23 of 25, S2 37 of 41, M1 9 of 10 |
+| MU3 the hook's second reading left out | Linux | H1 14 of 16 |
+| MU4 the hook's drive form left out | Windows | H1 18 of 21 |
+| MU5 the committed patch | Windows | L1 17 of 19 |
+
+MU1 is the behaviour before this item: with it the outside seeds were accepted for reading and, in S2, for writing.
+
+### Deviations
+
+Amendments 1 and 2. The two groups of MU1 that the registration did not name (H1) are caught too.
+
+### `rcfd run`, `restart` and `check` with `--root`
+
+Not on this base. On the branch of F-1296 `run` and `restart` were asked with the same kind of seeds: 12 of 12 on Linux and on Windows (ADR 1359 addendum 4). Plain `check` uses the root only from F-1294 on and goes through the same function; it was read, not run.
+
+### Checks
+
+The three failures on Linux are `d1_other_cases_keep_their_output_bytes` of `solid_nl_transient_f1144` and two tests of `shipped_store_adr0748`: digests recorded on Windows. The two files were run on Linux on the base 53f6a4e4a (run
+51227861189): the same three fail, with the same values.
+clippy of the four crates, all targets, `-D warnings`: no finding; `fmt_check`: clean. No existing test, golden or hash is edited. Of `rcfd-api` its own tests and 47 test files were run, those that hand over a root, a folder or a confinement;
+the other files are left to the next full gate. All gate branches are deleted.
+
+### Not run
+
+macOS; the other test files of `rcfd-api`, and `rcfd-api`'s existing suite on Linux; `start_run`'s gate by itself (it calls the function of `validate_case`); the hosted Windows gate.
+
+Size (actual): done; 0; 0; 0; 300000 (the bytes read are an estimate)
+
+**Decision by the registered rule: done.** Every row is met on both systems, with E1 as far as stated, and the mutations are caught.
+
+### For the lead: roadmap entries
+
+> F-1297, status done, note: as in `docs/roadmap/proposals/1374-F-1297.json`.
