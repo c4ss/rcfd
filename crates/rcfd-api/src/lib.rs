@@ -70,6 +70,7 @@ pub mod solid_case;
 pub mod solid_parallel;
 pub mod sources;
 pub mod stats;
+pub mod steep_faces;
 pub mod study;
 pub mod timectl;
 pub mod turb;

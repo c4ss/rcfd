@@ -2704,6 +2704,18 @@ sector is not the full annulus. One warning each for `solver.convection` and, wi
 `solver.viscous_stress = "full"`, the consistent correctors, and with k-omega SST `turbulence.periodic_seam.diffusivity` other than `"pair"` (fix `pair`).
 The message names the value that makes the two equal (`"central"` for the convection) and the measured size of the difference, for a user who accepts it.
 
+**SV306** (warning, `solver`, path `solver.velocity_correction`, fix `face_flux`; ADR 1393) needs a built simulation, like SV301:
+`rcfd check`, the start of a run and `validate_case` show it, `rcfd validate` does not. It looks at a steady incompressible
+`simplec` case with `velocity_correction = "gradient"` and counts the internal faces of 55 degrees non-orthogonality or more. It
+warns if at least one of them has a Reynolds number `U d / nu` below 0.5 (`d` the distance of the two cell centres, `U` the
+largest speed of the start field and of the boundary values, `nu` the molecular viscosity), or if they are a quarter of all
+internal faces. There the pressure can begin to swing from iteration to iteration and the run leaves its solution
+([the mechanism](#simplec-on-uniformly-sheared-meshes-adr-0081-part-x-adr-0084-and-solvervelocity_correction)). Steep faces
+alone are no fault: a C-grid with faces of 80 degrees at a high Reynolds number settles. The rule was fitted to known cases:
+it warns on some that settle and can miss one that does not. If the steady divergence guard stops a `simplec` or `simple` run with the gradient
+correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
+made this growth faster (ADR 1377).
+
 ### Feature registry (F-1108)
 
 `crates/rcfd-api/rules/feature_registry.json` (format `rcfd-feature-registry` version 1, read by `rcfd_api::features`)
