@@ -1,0 +1,114 @@
+# ADR 1423: F-1344 registration: a pressure rise of the 120 mm fan that does not depend on the mesh
+
+Status: **REGISTERED 2026-12-23, written before any code of F-1344 and before any of its runs. Nothing runs before the lead has read it.** No mesh was probed for it; the meshes are those of ADR 1417. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1344-fan-mesh-independence.md` ([the brief](briefs/f1344-fan-mesh-independence.md)) under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1344-fan-mesh-independence` at cb6afd6d5. Scratch folder `E:/projects/cfd/w49i-work/f1344-fan-mesh-independence-scratch`.
+
+Size (agent): done; 0; 7; 1; 250000
+
+**No validation.** No measured data of this fan exist. This item changes no solver code, no default, no shipped case and no recorded number.
+
+## What is known
+
+[ADR 1397](1397-f1324-registration-convection-scheme-of-the-computer-fan.md), `ComputerFan::default()`, 0.065025 m^3/s, 3000 rpm, `tvd_minmod`, one uniform outlet pressure:
+
+| Mesh | Cells | Angle | Total rise [Pa] | Static rise [Pa] | Wall torque [N m] | Efficiency |
+|---|---|---|---|---|---|---|
+| C | 36675 | 66.4 | 50.13 | 7.04 | 0.013243 | 0.784 |
+| M | 102420 | 67.4 | 49.73 | 7.30 | 0.012978 | 0.793 |
+| F | 287438 | 70.8 | 51.11 | 8.59 | 0.013085 | 0.808 |
+
+The index on F was 8.2 % for the total rise, 2.5 % for the torque and 5.7 % for the efficiency, because the values turn back or their differences grow. Halving the wall cell of M gave all of the change of the torque from M to F, 40 % of that of the total rise and 15 % of that of the efficiency. F is above 70 degrees. The outlet: with `upwind`, `radial_equilibrium_outlet` raised the static rise by 3.65 Pa and left total rise and torque within 1 %; with `tvd_minmod` this was not run.
+
+From [ADR 1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md): the family S1, S2, S3 has fewer cells along the chord (30 in place of 40 on the middle mesh) and stays below 70 degrees. No flow was run on it.
+
+## Meshes
+
+`c_grid`, `c_grid_construction = "offset_seam"`, growth 1.2. Counts: `n_up`, `n_chord`, `n_down`, `n_side`, `n_nose`, `n_core`, `n_span`, `n_gap`, `n_bl`.
+
+| Mesh | Counts | First cell [m] | Cells | Angle | Skewness |
+|---|---|---|---|---|---|
+| S1 | 10, 21, 14, 10, 3, 1, 21, 8, 3 | 7.07e-5 | 28617 | 62.8 | 1.04 |
+| S2 | 14, 30, 20, 14, 4, 2, 30, 12, 4 | 5e-5 | 83364 | 66.0 | 1.52 |
+| S3 | 20, 42, 28, 20, 6, 3, 42, 17, 6 | 3.54e-5 | 233624 | 69.6 | 2.08 |
+| S4 | S2 times 2, first cell 2.5e-5: 28, 60, 40, 28, 8, 4, 60, 24, 8 | 2.5e-5 | about 0.65 million | **not known** | |
+
+Ratio in length 1.414. **S4 is conditional**: it runs only if F-1347 gives a way to build it at or below 70 degrees, with S1 to S3 built in the same way. If that way changes S1 to S3, they are run again with it and only that family counts for G1. By ADR 1417 the angle grows with refinement, so S4 without F-1347 is expected above 70 and does not run.
+
+## The case
+
+That of ADR 1397, arm T (`simplec`, default relaxation, `tvd_minmod`, k-omega SST with `upwind` for k and omega, uniform axial inflow in the absolute frame), with one change, the outlet of [the page on fan flow](../fan-flow.md): `radial_equilibrium_outlet`, `radial_reference = "area_average"`, `bc_pressure = 0`, `radial_frame_rate` that of the frame.
+
+**Start**: `upwind` on the same mesh until both residuals are below 1e-9 or for 1000 iterations, then T from the restart file.
+**Length of T**: it stops at 3000 iterations if it is settled then, else at 6000, or below 1e-9, or when the job has used 330 minutes. A run that the time cuts before it is settled is continued once from its restart file. Each run is made once.
+
+## The runs and what they cost
+
+Hosted, `ubuntu-24.04`, four threads, at most four jobs at a time, on `gate/f1344-fan-mesh`, deleted afterwards. The repository is public, so the runners cost no money; the cost is runner time. Seconds per iteration are scaled by cells from ADR 1397 (T: 0.47 on C, 1.44 on M, 4.4 on F; `upwind` 0.45, 1.4 to 1.75, 4.3 to 5.4).
+
+| Step | Job | Cells | s per iteration, T | Time of the job, T to 3000 | if T goes to 6000 | When |
+|---|---|---|---|---|---|---|
+| 0 | build, suite tests, 20 iterations; mutations | | | 0.3 h and 0.3 h | | always |
+| 1 | S1 | 28617 | 0.37 | 0.4 h | 0.7 h | always |
+| 1 | S2 | 83364 | 1.2 | 1.4 h | 2.4 h | always |
+| 1 | S3 | 233624 | 3.6 | 4.2 h | 7.2 h, two jobs | always |
+| 1 | M-outlet: mesh M of ADR 1397, T, this outlet | 102420 | 1.45 | 1.6 h | 2.9 h | always |
+| 2 | S4 | 650000 | 10 to 11 | 12 h, three jobs one after the other | 20 h, four jobs | F-1347 gives it |
+| 3 | X, Y, Z: S2 refined in one direction | about 118000 each | 1.7 | 1.9 h each | 3.3 h each | G1 is missed |
+
+**Sum**: step 1 about 7.6 runner hours, 4.5 hours elapsed (at most 13 and 7.5). Step 2 adds 12 to 20, step 3 adds 6 to 10. Memory: F of ADR 1397 ran on the 16 GB of a runner; S4 has 2.3 times its cells and is expected to need below 6 GB.
+A job ends at 360 minutes; that is why S4 is cut into parts, each starting from the restart file of the one before. For S4 this is part of the plan and does not count as the one continuation.
+
+**Step 3, one change each on S2:** the counts of one direction as in S3, all else, the first cell too, as in S2.
+
+| Run | Changed |
+|---|---|
+| X, along the flow | `n_up` 20, `n_chord` 42, `n_down` 28, `n_nose` 6 |
+| Y, across the passage | `n_side` 20, `n_core` 3 |
+| Z, along the span | `n_span` 42, `n_gap` 17 |
+
+The wall cells are not among them: ADR 1397 measured them on M (row Y1). Whether X, Y and Z stay below 70 degrees is not known; ADR 1417 warns of one count that is too small beside the others. Their angles are found from the meshes before step 3. One above 70 runs all the same and is marked; one that the generator refuses is reported as missing.
+
+## Definitions
+
+Torque, balance torque, false part, total and static rise, efficiency, value of a run (mean over the last 1000 iterations) and **settled** as in ADR 1397; its scale of the static rise, 69.32 Pa, too. **Grid convergence index** by the rule of ADR 1397 with ratio 1.414: order `p` at most 2 and factor 1.25 where the three values run one way with falling differences; else factor 3 with order 2. It is taken on the finest three meshes of the family; with S4 the index on S3 is given beside it.
+
+## Checks
+
+`crates/rcfd-api/tests/fan_mesh_independence_f1344.rs`; what is needed of the harness of ADR 1397 is repeated there, and that file is not edited. "Row n" is the row of [the tolerance table](../process/tolerances.md).
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| C1 S1, S2, S3 settle (and S4 if it runs) | as defined | acceptance needs three values | yes | none | solution verification |
+| G1 total rise, wall torque and efficiency run one way over the finest three meshes, and the index of each on the finest | `<= 3 %` | acceptance | 2 to 6 % for the total rise | none | solution verification |
+| G2 the index of the static rise on the finest | `<= 2.08` Pa | 3 % of its scale 69.32 Pa, as ADR 1412 weighs the static rise; its own value is a small difference of large numbers | 1 to 4 Pa | none | solution verification |
+| B1 false part of the torque on every mesh | `<= 2 %` | ADR 1397, B1 | 0.6 to 1.2 % | 1.6 | solution verification |
+| O1 M-outlet against T on M of ADR 1397: change of static rise, total rise, torque, efficiency, backflow | stated | the error that ADR 1397, addendum 2, leaves open for this scheme | static +3 Pa, the rest below 1 % | none | solution verification |
+| F1 S2 against M-outlet: what the cells along the chord do | stated | the two families differ in `n_chord` only | below 1.5 % | none | solution verification |
+| K1 step 3: change of total rise and efficiency by X, Y and Z as shares of the change from S2 to S3; angle of each | stated for three; a direction is **named as the cause** if its share of the total rise is at least one half and the largest | acceptance ("the cause is named by runs with one change each") | Y or X | none | solution verification |
+| A1 mass balance; efficiency of every settled run | `<= 1e-3`; above 0, at most 1 | ADR 1381, A2 and A3 | 1e-9; 0.8 | 1e6; 0.2 | solution verification |
+| P1 every case is accepted, survives a round trip and differs from arm T of ADR 1397 in title, outlet and mesh counts and in nothing else; M-outlet in title and outlet only | as said | "one change" | as said | exact | code verification |
+| P2 S1, S2 and S3 have the cells of ADR 1417 | 28617, 83364, 233624 | ADR 1417, addendum 1 | equal | exact | code verification |
+| P3 S1, S2, S3 as built: largest angle, skewness | `<= 70` degrees, `<= 4` | acceptance; SV101, SV102 | 69.6; 2.1 | 0.4 degrees; 1.9 | code verification |
+| P4 the index on the example of the NASA page as in ADR 1397; "one way" on made-up values that turn back and that run on | order 1.786170, index 0.103083 %; no, yes | row 7; negative control of G1 | equal | exact | code verification |
+| P5 the criterion on the made-up series of ADR 1397, P3, and the stop at 3000 only for a settled run | as said | negative control of C1 | as said | exact | code verification |
+
+P1, P4, P5 and the parts of P2 and P3 for S1 and S2 stay in the suite; S3 is built in the hosted job, since it takes more than a minute. The flow runs are one ignored test, chosen by the environment.
+
+**Mutations** (hosted, on a copy): MU1 `radial_frame_rate` is left at 0, P1 must fail (committed); MU2 `n_chord` of S2 is 40, P2 must fail; MU3 "one way" ignores the sign, P4 must fail.
+
+## What I expect
+
+S1, S2 and S3 settle. The static rise is about 10 to 12 Pa. The torque meets G1. The total rise is the open one: I give it 40 % to meet 3 %. For it speaks that all angles are below 70 and that the outlet no longer works against the swirl; against it that S1 is very coarse, with 21 cells along the chord and one layer of `n_core`, and that a value which turns back anywhere fails G1 by its first half. If it fails, I expect the direction across the passage or along the flow.
+
+## Decision rule
+
+**Done** if C1, G1, G2, B1, A1 and P1 to P5 are met and O1 and F1 are stated. **Partial** otherwise. If G1 or G2 is missed, step 3 runs and the addendum says which direction is named by K1, or that none is; the item stays partial even then, because its title is not reached. If S4 runs, G1 and G2 are judged with it; the result of S1 to S3 is not withdrawn. No limit is moved, no mesh is exchanged after a run, and the finest mesh is not dropped if it spoils the index.
+
+## Not covered
+
+Validation; transition; another flow than 0.065025 m^3/s; `rom_reference` (F-1338); the length of the domain and a free room behind the fan (F-1339); frame, struts and inlet; the error of the turbulence model; another scheme than `tvd_minmod`, although on F it and `linear_upwind` with its limiter differ by 2.0 % in total rise.
+
+## Open questions
+
+None for the maintainer. For the lead, before step 1: whether the acceptance above is the one of the roadmap; and whether `linear_upwind` with `barth_jespersen` should run on S3 beside T (about 4.5 hours). Two schemes that agree on the finest mesh would be a second, independent sign that the number is right. I left it out because it was not asked for.
