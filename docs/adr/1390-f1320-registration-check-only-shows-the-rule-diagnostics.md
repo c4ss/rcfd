@@ -59,3 +59,8 @@ Mutations: MU1 (committed) `run --check-only` does not call the printing (P1); M
 ## What is not covered
 
 `--check-only` of a chain checks the base case, not its stages, as before. It checks the case from its initial state, not from a restart file. The messages themselves.
+
+## Amendment 1, 2026-12-23, written after the first run at acbd655df and before the corrected one
+
+One set-up was wrong; no limit and no product code changes. **P2**, the error rule: the SV005 case (a step longer than the run) is refused when the case is read, so no rule is evaluated and both commands show the same located message. The same holds for SV001, SV004, SV006, SV008, SV009, SV012
+and SV013, tried by hand. The family is now shown by **SV011** (non-orthogonality above 85 degrees), which needs the mesh: a uniform channel of 16 x 20 cells sheared by 86 degrees, written as a polyMesh. The script U gets the same case. MU1 and MU2 were caught by P1 and P3 as registered, but P2 also failed there for this reason; it is judged by the corrected run.
