@@ -153,3 +153,63 @@ The reference converges with the first order in time, not the second, and at a f
 A finer reference of the same kind does not mend this. That its two outer iterations of `pimple` do not converge would explain both, but it has not been tried.
 
 Nothing of the key, its checks or the library changes.
+
+## Addendum 1: results (2026-12-23)
+
+The rows K, R, B, S, W ran once on e1d66b9da, A once on a254d7271 after amendment 4. The key and the library have not changed since e1d66b9da.
+
+| Check | Limit | Result | Met |
+| --- | --- | --- | --- |
+| K1 the key against the library run | equal bits | equal in 12 steps of 36 set-ups, 5 to 10 quantities each | yes |
+| K2 control: against no key | differ | velocity, pressure and flux differ in each | yes |
+| R1, R2 the four refusals | refused | refused at the key, by name; the library's refusals as ADR 1340 E | yes |
+| R4 the registry | agrees | agrees on 48 cases | yes |
+| B1 the key at `false`; written `true` | equal | equal | yes |
+| B2 the files of ADR 1327 and later | 0 failed | 108 passed, 0 failed, 19 ignored, none edited | yes |
+| S1 the schema | one property more | one, `mesh.sliding.carry_interface_defect` | yes |
+| S2 the files that read the schema or the registry | 0 failed | rcfd-api 757, rcfd-cli 37, rcfd-fv 20, rcfd-io 3, rcfd-mcp 283, `--lib` 187 passed, 0 failed; Studio unit tests 576 passed, 34 skipped, 0 failed | yes |
+| W1 tight: velocity | `1e-8`; equal bits | 1.5e-13, 1.5e-13; equal | yes |
+| W2 plain: velocity; k; omega | `2e-2` | `<= 6.2e-4`; `<= 1.9e-4`; `<= 1.3e-4` | yes |
+| W3 with carrying over without it | below 1 | 0.794, 0.826, 0.808, 0.822 | yes |
+| W4 control: the lagged partner | above 1 | 20.4 to 26.1 | yes |
+| **A0** annulus: velocity; pressure | `0.1` | **0.268; 0.345** | **no** |
+| **A0** sector: velocity; pressure | `0.1` | **0.207; 0.212** | **no** |
+| AN annulus; sector (Euler, BDF2) | at least 2 | 2.52, 2.50; 3.16, 3.23 | yes |
+| AT the key changes the run | at least `1e-6` | 9.2e-4 to 1.5e-2 | yes |
+| Q | clean | rustfmt and clippy clean; `process_report.py --check` names the two pages of the base | yes |
+
+**A1, the measured numbers. No verdict is drawn from them**, since A0 missed (amendment 5). They stand here so that they are not lost, each range over both schemes and four time steps:
+
+| Ratio with over without the key | Against the reference | Against the frozen join (F) |
+| --- | --- | --- |
+| annulus, velocity | 1.0016 to 1.0020 | 0.834 to 0.996 |
+| annulus, pressure | 0.991 to 0.999 | 0.709 to 0.991 |
+| sector, velocity | 1.0007 to 1.0012 | 0.961 to 0.999 |
+| sector, pressure | 0.880 to 1.000 | 0.776 to 1.002 |
+
+F does not use the reference, but the frozen join is another discrete run and not the truth: being nearer to it is not being more accurate. AN is below the estimate of 3.5, as it would be with the error of the reference in both of its parts.
+
+**W3 was met against my expectation of amendment 3.** The partner stays allowed beside the key.
+
+**Mutations.** All six caught by the rows named for them: MC1 by K1, MC2 by R1 and R4, MC3 by R4, MC4 and MC6 by W3, MC5 by AT. Each control passed first in the same copy.
+
+**The Studio's two generated files** were written by hand with the code; the generator, run with the built engine, gives the same bytes (1052 case keys, 1488 entries).
+
+**Deviations.** S2 first had one failure, `structural_run_f990`, because the script had not built `rcfd-solid-run`; with the program built it passes, and it is counted above. The first start of A stopped at a check of the test itself, before any number (amendment 4). After amendment 5 the two records ran again for the control of MC5, with the same digits. The diagnostic runs of
+amendments 4 and 5 were on temporary files that are not committed.
+
+Clause by clause: (a) to (d) hold; (f) holds by the check against the ring. (e) is not fulfilled: the errors were measured at four time steps on both pairs and the page states the outcome, but the reference does not carry a judgement.
+
+Size (actual): partial; 2; 1; 0; about 500000
+
+Decision: **partial** by the registered rule: A0 missed on both pairs.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1356, 2026-12-23, partial by its own rule: [mesh.sliding] carry_interface_defect (a boolean, absent by default) switches on the carried Rhie-Chow defect of ADR 1340 from a case file. A case with it gives the bits of the library run with set_sliding_carry_interface_defect(true) on the annulus and the sector, alone and beside keep_interface_flux, laminar and SST, Euler and BDF2, with solved motions too. The planar slider, deforming rotor walls, the step-consistent Rhie-Chow form and the fractional step are refused at the key. A case without it keeps its bits, its hash and its schema apart from the new key. With solver.periodic_partner = "implicit" it is allowed: the sector stays within 6.2e-4 of the full ring (limit 2e-2) and is nearer to it than without the key (0.79 to 0.83 times). The accuracy of a turning run was measured with and without the key at four time steps on both pairs, but the reference was not good enough to judge it, and the user page says that it is not known.
+
+> gap: Missed: A0, the error of the reference over the smallest error it judges: 0.27 and 0.35 on the annulus, 0.21 and 0.21 on the sector (velocity, pressure; limit 0.1). So whether the key makes a turning run more accurate is not known. The reference (pimple, two outer iterations) converges with the first order in time only, and changes more from 64 to 128 cells than from 32 to 64.
+
+> Follow-up `carry-defect-accuracy-reference` (The accuracy of a turning run with the carried interface defect, against a reference that converges; after F-1289): Every limit not stated here is registered in the ADR before the run. A reference for check A of ADR 1356 that is shown to converge before any pair is compared with it: its own error, from three levels in time and three in space with the observed orders, is at most 0.1 of the smallest error it judges, for velocity and pressure, on the annulus and the sector. It is found first why the reference of ADR 1356 (one conformal block, pimple with two outer iterations and no under-relaxation) changes more from 64 to 128 cells than from 32 to 64 at a fixed step and converges only with the first order in time with BDF2; if that is a fault of the solver and not of the outer iterations, it becomes an item of its own. Then check A runs once with its set-ups, measure and rule of the statement unchanged, and the user page states the result, also when the option does not help.
