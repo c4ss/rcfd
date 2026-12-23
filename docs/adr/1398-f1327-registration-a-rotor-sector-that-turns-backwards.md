@@ -156,3 +156,15 @@ Check and run then agree in what they say: what the check knows to stop is refus
 | K2 | f | an expression that gets too fast after step 1000: no error; `SV307` at the key; the run stops at the step and time that it names; with its `end_time`, and with its `solver.dt`, no warning is left | exact | acceptance | exact | none | code verification |
 | K3 | f | the case of the two tests: no error, one `SV307` at the key, beyond step 1000; and none for the forward and backward expressions of K1 that run | exact | acceptance | exact | none | code verification |
 | T1 | f | the time of the errors' and of the warning's look-ahead over 100 000 steps of an expression, each the least of five | 0.1 s | the lead | 0.03 s | 3 | cost |
+
+## Amendment 6 (2026-12-23, after the first run of amendments 4 and 5, before the next)
+
+**The runs.** K1, K2, K3, T1, M3, A1 and N1 met. F1, F2 and F3 end on the new program. The runs named "old program" were void: the two trees shared one target folder, and the old tree's test ran on the libraries of the new one. A probe showed it, a run that went on through a mesh that the old source refuses. The old program gets a target folder of its own; F1 to
+F4 and B3 are repeated on it, as registered.
+
+**F3 is too short.** The probe, on the new libraries, shows when a run lands just below a whole pitch: 20 steps to a pitch at the first and third, 60 at the third, the slider with 0.1 s at the first. F4's condition for BDF2 holds at none of its 600 image changes; it did not look at steps that are a simple fraction of the spacing of the nodes, nor at a speed that varies.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| F5 | g | Euler, constant speed, 3 pitches and 2 steps: 12, 20, 24, 30, 60 steps to a pitch; the slider with 0.1, 0.05 and 0.02 s over 3 periods | new: every run ends; old: recorded | as F1 | ends | 1 | code verification |
+| F6 | g | the condition of the BDF2 error (the wall history longer than the present mesh, at an image change) at steps of p/q of a pitch, q to 240, from 1/60 to 1/2 of a pitch, and at 200 ramps of the speed, over three pitches: counted; the first three steps and the first three ramps that meet it, run with BDF2 | new: every run ends; old and the counts: recorded | as F1 | few | 1 | code verification |
