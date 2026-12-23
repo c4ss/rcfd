@@ -220,6 +220,8 @@ impl FsStore {
         }
         let tmp = runs.join(format!(".tmp-{id}"));
         std::fs::create_dir(&tmp)?;
+        let mut run_settings = launch.merged(settings).map_err(bad)?;
+        rcfd_project::records::stamp_numeric_defaults(&mut run_settings, rcfd_project::records::NUMERIC_DEFAULTS);
         let rec = RunRecord {
             id: id.clone(),
             case: from.case.clone(),
@@ -227,7 +229,7 @@ impl FsStore {
             mesh,
             mesh_hash,
             solver_version: solver_version.unwrap_or_else(|| rcfd_project::records::UNKNOWN_SOLVER_VERSION.into()),
-            settings: launch.merged(settings).map_err(bad)?,
+            settings: run_settings,
             created: records::now_iso(),
             case_source: from.case_source.clone(),
             case_dir: from.case_dir.clone(),

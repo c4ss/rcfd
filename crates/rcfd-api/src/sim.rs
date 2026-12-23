@@ -5946,10 +5946,9 @@ impl Simulation {
     }
 
     /// Whether [`save_checkpoint`](Self::save_checkpoint) works for this run (steady SIMPLE/SIMPLEC,
-    /// laminar, with or without the energy equation).
+    /// laminar, with or without the energy equation, and not refused by [`restart_refusal`](Self::restart_refusal)).
     pub fn supports_checkpoint(&self) -> bool {
-        // ADR 0262 D4: a checkpoint of an adapted mesh cannot be loaded on the base lattice
-        matches!(self.engine, Engine::Steady(_)) && self.turb.is_none() && self.adapt.is_none()
+        matches!(self.engine, Engine::Steady(_)) && self.turb.is_none() && self.restart_refusal().is_none()
     }
 
     /// Write a restart file (F-121 `continue-from`): velocity, pressure, face flux, temperature
@@ -5965,20 +5964,20 @@ impl Simulation {
                 "the k-epsilon / k-omega SST state is not part of a checkpoint yet".into(),
             ));
         }
+        if let Some((why, _)) = self.restart_refusal() {
+            return Err(Error::Other(format!("no restart file for this run: {why}")));
+        }
         let st = s.snapshot();
         let mut c = rcfd_io::container::Container::new();
-        c.put(
-            "meta",
-            json!({
-                "kind": "rcfd-sim-checkpoint", "version": 1,
-                "iteration": st.iteration,
-                "mesh_hash": format!("{:016x}", self.geom.mesh.content_hash()),
-                "n_cells": st.p.len(), "n_faces": st.phi.len(),
-                "energy": self.energy.is_some(),
-            })
-            .to_string()
-            .into_bytes(),
-        );
+        let mut meta = json!({
+            "kind": "rcfd-sim-checkpoint", "version": 1,
+            "iteration": st.iteration,
+            "mesh_hash": format!("{:016x}", self.geom.mesh.content_hash()),
+            "n_cells": st.p.len(), "n_faces": st.phi.len(),
+            "energy": self.energy.is_some(),
+        });
+        self.put_lagged(&mut c, &mut meta);
+        c.put("meta", meta.to_string().into_bytes());
         c.put_f64s("u", &st.u.iter().flatten().copied().collect::<Vec<_>>());
         c.put_f64s("p", &st.p);
         c.put_f64s("phi", &st.phi);
@@ -6014,6 +6013,7 @@ impl Simulation {
                 "the k-epsilon / k-omega SST state is not part of a checkpoint yet".into(),
             ));
         }
+        let lagged = self.read_lagged(&c)?;
         let Engine::Steady(s) = &mut self.engine else {
             return Err(Error::Other(
                 "checkpoints are available for steady SIMPLE/SIMPLEC runs only".into(),
@@ -6034,6 +6034,7 @@ impl Simulation {
             }
             en.solver.t.values = t;
         }
+        self.set_lagged(lagged);
         self.done = false;
         self.converged = false;
         self.last = None;

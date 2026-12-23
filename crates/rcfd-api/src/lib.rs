@@ -48,6 +48,7 @@ pub mod particle_run;
 pub mod particles;
 pub mod periodic_pairs;
 pub mod phase_change;
+pub mod point_rules;
 pub mod postproc;
 pub mod properties;
 pub mod radiation;

@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1403",
+  "item": "F-1331",
+  "base": "faf4bf4fa771a66ac364e9fe67528bf6c54a6b20",
+  "status": "done",
+  "note": "ADR 1403, 2026-12-23, done: the velocity residual that stands still beside a symmetry plane, with the pressure residual at round-off and exit code 5, is a true alarm. solver.component_diagonal = \"averaged\", the default, brakes the flow along the plane; corrected converges in every arm (three ramps, up to four meshes). Normalisation, relaxation, velocity correction, convection scheme and simple against simplec do not matter. Against the exact half channel averaged is off by 19, 23 and 30 percent on 20, 40 and 80 cells across, corrected by 0.15 percent or less. The pages say how to recognise it. No library change. Found on the way: a symmetry plane oblique to the axes is open in the steady solvers; a turned channel lost 1.9 percent of its flow with exit code 0, turned ramps ran away.",
+  "follow_ups": [
+    {
+      "title": "A symmetry or slip plane oblique to the axes is closed in every pressure-based solver",
+      "deps": [
+        "F-1331",
+        "F-127"
+      ],
+      "key": "oblique-symmetry-closed",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1403: with simplec a straight channel under a symmetry plane, turned by 45 degrees, loses 1.90 percent of its flow through the plane and converges with exit code 0; a ramp turned by 5 to 45 degrees runs away; coupled refuses such a case as an open boundary. Cause: pressure::pressure_bc closes such a face only along the axes; pressure_bc_with of ADR 1194 closes it and reaches VOF alone; with it in SimpleSolver the turned runs equal the ones not turned within 1e-12. The steady, piso, pimple, variable-density, coupled and overset solvers are each measured on a turned case. A case key closes the plane, or the maintainer approves it as the default, with a list of the shipped cases, tests and hashes that move. Until then a set-up rule warns before the run on every oblique symmetry, shear, partial_slip or marangoni face. baseline_hashes stay."
+    }
+  ]
+}

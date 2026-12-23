@@ -104,6 +104,8 @@ Scope of the source and property hooks:
   F-128, is partial) and none is offered.
 * No host functions (for example logging); no shared memory buffers, so every cell is an individual call. A batch
   interface would be ABI version 2.
+* Values that a module keeps in its memory from one call to the next are not part of a restart file, and rcfd does not see them: a
+  module of a run that is to be continued must not keep any (ADR 1395).
 * Only the interpreter: expect a few microseconds per call, which makes per-cell momentum sources and per-face
   viscosities cost noticeable time on million-cell meshes.
 
