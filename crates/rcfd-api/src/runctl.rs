@@ -582,6 +582,11 @@ pub fn drive(
             // the steady divergence guard (ADR 0077, amendment 1: the driver ends the run)
             break finish("diverged", exit::DIVERGED, why);
         }
+        let ran_away = lock_sim(sim).turbulence_stop().map(|r| r.message());
+        if let Some(why) = ran_away {
+            // turbulence.stop_on_runaway (F-1349, ADR 1425 D2)
+            break finish("diverged", exit::DIVERGED, why);
+        }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
             let why = {
                 let g = lock_sim(sim);

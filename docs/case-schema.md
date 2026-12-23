@@ -156,6 +156,8 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
+`turbulence.stop_on_runaway = true`, for every model with transport equations, ends such a run with exit code 6
+([what counts](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415), ADR 1425).
 
 Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; the other inlet specifications derive
 `omega = epsilon/(beta* k)`.
