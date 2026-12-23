@@ -210,6 +210,7 @@ folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leav
 Without `--project` the tool list is unchanged. The server
 refuses to start (exit 2, a message naming the folder) when `<dir>` holds no `rcfd-project.json`. The Claude Code plugin in
 `clients/claude-plugin` starts `rcfd-mcp --project ${CLAUDE_PROJECT_DIR} --root ${CLAUDE_PROJECT_DIR}` from PATH (PATH only).
+A relative `<dir>` is read once, from the working folder at the start, and is then the same as its absolute path (F-1306).
 Write `--root <dir>` with a space: `--root=<dir>`, or `--root` without a folder, stops the server with exit code 2 (before F-1294 it was dropped
 without a word, which left the file access open unless `--project` was given).
 Without `--root`, `--project` also confines the existing tools' file access to the project. The run tools also need `rcfd-runner`

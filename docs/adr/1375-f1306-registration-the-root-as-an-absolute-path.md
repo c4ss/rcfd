@@ -89,3 +89,14 @@ Done when every row is met and MU1 to MU3 are caught. Partial when a clause is m
 
 - Links before a `..` on Unix (F-1297), and the edit hook (above).
 - The checks are run on Windows; those of Unix need a hosted run, which the lead has not ordered.
+
+## Amendment 1 (2026-12-23, written before any check was run)
+
+T3 named two methods wrongly. `rcfd serve` has no `data.open` (only a program that uses the library switches it on), so its path is asked in C1; and the method is `report.export`, not `reports.export`. T3 also asks
+`run.check`, `workflow.load`, `field.export_vtk` and the folder of `--journal-dir`; C1 also asks an empty root, which the command lines refuse. No limit is changed.
+
+## Amendment 2 (2026-12-23, after a trial of the tests and before the registered run)
+
+The tests were tried once while they were written. The trial showed three defects of the tests, none of the code: P1 asked `create_case`, a tool that `rcfd-mcp --project` does not have; N1 gave `load_mesh` a path as seen from the
+working folder where the tool reads it from the case's folder; T3 called `solution.initialize` for `run.initialize`. They are corrected. A refusal now counts only if its message is about the
+sandbox, because 1004 is also the code of the limits of size. T1, T2, W1, L1 and C1 were met in the trial. No limit is changed.
