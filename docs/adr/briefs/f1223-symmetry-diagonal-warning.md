@@ -6,7 +6,7 @@ ADR: 1385
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): not given; not given; not given; not given; not given
+Size (lead): not given; not given; not given; not given; 75442
 
 The lead gave this work in three messages, not as a file; the agent filed them here. The lead's words stand under "Task"; "[...]" marks what belongs to other work. The reading list and the goal line are the agent's, in the form of
 [the briefs](README.md).
