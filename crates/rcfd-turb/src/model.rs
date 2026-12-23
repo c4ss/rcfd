@@ -10,6 +10,7 @@
 use crate::eddy::{patch_faces, SeamDiffusivity};
 use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallFunction, WallTreatment};
 use crate::les::{sgs_infos, AlgebraicSgs, SgsKind, A_PLUS_SGS, CS_DEFAULT, CW_DEFAULT};
+use crate::restart::RestartState;
 use crate::sa::{DesDelta, DesMode, SLimiter, SaWallMode, SpalartAllmaras};
 use crate::sst::{KOmegaSst, SstVariant, SstWallMode};
 use crate::wall::Roughness;
@@ -199,6 +200,15 @@ pub trait TurbulenceModel: Send {
     fn duplicate(&self) -> Option<Box<dyn TurbulenceModel>> {
         None
     }
+    /// The state that a run continued from a restart file needs for the bits of the uninterrupted run (F-1314, ADR 1383 D1).
+    /// `None` (the default): the model hands over none, and its runs write no restart file.
+    fn restart_state(&self) -> Option<RestartState> {
+        None
+    }
+    /// Take the state of [`TurbulenceModel::restart_state`]. Everything is checked before anything is changed.
+    fn restore_state(&mut self, _state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        Err(format!("the turbulence model '{}' takes no restart state", self.key()))
+    }
     /// Explicit momentum source (acceleration per cell, ADR 0032) that a closure adds beyond the eddy viscosity, for
     /// example the divergence of the Reynolds stress of a stress-transport model; `None` for eddy-viscosity models.
     fn momentum_source(&self, _u: &VectorField) -> Option<Vec<[f64; 3]>> {
@@ -265,6 +275,12 @@ impl KEpsilonModel {
 }
 
 impl TurbulenceModel for KEpsilonModel {
+    fn restart_state(&self) -> Option<RestartState> {
+        Some(self.m.restart_state())
+    }
+    fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        self.m.restore_state(state)
+    }
     fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
         self.m.gradient = opts;
         Ok(())
@@ -493,6 +509,12 @@ impl SstModel {
 }
 
 impl TurbulenceModel for SstModel {
+    fn restart_state(&self) -> Option<RestartState> {
+        Some(self.m.restart_state())
+    }
+    fn restore_state(&mut self, state: &[(String, Vec<f64>)]) -> std::result::Result<(), String> {
+        self.m.restore_state(state)
+    }
     fn set_gradient_options(&mut self, opts: Option<GradientOptions>) -> std::result::Result<(), String> {
         self.m.gradient = opts;
         Ok(())

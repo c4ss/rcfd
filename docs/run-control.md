@@ -135,10 +135,27 @@ A checkpoint is available for:
 
 - steady SIMPLE/SIMPLEC laminar runs, with or without the energy equation;
 - transient laminar constant-density PISO/PIMPLE runs without energy equation, scalars, statistics, frozen flow, solids, rheology
-  or user functions.
+  or user functions;
+- those runs without the energy equation and with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` (F-1314, ADR 1383).
 
-Other runs (compressible, turbulence models, energy or scalars in transient runs) report a `warning` event instead of writing
-one, and `--continue-from` fails with exit 1.
+Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
+writing one, and `--continue-from` fails with exit 1.
+
+A checkpoint of a run with a turbulence model also holds the state of the model: its two fields, the eddy viscosity of the cells and
+wall faces, the branch of the hysteresis wall treatment, the old time levels, and for a steady run the wall-pressure terms of the
+last iteration and the acceleration of `solver.bulk_velocity`. A continued run gives the bits of the uninterrupted one, in a rotating
+frame and with periodic seams too. Its `meta.kind` is `rcfd-turbulent-checkpoint` and `meta.turbulence` names the model; an rcfd from
+before F-1314 refuses it ("not an rcfd simulation checkpoint"). What it does not do:
+
+- it starts a run with the same model on the same mesh only: no laminar file into a turbulent run or the reverse, no transfer to
+  another mesh, no `--interpolate-checkpoint`. A steady file starts a transient run;
+- coefficients, variant, wall options and schemes come from the case and are not compared with those of the file;
+- a steady run with scalars, chemistry, solids, radiation, an electric potential, phase change, two-way particles, a mixing plane or
+  an adapting mesh writes none; a transient one none with a sliding, moving or overset mesh either;
+- the controllers of `solver.pseudo_control` and `solver.corrector_control = "adaptive"`, and the relaxed values of `bc_kind`
+  boundaries and lumped components, start anew, as in a laminar run: such a run converges to the same solution, not bit for bit.
+
+The design loop on the runner does not use such a file as a warm start: the next condition starts cold and says so.
 
 `--continue-from` refuses a checkpoint of a different mesh or a damaged file; `--restart-from` transfers the solution onto the
 new mesh instead. A transient restart on the same mesh continues bit for bit like the uninterrupted run (measured: PISO Euler,
@@ -307,7 +324,8 @@ On Linux the capturing caller returns as soon as the command exits.
 - No signal handler: interrupt a CLI run with `--stop-file` (a clean stop with checkpoint and results);
   killing the process loses the unwritten results.
 - No `--hostfile` / distributed runs, no single precision.
-- Restart files cover steady laminar SIMPLE/SIMPLEC and transient laminar constant-density PISO/PIMPLE only (see above).
+- Restart files cover steady SIMPLE/SIMPLEC and transient constant-density PISO/PIMPLE only, laminar or with `k_epsilon` or
+  `k_omega_sst` (see above).
 - Not delivered (F-121 stays partial): MPI (`--hostfile`), per-core affinity, commands run at start or on a schedule (`--set` is
   the safe subset), automatic case-modification strategies, single precision, a control socket; chains and `restart.from` are
   not driven through the service method `run.headless`.
