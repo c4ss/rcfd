@@ -1,7 +1,7 @@
 //! F-1293 (ADR 1357): a sliding sector with `[mesh.sliding] sector_as_annulus = true` against the full annulus. O (G1, G2, KC): the
 //! order case of ADR 1341 with the settings that a case makes, since a case file cannot start the rotor there with BDF2. D (D0 to D3,
 //! U): both runs whole from case files, on a second mesh at a tenth of the viscosity. S (DS, KK): the same with a rotor that stops and
-//! starts. W1, W2, W4 (amendment 1): the warning `SV304`. Limits as registered in ADR 1357 before this file existed; every number is printed before its assertion.
+//! starts. W1, W2, W4, W5 (amendments 1 and 3): the warning `SV304`. Limits as registered in ADR 1357 before this file existed; every number is printed before its assertion.
 
 use rcfd_api::case::Case;
 use rcfd_api::rules::{check_case, Severity};
@@ -591,6 +591,26 @@ fn w1_the_warning_and_only_where_it_is_due() {
     };
     let t = idle.text(Pair::Key) + "[turbulence]\nconvection = \"linear_upwind\"\n";
     ok &= met("W1", sv304(&t).is_empty(), "laminar, a scheme for k and omega".into());
+    assert!(ok);
+}
+
+#[test]
+fn w5_the_message_says_what_the_user_can_do() {
+    let mut ok = true;
+    for s in all_settings().into_iter().filter(|s| s.due.is_some()) {
+        let mut case = Case::parse_toml(&s.text(Pair::Key)).unwrap();
+        let found =
+            |case: &Case| -> Vec<_> { check_case(case, None).into_iter().filter(|d| d.id == "SV304").collect() };
+        let d = found(&case).remove(0);
+        let value = d.message.split_once(&format!("set {} = ", d.path)).map(|x| x.1);
+        let value = value.and_then(|v| v.split([' ', ',', ';']).next()).unwrap_or("none");
+        let set = serde_json::from_str(value).is_ok_and(|v| case.set(&d.path, v).is_ok());
+        ok &= met(
+            "W5",
+            set && found(&case).is_empty() && d.message.contains("accept the difference"),
+            format!("{}: {} = {value}: {}", s.name, d.path, d.message),
+        );
+    }
     assert!(ok);
 }
 

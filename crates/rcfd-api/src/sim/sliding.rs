@@ -623,8 +623,9 @@ fn check_sector_as_annulus(case: &Case, sector: bool) -> Vec<Diagnostic> {
 }
 
 /// The settings of a case with `sector_as_annulus = true` that keep its sector from being the annulus (ADR 1357 D6): each path,
-/// what the periodic faces do with it, and the value that would not.
-pub(crate) fn sector_not_annulus(case: &Case) -> Vec<(&'static str, &'static str, Option<&'static str>)> {
+/// what the periodic faces do with it, the value (as TOML) that would keep the promise with the others that do, and the measured
+/// difference (ADR 1357 W4).
+pub(crate) fn sector_not_annulus(case: &Case) -> Vec<[&'static str; 4]> {
     if !present(case) || !sector_as_annulus(case) {
         return Vec::new();
     }
@@ -633,35 +634,55 @@ pub(crate) fn sector_not_annulus(case: &Case) -> Vec<(&'static str, &'static str
     let scheme = "the periodic faces do not take this scheme; upwind, central and blended are the same on both";
     let sst = get_s(case, "turbulence.model") == "k_omega_sst";
     [
-        (other("solver.convection"), "solver.convection", scheme, None),
+        (
+            other("solver.convection"),
+            [
+                "solver.convection",
+                scheme,
+                "\"central\" (or \"upwind\", \"blended\")",
+                "2.8e-3 of the rotor speed with linear_upwind, the default, and up to 1.8e-2 with the other schemes",
+            ],
+        ),
         (
             get_s(case, "solver.viscous_stress") == "full",
-            "solver.viscous_stress",
-            "the full viscous stress is not the same on the periodic faces",
-            None,
+            [
+                "solver.viscous_stress",
+                "the full viscous stress is not the same on the periodic faces",
+                "\"laplacian\"",
+                "1.0e-2 of the rotor speed",
+            ],
         ),
         (
             super::get_b(case, "solver.consistent_correctors.enabled"),
-            "solver.consistent_correctors.enabled",
-            "the consistent correctors are not the same on the periodic faces",
-            None,
+            [
+                "solver.consistent_correctors.enabled",
+                "the consistent correctors are not the same on the periodic faces",
+                "false",
+                "3.7e-5 of the rotor speed",
+            ],
         ),
         (
             sst && get_s(case, crate::turb::PERIODIC_SEAM_KEY) != "pair",
-            crate::turb::PERIODIC_SEAM_KEY,
-            "a periodic face takes the diffusivity of one side, an internal face the mean of both",
-            Some("pair"),
+            [
+                crate::turb::PERIODIC_SEAM_KEY,
+                "a periodic face takes the diffusivity of one side, an internal face the mean of both",
+                "\"pair\"",
+                "4.8e-5 of the rotor speed",
+            ],
         ),
         (
             sst && other("turbulence.convection"),
-            "turbulence.convection",
-            scheme,
-            None,
+            [
+                "turbulence.convection",
+                scheme,
+                "\"upwind\" (or \"central\", \"blended\")",
+                "with linear_upwind 7.8e-3 of the largest omega and 7.5e-6 of the rotor speed",
+            ],
         ),
     ]
     .into_iter()
     .filter(|x| x.0)
-    .map(|(_, path, why, fix)| (path, why, fix))
+    .map(|x| x.1)
     .collect()
 }
 

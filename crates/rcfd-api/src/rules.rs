@@ -618,9 +618,8 @@ fn lagged_partner_rule(motion: &str) -> RuleDiagnostic {
 }
 
 /// SV304 (F-1293, ADR 1357 D6), emitted by code from the case alone: a setting with which `mesh.sliding.sector_as_annulus` does not
-/// make the sector the full annulus.
-fn sector_not_annulus_rule((path, why, fix): (&str, &str, Option<&str>)) -> RuleDiagnostic {
-    let remedy = fix.map_or(String::new(), |v| format!("; set {path} = \"{v}\""));
+/// make the sector the full annulus. A fix only for the diffusivity: a scheme is the user's choice.
+fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic {
     RuleDiagnostic {
         id: "SV304".into(),
         severity: Severity::Warning,
@@ -628,9 +627,10 @@ fn sector_not_annulus_rule((path, why, fix): (&str, &str, Option<&str>)) -> Rule
         path: path.into(),
         message: format!(
             "with this value of {path} the sliding sector does not equal the full annulus although \
-             mesh.sliding.sector_as_annulus = true: {why} (ADR 1357){remedy}"
+             mesh.sliding.sector_as_annulus = true: {why} (ADR 1357); set {path} = {keep} to make them \
+             equal, or accept the difference, measured on one mesh: {size}"
         ),
-        fix: fix.map(|v| json!({"path": path, "value": v})),
+        fix: (path == crate::turb::PERIODIC_SEAM_KEY).then(|| json!({"path": path, "value": "pair"})),
     }
 }
 

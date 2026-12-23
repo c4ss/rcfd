@@ -347,7 +347,8 @@ an old defect to the interface faces but not to the wrap pairs, so the sector wo
 ADR 1357 checked it on a second mesh and Reynolds number with BDF2: the velocity is that of the annulus to `6.1e-13` of the rotor speed, k and omega to `3.0e-13`; without the key the difference is `1.7e-3` (laminar) and `1.2e-3` (SST).
 A rotor that stops and starts again agrees to `2.6e-13`. This holds with the convection schemes `upwind`, `central` and `blended`, for the momentum and for k and omega. **It does not hold with the others, `linear_upwind`, the default, among them** (`2.8e-3` with the key,
 `3.0e-3` without): a periodic face takes the central correction or none, an internal face the scheme's own. Nor does it hold with `viscous_stress = "full"` (`1.0e-2`), the consistent correctors (`3.7e-5`) or, with SST, the seam's default diffusivity (`4.8e-5`).
-The key is allowed there, and the check of a case and the start of a run name the setting in the warning `SV304`.
+The key is allowed there, and the check of a case and the start of a run name the setting in the warning `SV304`. **So a case that leaves out `solver.convection` gets this warning.** Either set `solver.convection = "central"` (or `"upwind"`, `"blended"`), which makes the two runs equal, or keep `linear_upwind` and accept a
+difference of the order of `1e-3` of the rotor speed; most of the difference without the key is then still there. The message says the same for each of the other settings, with its measured size.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 

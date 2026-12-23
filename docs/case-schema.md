@@ -2659,6 +2659,7 @@ with `coupling.scheme = "implicit"` turns the sector pair of `[mesh.sliding]` wh
 **SV304** (warning, `solver`, at the path of the setting; ADR 1357) needs the case only: `mesh.sliding.sector_as_annulus = true` with a setting that the periodic faces do not treat as internal faces, so that the
 sector is not the full annulus. One warning each for `solver.convection` and, with k-omega SST, `turbulence.convection` other than `"upwind"`, `"central"` and `"blended"` (the default of `solver.convection` is `"linear_upwind"`),
 `solver.viscous_stress = "full"`, the consistent correctors, and with k-omega SST `turbulence.periodic_seam.diffusivity` other than `"pair"` (fix `pair`).
+The message names the value that makes the two equal (`"central"` for the convection) and the measured size of the difference, for a user who accepts it.
 
 ### Feature registry (F-1108)
 

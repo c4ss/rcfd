@@ -187,4 +187,4 @@ The machine-readable fix stays with the diffusivity alone: a program that applie
 | --- | --- | --- | --- | --- | --- | --- |
 | W5 | every message of the settings of W1 | holds `set <path> = <value>` and "accept"; with that value set in the case, no `SV304` | the lead's words | as stated | exact | code verification |
 
-Mutation MV: the message for the convection names `quick`: W5. When it fires and the library's numbers do not change, but library code does, so the corrected run repeats all rows of the three test files, B2 included.
+Mutation MV: the message for the convection names `quick`: W5. When the warning fires and every number of a run stay as they are, but library code changes, so the corrected run repeats all rows of the three test files, B2 included.
