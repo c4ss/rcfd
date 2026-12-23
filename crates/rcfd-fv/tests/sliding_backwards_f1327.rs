@@ -49,6 +49,14 @@ fn mirror(x: Vec3) -> Vec3 {
     [x[0], -x[1], x[2]]
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Nodes {
+    /// With the default treatment of the periodic faces.
+    Uneven,
+    /// With the settings of `sector_as_annulus` (ADR 1357), so that a wrap pair is discretised as a direct face.
+    Uniform,
+}
+
 /// The nodes moved around so that the sector is not its own mirror image.
 fn uneven(m: Mesh) -> Mesh {
     let to = |x: &Vec3| {
@@ -76,8 +84,9 @@ fn mirrored(m: &Mesh) -> Mesh {
     Mesh::from_topology(t).unwrap()
 }
 
-/// The pair of the sector, or its mirror image.
-fn pair(image: bool) -> PeriodicSlidingInterface {
+/// The pair of the sector, or its mirror image; `Nodes::Uniform` for the runs beside a boundary (amendment 3).
+fn pair(image: bool, nodes: Nodes) -> PeriodicSlidingInterface {
+    let uneven = |m: Mesh| if nodes == Nodes::Uneven { uneven(m) } else { m };
     let a = uneven(annulus_sector(24, 8, 1.0, 1.5, P, Grading::Uniform, 0.1).unwrap());
     let b = uneven(annulus_sector(20, 8, 1.5, 2.0, P, Grading::Uniform, 0.1).unwrap());
     let (a, b) = if image { (mirrored(&a), mirrored(&b)) } else { (a, b) };
@@ -132,8 +141,8 @@ struct Run {
 
 impl Run {
     /// The pair or its mirror image at rest, `walls` the rotor's speed at the start.
-    fn new(image: bool, scheme: TimeScheme, speed: f64) -> Run {
-        let iface = pair(image);
+    fn new(image: bool, scheme: TimeScheme, speed: f64, nodes: Nodes) -> Run {
+        let iface = pair(image, nodes);
         let cur = iface.mesh_turned(0.0).unwrap();
         let pair = SlidingPair::Sector {
             iface,
@@ -152,8 +161,14 @@ impl Run {
             u.set_bc(&g, wall, Box::new(FixedValue(Profile::PerFace(v)))).unwrap();
         }
         let p = ScalarField::uniform("p", &g, 0.0);
+        let mut st = settings(scheme);
+        if nodes == Nodes::Uniform {
+            st.rotational_periodic_implicit = true;
+            st.coupled_non_orth = true;
+            st.sliding_seam_ddt = true;
+        }
         Run {
-            s: PimpleSolver::new(g, u, p, settings(scheme)),
+            s: PimpleSolver::new(g, u, p, st),
             join,
             images: Vec::new(),
             angles: Vec::new(),
@@ -223,11 +238,15 @@ impl Run {
 
 /// `n` steps by `drive`; `back` turns the motion's sense, `image` mirrors the geometry.
 fn run(image: bool, back: bool, scheme: TimeScheme, drive: &Drive, n: usize) -> Run {
+    run_on(Nodes::Uneven, image, back, scheme, drive, n)
+}
+
+fn run_on(nodes: Nodes, image: bool, back: bool, scheme: TimeScheme, drive: &Drive, n: usize) -> Run {
     let sign = if back { -1.0 } else { 1.0 };
     match drive {
         Drive::Angle(angle) => {
             let angle = *angle;
-            let mut r = Run::new(image, scheme, sign * angle(DT) / DT);
+            let mut r = Run::new(image, scheme, sign * angle(DT) / DT, nodes);
             let turn = Box::new(move |t| sign * angle(t));
             let mut source = Prescribed::new(vec3::ZERO, Z, turn, Box::new(|_| vec3::ZERO));
             (0..n).for_each(|_| r.step(&mut source, false));
@@ -235,7 +254,7 @@ fn run(image: bool, back: bool, scheme: TimeScheme, drive: &Drive, n: usize) -> 
         }
         Drive::Solved(implicit) => {
             let speed = sign * 2.0;
-            let mut r = Run::new(image, scheme, speed);
+            let mut r = Run::new(image, scheme, speed, nodes);
             let system = DofSystem::new(
                 vec![MotionSpec {
                     name: "rotor".into(),
@@ -387,13 +406,14 @@ fn m4_an_angle_on_a_pitch_boundary() {
         let what = format!("{scheme:?}, on the boundaries");
         ok &= against_mirror("M4", &what, &a, &b);
         ok &= a.balances(&what);
+        let a = run_on(Nodes::Uniform, false, true, scheme, &drive, LONG);
         let at = a.laboratory();
         let top = at.iter().map(|u| vec3::norm(*u)).fold(0.0, f64::max);
         for (side, beside) in [
             ("above", Drive::Angle(|t| on_a_boundary(t) + 1e-13)),
             ("below", Drive::Angle(|t| on_a_boundary(t) - 1e-13)),
         ] {
-            let c = run(false, true, scheme, &beside, LONG);
+            let c = run_on(Nodes::Uniform, false, true, scheme, &beside, LONG);
             let mut d = 0.0;
             for (u, v) in at.iter().zip(&c.laboratory()) {
                 worst(&mut d, vec3::norm(vec3::sub(*u, *v)) / top);
@@ -481,7 +501,7 @@ fn r1_an_angle_of_rounding_is_an_angle_of_zero() {
 
 #[test]
 fn b1_the_meshes_of_forward_angles_keep_every_bit() {
-    let iface = pair(false);
+    let iface = pair(false, Nodes::Uneven);
     let mut differing = 0;
     for n in 0..=70 {
         let turned = n as f64 * 0.05 * P;

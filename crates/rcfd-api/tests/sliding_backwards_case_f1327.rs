@@ -427,7 +427,11 @@ fn k1_the_check_and_the_run_agree() {
             by_motion(&by_angle("-min(t / 0.04 [s], 1) * (pi / 3 - 1e-13)")),
             "",
         ),
-        ("the planar slider to 1e-13 below a period", planar("9.999999999999"), ""),
+        (
+            "the planar slider to 1e-13 below a period",
+            planar("9.999999999999"),
+            "",
+        ),
         (
             "the planar slider, two periods a step",
             planar("120.0"),
