@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test carry_defect_accuracy_f1289 a_the_error_of_a_turning_annulus -- --ignored
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index e9d72ebd6..9475c96f1 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -1213,7 +1213,7 @@ pub(crate) fn new_sliding(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
+             .map_err(|e| diag(KEEP_INTERFACE_FLUX, e))?;
+     }
+     // F-1289, ADR 1356 D1: and this one
+-    if super::get_b(case, CARRY_INTERFACE_DEFECT) {
++    if false && super::get_b(case, CARRY_INTERFACE_DEFECT) {
+         sim.set_sliding_carry_interface_defect(true)
+             .map_err(|e| diag(CARRY_INTERFACE_DEFECT, e))?;
+     }

@@ -595,6 +595,12 @@ turn keeps the old flux and its Rhie-Chow defect on the interface faces, and a r
 same with and without it, but the first one after a rest gets a pressure pulse that grows as `1/dt`. It runs on the annulus and sector pairs with `"euler"` and
 `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`.
 
+A rotor that turns (F-1289, ADR 1356, ADR 1340): `carry_interface_defect` (a boolean of `[mesh.sliding]`, default `false`). With `true`, every step gives its new interface
+faces the old Rhie-Chow defect of the faces they overlap. Together with `keep_interface_flux = true` a rotor that starts smoothly after a rest has no pressure pulse that grows as
+`1/dt`. It runs on the annulus and sector pairs with `"euler"` and `"bdf2"`, laminar or with k-omega SST. A located error at the key: the planar slider,
+`[dynamic_mesh.wall_displacement]`, `solver.rhie_chow.step_consistent = true` and `solver.time_advance = "fractional_step"`. What it does to the accuracy of a turning run:
+[the topic page](dynamic-mesh.md#the-defect-carried-over-a-turning-step-f-1258-adr-1340-the-case-key-f-1289-adr-1356).
+
 k-omega SST on the sliding mesh (F-1046, ADR 1273): `turbulence.model = "k_omega_sst"` runs with `[mesh.sliding]` on the
 annulus and sector pairs, of a generator or named, with `pimple` (one k and omega sweep per outer iteration) and here also
 with `piso` (one sweep per step). k and omega are carried by the flux relative to the mesh, both wall treatments

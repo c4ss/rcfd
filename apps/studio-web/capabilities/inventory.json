@@ -896,6 +896,7 @@
     {"id":"case:mesh.scale","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sector_angle","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.sliding.angular_velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:mesh.sliding.carry_interface_defect","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.coincidences.coupled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mesh.sliding.interface","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mesh.sliding.keep_interface_flux","kind":"case_key","source":"settings.schema","type":"boolean"},

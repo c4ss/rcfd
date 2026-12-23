@@ -3260,6 +3260,7 @@ impl Simulation {
     /// (F-1258, ADR 1340); a new run does not. With [`Self::set_sliding_keep_interface_flux`] on too, a rotor that starts after a rest
     /// has no pressure pulse that grows as the step shrinks. Refused, with the run unchanged, for a run without `[mesh.sliding]`, the
     /// planar slider, deforming rotor walls, the step-consistent Rhie-Chow form, the fractional step and `coupled_ddt_correction`.
+    /// A case with `mesh.sliding.carry_interface_defect = true` makes this call when it is built (F-1289, ADR 1356).
     pub fn set_sliding_carry_interface_defect(&mut self, on: bool) -> std::result::Result<(), String> {
         let (Some(run), Engine::Transient(s)) = (self.sliding.as_mut(), &self.engine) else {
             return Err("carrying the interface defect: the case has no [mesh.sliding]".into());
