@@ -1,4 +1,4 @@
-//! F-1327 (ADR 1398 amendment 4): sectors and the planar slider that only move forwards, F1 to F4 and B3. The file compiles on the
+//! F-1327 (ADR 1398 amendments 4 and 6): sectors and the planar slider that only move forwards, F1 to F6 and B3. The file compiles on the
 //! program before F-1327 too, where some of these runs stopped; each run prints one line with its end and the bits of its result, so
 //! that the two programs can be compared.
 
@@ -147,4 +147,91 @@ fn f4_how_often_a_forward_run_meets_either_mesh() {
         }
     }
     println!("F4: {} of 191 step counts to a pitch land on a mesh without direct faces within three pitches (recorded): {without:?}", without.len());
+}
+
+#[test]
+fn f5_three_whole_pitches() {
+    let mut ok = true;
+    for n in [12, 20, 24, 30, 60] {
+        let text = sector("angular_velocity = 1.0\n", EULER, FRAC_PI_3 / n as f64, 3 * n + 2);
+        ok &= ends("F5", &format!("{n} steps to a pitch"), &text, 3.0);
+    }
+    for dt in [0.1, 0.05, 0.02] {
+        let text = slider(dt, (3.0 / dt).round() as usize + 2);
+        ok &= ends("F5", &format!("the slider, step {dt}"), &text, 3.0);
+    }
+    assert!(ok);
+}
+
+/// The wrap pairs of the joined mesh at `angle`, and the whole pitches in it.
+fn wraps(pair: &PeriodicSlidingInterface, angle: f64) -> (usize, i64) {
+    let m = pair.mesh_turned(angle).unwrap();
+    (m.report.wrap_pairs.len(), m.image)
+}
+
+/// True if a run through `angle(t)` at steps `dt` meets the condition of D6 within three pitches: at a step that changes the
+/// image, the mesh two levels back has more wrap pairs than the one a level back.
+fn longer(pair: &PeriodicSlidingInterface, dt: f64, angle: &dyn Fn(f64) -> f64) -> bool {
+    let (mut t, mut older, mut old) = (0.0, None, wraps(pair, 0.0));
+    while old.1 < 3 {
+        t += dt;
+        let new = wraps(pair, angle(t));
+        if new.1 != old.1 && older.is_some_and(|w: usize| w > old.0) {
+            return true;
+        }
+        (older, old) = (Some(old.0), new);
+    }
+    false
+}
+
+#[test]
+fn f6_bdf2_where_the_wall_history_is_longer() {
+    let block = |n, a, b| annulus_3d_sector(n, 8, 1, a, b, 0.1, FRAC_PI_3, Grading::Uniform).unwrap();
+    let (a, b) = (block(24, 1.0, 1.5), block(20, 1.5, 2.0));
+    let axis = [0.0, 0.0, 1.0];
+    let pair = PeriodicSlidingInterface::sector(a, "outer", b, "inner", [0.0; 3], axis, FRAC_PI_3, 1e-8).unwrap();
+    let dt = 0.02;
+    let (mut steps, mut found) = (0, Vec::new());
+    for q in [40, 48, 60, 72, 80, 96, 100, 120, 144, 160, 180, 200, 240] {
+        for p in 1..=q / 2 {
+            let way = FRAC_PI_3 * p as f64 / q as f64;
+            if 60 * p < q {
+                continue;
+            }
+            steps += 1;
+            if longer(&pair, dt, &|t| way / dt * t) {
+                found.push((p, q));
+            }
+        }
+    }
+    println!(
+        "F6: {} of {steps} steps p/q of a pitch meet the condition (recorded): {found:?}",
+        found.len()
+    );
+    let mut ramps = Vec::new();
+    for i in 0..200 {
+        let speed = 1.0 + 0.01 * i as f64;
+        if longer(&pair, dt, &|t| speed * t + 0.5 * t * t) {
+            ramps.push(speed);
+        }
+    }
+    println!(
+        "F6: {} of 200 ramps meet the condition (recorded): {ramps:?}",
+        ramps.len()
+    );
+    let mut ok = true;
+    for (p, q) in found.iter().take(3) {
+        let way = FRAC_PI_3 * *p as f64 / *q as f64;
+        let n = (3.2 * *q as f64 / *p as f64).ceil() as usize + 1;
+        let text = sector(&format!("angular_velocity = {:?}\n", way / dt), BDF2, dt, n);
+        ok &= ends("F6", &format!("{p}/{q} of a pitch"), &text, 3.0);
+    }
+    for speed in ramps.iter().take(3) {
+        // three pitches and a little: speed t + t^2 / 2 = 3.2 pitches
+        let t = (speed * speed + 6.4 * FRAC_PI_3).sqrt() - speed;
+        let solved = format!("motion = \"rotor\"\n[motions.rotor]\nregion = \"rotor\"\naxis = [0.0, 0.0, 1.0]\nkind = \"solved\"\ninertia = 1e12\ninitial = {{ angular_velocity = {speed:?} }}\n[connectors.drive]\ntype = \"constant\"\na = \"rotor.rotation\"\nvalue = 1e12\n");
+        let text = sector(&solved, BDF2, dt, (t / dt).ceil() as usize + 1);
+        ok &= ends("F6", &format!("a ramp from {speed} rad/s"), &text, 3.0);
+    }
+    assert!(ok);
 }
