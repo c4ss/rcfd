@@ -114,3 +114,13 @@ The registered O3 stays missed: **from a case's own start, the order does not sh
 assertion that the window acts holds for the second.
 
 The old forms of B1 and O3 stay as ignored records. The decision rule stays; B1 counts by B1c. O3's miss is reported with the verdict, and the lead judges it.
+
+## Amendment 2 (2026-12-23, after the first run of the mutations, before the corrected runs)
+
+MU1 is caught by B1 (also by B3, E, R), **but not by O1**; MU2 by B1, MU3 by L, MU4 by R. **MU5 is not caught by H.** Two tests are too weak, not the code:
+
+- **O1**: without the tolerance the run makes all 50 outer iterations, which is as settled. *Corrected*: a run whose settings have `outer_tolerance` must also have a record of its outer iterations.
+- **H**: a parsed case has every default filled in, so a case without the keys and one with them at their defaults have the same tree whatever the marks in the schema say. *Corrected*, Hc: the hash of the
+  case without the keys is also compared with the hash that the code of a018fda6e gives for the same text, written into the test as a number; it is read from a build of that commit's sources. Limit: equal.
+
+The corrected O1 and H, the two mutations MU1 and MU5 against them, and MU5 against `case_hashes_w48u` (estimate: caught) run once each.
