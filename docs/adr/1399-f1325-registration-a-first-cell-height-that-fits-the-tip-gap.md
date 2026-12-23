@@ -79,3 +79,49 @@ The quality of the mesh with the proposed value, and whether a flow on it conver
 ## Open questions
 
 None.
+
+## Addendum 1, 2026-12-23: results
+
+Run here, release, 2 jobs, 2 test threads. No amendment.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | the message names both keys and a height; it builds | `first_cell_height = 2.8e-5`, `n_bl = 5`; 138192 cells | yes |
+| A2 | no generator, test, golden or hash table changed; existing tests pass | none changed; `fan` 8, `fan_cgrid` 7, `fan_sector` 7, `fan01_validation` 6, `span_grading_f1266` 1 passed, none failed | yes |
+| A3 | 2 of 2 build | 2 of 2 with 2.8e-5 m, 138192 cells each | yes |
+| T1 | 27 of 27 | 27 of 27; 15 with a message, whose proposals build | yes |
+| T2 | 6 of 6 | 6 of 6; 3 with a message | yes |
+| N1 | names 3; builds | `n_bl = 3` with 1.1e-4 m for `h_slit`, which builds; `n_bl = 3` alone for `offset_seam` | yes |
+| N2 | no `n_bl`; asks for 3 | "n_gap must be at least 3" | yes |
+| W | no disagreement | none in 4020 heights inside and 5664 outside | yes |
+| Y1 | the printed two digits | 0.43 to 0.99, in the viscous sublayer | yes |
+| Y2 | none, 4 of 4 | none, 4 of 4 | yes |
+| Y3 | names the setting | named for `standard` and `low_re`, not for `automatic` | yes |
+| C1 | equal text; within 10 s | equal; 1.7 to 2.3 s for 2.9e12 cells | yes |
+| C2 | the words with the key | printed on standard error | yes |
+
+The negative control of A1 still stops at `n_gap`. Mutations, after a passing control: MU1 (committed as a patch) fails T1, because the first proposal of the table no longer fits; MU2 fails N1 (it names 1 instead of 3); MU3 fails Y1.
+
+What a user reads on the default 120 mm fan with a frame at 3000 rpm and SST:
+
+> the wall layers do not fit the tip clearance of 1e-3 m: n_bl = 5 cells on the blade tip and 5 on the shroud, from a first cell of 1.97e-4 m (from y_plus, ref_speed and nu, because first_cell_height is 0), take 2.93e-3 m and leave 8 of the n_gap = 18 cells between them. Set first_cell_height = 2.8e-5: it fits with n_bl = 5. The first cell height holds at every wall of the passage. On the blade its centre lies at y+ of about 0.43 to 0.99 (hub to tip at 3.14e2 rad/s, flat-plate estimate without the axial speed), in the viscous sublayer
+
+**Deviations and what went wrong on the way.**
+
+- Y1 and Y3 failed twice before they passed. First the test's cases did not parse (a RANS case needs a wall patch and an inflow); the set-up was completed. Then they found an error in the new code: an unset `rotation_axis` reads as an empty list and was taken for unknown, so no y+ was printed. The code was corrected; no check or limit changed. Y2 was run again after the correction.
+- C1 also sets `n_side` to 100000. With the three registered counts alone the mesh has 6e8 cells, not the 1e11 that the registration says.
+- D2 says that a value is tried with the generators' functions before it is named. That holds for the gap and the span; the axial lines are judged by their windows, which W compares with the generator's function, because trying them took too many operations for the counts of C1.
+- The key of the error is `mesh.fan.n_gap`, as before, because an existing test pins it; `first_cell_height` and `n_bl` are named in the words.
+- `fan_sector`, `fan01_validation` and `span_grading_f1266` ran before the correction of the axis, which touches only the text about y+.
+
+**Not run:** a flow on the mesh with the proposed height; `baseline_hashes` (no solver file is touched).
+
+**Decision by the rule:** every row holds with no amendment, so done.
+
+Actual size: done; 0 further registrations; 0 heavy runs; 0 questions for the maintainer; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1399, 2026-12-23, done: when the wall layers do not fit the tip gap, mesh.fan names a first_cell_height that fits, or the largest n_bl that does. With default keys and a 1 mm clearance, as on both 120 mm library fans, it says 2.8e-5 m, and the case builds with it; so do all proposals of a table of 33 cases. With a rotating frame and a RANS model it adds the y+ range on the blade (0.43 to 0.99 at 3000 rpm) and names a wall treatment that contradicts it. rcfd check says the same before a mesh is built. No generator and no default changed.
