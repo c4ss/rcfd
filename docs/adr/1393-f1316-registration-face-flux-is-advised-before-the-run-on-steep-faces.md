@@ -118,3 +118,82 @@ Written after job "rule" of run 51269339062 and before any change of the code. N
 As this now covers flows at a high Reynolds number too, the half of the old advice about the convection scheme is kept: "set `solver.velocity_correction = "face_flux"` ...; if it still diverges, use a more dissipative convection scheme". Row V1 gets the ramp of 60 degrees at viscosity 0.1 as a further case.
 
 The condition of SV306 is **not** widened to catch these two ramps: they were seen first. The gap goes into the results.
+
+## Addendum 1 (2026-12-23): the results
+
+**A steady `simplec` case like the default fan passage is now told `face_flux` before it runs, and no shipped case gets the warning. But the warning is not a sure sign: it also appears on cases that settle, and it can miss one that does not.** Two rows miss their limit, S4 and F1.
+
+Code as in commit 71d9d7e06. Flow runs: `ubuntu-24.04`, x86_64, four threads, run 51269339062, made with commit 95da5bd4b, which has the same rule and differs only in the guard's text and condition (amendment 1, and `simple`, below). Tests: `windows-latest`, run 51272224823 (all of `rcfd-api`, `rcfd-cli`, `rcfd-mcp`, `rcfd-workspace`, `rcfd-runner`, with the code before `simple` was added), 51280878314 (the new test and the mutations, final code) and 51287046190 (25 test programs that read the guard, the rules or the hashes, final code).
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| S1 the 20 shipped steady cases | silent | silent on 20, of which 7 have faces of 55 degrees or more | yes |
+| S2 the passage, plain and capped; the ramp; the sheared channel | warned, by (a), (a), (a), (b) | 328 faces, 73.4 degrees, 292 viscous; 260, 58.3, 228; 136, 59.4, 136; 750 of 750, 60.0 | yes |
+| S3 silent with faces of 55 degrees, and runs away | 0 | 0 of the registered runs; see below for others | yes |
+| S4 the coarse sector at viscosity 0.08 | warned, and runs away | warned, and **settles** in 566 iterations | **no** |
+| S5 the passage at viscosity 0.0025, cap 1000 | silent, does not run away | silent; no trip, no growth. But it **does not converge**: the pressure residual stands at 2.17e-2 from about iteration 400 to 1000 | yes, as worded |
+| S6 the six warned cases of S3 and S4 with `face_flux` | settle | all six | yes |
+| S7 warned cases that settle all the same | no limit | 4 of 6: the sector at 0.04, 0.08 and 0.2, and the ramp of 60 degrees at 0.2, slowly | - |
+| V1 the guard's text | as registered | T1 names `face_flux`, without the old advice; T5 and T7 have the old text | yes |
+| V2 T2, T6, T8 | do not trip | do not trip | yes |
+| F1 `face_flux` against `gradient`, tight cases | `<= 1e-6` | velocity 9.2e-11, 1.3e-10, 6.0e-11; pressure 1.3e-10, 3.2e-10, **2.6e-3** (`sst_channel`) | **no** |
+| F2 the other cases that accept the key and converge | `<= 1e-2` | largest 4.2e-4, pressure of `kepsilon_channel`; all others at most 9.6e-7 | yes |
+| F3 iterations, cases of F1 | `<= 1.5` | 1.011, 1.025, 1.000 | yes |
+| B base and branch, 20 cases | equal | all files equal, all exit codes equal | yes |
+| X | 0 failed | 0 failed with the final code (114 passed in 25 programs, and the 6 new tests). Whole crates, code before `simple`: 3512 passed, 2 failed, both explained below | yes |
+
+### What S4 says about the rule
+
+The Reynolds number of the steep faces separates the known cases, and it is **not** what makes the difference between the coarse sector and the fine passage: made as viscous as the passage, the sector still settles. By the decision rule the rule is therefore reported as fitted, not explained.
+
+The other side is not safe either. Two ramps under a symmetry plane, 58 and 60 degrees at viscosity 0.1, are silent (smallest `Re_f` 0.55) and are stopped by the guard. They were not in the registered list. No number was moved to catch them.
+Two registered ramps of 55 degrees, at viscosity 0.5 and 1, run away in silence too. Their steepest internal faces lie just below 55 degrees, so row S3 does not count them.
+And the passage at viscosity 0.0025 (S5) is silent and stands still far above its tolerance. Whether `face_flux` lets it converge was not run.
+
+What holds in the runs made here: where a warned case ran away or was slow, `face_flux` cured it (the ramp of 60 degrees: 88 to 92 iterations against none in 600), and where it was not needed it cost next to nothing. So a false alarm sends nobody the wrong way.
+
+### Whether the advice is safe
+
+Over all 19 shipped cases that accept the key, the iterations change by a factor of 0.93 to 1.03 and the velocity by at most 1.8e-7, or 2.2e-5 for the FAN-01 example, which does not converge with either.
+`sst_channel` misses F1 on the pressure alone. That channel is driven by a body force and its pressure is zero but for round-off: 5e-9 in the root mean square, beside a squared speed of 417. The two runs differ there by 1.3e-11. The limit was badly set for a pressure that vanishes; it stays, and the row is missed. `kepsilon_channel` in F2 is the same kind of case.
+`cavity/adapt_re100` refuses the key (`[mesh.adapt]`, ADR 0262). It runs on box meshes only, so SV306 cannot name a fix there that is refused.
+
+### For which patterns the old advice of the guard holds
+
+| Pattern | Without | With the advice | Holds |
+|---|---|---|---|
+| relaxation too weak, orthogonal cavity (`simple`, 0.95 and 0.8) | T5 trips at 11 | T6, 0.7 and 0.3: converges in 157 | **yes**, the factors |
+| convection scheme: step, viscosity 1e-4, `central` | T7 trips at 310 | T8, `upwind`: no trip in 600; not converged | **yes**, the scheme |
+| steep faces, `simplec`, `alpha_u` 0.7 | T1 trips at 118; with 0.9 it grows more slowly (ADR 1377) | T2, `face_flux`: no trip, residuals 2.7e-4 and 4.6e-4 at 600 and falling | no, `face_flux` does |
+| steep faces, `simple`, 0.7 and 0.3 | T3 trips at 144 | T4, `face_flux`: no trip, 2.7e-4 and 1.5e-3 at 600 | no, `face_flux` does |
+| `coupled`, inviscid cavity | T9: not a number at iteration 1 | T10 lower factors and T11 `upwind`: the same | no, neither |
+| wall cell under unlimited `linear_upwind` | ADR 0171 | the limiter, named already | no |
+
+Since T3 trips and T4 does not, the guard names `face_flux` for `simple` as well, by the registered rule. The `coupled` case keeps the old text: nothing that helps is known.
+On the small ramps under a symmetry plane, `alpha_u` 0.7 brought the stop forward in four of six pairs, left it in one and put it off by six iterations in one.
+
+### Changed, and seen on the way
+
+- The registered table counts the steepest face with the boundary faces. The rule counts internal faces, so its message says 58.3 degrees for the capped passage (61.1 in the table) and 72.7 for the NACA cases (80.3).
+- In the ramps under a symmetry plane, run with `face_flux`, the pressure residual falls to 3e-14 while the velocity residual stands at 1.0e-2 to 2.0e-2 from iteration 60 on. Such a run can never meet its tolerance. Not looked into; entered below.
+- The test of the shipped cases first failed on `naca0012-ogrid.recipe.toml`, which is the recipe of a mesh and no case; the test skips it now.
+- In run 51272224823 `structural_run_f990` failed, because my workflow had not built `rcfd-solid-run`. With it built, the test passes (run 51287046190).
+- `rules_w19c` E2 and `validate_case_corrected_f1032` V3 pass. E2 does not see SV306, as registered. V3 sees it, and passes because no shipped example gets it.
+
+**Mutations.** MU1 (committed): caught by s1. MU2: caught by v1.
+
+Size (actual): partial; 0 further registrations, 1 amendment; 1; 0; 400000
+
+**Decision by the rule: partial**, S4 and F1 missed.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1393, 2026-12-23, partial: the set-up rule SV306 warns in rcfd check, validate_case and at the start of a run when steady simplec with the gradient correction meets internal faces of 55 degrees or more that are viscous (U d / nu below 0.5) or a quarter of all faces; it names count, steepest face and the fix face_flux. The angle alone cannot be the rule: shipped cases settle at 80 degrees, the default passage runs away at 73. Silent on all 20 shipped steady cases, whose files stay equal byte for byte. The steady guard names face_flux on steep faces in place of lower relaxation factors, for simplec and simple; elsewhere its text stays, with a run for each pattern. face_flux on 19 shipped cases: velocity within 2.2e-5, iterations 0.93 to 1.03 times.
+
+> Gap: S4: the coarse sector made as viscous as the passage is warned and settles, so the criterion is fitted, not explained; silent all the same: two ramps at 58 and 60 degrees that run away, and the passage at viscosity 0.0025, which stands still at 2.2e-2. F1: relative pressure distance 2.6e-3 (limit 1e-6) on sst_channel, whose pressure is round-off (5e-9). The default is the maintainer's.
+
+> Follow-up: SV306 from the growth of the pressure mode itself, not from angle and Reynolds number. Deps: F-1316. Acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1393: the rule (steep faces that are viscous) warns on the coarse axial_fan_sector at viscosities 0.04 to 0.2, which settles, and is silent on ramps of 58 and 60 degrees at viscosity 0.1, which the guard stops at iterations 125 and 77, and on the default passage at viscosity 0.0025, whose pressure residual stands at 2.17e-2 from iteration 400 (with face_flux: not run). An estimate of the growth factor of the period-two pressure mode of ADR 0084, made on a copy of the solver before the run as SV301 does for the pressure lag, replaces or refines the criterion. It puts every case of ADR 1377 and ADR 1393 on the right side, or the ADR names those it does not. Its cost is stated in iterations of the run and stays below a registered number. The shipped cases stay silent, and default bits stay.
+
+> Follow-up: The velocity residual stands still beside a symmetry plane in a settled flow. Deps: F-1316. Acceptance: Every limit not stated here is registered in the ADR before the run. Seen in ADR 1393: a 2D ramp of 58 or 60 degrees under a symmetry plane, steady simplec with face_flux, 800 cells: the pressure residual falls to 3e-14, the normalised velocity residual stands at 1.0e-2 to 2.0e-2 from iteration 60 to 600, so the run ends with exit code 5. The cause is named by runs that change one thing each (the symmetry plane, the ramp, the correction, the algorithm), and it is said whether the solution or only the residual is at fault. If it is the residual, it is corrected behind an opt-in or proposed to the maintainer with what would move; baseline_hashes stay.
