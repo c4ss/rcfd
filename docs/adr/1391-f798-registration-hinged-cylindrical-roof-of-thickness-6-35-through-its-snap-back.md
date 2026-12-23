@@ -104,3 +104,20 @@ Each is a patch beside the test, applied to an archive copy, and must fail the r
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-23): a diagnosis of the missed row C3, written before its run
+
+The registered runs are made (addendum 1 will give them all). Every row is met but one. **C3 for the lower limit load of Shell3 is missed**: on meshes 12, 24, 48 it is -385.2532, -385.2860, -385.0407, so the differences are 0.033 and 0.245 and do not shrink. The limit stays, the miss stays, and by the decision rule F-798 is **partial** whatever this amendment gives.
+
+**Suspected cause.** The fast row F3 gave -385.3114 on mesh 16. So the size of the load rises from 12 to 16 and falls from there: the sequence has a turning point near mesh 16, where two parts of the error of opposite sign balance, and mesh 12 stands by chance almost level with mesh 24. The first difference is then small for a reason that has nothing to do with accuracy.
+
+**Prediction** (numpy, from the three meshes 12, 24, 48 only). `P_0 + a h + b h^2` through them gives 385.36 on mesh 16 (measured 385.31), and a step from mesh 48 to 96 of about 0.19, smaller than 0.245.
+
+**Check C3d**, one run of Shell3 `96 x 96`, the same trace and extraction, ended when the load is positive again after the lower limit (about 145 points, about an hour on one thread). Kind: solution verification.
+
+| id / check | limit | source | estimate |
+|---|---|---|---|
+| C3d-1 lower limit load: `abs(P_96 - P_48) < abs(P_48 - P_24) = 0.2453` | holds | row C3, on the next three meshes | 0.19 |
+| C3d-2 `abs(P_96 / P_48 - 1)` | `<= 5e-3` | row C3b | 5e-4 |
+
+If C3d-1 is missed, the suspected cause is not supported and the sequence is reported as not shown to settle. This is a third heavy run; the size line expected two. Test `c3d_shell3_mesh_96_lower_limit`, ignored; `heavy_shell3_meshes_12_24_48` is renamed `heavy_shell3_meshes_12_24_48_known_miss`, its body unchanged.
