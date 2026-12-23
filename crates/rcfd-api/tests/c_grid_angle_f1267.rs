@@ -22,10 +22,12 @@ fn shipped_text() -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
-/// The shipped case with a construction.
+/// The shipped case with a construction in place of the one the file may name.
 fn shipped(construction: &str) -> Case {
     let key = format!("[mesh.fan]\nc_grid_construction = \"{construction}\"");
-    let text = shipped_text().replacen("[mesh.fan]", &key, 1);
+    let file = shipped_text();
+    let kept: Vec<&str> = file.lines().filter(|l| !l.starts_with("c_grid_construction")).collect();
+    let text = kept.join("\n").replacen("[mesh.fan]", &key, 1);
     Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
