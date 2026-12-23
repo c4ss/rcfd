@@ -290,19 +290,19 @@ fn s1_to_s3(path: Path) {
 }
 
 #[test]
-#[ignore = "candidate K1 of the gate test (ADR 1379): not run yet"]
-fn k1_s1_to_s3_by_the_coupled_solver() {
+#[ignore = "known miss (ADR 1379, K1): not steady within 300 outer iterations on N 16 (res_u 2.0e-2) and N 32 (8.4e-6)"]
+fn k1_s1_to_s3_by_the_coupled_solver_known_miss() {
     s1_to_s3(Path::Coupled(1.0));
 }
 
 #[test]
-#[ignore = "candidate K2 of the gate test (ADR 1379): not run yet"]
-fn k2_s1_to_s3_by_the_relaxed_coupled_solver() {
+#[ignore = "known miss (ADR 1379, K2): not steady on any of the three meshes (res_u 3e-2 to 6e-2)"]
+fn k2_s1_to_s3_by_the_relaxed_coupled_solver_known_miss() {
     s1_to_s3(Path::Coupled(0.9));
 }
 
 #[test]
-#[ignore = "candidate K3 of the gate test (ADR 1379): not run yet"]
+#[ignore = "heavy record (ADR 1379, K3): S1 to S3 met, but 2607 s and 3170 s hosted against 1800 s for the gate"]
 fn k3_s1_to_s3_by_simplec() {
     s1_to_s3(Path::Segregated(Coupling::Simplec, 8000));
 }

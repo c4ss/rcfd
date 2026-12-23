@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1379",
+  "item": "F-969",
+  "base": "334c1942820896ec6ea5173ea6551275df309981",
+  "status": "partial",
+  "note": "ADR 1379, 2026-12-23, partial: the laminar step at Re_D 800 agrees with each published source once that source's inlet is used. Richardson values of 16, 32 and 64 cells per step height: 11.831 h with a 20 h inlet channel (Erturk 2008: 11.834) and 12.217 h without a channel (MFIX-Exa 12.194, Gartling 12.20). On the acceptance geometry S1 to S3 are met: x_r/h 11.797 inside 11.48 to 12.20, order 1.80, GCI 0.53 %, steady to 1e-7; scheme and outlet do not matter. Missed: the time for the gate. SIMPLEC takes 2607 s (Linux) and 3170 s (Windows) against 1800 s, and the coupled solver does not become steady on the two coarser meshes. The gate has only the 7 s test of the coarse mesh.",
+  "gap": "S1 to S3 hold only in an ignored test: the three-mesh sequence takes 2607 s and 3170 s hosted against 1800 s, half the gate's limit per test. Next try, with no source change: SIMPLEC with the existing opt-in AMG pressure solve and each mesh started from the coarser solution, a factor of 1.76 needed. Otherwise a row in scripts/gate_limits.tsv, which needs the maintainer's word on an existing test (ADR 1026).",
+  "follow_ups": []
+}

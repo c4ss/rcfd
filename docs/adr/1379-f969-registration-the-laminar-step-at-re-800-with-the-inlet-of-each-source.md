@@ -115,3 +115,67 @@ Other Reynolds numbers; the experiment of Armaly; three-dimensional flow; a pert
 ## Open questions
 
 None now.
+
+## Addendum 1 (2026-12-23): results
+
+The registered run is [51230832517](https://github.com/c4ss/rcfd/actions/runs/51230832517) at c5ab83377 (the code of 3a81ddaf4 and the temporary workflow), 11 jobs, at most 6 at a time, each run once. It is red because K1 and K2 failed their checks.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 11.48 to 12.20 | 11.7965 (K3, both systems) | yes, but not in a gate test |
+| S2 | p >= 0.9; GCI <= 3 % | 1.798; 0.533 % | yes, the same |
+| S3 | 3 of 3 steady | K3: 695, 1404, 3640 iterations | yes, the same |
+| **T** | <= 1800 s on both systems | K3: 3170 s Windows, 2607 s Linux. K1 (not steady): 2224 s, 3084 s. K2 (not steady): 674 s, 428 s | **no** |
+| **G** | the chosen test is not ignored | no candidate qualifies, so none is chosen | **no** |
+| M1 | 5e-3 of 11.834 | Richardson 11.8307: 2.8e-4 | yes |
+| M2 | 5e-3 of 12.194 | Richardson 12.2169: 1.9e-3 (1.4e-3 from Gartling's 12.20) | yes |
+| M3 | p >= 0.9; GCI <= 3 % | E 1.802, 0.546 %; G 1.698, 0.660 % | yes |
+| M4 | 9 of 9 steady | 9 of 9 | yes |
+| L1 | overlap; GCI <= 3 % | N = 64: 11.7944 (linear upwind) and 11.7965, distance 0.0021 against 0.127; GCI 0.544 % | yes |
+| O1 | <= 5e-3 | x_r 11.67204, 11.67207, 11.67204 at 40, 60, 80 h: at most 2.6e-6 | yes |
+| F1 | steady; <= 1e-4 | 11.239254: 4.6e-5; 7 s | yes |
+| N1 | as stated | holds | yes |
+| D1 | the design's files | the test, its patch, the reference fragment, this ADR, brief, proposal; nothing under `crates/*/src`, no golden, no existing test | yes |
+
+**The mesh studies** (x_r/h on N = 16, 32, 64):
+
+| Run | N 16 | N 32 | N 64 | Richardson | Mesh error of N 64 | Error against the source |
+|---|---|---|---|---|---|---|
+| E, channel 20 h | 11.2051 | 11.6513 | 11.7793 | 11.8307 | -0.43 % | **-0.03 %** (Erturk) |
+| G, no channel | 11.5407 | 12.0085 | 12.1527 | 12.2169 | -0.53 % | **+0.19 %** (MFIX-Exa) |
+| V, channel 2 h, van Leer | 11.2393 | 11.6720 | 11.7965 | 11.8468 | -0.42 % | in the band |
+| L, channel 2 h, linear upwind | 11.2280 | 11.6676 | 11.7944 | 11.8457 | -0.43 % | in the band |
+
+On the finest mesh nearly the whole distance to either source is mesh error. The inlet channel shortens x_r by 0.386 h here and by 0.360 h between the two sources. So the 6 % band of the acceptance is mostly two flows, and each is met when its inlet is used.
+A channel of 2 h does nearly the same as one of 20 h (11.847 and 11.831). The scheme moves the limit by 0.001 h, the outlet by less than 0.0001 h.
+
+**Steady state.** N = 64, x_r when the residual first falls below 1e-4, 1e-5, 1e-6, 1e-7: V 11.5703, 11.7735, 11.7944, 11.7965; E 11.5618, 11.7572, 11.7773, 11.7793; G 12.0291, 12.1402, 12.1515, 12.1527; L 11.2869, 11.7308, 11.7884, 11.7944.
+Each decade changes x_r about ten times less than the one before, so what is left is about 2e-4 h (L: 6e-4 h). At 1e-4 x_r would still be 2 to 4 % short: a loose criterion would have looked like a miss of the reference. K1 reached the steady state of N = 64 by another path, in 191 iterations, at 11.7967.
+
+**Records.** Upper wall at N = 64, separation and reattachment: E 9.303 and 20.565 (Erturk 9.476, 20.553); G 9.668 and 20.947 (Gartling, quoted, 9.70, 20.96). The separation converges more slowly than x_r, as MFIX-Exa's study also finds.
+
+**Why T is missed.** K3 spends 94 % of its time on N = 64: 0.68 to 0.82 s for each of 3640 iterations. K1 needs few iterations, but each costs 10 to 15 s, and on the two coarser meshes it does not settle: N = 32 stops at 8.4e-6 and N = 16 at 2.0e-2. K2, with the coupled solver's own relaxation, settles nowhere.
+My estimate for K1 (300 s) was wrong by a factor of seven to ten. K1 and K2 are kept as `*_known_miss` tests, K3 as a heavy record. K3's code is unchanged since the run; of K1 and K2 only the names and the ignore texts changed.
+
+**Mutations**, both caught by F1 after the unmutated control had passed in the same job: MU1 (van Leer to upwind) 9.3465, MU2 (diffusion times 1.25) 10.2058, against 11.2393.
+
+**Beside it**: hosted, clippy of `rcfd-api --all-targets` clean and `docs_site` 2 of 2 (before this addendum); rustfmt clean; every tracked `*.mutation.patch` applies. `process_report.py --check` names two generated files that are not current, `docs/adr/index.md` and `docs/reference-data.md`.
+
+**Deviation.** The three meshes of E, G and L ran at the same time, and L's test ran V again beside it, to stay below the service's time limit. K1 to K3 ran their meshes one after another, as registered.
+
+**Not run**: the gate; a transient run; `baseline_hashes` (no source file changed). The workflow and the gate branch are removed.
+
+Actual size: partial; 1 further registration proposed; 0 heavy runs here (10 hosted jobs); 0 questions for the maintainer; the bytes read were not measured.
+
+**Decision by the rule: partial.** T and G are missed, so (a5) is not met: S1 to S3 hold, but not in a test the gate runs. (a2) and (a3) are met by the heavy record K3.
+
+**Proposed remedy, under F-969 by rule 13, not tried:** K3 with `SimpleSolver::amg_pressure`, an opt-in that exists (ADR 0943, O1: 1.70 times faster on its step at Re 400 with 8000 cells), and each mesh started from the solution of the coarser one. The slower system needs a factor of 1.76.
+It changes no source file and no existing test. The other way, a row in `scripts/gate_limits.tsv`, needs the maintainer's word on `scripts/test_gate_limits_f849.py` (ADR 1026) and adds about 50 minutes to a gate shard.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1379, 2026-12-23, partial: the laminar step at Re_D 800 agrees with each published source once that source's inlet is used. Richardson values of 16, 32 and 64 cells per step height: 11.831 h with a 20 h inlet channel (Erturk 2008: 11.834) and 12.217 h without a channel (MFIX-Exa 12.194, Gartling 12.20). On the acceptance geometry S1 to S3 are met: x_r/h 11.797 inside 11.48 to 12.20, order 1.80, GCI 0.53 %, steady to 1e-7; scheme and outlet do not matter. Missed: the time for the gate. SIMPLEC takes 2607 s (Linux) and 3170 s (Windows) against 1800 s, and the coupled solver does not become steady on the two coarser meshes. The gate has only the 7 s test of the coarse mesh.
+
+> Gap: S1 to S3 hold only in an ignored test: the three-mesh sequence takes 2607 s and 3170 s hosted against 1800 s, half the gate's limit per test. Next try, with no source change: SIMPLEC with the existing opt-in AMG pressure solve and each mesh started from the coarser solution, a factor of 1.76 needed. Otherwise a row in scripts/gate_limits.tsv, which needs the maintainer's word on an existing test (ADR 1026).
