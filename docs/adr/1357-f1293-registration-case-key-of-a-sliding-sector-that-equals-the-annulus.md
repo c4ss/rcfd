@@ -120,3 +120,41 @@ The branch now holds F-1289's code at a254d7271, whose key `carry_interface_defe
 only its combination with `sector_as_annulus` is refused. The count of case keys is 1053.
 
 The lead asked: if row U with the default seam diffusivity shows more than `1e-8`, a warning by name at `validate_case` and at the start of the run belongs to this item. It is registered in an amendment before it is written.
+
+## Amendment 1 (2026-12-23): a warning where the case's own settings break the promise; after the registered run, before its code
+
+The registered run on 51d0f28cf met every row with a limit (table in the addendum). Two earlier attempts did not compile (three format strings of the test's printed lines); nothing ran in them. Row U, recorded, shows that the key does not always give what its name says: with `linear_upwind`, **the default of a case**, `G` is `2.8e-3`
+with the key and `3.0e-3` without; with the seam's default diffusivity `4.8e-5`; with the consistent correctors `3.7e-5`; with the step-consistent form `4.2e-13`.
+
+A diagnostic on the same commit (a test file that is not kept; D's set-up, 20 steps, with the key) gave:
+
+| Setting | `G` | |
+| --- | --- | --- |
+| `upwind`; `blended`; `central` without non-orthogonal correctors | `3.2e-13`; `4.0e-13`; `4.4e-13` | equal |
+| no `ddt_correction`; `component_diagonal = "corrected"` | `3.3e-13`; `4.5e-13` | equal |
+| `quick`; `tvd_van_leer`; `tvd_minmod`; `high_resolution`; `bounded_central` | `1.6e-3`; `4.3e-3`; `4.7e-3`; `1.8e-2`; `1.7e-2` | not |
+| `viscous_stress = "full"` | `1.0e-2` | not |
+| SST with `turbulence.convection = "linear_upwind"` | `7.5e-6`, k `3.2e-3`, omega `7.8e-3` | not |
+
+**The cause for the convection**, read in `convection.rs`: a periodic face takes the central correction (or none) whatever the scheme, an internal face the scheme's own. So the schemes that need a gradient differ there, and `upwind`, `central` and `blended` do not. For the full viscous stress and the consistent correctors I did not look for the cause.
+
+**D6. The warning SV304**, beside `SV303` in `check_case`, from the case alone, so that `validate_case`, `rcfd check`, `rcfd validate` and the start of `rcfd run` give it. With `sector_as_annulus = true` one warning for each of these, at the path of the setting:
+
+| Path | When | Fix |
+| --- | --- | --- |
+| `solver.convection` | another scheme than `upwind`, `central`, `blended` | none: it is a choice of accuracy |
+| `solver.viscous_stress` | `full` | none |
+| `solver.consistent_correctors.enabled` | true | none |
+| `turbulence.periodic_seam.diffusivity` | k-omega SST and not `pair` | `pair` |
+| `turbulence.convection` | k-omega SST and another scheme than those three | none |
+
+A warning and no refusal: the key still removes the two differences of ADR 1350, and the lead asked for a warning. The lead asked for it for the diffusivity; the reason holds for the other four, and the convection scheme is the one most cases will meet. The pages name the condition.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| W1 | `SV304` for each of the 12 convection schemes, the full stress, the consistent correctors, and with SST each of the 12 schemes of k and omega and the diffusivity left out, `owner` and `pair`; each also without the key, and the settings of k and omega on a laminar run | one at the path of D6 with the key where D6 says so, its message naming the path and `sector_as_annulus`; none elsewhere | D6 | as stated | exact | code verification |
+| W2 | `validate_case` of the SST case without the diffusivity | `SV304`, severity warning, the path and the fix of D6, no error; with the fix applied none | the lead's words | as stated | exact | code verification |
+| W3 | `rcfd run` of that case for two steps | exit 0; `SV304` with the path printed before the first iteration; with `pair` none | the lead's words | as stated | exact | code verification |
+| W4 | D for 20 steps with the key: the 12 convection schemes, the full stress, the consistent correctors, SST with `linear_upwind` and `blended` for k and omega and with the default diffusivity, and `component_diagonal`, no `ddt_correction`, the step-consistent form, no correctors: the largest of `G`, k and omega | above `1e-8` exactly where `SV304` fires (partly known) | tolerances row 2 | as the table | 1e2 | code verification |
+
+Mutation MW: the check leaves out the diffusivity: W1, W2, W3, W4. Committed beside W3's test. As library code is added, the corrected run repeats every row of the table above, B2, S1 and S2 included, which had not run yet.
