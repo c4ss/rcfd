@@ -137,3 +137,49 @@ K2b takes its place in the suite. **Its result was known when it was written**, 
 | K2b as K2, the largest difference over the largest force of the run | `<= 1e-12` | tolerances row 2 | 2e-19 | 1e6 | code verification |
 
 MU4 is run against K2b and T1 in place of K2 and T1.
+
+## Addendum 1: results (2026-12-22)
+
+The registered run was made once, on 8c1c7d1e8, release, 2 test threads, with no exploratory run before it. Build and clippy (`-D warnings`, rcfd-fv, rcfd-api, rcfd-mcp, all targets) were clean at the first try. K2b and the mutations ran on the commit of amendment 2, which changes a test file and this ADR only.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| H1 flap, `r` = 0.7 and 1.3, 403 and 626 rows | `<= 1e-12` | time 1.0e-14 and 1.4e-14, every other column 0 | yes |
+| H2 | bit for bit | equal | yes |
+| H3 | `> 1e-12` | 1.0e-6 | yes |
+| O1 | exactly `runaway` | `runaway` | yes |
+| O2 | neither | nothing fired | yes |
+| O3 to 1 s; to 0.3 s | exact | `spin_up`, `balance`; `spin_up` of the end of the run | yes |
+| O4 | `<= 1e-2` | 2.0e-4 | yes |
+| O5 | exactly one | one of 459 lines, the flap at `r` = 1.3 | yes |
+| S1, S2, S3 | exact | as registered | yes |
+| K1 | equal | equal; 3 iterations (piston), 3 to 4 (flap) | yes |
+| **K2** | `<= 1e-12` | **3.8e-6** | **no** |
+| K3 | not above | not above | yes |
+| T1, T3 | bit for bit | equal | yes |
+| T2 | `<= 1e-12` | 1.5e-16 explicit, 4.4e-17 strong; the spring 0 | yes |
+| W0, W1 | equal | the 28 files of the base have the same hashes here; 6 more, `motions/<name>.csv` and `motions/summary.json` of the three solved cases | yes |
+| Q1 | equal | equal, `spin_up` | yes |
+| X | 0 failed | 0 failed: 77 passed in rcfd-api, 1 in rcfd-mcp, 2 in `docs_site` | yes |
+| Record on the base mesh, 805 and 1251 rows | as H1, O1, O2 | time 1.6e-14 and 1.8e-14, else 0; `runaway`; nothing | yes |
+| K2b (amendment 2, result known before) | `<= 1e-12` | 2.1e-19 | yes |
+
+- **O5**: the 29 files gave 459 outcome lines on the base and 484 here, 259 tests passed on each and none failed. The base's line that is missing has `spin_up` with a final speed of -1.06e-6 rad/s; the same history now has no outcome. The other 25 lines that only this branch has are of histories on a dynamic mesh, which the base does not record.
+- **W1's control**: on the base its assertion on `motions/` failed, as it must. No file of the base differed between its two runs.
+- In O2 the flap's largest return speed is 0.11 of the kick and its end speed 3.5e-4 of it, so either share would have refused the final speed at the end of this run. The larger share matters when a run is cut earlier (S3).
+
+**Mutations**, on a scratch copy with a target folder of its own, after a clean control: MU1 caught by S1, S3 and O2; MU2 by O3 and S1; MU3 by T1; MU4 by T1 and K3; MU5 by W1, Q1 and every row that needs a history; MU6 by W0. In MU3 and MU4 the test stops at T1, so T2 and K2b were not reached.
+
+**Verdict: partial** by the decision rule, for K2 alone. The cause is in amendment 2.
+
+Size (actual): partial; 0; 1; 0; 300000
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1363, 2026-12-22, partial: a run with a solved dynamic_mesh.region_motion, rotation or translation, explicit or strong coupling, writes motions/<name>.csv and motions/summary.json, and read_metrics returns the summary. For the sprung flap of ADR 1362 the recorded history equals the one its test makes (time to 1.8e-14, every other column to the bit); it is runaway at 0.7 times the slope and has no outcome at 1.3 times. The spin-up rule of ADR 1260 gained a clause: the final speed is at least 0.5 (end of the run) or 0.01 (balance, oscillation) of the largest speed; both shares are chosen, not derived. Of 459 outcome lines that the existing tests make, one changed, that flap's false spin_up. Files of today keep their bytes, with and without a solved motion. A translation has columns in m, m/s and N. Six of six mutations caught. Prescribed motions on a dynamic mesh are not recorded.
+
+> gap: One registered row missed: K2, the residual column against the coupling record, relative to the residual itself, 3.8e-6 against 1e-12. The check was wrong, not the code: the residual falls to 1e-15 N, where transverse round-off counts. Over the largest force the two agree to 2.1e-19 (K2b, written with its result known). To close: register that form on a case not yet run.
+
+The same entries are in `docs/roadmap/proposals/1363-F-1298.json`.
