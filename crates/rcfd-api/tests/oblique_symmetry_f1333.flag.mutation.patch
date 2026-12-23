@@ -1,0 +1,13 @@
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index dfcfe63d0..37ba0f8c9 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -94,7 +94,7 @@ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, obl
+             }
+         })
+         .collect();
+-    if oblique_symmetry || u.oblique_closed {
++    if oblique_symmetry {
+         for (pi, patch) in geom.mesh.patches().iter().enumerate() {
+             // the Bc types whose face value has no normal component: Symmetry and SlipWall
+             if !p.bc(pi).is_coupled() && impermeable(u.bc(pi).type_name()) {

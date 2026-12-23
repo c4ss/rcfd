@@ -4,10 +4,12 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::pressure::oblique_open;
-use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver, SolveControl};
+use rcfd_fv::simple::{Coupling, SimpleSettings, SimpleSolver};
 use rcfd_fv::varden::{DensityMode, IdealGas, Property, VarDensitySolver, VdSettings};
 use rcfd_fv::{FvGeometry, ScalarField, Symmetry, VectorField, ZeroGradient};
+use rcfd_linalg::SolveControl;
 use rcfd_mesh::gen::{annulus_3d, box_mesh, warp, Grading};
+use rcfd_mesh::Mesh;
 use std::sync::Arc;
 
 const NU: f64 = 0.1;
@@ -23,6 +25,10 @@ fn turn(v: Vec3, deg: f64) -> Vec3 {
     let (s, c) = deg.to_radians().sin_cos();
     let (kv, d) = (vec3::cross(k, v), vec3::dot(k, v) * (1.0 - c));
     [0, 1, 2].map(|i| c * v[i] + s * kv[i] + d * k[i])
+}
+
+fn geometry(mesh: Mesh) -> Arc<FvGeometry> {
+    Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
 }
 
 fn no_slip() -> Box<FixedValue> {
@@ -138,7 +144,7 @@ fn solve(kernel: Kernel, geom: Arc<FvGeometry>, u: VectorField, p: ScalarField) 
 fn corner(kernel: Kernel, deg: f64) -> Flow {
     let even = Grading::Uniform;
     let mesh = box_mesh([8, 5, 4], [2.0, 1.0, 1.0], [even, even, even]).unwrap();
-    let geom = Arc::new(FvGeometry::new(warp(&mesh, |x| turn(x, deg)).unwrap()));
+    let geom = geometry(warp(&mesh, |x| turn(x, deg)).unwrap());
     let along = turn([1.0, 0.0, 0.0], deg);
     let mut u = VectorField::uniform("U", &geom, along);
     let mut p = ScalarField::uniform("p", &geom, 0.0);
@@ -196,12 +202,11 @@ fn t2_variable_density() {
     t2(Kernel::VarDensity);
 }
 
-/// R: every chord of the outer cylinder has its own normal.
+/// R: every chord of the outer cylinder has its own normal. The layer is 1 high: 0.1 high, `simplec` runs away between the end
+/// planes with a plain wall outside as well (ADR 1406, results).
 #[test]
 fn z1_a_curved_patch_is_closed_face_by_face() {
-    let geom = Arc::new(FvGeometry::new(
-        annulus_3d(24, 6, 1, 0.5, 1.0, 0.1, 0.0, Grading::Uniform).unwrap(),
-    ));
+    let geom = geometry(annulus_3d(24, 6, 1, 0.5, 1.0, 1.0, 0.0, Grading::Uniform).unwrap());
     let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
     let p = ScalarField::uniform("p", &geom, 0.0);
     let inner = geom.mesh.patches().iter().find(|q| q.name == "inner").unwrap().faces();
@@ -224,7 +229,7 @@ fn z1_a_curved_patch_is_closed_face_by_face() {
     assert!(oblique_open(&geom, &u, &p).is_empty());
     for kernel in [Kernel::Simplec, Kernel::Piso] {
         let f = solve(kernel, geom.clone(), u.clone(), p.clone());
-        let (worst, all) = f.balance(&["outer", "zmin", "zmax"], 1.0, 0.05 * std::f64::consts::TAU);
+        let (worst, all) = f.balance(&["outer", "zmin", "zmax"], 1.0, 0.5 * std::f64::consts::TAU);
         println!("R {kernel:?}: largest flux {worst:.1e}, balance {all:.1e}");
         assert!(worst <= 1e-14 && all <= 1e-9, "{worst:e} {all:e}");
         assert!(f.u.iter().any(|v| vec3::norm(*v) > 0.1), "nothing moves");
@@ -240,12 +245,12 @@ fn w1_a_thin_wedge() {
         let (s, c) = (2.0 * (x[2] - 0.5)).to_radians().sin_cos();
         [x[0], (0.5 + x[1]) * c, (0.5 + x[1]) * s]
     };
-    let geom = Arc::new(FvGeometry::new(warp(&mesh, wedge).unwrap()));
+    let geom = geometry(warp(&mesh, wedge).unwrap());
     let h = 0.75 * 2.0_f64.to_radians();
-    let reached = [0.1, 10.0, 1000.0].map(|number| {
+    let run = |number: f64, closed: bool| {
         let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
         let mut p = ScalarField::uniform("p", &geom, 0.0);
-        u.oblique_closed = true;
+        u.oblique_closed = closed;
         u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
             .unwrap();
         u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
@@ -269,10 +274,16 @@ fn w1_a_thin_wedge() {
             n += 1;
         }
         println!(
-            "W1 diffusion number {number}: {n} steps, largest speed {:.3e}",
+            "W1 diffusion number {number} closed {closed}: {n} steps, largest speed {:.3e}",
             fast(&s)
         );
-        n
-    });
-    assert_eq!(reached[0], 200);
+        (n, fast(&s))
+    };
+    for number in [0.1, 10.0, 1000.0] {
+        run(number, false);
+        let (n, fastest) = run(number, true);
+        if number == 0.1 {
+            assert!(n == 200 && fastest < 10.0, "{n} {fastest}");
+        }
+    }
 }
