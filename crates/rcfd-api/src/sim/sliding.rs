@@ -489,8 +489,6 @@ fn pair_generator(case: &Case, named: bool) -> String {
 
 /// The steps of a case whose motion is looked at before the run.
 const IMAGE_STEPS: usize = 100_000;
-/// The steps of an angle expression in which a motion that is too fast is an error; later it is a warning (ADR 1398 amendment 5).
-const EXPRESSION_STEPS: usize = 1000;
 
 /// A motion of a periodic rotor that is known before the run (F-1327, ADR 1398 D4).
 struct KnownMotion {
@@ -586,21 +584,19 @@ fn rounded_down(x: f64) -> f64 {
 }
 
 /// A periodic rotor moves over at most one period in a step (ADR 0634 R2, ADR 1398 D2). Where the motion is known before the
-/// run, a case whose steps go further is refused at the key that gives the motion (F-1327, ADR 1398 D4); for an angle
-/// expression only in the first [`EXPRESSION_STEPS`], see [`late_stop`].
+/// run, a case whose first step goes further is refused at the key that gives the motion (F-1327, ADR 1398 amendment 7): it can
+/// make no step at all. For the later steps see [`late_stop`].
 fn check_images(case: &Case, generator: &str, named: bool) -> Vec<Diagnostic> {
     let Some(m) = known_motion(case, generator, named) else {
         return Vec::new();
     };
-    let expression = m.key.ends_with("angle_expression");
-    let steps = if expression { EXPRESSION_STEPS } else { IMAGE_STEPS };
     let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
-    let stop = m.stop(dt, end, steps).0;
+    let stop = m.stop(dt, end, 1).0;
     stop.map(|s| at(&m.key, s.why)).into_iter().collect()
 }
 
-/// The key of an angle expression with which the run of `case` stops after its first [`EXPRESSION_STEPS`] steps, and what to say
-/// about it (ADR 1398 amendment 5, the warning `SV307`).
+/// The key of the motion with which the run of `case` stops at one of its first [`IMAGE_STEPS`] steps but not at the first, and
+/// what to say about it (ADR 1398 amendments 5 and 7, the warning `SV307`).
 pub(crate) fn late_stop(case: &Case) -> Option<(String, String)> {
     if !present(case) {
         return None;
@@ -608,7 +604,7 @@ pub(crate) fn late_stop(case: &Case) -> Option<(String, String)> {
     let named = named(case).is_some();
     let m = known_motion(case, &pair_generator(case, named), named)?;
     let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
-    let s = m.stop(dt, end, IMAGE_STEPS).0.filter(|s| s.step > EXPRESSION_STEPS)?;
+    let s = m.stop(dt, end, IMAGE_STEPS).0.filter(|s| s.step > 1)?;
     let mut fix = format!("set solver.end_time to {} or less", rounded_down(s.from));
     // a step that keeps this place, and is then tried on the whole run
     let way = ((m.turned)(s.to) - (m.turned)(s.from)).abs();

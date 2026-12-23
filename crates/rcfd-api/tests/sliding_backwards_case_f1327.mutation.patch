@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sliding_backwards_case_f1327 k1_the_check_and_the_run_agree
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index cda999080..ef8d5dae1 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -591,7 +591,7 @@ fn check_images(case: &Case, generator: &str, named: bool) -> Vec<Diagnostic> {
+         return Vec::new();
+     };
+     let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
+-    let stop = m.stop(dt, end, 1).0;
++    let stop = m.stop(dt, end, 1000).0;
+     stop.map(|s| at(&m.key, s.why)).into_iter().collect()
+ }
+ 

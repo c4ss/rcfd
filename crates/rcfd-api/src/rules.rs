@@ -648,8 +648,8 @@ fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic
     }
 }
 
-/// SV307 (F-1327, ADR 1398 amendment 5), emitted by code from the case alone: the angle expression at `path` stops the run at a
-/// later step.
+/// SV307 (F-1327, ADR 1398 amendments 5 and 7), emitted by code from the case alone: the motion at `path` stops the run at a step
+/// after the first.
 fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
     RuleDiagnostic {
         id: "SV307".into(),
