@@ -1,0 +1,16 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test lag_stop_f1335 a4_a_clear_case_stops_early_and_a_warning_keeps_its_bits
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index b13176d39..91c1b76f2 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -1119,8 +1119,8 @@ impl LagStop {
+     fn settled(&self, logs: &[f64], least: f64) -> bool {
+         let l = self.level.ln();
+         let product: f64 = logs.iter().sum();
+-        product - logs.len() as f64 * l <= (Self::ETA * least).ln()
+-            && logs.last().is_some_and(|g| *g < l)
++        let _ = (product, least);
++        logs.last().is_some_and(|g| *g < l)
+             && lag_growth(logs) < self.level
+     }
+ }
