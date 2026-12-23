@@ -1,0 +1,16 @@
+# expect-fail: python -m pip install --no-build-isolation --force-reinstall --no-deps ./python/rcfd-py && python -I -m unittest discover -s python/rcfd-py/tests -p test_beyond_run.py
+diff --git a/python/rcfd-py/src/lib.rs b/python/rcfd-py/src/lib.rs
+index 61e3ca4dc..9e9cb5622 100644
+--- a/python/rcfd-py/src/lib.rs
++++ b/python/rcfd-py/src/lib.rs
+@@ -137,7 +137,9 @@ impl Settings {
+ 
+     /// The names: the schema's fields of a section, the entries of a collection.
+     fn __dir__(&self, py: Python<'_>) -> PyResult<Vec<String>> {
+-        self.case.borrow(py).0.tree.children(&self.path).map_err(err)
++        let mut names = self.case.borrow(py).0.tree.children(&self.path).map_err(err)?;
++        names.retain(|n| n != "thermal_expansion");
++        Ok(names)
+     }
+ 
+     fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyIterator>> {

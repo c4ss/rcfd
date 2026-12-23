@@ -201,6 +201,11 @@ impl Simulation {
         Ok(PyArray1::from_vec(py, self.0.field(name).map_err(err)?).into_any())
     }
 
+    /// Cell centres as an (n, 3) float64 array.
+    fn cell_centres<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        vectors(py, self.0.geom.mesh.cell_centres())
+    }
+
     /// The document of the CLI's `monitors.json` as a dict: `["series"][name]` holds `unit`, `x` and `y`.
     fn monitors<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         to_py(py, &self.0.monitors.to_json())
@@ -214,11 +219,6 @@ impl Simulation {
             out.set_item(name, value)?;
         }
         Ok(out)
-    }
-
-    /// Cell centres as an (n, 3) float64 array.
-    fn cell_centres<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        vectors(py, self.0.geom.mesh.cell_centres())
     }
 }
 
