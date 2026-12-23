@@ -7,7 +7,6 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::Simulation;
-use rcfd_mesh::quality::check_mesh;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -178,7 +177,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
         );
         return (exit::INVALID, v);
     };
-    let q = check_mesh(&mesh);
+    let q = crate::dynmesh::check_case_mesh(case, &mesh);
     // ADR 0172 D2: the one list of set-up diagnostics (static rules, then SV301, SV302)
     let facts = facts.unwrap_or(crate::rules::SimFacts {
         lag: None,

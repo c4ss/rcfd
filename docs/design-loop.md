@@ -304,6 +304,21 @@ dot. Errors are located, for example `parameter 'angle': value 14 is outside [0,
 Limits: `max_design_evaluations` (service configuration; `rcfd-mcp --max-design-evaluations`) bounds the number of case runs one call
 may start (map points, study evaluations); `max_cells` and `max_steps_per_call` apply to every run in the server process.
 
+### Rule diagnostics in the replies (ADR 1407)
+
+`design_run_study`, `design_evaluate` and `design_run_operating_map` return what `rcfd check` says about the cases they ran, in the
+field `rules`: errors, warnings and information, each once, as `{id, severity, category, path, message, fix?}`.
+
+* `points` names the cases an entry applies to: `{index, condition}` for a study (the index of the stored evaluation and the label of
+  the condition), the point index for a map. Without `points` it applies to every case the call ran. When the texts differ from
+  case to case, the message is that of `message_of`.
+* A reply without `rules` means that no rule fired in the cases this call ran. Stored evaluations and tables are not evaluated again,
+  so a call answered from the store (`cached: true`, `evaluations_run: 0`) has no `rules`; `rcfd check` shows them for any setting.
+* A case that is refused before its rules, for example for a wrong setting, has none; its record says why.
+* In a project the list is that of the run's pre-launch check (`runs/<id>/check.json`). For a run without it, for example an adopted run
+  of an older rcfd, `rules_incomplete` names the case with `source` and `reason`: with `run_start` its warnings are those the run
+  gave at its start and information is missing; with `none` nothing is known, and a missing entry in `rules` says nothing about it.
+
 ### In a project: evaluations on the runner (ADR 0189)
 
 With `rcfd-mcp --project`, `design_run_study` and `design_evaluate` evaluate each candidate at each operating condition as one run of
@@ -670,6 +685,7 @@ The code is `crates/rcfd-api/src/design/`:
 | `pareto` | fast non-dominated sorting with constrained domination, crowding distance |
 | `meshes` | the mesh of each candidate of a study with a build parameter (ADR 1371) |
 | `store` | JSON-lines evaluation store, exact bit-pattern keys, resume |
+| `case_rules` | the rule diagnostics of the cases a design call runs (ADR 1407) |
 | `study` | study definition, robust scalarisation, concurrent evaluation, propose/record, best, Pareto front |
 | `opmap` | operating-map driver (generic over a point evaluator), CSV/JSON tables |
 | `case_eval` | running rcfd cases: the candidate evaluator, the map point evaluators, warm start (flow, or extended) |

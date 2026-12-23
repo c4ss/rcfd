@@ -100,6 +100,19 @@ impl RuleDiagnostic {
         }
         v
     }
+
+    /// The diagnostic that [`RuleDiagnostic::to_json`] wrote; `None` for another object.
+    pub fn from_json(v: &Value) -> Option<Self> {
+        let text = |k: &str| v[k].as_str().map(String::from);
+        Some(RuleDiagnostic {
+            id: text("id")?,
+            severity: Severity::parse(v["severity"].as_str()?)?,
+            category: text("category")?,
+            path: text("path")?,
+            message: text("message")?,
+            fix: v.get("fix").cloned(),
+        })
+    }
 }
 
 impl std::fmt::Display for RuleDiagnostic {
@@ -592,6 +605,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::sim::lagged_sector_motion(case).map(|m| lagged_partner_rule(&m)));
     let broken = crate::sim::sector_not_annulus(case);
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
+    mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -631,6 +645,19 @@ fn sector_not_annulus_rule([path, why, keep, size]: [&str; 4]) -> RuleDiagnostic
              equal, or accept the difference, measured on one mesh: {size}"
         ),
         fix: (path == crate::turb::PERIODIC_SEAM_KEY).then(|| json!({"path": path, "value": "pair"})),
+    }
+}
+
+/// SV307 (F-1327, ADR 1398 amendment 5), emitted by code from the case alone: the angle expression at `path` stops the run at a
+/// later step.
+fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV307".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path,
+        message,
+        fix: None,
     }
 }
 
@@ -789,7 +816,8 @@ pub fn linear_upwind_wall_rule(r: &WallRisk) -> Option<RuleDiagnostic> {
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone, Copy)]
 pub struct SimFacts {
-    /// The pre-run pressure-lag estimate (SV301), at the settled step.
+    /// The pre-run pressure-lag estimate for SV301 at the settled step; it stops early when SV301 is out of the question
+    /// (ADR 1408).
     pub lag: Option<crate::sim::LagPreflight>,
     /// The steady solver runs `linear_upwind` without a limiter (SV302 applies).
     pub unlimited_linear_upwind: bool,
@@ -801,7 +829,7 @@ impl SimFacts {
     /// The facts of `sim` now (a continued run's restarted state, a fresh run's initial state).
     pub fn of(sim: &crate::sim::Simulation) -> Self {
         SimFacts {
-            lag: sim.pressure_lag_preflight(),
+            lag: sim.pressure_lag_settled(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
             steep: sim.steep_faces("simplec"),
         }

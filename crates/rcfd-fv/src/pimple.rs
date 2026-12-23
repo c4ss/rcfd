@@ -278,6 +278,13 @@ pub struct PimpleSettings {
     /// stays. A control for the effect of the pressure part. Read only with `coupled_non_orth`. Default `false`
     /// (bit-identical).
     pub coupled_non_orth_without_pressure: bool,
+    /// F-1322 (ADR 1394): with `coupled_non_orth` and a convection scheme that needs a gradient, treat the coupled (periodic) faces
+    /// in the convection too as the internal faces between the owner and the partner cell's image: the gradient takes the partner
+    /// cell as the point of every coupled face, and the faces take the scheme's own value in place of the central one
+    /// (`pressure::CoupledNonOrth::vector_convection`). A limited gradient takes its bounds from the partner cell. Not read by
+    /// the other schemes, nor by the fractional step. Refused (panics) with the options that keep the convection's gradient or its
+    /// limiter over the outer iterations. Default `false` (bit-identical).
+    pub coupled_convection: bool,
     /// F-754 (ADR 0675): with `ddt_correction`, give the coupled (periodic) faces the transient Rhie-Chow term the internal
     /// faces carry, the partner cell in the place of the neighbour (its old velocity rotated into the owner's frame on a
     /// rotational pair) and the pair mean of `rAU`. Not read on a moving mesh. In the fractional step (F-757, ADR 0687) it is
@@ -1084,6 +1091,47 @@ pub struct LagWarning {
     pub cell: usize,
 }
 
+/// The lag estimate from the logarithms of the growth per power iteration: their mean over the second half (ADR 0073 B4).
+fn lag_growth(logs: &[f64]) -> f64 {
+    let tail = &logs[logs.len() / 2..];
+    (tail.iter().sum::<f64>() / tail.len().max(1) as f64).exp()
+}
+
+/// The amplitude of the pseudo-random part of the lag estimate's start vector.
+const LAG_START_NOISE: f64 = 0.1;
+
+/// The early stop of the pre-run lag estimate, which only has to say whether the growth reaches `level` (ADR 1408 D1 to D3).
+#[derive(Debug)]
+struct LagStop {
+    level: f64,
+    /// Iterations made by the last estimate.
+    made: std::sync::atomic::AtomicUsize,
+}
+
+impl LagStop {
+    /// ADR 1408 D2: a mode counts as excluded when its part of the start vector would have to be below this fraction of the
+    /// least standard deviation such a part has.
+    const ETA: f64 = 1e-4;
+
+    /// The least standard deviation of the start vector's part along a unit mode: weights `w` of the norm, `n0` the start
+    /// vector's norm before it was normalised (ADR 1408 eq. 2; the noise is uniform, so its deviation is 1/sqrt(12) of its width).
+    fn least_part(w: &[f64], n0: f64) -> f64 {
+        let least = w.iter().copied().fold(f64::INFINITY, f64::min);
+        LAG_START_NOISE / 12f64.sqrt() * least.sqrt() / n0
+    }
+
+    /// True when no growth of `level` or more can be hidden: a mode that grows by `level` per iteration and has the part `c`
+    /// of the start vector keeps the product of the `k` growths above `c level^k`, for any matrix (ADR 1408 eq. 1). An
+    /// iteration that stands still on a smaller mode is therefore not settled until that product has fallen far enough.
+    fn settled(&self, logs: &[f64], least: f64) -> bool {
+        let l = self.level.ln();
+        let product: f64 = logs.iter().sum();
+        product - logs.len() as f64 * l <= (Self::ETA * least).ln()
+            && logs.last().is_some_and(|g| *g < l)
+            && lag_growth(logs) < self.level
+    }
+}
+
 /// Options of the pressure-lag estimate that leave out what is not a fluid mode (F-483, ADR 0388 D1), opt-in through
 /// [`PimpleSolver::lag_fluid`]. [`LagFluid::FLUID`] is the estimate offered: at an immersed body the pressure solve of the map,
 /// started from the error and stopped at a relative tolerance, keeps the part of the error in the weakly coupled solid cells,
@@ -1286,6 +1334,7 @@ impl PimpleSettings {
             rotational_periodic_implicit: false,
             coupled_non_orth: false,
             coupled_non_orth_without_pressure: false,
+            coupled_convection: false,
             coupled_ddt_correction: false,
             sliding_seam_ddt: false,
             fractional_periodic_implicit: false,
@@ -1528,6 +1577,8 @@ pub struct PimpleSolver {
     pub lag_fluid: Option<LagFluid>,
     /// When `Some`, the check of the step keeps the mode of its last estimate here (ADR 0388 D2, for `lag_trial_mode`).
     lag_mode: Option<Vec<f64>>,
+    /// Set by [`lag_preflight_below`](Self::lag_preflight_below) on its copy: the early stop of the estimate (ADR 1408).
+    lag_stop: Option<LagStop>,
     /// The last estimate, for `settings.lag_follow` (ADR 1316).
     lag_follow: lag_follow::FollowState,
     /// Set by [`PimpleSolver::project_immersed_start`] (F-515, ADR 0425 D3): the start was projected onto the fluid region of
@@ -1631,6 +1682,7 @@ impl PimpleSolver {
             immersed_lag: false,
             lag_fluid: None,
             lag_mode: None,
+            lag_stop: None,
             lag_follow: Default::default(),
             start_projected: false,
             outer_record: Vec::new(),
@@ -1677,6 +1729,7 @@ impl PimpleSolver {
             immersed_lag: self.immersed_lag,
             lag_fluid: self.lag_fluid,
             lag_mode: None,
+            lag_stop: None,
             lag_follow: Default::default(),
             start_projected: self.start_projected,
             outer_record: Vec::new(),
@@ -1747,6 +1800,28 @@ impl PimpleSolver {
         }
         let mut s = self.scratch();
         Self::preflight_run(&mut s, dt, iterations, nu_face)
+    }
+
+    /// [`lag_preflight_with`](Self::lag_preflight_with) for the question whether the estimate reaches `level` (ADR 1408): the
+    /// power iteration ends as soon as [`LagStop::settled`] says that it does not. Returns the estimate and the iterations
+    /// made; with all `iterations` made it is that of `lag_preflight_with`, bit for bit.
+    pub fn lag_preflight_below(
+        &self,
+        dt: f64,
+        iterations: usize,
+        nu_face: Option<&[f64]>,
+        level: f64,
+    ) -> Option<(LagWarning, usize)> {
+        if self.ale.is_some() || self.settings.fractional.is_some() || self.diverged.is_some() {
+            return None;
+        }
+        let mut s = self.scratch();
+        s.lag_stop = Some(LagStop {
+            level,
+            made: Default::default(),
+        });
+        let w = Self::preflight_run(&mut s, dt, iterations, nu_face)?;
+        Some((w, s.lag_stop?.made.into_inner()))
     }
 
     /// The trial of [`lag_preflight_with`](Self::lag_preflight_with) on the copy `s` (ADR 0388 D2: split from it, the same
@@ -2288,6 +2363,9 @@ impl PimpleSolver {
                 );
                 CoupledNonOrth::build(&g, |pi| self.u.bc(pi).is_coupled())
             });
+            // F-1322 (ADR 1394, opt-in): the faces, the values and the (limited) gradients of the convection
+            type Slopes = [Option<Vec<Vec3>>; 3];
+            let mut cn_conv: Option<(&CoupledNonOrth, Vec<Vec3>, Slopes)> = None;
             let cn_grads: Option<[Option<Vec<Vec3>>; 3]> = match &cn_u {
                 Some(cn) if s.convection.needs_gradient() || s.non_orth_correctors > 0 => {
                     let cells: [Vec<f64>; 3] = [0, 1, 2].map(|k| match (extrap, &self.hist_u[k].older) {
@@ -2298,7 +2376,23 @@ impl PimpleSolver {
                     });
                     let values: Vec<Vec3> = (0..n).map(|c| [cells[0][c], cells[1][c], cells[2][c]]).collect();
                     let bvals: [Vec<f64>; 3] = [0, 1, 2].map(|k| ub.iter().map(|v| v[k]).collect());
-                    Some(cn.vector_gradients(&g, &values, &cells, &bvals))
+                    let grads = cn.vector_gradients(&g, &values, &cells, &bvals);
+                    if s.coupled_convection && s.convection.needs_gradient() {
+                        assert!(
+                            !(s.outer_frozen_convection_gradient || s.outer_frozen_limiter),
+                            "coupled_convection: not supported with outer_frozen_convection_gradient or outer_frozen_limiter"
+                        );
+                        let mut own = grads.clone();
+                        if let (Some(kind), ConvScheme::LinearUpwind) = (s.linear_upwind_limiter, s.convection) {
+                            for (k, gr) in own.iter_mut().enumerate() {
+                                let Some(gr) = gr else { continue };
+                                let psi = cn.vector_limiter(&g, &values, k, &bvals[k], gr, kind);
+                                gr.iter_mut().zip(&psi).for_each(|(v, f)| *v = vec3::scale(*v, *f));
+                            }
+                        }
+                        cn_conv = Some((cn, values, own));
+                    }
+                    Some(grads)
                 }
                 _ => None,
             };
@@ -2431,14 +2525,19 @@ impl PimpleSolver {
                     }
                     _ => None,
                 };
-                let mut m = convection(
-                    &g,
-                    &phi_conv,
-                    &conv_cells,
-                    &bc,
-                    s.convection,
-                    limited.as_deref().or(grad_c),
-                );
+                let mut m = match &cn_conv {
+                    Some((cn, values, grads)) => {
+                        cn.vector_convection(&g, &phi_conv, values, k, &bc, s.convection, grads)
+                    }
+                    None => convection(
+                        &g,
+                        &phi_conv,
+                        &conv_cells,
+                        &bc,
+                        s.convection,
+                        limited.as_deref().or(grad_c),
+                    ),
+                };
                 // ADR 0204 K3: the gradient options of the momentum Laplacian, with the values the gradient was computed from
                 // (F-744, ADR 0667: with `coupled_non_orth` the partner-point gradient)
                 let lap_grad = match &cn_grads {
@@ -3437,7 +3536,7 @@ impl PimpleSolver {
                             v *= (std::f64::consts::PI * (x[k] - lo[k]) / (hi[k] - lo[k])).cos();
                         }
                     }
-                    v + 0.1 * r
+                    v + LAG_START_NOISE * r
                 })
                 .collect(),
         };
@@ -3446,6 +3545,9 @@ impl PimpleSolver {
             return (0.0, 0, e);
         }
         e.iter_mut().for_each(|x| *x /= n0);
+        // ADR 1408: no early stop when cells are left out of the norm, where the bound does not hold
+        let stop = self.lag_stop.as_ref().filter(|_| fluid_w.is_none());
+        let least = LagStop::least_part(wv, n0);
         let mut logs = Vec::with_capacity(iterations);
         for _ in 0..iterations {
             let mut next = self.lag_map(ctx, n_corr, &e, &pbc_h, hom.as_ref(), lf);
@@ -3456,10 +3558,14 @@ impl PimpleSolver {
             }
             logs.push(nn.ln());
             e = next.iter().map(|x| x / nn).collect();
+            if stop.is_some_and(|s| s.settled(&logs, least)) {
+                break;
+            }
         }
-        let half = logs.len() / 2;
-        let tail = &logs[half..];
-        let rho = (tail.iter().sum::<f64>() / tail.len().max(1) as f64).exp();
+        if let Some(s) = &self.lag_stop {
+            s.made.store(logs.len(), std::sync::atomic::Ordering::Relaxed);
+        }
+        let rho = lag_growth(&logs);
         let cell = match &fluid_w {
             // ADR 0388 D1: the mode cell among the fluid cells
             Some(w) => (0..n)
@@ -4194,6 +4300,49 @@ impl PimpleSolver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ADR 1408 A5: a power iteration that stands still on a small growth while a larger one is still hidden does not stop.
+    #[test]
+    fn a5_f1335_a_growth_that_stands_still_does_not_settle_a_hidden_mode() {
+        let n = 1000;
+        let v = vec![1.0 / n as f64; n];
+        // the iterations made, and the longest standstill (within 1 %) on the growth 0.3
+        let iterate = |hidden: f64| {
+            let mut e: Vec<f64> = (0..n)
+                .map(|i| 1.0 + LAG_START_NOISE * ((i * 7919 % n) as f64 / n as f64 - 0.5))
+                .collect();
+            let norm = |e: &[f64]| e.iter().zip(&v).map(|(x, w)| x * x * w).sum::<f64>().sqrt();
+            let n0 = norm(&e);
+            let least = LagStop::least_part(&v, n0);
+            e.iter_mut().for_each(|x| *x /= n0);
+            e[7] = 0.01 * least / v[7].sqrt();
+            let stop = LagStop {
+                level: 1.3,
+                made: Default::default(),
+            };
+            let (mut logs, mut still) = (Vec::new(), 0);
+            while logs.len() < 60 {
+                for (i, x) in e.iter_mut().enumerate() {
+                    *x *= if i == 7 { hidden } else { 0.3 };
+                }
+                let g = norm(&e);
+                e.iter_mut().for_each(|x| *x /= g);
+                still += (logs.len() == still && (g / 0.3 - 1.0).abs() < 0.01) as usize;
+                logs.push(g.ln());
+                if stop.settled(&logs, least) {
+                    break;
+                }
+            }
+            (logs.len(), still, lag_growth(&logs))
+        };
+        let (hidden, plain) = (iterate(2.0), iterate(0.3));
+        println!(
+            "A5: with a hidden growth of 2 it stands still for {} iterations and makes {} (growth {:.3}); without, {}",
+            hidden.1, hidden.0, hidden.2, plain.0
+        );
+        assert!(hidden.1 >= 3 && hidden.0 == 60 && (hidden.2 - 2.0).abs() < 1e-3);
+        assert!(plain.0 <= 20);
+    }
     use rcfd_mesh::gen::box_2d;
     use std::f64::consts::PI;
 

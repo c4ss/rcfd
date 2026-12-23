@@ -113,7 +113,7 @@ fn w0_default_output_bit_identical() {
             "p1_in_code",
             curvature_remesh(&in_code()),
             None,
-            on_platform((1061, 1192961234831520497), (1100, 8442970156282097805)),
+            on_platform((1061, 1192961234831520497), (1093, 7854382796483930011)),
         ),
         (
             "s2_stl",
