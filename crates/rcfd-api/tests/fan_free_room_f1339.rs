@@ -869,11 +869,13 @@ impl Setup {
                     t0.elapsed().as_secs_f64()
                 );
             }
+            // the air of a room starts at rest, and its first iterations are too fast
+            let too_fast = speed > FASTEST && (i > 100 || !is_room);
             let finite = values
                 .iter()
                 .chain([&st.res_u, &st.res_p, &speed])
                 .all(|x| x.is_finite());
-            if !finite || speed > FASTEST || sim.steady_divergence().is_some() || sim.failure().is_some() {
+            if !finite || too_fast || sim.steady_divergence().is_some() || sim.failure().is_some() {
                 stop = "diverged";
                 break;
             }

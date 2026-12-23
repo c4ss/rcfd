@@ -155,3 +155,7 @@ X1 missed its limits at first. No fan run was made, and **no limit is changed**.
 - Viscosity 0.02 m^2/s in place of 0.1, which was not registered: at 0.1 the friction from a 0.1 % difference in the axial speed is of the size of the limit. Final meshes 16 x 32 x 6 and 2 x 50 x 8.
 - **The profile is laid on the rings with its slope**, and a ring that the jet covers in part takes the whole swirl with the smaller flow. With steps in place of slopes the swirl erred by 0.4 %; with the swirl thinned out as well, the factor of E2 for the angular momentum was 1.013 on the meshes of the fan, now 1.001. The fan runs use the same function.
 - The test starts and relaxes as the fan runs do: radial equilibrium first, then the mean of old and new pressure from the second round on. With the full pressure of the other side each time the errors changed sign from round to round and grew. This is a warning for the fan: the exchange need not come to rest in four rounds (E1).
+
+## Amendment 3 (2026-12-23): the guard on the speed in a room
+
+Short local starts of every run (20 iterations, not results; only their stop is used here) showed that a room that starts from still air reaches 100 to 270 m/s in its first iteration and is slower in every one after it. The guard of ADR 1381 stops a run above 180 m/s and stopped three rooms after one iteration. It now acts in a room from iteration 101 on, in a passage as before. The guard on the residuals and on values that are not finite stays from the first iteration.
