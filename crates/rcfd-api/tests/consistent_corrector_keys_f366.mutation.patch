@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test consistent_corrector_keys_f366 m1_the_flags_arrive
+diff --git a/crates/rcfd-api/src/consistent_opts.rs b/crates/rcfd-api/src/consistent_opts.rs
+index 332540e..9051329 100644
+--- a/crates/rcfd-api/src/consistent_opts.rs
++++ b/crates/rcfd-api/src/consistent_opts.rs
+@@ -14,7 +14,7 @@ pub(crate) fn flags(case: &Case) -> Option<ConsistentCorrectors> {
+         enabled: true,
+         periodic: on("periodic"),
+         body_force: on("body_force"),
+-        non_orthogonal: on("non_orthogonal"),
++        non_orthogonal: false,
+         component_diagonal: on("component_diagonal"),
+         face_jump: on("face_jump"),
+     })

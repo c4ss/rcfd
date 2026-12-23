@@ -10,7 +10,7 @@ use std::sync::Arc;
 #[test]
 fn o_the_value_alone_is_refused() {
     let x: Vec<f64> = (0..=4).map(|i| 0.25 * i as f64).collect();
-    let geom = Arc::new(FvGeometry::new(Arc::new(rectilinear_2d(&x, &x, 0.1).unwrap())));
+    let geom = Arc::new(FvGeometry::new(Arc::new(rectilinear_2d(&x, &x, 0.1).unwrap())).unwrap());
     let build = |enabled: bool| {
         let mut s = PimpleSettings::piso(0.01);
         s.convection = rcfd_fv::convection::ConvScheme::Central;

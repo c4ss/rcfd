@@ -92,7 +92,6 @@ mod tests {
     /// ADR 1404 R: every refusal is reported at its flag, with a pointer at `enabled`.
     #[test]
     fn every_refusal_is_at_its_flag() {
-        let base = ConsistentContext::default();
         let (on, all) = (
             ConsistentCorrectors {
                 enabled: true,
@@ -113,7 +112,6 @@ mod tests {
                     face_jump: jump,
                     periodic_faces: bit(3),
                     moving_mesh: bit(1),
-                    ..base
                 };
                 for flags in [on, all] {
                     let (found, out) = (flags.conflicts(&ctx), refusals(&flags, Some(&ctx)));
