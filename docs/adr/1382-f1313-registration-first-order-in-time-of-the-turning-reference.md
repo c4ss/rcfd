@@ -274,3 +274,45 @@ Decision: **stage 1 is answered** by the registered rule with amendment 2: K1 an
 > gap: Stage 2 is open: a reference with component_diagonal = corrected whose own error is at most 0.1 of the smallest error it judges, then check A of ADR 1356 once on the annulus and the sector, with corrected in every run. BDF2 with the case defaults stays below second order on Taylor-Green with 32 cells (1.79 against 1.9), from the default face flux and one outer iteration.
 
 No follow-up: the default is F-738, the warning F-1223. F-1315 is not needed for them.
+
+## Amendment 7 (2026-12-23, registration of stage 2, by the lead's word; no code of stage 2 written, no run of it begun)
+
+**What it is.** Check A of ADR 1356 once more, with `solver.component_diagonal = "corrected"` in every run (references, pairs, frozen joins) and a reference that is first shown to be good enough. The averaged runs of ADR 1356 and their "not known" stay as they are.
+
+**Unchanged from ADR 1356**: flow, start, walls, meshes of the pairs (144 x 8 / 120 x 8, the sector a sixth), Euler and BDF2, 4, 8, 16 and 32 steps per rotor cell, six rotor cells, `piso`, six non-orthogonal correctors, the measure, F, the limits of A0, AN and AT, the words of A1 and their limits 0.98 and 1.02, and no word when A0 or AN misses.
+
+**The reference, chosen from the orders of addendum 1.** With `"corrected"` both orders are 2, and the space error dominates: at 64 cells about 1.7e-3 of the velocity against 1.6e-5 from 16 steps. So the step stays at 16 per rotor cell and the mesh is refined, both ways at once: one conformal block, `pimple`, two outer iterations, BDF2.
+
+| Name | Cells around x across | Steps per rotor cell | Use |
+| --- | --- | --- | --- |
+| M1 | 360 x 64 | 16 | order in space |
+| M2 | 720 x 128 | 16 | order in space; order in time |
+| M3 | 1440 x 256 | 16 | **the reference** |
+| T1 | 720 x 128 | 8 | order in time |
+| T3 | 720 x 128 | 32 | order in time |
+
+**Its own error.** All five are averaged by volume onto the 360 x 64 cells, which are finer than those of the pair, and compared with the measure of A over the same six times. Space: `d1 = M1 - M2`, `d2 = M2 - M3`, `p = log2(d1 / d2)`, error of M3 `d2 / (2^p - 1)`. Time: `d1 = T1 - M2`, `d2 = M2 - T3`, error at 16 steps `d2 * 2^p / (2^p - 1)`. `p` enters the error with at most 2. The bound is the sum of both. The lead asks for two steps and two meshes; the third level of each is added because the acceptance asks for three, and because without it the order would be assumed.
+
+**"Five times below the limit of check A"** is read as: the limit of A0 is 0.1 of the smallest error judged, so the bound may be 0.02 of it. The smallest error with `"corrected"` is known only after the pairs have run, so the bound is judged twice: before them against the smallest errors on record in ADR 1356 (R2), after them against the new ones (A0). If R1 or R2 misses on either pair, the test stops before any pair runs, nothing is compared, and I tell the lead.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R0 | stage 2 | the arithmetic of the bound on made-up errors `C h^p`, `p` 1.5, 2, 2.3, in space and time: bound over true error | 1 (less 1e-9) to 1.5 | exact; at 2.3 the cap gives 3.92 / 3 = 1.31 | 1 to 1.31 | 1.1 | code verification |
+| R1 | stage 2 | `p` in space and in time, velocity and pressure, annulus and sector | 1.5 to 2.5 | tolerances.md, observed order (within 0.5 of the formal one) | 2.0 | 0.5 | solution verification |
+| R2 | stage 2 | the bound, before any pair runs: annulus velocity, pressure; sector velocity, pressure | 4.5e-4, 7.5e-4; 4.2e-4, 9.2e-4 | 0.02 of the smallest errors of ADR 1356: 2.25e-2, 3.77e-2; 2.13e-2, 4.6e-2 | 1.2e-4, 1.5e-4; the sector up to three times that | 1.2 | solution verification |
+| A0 | stage 2 | the bound over the smallest `e0` or `e1` of this run | 0.02 | a fifth of A0 of ADR 1356 (0.1) | 0.006 to 0.02 | 1 to 3 | solution verification |
+| AN | stage 2 | half the cells of the pair, velocity | at least 2 | ADR 1356 AN | 3.5 | 1.7 | solution verification (negative control) |
+| AT | stage 2 | with against without the key | at least 1e-6 | ADR 1356 AT | 1e-3 | 1000 | code verification (negative control) |
+| AD | stage 2 | the pair without the key, BDF2, 32 steps, `"averaged"` against `"corrected"`, velocity: the setting reaches the pair | at least 1e-2 | a tenth of the brake of addendum 1 (0.197) | 0.1 | 10 | code verification (negative control) |
+| A1 | stage 2 | `e1 / e0`, by step, scheme, field and pair, and the word | measured | ADR 1356 A1 | the averaged runs gave 1.00 and 0.88 to 1.00 | none | measured |
+| P2 | stage 2 | docs_site with the changed pages | 0 failures | rule 7 | 0 | exact | unchanged default output |
+
+**Decision rule.** All rows met: the page gives the word of A1 for each pair and field with the range of the ratios, whichever way it goes, and says that it holds for `"corrected"`; F-1313 is done as to stage 2, while Q and U stay missed. A0, AN or AD missed: "not known" stays, no word. No limit, mesh or step changes after a number is seen, and the record runs once. A run that ends in an error of the set-up before its first number is not a run; it is corrected by an amendment.
+
+**Test.** A new file, `crates/rcfd-api/tests/carry_defect_accuracy_corrected_f1313.rs`: R0 in the ordinary run, one ignored record for the rest. It repeats the helpers of `carry_defect_accuracy_f1289.rs`, which stays unedited. Its mutation divides by `2^p` in place of `2^p - 1`; R0 must fail.
+
+**Cost.** About 68 million cell steps for the references of one pair, at 13 s per million on 2 threads if the pressure solve scales with the cells: 15 minutes a pair, 1 more for the runs of the pair, about 32 minutes in all. If the solver scales worse on 1440 x 256, up to an hour. Run here, not hosted.
+
+**Not covered**: whether the key helps with `"averaged"`; any case with a wall that turns, with turbulence, or on unstructured meshes.
+
+Size (agent): S; 3; 1; 0; 250000
