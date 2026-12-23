@@ -30,7 +30,10 @@ pub(crate) fn refusals(flags: &ConsistentCorrectors, ctx: Option<&ConsistentCont
     let Some(ctx) = ctx else {
         return vec![diag("enabled", "true needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible".into())];
     };
-    let found = flags.conflicts(ctx);
+    let mut found = flags.conflicts(ctx);
+    // ADR 1386 D7: `Simulation::new` sets the library's two opt-ins for these
+    use ConsistentRefusal::{ComponentDiagonalMovingMesh, ComponentDiagonalPeriodic};
+    found.retain(|r| !matches!(r, ComponentDiagonalPeriodic | ComponentDiagonalMovingMesh));
     let mut out: Vec<Diagnostic> = found.iter().map(|r| diag(r.flag(), message(*r))).collect();
     // ADR 1404 D4: a reader who looks at `enabled` finds the key that stops it
     let mut others: Vec<&str> = found.iter().map(|r| r.flag()).filter(|f| *f != "enabled").collect();
