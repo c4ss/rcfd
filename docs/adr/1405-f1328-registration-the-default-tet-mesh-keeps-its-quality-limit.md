@@ -148,3 +148,8 @@ At commit 02118dc9b. L1 met (worst 84.996), L3 met (0 of 100), W1 met; **L4 miss
 - **S2, a new check for that:** over the members of R with a size h, the largest circumradius with the repair is at most 1.5 h, or at most that without the repair if that is larger. Source: check T6 of ADR 0030 (1.5 h). Kind: code verification.
 - **B1's test** asked for `angle_changes > 0` in each repaired member. A spaced refinement can meet the limit alone. It now asks that the mesh differs.
 - **Held-out sweeps H3 and H4.** The design has now been changed with the 100 variants of L4 in view. L3 and L4 are therefore repeated with another start of the generator (0x1405), 100 variants each, limit 0 above 85 degrees or without a mesh. They are run once per system, after everything else, and the code is not changed after them.
+
+## Amendment 4 (2026-12-23): S2 made stronger
+
+An additional mutation, M4, brings back the spacing fault of amendment 3 (the distance is the shortest edge alone). S2 did not catch it: in the thin box the largest circumradius belongs to flat cells at the surface, with and without the fault. S2 now asks for the second clause of check T6 of ADR 0030 too: the
+number of cells is between 0.3 and 3 times the enclosed volume over the volume of a regular cell of edge h. For the thin box that is 594 to 5940; the fault gives 320.
