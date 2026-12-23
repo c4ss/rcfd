@@ -180,10 +180,12 @@ All 14 false alarms are test cases of the repository: either nothing turns the a
 
 By the rule above: **done, with the edit of two tests waiting for the maintainer.** The branch does not land before the answer.
 
-Actual size: 0 heavy runs.
+Actual size: done; 0; 0; 0; 210000
 
 ### For the lead: roadmap entries
 
-Status: done, once the maintainer has agreed to the patch.
+Status: partial. By the rule of this ADR it is done once the maintainer has agreed to the patch; an ADR with amendments leaves that word to the lead.
 
-> ADR 1419, 2026-12-23, done: validate_case gives the warning RP106 when a ring-shaped outlet holds one static pressure behind a rotor with a known rate. It names the patch, the measured effect (static rise 4.08 against 7.73 Pa on the default 120 mm fan, ADR 1412; the small fan never settles, ADR 1402) and the keys of radial_equilibrium_outlet for the case. Silent for a rate of 0, an outlet that is no ring across the axis, too little swirl (below 3 percent of the dynamic pressure), the patch before a mixing plane and runs that refuse this outlet. 147 case files: 10 fire, 6 of them false alarms (test seeds without a blade); 77 case texts in tests: 60 fire, 8 false. A warning in validate_case only; no result, hash or exit code changes. Two tests that pin the reports of the shipped examples leave RP106 out of their digest.
+> ADR 1419, 2026-12-23, partial: validate_case gives the warning RP106 when a ring-shaped outlet holds one static pressure behind a rotor with a known rate. It names the patch, the measured effect (static rise 4.08 against 7.73 Pa on the default 120 mm fan, ADR 1412; the small fan never settles, ADR 1402) and the keys of radial_equilibrium_outlet for the case. Silent for a rate of 0, an outlet that is no ring across the axis, too little swirl (below 3 percent of the dynamic pressure), the patch before a mixing plane and runs that refuse this outlet. 147 case files: 10 fire, 6 of them false alarms (test seeds without a blade); 77 case texts in tests: 60 fire, 8 false. A warning in validate_case only; no result, hash or exit code changes. Two tests that pin the reports of the shipped examples leave RP106 out of their digest.
+
+Gap: Every limit is met. Two existing tests, which pin the reports of the shipped examples, fail until the maintainer agrees to the patch in ADR 1419 addendum 1. The ADR has two amendments, so done is the lead's to write.
