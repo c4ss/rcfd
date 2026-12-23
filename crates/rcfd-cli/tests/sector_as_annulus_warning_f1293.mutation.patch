@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test sector_as_annulus_warning_f1293 w3_the_run_warns_at_its_start
+diff --git a/crates/rcfd-api/src/sim/sliding.rs b/crates/rcfd-api/src/sim/sliding.rs
+index 359ff186e..99a20cebe 100644
+--- a/crates/rcfd-api/src/sim/sliding.rs
++++ b/crates/rcfd-api/src/sim/sliding.rs
+@@ -647,7 +647,7 @@ pub(crate) fn sector_not_annulus(case: &Case) -> Vec<(&'static str, &'static str
+             None,
+         ),
+         (
+-            sst && get_s(case, crate::turb::PERIODIC_SEAM_KEY) != "pair",
++            false && get_s(case, crate::turb::PERIODIC_SEAM_KEY) != "pair",
+             crate::turb::PERIODIC_SEAM_KEY,
+             "a periodic face takes the diffusivity of one side, an internal face the mean of both",
+             Some("pair"),

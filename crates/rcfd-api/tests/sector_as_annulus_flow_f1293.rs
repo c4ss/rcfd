@@ -1,10 +1,13 @@
 //! F-1293 (ADR 1357): a sliding sector with `[mesh.sliding] sector_as_annulus = true` against the full annulus. O (G1, G2, KC): the
 //! order case of ADR 1341 with the settings that a case makes, since a case file cannot start the rotor there with BDF2. D (D0 to D3,
 //! U): both runs whole from case files, on a second mesh at a tenth of the viscosity. S (DS, KK): the same with a rotor that stops and
-//! starts. Limits as registered in ADR 1357 before this file existed; every number is printed before its assertion.
+//! starts. W1, W2, W4 (amendment 1): the warning `SV304`. Limits as registered in ADR 1357 before this file existed; every number is printed before its assertion.
 
 use rcfd_api::case::Case;
+use rcfd_api::rules::{check_case, Severity};
+use rcfd_api::schema::CONVECTION_SCHEMES;
 use rcfd_api::sim::Simulation;
+use rcfd_api::validate_case::{validate, Input};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::FixedValue;
 use rcfd_fv::convection::ConvScheme;
@@ -435,6 +438,217 @@ fn u_other_settings_recorded() {
         "U SST, the owner's diffusivity on the seams: G {:.3e}, k and omega {} with the key; {:.3e}, {} without (recorded)",
         a.u, sci(&a.turbulence), b.u, sci(&b.turbulence)
     );
+}
+
+// ---------------------------------------------------------------- the warning SV304
+
+const DIFFUSIVITY: &str = "turbulence.periodic_seam.diffusivity";
+const SEAM: &str = "[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n";
+const CONSISTENT: &str = "[solver.consistent_correctors]\nenabled = true\n";
+
+/// A case of D for amendment 1.
+struct Setting {
+    name: String,
+    sst: bool,
+    solver: String,
+    more: &'static str,
+    /// Lines of `[turbulence]`.
+    model: String,
+    /// In place of the table of the seam's diffusivity.
+    seam: &'static str,
+    /// Where `SV304` is due.
+    due: Option<&'static str>,
+}
+
+impl Setting {
+    fn text(&self, pair: Pair) -> String {
+        let has = Has {
+            sst: self.sst,
+            turn: TURNING,
+            solver: &self.solver,
+            more: self.more,
+        };
+        let t = text(&SECOND, pair, has);
+        t.replace("omega_initial = 5.0\n", &format!("omega_initial = 5.0\n{}", self.model))
+            .replace(SEAM, self.seam)
+    }
+}
+
+fn due_for(scheme: &str, path: &'static str) -> Option<&'static str> {
+    (!["upwind", "central", "blended"].contains(&scheme)).then_some(path)
+}
+
+/// A laminar case with these solver lines.
+fn laminar(name: &str, solver: String, due: Option<&'static str>) -> Setting {
+    Setting {
+        name: name.into(),
+        sst: false,
+        solver,
+        more: "",
+        model: String::new(),
+        seam: SEAM,
+        due,
+    }
+}
+
+fn with_sst(name: String, model: String, seam: &'static str, due: Option<&'static str>) -> Setting {
+    Setting {
+        sst: true,
+        model,
+        seam,
+        ..laminar(&name, BDF2.into(), due)
+    }
+}
+
+/// The settings of W1; W4 runs those that `kept` names.
+fn all_settings() -> Vec<Setting> {
+    let none = |s: &str| s.replace("correctors = 2", "correctors = 0");
+    let mut out: Vec<Setting> = CONVECTION_SCHEMES
+        .iter()
+        .map(|c| {
+            let solver = BDF2.replace("\"central\"", &format!("\"{c}\""));
+            laminar(&format!("convection {c}"), solver, due_for(c, "solver.convection"))
+        })
+        .collect();
+    let front = |line: &str| format!("{line}\n{BDF2}");
+    out.push(laminar(
+        "the full viscous stress",
+        front("viscous_stress = \"full\""),
+        Some("solver.viscous_stress"),
+    ));
+    out.push(Setting {
+        more: CONSISTENT,
+        ..laminar(
+            "the consistent correctors",
+            none(EULER),
+            Some("solver.consistent_correctors.enabled"),
+        )
+    });
+    out.push(laminar(
+        "component_diagonal corrected",
+        front("component_diagonal = \"corrected\""),
+        None,
+    ));
+    out.push(laminar("no ddt_correction", front("ddt_correction = false"), None));
+    out.push(laminar("no non-orthogonal correctors", none(BDF2), None));
+    out.push(Setting {
+        more: "[solver.rhie_chow]\nstep_consistent = true\n",
+        ..laminar("the step-consistent form", EULER.into(), None)
+    });
+    out.extend(CONVECTION_SCHEMES.iter().map(|c| {
+        let due = due_for(c, "turbulence.convection");
+        with_sst(format!("k and omega {c}"), format!("convection = \"{c}\"\n"), SEAM, due)
+    }));
+    let owner = "[turbulence.periodic_seam]\ndiffusivity = \"owner\"\n";
+    out.push(with_sst(
+        "the seam's diffusivity left out".into(),
+        String::new(),
+        "",
+        Some(DIFFUSIVITY),
+    ));
+    out.push(with_sst(
+        "the seam's diffusivity owner".into(),
+        String::new(),
+        owner,
+        Some(DIFFUSIVITY),
+    ));
+    out
+}
+
+/// The paths of `SV304`, each a warning whose message names the path and the key.
+fn sv304(text: &str) -> Vec<String> {
+    let case = Case::parse_toml(text).unwrap_or_else(|d| panic!("{d:#?}\n{text}"));
+    let mut found = check_case(&case, None);
+    found.retain(|d| d.id == "SV304");
+    for d in &found {
+        assert_eq!(d.severity, Severity::Warning);
+        assert!(
+            d.message.contains(&d.path) && d.message.contains("mesh.sliding.sector_as_annulus"),
+            "{}",
+            d.message
+        );
+        assert_eq!(d.fix.is_some(), d.path == DIFFUSIVITY, "{}", d.path);
+    }
+    found.into_iter().map(|d| d.path).collect()
+}
+
+#[test]
+fn w1_the_warning_and_only_where_it_is_due() {
+    let mut ok = true;
+    for s in all_settings() {
+        let (with, without) = (sv304(&s.text(Pair::Key)), sv304(&s.text(Pair::Sector)));
+        let due: Vec<&str> = s.due.into_iter().collect();
+        ok &= met(
+            "W1",
+            with == due && without.is_empty(),
+            format!("{}: {with:?}, without the key {without:?}", s.name),
+        );
+    }
+    // the settings of k and omega on a laminar run
+    let idle = Setting {
+        sst: false,
+        ..with_sst(String::new(), String::new(), SEAM, None)
+    };
+    let t = idle.text(Pair::Key) + "[turbulence]\nconvection = \"linear_upwind\"\n";
+    ok &= met("W1", sv304(&t).is_empty(), "laminar, a scheme for k and omega".into());
+    assert!(ok);
+}
+
+#[test]
+fn w2_validate_case_gives_the_warning_and_its_fix() {
+    let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let found = |seam: &'static str| {
+        let t = with_sst(String::new(), String::new(), seam, None).text(Pair::Key);
+        let d = validate(&Input {
+            text: &t,
+            is_json: false,
+            solid: false,
+            base_dir: here,
+            root: here,
+            confine: &|_: &str, _: &str| -> Result<(), String> { Ok(()) },
+        })
+        .diagnostics;
+        assert!(d.iter().all(|x| x["severity"] != "error"), "W2: {d:#?}");
+        d.into_iter().filter(|x| x["code"] == "SV304").collect::<Vec<_>>()
+    };
+    let d = found("");
+    println!("W2: {d:#?}");
+    assert_eq!(d.len(), 1, "W2");
+    assert_eq!(d[0]["severity"], "warning", "W2");
+    assert_eq!(d[0]["path"], DIFFUSIVITY, "W2");
+    assert_eq!(
+        d[0]["fix"],
+        serde_json::json!({"path": DIFFUSIVITY, "value": "pair"}),
+        "W2"
+    );
+    assert!(found(SEAM).is_empty(), "W2 with the fix");
+}
+
+#[test]
+fn w4_the_warning_fires_where_the_sector_is_not_the_annulus() {
+    let mut ok = true;
+    for s in all_settings() {
+        // of the schemes for k and omega two are run, and the owner's diffusivity is the default
+        let (scheme, twice) = (s.name.strip_prefix("k and omega "), s.name.ends_with("owner"));
+        if twice || scheme.is_some_and(|c| c != "linear_upwind" && c != "blended") {
+            continue;
+        }
+        let mut annulus = build(&s.text(Pair::Annulus));
+        let g = gap(&mut build(&s.text(Pair::Key)), &mut annulus, SECOND.sectors, 20);
+        let most = g.turbulence.iter().fold(g.u, |a, b| a.max(*b));
+        let fires = !sv304(&s.text(Pair::Key)).is_empty();
+        ok &= met(
+            "W4",
+            fires == (most > LIMIT),
+            format!(
+                "{}: G {:.3e}, k and omega {}, SV304 {fires}",
+                s.name,
+                g.u,
+                sci(&g.turbulence)
+            ),
+        );
+    }
+    assert!(ok);
 }
 
 // ---------------------------------------------------------------- the order case of ADR 1341
