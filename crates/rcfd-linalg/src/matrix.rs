@@ -337,8 +337,13 @@ impl CsrMatrix {
         const BLOCK: usize = 512;
         // the rows see a cancel on every worker thread; the look after the loop ends the work (ADR 1416 D2)
         let token = rcfd_core::cancel::current();
+        let stopped = || token.as_ref().is_some_and(rcfd_core::cancel::Token::is_cancelled);
         let block = |b: usize| {
             let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
+            if stopped() {
+                // before the two lists below, which are as long as a row
+                return Default::default();
+            }
             let mut marker = vec![usize::MAX; other.ncols];
             let mut acc = vec![0.0; other.ncols];
             let mut counts = Vec::with_capacity(hi - lo);
@@ -346,7 +351,7 @@ impl CsrMatrix {
             let mut vals = Vec::new();
             let mut row_cols: Vec<usize> = Vec::new();
             for i in lo..hi {
-                if token.as_ref().is_some_and(rcfd_core::cancel::Token::is_cancelled) {
+                if stopped() {
                     break;
                 }
                 row_cols.clear();
@@ -380,8 +385,11 @@ impl CsrMatrix {
         point();
         let mut row_ptr = Vec::with_capacity(self.n + 1);
         row_ptr.push(0);
-        let (mut col, mut val) = (Vec::new(), Vec::new());
+        // room for all at once: a growth of these lists would copy them without a look (ADR 1416 amendment 3)
+        let nnz = blocks.iter().map(|b| b.1.len()).sum();
+        let (mut col, mut val) = (Vec::with_capacity(nnz), Vec::with_capacity(nnz));
         for (counts, c, v) in blocks {
+            point();
             for k in counts {
                 row_ptr.push(row_ptr.last().expect("non-empty") + k);
             }

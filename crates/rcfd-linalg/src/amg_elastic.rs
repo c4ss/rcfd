@@ -908,7 +908,9 @@ impl ElasticAmg {
             }
         }
         let mut levels: Vec<Level> = Vec::new();
+        point();
         let mut cur = a.clone();
+        point();
         let mut bp = block_ptr.to_vec();
         let mut nn = near_null.to_vec();
         loop {
