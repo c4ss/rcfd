@@ -821,7 +821,6 @@ end_time = 1.0
     let rows = [
         ("solver.consistent_correctors.enabled", consistent),
         ("[mesh.adapt]", adapt),
-        ("[mesh.overset]", overset.to_string()),
     ];
     for (by, text) in &rows {
         assert!(!accepted(&with(text, "corrected")), "K4 {by}: corrected is accepted");
@@ -831,6 +830,10 @@ end_time = 1.0
         assert!(w.message.contains(&format!("is refused with {by}")), "K4 {by}");
         assert!(!w.message.contains("Set solver"), "K4 {by}");
     }
+    // an overset case takes the corrected diagonal since F-738 (ADR 1386): the warning has the fix
+    assert!(accepted(&with(overset, "corrected")), "K4 [mesh.overset]: corrected is refused");
+    let w = warning(&with(overset, "averaged")).expect("K4 [mesh.overset]: silent");
+    assert!(w.fix.is_some() && w.message.contains("Set solver"), "K4 [mesh.overset]");
 }
 
 /// K5: without the key the warning follows the default of the schema, whatever it is.
