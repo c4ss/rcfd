@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1378",
+  "item": "F-1216",
+  "base": "ee62a9bc5f37f3dc52f8a22f6e44bf118c7e3612",
+  "status": "done",
+  "note": "ADR 1378, 2026-12-23, done: rcfd_py gives check (what rcfd check --json prints), the monitors and reports of a run, Case.get, and every section of the settings by attribute. The mirror is one class that asks the schema when a name is read, so a new key needs no edit; a name that is no Python name is an item, case.settings.restart[\"from\"]. In the dispatched run 51222564437 of python-wheel.yml, on Windows and Linux, all equal the rcfd of the same commit bit for bit: check for the four quick-start cases, which give no diagnostic, and for five faulty ones; the monitors.json of the four cases; all 1052 keys of the schema. 6 of 6 mutations caught, among them a schema key missing from the mirror. Values are typed and checked by the schema; there are no .pyi stubs.",
+  "follow_ups": []
+}
