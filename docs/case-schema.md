@@ -3445,13 +3445,17 @@ oblique_symmetry = "closed"     # default "open"
 ```
 
 `closed` closes these planes at any angle, face by face, so a curved patch is closed as well. It acts in `simple`, `simplec`,
-`piso`, `pimple`, the variable-density solver and VOF, with turbulence, energy and scalars. Results of planes along the axes do
+`piso`, `pimple` and the variable-density solver, with turbulence, energy and scalars. Results of planes along the axes do
 not change by one bit. The default stays `open` so that earlier results can be repeated; the warning SV308 names every plane
 that is open. Use `solver.component_diagonal = "corrected"` with it: `averaged` brakes the flow along the plane by an amount
 that depends on the angle.
 
 * A mesh from a file can have open planes that look aligned: coordinates rounded to six digits tilt a face by more than the limit.
-* `coupled` refuses a case with an oblique plane, with either value.
+* `coupled` refuses a case with an oblique plane, with either value. A case with `multiphase.enabled` takes no such planes.
+* `pimple` with `alpha_u` below 1: the converged flow still depends on the angle by about 1e-5, because the flux of a relaxed
+  outer iteration depends on `alpha_u`. With `alpha_u = 1` it does not.
+* A thin wedge (2 degrees, tested) between two such planes runs away in `piso` with either value once `nu dt / h^2` across the
+  wedge is 10 or more; at 0.1 it runs.
 * The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only.
 
 ## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
