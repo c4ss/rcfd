@@ -161,3 +161,16 @@ Two sentences of the design did not say what the model does; the numbers above a
 
 Also stated now: the rule can end at an offset of 0, a matching seam, when the stagger is small.
 - **B1**: with an offset of 45 nodes no walk of `rom_reference()` has both ends on the blade, so the row would have been empty for it. B1 now also takes the walks whose suction end lies on the wake strip; the theorem holds for them too. B2 keeps to walks with both ends on the blade, so it is read on the default fan alone. "Largest `beta(D)`" of B3 is the rule's value, over all pairs and master radii.
+
+## Amendment 2 (2026-12-23): two faulty set-ups in the registered run, and their correction
+
+Written after the registered run on a9deb906b (release, two test threads) and before the corrected one. In that run Q, B, P1, W and F passed; N2, S1 and S2 with P2 stopped at their set-up, so **no limit of N2, S1, S2 or P2 was measured**. Both faults are mine, and neither is in the product code. Limits, mutations and the decision rule stay.
+
+- **N2, stagger 85.** `mesh.fan` refuses every stagger of 80 degrees and more before the generator is asked, at `mesh.fan.station_stagger`. The case the row is about, a blade no single offset can serve, is a strong twist: staggers 0, 40 and 79. By the formula the hub allows an offset of about 7 mm of its 22 mm chord, and the same nodes leave the tip at about 76 degrees. The other two refusals of N2 were not reached and are asked again unchanged.
+- **S and P2, the matching mesh of the test blade.** The generator refused it: cell (33, 5) of the C block is folded near the tip. The model had built and run that mesh, because it has no such check; asked now, it has a corner of sine -0.13 there. So the reference numbers of the flow probe above (offset 0) came from a mesh with cells that are not convex. The refusal is right.
+
+Searched with the model, mesh only, no flow: the smallest sine of a corner with offset 0 and 9 on the same blade is -0.13 and 0.19 with `n_nose` 3, **0.058 and 0.19 with `n_nose` 4**, -0.04 and 0.14 with 5; blades of less stagger are worse. **`n_nose` is 4 now; nothing else of row S changes.** Largest angles in the model 75.0 (offset 0) and 69.0 (offset 9). No flow was run on these two meshes before this amendment.
+
+What this does to S2: the matching mesh is valid but still has one sharp corner, so "at most 1.1 times its error" is not a hard test. The error of the same swirl on the same blade with the older matching construction `smoothed` (`n_nose` 6 for it, as it folds with few) is therefore printed beside it, as an ignored test without a limit.
+
+The corrected run is one run of N2, S1 and S2 with P2. The passed rows are not run again for the decision.
