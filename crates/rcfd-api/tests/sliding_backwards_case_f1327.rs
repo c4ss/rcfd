@@ -347,7 +347,7 @@ fn k1_the_check_and_the_run_agree() {
     let light = |v: &str| format!("kind = \"solved\"\ninertia = 0.1\ninitial = {{ angular_velocity = {v} }}\n");
     let key = |v: &str| mesh(true) + &format!("[mesh.sliding]\nangular_velocity = {v}\n") + &rest;
     let planar = |v: &str| {
-        format!("[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 16\nlx = 1.0\nly = 1.0\nperiodic_x = true\n[mesh.sliding]\n[mesh.sliding.planar]\nslide_velocity = {v}\n[physics]\nnu = 0.01\n[solver]\nalgorithm = \"piso\"\ndt = 0.02\nend_time = 0.1\n")
+        format!("[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 16\nlx = 1.0\nly = 1.0\nperiodic_x = true\n[mesh.sliding]\n[mesh.sliding.planar]\nslide_velocity = {v}\n[physics]\nnu = 0.01\n[boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"piso\"\ndt = 0.02\nend_time = 0.1\n")
     };
     let (angle, constant) = ("motions.rotor.angle_expression", "motions.rotor.angular_velocity");
     let rows: Vec<(&str, String, &str)> = vec![

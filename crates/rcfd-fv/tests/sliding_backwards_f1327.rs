@@ -25,7 +25,7 @@ use std::sync::Arc;
 const Z: Vec3 = [0.0, 0.0, 1.0];
 /// The pitch.
 const P: f64 = FRAC_PI_3;
-const DT: f64 = 0.04;
+const DT: f64 = 0.01;
 const TIGHT: SolveControl = SolveControl {
     tol_abs: 1e-16,
     tol_rel: 1e-13,
@@ -100,7 +100,7 @@ fn start(x: Vec3) -> Vec3 {
 fn settings(scheme: TimeScheme) -> PimpleSettings {
     let mut st = PimpleSettings::pimple(0.01, 3);
     st.convection = ConvScheme::Central;
-    st.non_orth_correctors = 2;
+    st.non_orth_correctors = 14;
     st.momentum_solver = TIGHT;
     st.pressure_solver = TIGHT;
     st.alpha_u = 1.0;
@@ -173,6 +173,7 @@ impl Run {
         } else {
             step_explicit(source, &mut self.join, &mut self.s, DT).unwrap();
         }
+        assert!(self.s.diverged.is_none(), "the flow diverged");
         self.images.push(self.join.image().unwrap());
         let r = *self.join.record().unwrap();
         self.angles.push(r.angle);
@@ -186,7 +187,10 @@ impl Run {
         }
         let area = m.face_area_vectors().iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
         worst(&mut self.c1[0], r.gcl);
-        worst(&mut self.c1[1], r.flux_residual.unwrap());
+        // the first step takes over the start field, which is not divergence-free (amendment 1)
+        if self.images.len() > 1 {
+            worst(&mut self.c1[1], r.flux_residual.unwrap());
+        }
         sums.iter().for_each(|x| worst(&mut self.c1[2], x.abs() / area));
         for &(a, b) in self.join.wrap_pairs().unwrap() {
             worst(&mut self.c1[3], (self.s.phi[a] + self.s.phi[b]).abs() / area);
@@ -290,9 +294,9 @@ fn m1_a_prescribed_backward_motion_is_the_mirror_of_the_forward_one() {
     let far = |t: f64| 2.0 * t;
     let there_and_back = |t: f64| 1.4 * (2.0 * t).sin();
     let motions: [(&str, fn(f64) -> f64, usize, [i64; 2]); 3] = [
-        ("1e-9 a step", rounding, 10, [0, 0]),
-        ("3.2 pitches", far, 42, [-3, 0]),
-        ("a reversal", there_and_back, 79, [-1, 1]),
+        ("1e-9 a step", rounding, 40, [0, 0]),
+        ("3.2 pitches", far, 168, [-3, 0]),
+        ("a reversal", there_and_back, 314, [-1, 1]),
     ];
     let mut ok = true;
     for scheme in [EULER, BDF2] {
@@ -311,8 +315,8 @@ fn m1_a_prescribed_backward_motion_is_the_mirror_of_the_forward_one() {
         // the negative control: the mirror image turned the same way
         let drive = Drive::Angle(far);
         let d = apart(
-            &run(false, true, scheme, &drive, 42),
-            &run(true, true, scheme, &drive, 42),
+            &run(false, true, scheme, &drive, 168),
+            &run(true, true, scheme, &drive, 168),
         );
         ok &= met(
             "control",
@@ -330,8 +334,8 @@ fn m2_a_solved_rotor_that_turns_back_is_the_mirror() {
         for implicit in [false, true] {
             let drive = Drive::Solved(implicit);
             let (a, b) = (
-                run(false, false, scheme, &drive, 95),
-                run(true, true, scheme, &drive, 95),
+                run(false, false, scheme, &drive, 380),
+                run(true, true, scheme, &drive, 380),
             );
             let what = format!(
                 "{scheme:?}, implicit {implicit}, ends at {:.3} pitches",
@@ -353,12 +357,18 @@ const ON: [f64; 42] = [
     -0.5, 0.0, 0.25,
 ];
 
+/// Steps from one entry of `ON` to the next.
+const PART: usize = 13;
+const LONG: usize = ON.len() * PART;
+
 fn on_a_boundary(t: f64) -> f64 {
     let n = (t / DT).round() as usize;
-    if n == 0 {
-        0.0
+    let at = |i: usize| if i == 0 { 0.0 } else { ON[i - 1] * P };
+    let (i, part) = (n / PART, n % PART);
+    if part == 0 {
+        at(i)
     } else {
-        ON[n - 1] * P
+        at(i) + (at(i + 1) - at(i)) * part as f64 / PART as f64
     }
 }
 
@@ -368,11 +378,12 @@ fn m4_an_angle_on_a_pitch_boundary() {
     for scheme in [EULER, BDF2] {
         let drive = Drive::Angle(on_a_boundary);
         let (a, b) = (
-            run(false, true, scheme, &drive, 42),
-            run(true, false, scheme, &drive, 42),
+            run(false, true, scheme, &drive, LONG),
+            run(true, false, scheme, &drive, LONG),
         );
         let images: Vec<i64> = ON.iter().map(|x| -x.trunc() as i64).collect();
-        assert_eq!(a.images, images, "{scheme:?}: the images of D1");
+        let on: Vec<i64> = a.images.iter().skip(PART - 1).step_by(PART).copied().collect();
+        assert_eq!(on, images, "{scheme:?}: the images of D1");
         let what = format!("{scheme:?}, on the boundaries");
         ok &= against_mirror("M4", &what, &a, &b);
         ok &= a.balances(&what);
@@ -382,7 +393,7 @@ fn m4_an_angle_on_a_pitch_boundary() {
             ("above", Drive::Angle(|t| on_a_boundary(t) + 1e-13)),
             ("below", Drive::Angle(|t| on_a_boundary(t) - 1e-13)),
         ] {
-            let c = run(false, true, scheme, &beside, 42);
+            let c = run(false, true, scheme, &beside, LONG);
             let mut d = 0.0;
             for (u, v) in at.iter().zip(&c.laboratory()) {
                 worst(&mut d, vec3::norm(vec3::sub(*u, *v)) / top);
@@ -422,7 +433,7 @@ fn c2_uniform_axial_flow_stays_uniform_backwards() {
         let mut s = PimpleSolver::new(g, u, p, settings(scheme));
         let mut source = Prescribed::constant_speed(vec3::ZERO, Z, -2.0);
         let (mut eu, mut ep) = (0.0, 0.0);
-        for _ in 0..42 {
+        for _ in 0..168 {
             step_explicit(&mut source, &mut join, &mut s, DT).unwrap();
             let mean = s.p.values.iter().sum::<f64>() / s.p.values.len() as f64;
             s.p.values.iter().for_each(|p| worst(&mut ep, (p - mean).abs()));
