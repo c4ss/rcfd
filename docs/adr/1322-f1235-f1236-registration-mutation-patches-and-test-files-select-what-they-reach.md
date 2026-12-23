@@ -191,3 +191,34 @@ and `test_gate_selection_f1186`: this machine's Python has no `yaml`. On the hos
 | S2 | the base's selector and this one on the three latest merges of the base's first-parent history on which they drop a binary (c5dd9e6f5, 293817b5e, 89c01f7f9), each merge against its first parent | every dropped binary named, with the reason it is right; none doubtful | the lead's message of 2026-12-23 | 0 doubtful | exact | code verification |
 
 If U2 or S2 is missed, the items do not land.
+
+## Addendum 3 (2026-12-23): results of U2 and S2
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| U2 | no fault but the two imports without `yaml` | at 781e53d49, once, 46 files, six at a time: 44 pass (537 tests); `test_gate_render_order_f1243` and `test_gate_selection_f1186` stop at `import yaml`, as registered | yes |
+| S2 | every dropped binary has its reason; 0 doubtful | 1841 entries, below; 0 doubtful | yes |
+
+**S2, the choice.** Of the 30 latest merges, five lose a binary: the three of S2, d6a4999c0 (409, all rcfd-fem) and cb990adb6 (925). The others change a file under `src/`, for which the crate rule stays, or select `ALL`, and lose none; two docs merges are equal. Most of the 30 gain up to four readers of D4: `policy`, `native_start_w48i`, `no_window_scan`,
+`start_f997`.
+
+| Merge | Changes under `crates/` | Base | Now | Dropped, by crate | Doubtful |
+| --- | --- | --- | --- | --- | --- |
+| c5dd9e6f5 | F-1084, the test `sprung_flap_f1084` and its patch | 618 | 35 | 587: rcfd-api 415, rcfd-cli 56, rcfd-mcp 88, rcfd-workspace 28 | 0 |
+| 293817b5e | F-1283, the tests `keep_flux_partner_f1283` and `sector_keep_flux_partner_f1283` and their patches | 656 | 36 | 624: rcfd-api 409, rcfd-cli 55, rcfd-mcp 85, rcfd-turb 47, rcfd-workspace 28 | 0 |
+| 89c01f7f9 | F-1282, the test `sector_order_annulus_f1282` and its patch | 654 | 28 | 630: rcfd-api 414, rcfd-cli 55, rcfd-mcp 87, rcfd-turb 46, rcfd-workspace 28 | 0 |
+
+**Why it is right.** The three merges change new test files, their patches and pages under `docs/`, and nothing that a library, a program or another test is built from. The base selected the dropped binaries by the crate rule alone (S2's reason column names only the crate). For each of them:
+
+- *compiled*: no other Rust source names one of the four files but a comment in `keep_flux_partner_f1283.rs`, a test that stays selected. In 64623 dependency files of the compiler on this machine no other binary holds one of them; this is weak support, since only `keep_flux_partner_f1283` itself still has such files.
+- *read by a walk*: every line of the binaries dropped in any of the five merges (1349) that lists a folder was looked at, 219 lines. They list `cases/`, `example-projects/`, `docs/tutorials`, the data and `solid_cases` folders of a crate, or a folder the test has written itself. None lists a `tests/` folder's sources. The tests that walk all of `crates/`
+  are all kept.
+- *read by a program*: no test starts git or a search program.
+
+The whole list, one line per merge and binary, is `E:/projects/cfd/w49i-work/held-1223-scratch/sel/dropped.tsv`. It is every binary of the crates in the table but the ones that stay selected:
+
+- c5dd9e6f5: rcfd-api `case_hashes_w48u`, `case_schema_page`, `cosim_service_f360`, `erosion_presets_f254`, `errors_catalogue_adr0730`, `feature_registry_f1109`, `feature_registry_f1109_restore`, `feature_registry_f1110`, `feature_registry_f1111`, `feature_registry_f1112`, `feature_registry_f1113`, `rcfd_api`, `rules_w19c`, `si_solid_case_dynamic_default_bits`, `solid_case_advanced_default_bits_f435`, `solid_case_nl_transient_f1142`, `solid_case_nonlinear_default_bits_f973`, `solid_rigid_modes_f1080`, `sprung_flap_f1084`, `w48v_adaptive_correctors`; rcfd-cli `docs_site`, `solid_cli_f405`; rcfd-fv `overset_f445`; rcfd-gpu `policy`; rcfd-mcp `build_mesh_2d_blocks_f1090`, `build_mesh_annulus_pipe_f1091`, `build_mesh_f1088`, `build_mesh_same_transform_f1088`, `f1191_solid_run_text`, `solid_nl_transient_f1144`; rcfd-runner `native_start_w48i`, `no_window_scan`, `start_f997`; rcfd-workspace `build_mesh_axial_fan_f1096`, `build_mesh_solid_f1097`
+- 293817b5e: rcfd-api `case_hashes_w48u`, `case_schema_page`, `cosim_service_f360`, `erosion_presets_f254`, `errors_catalogue_adr0730`, `feature_registry_f1109`, `feature_registry_f1109_restore`, `feature_registry_f1110`, `feature_registry_f1111`, `feature_registry_f1112`, `feature_registry_f1113`, `keep_flux_partner_f1283`, `rcfd_api`, `rules_w19c`, `si_solid_case_dynamic_default_bits`, `solid_case_advanced_default_bits_f435`, `solid_case_nl_transient_f1142`, `solid_case_nonlinear_default_bits_f973`, `solid_rigid_modes_f1080`, `w48v_adaptive_correctors`; rcfd-cli `docs_site`, `solid_cli_f405`; rcfd-fv `overset_f445`; rcfd-gpu `policy`; rcfd-mcp `build_mesh_2d_blocks_f1090`, `build_mesh_annulus_pipe_f1091`, `build_mesh_f1088`, `build_mesh_same_transform_f1088`, `f1191_solid_run_text`, `solid_nl_transient_f1144`; rcfd-runner `native_start_w48i`, `no_window_scan`, `start_f997`; rcfd-turb `sector_keep_flux_partner_f1283`; rcfd-workspace `build_mesh_axial_fan_f1096`, `build_mesh_solid_f1097`
+- 89c01f7f9: rcfd-api `case_hashes_w48u`, `case_schema_page`, `cosim_service_f360`, `erosion_presets_f254`, `errors_catalogue_adr0730`, `feature_registry_f1109`, `feature_registry_f1109_restore`, `feature_registry_f1110`, `feature_registry_f1111`, `feature_registry_f1112`, `feature_registry_f1113`, `rcfd_api`, `rules_w19c`, `w48v_adaptive_correctors`; rcfd-cli `docs_site`, `solid_cli_f405`; rcfd-fv `overset_f445`; rcfd-gpu `policy`; rcfd-mcp `build_mesh_2d_blocks_f1090`, `build_mesh_annulus_pipe_f1091`, `build_mesh_f1088`, `build_mesh_same_transform_f1088`; rcfd-runner `native_start_w48i`, `no_window_scan`, `start_f997`; rcfd-turb `sector_order_annulus_f1282`; rcfd-workspace `build_mesh_axial_fan_f1096`, `build_mesh_solid_f1097`
+
+Decision unchanged: F-1235 **done**, F-1236 **done**.
