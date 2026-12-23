@@ -74,3 +74,48 @@ Whether the outlet is the cause in a given run, which only a second run shows; h
 ## Open questions for the maintainer
 
 None.
+
+## Addendum 1 (2026-12-23): results
+
+| id | Limit | Result | Met |
+|---|---|---|---|
+| A1 | said, as registered | `base`, 2000 iterations: said in the reason, the `finish` event and the last line; residuals up to 5.1e-3, 16.8 % of the outflow comes back in; `not_converged`, exit 5 | yes |
+| A2 | nothing said | `radial`, 2000 iterations: B's reason and last line | yes |
+| A3 | all | 42 histories: the 19 runs not settled stand at 1.1e-3 or more, the 23 settled ones (one of them a copy) are silent | yes |
+| S | as said | said once in each of the four places; the reason starts with B's text; `not_converged`, exit 5; 10.2 % comes back in | yes |
+| V | as said | one warning of the background run; the sentence in the answer of `run.headless` (checked in S) | yes |
+| J | 6 of 6 | 6 of 6, and the pressure residual counts too | yes |
+| U | 9 silent, 6 said | 9 and 6 | yes |
+| K | accepted, silent | both | yes |
+| C | no new message | none in 3 cases; two converge in 352 and 356 iterations, `fan01-passage-upwind` stops at its 1500 with residuals of 4.7e-6 | yes |
+| B1 | equal bytes but for times | 5 of 5 runs equal, every output file, stdout, stderr, exit code and status event | yes |
+| T | 0 failed | **1 failed, and it fails on B in the same way**: `steep_faces_f1316`, test `s1_every_shipped_case_is_silent`; all others pass, `docs_site` too | **no** |
+| Q | clean, but for generated pages | clean; `docs/adr/index.md` is not current | yes |
+
+**Mutations.** All four were caught by the expected test: MU1 by U and K, MU2 by U, MU3 by J, MU4 by S. MU1 is committed.
+
+### The test that fails without this branch
+
+`crates/rcfd-api/tests/steep_faces_f1316.rs`, line 100, asks for at least 7 shipped `simplec` cases with steep faces and finds 6. At B (a16e85d69) it fails with the same words, "20 cases, 6 with steep faces". The seventh was `cases/axial_fan_cgrid`: ADR 1393 recorded 700 steep faces for it, and it has none since b1bbf6018 (F-1267) gave it `c_grid_construction = "smoothed"`. It was not edited. The edit it needs, for the maintainer: old `seen >= 20 && steep >= 7`, new `seen >= 20 && steep >= 6`.
+
+### What this does not prove
+
+- That the outlet is the cause in a given run. On the 4376 cells of row S the fan does not settle with the radial outlet either, so there the advice does not cure the run. The text says "possible" and names ADR 1412.
+- That the limits of D1 hold for other machines than the two fans. They were chosen with the histories of A3 in view, so A3 is a check of the code and no independent test of the limits.
+- Anything about `mesh.sliding`: no steady run with it exists, and only the judge was asked (U).
+
+**Deviations.** Row V's `run.headless` part is asserted in the test of S, to save a run. **Not run**: nothing that was registered.
+
+**Decision by the rule: partial**, because row T is missed as written. Every clause of the acceptance is met, and the missing test is not touched by this branch.
+
+Actual size: partial; 0; 2; 0; 200000
+
+### For the lead: roadmap entries
+
+Status: partial
+
+> ADR 1426, 2026-12-23, partial: a steady run that ends unsettled, with a rotor and an annular outlet that holds one pressure and lets flow back in, names that outlet as a possible cause and gives the keys of radial_equilibrium_outlet. It says so for the run base of ADR 1402 and not for radial, not for the 23 recorded runs that settled, and in no shipped case; results are bit-identical. Every clause of the acceptance is met; one registered row, the existing tests, is missed by a test that fails on the base in the same way.
+
+Gap:
+
+> Row T of ADR 1426: the existing test steep_faces_f1316 s1_every_shipped_case_is_silent fails with and without this work, since the shipped case axial_fan_cgrid became smoothed (b1bbf6018, F-1267) and has no steep faces any more. It needs the maintainer's edit of line 100, steep >= 7 to steep >= 6. Nothing of the acceptance is missing.
