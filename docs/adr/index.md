@@ -1128,7 +1128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | todo |
 
-## Records with no item in the file name (292)
+## Records with no item in the file name (294)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1423,4 +1423,6 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 1 |  |
 | [1399](1399-f1325-registration-a-first-cell-height-that-fits-the-tip-gap.md) | F-1325 registration: mesh.fan names a first cell height that fits when the wall layers do not fit the tip gap | REGISTERED | 2026-12-23 | 1 |  |
 | [1400](1400-f1329-registration-study-map-and-workflow-run-show-the-rule-diagnostics.md) | F-1329 registration: `study`, `map` and `workflow run` show the rule diagnostics | REGISTERED | 2026-12-23 | 1 |  |
+| [1402](1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md) | F-1326 registration: does the cycle of the small 120 mm fan belong to the outlet or to the blade | REGISTERED | 2026-12-23 | 1 |  |
 | [1403](1403-f1331-registration-the-velocity-residual-that-stands-still-beside-a-symmetry-plane.md) | F-1331 registration: the velocity residual that stands still beside a symmetry plane |  |  | 1 |  |
+| [1407](1407-f1334-registration-the-design-tools-show-the-rule-diagnostics.md) | F-1334 registration: the design tools show the rule diagnostics | REGISTERED | 2026-12-23 | 1 |  |
