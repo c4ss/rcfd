@@ -107,3 +107,30 @@ Every row met in its one registered run and the mutations caught as said: **done
 ## Open questions
 
 None that needs the maintainer. The name of the value and the choice of a new value instead of a change of `offset_seam` were taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+## Amendment 1 (2026-12-23, written before the code was committed and before any registered run): a decision that hangs on the last digit
+
+**The finding of the lead.** S1 of ADR 1417 on the default fan (28617 cells, `offset_seam`) has 62.84 degrees on Windows and 68.11 on the Linux runner (hosted run 51384435043); S2 has 66.00 on both.
+
+**Which decision it is.** Cause 4 above, on a coarse mesh. `minimise` stops when a step moves no node by more than 1e-9 of the pitch. The phase before it ends at the first pass after which no corner is folded, however small the smallest corner is. When that corner is nearly zero, its `mu^3` is huge, the line search halves the step many times, the step is below the tolerance, and the layer is returned as it came unfolded. Whether a corner is just above or well above zero at the end of a pass hangs on the last digits.
+
+**Shown on Windows**, without a Linux run: the staggers of S1 times `1 + k 2.3e-16`, `k` = -12 to 12. 23 of the 25 meshes have 62.84 degrees, two have 68.30 and 68.40, with the largest angle in the hub layer. In those two the minimiser stops at the hub layer after 2 steps with an energy of 6.73e3 and 7.99e3; in the other 23 it takes 2449 steps or more there and ends at 5.006796e3. The other nine master layers have the same energy to seven digits in all 25. So nothing else tips: not the choice of the offset, not a tie, and not a second minimum.
+
+**How far a user's mesh may differ between systems.** Topology and cell count are the same. The angle differs where a layer is left behind: by 5.6 degrees on S1. There is no bound from the construction, since a layer that has only just opened may have any angle: the 910885 cells of the study had 75.7 instead of 52.5. Meshes in which no layer is left behind agree in the two decimals that were printed. In five such changes of the digits, M and S2 of the default fan and S1 of rom did not tip.
+
+**The new construction** asks in D4 for a smallest corner above `eps`, so the energy it hands over is close to the smoothed one it has just minimised, and the first step is of ordinary size. That was chosen for the finest mesh and is the cure here too. No change of the design.
+
+**`offset_seam` keeps the fault**, because a cure changes meshes that exist. The page on meshing says so.
+
+**Is it wider than the offset seam?** `minimise` is private to `fan_offset.rs` and has no other caller. The other `c_grid` constructions use an elliptic smoother with a fixed chain of weaker settings for a layer that would fold; which link of the chain is taken is also a decision, and it was not tested here.
+
+New rows:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| X1 | the new construction on S1 and R1, both fans, staggers times `1 + k 2.3e-16`, `k` = -9 to 9: largest less smallest of the largest angles | `<= 0.1` degrees | the task: no decision on the last digit; 0.1 is a fiftieth of what `offset_seam` shows | 0.01 | 10 | code verification |
+| X2 | control: `offset_seam` on S1, default fan, `k` = -12 to 12 | `>= 1` degree on Windows | that X1 can see the fault | 5.6 | 5 | code verification |
+
+In the suite: X1 on S1 of the default fan with `k` = -2 to 2. X1 with all, and X2, are ignored and run once. A fourth mutation, MU4: the phase ends at a smallest corner above zero, as in `offset_seam`. It must fail X1 with all its meshes or Q on R4 of the default fan (75.7 degrees in the study).
+
+If the lead allows a hosted run, S1, R1 and R2 are also built on Linux and compared; that is not a row.
