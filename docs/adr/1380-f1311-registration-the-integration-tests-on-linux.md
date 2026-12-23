@@ -80,3 +80,83 @@ Done when R1, R2, R4, R6, R7 and R8 are met, R3 and R5 are listed in full, and t
 - macOS, and other Linux systems than the hosted `ubuntu-24.04`.
 - How large the difference behind a hash is, where the test does not print it.
 - What a failing test would have checked after its first failed assertion.
+
+## Addendum 1 (2026-12-23): results
+
+Run 51252952823, `full gate, ubuntu-24.04`, four shards, commit 410e47451, made once, no job repeated. The Windows gate of the same commit, 51231422858, is green. The tables are in `docs/investigations/f1311-linux-gate/`.
+
+| Row | Measured | Met |
+|---|---|---|
+| R1 | job `complete`: success; 8051 tests, 7921 passed, 130 failed, 0 out of time | yes |
+| R2 | 1573 integration test targets, 0 without a `Running` line | yes |
+| R3 | 5 tests only on Linux, 21 only on Windows, named below | listed |
+| R4 | 130 failures, 130 with one class | yes |
+| R5 | all 122 of F-1191 fail again, with the same message (first 160 characters); 8 new; 0 gone; 0 changed class | listed |
+| R6 | 1 real defect, 1 proposed item with a reproduction | yes |
+| R7 | left over without the list: `s_a_solved_rotor_at_rest`, the real defect; rows that name no failure: 0 | yes |
+| R8 | 0 files changed outside `docs/` | yes |
+
+Controls: with one row taken out of the list, that test is left over as well; with the lines of `links_f1297` taken out of a copy of the logs, R2 names it.
+
+**Classes.**
+
+| Class | Tests | What |
+|---|---|---|
+| recorded bits that hold on Windows only | 122 | 111 hashes, 10 output bytes, 1 regenerated file |
+| defect of the test | 7 | the six of clause (f), and `solid_nl_transient_f1144` D1, whose hashed text holds path separators (F-1208) |
+| real defect | 1 | below |
+| time limit | 0 | the longest test took 0.31 of its limit |
+
+Each failed test failed again in its second run, so none is a chance failure.
+
+**Clause (f).** The seven fail as in F-1191, with the same values. None is a defect of the product: six are defects of the test (F-1202, F-1207, both open) and Z5 is a record of bits.
+
+**The eight new failures.** Seven compare with a value recorded on Windows: `motion_mesh_bits_f1065` B1 and B2, `sliding_named_interface_f1031` B1, `sliding_sector_named_interface_f1092` B1, `turning_wall_shaft_f1224` B, `solid_case_cauchy_stress_f1011` A and
+`solid_case_ply_results_default_bits_f1041` B1. In the two `sliding_*` tests the runs finish and the case hashes are equal; only the fingerprints of the results differ.
+
+**The real defect.** `sliding_keep_flux_f1251::s_a_solved_rotor_at_rest`: a rotor sector on a periodic sliding interface, with a solved motion, at rest. On Linux its angle after the first step is -5.0e-162 instead of a number that is not below zero, and
+`PeriodicSlidingInterface::reduce` (`crates/rcfd-mesh/src/sliding_periodic.rs`) refuses it, so the run stops at step 1. A sector turns forwards only by design (ADR 0634), and a constant negative speed is refused when the case is checked. A motion is not: `rcfd check`
+accepts a case whose motion turns the sector backwards, and the run stops at its first step. That is so on Windows as well. Four small cases, run here with a build of 2026-12-21 (older than the run's commit; the refusing line is the same):
+
+| Case | `check` | `run` |
+|---|---|---|
+| sector, solved, starting at -1e-6 rad/s (`rotor-sector-backwards.toml`) | ok | stops at step 1, turned = -5.0e-9 |
+| sector, prescribed, angle -1e-6 t | ok | stops at step 1, turned = -5e-9 |
+| sector, solved, starting at +1e-6 rad/s | ok | finishes |
+| full annulus, solved, starting at -1e-6 rad/s | ok | finishes |
+
+So Linux showed it, but it concerns users of every system. It is proposed as an item of its own.
+
+**R3.** Only on Linux: `gone_f997` a1, `output_w48l` c1 and u1, `runner_stdio_w48l` c2, `sites_adr0739` s12. Of the 21 only on Windows, 19 are compiled there only (processes, file sharing, drives). Two are ignored on Linux as known misses of ADR 0143:
+`cavitation` c3 (one last bit below a bound) and `tetmesh` p1, where the default tet mesh of a cylinder in a box has a face at 86.06 degrees, above the 85 degrees that `check_mesh` allows. The second is a difference a Linux user can meet; it is recorded and has no item that I found.
+
+**The list (clause g).** `skip-list.tsv` has 129 rows, each with its reason, for one decision; the column `approved` is empty and no script reads the file. Part A: the 122 records of bits. Part B: the 7 defects of tests, each until its item is done. The real defect
+is not on it. Compared with the 115 rows of ADR 1143 it has 14 more: the 7 new records, Z5 and the six.
+
+**What a Linux gate costs with the list.** This run took 100 minutes and 358 machine minutes. The listed tests take 723 of 43673 test seconds, about 4 machine minutes, so the list makes the gate readable and not cheaper; without failures the second runs (10 minutes in all) go too.
+
+**What it catches.** 7922 of 8051 tests would still run, 98.4 %. The list touches 108 binaries and takes 74 of them out whole, 62 of the tests in `rcfd-fem`. Those tests guard unchanged defaults, which the Windows gate goes on checking. In the seven days between the two Linux runs the
+suite grew by 1210 tests, and Linux showed one defect in them that the Windows gate had passed. The tests of links behind a `..` (F-1297) only have an effect there.
+
+**What is not known.** A hash does not say how large a difference is. For the 122 records of bits the size was measured for one, `si_beam_output_bytes` B1 (numbers only, ADR 1143); for `f1144` D1 it was measured in part. For the others the class rests on what they compare with, and on the
+tests with tolerances in the same crates, which pass.
+
+**Deviations.** The script of F-1191 classed `s_a` as a hash, because its message holds a number of more than twelve digits; it was moved by hand under step 4. The comparison itself was made with a scratch script that is not committed; the
+procedure in the docs needs only the committed one. Not run: the documentation site test, which needs a build.
+
+Decision by the rule: **done**.
+
+Size (agent), actual: done; 0; 0; 1; 300000
+
+## Open questions for the maintainer
+
+1. **The Linux list.** (a) Approve the 129 rows of `skip-list.tsv` as one decision; the option in `gate_test.py` that reads it for a Linux run is then built under F-1191. (b) Approve part A only; the gate then stays red on 7 tests until F-1202, F-1207 and F-1208 are done. (c) No list. Recommendation: (a).
+2. **How often.** (a) Once a week and before a release, once the list is in force: about 6 machine hours a week. (b) Before a release only. (c) Daily, about 42 machine hours a week. Recommendation: (a). It needs a change of a workflow, which is not made here.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1380, 2026-12-23, done: the full gate ran on ubuntu-24.04 at 410e47451 (run 51252952823, 1573 integration test binaries, 8051 tests, 100 minutes, 358 machine minutes); 130 failed: 122 records of bits made on Windows, 7 defects of tests (F-1202, F-1207, F-1208), 1 real defect, 0 time limits.
+
+The same entries, with the follow-up, are in `docs/roadmap/proposals/1380-F-1311.json`.
