@@ -1586,6 +1586,7 @@ impl Simulation {
     pub(crate) fn from_geometry(case: &Case, geom: Arc<FvGeometry>) -> std::result::Result<Self, Vec<Diagnostic>> {
         let uinit = get_v(case, "initial.velocity", [0.0; 3]);
         let mut u = VectorField::uniform("U", &geom, uinit);
+        u.oblique_closed = get_s(case, "solver.oblique_symmetry") == "closed";
         let mut p = ScalarField::uniform("p", &geom, get_f(case, "initial.pressure"));
         let energy_on = get_b(case, "energy.enabled");
         let limit_of = |k: &str| {
@@ -3839,6 +3840,24 @@ impl Simulation {
         let Engine::Steady(s) = &self.engine else { return None };
         (get_s(&self.case, "solver.algorithm") == algorithm && !s.reconstructed_correction)
             .then(|| crate::steep_faces::SteepFaces::of(&self.geom.mesh, self.start_speed, s.settings.nu))
+    }
+
+    /// The symmetry and slip patches of the start mesh that the solver in use leaves open because they lie oblique to the axes
+    /// (SV308, ADR 1406): name, kind and faces.
+    pub fn oblique_open_planes(&self) -> Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)> {
+        if matches!(self.engine, Engine::Compressible(_)) || get_b(&self.case, "solver.frozen_flow") {
+            return Vec::new();
+        }
+        rcfd_fv::pressure::oblique_open(&self.geom, self.velocity(), self.pressure())
+            .into_iter()
+            .map(|o| {
+                let name = self.geom.mesh.patches()[o.patch].name.clone();
+                let kind = get_s(&self.case, &format!("boundaries.{name}.velocity"));
+                (name, kind, o)
+            })
+            // the variable-density solver closes `symmetry` planes at any angle (ADR 0005), slip walls only along the axes
+            .filter(|(_, kind, _)| !(matches!(self.engine, Engine::VarDensity(_)) && kind == "symmetry"))
+            .collect()
     }
 
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).

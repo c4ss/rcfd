@@ -776,7 +776,7 @@ fn flow(input: &Input) -> Report {
         }
     }
     let mut ctx = None;
-    let mut steep = None;
+    let mut computed = (None, Vec::new());
     if let Some(m) = &mesh {
         match catch_unwind(AssertUnwindSafe(|| rcfd_mesh::quality::check_mesh(m))) {
             Ok(q) => ctx = Some(rules::mesh_context_regions(&q, m)),
@@ -795,9 +795,9 @@ fn flow(input: &Input) -> Report {
         }
         if sem_empty {
             match catch_unwind(AssertUnwindSafe(|| {
-                crate::sim::Simulation::new(&case).map(|s| s.steep_faces("simplec"))
+                crate::sim::Simulation::new(&case).map(|s| (s.steep_faces("simplec"), s.oblique_open_planes()))
             })) {
-                Ok(Ok(s)) => steep = s,
+                Ok(Ok(s)) => computed = s,
                 Ok(Err(ds)) => {
                     for d in ds {
                         out.push(coded("VC120", "simulation", d, input, &atts, &settings));
@@ -818,9 +818,14 @@ fn flow(input: &Input) -> Report {
             }
         }
     }
-    // SV306 needs the simulation (ADR 1393)
-    let steep = steep.and_then(|s| s.rule());
-    for r in rules::check_case(&case, ctx.as_ref()).into_iter().chain(steep) {
+    // SV306 and SV308 need the simulation (ADR 1393, ADR 1406)
+    let steep = computed.0.and_then(|s| s.rule());
+    let open = rules::oblique_plane_rule(&computed.1);
+    for r in rules::check_case(&case, ctx.as_ref())
+        .into_iter()
+        .chain(steep)
+        .chain(open)
+    {
         let mut v = diag(
             &r.id,
             r.severity.name(),

@@ -184,6 +184,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
         lag: None,
         unlimited_linear_upwind: false,
         steep: None,
+        open_planes: Vec::new(),
     });
     let rules = crate::rules::setup_diagnostics(case, &facts, &mesh, &q);
     let code = if !q.is_ok() {

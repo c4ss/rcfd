@@ -785,9 +785,44 @@ pub fn linear_upwind_wall_rule(r: &WallRisk) -> Option<RuleDiagnostic> {
     })
 }
 
+/// The computed setup rule SV308 (F-1333, ADR 1406): symmetry and slip planes oblique to the axes let fluid through.
+pub fn oblique_plane_rule(planes: &[(String, String, rcfd_fv::pressure::ObliqueOpen)]) -> Option<RuleDiagnostic> {
+    const KEY: &str = "solver.oblique_symmetry";
+    if planes.is_empty() {
+        return None;
+    }
+    let list: Vec<String> = planes
+        .iter()
+        .map(|(name, kind, o)| {
+            let tilt = if o.tilt < 0.01 {
+                format!("{:.1e}", o.tilt)
+            } else {
+                format!("{:.2}", o.tilt)
+            };
+            format!(
+                "'{name}' ({kind}: {} of {} faces, up to {tilt} degrees off an axis)",
+                o.open, o.faces
+            )
+        })
+        .collect();
+    Some(RuleDiagnostic {
+        id: "SV308".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "fluid can leave or enter through {}: the pressure equation closes a symmetry or slip plane only where it lies along an \
+             axis, and {KEY} = \"open\" keeps it so. A run can lose flow this way and still converge, or run away (ADR 1403: 1.9 % \
+             of the flow of a channel turned by 45 degrees). Set {KEY} = \"closed\", which closes these planes at any angle",
+            list.join(", ")
+        ),
+        fix: Some(json!({"path": KEY, "value": "closed"})),
+    })
+}
+
 /// What the dynamic set-up rules (SV301, SV302) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct SimFacts {
     /// The pre-run pressure-lag estimate (SV301), at the settled step.
     pub lag: Option<crate::sim::LagPreflight>,
@@ -795,6 +830,8 @@ pub struct SimFacts {
     pub unlimited_linear_upwind: bool,
     /// The steep faces of a steady `simplec` run with the gradient correction (SV306, ADR 1393).
     pub steep: Option<crate::steep_faces::SteepFaces>,
+    /// The symmetry and slip planes that the solver leaves open (SV308, ADR 1406).
+    pub open_planes: Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)>,
 }
 
 impl SimFacts {
@@ -804,11 +841,12 @@ impl SimFacts {
             lag: sim.pressure_lag_preflight(),
             unlimited_linear_upwind: sim.unlimited_linear_upwind(),
             steep: sim.steep_faces("simplec"),
+            open_planes: sim.oblique_open_planes(),
         }
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, then SV306 (ADR 0172 D2, ADR 1393): they need a built simulation or its mesh.
+/// The dynamic set-up diagnostics, SV301, SV302, SV306, then SV308 (ADR 0172 D2, ADR 1393, ADR 1406): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
     out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
@@ -816,6 +854,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }
     out.extend(facts.steep.and_then(|s| s.rule()));
+    out.extend(oblique_plane_rule(&facts.open_planes));
     out
 }
 
