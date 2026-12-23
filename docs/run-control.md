@@ -115,7 +115,9 @@ within one launch) and `wall_s`. Events:
   `start`). A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
-  (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A steady run whose pressure
+  (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A run whose turbulence
+  quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
+  A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
@@ -148,6 +150,24 @@ degrees or more.
 
 Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
 scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
+
+### A run whose turbulence quantities ran away (ADR 1415)
+
+k, omega, epsilon or nuTilda can grow without bound while velocity and pressure stay finite, so the run ends as if nothing had
+happened. Every steady iteration and every time step looks at them, for every model that solves for them. The upper limit is
+1000 times the largest of the quantity's start, its prescribed boundary values and what the speed of the flow explains:
+`U^2` for k, `U / y` for omega, `U^3 / y` for epsilon, `U L` for nuTilda (`U` the largest speed, `y` the smallest distance of a
+wall cell from its wall, `L` the diagonal of the mesh, each the largest limit seen so far in the run). For the stresses of the
+Reynolds stress model and the quantities of a plugin only a value that is not finite counts.
+
+* During the run: one `warning` event, `kind = "turbulence_range"`, at the first step outside.
+* At the end: `reason` of the `finish` event ends with the same sentence, unless the run ended `diverged` or `failed`, whose
+  own message stays as it is. The event has `turbulence_runaway`: `quantity`, `value`, `limit`, `cell`, `position`, `step` and
+  `message`. The report page, `rcfd run` and `status_json` have it too.
+
+The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
+see it**. The message names `turbulence.convection` when the case uses a scheme without a limiter there
+(rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
 
 ### A steady run whose pressure swings (ADR 1421)
 

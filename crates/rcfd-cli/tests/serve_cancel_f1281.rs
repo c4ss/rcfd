@@ -84,7 +84,7 @@ fn s1_the_two_checks_stop_over_stdio_and_tcp() {
         for method in ["mesh.check", "run.check"] {
             let t = whole(&mut s, method, json!({"session": big})).0;
             let ping = ("service.info", json!({}));
-            let c = cut(&mut s, &format!("{kind} {method}"), t, ping, |s, id| {
+            let c = cut_again(&mut s, &format!("{kind} {method}"), t, ping, |s, id| {
                 s.send(id, method, json!({"session": big}))
             });
             met &= c.met;
