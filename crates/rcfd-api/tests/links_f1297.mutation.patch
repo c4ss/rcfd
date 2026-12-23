@@ -1,10 +1,13 @@
-# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test links_f1297
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test links_f1297 l1_the_parent_is_the_folder_the_system_takes
 diff --git a/crates/rcfd-project/src/paths.rs b/crates/rcfd-project/src/paths.rs
-index 9812a42af..dad538161 100644
 --- a/crates/rcfd-project/src/paths.rs
 +++ b/crates/rcfd-project/src/paths.rs
-@@ -119,7 +119,7 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
-         Component::RootDir => Some(path.to_path_buf()),
+@@ -116,10 +116,10 @@
+ /// nowhere, or no name to take away (an empty path, a drive, a path that ends in `..`).
+ pub fn parent(path: &Path) -> Option<PathBuf> {
+     match path.components().next_back()? {
+-        Component::RootDir => Some(path.to_path_buf()),
++        Component::RootDir => None,
          Component::Normal(_) => {
              // only the last name matters: above `a/b`, `b` no link, is `a` wherever `a` leads
 -            if cfg!(unix) && path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {

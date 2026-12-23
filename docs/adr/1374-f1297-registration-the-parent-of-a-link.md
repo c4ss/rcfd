@@ -76,3 +76,8 @@ Done when every row is met on both systems and the four mutations are caught. Pa
 
 The tests were tried once on Windows while they were written: every row was met, and nothing was changed after it. They were not tried on Linux; the first hosted run is the registered one. M1 is a unit test beside `outside_sandbox`, L1 and U1 are in
 `crates/rcfd-api/tests/links_f1297.rs`, the others in `crates/rcfd-mcp/tests/links_f1297.rs`. Added to E1: the existing suites of `rcfd-project`, `rcfd-workspace` and `rcfd-mcp` on Linux, since D1 only acts there.
+
+## Amendment 2 (2026-12-23, while the registered runs were under way)
+
+A committed patch is checked by the lead's push run on Windows, where MU1 changes nothing: links are not followed there by design. The committed patch is therefore MU5: MU1, and a root without a parent, which L1 catches on both systems. MU1 to MU4 stay as registered and are run by
+themselves; MU5 is run on Windows. No limit is changed.
