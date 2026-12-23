@@ -143,3 +143,92 @@ Committed before the first flow run of these cases. E1 is `g` after 1 iteration 
 | M2 | 0.6278 | settles | 0.6400 | settles | warned |
 | M3-au0.7 | 0.8466 | settles | 0.8481 | settles | warned |
 | sector-au0.7 | 0.9156 | settles | 0.9085 | settles | silent |
+
+## Addendum 2: results of stage 1 (2026-12-23)
+
+**By the registered rule stage 1 does not separate the cases: D1 is missed, three of P silent against two allowed.** The work stops here; no product code was written. The estimate is nevertheless much better than today's rule, and one of the three misses is a wrong label of mine, not of the estimate. Whether stage 2 follows is the lead's decision, below.
+
+| Id | Limit | Measured (E1) | Met |
+|---|---|---|---|
+| V1 | within 0.01 of 1.0586, 1.4411 | 1.05865, 1.44114 | yes |
+| V2 | `<= 1e-5` | largest 8.7e-7 (`packed_bed`) | yes |
+| **D1** | at most 2 of 19 | **3**: ramps under a symmetry plane, 58 and 60 degrees at 0.1; channel sheared by 60 degrees at 0.001 | **no** |
+| D2 | 0 of 20 | 0; largest `g` 0.857 (the example fan), then 0.672 | yes |
+| D3 | at most 2 of 14 | 1: the ramp of 60 degrees at 0.2, `g` = 1.0002, which settles after 916 iterations | yes |
+| D4 | silent | 0.617 and 0.563 | yes |
+| H1 | at most 2 wrong, fewer than today's rule | **1 of 23**; today's rule 6 of 23 | yes |
+| K1 | `<= 30` iterations | 29 by the registered count `k0 + m`; 30 with the one for `F(0)` | yes |
+| K2 | reported | passage: 3.3 s for each iteration of the estimate with solves to 1e-9, against 3.1 s for an iteration of the run (S5 with `face_flux`); 0.9 s with the run's own tolerances, which are too loose, see below | - |
+
+**E10 is worse**: P 8 of 19 silent, N 0 wrong, H 3 of 23 wrong. It misses D1 too, so E1 stays the form that counts. Its 19 vectors are too few for the large passages.
+
+### The large passages, E1
+
+| Case | `g` after 19 | after 28 | after 40 (residual 1e-4 for G) | grows in ADR 1377 or 1393 by |
+|---|---|---|---|---|
+| G, default | 0.977 | 1.0344 | 1.0336 | 1.0278 at its solution |
+| C, capped | 0.970 | 1.0076 | 1.0071 | 1.0018 to 1.0022 |
+| G1, `n_mid = 1` | 1.022 | 1.0196 | 1.0288 | 1.012 |
+| C1, both | 0.926 | 1.0026 | 1.0015 | 1.0004 |
+| T, `trunc_te = 0.03` | 0.971 | 1.0267 | 1.0260 | 1.021 from 50 to 100 |
+| K7, `alpha_u = 0.7` | 1.143 | 1.157 | 1.160 | guard at 118 |
+| K6, `simple` | 1.168 | 1.141 | 1.147 | guard at 144 |
+| S5, viscosity 0.0025 | 1.005 | 1.039 | 1.040 | residual stands |
+| G with `face_flux` | 0.607 | 0.617 | 0.617 | settles |
+
+All are on the right side, and they are ordered as the measured growth is, with one exception (G1 after 40). The mesh is the only thing that differs between G and the coarse sector: 1.034 against 0.672, where the angle says 73.4 against 69.6.
+
+**S5 is this mode.** With `face_flux` its pressure residual falls from 1.8e-2 to 2.1e-10 in 1000 iterations and is still falling. The case's tolerance of 1e-10 is not reached within that cap, so "settles" holds in substance and not by the letter. It stays in P, and is warned.
+
+### The held-out set
+
+All but one of the 23 verdicts of addendum 1 came true. The guard stopped 9 runs, 5 stood still at residuals of 0.06 to 0.7 until 3000, 9 converged. Of the runs with `face_flux` all converged but one: the coarse passage M3 with `alpha_u = 0.7`, which needs more than 3000 iterations with either setting (5e-8 and falling). By the rule it does not count.
+
+- Wrong: the channel of 62 degrees at 0.005 (`g` 0.656, stopped by the guard at 60).
+- Today's rule is wrong on six: silent on the ramp of 50 degrees at 0.7, the symmetry ramp of 56 at 0.15 and the channel of 53 at 0.5; and it warns on the channel of 57 at 0.005 and the passages M3 and M2, which settle.
+- M3 and M2 are the sharpest test: the same passage, coarser, with steeper faces (81.8 degrees). `g` is 0.57 and 0.63. They converge after 1258 and 1344 iterations.
+
+On the design set today's rule is wrong on five cases it was meant for and that grow (the ramps of 55 degrees at 0.5 and 1, the two symmetry ramps, S5; K6 is `simple`, which it does not cover) and warns on five that settle (the sector three times, the ramp of 60 at 0.2, the channel at 0.001).
+
+### The three misses
+
+**The channel at 0.001 does not run away.** Its flow, run for the diagnosis, converges after 185 iterations. ADR 1393 only checks that SV306 is given there; I took the warning for a recorded behaviour. The estimate (0.327) is right about the flow and today's rule is wrong. The set was registered, so the miss counts as registered.
+
+**The two symmetry ramps at 0.1, and the held-out channel of 62 degrees, are real misses with one cause.** All three grow by the period-two mode: successive changes of the pressure have a product of -0.998 or below through nearly the whole growth. But the mode is not unstable at the start. It becomes so in the run:
+
+| `g` after | 1 | 10 | 20 | 30 | 40 | 50 iterations |
+|---|---|---|---|---|---|---|
+| ramp 58, 0.1 | 0.465 | 0.602 | 1.067 | 1.041 | 1.216 | 0.933 |
+| ramp 60, 0.1 | 0.435 | 0.433 | 1.192 | 0.920 | 1.009 | 0.876 |
+| channel 62, 0.005 | 0.656 | 0.931 | 0.884 | 1.100 | 1.043 | 1.161 |
+
+(After 10: 19 vectors, else 28.) Meanwhile the alternating part grows from the first iterations. So the growth passes through what the estimate leaves out, the answer of the convecting flux to the pressure swing. These three have the largest share of convection among the cases that grow. No estimate at the start with a frozen flux can see it; one iteration later in the run would.
+
+### What stage 2 would have to deal with
+
+1. **Cost.** The estimate costs as many iterations as registered, and their time is that of the run's own. For 138192 cells that is about 100 s on two threads here, for a million cells more than ten minutes. Too slow for `rcfd check`. Either it is confined to the cells around the steep faces, which nothing here has tested, or it is made only below a number of cells, or during the run and not before it.
+2. **The solves must be tight.** With the run's own tolerances the default passage gives 0.980 instead of 1.034 and would be silent. The small cases do not mind (1.3286 against 1.3277).
+3. **The number of vectors.** The passages need 25 to 28. C, C1 and G still say "settles" after 19 or 20. 28 was fixed beforehand and is just enough.
+4. **A miss stays a miss.** Where the estimate is silent the guard's advice (ADR 1393) remains the safety net.
+
+### Mutations and checks
+
+Both mutations are caught by the fast test: the flux not restored (linearity 2.5e-2 against 1e-5; the committed patch), `F(0)` not subtracted (`g` 0.478 against 1.0586). No file under `crates/*/src` changed, so the default bits are those of the base; `baseline_hashes` was not run.
+
+Deviations: four angles of H (amendment 2). The runs of the design set go to 60 vectors, those of the passages to 40 (E1) and 19 (E10).
+
+Size (actual): partial; 0; 3; 1; 400000
+
+### For the lead: the decision
+
+Taken literally the registration ends the work. The limit of D1 was a threshold of mine; the acceptance asks for "every case on the right side, or the ADR names those it does not", and they are named. Options:
+
+- **(a), recommended**: a stage 2 by amendment, with E1 as measured, today's rule replaced and not combined with it, and its own limits first for the question that is open: whether the estimate made on the cells around the steep faces alone gives the same verdicts.
+- (b) the estimate during the run, at iteration 20 and later, as SV301's watch does. It would also see the symmetry ramps. It comes after the start, so the acceptance would have to change.
+- (c) leave SV306 as it is and keep the harness as a tool.
+
+### For the lead: roadmap entries
+
+> F-1332: partial. ADR 1414, 2026-12-23: stage 1 measured, without product code, the growth factor of the period-two pressure mode with Arnoldi's method on the solver with its flux held fixed (29 iterations). Held-out set: 1 of 23 verdicts wrong, against 6 for today's SV306; every shipped case silent, every fan passage of ADR 1377 on the right side. The registered limit on the design set is missed (3 of 19 silent, 2 allowed), so no rule was built.
+
+> Gap: SV306 is still the rule of angle and Reynolds number. Silent under the estimate: symmetry ramps of 58 and 60 degrees at viscosity 0.1, whose mode turns unstable only in the run (a third label, the sheared channel at 0.001, was wrong: it converges). Open: the lead's word on stage 2, and a cheap form: the full estimate takes about 100 s for 138192 cells and needs tight solves.
