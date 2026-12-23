@@ -124,3 +124,40 @@ The family's text ends the same way. Where the file has a rotational pair, that 
 Z1 gets a sixth set-up, and its limit becomes 6 of 6: a region recipe over M without its pair, with the pair made by the case. Such a mesh is built with the case's pairs, so the reason must not call that pair the file's. The other limits stay.
 
 The category that can change is to stand in the roadmap note and stands in `docs/mcp-tools.md`: a run of a rotor passage on a mesh file with a free stream, and with no setting that decides earlier, had `external_aerodynamics` and now has `internal_flow_and_turbomachinery`, as its generator original has.
+
+## Addendum 1 (2026-12-23): results
+
+The table of K1 was written once by the code of 6cd356cb3 (a `git archive` with its own target folder): 240 rows, the tracked files and no other, committed in 4c77992ec before the run. Registered run on 4c77992ec: release, `CARGO_BUILD_JOBS=2`, at most two test threads, the target folder of this worktree alone; it compiled without a warning at the first attempt.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K1 | equal, every row | 240 of 240, none left out: 83 internal, 74 structural, 45 general, 30 external, 8 heat transfer | yes |
+| C1 | 3 of 3 | 3 of 3, `sources.frame.type = rotating_frame` | yes |
+| C2 | 3 of 3 | 3 of 3 | yes |
+| C3 | 3 of 3 | 3 of 3 | yes |
+| Z1 | 6 of 6 (amendment 2) | 6 of 6; two pairs of the case, four of the file | yes |
+| N1 | 9 of 9 | 9 of 9 | yes |
+| N2 | 2 of 2 | 2 of 2 | yes |
+| R1 | equal, 3 of 3; 2 of 2 | equal, 3 of 3 (7 patches; the zone `rotor` with 13332, 11536 and 4920 cells); 2 of 2 | yes |
+| V1 | as stated | as stated | yes |
+| D1 | 0 failed, files unedited | 8 programs, 0 failed; `baseline_hashes` 3 passed. `w48v_case_hashes` holds one ignored printing tool, so it checked nothing | yes |
+
+**Mutations**, on a scratch copy with its own target folder; each log names `rcfd-api` and `rcfd-workspace` as compiled there: MU1 by N1 (7 of 9) and N2; MU2 by N1 (4 of 9) and N2; MU3 by C3 and Z1 (0 of 6); MU4 by C2 (0 of 3), and by C3 and V1; MU5 by N1 (8 of 9); MU6 by K1 (222 of 240).
+6 of 6 caught, each by the rows named before the run.
+
+**Beside it**: clippy of `rcfd-io`, `rcfd-api` and `rcfd-workspace`, release, all targets, `-D warnings`: clean; `rcfd-api --lib` 169 and `rcfd-io --lib` 40 passed; after the two changes named below the new tests passed again (7, and K1), as did `errors_catalogue_adr0730` (5) and `native_mesh_f1087` (8); twelve test programs of `rcfd-mcp` on the canvas and on `docs/mcp-tools.md`: 0 failed at the end, where `canvas_process_f978` and `structural_run_f990` had first failed because the new target folder held no `rcfd.exe`; `docs_site` 2 of 2; `rustfmt --check` clean; every `*.mutation.patch` applies.
+
+**Deviations**: two changes after the registered run, neither of them to what the code does. The return type of `read_regions` got a name (`native_mesh::Regions`), because clippy calls the written-out one too complex; the mutations ran before that.
+The lines in `docs/mcp-tools.md` moved out of the section that `show_view_section_f1007` compares with a fixed text: they had made its `u1_section_otherwise_as_before` fail, which D1 does not list and the wider tests beside it showed. That test passes again, unedited.
+
+**Not run**: the hosted full gate; the Studio's e2e tests, since nothing of the Studio changed.
+
+Actual size: done; 0 further registrations; 0 heavy runs; 0 questions for the maintainer; the bytes read were not measured.
+
+**Decision by the rule: done.** Every row is met and every mutation is caught.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1366, 2026-12-23, done: flow_category gives internal_flow_and_turbomachinery for a case whose mesh file records the family axial_fan_sector, or holds a cell zone with the word rotor in its name together with a rotational periodic pair, of the file or made by the case's mesh.periodic_pairs; the reason names the zone, the pair and which of the two made it. It is tested where the generator axial_fan_sector was, so a built fan has the category of its original, and the generator test stays. All 240 shipped case files and run snapshots keep category and reason (table written by the code before); 9 of 9 look-alikes keep today's (a zone without a pair, a pair without a zone, a translational pair, rotorcraft and others); 6 of 6 mutations caught. What can change: a run of a rotor passage on a mesh file with a free stream, and with no setting that decides earlier, had external_aerodynamics and now has internal_flow_and_turbomachinery, as its generator original has; no shipped case is one.

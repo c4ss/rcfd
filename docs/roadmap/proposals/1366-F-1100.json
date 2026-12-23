@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1366",
+  "item": "F-1100",
+  "base": "6cd356cb38c64f29cf6e9650be701ffecde62e5b",
+  "status": "done",
+  "note": "ADR 1366, 2026-12-23, done: flow_category gives internal_flow_and_turbomachinery for a case whose mesh file records the family axial_fan_sector, or holds a cell zone with the word rotor in its name together with a rotational periodic pair, of the file or made by the case's mesh.periodic_pairs; the reason names the zone, the pair and which of the two made it. It is tested where the generator axial_fan_sector was, so a built fan has the category of its original, and the generator test stays. All 240 shipped case files and run snapshots keep category and reason (table written by the code before); 9 of 9 look-alikes keep today's (a zone without a pair, a pair without a zone, a translational pair, rotorcraft and others); 6 of 6 mutations caught. What can change: a run of a rotor passage on a mesh file with a free stream, and with no setting that decides earlier, had external_aerodynamics and now has internal_flow_and_turbomachinery, as its generator original has; no shipped case is one.",
+  "follow_ups": []
+}
