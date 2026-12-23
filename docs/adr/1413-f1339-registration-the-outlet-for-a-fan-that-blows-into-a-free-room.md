@@ -139,3 +139,19 @@ Two mutations act on this: MU1 (no rate of the frame in the swirl) must fail X1,
 - Below 22.8 Pa, nearer to the 15.6 Pa of the duct than to 30, the explanation itself is refuted: then the room's pressure does not stand at the edge of the jet. The same holds if the pressure on the ring of `zmin` at the edge of the jet differs from the room's by more than 3 Pa. Both are stated.
 
 **Details fixed here.** What is exchanged is the mean over the last 1000 iterations, taken every 10. A passage run ends at the first multiple of 500 from 2000 on at which it is settled, a room run likewise. The profile is laid on the rings of the room's mesh by shares of area.
+
+## Amendment 2 (2026-12-23): the set-up of X1, changed after its first results
+
+X1 missed its limits at first. No fan run was made, and **no limit is changed**. The set-up of the test and the way the profile is laid on the room's mesh were changed after I had seen these numbers:
+
+| Set-up of X1 | Error of the speeds | Error of the pressure |
+|---|---|---|
+| frame at 5 rad/s as registered, viscosity 0.1 m^2/s, 8 x 12 x 6 and 2 x 17 x 8 cells | 1.1 % (without the radial speed) | 172 % |
+| the same with 16 x 24 x 6 and 2 x 34 x 8 cells, the radial speed counted | 2.5 % | 39 % |
+| frame at 1 rad/s, same meshes | 0.4 % | 2.6 % |
+| the final set-up below | 0.14 % | 1.0 % |
+
+- **The miss at 5 rad/s is the upstream part, not the exchange.** Computed alone, with the exact pressure on its outlet, it has the same error in the speeds (0.02521 against 0.02521). The air moves at up to 4.6 m/s through that frame and its real swirl is 0.4 to 0.8 m/s, so small errors of the mesh weigh much. The frame now turns at 1 rad/s. The swirl is still wrong by up to 1 m/s without that term, so MU1 stays a sharp test. The passage of the fan has this kind of error too; ADR 1381 and ADR 1412 measure it as the false part of the torque, and X1 says nothing about it.
+- Viscosity 0.02 m^2/s in place of 0.1, which was not registered: at 0.1 the friction from a 0.1 % difference in the axial speed is of the size of the limit. Final meshes 16 x 32 x 6 and 2 x 50 x 8.
+- **The profile is laid on the rings with its slope**, and a ring that the jet covers in part takes the whole swirl with the smaller flow. With steps in place of slopes the swirl erred by 0.4 %; with the swirl thinned out as well, the factor of E2 for the angular momentum was 1.013 on the meshes of the fan, now 1.001. The fan runs use the same function.
+- The test starts and relaxes as the fan runs do: radial equilibrium first, then the mean of old and new pressure from the second round on. With the full pressure of the other side each time the errors changed sign from round to round and grew. This is a warning for the fan: the exchange need not come to rest in four rounds (E1).
