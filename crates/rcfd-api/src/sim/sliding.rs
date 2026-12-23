@@ -5,7 +5,8 @@
 //! With `mesh.generator = "annulus_3d_sector_cylindrical_interface"` (F-711, ADR 0646) the rotor sector turns against the
 //! stator sector of the same pitch through the periodic sliding interface of F-304 and F-704 (`rcfd_mesh::sliding_periodic`,
 //! `PeriodicSlidingInterface::mesh_turned`, `rcfd_fv::sliding_periodic`, `PimpleSolver::step_sliding_periodic`), any number
-//! of pitches, the rotor re-imaged by one pitch whenever its turned angle passes one.
+//! of pitches, the rotor re-imaged by one pitch whenever its turned angle passes one. A motion (`[mesh.sliding] motion`) may
+//! turn it either way (F-1327, ADR 1398: `mesh_turned_either_way`).
 //!
 //! With `mesh.generator = "box_2d"` (`periodic_x = true`; F-729, ADR 1035) the periodic channel is cut at `y = ly / 2`
 //! into a slider (the upper half) and a stator of the same period, and the slider slides along `+x` at
@@ -21,14 +22,16 @@ use rcfd_core::settings::Schema;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3;
 use rcfd_fv::motion_coupling::{step_implicit, RotationCoupling};
-use rcfd_fv::motion_mesh::{set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair};
+use rcfd_fv::motion_mesh::{
+    set_radial_inlet, step_explicit, MotionSource, Prescribed, SlidingJoin, SlidingPair, TimeFn,
+};
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sliding_periodic::{periodic_sliding_step, planar_slider_wall_conditions};
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::mesh::MeshTopology;
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
-use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, WRAP_A, WRAP_B};
+use rcfd_mesh::sliding_periodic::{reduced_either_way, PeriodicSlidingInterface, PeriodicSlidingMesh, WRAP_A, WRAP_B};
 use rcfd_mesh::{Mesh, Patch, PatchKind, Zone};
 use std::sync::Arc;
 
@@ -472,7 +475,83 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             format!("[mesh.sliding.planar] is for mesh.generator = \"{PLANAR_GENERATOR}\" only (the planar periodic slider, ADR 1035); remove the table"),
         ));
     }
+    // F-1327, ADR 1398 D4: only where nothing else is wrong, so that every value read below is one a run would take
+    if out.is_empty() {
+        out.extend(check_images(case, &generator, named.is_some()));
+    }
     out
+}
+
+/// The steps of a case that [`check_images`] looks at.
+const IMAGE_STEPS: usize = 100_000;
+
+/// A periodic rotor moves over at most one period in a step (ADR 0634 R2, ADR 1398 D2). Where the motion is known before the
+/// run, a constant speed or a prescribed motion with a fixed `solver.dt`, a case whose steps go further is refused at the key
+/// that gives the motion (F-1327, ADR 1398 D4). `generator` as [`check`] reads it.
+fn check_images(case: &Case, generator: &str, named: bool) -> Vec<Diagnostic> {
+    use crate::periodic_pairs as pp;
+    // a controlled step is not known before the run
+    if crate::timectl::requested(case) || get_f(case, "solver.max_courant") != 0.0 {
+        return Vec::new();
+    }
+    let period = if generator == PLANAR_GENERATOR {
+        Some(get_f(case, "mesh.lx"))
+    } else if generator != SECTOR_GENERATOR {
+        None
+    } else if named {
+        pp::names(case)
+            .iter()
+            .map(|n| format!("{}.{n}", pp::TABLE))
+            .find(|n| get_s(case, &format!("{n}.type")) == "rotational")
+            .map(|n| get_f(case, &format!("{n}.angle")).to_radians().abs())
+    } else {
+        Some(get_f(case, "mesh.sector_angle").to_radians())
+    };
+    let Some(period) = period.filter(|p| p.is_finite() && *p > 0.0) else {
+        return Vec::new();
+    };
+    let constant = |key: String| -> Option<(String, TimeFn<f64>)> {
+        let speed = get_f(case, &key);
+        Some((key, Box::new(move |t| speed * t)))
+    };
+    let motion = get_s(case, MOTION);
+    let turned = if generator == PLANAR_GENERATOR {
+        constant(format!("{PLANAR}.slide_velocity"))
+    } else if motion.is_empty() {
+        constant("mesh.sliding.angular_velocity".into())
+    } else {
+        crate::motions::prescribed_angle(case, &motion)
+    };
+    let Some((key, turned)) = turned else {
+        return Vec::new();
+    };
+    let (dt, end) = (get_f(case, "solver.dt"), get_f(case, "solver.end_time"));
+    let (mut t, mut image) = (0.0, 0);
+    for _ in 0..IMAGE_STEPS {
+        if t >= end - 1e-12 {
+            break;
+        }
+        let (d, last) = super::fixed_step(t, dt, end);
+        t += d;
+        let x = turned(t);
+        let Ok((k, _)) = reduced_either_way(x, period) else {
+            return vec![at(
+                &key,
+                format!("the rotor's position at t = {t} s is {x}: it must be finite"),
+            )];
+        };
+        if (k - image).abs() > 1 {
+            return vec![at(
+                &key,
+                format!("the step of {d} s to t = {t} s moves the rotor over {} periods of {period}; a periodic rotor moves over at most one in a step (ADR 0634, ADR 1398): choose a smaller solver.dt or a slower motion", (k - image).abs()),
+            )];
+        }
+        image = k;
+        if last {
+            break;
+        }
+    }
+    Vec::new()
 }
 
 /// `solver.time_scheme = "bdf2"` with what is not checked with it (F-1047, ADR 1286, ADR 1308 D2); the registry condition

@@ -984,7 +984,8 @@ impl MeshTechnique for SlidingJoin {
                     return Err("the sliding join: walls on the shaft are for the full annulus (ADR 1263)".into());
                 }
                 let turned = turn.angle;
-                let mut new = iface.mesh_turned(turned).map_err(|e| e.to_string())?;
+                // F-1327, ADR 1398 D3: a motion may turn the sector either way
+                let mut new = iface.mesh_turned_either_way(turned).map_err(|e| e.to_string())?;
                 new.set_edge_cut(s.settings.edge_cut);
                 let n = new.n_rotor_cells();
                 zoned(&mut new.mesh, n)?;
