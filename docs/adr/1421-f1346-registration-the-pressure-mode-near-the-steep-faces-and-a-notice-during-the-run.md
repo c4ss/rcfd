@@ -241,3 +241,9 @@ An estimate before the run must see the whole mesh, or be cut by another rule th
 ### For the lead: roadmap entries
 
 > F-1346: done. ADR 1421, 2026-12-23: a steady simple or simplec run says once, with a warning event and a log line, that its pressure swings with a period of two iterations and grows: the iteration, the cell, the nearest patch and the cure, solver.velocity_correction = "face_flux". Right on all 38 held-out cases that count; the ramps of 58 and 60 degrees at 0.1 are noticed at 61 and 37, before the guard; no shipped or settling case; results, exit codes and hashes unchanged. The estimate of ADR 1414 on the cells around the steep faces was measured and refused: wrong on 17 of 55 labelled cases against 11 for today's SV306, because on the fan passages the mode sits in cells of 30 to 45 degrees and not on the steep faces. SV306 stays as it is.
+
+## Addendum 3 (2026-12-23): on the batch of today
+
+The branch holds a merge of `lead-batch20-1223` (98db5b713); F-1340's watch stands beside this one. T3 and U1 above ran with the shipped C-grid fan of 3cf34367b. Since b1bbf6018 (F-1267) that case has another mesh; on the merged tree it converges after 352 iterations without a notice. The base was not run again for it.
+
+`steep_faces_f1316` s1 fails on the merged tree: it asks for at least 7 shipped cases with steep faces and finds 6, because the new C-grid mesh has none of 55 degrees. The cause is that change of the case, not F-1346; the test is not edited.
