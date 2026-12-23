@@ -56,8 +56,13 @@ pub fn message(tool: &str, rel: &str) -> String {
     )
 }
 
-/// `p` with `.` dropped and `..` removing one component (never above the root), separators `/` and `\` alike.
+/// `p` with `.` dropped and `..` removing one component by name (never above the root), separators `/` and `\` alike.
 fn normalize(p: &str) -> PathBuf {
+    without_parents(p, |_| None)
+}
+
+/// [`normalize`] with each `..` as `up` takes it, by name where `up` has no answer.
+fn without_parents(p: &str, up: impl Fn(&Path) -> Option<PathBuf>) -> PathBuf {
     let plain = rcfd_project::paths::strip_verbatim(p).unwrap_or_else(|| p.to_string());
     let plain = if cfg!(windows) { plain } else { plain.replace('\\', "/") };
     let mut out = PathBuf::new();
@@ -67,7 +72,12 @@ fn normalize(p: &str) -> PathBuf {
             Component::CurDir => {}
             Component::ParentDir => {
                 if out.components().count() > roots {
-                    out.pop();
+                    match up(&out) {
+                        Some(p) => out = p,
+                        None => {
+                            out.pop();
+                        }
+                    }
                 }
             }
             Component::Prefix(_) | Component::RootDir => {
@@ -128,6 +138,24 @@ fn guarded(file: &Path, root: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// `path` from a root of its own: with a drive and no slash (Windows) it starts from the working folder of that drive, which is
+/// `cwd` when that lies on it, else the hook's own.
+fn from_drive(path: PathBuf, cwd: &Path) -> PathBuf {
+    let mut rest = path.components();
+    let Some(Component::Prefix(drive)) = rest.next() else {
+        return path;
+    };
+    if path.has_root() {
+        return path;
+    }
+    match cwd.components().next() {
+        Some(Component::Prefix(c)) if cwd.has_root() && c.as_os_str().eq_ignore_ascii_case(drive.as_os_str()) => {
+            cwd.join(rest.as_path())
+        }
+        _ => std::path::absolute(&path).unwrap_or(path),
+    }
+}
+
 /// The hook's answer to the input `input` (the bytes Claude Code writes on stdin). `folder` is the hook's argument and
 /// `env_dir` the environment's `CLAUDE_PROJECT_DIR`; the project folder is the first of them that is given and not empty,
 /// else the input's `cwd`.
@@ -173,11 +201,14 @@ pub fn decide(input: &[u8], folder: Option<&str>, env_dir: Option<&str>) -> Outc
     } else {
         Path::new(cwd.unwrap_or(dir)).join(path)
     };
-    let file = normalize(&joined.to_string_lossy());
-    let hit = guarded(&file, &root).or_else(|| {
-        let (f, r) = (resolved(&file)?, resolved(&root)?);
-        guarded(&f, &r)
-    });
+    let joined = from_drive(joined, Path::new(cwd.unwrap_or(dir)));
+    let text = joined.to_string_lossy();
+    let file = normalize(&text);
+    let real = |f: &Path| guarded(&resolved(f)?, &resolved(&root)?);
+    // F-1297 (ADR 1374 D5): the tool may take `..` out by name before it opens the file, or leave that to the system
+    let hit = guarded(&file, &root)
+        .or_else(|| real(&file))
+        .or_else(|| real(&without_parents(&text, rcfd_project::paths::parent)));
     match hit {
         Some(rel) => Outcome {
             code: REFUSE,

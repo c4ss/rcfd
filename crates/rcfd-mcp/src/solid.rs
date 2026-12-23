@@ -75,20 +75,17 @@ fn analysis_name(setup: &SolidSetup) -> &'static str {
     }
 }
 
-/// `path` with its `.` and `..` components resolved by name (the case's relative files, such as `../mesh.msh`, are
-/// checked where they lead). Only the name of a folder is taken away: at a root `..` stays there, and above the start of a
-/// relative path each `..` is kept (F-1306, ADR 1375 D2).
+/// `path` with its `.` and `..` components taken out as the system does (the case's relative files, such as `../mesh.msh`,
+/// are checked where they lead): [`rcfd_project::paths::parent`]. A `..` without an answer there, above the start of a
+/// relative path (F-1306, ADR 1375 D2) or after a link that leads nowhere, is kept, and the sandbox refuses it.
 fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {
             Component::CurDir => {}
-            Component::ParentDir => match out.components().next_back() {
-                Some(Component::Normal(_)) => {
-                    out.pop();
-                }
-                Some(Component::RootDir) => {}
-                _ => out.push(".."),
+            Component::ParentDir => match rcfd_project::paths::parent(&out) {
+                Some(p) => out = p,
+                None => out.push(".."),
             },
             other => out.push(other.as_os_str()),
         }

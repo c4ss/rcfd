@@ -115,8 +115,8 @@ fn bounds(mesh: &Mesh) -> Option<([f64; 3], [f64; 3])> {
 }
 
 /// Where a case's mesh file is, confined to the project (ADR 0187 M2): `file` as the case writes it, joined to the
-/// case's folder `base` when relative (as `build_mesh` joins it) and normalised (`.` dropped, `..` removing one
-/// component, refused when it would leave the project root), then checked with `rcfd_project::paths::resolve_in` (no
+/// case's folder `base` when relative (as `build_mesh` joins it) and normalised (`.` dropped, `..` taken as the system
+/// takes it, [`rcfd_project::paths::parent`], refused when it would leave the project root), then checked with `rcfd_project::paths::resolve_in` (no
 /// links, no drive or stream syntax). An absolute name must lie under the root. Returns the path and its
 /// project-relative form, or the reason of the refusal.
 pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBuf, String), String> {
@@ -129,9 +129,7 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
             normalise(given).ok_or_else(outside)?
         };
         let rel = full.strip_prefix(root).map_err(|_| outside())?;
-        rel.components()
-            .map(|c| c.as_os_str().to_string_lossy().into_owned())
-            .collect()
+        names(rel)
     } else {
         let base_rel = base.strip_prefix(root).map_err(|_| outside())?;
         let mut parts: Vec<String> = Vec::new();
@@ -140,9 +138,16 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
                 Component::Normal(s) => parts.push(s.to_string_lossy().into_owned()),
                 Component::CurDir => {}
                 Component::ParentDir => {
-                    if parts.pop().is_none() {
+                    let at = parts.iter().fold(root.to_path_buf(), |p, s| p.join(s));
+                    let up = if parts.is_empty() {
+                        None
+                    } else {
+                        rcfd_project::paths::parent(&at)
+                    };
+                    let Some(rel) = up.as_deref().and_then(|p| p.strip_prefix(root).ok()) else {
                         return Err(format!("mesh.file = {file:?} leaves the project folder"));
-                    }
+                    };
+                    parts = names(rel);
                 }
                 Component::Prefix(_) | Component::RootDir => return Err(outside()),
             }
@@ -157,25 +162,27 @@ pub fn resolve_mesh_file(root: &Path, base: &Path, file: &str) -> Result<(PathBu
     Ok((path, rel))
 }
 
-/// `p` without `.` and `..` components (`None` when a `..` would go above the start).
+/// The names of the relative path `rel`.
+fn names(rel: &Path) -> Vec<String> {
+    rel.components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect()
+}
+
+/// `p` without `.` and `..` components (`None` when a `..` would go above the start, or has no answer of
+/// [`rcfd_project::paths::parent`]).
 fn normalise(p: &Path) -> Option<PathBuf> {
     let mut out = PathBuf::new();
-    let mut depth = 0usize;
     for c in p.components() {
         match c {
             Component::Prefix(_) | Component::RootDir => out.push(c.as_os_str()),
             Component::CurDir => {}
             Component::ParentDir => {
-                if depth == 0 {
-                    return None;
-                }
-                out.pop();
-                depth -= 1;
+                // nothing but a root left
+                out.file_name()?;
+                out = rcfd_project::paths::parent(&out)?;
             }
-            Component::Normal(s) => {
-                out.push(s);
-                depth += 1;
-            }
+            Component::Normal(s) => out.push(s),
         }
     }
     Some(out)

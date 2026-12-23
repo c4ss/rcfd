@@ -71,3 +71,8 @@ Done when every row is met on both systems and the four mutations are caught. Pa
 - `rcfd run`, `restart` and `check` with `--root` are not on main; they are looked at on the branch of F-1296.
 - A link turned between the check and the opening.
 - macOS is not run; the rule of `parent` is for every Unix.
+
+## Amendment 1 (2026-12-23, before the registered runs)
+
+The tests were tried once on Windows while they were written: every row was met, and nothing was changed after it. They were not tried on Linux; the first hosted run is the registered one. M1 is a unit test beside `outside_sandbox`, L1 and U1 are in
+`crates/rcfd-api/tests/links_f1297.rs`, the others in `crates/rcfd-mcp/tests/links_f1297.rs`. Added to E1: the existing suites of `rcfd-project`, `rcfd-workspace` and `rcfd-mcp` on Linux, since D1 only acts there.
