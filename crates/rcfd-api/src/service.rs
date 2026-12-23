@@ -1840,6 +1840,9 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
             }
+            if self.ended_by_runaway(s, sim) {
+                return;
+            }
             let ran_away = lock(sim).turbulence_runaway().filter(|r| r.step == step.index).cloned();
             if let Some(r) = ran_away {
                 // F-1340, ADR 1415: said once, as `runctl::drive` does
@@ -1866,6 +1869,18 @@ impl Service {
                 return;
             }
         }
+    }
+
+    /// Ends the session's run as the steady divergence guard does when `turbulence.stop_on_runaway` ended it (F-1349, ADR 1425 D5).
+    fn ended_by_runaway(&self, s: &Session, sim: &Mutex<Simulation>) -> bool {
+        let Some(m) = lock(sim).turbulence_stop().map(|r| r.message()) else {
+            return false;
+        };
+        lock(&s.inner).log.push_back(format!("error: {m}"));
+        // the event first: a caller that waits for the state then finds it
+        self.events.emit(&s.id, "error", json!({"message": m}));
+        s.set_state(RunState::Failed(m));
+        true
     }
 
     fn record(&self, s: &Session, step: &crate::sim::StepSummary) {
@@ -1920,7 +1935,7 @@ impl Service {
             self.record(&s, &step);
         }
         let done = lock(&sim).is_done();
-        if done {
+        if done && !self.ended_by_runaway(&s, &sim) {
             let converged = {
                 let g = lock(&sim);
                 g.is_converged() || !g.is_steady()

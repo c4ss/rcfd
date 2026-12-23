@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_stop_f1349 s1_the_annulus_ends_at_step_23
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index 0e2867b9b..de2c6e060 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -3610,8 +3610,7 @@ impl Simulation {
+     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
+     /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
+     pub fn diverged(&self) -> bool {
+-        self.range_stop
+-            || self.steady_diverged.is_some()
++        self.steady_diverged.is_some()
+             || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
+     }
+ 

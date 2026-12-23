@@ -123,7 +123,8 @@ within one launch) and `wall_s`. Events:
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
-  `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`),
+  `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`;
+  both: `turbulence_range`, below),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
@@ -167,7 +168,12 @@ Reynolds stress model and the quantities of a plugin only a value that is not fi
   `message`. The report page, `rcfd run` and `status_json` have it too.
 
 The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
-see it**. The message names `turbulence.convection` when the case uses a scheme without a limiter there
+see it**. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
+`diverged`, exit code 6 and the sentence as its `reason`; there is no `warning` event then, and `divergence` has
+`kind = "turbulence_range"` with `quantity`, `iteration` or `step`, `cell`, `position`, `value`, `limit` and `last_good`. If the
+same step ends with a message of its own, such as that of a divergence guard, that message stays. A session of the service ends as
+`failed` with the sentence. The coarse pre-solve of `initial.method` ignores the key. A run in range gives the same results with
+and without it. The message names `turbulence.convection` when the case uses a scheme without a limiter there
 (rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
 
 ### A steady run whose pressure swings (ADR 1421)

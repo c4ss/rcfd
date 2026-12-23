@@ -1567,6 +1567,8 @@ pub struct Simulation {
     standing: crate::rotor_outlet::Standing,
     /// The watch of the turbulence quantities (F-1340, ADR 1415).
     range: crate::turbulence_range::RangeWatch,
+    /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
+    range_stop: bool,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -2907,6 +2909,7 @@ impl Simulation {
             growth: Default::default(),
             standing: Default::default(),
             range: Default::default(),
+            range_stop: false,
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -3616,9 +3619,12 @@ impl Simulation {
         self.failure.as_deref()
     }
 
-    /// Whether the PIMPLE/PISO divergence guard (ADR 0067) or the steady divergence guard (ADR 0077) stopped the run.
+    /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
+    /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
     pub fn diverged(&self) -> bool {
-        self.steady_diverged.is_some() || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
+        self.range_stop
+            || self.steady_diverged.is_some()
+            || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
     }
 
     /// Steady divergence guard state (ADR 0077), `None` for engines it does not observe.
@@ -3693,6 +3699,18 @@ impl Simulation {
     /// iteration (steady) or step, outer iteration and stage (transient), `cell`, `position`, `value`, `limit`, `last_good`.
     pub fn divergence_json(&self) -> Option<serde_json::Value> {
         let num = |x: f64| serde_json::Number::from_f64(x).map_or(serde_json::Value::Null, serde_json::Value::Number);
+        if let Some(r) = self.turbulence_stop() {
+            let (solver, at) = if self.is_steady() {
+                ("steady", "iteration")
+            } else {
+                ("transient", "step")
+            };
+            return Some(serde_json::json!({
+                "solver": solver, "kind": "turbulence_range", "quantity": r.quantity, at: r.step, "cell": r.cell,
+                "position": r.position.map(num), "value": num(r.value), "limit": num(r.limit),
+                "last_good": r.step.saturating_sub(1),
+            }));
+        }
         let cc = self.geom.mesh.cell_centres();
         let pos = |c: Option<usize>| c.filter(|&c| c < cc.len()).map(|c| cc[c].map(num));
         if let Some(d) = &self.steady_diverged {
@@ -4182,6 +4200,11 @@ impl Simulation {
         st.model.initialize_from_nut(old.model.nut());
         self.turb = Some(st);
         self.case = new_case.clone();
+        if std::mem::take(&mut self.range_stop) {
+            // F-1349, ADR 1425 D7: the session goes on with a new watch
+            self.range = Default::default();
+            self.failure = None;
+        }
         self.done = false;
         self.converged = false;
         self.stop_reason = None;
@@ -5346,7 +5369,7 @@ impl Simulation {
         self.done = summary.done;
         self.converged = summary.converged;
         self.watch_growth(&summary);
-        self.watch_range(&summary);
+        self.watch_range(&mut summary);
         self.watch_pressure_mode(&summary);
         self.last = Some(summary);
         summary
@@ -5393,13 +5416,21 @@ impl Simulation {
     }
 
     /// F-1340, ADR 1415: looks at the turbulence quantities after an iteration or step and hands out one warning when one of them
-    /// has left its range. Nothing is changed in the run.
-    fn watch_range(&mut self, step: &StepSummary) {
+    /// has left its range. Nothing is changed in the run, unless `turbulence.stop_on_runaway` ends it here (F-1349, ADR 1425);
+    /// a step that already ends with a message of its own keeps it.
+    fn watch_range(&mut self, step: &mut StepSummary) {
         let mut range = std::mem::take(&mut self.range);
         if let Some(t) = &self.turb {
             if range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index) {
                 range.advise(crate::turbulence_range::unlimited_scheme(&self.case));
-                if let Some(r) = range.found() {
+                let own =
+                    self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+                if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {
+                    (step.done, step.converged) = (true, false);
+                    (self.done, self.converged, self.range_stop) = (true, false, true);
+                    self.stop_reason = Some(r.message());
+                    self.failure = Some(r.message());
+                } else if let Some(r) = range.found() {
                     let mut w = r.to_json();
                     w["kind"] = json!("turbulence_range");
                     self.landing_warnings.push(w);
@@ -5412,6 +5443,11 @@ impl Simulation {
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
     pub fn turbulence_runaway(&self) -> Option<&crate::turbulence_range::Runaway> {
         self.range.found()
+    }
+
+    /// The runaway with which `turbulence.stop_on_runaway` ended this run (F-1349, ADR 1425).
+    pub fn turbulence_stop(&self) -> Option<&crate::turbulence_range::Runaway> {
+        self.range.found().filter(|_| self.range_stop)
     }
 
     /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction and hands

@@ -1826,6 +1826,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("upwind", CONVECTION_SCHEMES).doc("Convection scheme of k and epsilon"),
         )
         .field(
+            "stop_on_runaway",
+            Schema::boolean(false)
+                .doc("End the run at the first iteration or step at which k, omega, epsilon or nuTilda is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (F-1349, ADR 1425). false (default) = the run goes on and says so")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "relax",
             Schema::float(0.7)
                 .range(0.05, 1.0)
