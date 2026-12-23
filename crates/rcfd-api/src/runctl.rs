@@ -183,6 +183,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
     let facts = facts.unwrap_or(crate::rules::SimFacts {
         lag: None,
         unlimited_linear_upwind: false,
+        steep: None,
     });
     let rules = crate::rules::setup_diagnostics(case, &facts, &mesh, &q);
     let code = if !q.is_ok() {
