@@ -6,7 +6,7 @@ ADR: 1405
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): done; 0; 0; 0; 217365
+Size (lead): done; 0; 0; 0; 181798
 
 Written down by the agent from the lead's message, which gave the task as text and not as a file. The size line and the reading list are the agent's.
 
@@ -20,7 +20,6 @@ Written down by the agent from the lead's message, which gave the task as text a
 - docs/process/agent-rules.md 14341
 - docs/adr/1380-f1311-registration-the-integration-tests-on-linux.md 14336
 - docs/adr/0137-linux-gate-platform-values.md 14738
-- docs/adr/0143-job48i-native-runner-start-unix-zombies-linux-known-misses.md 35567
 - crates/rcfd-mesh/src/tetmesh.rs 59858
 - crates/rcfd-mesh/src/surface_remesh.rs 30180
 - crates/rcfd-mesh/src/quality.rs 18304
