@@ -78,3 +78,12 @@ Mutations: MU1 (committed) a missing `check.json` is read as an empty list (P5, 
 ## What is not covered
 
 The cost of the computed rules per case in process is not limited; `rcfd study` pays the same (ADR 1400). Runs on a remote site: the design tools never name one.
+
+## Amendment 1, 2026-12-23, written after the first run at the commit "F-1334: format" and before the corrected one
+
+T gave 3 of 5. No limit and no product code changes. Both failures are in E4 (P2) and come from the test.
+
+- **The comparison value was wrong.** `rcfd check --json` prints over several lines, and the test's helper took the first line that is JSON by itself. For a bad mesh that is the text of a mesh error, so the helper found no rules where `rcfd check` shows SV011 and SV306. The reply had both. The helper reads the whole output now, and refuses one without `rules`. The same helper in `point_rules_f1329.rs` never meets such a mesh; it is not changed.
+- **The text of the record was assumed wrongly.** A mesh of 86 degrees fails the quality check, whose text (`mesh error: ...`) comes before that of the rule, on the base too. The test expects that text now. No other rule of error level reaches a run: the case refuses them when it is read (ADR 1390 amendment 1; SV007 tried here by hand).
+
+Not reached in the first run: E6, E7 in process and the end of E4. All rows are judged by the corrected run.

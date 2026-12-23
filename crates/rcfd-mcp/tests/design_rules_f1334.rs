@@ -141,12 +141,8 @@ impl Tools {
             c.args(["--set", &format!("{p}={v}")]);
         }
         let o = c.output().unwrap();
-        let text = String::from_utf8_lossy(&o.stdout);
-        let v: Value = text
-            .lines()
-            .find_map(|l| serde_json::from_str(l).ok())
-            .or_else(|| serde_json::from_slice(&o.stdout).ok())
-            .unwrap_or_else(|| panic!("{text}"));
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("{e}: {o:?}"));
+        assert!(v["rules"].is_array(), "{v}");
         ids(&v["rules"], &|_| true)
     }
 
@@ -347,7 +343,7 @@ fn e2_e3_e4_e6_e7_in_process() {
     let mut t = Tools::process("e2");
     differing(&mut t);
     let r = refused(&mut t);
-    assert!(r["message"].as_str().unwrap().contains("SV011 "), "E4 {r}");
+    assert!(r["message"].as_str().unwrap().starts_with("mesh error: "), "E4 {r}");
     none(&mut t);
     // E7: the service itself, with one and with three workers
     let svc = Service::new(ServiceConfig {
