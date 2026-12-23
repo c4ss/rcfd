@@ -5,7 +5,7 @@
 
 mod f1317;
 
-use f1317::{bulk, cavity, held, lacking, mixing, piso, simplec, small_rotating, FAN, TARGET, TOTAL};
+use f1317::{bulk, cavity, held, lacking, piso, simplec, small_rotating, FAN, TARGET, TOTAL};
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
@@ -160,6 +160,7 @@ fn is_new(name: &str) -> bool {
         "frozen.",
         "lumped.",
         "correctors.",
+        "mixing.",
     ];
     groups.iter().any(|g| name.starts_with(g))
 }
@@ -237,11 +238,25 @@ fn n1_n2_every_new_section_is_needed_and_checked() {
         "frozen.",
         "lumped.",
         "correctors.",
+        "mixing.",
     ];
     assert!(
         groups.iter().all(|g| needed.iter().any(|n| n.contains(g))),
         "{needed:?}"
     );
+}
+
+/// BR (ADR 1395 amendment 3): with `solver.bulk_velocity` the ratio is read where the driver is not parallel to a wall, so it is
+/// in the file.
+#[test]
+fn br_the_wall_pressure_of_an_oblique_driver_needs_the_ratio() {
+    let of = |id: &str| {
+        let (_, t) = held().into_iter().find(|c| c.0 == id).unwrap();
+        let all = controls(id, &t, 12);
+        all.into_iter().find(|x| x.0 == "lagged.body_ratio").unwrap().1
+    };
+    assert!(of("bulk velocity, oblique"));
+    assert!(!of("bulk velocity simplec"), "parallel to both walls: nothing to read");
 }
 
 /// N1 for `correctors.mode`: the estimate after the file starts from it. The growth monitor in the file is set, so that the
@@ -326,7 +341,6 @@ fn r1a_a_file_that_lacks_a_state_says_so() {
             "scalar" | "chemistry" => "scalars or species",
             "p1 radiation" => "P1 model",
             "two-way particles" => "two-way particles",
-            "mixing plane" => "mixing plane",
             _ => "electric potential",
         };
         for (said, names, exists) in stopped_and_ended(&t, &dir) {
@@ -359,17 +373,11 @@ const PISTON: &str = "[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 2\nlx = 1.0\
 #[test]
 fn r1b_a_run_that_cannot_be_continued_gives_the_reason() {
     let dir = tmp("refused");
-    let pimple = "algorithm = \"pimple\"\nn_outer = 2\nconvection = \"upwind\"\ndt = 0.02\nend_time = 1000.0\n";
     for (id, t, word) in [
         (
             "scalar, closed",
             cavity(&simplec(), "[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\n"),
             "fixed value",
-        ),
-        (
-            "transient mixing plane",
-            mixing(pimple, "transient_coupled = true\n"),
-            "mixing plane",
         ),
         ("dynamic mesh", PISTON.to_string(), "dynamic mesh"),
     ] {

@@ -25,6 +25,9 @@ pub fn piso(extra: &str) -> String {
     )
 }
 
+/// A transient run with two outer iterations.
+pub const PIMPLE: &str = "algorithm = \"pimple\"\nn_outer = 2\nconvection = \"upwind\"\ndt = 0.02\nend_time = 1000.0\n";
+
 pub fn rotating(solver: &str, more: &str) -> String {
     format!(
         "[mesh]\ngenerator = \"annulus_3d_sector_cylindrical_interface\"\nnx = 24\nny = 6\nnx_right = 20\nny_right = 6\nsector_angle = 60.0\nnz = 3\nnz_right = 3\nr_in = 1.0\nr_interface = 1.5\nr_out = 2.0\nlz = 0.5\n\
@@ -93,6 +96,13 @@ pub fn held() -> Vec<(&'static str, String)> {
         ("rotating frame", rotating(&simplec(), "")),
         ("bulk velocity simplec", bulk(&simplec())),
         ("bulk velocity simple", bulk(&simple())),
+        ("bulk velocity, oblique", bulk(&format!("{}bulk_direction = [1.0, 0.2, 0.0]\n", simplec()))),
+        ("mixing plane", mixing(&simplec(), "")),
+        ("mixing plane, every 5", mixing(&simplec(), "every = 5\n")),
+        ("transient mixing plane, pimple", mixing(PIMPLE, "transient_coupled = true\n")),
+        ("transient mixing plane, pimple, every 5", mixing(PIMPLE, "transient_coupled = true\nevery = 5\n")),
+        ("transient mixing plane, piso", mixing(&piso(""), "transient_coupled = true\n")),
+        ("transient mixing plane, piso, every 5", mixing(&piso(""), "transient_coupled = true\nevery = 5\n")),
         ("buoyancy", buoyant(&simplec())),
         ("body force", channel(V_IN, P_OUT, "nu = 0.1\nbody_force = [0.0, -1.0, 0.0]", &simplec(), "")),
         ("pseudo control ser", pseudo("ser")),
@@ -178,7 +188,6 @@ pub fn lacking() -> Vec<(&'static str, String)> {
         ("chemistry", chemistry(&m, &t, 0.0, 0.1, "")),
         ("p1 radiation", radiation("p1")),
         ("two-way particles", plug()),
-        ("mixing plane", mixing(&simplec(), "")),
         ("electric potential", electric()),
     ]
 }

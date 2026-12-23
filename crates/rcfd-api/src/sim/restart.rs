@@ -66,6 +66,10 @@ const CORRECTORS: Missing = (
     "the state of solver.corrector_control",
     "solver.n_correctors and a new estimate",
 );
+const MIXING: Missing = (
+    "the exchanged values of the mixing plane",
+    "those of the boundary conditions",
+);
 const COMPONENTS: Missing = ("the relaxed values of the components", "their first evaluation");
 
 /// The words for the user: each state with what it starts from.
@@ -202,8 +206,6 @@ impl Simulation {
         }
         let why = if self.dynmesh.is_some() {
             "the mesh has moved, and a continued run starts on the mesh of the case (dynamic mesh)"
-        } else if !steady && self.mixing.is_some() {
-            "it would lack the exchanged values of the mixing plane, and a transient run that starts them anew takes another course"
         } else if steady && self.scalars.is_some() && crate::scalars::any_without_fixed_value(&self.case) {
             "it would lack a scalar or species without a fixed value on any boundary, whose level only its start sets"
         } else {
@@ -216,7 +218,7 @@ impl Simulation {
     /// without them (ADR 1395, row C).
     fn not_held(&self) -> Vec<Missing> {
         let steady = matches!(self.engine, Engine::Steady(_));
-        if self.turb.is_some() || !(steady || self.mixing.is_some()) {
+        if self.turb.is_some() || !steady {
             return Vec::new();
         }
         let species = if self.chem.is_some() {
@@ -232,13 +234,6 @@ impl Simulation {
             ),
             (self.electric.is_some(), ("the electric potential", "its initial value")),
             (self.two_way.is_some(), ("the sources of the two-way particles", "zero")),
-            (
-                self.mixing.is_some(),
-                (
-                    "the exchanged values of the mixing plane",
-                    "those of the boundary conditions",
-                ),
-            ),
         ]
         .into_iter()
         .filter_map(|(is, what)| is.then_some(what))
@@ -331,6 +326,16 @@ impl Simulation {
             }
             _ => {}
         }
+        let completed = match &self.engine {
+            Engine::Steady(s) => s.history.len(),
+            Engine::Transient(s) => s.history.len(),
+            _ => 0,
+        };
+        if let Some(m) = &self.mixing {
+            for (section, v, n) in m.restart_state(completed) {
+                add(section.into(), MIXING, v, n);
+            }
+        }
         if let Some(c) = &self.components {
             for (name, v) in c.restart_state() {
                 add(format!("lumped.{name}"), COMPONENTS, v, 1);
@@ -380,6 +385,15 @@ impl Simulation {
         for (section, v) in file.found {
             if let (Some(name), Some(c)) = (section.strip_prefix("lumped."), &mut self.components) {
                 c.restore_state(name, v[0]);
+                continue;
+            }
+            if let (true, Some(m)) = (section.starts_with("mixing."), &mut self.mixing) {
+                let (u, p, completed) = match &mut self.engine {
+                    Engine::Steady(s) => (&mut s.u, &mut s.p, s.history.len()),
+                    Engine::Transient(s) => (&mut s.u, &mut s.p, s.history.len()),
+                    _ => continue,
+                };
+                m.restore_state(&self.geom, u, p, completed, &section, &v);
                 continue;
             }
             match &mut self.engine {
