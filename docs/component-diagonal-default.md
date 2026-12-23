@@ -59,6 +59,26 @@ top at high Reynolds number.
 | SST flat plate with a `Symmetry` run-up upstream of the leading edge (wall-resolved cells on the symmetry plane) | not converged in 14000 iterations, Cf at x = 0.97 12 to 13 percent low | converges in 594 / 1863 iterations |
 | SST flat plate, `Symmetry` top only (ADR 0070 meshes) | reference | Cf(x = 0.97) changes by -1e-6 (coarse) and < 1e-6 (medium) relative |
 
+## Steady channels and ramps under a symmetry plane (F-1331, ADR 1403, 2026-12-23)
+
+Laminar, viscosity 0.1, inlet speed 1, `simplec` with `face_flux`, both tolerances 1e-10. With `averaged` every run stood still
+(pressure residual at most 2e-10, velocity residual 2e-3 to 1e-1) and ended with exit code 5. With `corrected` every run
+converged.
+
+| Half channel, against the exact profile | 40 x 20 | 80 x 40 | 160 x 80 |
+| --- | --- | --- | --- |
+| `averaged`, error of the profile | 19.3 % | 23.3 % | 30.0 % |
+| `corrected` | 0.15 % | 0.093 % | 0.075 % |
+| `averaged`, speed beside the plane (exact 1.50) | 0.73 | 0.56 | 0.39 |
+
+| `averaged` against `corrected` on the same mesh, velocity | 80 x 40 | 160 x 80 | 320 x 160 |
+| --- | --- | --- | --- |
+| ramp of 30 degrees | 9.3 % | 12.3 % | 16.4 % |
+| ramp of 60 degrees | 4.1 % | 5.1 % | 7.0 % |
+
+The pressure drop of the ramps was 3 to 19 percent too high. The difference grows as the mesh is refined, while `corrected`
+converges.
+
 ## Baseline hashes (`crates/rcfd-api/tests/baseline_hashes.rs`), measured with the key injected (C1)
 
 Exactly one registered hash moves: `packed_bed`.
