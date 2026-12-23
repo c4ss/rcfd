@@ -43,6 +43,22 @@ fn symmetry() -> String {
     )
 }
 
+/// A channel of 16 x 20 cells sheared by 86 degrees, read from a polyMesh in `d`.
+fn sheared(d: &Path) -> String {
+    use rcfd_mesh::gen::{channel, warp, Grading};
+    let m = channel([16, 20, 1], [2.0, 1.0, 1.0], [Grading::Uniform; 3], true).unwrap();
+    let t = 86f64.to_radians().tan();
+    let m = warp(&m, |p| [p[0] + t * p[1], p[1], p[2]]).unwrap();
+    rcfd_io::openfoam::write_dir(&m, &d.join("mesh")).unwrap();
+    let file = d.join("mesh").display().to_string().replace('\\', "/");
+    format!(
+        "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = 0.01\n\
+         [boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+         [boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
+         [boundaries.walls]\nvelocity = \"fixed\"\n[solver]\n{STEADY}\n"
+    )
+}
+
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -118,10 +134,9 @@ fn p1_every_shipped_case_shows_what_rcfd_check_shows() {
 #[test]
 fn p2_one_case_per_code_family() {
     let d = tmp("families");
-    let late = "algorithm = \"piso\"\ndt = 0.1\nend_time = 0.05";
     let mean = "[reports.mean]\ntype = \"volume_average\"\nfield = \"ux\"\nconductivity = 1.0\n";
     let rows = [
-        ("SV005", channel(WALL, late, "")),
+        ("SV011", sheared(&d)),
         ("SV105", channel(WALL, &format!("{STEADY}\ntolerance_u = 0.1"), "")),
         ("SV203", channel(WALL, STEADY, mean)),
         ("SV305", symmetry()),
