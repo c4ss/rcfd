@@ -6,7 +6,7 @@ ADR: 1382
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-23
-Size (lead): partial; 1; 1; 0; 196826
+Size (lead): partial; 1; 1; 0; 116646
 
 The lead gave this work in two messages; the agent filed them here, word for word, because no brief file was issued. The lead gave no goal line and no size: the goal is put together from the first message, and the Size (lead) line is the agent's, its last value the sum of the reading list.
 
@@ -21,10 +21,7 @@ The lead gave this work in two messages; the agent filed them here, word for wor
 - docs/process/tolerances.md 2978
 - docs/adr/0822-f885-registration-the-order-floor-of-the-pimple-step-a-finer-order-case-and-check-h.md 31922
 - docs/adr/0073-wave34b-transient-floor-pimple-lag.md 41565
-- docs/adr/0245-f344-registration-bdf2-step-remainder.md 81878
 - docs/adr/1356-f1289-registration-case-key-of-the-carried-interface-defect.md 24142
-
-(1698 + 14341 + 2978 + 31922 + 41565 + 81878 + 24142 = 198524 with AGENTS.md; without it 196826.)
 
 ## Task
 
