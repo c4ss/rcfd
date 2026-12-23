@@ -17,6 +17,8 @@ use std::path::PathBuf;
 
 const SHIPPED: &str = include_str!("../../../cases/axial_fan_sector/axial_fan_sector.toml");
 
+const FAN01: &str = include_str!("../../../example-projects/axial-fan/cases/fan01-passage-upwind.toml");
+
 /// Reports added to every case: torque on the blade about the axis, pressure at inlet and outlet (as in ADR 1365 F1).
 const REPORTS: &str = "\n[reports.torque]\ntype = \"moment\"\npatch = \"blade\"\ndirection = [0.0, 0.0, 1.0]\n[reports.p_in]\ntype = \"area_average\"\npatch = \"inlet\"\n[reports.p_out]\ntype = \"area_average\"\npatch = \"outlet\"\n";
 
@@ -53,10 +55,10 @@ struct Change {
 }
 
 /// The mesh of the study.
-const STUDY: &str = "M1";
+const STUDY: &str = "D";
 
-const VARIANTS: [&str; 16] = [
-    "G", "C", "G1", "C1", "T", "K1", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "R0",
+const VARIANTS: [&str; 17] = [
+    "G", "C", "G1", "C1", "T", "K1", "K2", "K2a", "K3", "K4", "K5", "K6", "K7", "K8", "K9", "K10", "R0",
 ];
 
 fn variant(name: &str) -> Change {
@@ -80,6 +82,7 @@ fn variant(name: &str) -> Change {
         "T" => fan("trunc_te = 0.03\n"),
         "K1" => solver("velocity_correction = \"face_flux\"\n"),
         "K2" => solver("alpha_p = 0.5\n"),
+        "K2a" => solver("alpha_p = 0.95\n"),
         "K3" => solver("pressure_interpolation = \"skew_corrected\"\n"),
         "K4" => solver("simplec_boundary_compensation = true\n"),
         "K5" => solver("non_orthogonal_correctors = 2\nsimplec_non_orthogonal_compensation = true\n"),
@@ -104,6 +107,12 @@ fn variant(name: &str) -> Change {
 
 /// The case text of the run `names` (joined by `+`) on `mesh`.
 fn case_text(names: &str, mesh: &str) -> String {
+    if mesh == "U" {
+        // the example project's own case, its settings and reports untouched but for the solver line of the run
+        let solver: String = names.split('+').map(|n| variant(n).solver).collect();
+        assert_eq!(FAN01.matches("[solver]\n").count(), 1);
+        return FAN01.replace("[solver]\n", &format!("[solver]\n{solver}"));
+    }
     let (head, rest) = SHIPPED.split_once("[mesh.fan]").unwrap();
     let (_, flow) = rest.split_once("[physics]").unwrap();
     let (mut fan, mut flow, mut solver) = (mesh_lines(mesh), flow.to_string(), String::new());
@@ -251,6 +260,100 @@ fn quality(run: &str, mesh: &str) -> (f64, f64) {
 }
 
 /// The mesh of the study keeps the skewness of the default passage and loses it with capped span cells.
+/// The factor of a series per iteration over `[a, b)`: ten blocks, the mean of their slopes of the logarithm and its 95 %
+/// interval (ADR 1377 amendment 2).
+fn factor(x: &[f64], a: usize, b: usize) -> (f64, f64, f64) {
+    let len = (b - a) / 10;
+    assert!(len >= 3, "window {a}..{b}");
+    let slopes: Vec<f64> = (0..10)
+        .map(|k| {
+            let from = b - (10 - k) * len;
+            let mean_n = (len - 1) as f64 / 2.0;
+            let y: Vec<f64> = x[from..from + len].iter().map(|v| v.max(1e-300).ln()).collect();
+            let mean_y = y.iter().sum::<f64>() / len as f64;
+            let num: f64 = y
+                .iter()
+                .enumerate()
+                .map(|(i, y)| (i as f64 - mean_n) * (y - mean_y))
+                .sum();
+            num / (0..len).map(|i| (i as f64 - mean_n).powi(2)).sum::<f64>()
+        })
+        .collect();
+    let mean = slopes.iter().sum::<f64>() / 10.0;
+    let sd = (slopes.iter().map(|s| (s - mean).powi(2)).sum::<f64>() / 9.0).sqrt();
+    let half = 2.262 * sd / 10f64.sqrt();
+    (mean.exp(), (mean - half).exp(), (mean + half).exp())
+}
+
+/// The window of amendment 2, as indices of the series: before the first speed over 60 m/s (100 iterations), before the floor
+/// of 1e-6 of the tenth value, else the last 200.
+fn window(alt: &[f64], speed: &[f64]) -> (usize, usize) {
+    if let Some(n) = speed.iter().position(|s| s.is_nan() || *s > 60.0) {
+        return (n.saturating_sub(100).max(10), n);
+    }
+    let floor = 1e-6 * alt[9];
+    let end = alt
+        .iter()
+        .skip(10)
+        .position(|x| *x < floor)
+        .map_or(alt.len(), |n| n + 10);
+    (end.saturating_sub(200).max(10), end)
+}
+
+/// The verdict on the mode from the root mean squares of the alternating and of the smooth part.
+fn verdict(alt: &[f64], smooth: &[f64], speed: &[f64]) -> (&'static str, String) {
+    let (a, b) = window(alt, speed);
+    if b < a + 30 {
+        return ("no window", format!("{a}..{b}"));
+    }
+    let (g, s) = (factor(alt, a, b), factor(smooth, a, b));
+    let v = if g.1 > 1.0 {
+        "growing"
+    } else if g.2 < 1.0 && s.2 < 1.0 {
+        "stopped"
+    } else {
+        "undecided"
+    };
+    (
+        v,
+        format!(
+            "alternating {:.5} [{:.5}, {:.5}], smooth {:.5} [{:.5}, {:.5}], window {}..{b}",
+            g.0,
+            g.1,
+            g.2,
+            s.0,
+            s.1,
+            s.2,
+            a + 1
+        ),
+    )
+}
+
+#[test]
+fn the_measure_tells_a_slower_growth_from_a_stop() {
+    let series = |g: f64, floor: f64| -> Vec<f64> {
+        (1..=600)
+            .map(|n| 0.3 * g.powi(n) * (1.0 + 0.001 * (n as f64).sin()) + floor)
+            .collect()
+    };
+    let drift: Vec<f64> = (1..=600).map(|n| (-0.02 * n as f64).exp()).collect();
+    let slow = vec![6.0; 600];
+    for (g, want) in [(1.002, "growing"), (0.998, "stopped"), (1.03, "growing")] {
+        let x = series(g, 0.0);
+        assert_eq!(verdict(&x, &drift, &slow).0, want, "{g}");
+        let f = factor(&x, 400, 600);
+        assert!(f.1 <= g && g <= f.2, "{g}: {f:?}");
+    }
+    // a floor of the linear solves is not a mode that stands still
+    assert_eq!(verdict(&series(0.9, 1e-9), &drift, &slow).0, "stopped");
+    // a growing drift is not a cure
+    assert_eq!(verdict(&series(0.9, 0.0), &series(1.01, 0.0), &slow).0, "undecided");
+    // the window ends where the speed passes 60 m/s
+    let mut fast = slow.clone();
+    fast[299..].fill(61.0);
+    assert_eq!(window(&series(1.03, 0.0), &fast), (199, 299));
+}
+
 #[test]
 fn p1_the_study_mesh_keeps_the_skewness_of_the_default() {
     let (g, c) = (quality("G", STUDY).0, quality("C", STUDY).0);
@@ -352,8 +455,15 @@ fn run_one_variant() {
     if let Some(p) = env("F1310_START") {
         sim.load_checkpoint(&PathBuf::from(p)).unwrap();
     }
-    let l = Locator::new(&c);
     let n = sim.geom.n_cells();
+    let l = if mesh == "U" {
+        Locator {
+            ijk: (0..n).map(|c| [c, 0, 0]).collect(),
+            region: vec![8; n],
+        }
+    } else {
+        Locator::new(&c)
+    };
     assert_eq!(l.ijk.len(), n);
     let q = check_mesh(&sim.geom.mesh);
     println!(
@@ -365,7 +475,7 @@ fn run_one_variant() {
     );
     let centres: Vec<Vec3> = sim.geom.mesh.cell_centres().to_vec();
     let mut csv = format!(
-        "iteration,res_u,res_p,continuity,torque,rise,max_speed,du,du_i,du_j,du_k,du_region,dp,dp_i,dp_j,dp_k,dp_region,alternation,{}\n",
+        "iteration,res_u,res_p,continuity,torque,rise,max_speed,du,du_i,du_j,du_k,du_region,dp,dp_i,dp_j,dp_k,dp_region,alternation,alternating_rms,smooth_rms,{}\n",
         REGIONS.join(",")
     );
     let (mut u0, mut p0) = {
@@ -374,6 +484,7 @@ fn run_one_variant() {
     };
     let mut dp0 = vec![0.0; n];
     let mut res = Vec::new();
+    let mut parts = (Vec::new(), Vec::new(), Vec::new());
     let mut sums: Vec<Place> = Vec::new();
     let t0 = std::time::Instant::now();
     let mut stopped = "iterations";
@@ -391,6 +502,11 @@ fn run_one_variant() {
         let dot: f64 = dp.iter().zip(&dp0).map(|(a, b)| a * b).sum();
         let norm = |v: &[f64]| v.iter().map(|x| x * x).sum::<f64>().sqrt();
         let alternation = dot / (norm(&dp) * norm(&dp0)).max(1e-300);
+        let rms = |sign: f64| {
+            let q: f64 = dp.iter().zip(&dp0).map(|(a, b)| (0.5 * (a + sign * b)).powi(2)).sum();
+            (q / n as f64).sqrt()
+        };
+        let (alt_rms, smooth_rms) = (rms(-1.0), rms(1.0));
         let (cu, share) = l.locate(&du);
         let (cp, _) = l.locate(&dp2);
         let speed =
@@ -403,7 +519,7 @@ fn run_one_variant() {
         let (iu, ip) = (l.ijk[cu], l.ijk[cp]);
         let _ = write!(
             csv,
-            "{},{:e},{:e},{:e},{:e},{:e},{speed:e},{:e},{},{},{},{},{:e},{},{},{},{},{alternation:.4}",
+            "{},{:e},{:e},{:e},{:e},{:e},{speed:e},{:e},{},{},{},{},{:e},{},{},{},{},{alternation:.4},{alt_rms:e},{smooth_rms:e}",
             st.index,
             st.res_u,
             st.res_p,
@@ -426,6 +542,9 @@ fn run_one_variant() {
         });
         csv.push('\n');
         res.push(st.res_u);
+        parts.0.push(alt_rms);
+        parts.1.push(smooth_rms);
+        parts.2.push(speed);
         sums.push((share, alternation, cu));
         if st.index % 50 == 0 || st.done {
             println!(
@@ -458,6 +577,10 @@ fn run_one_variant() {
         }
     }
     std::fs::write(out.join(format!("{tag}.csv")), &csv).unwrap();
+    if res.len() > 60 {
+        let (v, how) = verdict(&parts.0, &parts.1, &parts.2);
+        println!("MODE {tag}: {v}, {how}");
+    }
     let (class, rate) = classify(&res, stopped == "tripped");
     // the window of the rate, or the last fifth of a run that does not grow
     let (a, b) = rate.map_or((res.len() - res.len() / 5, res.len()), |(_, a, b)| (a, b));
@@ -489,6 +612,9 @@ fn run_one_variant() {
             centres[*c][0].hypot(centres[*c][1]),
             window.len()
         );
+    }
+    if mesh == "U" {
+        return;
     }
     let x = frame_ratio(&sim, 20.0, 0.02);
     let worst = (0..n).max_by(|&a, &b| x[a].total_cmp(&x[b])).unwrap();
