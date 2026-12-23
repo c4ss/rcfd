@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test cavity_v_profiles_f028 v4_re400_v_profile_on_the_mesh_of_the_item
 diff --git a/crates/rcfd-fv/src/convection.rs b/crates/rcfd-fv/src/convection.rs
-index b708da839..91a9ebd07 100644
+index 5d72e56f4..cab809585 100644
 --- a/crates/rcfd-fv/src/convection.rs
 +++ b/crates/rcfd-fv/src/convection.rs
-@@ -132,7 +132,7 @@ fn face_value(
-         ConvScheme::Blended(beta) => pu + beta * (w * cells[o] + (1.0 - w) * cells[n] - pu),
-         ConvScheme::LinearUpwind => {
-             let g = grad.expect("gradient required")[u];
--            pu + vec3::dot(g, vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[u]))
-+            pu + 0.0 * vec3::dot(g, vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[u]))
+@@ -169,7 +169,7 @@ pub(crate) fn gradient_scheme_value(
+             };
+             pu + lim.psi(r) * lambda * diff
          }
-         ConvScheme::Quick | ConvScheme::Tvd(_) => {
-             let g = grad.expect("gradient required")[u];
+-        _ => pu + vec3::dot(g, to_face),
++        _ => pu + 0.0 * vec3::dot(g, to_face),
+     }
+ }
+ 
