@@ -262,3 +262,26 @@ Run again: `case_revisions_f1034` 7 of 7; `cancel_f1281` 9 of 9 (M1 with a longe
 The decision stays partial: the 1 s at 1.5 million cells comes with F-1303 (ADR 1384).
 
 > Gap: At 1.5 million cells the work does not stop within 1 s by this item alone: a transient check waits for the end of its pressure-lag estimate (one stop 117 s, measured), and a steady check stopped after 0.04 to 2.2 s, 7 of 10 above 1 s. F-1303 (ADR 1384) closes both. Mutation X9 survived; X10, its corrected form, is caught.
+
+## Amendment 7, 2026-12-23 (after a failure of M1 at full load, before the runs of the corrected tests): a sample that says nothing is taken again
+
+M1 failed once in the batch gate, reported by the lead: at full load the uncancelled `read_residuals` took 14.8 s, against 3.6 to 4.5 s otherwise. The cancel goes out at 0.3 of that time, and the read had answered by then. Such a sample says nothing about a stop; the set-up takes the length of a call for constant on a shared machine (ADR 1384 amendment 5 found the same in its A2).
+
+- **M1, M2, S1.** When a request had answered before its cancel was sent, its own duration is the new uncancelled time and the cancel is tried again, three times at most; after that the sample counts as missed. An answer after the cancel was sent is a miss at once, as before. In M2 the answered write has changed its project, so the next try gets a new project with the same files.
+- **M5** has the same weakness with other signs: the 200 delays reach to twice the time of an edit, so a changed load can put nearly all of them before or behind the write. When fewer than 10 came to either side, the 200 are done again with a new time, three times at most. A torn edit counts in every round.
+- No limit moves: 1000 ms, no answer, one record, no changed path, 0 torn, 10 and 10.
+- **Not changed.** M4, M6, M7 and M8 wait for an event or have a request far longer than their fixed delay. M9 cancels at 0.3 of the build, about a tenth of the whole check, and its limit is made of the times it measured. G2 has no limit.
+- **Runs.** M1 20 times under a load that is switched on and off, all must pass. M2, M5 and S1 5 times each under the same load. X5 (the committed patch) and X4 must be caught again.
+
+## Addendum 4, 2026-12-23: results of amendment 7
+
+All runs on ded9ffc9e, release build, 16 extra processes switched on and off every 20 s, other builds beside them.
+
+| Test | Runs | Passed | Retakes needed |
+|---|---|---|---|
+| M1 | 20 | 20; `read_residuals` took 3.2 to 11.8 s; longest stop 232 ms (limit 1000) | 0 |
+| M2, M5, S1 | 5 each | 5 each | 0 |
+
+No run needed a retake, so these runs do not show that it works. A temporary edit of the tests, not committed, made the first cancel come late on purpose: the measured time times 5 in M1 and M2, times 0.02 in M5. All five samples of M1 and all five of M2 were then answered before their cancel, were taken again once and met their limits (M1: longest stop 28 ms). M5 had 199 cancels before the write and 1 after it, and in the second round 18 and 182, none torn. S1 uses the same function as M1 and was not forced.
+
+The mutations are caught with the retakes in place: X5 (committed) by M2, 2 of 5; X4 by M1, 0 of 5, all answered; X1 by M1, 0 of 5, stops of 2.5 to 27 s.

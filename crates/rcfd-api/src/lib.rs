@@ -78,6 +78,7 @@ pub mod steep_faces;
 pub mod study;
 pub mod timectl;
 pub mod turb;
+pub mod turbulence_range;
 pub mod udf;
 pub mod ui;
 pub mod validate_case;

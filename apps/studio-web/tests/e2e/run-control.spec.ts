@@ -84,6 +84,8 @@ const aside = (page: Page) => page.locator('aside.rv-run');
  * the document, and when the frame after it starts (the DOM commit and the paint that shows it); and its words then
  * (F-893, ADR 0790: the run list's note of a request goes once the runner has acted on it, which can be before the test
  * looks).
+ * F-1239 (ADR 1244): a started run can be in the list before start_run's answer. Its request is then settled in the first
+ * state the page gets it in, and the list draws no note for it: only then is the run's own row waited for instead.
  */
 async function watchFor(page: Page, selector: string): Promise<void> {
   await page.evaluate((sel) => {
@@ -95,13 +97,20 @@ async function watchFor(page: Page, selector: string): Promise<void> {
     const want = Number(/data-request-seq="(\d+)"/.exec(sel)?.[1] ?? '0');
     w.__recv = null;
     if (w.__recvId !== undefined) window.studioProject.offState(w.__recvId);
+    let shown = sel;
     w.__recvId = window.studioProject.onState((st) => {
-      if (w.__recv == null && st.project?.runRequests?.some((q) => q.seq === want)) w.__recv = now();
+      const q = st.project?.runRequests?.find((r) => r.seq === want);
+      if (w.__recv != null || !q) return;
+      w.__recv = now();
+      if (q.settled && q.outcome === 'accepted' && (q.action === 'project.run_case' || q.action === 'project.queue_case')) {
+        shown = `.rv-table .rv-case[data-run="${q.run}"]`;
+        check();
+      }
     });
     const check = () => {
-      if (w.__seen || !document.querySelector(sel)) return;
+      if (w.__seen || !document.querySelector(shown)) return;
       const commit = now();
-      w.__seen = { commit, frame: 0, words: document.querySelector(sel)!.textContent ?? '' };
+      w.__seen = { commit, frame: 0, words: document.querySelector(shown)!.textContent ?? '' };
       requestAnimationFrame(() => {
         w.__seen!.frame = now();
       });

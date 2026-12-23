@@ -143,10 +143,10 @@ predictions of fan performance. [The fan milestone](../milestone-fan.md) gives t
 validation against measured fan data.
 
 * `axial_fan_sector.toml`: H-type sector mesh with blunt blade edges.
-* `axial_fan_cgrid.toml`: body-fitted C-grid around the blade; `rcfd check` warns (rule SV101) that the maximum
-  non-orthogonality exceeds 70 degrees.
+* `axial_fan_cgrid.toml`: body-fitted C-grid around the blade with `c_grid_construction = "smoothed"` (maximum non-orthogonality 54
+  degrees).
 
-Checked: the default test checks both files and requires the non-orthogonality warning to appear in the check output. The slow runs are
+Checked: the default test checks both files. The slow runs are
 expected not to converge, as described below.
 
 ```console run
@@ -156,7 +156,6 @@ $ rcfd check cases/axial_fan_cgrid/axial_fan_cgrid.toml
 
 ```text output
 axial_fan_sector.toml: ok, 13332 cells
-SV101
 axial_fan_cgrid.toml: ok, 11536 cells
 ```
 

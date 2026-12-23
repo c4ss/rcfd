@@ -44,20 +44,31 @@ fn a4_a_cancel_inside_the_estimate_does_not_wait_for_it() {
     drop(sim);
     let t0 = Instant::now();
     assert!(run(&Token::new(), || check_only(&case)).is_some());
-    let whole = t0.elapsed().as_secs_f64();
+    let mut whole = t0.elapsed().as_secs_f64();
     let (mut longest, mut stopped) = (0.0f64, 0);
-    for k in 0..20 {
+    let (mut k, mut taken) = (0, 0);
+    while k < 20 {
+        let mut early = None;
         let token = Token::new();
         std::thread::scope(|s| {
             s.spawn(|| {
                 std::thread::sleep(Duration::from_secs_f64(whole * k as f64 / 20.0));
                 token.cancel();
             });
+            let t0 = Instant::now();
             if run(&token, || check_only(&case)).is_none() {
                 stopped += 1;
                 longest = longest.max(token.since_cancel().expect("cancelled").as_secs_f64());
+            } else {
+                early = Some(t0.elapsed().as_secs_f64());
             }
         });
+        // a check that ended before its cancel tells nothing about a stop: the same place again, three times at most
+        // (ADR 1384 amendment 9)
+        match early {
+            Some(t) if taken < 3 => (whole, taken) = (t, taken + 1),
+            _ => (k, taken) = (k + 1, 0),
+        }
     }
     let limit = estimate / 4.0;
     let met = longest <= limit && stopped >= 10;

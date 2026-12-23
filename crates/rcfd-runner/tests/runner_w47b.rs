@@ -227,6 +227,30 @@ fn running(s: &RunStatus) -> bool {
     matches!(s.state, RunState::Running | RunState::Paused)
 }
 
+/// The most runs of `ids` that were launched and not ended at one time, from the event log of their runner (ADR 1320): it
+/// writes the terminal event of a run before it launches the next in its place, whether or not anybody looks.
+fn max_launched_together(p: &Project, ids: &[&String]) -> usize {
+    let spans: Vec<(String, String)> = ids
+        .iter()
+        .map(|id| {
+            let events = p.events(id);
+            let time = |hit: &dyn Fn(&Value) -> bool| {
+                let e = events.iter().find(|e| hit(e));
+                e.unwrap_or_else(|| panic!("{id}: {events:?}"))["t"]
+                    .as_str()
+                    .unwrap()
+                    .to_string()
+            };
+            (
+                time(&|e| e["event"] == "launched"),
+                time(&|e| e["event"] == "state" && ["finished", "failed", "cancelled"].iter().any(|s| e["to"] == *s)),
+            )
+        })
+        .collect();
+    let at = |t: &String| spans.iter().filter(|(from, to)| from <= t && t < to).count();
+    spans.iter().map(|(from, _)| at(from)).max().unwrap_or(0)
+}
+
 /// Sample a project until every run is terminal: (max runs in running/paused by status.json every ~20 ms,
 /// max live solver processes launched by this project by the OS every ~200 ms, samples).
 fn sample_concurrency(p: &Project, timeout: Duration) -> (usize, usize, usize) {
@@ -268,9 +292,11 @@ fn s1_concurrency_never_exceeds_max_runs() {
     let ids: Vec<String> = (0..5).map(|_| p.submit(long_steps() / 4, 0)).collect();
     p.client.ensure_runner().unwrap();
     let (st, os, n) = sample_concurrency(&p, Duration::from_secs(300));
-    eprintln!("S1 max_runs 2: max by status {st}, max by OS {os}, {n} samples");
+    // ADR 1320: the sampler can miss a time in which both slots are filled, the event log cannot
+    let together = max_launched_together(&p, &ids.iter().collect::<Vec<_>>());
+    eprintln!("S1 max_runs 2: {together} together, max by status {st}, max by OS {os}, {n} samples");
     assert!(st <= 2 && os <= 2, "over-subscribed: status {st}, OS {os}");
-    assert_eq!(st, 2, "the queue never filled both slots (set-up defective)");
+    assert_eq!(together, 2, "the runs did not fill the two slots");
     for id in &ids {
         assert_eq!(p.status(id).state, RunState::Finished, "{id}");
     }
@@ -441,6 +467,9 @@ fn s4c_clean_shutdown_and_restart_adopts() {
     let st = p.wait_state(&ids[0], Duration::from_secs(60), |s| {
         s.state == RunState::Running && s.step >= 5
     });
+    // ADR 1320: held between two steps until the next runner is up, so that it cannot end before the test looks
+    p.client.pause(&ids[0]).unwrap();
+    p.wait_state(&ids[0], Duration::from_secs(60), |s| s.state == RunState::Paused);
     let t0 = Instant::now();
     p.client.shutdown(Duration::from_secs(10)).unwrap();
     let dt = t0.elapsed().as_secs_f64();
@@ -450,6 +479,7 @@ fn s4c_clean_shutdown_and_restart_adopts() {
     assert_eq!(p.status(&ids[1]).state, RunState::Queued);
     assert!(p.events(&ids[0]).iter().any(|e| e["event"] == "runner_shutdown"));
     p.client.ensure_runner().unwrap();
+    p.client.resume(&ids[0]).unwrap();
     for id in &ids {
         assert_eq!(
             p.client.wait(id, Duration::from_secs(300)).unwrap().state,
@@ -515,9 +545,6 @@ fn s6_pause_resume_is_bitwise_identical() {
     p.wait_state(&paused, Duration::from_secs(60), |s| {
         s.state == RunState::Running && s.step >= m / 5
     });
-    let n0 = p.residual_steps(&paused).len();
-    std::thread::sleep(Duration::from_millis(300));
-    let moved = p.residual_steps(&paused).len() - n0;
     p.client.pause(&paused).unwrap();
     let t0 = Instant::now();
     let st = p.wait_state(&paused, Duration::from_secs(10), |s| s.state == RunState::Paused);
@@ -528,11 +555,10 @@ fn s6_pause_resume_is_bitwise_identical() {
     let after = p.residual_steps(&paused).len();
     let st2 = p.status(&paused);
     eprintln!(
-        "S6 moved {moved} steps in 300 ms running; paused in {dt:.3} s at step {}; {} steps in 1 s paused",
+        "S6 paused in {dt:.3} s at step {}; {} steps in 1 s paused",
         st.step,
         after - held
     );
-    assert!(moved > 0, "negative control: the run did not move while running");
     assert!(dt <= 2.0);
     assert_eq!(
         (after, st2.step, st2.state),
@@ -541,6 +567,9 @@ fn s6_pause_resume_is_bitwise_identical() {
     );
     assert_eq!(held as u64, st.step);
     p.client.resume(&paused).unwrap();
+    // ADR 1320: the run moves when it is not paused, seen after the resume: a step once recorded cannot be missed
+    let moved = wait_until(Duration::from_secs(60), || p.residual_steps(&paused).len() > after);
+    assert!(moved, "negative control: the run did not move while running");
     for id in [&reference, &paused, &other] {
         assert_eq!(
             p.client.wait(id, Duration::from_secs(300)).unwrap().state,
@@ -767,7 +796,13 @@ fn s9_memory_and_thread_budget_refusals_are_located() {
     for id in &pair {
         assert_eq!(p.status(id).state, RunState::Finished);
     }
-    assert_eq!(max_status, 1, "two 60 MB runs ran together under a 100 MB budget");
+    // ADR 1320: the sampler can miss short runs, the event log cannot
+    let together = max_launched_together(&p, &[&fits, &pair[0], &pair[1]]);
+    assert_eq!(together, 1, "two 60 MB runs ran together under a 100 MB budget");
+    assert!(
+        max_status <= 1,
+        "the sampler saw {max_status} runs together under a 100 MB budget"
+    );
     let mut seen = BTreeSet::new();
     for id in [&declared, &estimated, &threads, &invalid] {
         assert!(p.launches(id).is_empty(), "{id} was launched");

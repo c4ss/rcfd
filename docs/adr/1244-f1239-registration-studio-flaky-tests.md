@@ -574,3 +574,12 @@ Run 51185322519 on 1f401b03e, workflow `repeat.yml` in the scratch folder of add
   system, 13 to 36 s each; with 400000, 5 of 5 on each, 35 to 54 s. The test is not edited.
 
 What stays: a runner of an older version found between its lock and its record is answered at once on Windows.
+
+## Addendum 10 (2026-12-23): two approved edits
+
+- `measured()` of `run-control.spec.ts` (the maintainer's answer of 2026-12-23, item 22 (as the lead's list of that day records it)): applied in commit 7b45d4040. Here it is
+  type-checked only (`npm run typecheck` passes); the spec runs in the landing.
+- `runner_wfix` f04 with 200000 steps in place of 40000 in release (the maintainer's answer of 2026-12-23, item 25 (as the lead's list of that day records it)):
+  commit 8115c447f. It passed here in one run of the whole file.
+
+F-1239 stays **partial**: neither edit gives the runs its acceptance asks for.
