@@ -80,6 +80,10 @@ pressure rise is not.
 What did not help: more iterations, the outlet twice as far away, `tvd_minmod` instead of `upwind`, `velocity_correction =
 "face_flux"`, `wall_omega = "low_re"`. The period changes with the mesh and the scheme (from 58 to 194 iterations were seen in the small fan).
 
+**This outlet does not stop every cycle.** All of the above is with `upwind`. With `tvd_minmod` the small fan cycled in radial
+equilibrium too, on the middle mesh: every 71 iterations, with a swing of 2.9 Pa in the static rise and 8 percent in the torque. On
+the finest mesh a small cycle stayed even with `upwind`.
+
 Two mistakes to avoid:
 
 * **Do not take the mean of the cycle as the result.** An iteration is not a time step. The mean static rise of the cycle was
@@ -94,7 +98,7 @@ Two mistakes to avoid:
 |---|---|
 | Static pressure rise of either fan with one outlet pressure | It hangs on the outlet: 7 against 15.6 Pa in the small fan, 4.1 against 7.7 Pa in the default fan. |
 | The 15.6 Pa of the small fan | It changes by 2.6 Pa with the place of the outlet and by 5.6 Pa up to the finest mesh, and no error band could be formed. |
-| Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
+| Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan, 29 to 53 percent in the small fan. With `tvd_minmod` it was 6 percent there, but that run did not settle. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
 | **Any number from the mesh type `h_slit`** | **Do not design with it.** In the small fan it gave half the torque of the C-grid with `c_grid_construction = "offset_seam"` (1.42e-3 against 3.02e-3 N m) and 2.1 instead of 15.9 Pa static rise. Its run settles smoothly and shows the highest efficiency, so nothing in the run warns you. |
 | The operating point near stall | With one outlet pressure most runs did not settle. In radial equilibrium the small fan settled on the finer mesh (27.6 Pa static) and not on the coarse one (about 24 Pa). |
 | Anything compared with a real fan | Neither fan has been measured. |

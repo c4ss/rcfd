@@ -185,3 +185,48 @@ The run repeats itself every 53 iterations. The torque swings by 1.35 %, above t
 **G1: no error band.** The rule asks that C, M and F settle, and F did not. G1 is met by naming it. The differences, which are no band: from C to M the static rise changes by +0.28 Pa, from M to F by +5.32 Pa; the total rise by -0.55 and +3.13 Pa; the torque by +4.0 % and +0.7 %. The changes of both rises grow with refinement. **Neither the static nor the total rise of this fan is converged on these meshes.** The backflow goes 1.3 %, 5.5 %, 0.
 
 **Correction.** Addendum 3 says that the step from C to M moves the static rise by only 0.28 Pa and draws from it that refinement does not show the error of the outlet's place. The number is right, the conclusion is not: the next step moves it by 5.3 Pa, twice the effect of the place. C and M agree by chance. Both errors are there, and neither is bounded. The page on fan flow is corrected with this addendum.
+
+## Addendum 5 (2026-12-23): the scheme, all checks, the decision
+
+Hosted run 51379826742, on the binary and the restart file of run 51326642646.
+
+| Run | Verdict, iterations | Torque [N m] | Total rise [Pa] | Static rise [Pa] | Efficiency | Backflow | False part of the torque |
+|---|---|---|---|---|---|---|---|
+| `design/M/scheme` (`tvd_minmod`) | **not settled**, 6000 | 3.15649e-3 | 29.684 | 15.278 (13.63 to 16.56) | 0.550 | 12.2 % | 0.056 |
+
+The run repeats itself every 71 iterations, also with the outlet in radial equilibrium. The torque swings by 8 %. The mass balance is 1.5e-9.
+
+**S1: the scheme matters**, by the torque: +4.6 % (limit 3 %). Total rise +2.9 %, efficiency -1.7 %, static rise -0.60 Pa (1.8 % of the scale) stay below their limits. These are means over a cycle, and an iteration is no time step; they answer S1 by its definition and are no result for the fan. The false part falls from 0.37 to 0.056, as ADR 1397 found for the default fan. I expected the static rise to move by 1 to 3 Pa; it moved less.
+
+So the outlet removes the cycle of ADR 1402 only together with `upwind`, and on the finest mesh not quite even then. `upwind` damps, and part of what looks settled may be its work. That is a guess, not a finding.
+
+| id | Limit | Result | Met |
+|---|---|---|---|
+| R1 | stated for 9 of 9 | 9 of 9 (addenda 3 to 5) | yes |
+| G1 | stated, or which did not settle | no band: `design/F` did not settle | yes |
+| H1 | stated | addendum 3. Against C: torque 51 % lower, total rise 44 % lower, static rise 2.1 against 15.6 Pa | yes |
+| F1 | stated by the definition | matters (addendum 3) | yes |
+| S1 | stated by the definition | matters | yes |
+| D1 | stated by the definition | matters (addendum 3) | yes |
+| C1, C2 | `<= 1e-3`; equal | below 2e-5; equal | yes |
+| A1 | `<= 1e-3`; 0 to 1 | at most 2e-8 for all nine; 0.50 to 0.80 | yes |
+| P1 to P3 | as said | pass; MU1 to MU3 caught | yes |
+
+**Deviations.** `design/F` was stopped by the registered 330 minutes at iteration 3403, not at 6000; its cycle had repeated without change for more than 1000 iterations. The ninth run was made by a second hosted workflow while `design/F` still went. Otherwise none.
+
+**Not run:** nothing that was registered.
+
+**Decision by the rule: done.** Every row is stated or met, and the page on fan flow carries the results. Done does not mean that the numbers are good: the pressure rise of this fan is not converged.
+
+Actual size: done; 0; 9; 0; 250000
+
+### For the lead: roadmap entries
+
+Status: done.
+
+> ADR 1412, 2026-12-23, done: the small 120 mm fan (rom_reference) with radial_equilibrium_outlet, nine runs. At the design point meshes C and M settle (static rise 15.6 and 15.9 Pa), the finest mesh F does not (21.2 Pa, a small cycle), so no error band can be given and the pressure rise is not converged. The outlet 80 mm behind the frame gives 2.6 Pa more static rise (16 percent of the figure), against the expectation. Mesh type h_slit gives half the torque and 2.1 Pa: not for design. With tvd_minmod the run on M cycles again; the torque that comes from no wall falls from 37 to 6 percent of the wall torque. Towards stall M settles and C does not. The default fan settles with either outlet, but its static rise is 7.7 instead of 4.1 Pa; this reopened the set-up rule (F-1345). The page on fan flow says which outlet to use and which numbers are not for design. No validation, no default changed.
+
+Follow-ups, with their acceptances in `docs/roadmap/proposals/1412-F-1338.json`:
+
+1. A steady run with a rotor that does not settle names one outlet pressure as a possible cause (addendum 2).
+2. The small 120 mm fan on meshes of `offset_seam_refinable`: does its pressure rise converge?

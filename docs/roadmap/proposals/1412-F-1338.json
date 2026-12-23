@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1412",
+  "item": "F-1338",
+  "base": "5f1b4f3c2a64a9939016ed414cff1f37f2d4f413",
+  "status": "done",
+  "note": "ADR 1412, 2026-12-23, done: the small 120 mm fan (rom_reference) with radial_equilibrium_outlet, nine runs. At the design point meshes C and M settle (static rise 15.6 and 15.9 Pa), the finest mesh F does not (21.2 Pa, a small cycle), so no error band can be given and the pressure rise is not converged. The outlet 80 mm behind the frame gives 2.6 Pa more static rise (16 percent of the figure), against the expectation. Mesh type h_slit gives half the torque and 2.1 Pa: not for design. With tvd_minmod the run on M cycles again; the torque that comes from no wall falls from 37 to 6 percent of the wall torque. Towards stall M settles and C does not. The default fan settles with either outlet, but its static rise is 7.7 instead of 4.1 Pa; this reopened the set-up rule (F-1345). The page on fan flow says which outlet to use and which numbers are not for design. No validation, no default changed.",
+  "follow_ups": [
+    {
+      "title": "A steady run with a rotor that does not settle names one outlet pressure as a possible cause",
+      "deps": [
+        "F-1338"
+      ],
+      "key": "diagnosis-uniform-rotor-outlet",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. When the diagnosis of a steady run that has not settled is formed, and the case has a rotating frame, an mrf zone or a sliding rotor, an outlet with one pressure over all radii and air that enters through that outlet, the diagnosis says so and names radial_equilibrium_outlet. It says so for the run base of ADR 1402 (one pressure, cycles) and not for its run radial, nor for a run that settles, nor for a case without a rotor. No shipped case gets a new message, no default changes, no existing test is edited."
+    },
+    {
+      "title": "The small 120 mm fan on meshes of offset_seam_refinable: does its pressure rise converge?",
+      "deps": [
+        "F-1338",
+        "F-1347"
+      ],
+      "key": "small-fan-refinable-mesh-study",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. ComputerFan::rom_reference() at the design point of ADR 1412, with radial_equilibrium_outlet at one named place, is run on at least three meshes of one family built with the construction offset_seam_refinable of F-1347, the finest with at least 342 000 cells. For each run it is stated whether it settles by the criterion of ADR 1381, with torque, static and total rise, efficiency, backflow and the part of the torque that comes from no wall. If three runs settle, an error band by the rule of ADR 1412 is given; if not, it is said which run cycles and where in the passage the flow changes most. The jump of the static rise between the meshes M and F of ADR 1412 (15.9 to 21.2 Pa) is either found again or not. The page on fan flow gets the result. No validation: no measured data of this fan exist."
+    }
+  ]
+}
