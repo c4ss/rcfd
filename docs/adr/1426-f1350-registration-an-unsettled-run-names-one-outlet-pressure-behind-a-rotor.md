@@ -119,3 +119,14 @@ Status: partial
 Gap:
 
 > Row T of ADR 1426: the existing test steep_faces_f1316 s1_every_shipped_case_is_silent fails with and without this work, since the shipped case axial_fan_cgrid became smoothed (b1bbf6018, F-1267) and has no steep faces any more. It needs the maintainer's edit of line 100, steep >= 7 to steep >= 6. Nothing of the acceptance is missing.
+
+## Addendum 2 (2026-12-23): row C for the shipped case that the registration missed
+
+Row C says "every shipped steady case with a rotor" and lists three. There is a fourth, `cases/rotating_channel`: a channel in a `rotating_frame`, periodic along the flow, so it has no outlet at all. Run to its end with B's program and this one, as in rows C and B1:
+
+| id | Limit | Result | Met |
+|---|---|---|---|
+| C, `rotating_channel` | no new message | none; it converges after 875 iterations | yes |
+| B1, the same runs | equal bytes but for times | equal: output files, stdout, stderr, exit code and status events | yes |
+
+So row C now covers all four. The decision of addendum 1 does not change.
