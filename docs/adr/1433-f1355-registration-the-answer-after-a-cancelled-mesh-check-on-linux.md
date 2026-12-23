@@ -72,3 +72,43 @@ The freeing holds up more than the gap: it also makes the stop itself some 100 t
 L1 to L3, W1 and U1 ran once on b69cd6260 and met their limits. In L1 the uncancelled `mesh.check` took 13.2 s; in D1 it took 8.7 s on the base and 7.8 s without the freeing. These are three single times on a shared machine, but the fix also runs in an uncancelled check, so it may cost time on Linux, which R1 does not see.
 
 - **R2.** In WSL, base and fix in turn, three pairs, the order changed from pair to pair: the time of one uncancelled `mesh.check` and one `run.check` of 800 x 800 cells and the peak resident memory of the server. The fix is accepted when the median time of each check is at most 1.10 times that of the base: the spread of such times on this machine is of that size (ADR 1384 A9: 5 % to 10 % within one arm). Above it the fix is changed before the item is closed.
+
+## Addendum 1: results (2026-12-23)
+
+Library code b69cd6260; the commits after it hold the mutation patch and this record. Release builds, 2 rayon threads. WSL: Ubuntu, glibc 2.35, with nothing else of mine running.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| D1 cause | median gap of the base at least 100 ms and at least 5 times the longest without the freeing | 120.5 ms against 3.0 ms | confirmed |
+| L1 ten cancels | stop and next answer within 1000 ms each | 10 of 10; longest stop 81.5 ms, longest next answer 102.4 ms (base: 813.7 and 904.5 ms) | yes |
+| L2 longest gap | 250 ms | 23.8 ms (base 216.2 ms) | yes |
+| L2b median gap | 24 ms | 1.4 ms | yes |
+| L3 S1 and S2 in WSL | pass | pass; next answers after `mesh.check` 7.4 ms (stdio) and 125.8 ms (tcp), after `run.check` 201.8 and 29.9 ms | yes |
+| U1 | slices do not mix, pause at least 1 ms, freed aside only under a token | met, shortest pause 4.99 ms | yes |
+| W1 Windows, unedited tests | pass | `cancel_f1281` 9 of 9, `serve_cancel_f1281` 2 of 2, `cancel_inside_lag_f1303`, `baseline_hashes`, lib tests of `rcfd-core` (57) and `rcfd-mesh` (82) | yes |
+| R1 Windows, uncancelled `mesh.check`, three pairs | recorded | base 8.32, 8.48, 8.31 s; fix 8.46, 8.53, 8.39 s; peak 1.46 GB in all; replies equal | – |
+| R2 WSL, uncancelled, medians of three pairs | 1.10 of the base | `mesh.check` 7.89 s against 9.49 s (0.83); `run.check` 16.45 s against 15.52 s (1.06) | yes |
+
+**Memory.** In WSL the peak of the server rose from 1.89 GB to 2.08 GB (median, 10 %), because an uncancelled check goes on while its lists wait to be freed. On Windows it did not rise.
+
+**Mutations.** V1 (committed), V2 and V3 are each caught by U1. L2 alone would not have told the base from the fix on this machine; L2b does.
+
+**Q1.** Clippy (`-D warnings`, all targets) of `rcfd-core`, `rcfd-mesh` and `rcfd-cli` and fmt are clean, `docs_site` passes, every tracked mutation patch applies. `roadmap_proposals.py check` answers `unknown-item`, because F-1355 is not in the roadmap of this base. `process_report.py --check` names only `docs/adr/index.md` as not current, which is the lead's.
+
+**Deviations.** Amendments 1 and 2. The first run of `cancel_f1281` on Windows failed at its set-up, because `rcfd-runner` was not built; it ran again after that build. D1b was not needed.
+
+**Not shown.** S1 on the hosted runner. The gap there was 763 to 863 ms, four to seven times the one measured here, with three tests at once. The next Linux gate run on this code tells. Another allocator than those of Windows and glibc was not tried.
+
+**Decision by the rule: done.** The cause is named, L1 to L3, L2b, W1, U1, R2 and Q1 hold, and all mutations are caught.
+
+**Size, actual:** done; 0; 5 heavy runs, where 2 were registered (D1, L1 with L3, R1, R2, the Windows tests); 0; bytes read not counted.
+
+## Open questions for the maintainer
+
+None from this ADR.
+
+## For the lead: roadmap entries
+
+> F-1355: done.
+
+> Note: ADR 1433, 2026-12-23, done: on Linux the next answer after a cancelled mesh.check no longer waits for the freeing of the mesh build's lists. The other threads that free them held up the allocator (glibc): with the freeing left out the wait fell from a median of 120 ms to 0.3 ms. The lists are now freed 4096 items at a time with a pause of 1 ms, one thread at a time. In ten cancels at 640 000 cells in WSL the median wait is 1.4 ms (longest 24 ms), and the stop itself took at most 82 ms instead of 814 ms. An uncancelled check takes the same time within 10 % (three pairs each on Windows and Linux) and holds up to 10 % more memory at its peak on Linux. The hosted Linux gate, where S1 of ADR 1370 failed with 1082 ms, has not run on it yet.
