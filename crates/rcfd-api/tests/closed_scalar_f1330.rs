@@ -172,29 +172,31 @@ fn a_uniform_answer_converges() {
     );
 }
 
-/// R1, the boundary: cells that are uniform at another value than the boundary have not converged.
+/// R1, the boundary: cells at one value beside walls at another have not reached a uniform answer, although the diffusivity is so
+/// small that the cells do not notice.
 #[test]
 fn a_boundary_value_that_has_not_spread_is_not_an_answer() {
-    // insulating contact: the diffusivity is so small that the fixed walls do not reach the cells
-    let walls: String = ["xmin", "xmax", "ymin", "ymax"]
-        .iter()
-        .map(|p| format!("[scalars.c.boundaries.{p}]\ntype = \"fixed\"\nvalue = 1.0\n"))
-        .collect();
-    let text = cavity(
-        &simplec(),
-        &format!("[scalars.c]\ndiffusivity = 1e-14\ninitial = 0.5\nrelax = 0.5\n{walls}"),
-    );
-    let mut s = Simulation::new(&at_tolerance(&text).clone()).expect("builds");
-    for n in 1..=2000 {
-        s.step();
-        let (lo, hi) = range(&s, "c");
-        if (hi - 0.5).abs().max((lo - 0.5).abs()) <= 1e-10 {
-            assert!(
-                !s.is_converged(),
-                "converged at iteration {n} with cells at 0.5 and walls at 1"
-            );
+    let fixed = |p: &str, v: &str| format!("[scalars.c.boundaries.{p}]\ntype = \"fixed\"\nvalue = {v}\n");
+    let c = "[scalars.c]\ndiffusivity = 1e-17\ninitial = 0.5\nrelax = 0.9\n";
+    let run = |wall: &str| {
+        let more = format!("{c}{}{}", fixed("inlet", "0.5"), fixed("walls", wall));
+        let mut s = Simulation::new(&at_tolerance(&channel(V_IN, P_OUT, NU, &simplec(), &more))).expect("builds");
+        for _ in 0..400 {
+            if s.is_converged() {
+                break;
+            }
+            s.step();
         }
-    }
+        let (lo, hi) = range(&s, "c");
+        println!(
+            "walls at {wall}: {} iterations, cells {lo:.12} to {hi:.12}",
+            s.iteration()
+        );
+        assert!((hi - 0.5).abs().max((lo - 0.5).abs()) <= 2.5e-10, "{lo} {hi}");
+        s.is_converged()
+    };
+    assert!(run("0.5"), "uniform with its boundaries");
+    assert!(!run("1.0"), "converged with cells at 0.5 and walls at 1");
 }
 
 /// R3: a deviation of 1e-6 is not a uniform answer.
