@@ -369,8 +369,21 @@ stacks `h1 g^q` are exact. Things to know:
 
 * It is for blades with a large positive stagger, such as a 120 mm fan. On the default passage take `smoothed`. A blade on which
   the offset cannot bring the lean below 70 degrees, or on which none is needed, is refused with the number.
-* The result depends on the counts. Start from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2,
-  `n_span` 30, `n_gap` 12, `n_bl` 4; coarser meshes come out above 70 degrees. Run `rcfd check-mesh` on yours.
+* The result depends on the counts (F-1319, [ADR 1417](adr/1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md)). Start
+  from `n_up` 14, `n_chord` 40, `n_down` 20, `n_side` 14, `n_nose` 4, `n_core` 2, `n_span` 30, `n_gap` 12, `n_bl` 4 with a first
+  cell of 5e-5 m. For a coarser or finer mesh multiply all counts by one factor and divide the first cell by it. Between 0.75 and
+  1.17 times, both 120 mm fans of the library stay below 70 degrees; at 1.3 times `ComputerFan::default()` is at 70.2.
+* What breaks the limits is one count that is too small beside the others: `n_side` 12 or `n_down` 12 with `n_chord` 40.
+* For a mesh study take these three; each is 1.41 times as fine as the one before, and both fans stay below 70 degrees and a
+  skewness of 4 on all of them:
+
+  | `n_up` | `n_chord` | `n_down` | `n_side` | `n_nose` | `n_core` | `n_span` | `n_gap` | `n_bl` | first cell |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 10 | 21 | 14 | 10 | 3 | 1 | 21 | 8 | 3 | 7.07e-5 m |
+  | 14 | 30 | 20 | 14 | 4 | 2 | 30 | 12 | 4 | 5e-5 m |
+  | 20 | 42 | 28 | 20 | 6 | 3 | 42 | 17 | 6 | 3.54e-5 m |
+
+* Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
 
