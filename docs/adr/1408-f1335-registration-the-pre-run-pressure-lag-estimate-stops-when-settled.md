@@ -115,3 +115,56 @@ A1 and A2 are ignored records, each run once. Heavy runs: A1 (about 8 minutes) a
 
 - The arithmetic above counts 78 set-ups. The logs hold 73: 4 cavities, 21 cylinders and 48 census texts. The table and the conclusions come from these 73.
 - A2 also walks the folders the census leaves out, so it takes every TOML file of the checkout outside `target`, `node_modules`, `.git` and `.claude`.
+
+## Addendum 1: results (2026-12-23)
+
+All registered runs were made once, on 666dbaf48, in the release build with 2 threads, on a shared machine that was 84 to 100 % loaded where noted.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| A1 time at 1225 x 1225 | settled over today at most 0.333 in each pair | 0.232 (59.4 s against 255.9 s) and 0.251 (63.3 s against 252.7 s, order changed); 13 iterations of 60; rho 0.4144 | yes |
+| A2 tracked files and cylinders | same decision; same bits where given; at least 10 warn, 10 stop | 32 set-ups, 0 disagree; 14 warn with today's bits, 17 stop early | yes |
+| A3 literals of tests and documents | the same | 41 set-ups, 0 disagree; none warns, 39 stop early | yes |
+| A4 fast test | committed cylinder within 20; K1 makes 60 with today's bits | 10; 60, rho 4.3587 | yes |
+| A5 unit test of the rule | hidden mode: 60; none hidden: at most 20 | stands still for 5 iterations, makes 60; 12 | yes |
+| A6 check replies against the base | equal bytes | 38 of 38, 9 with SV301 | yes |
+| A7 restart files of 20 steps against the base | equal bytes | 4 of 4 | yes |
+| A8 unedited tests | pass | all; 296 lib tests, `baseline_hashes` 3 of 3 | yes |
+| Q1 | as registered | fmt, clippy and `docs_site` clean; every tracked mutation patch applies; `process_report.py --check` names only `docs/adr/index.md` (the lead's) | yes, but for the proposal check |
+
+The proposal check answers `unknown-item`, because F-1335 is not in the roadmap of this base.
+
+**The case nearest to the level**, 256 x 256 at 1/256 with rho 1.1656, makes all 60 iterations. The highest rho that stops early is 0.9899, at iteration 40. The full list by distance is printed by A2 and agrees with the registration's table.
+
+**Mutations.**
+
+| Mutation | Caught by | How |
+|---|---|---|
+| V1, stop on a change below 1 % between two iterations | A5 | stops at iteration 2 with 0.300 while a growth of 2 is hidden |
+| V2, no bound (committed) | A4 (and A5) | K1 stops at iteration 1 with 0.0029, so its SV301 is lost |
+| V3, no early stop | A4 (and A5) | 60 iterations on the committed cylinder |
+
+V1 passes A4: on the two cylinders a stop on a small change happens to decide correctly. Only the unit test shows its flaw.
+
+**Deviations:** amendment 1. A2 finds 2 files more than the arithmetic, the copies in `example-projects-linux`, and A3 is the census as ADR 0156 collects it, without the folders added for the arithmetic, which A2 walks.
+
+**Not run:** the ignored records of the existing test files.
+
+**Decision by the rule: done.**
+
+**Conflicts with the held branch** `f1303-cancel-in-lag-estimate` (F-1281 and F-1303), found with `git merge-tree`:
+
+1. `crates/rcfd-api/src/sim.rs`, in `lag_preflight_until`: keep that branch's `cancel::point();` and this one's `match level`. This is the only textual conflict this item adds; those in `lib.rs`, `service.rs` and `validate_case.rs` exist with the base alone.
+2. The test A4 of ADR 1384 (`cancel_inside_lag_f1303.rs`) takes a quarter of the full estimate as its limit. With the early stop a check makes 5 of 60 iterations on that case, so its committed mutation Y1 would probably pass the test. When both are merged, that test must take its limit from `pressure_lag_settled()`, or use a case that makes all 60 iterations. I have not run the merged tree.
+
+**Size, actual:** done; 0; 3 heavy runs (A1, A2, A3; 2 were registered); 0; bytes read not counted.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> F-1335: done.
+
+> Note: ADR 1408, 2026-12-23, done: the pre-run pressure-lag estimate of SV301 stops as soon as a bound says that the warning is out of the question. At 1.5 million cells it takes 0.23 and 0.25 of its former time (59 and 63 s against 256 and 253 s, two pairs; limit one third). A case that warns or lies near the level of 1.3 makes all 60 iterations as before, so the text and number of SV301 keep their bits. The decision is the same on all 73 set-ups compared (32 case files and cylinders, 41 test texts), 38 of 38 check replies and 4 of 4 restart files have the bytes of the base, and baseline_hashes passes unedited.
