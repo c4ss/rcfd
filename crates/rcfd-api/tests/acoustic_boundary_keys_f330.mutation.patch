@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test acoustic_boundary_keys_f330 w_the_case_is_the_solver_set_up_by_hand
+diff --git a/crates/rcfd-api/src/comp.rs b/crates/rcfd-api/src/comp.rs
+index 016a9784a..ee3958757 100644
+--- a/crates/rcfd-api/src/comp.rs
++++ b/crates/rcfd-api/src/comp.rs
+@@ -286,8 +286,8 @@ fn msd_wall(case: &Case, b: &str) -> MsdWall {
+     MsdWall {
+         p: f("pressure_value"),
+         r: f("wall_damping"),
+-        m: f("wall_mass"),
+-        k: f("wall_stiffness"),
++        m: f("wall_stiffness"),
++        k: f("wall_mass"),
+     }
+ }
+ 
