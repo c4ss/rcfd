@@ -103,7 +103,9 @@ fn m1_a_cancelled_read_stops() {
             ("check_case_headless", json!({"path": dir.join("cases/big.toml")})),
         ] {
             let t = whole(&mut s, name, args.clone()).0;
-            cuts.push(cut(&mut s, name, t, ping(), |s, id| s.tool(id, name, args)));
+            cuts.push(cut_again(&mut s, name, t, ping(), |s, id| {
+                s.tool(id, name, args.clone())
+            }));
         }
     }
     let run = Project::open(&dir)
@@ -130,7 +132,9 @@ fn m1_a_cancelled_read_stops() {
         ("read_residuals", json!({"run": run})),
     ] {
         let t = whole(&mut s, name, args.clone()).0;
-        cuts.push(cut(&mut s, name, t, ping(), |s, id| s.tool(id, name, args)));
+        cuts.push(cut_again(&mut s, name, t, ping(), |s, id| {
+            s.tool(id, name, args.clone())
+        }));
     }
     let good = cuts.iter().filter(|c| c.met).count();
     let worst = cuts.iter().map(|c| c.stopped_ms).fold(0.0, f64::max);
@@ -142,8 +146,8 @@ fn m1_a_cancelled_read_stops() {
 fn m2_a_cancelled_write_leaves_the_folder_as_it_was() {
     let _one = alone();
     // the uncancelled calls in one project, the cancelled ones in another with the same files
-    let (a, b) = (project("f1281-m2a"), project("f1281-m2b"));
-    let _r = (Runner(a.clone()), Runner(b.clone()));
+    let (a, mut b) = (project("f1281-m2a"), project("f1281-m2b"));
+    let (_ra, mut _rb) = (Runner(a.clone()), Runner(b.clone()));
     let (mut sa, mut sb) = (open(&a), open(&b));
     let (big, half) = (hash(&b, "cases/big.toml"), hash(&b, "cases/half.toml"));
     let mut good = 0;
@@ -170,7 +174,7 @@ fn m2_a_cancelled_write_leaves_the_folder_as_it_was() {
             json!({"case": "cases/half.toml", "factor": 2, "base_hash": half}),
         ),
     ] {
-        let (t, r) = whole(&mut sa, name, args.clone());
+        let (mut t, r) = whole(&mut sa, name, args.clone());
         if let Some(run) = r["run"].as_str() {
             // the run itself is not wanted, and must not take the machine from the next call
             whole(&mut sa, "cancel_run", json!({"run": run}));
@@ -180,8 +184,18 @@ fn m2_a_cancelled_write_leaves_the_folder_as_it_was() {
                 json!({"run": run, "timeout_s": 60, "from": "running"}),
             );
         }
-        let before = tree(&b);
-        let c = cut(&mut sb, what, t, ping(), |s, id| s.tool(id, name, args));
+        let mut before = tree(&b);
+        let mut c = cut(&mut sb, what, t, ping(), |s, id| s.tool(id, name, args.clone()));
+        for n in 1..=RETAKES {
+            // it answered before its cancel, so it has written: again in a new project with the same files
+            let Some(took) = c.early else { break };
+            t = took;
+            b = project(&format!("f1281-m2b-{}-{n}", what.replace(' ', "-")));
+            sb = open(&b);
+            _rb = Runner(b.clone());
+            before = tree(&b);
+            c = cut(&mut sb, what, t, ping(), |s, id| s.tool(id, name, args.clone()));
+        }
         let changed = differ(&before, &tree(&b));
         println!("    paths changed by the cancelled call: {changed:?} (limit none)");
         good += (c.met && changed.is_empty()) as usize;
@@ -304,22 +318,34 @@ fn m5_at_the_point_of_no_return_a_write_is_whole_or_absent() {
     let rel = "cases/small.toml";
     let edit =
         |i: usize| json!({"path": rel, "base_hash": hash(&dir, rel), "set": {"physics.nu": 0.01 + i as f64 * 1e-6}});
-    let mut t: Vec<f64> = (1..=9).map(|i| whole(&mut s, "edit_case", edit(900 + i)).0).collect();
-    t.sort_by(f64::total_cmp);
-    let one = t[4];
+    let median = |s: &mut Session, from: usize| {
+        let mut t: Vec<f64> = (1..=9).map(|i| whole(s, "edit_case", edit(from + i)).0).collect();
+        t.sort_by(f64::total_cmp);
+        t[4]
+    };
+    let mut one = median(&mut s, 900);
     let state = || {
         let journal = std::fs::read(dir.join(".rcfd/edits.jsonl")).unwrap();
         let revisions = std::fs::read_dir(dir.join(".rcfd/revisions")).unwrap().count();
         (std::fs::read(dir.join(rel)).unwrap(), journal, revisions)
     };
     let (mut absent, mut written, mut torn) = (0, 0, 0);
-    for i in 1..=200 {
+    for i in 1..=200 * (1 + RETAKES) {
+        if i % 200 == 1 && i > 1 {
+            // the load changed, so that the cancels lay on one side of the write: 200 again with a new time
+            if absent >= 10 && written >= 10 {
+                break;
+            }
+            println!("  of 200 cancels {absent} came before and {written} after the write of {one} s; taken again");
+            one = median(&mut s, 900 + i);
+            (absent, written) = (0, 0);
+        }
         let before = state();
         let (id, after) = (json!(i), json!(format!("p{i}")));
         let args = edit(i);
         s.tool(&id, "edit_case", args);
         let t0 = Instant::now();
-        while t0.elapsed().as_secs_f64() < 2.0 * one * (i - 1) as f64 / 199.0 {
+        while t0.elapsed().as_secs_f64() < 2.0 * one * ((i - 1) % 200) as f64 / 199.0 {
             std::hint::spin_loop();
         }
         s.cancel(&id);
