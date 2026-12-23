@@ -87,3 +87,30 @@ Runs with a solved flow and turbulence: the criterion looks at the pressure alon
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-23, after the first run of the fast rows, before the corrected runs)
+
+The fast rows ran once on a0eaf46e0. Met: B3, O1 (2.021 on 16 cells, 2.007 on 32), O2 (1.023), H, V, R, R0, E. **Missed: B1 and O3.** L met its limits (0 values differ, records equal),
+but its test failed on an assertion that is not registered, that the window acts in the compared steps.
+
+**B1**: 379701 values differ, from the first step on. Read from a comparison of the two solvers before and after step 1: the mesh, the start velocity and pressure and every setting are equal, except the two extensions of the consistent
+correctors that every case switches on (periodic pairs and body forces, neither present here). What differs is the **start flux on the inflow patch**: a case builds its run with the inflow at
+`t = 0`, the library run of ADR 0451 with an inflow at rest. The first step then differs by 2e-10 m/s. It has nothing to do with the keys: a defect of the set-up.
+*Corrected*, B1c and B2c: the library run is built with the inflow that the case's run has before its first step, and with the two extensions on. Limit, mesh, steps and settings stay. B2 has not run; it runs in the corrected form only.
+
+**O3**: with `step_consistent` and one outer iteration the order on 32 cells reads 2.562, not below 1.9. The estimate 1.80 of ADR 1382 is for a start with the exact pressure, and a case starts with the
+pressure 0. The differences are 12, 9 and 6 times those of the settled runs (2.56e-3, 4.79e-4, 8.10e-5 against 2.13e-4, 5.27e-5, 1.31e-5), so an error made in the first step, where the predictor has no pressure
+gradient, seems to hide the one the control is about. That is a reading; the corrected runs test it.
+*Corrected*, O3c and O1c, both on 32 cells with the exact start pressure of ADR 1382 put into the built run:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| O3c `step_consistent`, one outer iteration: order | `< 1.9` | as O3 | 1.80 (ADR 1382) | 0.1 | solution verification (negative control of O1c) |
+| O1c `step_consistent`, settled: order | `>= 1.9` | as O1 | 2.01 | 0.1 | solution verification |
+
+The registered O3 stays missed: **from a case's own start, the order does not show that the key is needed; the size of the error does.** The docs may not say that one outer iteration gives first order there.
+
+**L**: the steps 6 to 11 have a growing first change, so the largest of three is the step's own. The test now runs from step 5, as before, and from step 10, the peak of the inflow, after which it falls; the
+assertion that the window acts holds for the second.
+
+The old forms of B1 and O3 stay as ignored records. The decision rule stays; B1 counts by B1c. O3's miss is reported with the verdict, and the lead judges it.
