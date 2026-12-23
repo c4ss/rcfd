@@ -200,3 +200,14 @@ The factor 1 is the test because `relax` adds (1 - r) / r of the diagonal: nothi
 **Mutations**: MU7 class b is treated as class a (B3); MU8 the key does nothing (A1').
 
 **Follow-up to propose** after T1: "A transient Poisson scalar without a fixed value keeps its mean". Acceptance: a transient run with `equation = "poisson"` and no value keeps the volume mean of its start to 1e-12 in every step, or is refused at the key if its source does not balance; runs with a value keep their bits.
+
+## Amendment 3 (2026-12-23, code written and only compiled, nothing run)
+
+Four points settled while writing the code:
+
+1. A held equation with a relaxation factor of exactly 1 uses 0.9; a factor below 1 stays as the user set it, since it makes the matrix regular. Amendment 1 said "at most 0.9".
+2. P1 with absorption adds a positive term to the matrix of the temperature, so a factor of 1 is no singular case there: class b whatever the factor. With P1 and a patch that is not `symmetry`, an adiabatic wall still exchanges radiation; that temperature counts as open and is left as it is, without a warning.
+3. With P1 the uniform test also asks that in every cell the incident radiation equals the emission `4 n^2 sigma T^4` to 4e-9, four times 1e-9 for the fourth power.
+4. The warnings are `SV305` (class a, or the key: the mean of the start is held) and `SV306` (class b), at `energy`, `scalars.<n>` or `species.<n>`. They need the case only.
+
+R3 is run on the temperature with prescribed flow, solid 300.0003 K and fluid 300 K, because there no other equation can delay convergence and make the row empty. A cut-off region with currents that cancel must keep a finite potential: its largest magnitude stays below 10 times the voltage I L / (sigma A) of the currents.
