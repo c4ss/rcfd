@@ -428,6 +428,8 @@ fn v5_a_study_over_a_build_parameter_is_logged_with_its_meshes() {
     let same = equal(&l, &p.library_own("designs/a", &s2(), &sig, &a));
     let bad = &l[0];
     let file = bad["settings"]["mesh"]["file"].as_str().unwrap_or("no mesh logged");
+    // ADR 1376 amendment 1: the reason gives the path from the project, the entry the one from the case
+    let file = file.rsplit('/').next().unwrap();
     let failed = bad["verdict"] == "diverged"
         && bad["geometry_hash"] == ""
         && bad["reason"].as_str().unwrap().contains(file)

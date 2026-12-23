@@ -99,3 +99,10 @@ No test file needs an edit as far as reading shows; G1 decides it. The two golde
 ## Open questions for the maintainer
 
 1. **The two goldens.** May the property `ledger` be added to the entries of `design_run_study`, `design_evaluate` and `design_record` in both goldens, exactly as in the patch? (a) Yes (recommended): without it the tools cannot take the argument. (b) No: the item is dropped, and the ledger stays a library call.
+
+## Amendment 1: the comparison of V5 (2026-12-23, before the corrected run)
+
+T ran once on 6d9fec294: V1 to V4, V6, V7, N1 and N2 met, **V5 missed**. Its three lines equal the library's, and the entry of the failed candidate is `diverged`, has an empty `geometry_hash`, the recipe with `nx` 0 and the reason
+"condition 'base': failed: meshes/cavity_vd1e2ae3772299a2c.rcfdmesh (recipe:cavity.nx = 0) is not built: ...". The row asks for a reason that names the mesh file. The test looked in it for the text of `settings.mesh.file`, which is `../meshes/cavity_vd1e2ae3772299a2c.rcfdmesh`: the entry gives the path from the case's folder, the reason the one from the project. A fault of the test, not of the code.
+
+The test now looks for the file's name without its folders, which holds the hash of the candidate's parameters. The limit of V5 does not change, and no code outside the test does. V5 runs once more, on the commit of this amendment; the other rows of T are not run again.
