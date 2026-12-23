@@ -68,3 +68,40 @@ Other machines than the hosted ones; the time in a real full gate, which the fir
 ## Open questions
 
 None.
+
+## Addendum 1, 2026-12-23: results
+
+One hosted run, [51266211709](https://github.com/c4ss/rcfd/actions/runs/51266211709), started once; its test file is the one committed here. No amendment.
+
+| Id | Limit | Windows | Linux | Result |
+|---|---|---|---|---|
+| S1 | 11.48 to 12.20 | 11.796506 | 11.796506 | met |
+| S2 | p >= 0.9; GCI <= 3 % | 1.799; 0.532 % | 1.799; 0.532 % | met |
+| S3 | 3 of 3 within 8000 | 695, 1331, 2215 iterations | the same | met |
+| E1 | <= 5e-4 h | -3.7e-7, +5.21e-5, -8.3e-6 | the same | met |
+| E2 | <= 1e-8 | not run there, as registered | ux 1.41e-10, uy 6.68e-10, p 2.21e-10 | met |
+| T | <= 1800 s | 959 s | 966 s | met |
+| W | >= 95 % | 100 % | 100 % | met |
+| G | listed, not ignored | holds | holds | met |
+| F2 | steady; <= 5e-4 h | 11.239254 | 11.239254 | met |
+| D1 | the files named | | | met |
+
+Seconds per mesh (N = 16, 32, 64): Windows 13, 106, 838; Linux 15, 122, 828.
+Neither route of E2 reached 1e-12: both ran to 20000 iterations and stayed at residuals of 4.05e-10 (DIC from rest) and 3.87e-10 (AMG from N = 8). The fields there are compared, as registered.
+
+Mutations: F2 catches MU1 (x_r/h 9.346565) and MU2 (10.205828), after a passing control in the same job. The negative control of E1 is refused. Clippy of `rcfd-api --all-targets` and `docs_site` pass; no companion failed.
+
+**Deviation.** The registration names `rcfd-api/pressure_interp_f246` as a long companion. The long tests (`f285`) are in the binary of that name in `rcfd-fv`; the one in `rcfd-api` takes about a second. The companions therefore held about 5632 s of recorded time, not 7122 s, and kept two slots busy for about 2816 s, not 3500 s.
+That still covers T's limit and T's time, and W, which is measured from the log, is 100 %. The list was not changed after the registration.
+
+**Not run.** A real full gate, where other tests may stand beside this one: the first gate after the merge shows it. The test adds about 16 minutes of one slot to the full gate.
+
+**Decision by the rule:** every row holds with no amendment, so done.
+
+Actual size: done; 0 further registrations; 0 heavy runs here (3 hosted jobs); 0 questions for the maintainer; the bytes read were not measured.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1392, 2026-12-23, done: the laminar step at Re_D 800 now runs in the gate. SIMPLEC with the existing opt-in AMG pressure solve, each mesh started from the coarser solution, takes 959 s (Windows) and 966 s (Linux) beside two other long tests, against 1800 s; ADR 1379's run took 3170 s and 2607 s alone. x_r/h is 11.797 at 64 cells per step height, inside 11.48 to 12.20, order 1.80, GCI 0.53 %, steady to 1e-7 on all three meshes, the same on both systems. The answer did not move: within 5.3e-5 h of ADR 1379 on each mesh, and 6.7e-10 between the two routes at a tight end on the coarse mesh. With ADR 1379's agreement with each published source, every clause of the acceptance is met. No library source changed and there is no row in gate_limits.tsv.
