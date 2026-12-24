@@ -608,6 +608,7 @@ function openWindow(): void {
       if (win.isDestroyed()) return;
       closeAllowed.add(win);
       win.close();
+      destroyIfHeld([win]);
     });
   });
   win.once('ready-to-show', () => {
@@ -699,6 +700,16 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
   return p;
 }
 
+/**
+ * F-1382 (ADR 1475): close() waits for the page once more, and a page that has stopped never answers. A window that may
+ * close and is still there CLOSE_ACK_MS later is destroyed.
+ */
+function destroyIfHeld(windows: readonly BrowserWindow[]): void {
+  setTimeout(() => {
+    for (const w of windows) if (!w.isDestroyed()) w.destroy();
+  }, CLOSE_ACK_MS);
+}
+
 function closeAnswered(sender: WebContents, n: number, answer: CloseAnswer): void {
   const r = closeRequests.get(n);
   if (!r || r.contents !== sender) return;
@@ -751,6 +762,9 @@ app.on('before-quit', (e) => {
         ]);
       })
       .catch(() => undefined)
-      .finally(() => app.quit());
+      .finally(() => {
+        app.quit();
+        destroyIfHeld(windows);
+      });
   });
 });
