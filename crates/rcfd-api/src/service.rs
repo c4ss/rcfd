@@ -598,9 +598,16 @@ impl Service {
                 let s = lock(&self.sessions);
                 let mut ids: Vec<&String> = s.keys().collect();
                 ids.sort();
-                Ok(
-                    json!({"sessions": ids.iter().map(|id| json!({"session": id, "state": s[*id].state().name(), "source": s[*id].source})).collect::<Vec<_>>()}),
-                )
+                let row = |id: &&String| {
+                    let state = s[*id].state();
+                    let mut v = json!({"session": id, "state": state.name(), "source": s[*id].source});
+                    // F-1369 (ADR 1456): as run.status has it, absent for every other run
+                    if let RunState::Diverged(_) = state {
+                        v["diverged"] = json!(true);
+                    }
+                    v
+                };
+                Ok(json!({"sessions": ids.iter().map(row).collect::<Vec<_>>()}))
             }
             "session.close" => {
                 let s = self.session(p)?;
