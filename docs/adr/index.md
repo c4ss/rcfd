@@ -726,7 +726,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1352](1352-f1254-registration-stress-stiffening-of-a-rigid-set.md) | F-1254 registration: the stress stiffening of a rigid set | REGISTERED | 2026-12-22 | 1 | F-1254 | partial |
 | [1389](1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md) | F-678 registration: consistent mass of warping sections with a shear-centre offset | REGISTERED | 2026-12-23 | 1 | F-678 | done |
 | [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 3 | F-798 | partial |
-| [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 1 | F-1213 | todo |
+| [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | todo |
 
 ## Parallel and GPU (3)
 

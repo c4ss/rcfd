@@ -169,3 +169,21 @@ The values were read from a second run, as said above.
 
 The test of R1 runs its strip rows on Shell4 and Shell3. No limit, no other row and no library line changes. One selected Windows run of `gate.yml` with the new
 test alone, once; **done** if it passes, else **partial**.
+
+## Addendum 2: amendment 1 (2026-12-24)
+
+Selected Windows run 51585904376 at 23efc5a9d, once: the three tests pass, R1 now on both elements. Every row holds.
+
+**Size, actual:** done; 0; 0; 0; 175000 (estimate).
+
+**Decision by the registered rule: done.**
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1513, 2026-12-24, done: opt-in RandomSolver::shell_stress gives the 14 x 14 covariances and the spectral moments of the membrane forces, moments, shear forces and surface stresses of each Shell4 and Shell3 element; the root moment of the S(32) strip meets one mode in closed form within 1.2e-7 and Euler-Bernoulli within 1.5e-4 (limit 1e-3), the densities meet the harmonic resultants within 3e-11 (limit 1e-8); existing random and shell tests and baseline_hashes pass unedited.
