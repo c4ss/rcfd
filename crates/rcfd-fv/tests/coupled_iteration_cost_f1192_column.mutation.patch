@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --lib triplet_pattern_gives
 diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
-index 995daefa2..a0ec2439e 100644
+index 6b41913a9..227942652 100644
 --- a/crates/rcfd-fv/src/coupled.rs
 +++ b/crates/rcfd-fv/src/coupled.rs
-@@ -224,7 +224,7 @@ impl TripletPattern {
+@@ -226,7 +226,7 @@ impl TripletPattern {
          let mut val = vec![0.0; self.col.len()];
          for (i, &(r, c, v)) in t.iter().enumerate() {
              let s = self.slot[i];

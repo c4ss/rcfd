@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test coupled_iteration_cost_f1192
 diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
-index 995daefa2..d4c335932 100644
+index 6b41913a9..0b039cdcd 100644
 --- a/crates/rcfd-fv/src/coupled.rs
 +++ b/crates/rcfd-fv/src/coupled.rs
-@@ -915,7 +915,7 @@ impl CoupledSolver {
+@@ -972,7 +972,7 @@ impl CoupledSolver {
          };
          // ADR 1528 D2: with `segregated` set, keep the preconditioner while a solve needs at most `growth` times the
          // iterations of the first solve after its build (it changes the GMRES path only, not the system solved)
