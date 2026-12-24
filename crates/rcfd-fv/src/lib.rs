@@ -37,6 +37,7 @@ pub mod motion_coupling;
 pub mod motion_mesh;
 pub mod outlets;
 pub mod overset;
+mod own_rau;
 pub mod pimple;
 pub mod popbal;
 pub mod potential;

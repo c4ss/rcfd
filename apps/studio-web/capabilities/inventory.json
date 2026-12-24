@@ -1290,7 +1290,7 @@
     {"id":"case:solver.bulk_direction","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:solver.bulk_velocity","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.central_implicit","kind":"case_key","source":"settings.schema","type":"boolean"},
-    {"id":"case:solver.component_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["averaged","corrected"]},
+    {"id":"case:solver.component_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["averaged","corrected","per_component"]},
     {"id":"case:solver.compressive_k","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.consistent_correctors.body_force","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.consistent_correctors.component_diagonal","kind":"case_key","source":"settings.schema","type":"boolean"},
