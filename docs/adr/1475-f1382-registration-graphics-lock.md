@@ -381,3 +381,10 @@ CI run 51570549130 of 45b0a1a63 ended on both systems without a stop, with five 
 | `runs.spec.ts:334`: "1.21e4" for 12107 (Windows) | the format of whole counts (ADR 1057), not this item | the maintainer's question, item 75 |
 
 Measurements: hosted run 51576907638 (cancelled after the pairs were complete; R8 before and after its repair did not run in it).
+
+## Amendment 7 (2026-12-24): the mutation of R9 after F-1385
+
+In pull request 94 (job 159683156464) the committed mutation of `close-held-f1382.spec.ts` passed all three tests. It let the timer
+destroy a window whose close was not agreed. Since ADR 1485 (F-1385) that timer starts only after an agreed close, so the fault changed
+nothing. The mutation now takes the agreed close out of the condition: the window of a page that stalls is not destroyed, and R9c must
+fail. A page that does not answer (R9a, R9b) is guarded by the mutations of `close-question-f1385.spec.ts`. No test and no limit changed.

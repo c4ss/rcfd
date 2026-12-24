@@ -71,6 +71,10 @@ WINDOWS, UBUNTU = "windows-latest", "ubuntu-24.04"
 UBUNTU_PATCHES = {
     "apps/studio-web/tests/e2e/workspace-first-open.spec.mutation.patch":
         "its test needs a WebGPU adapter and skips on windows-latest, which has none (ADR 0818, amendment 3)",
+    "apps/studio-web/tests/e2e/crash-notice-f1402.ended.spec.mutation.patch":
+        "its test needs a core dump by Linux and skips elsewhere (ADR 1514)",
+    "apps/studio-web/tests/e2e/crash-notice-f1402.spec.mutation.patch":
+        "its test needs a core dump by Linux and skips elsewhere (ADR 1514)",
 }
 PATCHED = re.compile(r"^diff --git a/(\S+) b/(\S+)", re.M)
 
