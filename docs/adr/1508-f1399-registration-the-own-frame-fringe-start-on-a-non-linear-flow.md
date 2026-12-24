@@ -183,3 +183,22 @@ Two settings that the overset solver accepts are missing from the table of part 
 | 19 | `pressure_lag_check` with one pressure corrector | yes | yes |
 
 The error of the background alone in A2 is taken from the record of ADR 0219: 7.682e-4 at level 1 (1.0785e-3 over 1.404) and 1.930e-4 at level 2.
+
+# Amendment 2 (2026-12-24, after the first run of the fast tests, before any corrected run)
+
+The fast tests ran once. TG_1, its control X1 and the refusals B7 met their limits. B3 and B6 failed, both by faults of my set-ups.
+
+**B3, `E(L2)` on: 1.83e-2, missed; the same off.** The flow of L2 is not a solution at constant pressure. `(u . grad) u = 0.5 a (b . U0)`, and `b . U0 = 0.35`, so it needs a pressure gradient that the initial field and the exact solution do not have. The largest error is in the corner cell of the background, far from the component. ADR 0264's flow has `b . U0 = 0`. Corrected set-up **L2c**: `a = (2, 1)/sqrt 5`, `b = (1, -2)/sqrt 5`, all else as L2; now `a . b = 0` and `b . U0 = 0`.
+
+**B6, G1 does not run.** `prepare` refuses the mesh: "no donor for the background fringe cell 227 at (1.150000, 0.950000, 0.050000): ... degenerate stencil". The donor weights need the same neighbours as the gradient, so a mesh one cell thick cannot reach the silent case. On hexahedral meshes at least two cells thick every component cell has a neighbour in each direction, so the count should stay 0 there. The count is a guard for general cells, and it is checked on the function itself.
+
+The registered tests stay as ignored records. Corrected checks:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B3c | 2D | `E(L2c)`, on | <= 1e-10 | as B3 | 1e-14 | 1e4 | code verification |
+| B4c | 2D | `E(L2c)`, off | >= 1e-5 | as B4 | 2e-4 | 20 | code verification |
+| B6c | silent case | G1 is refused by `prepare` | `Err` with the cell and its place | acceptance: a located error | refused | exact | code verification |
+| B6d | silent case | unit test of `own_frame_start` for a cell that was a hole, one donor: box of 3 x 3 x 1 cells, count and value; box of 3 x 3 x 3 cells, linear field, count and error | 1 and the interpolant unchanged; 0 and <= 1e-12 | the definition; tolerance table, rounding only | exact; 1e-15 | - | code verification |
+
+M1 and M2 must fail B3c (M2: B3c or B1 row 1), M4 must fail B6d.
