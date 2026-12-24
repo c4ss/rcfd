@@ -122,3 +122,55 @@ The registration is wrong there, not the plane. The two sides of P are polygons 
 The test of P then asserts P1, P2, P3, P5 and the angular and radial part of P4. No code of the solver or the case changes. The gate log holds no output of a test that passed, so the run of P5 repeats both files and prints their numbers; the verdict of the other rows is that of run 51635576033.
 
 The decision rule stays: with P4 missed, the item is partial by its letter.
+
+## Addendum 1 (2026-12-24): results
+
+Hosted, Windows, release. Run 51635576033 (e925f2978) gave the verdicts of the two new test files, run 51638333359 (the same code, the test file of amendment 1) their numbers, the verdict of P5 and the mutations, run 51642380984 (7614305c8) K3 and Y. The two runs of the test files print the same digits where both print.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | `<= 1e-12` | first_order 1.38e-15 and 1.40e-15, tvd_van_leer 1.45e-15 and 1.55e-15 (whole block, two layers) | yes |
+| W1 | `<= 1e-12` | first order 1.62e-15, van Leer 2.09e-15 | yes |
+| W2 | `>= 1e-6` | 1.84e-3 | yes |
+| B1 | `<= 1e-3` | 1.53e-4 | yes |
+| B2 | `<= 1e-3` | 5.05e-5 | yes |
+| B3 | `>= 0.9` | 1.59 | yes |
+| B4 | `>= 1e-2` | 2.35e-2 | yes |
+| P1 | converged; `<= 1e-8` | 3155 steps; mass 2.98e-12, total enthalpy 3.29e-12 | yes |
+| P2 | `<= 1e-3` | 3.50e-4 (inner band at the plane; outer band 6.2e-6, stations up to 1.45e-4) | yes |
+| P3 | `>= 1e-2` | 2.65e-2 (inner band; outer band 4.87e-2) | yes |
+| P4 | `<= 1e-8` | normal **4.36e-4**; angular 2.3e-12, radial 4.9e-14 | **no** (amendment 1) |
+| P5 | `<= 1e-8` | 1.56e-12 | yes |
+| R1 | refused | 12 of 12, each at its path | yes |
+| R2 | 180 of 180 | 180; the registry fires in 100 | yes |
+| X1 | an error each | 10 of 10 | yes |
+| K1 | equal | equal (768 values) | yes |
+| K2 | equal | equal (768 cells) | yes |
+| K3 | passes | passes | yes |
+| Y | no failure that the base does not have | 184 binaries, 1468 tests passed, 0 failed, 258 ignored | yes |
+| Z | clean | clean; every tracked `*.mutation.patch` applies; `process_report.py --check` named `docs/adr/index.md` before it was written anew | yes |
+
+Mutations, all caught by the named test for its own reason: MU1 by B1 (3.80e-3), MU2 by B1 (3.6e3), MU3 by P2 (9.7e-2).
+
+What this shows and what it does not:
+
+- With `n` = 8 and 16 the duct B stopped at 4000 steps with a density change of 1.8e-7 and 3.6e-7 per step, not at 1e-12. The registration allows that, but the errors of B hold a small unsteady part, and the order 1.59 with them. The cause was not looked for; without the source (MU1) the same meshes settle to 1.5e-10 and below.
+- P2 is met with a margin of 3, not the estimated 10. The rothalpy of a first-order run drifts by 1.4e-4 of `H` over the row; that is 0.4 % of the mean work, as estimated. The value of a band at the plane also holds what the bands exchange with each other, which was not measured.
+- P4 is an error of the registration (amendment 1). It stays as an ignored record.
+- Not run: the workspace suite, the full gate, the Studio tests (one inventory row and its counts).
+
+Existing tests, goldens and mutation patches edited: none.
+
+Size (actual): partial; 0 further registrations, 1 amendment; 0; 1; about 300000.
+
+Decision by the registered rule: **partial**, by its letter, as P4 is missed. Every clause of the acceptance is met, each in its first run.
+
+## Open questions for the maintainer
+
+Q1. May F-1413 count as done? (a) Yes: the acceptance is met; P4 went beyond it and left out a force that ADR 1483 had already derived. (b) Partial until something further is shown. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status of F-1413: partial (by the letter of the registered rule; see question 1).
+
+> Note, gap and one follow-up (rotationally periodic patches in the compressible solver): `docs/roadmap/proposals/1531-F-1413.json`.
