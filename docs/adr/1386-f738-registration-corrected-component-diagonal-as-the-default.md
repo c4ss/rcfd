@@ -362,7 +362,7 @@ Mutation: every written number is a gap; N2 fails.
 
 ## Amendment 8 (2026-12-24): the flip together with batch 21 and `per_component` (F-1234)
 
-F-1234 (ADR 1506) adds a third value, `per_component`, to `solver.component_diagonal`. It stays an opt-in and the default is `corrected`. The two meet only in the entry of the schema and in `docs/case-schema.md`. `per_component` with the consistent correctors or `[mesh.adapt]` stays refused, unlike `corrected`. The advice for the order in time of `bdf2` in `docs/case-schema.md` still called `averaged` the default and is corrected.
+F-1234, with its ADR 1506, adds a third value, `per_component`, to `solver.component_diagonal`. It stays an opt-in and the default is `corrected`. The two meet only in the entry of the schema and in `docs/case-schema.md`. `per_component` with the consistent correctors or `[mesh.adapt]` stays refused, unlike `corrected`. The advice for the order in time of `bdf2` in `docs/case-schema.md` still called `averaged` the default and is corrected.
 
 Hosted Windows run 51644750199 (bf533f2af, the flip merged into batch 21 at 7ae05728c), a selected run of 70 test binaries, the edited ones and those that batch 21 added or changed in `rcfd-api`, `rcfd-mcp`, `rcfd-fv` and `rcfd-fem`: 428 passed, 0 failed, 96 ignored. No recorded value of batch 21 moves and no further test was edited.
 
@@ -370,4 +370,4 @@ Hosted Windows run 51644750199 (bf533f2af, the flip merged into batch 21 at 7ae0
 
 **Not proven.** No full gate and no mutation run on this merge. The ignored tests did not run; among them the flow runs of F-1344 and of ADR 1505 F1, which were recorded with the old default and may move.
 
-**After the batch moved on.** Batch 21 then took in more items (61534dad7), among them F-1081, whose checks of the time step run cases between symmetry planes. A second selected run covers the tests that this added or changed; its result is in the hand-back of the branch and in the pull request's text.
+**After the batch moved on.** Batch 21 then took in more items (61534dad7), among them F-1081, whose checks of the time step run cases between symmetry planes. Hosted Windows run 51648449500 (c72486f59), 10 test binaries: those that this added or changed in `rcfd-api` and `rcfd-mcp`, and five of the flip and of F-1234: 64 passed, 0 failed, 5 ignored.
