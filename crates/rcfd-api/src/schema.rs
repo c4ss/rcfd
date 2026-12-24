@@ -1166,6 +1166,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "central_implicit",
+            Schema::boolean(false)
+                .doc("Solve the central part of the momentum convection in the matrix instead of taking it from the last velocities (F-1380, ADR 1471). For a time-dependent run with time_scheme = bdf2, convection = central or blended and little viscosity, such as a large-eddy simulation: there the default grows and can diverge at Courant numbers below 1 with one outer iteration (docs/case-schema.md has the limits). It needs solver.algorithm = piso or pimple and convection = central or blended; not with variable density, VOF or mesh.overset (located errors). At Courant numbers above about 3 use 3 outer iterations with it. false (default) = the older form")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "n_correctors",
             Schema::int(2)
                 .range(1.0, 10.0)

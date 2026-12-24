@@ -2378,6 +2378,8 @@ impl Simulation {
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
             // ADR 1388 D1: the outer-iteration criterion (checked in `outer_opts::check`)
             (s.outer_pressure_tolerance, s.outer_scale_window) = crate::outer_opts::settings(case);
+            // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)
+            s.central_implicit = get_b(case, crate::central_opt::KEY);
             // ADR 0077 part C: one pressure-lag estimate per run (warn by default; read-only); amendment 3: one corrector only,
             // the regime of the ADR 0073 model; not with the adaptive count, which supersedes it (ADR 0156 D5)
             let lag = get_s(case, "solver.pressure_lag_check");

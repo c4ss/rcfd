@@ -184,6 +184,13 @@ impl PimpleSolver {
             }
             _ => Vec::new(),
         };
+        // F-1380 (ADR 1471, opt-in): the central correction in the matrix
+        let share = s.central_share();
+        let linked = match (share != 0.0, s.fractional_periodic_implicit) {
+            (true, true) => self.linked_faces(false),
+            (true, false) => vec![false; mesh.n_boundary_faces()],
+            _ => Vec::new(),
+        };
         let mut res_u: f64 = 0.0;
         for k in 0..3 {
             if !g.active[k] {
@@ -230,12 +237,15 @@ impl PimpleSolver {
                 None
             };
             let mut m = convection(&g, &phi_conv, &conv_cells, &bc, s.convection, grad.as_deref());
+            if share != 0.0 {
+                super::central_into_matrix(&g, &phi_conv, &conv_cells, &bc, share, &linked, &mut m);
+            }
             m.add(&laplacian(&g, &gamma_nu, &bc, grad.as_deref()));
             // F-757 (ADR 0687, opt-in): the periodic partner implicit (ADR 0046 D1); the lagged partner values the assembly
             // used are `conv_cells` (the extrapolated ones under BDF2, `bc_extrapolated`)
             let lk = s
                 .fractional_periodic_implicit
-                .then(|| PeriodicLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &bc));
+                .then(|| PeriodicLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &bc, share));
             if let Some(lk) = &lk {
                 lk.fix_rhs(&mut m, &conv_cells);
             }
