@@ -233,6 +233,7 @@ jobs:
       - name: fmt
         # Per package: `cargo fmt --all` hands every target's root file to one rustfmt process, whose command line is above
         # the Windows limit of 32767 characters (os error 206, ADR 0653). The members are the same set `--all` formats.
+        # fmt_check.py passes the files of a package in batches: rcfd-api alone is above that limit (ADR 1461, F-1371).
         # The first line records the start of the job for the re-run budget of the failure attribution (ADR 0740).
         run: |
           date +%s > "$RUNNER_TEMP/gate_job_start"
@@ -242,7 +243,7 @@ jobs:
           rc=0
           for p in $pkgs; do
             echo "fmt $p"
-            cargo fmt -p "$p" -- --check || rc=1
+            python scripts/fmt_check.py "$p" || rc=1
           done
           exit $rc
       - name: clippy
