@@ -2370,6 +2370,8 @@ impl Simulation {
                 }
                 s.corrector_control = Some(c);
             }
+            // ADR 1505 D1: the time term on periodic faces (checked in `periodic_ddt_opt::check`)
+            crate::periodic_ddt_opt::apply(case, &mut s);
             // ADR 1404 D2: the consistent correctors (validated below)
             if let Some(flags) = crate::consistent_opts::flags(case) {
                 s.set_consistent(flags);

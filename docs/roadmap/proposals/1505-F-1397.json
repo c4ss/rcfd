@@ -1,0 +1,18 @@
+{
+ "form": 1,
+ "adr": "1505",
+ "item": "F-1397",
+ "base": "f25b912a78f8afb99cae4a51aff4b60d3b86bb98",
+ "status": "done",
+ "note": "ADR 1505, 2026-12-24, done: the key solver.periodic_ddt_correction, absent = today's bits and hashes. It gives periodic faces the old-difference term of the internal faces; a sector then equals the full annulus and the sector cut elsewhere to 1.3e-14 (1e-5 to 6e-5 without). Moving meshes, sliding included, refuse it at the key. The part of the seam's error from the missing term falls with the third power of the cell and not with the time step. No shipped case file changes. In a transient start of the shipped fan passage the key moves the local velocity by up to 4.7 percent of the tip speed and the torque by 0.4 percent. Recommendation to the maintainer: leave the default off; on by default, 24 tests fail, five of them recorded FAN-01 runs.",
+ "follow_ups": [
+  {
+   "title": "A case key for the convection scheme at periodic faces on a mesh at rest",
+   "deps": [
+    "F-1397"
+   ],
+   "key": "periodic-face-convection-scheme-key",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key gives the periodic faces the scheme and the gradient correction of an internal face (coupled_non_orth, coupled_convection) in transient piso and pimple runs on a mesh at rest; absent, bits and hashes stay. With it and solver.periodic_ddt_correction a box flow with linear_upwind cannot show where the seam is, on a translational and on a rotational pair, to a limit registered beforehand; a case that does not read it gives a located error."
+  }
+ ]
+}
