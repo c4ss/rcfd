@@ -154,8 +154,19 @@ fn k1_the_set_up_clock_holds_the_build_of_the_hierarchy() {
         "K1: set-up {:.6} s, then {:.6} s; built {} and {}",
         c1.setup, c2.setup, c1.built, c2.built
     );
+    // ADR 1482 amendment 5: the second solve saves only the build of the hierarchy, which the set-up clock holds
+    let saved = (c1.setup + c1.iterate) - (c2.setup + c2.iterate);
+    let share = (c1.setup - c2.setup) / saved;
+    println!(
+        "K1b: iterations {:.6} s, then {:.6} s; saved {saved:.6} s, of it in the set-up {share:.4}",
+        c1.iterate, c2.iterate
+    );
     assert_eq!((c1.built, c2.built), (1, 0));
     assert!(p1.iter().zip(&p2).all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(
+        saved > 0.0 && share >= 0.5,
+        "K1b: {share} of the {saved} s saved is in the set-up"
+    );
     assert!(c2.setup > 0.0, "K1: a set-up without time");
     assert!(c2.setup <= 0.5 * c1.setup, "K1 {} against {}", c2.setup, c1.setup);
 }

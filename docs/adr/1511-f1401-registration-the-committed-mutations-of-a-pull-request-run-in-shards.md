@@ -159,3 +159,44 @@ hosted self-test job of pull request 67 (run 51582344858) ended "Ran 616 tests i
   check that `test_apply_proposals.py` runs reports that. It was corrected before the pull request was opened.
 
 None of the 11 skips is in a file of this item: its new test files hold no skip.
+
+## Addendum 1: results (2026-12-24)
+
+Hosted: pull request 67 (runs 51582344865, 51582344858) and pull request 60 (run 51606583816, head a8b60cde8, 604 patches, 7 shards). S4, P1, G0,
+E2 and Q1 were read here with scripts that only read files.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | 2a19b97ed holds the two files alone | yes |
+| G0 | the files named | those files and `docs/adr/index.md`, a generated page the row does not name | no, by that page |
+| S1, S2, S3, S5, D1, W1 | as stated | passed in the self-test job of pull request 67 (616 tests, 0 failed) | yes |
+| S4 | at most 180 min | 89 counted minutes | yes |
+| P1 | the same 589; the rest equal | the same 589; the rest equal | yes |
+| E1 | all pass | passed in the same self-test job | yes |
+| E2 | 0 refused | 0 | yes |
+| N1, N2, N3, C1 | as stated | passed in the same self-test job | yes |
+| H1 | at most 180 min | **185 min**, shard 2; the others 60, 123, 123, 149, 151, 165 | **no** |
+| H2 | the plan's number, each once | 604 of 604, each once (70, 63, 65, 66, 146, 69, 125) | yes |
+| H3 | all caught | **587 of 604** | **no** |
+| H4 | green exactly when the others ran as planned and passed | pull request 67: started, all others passed, green; pull request 60: red mutation shards, red | yes |
+| Q1 | pass | 0 failures | yes |
+
+Mutations: X1, X2 and X5 were caught in run 51606583816. X3 and X4 were not run: they are scratch mutations, and since 2026-12-24 no test runs
+on this machine.
+
+**H1.** The counted seconds are too small for this runner. The 604 patches took 15.6 h where 10.3 h were counted; rcfd-api took a mean of 150 s
+in place of 82, and shard 2 holds only rcfd-api. The job's own limit of 340 minutes was not near. With the means of this run in
+`PATCH_SECONDS` and the same cap of 8, the recorded times divide into 97 to 134 minutes for each shard, before set-up. This is arithmetic, not a run.
+
+**H3.** 17 patches were refused, 11 of them because of the shard's state: `wall_velocity_stress_f1246` was not taken back completely by
+`git apply -R`, and the 11 after it that need rcfd-fv no longer compiled. That is a state left by the patch before, which the decision rule counts against this item; the
+lead's cf79fc2f5 now puts the files back byte for byte. Of the other 6, two no longer compiled by their own text, one aborted, three were not caught by their
+test (F-1418, F-1227 and `wall_velocity_stress_f1246`). In addition 12 patches counted as caught because a program was missing ([ADR 1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md), section Amendment 4).
+
+Actual size: partial; 0; 1; 0; 16039. Decision by the rule: **partial**, by H1, H3 and G0.
+
+### For the lead: roadmap entries
+
+> F-1401, status partial. ADR 1511, 2026-12-24, partial: the committed mutation patches of a pull request run in up to 8 shards of a matrix, each selecting its own part again from the repository and stopping when it differs from the plan; long lists of test names are sharded the same way, and chained pull requests are checked too. Pull request 60 ran 604 patches in 7 shards, each once, in 60 to 185 minutes.
+
+> F-1401, gap: The longest shard took 185 minutes against the registered 180: patches of rcfd-api take 150 s, not the 82 counted. 17 of 604 patches were refused in that run, 11 of them only because the reverse of an earlier patch left a changed file; that is repaired, the run with all patches caught is still to come.
