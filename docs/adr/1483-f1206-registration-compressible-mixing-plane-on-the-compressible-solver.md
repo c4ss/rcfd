@@ -82,3 +82,12 @@ Band fluxes are sums over the solver's own face states after the last step.
 - **A turning row.** The compressible solver has no rotating frame, so both rows stand still. The plane works with absolute velocities and needs nothing more for a rotor, but no rotor can be run, and ADR 1108's rothalpy has no user.
 - Blades, viscosity and turbulence (the solver is inviscid), a supersonic normal velocity, a measured stage (F-126), transient runs, moving meshes, restart files (the compressible solver writes none).
 - The reports `mass_flow` on the two patches keep the flux of the adjacent cells, as on every patch of this solver.
+
+## Amendment 1 (2026-12-24): the test code of R1 and K1, before their second run
+
+The first run of the case tests met U1, U2, U3, N1 to N4 and R2. R1 and K1 failed in their own set-up, before they compared anything:
+
+- R1: the case without the key is already refused when the text is parsed, with the expected text at `mixing_plane.enabled`; the test took only the refusals of `Simulation::new` and panicked. It now takes both.
+- K1: the SIMPLEC case started from rest, so the plane of ADR 0059 stopped it at the first exchange, with and without the key (no flux through a band). It now starts from `initial.velocity = [0, 0, 1]`.
+
+No limit and no library line changes. Both tests are run once more.
