@@ -143,13 +143,13 @@ class PinsInARepository(base.TempRepo):
         self.put(wf, (WORKFLOW % MOVED).replace("timeout-minutes: 5", "timeout-minutes: 50"))
         self.g("commit", "-q", "-am", "another line")
         self.assertEqual(st.pin_only(self.d, pin, "HEAD", [wf]), set())
-        self.assertEqual(answers(pin), (0, "ALL\n", "all", "", [unit]))
-        self.assertEqual(answers(first)[1:3], ("ALL\n", "all"))
+        self.assertEqual(answers(pin), (0, "z/z\nz/zsweep\nz/zt\n", "list", "z/z z/zsweep z/zt " + pc.BASELINE, [unit]))
+        self.assertEqual(answers(first)[1:3], ("z/z\nz/zsweep\nz/zt\n", "list"))
         self.commit(".github/workflows/new.yml", "a new workflow", WORKFLOW % CHECKOUT)
-        self.assertEqual(answers("HEAD~1")[1:3], ("ALL\n", "all"))
+        self.assertEqual(answers("HEAD~1")[1:3], ("", "none"))
         # a fault while the diff is read leaves the file on the select-everything list
         self.assertEqual(st.pin_only(self.d, "no-such-revision", pin, [wf]), set())
-        self.assertEqual(st.select([wf], t1.MODEL, {})[0], st.ALL)
+        self.assertEqual(st.select([wf], t1.MODEL, {})[0], {})
         self.assertEqual(st.select([wf], t1.MODEL, {}, pins={wf}), ({}, [f"no Rust binary: {wf} only moves the pin of an action"]))
 
 
