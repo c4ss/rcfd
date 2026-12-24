@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --lib triplet_pattern_gives
+diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
+index 995daefa2..7f13f29c0 100644
+--- a/crates/rcfd-fv/src/coupled.rs
++++ b/crates/rcfd-fv/src/coupled.rs
+@@ -230,7 +230,7 @@ impl TripletPattern {
+             if self.first[i] {
+                 val[s] = v;
+             } else {
+-                val[s] += v;
++                val[s] = v;
+             }
+         }
+         let n = self.row_ptr.len() - 1;
