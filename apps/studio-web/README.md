@@ -709,6 +709,12 @@ strings and lists, a JSON field for any shape a later schema adds; its unit (`x-
 - A run without series says so in words with its state pictogram (`parts.tsx`, `words.ts`).
 - The lines are three.js (`WebGPURenderer`, WebGL2 where WebGPU is missing); ticks, names and values are HTML. The choice,
   the packing of the reply and P3 through the shell are in ADR 0801 addendum 3.
+- A line's shader is made before its first draw (`prepare` of `linePlot.ts`, F-1364, ADR 1447), with three's
+  `compileAsync`: in pieces with a frame between them, and without waiting for the graphics process to link it. In one
+  `render()` this held the window for 115 to 250 ms on hosted machines without a GPU. If it fails, the draw makes the
+  shader as before. So that the lines are not late, `ahead.ts` draws one small plot while the start page is idle and
+  throws it away: the next ones find their programs. `tests/e2e/plot-first-draw-f1364.spec.ts` holds it without
+  measuring time.
 - Development route: `#/dev/plots?session=<id>` (and `&case=cases/<file>.toml` for its "New session" button) against a
   service named by `RCFD_STUDIO_SERVICE` or started from `RCFD_STUDIO_RCFD` with `RCFD_STUDIO_SERVICE_ROOT`. F-810 places
   the plots in the time panel.

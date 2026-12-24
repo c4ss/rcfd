@@ -120,3 +120,5 @@ createRoot(root).render(
 );
 
 createCanvasContextWhenIdle();
+// F-1364 (G21): the shaders of the plots' lines, made while the page is idle and not when the workspace opens
+requestIdleCallback(() => void import('./plots/ahead').then((m) => m.makePlotShadersAhead()), { timeout: 2000 });

@@ -17,7 +17,7 @@
 // shader of a material it has not met in one piece and then waits for the graphics process to link it, 110 to 250 ms of
 // the window's thread on a machine without a GPU. So a draw that meets a new material first has three make it with
 // `compileAsync`, which gives the window a frame between pieces and asks for the link without waiting, and draws after.
-// The first time, a draw of an empty scene goes before it: it makes the output pass, which `compileAsync` leaves out.
+// The first time, an empty scene is drawn meanwhile: it makes the output pass, which `compileAsync` leaves out.
 import { Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Line2NodeMaterial, OrthographicCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -218,6 +218,14 @@ export class LinePlot {
     });
   }
 
+  /** F-1364: draws, and resolves when the lines there are now have been drawn. */
+  async drawn(): Promise<void> {
+    if (!this.renderer) return;
+    this.preparing ??= this.prepare(this.renderer).finally(() => (this.preparing = null));
+    await this.preparing;
+    this.draw(performance.now());
+  }
+
   /** Draws now, or makes the shaders that are missing and draws then. `t0`: when the draw was asked for. */
   private draw(t0: number): void {
     if (!this.renderer || this.disposed) return;
@@ -244,29 +252,39 @@ export class LinePlot {
     this.unTheme = null;
     if (this.frameId) cancelAnimationFrame(this.frameId);
     for (const name of [...this.tracks.keys()]) this.drop(name);
-    const r = this.renderer;
+    if (this.renderer) this.free(this.renderer);
     this.renderer = null;
-    // three asks a program for its link state until it has one: the renderer goes when the compilation has ended
-    if (r && this.preparing) void this.preparing.then(() => r.dispose());
-    else r?.dispose();
   }
 
   // ---- internals
 
+  /**
+   * Disposes of `x`, once a running `prepare` has ended: three asks a program for its state every frame until it is
+   * complete, and one that was deleted meanwhile never is.
+   */
+  private free(x: { dispose(): void }): void {
+    if (this.preparing) void this.preparing.then(() => x.dispose());
+    else x.dispose();
+  }
+
   /** F-1364: makes the shaders of the lines there are now, in pieces. Never rejects: what fails here `render()` makes. */
   private async prepare(r: WebGPURenderer): Promise<void> {
     const materials = [...this.tracks.values()].map((t) => t.material);
-    try {
-      if (!this.outputMade) {
-        this.outputMade = true;
-        r.render(new Scene(), this.camera);
-        await new Promise((next) => setTimeout(next)); // a task of its own, in the same frame
+    let failed = false;
+    const lines = r.compileAsync(this.scene, this.camera).catch(() => (failed = true));
+    if (!this.outputMade) {
+      // the output pass, in the compilation's first pause: no line is being linked yet, so nothing is waited for but it
+      this.outputMade = true;
+      await new Promise((next) => setTimeout(next));
+      try {
+        if (!this.disposed) r.render(new Scene(), this.camera);
+      } catch {
+        failed = true;
       }
-      if (!this.disposed) await r.compileAsync(this.scene, this.camera);
-    } catch {
-      // the draw makes them in one piece, as without this, and from nothing: no half-made program is kept
-      for (const m of materials) m.dispose();
     }
+    await lines;
+    // the draw then makes them in one piece, as without this, and from nothing: no half-made program is kept
+    if (failed) for (const m of materials) m.dispose();
     for (const m of materials) this.made.add(m);
   }
 
@@ -363,8 +381,8 @@ export class LinePlot {
     const t = this.tracks.get(name);
     if (!t) return;
     this.scene.remove(t.mesh);
-    t.geometry.dispose();
-    t.material.dispose();
+    this.free(t.geometry);
+    this.free(t.material);
     this.tracks.delete(name);
   }
 
@@ -398,7 +416,7 @@ export class LinePlot {
     const old = t.geometry;
     t.geometry = geometry;
     t.mesh.geometry = geometry;
-    if (old !== geometry) old.dispose();
+    if (old !== geometry) this.free(old);
   }
 
   /** Turns the samples of `t.data` after `t.synced` into segments, in frame coordinates. */
