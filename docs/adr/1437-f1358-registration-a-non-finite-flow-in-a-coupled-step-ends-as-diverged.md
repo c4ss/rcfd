@@ -45,3 +45,7 @@ MU1 the implicit step keeps no record (L1, K1). MU2 the strong coupling keeps no
 ## Decision rule
 
 Done when every row is met, the four mutations are caught, and the edit above is allowed and made. Partial until then, or when a clause is missed.
+
+## Amendment 1 (2026-12-24, before any code and any run): the pinned state
+
+The lead allowed the edit named above: the test is of F-1336, taken into batch 20 and not on `origin/main`. Line 325 of `crates/rcfd-api/tests/diverged_step_case_f1336.rs` now expects `("diverged", 6)`. The `("failed", 1)` that it pinned was the old behaviour, recorded by ADR 1410 as seen and not changed. Nothing else in that file is edited; its comment "the coupled steps say so themselves, as before" speaks of the text, which stays.
