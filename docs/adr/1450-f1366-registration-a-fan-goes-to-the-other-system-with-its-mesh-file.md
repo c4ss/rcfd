@@ -55,3 +55,38 @@ R3 and R4 need files of several megabytes per system. They stay in the scratch f
 ## Open questions for the maintainer
 
 1. **A key that takes the mesh out of the restart file.** (a) No key: the recipe. (b) A key `restart.mesh = "file"`, for the case that the system that wrote the file is gone. Recommendation: (a), until somebody needs (b); a restart file of the 120 mm fan holds the mesh in any case, so nothing is lost by waiting.
+
+## Addendum 1 (2026-12-24): results
+
+Windows and WSL (glibc 2.35) runs on this machine; the hosted run is 51483247142 at 4483b32fe (`ubuntu-24.04`, selected). Each row was run once.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | no difference | none, on Windows and hosted Linux | yes |
+| R2 | equal bits, `exact`, no message | as stated, on Windows and hosted Linux | yes |
+| R3 | 1e-8 | Windows to Linux 8.6e-12 (k), Linux to Windows 9.1e-12 (uy) | yes |
+| R4 | refused | "checkpoint was written for a different mesh", both ways | yes |
+| R5 | located error | `boundaries.blades`: "mesh has no patch 'blades'", and the list of the patches | yes |
+| R6 | as stated | `source` = `file`, the file's name; the file gives the family and `offset_seam` | yes |
+| R7 | absent | the rotation of both seams is gone, nothing else | yes |
+| Q1 | pass | no product source changed; `docs_site` 2 passed; fmt and clippy clean; every mutation patch applies; `process_report.py --check` names only `docs/adr/index.md` (the lead's) | yes |
+
+**Mutations.** V1 is caught by R1, and R5 fails with it, because seams without a rotation are refused before the boundaries are read. V2 is caught by R2. V1 is committed.
+
+**Deviations.** V2 was run twice: the first patch asked for a missing hash instead of returning `Other`, so an equal mesh got the message of ADR 1431 with a difference of 0; R2 caught that too. The second is the registered one.
+
+**Beyond the table.** A run with the OpenFOAM folder of R7 is refused: "periodic patches seam_lo/seam_hi are not matched by the periodic transform". So that route gives no wrong result, only a late message; `rcfd check-mesh` says `mesh ok`.
+
+**Decision by the rule: the item ends with the recipe** in `docs/run-control.md`, "Taking a fan to another system", and no key.
+
+**Not proven.** One fan, one mesh size, `offset_seam`; `offset_seam_refinable` takes the same route and was not run. 24 iterations, far from a converged flow. The crossing used the test's calls; `rcfd run --continue-from` with a mesh file was not run for the fan across systems. Linux was WSL for R3 and R4. Step 1 needs the system and the version of rcfd that made the run. `case.facts` does not say where a mesh came from.
+
+Size (agent), actual: done; 0; 0; 1; 190000
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1450, 2026-12-24, done without a key: a 120 mm fan passage with offset_seam and k-omega SST that is stopped on one system goes on on the other with the mesh file that build_mesh writes from the case's mesh.fan. On one system it has the bits of the uninterrupted run; between Windows and Linux (WSL) it differs by at most 9.1e-12 after 12 iterations (limit 1e-8). The recipe is in docs/run-control.md. It needs the system that made the run to write the mesh file; a key that takes the mesh out of the restart file is the open question of the ADR. case.facts does not name the source of a mesh, inspect_mesh does.
+
+The same entries are in `docs/roadmap/proposals/1450-F-1366.json`.

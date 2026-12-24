@@ -312,8 +312,9 @@ Do step 1 before you give up the first system: the restart file alone is not eno
 know that a run will move, make the mesh file before the first run. A boundary of the case that is no patch of the file is an error
 that names it. `inspect_mesh` shows from which file the case takes its mesh, and with which keys the file was built.
 
-**Do not use `rcfd convert` for this.** The OpenFOAM folder that it writes does not hold the rotation between the two seams of a
-sector, and neither `rcfd convert` nor `rcfd check-mesh` says so.
+`rcfd convert` does not serve here. The OpenFOAM folder that it writes does not hold the rotation between the two seams of a sector.
+`rcfd convert` and `rcfd check-mesh` do not say so; a run with that folder is refused with "periodic patches seam_lo/seam_hi are not
+matched by the periodic transform".
 
 ## Chains
 
