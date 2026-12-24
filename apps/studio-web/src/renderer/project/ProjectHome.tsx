@@ -5,6 +5,7 @@
 // The renderer keeps no project state (G12): everything shown comes in the state the main process pushes on the
 // project port (window.studioProject through ./door.ts, src/shared/project.ts), and the page only filters it for display.
 import { lazy, startTransition, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   CaseEntry,
   ChangeEntry,
@@ -65,8 +66,9 @@ function useProjectState(): ProjectState | null {
     return watchProjectState((s) => {
       const urgent = isUrgent(last, s);
       last = s;
-      // F-1370 (ADR 1460): the window's render is long, and an answer that came during it would wait for its end
-      if (urgent) setState(s);
+      // F-1370 (ADR 1460): an answer is drawn now, in the task that brings it: React's own render task would wait for the
+      // next frame after a key press. Any other state in slices, so that an answer need not wait for the end of a render.
+      if (urgent) flushSync(() => setState(s));
       else startTransition(() => setState(s));
     });
   }, []);
