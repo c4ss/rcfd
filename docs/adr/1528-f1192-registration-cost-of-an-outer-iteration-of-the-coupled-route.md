@@ -91,3 +91,21 @@ All three are committed as patches and run hosted.
 Written before the code is committed and before any run. Read while the code was taken over: the rule of D2 has a hole. GMRES stops at 400 iterations. If the first solve after a build stops there, no later solve can need more than twice as many, and a bad preconditioner is kept for the rest of the run. So D2 gets a second reason to build anew: **the last solve did not converge.** A run whose solves all converge is not changed by it. V1 runs on to residuals of 1e-12, where a solve may fail by rounding, so its number of builds may differ from the earlier attempt's. No row or limit changes.
 
 Also corrected here: D2 says that the extra iterations of one solve never exceed what a fresh preconditioner needs. That holds for every solve but the last before a build, which is the one that breaks the rule and has no bound but the cap.
+
+## Addendum 1 (2026-12-24): T0 says that the design is not enough
+
+T0, run 51633686591, one job (AMD EPYC 7763), one round, at 0cc7a1796; CPU seconds on 1 thread:
+
+| Code | Coupled C4 | Steps | Default C4 | Steps |
+| --- | --- | --- | --- | --- |
+| c495b717e (old route) | 46.09 | 118 | not run | |
+| base | 45.36 | 118 | 19.89 | 613 |
+| new (D1, D2) | 41.72 | 123 | 19.55 | 613 |
+
+New over old **0.905**, against the limit 0.5 and the estimate 0.40. The default has equal digests in the base and the new code. The coupled route still takes 2.13 times the default.
+
+The estimate rested on ADR 1097's reading, taken over by the earlier attempt and by this registration, that the assembly and the building of the preconditioner are the larger part of an outer iteration. That reading came from counts, never from a profile, and it is wrong: with nearly all of that work gone, nine tenths of the time are left. D3 aims at the same part and cannot help. A3 stays open, its limit stays, and no registered job was run.
+
+## Amendment 2 (2026-12-24): a profile before any further design
+
+Written before the run. **P0, recorded and not judged:** one hosted job runs C4 by the coupled route of the new code at 1 thread, with clocks written into a copy of `coupled.rs` on the gate branch only (nothing of it is committed here). It prints the seconds of the momentum blocks, of the continuity block, of the preconditioner's build and of GMRES; inside GMRES those of the operator, the ILU sweeps and the AMG cycle; the linear iterations of every outer iteration; the residuals of every outer iteration; and the entries of the AMG levels. The design that follows from it is registered in a further amendment before its code.
