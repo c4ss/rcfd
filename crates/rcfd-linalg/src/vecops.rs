@@ -43,6 +43,11 @@ pub fn each_entry<T: Send>(y: &mut [T], f: impl Fn(usize, &mut T) + Sync) {
     }
 }
 
+/// `x.to_vec()`, the pages of a long one touched by the threads that work on them (F-1185, ADR 1473 D5).
+pub fn copied<T: Copy + Send + Sync>(x: &[T]) -> Vec<T> {
+    map_indexed(x.len(), |i| x[i])
+}
+
 /// The largest of `f(0)`, `f(1)`, ... and 0, a NaN passed over: `fold(0.0, f64::max)`, over the thread pool when
 /// [`run_serial`] is false (F-1185, ADR 1473 D5).
 pub fn max_of(n: usize, f: impl Fn(usize) -> f64 + Sync) -> f64 {

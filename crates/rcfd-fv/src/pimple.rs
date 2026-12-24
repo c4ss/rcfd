@@ -32,7 +32,7 @@ use crate::pressure::{
 use crate::simple::{normalised_residual, BodyForce};
 use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{each_entry, map_indexed, max_of};
+use rcfd_linalg::vecops::{copied, each_entry, map_indexed, max_of};
 use rcfd_linalg::{LinearOptions, SolveControl};
 use rcfd_mesh::motion::EdgeCut;
 use std::sync::Arc;
@@ -2256,15 +2256,15 @@ impl PimpleSolver {
             // ADR 0214 F0: the off-diagonal magnitudes of the consistent correctors (empty when the option is off)
             let mut h1 = if cf.enabled { vec![0.0; n] } else { Vec::new() };
             let mut diag_k: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
-            let u_iter: Vec<Vec3> = self.u.values.clone();
+            let u_iter: Vec<Vec3> = copied(&self.u.values);
             // second-order linearisation: on the first outer iteration of a BDF2 step the
             // convecting flux and the deferred-correction state are extrapolated in time
             let extrap = if outer == 0 && c2 != 0.0 { Some(c1 - 1.0) } else { None };
             let phi_conv: Vec<f64> = match (extrap, &self.phi_hist.older) {
-                (Some(r), Some(older)) => (0..self.phi.len())
-                    .map(|f| (1.0 + r) * self.phi_hist.old[f] - r * older[f])
-                    .collect(),
-                _ => self.phi.clone(),
+                (Some(r), Some(older)) => {
+                    map_indexed(self.phi.len(), |f| (1.0 + r) * self.phi_hist.old[f] - r * older[f])
+                }
+                _ => copied(&self.phi),
             };
             let phi_conv = match &self.ale {
                 Some(a) => a.relative_flux(&phi_conv),
@@ -2623,7 +2623,7 @@ impl PimpleSolver {
                         rot.add_magnitudes(&mut h1, k);
                     }
                 }
-                diag_k[k] = m.a.diag.clone();
+                diag_k[k] = copied(&m.a.diag);
                 mats[k] = Some(m);
                 links[k] = lk;
             }
@@ -2728,7 +2728,7 @@ impl PimpleSolver {
                 }
             }
             point();
-            let r_au: Vec<f64> = map_indexed(n, |c| vol[c] / a_p[c]);
+            let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
             // ADR 0245 C (opt-in): the face coefficient the carry-over is consistent with (ADR 0352: also with the consistent
             // correctors and on a moving mesh)
             let rc = s.rhie_chow_step_consistent;
@@ -2773,18 +2773,18 @@ impl PimpleSolver {
                 let mut hby_a = vec![[0.0; 3]; n];
                 for k in 0..3 {
                     if let Some(m) = &mats[k] {
-                        let cells: Vec<f64> = map_indexed(n, |c| self.u.values[c][k]);
+                        let cells: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
                         let mut h = links[k].h_operator(m, &cells);
                         if !rot.is_empty() {
                             rot.fix_h(&mut h, k, &self.u.values);
                         }
-                        each_entry(&mut hby_a, |c, v| {
-                            v[k] = if split[c] {
+                        for c in 0..n {
+                            hby_a[c][k] = if split[c] {
                                 (h[c] + (a_p[c] - diag_k[k][c]) * self.u.values[c][k]) / a_p[c]
                             } else {
                                 h[c] / a_p[c]
                             };
-                        });
+                        }
                     }
                 }
                 let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a);
@@ -2918,8 +2918,8 @@ impl PimpleSolver {
                     amg: s.amg_pressure,
                     linear: s.linear,
                 };
-                let p_old = self.p.values.clone();
-                let mut p_new = p_old.clone();
+                let p_old = copied(&self.p.values);
+                let mut p_new = copied(&p_old);
                 // ADR 0204 K3: the gradient options of the pressure equation (`None`: as before)
                 // F-744 (ADR 0667, opt-in): the coupled faces' non-orthogonal correction in the pressure equation and its flux
                 // (F-752, ADR 0672: not with `coupled_non_orth_without_pressure`)
@@ -3228,7 +3228,7 @@ impl PimpleSolver {
             let new: Vec<f64> = map_indexed(self.u.values.len(), |c| self.u.values[c][k]);
             self.hist_u[k].push(new, dt);
         }
-        self.phi_hist.push(self.phi.clone(), dt);
+        self.phi_hist.push(copied(&self.phi), dt);
         self.time += dt;
         if s.outer_pressure_tolerance.is_some() {
             // ADR 0458 C2: the outer iterations of the step
@@ -3356,7 +3356,7 @@ impl PimpleSolver {
                 if cf.enabled {
                     add_consistent_h1(&mut h1, &m, &ctx.links[k], cf.periodic);
                 }
-                diag_k[k] = m.a.diag.clone();
+                diag_k[k] = copied(&m.a.diag);
                 used[k] = Some(m);
             }
             for a in a_p.iter_mut() {

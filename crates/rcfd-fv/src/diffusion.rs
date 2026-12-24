@@ -277,7 +277,7 @@ fn laplacian_impl(
 
 /// Uniform diffusivity on all faces.
 pub fn uniform_gamma(geom: &FvGeometry, value: f64) -> Vec<f64> {
-    vec![value; geom.mesh.n_faces()]
+    rcfd_linalg::vecops::map_indexed(geom.mesh.n_faces(), |_| value)
 }
 
 #[cfg(test)]

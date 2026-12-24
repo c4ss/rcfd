@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test parallel_kernels_f1185 l2_
+diff --git a/crates/rcfd-linalg/src/rows.rs b/crates/rcfd-linalg/src/rows.rs
+index 1a30a7e4b..f9eb4aeef 100644
+--- a/crates/rcfd-linalg/src/rows.rs
++++ b/crates/rcfd-linalg/src/rows.rs
+@@ -308,7 +308,7 @@ impl Iterator for Faces<'_> {
+     type Item = RowFace;
+     #[inline(always)]
+     fn next(&mut self) -> Option<RowFace> {
+-        self.0.next().map(|(&other, &from)| RowFace {
++        self.0.next_back().map(|(&other, &from)| RowFace {
+             face: from as usize / 2,
+             other: other as usize,
+             owner: from % 2 == 0,

@@ -29,7 +29,7 @@ use crate::pressure::{
 };
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{each_entry, map_indexed, max_of};
+use rcfd_linalg::vecops::{copied, each_entry, map_indexed, max_of};
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, LduMatrix, LinearOptions, SolveControl};
 use std::sync::Arc;
 
@@ -852,7 +852,7 @@ impl SimpleSolver {
         let n_int = g.n_internal;
         let s = self.settings.clone();
         self.iteration += 1;
-        let u_old = self.u.values.clone();
+        let u_old = copied(&self.u.values);
 
         // ---- momentum predictor ------------------------------------------
         let gamma_nu = match &self.nu_face {
@@ -933,7 +933,7 @@ impl SimpleSolver {
         let ub = self.u.boundary_values(&g);
         let phi_conv: Vec<f64> = match &self.conv_flux_offset {
             Some(o) => self.phi.iter().zip(o).map(|(p, o)| p - o).collect(),
-            None => self.phi.clone(),
+            None => copied(&self.phi),
         };
         let partners = if self.periodic_gradient_partner {
             crate::gradient::periodic_partner_points(&g, &self.u, &u_old)
@@ -953,7 +953,7 @@ impl SimpleSolver {
                 continue;
             }
             n_active += 1.0;
-            let cells = map_indexed(n, |c| u_old[c][k]);
+            let cells: Vec<f64> = u_old.iter().map(|v| v[k]).collect();
             let mut bc = self.u.boundary_coeffs(&g, k);
             if s.rounded_symmetry {
                 crate::bc::round_fixed_values(&mut bc);
@@ -1063,7 +1063,7 @@ impl SimpleSolver {
             }
             m.relax(s.alpha_u, &cells);
             if self.component_diag_correction {
-                comp_diag[k] = m.a.diag.clone();
+                comp_diag[k] = copied(&m.a.diag);
             }
             // H operator (without pressure): b - sum offdiag u
             let mut hk = m.a.h_operator(&cells, &m.b);
@@ -1081,7 +1081,7 @@ impl SimpleSolver {
                 }
             }
             // solve with the pressure gradient as source
-            let b = m.b.clone();
+            let b = copied(&m.b);
             let mut sys = m;
             each_entry(&mut sys.b, |c, b| {
                 *b -= vol[c] * grad_p[c][k];
@@ -1141,10 +1141,8 @@ impl SimpleSolver {
             let n_max = scaled_parts.iter().map(|p| p.num).fold(0.0, nan_max);
             res_u = n_max / (s_max + 1e-30);
         }
-        for c in 0..n {
-            a_p[c] /= n_active;
-            h1[c] /= n_active;
-        }
+        each_entry(&mut a_p, |_, a| *a /= n_active);
+        each_entry(&mut h1, |_, h| *h /= n_active);
         if self.component_diag_correction {
             for c in 0..n {
                 let ks: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
@@ -1285,8 +1283,8 @@ impl SimpleSolver {
                 gamma_p[f] /= den;
             }
         }
-        let mut p_new = self.p.values.clone();
-        let p_old = self.p.values.clone();
+        let mut p_new = copied(&self.p.values);
+        let p_old = copied(&self.p.values);
         let controls = PressureControls {
             p_ref: s.p_ref,
             non_orth_correctors: s.non_orth_correctors,

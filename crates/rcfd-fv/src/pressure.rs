@@ -16,7 +16,6 @@ use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{each_entry, map_indexed};
 use rcfd_linalg::{
     cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
     SolveStats,
@@ -25,6 +24,8 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+
+use rcfd_linalg::vecops::{each_entry, map_indexed};
 
 thread_local! {
     // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
@@ -167,7 +168,7 @@ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, obl
             }
         }
     }
-    let mut coupled = vec![None; pcoef.len()];
+    let mut coupled = map_indexed(pcoef.len(), |_| None);
     for (pi, patch) in geom.mesh.patches().iter().enumerate() {
         if p.bc(pi).is_coupled() {
             if let Some(map) = &geom.periodic_partner[pi] {
