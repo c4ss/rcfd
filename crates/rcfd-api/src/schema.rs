@@ -1134,7 +1134,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "component_diagonal",
-            Schema::enumeration("averaged", &["averaged", "corrected", "per_component"]).doc("Momentum-diagonal treatment of the segregated kernels (steady SIMPLE/SIMPLEC constant-density and variable-density, transient piso/pimple constant-density (ADR 0074) and variable-density): averaged uses the mean of the component diagonals in the H operator and the pressure equation (historical default); corrected adds (a_P - a_k) u_k to the H operator of component k where a symmetry plane or another component-specific condition makes the component diagonals differ (ADR 0010); per_component couples each velocity component to the pressure with its own diagonal, which a layer that is thin between two symmetry planes needs (a thin wedge or annulus, where the other two values can run away; ADR 1506), not with coupled, compressible, fractional_step, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or variable density with gravity (located errors). MRF zones use corrected in place of averaged"),
+            Schema::enumeration("corrected", &["averaged", "corrected", "per_component"]).doc("Momentum-diagonal treatment of the segregated kernels (steady SIMPLE/SIMPLEC constant-density and variable-density, transient piso/pimple constant-density (ADR 0074) and variable-density): corrected (default) adds (a_P - a_k) u_k to the H operator of component k where a symmetry plane or another component-specific condition makes the component diagonals differ (ADR 0010); averaged leaves that out, which slows the flow along such a plane like a partial wall: the default up to 2026-12, for repeating old results (ADR 1386). Without such conditions these two give the same bits. per_component (opt-in) couples each velocity component to the pressure with its own diagonal, which a layer that is thin between two symmetry planes needs (a thin wedge or annulus, where the other two values can run away; ADR 1506), not with coupled, compressible, fractional_step, VOF, mesh.overset, mesh.adapt, cosim, components, consistent_correctors, rhie_chow.step_consistent or variable density with gravity (located errors). MRF zones use corrected in place of averaged"),
         )
         .field(
             "independent_of_numbering",
@@ -1202,7 +1202,7 @@ pub fn case_schema() -> Schema {
             "consistent_correctors",
             Schema::object()
                 .optional()
-                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223, ADR 0258). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one (with alpha_u = 1 or n_outer = 1); it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. The other keys accept one combination each and do nothing without enabled; non_orthogonal_correctors > 0, component_diagonal = corrected and lumped components are refused until their key is true, and then need a fixed mesh without periodic pressure faces (F-366, ADR 1404). Not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
+                .doc("Consistent (SIMPLEC-type) pressure correctors of the transient piso/pimple solver (ADR 0214, ADR 0223, ADR 0258). With enabled = true every pressure corrector uses rAtU = V/(a_P - H1) (H1 the off-diagonal magnitudes of the momentum matrix) with the compensation of the pressure that drove it, so that a converged step is the default one (with alpha_u = 1 or n_outer = 1); it removes the instability of two or more correctors across thin cells (a large cell diffusion number: thin gaps, fine wall layers; grid-scale pressure spokes or divergence, ADR 0214, ADR 0154). Also on periodic patches, with body forces and on a dynamic mesh. The other keys accept one combination each and do nothing without enabled; non_orthogonal_correctors > 0, lumped components are refused until their key is true, and then need a fixed mesh without periodic pressure faces (F-366, ADR 1404). Not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors). Absent or enabled = false keeps every earlier result bit for bit")
                 .field(
                     "enabled",
                     Schema::boolean(false)
@@ -1232,8 +1232,8 @@ pub fn case_schema() -> Schema {
                 )
                 .field(
                     "component_diagonal",
-                    Schema::boolean(false)
-                        .doc("Accept solver.component_diagonal = corrected (ADR 0258 X2). Not with periodic patches, a dynamic mesh or mesh.sliding")
+                    Schema::boolean(true)
+                        .doc("Accept solver.component_diagonal = corrected, its default (ADR 0258 X2, ADR 1386), also on periodic patches and moving meshes. false = a located error with it")
                         .hash_omit_default()
                         .write_omit_default(),
                 )

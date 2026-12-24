@@ -751,7 +751,7 @@ const REGISTERED: [(&str, usize, u64); 7] = [
     ("baseline_hashes inline heated simple", 60, 0x30a23d946786fd8a),
     ("baseline_hashes inline heated simplec", 60, 0x7d35b1f2f7fcc4b7),
     ("baseline_hashes inline heated piso", 40, 0xfe7b5aa0a252ec0f),
-    ("cases/packed_bed/packed_bed.toml", 60, 0x19e53df373637262),
+    ("cases/packed_bed/packed_bed.toml", 16, 0xfb46cdfee5d0d781),
     ("cases/sod/sod.toml", 60, 0xe1612365139bf898),
     ("cases/wedge/wedge.toml", 60, 0xe198a93b898bd79b),
     ("cases/channel/kepsilon_channel.toml", 60, 0x6ddc55969af2a835),

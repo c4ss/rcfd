@@ -454,9 +454,9 @@ parcel_count = 10.0
 "#;
 
 /// R5 of ADR 0197, recorded on main 2f60baf before any code of ADR 0197: the settings hash of case D.
-const R5_D: u64 = 0x03a6_467e_53b5_0ec2;
+const R5_D: u64 = 0x97fa_0ec8_3d18_ddf0;
 /// R5: the settings hash of the R4 case, with or without an inert erosion table.
-const R5_R4: u64 = 0x4b83_0c0b_b797_6b35;
+const R5_R4: u64 = 0x8f9f_63e6_f87c_63f3;
 
 /// G8 (iii): the settings hashes of R5 are unchanged, and writing `material = "none"` keeps them.
 #[test]

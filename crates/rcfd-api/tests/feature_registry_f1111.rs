@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 const GROUP: &str = "F-1111";
 /// The two lists and their numbers of conditions.
-const LISTS: [(&str, usize); 2] = [("conditions_f1111", 125), ("conditions_f1111_overset", 10)];
+const LISTS: [(&str, usize); 2] = [("conditions_f1111", 124), ("conditions_f1111_overset", 10)];
 
 /// The base case of each feature: (feature, settings).
 const BASES: &[(&str, &str)] = &[
@@ -1068,14 +1068,6 @@ const SEEDS: &[Row] = &[
         r#"a residual norm other than reference is not available with [mesh.adapt]"#,
     ),
     (
-        "am_component_diagonal",
-        "adaptation",
-        r#"{"solver": {"component_diagonal": "corrected"}}"#,
-        r#"{}"#,
-        "solver.component_diagonal",
-        r#"the corrected component diagonal is not available with [mesh.adapt]"#,
-    ),
-    (
         "am_initial",
         "adaptation",
         r#"{"initial": {"method": "potential"}}"#,
@@ -1352,9 +1344,9 @@ fn z1_entries_and_conditions() {
     for p in &problems {
         println!("Z1 problem: {p}");
     }
-    let ok = g.len() == 15 && listed.len() == 135 && problems.is_empty();
+    let ok = g.len() == 15 && listed.len() == 134 && problems.is_empty();
     println!(
-        "Z1: {} features (limit 14 + 1), {} conditions (limit 125 + 10), problems {} (limit 0): {}",
+        "Z1: {} features (limit 14 + 1), {} conditions (limit 124 + 10), problems {} (limit 0): {}",
         g.len(),
         listed.len(),
         problems.len(),
@@ -1375,8 +1367,8 @@ fn z2_registry_fires_exactly_where_the_check_refuses() {
         }
     }
     let total = 2 * SEEDS.len();
-    let ok = agree == total && total == 270;
-    println!("Z2: {agree} of {total} seeds agree (limit 270 of 270): {}", verdict(ok));
+    let ok = agree == total && total == 268;
+    println!("Z2: {agree} of {total} seeds agree (limit 268 of 268): {}", verdict(ok));
     assert!(ok);
 }
 
@@ -1408,9 +1400,9 @@ fn z2b_every_condition_on_every_seed_of_its_feature() {
             }
         }
     }
-    let ok = agree == total && total == 7154;
+    let ok = agree == total && total == 6960;
     println!(
-        "Z2b: {agree} of {total} comparisons agree (limit 7154 of 7154), the registry fires in {fired}: {}",
+        "Z2b: {agree} of {total} comparisons agree (limit 6960 of 6960), the registry fires in {fired}: {}",
         verdict(ok)
     );
     assert!(ok);

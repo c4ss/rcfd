@@ -33,7 +33,7 @@ const OLD_DIGESTS: [u64; 5] = [
     0x1adc_11ed_ae8a_fc94,
 ];
 /// X0: the settings hashes of the piston (`mu = 0.2`, `T/100`), `t4` and the resting column without tables.
-const OLD_HASHES: [u64; 3] = [0x8013_3491_493e_8dde, 0xc3f1_f3f1_fbed_789b, 0xd9b0_6e96_1713_1355];
+const OLD_HASHES: [u64; 3] = [0x26f9_356a_c243_6fe0, 0x3a46_d33c_f427_fb69, 0x209d_5cc3_3d96_45f1];
 
 fn mass(mu: f64) -> f64 {
     M_A / mu

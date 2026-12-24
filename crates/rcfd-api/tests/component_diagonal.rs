@@ -27,9 +27,9 @@ fn packed_bed_converges_with_the_corrected_diagonal() {
 }
 
 #[test]
-fn averaged_is_the_default_and_accepted_explicitly() {
+fn corrected_is_the_default_and_accepted_explicitly() {
     let mut a = Simulation::new(&packed_bed("")).expect("builds");
-    let mut b = Simulation::new(&packed_bed("component_diagonal = \"averaged\"\n")).expect("builds");
+    let mut b = Simulation::new(&packed_bed("component_diagonal = \"corrected\"\n")).expect("builds");
     assert_eq!(a.run(20), b.run(20));
     assert_eq!(a.field("p").unwrap(), b.field("p").unwrap());
 }

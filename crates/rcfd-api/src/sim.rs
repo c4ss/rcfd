@@ -2376,6 +2376,10 @@ impl Simulation {
             crate::periodic_ddt_opt::apply(case, &mut s);
             // ADR 1404 D2: the consistent correctors (validated below)
             if let Some(flags) = crate::consistent_opts::flags(case) {
+                // ADR 1386 D7: the component diagonal also on periodic patches and on a moving mesh (`consistent_opts::refusals`
+                // keeps the other combinations of the first opt-in refused)
+                s.consistent_periodic_extensions = true;
+                s.consistent_moving_component_diagonal = true;
                 s.set_consistent(flags);
             }
             // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)
