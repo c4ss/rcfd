@@ -135,7 +135,7 @@ export default function PlotsDev() {
       {s && run ? (
         <section className="plots-dev-panel" aria-label={`Plots of session ${s}`} data-run={runKey(run)}>
           <div className="plots-dev-state">
-            <StateMark state={pictogramOf(view.status)} label={`${STATE_WORD[pictogramOf(view.status)]} · ${view.status?.state ?? 'reading'}`} />
+            <StateMark state={pictogramOf(view.status)} label={`${STATE_WORD[pictogramOf(view.status)]} · ${view.status?.diverged ? 'diverged' : (view.status?.state ?? 'reading')}`} />
             {view.status?.simulation?.iteration !== undefined && (
               <span>
                 iteration{' '}
