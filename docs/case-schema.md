@@ -1870,7 +1870,8 @@ transient algorithms use the same mechanism, evaluated at the start of every out
 Lorentz force and porous sink follow the PIMPLE outer loop; with `piso` it is evaluated once per step from the old-time
 velocity). `rotating_frame` sources run with `pimple` on a static mesh (ADR 0183 P-C, below) and are rejected with `piso`;
 `mrf` sources, `solver.time_advance = fractional_step`, the `coupled` and compressible /
-variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`.
+variable-density algorithms are rejected with a located diagnostic at `sources.<name>.type`. The exception is an `mrf` zone
+with `compressible.mrf = true`, below.
 
 `zone` is `all` (default), `box` (cells whose centres lie in `[box_min, box_max]`, metres) or `cell_zone` (a named zone of an
 imported mesh). A face belongs to the zone when both its cells do.
@@ -1912,6 +1913,20 @@ MRF validation errors (path `sources.<name>...`):
 * transient algorithms (`piso`, `pimple`, `coupled`; the transient `mrf` combinations are not built, ADR 0045 D4)
 
 Pseudo-transient time steps use the absolute flux.
+
+With `compressible.mrf = true` (default `false`) the `mrf` zones also run with `solver.algorithm = "compressible"` and
+`compressible.mode = "steady"` (F-1413, ADR 1531); with another algorithm the key changes nothing. The keys of the zone are the
+same, and so are the unknowns: the absolute velocity, with absolute states at the boundaries. Differences to the
+incompressible zone:
+
+* The slip walls of the zone turn with it, blades included, and may have any shape. A slip wall that is a surface of revolution
+  turns or stands still with the same result. No setting gives the walls a speed.
+* Open patches, the patches of a mixing plane and the interface to other cells must be surfaces of revolution.
+* Refused: `compressible.mode = "transient"` (at `compressible.mrf`), `cyclic_seams = true`, a `sponge_form` and
+  `compressible_bc = "mass_spring_damper"` on any patch, a `field` register as the zone. The solver has no periodic patches, so
+  a blade row is meshed over the full circle.
+* Along a streamline of the zone the rothalpy `H - omega r u_theta` is constant (Wu 1952, eq. (9)). With
+  `compressible.mixing_plane` the zone can end at a mixing plane, and the swirl of the row passes to the next one.
 
 Not validated: any pump or turbine benchmark, turbulence models or the energy equation with an MRF zone. The checks are in
 ADR 0008 and `crates/rcfd-api/tests/mrf.rs`.
@@ -2735,8 +2750,8 @@ With `compressible.mixing_plane = true` (default `false`) the plane also runs wi
 the downstream patch, and the upstream patch holds the pressure that makes the two sides agree. In a converged run mass, total
 enthalpy and the three momentum fluxes of every band agree on both sides, to about `mixing_plane.tolerance`. The two patches need a `[boundaries]` section
 with `compressible_bc` left at `auto` and no sponge; their `velocity` and `pressure` are not read. Refused: a band whose area
-differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. The solver has no
-rotating frame, so both rows stand still. A `mass_flow` report on the two patches gives the flux of the adjacent cells.
+differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. A row turns
+as an `mrf` source with `compressible.mrf = true` (F-1413, ADR 1531). A `mass_flow` report on the two patches gives the flux of the adjacent cells.
 
 Located errors:
 
@@ -2756,8 +2771,6 @@ At run time a band whose flux cancels fails the run with a message starting `mix
 Not delivered:
 
 * transient and coupled solvers
-* a turning row on the compressible solver
-* rothalpy
 * area-fraction splitting across band edges
 * curved or non-aligned interfaces
 * sector periodicity

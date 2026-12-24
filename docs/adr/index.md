@@ -160,7 +160,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 | F-1400 | done |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 
-## Moving meshes, rotors and coupling (173)
+## Moving meshes, rotors and coupling (174)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -337,6 +337,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1500](1500-f1214-registration-the-couplings-own-error-of-a-linear-field-under-translation.md) | F-1214 registration: the coupling's own error of a linear field when the component only translates | REGISTERED | 2026-12-24 | 1 | F-1214 | done |
 | [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | done |
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
+| [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | todo |
 
 ## Structural solver (423)
 

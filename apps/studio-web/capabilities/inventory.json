@@ -20,9 +20,9 @@
     "mcp_tool": 83,
     "cli_command": 55,
     "cli_option": 225,
-    "case_key": 1088,
+    "case_key": 1089,
     "monitor_format_key": 6,
-    "total": 1526
+    "total": 1527
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -617,6 +617,7 @@
     {"id":"case:compressible.initial.velocity_expression_z","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:compressible.mixing_plane","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:compressible.mode","kind":"case_key","source":"settings.schema","type":"string","enum":["transient","steady"]},
+    {"id":"case:compressible.mrf","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:compressible.reconstruction","kind":"case_key","source":"settings.schema","type":"string","enum":["first_order","tvd_minmod","tvd_van_leer","tvd_van_albada","tvd_superbee","tvd_muscl","tvd_koren"]},
     {"id":"case:compressible.rk_order","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:compressible.steady_tolerance","kind":"case_key","source":"settings.schema","type":"number"},

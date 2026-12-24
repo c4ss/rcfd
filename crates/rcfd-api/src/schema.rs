@@ -2044,6 +2044,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "mrf",
+            Schema::boolean(false)
+                .doc("Run the sources of type mrf in this solver, in steady mode: zones that turn about their axis, the absolute velocity as unknown; the slip walls of a zone turn with it (F-1413, ADR 1531)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "initial",
             Schema::object()
                 .doc("Initial condition: a uniform state, a Riemann problem (Sod-style) with different states left and right of a plane, or a field from expressions")
@@ -2334,7 +2341,7 @@ pub fn case_schema() -> Schema {
             "sources",
             Schema::named(
                 Schema::object()
-                    .doc("A momentum source restricted to a cell zone (SIMPLE/SIMPLEC, PISO and PIMPLE runs; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only)")
+                    .doc("A momentum source restricted to a cell zone (SIMPLE/SIMPLEC, PISO and PIMPLE runs; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only, with compressible.mrf also in the steady compressible solver, ADR 1531)")
                     .field(
                         "type",
                         Schema::enumeration("porous", &["porous", "rotating_frame", "mrf", "acceleration", "actuator_disk", "lorentz"])
@@ -2439,7 +2446,7 @@ pub fn case_schema() -> Schema {
                         Schema::enumeration("none", &["none", "solve"]).doc("lorentz: none = grad phi = 0 (J = sigma (E_ext + u x B), the fully developed / short-circuited approximation); solve = solve div(sigma grad phi) = div(sigma (E_ext + u x B)) with the boundaries.<patch>.electric conditions (insulated by default; a cell is pinned when no patch fixes the potential)"),
                     ),
             )
-            .doc("Momentum sources (porous media, rotating reference frame, constant acceleration) acting in cell zones; SIMPLE/SIMPLEC, PISO and PIMPLE runs (ADR 0045; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only)"),
+            .doc("Momentum sources (porous media, rotating reference frame, constant acceleration) acting in cell zones; SIMPLE/SIMPLEC, PISO and PIMPLE runs (ADR 0045; rotating_frame steady or PIMPLE on a static mesh, ADR 0183 P-C; mrf steady only, with compressible.mrf also in the steady compressible solver, ADR 1531)"),
         )
         .field(
             "components",
