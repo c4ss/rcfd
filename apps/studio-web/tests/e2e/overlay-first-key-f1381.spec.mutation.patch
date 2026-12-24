@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/overlay-first-key-f1381.spec.ts --project=electron -g "O2: the first"
+diff --git a/apps/studio-web/src/renderer/commands/PaletteHost.tsx b/apps/studio-web/src/renderer/commands/PaletteHost.tsx
+index eeea5ac90..3e8c6b485 100644
+--- a/apps/studio-web/src/renderer/commands/PaletteHost.tsx
++++ b/apps/studio-web/src/renderer/commands/PaletteHost.tsx
+@@ -38,7 +38,7 @@ export function PaletteHost() {
+       setRequest({ id, n: n.current });
+     };
+     const onKey = (e: KeyboardEvent) => {
+-      if (first.take(e)) {
++      if (first.take(e) && e.defaultPrevented) {
+         e.preventDefault();
+         e.stopPropagation();
+         return;
