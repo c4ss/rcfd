@@ -96,3 +96,66 @@ On the page in any case: at a stagger where the chain switches, the last digit d
 ## Open questions
 
 None that needs the maintainer.
+
+## Addendum 1 (2026-12-24): results
+
+Windows, commit 93dab7132, one run of the ignored tests (`reg.log` in the scratch folder). H1, H2 and the suite test on the merge 059ead2b6.
+
+| Id | Result | Limit | Met |
+|---|---|---|---|
+| A1 | changed: 0 of 25 in each of 24 set-ups | 0 | yes |
+| A2 | spread at most 1.3e-8 degrees (FAN-01) | 0.1 | yes |
+| B1 | changed: 0 of 25 in each of 16 held-out set-ups | 0 | yes |
+| B2 | spread at most 1.4e-10 degrees | 0.1 | yes |
+| B3 | 4 of 4 built, each construction | 1 | yes |
+| C1 | 7 switches; at a distance of 1e-9 on both sides 0 of 25 changed, spread at most 1.1e-4 degrees | 0; 0.1 | yes |
+| K1 | 7 of 7 switches have two outcomes | 1 | yes |
+| K2 | `offset_seam`: 22 meshes 62.84, three 68.11 to 68.38 degrees | 1 | yes |
+| H1 | no file under `crates/*/src` differs from the lead's branch; `baseline_hashes` 0 failed | none; 0 | yes |
+| H2 | 0 failed | 0 | yes |
+
+**Which link the layers took.** One link for all layers of a mesh, as the code says: link 0 in 38 of the 40 set-ups, link 7 (Laplace-smoothed start, one-dimensional controls) in the two of the default fan with 12, 36, 12, 15, 9, 2, 15, 9, 3.
+
+**Held-out angles** at `k` = 0, H1 and H2 [degrees]:
+
+| | `pursuit` | `smoothed` | `camber_seam` | `camber_seam_h` |
+|---|---|---|---|---|
+| N1 | 80.35, 83.46 | 52.85, 52.81 | 58.39, 57.44 | 58.38, 57.46 |
+| N2 | 76.23, 77.32 | 52.65, 53.56 | 59.96, 58.73 | 59.96, 58.73 |
+
+**C2, beside a switch** (counts H1). "Band" is the largest of the distances 1e-14 to 1e-10 at which one of the 25 meshes took the other outcome:
+
+| | Factor of the stagger | Outcomes and angles | At the switch | Band |
+|---|---|---|---|---|
+| N1 `pursuit` | 1.31783 | link 0 (90.00), refused | 8 and 17 | 1e-12 |
+| N1 `smoothed` | 2.10403 | link 0 (90.00), link 1 (89.90) | 9 and 16 | 1e-11 |
+| N1 `camber_seam` | 1.94556 | link 0 (75.75), link 1 (74.05) | 4 and 21 | 1e-11 |
+| N1 `camber_seam_h` | none from 1.00 to 2.20 | | | |
+| N2 `pursuit` | 1.25670 | link 0 (90.00), refused | 15 and 10 | 1e-12 |
+| N2 `smoothed` | 1.49552 | link 0 (87.46), link 1 (87.25) | 14 and 11 | **1e-10** |
+| N2 `camber_seam` | 1.71471 | link 0 (90.00), link 1 (89.95) | 13 and 12 | below 1e-14 |
+| N2 `camber_seam_h` | 1.70593 | link 0 (86.27), link 3 (85.53) | 7 and 18 | 1e-12 |
+
+**The estimate of the band was too small.** The exploration had 1e-12; one switch still has one changed mesh of 25 at 1e-10. The margin of C1 in the distance is therefore 10 and not 100. A stagger that somebody writes down lies in such a band by accident only; a search or an optimisation that closes in on a switch gets there.
+
+**The angle at a switch.** The jumps are at most 1.70 degrees here and 13.2 in the exploration (86.17 to 72.98). All switches found, here and there, lie on meshes above 72 degrees, so rule SV101 (70 degrees) already warns. That is an observation on nine switches, no law.
+
+**Mutations** (both on the suite test): MU1, the chain starts at link 1 for an odd last bit: caught, five of the six rows change their link and `pursuit` is refused. MU2, 3 passes for such a stagger: caught, the link stays and the angle spreads by 1.5 to 20 degrees; the `pursuit` row does not see it, since `pursuit` does not smooth.
+
+**Decision.** Every row is met, both mutations are caught, and docs/meshing.md says where the last digit counts: **done**. No construction had to be named for a miss, so no cure is proposed.
+
+**Not proven.** The suite test has not been run on Linux. Only the staggers were changed. The band was measured at seven switches at one mesh size.
+
+Size (agent), actual: done; 1; 0; 1; 200000
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1424, 2026-12-24, done: the last digit of the staggers changes neither the link of the fallback chain nor the largest angle of pursuit, smoothed, camber_seam and camber_seam_h meshes. On 40 set-ups (six blades, two sizes each, 25 changes of the last digits; 16 of them on two blades not probed before) no mesh took another link, and the angle moved by at most 1.3e-8 degrees. One link serves all layers of a mesh: 0 everywhere, 7 on the finer mesh of the default 120 mm fan. Exception: beside a stagger at which the chain switches, the last digit decides the link, in a band that reached 1e-10 of the stagger; seven such switches were bisected on the two new blades, with jumps of up to 1.7 degrees (13 in the exploration), all on meshes above 72 degrees. docs/meshing.md says so. Control: offset_seam moves by 5.5 degrees. No library code changed. Linux was not run.
+
+> No follow-up.

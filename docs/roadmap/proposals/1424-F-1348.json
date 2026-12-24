@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1424",
+  "item": "F-1348",
+  "base": "e12b76d6d2ee478a89a226e8c194090e44be018f",
+  "status": "done",
+  "note": "ADR 1424, 2026-12-24, done: the last digit of the staggers changes neither the link of the fallback chain nor the largest angle of pursuit, smoothed, camber_seam and camber_seam_h meshes. On 40 set-ups (six blades, two sizes each, 25 changes of the last digits; 16 of them on two blades not probed before) no mesh took another link, and the angle moved by at most 1.3e-8 degrees. One link serves all layers of a mesh: 0 everywhere, 7 on the finer mesh of the default 120 mm fan. Exception: beside a stagger at which the chain switches, the last digit decides the link, in a band that reached 1e-10 of the stagger; seven such switches were bisected on the two new blades, with jumps of up to 1.7 degrees (13 in the exploration), all on meshes above 72 degrees. docs/meshing.md says so. Control: offset_seam moves by 5.5 degrees. No library code changed. Linux was not run.",
+  "follow_ups": []
+}
