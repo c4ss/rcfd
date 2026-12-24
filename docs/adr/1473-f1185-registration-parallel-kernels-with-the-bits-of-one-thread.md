@@ -254,3 +254,7 @@ The gate branch for the hosted runs could not be pushed: the tool's permission c
 - A1 and A2 are run on the tip here in the same way, 7 rounds, N = 2, as an indication. **They do not decide A1, A2 or A3**: those rows stay open until the hosted run, whose limits do not change.
 
 Seen before this amendment, on the code after F-1185 and one round, 2 threads over 1: pressure solve at about 7000 cells 1.37 and 1.45, momentum step in 2D 1.20, `step-re800` 1.12. In that round the 2D boxes also had a fixed value on their front and back, which made the solves too easy; corrected in the example since. Empty work handed to the pool from outside took 13 to 19 microseconds, from inside 1 to 3.
+
+## Addendum 4 (2026-12-24): amendment 3, C1 and C2 on hosted runners after all, before their results
+
+The maintainer has allowed the upload of work branches to the public repository. C1 and C2 run hosted as addendum 2 says, 2 jobs, 5 rounds, at 1, 2 and 4 threads, and the limits of the kernels are set from them by the rule of addendum 2. No result of the local run of addendum 3 was seen before this; it is reported beside them, with the minimum, the median and the load of the machine, and sets nothing.
