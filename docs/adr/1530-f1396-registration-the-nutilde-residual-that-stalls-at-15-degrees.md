@@ -108,3 +108,83 @@ The corrected set-up, with every limit unchanged:
 2. A run has settled when the largest relative change of **nuTilde** in one sweep is below 1e-10, within 5000 sweeps. The largest nuTilde must lie below 1e5 nu.
 
 The old set-up stays as the ignored record `first_set_up_known_miss`. V1 and V2 are judged again on the corrected tests.
+
+## Addendum 1 (2026-12-24): results
+
+G0 to G5, X1 and X2 come from the hosted run 51634006371 on 5a3277b9a, that is dec9d8669 with a workflow file. F1 to F3, V1 and V2 come from the hosted run 51644402451 on the tests of amendment 1. Both ran on `windows-latest`; the gate branches are deleted. The lines of every aerofoil run: [runs.txt](../investigations/f1396-sa-stall/runs.txt). The mesh has the sha256 `58edaa75...`, that of ADR 1484's runs and not that of ADR 0760's.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| G0 | not converged, above 1e-6 | not converged; largest `res_nut` 0.2234 | yes |
+| G1 | share 0.5 | cell 28, share **1.000** | yes |
+| G2 | one or more single holds converge | **S, S1 and S2**; none of T1 to T7 | yes |
+| G3 | N1 does not converge | not converged after 2000 iterations, the same four changes | yes |
+| G4 | equal bit for bit | equal in all eight values | yes |
+| G5 | same cell; 0.5; both sides of 5 | cell 28; 1.000; y+ 4.9681 to 5.0062, above 5 in 100 of 400 iterations | yes |
+| F1 | 0.1 or more | 0.803 (12.57 nu below, 2.477 nu above) | yes, by amendment 1 |
+| F2 | 1e-4 | 4.0e-6 at 4.5, 1.8e-6 at 5.5 | yes, by amendment 1; the first set-up missed (3.7e-4) |
+| F3 | 1e-6 | 4.8e-8 | yes, by amendment 1; the first set-up missed |
+| D1 | empty | empty | yes |
+| Q1 | pass | fmt of the new files, clippy of the new test targets and the libraries under them, and the patches: clean; `docs_site` passed on the registration's text. The checks of the last commit are named in the pull request | yes |
+
+**Mutations.** Both caught by the corrected tests. V1 (committed): F1 fails, 3.9e-6 in place of 0.803. V2: F3 fails, 2.50198 against 2.47721.
+
+**Decision by the rule: done.**
+
+### The runs
+
+Each starts from the same state after 2000 iterations. "Fixed" is the number of the last 400 iterations in which the switch fixed nuTilde of cell 28.
+
+| Id | Held | Converged | `res_nut` | y+ of cell 28 | Fixed |
+|---|---|---|---|---|---|
+| C0 | nothing | no | 0.061 to 0.223, period 4 | 4.968 to 5.006 | 100 |
+| K1 | the eddy viscosity | yes | - | 4.9973 | - |
+| K2 | the flow | yes | 0 | 5.0062 | all |
+| S | every wall switch, as at S (cell 28 free) | **yes** | 6.5e-9 | 5.0125 at the end | none |
+| S1 | the switch of cell 28, free | **yes** | 6.5e-9 | **5.0125** at the end | none |
+| S2 | the switch of cell 28, fixed | **yes** | 1.3e-8 | **4.9427** at the end | all |
+| N1 | every wall switch but that of cell 28 | no | as C0 | as C0 | 100 |
+| T1 | S~ in the production | no | largest 0.223 | 4.968 to 5.006 | 100 |
+| T2 | fw | no | 0.223 | 4.966 to 5.003 | 100 |
+| T3 | the cb2 term | no | 0.227 | 4.967 to 5.005 | 100 |
+| T4 | the diffusivity | no | 0.227 | 4.968 to 5.006 | 100 |
+| T5 | the vorticity | no | 0.223 | 4.968 to 5.005 | 100 |
+| T6 | the production | no | 0.224 | 4.968 to 5.006 | 100 |
+| T7 | the destruction coefficient | no | 0.224, period 8 | 4.949 to 5.001 | 50 |
+| T8 | T1 to T5 together | no | 0.236, period 5 | 4.964 to 5.003 | 80 |
+| R1 | nothing, `relax_nut` 0.2 | no | 0.086, period 5 | 4.987 to 5.001 | 80 |
+| R2 | nothing, `lagged` | no | 0.372, period 2 | 4.982 to 5.059 | 200 |
+| E1 | nothing, freed only below y+ 4.5 | yes | 1.3e-8 | 4.9427 at the end | all |
+
+### The diagnosis
+
+1. *The cell*: **cell 28**, a wall cell on the upper side at x = 0.8652, y = -0.1482 of the turned mesh, in the slow flow before the trailing edge. No other cell changes its switch.
+2. *The term*: **the switch of the wall mode `auto` at y+ 5**, which fixes nuTilde of a wall cell above 5 and frees it below. Holding this switch in this one cell ends the stall in either state. Holding any term of the transport equation does not, nor does holding five of them together.
+3. *The equation*: the coupling. The flow alone converges and the model alone converges.
+4. *Is there a solution*: **not next to this flow.** With the cell free its y+ settles at 5.0125, where the rule wants it fixed. With the cell fixed it settles at 4.9427, where the rule wants it free. Each state asks for the other. So the iteration cannot settle, and a smaller relaxation makes the changes smaller but does not end them (R1). The exact derivative of the destruction has no part in it: `lagged` stalls in the same cell (R2).
+
+The lift does not feel it: cl_eff is 1.4932035 in C0, S1 and S2, with differences of at most 2.5e-7. The value recorded in ADR 0760 stands.
+
+### Reported
+
+- **X2.** `auto_sa_law`, which has no switch, does not converge either in 8000 iterations from the uniform start (cl_eff 1.49872, cd_eff 0.02629). It is not the way out that the registration hoped for. Its cause was not looked for.
+- **E1.** A hysteresis from 4.5 to 5 ends the stall. Its answer would depend on the path if both states lay inside the band.
+- **The cap hides a runaway.** In the first set-up of F1 to F3 nuTilde reached 1e8 nu while the model reported a change of 0, because the eddy viscosity is capped at 1e5 nu. In a case, the range watch of ADR 1415 looks at nuTilda itself; a user of the library alone has only the change.
+
+**Deviations.** Amendment 1 corrected the set-up of F1 to F3; no limit moved. The heavy test X2 prints a record and asserts only a finite lift.
+
+**Not proven.** That no solution exists in another state of the flow, for instance a separated one: the finding holds next to this flow. That the other stalls near stall have this cause: `lagged` at 16 degrees and `relax` 0.75, read from ADR 1484's output, has its largest change in the second cell row and was not run here. Why `auto_sa_law` stalls. Any system but Windows.
+
+Size (agent), actual: done; 0; 1; 1; 180000 (one heavy hosted job of 65 minutes and one of a few minutes; the bytes were not counted)
+
+## Open questions for the maintainer
+
+1. **What should replace the step at y+ 5?** (a) A follow-up that adds an opt-in, continuous passage between the two states over a band of y+, with the default unchanged. (b) A follow-up that adds an opt-in hysteresis, as in E1: small, but its answer can depend on the path. (c) Nothing: the lift is right, and the case only reports that it did not converge. Recommendation: (a), since only a continuous model has a solution at every y+. Either opt-in needs an additive edit of the schema golden.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1530, 2026-12-24, done: the stall of the NACA 0012 at 15 degrees with destruction = "newton" sits in one wall cell (cell 28, x 0.865 on the upper side) and in one term, the switch of the wall mode auto that fixes nuTilde above y+ 5 and frees it below. Held free the cell settles at y+ 5.0125, held fixed at 4.9427, so neither state is consistent and no relaxation can settle it; holding the switch in this cell alone converges in either state, holding S~, fw, cb2, the diffusivity, the vorticity, the production or the destruction does not. The lift is the same to 2.5e-7. Hosted runs 51634006371 and 51644402451. No product code changed.
+
+> Follow-up: SA: a wall mode without the step at y+ 5. Deps: F-1396. Acceptance: An opt-in setting of the Spalart-Allmaras wall mode auto passes continuously between the transport equation and the value of Spalding's law over a band of y+; the default keeps its bits. The channel of ADR 1530 shows no step at any y+ from 1 to 30 (relative change of the wall-cell nuTilde at most 1e-4 for a change of y+ by 2e-6). The case SA-a15 of ADR 0760 with it meets the residual targets of 1e-6 within 8000 iterations, and its lift is within 1e-3 of 1.4932. The flat plate of ADR 1476 with first cells between y+ 1 and 30 is run with both settings and reported. Every limit not stated here is registered in the ADR before the run.
