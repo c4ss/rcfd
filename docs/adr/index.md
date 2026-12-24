@@ -1247,7 +1247,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 
-## Records with no item in the file name (285)
+## Records with no item in the file name (287)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1534,5 +1534,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1314](1314-approved-edits-registration-motion-keys-and-the-new-codes-in-the-tool-text.md) | registration: the held motion keys on the merged code, and VC261 to VC265 and CP007 in the tool text (F-1070, F-1067, F-1118, F-1074) | REGISTERED | 2026-12-22 | 1 | F-1067, F-1070, F-1253 |
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
 | [1354](1354-f1291-registration-sst-with-a-solved-motion-or-a-body-from-the-case-file.md) | F-1291 registration: k-omega SST with a solved motion or a six-DOF body from the case file | REGISTERED | 2026-12-22 | 1 |  |
+| [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 |  |
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 |  |
+| [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 |  |
 | [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 |  |
