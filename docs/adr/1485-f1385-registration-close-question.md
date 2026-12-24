@@ -62,3 +62,11 @@ Decision: `done` if Q1 to Q11 are met; else `partial` with the misses named.
 
 - The end of the session of the system (log off, shut down): the system gives a program a few seconds, and no question of the Studio has been built for it.
 - `Close project` and `Close the session` have the third way too (W3); the page is alive there and its session goes on, but the changes would be lost. If the repair is the same few lines it is made here, else it is a follow-up.
+
+## Amendment 1 (2026-12-24, before any code)
+
+In W3 the page is alive, so it asks by its own panel. The third way is thereby closed for `Close project` and `Close the session` as well, and leaves "Not covered".
+
+**CQ5, new.** A case whose changes cannot be read, because the engine refuses, fails or has not answered within 5 s, is listed in the page's panel as "changes could not be read", and the panel asks as for a change not saved. `unknown` is answered only when the page cannot even list the open cases, or when its question fails; then the main process asks (CQ1).
+
+**Q6, new.** (a) The page does not answer and the engine does not either: the system's dialog opens within 6 s of the close and says that the changes could not be read. (b) The page is alive and the engine does not answer: the page's panel opens within 7 s and says so, for the window and for `Close project`; nothing is closed before a choice. (c) The page answers `unknown`: the system's dialog opens within 3 s. The second mutation of Q10 takes the listing out: Q6b fails.

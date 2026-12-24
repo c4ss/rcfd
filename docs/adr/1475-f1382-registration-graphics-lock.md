@@ -347,3 +347,23 @@ Size (actual): done; 2; 6; 2; about 700000, an estimate
 > F-1382: The Studio's page does not stop for ever in the graphics lock while field views are replaced
 > Proposed status: done
 > ADR 1475, 2026-12-24, status: done. canvas-f977 on hosted ubuntu: 70 stops in 720 runs without the repair, 0 in 720 with it.
+
+## Addendum 2: the status (2026-12-24)
+
+**Partial, not done.** The lead's reading, and it is right: the rule of this ADR asks for R1 to R7 as registered, and two were not met in that form.
+
+- **R5e** was missed as registered. The queue of the field view is not collected after its view has been left, with or without the repair. The limit was changed after that run (amendment 5) and met in the new form.
+- **R6b**, second mutation: a canvas left configured was to be caught by R5d and is not. R5e catches it (amendment 6).
+
+The results themselves are unchanged. Whether the item counts as done is the maintainer's question.
+
+## Open questions for the maintainer (addendum 2)
+
+1. Shall F-1382 count as done with these two misses? Recommended: yes. The counted run, on which the item was to be decided, met its limits (70 stops in 720 without the repair, 0 in 720 with it), and what R5e found is an item of its own (F-1389).
+2. Shall the Studio go to Electron 46 once it is released as stable? As in addendum 1.
+
+## For the lead: roadmap entries (addendum 2)
+
+> Proposed status: partial
+> ADR 1475, 2026-12-24, status: partial. canvas-f977 on hosted ubuntu: 70 stops in 720 runs without the repair, 0 in 720 with it; two checks missed in their registered form (R5e, R6b).
+> Gap: R5e was met only with a limit changed after its first run (the field view's queue is never collected, with or without the repair: F-1389), and the mutation "canvas left configured" is caught by R5e, not by R5d as registered. The maintainer is asked whether the item counts as done.
