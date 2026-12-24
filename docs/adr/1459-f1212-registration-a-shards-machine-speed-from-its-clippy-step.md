@@ -1,0 +1,83 @@
+# ADR 1459: F-1212 registration: a shard's machine speed from its clippy step
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1212 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1212-shard-machine-scaling.md` ([the brief](briefs/f1212-shard-machine-scaling.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 7. Branch `f1212-shard-machine-scaling` at 6cbad4a1e.
+
+Size (agent): done; 0; 0; 0; 160080
+
+## Acceptance
+
+From `docs/roadmap.json`, F-1212.
+
+- **a1** A measure of each shard machine's speed that a shard on downloaded binaries records is chosen and registered.
+- **a2** `gate_test.py --order-dir` scales by it when every folder of the order run has it.
+- **a3** A test shows a split from such folders equal to the split of the true times on equal machines, as F-1201's test does for build times.
+- **a4** F-1201's tests are not changed.
+
+From the lead: the measure costs a shard at most about a minute and is shown to order real machines rightly (**a5**); a change of the workflow is additive, and a gate without `--order-dir` behaves as before (**a6**).
+
+## The measure
+
+Every shard runs `cargo clippy --workspace --all-targets` from an empty target folder before its tests, downloaded binaries or not. That is the same work on every machine of a run, as the build was in [ADR 1156](1156-f1201-registration-the-split-from-times-scaled-by-build-time.md), and it is already paid for. Its wall time is the measure.
+
+It was compared with the tests themselves, before this text. The API keeps the times of each step, so finished gates can be used. The reference speed of a machine is fitted from the tests: log t = a(test) + b(machine), by alternating medians over tests of 5 s or more that ran on at least four machines. This works because the same test ran on different machines in different gates.
+
+On the 19 finished four-shard Windows gates from 51128539866 to 51458735494 (76 machines, 1,153 tests):
+
+| | clippy | fmt | no measure |
+|---|---|---|---|
+| correlation with b (logarithms) | 0.96 | 0.91 | |
+| spread around b (standard deviation) | 5.4 % | 8.2 % | 18.8 % |
+| longest shard over the even share, mean; worst | 1.011; 1.022 | | 1.034; 1.089 |
+
+Of the pairs of machines in one run whose reference speeds differ by 10 % or more, clippy orders 63 of 63 rightly. The third row deals each gate's record into four shards and sums the loads in seconds of equal machines. fmt and clippy together gave 1.011 and 1.026, so clippy alone is taken.
+
+A timed workload of its own was not taken. It would cost each shard up to a minute, and its worth could not be shown on finished gates.
+
+## Design
+
+**D1. The record.** The clippy step of `gate.yml` writes its duration in whole seconds to `gate-out/clippy_seconds.txt`, which is uploaded with the logs. The step's name, its command, its limit and its exit status stay. No file is written when clippy fails; the job then stops anyway. The workflow must change, because no program of ours runs during that step and the artifact holds no step times.
+
+**D2. The scaling.** `read_order_dir` takes the first of these that every folder of the order run has: the build time, as today; the clippy time; nothing. A time t of shard k is multiplied by c_max / c_k. The line in the log says which measure was used.
+
+**D3. A build line that is not the workspace's.** Shard 1 of a gate with downloaded binaries logs one build line, that of the test-hooks step (15 s in run 51458735494). It is harmless while the other shards have none. If one of them fell back to its own build, and all the others did too, 15 s would be taken for shard 1's build. So a folder whose log says `build skipped` has no build time.
+
+A run with `--order`, or with neither option, takes the same path as before.
+
+## Checks
+
+H1 to H3 use **gates not looked at so far**: the completed four-shard Windows gates among the newest 100 runs of `gate.yml` that are older than 51128539866 and have the clippy step and four `times.tsv`. The reference is fitted on those alone, with the script used above. U1 to U6 are `scripts/test_gate_clippy_scale_f1212.py`.
+
+| Row | Claim | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| H1 | a5 | pairs of machines of one gate whose reference speeds differ by 10 % or more, ordered rightly by clippy | at least 95 % | the lead's "order real machines rightly"; 5 % for a machine whose speed changed after the step | 100 % | 1.05 | validation |
+| H2 | a5 | mean over the gates of longest shard over even share, less 1: scaled by clippy against raw | at most half | the purpose of the item (ADR 1156: up to 5 % lost to unscaled times); the half is mine | 0.32 | 1.6 | validation |
+| H3 | a5 | number of gates with a better plan scaled than raw | more than half | as H2 | 90 % | 1.8 | validation |
+| C1 | a5 | time added to a shard | at most 1 s; at most 60 s is the lead's limit | the lead | below 1 s | 60 | code verification |
+| U1 | a2 | two folders without a build time, clippy 100 s and 200 s, a 10 s test in each | 20 s and 10 s | acceptance a2 | as stated | 1 | code verification |
+| U2 | a3 | true times recorded on machines of speed 1 and 2 | order, parts and digest of the split of the true times | acceptance a3 | as stated | 1 | code verification |
+| U3 | a2 | one folder without the file, or with an empty, zero or malformed one | times as recorded; the line says `not scaled` | acceptance a2 | as stated | 1 | code verification |
+| U4 | a6 | every folder has both measures | scaled by the build time, as today | D2 | as stated | 1 | unchanged default output |
+| U5 | a2 | D3: shard 1 with `build skipped` and a 15 s line, the other with a workspace build, both with clippy | scaled by clippy | D3 | as stated | 1 | code verification |
+| U6 | a1, a6 | the clippy step of `gate.yml`, run in bash with a stand-in for cargo | the file holds the seconds; exit status 0; with a failing cargo, no file and its exit status | D1 | as stated | 1 | code verification |
+| G1 | a1 | one hosted run of my own, `-f only` of one small binary, two shards | each artifact has the file with a positive number that agrees with the API's time of the step to 2 s; `read_order_dir` on the two artifacts names a measure | the lead's permission | as stated | 1 | code verification |
+| A1 | a4, a6 | all unit tests of `scripts`; diff of existing tests | pass; 0 bytes | acceptance a4 | as stated | 1 | unchanged default output |
+
+## Mutations
+
+- **M1** (committed as `scripts/test_gate_clippy_scale_f1212.mutation.patch`): the clippy time is not read. U1, U2 and U5 must fail.
+- **M2**: the factor is inverted. U1 must fail.
+- **M3**: a folder without the file counts with factor 1 while the others are scaled. U3 must fail.
+- **M4**: D3 is left out. U5 must fail.
+- **M5**: the workflow step writes no file. U6 must fail.
+
+## Decision rule
+
+Done if every row meets its limit. Partial if H2 or H3 is missed and the rest holds. Todo if H1, a U row or A1 is missed.
+
+## Not covered
+
+- The machines of the run itself: a split made before the run cannot know them (ADR 1138). Two shards with equal loads still end at different times.
+- Linux. Its shards build for themselves, so D2 keeps the build time. The file is written there too.
+- The scaling in a full gate with an order run that has the file. The first two sharded gates on `main` after the merge show it.
