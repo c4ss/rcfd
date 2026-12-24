@@ -119,3 +119,40 @@ The causes in the first two rows are read from the source of the library, not me
 **Changes.** `firstKeys.ts` does for a kept key what the browser does for a pressed one: `beforeinput` before an edit, the next control for Tab, and Enter or Space on a `summary`. The test's closing step closes an open tooltip first and expects that the overlay is still there then. If an overlay stays open all the same, the step prints the tooltips and the focus, and fails. No limit is changed, and no check is taken away.
 
 An open tooltip that takes the first Escape is not counted as a lost key: that key does what the open tooltip is there for, and the overlay's own first Escape (K1) is tested right after its opening.
+
+## Addendum: results (2026-12-24)
+
+Hosted run gate/f1381-4 (Ubuntu 24.04 and Windows, the packaged Studio with the real engine, 10 rounds for each row and key).
+
+| Check | Result |
+|---|---|
+| K1 | met (amendment 1). One place loses a key: the first opening of the palette in a window, 30 of 30 rounds |
+| K2 | met: 10 of 10 tests on both systems. No key lost, none on the page. For O8 only Escape and Tab are tested |
+| K3 | met for O3, O4 and O5. **Not met for O8:** `Remove` has the focus, so a second press of Enter removes the entry. An existing test holds it so |
+| K4 | met: the page is not inert, and the opener has the focus within 500 ms |
+| K5 | met: on the base 6 of 10 tests fail, for the rows O2 first, O3 first, K11, K10, O9 and O11 |
+| K6 | the list was caught at work: it failed on both systems, because a selector `[role="dialog"]` in my own `firstKeys.ts` looked to it like an overlay. The pattern now leaves selectors out; read over the source, it finds the 16 listed files and no other. The pull request's jobs run it |
+| K7 | met: both mutations caught (the kept keys taken away; the focus given in a later task) |
+| K8 | met: 86 passed and 1 skipped on both systems, no existing test edited |
+| K9 | `npm run typecheck` passed; the Studio's jobs run on the pull request |
+| K10 | met: inside in 10 of 10 rounds; on the base outside in the first |
+| K11 | met in both ways. The text is "go.studio" and not "runs" as registered, because its command leaves a trace in the address that can be compared |
+
+The causes given in amendment 2 for O2 with Tab and for K11 hold: with the two changes both rows pass. For O5 on Ubuntu nothing is proven: the row passes since the closing step closes an open tooltip first, and I did not see the tooltip itself. In amendment 2, "(K1)" in the last sentence should read K2.
+
+Decision by the registered rule: **partial**. The one miss is K3 for O8.
+
+**Not covered.** The kept keys are given to the palette by a script. A caret moved with the arrows, Home or End inside the text is not repeated for them, and a chord pressed before the first opening is not kept.
+
+Size (actual): partial; 1 session; 4 hosted runs; none on this machine.
+
+## Open questions for the maintainer
+
+1. "Remove … from the session?" opens with the focus on `Remove`, so Enter pressed twice removes the entry. `tests/e2e/settings.spec.ts:354` to `:356` hold it so. Options:
+   - **(a) `Keep` has the focus first, as in every other confirmation (recommended).** Two lines are added to that test before line 355: `Keep` has the focus, then Shift+Tab. No line is removed.
+   - (b) It stays as it is: a removed entry can be brought back by undo as long as the session is open.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial
+> ADR 1472, 2026-12-24, status: partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back. Missed: Enter pressed twice on "Remove entry" still removes it; an existing test holds that focus, so the maintainer decides.

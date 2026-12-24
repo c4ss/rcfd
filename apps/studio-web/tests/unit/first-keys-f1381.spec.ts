@@ -93,7 +93,7 @@ const OVERLAYS: Readonly<Record<string, string>> = {
 
 test('every file that draws an overlay is in the list of ADR 1472', () => {
   const root = path.join(appRoot, 'src', 'renderer');
-  const draws = /role="(dialog|alertdialog|menu|listbox)"|<(DecisionPanel|Dialog|DialogTrigger|Modal|ModalOverlay|Popover|Menu|MenuTrigger|ComboBox|ListBox)\b|\buseOverlayFocus\(|className="[\w-]*-confirm"/;
+  const draws = /(?<!\[)role="(dialog|alertdialog|menu|listbox)"|<(DecisionPanel|Dialog|DialogTrigger|Modal|ModalOverlay|Popover|Menu|MenuTrigger|ComboBox|ListBox)\b|\buseOverlayFocus\(|className="[\w-]*-confirm"/;
   const found = (readdirSync(root, { recursive: true }) as string[])
     .map((f) => f.replaceAll('\\', '/'))
     .filter((f) => /\.tsx?$/.test(f) && draws.test(readFileSync(path.join(root, f), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '')));
