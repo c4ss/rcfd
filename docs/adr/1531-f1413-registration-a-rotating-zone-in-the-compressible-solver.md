@@ -174,3 +174,9 @@ Q1. May F-1413 count as done? (a) Yes: the acceptance is met; P4 went beyond it 
 > Status of F-1413: partial (by the letter of the registered rule; see question 1).
 
 > Note, gap and one follow-up (rotationally periodic patches in the compressible solver): `docs/roadmap/proposals/1531-F-1413.json`.
+
+## Note of the lead (2026-12-24): F-1413 counts as done
+
+Question 1 is answered (a), under the maintainer's standing instruction to take the recommended option. Every clause of the acceptance is
+met in its first run. P4 stays missed and stays in the tests as an ignored record; P5 shows that the missing force of the step is its
+whole cause. No limit changed.

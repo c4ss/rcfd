@@ -298,3 +298,10 @@ No follow-up is proposed.
 ## Note (2026-12-24)
 
 `process_report.py --check` takes the reference `(ADR 1528, question 1)` in the gap above for a cited source with a year. It is no source: it points to question 1 in this file, section 1 of the open questions.
+
+## Note of the lead (2026-12-24): F-1192 counts as done
+
+Every clause of the acceptance is met and no limit changed. MU5 passed its registered check V3; U2, added by amendment 6, catches it, and
+that is enough to guard the coefficient. Question 1 is answered yes, under the maintainer's standing instruction to take the recommended
+option: the ratio of old to new code on the same hosted machine counts as the acceptance's time. The seconds on the maintainer's machine
+are not measured.
