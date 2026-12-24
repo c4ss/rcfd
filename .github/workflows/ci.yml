@@ -42,13 +42,22 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          fetch-depth: 2 # the scope step reads the diff of the merge commit
+      # A change this job does not concern skips the steps below; the name still reports (scripts/ci_scope.py, ADR 1519).
+      - id: scope
+        shell: bash
+        run: python scripts/ci_scope.py --job clippy >> "$GITHUB_OUTPUT" || echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run != 'false'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
           components: clippy
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - if: steps.scope.outputs.run != 'false'
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       # --all-targets type-checks every integration test too, so a test that no longer compiles fails here.
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: steps.scope.outputs.run != 'false'
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   unit-tests:
     name: unit tests, ${{ matrix.os }} (integration tests run only in the full gate)
@@ -63,16 +72,26 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          fetch-depth: 2 # the scope step reads the diff of the merge commit
+      # A change this job does not concern skips the steps below; the name still reports (scripts/ci_scope.py, ADR 1519).
+      - id: scope
+        shell: bash
+        run: python scripts/ci_scope.py --job unit-tests >> "$GITHUB_OUTPUT" || echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run != 'false'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - if: steps.scope.outputs.run != 'false'
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       # The runner unit tests start the real `rcfd` binary from the same target directory, and `--lib --bins` does
       # not build it for a library test.
-      - run: cargo build --release --locked -p rcfd-cli
+      - if: steps.scope.outputs.run != 'false'
+        run: cargo build --release --locked -p rcfd-cli
       # Release, like the gate: numeric limits and timing checks were measured in release.
       # --lib --bins is cargo's own selection (the tests inside src/), not a hand-picked list.
-      - run: cargo test --workspace --release --locked --lib --bins --no-fail-fast
+      - if: steps.scope.outputs.run != 'false'
+        run: cargo test --workspace --release --locked --lib --bins --no-fail-fast
 
   min-toolchain:
     name: type-checks with Rust 1.90 (README minimum; the Studio needs 1.95)
@@ -80,14 +99,23 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          fetch-depth: 2 # the scope step reads the diff of the merge commit
+      # A change this job does not concern skips the steps below; the name still reports (scripts/ci_scope.py, ADR 1519).
+      - id: scope
+        shell: bash
+        run: python scripts/ci_scope.py --job min-toolchain >> "$GITHUB_OUTPUT" || echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run != 'false'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_MIN_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - if: steps.scope.outputs.run != 'false'
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       # No -D warnings: lint names newer than 1.90 would warn here without anything being wrong.
       # The whole workspace since the egui apps rcfd-studio and rcfd-gui, which needed 1.95, were removed (F-449). The job
       # keeps its name so a required check of that name still matches.
-      - run: cargo check --workspace --all-targets --locked
+      - if: steps.scope.outputs.run != 'false'
+        run: cargo check --workspace --all-targets --locked
 
   deny:
     name: dependency licences and sources (cargo deny)
@@ -146,29 +174,43 @@ jobs:
       STUDIO_NODE_VERSION: "22.19.0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          fetch-depth: 2 # the scope step reads the diff of the merge commit
+      # A change this job does not concern skips the steps below; the name still reports (scripts/ci_scope.py, ADR 1519).
+      - id: scope
+        shell: bash
+        working-directory: .
+        run: python scripts/ci_scope.py --job studio-web >> "$GITHUB_OUTPUT" || echo "run=true" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.run != 'false'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
       # The registry and the compiled dependencies only; the workspace's own crates are built from this commit every run.
-      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+      - if: steps.scope.outputs.run != 'false'
+        uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
       # Into the checkout's target/release, where the tests and scripts/package-dir.mjs look with no variable set
       # (checkoutRelease of src/main/engine/locate.ts). Two commands: --example would leave the other packages' binaries out.
-      - name: build the engine (rcfd, rcfd-runner, rcfd-mcp, rcfd-solid-run) and the f447_bench example, release
+      - if: steps.scope.outputs.run != 'false'
+        name: build the engine (rcfd, rcfd-runner, rcfd-mcp, rcfd-solid-run) and the f447_bench example, release
         working-directory: .
         run: |
           cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
           cargo build --release --locked -p rcfd-api --example f447_bench
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - if: steps.scope.outputs.run != 'false'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
           # npm's download cache only, keyed on the lock file; node_modules, builds and test results are never cached.
           cache: npm
           cache-dependency-path: apps/studio-web/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
+      - if: steps.scope.outputs.run != 'false'
+        run: npm ci
+      - if: steps.scope.outputs.run != 'false'
+        run: npm run typecheck
+      - if: steps.scope.outputs.run != 'false'
+        run: npm run build
       - name: let Chromium use its user-namespace sandbox (Ubuntu 24.04 AppArmor)
-        if: runner.os == 'Linux'
+        if: ${{ runner.os == 'Linux' && steps.scope.outputs.run != 'false' }}
         # Ubuntu 24.04 can forbid unprivileged user namespaces, which Chromium's sandbox needs. This changes the runner, not
         # the app: the Studio keeps its sandbox on and the tests check that it does (guardrail G10; never --no-sandbox).
         run: |
@@ -185,8 +227,10 @@ jobs:
           if [ -n "$missing" ]; then sudo apt-get update && sudo apt-get install -y $missing; fi
       # With the engine built above beside the app as out/packaged/resources/bin, as an installed Studio has it (ADR 0801
       # Addendum 21); a part missing fails this step, naming the file.
-      - run: npm run package:dir
-      - name: Playwright (unit and e2e on the packaged app)
+      - if: steps.scope.outputs.run != 'false'
+        run: npm run package:dir
+      - if: steps.scope.outputs.run != 'false'
+        name: Playwright (unit and e2e on the packaged app)
         # Linux has no display on the runner: Electron runs under a virtual one (xvfb). On Windows the window opens on the
         # runner's desktop for a few seconds; no human step either way. The HTML report is for the failure upload below.
         # What npm test runs after its build and packaging (both done by the steps above).
@@ -210,7 +254,8 @@ jobs:
             # workspace-first-open.spec.ts checks its premise (an adapter) itself and is reported below when it is not met.
             npx playwright test --reporter=list,html,json
           fi
-      - name: no test skipped but the registered ones
+      - if: steps.scope.outputs.run != 'false'
+        name: no test skipped but the registered ones
         # A test that skips passes Playwright; a lost build would go unseen (ADR 0802 Q3). This fails on any skipped test
         # (a test.skip, or a test that did not run after a failure) whose <file>:<line> is not in the list (ADR 0804: none).
         # The registered records, by name (ADR 0818): the four tests of canvas-f979.spec.ts that ADR 0807 amendment 1 keeps
@@ -262,7 +307,7 @@ jobs:
           '
       - name: the machine of this job, by name
         # Beside the times the timing specs wrote (long-tasks.json, p2.json): the hosted machines differ (ADR 1244 addendum 4).
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.run != 'false' }}
         run: |
           node -e '
           const os = require("node:os"), fs = require("node:fs");
@@ -276,7 +321,7 @@ jobs:
         # The repository is public, and so are its artifacts. A trace holds pages, requests, console lines and paths of the
         # runner. This reads every file, inside zip files too, and a finding stops the upload (ADR 1373).
         id: artifacts
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.scope.outputs.run != 'false' }}
         env:
           CHECKED_TOKEN: ${{ github.token }}
         run: |
@@ -289,7 +334,7 @@ jobs:
       - name: upload the Playwright report, the traces and the test results
         # Also from a job that passed (ADR 1245): the json report of a run with no failure is otherwise never kept, and the
         # skip step above can then be checked only against its printed lines.
-        if: ${{ !cancelled() && steps.artifacts.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.artifacts.outcome == 'success' && steps.scope.outputs.run != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: studio-web-${{ matrix.os }}-${{ github.sha }}
@@ -307,11 +352,11 @@ jobs:
       # `cargo metadata --offline`, so the registry is fetched first (the toolchain is the one installed at the head of the
       # job). Once is enough: the list does not depend on the runner.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: runner.os == 'Linux'
+        if: ${{ runner.os == 'Linux' && steps.scope.outputs.run != 'false' }}
         with:
           python-version: "3.x"
       - name: third-party licence list is up to date
-        if: runner.os == 'Linux'
+        if: ${{ runner.os == 'Linux' && steps.scope.outputs.run != 'false' }}
         working-directory: .
         run: |
           cargo fetch --locked
