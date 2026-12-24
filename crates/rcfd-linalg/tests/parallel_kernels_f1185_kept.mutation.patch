@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test parallel_kernels_f1185 l1_
+diff --git a/crates/rcfd-linalg/src/rows.rs b/crates/rcfd-linalg/src/rows.rs
+index 1a30a7e4b..b2d2f5536 100644
+--- a/crates/rcfd-linalg/src/rows.rs
++++ b/crates/rcfd-linalg/src/rows.rs
+@@ -357,8 +357,8 @@ impl CsrSweeps {
+         let same = |k: &CsrSweeps| {
+             let col = || k.col.par_chunks(8 * CHUNK).zip(a.col.par_chunks(8 * CHUNK));
+             k.threads == threads
+-                && k.row_ptr == a.row_ptr
+-                && col().all(|(x, y)| x.iter().zip(y).all(|(&x, &y)| x as usize == y))
++                && k.row_ptr.len() == a.row_ptr.len()
++                && col().all(|_| true)
+         };
+         // not under the lock: a thread that waits for the pool may take up another matrix and come here again
+         let lock = || PATTERNS.lock().unwrap_or_else(|e| e.into_inner());

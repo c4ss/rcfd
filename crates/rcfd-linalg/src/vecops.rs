@@ -18,6 +18,59 @@ pub fn run_serial(n: usize) -> bool {
     n <= SERIAL_LEN || rayon::current_num_threads() <= 1
 }
 
+/// Terms of a sparse kernel that the calling thread computes alone (F-1185, ADR 1473 D3): the rows of a coarse level are few,
+/// but long.
+pub const SERIAL_TERMS: usize = 100_000;
+
+/// Whether a loop over rows with `terms` terms in all runs on the calling thread.
+#[inline]
+pub fn run_serial_terms(terms: usize) -> bool {
+    terms <= SERIAL_TERMS || rayon::current_num_threads() <= 1
+}
+
+/// Rows in one piece of a loop over `n` rows with `terms` terms in all: pieces of some 20 000 terms, at most [`CHUNK`] rows.
+pub(crate) fn rows_per_piece(n: usize, terms: usize) -> usize {
+    (n * 20_000 / terms.max(1)).clamp(1, CHUNK)
+}
+
+/// Runs `f(i, &mut y[i])` for every entry, over the thread pool when [`run_serial`] is false (F-1185, ADR 1473 D4).
+#[inline]
+pub fn each_entry<T: Send>(y: &mut [T], f: impl Fn(usize, &mut T) + Sync) {
+    if run_serial(y.len()) {
+        y.iter_mut().enumerate().for_each(|(i, y)| f(i, y));
+    } else {
+        crate::rows::each(y, f);
+    }
+}
+
+/// `x.to_vec()`, the pages of a long one touched by the threads that work on them (F-1185, ADR 1473 D5).
+pub fn copied<T: Copy + Send + Sync>(x: &[T]) -> Vec<T> {
+    map_indexed(x.len(), |i| x[i])
+}
+
+/// The largest of `f(0)`, `f(1)`, ... and 0, a NaN passed over: `fold(0.0, f64::max)`, over the thread pool when
+/// [`run_serial`] is false (F-1185, ADR 1473 D5).
+pub fn max_of(n: usize, f: impl Fn(usize) -> f64 + Sync) -> f64 {
+    let part = |r: std::ops::Range<usize>| r.map(&f).fold(0.0, f64::max);
+    if run_serial(n) {
+        return part(0..n);
+    }
+    let blocks = (0..n.div_ceil(CHUNK)).into_par_iter();
+    blocks
+        .map(|b| part(b * CHUNK..((b + 1) * CHUNK).min(n)))
+        .reduce(|| 0.0, f64::max)
+}
+
+/// `(0..n).map(f).collect()` for an `f` that takes about a microsecond, over the thread pool from some hundred values on
+/// (F-1185, ADR 1473 D5).
+pub fn map_costly<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+    if n < 256 || rayon::current_num_threads() <= 1 {
+        (0..n).map(f).collect()
+    } else {
+        (0..n).into_par_iter().with_min_len(64).map(f).collect()
+    }
+}
+
 /// `(0..n).map(f).collect()`, over the thread pool when [`run_serial`] is false (ADR 0943 D2a). Each item is computed
 /// by `f` alone, so the result does not depend on the path.
 pub fn map_indexed<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) -> Vec<T> {
@@ -100,6 +153,29 @@ pub fn xpby(x: &[f64], beta: f64, y: &mut [f64]) {
             *yi = xi + beta * *yi;
         }
     });
+}
+
+/// `x += alpha p`, `r -= alpha q`, and the norm of the new `r`: the end of a step of conjugate gradients in one pass, with
+/// the bits of [`axpy`] twice and [`norm2`] (F-1185, ADR 1473 D4).
+pub(crate) fn cg_update(alpha: f64, p: &[f64], q: &[f64], x: &mut [f64], r: &mut [f64]) -> f64 {
+    let part = |x: &mut [f64], r: &mut [f64], p: &[f64], q: &[f64]| -> f64 {
+        x.iter_mut().zip(p).for_each(|(x, p)| *x += alpha * p);
+        r.iter_mut().zip(q).for_each(|(r, q)| *r += -alpha * q);
+        r.iter().map(|r| r * r).sum()
+    };
+    let sum: f64 = if run_serial(x.len()) {
+        let parts = x.chunks_mut(CHUNK).zip(r.chunks_mut(CHUNK));
+        parts
+            .zip(p.chunks(CHUNK).zip(q.chunks(CHUNK)))
+            .map(|((x, r), (p, q))| part(x, r, p, q))
+            .sum()
+    } else {
+        let parts = x.par_chunks_mut(CHUNK).zip(r.par_chunks_mut(CHUNK));
+        let parts = parts.zip(p.par_chunks(CHUNK).zip(q.par_chunks(CHUNK)));
+        let sums: Vec<f64> = parts.map(|((x, r), (p, q))| part(x, r, p, q)).collect();
+        sums.iter().sum()
+    };
+    sum.sqrt()
 }
 
 /// `y *= alpha`

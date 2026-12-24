@@ -216,10 +216,32 @@ pub struct OversetSolver {
     fixed_fringe_pressure: Option<f64>,
     /// Set by [`OversetSolver::set_exact_changed_face_velocity`] (F-369, ADR 1164).
     changed_face_velocity: Option<ExactVelocity>,
+    /// Set by [`OversetSolver::set_exact_coupling_parts`] (F-1214, ADR 1500).
+    exact_parts: Option<ExactParts>,
+    /// Set by [`OversetSolver::set_own_frame_fringe_start`] (F-1214, ADR 1500).
+    own_frame_start: bool,
 }
 
 /// A velocity field given in closed form (the measuring switch of ADR 1164).
 pub type ExactVelocity = Arc<dyn Fn(Vec3) -> Vec3 + Send + Sync>;
+
+/// Which parts of the coupling take their exact value (the measuring switch of ADR 1500), for a steady velocity `field`
+/// with a constant pressure. Every flag off changes nothing.
+#[derive(Clone)]
+pub struct ExactParts {
+    /// The exact velocity.
+    pub field: ExactVelocity,
+    /// The value a background fringe cell starts the step from (M9): `field` at its centre of the old time.
+    pub start_background: bool,
+    /// The same for a component fringe cell.
+    pub start_component: bool,
+    /// The fringe velocity: the fringe rows of the momentum predictor (M5) and the values after a corrector (M8).
+    pub velocity: bool,
+    /// `HbyA` of the fringe cells (M6).
+    pub hby_a: bool,
+    /// `rAU` of the fringe cells (M6): `V / a_P` of the cell's own momentum row instead of the interpolant.
+    pub own_r_au: bool,
+}
 
 /// "No region": the cell is not calculated.
 const NO_REGION: usize = usize::MAX;
@@ -912,6 +934,74 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
     None
 }
 
+/// ADR 1500 (opt-in): the start value of the fringe cell `c` at its own old time and place. A cell that was not a hole has
+/// it in `u_old`; for one that was, `interpolant` (the new donors' old values) is the value at `sum_k w_k x_k` of the old
+/// centres, and the donors' velocity gradients move it to the old centre of `c`.
+fn own_frame_start(
+    old: &FvGeometry,
+    conn_old: &Connectivity,
+    u_old: &[Vec3],
+    c: usize,
+    st: &rcfd_mesh::overset::Stencil,
+    interpolant: Vec3,
+) -> Vec3 {
+    if conn_old.kind[c] != CellKind::Hole {
+        return u_old[c];
+    }
+    let cc = old.mesh.cell_centres();
+    let mut shift = cc[c];
+    for (&k, &w) in st.cells.iter().zip(&st.weights) {
+        vec3::axpy(&mut shift, -w, cc[k]);
+    }
+    let mut v = interpolant;
+    for (&k, &w) in st.cells.iter().zip(&st.weights) {
+        vec3::axpy(&mut v, w, donor_shift(old, conn_old, u_old, k, shift));
+    }
+    v
+}
+
+/// `G . shift`, `G` the inverse-distance weighted least-squares velocity gradient of the cell `k` over its neighbours that
+/// were not holes; zero where these do not determine it.
+fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usize, shift: Vec3) -> Vec3 {
+    let mesh = &old.mesh;
+    let (own, nei, cc) = (mesh.owner(), mesh.neighbour(), mesh.cell_centres());
+    let mut m = [[0.0; 3]; 3];
+    let mut rhs = [[0.0; 3]; 3]; // [velocity component][direction]
+    for &f in mesh.cell_faces(k) {
+        if f >= old.n_internal {
+            continue;
+        }
+        let q = if own[f] == k { nei[f] } else { own[f] };
+        if conn_old.kind[q] == CellKind::Hole {
+            continue;
+        }
+        let d = vec3::sub(cc[q], cc[k]);
+        let w = 1.0 / vec3::dot(d, d);
+        let du = vec3::sub(u_old[q], u_old[k]);
+        for i in 0..3 {
+            for j in 0..3 {
+                m[i][j] += w * d[i] * d[j];
+                rhs[i][j] += w * du[i] * d[j];
+            }
+        }
+    }
+    for d in 0..3 {
+        if !old.active[d] {
+            for j in 0..3 {
+                m[d][j] = 0.0;
+                m[j][d] = 0.0;
+            }
+            m[d][d] = 1.0;
+        }
+    }
+    let Some(inv) = inverse3(m) else {
+        return [0.0; 3];
+    };
+    // the gradient of component i is inv . rhs[i]; inv is symmetric
+    let y = [0, 1, 2].map(|j| if old.active[j] { vec3::dot(inv[j], shift) } else { 0.0 });
+    [0, 1, 2].map(|i| vec3::dot(rhs[i], y))
+}
+
 fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
     v.iter().copied().enumerate().find(|(_, x)| !x.is_finite())
 }
@@ -1063,6 +1153,8 @@ impl OversetSolver {
             follow: FollowHistory::new(),
             fixed_fringe_pressure: None,
             changed_face_velocity: None,
+            exact_parts: None,
+            own_frame_start: false,
         })
     }
 
@@ -1081,6 +1173,27 @@ impl OversetSolver {
     /// bit for bit.
     pub fn set_exact_changed_face_velocity(&mut self, field: Option<ExactVelocity>) {
         self.changed_face_velocity = field;
+    }
+
+    /// A measuring switch (F-1214, ADR 1500), from the next step on: the parts of the coupling flagged in `parts` take
+    /// their exact value. `None` (the default) is the solver that did not opt in, bit for bit.
+    pub fn set_exact_coupling_parts(&mut self, parts: Option<ExactParts>) {
+        self.exact_parts = parts;
+    }
+
+    /// Start every fringe cell from the velocity of its own old time and place, as the calculated cells do (F-1214, ADR
+    /// 1500), from the next step on. The explicit part of the convection takes differences of these start values; by
+    /// default a fringe cell starts from its new donors' old values, which is a value of another place when a part moves.
+    /// With this on a cell that was not a hole keeps its last value, and a cell that was one takes the interpolant moved
+    /// to its old centre by the donors' velocity gradient. Exact for a linear field. Off (the default) is the solver that
+    /// did not opt in, bit for bit.
+    pub fn set_own_frame_fringe_start(&mut self, on: bool) {
+        self.own_frame_start = on;
+    }
+
+    /// Whether [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) is on.
+    pub fn own_frame_fringe_start(&self) -> bool {
+        self.own_frame_start
     }
 
     /// Switch the skewness and non-orthogonal corrections of the step on or off (F-368, ADR 0367), from the next step on.
@@ -1486,6 +1599,14 @@ impl OversetSolver {
                     }
                     q += w * self.p.values[k];
                 }
+                if self.own_frame_start {
+                    v = own_frame_start(&old, &conn_old, &u_old, *c, stn, v);
+                }
+                if let Some(e) = &self.exact_parts {
+                    if (*c < nb && e.start_background) || (*c >= nb && e.start_component) {
+                        v = (e.field)(old.mesh.cell_centres()[*c]);
+                    }
+                }
                 for d in 0..3 {
                     if active[d] {
                         self.u.values[*c][d] = v[d];
@@ -1726,6 +1847,18 @@ impl OversetSolver {
             }
         };
         let scale_u: Vec<f64> = vol.iter().map(|v| v / dt).collect();
+        // ADR 1500 (opt-in): the parts that take their exact value, and the fringe rows `u = field`, built as hole rows
+        let exact = if trivial { None } else { self.exact_parts.clone() };
+        let exact_rows = exact.as_ref().filter(|e| e.velocity).map(|e| {
+            let mut rows = conn.clone();
+            let mut values = hole_velocity.to_vec();
+            for (c, _) in &conn.stencils {
+                rows.kind[*c] = CellKind::Hole;
+                values[*c] = (e.field)(mesh.cell_centres()[*c]);
+            }
+            rows.stencils.clear();
+            (rows, values)
+        });
         let gamma_b = (!trivial).then(|| self.hole_boundary(conn));
         let mut delta = 0.0;
         let mut hole_flux = 0.0;
@@ -1810,7 +1943,13 @@ impl OversetSolver {
                 if trivial {
                     unconverged += usize::from(!sys.solve(&mut x, &s.momentum_solver).converged);
                 } else {
-                    let (a, b) = overset_system(&sys, conn, &scale_u, &hole_rows(k));
+                    let (a, b) = match &exact_rows {
+                        None => overset_system(&sys, conn, &scale_u, &hole_rows(k)),
+                        Some((rows, values)) => {
+                            let vk: Vec<f64> = values.iter().map(|v| v[k]).collect();
+                            overset_system(&sys, rows, &scale_u, &vk)
+                        }
+                    };
                     unconverged += usize::from(!solve_csr(&a, &b, &mut x, &s.momentum_solver).converged);
                 }
                 for c in 0..n {
@@ -1843,6 +1982,9 @@ impl OversetSolver {
                 let calc = r_au.clone();
                 for (c, stn) in &conn.stencils {
                     r_au[*c] = stn.cells.iter().zip(&stn.weights).map(|(&k, &w)| w * calc[k]).sum();
+                    if exact.as_ref().is_some_and(|e| e.own_r_au) {
+                        r_au[*c] = calc[*c];
+                    }
                 }
                 for c in 0..n {
                     if conn.kind[c] == CellKind::Hole {
@@ -1897,6 +2039,9 @@ impl OversetSolver {
                             for d in 0..3 {
                                 v[d] += w * calc[k][d];
                             }
+                        }
+                        if let Some(e) = exact.as_ref().filter(|e| e.hby_a) {
+                            v = (e.field)(mesh.cell_centres()[*c]);
                         }
                         for d in 0..3 {
                             if g.active[d] {
@@ -2024,6 +2169,9 @@ impl OversetSolver {
                             for d in 0..3 {
                                 v[d] += w * self.u.values[k][d];
                             }
+                        }
+                        if let Some((_, values)) = &exact_rows {
+                            v = values[*c];
                         }
                         for d in 0..3 {
                             if g.active[d] {

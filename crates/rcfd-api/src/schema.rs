@@ -1166,6 +1166,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "central_implicit",
+            Schema::boolean(false)
+                .doc("Solve the central part of the momentum convection in the matrix instead of taking it from the last velocities (F-1380, ADR 1471). For a time-dependent run with time_scheme = bdf2, convection = central or blended and little viscosity, such as a large-eddy simulation: there the default grows and can diverge at Courant numbers below 1 with one outer iteration (docs/case-schema.md has the limits). It needs solver.algorithm = piso or pimple and convection = central or blended; not with variable density, VOF or mesh.overset (located errors). At Courant numbers above about 3 use 3 outer iterations with it. false (default) = the older form")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "n_correctors",
             Schema::int(2)
                 .range(1.0, 10.0)
@@ -1745,6 +1752,13 @@ pub fn case_schema() -> Schema {
             Schema::boolean(true).doc("SA-neg treatment of a negative nuTilda (Allmaras, Johnson and Spalart 2012); off: nuTilda is clipped at zero"),
         )
         .field(
+            "destruction",
+            Schema::enumeration("lagged", &["lagged", "newton"])
+                .doc("Linearisation of the destruction term cw1 fw (nuTilda/d)^2 in the matrix (ADR 1484); the converged solution is the same. lagged: fw of the sweep before; newton: with the derivative of fw, never less on the diagonal than lagged. newton ends the period-2 cycle that lagged can fall into on a coarse wall-normal grid")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "des",
             Schema::enumeration("off", &["off", "des", "ddes"]).doc("Hybrid RANS-LES length scale (ADR 0032): off = plain SA (steady algorithms, and pimple with one sweep in every outer iteration, ADR 0210); des = detached-eddy simulation d~ = min(d, c_des Delta) (Spalart et al. 1997); ddes = delayed DES d~ = d - f_d max(0, d - c_des Delta) with f_d = 1 - tanh((8 r_d)^3) (Spalart et al. 2006). des and ddes run with the transient algorithms (piso, pimple) only, with an implicit-Euler time derivative on nuTilda once per step"),
         )
@@ -2014,6 +2028,13 @@ pub fn case_schema() -> Schema {
             Schema::float(1e-8)
                 .range(1e-14, 1.0)
                 .doc("Steady-mode stop criterion: largest relative density change per step"),
+        )
+        .field(
+            "mixing_plane",
+            Schema::boolean(false)
+                .doc("Run the plane of the mixing_plane section in this solver, in steady mode: the mixed-out state of the gas passes between two patches, mass and total enthalpy conserved per band (F-1206, ADR 1483)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "initial",

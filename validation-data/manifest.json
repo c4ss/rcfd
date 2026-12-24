@@ -944,6 +944,36 @@
         "notes": "Terms, quoted from https://janaf.nist.gov/janbanr.html (Credits, read 2026-12-16): 'Copyright 1986 by the U.S. Department of Commerce on behalf of the United States. All rights reserved.' No grant of redistribution was found, so no table is vendored. Files, as downloaded 2026-12-16: C-067.txt (methane) 3882 bytes sha256 e8a42df0abf0ce2b706feba0ecf13d8da31f5b5dd1713657838e20384b81fa1f; O-029.txt (O2) 2937 bytes sha256 47bd5d4d600e962b0ca18c30016364762ce9d4ff1a07f39ff300648635f7e648; N-023.txt (N2) 2938 bytes sha256 e15d0f159ff4790511769075427bcdd3a3c04328209d40ddadd8726656f19621; C-095.txt (CO2) 3785 bytes sha256 b9ecbb3758246a5d992e8313f281b81a7b33ddce20ae611dd5e8419e7b970aea; H-064.txt (H2O gas) 3725 bytes sha256 8d68b9985b337c4d2918741a0d597799bf7b0205c00433a1f251c126ec0d65cb; all under https://janaf.nist.gov/tables/. validation-data/fetch_f054.py fetches and verifies them. Numbers read are cited in ADR 1201."
       },
       "files": []
+    },
+    {
+      "id": "f1205-nasa-tp2304-rotating-plate",
+      "title": "Rotating flat steel plate in the Lewis spin rig: measured natural frequencies at rest and at speed (NASA TP-2304)",
+      "case": null,
+      "citation": "G. V. Brown, R. E. Kielb, E. H. Meyn, R. E. Morris, S. J. Posta, 'Lewis Research Center Spin Rig and Its Use in Vibration Analysis of Rotating Systems', NASA TP-2304 (1984), NTRS 19840016510",
+      "status": "available",
+      "licence": {
+        "spdx": "LicenseRef-NASA-public",
+        "name": "NASA NTRS document, distribution PUBLIC, determination GOV_PUBLIC_USE_PERMITTED, no third-party material flagged",
+        "url": "https://ntrs.nasa.gov/citations/19840016510",
+        "attribution": "NASA Lewis Research Center",
+        "notes": "f1205_nasa_tp2304_tables.csv: the measured values of Tables I (p. 13), II (p. 14) and III (p. 15), transcribed as printed (ADR 1490); the report is fetched, not vendored. Used by crates/rcfd-fem/tests/si_rotating_measured_plate_f1205.rs (F-1205)."
+      },
+      "files": [
+        {
+          "path": "NASA-TP-2304.pdf",
+          "url": "https://ntrs.nasa.gov/api/citations/19840016510/downloads/19840016510.pdf",
+          "retrieved": "2026-12-24",
+          "sha256": "34d671ebe818f31ba68ac1455dc690972e8ffb805ab8170f872db16782cffde9",
+          "bytes": 5515206
+        },
+        {
+          "local": "validation-data/reference/f1205_nasa_tp2304_tables.csv",
+          "retrieved": "2026-12-24",
+          "source_url": "https://ntrs.nasa.gov/citations/19840016510 (Tables I to III), transcribed",
+          "sha256": "c7831653b4aaa9ded1a0641290bf4565e92a9062d81236420b7666e22ea0d41a",
+          "bytes": 2042
+        }
+      ]
     }
   ]
 }

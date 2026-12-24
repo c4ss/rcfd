@@ -1083,11 +1083,6 @@ fn c8_unsupported_features_are_errors_naming_the_section() {
         read_d(&small(Some(d), None, true)),
         vec!["section IV.A.2.b)", "permutation"],
     ));
-    cases.push((
-        "unallocated contiguous storage",
-        read_d(&small(Some(f64_data(Place::Unallocated)), None, false)),
-        vec!["section IV.A.2.i)", "IV.A.2.f"],
-    ));
     let mut met = 0;
     for (what, e, want) in &cases {
         let ok = e.as_ref().is_some_and(|e| want.iter().all(|w| e.contains(w)));

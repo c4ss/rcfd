@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test periodic_order_f1391 d4_the_seam_cannot_be_seen
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+index 1784a8e49..921fe8e48 100644
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -4132,7 +4132,7 @@ fn coupled_ddt_term(
+     let gamma = coupled_gamma(g, pbc, gamma_p);
+     coupled_ddt_defect(g, pbc, hist_u, phi_hist, c1, c2)
+         .into_iter()
+-        .map(|(f, d)| (f, gamma[f] * d))
++        .map(|(f, d)| (f, 0.5 * gamma[f] * d))
+         .collect()
+ }
+ 
