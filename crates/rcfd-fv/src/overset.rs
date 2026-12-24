@@ -2680,4 +2680,30 @@ mod tests {
         let line: Vec<Vec3> = (1..=5).map(|k| [k as f64 * h, 0.5 * k as f64 * h, 0.0]).collect();
         assert!(quadratic_fit(&line, active).is_none(), "Q1: collinear stencil refused");
     }
+
+    /// ADR 1508 B6d: the own-frame start of a cell that was a hole. A donor whose neighbours determine its gradient moves
+    /// the interpolant exactly for a linear field; in a mesh one cell thick it does not, and the donor is counted.
+    #[test]
+    fn b6d_a_donor_without_a_determined_gradient_is_counted() {
+        use rcfd_mesh::gen::{box_mesh, Grading};
+        let f = |x: Vec3| [1.0 + x[0] - 2.0 * x[1] + 0.5 * x[2], 3.0 * x[2] - x[0], 0.25 * x[1]];
+        for (layers, donor, count) in [(1, 4, 1), (3, 13, 0)] {
+            let mesh = box_mesh([3, 3, layers], [0.3, 0.3, 0.1 * layers as f64], [Grading::Uniform; 3]).unwrap();
+            let g = FvGeometry::new(Arc::new(mesh)).unwrap();
+            let u: Vec<Vec3> = g.mesh.cell_centres().iter().map(|&x| f(x)).collect();
+            let mut conn = Connectivity::all_calculated(u.len());
+            conn.kind[0] = CellKind::Hole;
+            let st = rcfd_mesh::overset::Stencil {
+                cells: vec![donor],
+                weights: vec![1.0],
+            };
+            let mut n = 0;
+            let v = own_frame_start(&g, &conn, &u, 0, &st, u[donor], &mut n);
+            assert_eq!(n, count, "{layers} layers");
+            let want = if count == 1 { u[donor] } else { u[0] };
+            let e = vec3::norm(vec3::sub(v, want));
+            println!("B6d: {layers} layers, {n} undetermined, error {e:.3e}");
+            assert!(e <= 1e-12, "B6d: {e:e}");
+        }
+    }
 }

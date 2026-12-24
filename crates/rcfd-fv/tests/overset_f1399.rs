@@ -225,6 +225,8 @@ enum Shear {
     /// ADR 1164 RT; `true`: the component turns as well (P3).
     L3(bool),
     L2,
+    /// L2 with `b . U0 = 0`, so that the pressure is constant (ADR 1508 amendment 2).
+    L2c,
 }
 
 /// The flow F of ADR 0264, and the shear of L2.
@@ -232,8 +234,9 @@ fn shear(case: Shear, x: Vec3) -> Vec3 {
     let (a, b, u0) = match case {
         Shear::L3(_) => (vec3::unit([1.0, 2.0, 1.0]), vec3::unit([0.0, 1.0, -2.0]), U3),
         Shear::L2 => (vec3::unit([1.0, 1.0, 0.0]), vec3::unit([1.0, -1.0, 0.0]), U2),
+        Shear::L2c => (vec3::unit([2.0, 1.0, 0.0]), vec3::unit([1.0, -2.0, 0.0]), U2),
     };
-    let x0 = [1.2, 1.2, if case == Shear::L2 { 0.0 } else { 1.2 }];
+    let x0 = [1.2, 1.2, if matches!(case, Shear::L3(_)) { 1.2 } else { 0.0 }];
     vec3::add(u0, vec3::scale(a, 0.5 * vec3::dot(b, vec3::sub(x, x0))))
 }
 const U3: Vec3 = [1.0, 0.5, 0.25];
@@ -248,7 +251,7 @@ fn lin_pose(case: Shear, t: f64) -> Pose {
             angle: 0.3 + if turning { 0.5 * t } else { 0.0 },
             translation: [0.53 - 0.25 * t, 0.52 + 0.25 * t, 0.49 + 0.25 * t],
         },
-        Shear::L2 => Pose {
+        _ => Pose {
             origin: [0.7, 0.7, 0.0],
             axis: [0.0, 0.0, 1.0],
             angle: 0.3,
@@ -279,7 +282,7 @@ fn lin_overset(case: Shear) -> Overset {
             &["c_xmin", "c_xmax", "c_ymin", "c_ymax", "c_zmin", "c_zmax"],
             3,
         ),
-        Shear::L2 => {
+        _ => {
             let (b, c) = (uniform(0.0, 2.4, 24), uniform(0.0, 1.4, 14));
             overset(
                 &rectilinear_2d(&b, &b, 0.1).unwrap(),
@@ -299,7 +302,7 @@ fn lin_run_steps(name: &str, case: Shear, o: Opts, steps: usize) -> Run {
         dirichlet(&mut u, g, g, &exact);
         (u, ScalarField::uniform("p", g, 0.0))
     });
-    let scale = vec3::norm(if case == Shear::L2 { U2 } else { U3 });
+    let scale = vec3::norm(if matches!(case, Shear::L3(_)) { U3 } else { U2 });
     let mut r = Run::default();
     for k in 1..=steps {
         step(&mut s, dt, lin_pose(case, k as f64 * dt), &o, &exact, &mut r);
@@ -420,16 +423,27 @@ fn bdf2_3(s: &mut OversetSolver) {
 
 // ---- the fast tests ---------------------------------------------------------------------------------------------------------
 
-/// B3, B4, B5: the linear shear in two dimensions.
-#[test]
-fn b3_the_option_keeps_the_linear_field_in_two_dimensions() {
-    let on = lin_run("L2 on", Shear::L2, opts(true, nothing));
-    let off = lin_run("L2 off", Shear::L2, opts(false, nothing));
+fn two_dimensions(tag: &str, case: Shear) {
+    let on = lin_run(&format!("{tag} on"), case, opts(true, nothing));
+    let off = lin_run(&format!("{tag} off"), case, opts(false, nothing));
     let mut c = Checks::new();
-    c.at_most("B3 E(L2), on", on.e, 1e-10);
-    c.at_least("B4 E(L2), off", off.e, 1e-5);
+    c.at_most("B3 E, on", on.e, 1e-10);
+    c.at_least("B4 E, off", off.e, 1e-5);
     c.at_most("B5 undetermined donors", on.undetermined as f64, 0.0);
     c.finish();
+}
+
+/// B3c, B4c, B5 (ADR 1508 amendment 2): the linear shear in two dimensions.
+#[test]
+fn b3c_the_option_keeps_the_linear_field_in_two_dimensions() {
+    two_dimensions("L2c", Shear::L2c);
+}
+
+/// B3 as registered: a defective set-up, the flow needs a pressure gradient (amendment 2).
+#[test]
+#[ignore = "record of a defective set-up, ADR 1508 amendment 2: B3 E(L2) 1.83e-2 with and without the option (limit 1e-10)"]
+fn b3_registered_set_up_record() {
+    two_dimensions("L2", Shear::L2);
 }
 
 /// A1, A8, B5 and X1 at level 1.
@@ -459,15 +473,12 @@ fn a1_taylor_green_level_1_with_the_option_and_the_control() {
     c.finish();
 }
 
-/// B6: a mesh one cell thick with ordinary patches, where no donor has a neighbour in `z`.
-#[test]
-fn b6_donors_without_a_determined_gradient_are_counted() {
+/// G1 at its start: a mesh one cell thick with ordinary patches in `z`, a uniform flow.
+fn g1() -> OversetSolver {
     let g = |n: usize, len: f64| box_mesh([n, n, 1], [len, len, 0.1], [Grading::Uniform; 3]).unwrap();
     let ov = overset(&g(24, 2.4), &g(14, 1.4), &OUTER_2D, 2);
     let o = opts(true, nothing);
-    let exact = |_: Vec3| U2;
-    let pose = |t: f64| lin_pose(Shear::L2, t);
-    let mut s = solver(ov, pose(0.0), 0.01, &o, |g| {
+    solver(ov, lin_pose(Shear::L2, 0.0), 0.01, &o, |g| {
         let mut u = VectorField::uniform("U", g, U2);
         for p in g.mesh.patches().to_vec() {
             if !p.name.starts_with("c_x") && !p.name.starts_with("c_y") {
@@ -475,7 +486,29 @@ fn b6_donors_without_a_determined_gradient_are_counted() {
             }
         }
         (u, ScalarField::uniform("p", g, 0.0))
-    });
+    })
+}
+
+/// B6c (ADR 1508 amendment 2): the donor weights cannot be made in a mesh one cell thick, and `prepare` says where. The
+/// count of donors without a gradient is checked in `overset.rs`, `b6d_a_donor_without_a_determined_gradient_is_counted`.
+#[test]
+fn b6c_a_mesh_one_cell_thick_is_refused_with_the_cell() {
+    let mut s = g1();
+    let e = (1..=STEPS)
+        .find_map(|k| s.step(DT, lin_pose(Shear::L2, k as f64 * DT), &[]).err())
+        .expect("refused");
+    println!("B6c: {e}");
+    assert!(e.contains("fringe cell") && e.contains(" at ("), "{e}");
+}
+
+/// B6 as registered: a defective set-up, the mesh is refused (amendment 2).
+#[test]
+#[ignore = "record of a defective set-up, ADR 1508 amendment 2: B6 G1 is refused by prepare, degenerate stencil"]
+fn b6_registered_set_up_record() {
+    let mut s = g1();
+    let o = opts(true, nothing);
+    let exact = |_: Vec3| U2;
+    let pose = |t: f64| lin_pose(Shear::L2, t);
     let mut r = Run::default();
     for k in 1..=STEPS {
         step(&mut s, DT, pose(k as f64 * DT), &o, &exact, &mut r);
