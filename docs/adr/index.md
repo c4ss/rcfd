@@ -48,7 +48,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1412](1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md) | F-1338 registration: the small 120 mm fan with an outlet in radial equilibrium, mesh study and stall point | REGISTERED | 2026-12-23 | 5 | F-1338 | todo |
 | [1414](1414-f1332-registration-sv306-from-the-growth-of-the-pressure-mode.md) | F-1332 registration: SV306 from the growth of the pressure mode itself |  |  | 3 | F-1332 | todo |
 
-## Turbulence (21)
+## Turbulence (22)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -73,6 +73,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1476](1476-f1221-registration-sa-flat-plate-mesh-study-that-converges.md) | F-1221 registration: a mesh study of the SA flat plate that converges on every grid | REGISTERED | 2026-12-24 | 1 | F-1221 | todo |
 | [1478](1478-f1217-registration-wilcox-k-omega-in-the-case-tree.md) | F-1217 registration: the Wilcox k-omega model and its low_re toggle in the case tree | REGISTERED | 2026-12-24 | 1 | F-1217 | todo |
 | [1481](1481-f1280-registration-near-wall-treatments-of-the-k-epsilon-family.md) | F-1280 registration: near-wall treatments of the k-epsilon family on the flat plate | REGISTERED | 2026-12-24 | 1 | F-1280 | todo |
+| [1486](1486-f1218-registration-causes-of-the-decaying-turbulence-miss.md) | F-1218 registration: causes of the ADR 1182 miss of decaying isotropic turbulence | REGISTERED | 2026-12-24 | 1 | F-1218 | todo |
 
 ## Heat, materials and chemistry (9)
 
