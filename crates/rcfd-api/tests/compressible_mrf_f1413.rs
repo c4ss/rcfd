@@ -8,7 +8,7 @@ use rcfd_core::settings::SettingsTree;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{Prim, RiemannSolver};
 use rcfd_fv::compressible_bc::{total_inlet, TotalInlet};
-use rcfd_fv::mixing_plane::GasFace;
+use rcfd_fv::mixing_plane::{GasFace, ReceiverFace};
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -187,8 +187,8 @@ fn blade_row() -> Mesh {
     mesh
 }
 
-fn stage() -> String {
-    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("f1413_row_{}", std::process::id()));
+fn stage(tag: &str) -> String {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("f1413_{tag}_{}", std::process::id()));
     rcfd_io::openfoam::write_dir(&blade_row(), &dir).unwrap();
     let dir = dir.display().to_string().replace('\\', "/");
     format!(
@@ -319,9 +319,58 @@ fn stations(sim: &Simulation) -> Vec<f64> {
     sum.iter().map(|s| (s[1] - OMEGA * s[2]) / s[0]).collect()
 }
 
+/// The mixed-out pressure of every band on the upstream side's own area, times the area that the downstream side has more: the
+/// force of the step between the two polygons (ADR 1483 DR4).
+fn step(sim: &Simulation) -> Vec<f64> {
+    let plane = sim.mixing().unwrap().plane();
+    let faces = plane_faces(sim, true);
+    let own: Vec<ReceiverFace> = faces.iter().map(|&(x, s, _)| ReceiverFace { s, x }).collect();
+    let bands = plane.average_gas(&donors(sim), GAMMA).unwrap();
+    let mut out = vec![0.0; bands.len()];
+    let mut pressure = vec![0.0; bands.len()];
+    for q in plane.pass_gas(&bands, &own, GAMMA).unwrap() {
+        pressure[q.band] = q.p;
+    }
+    for (up, sign) in [(true, -1.0), (false, 1.0)] {
+        for (x, s, _) in plane_faces(sim, up) {
+            let b = plane.band_of(x).unwrap();
+            out[b] += sign * s[2] * pressure[b];
+        }
+    }
+    out
+}
+
+/// The faces of the upstream side of the plane as donors.
+fn donors(sim: &Simulation) -> Vec<GasFace> {
+    let faces = plane_faces(sim, true).into_iter();
+    faces
+        .map(|(x, s, q)| GasFace {
+            s,
+            x,
+            u: q.u,
+            rho: q.rho,
+            p: q.p,
+        })
+        .collect()
+}
+
+/// P4 as registered: it leaves out the force of the step between the 72 sides upstream and the 60 downstream (ADR 1531,
+/// amendment 1). 4.36e-4 against the limit 1e-8; with that force it is P5.
+#[test]
+#[ignore = "known miss: P4 of ADR 1531 leaves out the wall between two polygons of unequal area (amendment 1)"]
+fn p4_normal_momentum_without_the_step_known_miss() {
+    let mut sim = start(&stage("p4"));
+    sim.run(20000);
+    for (a, b) in side(&sim, true).iter().zip(side(&sim, false)) {
+        let e = (a[2] - b[2]).abs() / a[2];
+        println!("P4 normal momentum {e:.3e} (limit 1e-8)");
+        assert!(e <= 1e-8, "P4");
+    }
+}
+
 #[test]
 fn p_a_blade_row_before_the_plane() {
-    let mut sim = start(&stage());
+    let mut sim = start(&stage("p"));
     let n = sim.run(20000);
     println!(
         "P: {n} steps, converged {}, stop {:?}, res_mixing {:?}",
@@ -330,14 +379,15 @@ fn p_a_blade_row_before_the_plane() {
         sim.monitors.last("res_mixing")
     );
     let (up, dn) = (side(&sim, true), side(&sim, false));
-    let (mut p1, mut p4, mut p3) = ([0.0f64; 2], [0.0f64; 3], f64::MAX);
-    for (a, b) in up.iter().zip(&dn) {
+    let (mut p1, mut p4, mut p3, mut p5) = ([0.0f64; 2], [0.0f64; 3], f64::MAX, 0.0f64);
+    for ((a, b), force) in up.iter().zip(&dn).zip(step(&sim)) {
         for k in 0..2 {
             p1[k] = p1[k].max((a[k] - b[k]).abs() / a[k]);
         }
         for (k, scale) in [a[2], a[0] * S[1], a[0] * S[1]].into_iter().enumerate() {
             p4[k] = p4[k].max((a[k + 2] - b[k + 2]).abs() / scale);
         }
+        p5 = p5.max((a[2] + force - b[2]).abs() / (a[2] + force));
         p3 = p3.min(a[1] / a[0] / H - 1.0);
         println!(
             "  band: mass {:.6e} kg/s, r u_theta {:.4} m2/s, total enthalpy {:.6e} J/kg",
@@ -347,17 +397,7 @@ fn p_a_blade_row_before_the_plane() {
         );
     }
     let at: Vec<f64> = stations(&sim).iter().map(|i| i / H - 1.0).collect();
-    let donor: Vec<GasFace> = plane_faces(&sim, true)
-        .into_iter()
-        .map(|(x, s, q)| GasFace {
-            s,
-            x,
-            u: q.u,
-            rho: q.rho,
-            p: q.p,
-        })
-        .collect();
-    let bands = sim.mixing().unwrap().plane().average_gas(&donor, GAMMA).unwrap();
+    let bands = sim.mixing().unwrap().plane().average_gas(&donors(&sim), GAMMA).unwrap();
     let band: Vec<f64> = bands.iter().map(|b| b.rothalpy(OMEGA) / H - 1.0).collect();
     let p2 = at.iter().chain(&band).fold(0.0f64, |e, x| e.max(x.abs()));
     println!("P1 mass {:.3e}, total enthalpy {:.3e} (limit 1e-8)", p1[0], p1[1]);
@@ -369,7 +409,10 @@ fn p_a_blade_row_before_the_plane() {
     assert!(sim.is_converged() && p1.iter().all(|e| *e <= 1e-8), "P1");
     assert!(p2 <= 1e-3, "P2");
     assert!(p3 >= 1e-2, "P3");
-    assert!(p4.iter().all(|e| *e <= 1e-8), "P4");
+    println!("P5 normal momentum with the force of the step {p5:.3e} (limit 1e-8)");
+    // the normal part of P4 is the ignored record above
+    assert!(p4[1..].iter().all(|e| *e <= 1e-8), "P4");
+    assert!(p5 <= 1e-8, "P5");
 }
 
 #[test]
