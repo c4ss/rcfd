@@ -72,3 +72,76 @@ Its design is chosen after stage 1 and registered by an amendment before its cod
 ## Not covered
 
 macOS; a real GPU on Linux. Windows with a real GPU is tried locally within the limits of the brief, and its count is reported without a limit.
+
+## Amendment 1 (2026-12-24, after stage 1 and two local probes, before any code of the repair)
+
+### Results of stage 1
+
+Hosted run 51529081113, all 14 jobs ended.
+
+| Spec | Side | Runs | Hangs | Against V7, two-sided |
+|---|---|---|---|---|
+| `canvas-f977` | V3 (45.3.3) | 240 | 13 (5.4 %) | p = 0.021 |
+| | V7 (45.7.0) | 240 | 28 (11.7 %) | |
+| | V8 (45.8.2) | 240 | 22 (9.2 %) | p = 0.46 |
+| | V46 (46.0.0-beta.7) | 240 | 0 | p = 3e-9 |
+| | L (45.7.0 with the log) | 240 | 30 (12.5 %) | p = 0.89 |
+| `canvas-f978` | V7 | 120 | 0 | |
+| | V46 | 120 | 0 | |
+
+On L 8 further runs failed without a hang; the log slows the page. No other side had such a failure.
+
+**D1.** In all 58 dumps of V7 and L the mutex is locked by thread number 1. The page's process is sandboxed in a process namespace of its own, where its main thread should have that number; the next hosted run reads the number to confirm it. No other thread waits.
+
+**D3.** Met: all 58 stacks show the same calls on the main thread, from the outside in:
+
+1. `CommandBufferProxyImpl::OnReturnData` takes the mutex and hands over an answer of the graphics process.
+2. The answer is `QueueWorkDoneCallback`, the reply to `queue.onSubmittedWorkDone()`.
+3. When it is completed a `Queue` is deleted, so nothing else held it any more.
+4. The deletion sends a message (`UnregisterObjectCmd`). That needs room, and to see whether earlier messages have been read `GetLastState` takes the mutex again. It is not recursive: the page waits for itself.
+
+The estimate of D3, a device being made or destroyed, was wrong as the call but right as the surroundings: in L's log the last lines are the destruction of the old views' devices and the request for the next one.
+
+The upstream commit names another order, with two threads. Its change takes this order away too, because `OnReturnData` no longer holds that mutex, and V46, which has it, does not hang.
+
+**D4.** 0 of 120, so below 2.5 % at 95 %. The two full CI jobs that stopped in this lead's batch included one in `canvas-f978`; what differs there is not known.
+
+### The order, forced
+
+Two probes with nothing of the Studio but its page, on Windows with a real graphics card, Electron 45.7.0:
+
+| Probe | Result |
+|---|---|
+| graphics process held for about 3 s, `onSubmittedWorkDone()` asked, the queue let go, garbage collected, requests for adapters going on | the page stops at the first try, and the application had not closed 20 s later |
+| the same with the queue kept | 5 of 5 go on |
+| the queue let go, but no requests going on | 8 of 8 go on: step 4 needs messages under way |
+| `popErrorScope()` and `createComputePipelineAsync()` in place of the question, the device let go, with and without `destroy()` | 3 of 3 go on, each of four |
+
+So a person with a real graphics card can meet it: a field view closed or replaced while the card still draws its picture, garbage collected in that moment, and another view being made. How often is not known; it needs a slow picture.
+
+In the Studio one place asks this question: `finished()` of `FieldCanvas.tsx`, after each picture, to report that it is drawn.
+
+### The repair
+
+GL1. New module `src/renderer/ui/workDone.ts`: `workDone(queue)` asks `queue.onSubmittedWorkDone()` and keeps the queue in a set of the module until the answer has come, whatever it is. `finished()` uses it. The queue can then only be collected afterwards, outside the lock. Nothing else in drawing changes, so no view is made, dropped or drawn at another time.
+
+GL2. A shared device, or renderers made one after the other, is not needed and not done.
+
+GL3. The window of a page that does not answer. Today the main process stops waiting for the page's word after 3 s, but then calls `close()`, which waits for the page again. New: when a window has been allowed to close and is still there 3 s later (`CLOSE_ACK_MS`), it is destroyed, both for a close of the window and for a quit. A page that answers closes as before.
+
+### Checks in place of, or beside, those above
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1a | as R1, with 12 jobs of 60 runs a side; also the page's thread number in its namespace, in each hang of the base | as R1; the number is 1 | R1, D1 | 0 hangs | none | code verification |
+| R2a | as R2, 4 further jobs of 60 runs a side; the base beside it | as R2. The base may show none (D4); then R2a shows only that the repair brings no hang | R2, D4 | 0 hangs | none | code verification |
+| R5a | the new e2e spec: a field view of the Studio is replaced while the graphics process is held, garbage is collected, and further views are made | with the repair the page answers in 5 of 5 rounds; on the base it stops within 5 | the probes | as stated | none | code verification |
+| R5b | the new unit spec: a queue asked by `workDone` cannot be collected before its answer, and can after it; a refused answer lets it go too | as stated | GL1 | pass | none | code verification |
+| R6a | mutations: `finished()` asking the queue itself; GL3 taken out | each caught | R6 | caught | none | code verification |
+| R8 | a page held by an endless loop: the window is closed; the application is quit | the application has ended within 10 s in each: 3 s for the page's word, 3 s for the close, the rest for the engine's processes | GL3; the brief's "a few seconds" | 7 s and 4 s | 3 s | code verification |
+
+R3, R4 and R7 stand. If R5a cannot be forced through the Studio's own views, the probe's form (the page alone) is not taken in its place; R5 then rests on R1a.
+
+### Proposed, not made
+
+The repair in Electron itself comes with Electron 46 (Chromium 160). No release of 45 has it up to 45.8.2.
