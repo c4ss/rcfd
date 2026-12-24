@@ -258,3 +258,41 @@ Seen before this amendment, on the code after F-1185 and one round, 2 threads ov
 ## Addendum 4 (2026-12-24): amendment 3, C1 and C2 on hosted runners after all, before their results
 
 The maintainer has allowed the upload of work branches to the public repository. C1 and C2 run hosted as addendum 2 says, 2 jobs, 5 rounds, at 1, 2 and 4 threads, and the limits of the kernels are set from them by the rule of addendum 2. No result of the local run of addendum 3 was seen before this; it is reported beside them, with the minimum, the median and the load of the machine, and sets nothing.
+
+## Addendum 5 (2026-12-24): C1 and C2, and amendment 4, before the code and before any run of the tip
+
+C1 and C2 ran hosted (Actions run 51578615887; 4 logical processors on an EPYC 9V74 and an EPYC 7763). The code after F-1185 over the code before it, at the same number of threads, median of the two jobs; every digest is equal in both and at 1, 2 and 4 threads:
+
+| Case | 1 thread | 2 | 4 |
+| --- | --- | --- | --- |
+| Pressure, 2D 2025, 7056, 19 881 cells | 1.07, 1.05, 1.04 | 1.06, 1.30, 1.08 | 1.07, **1.56**, 1.37 |
+| Pressure, 2D 50 176, 99 856 | 1.04, 1.03 | 0.76, 0.72 | 0.71, 0.61 |
+| Pressure, 3D 2197, 6859, 19 683 | 1.10, 1.08, 1.06 | 1.09, 1.83, 1.09 | 1.10, **2.39**, 1.31 |
+| Pressure, 3D 50 653, 97 336 | 1.05, 1.04 | 0.79, 0.75 | 0.77, 0.67 |
+| Pressure with AMG, all ten | 0.99 to 1.04 | 0.84 to 1.07 | 0.79 to 1.11 |
+| Momentum, 7000 cells, 2D and 3D | 0.97, 1.03 | 1.16, 1.18 | 1.14, **1.33** |
+| S1 `cylinder-re100` | 1.01 | 1.01 | 1.00 |
+| S2 `step-re800` | 1.02 | 1.42 | **1.66** |
+| S3 venturi | 1.01 | 1.51 | **1.72** |
+
+So F-1185 as merged makes a shipped case of 8000 cells 1.7 times slower with 4 threads. From 50 000 cells it gains.
+
+**Why.** Handing empty work to the pool from outside it takes 25 microseconds at 2 threads and 36 to 43 at 4, if the threads have slept for 200 microseconds; without a pause 0.4 to 0.8. A sweep pair of `Ic0` on 6859 cells takes 56 microseconds on one thread, a product 35. From inside the pool it takes 5 at 2 threads, but 20 to 50 at 4, so running the whole solve inside the pool would not help at 4 threads.
+
+**The rule of addendum 2 is withdrawn: it was a wrong guess.** For `Ic0`, timed alone with a pause after each call, the smallest paying size is 166 375 cells in 3D, and with the factor of 1.5 the limit would be 1.7 million entries. The 400 x 400 grid (800 000) would go back to one thread, against N1 and A3, although the same table shows that pressure solves gain from 50 000 cells. Inside a solve the pool does not go to sleep between the kernels, so a kernel alone is the wrong measure.
+
+**New rule.** Kernels that a ladder solve uses together get their limit from that solve: just below the smallest size of the ladder at which, there and above, the solve gains at 2 and at 4 threads. Kernels the ladder does not separate keep the measure of C2, without the factor.
+
+| Kernel | Limit before | Now | From |
+| --- | --- | --- | --- |
+| `Ic0`, and loops by cell over the faces of an `LduMatrix` (product, `H`, sums) | 20 000 entries; 8192 faces | 99 000 faces | pressure solve: gains from 99 904 faces (2D, 50 176 cells) |
+| Sweeps of CSR matrices (`Ilu0`, Gauss-Seidel) | 20 000 entries | 220 000 entries | C2: `Ilu0` from 161 280 (2D) and 223 232 (3D) |
+| CSR product | 100 000 terms | 240 000 terms | AMG solve gains from 249 984; alone from 346 357 at the latest |
+| LDU to CSR | 8192 faces | unchanged | C2: 0.4 to 0.6 of the time from 8064 faces |
+| Sparse matrix products, strength, filter | 100 000 terms | unchanged | not measured alone; no loss seen in the AMG rows that they explain |
+
+**Also: pressure solves are 4 to 10 % slower at 1 thread**, where neither the pool nor the tiles are used. V1 did not show it, since it is 2 % on L1. A guess: the new branch in the product and in the `Ic0` sweeps makes the compiler's loop for one thread worse. The loops for one thread go into functions of their own. This is a second change besides the limits; it moves no operation. If A1 at 2000 cells is still missed, the guess was wrong and that is reported.
+
+**More sizes, recorded, not judged**, since the ladder jumps over the new limits: 2D 200² (40 000 cells, products on one thread, vector loops on the pool since ADR 0943) and 3D 34³ (39 304 cells, just above the limit).
+
+Known before the run: "before" itself is 13 to 18 % slower at 4 threads than at 1 in pressure solves of 50 000 cells, from the vector loops above 32 768 rows. Where the tip has its kernels on one thread above that size, A2 could not be met. `SERIAL_LEN` is not changed: G1 rests on it.
