@@ -166,3 +166,5 @@ The maintainer answered question 1 with option (a) (item 93, passed on by the le
 - `tests/e2e/overlay-first-key-f1381.spec.ts`: the row O8 now has its confirming key, and K3 for O8: Enter pressed twice, and held down. The entry must still be there.
 
 Limits as registered. 10 rounds on hosted Ubuntu and Windows, with `settings.spec.ts` beside it. K3 for O8 is each of the two presses in both ways, 5 rounds, so 10 for each press. If they pass and the pull request's jobs pass, the item is `done`.
+
+**Result of its run, and a fault of mine** (gate/f1381-5, both systems): O8 passes with the confirming key and with K3, `settings.spec.ts` passes with the two lines, and the list of overlays passes. But the results above call K3 met for O3, O4 and O5, and my test pressed there only once in each way, so 2 rounds and not the 10 that K3 asks for. The test now makes 10 for each press, and is run once more. The limit is as registered.

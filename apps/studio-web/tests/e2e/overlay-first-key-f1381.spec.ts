@@ -75,6 +75,8 @@ interface Press {
 }
 type Way = 'window' | 'CDP';
 const WAYS: readonly Way[] = ['window', 'CDP'];
+/** One round after the other, the ways in turn (K3). */
+const TEN = Array.from({ length: ROUNDS }, (_, i) => WAYS[i % 2]!);
 
 /** Every press handed over at once: nothing is waited for between them. */
 async function send(way: Way, presses: readonly Press[]): Promise<void> {
@@ -263,7 +265,7 @@ test('O4: the trash of a run', async () => {
   await check(row);
   // K3: pressed twice, and held down
   for (const presses of [[ENTER, ENTER], [{ key: 'Enter', repeats: 5 }]] as Press[][])
-    for (const way of WAYS) {
+    for (const way of TEN) {
       await opener().focus();
       await send(way, presses);
       await page.waitForTimeout(300);
@@ -316,7 +318,7 @@ test('O5: Stop of a run', async () => {
   const row: Row = { overlay: '.rc-confirm', opener, tab: /^Stop the run/, confirm: { key: 'Enter', then: () => gone({ overlay: '.rc-confirm', opener }) } };
   await check(row);
   for (const presses of [[ENTER, ENTER], [{ key: 'Enter', repeats: 5 }]] as Press[][])
-    for (const way of WAYS) {
+    for (const way of TEN) {
       await opener().focus();
       await send(way, presses);
       await page.waitForTimeout(300);
@@ -325,7 +327,7 @@ test('O5: Stop of a run', async () => {
     }
   // Ctrl+. twice and held: the list to choose from, and no more
   for (const presses of [[STOP.open!, STOP.open!], [{ ...STOP.open!, repeats: 5 }]])
-    for (const way of WAYS) {
+    for (const way of TEN) {
       await runsTab().focus();
       await send(way, presses);
       await expect(page.locator(PALETTE)).toBeVisible();
@@ -365,13 +367,12 @@ test('O8, O11: Remove an entry, and Use with Claude Code', async () => {
   await check(row);
   // K3: pressed twice, and held down
   const name = await remove().getAttribute('aria-label');
-  for (let i = 0; i < Math.max(1, ROUNDS / 2); i++)
-    for (const presses of [[ENTER, ENTER], [{ key: 'Enter', repeats: 5 }]] as Press[][])
-      for (const way of WAYS) {
-        await remove().focus();
-        await send(way, presses);
-        await page.waitForTimeout(300);
-        await shut(row);
-        await expect(page.getByRole('button', { name: name!, exact: true }), 'the entry is still there').toBeVisible();
-      }
+  for (const presses of [[ENTER, ENTER], [{ key: 'Enter', repeats: 5 }]] as Press[][])
+    for (const way of TEN) {
+      await remove().focus();
+      await send(way, presses);
+      await page.waitForTimeout(300);
+      await shut(row);
+      await expect(page.getByRole('button', { name: name!, exact: true }), 'the entry is still there').toBeVisible();
+    }
 });
