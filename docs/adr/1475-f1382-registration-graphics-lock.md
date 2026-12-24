@@ -159,3 +159,30 @@ As the table of stage 2 allows, R5 counts what leads to the stop, and the probe 
 Two trials do not count. In one, the mutation read `await q.onSubmittedWorkDone()`, and a function that waits keeps the queue as the repair does; the base reads `return q.onSubmittedWorkDone()`. In the other an older package was run, because a Studio left over from the run before held its folder.
 
 R8 without the repair, seen in the same trials: the application had not ended after 30 s, neither when the window was closed nor when it was quit.
+
+## Amendment 3 (2026-12-24, before the change below and before any run of its checks; the hosted run of R1 to R4 is under way)
+
+The lead asks that the destruction of a window never lose work or a question.
+
+**What the code does.** After a request to close, the page says `asking` at once and `close` only when the person has chosen; `Save and close` answers after the engine has saved. Until then no timer runs. The page has no handler for its own unloading and stores nothing at that moment, so a page that has agreed loses nothing when its window is destroyed. Writes of the project are made by the engine's processes, which the window's end reaches as before, never earlier than with a page that goes at once.
+
+**What was wrong with GL3 as built in cca50c7bc.** A page that says nothing for 3 s is let close as well (F-837). It may be only slow, and its case may have changes not saved. Nobody has agreed to lose them, and GL3 would have destroyed the window.
+
+**GL3a.** The window is destroyed only if
+
+- its page has agreed to the close, or
+- no case is open in the editor, which the main process knows by itself, or
+- the quit asks nobody, which is so in test mode and in the start-up measurement only.
+
+Otherwise the close waits for the page, as before this item. So a page that has stopped for ever with a case open still holds its window.
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R9a | a case with a change not saved; the page is busy for 9 s; its window is closed after 0.3 s | the window is there as long as the page is busy, and the file is unchanged | the lead | as stated | none | code verification |
+| R9b | the question about the change stays open for 8 s | window and question are still there; `Save and close` then writes the change and the application ends | the lead | as stated | none | code verification |
+| R9c | `Save and close`, and the page is busy for 20 s right after its answer | the application ends within 10 s, not before 3 s, and the file has the change | the lead | 4 to 6 s | none | code verification |
+| R9d | mutation: the condition of GL3a taken out | R9a fails | rules | caught | none | code verification |
+
+R8 stays as it is; it has no case open. The hosted run tests cca50c7bc, whose drawing code this amendment does not touch, so R1 to R3 hold for the final code. R4's specs of closing and `npm test` are run again on the final code.
+
+**Seen, not changed.** Since F-837 a page that is busy for more than 3 s when its window is closed goes without the question about changes not saved, as soon as it is free again. A question by the system's own dialog would close that gap and the one that GL3a leaves. It is a new behaviour, and is proposed as a follow-up.
