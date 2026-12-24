@@ -824,7 +824,7 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   smaller and does not grow as the mesh is refined. Options and refusals are those of `offset_seam`.
 - `offset_seam_settled` (F-1375, ADR 1466): `offset_seam_refinable` with its nodes placed to rounding, so that Windows and Linux make
   the same mesh. The nodes of the other two differ between the systems, those of `offset_seam` even in the largest angle. Options
-  and refusals are those of `offset_seam`.
+  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470).
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 

@@ -60,3 +60,57 @@ Validation; another fan, a finer mesh, another point; whether the pressure rise 
 ## Open questions
 
 None. The maintainer's yes to the recommendation is the lead's to bring; the lead's message sets the condition that this item tests.
+
+## Addendum 1 (2026-12-24): results
+
+**Decision: done.** Every row with a limit is met. `docs/meshing.md`, `docs/fan-flow.md` and `docs/case-schema.md` recommend `offset_seam_settled` for new studies and keep the two older values for repeating recorded results.
+
+Hosted run 51513616070, code of commit 04225241c, two jobs at a time, each run made once. All parts have 3000 iterations. Mesh: 41108 cells, largest angle 55.73 degrees, skewness 1.546 in all four.
+
+| | RL | SL | RW | SW |
+|---|---|---|---|---|
+| Construction, system | refinable, Linux | settled, Linux | refinable, Windows | settled, Windows |
+| U: torque [N m] | 2.9226966e-3 | 2.9228695e-3 | 2.9227514e-3 | 2.9228728e-3 |
+| U: total rise [Pa] | 30.45677 | 30.46281 | 30.46027 | 30.46300 |
+| U: static rise [Pa] | 15.79725 | 15.80495 | 15.79929 | 15.80508 |
+| T: torque [N m] | 3.4178864e-3 | 3.4181782e-3 | 3.4179296e-3 | 3.4181782e-3 |
+| T: total rise [Pa] | 35.93399 | 35.93936 | 35.93334 | 35.93936 |
+| T: static rise [Pa] | 25.61253 | 25.61577 | 25.61292 | 25.61577 |
+| Iterations to rest, U and T | 856, 508 | 854, 509 | 856, 508 | 854, 509 |
+| Seconds per iteration, U and T | 0.478, 0.458 | 0.618, 0.612 | 0.867, 0.853 | 0.870, 0.859 |
+| Seconds to set up case and mesh | 6.1 | 4.2 | 11.0 | 6.8 |
+| Hash of the mesh | c10dadd3cf181ed6 | 774d2a130ece446d | d5a07556c5c52076 | 8e64255ea64f54e8 |
+
+| Id | Limit | Result | Verdict |
+|---|---|---|---|
+| R1 | settled; mass `<= 1e-3` | all eight parts settled; at most 6.4e-10 | met |
+| F1, U, Linux and Windows | 0.16 %; 0.64 %; 0.27 Pa | torque +0.0059 and +0.0042 %; total +0.0198 and +0.0090 %; static +0.0077 and +0.0058 Pa | met |
+| F1, T, Linux and Windows | the same | torque +0.0085 and +0.0073 %; total +0.0149 and +0.0168 %; static +0.0032 and +0.0029 Pa | met |
+| F2, U and T | `<= 1e-4` | 6.0e-6 and 6.5e-9 | met |
+| F3, U and T | `>= 10` times | control 1.15e-4 and 1.82e-5: 19 and 2800 times | met |
+| T1 | stated | the table above | stated |
+| P1, P2 | as said | pass on Windows (local and hosted) and Linux (hosted) | met |
+| MU1, MU2 | the test must fail | P1 and P2 fail | caught |
+
+**Where the estimates were wrong.**
+
+- F2 in part U: 6e-6 and not 1e-7. The torque of that part still ranges over 3.3e-5 of itself in the last 1000 iterations, so this is probably the state of the run and not the mesh; in part T, which stands still to 2e-6, the systems agree to 6.5e-9. That reading was not tested. For the same reason the control of U is only 19 times larger and not 1000 times.
+- T1: on Windows the time per iteration is equal within 1 %. On Linux the settled mesh took 30 % longer (0.618 against 0.478 s), in both parts. The two ran on two hosted machines whose processors were not recorded, so it cannot be said whether the mesh or the machine is the cause. The count of iterations is equal, and Windows speaks against the mesh.
+
+The hashes of the settled mesh differ between the systems: it is equal to rounding ([ADR 1466](1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md)), not bit for bit.
+
+**Disclosed.** After the registration and before the hosted runs a smoke run of five iterations of the settled case was made on Windows to try the harness. It showed no figure that bears on a limit. RL repeats `A/U` and `A/T` of ADR 1427 to every printed digit.
+
+**Not proven.** One fan, one operating point, one mesh, and the coarsest of its family. Nothing is said about a finer mesh, where the older constructions scatter in other ways, about a fan whose run cycles, or about macOS. The agreement of two constructions says nothing about the error of the mesh: the static rise moves by 1.1 Pa to the next finer mesh of ADR 1427. No validation: the fan was never measured.
+
+Size (agent), actual: done; 0; 0; 0; 60000
+
+The last value is an estimate; the agent has no counter.
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+[docs/roadmap/proposals/1470-F-1379.json](../roadmap/proposals/1470-F-1379.json): F-1379 done, no follow-up.

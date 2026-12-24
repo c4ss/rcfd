@@ -95,6 +95,11 @@ The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 
 342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
 mesh did not quite settle, so no error band can be given.
 
+**For a new study take `c_grid_construction = "offset_seam_settled"`.** It gives the same mesh on Windows and Linux, and the same flow
+as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The two older values, `offset_seam` and
+`offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
+[ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)).
+
 ## How the cycle shows in the monitors
 
 Record the mean pressure at the inlet and the outlet, the moment on the blade and the hub, and the mass flow. A steady run of the
