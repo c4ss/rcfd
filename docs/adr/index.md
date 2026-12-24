@@ -127,7 +127,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 
-## Moving meshes, rotors and coupling (157)
+## Moving meshes, rotors and coupling (158)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -285,9 +285,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1385](1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md) | F-1223 registration: a warning for the averaged diagonal at symmetry planes | REGISTERED | 2026-12-23 | 2 | F-1223 | todo |
 | [1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) | F-1322 registration: the convection schemes with a gradient on the coupled faces of a sliding sector | REGISTERED | 2026-12-23 | 2 | F-1322 | partial |
 | [1396](1396-f1307-registration-the-start-velocity-of-a-constrained-six-dof-body.md) | F-1307 registration: the start velocity of a constrained six-dof body | REGISTERED | 2026-12-23 | 1 | F-1307 | done |
-| [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 1 | F-1327 | done |
+| [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 2 | F-1327 | done |
 | [1409](1409-f1309-registration-case-key-for-numbering-independence-and-rotor-smoothing.md) | F-1309 registration: a case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor | REGISTERED | 2026-12-23 | 2 | F-1309 | todo |
 | [1410](1410-f1336-registration-a-step-that-diverged-is-an-error-of-step-explicit.md) | F-1336 registration: a step that diverged is an error of step_explicit | REGISTERED | 2026-12-23 | 1 | F-1336 | todo |
+| [1446](1446-f1337-registration-growth-on-the-reversing-path-with-the-implicit-partner.md) | F-1337 registration: the growth on the reversing path with the implicit periodic partner on uneven nodes | REGISTERED | 2026-12-23 | 1 | F-1337 | todo |
 
 ## Structural solver (421)
 
