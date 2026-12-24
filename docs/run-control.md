@@ -234,7 +234,8 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
   by more is another mesh, as before.
 - The 120 mm fan with the c-grid constructions `offset_seam` and `offset_seam_refinable` cannot go from one system to the other with
   its generator: the points then differ by 6e-5 to 3e-2 of its size, because the mesher takes decisions that hang on a last digit.
-  It can with a mesh file, see [the next section](#taking-a-fan-to-another-system).
+  It can with a mesh file, see [the next section](#taking-a-fan-to-another-system). The meshes of
+  `offset_seam_settled` differ by rounding only, within the bound above.
 - A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
   with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
 - A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.

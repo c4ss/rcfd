@@ -19,7 +19,7 @@ use rcfd_mesh::fan::{AxialFan, SectionFamily, Station};
 use rcfd_mesh::fan_cgrid::{build_cgrid_mesh_with, CGridOptions, CGridSpec};
 use rcfd_mesh::fan_gap::{gap_misfit, RadialKind};
 use rcfd_mesh::fan_mesh::{build_sector_mesh_with, first_cell_height_from_yplus, FirstCell, SectorOptions, SectorSpec};
-use rcfd_mesh::fan_offset::{build_offset_seam_mesh, build_refinable_offset_seam_mesh};
+use rcfd_mesh::fan_offset::{build_offset_seam_mesh, build_refinable_offset_seam_mesh, build_settled_offset_seam_mesh};
 use rcfd_mesh::Mesh;
 
 /// Schema of the `mesh.fan` section.
@@ -79,8 +79,8 @@ pub fn schema() -> Schema {
         .field("include_blade", Schema::boolean(true).doc("false leaves the blade footprint filled: an empty passage with the same nodes (verification)"))
         .field(
             "c_grid_construction",
-            Schema::enumeration("pursuit", &["pursuit", "smoothed", "camber_seam", "camber_seam_h", "offset_seam", "offset_seam_refinable"])
-                .doc("c_grid only: pursuit (ADR 0068, the default), smoothed (ADR 0072: elliptic in-plane smoothing with periodic seams and the radial remap of the far grid; better orthogonality, more robust against the controls) or camber_seam (ADR 0079: smoothed, plus seams that follow the blade where straight seams leave no margin, a fitted tip-gap block, the accepted ADR 0079 quality changes and a checked control range) or camber_seam_h (ADR 0083: camber_seam with the changes accepted by ADR 0083: a post-smoothing untangling and lean-following wall stacks) or offset_seam (F-1300, ADR 1368: for a strongly staggered fan; the periodic seams match with an offset along the blade, taken from pitch and stagger, and the wake strip ends inside the domain; ignores front_gap) or offset_seam_refinable (F-1347, ADR 1422: offset_seam with other rules for the placement of the nodes, so that its largest non-orthogonality does not grow as the mesh is refined; offset_seam can give another largest angle on another operating system, offset_seam_refinable does not)"),
+            Schema::enumeration("pursuit", &["pursuit", "smoothed", "camber_seam", "camber_seam_h", "offset_seam", "offset_seam_refinable", "offset_seam_settled"])
+                .doc("c_grid only: pursuit (ADR 0068, the default), smoothed (ADR 0072: elliptic in-plane smoothing with periodic seams and the radial remap of the far grid; better orthogonality, more robust against the controls) or camber_seam (ADR 0079: smoothed, plus seams that follow the blade where straight seams leave no margin, a fitted tip-gap block, the accepted ADR 0079 quality changes and a checked control range) or camber_seam_h (ADR 0083: camber_seam with the changes accepted by ADR 0083: a post-smoothing untangling and lean-following wall stacks) or offset_seam (F-1300, ADR 1368: for a strongly staggered fan; the periodic seams match with an offset along the blade, taken from pitch and stagger, and the wake strip ends inside the domain; ignores front_gap) or offset_seam_refinable (F-1347, ADR 1422: offset_seam with other rules for the placement of the nodes, so that its largest non-orthogonality does not grow as the mesh is refined) or offset_seam_settled (F-1375, ADR 1466: offset_seam_refinable with its nodes placed to rounding, so that Windows and Linux make the same mesh; the other two differ between the systems, offset_seam even in its largest angle)"),
         )
         .field(
             "c_grid_grading",
@@ -290,9 +290,12 @@ fn span_capped(case: &Case) -> bool {
     get_s(case, "mesh.fan.span_grading") == "capped"
 }
 
-/// Whether a value of `c_grid_construction` is one of the two whose seams match with an offset.
+/// Whether a value of `c_grid_construction` is one of the three whose seams match with an offset.
 pub(crate) fn offset_seam(construction: &str) -> bool {
-    matches!(construction, "offset_seam" | "offset_seam_refinable")
+    matches!(
+        construction,
+        "offset_seam" | "offset_seam_refinable" | "offset_seam_settled"
+    )
 }
 
 /// How the generator of the case divides the span and the tip gap.
@@ -463,10 +466,10 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
                     message: format!("is not an option of c_grid_construction = \"{how}\", whose span and wake cells have one grading; leave it at \"capped\""),
                 }]);
             }
-            let build = if how == "offset_seam" {
-                build_offset_seam_mesh
-            } else {
-                build_refinable_offset_seam_mesh
+            let build = match how.as_str() {
+                "offset_seam" => build_offset_seam_mesh,
+                "offset_seam_refinable" => build_refinable_offset_seam_mesh,
+                _ => build_settled_offset_seam_mesh,
             };
             return build(&fan, &cgrid_spec_of(case)).map(|s| s.mesh).map_err(to_diag);
         }

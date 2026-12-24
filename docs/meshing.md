@@ -390,7 +390,7 @@ stacks `h1 g^q` are exact. Things to know:
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
 * The largest angle grows as the mesh is refined. For a new study take the next construction.
-* `offset_seam` can give another largest angle on another operating system, `offset_seam_refinable` does not: a layer whose cells
+* `offset_seam` can give another largest angle on another operating system: a layer whose cells
   have only just come unfolded may be left as it is, and that hangs on the last digit. The coarsest mesh of the table above has
   62.8 degrees on Windows and 68.1 on Linux on the default fan.
 
@@ -410,6 +410,15 @@ to 57 degrees and a skewness below 3 on these meshes, from 43539 to 1165069 cell
 Each is 1.41 times as fine as the one before. The growth falls with the refinement, `1.2^(1/l)` for the counts of F-1300 times `l`,
 so that the wall stack keeps its height. With a constant growth it becomes higher on finer meshes, and above about twice those
 counts it folds at the trailing edge of the default fan's hub and is refused.
+
+**The same mesh on every system (F-1375, [ADR 1466](adr/1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md), `mesh.fan.c_grid_construction = "offset_seam_settled"`).**
+The nodes of `offset_seam` and `offset_seam_refinable` hang on the last digit of the inputs, and so on the operating system. The
+iteration that places them turns a rounding error into a visible distance and stops before it has forgotten it. Between Windows and
+Linux a node moves by 6e-5 to 3e-2 of the size of the mesh. `offset_seam_settled` is `offset_seam_refinable` with another last step,
+Newton's method, which ends at the same minimum whichever way it came. On five fans with 26645 to 121572 cells the two systems then
+agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
+mesh takes about 60 percent of the time. Take it when a mesh must be repeated on another computer: a mesh study, a comparison of two designs, a restart on the other system.
+Counts and quality are those of the table above.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the
