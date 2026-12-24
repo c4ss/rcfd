@@ -152,7 +152,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 | F-1386 | done |
 | [1493](1493-f1387-registration-stall-of-the-cavitation-coupling.md) | F-1387 registration: why the cavitation coupling stops at its cap on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1387 | done |
 
-## Moving meshes, rotors and coupling (170)
+## Moving meshes, rotors and coupling (171)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -323,6 +323,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1456](1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md) | F-1369 registration: the lists of sessions and runs say diverged | REGISTERED | 2026-12-24 | 1 | F-1369 | done |
 | [1471](1471-f1380-registration-bdf2-with-central-convection.md) | F-1380 registration: BDF2 with central convection at a small viscosity grows | REGISTERED | 2026-12-24 | 1 | F-1380 | done |
 | [1483](1483-f1206-registration-compressible-mixing-plane-on-the-compressible-solver.md) | F-1206 registration: the compressible mixing plane on the compressible solver | REGISTERED | 2026-12-24 | 2 | F-1206 | partial |
+| [1496](1496-f1390-registration-channel-les-with-central-implicit.md) | F-1390 registration: the channel LES against the log law with the central convection in the matrix | REGISTERED | 2026-12-24 | 2 | F-1390 | todo |
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 | F-1391 | done |
 | [1500](1500-f1214-registration-the-couplings-own-error-of-a-linear-field-under-translation.md) | F-1214 registration: the coupling's own error of a linear field when the component only translates | REGISTERED | 2026-12-24 | 1 | F-1214 | done |
 | [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | todo |
