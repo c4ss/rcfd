@@ -168,3 +168,32 @@ Reported and not judged: from the key that confirms a cancel or a stop to the se
 MU7: an urgent state is not drawn in its own task. The unit test of D5 is changed with the code it reads; it is of this item.
 
 **A correction to the size**: further registrations 3, heavy runs 3.
+
+## Amendment 4 (2026-12-24, before the third run of T1 to T5 and T9)
+
+**The second run, as it came out.** Hosted run 51504329118 on 08fae13d3, 6 jobs (Xeon 8573C twice, EPYC 9V45, EPYC 7763 three times), 20 pairs each, no launch failed.
+
+| check | measured | met |
+|---|---|---|
+| T1a | 1.01 to 1.20 | **no** |
+| T1b | 52.7 to 48.4 ms, ratio 0.918 | **no** |
+| T2 | 0 of 6, on the 20 ms | **no** |
+| T3 | `stop_run` -17.5 [-20.8, -11.9] ms; `queue_case` +0.4 [-0.0, +1.0] ms, 12 of 120 pairs without a note | yes |
+| T4 | median +0.1 [-0.1, +0.3] ms; 95th percentile -1.5 [-2.4, -0.3] ms | yes |
+| T9 | -7.1 [-10.0, -4.2] ms | yes |
+
+Reported: shown, branch minus base: `cancel_run` -17.0, `pause_run` -4.0, `resume_run` -7.8, `run_case` -0.9 ms. Key to the second frame: `cancel_run` +3.9 [-1.6, +7.8], `stop_run` -6.6 [-12.3, +0.2] ms (values exist in 107 and 69 pairs; in the others the frame had not come when it was read).
+
+**The cause.** The person sees the answer 17 ms sooner, but D6 draws inside the window's own state listener, and the preload script calls the listeners one after another. Every listener after it, the spec's among them, got the state when the render was over.
+
+**D7.** The window draws an urgent state in a microtask of the same task: all listeners have the state first, then it is drawn, and no frame and no message is waited for. `receivedMs` then means what it meant in the base, where the render also came after the listeners.
+
+**The third run**, once, exactly as the second, all checks and limits as registered. The CI run and the local `npm test` of T6, begun on the code of D6, were stopped by me and are made on the code of D7.
+
+| check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T10: a listener added after the window's own is called before the state is drawn, and the state is drawn when that task's microtasks have run, without a frame between | both | this amendment | both | 0 | code verification |
+
+MU7 (an urgent state drawn by React's own task) and MU8 (drawn inside the listener) must fail T10.
+
+**A correction to the size**: further registrations 4, heavy runs 4.
