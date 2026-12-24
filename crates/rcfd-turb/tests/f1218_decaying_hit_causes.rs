@@ -614,8 +614,8 @@ fn x_effect_of_every_switch() {
 
 /// L1: the ten points of condition D, mean over the seeds.
 #[test]
-#[ignore = "heavy record, ADR 1486"]
-fn l1_ensemble_spectrum_follows_the_published_decay() {
+#[ignore = "known miss, heavy record: L1 largest 0.3864 > 0.20, ADR 1486 addendum 1"]
+fn l1_ensemble_spectrum_follows_the_published_decay_known_miss() {
     let v: Vec<f64> = (0..10).map(|i| stats(&column("D", i)).0).collect();
     println!("L1 {v:+.4?} (limit 0.20 each)");
     assert!(v.iter().all(|v| v.abs() <= 0.20));
@@ -623,8 +623,8 @@ fn l1_ensemble_spectrum_follows_the_published_decay() {
 
 /// L2: the resolved energy of condition D, mean over the seeds.
 #[test]
-#[ignore = "heavy record, ADR 1486"]
-fn l2_ensemble_energy_follows_the_published_decay() {
+#[ignore = "known miss, heavy record: L2 -0.2100 at tU0/M 171 > 0.13, ADR 1486 addendum 1"]
+fn l2_ensemble_energy_follows_the_published_decay_known_miss() {
     let v: Vec<f64> = (10..12).map(|i| stats(&column("D", i)).0).collect();
     println!("L2 {v:+.4?} (limit 0.13 each)");
     assert!(v.iter().all(|v| v.abs() <= 0.13));

@@ -88,3 +88,88 @@ Written while the hosted run was going and before any of its numbers were read. 
 MU3, as first run, was **not caught**: an empty shell divides 0 by 0, and the largest value was taken with `f64::max`, which drops a NaN, so S1 read 0 and passed. S1 and S2 now count a value that is not a number as infinite. MU3 is run again against the corrected check; MU1 and MU2 were caught the first time (S2 0.896; S4 -0.0093).
 
 The hosted run (51549162984, commit 7093ac6b9, which is bc4458088 with a temporary workflow file) uses the check as it was. It asserts that every velocity at the end is finite, which a start with a NaN cannot meet, and its spectra are printed, so it stays the registered run and is not repeated.
+
+## Addendum 1: results (2026-12-24)
+
+One new test file, three mutation patches, no library source. The registered run is hosted run 51549162984 (Windows, 63 minutes, 48 simulations; the workflow is green because it only collects the log, its two failed tests are the misses below). The branch `gate/f1218-decaying` is deleted.
+
+**Result: the random-phase start and the 32^3 mesh each cause the energy miss of ADR 1182, and the two spectrum misses are scatter of seed 207. With both repaired the LES decays too fast and misses the limits in the other direction, more than ADR 1182 did.** ADR 1182 came near the data because a start that dissipates too little hid a decay that is too fast.
+
+### Checks
+
+| Id | Limit | Measured | |
+|---|---|---|---|
+| R1 seed 207 against ADR 1182 | 1e-4 | 4.9e-5 | met |
+| R2 K(20) | 308.8372 to 1e-4 | 308.83721 | met |
+| S1 spectrum of the starts | 1e-12 | 5.3e-15; every start of the 48 runs inside | met |
+| S2 solenoidal, 32^3 | 1e-12 | 1.2e-14 | met |
+| S3 skewness, random phases | abs <= 0.10 | -0.009 | met |
+| S4 skewness, prepared | <= -0.10 | -0.237 | met |
+| **L1** condition D, ten points | 0.20 each | at 98: -0.088, **-0.252** (k 0.3), -0.154, -0.050, -0.150; at 171: **-0.202** (k 0.2), **-0.386** (k 0.3), -0.097, -0.065, **-0.206** (k 0.7) | **missed**, 4 of 10 |
+| **L2** condition D, energy | 0.13 each | at 98 -0.124; at 171 **-0.210** | **missed** at 171 |
+| N1 seed 207 of A fails L1 and L2 | fails both | 0.2395, 0.1493 | met |
+| U | none | only new files | met |
+| Q | pass | see "Closing checks" | met |
+
+L1 and L2 stay as ignored tests, renamed `*_known_miss`, with their limits.
+
+### X: the causes
+
+Mean difference from the data over eight seeds, standard deviation in brackets:
+
+| | A: ADR 1182 | B: prepared start | T: half step | C: 64^3 | D: 64^3, prepared |
+|---|---|---|---|---|---|
+| Q1, E(0.5) at 98 | +0.157 (0.040) | -0.017 (0.039) | +0.159 (0.040) | +0.165 (0.032) | -0.050 (0.042) |
+| Q2, E(0.3) at 171 | -0.180 (0.086) | -0.417 (0.041) | -0.177 (0.086) | -0.147 (0.084) | -0.386 (0.041) |
+| Q3, energy at 98 | +0.152 (0.005) | +0.040 (0.006) | +0.152 (0.005) | +0.056 (0.008) | -0.124 (0.004) |
+| energy at 171 | +0.004 (0.012) | -0.126 (0.011) | +0.005 (0.012) | -0.039 (0.016) | -0.210 (0.008) |
+
+Paired difference from A, standard error in brackets, and the verdict by the registered rule:
+
+| | Seed | Start (B-A) | Mesh (C-A) | Step (T-A) |
+|---|---|---|---|---|
+| Q1 | **the cause**: the mean of A is inside 20 % | -0.174 (0.010), a cause | +0.008 (0.007), no effect shown | +0.0025 (0.0001), away from the data |
+| Q2 | **the cause**: the mean of A is inside 20 % | -0.238 (0.020), away from the data | +0.033 (0.006), a cause | +0.0022 (0.0002), a cause, negligible |
+| Q3 | not: the mean of A is outside 13 % | -0.112 (0.002), **a cause, and enough** | -0.096 (0.002), **a cause, and enough** | no effect shown |
+
+- **Seed.** The verdict is narrow. The mean of A is 0.043 inside the limit for Q1 and 0.020 for Q2, where the standard error of the mean is 0.030: for Q2 the data do not show that the true mean is inside. The bias of A at Q1 (+16 %) is real and comes from the start.
+- **Start.** It lowers all twelve numbers on both meshes. Twice the preparation (B2) changes the twelve by at most 0.043, and only one of them by more than its scatter, so the length of the preparation does not matter much.
+- **Mesh.** With random phases it lowers the energy and raises k 0.3 to 0.7 at 171. With a prepared start its effect at 98 for k <= 0.5 is not shown.
+- **Both.** Their effects on Q3 add to more than the miss: -0.276 against +0.152.
+
+**A tempting reading that I do not take.** Condition C, 64^3 with random phases, has all ten means inside 20 % (largest +0.165) and both energies inside 13 %. It was not the registered comparison, and its agreement needs the unphysical start: with developed phases the same mesh misses.
+
+### What remains unexplained
+
+The LES with a developed start loses too much energy, most of all at k 0.3 (-39 % at 171). None of the three registered causes explains that; two of them hid it. Not tested, so only candidates: the Smagorinsky constant 0.17 with the filter width of one cell, which is unsourced here (ADR 1182); the central scheme's dispersion at the higher shells; the preparation itself, which holds the spectrum but not the experiment's phases; the box, whose shell 3 has 98 modes.
+
+The table itself is not the likely cause. The energy lost between its stations (1852 and 349 cm2/s3) lies between the geometric and the arithmetic mean of 2 nu times the integral of k^2 E at the two ends (1449 to 2065; 319 to 383; trapezoid rule, a calculation made after the run).
+
+### Mutations
+
+| Mutation | First run | Against the corrected check (amendment 1) |
+|---|---|---|
+| MU1 modes not made normal | caught by S2, 0.896 | caught, the same |
+| MU2 no steps in the preparation | caught by S4, -0.009 | caught, the same |
+| MU3 shells 16 to 31 empty | **not caught** | caught by S1, infinite |
+
+### Closing checks
+
+fmt over all crates; clippy (this test file, `-D warnings`); `docs_site`; all 607 `*.mutation.patch` apply; `process_report.py --check` names only `docs/adr/index.md` as not current.
+
+### Not shown
+
+Everything under "Not covered". Which of the candidates above is the cause of the fast decay. Whether C or D changes on a finer mesh: two meshes show no convergence. The full gate was not run; no library source changed. Nothing is repaired in the library: the prepared start exists in the test file only.
+
+**Decision: partial**, by the rule. The diagnosis (a, b) is done, with MU3 caught only after amendment 1. Clause c is missed under the values of ADR 1182's question 1, and the maintainer's row does not exist.
+
+## Open questions for the maintainer (results)
+
+1. **The tolerance row**, as in the registration. (a) 20 % and 13 % for an ensemble mean; (b) other values. Recommendation: (a). D misses it. Please do not widen it to fit D.
+2. **A follow-up for the fast decay.** (a) A new item: condition D with one thing switched at a time, first the Smagorinsky constant with a sourced value, then the convection scheme, then the box. (b) Leave the miss. Recommendation: (a). It needs a new F id, which I did not take.
+
+### For the lead: roadmap entries
+
+> F-1218 partial. ADR 1486, 2026-12-24: 48 runs, eight seeds each, one thing switched at a time. The energy miss of ADR 1182 at tU0/M 98 (+15.2 percent mean) is caused by the random-phase start (-11.2 points) and by the 32^3 mesh (-9.6 points), either enough alone; its two spectrum misses are scatter of seed 207; the time step has no part. With both repaired the LES decays too fast: 4 of 10 points outside 20 percent (largest -39 percent, k 0.3 at 171), energy -21 percent at 171.
+
+> F-207, the decaying-turbulence sentence of its gap: Missed: decaying turbulence against Comte-Bellot and Corrsin. With a developed start, 64^3 and eight seeds the LES decays too fast (ADR 1486: 4 of 10 points outside 20 percent, energy -21 percent at tU0/M 171); the near agreement of ADR 1182 came from its random-phase start; no maintainer-set tolerance for a measured case.
