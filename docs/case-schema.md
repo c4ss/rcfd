@@ -1170,7 +1170,7 @@ the default `static` they are refused:
   rest (ADR 0344). Take it for a `matched` layer when the mesh moves along the layer: there `mesh` reflects more and can
   become unstable. For `plain` the two are the same.
 - `boundaries.<name>.wall_frame = "mesh"`: spring and damper are fixed to the face, which moves with the mesh, and the wall
-  feels the acceleration of the face. The wall starts with the velocity of its face.
+  feels the acceleration of the face. The wall starts with the velocity that its face has at the start time.
 
 Both are refused with `dynamic_mesh.deformation` = `layering` or `remeshing`, which replace the mesh during the run. Neither
 form of the sponge is matched for oblique waves when the mesh moves towards or away from the layer, and `matched` is not
@@ -2812,6 +2812,10 @@ ADR 0172 (job 49J) changes three things here:
    such a run a watch re-evaluates (at most about a dozen estimates) when the step has moved by a factor 1.5 or has
    settled after moving, and emits one `warning` event if the coupling has become unstable; it is silent after a pre-run
    SV301. A fixed step is evaluated exactly as before.
+   The flow can also develop at a fixed step: from a Courant number of 4 (relative to the mesh with `[mesh.sliding]`) the run
+   repeats the estimate inside some of its steps, at most 5 and one more per 500 steps (F-1276,
+   [ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md)). With `[mesh.sliding]`, where the adaptive
+   count is refused, SV301 names `solver.n_correctors` plus one instead, with that path and fix.
 2. The static rules and the computed ones are one list: `rcfd check`, `rcfd run`, the chain driver, `run.check` and
    `run.headless` (the latter two never refuse because of rule errors) all show it.
 3. **SV302** (warning, `solver`, path `solver.linear_upwind_limiter`, no `fix`): a steady `simple`/`simplec` case with
@@ -3539,7 +3543,8 @@ Located errors:
 The solver stops a run at the first step whose velocity, predicted flux, pressure or flux is not finite, or whose Courant number is
 not finite or exceeds the limit. The value 0 (unset) means the built-in limit 1e6; a positive value replaces it (`1e300` disables
 the Courant criterion in practice; a non-finite state is always fatal). The run ends with the state `diverged`, exit code 6 and
-a located message that names the quantity, step, outer iteration, stage and cell. For finite runs below the limit the checks only
+a located message that names the quantity, step, outer iteration, stage and cell. A sub-iterated or strongly coupled step whose
+flow is not finite ends the run in the same way; its message names the iteration of the coupling first (F-1358, ADR 1437). For finite runs below the limit the checks only
 read the state, so results are bit-identical to runs without the key.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)

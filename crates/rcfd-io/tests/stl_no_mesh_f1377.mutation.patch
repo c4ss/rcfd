@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-io --test stl_no_mesh_f1377 k1_the_input_gives_a_mesh_with_the_points_of_both_systems
+diff --git a/crates/rcfd-mesh/src/tetmesh.rs b/crates/rcfd-mesh/src/tetmesh.rs
+index 37c61099a..0f8dcc146 100644
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -1253,7 +1253,7 @@ fn recovered(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx
+     if made.is_ok() {
+         return made;
+     }
+-    match flat_delaunay(surface).map(|s| recover_as_given(&s, opt, spaced, 0.0)) {
++    match flat_delaunay(surface).map(|_| recover_as_given(surface, opt, spaced, 0.0)) {
+         Some(Ok(c)) => Ok(c),
+         _ => recover_as_given(surface, opt, spaced, 0.0),
+     }

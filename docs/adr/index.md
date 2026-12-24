@@ -128,7 +128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 
-## Moving meshes, rotors and coupling (159)
+## Moving meshes, rotors and coupling (160)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -291,6 +291,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1410](1410-f1336-registration-a-step-that-diverged-is-an-error-of-step-explicit.md) | F-1336 registration: a step that diverged is an error of step_explicit | REGISTERED | 2026-12-23 | 1 | F-1336 | todo |
 | [1446](1446-f1337-registration-growth-on-the-reversing-path-with-the-implicit-partner.md) | F-1337 registration: the growth on the reversing path with the implicit periodic partner on uneven nodes | REGISTERED | 2026-12-23 | 1 | F-1337 | todo |
 | [1449](1449-f1237-registration-a-long-rim-edge-beside-a-band-point-is-split.md) | F-1237 registration: a long edge of the piston's rim beside a band point is split | REGISTERED | 2026-12-24 | 1 | F-1237 | todo |
+| [1455](1455-f1276-registration-the-limit-of-two-pressure-correctors.md) | F-1276 registration: the limit of two pressure correctors at the Courant numbers of a fan | REGISTERED | 2026-12-24 | 1 | F-1276 | todo |
 
 ## Structural solver (421)
 
@@ -1165,7 +1166,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
-## Records with no item in the file name (311)
+## Records with no item in the file name (317)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1468,6 +1469,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1434](1434-f1304-registration-cancel-a-running-run-headless.md) | F-1304 registration: a cancel ends a running run_headless at the next step | REGISTERED | 2026-12-23 | 1 |  |
 | [1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) | F-1356 registration: the exchange between fan passage and room comes to rest | REGISTERED | 2026-12-23 | 1 |  |
 | [1436](1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md) | F-1357 registration: the service reports a diverged run as diverged | REGISTERED | 2026-12-24 | 1 |  |
+| [1437](1437-f1358-registration-a-non-finite-flow-in-a-coupled-step-ends-as-diverged.md) | F-1358 registration: a flow that is not finite in a coupled step ends as diverged | REGISTERED | 2026-12-24 | 1 |  |
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 |  |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 |  |
 | [1444](1444-f1342-registration-the-tet-mesher-repairs-where-the-refinement-runs-away.md) | F-1342 registration: the tet mesher repairs where the refinement runs away | REGISTERED | 2026-12-23 | 1 |  |
@@ -1477,6 +1479,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1451](1451-f1367-registration-the-studio-says-that-a-run-diverged.md) | F-1367 registration: the Studio says that a run diverged | REGISTERED | 2026-12-24 | 1 |  |
 | [1452](1452-f1368-registration-spring-wall-on-a-turning-face-and-under-oblique-waves-on-a-moving-mesh.md) | F-1368 registration: the mass-spring-damper wall on a turning face and under oblique waves on a moving mesh | REGISTERED | 2026-12-24 | 1 |  |
 | [1456](1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md) | F-1369 registration: the lists of sessions and runs say diverged | REGISTERED | 2026-12-24 | 1 |  |
+| [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 2 |  |
 | [1461](1461-f1371-registration-the-gates-format-step-in-batches.md) | F-1371 registration: the gate's format step in batches | REGISTERED | 2026-12-24 | 1 |  |
+| [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 |  |
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 |  |
 | [1466](1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md) | F-1375 registration: an offset-seam fan mesh that does not depend on the last digit of its inputs | REGISTERED | 2026-12-24 | 1 |  |
+| [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 |  |
+| [1468](1468-f1377-registration-the-stl-surface-that-gives-no-mesh-on-linux.md) | F-1377 registration: the STL surface that gives no tet mesh on Linux | REGISTERED | 2026-12-24 | 1 |  |
+| [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 |  |

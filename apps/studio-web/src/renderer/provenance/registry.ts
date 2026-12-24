@@ -61,7 +61,7 @@ function countFrames(r: { frames?: number }, last?: () => void): void {
   });
 }
 /**
- * F-1000, ADR 0843 amendment 1 (RC): an open that showNow asked for and that has not reached setOpened yet. A step closes
+ * F-1000, ADR 0843 amendment 1 (RC): an open asked for (Ctrl+I, or a number pressed: F-1372) that has not reached setOpened yet. A step closes
  * the open popover at once and mounts the next a render later; an Escape pressed in between met no popover, and cancels
  * the open instead. It lives PRESS_LIFE_FRAMES frames if no popover takes it.
  * ADR 0845 (RD1): the popover that takes it (`claimed`) holds it until its dialog has the focus, since until then an
@@ -81,6 +81,11 @@ function askOpen(open: () => void): void {
   });
   open();
 }
+/**
+ * F-1372, ADR 1463 (FP1): opens a number that was pressed (Enter, Space, a click). It is asked for as Ctrl+I's is, so
+ * that an Escape pressed before the dialog has the focus is about it.
+ */
+export const openPressed = (t: TriggerEntry): void => askOpen(t.open);
 
 export function addTrigger(t: TriggerEntry): () => void {
   listen();
@@ -254,7 +259,7 @@ export function openMember(e: { readonly target: EventTarget; readonly currentTa
   const host = names ? (names.tabIndex >= 0 || names.matches('button') ? names : names.querySelector<HTMLElement>(FOCUSABLE)) : null;
   host?.focus({ preventScroll: true });
   e.preventDefault();
-  entry.open();
+  openPressed(entry);
 }
 
 const selectedRun = (): string | null => commandFact<string | null>('selectedRun') ?? null;
@@ -262,7 +267,7 @@ const selectedRun = (): string | null => commandFact<string | null>('selectedRun
 /** Opens the trigger drawn by `el` (a host's own click on a passive number); false when none is. */
 export function openTrigger(el: Element): boolean {
   const t = live().find((x) => x.el() === el);
-  if (t) t.open();
+  if (t) openPressed(t);
   return t !== undefined;
 }
 

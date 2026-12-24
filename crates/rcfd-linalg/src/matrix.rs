@@ -282,6 +282,152 @@ impl<'a> FusedLdu<'a> {
     }
 }
 
+/// The right factor of a product (F-1376, ADR 1467 D1).
+struct RightFactor<'a> {
+    m: &'a CsrMatrix,
+    col: Vec<u32>,
+    /// By row, `words` words: a bit for each group of `group` columns with an entry in the row. None (`words` is 0) when the
+    /// rows of the product have few terms.
+    groups: Vec<u64>,
+    words: usize,
+    /// Columns in a group: a power of 2.
+    group: usize,
+}
+
+impl<'a> RightFactor<'a> {
+    fn new(left: &CsrMatrix, m: &'a CsrMatrix) -> Self {
+        /// Mean number of terms of a product's row from which its sums stand by column.
+        const MANY_TERMS: usize = 512;
+        const MOST_WORDS: usize = 16;
+        let (mut groups, mut words, mut group) = (Vec::new(), 0, 8);
+        let terms: usize = left.col.iter().map(|&j| m.row_ptr[j + 1] - m.row_ptr[j]).sum();
+        if m.ncols > 0 && terms >= MANY_TERMS * left.n {
+            while m.ncols > group * 64 * MOST_WORDS {
+                group *= 2;
+            }
+            words = m.ncols.div_ceil(group * 64);
+            groups = vec![0u64; m.n * words];
+            let shift = group.trailing_zeros();
+            for i in 0..m.n {
+                step(i);
+                for &c in &m.col[m.row_ptr[i]..m.row_ptr[i + 1]] {
+                    let g = c >> shift;
+                    groups[i * words + g / 64] |= 1 << (g % 64);
+                }
+            }
+        }
+        RightFactor {
+            m,
+            col: m.col.iter().map(|&c| c as u32).collect(),
+            groups,
+            words,
+            group,
+        }
+    }
+
+    fn row(&self, i: usize) -> (&[u32], &[f64]) {
+        let r = self.m.row_ptr[i]..self.m.row_ptr[i + 1];
+        (&self.col[r.clone()], &self.m.val[r])
+    }
+}
+
+/// The work lists of a thread in [`CsrMatrix::matmul`].
+#[derive(Default)]
+struct Work {
+    /// By column, its place in `cols` and `sums` plus 1; 0 between two rows.
+    place: Vec<u32>,
+    cols: Vec<u32>,
+    sums: Vec<f64>,
+    groups: Vec<u64>,
+    found: Vec<(usize, f64)>,
+}
+
+/// Rows of a matrix, one after the other: the entries of each, their columns, their values.
+#[derive(Default)]
+pub(crate) struct Rows {
+    counts: Vec<usize>,
+    cols: Vec<usize>,
+    vals: Vec<f64>,
+}
+
+impl Rows {
+    /// Add an entry to the row at the end.
+    #[inline]
+    pub(crate) fn push(&mut self, c: usize, v: f64) {
+        self.cols.push(c);
+        self.vals.push(v);
+    }
+
+    /// The matrix of `n` rows, each computed alone by `row(i, work lists of the thread, rows)` and joined in order.
+    pub(crate) fn build<W: Default>(
+        n: usize,
+        ncols: usize,
+        row: impl Fn(usize, &mut W, &mut Rows) + Sync,
+    ) -> CsrMatrix {
+        const BLOCK: usize = 512;
+        // the rows see a cancel on every worker thread; the look after the loop ends the work (ADR 1416 D2)
+        let token = rcfd_core::cancel::current();
+        let block = |b: usize, w: &mut W, out: &mut Rows| {
+            for i in b * BLOCK..((b + 1) * BLOCK).min(n) {
+                if token.as_ref().is_some_and(rcfd_core::cancel::Token::is_cancelled) {
+                    break;
+                }
+                let before = out.cols.len();
+                row(i, w, out);
+                out.counts.push(out.cols.len() - before);
+            }
+        };
+        let blocks = n.div_ceil(BLOCK);
+        let mut out = Rows::default();
+        // ADR 0943 D2a: few blocks run on the calling thread
+        if run_serial(n) {
+            let mut w = W::default();
+            for b in 0..blocks {
+                block(b, &mut w, &mut out);
+                point();
+                // room for the rows to come, as long as these: a list that grows is copied
+                let more = out.cols.len() / (b + 1) * (blocks - b - 1);
+                out.cols.reserve(more);
+                out.vals.reserve(more);
+            }
+        } else {
+            let parts: Vec<Rows> = (0..blocks)
+                .into_par_iter()
+                .map_init(W::default, |w, b| {
+                    let mut out = Rows::default();
+                    block(b, w, &mut out);
+                    out
+                })
+                .collect();
+            point();
+            // room for all at once: a growth of these lists would copy them without a look (ADR 1416 amendment 3)
+            let nnz = parts.iter().map(|b| b.cols.len()).sum();
+            out.cols.reserve_exact(nnz);
+            out.vals.reserve_exact(nnz);
+            for part in parts {
+                point();
+                out.counts.extend(part.counts);
+                out.cols.extend(part.cols);
+                out.vals.extend(part.vals);
+            }
+        }
+        let mut row_ptr = Vec::with_capacity(n + 1);
+        row_ptr.push(0);
+        let mut end = 0;
+        row_ptr.extend(out.counts.iter().map(|k| {
+            end += k;
+            end
+        }));
+        CsrMatrix {
+            n,
+            ncols,
+            row_ptr,
+            col: out.cols,
+            val: out.vals,
+        }
+    }
+}
+
 /// Compressed sparse row matrix (square).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CsrMatrix {
@@ -373,75 +519,86 @@ impl CsrMatrix {
     /// accumulated in a fixed order, so the result is deterministic.
     pub fn matmul(&self, other: &CsrMatrix) -> CsrMatrix {
         assert_eq!(self.ncols, other.n, "dimension mismatch in matmul");
-        const BLOCK: usize = 512;
-        // the rows see a cancel on every worker thread; the look after the loop ends the work (ADR 1416 D2)
-        let token = rcfd_core::cancel::current();
-        let stopped = || token.as_ref().is_some_and(rcfd_core::cancel::Token::is_cancelled);
-        let block = |b: usize| {
-            let (lo, hi) = (b * BLOCK, ((b + 1) * BLOCK).min(self.n));
-            if stopped() {
-                // before the two lists below, which are as long as a row
-                return Default::default();
-            }
-            let mut marker = vec![usize::MAX; other.ncols];
-            let mut acc = vec![0.0; other.ncols];
-            let mut counts = Vec::with_capacity(hi - lo);
-            let mut cols = Vec::new();
-            let mut vals = Vec::new();
-            let mut row_cols: Vec<usize> = Vec::new();
-            for i in lo..hi {
-                if stopped() {
-                    break;
-                }
-                row_cols.clear();
-                for ka in self.row_ptr[i]..self.row_ptr[i + 1] {
-                    let (j, av) = (self.col[ka], self.val[ka]);
-                    for kb in other.row_ptr[j]..other.row_ptr[j + 1] {
-                        let c = other.col[kb];
-                        if marker[c] != i {
-                            marker[c] = i;
-                            acc[c] = 0.0;
-                            row_cols.push(c);
-                        }
-                        acc[c] += av * other.val[kb];
-                    }
-                }
-                row_cols.sort_unstable();
-                counts.push(row_cols.len());
-                for &c in &row_cols {
-                    cols.push(c);
-                    vals.push(acc[c]);
-                }
-            }
-            (counts, cols, vals)
-        };
-        // ADR 0943 D2a: few blocks run on the calling thread; each block is computed alone and the blocks are joined in order
-        let blocks: Vec<(Vec<usize>, Vec<usize>, Vec<f64>)> = if run_serial(self.n) {
-            (0..self.n.div_ceil(BLOCK)).map(block).collect()
-        } else {
-            (0..self.n.div_ceil(BLOCK)).into_par_iter().map(block).collect()
-        };
+        assert!(
+            u32::try_from(other.ncols).is_ok(),
+            "matmul: more columns than 32 bits number"
+        );
+        let right = RightFactor::new(self, other);
         point();
-        let mut row_ptr = Vec::with_capacity(self.n + 1);
-        row_ptr.push(0);
-        // room for all at once: a growth of these lists would copy them without a look (ADR 1416 amendment 3)
-        let nnz = blocks.iter().map(|b| b.1.len()).sum();
-        let (mut col, mut val) = (Vec::with_capacity(nnz), Vec::with_capacity(nnz));
-        for (counts, c, v) in blocks {
-            point();
-            for k in counts {
-                row_ptr.push(row_ptr.last().expect("non-empty") + k);
+        Rows::build(self.n, other.ncols, |i, w: &mut Work, out| {
+            if right.words > 0 {
+                self.product_row_by_column(&right, i, w, out);
+            } else {
+                self.product_row_as_met(&right, i, w, out);
             }
-            col.extend(c);
-            val.extend(v);
+        })
+    }
+
+    /// Row `i` of `self` times a matrix, its sums in the order their columns are met: for rows of few terms.
+    fn product_row_as_met(&self, right: &RightFactor, i: usize, w: &mut Work, out: &mut Rows) {
+        w.place.resize(right.m.ncols, 0);
+        w.sums.clear();
+        w.cols.clear();
+        let row = self.row_ptr[i]..self.row_ptr[i + 1];
+        for (&j, &av) in self.col[row.clone()].iter().zip(&self.val[row]) {
+            let (cols, vals) = right.row(j);
+            for (&c, &v) in cols.iter().zip(vals) {
+                let p = &mut w.place[c as usize];
+                if *p == 0 {
+                    w.cols.push(c);
+                    w.sums.push(0.0 + av * v);
+                    *p = w.cols.len() as u32;
+                } else {
+                    w.sums[*p as usize - 1] += av * v;
+                }
+            }
         }
-        CsrMatrix {
-            n: self.n,
-            ncols: other.ncols,
-            row_ptr,
-            col,
-            val,
+        w.cols.sort_unstable();
+        for &c in &w.cols {
+            let p = std::mem::take(&mut w.place[c as usize]);
+            out.push(c as usize, w.sums[p as usize - 1]);
         }
+    }
+
+    /// Row `i` of `self` times a matrix, with a sum for every column: for rows of many terms. The columns without a term
+    /// are those whose sum is still -0: a term plus +0 is never -0, and neither is a sum of such terms. The sum has the bits
+    /// of one that starts at +0.
+    fn product_row_by_column(&self, right: &RightFactor, i: usize, w: &mut Work, out: &mut Rows) {
+        const UNUSED: f64 = -0.0;
+        let (words, group) = (right.words, right.group);
+        w.sums.resize(right.m.ncols.next_multiple_of(group), UNUSED);
+        // one place more than columns, for the write after the last
+        w.found.resize(w.sums.len() + 1, (0, 0.0));
+        w.groups.clear();
+        w.groups.resize(words, 0);
+        let row = self.row_ptr[i]..self.row_ptr[i + 1];
+        let sums = &mut w.sums[..];
+        for (&j, &av) in self.col[row.clone()].iter().zip(&self.val[row]) {
+            for (g, r) in w.groups.iter_mut().zip(&right.groups[j * words..(j + 1) * words]) {
+                *g |= r;
+            }
+            let (cols, vals) = right.row(j);
+            for (&c, &v) in cols.iter().zip(vals) {
+                sums[c as usize] += av * v + 0.0;
+            }
+        }
+        let (found, mut len) = (&mut w.found[..], 0);
+        for (u, &g) in w.groups.iter().enumerate() {
+            let mut set = g;
+            while set != 0 {
+                let first = group * (64 * u + set.trailing_zeros() as usize);
+                set &= set - 1;
+                let sums = &mut sums[first..first + group];
+                for (k, s) in sums.iter().enumerate() {
+                    // no branch: which columns are filled cannot be foretold
+                    found[len] = (first + k, *s);
+                    len += usize::from(s.to_bits() != UNUSED.to_bits());
+                }
+                sums.fill(UNUSED);
+            }
+        }
+        out.cols.extend(found[..len].iter().map(|e| e.0));
+        out.vals.extend(found[..len].iter().map(|e| e.1));
     }
 
     /// Number of stored entries.
@@ -451,12 +608,17 @@ impl CsrMatrix {
 
     /// `y = A x`, parallel over fixed row chunks (each row is summed sequentially).
     pub fn matvec(&self, x: &[f64], y: &mut [f64]) {
+        self.matvec_with(&self.val, x, y);
+    }
+
+    /// [`CsrMatrix::matvec`] with the values `val` in place of the matrix's own.
+    pub(crate) fn matvec_with(&self, val: &[f64], x: &[f64], y: &mut [f64]) {
         if run_serial(y.len()) {
             // ADR 0943 D2a: the same row sums on the calling thread
             for (i, yi) in y.iter_mut().enumerate() {
                 let mut s = 0.0;
                 for j in self.row_ptr[i]..self.row_ptr[i + 1] {
-                    s += self.val[j] * x[self.col[j]];
+                    s += val[j] * x[self.col[j]];
                 }
                 *yi = s;
             }
@@ -467,7 +629,7 @@ impl CsrMatrix {
                 let i = ci * CHUNK + k;
                 let mut s = 0.0;
                 for j in self.row_ptr[i]..self.row_ptr[i + 1] {
-                    s += self.val[j] * x[self.col[j]];
+                    s += val[j] * x[self.col[j]];
                 }
                 *yi = s;
             }

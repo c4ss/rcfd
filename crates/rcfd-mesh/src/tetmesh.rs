@@ -9,7 +9,7 @@
 
 use crate::mesh::{Mesh, PatchKind};
 use crate::predicates::{insphere, orient3d};
-use crate::surface::{diagnose, DiagOptions, TriSurface};
+use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::{BTreeMap, HashSet};
@@ -46,7 +46,8 @@ pub struct TetOptions {
     pub quality_sweeps: usize,
     /// Repair a finished mesh that has a face above 85 degrees non-orthogonality, the error limit of
     /// [`crate::quality::check_mesh`] (ADR 1405). A mesh within the limit is not touched, nor is one made without `refine`.
-    /// `false` leaves the mesh as the refinement and the quality pass made it.
+    /// `false` leaves the mesh as the refinement and the quality pass made it. With `true` a surface that cannot be meshed as
+    /// it is gets a second try with other diagonals on its flat faces (ADR 1468), which with `false` stays an error.
     pub limit_face_angle: bool,
 }
 
@@ -701,6 +702,9 @@ impl SubSurf {
     }
 }
 
+/// `recover` gives up at an edge of this part of the shortest edge of the surface (ADR 1468 D2).
+const RUNAWAY: f64 = 1e-6;
+
 fn midpoint(a: Vec3, b: Vec3) -> Vec3 {
     scale(add(a, b), 0.5)
 }
@@ -714,6 +718,8 @@ struct Ctx {
     budget: usize,
     /// No refinement point nearer to a vertex than a Delaunay mesh would allow (ADR 1405 D5, `crowded`).
     spaced: bool,
+    /// `recover` halves no edge shorter than this: a sign of halving without end (ADR 1468 D2).
+    shortest: f64,
     rep: TetReport,
 }
 
@@ -754,6 +760,9 @@ impl Ctx {
             if !missing.is_empty() {
                 for (a, b) in missing {
                     if self.s.edges.contains_key(&(a, b)) && !self.d.has_edge(a, b) {
+                        if norm(sub(self.d.pts[a], self.d.pts[b])) < self.shortest {
+                            return merr("boundary recovery halves an edge without end");
+                        }
                         self.split_surface_edge(a, b)?;
                     }
                 }
@@ -1095,6 +1104,13 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         return merr(format!("surface has {} misoriented edge(s)", dg.misoriented_edges));
     }
     if dg.degenerate_tris > 0 || dg.duplicate_faces > 0 {
+        if opt.limit_face_angle && dg.duplicate_faces == 0 {
+            // ADR 1468 D3: three points in a line on a flat face
+            let flat = flat_delaunay(surface);
+            if let Some(s) = flat.filter(|s| diagnose(s, &DiagOptions::default()).degenerate_tris == 0) {
+                return tetrahedralize(&s, opt);
+            }
+        }
         return merr(format!(
             "surface has {} degenerate and {} duplicate triangle(s)",
             dg.degenerate_tris, dg.duplicate_faces
@@ -1161,8 +1177,90 @@ fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
     }
 }
 
-/// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
-fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+/// The surface with every diagonal of a flat pair of triangles of one tag exchanged that is not the Delaunay one in the plane,
+/// or `None` if there is none (ADR 1468 D1). Shape, points and tags stay. A triangle of three points in a line goes with it.
+fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
+    let mut s = surface.clone();
+    let mut edges: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
+    let key = |a: usize, b: usize| (a.min(b), a.max(b));
+    for (i, t) in s.tris.iter().enumerate() {
+        for k in 0..3 {
+            edges.entry(key(t[k], t[(k + 1) % 3])).or_default().push(i);
+        }
+    }
+    let mut todo: Vec<(usize, usize)> = edges.keys().rev().copied().collect();
+    let mut changed = false;
+    while let Some((a, b)) = todo.pop() {
+        let (i, j) = match edges.get(&(a, b)).map(Vec::as_slice) {
+            Some(&[i, j]) if s.tags[i] == s.tags[j] => (i, j),
+            _ => continue,
+        };
+        // triangle i is (c, u, v), triangle j is (d, v, u)
+        let far = |t: [usize; 3]| (0..3).find(|&k| t[k] != a && t[k] != b);
+        let (ti, tj) = (s.tris[i], s.tris[j]);
+        let (k, d) = match (far(ti), far(tj)) {
+            (Some(k), Some(l)) => (k, tj[l]),
+            _ => continue,
+        };
+        let (c, u, v) = (ti[k], ti[(k + 1) % 3], ti[(k + 2) % 3]);
+        if c == d || edges.contains_key(&key(c, d)) {
+            continue;
+        }
+        let p = |x: usize| s.points[x];
+        let normal = |t: [usize; 3]| cross(sub(p(t[1]), p(t[0])), sub(p(t[2]), p(t[0])));
+        let n = add(normal(ti), normal(tj));
+        let l = norm(sub(p(u), p(v)));
+        if dot(normal(ti), sub(p(d), p(u))).abs() > 1e-14 * l * l * l {
+            continue;
+        }
+        // cosine and sine of the angles at c and d: not Delaunay if they add up to more than 180 degrees
+        let angle = |x: usize| {
+            let (e, f) = (sub(p(u), p(x)), sub(p(v), p(x)));
+            (dot(e, f), norm(cross(e, f)))
+        };
+        let ((c1, s1), (c2, s2)) = (angle(c), angle(d));
+        let new = [[c, u, d], [c, d, v]];
+        if s1 * c2 + c1 * s2 >= -1e-12 * c1.hypot(s1) * c2.hypot(s2) || new.iter().any(|&t| dot(n, normal(t)) <= 0.0) {
+            continue;
+        }
+        edges.remove(&(a, b));
+        edges.insert(key(c, d), vec![i, j]);
+        // (u, d) goes from j to i, (v, c) from i to j
+        for (e, from, to) in [(key(u, d), j, i), (key(v, c), i, j)] {
+            for x in edges.get_mut(&e).into_iter().flatten().filter(|x| **x == from) {
+                *x = to;
+            }
+        }
+        s.tris[i] = new[0];
+        s.tris[j] = new[1];
+        todo.extend([key(c, u), key(u, d), key(d, v), key(v, c)]);
+        changed = true;
+    }
+    changed.then_some(s)
+}
+
+/// The points inserted and the surface recovered. With the repair on, a surface that is not recovered, or only with ever
+/// shorter edges, is tried again with the Delaunay diagonals of its flat faces (ADR 1468 D2): halving a diagonal that is not
+/// Delaunay makes thinner triangles, whose edges are missing in turn.
+fn recovered(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    if !opt.limit_face_angle {
+        return recover_as_given(surface, opt, spaced, 0.0);
+    }
+    let edges = edge_groups(&surface.tris);
+    let length = |&(a, b): &(usize, usize)| norm(sub(surface.points[a], surface.points[b]));
+    let shortest = RUNAWAY * edges.keys().map(length).fold(f64::INFINITY, f64::min);
+    let made = recover_as_given(surface, opt, spaced, shortest);
+    if made.is_ok() {
+        return made;
+    }
+    match flat_delaunay(surface).map(|s| recover_as_given(&s, opt, spaced, 0.0)) {
+        Some(Ok(c)) => Ok(c),
+        _ => recover_as_given(surface, opt, spaced, 0.0),
+    }
+}
+
+/// One attempt of [`recovered`]; `spaced` and `shortest` as in [`Ctx`].
+fn recover_as_given(surface: &TriSurface, opt: &TetOptions, spaced: bool, shortest: f64) -> Result<Ctx> {
     let mut used: Vec<usize> = surface.tris.iter().flatten().copied().collect();
     used.sort_unstable();
     used.dedup();
@@ -1184,6 +1282,7 @@ fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ct
         split_boundary: opt.split_boundary,
         budget: opt.max_steiner_factor * used.len() + 10000,
         spaced,
+        shortest,
         rep: TetReport {
             input_points: used.len(),
             ..Default::default()
@@ -1196,6 +1295,12 @@ fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ct
         ctx.s.add([map[t[0]], map[t[1]], map[t[2]]], surface.tags[i]);
     }
     ctx.recover()?;
+    Ok(ctx)
+}
+
+/// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
+fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    let mut ctx = recovered(surface, opt, spaced)?;
     ctx.classify()?;
     ctx.rep.flips += ctx.improve(opt.sliver_q);
     if opt.refine {
