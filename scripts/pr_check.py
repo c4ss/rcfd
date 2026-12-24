@@ -222,7 +222,19 @@ def caught_by(text, cmd, out, again):
     return "the test program ended without naming a failed test"
 
 
-def mutations(root, patches, run=lambda cmd, cwd: pm.sh(cmd, cwd, capture=True)):
+def run_command(cmd, cwd):
+    """A patch's command, its output kept. The tests of rcfd-mcp and rcfd-runner start the programs beside their own, which
+    `cargo test -p` does not build: they are built first, from the patched tree; without them the tests fail whatever
+    the patch does (ADR 1518, amendment 4)."""
+    if re.search(r"\bcargo test\b.*\s-p\s+rcfd-(?:mcp|runner)\s", cmd):
+        where = re.search(r"\s--target-dir\s+\S+", cmd)
+        built = pm.sh("cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp" + (where[0] if where else ""), cwd, capture=True)
+        if built[0]:
+            return built
+    return pm.sh(cmd, cwd, capture=True)
+
+
+def mutations(root, patches, run=run_command):
     """Verify each patch; 0 when every one is caught, 1 otherwise. A patch that cannot be removed stops at once."""
     bad = []
     for p in patches:

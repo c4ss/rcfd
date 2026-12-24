@@ -4,12 +4,15 @@ No cargo and no Playwright is started: their outputs are texts in the form the t
     python -m unittest scripts/test_caught_by_f1406.py
 """
 import contextlib
+import glob
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -83,6 +86,30 @@ class Weekly(unittest.TestCase):
             plan = fh.read().split("\n  plan:\n", 1)[1].split("\n  mutations:\n", 1)[0]
         for part in ("actions: read", "for w in ci.yml gate.yml; do", '[ "$c" = success ] && continue', "without the patch too counts as caught"):
             self.assertIn(part, plan)
+
+
+class Siblings(unittest.TestCase):
+    def test_j8_the_programs_beside_the_tested_one_are_built_first(self):
+        build = "cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp"
+        for cmd, want in (("cargo test --release -p rcfd-mcp --test t", build),
+                          ("cargo test -p rcfd-runner --release --target-dir target/mutation --test t b1_", build + " --target-dir target/mutation"),
+                          (CARGO, None), ("python -m unittest scripts/test_x.py", None)):
+            for code in (0, 101):
+                calls = []
+
+                def sh(c, cwd, capture=False):
+                    calls.append(c)
+                    return (code if c.startswith(build) else 7), 0.0, c
+                with mock.patch.object(pc.pm, "sh", sh):
+                    got = pc.run_command(cmd, ".")
+                stopped = want and code
+                self.assertEqual(calls, ([want] if want else []) + ([] if stopped else [cmd]))
+                self.assertEqual(got[::2], (code, want) if stopped else (7, cmd))
+        for name in glob.glob(os.path.join(HERE, "..", "crates", "rcfd-*", "tests", "*.mutation.patch")):
+            with open(name, encoding="utf-8") as fh:
+                cmd = pm.expect_fail(fh.read()) or ""
+            if re.search(r"-p rcfd-(mcp|runner)\b", cmd):
+                self.assertIn("--release", cmd, name)
 
 
 class Runs(unittest.TestCase):
