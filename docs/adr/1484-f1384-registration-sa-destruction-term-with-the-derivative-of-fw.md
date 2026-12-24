@@ -1,0 +1,87 @@
+# ADR 1484: F-1384 registration: an opt-in linearisation of the SA destruction term with the derivative of fw
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1384 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. It answers the brief `docs/adr/briefs/f1384-sa-fw-derivative.md` ([the brief](briefs/f1384-sa-fw-derivative.md)) and follows `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1384-sa-fw-derivative` on 70e44bef4 ("the base"), scratch folder `E:/projects/cfd/w49i-work/f1384-scratch`.
+
+Size (agent): done; 0; 2; 1; 190000
+
+## The problem
+
+[ADR 1476](1476-f1221-registration-sa-flat-plate-mesh-study-that-converges.md) found that the Spalart-Allmaras (SA) sweep cycles with period 2 on the 816-cell flat plate, beside a stable solution, and that holding `fw` ends the cycle. The sweep puts the destruction D = cw1 fw x^2/d^2 (x = nuTilde) on the diagonal as (D/x) with `fw` of the sweep before. The explanation was not tested by a changed linearisation. This item does that.
+
+## Design
+
+**D1, the term.** With K = d ln fw/d ln x the exact derivative is D' = (D/x)(2 + K). For x >= 0 the new form adds to the lagged one
+
+- on the diagonal: e = max(0, D' - D/x) = max(0, (D/x)(1 + K)),
+- on the right side: e x_old.
+
+**D2, the derivative.** D'= cw1/d^2 (2 x fw + x^2 fw_r r_x), with
+
+- fw_r = (dfw/dg) (1 + cw2 (6 r^5 - 1)) and dfw/dg = ((1 + c)/(g^6 + c))^(1/6) c/(g^6 + c), c = cw3^6;
+- r = x/(S~ kappa^2 d^2): r_x = (S~ - x S~_x)/(S~^2 kappa^2 d^2), and 0 where r is capped at 10 or S~ <= 0;
+- S~_x = q Sbar_x, where q is the derivative of the limiter in Sbar: 1, or 0 where `min_0p3` or `positive` holds S~, or for `allmaras` below -c2 Omega: Omega [c3 (c3 - 2 c2) Omega + c2^2 Omega]/((c3 - 2 c2) Omega - Sbar)^2;
+- Sbar_x = (fv2 + chi fv2')/(kappa^2 d^2), fv2' = -(1 - chi^2 fv1')/(1 + chi fv1)^2, fv1' = 3 chi^2 cv1^3/(chi^3 + cv1^3)^2.
+
+These are derivatives of the functions in `sa.rs`, made by hand from the model's published form.
+
+**D3, what stays.** The production and the cb2 term stay explicit; a negative nuTilde keeps its form; wall cells with a fixed value keep it. The vorticity and the DES length are held in the derivative.
+
+**The solution is unchanged.** At x_new = x_old the added terms cancel: e x - e x = 0. So both forms have the same converged discrete equations, whatever e is.
+
+**The diagonal stays positive.** D/x >= 0 for x >= 0, since fw >= 0 for r >= 0. The addition e is >= 0 by the max. So the diagonal is at least that of today's form, and the off-diagonals are the same. The right side gains e x_old >= 0, so the new form creates no negative nuTilde that the old one would not.
+
+**Why it should end the cycle: a local estimate, made beforehand.** Take one cell of the constant-stress layer without transport: S~ = u_tau/(kappa d), r = 1, chi = kappa y+. One sweep with relaxation a multiplies an error by m = 1 - a (2 + K - P')/(1 + E), with P' the scaled derivative of the production, E = 0 (lagged) or 1 + K (new).
+
+| chi | K | lagged, a = 0.6 | lagged, a = 0.3 | new, a = 0.6 | new, a = 1 |
+|---|---|---|---|---|---|
+| 2 | 8.66 | **-5.6** | -2.3 | +0.38 | -0.04 |
+| 5 | 0.97 | -0.54 | +0.23 | +0.48 | +0.13 |
+| 7 | 0.16 | 0.00 | +0.50 | +0.53 | +0.22 |
+| 20 | 2.27 | -1.40 | -0.20 | +0.44 | +0.06 |
+| 200 | 2.46 | -1.53 | -0.26 | +0.43 | +0.06 |
+
+Diffusion damps this, more so on a fine wall-normal grid. The cycling cell of ADR 1476 has chi of 2.0 to 2.2. K is so large there because S~ falls with nuTilde at this chi, so the derivative of S~ inside r is kept.
+
+**Literature.** R. Dwight, "Efficiency improvements of RANS-based analysis and optimization using implicit and adjoint methods on unstructured grids", thesis, 2006 (elib.dlr.de/50794, read), section 3.2, eqs. (3.33) to (3.36), PDF page 54: common practice keeps only the source Jacobian of the helpful sign; the thesis approximates dD/dx by 2 cw1 fw x/d^2, without fw', and warns that production and destruction Jacobians that nearly cancel make convergence very poor when only one is kept. In the layer above P' is only about 0.25 (1 + dlnS~/dlnx) against 2 + K, so the warning should not bite here; row C3 measures it. NASA/TM of the improved SA-neg numerics (ntrs.nasa.gov 20200000068, read), section 5: a larger diagonal helps convergence and robustness. ICCFD7-1902 could not be fetched (the server refused); the SA-neg form is the one already in the code.
+
+**D4, the switch.** `turbulence.sa.destruction` = `lagged` (default) | `newton`, left out of the hash and of the written text at its default. It goes to the model through `set_option("destruction", ..)`, since the model context is built by struct literals in existing tests. With another turbulence model the value `newton` is refused, as the other SA options are. It works for steady runs, `pimple` and DES alike; the last is not tested.
+
+## Set-ups
+
+**Plate**: `Plate` of ADR 1476, P3 (first-order nuTilde) and P4 (linear-upwind), `relax_turb` 0.6, `relax_nut` 0.5, stop at a velocity change below 1e-9 and a nuTilde change below 1e-6 after iteration 200, at most 14000 iterations.
+
+**Comparison of converged values.** At that stop the values still carry an iteration error of about 1e-6 (first-order runs of 3264 and 13056 cells in ADR 1476: 3e-7 and 1e-6 relative between K9 and the default). So after the stop is recorded, both runs of a pair go on with the absolute tolerance of the nuTilde solver at 1e-24 in place of 1e-14, until the velocity change is below 1e-13 and the nuTilde change below 1e-11, at most 40000 more iterations. Cf at x = 0.4, 0.6, 0.97 and 1.0 is then compared.
+
+**Aerofoil**: ADR 1027's set-ups on the mesh M1w-far500: SA-a13 and SA-a16 (`relax_nut` 0.5, converged in 777 and 2008 iterations) and RN-a13 and RN-a16 (`relax_nut` 1.0, stalled in a period-2 cycle), each with `newton`, at most 8000 iterations, by the release `rcfd-cli`, one thread each, two at a time. The lagged SA runs are repeated on this build.
+
+**Transient**: a channel of 8 by 12 cells with a fixed parallel flow; one step of `begin_time_step` (Euler), 60 sweeps, both forms.
+
+## Checks
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1 | the 816-cell grid | P3 with `newton`, and P4 with `newton` | both converge | acceptance | about 1200 iterations | 10 | solution verification |
+| C2 | the same solution | P3, 816 cells, `newton` at 0.6 against `lagged` at 0.3 (K9): Cf, continued | 1e-8 relative | tolerances.md, "Same discrete problem by two routes" | 1e-10 | 100 | code verification |
+| C3 | not slower | 3264 and 13056 cells, P3 and P4: iterations of `newton` over `lagged` at the first stop | 1.5 | acceptance ("a registered factor"); the known cure K9 costs 2.4 and 2.0 | 1.1 | 1.4 | solution verification |
+| C4 | the same values | the same four pairs, Cf continued | 1e-8 relative | as C2 | 1e-10 | 100 | code verification |
+| C5 | positive diagonal | the function of D1 over chi 1e-3 to 1e4, Omega d^2/nu 0 to 1e6, three limiters | addition >= 0, finite; diagonal >= the lagged one | first principles (Design) | met | exact | code verification |
+| C6 | the derivative | D' of D2 against the central difference of the model's own `cw1 fw x^2/d^2`, away from the kinks | 1e-6 relative | tolerances.md, "Same discrete problem by two routes", weakened by the difference formula: error h^2 and 1e-16/h at h = 1e-5 | 1e-9 | 1000 | code verification |
+| C7 | another SA case | SA-a13 and SA-a16: both converge; cl_eff against the lagged run; iterations | 1e-4 in cl_eff; factor 1.5 | acceptance ("a registered small difference", "a registered factor") | 1e-5; 1.1 | 10; 1.4 | solution verification |
+| C8 | report | RN-a13 and RN-a16 with `newton`: does the cycle of ADR 1027 end? | reported | acceptance | ends | none (reported) | solution verification |
+| C9 | transient | one time step, both forms, nuTilde of every cell | 1e-8 relative | as C2 | 1e-12 | 1e4 | code verification |
+| N1 | negative control | P3, 816 cells, `lagged`, 3000 iterations | does not converge | ADR 1476, run C | cycles | exact | code verification |
+| K1 | the key | default and `lagged`: same hash, same text without the key, same fields bit for bit; `newton` reaches the model (other iterates, same solution); refused with `k_epsilon` | as said | the acceptance of an opt-in; rule 3 | met | exact | unchanged default output |
+| D1 | default bits | `baseline_hashes`; F1 of ADR 1476; diff of existing tests, goldens and patches | pass; pass; empty | rule 3 | met | exact | unchanged default output |
+| Q1 | rule 7 | fmt, clippy `-D warnings` and `--lib` of `rcfd-turb` and `rcfd-api`, `docs_site`, `case_schema_page`, `physics_schema`, every mutation patch applies, `process_report.py --check` | pass, but for a generated file that is not current or a pure additive golden | rule 7 | met | exact | code verification |
+
+**Tests.** `crates/rcfd-turb/tests/sa_destruction_newton_f1384.rs`: fast: C5, C6, C9, N1, C1 and C3 on 816 and 3264 cells; ignored heavy: C1 to C4 in full. `crates/rcfd-api/tests/sa_destruction_key_f1384.rs`: K1. The aerofoil runs are records in `docs/investigations/f1384-sa-destruction/`.
+
+**Mutations.** V1 (committed): the right side e x_old left out; the fast comparison of 3264 cells must fail. V2: the max of D1 left out; C5 must fail. V3: the derivative of S~ left out of r_x; C6 must fail. V4: the key is not passed to the model; K1 must fail.
+
+**Decision rule.** Done if C1 to C7, C9, N1, K1, D1 and Q1 hold and the mutations are caught. Partial otherwise. A missed limit stays, as a known miss.
+
+**The default.** It is not changed here. If `newton` converges wherever `lagged` does, in at most the same number of iterations on every pair of C3 and C7, and also on the cases that cycle, a change of the default is put to the maintainer with the recorded results it would move. If it is slower somewhere, it stays an opt-in and the numbers are given.
+
+**Not covered.** DES, three dimensions, the wall mode `auto_sa_law`, parallel runs beyond the ones named, the linearisation of the production term.
