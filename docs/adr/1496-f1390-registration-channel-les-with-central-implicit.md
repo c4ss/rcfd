@@ -118,3 +118,7 @@ Size, actual: done; 0 further registrations, 1 amendment; 1 hosted run of 2.4 h;
 ## Open questions for the maintainer after the work
 
 None.
+
+## Addendum 2 (2026-12-24): the hosted run of the light tests, row Q met
+
+Run 51587929020 (Windows, commit a2b6fff2f, this branch with the base of its pull request merged in): R1, S1 and both tests of `docs_site`, 0 failed. The heavy run of H1 was made before that merge, on the library at c31a4b3e0; it was not repeated. The three mutations ran locally, also before it.
