@@ -6,6 +6,9 @@
 // the 20 ms): it checks the way. States and replies all come on the one channel, in the order they were said; and each
 // carries the number of the page's port, so a page never gets what was said to the page before it.
 //
+// The window draws an answer after every listener has it and without waiting for a frame, which the same rule of Chromium
+// would make React's own render task do (amendments 3 and 4).
+//
 // Only the Studio's own page gets them: no other window, no frame inside a window, and nothing is sent once the window's
 // address is not ours. (ADR 1460 amendment 1)
 //
@@ -129,6 +132,32 @@ test('200 requests at once right after a key press: the page gets every state an
   const got = await asked;
   expect(got).toHaveLength(300);
   expect(got).toEqual((await said()).map((m) => m.type));
+});
+
+test('every listener has a state before the window draws it, and it is drawn without waiting for a frame', async () => {
+  await record();
+  await dismiss();
+  const line = (await said())[0]!.line;
+  // this listener comes after the window's own; what the page shows when it is called, and when the microtasks that were
+  // waiting then have run (the window's is before the one asked for here)
+  await studio.page.evaluate(() => {
+    const w = window as unknown as { __drawn1370: { atListener: boolean; after: boolean } | null };
+    w.__drawn1370 = null;
+    const shown = () => document.body.textContent!.includes('F-1370 not there');
+    const id = window.studioProject.onState(() => {
+      window.studioProject.offState(id);
+      const atListener = shown();
+      queueMicrotask(() => (w.__drawn1370 = { atListener, after: shown() }));
+    });
+  });
+  await studio.app.evaluate(
+    ({ BrowserWindow }, [channel, n]) => {
+      const state = { engine: { configured: true, path: '/bin/rcfd-mcp' }, recent: [], opening: null, failure: { kind: 'not_found', folder: '/f1370', message: 'F-1370 not there', detail: null }, project: null };
+      BrowserWindow.getAllWindows()[0]!.webContents.send(channel as string, n, { type: 'state', state });
+    },
+    [CHANNEL, line] as const,
+  );
+  await expect.poll(() => studio.page.evaluate(() => (window as unknown as { __drawn1370: unknown }).__drawn1370)).toEqual({ atListener: false, after: true });
 });
 
 test('no other window and no inner frame gets them, and nothing is sent to a page that is not ours', async () => {

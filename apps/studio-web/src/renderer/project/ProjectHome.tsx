@@ -66,9 +66,10 @@ function useProjectState(): ProjectState | null {
     return watchProjectState((s) => {
       const urgent = isUrgent(last, s);
       last = s;
-      // F-1370 (ADR 1460): an answer is drawn now, in the task that brings it: React's own render task would wait for the
-      // next frame after a key press. Any other state in slices, so that an answer need not wait for the end of a render.
-      if (urgent) flushSync(() => setState(s));
+      // F-1370 (ADR 1460): an answer is drawn in the task that brings it, once every listener has it: React's own render
+      // task would wait for the next frame after a key press. Any other state in slices, so that an answer need not wait
+      // for the end of a render.
+      if (urgent) queueMicrotask(() => flushSync(() => setState(s)));
       else startTransition(() => setState(s));
     });
   }, []);

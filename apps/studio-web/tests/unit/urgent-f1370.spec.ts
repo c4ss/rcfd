@@ -38,5 +38,5 @@ test('in the background: the lists read again, and what became of a request alre
 test('the window draws by this rule', () => {
   const home = readFileSync(path.join(appRoot, 'src', 'renderer', 'project', 'ProjectHome.tsx'), 'utf8').replace(/\r\n/g, '\n');
   expect(home).toContain('const urgent = isUrgent(last, s);');
-  expect(home).toContain('if (urgent) flushSync(() => setState(s));\n      else startTransition(() => setState(s));');
+  expect(home).toContain('if (urgent) queueMicrotask(() => flushSync(() => setState(s)));\n      else startTransition(() => setState(s));');
 });
