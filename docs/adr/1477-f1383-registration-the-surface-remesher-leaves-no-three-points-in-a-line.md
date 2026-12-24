@@ -122,6 +122,6 @@ Decision by the registered rule: **partial**, for the row S1 alone, which asked 
 
 > status: partial
 
-> ADR 1477, 2026-12-24: only the edge flip of the surface remesher makes a triangle of three points in a line. RemeshOptions::refuse_collinear, off by default, remeshes such a surface again without those flips: 0 instead of 85 of the 202 surfaces of ADR 1468 hold one, and 0 of 123 held-out ones, on Windows and Linux; all 85 give a tet mesh. None of 318 clean surfaces in the tests changes. Off by default because two tested surfaces that hold one are in recorded values; no shipped case calls the remesher.
+> ADR 1477, 2026-12-24, partial: only the edge flip of the surface remesher makes a triangle of three points in a line. RemeshOptions::refuse_collinear, off by default, remeshes such a surface again without those flips: 0 instead of 85 of the 202 surfaces of ADR 1468 hold one, and 0 of 123 held-out ones, on Windows and Linux; all 85 give a tet mesh. None of 318 clean surfaces in the tests changes. Off by default because two tested surfaces that hold one are in recorded values; no shipped case calls the remesher.
 
 > gap: One registered row was missed: it said that only the flip makes such triangles, but a split of one already there gives two. A second count shows that the flip alone makes them from sound triangles. The acceptance itself is met; whether the item counts as done is for the lead. The default stays off until the maintainer decides.
