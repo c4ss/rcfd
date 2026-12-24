@@ -91,7 +91,8 @@ async function commitTyping(): Promise<HTMLElement | null> {
 /** F-1385: how long a close waits for the engine's word on one case before it counts as not read. */
 const READ_MS = 5000;
 const noAnswer: { readonly ok: false; readonly error: { readonly code: 'timeout'; readonly message: string } } = { ok: false, error: { code: 'timeout', message: 'the engine does not answer' } };
-const inTime = <T,>(p: Promise<T>): Promise<T | typeof noAnswer> => Promise.race([p, new Promise<typeof noAnswer>((r) => setTimeout(() => r(noAnswer), READ_MS))]);
+const orAfter = <T, L>(p: Promise<T>, late: L): Promise<T | L> => Promise.race([p, new Promise<L>((r) => setTimeout(() => r(late), READ_MS))]);
+const inTime = <T,>(p: Promise<T>): Promise<T | typeof noAnswer> => orAfter(p, noAnswer);
 
 /**
  * The sessions of the scope that hold changes not saved, oldest first (the counts Save writes). F-1385: one whose
@@ -125,7 +126,7 @@ const nothing = (): void => undefined;
  */
 export async function confirmCloseDecision(scope: CloseScope): Promise<CloseDecision> {
   const before = await commitTyping();
-  const [{ unsaved, project }, plan] = await Promise.all([unsavedCases(scope), scope.kind === 'session' ? Promise.resolve(NO_PLAN) : runnerPlan()]);
+  const [{ unsaved, project }, plan] = await Promise.all([unsavedCases(scope), scope.kind === 'session' ? Promise.resolve(NO_PLAN) : orAfter(runnerPlan(), NO_PLAN)]);
   const runs = runnerNeedsAsk(plan) ? plan.runs : [];
   if (unsaved.length === 0 && runs.length === 0) return { outcome: 'clean', runs: null, done: nothing };
   current?.resolve('cancel', null, false);
