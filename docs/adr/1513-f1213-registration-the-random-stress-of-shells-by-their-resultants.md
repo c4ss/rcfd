@@ -132,3 +132,40 @@ Each alone, on a hosted run of a gate branch that applies the patch and expects 
 - Transverse shear stress through the thickness, ply stresses of a layup, stresses at the nodes.
 - Case-file keys, the Studio and `rcfd-api`; F-983's open row.
 - Agreement with a measured plate.
+
+## Addendum 1: results (2026-12-24)
+
+**Registered run**, commit dee0d69b7, `gate.yml` selected run 51581765731 (Windows), one run, no amendment: the 14 binaries of the new test and row B1 passed.
+The gate does not keep the printed values of a passing test. The values below come from run 51584673444 (Linux), the same crate sources with the
+output shown; its gate branch adds only a workflow file and patch files.
+
+| Id | Limit | Shell4 | Shell3 | |
+|---|---|---|---|---|
+| C1 | <= 1e-5 | 1.14e-7 | 1.14e-7 | met |
+| C2 | <= 1e-3 | +1.50e-4 | -1.65e-5 | met |
+| D1 | <= 1e-8 | 2.9e-11 | 2.8e-12 | met |
+| D2, worst of `C_0, C_1, C_2, C_4` | <= 1e-8 | 3.4e-13 | 3.2e-14 | met |
+| D3 | <= 1e-8 | 7.8e-13 | 9.7e-14 | met |
+| S1 | <= 1e-8 | 1.7e-15 | 1.6e-15 | met |
+| T1 | <= 1e-8 | 3.1e-13 | 2.7e-13 | met |
+| E1 | <= 1e-5 | 1.14e-7 | 1.14e-7 | met |
+| R1 | refused | refused | not run | Shell3 open; see below |
+| B1 | pass | pass | pass | met |
+| N1: zeta; static correction; correlation; `N_xx` | > 0.1; 1e-6; 1e-3; 1.2e5 N/m | 0.25; 1.80; 0.32; 3.56e5 | 0.25; 9.90; 0.32; 3.58e5 | met |
+
+The root mean square root moment is 159.367 (Shell4) and 159.353 N m/m (Shell3); the continuum gives 159.355.
+
+**Mutations**, run 51581864027 (Linux), each alone: M1 (committed) fails D1, D2 and D3; M2 fails T1; M3 fails D1, D2, D3 and S1; M4 fails C1 and D2. All caught
+by the rows named. M3 moves the densities of D1 by only 1.5e-3, because each surface is nearly symmetric in bending; the cross terms of D2 move by 2.
+
+**Static checks here:** clippy of `rcfd-fem` (all targets) and `rustfmt` clean; every mutation patch of the repository applies to the changed `random.rs`.
+
+**Deviations.** The strip rows of R1 ran on Shell4 only, although the table says that all rows run on both elements: an omission of the test, not a miss.
+The values were read from a second run, as said above.
+
+**Decision:** open until amendment 1 has run.
+
+## Amendment 1 (2026-12-24, written before its run)
+
+The test of R1 runs its strip rows on Shell4 and Shell3. No limit, no other row and no library line changes. One selected Windows run of `gate.yml` with the new
+test alone, once; **done** if it passes, else **partial**.
