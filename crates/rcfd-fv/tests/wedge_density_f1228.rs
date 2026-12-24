@@ -220,15 +220,15 @@ fn a3_to_a9_one_switch_at_a_time() {
     }
 }
 
-/// The first five steps of the base: flux through the three planes over the inflow, the same over the fastest speed times the
+/// The first steps: flux through the three planes over the inflow, the same over the fastest speed times the
 /// area, and the largest changes of temperature and density.
-fn first_steps(shape: Shape) -> Vec<[f64; 4]> {
-    let mut s = solver(shape, 8, false, &|_| {});
+fn first_steps(shape: Shape, steps: usize, tweak: &dyn Fn(&mut VdSettings)) -> Vec<[f64; 4]> {
+    let mut s = solver(shape, 8, false, tweak);
     let m = s.geom.mesh.clone();
     let faces = |p: &str| m.patch(p).unwrap().faces();
     let area: f64 = faces("xmin").map(|f| vec3::norm(m.face_area_vectors()[f])).sum();
     let mut out = Vec::new();
-    for k in 1..=5 {
+    for k in 1..=steps {
         s.advance(DT).unwrap();
         let sum = |p: &str| faces(p).map(|f| s.phi[f].abs()).sum::<f64>();
         let planes = sum("ymin") + sum("zmin") + sum("zmax");
@@ -239,7 +239,9 @@ fn first_steps(shape: Shape) -> Vec<[f64; 4]> {
             largest(s.t.values.iter().map(|t| t / 300.0 - 1.0)),
             largest(s.rho.iter().map(|r| r / RHO - 1.0)),
         ];
-        println!("Z T {shape:?} step {k}: planes over inflow {:.1e}, over fastest speed {:.1e}, temperature {:.1e}, density {:.1e}, fastest {fastest:.3e} m/s", o[0], o[1], o[2], o[3]);
+        if k <= 5 || k == steps {
+            println!("Z T {shape:?} step {k}: planes over inflow {:.1e}, over fastest speed {:.1e}, temperature {:.1e}, density {:.1e}, fastest {fastest:.3e} m/s", o[0], o[1], o[2], o[3]);
+        }
         out.push(o);
     }
     out
@@ -248,13 +250,16 @@ fn first_steps(shape: Shape) -> Vec<[f64; 4]> {
 #[test]
 #[ignore = "known miss of ADR 1479 (Z): 2.2e-14 at step 2 and 8.1e-13 at step 1 of the two wedges; the flow is then 2000 times faster than the inflow it is measured by"]
 fn z_planes_closed_over_the_inflow_known_miss() {
-    assert!(BOTH.iter().flat_map(|w| first_steps(*w)).all(|o| o[0] <= 1e-14));
+    assert!(BOTH
+        .iter()
+        .flat_map(|w| first_steps(*w, 5, &|_| {}))
+        .all(|o| o[0] <= 1e-14));
 }
 
 #[test]
 fn z_t_planes_are_closed_and_the_density_stands_still() {
     for w in BOTH {
-        let o = first_steps(w);
+        let o = first_steps(w, 5, &|_| {});
         // at step 5 the flow is 1e34 m/s fast and takes the temperature with it: T of ADR 1479 is missed there
         assert!(o[..4].iter().all(|o| o[1] <= 1e-14 && o[2] <= 1e-6 && o[3] <= 1e-6));
         let mut s = solver(w, 8, false, &|_| {});
@@ -373,4 +378,20 @@ fn r_the_option_with_gravity_is_refused_by_name() {
         .err()
         .unwrap();
     assert!(format!("{e}").contains("per_component_rau"), "{e}");
+}
+
+/// Z2, T2 of amendment 1: the same two on the flow that stays bounded.
+#[test]
+fn z2_t2_planes_and_temperature_with_the_option() {
+    for w in BOTH {
+        let o = first_steps(w, 200, &own);
+        let most = |k: usize| largest(o.iter().map(|o| o[k]));
+        println!(
+            "Z2 T2 {w:?}: planes {:.1e}, temperature {:.1e}, density {:.1e}",
+            most(0),
+            most(2),
+            most(3)
+        );
+        assert!(o.iter().all(|o| o[0] <= 1e-14 && o[2] <= 1e-6 && o[3] <= 1e-6));
+    }
 }
