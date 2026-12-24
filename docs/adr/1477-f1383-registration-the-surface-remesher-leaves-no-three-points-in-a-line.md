@@ -75,3 +75,53 @@ A trial of D1 in the scratch copy: with the check on the flip and nothing else, 
 **A1's input.** The cylinder alone (radius 0.5, 16 points round, 2 rows, the Windows points as bits), sizes of K, 2 iterations.
 
 **M2's test.** The surfaces of P that hold none are equal bit for bit with the switch on and off.
+
+## Addendum 1 (2026-12-24): results
+
+Code and tests: e1cc4ba99. H ran once per system on it, and the code was not changed afterwards.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | the flip only | flip 1099, split 1820 | **no**, amendment 1 |
+| S1b | the flip only | all 1820 splits were of a triangle already in a line | yes |
+| A1 | as stated | off 1, on 0, on both systems | yes |
+| P0 | 85 of 202 | 85, on both | yes |
+| P1 | 0 of 202 | 0, on both | yes |
+| H | 0 of 123 | 0, on both. With the switch off H1 holds one in 15 of 41 (Windows) and 19 of 41 (Linux), H2 and H3 in none | yes |
+| W1 | 0; 1e-3 | 0 defects; area at most 3.8e-5, volume 2.3e-5 | yes |
+| W2 | all | all 85 give a tet mesh, on both | yes |
+| B1 | 0 changed | Windows: 320 different inputs in 379 calls, 318 clean, 0 changed. Linux: 319, 318 clean, 0 changed. Each at default and with the switch forced on | yes |
+| D | listed | below | - |
+| R1 | pass | the test files of the survey, `baseline_hashes` 3, `docs_site` 2, clippy, fmt. Of the ignored records the same ones fail on base and head: `r5_volume_known_miss`, `t5_torus_known_miss`, `s2_` (Windows), `s3_`, `l12_known_miss` | yes |
+| R2 | all | all, counted in the report | yes |
+
+**D, the surfaces that hold one today.** Two on Windows, the second also on Linux. No shipped case, program or script calls the remesher.
+
+1. (0.12, 0.025, 0.25) of the F-306 sweep, 2 such triangles, Windows. Recorded: `tet_fold_f306.rs`, `n1s_fold_free_stl_candidates_bit_identical`, as the error "surface has 2 degenerate"; `tet_linux_f325.rs`, `l1s_...`, reads that record. `w42c_tet_default_eval.rs`, `s0_smoke_finer_candidates`, prints it. With `limit_face_angle` on the mesher of ADR 1468 meshes it.
+2. The variant of A2 in `stl_no_mesh_f1377.rs`, which asserts "surface has 1 degenerate", on both systems.
+
+With the switch forced on exactly those three tests fail (on Linux only the last). So by clause d it is an opt-in, off by default, and nothing changes for anybody who does not ask.
+
+**What the held-out families reach.** Only H1 puts clause b to the test. H2 and H3 have no such triangle with the switch off either, so they show only that clean surfaces stay as they are.
+
+**Mutations.** M1 (committed): A1 and P1 fail. M2: P1 fails, a clean surface changes.
+
+**Deviations.** Amendment 1. A first run of P1 together with W2 was cut off by my own time limit before a result; the test was then split in two. The survey did not run the long ignored tests `c1_`, `l3_first` and those of `stl_no_mesh_f1377.rs`; the surfaces of the last are of the family of P. Existing tests, goldens and patches edited: none.
+
+**Not proven.** That a second run never leaves one: then the first result comes back, silently, and the caller sees it only with `diagnose`. It did not happen in 325 surfaces. Slivers just above the measure. Input surfaces that hold one. Flat faces that are flat only to more than rounding. Newer glibc, macOS, ARM.
+
+Size (actual): done; 1; 0; 1; 170000
+
+Decision by the registered rule: **partial**, for the row S1 alone, which asked the wrong question. The clauses a to d of the acceptance are all met, S1b included.
+
+## Open questions for the maintainer
+
+1. **The default of `refuse_collinear`.** (a) Off, as now. (b) On; that needs new values in the three tests listed under D. Recommendation: (a) for now. The mesher copes with such surfaces by default since ADR 1468, no program calls the remesher, and the recorded error of `tet_fold_f306.rs` is still of use as a test of the mesher.
+
+### For the lead: roadmap entries
+
+> status: partial
+
+> ADR 1477, 2026-12-24: only the edge flip of the surface remesher makes a triangle of three points in a line. RemeshOptions::refuse_collinear, off by default, remeshes such a surface again without those flips: 0 instead of 85 of the 202 surfaces of ADR 1468 hold one, and 0 of 123 held-out ones, on Windows and Linux; all 85 give a tet mesh. None of 318 clean surfaces in the tests changes. Off by default because two tested surfaces that hold one are in recorded values; no shipped case calls the remesher.
+
+> gap: One registered row was missed: it said that only the flip makes such triangles, but a split of one already there gives two. A second count shows that the flip alone makes them from sound triangles. The acceptance itself is met; whether the item counts as done is for the lead. The default stays off until the maintainer decides.
