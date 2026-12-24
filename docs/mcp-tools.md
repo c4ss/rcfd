@@ -156,6 +156,9 @@ The design ledger (ADR 0121, `docs/design-loop.md`) is one JSON-lines file (for 
 variant across studies, evaluators and sessions. A line torn by a killed writer is reported in `skipped_lines` and never joins the
 next entry.
 
+- `design_run_study`, `design_evaluate` and `design_record` take an optional `design_ledger`: `{file, param_units, metric_units, recorded}`. Every
+  evaluation of the study, earlier ones included, is then one entry of that design ledger, with the units given; see
+  [the design ledger](design-loop.md#design-ledger-adr-0121).
 - `design_ledger_append` takes the parameters and metrics as lists of `{name, value, unit}`, the evaluator id and version, the
   verdict (`ok`, `diverged`, `constraint_rejected`, `not_evaluated`; a located `reason` is required unless `ok`) and the tier
   (`analytic`, `reduced_order`, `cfd`), and stamps the server's rcfd version and the time.

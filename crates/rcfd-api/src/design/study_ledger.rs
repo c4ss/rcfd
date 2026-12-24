@@ -201,6 +201,16 @@ pub fn pair_of(e: &Entry, study: &str) -> Option<(String, String)> {
 
 /// Append the entries of every (record, condition) pair of `store` that the ledger does not hold yet; returns how many.
 pub fn reconcile(def: &StudyDef, sink: &LedgerSink, store: &Store) -> Result<usize, String> {
+    reconcile_where(def, sink, store, &|_| true)
+}
+
+/// [`reconcile`] for the records that `keep` accepts.
+pub(crate) fn reconcile_where(
+    def: &StudyDef,
+    sink: &LedgerSink,
+    store: &Store,
+    keep: &dyn Fn(&Record) -> bool,
+) -> Result<usize, String> {
     let have: BTreeSet<(String, String)> = sink
         .ledger
         .read()?
@@ -209,7 +219,7 @@ pub fn reconcile(def: &StudyDef, sink: &LedgerSink, store: &Store) -> Result<usi
         .filter_map(|e| pair_of(e, &def.name))
         .collect();
     let mut missing = Vec::new();
-    for r in store.records() {
+    for r in store.records().iter().filter(|r| keep(r)) {
         for e in entries_on(def, sink, r, store.mesh(r.index))? {
             let pair = pair_of(&e, &def.name).expect("an entry of this study");
             if !have.contains(&pair) {
