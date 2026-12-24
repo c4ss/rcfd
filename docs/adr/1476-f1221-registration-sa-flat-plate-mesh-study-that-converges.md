@@ -92,3 +92,75 @@ If one of K7 to K10 converges, the first of them in the order K10, K9, K8, K7 is
 ## Open questions for the maintainer
 
 1. **How often the heavy study runs.** (a) Never in a gate after this item: an ignored record beside the fast tests. (b) Weekly, by a row in `scripts/gate_schedule_only.tsv`, which needs the maintainer's word. Recommendation: (a), since F1 holds the values of the two coarser grids in every gate.
+
+## Addendum 1 (2026-12-24): results
+
+M1 to M5 and E2 come from the hosted run 51530179717 (`windows-latest`, selected, `-f only`) at 06853727276d, that is 92b0e37a8 with the gate-only commit named above, which also wrote the numbers to files. The gate branch is deleted. The other rows were run on this machine. Each row was run once.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| M1 | converged within 30000 | 1013, 2631, 11163 iterations; velocity change 9.6e-10, 1.0e-9 (9.96e-10), 9.3e-10; nuTilde change 0 | yes |
+| M2 | monotone | x = 0.97: 2.728964, 2.733625, 2.735048e-3, order 1.712; x = 1.0: 2.717048, 2.721857, 2.723293e-3, order 1.743 | yes |
+| M3 | 5 % | Richardson value 2.723905e-3 at x = 1.0: **+3.41 %** on the power law (2.634077e-3) | yes |
+| M4 | 5 % | Richardson value 2.735673e-3 at x = 0.97: **+1.11 %** on 2.70565e-3 | yes |
+| M5 | passes | passed, 2289 s | yes |
+| G1 | share of 0.5; one control converges | velocity: one cell, share 1.000; nuTilde: one cell, share 0.500; K9 and K12 converge | yes |
+| F1 | 0.001 points | +1.034 % and +3.332 % | yes |
+| F2, N1 | 1e-12; no value | met; no value | yes |
+| E1, E2 | reported | below | - |
+| D1 | empty | empty | yes |
+| Q1 | pass | fmt and clippy clean, `docs_site` 2 passed, 595 mutation patches apply; the process report names only `docs/adr/index.md`, which is the lead's | yes |
+
+**Decision by the rule: done.**
+
+**Against the TMR codes on the same grid**, Cf at x = 0.970084071, linear-upwind (first-order) nuTilde:
+
+| Cells | rcfd, 1e-3 | on CFL3D | on FUN3D |
+|---|---|---|---|
+| 3264 | 2.728930 (2.732871) | +0.02 % (+0.17 %) | +1.26 % (+1.41 %) |
+| 13056 | 2.733591 (2.734063) | +0.83 % (+0.85 %) | +1.16 % (+1.18 %) |
+| 52224 | 2.735014 (2.734827) | +1.05 % (+1.04 %) | +1.13 % (+1.12 %) |
+
+The values of rcfd rise with refinement and those of CFL3D fall, so the distance to CFL3D grows. The fine grids do not bring the codes together: a difference of about 1.1 % remains. Its cause was not looked for.
+
+**E2, first-order nuTilde.** All three grids converge (1206, 2669, 12139 iterations). The sequence is monotone here, with orders 0.64 (x = 0.97) and 0.77 (x = 1.0); Richardson values 2.736219e-3 (+1.13 % on 2.70565e-3) and 2.724199e-3 (+3.42 % on the power law). The two schemes agree in the Richardson value to 0.02 %. ADR 1167's sequence was not monotone because its coarsest grid is the one that cycles.
+
+**E1, the cure K9 (`relax_turb` 0.3), first-order nuTilde.** The grids of 816, 3264 and 13056 cells all converge (1512, 2946, 5429 iterations). x = 0.97: 2.736222, 2.732905, 2.734099e-3; x = 1.0: 2.724586, 2.721128, 2.722402e-3. Not monotone even when converged: the 816-cell grid is too coarse for this sequence.
+
+### The cycle of the 816-cell grid
+
+1. *Where.* The largest velocity change (6.84e-4, constant) is always in cell 84 (x 0.218, y 2.6e-5). The largest nuTilde change (0.031) is in cell 122 (x 0.357, y 4.5e-5) in half of the iterations. The nuTilde change has period 2; the velocity change has a constant size, so the autocorrelation gives no period for it. No wall cell above y+ 5, no negative nuTilde, no flux that changes sign.
+2. *Which equation.* K1 (eddy viscosity frozen) converges in 166 iterations, K2 (flow frozen) does not: **the model alone cycles.**
+3. *Which ingredient.* Of K3 to K7, K11 and K12 only K12 (twice as many cells across) converges, in 1958 iterations. The momentum scheme, the wall law, the limiter of S~, the start of the plate, the linear solvers and the streamwise size are not needed for the cycle.
+4. *Is there a solution.* Yes. K9 converges in 1512 iterations; K8 and K10 do not converge. From K9's state the run R stays converged for 14000 iterations with C's settings: **the cycle is a second attractor beside a stable solution.**
+
+**Mechanism, from a probe outside the registration** (`docs/investigations/f1221-sa-cycle/probe.patch`): the flow is frozen, the iteration starts in the cycle, and one term of the model is held at its converged value. Holding `fw` alone ends the cycle in 83 sweeps. Holding S~, the `cb2` term or the diffusivity alone does not, nor does holding all three. In the column at x = 0.357, `fw` alternates between 0.67 and 1.45 at y 2.6e-5. The matrix takes the destruction as `cw1 fw nuTilde/d^2` on the diagonal with `fw` from the sweep before. `fw` is steep in r: g = r + cw2 (r^6 - r) has the slope 1 + 5 cw2 = 2.5 at r = 1. So a sweep that starts with too much nuTilde gets too much destruction and overshoots, and the next one the reverse. This explanation fits all the runs, but no run with a changed linearisation has tested it. Whether the aerofoil cycle of ADR 1027 has the same cause is a guess.
+
+A user who meets such a cycle can set `relax_turb` lower or refine the grid across the layer.
+
+**Mutations.** All caught. V1 (committed): F1 fails, +0.833 % in place of +1.034 %. V2: F1 fails, +1.051 %. V3: N1 fails, NaN values in place of none.
+
+**Deviations.**
+
+- The estimates of M2 to M4 have the wrong sign in part. They were derived from ADR 1167's Richardson value 2.71754e-3, and that value is wrong (next section). The 3264-cell value at x = 1.0 is 2.71705e-3, not 2.7266e-3, and the sequence rises. The limits were not touched, and no choice of the design rests on the sign.
+- The probe was added after G1.
+
+### An error in the record of ADR 1167
+
+The text of ADR 1167 has the right formula, `f1 - e21/(2^p - 1)` with `e21 = f2 - f1`. Its test `crates/rcfd-turb/tests/flat_plate_sa_f041_mesh_study.rs`, function `richardson`, defines `e21` as fine minus medium and still subtracts. So its value lies on the wrong side of the finest grid. With the right sign, P4 of ADR 1167 gives 2.72618e-3 at x = 1.0, +3.50 % on the power law in place of +3.17 %; its limit of 5 % holds either way. The note of F-041 repeats +3.17 %.
+
+**Not proven.** The orders 1.7 (linear-upwind) and 0.6 to 0.8 (first-order) are not the design orders 2 and 1, so the grids are not shown to be in the asymptotic range, and the Richardson values carry that doubt. The finest TMR grid was not run. The mechanism of the cycle is not tested by a repair. The heavy tests ran on Windows only.
+
+Size (agent), actual: done; 0; 1; 2; 230000 (the bytes were not counted again)
+
+### Open questions, continued
+
+2. **The sign in the test of ADR 1167.** An existing test, so not edited here. Old: `Some((p, f[2] - e21 / (2f64.powf(p) - 1.0)))`. New: `Some((p, f[2] + e21 / (2f64.powf(p) - 1.0)))`. (a) Make this edit and add a dated correction to ADR 1167. (b) Leave the test and add the correction only. Recommendation: (a). No limit changes.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1476, 2026-12-24, done: with linear-upwind nuTilde the nested TMR grids of 3264, 13056 and 52224 cells all converge (1013, 2631, 11163 iterations) and monotonically at x = 0.97 and 1.0 (orders 1.71 and 1.74); the Richardson value is 2.72390e-3 at x = 1.0 (+3.41 % on 0.0576 Re_x^-0.2) and 2.73567e-3 at x = 0.97 (+1.11 % on 2.70565e-3); hosted gate run 51530179717 (windows-latest, selected). The 816-cell cycle is diagnosed: the turbulence equation alone alternates with period 2 in near-wall cells, beside a stable solution; relax_turb 0.3 or twice as many cells across the plate remove it. A probe outside the registration points to the destruction term, whose fw is lagged by one sweep. No product code changed. The distance to CFL3D on the same grid grows with refinement (0.02, 0.83, 1.05 %).
+
+> Follow-up: SA: a linearisation of the destruction term that includes the derivative of fw. Deps: F-1221. Acceptance: An opt-in setting of the Spalart-Allmaras model linearises the destruction term with the derivative of fw with respect to nuTilde, in a form that keeps the matrix diagonal positive; the default keeps its bits. With it, the 816-cell TMR grid of ADR 1476 (run C, relax_turb 0.6) converges to a velocity change below 1e-9 and a nuTilde change below 1e-6, and its Cf at x = 0.97 equals that of control K9 of ADR 1476 within a registered tolerance. The grids of 3264 and 13056 cells converge to the values of the default within the same tolerance, and their iteration counts are reported. The aerofoil cases of ADR 1027 are run with it and reported. Every limit not stated here is registered in the ADR before the run.
