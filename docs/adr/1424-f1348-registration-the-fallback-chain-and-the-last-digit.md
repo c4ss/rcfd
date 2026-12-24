@@ -138,7 +138,7 @@ Windows, commit 93dab7132, one run of the ignored tests (`reg.log` in the scratc
 
 **The estimate of the band was too small.** The exploration had 1e-12; one switch still has one changed mesh of 25 at 1e-10. The margin of C1 in the distance is therefore 10 and not 100. A stagger that somebody writes down lies in such a band by accident only; a search or an optimisation that closes in on a switch gets there.
 
-**The angle at a switch.** The jumps are at most 1.70 degrees here and 13.2 in the exploration (86.17 to 72.98). All switches found, here and there, lie on meshes above 72 degrees, so rule SV101 (70 degrees) already warns. That is an observation on nine switches, no law.
+**The angle at a switch.** The jumps are at most 1.70 degrees here and 13.2 in the exploration (86.17 to 72.98). All switches found, here and there, lie on meshes above 72 degrees, so rule SV101 (70 degrees) already warns. That is an observation on ten switches (seven here, three in the exploration), no law.
 
 **Mutations** (both on the suite test): MU1, the chain starts at link 1 for an odd last bit: caught, five of the six rows change their link and `pursuit` is refused. MU2, 3 passes for such a stagger: caught, the link stays and the angle spreads by 1.5 to 20 degrees; the `pursuit` row does not see it, since `pursuit` does not smooth.
 
