@@ -151,3 +151,61 @@ None.
 > Proposed status: partial
 > ADR 1515, 2026-12-24, status: partial. A stop is shown after 10 ms instead of 20 (largest 14.5 of 120), and with 155 runs a request after 34 ms instead of 294, because the run list is no longer drawn again as a whole. Missed: the stop still takes 1.31 times as long as pause and resume (limit 1.3), and the list explains 54 % of the excess, not 60 %.
 > Suggested follow-up, needs an id: a step of a running run holds the page for about 0.3 s when a project has 155 runs.
+
+## Amendment 4 (2026-12-24, after the pull request's jobs, CI run 51625068688, before the change named here)
+
+**S7 is missed in CI on both systems:** 4 rows for one request on Ubuntu, 4 and 5 on Windows, limit 3. All other tests passed (1084 and 1078). So the results table above is wrong to call S7 met: it is met on two hosted machines and missed on two others.
+
+**Why, from the printed times.** The requests with several rows are those that met a step of the running run: 275 and 278 ms on Ubuntu, 427 to 477 ms on Windows. The page is held so long by one changed row that several more steps have come when the note is drawn, and each makes the run's row again. It is what the results name as "left, and new". It is not another fault, and a higher limit would hide it.
+
+**The change:** the table is given only what orders and names its rows (id, case, state). What a step changes (state mark, result, residuals) is read by each cell itself, from a store that tells only the cells of the run that has changed. A step then no longer makes the table read its collection.
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S7, unchanged | a request over 155 runs; a row counts when its row or its result cell is made | at most 3 | as registered | 0 to 1 | 2 | code verification |
+| S9 | the pairs of S6 again: the first request, which meets a run that has been going on | at most 50 ms in at least 10 of 12 rounds | the limit of the spec file; base about 300 ms | 35 ms | 15 ms | code verification |
+
+S2, S3 and the rule of the cause are measured a third time with it. All rounds are reported.
+
+## Addendum 2: results after amendment 4 (2026-12-24)
+
+It replaces the results table above where the two differ. **S7 was not met there:** CI missed it on both systems (amendment 4).
+
+Third round of pairs, hosted run 51634687543 (branch at db4105bf6; 60 interleaved pairs, 30 on each of two hosted machines, the same base; every run of `run-control.spec.ts` passed). From the answer to the note, ms:
+
+| | run | queue | cancel | pause | resume | **stop** |
+|---|---|---|---|---|---|---|
+| Base, median | 17.0 | 16.0 | 14.1 | 11.9 | 12.5 | **19.6** |
+| Base, largest | 36.4 | 26.7 | 22.2 | 17.1 | 27.9 | 28.9 |
+| Branch, median | 16.4 | 16.2 | 7.5 | 6.8 | 6.4 | **10.1** |
+| Branch, largest | 25.1 | 26.7 | 11.8 | 9.8 | 9.1 | **16.3** |
+| Median of the paired differences | -0.5 | -0.3 | -6.0 | -5.2 | -5.9 | -8.9 |
+
+| Check | Result |
+|---|---|
+| S1 | **no cause is named by the rule:** the excess of the stop falls from 7.3 to 3.6 ms, 51 % and not 60 % (rounds before: 54 and 54 %; the two machines of this round: 52 and 52 %) |
+| S2 | **the ratio is missed:** 1.54 against 1.3 (rounds before: 1.39 and 1.31). 95th percentile 12.7 ms (limit 40) and largest 16.3 ms (limit 50) met |
+| S3 | met: at most -0.3 ms |
+| S4 | met: the limit of 50 ms is as it was; no existing test edited |
+| S5 | `npm run typecheck` passed; the Studio's jobs run on the pull request |
+| S6 | met: median 32 ms with 155 runs, base 296 ms; largest 64 ms, base 377 ms. 2 of 240 requests took more than 50 ms |
+| S7 | on these machines met: 0 or 1 row for each of 240 requests. CI on the pull request decides |
+| S8 | met: 1 row in each second, 12 of 12 rounds |
+| S9 | met: the first request was shown within 50 ms in 11 of 12 rounds (26.8 to 49.3 ms; one took 58.6 ms) |
+| Mutation | caught on both machines |
+
+**What amendment 4 brought.** A step of a running run no longer holds the page for 0.1 to 0.4 s when a project has 155 runs. So what the first addendum names as "left, and new" is gone, and no follow-up item is needed for it. It did not bring the stop nearer to pause and resume: all three are faster than on the base, and the stop still takes about 3.5 ms more. What those 3.5 ms are is not known.
+
+Decision by the registered rule: **partial**, for the same two misses: no cause named (S1's rule), and S2's ratio.
+
+Size (actual): partial; 1 session; 5 hosted runs; none on this machine.
+
+## Open questions for the maintainer (addendum 2)
+
+None.
+
+## For the lead: roadmap entries (addendum 2, replaces the one above)
+
+> Proposed status: partial
+> ADR 1515, 2026-12-24, status: partial. A stop is shown after 10 ms instead of 20 (largest 16.3 of 60), and with 155 runs a request after 32 ms instead of 296, because neither a request nor a step of a run draws the whole run list again. Missed: the stop still takes 1.54 times as long as pause and resume (limit 1.3), and the list explains 51 % of the excess, not 60 %.
+> The follow-up suggested above falls away.

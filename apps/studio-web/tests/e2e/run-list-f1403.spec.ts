@@ -1,6 +1,7 @@
 // F-1403 (ADR 1515): a request to a run does not draw the whole run list again. A project with 150 ended runs and one that
 // is running; Pause and Resume, ten times each. How often the page makes a row is read from the engine of the page (CDP,
-// the call counts of its precise coverage), for the function that draws a row's first cell. The times are printed; what
+// the call counts of its precise coverage): the function that draws a row, and the one that draws its result, which a step
+// of the run makes again by itself. The times are printed; what
 // they may be is measured on a gate branch (ADR 1515, S6).
 //
 // Needs rcfd-mcp and rcfd-runner (tests/support/project.ts, runner.ts).
@@ -23,8 +24,8 @@ const RUNS = 150;
 const MODEL = 'r-20261028T152641-5cc1';
 /** Never met: the run goes on until it is ended. */
 const LONG = ['solver.max_iterations=1000000', 'solver.tolerance_u=1e-14', 'solver.tolerance_p=1e-14'];
-/** A string of the row's first cell, kept by the minifier: it finds the function that draws a row. */
-const MARK = 'rv-cell-case';
+/** Strings kept by the minifier: each finds the function that holds it. */
+const MARKS = ['rv-cell-case', 'rv-head'];
 
 let dir = '';
 let quick = '';
@@ -61,23 +62,25 @@ async function rowCounter(cdp: CDPSession): Promise<() => Promise<number>> {
   await cdp.send('Profiler.enable');
   await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
   let script = '';
-  let at = -1;
+  let at: number[] = [];
   for (const s of scripts.filter((x) => x.url.startsWith('app://'))) {
     const { scriptSource } = await cdp.send('Debugger.getScriptSource', { scriptId: s.scriptId });
-    if (!scriptSource.includes(MARK)) continue;
+    if (!scriptSource.includes(MARKS[0]!)) continue;
     script = s.scriptId;
-    at = scriptSource.indexOf(MARK);
+    at = MARKS.map((m) => scriptSource.indexOf(m));
   }
-  if (at < 0) throw new Error(`no script of the page holds ${MARK}`);
+  if (at.length === 0 || at.includes(-1)) throw new Error(`no script of the page holds ${MARKS.join(' and ')}`);
   await cdp.send('Debugger.disable');
   return async () => {
     const { result } = await cdp.send('Profiler.takePreciseCoverage');
-    const f = result
-      .filter((s) => s.scriptId === script)
-      .flatMap((s) => s.functions)
-      .filter((x) => x.ranges[0]!.startOffset <= at && at < x.ranges[0]!.endOffset)
-      .sort((a, b) => a.ranges[0]!.endOffset - a.ranges[0]!.startOffset - (b.ranges[0]!.endOffset - b.ranges[0]!.startOffset))[0];
-    return f?.ranges[0]!.count ?? 0;
+    const functions = result.filter((s) => s.scriptId === script).flatMap((s) => s.functions);
+    const calls = at.map(
+      (n) =>
+        functions
+          .filter((x) => x.ranges[0]!.startOffset <= n && n < x.ranges[0]!.endOffset)
+          .sort((a, b) => a.ranges[0]!.endOffset - a.ranges[0]!.startOffset - (b.ranges[0]!.endOffset - b.ranges[0]!.startOffset))[0]?.ranges[0]!.count ?? 0,
+    );
+    return Math.max(...calls);
   };
 }
 
