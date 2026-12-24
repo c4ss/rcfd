@@ -1513,4 +1513,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 |  |
 | [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 |  |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 |  |
-| [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 0 |  |
+| [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 |  |

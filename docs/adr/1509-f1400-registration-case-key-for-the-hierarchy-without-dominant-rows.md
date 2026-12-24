@@ -45,3 +45,43 @@ MA the key is not passed on: K4 and T1. MB its default is `true`: K1 and K3. MC 
 ## Not covered
 
 The option as a default; other solvers than VOF; device solvers; longer runs.
+
+## Addendum 1 (2026-12-24): results
+
+All runs hosted, `windows-latest`, 2 threads: K1 to K6, T1 and the mutations in run 51585534332 (gate branch at 572bc4cde with the workflow added), R1 in run 51591823595 at 572bc4cde.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | 0 differing bits; `false` | 0; `false` in both | yes |
+| K2 | equal | base and tip equal: `eef63bc792a21e72` (200 cells), `71139c7bee65a495` (2400 cells); case hashes 4856876299472760304 and 429667090274101707, those of ADR 1499 | yes |
+| K3 | equal; round trip | as stated | yes |
+| K4 | 0 differing bits; AMG on | 0; on | yes |
+| K5 | errors at the key | three errors, none with `pressure_amg = "on"` | yes |
+| K6 | `<= 1e-7` | 6.4e-9 | yes |
+| T1 | `<= 10 s` | **0.98 s** | yes |
+| R1 | 0 failed | 29 tests in the seven named files and the new one, 0 failed | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `process_report.py --check`, `studio_counts.py` clean (1087 case keys); all mutation patches apply | yes |
+
+The digests of K2 differ from those in ADR 1499 although base and tip are equal: ADR 1499's hashed other fields, in another order.
+
+In the same job the two steps took 2.73 s with `pressure_amg = "off"`. So on this runner the key is the faster of the two ways, by a factor of 2.8. On the local machine `"off"` took 1.04 s (ADR 1499), and the key was not timed there. ADR 1492 found the same on hosted runners and names F-1185's threads on small meshes as the likely cause. No advice between the two ways is drawn from it.
+
+### Mutations
+
+MA: K4, whose assertion stops the test, so T1 was not reached. MB: K1 and K3; the venturi test fails as well, since the key is then refused beside `"off"`. MC: K5. All caught in their first run. MA is committed beside the test.
+
+### Deviations and what was not run
+
+Not run: CUDA, the Studio, more than two steps with the key, 3-D cases.
+
+Size (agent), actual: done; 0; 0; 1; 45101
+
+**Decision by the rule: done.** Every row is met and MA to MC are caught.
+
+## Open questions for the maintainer
+
+None that decides this item. ADR 1492's question 2, whether the option becomes the default with cavitation, stays open; its recommendation was "not yet".
+
+## For the lead: roadmap entries
+
+Status proposed: done. The note is in `docs/roadmap/proposals/1509-F-1400.json`. F-1400 is not in the roadmap of this branch, so the check of the proposal ends with `unknown-item` until it is entered.
