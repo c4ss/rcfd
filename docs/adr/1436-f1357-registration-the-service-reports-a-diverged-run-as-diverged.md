@@ -57,3 +57,50 @@ MA the worker takes a done run for finished, as before: V1. MB `diverged` is lef
 ## Decision rule
 
 **done** when every row is met in its registered run and every mutation is caught. A miss becomes an ignored `*_known_miss` and the item is **partial**.
+
+
+## Addendum 1 (2026-12-24): results
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| V1 | as registered | cavity, Courant guard at step 10, and sliding annulus, at step 1: `failed`, the message of `drive`, `diverged: true`, no `converged`, one `error` event | yes |
+| V2 | as V1, no `chunk_done` | so, with `max_steps` at the step of the trip and by `run.step` | yes |
+| V3 | as registered | the steady guard at iteration 5; `run.headless` | yes |
+| V4 | `failed`, its message, no `diverged` | so, by `run.start` and `run.step`; the failure is a rotor's coupling, see below | yes |
+| V5 | 0 misses in 800 | 0; the base cannot be counted, since its diverging runs end as `finished`; mutation ME, which sends the event 1 ms after the state, misses 400 of 400 at the state | yes |
+| V6 | equal bytes | six runs (end time, rotor, converged, iteration limit, step limit, by step), equal | yes |
+| V7 | as registered | the tools `run` and `status` give `failed`, `error` and `diverged: true`, and for the run that ends well what they gave | yes |
+| V8 | 0 failed | 58 test files and the lib tests of rcfd-api 510 passed, 8 files of rcfd-cli with `docs_site` 27, 30 files and the lib tests of rcfd-mcp 190; ignored tests did not run | yes |
+| Q | clean | rustfmt and clippy clean; `process_report.py --check` names `docs/adr/index.md` only; all 546 tracked mutation patches still apply | yes |
+
+The new tests on the base: V1 to V5 fail, V6 passes.
+
+**What the Studio shows (V7).** Its plots draw the pictogram `failed` and say "has failed" for such a session; before, they drew `converged` and said "has finished and converged". Neither the message in `error` nor `diverged` is shown; that is a follow-up. Its pages read the state again on `error` events as on `finished` ones, so nothing waits for a `finished` that no longer comes. The other MCP tools of a project read the runner's records, not the service's session, and are not touched.
+
+**Mutations.** Six of six caught; the control passed first in the same copy. MA: V1, V2, V4, V5. MB: V1, V2, V3. MC: V2. MD: V2, V4. ME: V1 to V5. MF: V4. MA and ME are committed beside the test.
+
+**By clause.** (a) V1 to V3. (b) V7 and the paragraph on the Studio. (c) V6, V8. (d) the mutations. (e) V5. (f) V8, Q: no existing test pins the wrong state, and none was edited.
+
+**Deviations.**
+
+- V4 names a user function that fails as an example. The run is that of a rotor whose implicit coupling does not converge within its cap, a `failure` too. In its first run the case text did not load, since the coupling's keys were in the wrong table; the text was corrected and no limit was changed.
+- `error: <message>` is now a line of the session's log at every such end; before, only the end of ADR 1425 had it.
+- `paused` is one act with its event too.
+
+Size (actual): done; 0; 1; 0; about 300000
+
+**Decision by the rule: done.**
+
+**Not shown.** No run ends here by residuals that are not finite without a guard; that arm keeps its text and is held by reading only. The Studio's window was not opened; its words were read in the source. `run.step` still lets a client step on after the guard of a steady run tripped (D5).
+
+## Open questions for the maintainer
+
+None. The acceptance says "state, flag and event say diverged"; D1 reads it as the state `failed` with `diverged: true`, because a new word would need an edit of `w35b_steady_guard.rs` line 260.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1436, 2026-12-24, done: a run of the service that diverged is failed with the message of the guard, and its status and its error event have diverged: true; before, a transient run whose guard tripped was finished with converged true. The word of the state stays one of the seven of the protocol, since an existing test pins failed for a steady run with a tripped guard and the Studio knows no other. The same holds in the last step that max_steps allows, step by step (run.step) and for run.headless. A run that failed for another reason, such as a coupling that does not converge within its cap, was finished too and is failed now, without diverged. State and event of an end change as one act, so run.wait does not return before the event can be polled, and who gets the event reads the new state. The MCP tools run and status give the three members; the Studio shows the run as failed, but neither the message nor that it diverged. Runs that end well keep their answer byte for byte. Six of six mutations caught.
+
+> Follow-up `studio-says-diverged` (The Studio says why a session's run failed and that it diverged; after F-1357): Every limit not stated here is registered in the ADR before the run. The run status of a session has error and, for a diverged run, diverged: true (ADR 1436); the Studio's plots say only that the session has failed. The sentence beside the pictogram says that the run diverged and gives the message of the engine; a run that ended well keeps its words. Existing tests are not changed. At least one mutation.
