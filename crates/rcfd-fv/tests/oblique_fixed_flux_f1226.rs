@@ -314,3 +314,25 @@ fn a2_where_the_error_at_nr_16_comes_from() {
         }
     }
 }
+
+/// The configuration of ADR 1529, amendment 2.
+fn configured(s: &mut VofSettings, correctors: usize) {
+    s.plane_tensor_rau = true;
+    s.inlet_force_one_sided = true;
+    s.n_correctors = correctors;
+}
+
+#[test]
+#[ignore = "row A3 of ADR 1529, a printed record: 3 or 6 correctors at nr 16"]
+fn a3_the_number_of_correctors() {
+    for m in [3, 6] {
+        let r = march(inert(pipe(&thin(16), false, |s| configured(s, m))), DT, 200, 0);
+        println!(
+            "A3 {m} correctors, nr 16: first non-finite step {:?}, Courant {:.4e}, E {:.4e}, W {}",
+            r.bad,
+            r.courant,
+            r.error(),
+            if r.meets_w() { "met" } else { "MISSED" }
+        );
+    }
+}
