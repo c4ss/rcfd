@@ -972,8 +972,8 @@ impl CavIter {
                 };
                 let q = &c.pressure;
                 eprintln!(
-                    "cavitation cost: corrector {corrector} re-linearisation {it}: {:.6} s = source {:.6} + assembly {:.6} + set-up {:.6} + iterations {:.6} ({}); hierarchies built {}, levels {:?}, stiff cells {}, difference {disc:.3e}",
-                    c.total, c.source, q.assembly, q.setup, q.iterate, q.iterations, q.built, q.levels, q.stiff_cells
+                    "cavitation cost: corrector {corrector} re-linearisation {it}: {:.6} s = source {:.6} + assembly {:.6} + set-up {:.6} + iterations {:.6} ({}); hierarchies built {}, levels {:?}, entries {:?}, stiff cells {}, difference {disc:.3e}",
+                    c.total, c.source, q.assembly, q.setup, q.iterate, q.iterations, q.built, q.levels, q.nonzeros, q.stiff_cells
                 );
                 costs.push(c);
             }

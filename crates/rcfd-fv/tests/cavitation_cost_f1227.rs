@@ -320,3 +320,52 @@ fn v1_the_part_that_makes_step_2_slow() {
     }
     assert!(share >= 0.5 && of_growth >= 0.5, "V1 {share} {of_growth}");
 }
+
+#[test]
+#[ignore = "heavy record of ADR 1482 amendment 3 (H4, H5): two steps of ADR 1192's venturi, about 2 min"]
+fn h4_h5_filling_and_cycle_work_of_the_levels() {
+    let (r, s) = two_steps("H", venturi::solver(0.40, |s| s.cavitation_cost = true));
+    println!("pressure solver {:?}", s.settings.pressure_solver);
+    let mut per_iteration = Vec::new();
+    for (i, r) in r.iter().enumerate() {
+        let c = &r.iter().rev().find(|c| c.pressure.built > 0).unwrap().pressure;
+        let fill: Vec<f64> = (c.levels.iter().zip(&c.nonzeros))
+            .map(|(&n, &z)| z as f64 / (n * n) as f64)
+            .collect();
+        let most = (c.levels.iter().zip(&fill))
+            .filter(|(n, _)| **n > 150)
+            .fold(0.0f64, |m, (_, f)| m.max(*f));
+        println!(
+            "H4 step {}: levels {:?}, entries {:?}, filling {fill:.3?}, largest above 150 unknowns {most:.4}",
+            i + 1,
+            c.levels,
+            c.nonzeros
+        );
+        let its = sum(r, |c| c.pressure.iterations as f64);
+        let work = sum(r, |c| {
+            let w: f64 = (c.pressure.nonzeros.iter().enumerate())
+                .map(|(l, &z)| (z << l) as f64)
+                .sum();
+            w * c.pressure.iterations as f64
+        });
+        per_iteration.push((work / its, split(r)[2] / its));
+        let idle: Vec<&CavCost> = r.iter().filter(|c| c.pressure.iterations == 0).collect();
+        println!(
+            "step {}: {} re-linearisations without a CG iteration, {:.3} s, {} of them built a hierarchy",
+            i + 1,
+            idle.len(),
+            idle.iter().map(|c| c.total).sum::<f64>(),
+            idle.iter().filter(|c| c.pressure.built > 0).count()
+        );
+    }
+    let (a, b) = (per_iteration[0], per_iteration[1]);
+    println!(
+        "H5: per CG iteration, work {:.4e} to {:.4e}, ratio {:.1}; time {:.3e} to {:.3e} s, ratio {:.1}",
+        a.0,
+        b.0,
+        b.0 / a.0,
+        a.1,
+        b.1,
+        b.1 / a.1
+    );
+}

@@ -110,6 +110,8 @@ pub struct PressureCost {
     pub built: usize,
     /// Unknowns of the AMG levels of the last pass, the coarsest (solved dense) last; empty without AMG.
     pub levels: Vec<usize>,
+    /// Stored entries of the operator of each of these levels.
+    pub nonzeros: Vec<usize>,
     /// Cells whose source slope is larger than ten times the rest of their diagonal.
     pub stiff_cells: usize,
 }
@@ -635,6 +637,7 @@ fn solve_pressure_inner(
                     if let Some(c) = cost.as_deref_mut() {
                         c.setup += lap(&mut clock);
                         c.levels = amg.level_sizes();
+                        c.nonzeros = (0..amg.n_levels()).map(|l| amg.level_operator(l).nnz()).collect();
                     }
                     cg(&pm.a, &pm.b, p, amg, &ctl.solver)
                 }),
@@ -654,6 +657,7 @@ fn solve_pressure_inner(
                     if let Some(c) = cost.as_deref_mut() {
                         c.setup += lap(&mut clock);
                         c.levels = amg.level_sizes();
+                        c.nonzeros = (0..amg.n_levels()).map(|l| amg.level_operator(l).nnz()).collect();
                     }
                     cg(&*csr, &pm.b, p, amg, &ctl.solver)
                 }),
