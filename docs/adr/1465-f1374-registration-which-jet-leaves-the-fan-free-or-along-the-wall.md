@@ -107,3 +107,21 @@ Everything named in ADR 1435 as not covered; three dimensions; a square frame, s
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-24): one more run, written while the registered runs were being made
+
+Known when this was written: `rest` ends in the free jet, `free` with its disturbance in the wall jet, `wall` in the wall jet, `rest/body` in the free jet, and the wall jet's exchange is at rest. `rest/disc` and the varied runs were not known. No limit is changed.
+
+In the plate the same disturbance that `free` got turns the free jet into a wall jet. `rest/body` got none, so it does not say whether a fan that stands free can be turned over in the same way. The designer's answer needs that.
+
+| Run | Start | Changed against `rest/body` |
+|---|---|---|
+| `rest/body/disturbed` | still air | from 1.0 to 1.2 s the disturbance of `free`: the radial speed of the profile raised by its axial speed |
+
+The end is judged from 3.5 s on by the same rule, 6 s at most. Made once.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| J9 `rest/body/disturbed`: which flow it ends in | ends still or repeating within 6 s; flow stated | the lead's (b), J1 | free jet | none | solution verification |
+
+If it ends in the wall jet, or in a flow between, the wall jet's static rise counts for the free-standing fan too, by the rule "reached". If it neither stands still nor repeats, the item is partial.
