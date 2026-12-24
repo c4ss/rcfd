@@ -16,8 +16,9 @@ The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1
  0. a workflow file whose change only moves the pinned version of actions (`uses: owner/repo@REF # comment` lines
     that differ after the `@` only; ADR 1236 D4) is placed without a Rust binary;
  0b. Cargo.lock: every binary of the crates that reach a package whose entry in it is new or changed (ADR 1519 D2); when that cannot be decided, rule 1;
- 1. a file of the select-everything list (Cargo.lock, a Cargo.toml, the toolchain files, .cargo/, .github/, the gate's and
-    the selector's scripts): ALL;
+ 1. a file of the select-everything list (Cargo.lock, a Cargo.toml, the toolchain files, .cargo/): ALL;
+ 1b. a file that drives the test run itself (DRIVERS: the gate's and the selector's scripts and workflows): SMOKE, a few quick
+    binaries which show that it still builds, runs, counts and reports (ADR 1519 D1);
  2. a file under a crate: every test binary (lib, bin, test) of that crate and of the crates that depend on it. Not for
     a file that is no `.rs` file, lies outside the crate's src/ in a crate without a build.rs, and has an own reader
     (ADR 1236 D1 to D3): a source of its own crate that names it from a crate's folder (`tests/data/x.json` beside
@@ -36,7 +37,7 @@ The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1
     names the file directly, every binary of the crate and of its dependents (ADR 1101). A folder read counts: a test
     that lists a folder reads every file in it;
  4. a file under docs/: rcfd-cli/docs_site;
- 5. a file under scripts/ or apps/studio-web/ is placed without a Rust binary: its tests are the script tests and the
+ 5. a file under scripts/, apps/studio-web/ or .github/ is placed without a Rust binary: its tests are the script tests and the
     Studio's `npm test`, which stay all-or-nothing;
  6. a file that rules 2, 4 and 5 do not place and that no source is found reading: ALL.
 The scan is a heuristic: a path built from parts that are not literals is not seen. The scheduled full gate is not
@@ -57,11 +58,14 @@ import push_main as pm  # noqa: E402  (the literals, the chains and the crate re
 ALL = "ALL"
 # rule 1: the select-everything list
 EVERYTHING_ROOT = ("Cargo.lock", "rust-toolchain", "rust-toolchain.toml")
-EVERYTHING_UNDER = (".cargo/", ".github/")
-EVERYTHING_FILES = ("scripts/gate_test.py", "scripts/gate_attribute.py", "scripts/gate_limits.tsv", "scripts/gate_limit_check.py",
-                    "scripts/gate_shards_check.py", "scripts/select_tests.py", "scripts/push_main.py", "scripts/adr_test_index.py")
+EVERYTHING_UNDER = (".cargo/",)
+# rule 1b: what drives the test run, and what is run for it; pr_check.py adds a mutation patch of one of these
+DRIVERS = re.compile(r"scripts/(?:gate_test|gate_attribute|gate_limit_check|gate_shards_check|select_tests|push_main|adr_test_index|"
+                     r"pr_check)\.py|scripts/gate_limits\.tsv|\.github/workflows/(?:gate[\w-]*|pr-check|mutations-weekly)\.yml")
+SMOKE = (("rcfd-core", "rcfd_core"), ("rcfd-particles", "breakup_momentum_f323"), ("rcfd-turb", "sst_true_seams_f1252"),
+         ("rcfd-cli", "docs_site"))
 # rule 5: placed without a Rust binary (their own tests run all together)
-PLACED_UNDER = ("scripts/", "apps/studio-web/")
+PLACED_UNDER = ("scripts/", "apps/studio-web/", ".github/")
 # the folders whose sources are read
 SCAN = ("crates", "scripts", "apps/studio-web/tests")
 MOD = re.compile(r"\bmod\s+(\w+)\s*;")
@@ -80,8 +84,7 @@ PIN = re.compile(r"""(\s*(?:-\s+)?uses:\s*["']?[\w.-]+/[\w./-]+)@[\w./-]+["']?(?
 
 def everything(f):
     """True when the file `f` is on the select-everything list (rule 1)."""
-    return (f in EVERYTHING_ROOT or f.rsplit("/", 1)[-1] == "Cargo.toml" or f.startswith(EVERYTHING_UNDER)
-            or f in EVERYTHING_FILES)
+    return f in EVERYTHING_ROOT or f.rsplit("/", 1)[-1] == "Cargo.toml" or f.startswith(EVERYTHING_UNDER)
 
 
 # ---------------------------------------------------------------- the scan (ADR 1072 D1, extended by ADR 1133 D3)
@@ -512,6 +515,9 @@ def select(files, model, srcs, unread=(), pins=(), lock=None):
             ok = ok and all(path == f"{pdir}/tests/{t['target']}.rs" for t in ts)
             hits = hits + ts
         return hits, ok and bool(hits)
+    for f in files:
+        if DRIVERS.fullmatch(f):
+            add([t for k in SMOKE for t in per.get(k[0], []) if t["binary"] == k[1]], f"{f} drives the test run")
     if lock is not None:
         add(with_dependents(sorted(lock)), "Cargo.lock changes a package this crate reaches")
     walkers = [(p, hits_of(p, crate_of_source(p), False)) for p in sorted(srcs) if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]

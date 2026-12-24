@@ -80,11 +80,15 @@ def test_binary(text):
     return f"{crate[1]}/{(test or crate)[1].replace('-', '_')}"
 
 
+# verified when a file that drives the test run changes (select_tests.DRIVERS, ADR 1519 D1): its test is one of SMOKE
+SMOKE_PATCH = "crates/rcfd-particles/tests/breakup_momentum_f323.mutation.patch"
+
+
 def select_patches(files, crates, patches, names=None):
     """The patches of `patches` ({path: text}) to verify for the changed `files`: in the diff, patching a changed file, or
     under a touched crate of `crates` (select_tests' model). With `names`, the selected test binaries, a patch chosen by its
-    crate alone needs its own among them (ADR 1517)."""
-    changed = set(files)
+    crate alone needs its own among them (ADR 1517). A file that drives the test run adds SMOKE_PATCH."""
+    changed = set(files) | ({SMOKE_PATCH} if any(map(st.DRIVERS.fullmatch, files)) else set())
     touched = set(pm.touched_crates(files, crates))
     out = []
     for p, text in sorted(patches.items()):
