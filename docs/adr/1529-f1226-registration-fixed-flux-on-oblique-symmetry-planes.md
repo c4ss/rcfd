@@ -168,3 +168,7 @@ WT, like Va, is recorded and does not change the verdict: the roadmap does not a
 K1 the off-diagonal part of `A_c` is dropped (R, WT). K2 `inlet_force_one_sided` is not read (V). K3 the VOF step takes `pressure_bc` with the planes open (P2, Q). K4 `plane_tensor_rau` is not read (W). K1, K2 and K3 are committed as patches, K4 is run only.
 
 The decision rule stands, with G1, G2, NR and NV added to the rows that **done** needs.
+
+### Row A3 (2026-12-24, hosted run 51634889753, commit d837288eb)
+
+nr 16 with 3 correctors: finite, but Courant 154, W missed. With 6: Courant 4.18e-2, W met, `E(16)` 2.770e-3. By the rule above the configuration has **6 correctors**, in every row of part B. The tests of part B are written and run after this line.
