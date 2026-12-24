@@ -3,8 +3,7 @@
   "adr": "1491",
   "item": "F-1238",
   "base": "aabbc2e367122f1f19e5c797cb442f4281cfac35",
-  "status": "partial",
-  "note": "ADR 1491, 2026-12-24, partial: a contiguous HDF5 data set without storage reads as its fill value (0x05, then 0x04) or zeros, up to 2^30 bytes (ADR 1345, on today's base). Two files that the HDF5 library 2.0.0 wrote confirm it: 18 of 18 data sets, which the reader refused before. A fill value marked undefined reads as zeros too, where the library gives none.",
-  "gap": "The row \"unallocated contiguous storage\" of C8 in hdf5_core_f014.rs asserts the old refusal; its removal is the one commit of the branch f1238-approved-row. Closes when that is merged.",
+  "status": "done",
+  "note": "ADR 1491, 2026-12-24, done: a contiguous HDF5 data set without storage reads as its fill value (0x05, then 0x04) or zeros, up to 2^30 bytes (ADR 1345, on today's base). Two files that the HDF5 library 2.0.0 wrote confirm it: 18 of 18 data sets, which the reader refused before. A fill value marked undefined reads as zeros too, where the library gives none.",
   "follow_ups": []
 }

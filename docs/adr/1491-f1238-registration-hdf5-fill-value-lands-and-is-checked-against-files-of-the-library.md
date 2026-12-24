@@ -96,3 +96,16 @@ Files of other writers, or of other versions of the library; a data set with ext
 > Status: partial until `f1238-approved-row` is merged, then done.
 
 The note is in `docs/roadmap/proposals/1491-F-1238.json`.
+
+## Addendum 2: results on `f1238-approved-row` (2026-12-24)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| K3, second branch | all pass | `hdf5_core_f014` 11 of 11; C8 has 9 of 9 rows | yes |
+| K4 | pass | format, clippy and `docs_site` pass; 608 patches apply on both branches; the proposal check passes | yes |
+
+ADR 1345 is here as it stands on `approved-stack-1223`. Its proposal `1345-F-1238.json` is not; 1491-F-1238.json takes its place, and the other has to go when that branch is merged.
+
+Size (agent), actual: done; 0; 0; 2; 111480 (the reading list; other reading was not counted)
+
+Decision by the registered rule: **done** once this branch is merged.
