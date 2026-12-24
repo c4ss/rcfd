@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1453",
+  "item": "F-787",
+  "base": "171f589b5121a19c245d086c3807910828347ffa",
+  "status": "done",
+  "note": "ADR 1453, 2026-12-24, done: in `scripts/adr_test_index.py --primary git` a file that no ADR registered beforehand has the ADR that decided its checks, else none: ADRs 0685, 0703 to 0705 and the later records 0706 to 0710 are no source, nor is a \"Test files\" note that says its ADR does not describe the file, and a header line copied from the index counts only where such a note confirms it. 13 files with 79 tests lose their primary (0685, 0123, 0704 or 0705) and no other test changes; the other two rules are equal byte for byte, and the attribution differs in the primary only.",
+  "follow_ups": []
+}
