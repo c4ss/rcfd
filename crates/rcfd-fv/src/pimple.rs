@@ -1520,6 +1520,9 @@ pub struct PimpleSolver {
     /// Set when the divergence guard stopped the run (ADR 0067); every later `step` returns at once. Cleared by `restore`
     /// and `reinitialise`.
     pub diverged: Option<Divergence>,
+    /// The guard's record of the trial with which the last sub-iterated or strongly coupled step failed because its flow was
+    /// not finite; the step has put the solver back since, `diverged` too. The next such step clears it (F-1358, ADR 1437).
+    pub trial_divergence: Option<Divergence>,
     /// Every estimate of the pressure-lag check (ADR 0073 B4).
     pub lag_estimates: Vec<LagWarning>,
     /// Estimates of the pressure-lag check with `rho >= 1` made in `Warn` mode.
@@ -1641,6 +1644,7 @@ impl PimpleSolver {
             closure: Default::default(),
             fs_q: Vec::new(),
             diverged: None,
+            trial_divergence: None,
             lag_estimates: Vec::new(),
             lag_warnings: Vec::new(),
             correctors: CorrectorRecord::default(),
@@ -1688,6 +1692,7 @@ impl PimpleSolver {
             closure: Default::default(),
             fs_q: self.fs_q.clone(),
             diverged: None,
+            trial_divergence: None,
             lag_estimates: Vec::new(),
             lag_warnings: Vec::new(),
             correctors: CorrectorRecord::default(),

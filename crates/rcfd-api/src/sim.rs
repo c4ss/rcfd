@@ -1561,6 +1561,8 @@ pub struct Simulation {
     steady_guard: Option<rcfd_fv::simple::SteadyGuard>,
     /// The first trip of the steady divergence guard (the run-control driver ends the run on it).
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
+    /// The guard's record of the coupled step that ended the run because its flow was not finite (F-1358, ADR 1437).
+    trial_diverged: Option<rcfd_fv::pimple::Divergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
     /// Whether a steady run stands without having settled (F-1350, ADR 1426).
@@ -2906,6 +2908,7 @@ impl Simulation {
             failure: None,
             steady_guard,
             steady_diverged: None,
+            trial_diverged: None,
             growth: Default::default(),
             standing: Default::default(),
             range: Default::default(),
@@ -3624,6 +3627,7 @@ impl Simulation {
     pub fn diverged(&self) -> bool {
         self.range_stop
             || self.steady_diverged.is_some()
+            || self.trial_diverged.is_some()
             || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
     }
 
@@ -3723,7 +3727,7 @@ impl Simulation {
         let Engine::Transient(s) = &self.engine else {
             return None;
         };
-        let d = s.diverged.as_ref()?;
+        let d = s.diverged.as_ref().or(self.trial_diverged.as_ref())?;
         let kind = match d.quantity {
             "courant" => "courant",
             "lag amplification" => "lag_amplification",
@@ -5201,6 +5205,11 @@ impl Simulation {
                 };
                 if let (Some(c), Some((dtp, target))) = (&mut self.timectl, planned) {
                     c.finish(s, dtp, target);
+                }
+                // F-1358, ADR 1437 D2: the coupled step has put the solver back; its error says where, the guard says what
+                if let (Some(d), Some(e)) = (s.trial_divergence.take(), &mut udf_error) {
+                    *e = format!("{e}; {}", d.message(Some(s.geom.mesh.cell_centres())));
+                    self.trial_diverged = Some(d);
                 }
                 if let Some(d) = &s.diverged {
                     // divergence guard (ADR 0067): the run stops with a located message
