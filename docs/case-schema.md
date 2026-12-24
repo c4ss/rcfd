@@ -3397,6 +3397,7 @@ The model:
 | `multiphase.curvature` | "height_function" | interface curvature: `height_function` = height functions on a uniform axis-aligned Cartesian mesh with the CSF estimator on any other mesh, without surface tension and near under-resolved interfaces (ADR 0106, 0108); `csf` = the CSF estimator everywhere (before ADR 0114) |
 | `multiphase.viscous_stress` | "full" | `full` = `div(mu (grad u + grad u^T))`, the transposed part explicit, non-zero at the viscosity jump (ADR 0103); `laplacian` = `div(mu grad u)` only (before ADR 0114) |
 | `multiphase.pressure_amg` | "auto" | algebraic multigrid for the pressure solve: `auto` = on above 2000 cells, `on`, `off`; set `off` for a cavitating venturi, see [the run time there](#wave-29b-multiphasemixture-and-multiphasecavitation-f-127-adr-0056) (F-1393, ADR 1499). An error with `linear_solver.device = "cuda"`. At `auto` it enters neither the case hash nor the written case text |
+| `multiphase.pressure_amg_dominant_rows_out` | false | the multigrid leaves cells whose diagonal outweighs their connections out of its coarser levels, the other way to run a cavitating venturi, see [the run time there](#wave-29b-multiphasemixture-and-multiphasecavitation-f-127-adr-0056) (F-1400, ADR 1509). An error with `pressure_amg = "off"` or `linear_solver.device = "cuda"`; no effect with `"auto"` and at most 2000 cells. At `false` it enters neither the case hash nor the written case text |
 | `multiphase.component_diagonal` | "corrected" | `corrected` = `HbyA` consistent with the component diagonals (ADR 0103); `averaged` = mean diagonal only (before ADR 0114) |
 | `multiphase.initial.shape` | "unset" | `box` (`box_min`, `box_max`), `sphere` (`centre`, `radius`), `half_space` (`normal`, `point`: the side `n . (x - point) <= 0`); required |
 | `multiphase.initial.inside` | "phase_1" | which phase fills the shape; the other fills the rest |
@@ -3563,6 +3564,10 @@ hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81
 without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). Without the key a case file
 switches AMG on above 2000 cells. A venturi case on the same mesh, read from a file, took 25 s for two steps so and
 1.1 s with `"off"` (ADR 1499).
+
+With `multiphase.pressure_amg_dominant_rows_out = true` the multigrid can stay on: it leaves the cells with the steep
+source out of its coarser levels, and on the wedge venturi the step then took 0.8 to 1.1 s on the machines where it took 88
+to 116 s, with the same pressure to 5e-11 (ADR 1492).
 
 The vapour fraction never leaves `[alpha_floor, 1]`, `alpha_floor = x_0/(1 + x_0)` (every cell starts with the nuclei).
 The phase fraction is transported in advective form (`alpha_t + div(alpha phi) - alpha div phi`) when cavitation is on.

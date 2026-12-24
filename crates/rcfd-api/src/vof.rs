@@ -21,6 +21,8 @@ const UNSET: f64 = -1.0;
 
 /// The AMG of the pressure solve (F-1393, ADR 1499).
 const PRESSURE_AMG: &str = "multiphase.pressure_amg";
+/// Its coarser levels without the dominant rows (F-1400, ADR 1509).
+const DOMINANT_ROWS_OUT: &str = "multiphase.pressure_amg_dominant_rows_out";
 
 fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
@@ -75,6 +77,13 @@ pub fn schema() -> Schema {
             "pressure_amg",
             Schema::enumeration("auto", &["auto", "on", "off"])
                 .doc("Algebraic multigrid as the preconditioner of the two-phase pressure solve (F-1393, ADR 1499): auto = on above 2000 cells (default), on, off = incomplete Cholesky. Set off for a cavitating venturi: the slope of the cavitation source makes the multigrid hierarchy dense and a step about a hundred times slower (ADR 1482)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "pressure_amg_dominant_rows_out",
+            Schema::boolean(false)
+                .doc("The multigrid of the two-phase pressure solve leaves rows whose diagonal is at least twice the sum of their connections out of its coarser levels (F-1386, F-1400, ADRs 1492 and 1509). For a cavitating venturi, whose multigrid is a hundred times slower without it. No effect where the multigrid is off")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -148,6 +157,21 @@ fn waves_schema() -> Schema {
 /// Settings checks (no mesh needed).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // ADR 1509 D2: the key where nothing reads it
+    if get_b(case, DOMINANT_ROWS_OUT) {
+        let unused = if !enabled(case) {
+            Some("only used with multiphase.enabled = true")
+        } else if get_s(case, PRESSURE_AMG) == "off" {
+            Some("not used with multiphase.pressure_amg = \"off\", which has no multigrid")
+        } else if get_s(case, "linear_solver.device") == "cuda" {
+            Some("not used with linear_solver.device = \"cuda\", whose pressure solve has its own preconditioner (linear_solver.preconditioner)")
+        } else {
+            None
+        };
+        if let Some(why) = unused {
+            out.push(d(DOMINANT_ROWS_OUT, why));
+        }
+    }
     // ADR 1499 D2: the key where nothing reads it
     if get_s(case, PRESSURE_AMG) != "auto" {
         if !enabled(case) {
@@ -887,6 +911,7 @@ impl VofState {
             s.pressure_solver.max_iter = pi as usize;
         }
         s.linear = crate::linsolver::options(case);
+        s.linear.amg_dominant_rows_out = get_b(case, DOMINANT_ROWS_OUT);
         let wp = |k: &str| format!("multiphase.waves.{k}");
         let mp = |k: &str| format!("multiphase.mass_transfer.{k}");
         let model = get_s(case, &mp("model"));
