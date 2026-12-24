@@ -1,0 +1,35 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/graphics-lock-f1382.spec.ts --project=electron
+diff --git a/apps/studio-web/src/main/index.ts b/apps/studio-web/src/main/index.ts
+index fd6a0cee9..533e2d06b 100644
+--- a/apps/studio-web/src/main/index.ts
++++ b/apps/studio-web/src/main/index.ts
+@@ -706,7 +706,7 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
+  */
+ function destroyIfHeld(windows: readonly BrowserWindow[]): void {
+   setTimeout(() => {
+-    for (const w of windows) if (!w.isDestroyed()) w.destroy();
++    void windows;
+   }, CLOSE_ACK_MS);
+ }
+ 
+diff --git a/apps/studio-web/src/renderer/field/FieldCanvas.tsx b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
+index 8cf68a697..15f36927c 100644
+--- a/apps/studio-web/src/renderer/field/FieldCanvas.tsx
++++ b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
+@@ -30,7 +30,6 @@ import { clipPlane, type Cut } from './derived.js';
+ import type { EngineCut, EngineIso } from './glb.js';
+ import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, gridEdges } from './surface.js';
+ import { drawOnDemand } from '../ui/onDemand.js';
+-import { workDone } from '../ui/workDone.js';
+ import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Axis, type Vec3 } from './camera.js';
+ import type { PreparedSurface } from './prepare.js';
+ import type { SharedCamera } from './sharedCamera.js';
+@@ -153,7 +152,7 @@ function gpuQueue(r: THREE.WebGPURenderer): { onSubmittedWorkDone(): Promise<voi
+ /** Resolves when the GPU has finished the work submitted so far: the queue on WebGPU, a fence polled per frame on WebGL 2. */
+ async function finished(r: THREE.WebGPURenderer): Promise<void> {
+   const q = gpuQueue(r);
+-  if (q) return workDone(q); // F-1382: the queue is kept until its answer has come
++  if (q) return q.onSubmittedWorkDone();
+   const gl = (r.backend as unknown as { gl?: WebGL2RenderingContext }).gl;
+   if (!gl) return;
+   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
