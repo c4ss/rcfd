@@ -774,7 +774,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1367](1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md) | F-1267 registration: the opt-in that brings the C-grid fan passages below 70 degrees exists already, and the lower bound on a 120 mm fan | REGISTERED | 2026-12-22 | 4 | F-1267 | done |
 | [1368](1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md) | F-1300 registration: fan passage seams that match with an offset along the seam | REGISTERED | 2026-12-22 | 2 | F-1300 | done |
 | [1399](1399-f1325-registration-a-first-cell-height-that-fits-the-tip-gap.md) | F-1325 registration: mesh.fan names a first cell height that fits when the wall layers do not fit the tip gap | REGISTERED | 2026-12-23 | 1 | F-1325 | done |
-| [1405](1405-f1328-registration-the-default-tet-mesh-keeps-its-quality-limit.md) | F-1328 registration: the default tet mesh keeps its quality limit on every system | REGISTERED | 2026-12-23 | 3 | F-1328 | todo |
+| [1405](1405-f1328-registration-the-default-tet-mesh-keeps-its-quality-limit.md) | F-1328 registration: the default tet mesh keeps its quality limit on every system | REGISTERED | 2026-12-23 | 4 | F-1328 | todo |
 | [1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md) | F-1319 registration: counts for the offset-seam fan passage | REGISTERED | 2026-12-23 | 1 | F-1319 | todo |
 
 ## Post-processing and output (4)
