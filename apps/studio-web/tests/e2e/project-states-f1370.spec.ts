@@ -214,7 +214,9 @@ test('H4: a page whose renderer is gone: states go on, the main process answers,
     const c = BrowserWindow.getAllWindows()[0]!.webContents;
     return new Promise<void>((gone) => {
       c.once('render-process-gone', () => gone());
-      c.forcefullyCrashRenderer();
+      // not forcefullyCrashRenderer(): where the system writes a core dump of it (hosted Ubuntu), the renderer is not gone
+      // for more than 40 s, and Electron is not told that it has crashed (ADR 1475, addendum 3)
+      process.kill(c.getOSProcessId(), 'SIGKILL');
     });
   });
   for (let i = 0; i < 5; i++) {
