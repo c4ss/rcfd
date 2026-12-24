@@ -1505,7 +1505,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 |  |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 |  |
 | [1471](1471-f1380-registration-bdf2-with-central-convection.md) | F-1380 registration: BDF2 with central convection at a small viscosity grows | REGISTERED | 2026-12-24 | 1 |  |
-| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 1 |  |
+| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 2 |  |
 | [1477](1477-f1383-registration-the-surface-remesher-leaves-no-three-points-in-a-line.md) | F-1383 registration: the surface remesher leaves no triangle of three points in a line | REGISTERED | 2026-12-24 | 1 |  |
 | [1484](1484-f1384-registration-sa-destruction-term-with-the-derivative-of-fw.md) | F-1384 registration: an opt-in linearisation of the SA destruction term with the derivative of fw | REGISTERED | 2026-12-24 | 1 |  |
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 |  |

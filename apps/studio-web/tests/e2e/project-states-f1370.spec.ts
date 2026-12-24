@@ -4,6 +4,8 @@
 // after it came (the title of the canvas changes, nothing is made anew: amendment 6): a state drawn in slices (startTransition) is put off by the next one, but not for ever.
 // H4: the main process sends states to a page that is reloading, or whose renderer is gone, without waiting for it, and
 // the application still ends.
+// Not covered: a renderer that crashes while the system writes a core dump of it (hosted Ubuntu). It is not gone for more
+// than 40 s then, and the Studio does not learn of the crash (ADR 1475, addendum 3; F-1402). H4 ends it by SIGKILL.
 //
 // The states are the engine's own: quick-start with a canvas shown by show_view, as canvas-f977.spec.ts does it.
 // Its panels need no graphics: a view thrown away while it makes its WebGPU renderer can stop the page inside Chromium
@@ -215,7 +217,7 @@ test('H4: a page whose renderer is gone: states go on, the main process answers,
     return new Promise<void>((gone) => {
       c.once('render-process-gone', () => gone());
       // not forcefullyCrashRenderer(): where the system writes a core dump of it (hosted Ubuntu), the renderer is not gone
-      // for more than 40 s, and Electron is not told that it has crashed (ADR 1475, addendum 3)
+      // for more than 40 s, and Electron is not told that it has crashed (ADR 1475, addendum 3; F-1402)
       process.kill(c.getOSProcessId(), 'SIGKILL');
     });
   });
