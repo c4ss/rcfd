@@ -320,3 +320,25 @@ Hosted Windows run 51580814046, a selected run of 101 test binaries (the edited 
 **SV305.** With the flip, `[mesh.adapt]`, periodic patches and moving meshes take `corrected`. The rule went on to say that it is refused there and gave no fix. Now only `solver.consistent_correctors.component_diagonal = false`, written out, counts as a refusal, and the warning names that setting. K4 checks this row, and `[mesh.adapt]` moves to the cases with a fix; K4b expects the fix between periodic patches too. No limit changes.
 
 Mutations, hosted run 51580894605: 5 of 5 caught (both of F-366, the one of the flip, F-1380's and SV305's). The five tests they turn red pass without the mutation in the run above.
+
+## Addendum 3 (2026-12-24): results of the flip on batch 20
+
+The default is `corrected` on this branch. All runs below are hosted.
+
+**Checks of amendment 3.** K1, K2, K3, K5 and K6 are met and run in the gate. **K4 is missed** (4.2e-4 and 7.8e-4 of the largest velocity, limit 2e-8; amendment 4 has the reason) and stays an ignored record, as does **O1** (3.0e-3 against 1e-10, addendum 1: the set-up of the overset plug is not exact with either value).
+
+| Run | What | Result |
+| --- | --- | --- |
+| 51580814046, Windows, 192ea746b | 101 test binaries: the edited ones and those that batch 20 added or changed | 698 passed, 5 failed (amendment 6) |
+| 51590882089, Windows, 1826a46b1 | the binaries of the five, SV305 on the command line, the unit tests of rcfd-api, `baseline_hashes` | 213 passed, 1 failed: the row of `axial_fan_cgrid` |
+| 51590886078, Windows, 0ae6ec8e6 | the two tests that now write `averaged`, default unchanged | 11 passed |
+| 51594970525, Windows, 5752c4acf | the row of `axial_fan_cgrid`, a test on a gate branch | exactly one setting differs, and with `solver.component_diagonal` set back the settings, toml, json and mesh hashes are batch 20's |
+| 51594974554, Linux, 1826a46b1 | the edited tests | 437 passed, 8 failed |
+| 51601828708, Linux, 0ae6ec8e6 | the binaries of the eight, default unchanged | seven of the eight fail there too |
+| 51580894605, Windows | five mutation patches | 5 of 5 caught |
+
+**The row** now holds settings 7a3485270da41451, toml 2a1df49e9cf85f25, json 523d1edc6a8a87cb and mesh 301c95cd01e05077. It and rows k4 and k4b of `symmetry_sink_f1223.rs` rest on the maintainer's answer of 2026-12-24, item 80. The approved text of items 32 and 40 is unchanged in every other test file.
+
+**Linux.** Six of the seven are on the list of records that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`). The seventh, b0 of `consistent_corrector_keys_f366.rs`, is not on it: the hash of its fields was recorded on Windows, and Linux gives another one, the same with and without the flip. The eighth was the row above; that test does not compare meshes on Linux.
+
+**Not proven.** No full gate has run with the flip on batch 20. The last one with the flip was on the tree of batch 19 (51308874689). A test that is neither edited here nor changed in batch 20 since b29d1dccf, but that another merge has changed in its result, would not have shown. The ignored tests did not run.
