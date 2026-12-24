@@ -530,7 +530,7 @@ fields of the step before. Use `non_orthogonal_correctors = 6`, or two with
 `[mesh.sliding.pressure] conservative_non_orth_flux = true`. Force reports on a deforming wall do not contain the wall's own
 acceleration.
 
-With thin layers between `symmetry` planes set `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 the default
+With thin layers between `symmetry` planes keep the default `solver.component_diagonal = "corrected"`: on one layer of thickness 0.1 `averaged`
 is off by 4 percent of the wall speed for the breathing cylinder, the corrected form by 0.9 percent. A generator mesh and the same mesh imported from
 a file agree to `1e-12`, whatever the displacement (ADR 1297).
 

@@ -245,7 +245,9 @@ fn bits(s: &Simulation) -> Vec<u64> {
 /// J and M of ADR 1340 for keep alone and for both options, on NAc's flow with the rotor turned by `angle`, which starts from rest at
 /// 0.4 s.
 fn pulses(angle: &str, dt: f64) -> [[f64; 2]; 2] {
-    let setup = vortex(false, dt).with(&turned_by(angle));
+    let mut setup = vortex(false, dt).with(&turned_by(angle));
+    // ADR 1292 recorded these numbers with the default of its day
+    setup.alg = "algorithm = \"piso\"\ncomponent_diagonal = \"averaged\"";
     let mut runs = [[false; 2], KEEP, BOTH].map(|o| with(o, &setup));
     let last_rest = (0.4 / dt).round() as usize;
     let pressures = |runs: &[Simulation; 3]| [0, 1, 2].map(|i| runs[i].field("p").unwrap());

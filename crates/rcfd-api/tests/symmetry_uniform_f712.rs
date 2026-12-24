@@ -198,7 +198,7 @@ fn a1_frozen_join_symmetry_planes_corrected_diagonal_keeps_the_uniform_flow() {
 /// slope of the drag `-k U`.
 #[test]
 fn a2_a3_frozen_join_default_diagonal_is_a_drag() {
-    let mut sim = sim_of(&text(PAIR, "", "symmetry", ""));
+    let mut sim = sim_of(&text(PAIR, "", "symmetry", "component_diagonal = \"averaged\""));
     sim.step();
     assert!(sim.failure().is_none(), "{:?}", sim.failure());
     let (du, dp, at) = deviation(&sim);
@@ -230,7 +230,7 @@ fn a4_frozen_join_zero_gradient_planes_keep_the_uniform_flow() {
 /// A5, A6: UA (conformal annulus, symmetry planes, the default diagonal) after one step.
 #[test]
 fn a5_a6_conformal_annulus_default_diagonal_misses_in_a_wall_cell() {
-    let mut sim = sim_of(&text(CONFORMAL, "", "symmetry", ""));
+    let mut sim = sim_of(&text(CONFORMAL, "", "symmetry", "component_diagonal = \"averaged\""));
     sim.step();
     assert!(sim.failure().is_none(), "{:?}", sim.failure());
     let (du, dp, at) = deviation(&sim);

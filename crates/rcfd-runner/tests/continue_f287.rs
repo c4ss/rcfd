@@ -286,7 +286,11 @@ fn r1(name: &str, registered: bool) {
         .map(String::as_str)
         .collect();
     sk.sort_unstable();
-    assert_eq!(sk, ["mem_mb", "priority", "set", "threads"], "{rec}");
+    assert_eq!(
+        sk,
+        ["mem_mb", "numeric_defaults", "priority", "set", "threads"],
+        "{rec}"
+    );
     let sd = p.start_event(&d);
     assert_eq!(sd["info"]["continue_from"], Value::Null, "{sd}");
     assert!(sd["info"].get("max_steps").is_none(), "{sd}");

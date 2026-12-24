@@ -778,7 +778,8 @@ velocity = "symmetry"
 
 #[test]
 fn k4_where_corrected_is_refused() {
-    let consistent = channel(SYMMETRY, PISO, "") + "\n[solver.consistent_correctors]\nenabled = true\n";
+    let consistent =
+        channel(SYMMETRY, PISO, "") + "\n[solver.consistent_correctors]\nenabled = true\ncomponent_diagonal = false\n";
     let adapt = channel(SYMMETRY, STEADY, "") + "\n[mesh.adapt]\ncycles = 1\n";
     let overset = r#"[mesh]
 generator = "box_2d"
@@ -818,11 +819,8 @@ convection = "central"
 dt = 0.005
 end_time = 1.0
 "#;
-    let rows = [
-        ("solver.consistent_correctors.enabled", consistent),
-        ("[mesh.adapt]", adapt),
-    ];
-    for (by, text) in &rows {
+    {
+        let (by, text) = ("solver.consistent_correctors.component_diagonal = false", &consistent);
         assert!(!accepted(&with(text, "corrected")), "K4 {by}: corrected is accepted");
         let w = warning(&with(text, "averaged")).unwrap_or_else(|| panic!("K4 {by}: silent"));
         println!("K4 {by}: {}", w.message);
@@ -830,17 +828,16 @@ end_time = 1.0
         assert!(w.message.contains(&format!("is refused with {by}")), "K4 {by}");
         assert!(!w.message.contains("Set solver"), "K4 {by}");
     }
-    // an overset case takes the corrected diagonal since F-738 (ADR 1386): the warning has the fix
-    assert!(
-        accepted(&with(overset, "corrected")),
-        "K4 [mesh.overset]: corrected is refused"
-    );
-    let w = warning(&with(overset, "averaged")).expect("K4 [mesh.overset]: silent");
-    assert!(w.fix.is_some() && w.message.contains("Set solver"), "K4 [mesh.overset]");
+    // overset and adapted cases take the corrected diagonal since F-738 (ADR 1386): the warning has the fix
+    for (what, text) in [("[mesh.overset]", overset), ("[mesh.adapt]", adapt.as_str())] {
+        assert!(accepted(&with(text, "corrected")), "K4 {what}: corrected is refused");
+        let w = warning(&with(text, "averaged")).unwrap_or_else(|| panic!("K4 {what}: silent"));
+        assert!(w.fix.is_some() && w.message.contains("Set solver"), "K4 {what}");
+    }
 }
 
-/// K4b (amendment 3): with `component_diagonal = true` the consistent correctors take the corrected diagonal, but not between
-/// periodic patches; the warning says what holds.
+/// K4b (amendment 3): with `component_diagonal = true` the consistent correctors take the corrected diagonal, since ADR 1386 also
+/// between periodic patches; the warning says what holds.
 #[test]
 fn k4b_consistent_correctors_that_accept_corrected() {
     let table = "\n[solver.consistent_correctors]\nenabled = true\ncomponent_diagonal = true\n";
@@ -851,17 +848,15 @@ fn k4b_consistent_correctors_that_accept_corrected() {
         let b = a + 1 + periodic[a + 1..].find("\n[").unwrap() + 1;
         periodic.replace_range(a..b, "");
     }
-    for (what, text, takes) in [("open", open, true), ("periodic", periodic, false)] {
+    for (what, text) in [("open", open), ("periodic", periodic)] {
         assert!(
             accepted(&with(&text, "averaged")),
             "K4b {what}: the case itself is refused"
         );
-        assert_eq!(accepted(&with(&text, "corrected")), takes, "K4b {what}");
+        assert!(accepted(&with(&text, "corrected")), "K4b {what}");
         let w = warning(&with(&text, "averaged")).unwrap_or_else(|| panic!("K4b {what}: silent"));
         println!("K4b {what}: {}", w.message);
-        assert_eq!(w.fix.is_some(), takes, "K4b {what}");
-        let by = "is refused with solver.consistent_correctors.enabled";
-        assert_eq!(w.message.contains(by), !takes, "K4b {what}");
+        assert!(w.fix.is_some() && !w.message.contains("is refused with"), "K4b {what}");
     }
 }
 

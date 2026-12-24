@@ -247,7 +247,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !case.tree.names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
-    let options: [(bool, &str, &str); 11] = [
+    let options: [(bool, &str, &str); 10] = [
         (
             vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
             "physics.body_force",
@@ -297,11 +297,6 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             get_s(case, "solver.residual_norm") != "reference",
             "solver.residual_norm",
             "a residual norm other than reference",
-        ),
-        (
-            get_s(case, "solver.component_diagonal") == "corrected",
-            "solver.component_diagonal",
-            "the corrected component diagonal",
         ),
     ];
     for (on, path, what) in options {

@@ -116,7 +116,7 @@ fn particle_files_hash(dir: &Path) -> (u64, Vec<String>) {
 }
 
 /// ADR 0208 R8: the settings content hash of case TC on main d953cd6 (a settings hash has no platform value).
-const R8: u64 = 0xfcb3_9f54_9396_9989;
+const R8: u64 = 0x697f_57c5_5c9c_dd27;
 
 /// ADR 0208 R9: FNV-1a 64 of the names and bytes of the particle output files of case TCR through the run path on main
 /// d953cd6 (Windows; the flow and the particles call `exp`, whose last bits may differ elsewhere, ADR 0137).
