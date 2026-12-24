@@ -6,8 +6,16 @@ use rcfd_api::sim::Simulation;
 
 const KEY: &str = "solver.central_implicit";
 
+/// A cavity of 12 x 12 cells with a moving lid.
 fn text(solver: &str, tables: &str) -> String {
-    format!("[mesh]\ngenerator = \"cavity\"\nnx = 12\nny = 12\n[physics]\nnu = 1e-4\n[solver]\n{solver}\n{tables}")
+    let walls: String = (["xmin", "xmax", "ymin", "ymax"].iter())
+        .map(|w| {
+            let speed = if *w == "ymax" { "1.0" } else { "0.0" };
+            format!("[boundaries.{w}]\nvelocity = \"fixed\"\nvelocity_value = [{speed}, 0.0, 0.0]\n")
+        })
+        .collect();
+    let mesh = "[mesh]\ngenerator = \"box_2d\"\nnx = 12\nny = 12\n[physics]\nnu = 1e-4\n";
+    format!("{mesh}{walls}[solver]\n{solver}\n{tables}")
 }
 
 fn parse(text: &str) -> Case {

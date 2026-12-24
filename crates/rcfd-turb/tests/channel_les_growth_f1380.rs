@@ -1,5 +1,7 @@
 //! F-1380 (ADR 1471 C1): the channel LES set-up of ADR 1183 (`f207_channel_les.rs`; `piso`, BDF2, central, WALE) on 128 x 16 x 8
-//! cells grows and stops at Courant numbers below 1; with `PimpleSettings::central_implicit` it runs on.
+//! cells grows from Courant numbers below 1 on and stops; with `PimpleSettings::central_implicit` it runs on.
+
+mod common;
 
 use common::sgs::ctx;
 use rcfd_fv::bc::{FixedValue, Profile};
@@ -7,12 +9,11 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::pimple::{PimpleSettings, PimpleSolver};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
-use rcfd_mesh::gen::{axis_coords, box_mesh, Grading};
+use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_turb::synthetic_inflow::{InflowBc, InflowSpec, SyntheticInflow};
 use rcfd_turb::{create_model, TurbulenceModel};
 use std::f64::consts::PI;
 use std::sync::Arc;
-use std::time::Instant;
 
 const RE_TAU: f64 = 178.12;
 const NU: f64 = 1.0 / RE_TAU;
@@ -20,7 +21,6 @@ const DT: f64 = 0.005;
 const LX: f64 = 8.0 * PI;
 const LZ: f64 = 0.5 * PI;
 const RATIO: f64 = 16.2272;
-const FULL: [usize; 3] = [128, 64, 32];
 
 /// Reichardt's profile (reference-data line 152).
 fn reichardt(yp: f64) -> f64 {
