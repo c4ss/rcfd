@@ -1,0 +1,88 @@
+# Every committed mutation patch, once a week on main (ADR 1517, F-1405): a pull request verifies only the patches its change
+# can reach (pr-check.yml), so what that selection leaves out is found here. The logic and the shards are
+# scripts/pr_check.py's. About 12 to 13 job hours. A patch not caught makes its shard red and is named on the run's page.
+name: Weekly committed mutations
+
+on:
+  schedule:
+    # Saturdays 14:00 UTC; runs on main only. The weekly gate of 05:00 has ended by 10:45 even at its limit, the daily one by 09:20,
+    # and this one by 20:00, before the next daily gate of 02:00.
+    - cron: "0 14 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutations-weekly-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  RUST_GATE_TOOLCHAIN: "1.99.0"
+  RUST_TEST_THREADS: "3"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      mutation_shards: ${{ steps.p.outputs.mutation_shards }}
+      patch_digest: ${{ steps.p.outputs.patch_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: p
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 scripts/pr_check.py every | tee -a "$GITHUB_OUTPUT"
+
+  mutations:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.mutation_shards) }}
+    name: mutations, shard ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 340
+    env:
+      SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+      DIGEST: ${{ needs.plan.outputs.patch_digest }}
+      STUDIO_NODE_VERSION: "22.19.0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+      # Some script tests import yaml; without it their patches would count as caught (ADR 1517, amendment 1).
+      - run: python -m pip install pyyaml==6.0.3
+      # A Studio patch's command builds and tests the packaged Studio: the engine and npm ci first, as ci.yml's studio job.
+      - if: matrix.studio
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.STUDIO_NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/studio-web/package-lock.json
+      - if: matrix.studio
+        run: |
+          cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
+          cargo build --release --locked -p rcfd-api --example f447_bench
+          cd apps/studio-web && npm ci
+      - name: committed mutations (scripts/pr_check.py, push_main.verify_patch)
+        run: |
+          set -o pipefail
+          python scripts/pr_check.py mutations --every --shard "$SHARD" --digest "$DIGEST" | tee "$RUNNER_TEMP/mutations.log"
+      - name: summary
+        if: always()
+        # Only the check's own lines: the tests' output of many patches is over the 1 MiB a step's summary may have.
+        run: |
+          grep "^pr_check:" "$RUNNER_TEMP/mutations.log" >> "$GITHUB_STEP_SUMMARY" || true
+          # the patches not caught, by name, as errors on the run's page
+          sed -n 's/^pr_check: .* mutations caught; not: /::error::mutation patches not caught: /p' "$RUNNER_TEMP/mutations.log" || true
