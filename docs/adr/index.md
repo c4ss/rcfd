@@ -1166,7 +1166,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
-## Records with no item in the file name (313)
+## Records with no item in the file name (314)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1483,3 +1483,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 |  |
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 |  |
 | [1466](1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md) | F-1375 registration: an offset-seam fan mesh that does not depend on the last digit of its inputs | REGISTERED | 2026-12-24 | 1 |  |
+| [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 |  |
