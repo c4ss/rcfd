@@ -160,3 +160,13 @@ V1 now compares kept and rebuilt preconditioners at depth 4, as the route runs.
 ## Sources read (2026-12-24)
 
 arXiv:1810.08494v1, from the PDF at `https://arxiv.org/pdf/1810.08494`: the introduction, section 2 with Algorithm 2.2 and theorem 2.4, the head of section 4, section 5. No other source is used.
+
+## Addendum 3 (2026-12-24): T1 gives 0.531
+
+T1, run 51639475915, one job (AMD EPYC 9V74), one round, the code of 9aa69ce8e; CPU seconds on 1 thread: old route 38.95 (118 steps), base 37.56 (118), new 20.67 (**97 steps**), default 17.16 in the base and 17.31 in the new code, equal digests. New over old **0.531**, new over base 0.550, coupled over default 1.19. The limit 0.5 would be missed, and 0.45, from which the registered jobs may start, is not reached. The steps fell from 123 to 97 only; the estimate was 50.
+
+In the same job U1, V1 and V2 passed and MU1 to MU4 were each caught by the named test.
+
+## Amendment 4 (2026-12-24): P1, the profile of the accelerated route
+
+Written before the run. **P1, recorded and not judged:** P0 again on the code of 9aa69ce8e, with these additions in the copy on the gate branch: for every outer iteration the norm of the residual `G(x) - x`, the gain of the least squares (what is left of it over its norm), the coefficients and whether the history was dropped. And, for the cost of a linear iteration, at outer iterations 10, 30 and 60 the same linear system is solved again from the same start with a restart length of 40 and of 100, printing iterations and seconds; these extra solves do not enter the run.
