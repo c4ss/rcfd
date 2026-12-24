@@ -70,3 +70,42 @@ Done when every row is met, every mutation is caught and no existing test change
 ## Not covered
 
 `mesh.partition`, `mesh.inflate`, `mesh.refine` and `run.check` build without a limit before the build; so do the project tools (`check_case_mesh`, `preview_mesh`, `build_mesh`, `edit_case`). A mesh without a count is still built.
+
+## Addendum 1: results (2026-12-24)
+
+Release profile, Windows, 2 build jobs and 2 test threads.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | the diagnostic of D3, after a semantic fault if there is one | as stated, nothing of the canary's own fault | yes |
+| C1 | 1004, `mesh has 110 cells, limit is 100` | as stated | yes |
+| C2 | the report at 320; 1004 with 320 at 319 | as stated, for runs of 352 and 288 cells | yes |
+| F1 | 6 cells at limit 6; 1004 with 6 at limit 5 | as stated | yes |
+| D1 | 1004 and no new file; written with its mesh; written | as stated | yes |
+| E1 | equal bytes | 48 of 48 replies of `rcfd serve`, 14 of 14 of `rcfd-mcp` and 5 of 5 case files equal; 12 and 2 of the replies are errors | yes |
+
+Mutations: 5 of 5 caught, M1 by C1, M2 by V1, M3 by C2, M4 by F1, M5 by D1. M1 is committed as `cell_limit_other_routes_f1362.mutation.patch`.
+
+**D7 found a fault of the first version.** The guard of D5 was first written around the question in `case_facts`, which broke `case_facts_estimate_adr0812.mutation.patch` and `case_facts_estimate_files_adr0844.mutation.patch`. It now stands before the semantic errors and leaves their lines as they were. All 538 patches of the repository apply, and the planted faults of these two are still caught (`e4_`, `n1_`). F1 and E1 above are from the final code, and so is M4.
+
+**a4.** The rows and mutations of this ADR ask for at most 352 cells. The existing tests run beside them do not keep to 10,000: `case_facts_estimate_adr0812` builds 1500 x 1500 cells in `e2_` and `e5_`, which was not noticed before the first run. They passed, on the first version of the guard, and were left out of the run on the final code. `cancel_f1281` has a case of 96,000 cells.
+
+Existing tests, none changed. First version: `rcfd-api` 284 passed, `rcfd-mcp` 73 passed, none failed (the new tests counted). Final code: `rcfd-api` `--lib`, the `case.facts` files (without `e2_` and `e5_`), `mesh_quality` and the tests of ADR 1439 and of this one 208 passed; five more `rcfd-mcp` files and D1 29 passed; none failed. `docs_site` passed before the last lines of documentation, and again after them. Clippy with `-D warnings` on `rcfd-api`, `rcfd-mcp` and `rcfd-workspace` and `rustfmt --check` on the changed files pass.
+
+E1 covers `cavity_2d` and `box_2d` at 90 and 100 cells; for other cases below the limit the equality rests on the code: the question only reads. A mesh file is read once more by `mesh.check` and `settings.validate`; that time was not measured.
+
+Not run: the whole suites of the crates, `case_facts_estimate_cgrid_adr0846`, the design files and the other `rcfd-mcp` files of the first run again on the final code (between the two only `facts.rs` changed), any run on Linux.
+
+Size (agent), actual: done; 0; 0; 1; about 200000
+
+### Open questions for the maintainer
+
+1. Should `design_create_variant` also refuse a variant over `max_cells` that builds no mesh? (a) No, as built: only a case file is written, which may be meant for a runner. (b) Yes: such a file could not be written with the tool any more. Recommendation: (a).
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1443, 2026-12-24, done: settings.validate, mesh.check and, for a study with a build parameter, design_create_variant refuse a case over max_cells by its count before a mesh is built, with both numbers in the message; case.facts accepts a case with excluded zones whose run is at or below the limit; 62 replies and 5 files at or below the limit equal those of before in every byte. A variant that builds no mesh is still written at any size. Where the cells cannot be counted first (excluded zones, recipe, CGNS, Exodus and CalculiX files) the first three build as before.
+
+> Follow-up: The mesh tools and run.check have the cell limit before they build. Deps: F-1362. Acceptance: mesh.partition, mesh.inflate, mesh.refine and run.check, and the project tools check_case_mesh, preview_mesh, build_mesh and edit_case, refuse a mesh above max_cells by its count before it is built, with both numbers in the message, or the ADR records why one must build; every reply at or below the limit is equal byte for byte; no check builds a mesh of more than 10,000 cells.
