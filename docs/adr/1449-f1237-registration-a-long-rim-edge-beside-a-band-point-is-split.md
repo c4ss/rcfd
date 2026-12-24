@@ -71,3 +71,33 @@ The re-expansion, other shapes than boxes, more than one moving plane, a bound o
 ## Open questions for the maintainer
 
 - **Q1.** Whether the new splitting, and with it `made_edges` (ADR 1243 Q1), becomes the default. It changes results of remeshing cases. Recommendation after the results.
+
+## Amendment 1 (2026-12-24, after stage 1, before any library code): the operator
+
+Stage 1 ran in a scratch copy: P-F and P-R in ADR 1243's library loop. The held-out set was not run.
+
+| Run | Steps, events, splits | Smallest mean ratio after steps | Longest streaks of a rim edge above `l_max` |
+| --- | --- | --- | --- |
+| P-F, today's code | 7599, 306, 57 | 0.2041 | 885, 680, 535, 400, 379 |
+| P-R, today's code | 7799, 258, 45 | 0.1404 | 1751, 931, 696, 450, 402 |
+| P-F, D1 as registered | 7384, 190, 30 | 0.2973 | **715, 223** |
+| P-R, D1 as registered | 7571, 212, 30 | 0.3385 | none |
+| P-F, shifted split only (at `l_min`) | 7465, 698, 639 | 0.3503 | 259, 144, 79 |
+| P-R, shifted split only (at `l_min`) | 7372, 402, 259 | 0.3278 | none |
+| P-F, the best of both | 7337, 891, 776 | 0.2947 | none |
+| P-R, the best of both | 7382, 459, 341 | 0.3464 | none |
+| P-F, D1 first, then the shifted split at `l_min` | 7384, 914, 768 | 0.3415 | none |
+| the same at `1.25 l_min`; at `1.5 l_min` | 7348, 189, 34; 7434, 188, 32 | 0.3369; 0.3415 | none; none |
+| P-R, D1 first, then the shifted split at `l_min` | 7571, 212, 30 | 0.3385 | none |
+
+The first two rows equal ADR 1243's and ADR 1165's records.
+
+**Why D1 alone misses c1 on P-F.** The two edges left are refused for size only. The midpoint split would have a mean ratio of 0.55 and 0.45, but its shortest edge is 0.0154 and 0.0150, just below `l_min` = 0.0175. To absorb the points beside them would make poor cells (0.24, 0.21) or invalid ones.
+
+**D1b, added.** When no absorbing split is accepted, the edge is split by the plain operator at a shifted point: for each point `v` of the edge's ring, the two points of the line at the distance `1.5 l_min` from `v`; if none of them is accepted, those at `l_min`. The same tests apply, and both halves and every other new edge must be at most `l_max`. Of the accepted ones of a distance the one with the largest smallest mean ratio is taken.
+
+**Why `1.5 l_min` first.** At exactly `l_min` the band's motion shortens the new edge below `l_min` in the next steps, step 2 collapses the new point again, and the pair repeats (768 splits). With a reserve it does not (32). It is the only number of the operator that was tried in more than one value; 1.25 does as well.
+
+**D1c.** Both operators also serve a long edge that the midpoint split leaves for any other reason. Edges that are not on a box-edge line are not touched.
+
+The checks, limits, held-out set and mutations stay. MU1 stops both operators. One mutation is added, MU4: the shifted split is left out (A-L on P-F). U gets a second case, a point beside the edge that only the shifted split can serve.
