@@ -4,6 +4,8 @@
     python scripts/pr_check.py plan --base REV --head REV [--root DIR] [--selector PATH] [--metadata FILE]
     python scripts/pr_check.py mutations PATCH...
     python scripts/pr_check.py mutations --base REV --head REV --shard K/N --digest D
+    python scripts/pr_check.py every
+    python scripts/pr_check.py mutations --every --shard K/N --digest D
     python scripts/pr_check.py names --base REV --head REV --digest D
     python scripts/pr_check.py verdict        (reads PLAN_MODE, PLAN_PATCHES and NEEDS, the JSON of the jobs' needs)
 
@@ -15,8 +17,9 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
   only_digest  of these names; the jobs compare their own selection with it (as patch_digest)
   shards   [1, 2, 3, 4] for all; for a list one shard for each LIST_SHARD names begun, at most 4 (ADR 1511)
   hooks    true when rcfd-project/edit_lock_f755 runs (listed, or mode all): gate.yml's test-hooks step
-  patches  the mutation patches to verify, separated by spaces: every tracked *.mutation.patch that is in the diff, lies
-           under a crate the diff touches, or patches a changed file. A fault of this step selects every patch.
+  patches  the mutation patches to verify, separated by spaces: every tracked *.mutation.patch that is in the diff,
+           patches a changed file, or lies under a crate the diff touches and has its test binary among the names (ADR
+           1517; mode all, and a command that names no binary: whatever the names). A fault of this step selects every patch.
   studio   true when a selected patch lies under apps/studio-web/
   mutation_shards  the matrix of the job `mutations` (ADR 1511, F-1401): shard, of, and studio (a Studio patch in it)
   patch_digest     of the selected list, empty when no patch is selected; the job compares its own selection with it
@@ -24,6 +27,8 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
 `only` and `patches` stay out of the job's outputs: several hundred names fit in no Windows environment variable.
 plan then exits 1, naming them on standard error, when any tracked *.mutation.patch does not pass `git apply --check`
 (push_main.stale_patches; F-1242, ADR 1247): every patch, whatever the diff, with no exception.
+every prints mutation_shards, patch_digest and a summary for all tracked patches, and mutations --every verifies one part
+of them: the weekly run (.github/workflows/mutations-weekly.yml, ADR 1517).
 names selects again and prints the names one per line; it exits 2 when their digest is not the plan's.
 mutations verifies each patch by push_main.verify_patch (apply, its `# expect-fail:` command must fail, remove) and
 exits 1 when any is not caught; with --shard it selects the patches again and verifies part K of N, and exits 2 before
@@ -66,15 +71,27 @@ def patched_files(text):
     return {f for pair in PATCHED.findall(text) for f in pair}
 
 
-def select_patches(files, crates, patches):
-    """The patches of `patches` ({path: text}) to verify for the changed `files`: in the diff, under a touched crate of
-    `crates` (select_tests' model), or patching a changed file."""
+def test_binary(text):
+    """`crate/binary` of the test a patch's command runs, by its `-p` and its `--test` or `--lib`; None without them."""
+    cmd = pm.expect_fail(text) or ""
+    crate, test = re.search(r"\s-p\s+(\S+)", cmd), re.search(r"\s--test\s+(\S+)", cmd)
+    if not crate or not (test or re.search(r"\s--lib(\s|$)", cmd)):
+        return None
+    return f"{crate[1]}/{(test or crate)[1].replace('-', '_')}"
+
+
+def select_patches(files, crates, patches, names=None):
+    """The patches of `patches` ({path: text}) to verify for the changed `files`: in the diff, patching a changed file, or
+    under a touched crate of `crates` (select_tests' model). With `names`, the selected test binaries, a patch chosen by its
+    crate alone needs its own among them (ADR 1517)."""
     changed = set(files)
     touched = set(pm.touched_crates(files, crates))
     out = []
     for p, text in sorted(patches.items()):
         owner = (pm.touched_crates([p], crates) or [None])[0]
-        if p in changed or (owner and owner in touched) or patched_files(text) & changed:
+        binary = None if names is None else test_binary(text)
+        by_crate = owner and owner in touched and (binary is None or binary in names)
+        if p in changed or by_crate or patched_files(text) & changed:
             out.append(p)
     return out
 
@@ -111,6 +128,12 @@ def split(root, patches):
     return [part for part in parts if part]
 
 
+def shard_matrix(root, patches):
+    """The matrix of a job that verifies `patches`: one entry for each part of split."""
+    parts = split(root, patches)
+    return [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part)} for k, part in enumerate(parts, 1)]
+
+
 def tracked_patches(root):
     """{path: text} of every tracked *.mutation.patch in the checkout `root`."""
     names = st.git(root, "ls-files", "-z", "--", "*.mutation.patch").decode("utf-8", "replace").split("\0")
@@ -140,18 +163,18 @@ def plan(root, base, head, selector, meta_path=None):
     try:
         files = [f for f in st.git(root, "diff", "--name-only", "--no-renames", base, head).decode("utf-8", "replace")
                  .splitlines() if f]
-        patches = select_patches(files, st.model_from_metadata(metadata(root, meta_path))["crates"], tracked_patches(root))
+        patches = select_patches(files, st.model_from_metadata(metadata(root, meta_path))["crates"], tracked_patches(root),
+                                 None if mode == "all" else names)
     except Exception as e:  # noqa: BLE001  (a fault selects every patch)
         print(f"pr_check: fault in the patch selection, every patch is selected: {e!r}", file=sys.stderr)
         patches = sorted(tracked_patches(root))
     shards = test_shards(mode, names)
-    parts = split(root, patches)
-    matrix = [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part)} for k, part in enumerate(parts, 1)]
+    matrix = shard_matrix(root, patches)
     return [("mode", mode), ("only", " ".join(names)), ("only_digest", digest(names)), ("shards", json.dumps(shards)),
             ("hooks", "true" if mode == "all" or HOOKS in names else "false"), ("patches", " ".join(patches)),
             ("studio", "true" if any(p.startswith(STUDIO) for p in patches) else "false"),
             ("mutation_shards", json.dumps(matrix)), ("patch_digest", digest(patches)),
-            ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches in {len(parts)} shards")]
+            ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches in {len(matrix)} shards")]
 
 
 def mutations(root, patches, run=pm.sh):
@@ -207,6 +230,8 @@ def main(argv=None):
     m.add_argument("--base")
     m.add_argument("--head", default="HEAD")
     m.add_argument("--shard", help="K/N")
+    m.add_argument("--every", action="store_true", help="of all tracked patches, not of a diff's")
+    sub.add_parser("every").add_argument("--root", default=".")
     m.add_argument("--digest", default="")
     m.add_argument("--selector", default=os.path.join(HERE, "select_tests.py"))
     m.add_argument("--metadata")
@@ -228,6 +253,13 @@ def main(argv=None):
         if stale:
             print("pr_check: mutation patches that do not apply (git apply --check): " + " ".join(stale), file=sys.stderr)
         return 1 if stale else 0
+    if a.cmd == "every":
+        root = os.path.abspath(a.root)
+        patches = sorted(tracked_patches(root))
+        matrix = shard_matrix(root, patches)
+        print(f"mutation_shards={json.dumps(matrix)}\npatch_digest={digest(patches)}\n"
+              f"summary=every tracked mutation patch: {len(patches)} in {len(matrix)} shards")
+        return 0
     if a.cmd == "names":
         root = os.path.abspath(a.root)
         base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
@@ -241,9 +273,13 @@ def main(argv=None):
     if a.cmd == "mutations":
         root, patches = os.path.abspath(a.root), a.patches
         if a.shard:
-            base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
+            if a.every:
+                patches = sorted(tracked_patches(root))
+            else:
+                base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
+                patches = dict(plan(root, base, head, a.selector, a.metadata))["patches"].split()
             try:
-                patches = shard_part(root, dict(plan(root, base, head, a.selector, a.metadata))["patches"].split(), a.shard, a.digest)
+                patches = shard_part(root, patches, a.shard, a.digest)
             except ValueError as e:
                 print(f"pr_check: {e}", file=sys.stderr)
                 return 2
