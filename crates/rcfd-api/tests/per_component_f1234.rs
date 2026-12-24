@@ -153,6 +153,8 @@ fn tc_the_default_brakes_the_annulus() {
 
 /// Iterations, converged, largest error of the velocity over the wall speed.
 fn couette(algorithm: &str, key: &str, lz: f64) -> (u64, bool, f64) {
+    // amendment 2 of ADR 1506: the case defaults are those of simplec, and simple runs away with them in any annulus
+    let (alpha_u, alpha_p) = if algorithm == "simple" { (0.7, 0.3) } else { (0.9, 1.0) };
     let text = format!(
         r#"[mesh]
 generator = "annulus_3d"
@@ -178,6 +180,8 @@ velocity = "symmetry"
 algorithm = "{algorithm}"
 convection = "central"
 component_diagonal = "{key}"
+alpha_u = {alpha_u:?}
+alpha_p = {alpha_p:?}
 max_iterations = 5000
 tolerance_u = 1e-8
 tolerance_p = 1e-8
@@ -215,6 +219,7 @@ fn s1_s2_steady_kernels_converge_in_the_thin_annulus() {
 
 /// Printed, no limit.
 #[test]
+#[ignore = "record of ADR 1506 (S3), minutes"]
 fn s3_the_other_values_and_a_thinner_annulus() {
     for algorithm in ["simple", "simplec"] {
         couette(algorithm, "per_component", 0.01);

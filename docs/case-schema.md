@@ -1316,7 +1316,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * `physics.body_force` (m/s^2); steady incompressible algorithms only (rejected with piso, pimple and compressible).
 * `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only).
 * `solver.h_operator` = `default` | `from_solution` | `previous_iterate`.
-* `solver.component_diagonal` = `averaged` (default) | `corrected` (ADR 0010): `corrected` makes the H operator consistent
+* `solver.component_diagonal` = `averaged` (default) | `corrected` (ADR 0010) | `per_component` (below): `corrected` makes the H operator consistent
   with the component-averaged diagonal where a symmetry plane (or any component-specific condition) gives the velocity
   components different diagonals. It applies to the segregated steady/transient constant-density kernels (the transient
   `piso`/`pimple` kernel only since ADR 0074: before, the key was silently ignored there) and to the variable-density
@@ -1329,6 +1329,15 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   works with `[mesh.overset]`. A run continued from a restart file that was computed with the other value goes on; the
   restart report then has a field `component_diagonal` with both values. A file that names no value was computed with
   `averaged`, or is older than the entry and does not record the value; the report says so.
+  **Thin layers: `per_component`** (F-1234, ADR 1506). Between two symmetry planes that are close together (a thin wedge, a
+  slice or an annulus one cell high) `averaged` and `corrected` can both run away or never converge, because the pressure acts
+  on every velocity component through the mean of the diagonals. `per_component` couples each component with its own. An
+  annulus of radii 1 and 2 and height 0.1 converges with it in `simplec`, where the other two values do not converge. Where all
+  diagonals are equal the result is that of the default to rounding. For `simple`, `simplec`, `piso`, `pimple` and variable
+  density, on fixed and sliding meshes. Located errors: `coupled`, `compressible`, `time_advance = "fractional_step"`, VOF,
+  `[mesh.overset]`, `[mesh.adapt]`, `[cosim]`, `[components]`, `consistent_correctors`, `rhie_chow.step_consistent`, and
+  variable density with gravity. A `simplec` run with a body force that is continued from a restart file goes on with other
+  bits to the same converged state.
   **How to recognise it in a steady run** (ADR 1403): the pressure residual falls to round-off, the velocity residual stands
   still at 1e-3 to 1e-1, and the run ends at `max_iterations` with exit code 5. Then the result is wrong, not only the residual:
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and

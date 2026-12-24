@@ -120,7 +120,11 @@ fn h_a_balanced_body_force_moves_nothing_in_a_thin_layer() {
             for patch in ["zmin", "zmax"] {
                 u.set_bc(&g, patch, Box::new(Symmetry)).unwrap();
             }
-            let p = ScalarField::uniform("p", &g, 0.0);
+            // amendment 2 of ADR 1506: PISO starts from the balance, or the row measures how slowly the start dies out
+            let mut p = ScalarField::uniform("p", &g, 0.0);
+            if matches!(k, Kernel::Piso) {
+                p.values = g.mesh.cell_centres().iter().map(|c| -c[1]).collect();
+            }
             let body = Some(BodyForce::uniform(&g, [0.0, -1.0, 0.0]));
             let speed = if matches!(k, Kernel::Piso) {
                 let mut set = PimpleSettings::piso(0.01);
