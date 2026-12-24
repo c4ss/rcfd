@@ -71,3 +71,15 @@ Done if S0, A1, B1, IX, R1, R2, L0, X1, X2 and P1 hold in the fast test and in b
 ## Not covered
 
 No measured blade, so nothing is validated (F-1205). The mesh is coarse; mesh convergence is not studied. The hub is tied, not meshed conformingly. No damping, no forced response, no mistuning, no bearing or shaft flexibility: the bore is held. The material is nominal.
+
+## Amendment 1 (2026-12-24): row R2 compared with the wrong quantity
+
+Written after the fast test and the first hosted run of both heavy records (run 51570717119), and committed before the corrected run.
+
+In that run R2 missed in both records: 1.2692e-3 Hz against the limit 1e-6 Hz. Every other row was met. The cause is in this registration, not in the solver. R2 takes 1269.207986 Hz as the smallest third sector frequency f_c. The test of F-406 prints under the name "cut-off" the value f_c (1 - 1e-6) (`let cut = f_c * (1.0 - 1e-6)`), and ADR 1118 copied that. The run gave f_c = 1269.2092551507 Hz, and 1269.2092551507 (1 - 1e-6) = 1269.2079859 Hz, which rounds to the recorded number. The difference of 1.2692e-3 Hz is that factor.
+
+**R2, corrected:** heavy: f(k = 0), f(k = 1) and f_c (1 - 1e-6) at rest against 185.798880, 185.799444 and 1269.207986 Hz; limit 1e-6 Hz as before; source as before; estimate 5e-7 by rounding. The outcome is known from the arithmetic above, so the corrected row is a check of the record, not a prediction.
+
+The comparison as first registered stays as the ignored test `f406_cut_off_reference_known_miss`, with its limit. Both heavy records are run once more on the hosted runner with the corrected row, since a record that fails at its end is no record; the numbers of the first run are reported beside the second. No other row, limit or computation changes.
+
+Heavy runs: three to four in place of two.
