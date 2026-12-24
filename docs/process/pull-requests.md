@@ -12,6 +12,9 @@ from now on, don't do any tests locally and swarm the roadmap into chained MRs t
    missed, what is not proven, and each existing test it changes with the approval it rests on.
 3. The checks run on GitHub, not on the maintainer's machine: `ci.yml`, and `pr-check.yml` with the tests and mutation patches
    the change selects and `baseline_hashes`.
+   A job of `ci.yml` that the change does not concern starts, says so in its first step and skips the rest, so its name still
+   reports ([ADR 1519](../adr/1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md)). Its green then means
+   "not concerned", not "passed".
 4. The lead reads the report, compares changes of existing tests with the maintainer's approvals, removes the draft mark, and sets
    automatic merging. An agent does neither.
 5. A push to main starts `ci.yml` there. The daily full gate and the weekly runs find what the selection left out.
