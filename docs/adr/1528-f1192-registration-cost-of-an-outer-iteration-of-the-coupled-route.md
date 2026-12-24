@@ -218,3 +218,79 @@ Written before the test and before its run. D5's reason is `alpha A_c <= S <= A_
 | U2 | D5 | cavity 8 x 8, SIMPLE at `alpha = 0.7`, the two matrices of the first outer iteration: `x . S x / x . A_c x` for a smooth, a chequered and three uneven pressures, zero in the reference cell | between `0.7 - 1e-12` and `1 + 1e-12` | derived above; tolerance table, rounding | inside | exact | code verification |
 
 MU5 must be caught by U2. This does not make up for the miss of V3: by the decision rule a mutation that its registered check did not catch means partial, and the results say so. The assembly of the compact matrix moves into a function; its bits do not change, and the jobs of A3 run on the code after this change.
+
+## Addendum 6 (2026-12-24): results
+
+Model: Claude Opus 5.6 (`claude-opus-5-6`). Timed code: 3718c222b; the merge ab19e345d of the pull request's base after it changes no solver file, and the tests below ran on that merge.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A1 | converged at 1e-8 within 500 steps | 94 steps, `res_u` 9.8e-9, `res_p` 5.0e-11 | yes |
+| A2 | `<= 1e-6` | **8.09e-7** (default 613 steps, converged); above the estimate of 6.7e-7 | yes |
+| A3 | `<= 0.5` | jobs 0.376, 0.381, 0.368; median **0.376** | yes |
+| A4 | pass; equal | `baseline_hashes` passed, unedited; default C4 with one digest in the base and the new code in all jobs | yes |
+| U1 | equal bits; both refused | equal; refused | yes |
+| U2 | in [0.7, 1] | 0.954, 0.718, 0.787, 0.790, 0.786 | yes |
+| V1 | `<= 1e-8`; fewer; equal | 1.5e-11 and 1.3e-12; 2 builds in 300 and 3 in 47 iterations; 300 and 46, one a step | yes |
+| V2 | `<= 1e-8`; fewer | 7.1e-11 and 4.2e-12; 33 against 39 | yes |
+| V3 | `<= 1e-8`; `<= 1.25` | 1.7e-11 and 1.2e-12; 0.976 | yes |
+| R1 | 0 failed | 0 of 183 (run 51660845774: the 14 binaries of the rows A1 to R1, `gate.yml -f only`) | yes |
+| Q | clean, but for generated pages | rustfmt and clippy of rcfd-fv and rcfd-api clean; all 652 mutation patches apply; `docs_site` in the checks of the pull request | yes, `docs_site` open here |
+
+**A3 in seconds** (run 51648685251, 1 thread, process CPU time, medians of 3 rounds):
+
+| Job | Processor | Old route | Base | New route | Default |
+| --- | --- | --- | --- | --- | --- |
+| 1 | AMD EPYC 9V74 | 40.36 | 38.81 | 15.17 | 17.38 |
+| 2 | AMD EPYC 9V74 | 38.91 | 37.77 | 14.83 | 17.06 |
+| 3 | Intel Xeon Platinum 8573C | 41.75 | 40.23 | 15.34 | 15.36 |
+
+Steps 118, 118, 94 and 613; every run converged, one digest for each code. ADR 1097 measured 22.3 s for the old route and 10.4 s for the default on the maintainer's machine; those seconds are not comparable with these. New over base: 0.391, 0.393, 0.381, so the limit is met without the gains made since ADR 1097. Coupled over default: 0.873, 0.869, 0.999 (2.14 in ADR 1097). F-1130's limit of 0.2 for that ratio on C4 stays missed.
+
+What each part gave, from the trial runs, over the old route: D1 and D2 0.905; with D4 0.531; with D5 0.403 (one round each, on three different runners).
+
+### Mutations
+
+| Id | Result |
+| --- | --- |
+| MU1 | caught by V1 |
+| MU2, MU3 | caught by U1 |
+| MU4 | caught by V2 (V1 and V3 fail too) |
+| MU5 | **not caught by V3, its registered check** (run 51645399392); caught by U2, added afterwards by amendment 6 (run 51648685251, job 1) |
+
+### Deviations
+
+- The test of A1 and A2 ran twice: in run 51660845774, which does not print the numbers of a passed test, and again in run 51664713525 on the same code to read them. It passed both times.
+- The registered design (D1, D2) missed by far in a trial run, 0.905 for an estimate of 0.40. D4 and D5 were added by amendments 3 and 5, each before its code, after a profile. No limit changed.
+- Two estimates of D4 were wrong: 50 steps (94 to 97 came out) and one slow mode (there are several).
+- Three trial runs and two profiles came before the registered jobs. The depth 4, the factor 2 and the restart length were not varied to find a better result; the restart length 100 was measured once, beside the run, and not taken.
+- Two starts of the profiles broke off before they measured anything, both by mistakes in my clock script.
+- U1, V1 to V3 and the mutations ran in the trial jobs too, as their amendments said.
+
+Size (actual): partial; 0; 0; 1; 300000
+
+### Decision
+
+**partial**, by the registered rule: every row is met, but MU5 was not caught by its registered check. The acceptance itself is met in every clause. Whether the later test U2 is enough for "done" is the lead's to say; I do not say it for my own work.
+
+### Not shown
+
+- The time on the maintainer's machine, and any time with more than one thread.
+- Any case but C4 for the time. The step channel and the cavity were checked for the solution and the counts, not timed.
+- That depth 4 helps, or does no harm, at higher Reynolds numbers or on 3-D meshes. The safeguard acted once, at step 2 of C4.
+- The bound of D5 on meshes that are not uniform. There the compact matrix is still only a preconditioner, so the solution is not at risk, but the number of linear iterations is not known.
+- Why the acceleration gains less here than in its paper.
+
+## Open questions for the maintainer
+
+1. The time was judged as a ratio on hosted runners, on the lead's word, because nothing is timed on the maintainer's machine any more. (a) This reading holds for F-1192. (b) One timing on that machine is made when it is quiet. Recommended: (a); the median 0.376 is far enough from 0.5 that the processor does not decide it.
+
+## For the lead: roadmap entries
+
+Status proposed: partial.
+
+> ADR 1528, 2026-12-24, partial by the registered rule, with the whole acceptance met: C4 by the coupled route of ADR 1097 takes 0.376 of that route's 1-thread CPU time (median of 3 hosted jobs, 0.368 to 0.381, limit 0.5; old and new code in the same job, on the lead's word), 94 steps in place of 118, fields 8.1e-7 from the default's (limit 1e-6), defaults bit-identical. It keeps its preconditioner across steps, accelerates the outer iteration (Anderson, depth 4) and preconditions the pressure with the compact operator. One of five mutations was not caught by its registered check; a test added afterwards catches it.
+
+> gap: Nothing of the acceptance is missing. The registered rule gives partial because mutation MU5 was not caught by its registered check V3, only by U2, added by amendment 6. The time was judged as a ratio on hosted runners on the lead's word; the seconds on the maintainer's machine are not measured (ADR 1528, question 1).
+
+No follow-up is proposed.
