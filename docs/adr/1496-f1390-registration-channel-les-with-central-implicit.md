@@ -60,3 +60,11 @@ The Reynolds stresses, a finer mesh, a second seed, the WALE constant (ADR 1184 
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-24, while the first part of the hosted run goes, no number of it read): the kind of one row
+
+In the words of rule 14; no check and no limit changes.
+
+| Id | Kind |
+| --- | --- |
+| V1 | validation |
