@@ -64,8 +64,9 @@ pub const MESH_NEEDS: &[MeshNeed] = &[
     MeshNeed {
         feature: "layering",
         need: "a layer stack along x whose last plane, the patch xmax, is the piston: the generator box_3d \
-               with at least 2 layers (mesh.nx >= 2), with piso or pimple the extruded stack \
-               (mesh.box_3d.section rectangles or triangles)",
+               with at least 2 layers (mesh.nx >= 2), or a mesh file that build_mesh wrote for the family \
+               box_3d, which records its layer stack; with piso or pimple the extruded stack \
+               (mesh.box_3d.section, or section of the build, rectangles or triangles)",
         property: Some("layer_stack"),
         limit: None,
         checked_by: "dynmesh.rs::check_layering",

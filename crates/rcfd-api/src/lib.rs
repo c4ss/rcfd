@@ -31,6 +31,7 @@ pub mod inertia_from;
 pub mod inflate;
 pub mod init;
 pub mod inputs;
+pub mod layer_record;
 mod level;
 pub mod linsolver;
 pub mod lumped;

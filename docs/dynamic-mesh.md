@@ -116,7 +116,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   background, `piso` with implicit Euler. No second component, no moving background.
 * Layering in the case tree on a `box_3d` stack with one piston (`xmax`), for the compressible solver and, with
   `[mesh.box_3d] section = "rectangles"` or `"triangles"`, for PISO/PIMPLE and for prism layers (ADR 0257). The library
-  stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones.
+  stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones. The mesh is the
+  generator's or a file that `build_mesh` wrote for the family `box_3d`, which records its layer stack (F-1094, ADR 1361).
 * Compressible runs in the case tree: the time step leaves out the mesh speed unless
   `[dynamic_mesh.compressible] time_step = "mesh_speed"` asks for it (ADR 0257; the default is ADR 0207 Q2, open). No
   six-DOF body (F-244).

@@ -10,7 +10,7 @@ use crate::refine::count_keys;
 use rcfd_mesh::Mesh;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The recipe of a case's built mesh.
 #[derive(Debug, Clone)]
@@ -34,9 +34,8 @@ pub struct Step {
     counts: BTreeMap<String, u64>,
 }
 
-/// The build step of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox and a file without a
-/// build recipe of one step.
-pub fn step(case: &Case) -> Option<Step> {
+/// The mesh file that `case` names, when it is a file inside the case's sandbox and not a mesh recipe.
+pub(crate) fn file_of(case: &Case) -> Option<PathBuf> {
     let text = |p: &str| case.get(p).ok().and_then(|v| v.as_str().map(String::from));
     if text("mesh.source")? != "file" {
         return None;
@@ -52,6 +51,13 @@ pub fn step(case: &Case) -> Option<Step> {
     if rcfd_io::recipe::is_recipe(Path::new(&file)) || !path.is_file() {
         return None;
     }
+    Some(path)
+}
+
+/// The build step of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox and a file without a
+/// build recipe of one step.
+pub fn step(case: &Case) -> Option<Step> {
+    let path = file_of(case)?;
     let (recipe, counts) = rcfd_io::native_mesh::read_recipe(&path)?;
     let steps = recipe["steps"].as_array().filter(|s| s.len() == 1)?;
     if recipe["form"] != 1 || steps[0]["kind"] != "build" {
@@ -91,6 +97,10 @@ pub(crate) fn generator_case(family: &str, params: &Map<String, Value>) -> Optio
         let v = v.get("value")?.clone();
         match p.as_str() {
             "nu" => value["physics"] = json!({ "nu": v }),
+            // ADR 1361 D7: the one parameter that is a key of a table of its own
+            "section" => {
+                mesh.insert("box_3d".into(), json!({ "section": v }));
+            }
             _ => {
                 mesh.insert(p.clone(), v);
             }
