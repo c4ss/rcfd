@@ -37,3 +37,25 @@ A run workspace makes three WebGPU devices, one for the field view and two for p
 Decision: `done` if V1 to V8 are met; else `partial` with the misses named.
 
 **Left open:** the same on a real graphics card under Windows. The hosted machines have none.
+
+## Amendment 1 (2026-12-24, after stage 1, hosted run 51598669952, before any code)
+
+Ten changes between the workspace and another page, 31 devices made, garbage collected after each:
+
+| After change | Field-view devices left | Plot devices left | Used heap, MB |
+|---|---|---|---|
+| 1 | 0 | 0 | 14.9 |
+| 2 | 1 | 0 | 16.0 |
+| 5 | 1 | 0 | 17.3 |
+| 10 | 1 | 0 | 18.3 |
+
+**It does not add up: at most one is left, on the base too.** The acceptance (at most one) is met without a repair.
+
+**The holder.** The shortest way from a root leads through the scope of the module that holds the renderer: the variable `state` of the render loop of `@react-three/fiber` 9.8.2 (`let state;` before `function loop`). The loop puts the state of each root into it and never empties it. So the root drawn last is kept until another field view draws; then that one takes its place. This explains the count of one. The newest published version is the one in use.
+
+**What is still to be shown, before the decision on a repair:**
+
+- The rule of the plan: with this one reference cut, the device is collected. A debugger stops the page where the renderer is released, and sets `state` to undefined.
+- How much is kept: the heap and the arrays with it before and after the cut, for the `tiny` project and for one of 100 000 cells.
+
+**Decision rule for stage 2.** If what is kept for 100 000 cells is at most 20 MB, nothing in the Studio is changed: a way around a private variable of another package costs more than it gives, and it would have to draw something. V2 to V4 then become a guard, a new e2e in the pull request with the limits as registered, and V7's mutation is one that makes the Studio itself keep its renderers. If it is more, the repair is registered here first. V6 is unchanged.
