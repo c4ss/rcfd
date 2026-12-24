@@ -79,7 +79,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 1 - Mesh data structures and IO
 
-92 items: 67 done, 18 partly done, 7 not started.
+92 items: 68 done, 18 partly done, 6 not started.
 
 - [x] **F-010** Unstructured polyhedral mesh data structure (cells, faces, owner/neighbour, boundary patches, zones)
   - depends on: F-001, F-003
@@ -240,9 +240,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - acceptance: Every limit not stated here is registered in the ADR before the run. L1 to L3 of ADR 1096 at 16 threads with a median run time at most 0.5 of the same commit's 1-thread median, digests unchanged or the change an opt-in; further limits handed to its registration.
   - gap: The acceptance at 16 threads (median run time at most 0.5 of 1 thread on L1 to L3) has not been measured. It needs a quiet machine with 16 logical processors: python scripts/threads_bench_f1185.py, about 7 minutes and a build.
   - note: Lead (2026-12-16): entered from the follow-up of ADR 1096 (F-1129, whose branch is not yet merged) on the maintainer's word of that day ("swarm the parallel scaling item"); ADR 1096 measured at most 1.23x at 16 threads over one. ADR 1473, 2026-12-24, partial: the default pressure and momentum kernels run on several threads and give the bits of one thread, shown at 1, 2, 3, 4 and 16 threads on L1 to L3 of ADR 1096 and on three fan sectors. On hosted runners with 2 cores and 4 logical processors, 4 threads take 0.64, 0.68 and 0.57 of the time of 1 thread on L1, L2 and L3 and 0.66 on a fan sector of 121 572 cells (medians of 6 jobs; before the change 0.96, 0.88, 0.89 and 0.88). Triangular and Gauss-Seidel sweeps run in tiles that keep the order of every sum, face loops run cell by cell, and sparse products are shared out by their terms. One thread is not slower. The acceptance at 16 threads, at most 0.5, has not run: it needs a quiet machine with 16 logical processors and one command, python scripts/threads_bench_f1185.py.
-- [ ] **F-1192** Coupled steady solve: cost of an outer iteration and its count
+- [x] **F-1192** Coupled steady solve: cost of an outer iteration and its count
   - depends on: F-1130
   - acceptance: Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical.
+  - note: ADR 1528, 2026-12-24, done (lead; MU5 passed its registered check and is caught by U2): C4 by the coupled route of ADR 1097 takes 0.376 of that route's 1-thread CPU time (median of 3 hosted jobs, 0.368 to 0.381, limit 0.5; old and new code in the same job, on the lead's word), 94 steps in place of 118, fields 8.1e-7 from the default's (limit 1e-6), defaults bit-identical. It keeps its preconditioner across steps, accelerates the outer iteration (Anderson, depth 4) and preconditions the pressure with the compact operator. One of five mutations was not caught by its registered check; a test added afterwards catches it.
 - [x] **F-1229** The help of rcfd check-mesh and convert, and the message for a mesh file of unknown format, name the CalculiX suffix .inp
   - depends on: F-1138, F-1137
   - acceptance: Every limit not stated here is registered in the ADR before the run. The help text of check-mesh and convert, and the message for a mesh file whose format cannot be told, list .inp (CalculiX) beside the other suffixes; the CLI help gains only that text, an additive edit made in its own commit that waits for the maintainer's approval. Defaults keep their bits: baseline_hashes.rs and the case and mesh hash tables pass unedited.
@@ -2027,7 +2028,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
-774 items: 483 done, 214 partly done, 77 not started.
+775 items: 484 done, 214 partly done, 77 not started.
 
 - [~] **F-055** Volume-of-fluid free-surface multiphase (interface compression) and surface tension
   - depends on: F-029, F-125
@@ -5397,9 +5398,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1411** A case key for the convection scheme at periodic faces on a mesh at rest
   - depends on: F-1397
   - acceptance: Every limit not stated here is registered in the ADR before the run. An optional key gives the periodic faces the scheme and the gradient correction of an internal face (coupled_non_orth, coupled_convection) in transient piso and pimple runs on a mesh at rest; absent, bits and hashes stay. With it and solver.periodic_ddt_correction a box flow with linear_upwind cannot show where the seam is, on a translational and on a rotational pair, to a limit registered beforehand; a case that does not read it gives a located error.
-- [ ] **F-1413** Rotating frame in the compressible solver, so that a turning row can stand before the compressible mixing plane
+- [x] **F-1413** Rotating frame in the compressible solver, so that a turning row can stand before the compressible mixing plane
   - depends on: F-1206
   - acceptance: an opt-in zone of the compressible solver turns about an axis with the absolute velocity as unknown; a uniform axial stream through a turning zone stays unchanged; along a turning passage the rothalpy of ADR 1108 (Wu 1952, eq. (9)) is constant and, through the plane, mass and total enthalpy are conserved per band; a case without it is bit-identical (baseline_hashes); every limit is registered in the ADR before the run.
+  - note: ADR 1531, 2026-12-24, done (lead; row P4, a wrong registration, stays missed): with compressible.mrf = true an mrf source turns a zone of the steady compressible solver, the absolute velocity as unknown; its slip walls, blades included, turn with it. A uniform stream passes unchanged (2.1e-15, also over warped faces). In a turning duct the rothalpy is constant to 1.5e-4 of the total enthalpy. Through a row of 18 flat blades at 140 rad/s before the mixing plane it is constant to 3.5e-4 while the total enthalpy rises by 2.7 % or more, and mass and total enthalpy agree per band to 3.3e-12. Three mutations caught.
 - [ ] **F-1414** Symmetry patches in a VOF case
   - depends on: F-1393
   - acceptance: A case with multiphase.enabled = true takes velocity = symmetry on a boundary patch; the wedge venturi of ADR 1482 from a case file, two steps without AMG, equals the library run to a relative 1e-9 in p, u and alpha; what the VOF solver does not support beside symmetry keeps a located error; cases accepted today keep their bits and hashes; every limit not stated here is registered in the ADR before the run.
@@ -5415,3 +5417,6 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [ ] **F-1419** simplec with a body force comes to rest
   - depends on: F-1234
   - acceptance: Every limit not stated here is registered in the ADR before the run. Measured in ADR 1506, with the default as with the new value: in a closed box of 8 x 8 cells with walls all round and a constant body force, SimpleSolver with simplec keeps a speed of 0.73 sqrt(g L) after 300 iterations and 0.28 after 3000 unless wall_pressure_trapezoid is on; with it the speed is 1.2e-14. It is shown which case files reach simplec with a body force without that switch (buoyancy, physics.body_force, a momentum UDF), with the error of one shipped or tested case of each kind; then a case key, a set-up warning, or the switch for those cases as a question to the maintainer. Defaults keep their bits.
+- [ ] **F-1424** Rotationally periodic patches in the compressible solver, so that one blade passage stands for the row
+  - depends on: F-1413
+  - acceptance: a compressible case takes a pair of rotationally periodic patches, also inside an mrf zone; one passage of the blade row of ADR 1531 between such patches gives the band fluxes and the rothalpy of the full circle, as the same discrete problem by two routes; a case without such patches is bit-identical (baseline_hashes); every limit is registered in the ADR before the run.

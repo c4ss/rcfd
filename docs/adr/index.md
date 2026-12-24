@@ -58,7 +58,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) | F-1356 registration: the exchange between fan passage and room comes to rest | REGISTERED | 2026-12-23 | 1 | F-1356 | done |
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 | F-1376 | done |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 | F-1379 | done |
-| [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | todo |
+| [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | done |
 
 ## Turbulence (26)
 
@@ -338,7 +338,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1500](1500-f1214-registration-the-couplings-own-error-of-a-linear-field-under-translation.md) | F-1214 registration: the coupling's own error of a linear field when the component only translates | REGISTERED | 2026-12-24 | 1 | F-1214 | done |
 | [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | done |
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
-| [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | todo |
+| [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 
 ## Structural solver (423)
 

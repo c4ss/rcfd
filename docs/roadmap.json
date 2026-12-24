@@ -12588,8 +12588,9 @@
     "deps": [
       "F-1130"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical.",
+    "note": "ADR 1528, 2026-12-24, done (lead; MU5 passed its registered check and is caught by U2): C4 by the coupled route of ADR 1097 takes 0.376 of that route's 1-thread CPU time (median of 3 hosted jobs, 0.368 to 0.381, limit 0.5; old and new code in the same job, on the lead's word), 94 steps in place of 118, fields 8.1e-7 from the default's (limit 1e-6), defaults bit-identical. It keeps its preconditioner across steps, accelerates the outer iteration (Anderson, depth 4) and preconditions the pressure with the compact operator. One of five mutations was not caught by its registered check; a test added afterwards catches it."
   },
   {
     "id": "F-1193",
@@ -14787,8 +14788,9 @@
     "deps": [
       "F-1206"
     ],
-    "status": "todo",
-    "acceptance": "an opt-in zone of the compressible solver turns about an axis with the absolute velocity as unknown; a uniform axial stream through a turning zone stays unchanged; along a turning passage the rothalpy of ADR 1108 (Wu 1952, eq. (9)) is constant and, through the plane, mass and total enthalpy are conserved per band; a case without it is bit-identical (baseline_hashes); every limit is registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "an opt-in zone of the compressible solver turns about an axis with the absolute velocity as unknown; a uniform axial stream through a turning zone stays unchanged; along a turning passage the rothalpy of ADR 1108 (Wu 1952, eq. (9)) is constant and, through the plane, mass and total enthalpy are conserved per band; a case without it is bit-identical (baseline_hashes); every limit is registered in the ADR before the run.",
+    "note": "ADR 1531, 2026-12-24, done (lead; row P4, a wrong registration, stays missed): with compressible.mrf = true an mrf source turns a zone of the steady compressible solver, the absolute velocity as unknown; its slip walls, blades included, turn with it. A uniform stream passes unchanged (2.1e-15, also over warped faces). In a turning duct the rothalpy is constant to 1.5e-4 of the total enthalpy. Through a row of 18 flat blades at 140 rad/s before the mixing plane it is constant to 3.5e-4 while the total enthalpy rises by 2.7 % or more, and mass and total enthalpy agree per band to 3.3e-12. Three mutations caught."
   },
   {
     "id": "F-1418",
@@ -15005,5 +15007,15 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Tools seek to a time, a step, an event (largest or smallest value of a monitor, the last step) or a place (an object, the largest value of a field), and play, pause, loop over a range, set the speed and follow live; the engine finds events and places. Windows on one clock show the same snapshot in every frame checked, and a picture between two stored moments says so. Camera, clock, selection and window are separate controls: one that the person touches obeys them in the next frame, a glide or replay of Claude's stops for that control only, tools move it 0 times while the person holds it and are told so, and \"Follow Claude\" or a call made for a new request gives it back. Everything here works for the person without a client. Tasks 7 and 8 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary; the maintainer then tries the proof and decides whether the plan goes on."
+  },
+  {
+    "id": "F-1424",
+    "title": "Rotationally periodic patches in the compressible solver, so that one blade passage stands for the row",
+    "phase": 9,
+    "deps": [
+      "F-1413"
+    ],
+    "status": "todo",
+    "acceptance": "a compressible case takes a pair of rotationally periodic patches, also inside an mrf zone; one passage of the blade row of ADR 1531 between such patches gives the band fluxes and the rothalpy of the full circle, as the same discrete problem by two routes; a case without such patches is bit-identical (baseline_hashes); every limit is registered in the ADR before the run."
   }
 ]
