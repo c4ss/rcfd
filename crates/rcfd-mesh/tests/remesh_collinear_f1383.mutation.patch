@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --test remesh_collinear_f1383 a1_the_flip_leaves_three_points_in_a_line
+diff --git a/crates/rcfd-mesh/src/surface_remesh.rs b/crates/rcfd-mesh/src/surface_remesh.rs
+index 8ae855f67..49b8fe42b 100644
+--- a/crates/rcfd-mesh/src/surface_remesh.rs
++++ b/crates/rcfd-mesh/src/surface_remesh.rs
+@@ -693,7 +693,7 @@ impl<'a> Ctx<'a> {
+         if dot(unit(m0), unit(old0)) < 0.5 || dot(unit(m1), unit(old0)) < 0.5 || dot(unit(m0), unit(m1)) < cosflip {
+             return false;
+         }
+-        if self.opt.refuse_collinear && [n1, n2].iter().any(|t| in_a_line(t.map(|v| self.m.pts[v]))) {
++        if false && self.opt.refuse_collinear && [n1, n2].iter().any(|t| in_a_line(t.map(|v| self.m.pts[v]))) {
+             return false;
+         }
+         let tag = self.m.tags[ts[0]];
