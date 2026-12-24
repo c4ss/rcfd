@@ -205,3 +205,7 @@ Status proposed, only after the yes to question 1: done. The same entry is in `d
 
 Option (a): off removes the feature whole, as built, also the text from before the tool's first "on". This is a decision of the lead under the maintainer's standing instruction of 2026-11-11 (take the recommendation), not an answer of the maintainer in person. `docs/mcp-tools.md` says it in the row of `set_feature`, with the place where the older
 text stays: the revision kept by the "on" that wrote the file, which holds the whole file. Text of the feature that was changed by hand after that "on" is in a revision only if a later tool write or a run start kept one. No code changes. Question 1, the entry of the golden, is still open.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 24, and in this branch since the merge of `f1115-set-feature`, whose golden is the approved one: the entry of `set_feature` in `tools_list_project_f270.json`. The golden equals the live list. Status: **done**.

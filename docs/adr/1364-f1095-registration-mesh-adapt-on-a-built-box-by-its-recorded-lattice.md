@@ -233,3 +233,7 @@ Actual size: partial; 0 further registrations; 0 heavy runs; 1 question for the 
 Proposed status: partial (done once the edits are approved and made).
 
 > ADR 1364, 2026-12-22, partial: build_mesh records the base lattice of cavity_2d, of a uniform box_2d and of box_3d with section = box in the mesh file (provided/lattice); [mesh.adapt] takes such a file when the lattice rebuilt from the recipe equals the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without it, 7 of 7 planted, 4 of 4 changed meshes); six adaptive cases, cases/cavity/adapt_re100.toml among them, give the generator path's cycle records, lattices and field bits; files written by the code before the item still verify, inspect and run as before, and their refusal gives the build_mesh call that rebuilds them; 6 of 6 mutations caught. Open: the maintainer's word on edits of four existing test files that assert that a built cavity has no lattice (build_mesh_f1088.rs, inspect_mesh_recipe_f1089.rs, inspect_mesh_families_f1158.rs and build_mesh_2d_blocks_f1090.rs, the last found only by the run, so row D2 is missed), proven in a scratch copy; with them the item is done.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 26, and applied in ac57d8ff0: the edits of the four test files, which pass. With the edit on the branch the decision rule gives **done**; D2 stays recorded as missed in its registered run, with its cause known.

@@ -111,3 +111,7 @@ by S3.
 > gap: Held for existing test edits: crates/rcfd-api/tests/sst_dynamic_mesh_case_f1259.rs (two rows of P3) with its mutation patch, and sst_dynamic_mesh_f1048.rs (two rows of e_refusals_of_the_call); a scratch copy with the edits passes. Until they are made these tests fail on the branch and the F-1259 mutation patch does not apply.
 
 The same entries are in `docs/roadmap/proposals/1354-F-1291.json`. No follow-up.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 20, and applied in 8caca5b87 (with F-1260). The tests pass and the mutation is caught. With the edit on the branch the decision rule gives **done**.

@@ -164,3 +164,7 @@ Size (actual): partial; 0 further registrations, 2 amendments; 0 heavy runs; 1 q
 
 - Status: `partial`; gap and note as in `docs/roadmap/proposals/1376-F-1302.json`. No follow-up.
 - `goldens.patch`: in the scratch folder, sha256 `683e1af01d2408a96fd552e374b3e5c9d87fce685311f700fd4c0dd75f779c2d`.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 29, and applied in ddb2c785c: `design_ledger` of the three design tools in both goldens, which equal the live lists. With the edit on the branch the decision rule gives **done**.

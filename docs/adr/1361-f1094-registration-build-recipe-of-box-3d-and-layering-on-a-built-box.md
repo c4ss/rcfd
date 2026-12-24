@@ -190,3 +190,7 @@ Actual size: partial; 0 further registrations; 0 heavy runs; 1 question for the 
 Proposed status: partial (done once the edit is approved and made).
 
 > ADR 1361, 2026-12-22, partial: build_mesh takes box_3d with section = box, rectangles or triangles and records its layer stack (layers, axis x, piston patch xmax) in the mesh file; dynamic_mesh.deformation = layering takes a built box when the stack rebuilt from the recipe fits the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without the record, 8 of 8 planted, 4 of 4 changed meshes); 13 built meshes equal the generator's, 6 steady runs and 7 layering runs give the generator path's bits, defaults keep theirs, 5 of 5 mutations caught. Open: the maintainer's word on five additions to inspect_mesh_families_f1158.rs, proven in a scratch copy (9 passed); with them the item is done.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 23, and applied in 50c197295: the five additions to `inspect_mesh_families_f1158.rs` (9 passed). With the edit on the branch the decision rule gives **done**.

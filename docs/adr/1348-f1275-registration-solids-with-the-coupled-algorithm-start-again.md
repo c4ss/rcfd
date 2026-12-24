@@ -199,3 +199,7 @@ Open question 2 is answered by the lead, not by the maintainer: the text moves n
 question 2. `docs/case-schema.md` already names both ways and is not changed. On that commit, 0 failed: `baseline_hashes` (3 passed, 1 ignored), `case_schema_page` (2), `ui_byte_identity_adr0730` (5), `ui_metadata_adr0730` (7), `ui_cli_adr0730` (6), `docs_site` (2).
 
 Question 1 (lines 309 and 310 of `feature_registry_f1108.rs`) stays open with the maintainer. The edit is not made, and the item stays held until the answer.
+
+## Note (2026-12-23): the approved edit is in
+
+Approved by the maintainer's answer of 2026-12-23, item 16, and applied in 2decc2b16: lines 309 and 310 of `feature_registry_f1108.rs` (6 passed). Status: **done**, unchanged.

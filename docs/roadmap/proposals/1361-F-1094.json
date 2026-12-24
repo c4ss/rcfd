@@ -3,7 +3,7 @@
   "adr": "1361",
   "item": "F-1094",
   "base": "de75144023658c9f5143e8e591f87a8ed5a76b82",
-  "status": "partial",
-  "note": "ADR 1361, 2026-12-22, partial: build_mesh takes box_3d with section = box, rectangles or triangles and records its layer stack (layers, axis x, piston patch xmax) in the mesh file; dynamic_mesh.deformation = layering takes a built box when the stack rebuilt from the recipe fits the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without the record, 8 of 8 planted, 4 of 4 changed meshes); 13 built meshes equal the generator's, 6 steady runs and 7 layering runs give the generator path's bits, defaults keep theirs, 5 of 5 mutations caught. Open: the maintainer's word on five additions to inspect_mesh_families_f1158.rs, proven in a scratch copy (9 passed); with them the item is done.",
+  "status": "done",
+  "note": "ADR 1361, 2026-12-23, done: build_mesh takes box_3d with section = box, rectangles or triangles and records its layer stack (layers, axis x, piston patch xmax) in the mesh file; dynamic_mesh.deformation = layering takes a built box when the stack rebuilt from the recipe fits the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without the record, 8 of 8 planted, 4 of 4 changed meshes); 13 built meshes equal the generator's, 6 steady runs and 7 layering runs give the generator path's bits, defaults keep theirs, 5 of 5 mutations caught. The five additions to inspect_mesh_families_f1158.rs are in (approved 2026-12-23).",
   "follow_ups": []
 }
