@@ -253,8 +253,11 @@ impl Checks<'_> {
     }
 }
 
+/// The points of a table.
+type Points = Vec<(f64, f64)>;
+
 /// The finite numbers of a table's points.
-fn points(c: &Value) -> Vec<(f64, f64)> {
+fn points(c: &Value) -> Points {
     let rows = c.get("points").and_then(Value::as_array);
     let row = |p: &Value| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?));
     rows.into_iter().flatten().filter_map(row).collect()
@@ -295,7 +298,7 @@ fn largest_speed(d: &Dof, grounded: &[(&str, &Value)]) -> (f64, String) {
         }
     }
     let of = |kind: &'static str| grounded.iter().filter(move |(_, c)| text(c, "type") == kind);
-    let tables: Vec<(&str, Vec<(f64, f64)>, bool)> = of("table")
+    let tables: Vec<(&str, Points, bool)> = of("table")
         .filter(|(_, c)| against_speed(c))
         .map(|(n, c)| (*n, points(c), text(c, "extrapolation") == "hold"))
         .collect();
