@@ -77,3 +77,9 @@ MA the clock of the set-up starts after the hierarchy is there, whose build then
 ## Not covered
 
 A repair; the later steps of the venturi and other `sigma`; why the coupling needs so many re-linearisations, beyond `disc`; machines other than the hosted Windows runners; the device path.
+
+## Amendment 1 (2026-12-24): the commit the hosted run starts from
+
+Written after the fast tests ran (N1, S1 at step 1, K1, D1, all met) and before the hosted run. Nothing above is changed; no limit moves.
+
+The base 9d6fb50ff is not on the public remote, and neither are the nine commits of F-1358 that it merges. A timing branch from it would publish them, which is not this item's to do. The hosted run therefore uses its first parent, 4d2d2e795, which is public already, as the base, and the same commit with this item's changes under `crates/rcfd-fv` as the tip. Between the two commits rcfd-fv differs by ten added lines in `fsi.rs`, `motion_coupling.rs` and `pimple.rs` and a test, none of which the VOF solver runs on this case; rcfd-linalg, rcfd-core, rcfd-mesh, rcfd-gpu and `Cargo.lock` are equal. In addition the added file is run once on the base 9d6fb50ff and once on the branch on the local machine, and the digests are compared with the hosted ones (B2).
