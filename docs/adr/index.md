@@ -1157,7 +1157,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | done |
 | [1442](1442-f1318-registration-a-changed-rust-file-selects-the-walks-over-every-crate.md) | F-1318 registration: a changed Rust file selects the tests that walk the Rust files of every crate | REGISTERED | 2026-12-23 | 1 | F-1318 | todo |
 
-## Records with no item in the file name (300)
+## Records with no item in the file name (301)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1455,6 +1455,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1426](1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md) | F-1350 registration: a steady run with a rotor that does not settle names one outlet pressure as a possible cause | REGISTERED | 2026-12-23 | 2 |  |
 | [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 |  |
 | [1431](1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md) | F-1353 registration: a restart file goes from one system to the other | REGISTERED | 2026-12-23 | 1 |  |
+| [1432](1432-f1354-registration-sponge-layer-and-spring-wall-of-a-case-on-a-moving-mesh.md) | F-1354 registration: the sponge layer and the mass-spring-damper wall of a case on a moving mesh | REGISTERED | 2026-12-24 | 1 |  |
 | [1433](1433-f1355-registration-the-answer-after-a-cancelled-mesh-check-on-linux.md) | F-1355 registration: the answer after a cancelled mesh check on Linux | REGISTERED | 2026-12-23 | 1 |  |
 | [1434](1434-f1304-registration-cancel-a-running-run-headless.md) | F-1304 registration: a cancel ends a running run_headless at the next step | REGISTERED | 2026-12-23 | 1 |  |
 | [1436](1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md) | F-1357 registration: the service reports a diverged run as diverged | REGISTERED | 2026-12-24 | 1 |  |

@@ -1125,7 +1125,7 @@ place; gas may cross the face, because the wall velocity is a transpiration velo
 | `compressible_bc` | keys | meaning |
 |---|---|---|
 | `impedance` | `impedance_value` [Pa s/m], >= 0, no default | `p - pressure_value = impedance_value * u_n`. A plane wave at normal incidence returns with `(z - rho c)/(z + rho c)`: 0 = pressure release, `rho c` = no reflection, large = rigid. |
-| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. Not with `dynamic_mesh`. |
+| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. With `dynamic_mesh` it needs `wall_frame`, below. |
 
 Sponge layer (F-330, ADR 1429; ADR 0237): a layer of cells in front of a patch absorbs waves before they reach it. The patch
 keeps its own `compressible_bc`.
@@ -1135,12 +1135,13 @@ keeps its own `compressible_bc`.
 - `boundaries.<name>.sponge_thickness` [m], > 0: about 20 cells or more, and for `plain` several wavelengths.
 - `boundaries.<name>.sponge_reflection`, between 0 and 1, default 1e-6: the part of a wave at normal incidence that is left
   after two crossings; it sets the damping rate.
+- `boundaries.<name>.sponge_frame`: the frame of the layer on a moving mesh, below.
 
 The gas in the layer relaxes to the `left` state of `compressible.initial`, also when the initial field comes from
 expressions. The layer is the whole slab of the mesh within `sponge_thickness` of the plane of the patch, also beside
 the patch where the domain is wider. The rate of the layer limits the time step. `validate` rejects, at the key: a
 thickness that is not positive or that stands without a form, a reflection outside (0, 1), `matched` with a `left`
-state that moves, a sponge with `mode = riemann` or `dynamic_mesh`, and two forms in one case. When the mesh is known
+state that moves, a sponge with `mode = riemann`, and two forms or two frames in one case. When the mesh is known
 the run rejects a patch that is not planar, a layer that holds no cell centre or leaves no cell free, and `matched`
 layers on patches that are not parallel.
 
@@ -1157,6 +1158,21 @@ wall_mass = 0.5
 wall_stiffness = 2.0e5
 wall_damping = 200.0
 ```
+
+On a moving mesh (`dynamic_mesh`, F-1354, ADR 1432) a sponge layer and a mass-spring-damper wall need their frame; with
+the default `static` they are refused:
+
+- `boundaries.<name>.sponge_frame = "mesh"`: the layer consists of the cells that are in it at the start and moves with
+  them (ADR 0265). The ambient state stays a state of the lab: a gas at rest is at rest whatever the mesh does.
+- `boundaries.<name>.sponge_frame = "mesh_lab_memory"`: the same, with the memory of a `matched` layer kept in the frame at
+  rest (ADR 0344). Take it for a `matched` layer when the mesh moves along the layer: there `mesh` reflects more and can
+  become unstable. For `plain` the two are the same.
+- `boundaries.<name>.wall_frame = "mesh"`: spring and damper are fixed to the face, which moves with the mesh, and the wall
+  feels the acceleration of the face. The wall starts with the velocity of its face.
+
+Both are refused with `dynamic_mesh.deformation` = `layering` or `remeshing`, which replace the mesh during the run. Neither
+form of the sponge is matched for oblique waves when the mesh moves towards or away from the layer, and `matched` is not
+for a layer that turns.
 
 Unsupported combinations that `validate` rejects, each with the key and line:
 

@@ -12,7 +12,7 @@ use rcfd_core::expr::Compiled;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
-use rcfd_fv::compressible_bc::{MsdWall, TotalInlet};
+use rcfd_fv::compressible_bc::{MsdWall, MsdWallFrame, TotalInlet};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
@@ -154,6 +154,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     crate::sponge_opts::check(case, &names, &mut out);
     for n in &names {
+        let p = format!("boundaries.{n}.wall_frame");
+        if get_s(case, &p) != "static"
+            && get_s(case, &format!("boundaries.{n}.compressible_bc")) != "mass_spring_damper"
+        {
+            out.push(diag(&p, "wall_frame needs compressible_bc = \"mass_spring_damper\""));
+        }
+    }
+    for n in &names {
         let b = format!("boundaries.{n}");
         if get_s(case, &format!("{b}.compressible_bc")) == "fixed" {
             if get_f(case, &format!("{b}.pressure_value")) <= 0.0 {
@@ -261,12 +269,13 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
                     "mass_spring_damper needs at least one of wall_mass, wall_stiffness and wall_damping",
                 ));
             }
-            if crate::dynmesh::enabled(case) {
-                out.push(diag(
-                    &format!("{b}.compressible_bc"),
-                    "a mass_spring_damper wall is not available on a moving mesh (dynamic_mesh); impedance is",
-                ));
-            }
+            crate::sponge_opts::check_frame(
+                case,
+                &format!("{b}.wall_frame"),
+                &format!("{b}.compressible_bc"),
+                "a mass_spring_damper wall is not available on a moving mesh (dynamic_mesh) with wall_frame = \"static\"; wall_frame = \"mesh\" fixes it to the moving face, and impedance needs no frame",
+                out,
+            );
         }
         "farfield" => {
             positive("pressure_value", "free-stream static pressure [Pa]", out);
@@ -488,6 +497,10 @@ impl CompState {
                 solver
                     .set_msd_wall(&n, Some(msd_wall(case, &b)))
                     .map_err(|e| vec![diag(&format!("{b}.compressible_bc"), e.to_string())])?;
+                // on a moving mesh every wall has this frame (check), elsewhere it changes nothing
+                if get_s(case, &format!("{b}.wall_frame")) == "mesh" {
+                    solver.set_msd_wall_frame(MsdWallFrame::AttachedToMesh);
+                }
             }
             let bc = match kind.as_str() {
                 "slip" => CompBc::Slip,
@@ -506,6 +519,10 @@ impl CompState {
             solver
                 .set_sponge_with_walls(sponge)
                 .map_err(|e| vec![diag("boundaries", e.to_string())])?;
+            solver.set_sponge_frame(crate::sponge_opts::frame(
+                case,
+                &case.tree.names("boundaries").unwrap_or_default(),
+            ));
         }
         let n = geom.n_cells();
         let mut st = CompState {
