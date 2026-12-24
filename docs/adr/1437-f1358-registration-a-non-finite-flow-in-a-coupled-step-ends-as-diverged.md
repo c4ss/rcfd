@@ -55,3 +55,32 @@ The lead allowed the edit named above: the test is of F-1336, taken into batch 2
 The first program met L1, K1, K2, K3, B1 and B2 (but for one known test) and all four mutations were caught. The check of the committed patches then found that `turbulence_runaway_stop_f1349.mutation.patch` no longer applied, because D2 had added a line to `Simulation::diverged`. The patch is not edited; the design changes. The case run keeps no field of its own. After the step's error it writes the record back to `PimpleSolver::diverged`, as the overset step does, so that `Simulation::diverged` and `divergence_json` stay as they were. What a run shows is the same.
 
 MU3 becomes: the case run does not put the record back (K1, K2). L1, K1, K2, K3, B1 and the four mutations run again on the corrected program with unchanged limits, and B2 on its merge with `lead-batch20-1223` of today.
+
+## Addendum 1: results (2026-12-24)
+
+Windows, release profile, two threads. The program is that of amendment 2; the first program had met the same rows.
+
+| Id | Result | |
+|---|---|---|
+| L1 | annulus, sector and strong body: the record names step 3 and a velocity that is not finite; the solver is put back; a good step clears the record | met |
+| K1 | implicit rotor, strong body, strong region: `diverged`, 6; the text of before, then `; PIMPLE divergence guard: velocity is NaN (not finite) at step 3, outer iteration 1, momentum predictor, cell 0 at ...`; `divergence_json` as registered | met |
+| K2 | the binary: exit code 6, the `finish` event `diverged` with its `divergence`, both cases | met |
+| K3 | the cap reached with a finite flow: `failed`, 1, no `divergence` | met |
+| B1 | whole, trip, lag, stop and service: equal bytes; `not_finite`: only the three named lines differ, in state, code and reason | met |
+| B2 | on the merge with `lead-batch20-1223` at a4e7038bb, unedited but for amendment 1, with `baseline_hashes`: rcfd-fv 519, rcfd-api 1396, rcfd-turb 84, rcfd-cli 85, rcfd-mcp 154, rcfd-runner 4, rcfd-post 82, rcfd-workspace 20 passed; 1 failed, `steep_faces_f1316::s1_every_shipped_case_is_silent`, known from the base (ADR 1410, addendum 1) | met but for that test |
+
+**Mutations: 4 of 4 caught.** MU1 by L1, K1 and K2; MU2 by L1, K1 and K2; MU3 by K1 and K2; MU4 by L1. MU1 is committed as `crates/rcfd-fv/tests/nonfinite_trial_f1358.mutation.patch`. Every committed patch applies.
+
+**A miss of the first program, kept.** It broke the context of one committed patch of ADR 1425 (amendment 2).
+
+**Not shown.** The strong coupling's error for a load that is not finite keeps the record by the same line, but no test reaches it with a finite velocity. A load that overflows without a trip stays `failed` by reading only. No run in the service has a coupled step whose flow is not finite. Linux was not run.
+
+### Size (agent), actual
+
+done; 0 further registrations, 2 amendments; 2 heavy runs (the suites, once for each program); 1 question, to the lead (the edit of amendment 1); the bytes read were not counted.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1437, 2026-12-24, done: a case whose implicit rotor or strongly coupled body or region gives a flow that is not finite ends with the state diverged and exit code 6; before, it ended as failed with 1. The message is the one it had, which names the step and the iteration of the coupling, followed by that of the divergence guard, and the finish event has the divergence. A coupling that does not converge within its cap with a finite flow stays failed, as does a load that is not finite while the guard has not tripped. The library calls return the errors they had and keep the record of the guard beside them in PimpleSolver::trial_divergence. Runs that do not diverge keep every bit. 4 of 4 mutations caught.
