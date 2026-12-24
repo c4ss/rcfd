@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test remeshing_rim_edge_f1237 a_p
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test remesh_rim_edge_f1237 u_the_quality_rule_holds_for_the_new_splits
 diff --git a/crates/rcfd-mesh/src/remesh.rs b/crates/rcfd-mesh/src/remesh.rs
 --- a/crates/rcfd-mesh/src/remesh.rs
 +++ b/crates/rcfd-mesh/src/remesh.rs

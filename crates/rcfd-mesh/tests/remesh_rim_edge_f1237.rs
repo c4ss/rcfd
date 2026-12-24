@@ -160,6 +160,45 @@ fn u_a_point_beside_the_midpoint_is_absorbed_or_kept_clear_of() {
     assert!(ok);
 }
 
+/// U-Q of ADR 1449 (amendment 2): one pass without improvement, from every state of a run that keeps its long rim edges.
+#[test]
+fn u_the_quality_rule_holds_for_the_new_splits() {
+    let (hi, h0) = ([1.0, 0.1, 0.1], 0.035);
+    let opt = TetOptions {
+        size: Some(h0),
+        quality_sweeps: 3,
+        ..TetOptions::default()
+    };
+    let tm = tetrahedralize(&box_surface([0.0; 3], hi, [20, 2, 2]), &opt).unwrap();
+    let planes = box_planes([0.0; 3], hi);
+    let mut r = TetRemesher::from_tet_mesh(&tm, planes, settings(false, true, h0)).unwrap();
+    let (mut looked, mut split, mut worst) = (0, 0, f64::INFINITY);
+    for i in 1..=7600 {
+        let x = 1.0 - 0.3 * (1.0 - (PI * i as f64 / 7600.0).cos());
+        r.move_plane_with_band(1, x, 2.0 * h0).unwrap();
+        if !long_rim(&r).is_empty() {
+            let pass = |absorbing: bool| {
+                let s = RemeshSettings {
+                    q_good: 0.0,
+                    max_passes: 1,
+                    ..settings(absorbing, true, h0)
+                };
+                let (p, c) = (r.points().to_vec(), r.cells().to_vec());
+                let mut one = TetRemesher::new(p, c, r.planes().to_vec(), s).unwrap();
+                let splits = one.event().unwrap().map_or(0, |ch| ch.ops.splits);
+                (splits, one.min_quality())
+            };
+            let (on, q) = pass(true);
+            looked += 1;
+            split += usize::from(on > pass(false).0);
+            worst = worst.min(q - r.min_quality().min(0.25));
+        }
+        r.remesh().unwrap();
+    }
+    println!("U-Q: {looked} passes, {split} with a new split (5), smallest margin over min(0.25, before) {worst:.4} (-1e-12)");
+    assert!(split >= 5 && worst >= -1e-12);
+}
+
 /// The piston of a box in 7600 equal steps to full compression: the longest streak and the smallest mean ratio.
 fn piston(hi: Vec3, n: [usize; 3], h0: f64, s: RemeshSettings) -> (usize, f64) {
     let opt = TetOptions {

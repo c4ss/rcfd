@@ -109,3 +109,61 @@ The checks, limits, held-out set and mutations stay. MU1 stops both operators. O
 **U-Q, added before it was run.** P-F's box, the remesher alone, the key at its default and `made_edges`, 7600 equal steps, so that long rim edges stay. At every step at which one is there, a copy of the mesh takes one pass with the key on and without the improvement step (`q_good` = 0). Each such pass must leave the smallest mean ratio at `>= min(q_split, the one before)`, `q_split` = 0.25 (D1's rule, ADR 0215 M7), to 1e-12; and the new operators must have split an edge in at least 5 of the passes, otherwise the check says nothing.
 
 MU3 is to be caught by U-Q. All else stays; no limit was moved.
+
+## Addendum 1: results (2026-12-24)
+
+Built: `crates/rcfd-mesh/src/remesh.rs` (`RemeshSettings::absorbing_split`, `Work::cand_split_line`, `Work::cand_split_absorbing`, four lines in step 1 of `Work::run`), `crates/rcfd-api/src/dynmesh.rs` (the key `long_edge_split`), two test files, two documentation pages, one row of the Studio's inventory. No limit was changed.
+
+| Id | Limit | P-F (`made_edges`) | P-R (`cavity_edges`, the default) | |
+| --- | --- | --- | --- | --- |
+| A-L longest streak | `<= 50` | 0 | 0 | met |
+| A-Q tree, every step | `>= 0.25` | 0.3418 | 0.3387 | met |
+| A-Q library, after steps; after events | `>= 0.25` | 0.3415; 0.3544 | 0.3385; 0.3595 | met |
+| A-eq | `<= 1e-12` | 0 in all, 7434 steps | 0 in all, 7571 steps | met |
+| A-A1 | `<= 2e-2` | 2.348e-4 | 2.346e-4 | met |
+| A-B4 | `>= 5` | 188 | 212 | met |
+| A-B2s; A-B3 | `<= 1e-13` | 5.4e-15; 4.7e-15 | 5.7e-15; 4.7e-15 | met |
+| C, key at its default: streak; mean ratio | above 50 | 885; 0.2041 | 1751; 0.1404 | met |
+
+A streak of 0 means that no rim edge above `l_max` was left after any step. "After events" counts, as in ADR 1243, only the steps whose event changed the mesh.
+
+The held-out boxes, first run on the final code:
+
+| H | Collapse rule | Streak, key on (50) | Mean ratio, key on (0.2) | Key off: streak, mean ratio |
+| --- | --- | --- | --- | --- |
+| HO1 | default | 0 | 0.3147 | 2271, 0.2703 |
+| HO1 | `made_edges` | 0 | 0.3421 | 958, 0.3096 |
+| HO2 | default | 0 | 0.2880 | 1184, 0.2880 |
+| HO2 | `made_edges` | 0 | 0.2850 | 2522, **0.3318** |
+| HO3 | default | 0 | 0.3327 | 2506, 0.3043 |
+| HO3 | `made_edges` | 0 | **0.2442** | 1361, **0.3537** |
+
+All met. **But the smallest mean ratio is not better everywhere:** with `made_edges` it is lower with the key on HO2 and HO3, and on HO3 it is below the 0.25 that holds on P-F. The key takes away the long rim edges on every box; it is no bound on the mean ratio.
+
+| Other | Result | |
+| --- | --- | --- |
+| U absorbed: midpoint split refused, absorbing one taken, the point gone | mean ratio 0.130 to 0.400, volume and total within 3.3e-16 (1e-13) | met |
+| U clear of: only the shifted split serves | taken, 1.3e-16 (1e-13) | met |
+| U-Q (amendment 2): 2102 passes, all with a new split | smallest margin over `min(0.25, before)` +0.0001 (`>= -1e-12`) | met |
+| E | the path is named; the default leaves text and hash alone | met |
+| Z | `remesh_f247` (1806 events, Q 0.2407, 435 splits, 454 collapses, 337 removals, 5 flips, 2086 relocations), `remeshing_tree_f305` (7799 steps, 258 events, 0.1404, 0.1470), `remeshing_fast_piston_f1233` (7599, 306, 0.2043, 0.2041, 0.2125), the unit tests of rcfd-mesh (82 pass, 2 ignored), `case_hashes_w48u` and `baseline_hashes` pass unedited; the printed records are the old ones | met |
+| Q | `fmt_check.py` over all crates, clippy on rcfd-mesh and rcfd-api, `docs_site`, `case_schema_page`, the inventory tests pass; every mutation patch of the tree applies | met |
+
+| Mutation | Result |
+| --- | --- |
+| MU1 neither operator is formed | caught on P-F: streak 885 |
+| MU2 the tree ignores the key | caught on P-F: the cell counts of tree and library differ |
+| MU3 the quality rule left out for the new operators | **not caught by A-Q or U as registered** (amendment 2); caught by U-Q: margin -0.0023 |
+| MU4 the shifted split left out | caught by U (the edge stays) and by A-L on P-F: streak 715 |
+
+**The inventory.** Its row for the new key was made with `npm run capabilities`. That run also added `cli:rcfd-mcp --runner-max-cells`, which was missing in the base and is not of this item; I took that row and its counts out again.
+
+**Not shown.** The re-expansion; a box whose piston is not `xmax`; other strokes than `T = 4`. Edges above `l_max` that are not on a box-edge line are not touched and were not counted. No gate run was made.
+
+### For the lead: roadmap entries
+
+> F-1237 done, ADR 1449: with `[dynamic_mesh.remeshing] long_edge_split = "absorbing"` a long edge on a box-edge line whose midpoint split is refused is split with the point beside it drawn in, or at a point clear of it. On P-F and P-R no such edge outlives a step (885 and 1751 steps before) and the smallest mean ratio is 0.3415 and 0.3385 (0.2041 and 0.1404). The default stays the midpoint split; the flip is Q1 for the maintainer. On held-out box HO3 with `made_edges` the smallest mean ratio is lower with the key (0.244 against 0.354).
+
+### Q1, with the numbers
+
+Whether `long_edge_split = "absorbing"` becomes the default. It changes the result of every remeshing case. Options: (a) opt-in as built; (b) default together with the present `improvement_collapse = "cavity_edges"`; (c) default together with `made_edges`. Recommendation (b): with the default collapse rule the mean ratio was better or equal on all four boxes (P-R 0.140 to 0.339, HO1 0.270 to 0.315, HO2 equal, HO3 0.304 to 0.333), and `made_edges` is then not needed (ADR 1243 Q1). Not taken here.

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1449",
+  "item": "F-1237",
+  "base": "6b12c4f165a073b5bf5d3665fec15b3cabccedaa",
+  "status": "done",
+  "note": "ADR 1449: with `[dynamic_mesh.remeshing] long_edge_split = \"absorbing\"` a long edge on a box-edge line whose midpoint split is refused is split with the point beside it drawn in, or at a point clear of it. On P-F and P-R no such edge outlives a step (885 and 1751 steps before) and the smallest mean ratio is 0.3415 and 0.3385 (0.2041 and 0.1404). The default stays the midpoint split; the flip is Q1 for the maintainer. On held-out box HO3 with `made_edges` the smallest mean ratio is lower with the key (0.244 against 0.354).",
+  "follow_ups": []
+}
