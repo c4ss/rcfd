@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1443",
+  "item": "F-1362",
+  "base": "b69b25816d6ee7896ac6f20a785e35b58b477778",
+  "status": "done",
+  "note": "ADR 1443, 2026-12-24, done: settings.validate, mesh.check and, for a study with a build parameter, design_create_variant refuse a case over max_cells by its count before a mesh is built, with both numbers in the message; case.facts accepts a case with excluded zones whose run is at or below the limit; 62 replies and 5 files at or below the limit equal those of before in every byte. A variant that builds no mesh is still written at any size. Where the cells cannot be counted first (excluded zones, recipe, CGNS, Exodus and CalculiX files) the first three build as before.",
+  "follow_ups": [
+    {
+      "title": "The mesh tools and run.check have the cell limit before they build",
+      "deps": [
+        "F-1362"
+      ],
+      "acceptance": "mesh.partition, mesh.inflate, mesh.refine and run.check, and the project tools check_case_mesh, preview_mesh, build_mesh and edit_case, refuse a mesh above max_cells by its count before it is built, with both numbers in the message, or the ADR records why one must build; every reply at or below the limit is equal byte for byte; no check builds a mesh of more than 10,000 cells.",
+      "key": "cell-limit-mesh-tools"
+    }
+  ]
+}

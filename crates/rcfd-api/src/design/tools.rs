@@ -1095,6 +1095,10 @@ fn create_variant_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSo
         )));
     }
     if let Some((ev, def, x)) = ready {
+        // F-1362 (ADR 1443 D4): the mesh of a candidate over the limit is not built
+        if let Some(m) = ev.mesh_over_limit(&def, &x) {
+            return Err(RpcError::new(code::LIMIT, m));
+        }
         ev.mesh_ready(&def, &x).map_err(bad)?;
     }
     if let Some(d) = out.parent() {
