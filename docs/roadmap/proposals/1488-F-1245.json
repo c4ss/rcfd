@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1488",
+  "item": "F-1245",
+  "base": "0e824fa7619499c57d46f37b0ed062853187bd6b",
+  "status": "partial",
+  "note": "ADR 1488, 2026-12-24, partial: `scripts/studio_counts.py` recounts the Studio inventory and its page from the rows after a merge, and its test fails while a number is wrong. The three patterns of ADR 1321 read item numbers of any length; they are finished on `f1245-approved-patterns`.",
+  "gap": "The three patterns, their self-test and the refresh of scripts/test_push_main.items.mutation.patch (ADR 1321) are finished on the branch f1245-approved-patterns; closes when it is merged.",
+  "follow_ups": []
+}

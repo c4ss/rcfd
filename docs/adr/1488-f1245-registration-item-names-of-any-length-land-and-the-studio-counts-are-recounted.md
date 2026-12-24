@@ -54,3 +54,31 @@ F-1245 is done when `f1245-approved-patterns` is merged and all rows are met. Un
 
 - Rows that differ from the engine, or a row that a merge lost: only `npm run capabilities` with the binaries shows that.
 - ADR numbers of more than four digits, as in ADR 1249.
+
+## Addendum 1: results of the recount (2026-12-24)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | merges without conflict; 1, then 0; two above the start | as stated | yes |
+| C2 | equal bytes | equal, both files | yes |
+| C3 | status 2; files unchanged | as stated, for each of the three faults | yes |
+| C4 | status 0 | 0 | yes |
+| C5 | status 1; the bytes of 0e824fa76 | as stated: six wrong lines named, both files equal after the repair | yes |
+
+**Where the fault of today came from.** Two causes. The merge took the same number on the page once, as described. Beside that, the commit of F-1280 added its row to `inventory.json` by hand and left the file's own `counts` at 1,080; the Studio's test of the canonical form would have been red on that branch. The new check finds both.
+
+**Mutations.** M1 failed the check on the repository alone in its first run, since the other tests took their expected text from the script itself. C1 now counts the section's keys on its own, and M1 fails there too. M2 failed C1; M3 failed C3.
+
+**After a merge** that adds a row of the inventory: `python scripts/studio_counts.py --write`.
+
+Rows P1 to P4, B1 and B2 belong to the branch `f1245-approved-patterns` and stand there in addendum 2. On this branch F-1245 is **partial**.
+
+## Open questions for the maintainer
+
+1. The refresh of `scripts/test_push_main.items.mutation.patch` (commit 8c7f97b20). The lead's list has it as approved on 2026-12-23, item 3. Options: (a) merge `f1245-approved-patterns` on that answer; (b) ask again. Recommendation: (a). The new text of the patch is the same as the one approved.
+
+## For the lead: roadmap entries
+
+> Status: partial until `f1245-approved-patterns` is merged, then done.
+
+> ADR 1488, 2026-12-24, partial: `scripts/studio_counts.py` recounts the Studio inventory and its page from the rows after a merge, and its test fails while a number is wrong. The three patterns of ADR 1321 read item numbers of any length; they are finished on `f1245-approved-patterns`.
