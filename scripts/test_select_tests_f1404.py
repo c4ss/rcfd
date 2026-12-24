@@ -115,7 +115,7 @@ class Checkout(unittest.TestCase):
         sel = st.select([PAGE], self.model, self.srcs)[0]
         for key in (("rcfd-particles", "erosion_presets"), ("rcfd-api", "erosion_presets_f254")):
             self.assertIn(key, sel)
-            self.assertIn(f"reads {PAGE} (direct)", sel[key])
+            self.assertIn(f"reads {PAGE} (", sel[key])  # by its path, or by its name and its folder
         self.assertEqual([k for k, why in sel.items() if "crates/rcfd-core/src/fluids.rs" in why], [])
 
 
