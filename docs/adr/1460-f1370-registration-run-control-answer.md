@@ -89,3 +89,42 @@ The lead asked, having read the registration, for two more things to be shown. S
 | T8b: 200 requests sent at once right after a key press: the order in which the page gets states and replies against the order in which the main process said them | the same | the lead | the same | 0 | code verification |
 
 MU4, for T7b: the check of the address is left out.
+
+## Amendment 2 (2026-12-24, before the run of T1 to T5)
+
+**D1 and the control, as they came out.** Hosted run 51495946949, Xeon 6975P-C, no launch failed.
+
+| | median of the slowest action | 95th percentile | launches over 20 ms |
+|---|---|---|---|
+| base, 20 launches | 32.2 ms | 37.4 ms | 18 |
+| base with the feature off, 20 | 7.3 ms, ratio **0.226**: D1 is met | 39.1 ms | 6 |
+| control, base against base, 10 and 10 | 26.2 and 32.2 ms, ratio 1.23: inside 0.5 to 2 | 32.0 and 46.8 ms | 9 and 9 |
+
+**Clause (a)**, the same run, base, median of 10 launches (largest), ms:
+
+| action | key to dispatch | main to engine | the engine | engine to main | main to page |
+|---|---|---|---|---|---|
+| `run_case` | 7.1 (8.8) | 23.9 (34.5) | 56.9 (263.1) | 0.2 (0.4) | 0.8 (1.9) |
+| `queue_case` | 8.3 (13.1) | 0.2 (0.8) | 57.1 (60.9) | 0.2 (0.2) | 0.5 (22.6) |
+| `cancel_run` | 13.0 (24.1) | 0.3 (1.0) | 0.8 (3.4) | 0.4 (1.3) | **24.5 (33.4)** |
+| `pause_run` | 14.4 (26.7) | 0.2 (0.5) | 0.9 (4.1) | 0.2 (2.1) | 2.1 (14.9) |
+| `resume_run` | 2.3 (7.7) | 0.2 (1.6) | 0.5 (4.5) | 0.8 (2.8) | 9.7 (25.8) |
+| `stop_run` | 11.1 (20.0) | 0.2 (1.4) | 0.6 (2.0) | 0.2 (0.5) | **16.3 (29.1)** |
+
+`run_case` starts the run-control server, which is its second column. Under `strace`, 3 launches: a start makes 9 or 10 `fsync` and 1 `fdatasync`, 1.4 to 3.1 ms together, so the syncs are not what makes a start take 57 ms; cancel, pause, resume and stop make none.
+
+**The tail has a second cause.** With the feature off `cancel_run` still took 8 to 46 ms in 11 of 20 launches. Two uncounted diagnostic runs on the branch as it was (51498401917 without a readable trace, 51499228031 with one) show it: the main process sends 0.1 ms after the answer, and the page is then in one React render of 17 to 36 ms, begun by an ordinary project state (the run list read again) just before. React does not interrupt that render. A minor garbage collection of 9 to 20 ms is the third, rarer, cause and is not treated.
+
+**D5.** A project state that changes nothing a person has just asked for is rendered as a React transition (`startTransition`), which React does in slices and which a state that must show at once overtakes. A state is urgent if the project's folder, the opening, the failure, the engine or the newest run request differs from the last one, or if it is the first; every other is background. Only `ProjectHome`'s state is treated so: it draws the whole window. What is drawn is the same.
+
+**The checks stay as registered, no limit changed**, on the branch with D1 to D5. Added:
+
+| check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T9: from the page's receipt of the first state in which the stopped run has ended to the row that says so, branch minus base, median, 95 % interval as in T3 | upper end below 50 ms (`SHOWN_MS`) | the spec's own bound for the run list | 5 ms | 45 ms | code verification |
+
+MU5: every state is urgent. MU6: every state is background, the answer too. Both fail a unit test of the rule, because the effect itself is one of time.
+
+If D5 does not bring T1b under its limits, D1 to D3 stand on their own and the result is `partial`.
+
+**A correction to the size**: further registrations 2, heavy runs 2.
