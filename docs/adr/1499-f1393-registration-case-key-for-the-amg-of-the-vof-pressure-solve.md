@@ -54,3 +54,42 @@ MA `"off"` is read as `"auto"`: K4. MB the default of the key is `"off"`: K1. MC
 ## Amendment 1 (2026-12-24): a cheaper large case in the committed test
 
 Written after all rows of the new test file had run as registered and been met. K1 takes 97 s there, because the default run at 2400 cells builds the dense hierarchy of ADR 1482. The committed K1 and K4 use at 2400 cells the same box half full, with a tilted surface under gravity and without cavitation. Limits, sizes and steps stay. The results give both runs.
+
+## Addendum 1 (2026-12-24): results
+
+All runs on the local Windows machine, release, 2 threads.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | 0 differing bits; `false`, `true` | 0 in both cases; `false` at 200, `true` at 2400 cells, as registered (with cavitation, 97 s) and as committed (amendment 1) | yes |
+| K2 | equal | base and tip equal with the registered cases: `387addeba8488502` (200 cells), `3c9f8f16282ccddc` (2400 cells) | yes |
+| K3 | equal; round trip | equal; base and tip have the case hashes 4856876299472760304 and 429667090274101707; `"off"` has another hash and its text gives it back | yes |
+| K4 | 0 differing bits; differs from the default | 0; both differ from the default run, as registered and as committed | yes |
+| K5 | errors at the key | three errors, none with `device = "auto"` | yes |
+| T1 | `<= 10 s` | **1.10 s, and 1.04 s in the second run**; all finite; largest vapour fraction 3.82e-3, nuclei 4.19e-4 | yes |
+| R1 | 0 failed | rcfd-api `--lib` 180, `baseline_hashes` 3, the four named files 15 passed; 0 failed | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `docs_site` clean; all mutation patches apply; `studio_counts.py` corrected the counts of the new key (1085 case keys); `process_report.py --check` names only `docs/adr/index.md`, which the lead generates | yes |
+
+**Recorded:** the same two steps with `"auto"`, so with the AMG, took 25.4 s, 25.2 s of them in step 2. Both runs take 40 and 77 re-linearisations. The largest difference of p is 9.6e-4 Pa, 6.5e-9 of the largest p. So the key saves a factor of 24 here; ADR 1482's 81 to 147 s belong to its own case and another load of the machine.
+
+The mesh was accepted as a case with its `empty` side planes, although they are oblique (by 1 degree each); the plane venturi of the decision rule was not needed.
+
+### Mutations
+
+MA: K4 and T1. MB: K1, K3 and K4. MC: K5. All caught in their first run. MA is committed beside the test.
+
+### Deviations and what was not run
+
+Amendment 1. Not run: `device = "cuda"` or a machine with CUDA under `device = "auto"`, where the key has no effect on the device's solve; the Studio itself.
+
+Size (agent), actual: done; 0; 0; 1; 77154
+
+**Decision by the rule: done.** Every row is met and MA to MC are caught.
+
+## Open questions for the maintainer
+
+None that decides this item. One gap found on the way: a VOF case refuses `symmetry`, so the wedge venturi of ADR 1482 itself cannot be a case. The library solves it. It is proposed as a follow-up.
+
+## For the lead: roadmap entries
+
+Status proposed: done. The note and the follow-up are in `docs/roadmap/proposals/1499-F-1393.json`. F-1393 is not in the roadmap of this branch, so the check of the proposal ends with `unknown-item` here, and the lead sets `base`.

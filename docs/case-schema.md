@@ -3560,7 +3560,8 @@ compares with the straight line there, and `cavitation_band` sets the width (ADR
 Run time. For a cavitating venturi set `multiphase.pressure_amg = "off"` (`VofSettings::amg_pressure = false` in the library). The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
 without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). Without the key a case file
-switches AMG on above 2000 cells.
+switches AMG on above 2000 cells. A venturi case on the same mesh, read from a file, took 25 s for two steps so and
+1.1 s with `"off"` (ADR 1499).
 
 The vapour fraction never leaves `[alpha_floor, 1]`, `alpha_floor = x_0/(1 + x_0)` (every cell starts with the nuclei).
 The phase fraction is transported in advective form (`alpha_t + div(alpha phi) - alpha div phi`) when cavitation is on.

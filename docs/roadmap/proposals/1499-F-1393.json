@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1499",
+  "item": "F-1393",
+  "base": "a9ab9a1519be86375a9300ef453de8c46792717c",
+  "status": "done",
+  "note": "ADR 1499, 2026-12-24, done: the case key multiphase.pressure_amg = auto, on or off switches the AMG of the VOF pressure solve; auto, the default, is the rule as before (on above 2000 cells) and enters neither the case hash nor the written text. Base and tip give the same bits and hashes without the key; on and off are the library setting bit for bit; a located error with multiphase off or linear_solver.device = cuda. A cavitating venturi of 6900 cells from a case file takes 1.1 s for two steps with off (limit 10 s) and 25 s without the key. It is ADR 1482's mesh with empty side planes and a wall at the axis, since a VOF case refuses symmetry.",
+  "follow_ups": [
+    {
+      "title": "Symmetry patches in a VOF case",
+      "deps": [
+        "F-1393"
+      ],
+      "key": "vof-case-symmetry",
+      "acceptance": "A case with multiphase.enabled = true takes velocity = symmetry on a boundary patch; the wedge venturi of ADR 1482 from a case file, two steps without AMG, equals the library run to a relative 1e-9 in p, u and alpha; what the VOF solver does not support beside symmetry keeps a located error; cases accepted today keep their bits and hashes; every limit not stated here is registered in the ADR before the run."
+    }
+  ]
+}
