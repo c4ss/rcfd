@@ -1166,7 +1166,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
-## Records with no item in the file name (316)
+## Records with no item in the file name (317)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1469,6 +1469,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1434](1434-f1304-registration-cancel-a-running-run-headless.md) | F-1304 registration: a cancel ends a running run_headless at the next step | REGISTERED | 2026-12-23 | 1 |  |
 | [1435](1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md) | F-1356 registration: the exchange between fan passage and room comes to rest | REGISTERED | 2026-12-23 | 1 |  |
 | [1436](1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md) | F-1357 registration: the service reports a diverged run as diverged | REGISTERED | 2026-12-24 | 1 |  |
+| [1437](1437-f1358-registration-a-non-finite-flow-in-a-coupled-step-ends-as-diverged.md) | F-1358 registration: a flow that is not finite in a coupled step ends as diverged | REGISTERED | 2026-12-24 | 1 |  |
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 |  |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 |  |
 | [1444](1444-f1342-registration-the-tet-mesher-repairs-where-the-refinement-runs-away.md) | F-1342 registration: the tet mesher repairs where the refinement runs away | REGISTERED | 2026-12-23 | 1 |  |

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1437",
+  "item": "F-1358",
+  "base": "a4e7038bb964d573e4111717fee9b1ff13aa1790",
+  "status": "done",
+  "note": "ADR 1437, 2026-12-24, done: a case whose implicit rotor or strongly coupled body or region gives a flow that is not finite ends with the state diverged and exit code 6; before, it ended as failed with 1. The message is the one it had, which names the step and the iteration of the coupling, followed by that of the divergence guard, and the finish event has the divergence. A coupling that does not converge within its cap with a finite flow stays failed, as does a load that is not finite while the guard has not tripped. The library calls return the errors they had and keep the record of the guard beside them in PimpleSolver::trial_divergence. Runs that do not diverge keep every bit. 4 of 4 mutations caught.",
+  "follow_ups": []
+}
