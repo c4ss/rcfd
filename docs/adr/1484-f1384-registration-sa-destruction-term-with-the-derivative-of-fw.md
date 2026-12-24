@@ -99,3 +99,85 @@ The first run of K1's tests failed twice, both times in the set-up of the test.
 
 1. The refusal with `k_epsilon` came as registered, but already from the parser, where the test did not expect it. The channel text also lacked a turbulence length for that model. The test now reads the parser's errors.
 2. The channel asked for residual targets of 1e-11, which neither form reached in 4000 iterations, so the assertion "both converged" failed, for `lagged` too. nuTilda of the two forms agreed to 1.6e-9 of its largest value. In its place the test asks that `lagged` has settled: its change from iteration 3000 to 4000 is at most the limit of the comparison. That limit, 1e-6 of the largest nuTilda, was in the test from the start but not in the table; it is written down here.
+
+## Addendum 1 (2026-12-24): results
+
+All runs were made on this Windows machine, release profile. The aerofoil runs used `rcfd` built from the code of 62dd179e1 (the library code has not changed since). Numbers of every aerofoil run: `docs/investigations/f1384-sa-destruction/results.json`.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | converge | 816 cells: first order **540** iterations, linear-upwind 466 | yes |
+| C2 | 1e-8 | Cf against `lagged` at relaxation 0.3 (1512 iterations): 7e-13 | yes |
+| C3 | 1.5 | table below: 0.95 to 1.10 | yes |
+| C4 | 1e-8 | 2e-13 to 8e-13 | yes |
+| C5 | addition >= 0 | holds for both coefficient sets; the max acts at 0 points with the defaults, at 18 with `cw3` = 10 | yes |
+| C6 | 1e-6 | 2.7e-8 at 76986 points | yes |
+| C7, 13 degrees | converge; 1e-4; 1.5 | 795 on 777 iterations; cl_eff 1.342885671 on 1.342885864 | yes |
+| C7, 16 degrees | converge; 1e-4; 1.5 | **`newton` does not converge in 8000 iterations**: cl_eff swings from 0.3 to 1.8, at the end 1.483 with cd_eff 0.119. `lagged`: 2011 iterations, 1.543577, 0.0329 | **no** |
+| C8 | reported | `relax_nut` 1.0: both cycles of ADR 1027 end, 13 degrees in 797, 16 degrees in 1627 iterations, cl_eff 1.342886 and 1.543576 | - |
+| C9 | 1e-8 | 3.7e-11 after 60 sweeps (1.5e-5 after one) | yes |
+| N1 | does not converge | velocity change 6.84e-4, nuTilde change 0.031 after 3000 iterations | yes |
+| K1 | as said | holds; `newton` differs by 9.7e-3 after 5 iterations and by 1.6e-9 after 4000 | yes |
+| D1 | pass; pass; empty | `baseline_hashes` 3 passed; F1 of ADR 1476 passed; no existing test, golden or patch edited but the generated inventory (below) | yes |
+| Q1 | pass | fmt, clippy clean; `--lib` 25 and 180 passed; `docs_site`, `case_schema_page`, `physics_schema`, `case_hashes_w48u`, `des_tree`, `sa_wall_w49e`, `turb_models`, `feature_registry_f1109`, `f294_transient_keps_sa` and the two inventory tests passed; 599 mutation patches apply; the process report names only `docs/adr/index.md` | yes |
+
+**Iterations to the stop of ADR 1476** (C3):
+
+| Cells | nuTilde convection | `newton` | `lagged` | Factor |
+|---|---|---|---|---|
+| 816 | first order | 540 | cycles | - |
+| 3264 | first order | 1142 | 1206 | 0.95 |
+| 3264 | linear-upwind | 1104 | 1013 | 1.09 |
+| 13056 | first order | 2934 | 2669 | 1.10 |
+| 13056 | linear-upwind | 2682 | 2631 | 1.02 |
+
+**Decision by the rule: partial**, because of C7 at 16 degrees. The limit stays; the row is the ignored test `c7_aerofoil_at_16_degrees_known_miss`. That test itself was not run: the same case was run once by the command line.
+
+### The miss at 16 degrees
+
+Outside the registration, the same case was run with other values of `turbulence.relax` (default 0.70), at most 8000 iterations:
+
+| `relax` | `newton` | `lagged` |
+|---|---|---|
+| 0.60 | converged, 5936 | converged, 3298 |
+| 0.65 | converged, 2632 | not converged, separated |
+| 0.70 | **not converged, separated** | converged, 2011 |
+| 0.75 | converged, 1489 | not converged: attached, small cycle |
+| 0.80 | converged, 1126 | not converged: attached, small cycle |
+
+Every converged run has cl_eff 1.54357 to 1.54358. From the uniform start both forms pass through separated states with a lift between 0.3 and 1.9 for hundreds to thousands of iterations, one degree below the angle at which steady SA has no steady state on this mesh (ADR 0760). When a run reaches the attached solution depends on the path. `newton` converges at four of five values, `lagged` at two of five. This makes chance on the path the likely cause. Five values are few, and it is not a proof.
+
+**14 and 15 degrees**, also outside the registration, `relax` 0.70. The records of ADR 0760 show that `lagged` did not meet its targets at either angle in 8000 iterations. `newton` converges at 14 degrees in 993 iterations (cl_eff 1.423470, as in the record). At 15 degrees it does not: the lift stands still at 1.493204, as in the record, with residuals of momentum and pressure near 1e-10, so the target that is not met is that of nuTilde. So `newton` does not end every stall. The cause at 15 degrees was not looked for; it is proposed as an item.
+
+### What this says about ADR 1476 and ADR 1027
+
+The explanation of ADR 1476 has passed its test: only the linearisation was changed, and the 816-cell cycle is gone, with the same solution. The guess that the cycles of ADR 1027 have the same cause is supported by C8.
+
+**The default.** By the registered condition it is not put to the maintainer: `newton` is slower by 2 to 10 % on three of the four fine-grid pairs and on SA-a13, and it misses 16 degrees. It stays an opt-in.
+
+**Mutations.** All caught. V1 (committed): the comparison on 3264 cells fails, Cf off by 26 %. V2: C5 fails. V3: C6 fails, 2.96. V4: K1 fails, no difference between the forms.
+
+**Generated file.** `npm run capabilities` added one row and its counts to the Studio's `inventory.json` and the counts in `docs/studio-coverage.md`. Nothing was removed or changed. This is under the maintainer's standing yes of 2026-12-17 for additive inventory rows.
+
+**Deviations.**
+
+- Amendments 1 and 2 corrected set-ups of tests, not limits.
+- The mesh M1w-far500, built by the script with this build, has the sha256 `58edaa75...`, not the recorded `59e707a8...`. `lagged` gives 777 and 2011 iterations on it, the records 777 and 2008, and cl_eff differs by 3e-10 and 1.4e-7. Both forms were run on the same mesh, so the comparisons stand. Why the mesh differs was not looked for.
+
+**Not proven.** That the miss at 16 degrees is chance. DES, three dimensions, `auto_sa_law`, a transient run of a whole case (one time step with a fixed flow was tested), and any system but Windows.
+
+Size (agent), actual: partial; 0; 9; 1; 190000 (heavy runs: three grid pairs and six registered aerofoil runs; ten more for the diagnosis; the bytes were not counted again)
+
+## Open questions for the maintainer
+
+1. **Does C7 have to hold at 16 degrees?** The acceptance asks that the aerofoil cases are run and reported, and that another SA case is run; the limit on them is my own registration. (a) The item is done, with the known miss on record. (b) It stays partial until a run from the uniform start converges at 16 degrees and `relax` 0.70. Recommendation: (a), since the outcome near stall changes with `relax` for both forms.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1484, 2026-12-24, partial: the opt-in turbulence.sa.destruction = "newton" puts the derivative of the SA destruction term, that of fw included, on the matrix diagonal, never less than today's form, and keeps the converged solution. The 816-cell TMR grid that cycles converges at the default relaxation in 540 iterations to the solution that relax_turb 0.3 finds (Cf equal to 7e-13). On 3264 and 13056 cells Cf agrees to 8e-13 and the iterations are 0.95 to 1.10 times those of the default. NACA 0012, relax_nut 1.0: the cycles of ADR 1027 at 13 and 16 degrees end (797 and 1627 iterations). relax_nut 0.5: 13 degrees converges to the same lift (795 on 777 iterations), but 16 degrees is still separated after 8000 iterations, where the default converges in 2011. The default is unchanged.
+
+> Gap: Row C7 of ADR 1484 is missed at 16 degrees: with newton at relax 0.70 and relax_nut 0.5 the NACA 0012 run stays in separated states for 8000 iterations, while the default converges in 2011. With relax 0.60, 0.65, 0.75 and 0.80 newton converges and the default does so only at 0.60, so the miss looks like chance on the path near stall; that is not proven. Question 1 of the ADR asks whether this row has to hold.
+
+> Follow-up: SA: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative. Deps: F-1384. Acceptance: The NACA 0012 case SA-a15 of ADR 0760 with turbulence.sa.destruction = "newton", which ends after 8000 iterations at a steady lift (1.4932) with momentum and pressure residuals near 1e-10 and an unmet nuTilde target (ADR 1484), is diagnosed: the cell and the term that keep the nuTilde change up are named by runs that hold one term at a time, as in ADR 1476. Every limit not stated here is registered in the ADR before the run.

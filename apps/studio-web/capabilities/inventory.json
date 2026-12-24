@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 225,
-    "case_key": 1080,
+    "case_key": 1081,
     "monitor_format_key": 6,
-    "total": 1517
+    "total": 1518
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1506,6 +1506,7 @@
     {"id":"case:turbulence.sa.c_des","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.sa.des","kind":"case_key","source":"settings.schema","type":"string","enum":["off","des","ddes"]},
     {"id":"case:turbulence.sa.des_delta","kind":"case_key","source":"settings.schema","type":"string","enum":["max_extent","cbrt_volume"]},
+    {"id":"case:turbulence.sa.destruction","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","newton"]},
     {"id":"case:turbulence.sa.limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["allmaras","min_0p3","positive"]},
     {"id":"case:turbulence.sa.negative_nutilde","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.sa.wall_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["auto","resolved","auto_sa_law"]},
