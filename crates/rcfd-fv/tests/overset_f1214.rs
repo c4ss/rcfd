@@ -2,7 +2,7 @@
 //! when the component only translates (the run RT of ADR 1164). Each run gives one part its exact value; `E` is printed per
 //! class of cell. W is the repair, `OversetSolver::set_own_frame_fringe_start`.
 //!
-//! Release: `cargo test --release -p rcfd-fv --test overset_f1214`; the runs of every part are ignored for their time.
+//! Release: `cargo test --release -p rcfd-fv --test overset_f1214`, about 80 s.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
@@ -284,7 +284,6 @@ fn the_own_frame_start_keeps_the_linear_field() {
 
 /// N2 to N5, X1, C1, and the turning case printed.
 #[test]
-#[ignore = "ADR 1500: twelve runs, about three minutes in release"]
 fn the_share_of_every_part() {
     let z = Opts::default();
     let mut c = Checks(Vec::new());

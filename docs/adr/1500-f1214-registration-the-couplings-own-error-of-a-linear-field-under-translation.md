@@ -88,3 +88,99 @@ Done if K0, N1 to N5, C1 and D1 are met: the cause is then the start value of th
 ## Not covered
 
 One flow, one mesh pair, one translation, Euler in time. No claim on a field that is not linear, on BDF2, or on the repair together with the geometry corrections or a prescribed fringe flux. The default does not change.
+
+# Addendum 1: results (2026-12-24)
+
+Size (actual): done; 0; 1; 2; 200000
+
+**The cause is the value the fringe cells start a step from.** With that value alone made exact, `E` falls from 3.06e-4 to 8.2e-15. Every other part changes `E` by at most 1.3 %. The guess of the registration held. The repair, which uses no exact field, reaches 8.4e-15.
+
+The code was committed before the runs (47a9618d4) and each run was made once, in release: 81 s for the file. No limit was changed.
+
+## The runs
+
+`E` is the largest velocity error over 40 steps, over `abs(U0)`.
+
+| Run | What is exact | `E` | Share of `E(RT)` |
+|---|---|---|---|
+| RT | nothing | 3.0557e-4 | - |
+| **S** | start value of all fringe cells | **8.22e-15** | **1.0000** |
+| SB | of the background fringe cells only | 3.0318e-4 | 0.008 |
+| SC | of the component fringe cells only | 1.8289e-4 | 0.402 |
+| V | fringe velocity in the predictor and after the correctors | 3.0607e-4 | -0.002 |
+| H | `HbyA` of the fringe cells | 3.0162e-4 | 0.013 |
+| A | `rAU` of the fringe cells | 3.0669e-4 | -0.004 |
+| K | values of the cells that change kind | 3.0570e-4 | -0.0004 |
+| O2, O3 | nothing; two and three outer iterations | 1.4465e-5, 1.1863e-6 | 0.953, 0.996 |
+| **W** | nothing; the repair | **8.37e-15** | 1.0000 |
+
+SB and SC do not add up to 1, because `E` is a maximum: each half removes the error of its own part, and the other part's maximum remains. The classes show it.
+
+| Class | RT | SB | SC | S | V | H | A | K | W |
+|---|---|---|---|---|---|---|---|---|---|
+| background calculated, away from the fringe | 1.68e-4 | 1.32e-5 | 1.75e-4 | 8e-15 | 1.82e-4 | 1.56e-4 | 1.68e-4 | 1.68e-4 | 8e-15 |
+| background calculated, next to a fringe cell | 1.73e-4 | 1.84e-5 | 1.83e-4 | 7e-15 | 1.92e-4 | 1.69e-4 | 1.73e-4 | 1.72e-4 | 5e-15 |
+| background fringe | 3.67e-5 | 3.37e-5 | 3.13e-6 | 3e-15 | 0 | 4.47e-5 | 3.68e-5 | 3.70e-5 | 2e-15 |
+| component calculated, away from the fringe | 1.19e-4 | 1.16e-4 | 3.82e-6 | 3e-15 | 1.16e-4 | 1.22e-4 | 1.20e-4 | 1.19e-4 | 3e-15 |
+| component calculated, next to a fringe cell | 3.06e-4 | 3.03e-4 | 7.63e-6 | 3e-15 | 3.06e-4 | 3.02e-4 | 3.07e-4 | 3.06e-4 | 2e-15 |
+| component fringe | 1.88e-5 | 1.32e-6 | 1.92e-5 | 4e-15 | 0 | 2.42e-5 | 1.88e-5 | 1.96e-5 | 4e-15 |
+
+## Why
+
+At the start of a step a component fringe cell gets the velocity of its new place, while its calculated neighbour still holds the velocity of its old place. The explicit part of the central convection takes the difference of the two and is wrong by the velocity gradient times the motion of one step. On the background it is the other way round: there the donors are the ones that carry old values. The exact start value is therefore not the exact velocity at the new centre, which a component fringe cell already had in RT, but the one at the cell's old centre.
+
+ADR 0264's items 1 to 6 did not say at which time a fringe value is exact. The derivation needs that addition; its text is not changed.
+
+## The checks
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| K0 | 4.0e-10 | 5e-9 | yes |
+| N1 | 8.2e-15 | 1e-10 | yes |
+| N2 | 0.013 (H) | < 0.5 | yes |
+| N3 | all seven runs, share and classes printed | all | yes |
+| N4 | 0.047; 0.082 | 0.5 each | yes |
+| N5 | smallest 1.8e-5 (K) | >= 1e-12 | yes |
+| W1 | 8.4e-15 | 1e-10 | yes |
+| C1 | 2.3e-14 | 1e-9 | yes |
+| X1 | 1.37e-3 | >= 3e-4 | yes |
+| D1 | `baseline_hashes` 3 passed; fingerprints 18; `overset_f359` 5; `overset_f369` 4; library tests of `rcfd-fv` 120; none failed | pass | yes |
+
+Mutations, each alone on a copy that was compared with the original afterwards: all four caught.
+
+| Id | Failing check |
+|---|---|
+| M1 (committed as `overset_f1214.mutation.patch`) | W1: 3.03e-4 |
+| M2 | N1: 3.03e-4 |
+| M3 | W1: 1.34e-4 |
+| M4 | W1: 7.5e-6. So a cell that was a hole does touch a calculated one |
+
+After the runs only the `#[ignore]` of the test of all parts was removed, as it is shorter than I had assumed, and the header line adapted.
+
+## Printed beside it: the turning component (F-369)
+
+With the repair `E(P3)` falls from 8.72e-4 to 3.17e-4; the component alone has 2.13e-4 (ADR 1164). That is a share of 0.84 of the excess F-369 asks about, above the 0.5 at which ADR 1164 names a part. It was not registered as a check there, and 1.0e-4 of the excess stays without a cause.
+
+## Decision
+
+**Done**, by the registered rule.
+
+## Not proven
+
+- That the repair helps a flow that is not linear, or changes nothing for the worse there. It was run on this one flow.
+- The repair with BDF2, the geometry corrections, a prescribed fringe flux, quadratic donors or a two-dimensional mesh. It is not refused there.
+- Its effect on cost was not measured.
+- Linux was not run.
+
+## Open questions
+
+1. **Should the repair become the default?** It would move recorded overset values. Recommendation: not yet; first an item that measures it on a flow with a known solution that is not linear (the Taylor-Green case of ADR 0219), with BDF2 and with turning.
+2. **F-369.** Recommendation: a registration under F-369 that takes the repair as its run and looks for the remaining 1.0e-4.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> note: ADR 1500, 2026-12-24, done: the coupling's own error of a linear field under translation comes from the value the fringe cells start a step from. It belongs to another time and place than the neighbour's, and the explicit part of the central convection takes the difference. Made exact alone it takes E(RT) from 3.06e-4 to 8.2e-15; fringe velocity, HbyA, rAU and the cells that change kind have shares of at most 0.013. Opt-in repair OversetSolver::set_own_frame_fringe_start: 8.4e-15 without an exact field. With a turning component it takes 0.84 of the excess of F-369 (printed, not a registered check). Defaults unchanged.
+
+> Follow-up: "Overset: the own-frame start of the fringe cells on a flow that is not linear", deps F-1214. Acceptance: Every limit not stated here is registered in the ADR before the run. OversetSolver::set_own_frame_fringe_start of ADR 1500 measured on the Taylor-Green case of ADR 0219 with a moving component: error and observed order against the default, with implicit Euler and with BDF2, translating and turning; the settings it does not suit are refused or named, and a recommendation on the default is given.
