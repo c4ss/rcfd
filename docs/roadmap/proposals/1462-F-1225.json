@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1462",
+  "item": "F-1225",
+  "base": "70366b5d583aa71ee3664dbee8f92a8ed6633a14",
+  "status": "done",
+  "note": "ADR 1462, 2026-12-24, done: the pressure matrix with periodic faces is built once per step and shared by the correctors and their initial residuals, and with it the one AMG hierarchy that F-1131 keeps; it is used again only when the matrix has the same bits. The matrix is now built row by row in place of a sort of all its entries, also for the momentum components with periodic links, which build it once each. Every result keeps its bits. The step of the channel case of ADR 1184 (262 144 cells, 4 threads) takes 0.78 of the time of the code before this item (median of 6 hosted jobs, 0.74 to 0.80; limit 0.85) and 0.61 of the time of the code that ADR 1184 measured.",
+  "follow_ups": []
+}
