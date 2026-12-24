@@ -273,3 +273,11 @@ CI run 51514536766 on 6b84307c2 (this item merged, F-1372 not) failed in `canvas
 | H4: an answer sent while the page is closing, reloading or its renderer is gone | the main process answers within 1 s, and the application ends within 10 s | the lead | 0.1 s | code verification |
 
 H1 decides nothing without H2 if the counts are small. If the stacks show this item's code or a drawing in slices, it is repaired whatever the counts are.
+
+## Amendment 6 (2026-12-24, after H3's first local runs, before H3b)
+
+**H3 is missed as registered, and says nothing about the drawing in slices.** On Windows, on 26353c386: 1615 states sent, longest time without a drawing 10.5 s, the last drawn 10.6 s after it was sent; a second run 4.3 and 2.7 s. The same page with a plain `setState` in place of `startTransition` stands still in the same way: 5.3 and 5.8 s. In both, some 190 states a second are drawn for the first 3 to 5 s, each with nothing left out, and then the page stands still. H3 gives the canvas a new id with every state, so each drawing throws the 3D field view away and makes a new one, with a WebGL context of its own. It measures that, not starvation.
+
+**H3b.** As H3, but the canvas keeps its id and only its title changes, so that nothing is made anew. Judged at H3's limits: at most 6 s without a drawing, the last at most 1 s after it was sent. The committed test is H3b. The page with a plain `setState` is run beside it and reported.
+
+What H3 shows by itself is reported to the lead: canvases that follow each other quickly, each with a field view, can hold the page for seconds, with and without this item.
