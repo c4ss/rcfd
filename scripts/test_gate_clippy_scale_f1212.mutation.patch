@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_clippy_scale_f1212.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+index 5997d656b..a376c99e5 100644
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -184,7 +184,7 @@ def read_order_dir(root):
+         b = None if BUILD_SKIPPED.search(text) else build_seconds(text)
+         shards.append((read_times(tsv), b, clippy_seconds(os.path.join(root, d))))
+     builds, clippy = [b for _, b, _ in shards], [c for _, _, c in shards]
+-    speed = builds if shards and all(builds) else clippy if shards and all(clippy) else None
++    speed = builds if shards and all(builds) else None
+     ref = max(speed) if speed else 1
+     out = {}
+     for (times, _, _), s in zip(shards, speed or [1] * len(shards)):
