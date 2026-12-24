@@ -158,3 +158,24 @@ The lead allows a third hosted run, for C1 only. It runs on `windows-latest`, as
 **The number that counts** is the larger of the two medians. The limit stays 1 s. The first repetition of each machine and the largest single value are reported beside it: a shard runs these lines once, so the first is the nearest to real use. If the median meets the limit and a first repetition does not, the addendum says so and C1 counts as missed.
 
 If C1 is met, every row has met its limit and the registered rule gives done. That a gate on downloaded binaries has not yet recorded or used the file stays named as not shown.
+
+## Addendum 3: the added time, measured (2026-12-24)
+
+Run 51497498277, two jobs on `windows-latest`, runners 1000011394 and 1000011395 (both report the host name of their image, `runnervm8z2it`), 30 repetitions each. The branch is deleted.
+
+| Row | Limit | Machine 1 | Machine 2 | Met |
+|---|---|---|---|---|
+| C1, larger of the two medians | at most 1 s | 44.7 ms | **49.9 ms** | yes |
+| first repetition, also the largest | reported | 76.5 ms | 83.9 ms | |
+
+Decision by the registered rule: **done**. Every row now meets its limit: H1 to H3, U1 to U6 and A1 (addendum 1), G1 (addendum 2), C1 (here). The decisions of addenda 1 and 2 were partial for want of G1 and C1; no limit was changed.
+
+**Not shown yet.** No gate on downloaded binaries has recorded the file, and no gate has been split by it. On such folders the choice of the clippy seconds is shown by the unit tests and by copies of real artifacts only.
+
+These entries replace those of addenda 1 and 2.
+
+## For the lead: roadmap entries (after addendum 3)
+
+> Status: done.
+
+> ADR 1459, 2026-12-24, done: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. It costs a shard 0.05 s. A hosted run recorded the file on both shards, equal to the step's time. Not shown yet: a gate on downloaded binaries that records the file, and a gate split by it.
