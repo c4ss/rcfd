@@ -1,7 +1,16 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wall_velocity_stress_f1246 f_fast_rotation_against_the_discrete_closed_form
+# F-1271 gave face_loads a second way to the wall's velocity (WallVelocity without point velocities), so both go
 --- a/crates/rcfd-fv/src/sixdof.rs
 +++ b/crates/rcfd-fv/src/sixdof.rs
-@@ -724,7 +724,7 @@
+@@ -870,14 +870,14 @@ pub fn patch_face_forces_wall_velocity(
+     }
+     face_loads(
+         geom,
+-        WallStress::WallVelocity,
++        WallStress::OwnerCell,
+         u,
+         p,
+         rho,
          &|_| nu,
          patches,
          wall_dpdn,
