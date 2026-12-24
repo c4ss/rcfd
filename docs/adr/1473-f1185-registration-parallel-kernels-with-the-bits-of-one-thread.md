@@ -97,3 +97,118 @@ MA a tile does not wait for the strip before: L1. MB inside a tile a backward sw
 ## Not covered
 
 Runs over several processes (rcfd-dist); the GPU; solid solvers; Linux and macOS timings; the parts before the first step (mesh, wall distance); machines with more than 16 logical processors; memory, which grows by the lists of D1 and D2.
+
+## Addendum 1 (2026-12-24): results
+
+Code at 6ed354daa; nothing in `crates/` changed after it. Rows L1 to R1 ran on this machine, V4, V4M and V1 on hosted runners, all from that code.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T0 | given | table below | given |
+| L1 | 0 values with other bits | 0 | yes |
+| L2 | 0 | 0 | yes |
+| L3 | 0 | 0; `hierarchy_bits_f1376` passes | yes |
+| G1 | 0 | 0 | yes |
+| N1 | tiles at 4 threads, none at 1 | as stated | yes |
+| B2 | the three digests of ADR 1096 | equal at 1, 2, 3, 4 and 16 threads | yes |
+| B3 | equal to the base at 1 thread | M `6f1fd5e36ba2da9a`, M2 `820e82f5cb4a5c61`, shipped sector `6727a5c4f418bc48`; equal at 1, 2, 3, 4 and 16 threads | yes |
+| V4 | `<= 0.70` each | L1 0.640, L2 0.677, L3 0.571 | yes |
+| V4M | `<= 0.75` | 0.657 | yes |
+| V1 | `<= 1.05` each | L1 1.019, L2 0.970, L3 0.985, M 0.989 | yes |
+| V16 | `<= 0.5` each | **not run** | open |
+| R1 | pass | all pass | yes |
+| Q | clean | rustfmt, clippy, docs site and all 596 mutation patches clean; `process_report.py --check` names only `docs/adr/index.md`, which the lead generates | yes |
+
+V4, V4M and V1 (Actions run 51550835842, `windows-latest`, 2 cores with 4 logical processors, 5 rounds). For each case: tip at 4 threads over tip at 1, then tip at 1 over base at 1:
+
+| Runner | L1 | | L2 | | L3 | | M | |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AMD EPYC 7763 | 0.622 | 1.019 | 0.689 | 0.984 | 0.607 | 0.982 | 0.671 | 0.976 |
+| AMD EPYC 7763 | 0.658 | 1.018 | 0.689 | 0.970 | 0.598 | 0.969 | 0.668 | 1.005 |
+| AMD EPYC 9V74 | 0.586 | 1.026 | 0.653 | 0.970 | 0.573 | 0.989 | 0.658 | 0.973 |
+| AMD EPYC 9V74 | 0.576 | 1.021 | 0.656 | 0.976 | 0.568 | 0.988 | 0.651 | 0.984 |
+| Intel Xeon 6973P-C | **0.777** | 1.016 | 0.685 | 0.969 | 0.503 | 1.007 | 0.657 | 1.005 |
+| Intel Xeon 8573C | 0.668 | 1.004 | 0.669 | 0.970 | 0.520 | 0.975 | 0.644 | 0.994 |
+| **Median** | **0.640** | 1.019 | **0.677** | 0.970 | **0.571** | 0.985 | **0.657** | 0.989 |
+
+One job alone is above 0.70: L1 on the Xeon 6973P-C. The limit is on the median of the jobs, as registered. L1's sweeps are short (160 000 rows, 0.6 ms each), so threads wait for each other most there. Recorded, not judged: the tip at 2 threads takes 0.74 to 0.91, 0.76 to 0.89, 0.62 to 0.69 and 0.72 to 0.76 of its time at 1; the base at 4 threads took 0.95 to 1.08, 0.86 to 0.92, 0.84 to 0.92 and 0.85 to 0.90 (medians 0.96, 0.88, 0.89, 0.88).
+
+### T0, the tip by part
+
+Actions run 51557625849, AMD EPYC 7763, clock reads added, median of 3 runs. Milliseconds a step at 1 thread, and the speed-up at 2 and at 4 threads. A second job, on a Xeon 8573C, gave 1.55, 1.52, 1.91 and 1.57 for the step at 4 threads. The table of the base came from an EPYC 9V74, so compare the speed-ups, not the times.
+
+| Part | L1 | L2 | L3 | M |
+| --- | --- | --- | --- | --- |
+| Ic0 sweeps | 932; 1.07, 1.46 | - | 1052; 1.33, 1.40 | - |
+| LDU product | 450; 1.48, 1.97 | 35; 1.55, 1.58 | 799; 2.11, 2.34 | 5; 1.40, 1.29 |
+| Vector kernels (dot, axpy) | 369; 1.20, 1.54 | 56; 1.27, 1.58 | 473; 1.68, 2.48 | 20; 1.06, 1.23 |
+| Krylov, own loops | 6; 0.69, 0.62 | 15; 0.62, 0.72 | 40; 0.90, 0.93 | 13; 1.13, 1.19 |
+| Ilu0 sweeps | 36; 1.49, 1.95 | 138; 1.45, 2.24 | 210; 1.67, 2.05 | 56; 1.44, 1.99 |
+| Ic0, Ilu0 set-up | 16; 1.54, 1.57 | 28; 1.90, 2.00 | 157; 1.04, 1.11 | 30; 1.95, 2.00 |
+| CSR product outside the cycle | 14; 1.29, 1.53 | 69; 1.10, 1.44 | 99; 1.44, 1.70 | 99; 1.45, 1.80 |
+| AMG set-up: products | - | 58; 1.40, 1.75 | - | 476; 1.60, 1.92 |
+| AMG set-up: prolongator | - | 20; 1.28, 1.68 | - | 60; 1.70, 2.45 |
+| AMG set-up: rest | - | 37; 0.97, 0.99 | - | 91; 1.13, 1.14 |
+| AMG cycle: Gauss-Seidel | - | 152; 1.16, 1.27 | - | 180; 1.00, 1.00 |
+| AMG cycle: products, vectors, coarse | - | 110; 1.15, 1.12 | - | 129; 1.33, 1.38 |
+| LDU to CSR | 9; 1.91, 1.95 | 46; 2.15, 2.25 | 52; 0.94, 0.95 | 37; 2.69, 1.74 |
+| Assembly (convection, diffusion, relax) | 52; 1.26, 1.32 | 63; 1.24, 1.31 | 640; 1.41, 1.60 | 67; 1.11, 1.17 |
+| Gradients, limiter | 38; 2.15, 2.57 | 48; 1.94, 2.28 | 389; 2.32, 2.81 | 18; 0.81, 0.88 |
+| Fluxes, pressure system | 32; 1.22, 1.38 | 68; 1.19, 1.36 | 111; 1.31, 1.53 | 40; 1.13, 1.16 |
+| Turbulence, own loops | - | - | - | 56; 1.57, 2.00 |
+| Engine, own loops | 76; 0.96, 1.06 | 69; 1.11, 1.09 | 212; 1.16, 1.20 | 59; 1.14, 1.14 |
+| Other | - | - | - | 3; 0.90, 0.96 |
+| **Step** | 2029; 1.19, 1.55 | 1014; 1.27, 1.44 | 4224; 1.52, 1.71 | 1438; 1.34, 1.49 |
+
+What still does not scale, and why:
+
+- **Gauss-Seidel on M (12 % of the iteration) and half of it on L2.** The coarse levels are chains: 34 000 rows in 8000 levels, where at most a few rows are ready at once. No order of work with the same bits helps them. Another smoother or a colouring would, with other bits.
+- **Rest of the hierarchy set-up**: the aggregates are formed one after the other, each depending on those before.
+- **The engine's own loops**: sums whose order is fixed, and loops over the boundary, each too small to matter alone.
+
+### Mutations
+
+| Mutation | Row | Caught by |
+| --- | --- | --- |
+| MA | L1 | first run of 5: `Ic0`, plane, 2 threads |
+| MB | L1 | `Ic0`, plane, 2 threads |
+| MC | L1 | `Ilu0`, entries above the diagonal alone |
+| MD | L2, G1 | product, plane; residual, skewed mesh |
+| ME | L1 | `Ilu0`, cells renumbered at random |
+| MF | L2 | product by row, plane |
+| MG | N1 | 400 x 400 grid at 4 threads |
+
+MB, MD and ME are committed as `parallel_kernels_f1185*.mutation.patch`.
+
+### Deviations
+
+- Hosted runs of the parts, and L1 to L3 and M in them, were made four times during development, to choose which loops of D5 to move. V4 and V1 ran once, on the final code.
+- **The first local runs of R1 and B2 do not count and were made again.** The mutants had been built in another worktree with the same build folder, and cargo took those builds, and the base's, as fresh. N1 and G1 failed on mutated code. After that all sources were touched and built again, and R1, B2 and B3 ran in full; the table gives these runs. The mutation runs came before the mix-up and rebuilt the file they change.
+- Six loops in `pimple.rs`, `simple.rs` and `sst.rs` stay on one thread because committed mutation patches name their lines. Their cost was not measured alone; the parts they lie in suggest about 1 % of a step.
+
+Size (actual): partial; 0; 1; 0; about 600000, an estimate
+
+Decision: every row that ran is met and every mutation is caught, but V16 has not run: **partial**.
+
+### Not shown
+
+- Any time with more than 4 threads. 16 threads were run for the bits only.
+- Time on this machine: other programs used it throughout.
+- Memory. The lists of faces by cell and the tiles come on top of the matrices; neither was measured.
+- Parts before the first step, Linux and macOS, rcfd-dist, the GPU.
+- The `ignore`d heavy runs in the files of R1.
+
+## Open questions for the maintainer
+
+1. When can V16 run? The machine should be idle for about 7 minutes after a build: `python scripts/threads_bench_f1185.py` from the repository root. It refuses to start when more than 10 % of the processors are in use, compares the digests in every run and prints whether each case is within 0.5. **Recommended: at the next pause of the agents.**
+2. Should a smoother that several threads can share on the coarse levels, off by default, be tried? It gives other bits and perhaps more CG iterations. **Recommended: only after F-1133's result**, as for the question of ADR 1467, since a pressure solve on the GPU may take those levels away from the processor.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1185: partial.
+
+> ADR 1473, 2026-12-24, partial: the default pressure and momentum kernels run on several threads and give the bits of one thread, shown at 1, 2, 3, 4 and 16 threads on L1 to L3 of ADR 1096 and on three fan sectors. On hosted runners with 2 cores and 4 logical processors, 4 threads take 0.64, 0.68 and 0.57 of the time of 1 thread on L1, L2 and L3 and 0.66 on a fan sector of 121 572 cells (medians of 6 jobs; before the change 0.96, 0.88, 0.89 and 0.88). Triangular and Gauss-Seidel sweeps run in tiles that keep the order of every sum, face loops run cell by cell, and sparse products are shared out by their terms. One thread is not slower. The acceptance at 16 threads, at most 0.5, has not run: it needs a quiet machine with 16 logical processors and one command, python scripts/threads_bench_f1185.py.
+
+> Gap: The acceptance at 16 threads (median run time at most 0.5 of 1 thread on L1 to L3) has not been measured. It needs a quiet machine with 16 logical processors: python scripts/threads_bench_f1185.py, about 7 minutes and a build.
+
+> Follow-ups: none; question 2 would be one.
