@@ -89,3 +89,18 @@ The base 9d6fb50ff is not on the public remote, and neither are the nine commits
 Written after the first run of the mutations, before their second run and before any result of the hosted run was read. Nothing above is changed; no limit moves.
 
 Mutation MA was **not caught** by K1. Without its clock read the set-up time is 0 in both solves, and `0 <= 0.5 * 0` holds. MB (D1) and MC (N1) were caught. The code was right; the check was too weak. K1 now also asks that the second set-up take more than 0 s, which with the registered ratio makes the first positive too. The hosted run has the test file from before this line; its heavy test does not contain K1. All three mutations are run again.
+
+## Amendment 3 (2026-12-24): a second reading of the cause (H4, H5)
+
+Written after the hosted run was read and before the code and the run of the rows below. Nothing above is changed. V1 is met by that run whatever these rows give; they decide only how the cause is described.
+
+The hosted run **refutes H1 and H2**: the coarsest level of step 2 has 17 to 131 unknowns and its factorisation is under 0.2 % of the set-up. What it shows instead are nine levels in place of four, `[6900, 2111, 1164, 821, 573, 445, 336, 233, 128]` against `[6900, 1179, 156, 20]`. From the third level on, each level keeps 0.70 to 0.78 of the one before, just under the 0.85 at which coarsening would stop. The second reading: these middle levels fill up through the Galerkin products, and the W-cycle visits level `l` up to `2^l` times. Both the products of the set-up and the cycles then cost far more than their unknowns suggest.
+
+The record gets one more field, `nonzeros`, the stored entries of each level's operator (`Amg::level_operator`, public; rcfd-linalg is not changed). A new ignored test takes the two steps once, locally, with 2 threads. The cycle work of a record is the sum of `2^l` times the entries over its levels.
+
+| Id | Check | Holds when |
+| --- | --- | --- |
+| H4 | the last re-linearisation of step 2 that built a hierarchy: the largest filling (entries over unknowns squared) of a level with more than 150 unknowns | at least 0.5; at step 1 the same record stays under 0.1 |
+| H5 | cycle work per CG iteration, step 2 over step 1, against the ratio of the measured iteration time per CG iteration, each over all records of the step | the two ratios agree within a factor of 2 |
+
+Recorded, not judged: the re-linearisations of step 2 whose solve took 0 CG iterations, and their time; the settings of the pressure solver.
