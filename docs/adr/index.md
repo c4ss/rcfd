@@ -1033,7 +1033,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (122)
+## Quality, docs and validation (123)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1159,6 +1159,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1442](1442-f1318-registration-a-changed-rust-file-selects-the-walks-over-every-crate.md) | F-1318 registration: a changed Rust file selects the tests that walk the Rust files of every crate | REGISTERED | 2026-12-23 | 1 | F-1318 | todo |
 | [1453](1453-f787-registration-the-primary-adr-of-a-file-that-no-adr-registered.md) | F-787 registration: the primary ADR of a file that no ADR registered | REGISTERED | 2026-12-24 | 1 | F-787 | todo |
 | [1454](1454-f793-registration-a-record-written-after-the-tests-is-not-their-primary-adr.md) | F-793 registration: a record written after the tests is not their primary ADR | REGISTERED | 2026-12-24 | 1 | F-793 | todo |
+| [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
 ## Records with no item in the file name (307)
 

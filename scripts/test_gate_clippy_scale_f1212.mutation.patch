@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_clippy_scale_f1212.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+index 226bbb82e..d8e39a968 100644
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -187,7 +187,7 @@ def read_order_dir(root):
+     scale = bool(shards) and all(builds)
+     ref = max(builds) if scale else 1
+     clippy = [clippy_seconds(os.path.join(root, d)) for d, _, _ in shards]
+-    if shards and not scale and all(clippy):  # shards on downloaded binaries (ADR 1459)
++    if shards and not scale and False:  # shards on downloaded binaries (ADR 1459)
+         ref = max(clippy)
+         out = {k: v * ref / c for (_, times, _), c in zip(shards, clippy) for k, v in times.items()}
+         return out, f"gate_test: order from {root}: {len(shards)} folders, scaled to the slowest clippy step, {ref} s (clippy steps {clippy})"
