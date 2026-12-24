@@ -164,7 +164,7 @@ The five case files that declare a periodic patch (`axial_fan_cgrid`, `axial_fan
 
 Against it: the term is right. With it the seam cannot be seen, and without it F1 shows a local effect of 5 % of the tip speed. The question is worth taking again when points 3 and 4 are done, together with F-775, whose hold of 2026-11-18 ends "when the fan path needs it".
 
-**Cut off.** From 12:20 UTC tests run in pull requests only, by the maintainer's word. The last local step (schema tests, `baseline_hashes`, `docs_site`, the `--lib` tests) was stopped before it gave a result; it runs hosted, addendum 2. Everything in the tables above except G1 ran here before that.
+**Cut off.** From midday of 2026-12-24 tests run in pull requests only, by the maintainer's word. The last local step (schema tests, `baseline_hashes`, `docs_site`, the `--lib` tests) was stopped before it gave a result; it runs hosted, addendum 2. Everything in the tables above except G1 ran here before that.
 
 **Not shown.** Which of the two FAN-01 values is nearer to a fine mesh, and what the key does to the developed fan flow: F1 and the 20-step runs are starts, and F1 is laminar at a very low Reynolds number. The share of each of the three settings in F1 and G1. Why the pressure error of `s3_tg_s_default` rises. The key with turbulence models in a check of its own (G1 ran them, without a symmetry check). Seams with different meshes on the two sides. `linear_upwind` and `quick` on a rotational pair.
 
