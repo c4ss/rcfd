@@ -395,3 +395,14 @@ Addendum 2 states the effect: "a step count from 1e4 on is written `1.23e4`". On
 **The rule's own tests are not edited and do not know the exception.** `'12345'` stays on the lists of flagged texts (`tests/unit/quiet-f1152.spec.ts:21`, `tests/unit/quiet-f1153.spec.ts:20`). So an e2e scan (`judgeWide`) would report a count of five digits or more in a view it reads. None does today: the runs of the quick-start project they read have at most three digits. A later scan of a longer run needs the exception in its reader (`tests/support/quiet.ts`, `quiet-glance.ts`, `quiet-f1153.ts`); those are existing test files, and the edit is not made here.
 
 Test: `tests/unit/whole-counts-f1382.spec.ts`.
+
+**Prepared for the day a scan reads such a run** (not run; the edit of the existing files needs the maintainer). The product marks the elements that show a whole count (`SlotSteps`, the words of a run, the band's label, the flag) with `data-count`, and:
+
+| File under `apps/studio-web/tests/support` | Old | New |
+|---|---|---|
+| `quiet.ts:17` | `readonly data: boolean;` | the same, and after it `readonly count?: boolean;` |
+| `quiet.ts:149` | `({ text: n.text, data: n.data })` | `({ text: n.text, data: n.data, count: n.parent.closest('[data-count]') !== null })` |
+| `quiet-glance.ts`, `judgeWide` | `.some((n) => significantDigits(n) > 4)` | `.some((n) => !(t.count && /^\d+$/.test(n)) && significantDigits(n) > 4)` |
+| `quiet-f1153.ts`, `judgeWide` | `if (longNumbers(t.text).length > 0)` | `if (longNumbers(t.text).some((n) => !(t.count && /^\d+$/.test(n))))` |
+
+Only a whole number inside a marked element passes then; a time beside it is still judged.
