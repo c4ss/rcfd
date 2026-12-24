@@ -6,7 +6,7 @@ use crate::comp::{diag, patch_normal, state_of};
 use crate::sim::{get_f, get_s};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::Gas;
-use rcfd_fv::sponge::{rate_max_for_reflection, Sponge, SpongeForm, SpongeLayer};
+use rcfd_fv::sponge::{rate_max_for_reflection, Sponge, SpongeForm, SpongeFrame, SpongeLayer};
 use rcfd_fv::FvGeometry;
 
 /// Exponent of the profile of the damping rate (ADR 0237 DR5).
@@ -38,6 +38,12 @@ pub(crate) fn check(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
                 &p,
                 "sponge_thickness needs sponge_form = \"plain\" or \"matched\"",
             ));
+        }
+    }
+    for n in names {
+        let p = key(n, "sponge_frame");
+        if get_s(case, &key(n, "sponge_form")) == "none" && get_s(case, &p) != "static" {
+            out.push(diag(&p, "sponge_frame needs sponge_form = \"plain\" or \"matched\""));
         }
     }
     let on = sponged(case, names);
@@ -74,12 +80,49 @@ pub(crate) fn check(case: &Case, names: &[String], out: &mut Vec<Diagnostic>) {
                 format!("all sponge layers of a case need one form; '{}' has another", on[0]),
             ));
         }
-        if crate::dynmesh::enabled(case) {
+        let p = key(n, "sponge_frame");
+        check_frame(
+            case,
+            &p,
+            &form,
+            "a sponge layer is not available on a moving mesh (dynamic_mesh) with sponge_frame = \"static\"; sponge_frame = \"mesh\" moves the layer with the mesh",
+            out,
+        );
+        if get_s(case, &p) != get_s(case, &key(&on[0], "sponge_frame")) {
             out.push(diag(
-                &form,
-                "a sponge layer is not available on a moving mesh (dynamic_mesh)",
+                &p,
+                format!("all sponge layers of a case need one frame; '{}' has another", on[0]),
             ));
         }
+    }
+}
+
+/// The frame `at` of a sponge or a wall on a moving mesh (F-1354, ADR 1432 D2, D3): the default is an error at `owner`, and
+/// a mesh that is replaced during the run is one at `at`.
+pub(crate) fn check_frame(case: &Case, at: &str, owner: &str, refused: &str, out: &mut Vec<Diagnostic>) {
+    if !crate::dynmesh::enabled(case) {
+        return;
+    }
+    let deformation = get_s(case, "dynamic_mesh.deformation");
+    if get_s(case, at) == "static" {
+        out.push(diag(owner, refused));
+    } else if matches!(deformation.as_str(), "layering" | "remeshing") {
+        out.push(diag(
+            at,
+            format!("not available with dynamic_mesh.deformation = \"{deformation}\", which replaces the mesh (ADR 0265 DR7)"),
+        ));
+    }
+}
+
+/// The frame of the sponge layers of the case.
+pub(crate) fn frame(case: &Case, names: &[String]) -> SpongeFrame {
+    let frame = sponged(case, names)
+        .first()
+        .map(|n| get_s(case, &key(n, "sponge_frame")));
+    match frame.as_deref() {
+        Some("mesh") => SpongeFrame::AttachedToMesh,
+        Some("mesh_lab_memory") => SpongeFrame::AttachedWithLabMemory,
+        _ => SpongeFrame::StaticMesh,
     }
 }
 
