@@ -93,3 +93,9 @@ and a mutation: MU7 the wall distance is left out (G3).
 ## Amendment 2 (2026-12-24, after the second run): two set-ups of the test
 
 The second run met A1 (1e-8), A2 (-0.15 %), G2, G3, G1 at 0.025 and S1. It missed the other rows for two faults of the set-up; no limit and no line of the design changes. (1) A mesh of 48 around with 16 across is refused (VC110, 76 degrees), so the seeds did not load: the seeds take 4 and 4 across again, and the light rotor, its implicit neighbour and A3 take ADR 1274's mesh (144 and 120, 16 and 8; the sector a quarter of it). (2) G1 at 0.042 grew by 3.8: the case lacked `solver.component_diagonal = "corrected"`, which ADR 1274's case has. With the default `averaged` the torque beside symmetry planes is too large (ADR 1233, probe 2; F-1223), so the rotor is unstable at a larger inertia than TS104 says. The key is set as in ADR 1274; what the default does to TS104 is stated in the results.
+
+## Amendment 3 (2026-12-24, after the third run and a probe): amendment 2 gave a wrong reason for G1
+
+The third run met every row but G1 at 0.042, whose growth of 3.761 was the same to the last digit: `component_diagonal` was not the cause. A probe of 80 steps shows the cause. The test starts a turning wall in fluid at rest, whose friction in the first step throws the rotor to -3.76 once; after that it decays (0.044 at step 79). From the Couette field, with which ADR 1274 starts, the speed never exceeds its start at 0.034, 0.038, 0.042, 0.05 and 0.07, and from rest every one of them decays too. So the bound is right on both sides, and the set-up was not ADR 1274's. G1 and G3 start from the Couette field; limits as registered. The first step after an impulsive start is no matter of stability, and TS104 does not speak of it.
+
+What amendment 2 expected of `component_diagonal = "averaged"` is not so either: with it the speed decays faster (F-1223), but 0.025 grows and 0.034, 0.038 and 0.042 do not, as with `corrected`.
