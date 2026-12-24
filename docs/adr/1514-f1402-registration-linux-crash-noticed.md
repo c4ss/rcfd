@@ -69,3 +69,50 @@ Decision: `done` if D1 to D10 are met; else `partial` with the misses named.
 **D4, new.** The window is closed (a) while the dialog is open: no second dialog; (b) after `Wait for the report`, while the dump is still being written: the question comes within 2 s, `Save and close` writes the change, and the application ends within 10 s.
 
 **D5, made exact.** "A debugger's stop" is SIGSTOP for 10 s and then SIGCONT: the state in which a debugger holds a process.
+
+## Amendment 2 (2026-12-24, after the first hosted run, 51592166071)
+
+Windows met D5, D6 and D7 in 3 of 3 rounds. On Ubuntu the notice came 614 to 708 ms after the crash (D1 so far as it went), D7 and D9 were met, and both mutations were caught. **D2 to D6 were not measured on Ubuntu**, by two faults of mine:
+
+- The test asked the page for its list while the old page was being replaced. That call is refused ("Render frame was disposed before the request completed") and ended the test in 3 of 3 rounds. It now counts as "nothing listed yet"; the limit of 10 s is unchanged.
+- The base was not built, because the new unit test, which needs the new code, was left in the tree.
+
+Nothing of the application is changed. The run is repeated.
+
+## Addendum: results (2026-12-24)
+
+Hosted runs 51592166071 (Windows, 3 rounds, unit tests on both systems) and 51598010739 (Ubuntu, 3 rounds, neighbours, mutations, base). The commit measured on Ubuntu is 27569a273; Windows ran d48483481, and between the two only the test file and this text differ.
+
+| Check | Result |
+|---|---|
+| D1 | met: the dialog 637 to 685 ms after the crash, the dump still being written, 3 of 3; on the base none in 20 s |
+| D2 | met: the page is back 576 to 593 ms after the choice, the change still not saved |
+| D3 | met: 10 s after `Wait for the report` the process still dumps core; no second dialog |
+| D4 | met: (a) no second dialog; (b) the question 1 to 2 ms after the close, the change written, the application ended 3165 to 3229 ms after the choice |
+| D5 | met on both systems, 3 of 3 each: busy for 30 s and held for 10 s, no dialog, the same process afterwards |
+| D6 | met: the dialog 10 to 12 ms (Windows) and 13 to 15 ms (Ubuntu) after the end; `Load the window again` works. On the base (Ubuntu) no dialog |
+| D7 | met |
+| D8 | both mutations caught, by D1 and by D3 |
+| D9 | met: median 0.15 to 0.17 ms, 95th percentile 0.22 to 0.31 ms |
+| D10 | `npm run typecheck` passed; the neighbours (`close-question-f1385`, `close-guard`, `close-held-f1382`, `project-states-f1370`) passed on Ubuntu; every committed mutation patch applies; no existing test edited. The Studio's jobs run on the pull request and are reported there |
+
+The table of checks calls D9's kind "cost", which is not one of the four kinds of the rules. It is:
+
+| Id | Kind |
+|---|---|
+| D9 | code verification |
+
+**M1 (one dump, hosted run 51595865249).** Left alone, the renderer's end was told by itself after 211.7 s, as a crash. Ended by SIGKILL 2 s into the dump, it was told within 35 ms, 3 of 3. How much had been written after 10, 60 and 300 s was not measured, so the guess about the zeros stays a guess.
+
+**Not proven.** The look of the dialog: nobody has seen it. macOS. Whether the report is still usable when it was ended by the person's choice: it is not expected to be, and the button says so.
+
+Size (actual): done if the pull request's Studio jobs pass; 1 session; 3 hosted runs; none on this machine.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+> ADR 1514, 2026-12-24, status: done. A window whose page has crashed says so within 3 s on Linux too, while the system still writes its report; the report is ended only when the person chooses to load the window again, and a busy page is never taken for a crashed one.

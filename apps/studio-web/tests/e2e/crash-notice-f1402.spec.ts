@@ -143,11 +143,13 @@ const dumping = (pid: number): boolean => {
     return false;
   }
 };
-/** Playwright's page ended with the crash: the main process looks into the new one. */
+/** Playwright's page ended with the crash: the main process looks into the new one, or '' while there is none. */
 const listed = () =>
-  studio!.app.evaluate(({ BrowserWindow }) =>
+  studio!.app
+    .evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(`document.querySelector('[aria-label="Settings a save writes"]')?.textContent ?? ''`),
-  );
+  )
+    .catch(() => '');
 
 test.beforeAll(async () => {
   dir = await scratch('f1402-crash');
