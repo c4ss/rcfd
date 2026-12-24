@@ -5648,7 +5648,7 @@ impl Simulation {
             return Err(Error::InvalidValue {
                 path: name.into(),
                 reason: format!(
-                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
+                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"k_omega_wilcox\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
                 ),
             });
         }
@@ -6273,6 +6273,8 @@ impl Simulation {
                     "key": turb::model_key(&self.case),
                     "variant": match get_s(&self.case, "turbulence.model").as_str() {
                         "k_omega_sst" => "menter_2003".to_string(),
+                        "k_omega_wilcox" if get_b(&self.case, "turbulence.low_re") => "wilcox_2006_lrn".to_string(),
+                        "k_omega_wilcox" => "wilcox_2006".to_string(),
                         "spalart_allmaras" => "sa_noft2".to_string(),
                         m @ ("smagorinsky" | "wale" | "mixing_length") => m.to_string(),
                         "plugin" => get_s(&self.case, "turbulence.plugin"),
