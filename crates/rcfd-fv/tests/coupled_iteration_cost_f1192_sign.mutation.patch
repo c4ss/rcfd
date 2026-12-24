@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test coupled_iteration_cost_f1192
 diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
-index 38a3a9f5d..d01234797 100644
+index fef6bc028..5f22d6942 100644
 --- a/crates/rcfd-fv/src/coupled.rs
 +++ b/crates/rcfd-fv/src/coupled.rs
-@@ -342,7 +342,7 @@ impl Anderson {
+@@ -383,7 +383,7 @@ impl Anderson {
              w.iter_mut().for_each(|v| *v /= left);
              let c = dot(&q, &rest);
              axpy(-c, &q, &mut rest);
