@@ -32,8 +32,8 @@ jobs:
       only: ${{ steps.p.outputs.only }}
       shards: ${{ steps.p.outputs.shards }}
       hooks: ${{ steps.p.outputs.hooks }}
-      patches: ${{ steps.p.outputs.patches }}
-      studio: ${{ steps.p.outputs.studio }}
+      mutation_shards: ${{ steps.p.outputs.mutation_shards }}
+      patch_digest: ${{ steps.p.outputs.patch_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,7 +47,8 @@ jobs:
           set -o pipefail
           python3 scripts/pr_check.py plan --base HEAD^1 --head HEAD > "$RUNNER_TEMP/plan.txt"
           cat "$RUNNER_TEMP/plan.txt"
-          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+          # The list itself is no output: it does not fit in a Windows environment variable (ADR 1511). A shard selects again.
+          grep -v "^patches=" "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
           grep "^summary=" "$RUNNER_TEMP/plan.txt" | cut -d= -f2- >> "$GITHUB_STEP_SUMMARY"
 
   tests:
@@ -114,19 +115,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  # Shards by the measured time per patch (scripts/pr_check.py, split; ADR 1511).
   mutations:
     needs: plan
-    if: needs.plan.outputs.patches != ''
+    if: needs.plan.outputs.patch_digest != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.mutation_shards) }}
+    name: mutations, shard ${{ matrix.shard }}
     runs-on: windows-latest
     timeout-minutes: 340
     env:
-      PATCHES: ${{ needs.plan.outputs.patches }}
+      SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+      DIGEST: ${{ needs.plan.outputs.patch_digest }}
       STUDIO_NODE_VERSION: "22.19.0"
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
@@ -134,13 +144,13 @@ jobs:
         with:
           python-version: "3.x"
       # A Studio patch's command builds and tests the packaged Studio: the engine and npm ci first, as ci.yml's studio job.
-      - if: needs.plan.outputs.studio == 'true'
+      - if: matrix.studio
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.STUDIO_NODE_VERSION }}
           cache: npm
           cache-dependency-path: apps/studio-web/package-lock.json
-      - if: needs.plan.outputs.studio == 'true'
+      - if: matrix.studio
         run: |
           cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace
           cargo build --release --locked -p rcfd-api --example f447_bench
@@ -148,7 +158,11 @@ jobs:
       - name: committed mutations (scripts/pr_check.py, push_main.verify_patch)
         run: |
           set -o pipefail
-          python scripts/pr_check.py mutations $PATCHES | tee -a "$GITHUB_STEP_SUMMARY"
+          python scripts/pr_check.py mutations --base HEAD^1 --head HEAD --shard "$SHARD" --digest "$DIGEST" | tee "$RUNNER_TEMP/mutations.log"
+      - name: summary
+        if: always()
+        # Only the check's own lines: the tests' output of many patches is over the 1 MiB a step's summary may have.
+        run: grep "^pr_check:" "$RUNNER_TEMP/mutations.log" >> "$GITHUB_STEP_SUMMARY" || true
 
   required:
     name: required check
@@ -161,7 +175,7 @@ jobs:
       - shell: bash
         env:
           PLAN_MODE: ${{ needs.plan.outputs.mode }}
-          PLAN_PATCHES: ${{ needs.plan.outputs.patches }}
+          PLAN_PATCHES: ${{ needs.plan.outputs.patch_digest }}
           NEEDS: ${{ toJSON(needs) }}
         run: |
           set -o pipefail

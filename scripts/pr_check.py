@@ -3,6 +3,7 @@
 
     python scripts/pr_check.py plan --base REV --head REV [--root DIR] [--selector PATH] [--metadata FILE]
     python scripts/pr_check.py mutations PATCH...
+    python scripts/pr_check.py mutations --base REV --head REV --shard K/N --digest D
     python scripts/pr_check.py verdict        (reads PLAN_MODE, PLAN_PATCHES and NEEDS, the JSON of the jobs' needs)
 
 plan prints `key=value` lines for $GITHUB_OUTPUT:
@@ -15,20 +16,27 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
   patches  the mutation patches to verify, separated by spaces: every tracked *.mutation.patch that is in the diff, lies
            under a crate the diff touches, or patches a changed file. A fault of this step selects every patch.
   studio   true when a selected patch lies under apps/studio-web/
+  mutation_shards  the matrix of the job `mutations` (ADR 1511, F-1401): shard, of, and studio (a Studio patch in it)
+  patch_digest     of the selected list, empty when no patch is selected; the job compares its own selection with it
   summary  one line
+`patches` stays out of the job's outputs: a list of several hundred paths fits in no Windows environment variable.
 plan then exits 1, naming them on standard error, when any tracked *.mutation.patch does not pass `git apply --check`
 (push_main.stale_patches; F-1242, ADR 1247): every patch, whatever the diff, with no exception.
 mutations verifies each patch by push_main.verify_patch (apply, its `# expect-fail:` command must fail, remove) and
-exits 1 when any is not caught. verdict exits 1 unless plan succeeded, tests succeeded (or was skipped in mode none)
+exits 1 when any is not caught; with --shard it selects the patches again and verifies part K of N, and exits 2 before
+any patch when the digest or the count of shards is not the plan's. verdict exits 1 unless plan succeeded, tests succeeded (or was skipped in mode none)
 and mutations succeeded (or was skipped with no patch).
 Python 3.9 standard library only.
 """
 import argparse
+import hashlib
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -39,6 +47,13 @@ import select_tests as st  # noqa: E402
 BASELINE = "rcfd-api/baseline_hashes"
 HOOKS = "rcfd-project/edit_lock_f755"
 SHARDS_ALL = 4  # the scheduled gate's shards (ADR 0653 Amendment 4)
+# Seconds counted per patch, by the crate its command tests: measured, ADR 1511. The new times stand in the result lines.
+PATCH_SECONDS = {"rcfd-cli": 84, "rcfd-api": 82, "rcfd-mcp": 76, "rcfd-io": 72, "rcfd-workspace": 63, "rcfd-post": 56,
+                 "rcfd-fem": 41, "rcfd-turb": 32, "rcfd-runner": 30, "rcfd-fv": 28}
+OTHER_CRATE_SECONDS, STUDIO_SECONDS, SCRIPT_SECONDS = 82, 60, 10
+SHARD_SECONDS = 6000  # of counted time in one shard of the mutations
+MUTATION_SHARDS_MAX = 8  # of the 20 hosted jobs at once, 8 are ci.yml's and 4 the tests'
+STUDIO = "apps/studio-web/"
 PATCHED = re.compile(r"^diff --git a/(\S+) b/(\S+)", re.M)
 
 
@@ -58,6 +73,33 @@ def select_patches(files, crates, patches):
         if p in changed or (owner and owner in touched) or patched_files(text) & changed:
             out.append(p)
     return out
+
+
+def digest(patches):
+    """A short digest of the selected list; empty for an empty one."""
+    return hashlib.sha256("\n".join(patches).encode("utf-8")).hexdigest()[:16] if patches else ""
+
+
+def split(root, patches):
+    """The parts of `patches`, one list per shard: each patch in exactly one, those of one crate and test binary together,
+    neighbours in path order in the same shard, about equal counted seconds."""
+    groups = {}  # (crate, test binary) -> [seconds, paths], in the order of the first path
+    for p in patches:
+        with open(os.path.join(root, p), encoding="utf-8", errors="replace") as f:
+            cmd = pm.expect_fail(f.read()) or p
+        crate, test = (re.search(rf"\s{o}\s+(\S+)", cmd) for o in ("-p", "--test"))
+        sec = (STUDIO_SECONDS if p.startswith(STUDIO) else PATCH_SECONDS.get(crate[1], OTHER_CRATE_SECONDS) if crate
+               else SCRIPT_SECONDS)
+        g = groups.setdefault((crate and crate[1], test[1] if test else cmd), [0, []])
+        g[0] += sec
+        g[1].append(p)
+    total = sum(sec for sec, _ in groups.values())
+    n = min(MUTATION_SHARDS_MAX, math.ceil(total / SHARD_SECONDS))
+    parts, done = [[] for _ in range(n)], 0
+    for sec, paths in groups.values():
+        parts[int((done + sec / 2) * n / total)] += paths
+        done += sec
+    return [part for part in parts if part]
 
 
 def tracked_patches(root):
@@ -94,24 +136,39 @@ def plan(root, base, head, selector, meta_path=None):
         print(f"pr_check: fault in the patch selection, every patch is selected: {e!r}", file=sys.stderr)
         patches = sorted(tracked_patches(root))
     shards = list(range(1, SHARDS_ALL + 1)) if mode == "all" else [1]
+    parts = split(root, patches)
+    matrix = [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part)} for k, part in enumerate(parts, 1)]
     return [("mode", mode), ("only", " ".join(names)), ("shards", json.dumps(shards)),
             ("hooks", "true" if mode == "all" or HOOKS in names else "false"), ("patches", " ".join(patches)),
-            ("studio", "true" if any(p.startswith("apps/studio-web/") for p in patches) else "false"),
-            ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches")]
+            ("studio", "true" if any(p.startswith(STUDIO) for p in patches) else "false"),
+            ("mutation_shards", json.dumps(matrix)), ("patch_digest", digest(patches)),
+            ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches in {len(parts)} shards")]
 
 
 def mutations(root, patches, run=pm.sh):
     """Verify each patch; 0 when every one is caught, 1 otherwise. A patch that cannot be removed stops at once."""
     bad = []
     for p in patches:
+        t0 = time.time()
         ok, msg = pm.verify_patch(root, p, run=run)
-        print("pr_check: mutation " + msg, flush=True)
+        print(f"pr_check: mutation {msg} ({time.time() - t0:.0f} s)", flush=True)
         if not ok:
             bad.append(p)
             if "could not remove" in msg:
                 break
     print(f"pr_check: {len(patches) - len(bad)} of {len(patches)} mutations caught" + (f"; not: {' '.join(bad)}" if bad else ""))
     return 1 if bad else 0
+
+
+def shard_part(root, patches, shard, want):
+    """The patches of shard "K/N"; a ValueError when the selection or its split is not the plan's."""
+    k, n = map(int, shard.split("/"))
+    if digest(patches) != want:
+        raise ValueError(f"the {len(patches)} patches selected here are not the plan's (digest {digest(patches)}, plan {want})")
+    parts = split(root, patches)
+    if len(parts) != n or not 1 <= k <= n:
+        raise ValueError(f"shard {shard}, but the patches split into {len(parts)}")
+    return parts[k - 1]
 
 
 def verdict(mode, patches, needs):
@@ -138,6 +195,12 @@ def main(argv=None):
     m = sub.add_parser("mutations")
     m.add_argument("patches", nargs="*")
     m.add_argument("--root", default=".")
+    m.add_argument("--base")
+    m.add_argument("--head", default="HEAD")
+    m.add_argument("--shard", help="K/N")
+    m.add_argument("--digest", default="")
+    m.add_argument("--selector", default=os.path.join(HERE, "select_tests.py"))
+    m.add_argument("--metadata")
     sub.add_parser("verdict")
     a = ap.parse_args(argv)
     if a.cmd == "plan":
@@ -150,7 +213,16 @@ def main(argv=None):
             print("pr_check: mutation patches that do not apply (git apply --check): " + " ".join(stale), file=sys.stderr)
         return 1 if stale else 0
     if a.cmd == "mutations":
-        return mutations(os.path.abspath(a.root), a.patches)
+        root, patches = os.path.abspath(a.root), a.patches
+        if a.shard:
+            base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
+            try:
+                patches = shard_part(root, dict(plan(root, base, head, a.selector, a.metadata))["patches"].split(), a.shard, a.digest)
+            except ValueError as e:
+                print(f"pr_check: {e}", file=sys.stderr)
+                return 2
+            print(f"pr_check: shard {a.shard}, {len(patches)} patches", flush=True)
+        return mutations(root, patches)
     ok, why = verdict(os.environ.get("PLAN_MODE", ""), os.environ.get("PLAN_PATCHES", ""), json.loads(os.environ.get("NEEDS", "{}")))
     print(f"required check: {'green' if ok else 'red'} ({why})")
     return 0 if ok else 1
