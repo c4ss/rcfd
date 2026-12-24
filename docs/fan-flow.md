@@ -116,6 +116,17 @@ as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The t
 `offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
 [ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)).
 
+### The warning RP106
+
+`validate_case` of the assistant warns with RP106 when a case has a rotor and its ring-shaped outlet holds one pressure. The
+suggestion holds the keys above with the values of your case. `rcfd check` and `rcfd run` do not show it.
+
+It is a warning, not an error: the pressure rise may be wrong, and how wrong depends on the swirl, which nobody knows before the
+run. You can leave the outlet as it is if no blade or moving wall turns the air, or if a stator has taken the swirl out. The rule is
+silent if even air that turns as fast as the rotor would need less than 3 percent of the dynamic pressure of the flow, and in runs
+that cannot use `radial_equilibrium_outlet`, such as `coupled` ones. The rule and the cases it was tried on are in
+[ADR 1419](adr/1419-f1345-registration-a-set-up-warning-for-one-uniform-outlet-pressure-behind-a-rotor.md).
+
 ## How the cycle shows in the monitors
 
 Record the mean pressure at the inlet and the outlet, the moment on the blade and the hub, and the mass flow. A steady run of the

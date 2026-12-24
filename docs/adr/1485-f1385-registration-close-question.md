@@ -104,3 +104,15 @@ Two corrections of the tests' own faults after these runs: they wait until Playw
 **What changes for a person.** A window that is busy for more than 3 s with a case open asks by the system's dialog, also when the engine knows of no change, because a value typed and not entered is known to the page only. Decision D16 of ADR 0801, addendum 13, said that a page that does not answer cannot hold its window; now the person decides.
 
 **Not proven.** The log-off or shutdown of the system. The look of the dialog: it was opened by hosted machines and seen by nobody. macOS.
+
+Size (actual): done; 1 session; 3 hosted runs; the whole local suite once. The gate branches are deleted.
+
+## Open questions for the maintainer
+
+None that holds the item. For information: decision D16 of 2026-11-17 let a page that does not answer go without a question; with a case open a person is asked now.
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+> ADR 1485, 2026-12-24, status: done. No window closes over a case with changes not saved without a question: when its page is busy, stopped, crashed or cannot tell, the main process asks by the system's dialog.
+> Follow-up: a renderer that crashes while the system writes its core dump (F-1402).

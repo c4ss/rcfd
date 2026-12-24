@@ -6,7 +6,7 @@
 // slot that speaks (G6, G22). No state, no engine call: tests/unit/quiet-f995.spec.ts renders it to markup.
 import type { ReactNode } from 'react';
 import { fmtGlance } from '../../shared/glance.js';
-import { fmtGlanceTick } from '../../shared/glance.js';
+import { fmtCount, fmtGlanceTick } from '../../shared/glance.js';
 
 /** Prose parameters that no slot accepts (G22 Layer 3): each is typed `never`, so passing one does not compile. */
 export interface NoProse {
@@ -95,6 +95,15 @@ export function SlotValue({ value, unit }: ValueSlot): ReactNode {
     <span className="gl-value" data-glance="" data-value={exact(value)}>
       {fmtGlance(value)}
       {unit ? <> <span className="gl-unit">{unit}</span></> : null}
+    </span>
+  );
+}
+
+/** A whole count of steps or iterations, in full (ADR 1057 addendum 3); the same number in data-value. */
+export function SlotSteps({ value }: { readonly value: number } & NoProse): ReactNode {
+  return (
+    <span className="gl-value" data-glance="" data-value={exact(value)}>
+      {fmtCount(value)}
     </span>
   );
 }

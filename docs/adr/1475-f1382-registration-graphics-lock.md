@@ -367,3 +367,17 @@ The results themselves are unchanged. Whether the item counts as done is the mai
 > Proposed status: partial
 > ADR 1475, 2026-12-24, status: partial. canvas-f977 on hosted ubuntu: 70 stops in 720 runs without the repair, 0 in 720 with it; two checks missed in their registered form (R5e, R6b).
 > Gap: R5e was met only with a limit changed after its first run (the field view's queue is never collected, with or without the repair: F-1389), and the mutation "canvas left configured" is caught by R5e, not by R5d as registered. The maintainer is asked whether the item counts as done.
+
+## Addendum 3: the first run of the whole CI (2026-12-24)
+
+CI run 51570549130 of 45b0a1a63 ended on both systems without a stop, with five failures. They are named here because two are faults of this item's tests, and one shows what this item had not checked.
+
+| Failure | Cause | What was done |
+|---|---|---|
+| R8, window closed (Linux): "Target page, context or browser has been closed" | the test. Its claim had been met (ended after 6056 ms). It was over about 5 ms after the end of the process, before Playwright knew of the end, and Playwright's trace asked a window that was gone | R8, and R9c with the same fault, wait for Playwright's word as well; the time is still that of the process |
+| H4 of ADR 1460, renderer gone (Linux), 60 s | not a consequence of R8. `forcefullyCrashRenderer` lets the renderer crash; the system then writes a core dump (`CoreDumping: 1`, systemd-coredump), and until that is done the process is not gone and `render-process-gone` does not come: not within 40 s in 8 of 8, on origin/main too | the test ends the renderer by SIGKILL. **That a real crash goes unnoticed for so long on such a system is a defect of the Studio, older than this item; it is F-1402** |
+| `run-control.spec.ts:145`, 50.69 ms against 50 (Linux) | not this item. 120 interleaved pairs, f3612130b against 45b0a1a63: `stop_run` median 32.9 against 33.4 ms, largest 49.8 against 49.9; median of the paired differences -1.5 ms (95 % interval -2.9 to +0.8) | nothing; the limit stands in the tail of this action, before the item too |
+| R5d and R5e (Windows): "no WebGPU adapter" | hosted Windows has no adapter without switches. **These two had never run there; the results above come from Windows with a graphics card and from hosted Linux** | they start the Studio again with `--enable-unsafe-webgpu --ignore-gpu-blocklist` where it has no adapter, which gives Chromium's software adapter; with none even so they fail |
+| `runs.spec.ts:334`: "1.21e4" for 12107 (Windows) | the format of whole counts (ADR 1057), not this item | the maintainer's question, item 75 |
+
+Measurements: hosted run 51576907638 (cancelled after the pairs were complete; R8 before and after its repair did not run in it).
