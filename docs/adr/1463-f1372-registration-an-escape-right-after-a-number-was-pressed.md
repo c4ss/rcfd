@@ -83,3 +83,15 @@ Keys other than Escape pressed in the window; other overlays of the Studio (list
 All other checks stay as registered. If one of the three does not fail on the base as said, the work stops again.
 
 **A correction to the size**: further registrations 1.
+
+## Amendment 2 (2026-12-24, before the second run of Q7 and the first whole run of Q8)
+
+**The first run of Q7 failed**: hosted run 51513759760 on e088052de, 6 jobs (EPYC 9V45 twice, EPYC 7763 three times, Xeon 8573C). In every job all existing `provenance*` specs and FO1, FO2, FO3 and FO5 passed, and one new unit case failed, FO4a with `openTrigger`; 59 passed, 1 skipped, 1 failed.
+
+**The cause is in the new unit test, not in the application.** Playwright runs several spec files in one process. `registry.ts` adds its listeners once, to the window of the file that loaded it first (`provenance-focus-f1000.spec.ts`), so the Escape of the new file went to a window nobody listened to. Run alone the new file passes, and so does the rest of it after the failure, in a new process. `provenance-record-f1000.spec.ts` has met this before and loads the registry with a query of its own; the new spec now does the same.
+
+The local `npm test`, begun on the same commit, was stopped before its end and counts for nothing.
+
+**The second run of Q7**, once, exactly as the first, with that repair; no limit is changed. Q5 and the unit mutation of Q6 are run again, together with the other unit specs of the provenance.
+
+**A correction to the size**: further registrations 2, heavy runs 2.
