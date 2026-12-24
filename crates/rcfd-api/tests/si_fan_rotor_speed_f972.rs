@@ -298,8 +298,18 @@ fn worst(a: &[f64], b: &[f64]) -> f64 {
         .fold(0.0, |s, (x, y)| f64::max(s, (x - y).abs() / y.abs()))
 }
 
-/// The registered F-406 values at rest, Hz: k = 0, k = 1, the cut-off (ADR 1118 addendum 1).
+/// F-406's recorded values at rest, Hz: k = 0, k = 1, and the cut-off `f_c (1 - 1e-6)` (ADR 1118 addendum 1; ADR 1504
+/// amendment 1).
 const F406: [f64; 3] = [185.798880, 185.799444, 1269.207986];
+
+/// The largest difference, Hz, of the frequencies at rest from F-406's: k = 0, k = 1 and `factor` times the smallest third.
+fn f406_difference(rest: &[Vec<f64>], factor: f64) -> f64 {
+    let f_c = rest.iter().map(|f| f[2]).fold(f64::INFINITY, f64::min);
+    [rest[0][0], rest[1][0], f_c * factor]
+        .iter()
+        .zip(&F406)
+        .fold(0.0f64, |s, (a, b)| s.max((a - b).abs()))
+}
 
 /// One table on one mesh: every row of ADR 1504.
 fn run(rec: &mut Record, blade_div: [usize; 3], hub_div: [usize; 3], speeds: &[f64], whirl: bool, f406_mesh: bool) {
@@ -328,11 +338,7 @@ fn run(rec: &mut Record, blade_div: [usize; 3], hub_div: [usize; 3], speeds: &[f
     }
     rec.holds("R1 the bits of F-406's sector at rest", same, "4 diameters");
     if f406_mesh {
-        let f_c = rest.iter().map(|f| f[2]).fold(f64::INFINITY, f64::min);
-        let d = [rest[0][0], rest[1][0], f_c]
-            .iter()
-            .zip(&F406)
-            .fold(0.0f64, |s, (a, b)| s.max((a - b).abs()));
+        let d = f406_difference(&rest, 1.0 - 1e-6);
         rec.at_most("R2 F-406's recorded frequencies, Hz", d, 1e-6);
     }
 
@@ -536,6 +542,22 @@ fn bladed_hub_whirl_campbell_heavy() {
     let mut rec = Record::new();
     run(&mut rec, [12, 2, 8], [2, 12, 16], &heavy_speeds(), true, true);
     rec.finish("heavy_b");
+}
+
+/// R2 as first registered, which takes F-406's printed cut-off for `f_c` itself (ADR 1504 amendment 1).
+#[test]
+#[ignore = "ADR 1504 R2 known miss: 1.2692e-3 Hz against <= 1e-6 (the recorded cut-off is f_c (1 - 1e-6), not f_c)"]
+fn f406_cut_off_reference_known_miss() {
+    let (sector, _, _) = bladed_sector([12, 2, 8], [2, 12, 16]);
+    let at_rest = |&k: &usize| {
+        modal_analysis_harmonic(&sector, &[], k, &modal_options(MODES))
+            .unwrap()
+            .frequencies
+    };
+    let rest: Vec<Vec<f64>> = DIAMETERS.iter().map(at_rest).collect();
+    let mut rec = Record::new();
+    rec.at_most("R2 as first registered, Hz", f406_difference(&rest, 1.0), 1e-6);
+    rec.finish("r2_first");
 }
 
 /// P1: the page names the test, the tables, the crossings and the limits.
