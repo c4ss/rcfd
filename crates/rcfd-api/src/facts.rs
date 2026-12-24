@@ -370,7 +370,7 @@ fn diag(message: String) -> Vec<Diagnostic> {
 ///
 /// With a limit, a mesh whose cells [`crate::mesh_preview::cell_estimate`] gives is refused by that estimate before it is
 /// built (ADR 0812, F-823; ADR 0844, F-989: mesh files and every generator): the estimate is the built count, so the
-/// refusal is the one the build would give. A case without an estimate is built, then checked.
+/// refusal is the one the build would give. A case without an estimate or with excluded zones is built, then checked.
 pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> Result<CaseFacts, FactsError> {
     let get = |p: &str| case.get(p).unwrap_or(Value::Null);
     let num = |p: &str| get(p).as_f64().unwrap_or(0.0);
@@ -381,16 +381,17 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
             get(p) != default
         }
     };
+    // F-1362 (ADR 1443 D5): the estimate counts excluded zones, whose cells the run does not have, so such a case is judged
+    // only by the built mesh, with `run_limit`
+    let run_limit = max_cells;
+    let max_cells = max_cells.filter(|_| crate::mesh_exclude::zones(case).is_empty());
     let diags = case.semantic_errors();
     if !diags.is_empty() {
         return Err(FactsError::Invalid(diags));
     }
-    // F-1362 (ADR 1443 D5): the estimate counts excluded zones, whose cells the run does not have
-    if crate::mesh_exclude::zones(case).is_empty() {
-        if let (Some(limit), Some(n)) = (max_cells, crate::mesh_preview::cell_estimate(case)) {
-            if n > limit {
-                return Err(FactsError::TooLarge { cells: n, limit });
-            }
+    if let (Some(limit), Some(n)) = (max_cells, crate::mesh_preview::cell_estimate(case)) {
+        if n > limit {
+            return Err(FactsError::TooLarge { cells: n, limit });
         }
     }
     // F-1147, ADR 1048 F: a planar pair's facts are those of the run's mesh
@@ -401,7 +402,7 @@ pub fn case_facts(case: &Case, in_text: InText<'_>, max_cells: Option<u64>) -> R
     }
     .map_err(FactsError::Invalid)?;
     let cells = mesh.n_cells() as u64;
-    if let Some(limit) = max_cells.filter(|l| cells > *l) {
+    if let Some(limit) = run_limit.filter(|l| cells > *l) {
         return Err(FactsError::TooLarge { cells, limit });
     }
     let kind = kind_of(case);
