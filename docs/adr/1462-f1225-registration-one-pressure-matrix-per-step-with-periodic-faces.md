@@ -73,3 +73,15 @@ MA the comparison of D2 always says equal (a stale matrix, and with it a stale h
 ## Not covered
 
 Runners other than Windows; the device (CUDA) path, which gets the same CSR; meshes larger than R3's; memory, beyond the arithmetic: the store holds one LDU matrix and one CSR of the last coupled solve on the thread, about 50 MB at 262 144 cells.
+
+## Amendment 1 (2026-12-24): a seam that turns by whole cells (K2)
+
+Written after the mutations ran and before K2 is written or run. Nothing above is changed.
+
+Mutation MB (the comparison leaves out the periodic entries) was **not caught** by K1 or T1 to T4. The reason: a changed coefficient of a periodic face changes the diagonal of its two cells as well, and the comparison sees that. The entries differ alone when the seam's partners change and nothing else does: a seam of equal faces that has turned by a whole number of cells. No case above has this. The code does compare the entries; what is missing is a check of it.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K2 | no stale matrix, an interface that turns | as K1, on the closed box with equal coefficients: B has each face of `zmin` coupled to the `zmax` face one cell further in x (the last to the first), and back | 0 differing bits and iterations; A and B differ; the LDU part of A and B is equal, shown by equal `gamma`, coefficients and mesh | tolerance table, bit-identity | 0 | exact | code verification |
+
+MB is run again on K2 and must be caught. K2 is a new test in the same file; no line of the present tests changes.
