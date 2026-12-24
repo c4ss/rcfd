@@ -59,7 +59,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 | F-1376 | done |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 | F-1379 | done |
 
-## Turbulence (24)
+## Turbulence (25)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -87,6 +87,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1481](1481-f1280-registration-near-wall-treatments-of-the-k-epsilon-family.md) | F-1280 registration: near-wall treatments of the k-epsilon family on the flat plate | REGISTERED | 2026-12-24 | 1 | F-1280 | partial |
 | [1484](1484-f1384-registration-sa-destruction-term-with-the-derivative-of-fw.md) | F-1384 registration: an opt-in linearisation of the SA destruction term with the derivative of fw | REGISTERED | 2026-12-24 | 1 | F-1384 | partial |
 | [1486](1486-f1218-registration-causes-of-the-decaying-turbulence-miss.md) | F-1218 registration: causes of the ADR 1182 miss of decaying isotropic turbulence | REGISTERED | 2026-12-24 | 1 | F-1218 | partial |
+| [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | todo |
 
 ## Heat, materials and chemistry (9)
 
@@ -916,7 +917,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 | F-1320 | partial |
 | [1400](1400-f1329-registration-study-map-and-workflow-run-show-the-rule-diagnostics.md) | F-1329 registration: `study`, `map` and `workflow run` show the rule diagnostics | REGISTERED | 2026-12-23 | 1 | F-1329 | done |
 
-## Claude and the MCP server (87)
+## Claude and the MCP server (89)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1007,8 +1008,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 | F-1359 | done |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 | F-1362 | done |
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 | F-1365 | done |
+| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | todo |
+| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | todo |
 
-## Studio desktop app (86)
+## Studio desktop app (87)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1098,6 +1101,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 | F-1372 | done |
 | [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 | F-1382 | partial |
 | [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 | F-1385 | todo |
+| [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 | F-1389 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -1249,7 +1253,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 
-## Records with no item in the file name (288)
+## Records with no item in the file name (289)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1536,6 +1540,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1314](1314-approved-edits-registration-motion-keys-and-the-new-codes-in-the-tool-text.md) | registration: the held motion keys on the merged code, and VC261 to VC265 and CP007 in the tool text (F-1070, F-1067, F-1118, F-1074) | REGISTERED | 2026-12-22 | 1 | F-1067, F-1070, F-1253 |
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
 | [1354](1354-f1291-registration-sst-with-a-solved-motion-or-a-body-from-the-case-file.md) | F-1291 registration: k-omega SST with a solved motion or a six-DOF body from the case file | REGISTERED | 2026-12-22 | 1 |  |
+| [1472](1472-f1381-registration-overlay-first-key.md) | F-1381 registration: no overlay of the Studio loses a key pressed right after it opens | REGISTERED | 2026-12-24 | 1 |  |
 | [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 |  |
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 |  |
 | [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 |  |

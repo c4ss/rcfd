@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test time_step_diagnostics_f1081 f1_each_code_fires_on_its_seed
+diff --git a/crates/rcfd-api/src/validate_case/time_step_checks.rs b/crates/rcfd-api/src/validate_case/time_step_checks.rs
+index 7f91181c7..c6431b13b 100644
+--- a/crates/rcfd-api/src/validate_case/time_step_checks.rs
++++ b/crates/rcfd-api/src/validate_case/time_step_checks.rs
+@@ -218,7 +218,7 @@ impl Checks<'_> {
+             return;
+         };
+         let f = &d.fluid;
+-        let (pressure, friction) = (f.potential(), f.step(self.dt));
++        let (pressure, friction) = (0.0, f.step(self.dt));
+         let least = (pressure + friction) / factor;
+         if least.is_nan() || inertia >= least {
+             return;
