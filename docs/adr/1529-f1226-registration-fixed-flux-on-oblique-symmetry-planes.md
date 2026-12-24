@@ -74,3 +74,40 @@ Size (agent): done; 0; 0; 1; 164473
 ## Not covered
 
 A case key; the default of any setting; other solvers (F-1333, F-1234); the venturi and its cost; two phases on a wedge; planes that turn during a run.
+
+## Amendment 1 (2026-12-24): part A measured; why is `E(16)` twice the arithmetic?
+
+Hosted run 51633615814, `ubuntu-24.04`, commit b501e5578. Nothing above is changed.
+
+| Row | First non-finite step | Largest Courant number | `E(16)` | W |
+| --- | --- | --- | --- | --- |
+| B base | 39 | 1.2e64 | - | missed |
+| T no transposed stress | 36 | 2.9e41 | - | missed |
+| C6, 6 correctors | none | 4.103e-2 | 5.099e-3 | **met** |
+| C12, 12 correctors | none | 4.102e-2 | 5.099e-3 | **met** |
+| O5, 5 outer iterations | 11 | 1.4e69 | - | missed |
+| D, a quarter of the step | none | 1.026e-2 | 5.099e-3 | **met** |
+| S, exact sides | none | 3.993e-2 | 6.96e-4 | **met** |
+| M no old-flux term | 37 | 2.2e45 | - | missed |
+| T32, T at nr 32 | 20 | 3.1e44 | - | missed |
+
+**Read by the rule**: no term of the equations is the cause (T and M miss). Three correctors are too few at this step: 6 are enough, and so is a quarter of the step. S shows that the planes take part. The growth, a factor of 2.1 per step, starts in the first two columns at mid-radius, not at the axis. The remedy for nr 16 is an existing setting, `n_correctors = 6`.
+
+**The rotation residual is missed** with `per_component_rau`: 3.2e-5 and 5.1e-5 (R), 4.1e-6 and 6.5e-6 (RT), against 1e-8. So no configuration at hand meets every clause.
+
+**V2a is in doubt.** With `E(8)` = 8.37e-3 the order would be 0.71. `E(16)` = 5.099e-3 is the same with 6 and 12 correctors and with a quarter of the step, and ADR 1479 measured 5.1e-3 with another solver, so it is the discrete steady state and no iteration error. The arithmetic above gives 2.5e-3. One of the two misses something. Before any remedy this is measured:
+
+### Part A2 (printed, no limit; no library change)
+
+Both settings, 6 correctors, 2-degree wedge, 200 steps unless said otherwise. For each run: `E`, the cell where it sits, and beside it the arithmetic solution's `E` for the same mesh.
+
+| Row | Change |
+| --- | --- |
+| E0 | nr 8 and 16, with the error of each ring in column 10 beside that of the arithmetic, the axis ring's error along the pipe, and the flow through each column by face fluxes and by cell velocities |
+| E1 | nr 16, 40 columns |
+| E2 | nr 16, 40 columns in a pipe twice as long, `E` over the middle 0.04 m |
+| E3 | nr 16, 400 steps |
+| E4 | nr 16, no transposed stress |
+| E5 | nr 16, wedge of 1 degree and of 4 degrees |
+
+Reading: if the ring errors in column 10 agree with the arithmetic, the excess comes from the ends (E1, E2 show which way); if they do not, the discrete equations differ from the arithmetic, and the ring where they part names the term.
