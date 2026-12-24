@@ -212,3 +212,35 @@ Decision: every row that ran is met and every mutation is caught, but V16 has no
 > Gap: The acceptance at 16 threads (median run time at most 0.5 of 1 thread on L1 to L3) has not been measured. It needs a quiet machine with 16 logical processors: python scripts/threads_bench_f1185.py, about 7 minutes and a build.
 
 > Follow-ups: none; question 2 would be one.
+
+## Addendum 2 (2026-12-24): amendment 1, small meshes, registered before its code and its runs
+
+Branch `f1185-small-meshes` from e80dda4e8 (lead-batch20-1223), scratch folder `E:/projects/cfd/w49i-work/f1185s-scratch`. "Before" is a55a05f15, "after" is e80dda4e8, "tip" is the end of this branch. No file of `crates/rcfd-linalg/src` changed between the merge of F-1185 and e80dda4e8.
+
+**Why.** Rows V4, V4M and V1 timed meshes of 57 000 cells and more only. That was an omission of this registration: most shipped cases and tests are smaller. While F-1386 was measured, step 2 of ADR 1482's wedge venturi (6900 cells, no AMG) took 1.8 to 2.5 s with 4 threads on hosted runners, where ADR 1482 had measured 0.76 to 1.22 s before F-1185. On this machine the code after it takes 0.86 s with 1 thread and 1.13 s with 2. The lead holds batch 20 until this is settled. These times are from different runs; the direct comparison is C1.
+
+**Suspected cause.** Three limits below which a kernel stays on the calling thread are too low: sweeps in tiles from 20 000 entries, loops over faces from 8192 faces, sparse products and rows from 100 000 terms (before: 32 768 rows). Handing work to the pool from a thread outside it wakes sleeping threads and then the caller again. The limits came from grids of 10 000 cells and more in loops of sweeps alone, which keep the pool awake; a solver does short serial work in between.
+
+**Design.** The limits rise; nothing else changes, so no result can. They are set from C2 by this rule, for each kernel alone: take the smallest measured size from which, there and at every larger size, the time at 2 and at 4 threads is at most 0.95 of the time at 1 (medians of the jobs); the limit is 1.5 times that size, rounded up to two digits. A kernel in 2D and in 3D takes the larger of the two. If A1 or A2 is then missed the miss stays on record, and a second setting needs its own amendment.
+
+**The ladder**, an example of rcfd-api that also builds in "before": 2D boxes of 45², 84², 141², 224² and 316² cells and 3D boxes of 13³, 19³, 27³, 37³ and 46³ (about 2000, 7000, 20 000, 50 000 and 100 000). On each: a pressure solve (Laplacian, CG with `Ic0`), the same with AMG and its set-up, and a momentum step (gradient, linear upwind convection, diffusion, relaxation, one component solved). And whole runs: S1 the shipped `cylinder-re100` (3072 cells), S2 the shipped `step-re800` (8000 cells), S3 step 2 of the wedge venturi without AMG (6900 cells). The calling thread is not a thread of the pool, as in the shipped programs.
+
+| Id | Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C1 | before and after F-1185 in turns on the same runner, the ladder and S1 to S3 at 1, 2 and 4 threads; 2 jobs | given | the lead | after/before up to 2 at 7000 cells | unchanged default output |
+| C2 | each kernel alone, after F-1185, with short serial work between calls: `LduMatrix` and CSR product, `Ic0` and `Ilu0` sweeps, gradient, convection, conversion to CSR, by size, at 1, 2 and 4 threads; the time to hand empty work to the pool in microseconds, from outside it and from inside; 2 jobs | given | the lead | some 10 microseconds | unchanged default output |
+| A1 | ladder, S1 to S3: tip at N threads over before at N threads, N = 2 and 4 | `<= 1.05` each | the lead | 1.00 | unchanged default output |
+| A2 | same: tip at N threads over tip at 1 | `<= 1.05` each | the lead | 1.00 or less | unchanged default output |
+| A3 | V4, V4M and V1 again | `0.70`, `0.75`, `1.05` as above | the lead | as addendum 1 | unchanged default output |
+| A4 | digests of the ladder and S1 to S3: before at 1 thread against tip at 1, 2, 3, 4 and 16; B2 again | equal | the lead | equal | unchanged default output |
+| N2 | with 4 threads no tiles and no list of faces by cell on the grids of 84² and 19³; N1 unedited | as stated | the lead | as stated | code verification |
+| A16 | in the quiet run of V16: ladder and S1, S2, tip at 16 threads over tip at 1 | `<= 1.05` each | the lead, for N = 16 | 1.00 or less | unchanged default output |
+| R1, Q | as above | as above | the lead | as above | as above |
+
+A1, A2 and A3 come from one workflow on the final code: 4 jobs, at most 2 at a time, at least 5 rounds in turns; in each job the ratio of the medians, then the median of the jobs. Recorded, not judged: before at N threads over before at 1, since that code already used the pool in places, and tip at 1 over before at 1, which shows the noise.
+
+If a limit rises above the size of a grid in L1, L2 or G1, those tests would compare one thread with itself; then a new test does the same on larger grids. No existing test is edited.
+
+**Mutations.** MH the limit of the sweeps as before this amendment: N2. MI the limit of the faces as before: N2. And MB, MD and ME, committed, must still be caught as they are.
+
+**Decision.** If A1 to A4, N2, R1 and Q are met, the small-mesh loss is repaired and F-1185 is again partial for V16 alone, now with A16. If not, the numbers are given and the lead decides whether F-1185 stays in the batch.
