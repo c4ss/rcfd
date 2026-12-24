@@ -145,3 +145,17 @@ R3, R4 and R7 stand. If R5a cannot be forced through the Studio's own views, the
 ### Proposed, not made
 
 The repair in Electron itself comes with Electron 46 (Chromium 160). No release of 45 has it up to 45.8.2.
+
+## Amendment 2 (2026-12-24, after trials of R5a without the repair, before any run with it)
+
+**R5a cannot be forced through the Studio's own views in the way registered.** Without the repair, on Windows, the views' queues are collected while their answers are still to come, in one trial all three of the first round, and the page goes on in 5 of 5 rounds. The probable reason, not proven: with the graphics process held, the compositor cannot let go of the old canvas's last picture, which holds the device and through it the queue inside Chromium. A test that loads the card instead of the process would freeze the screen of the machine it runs on.
+
+As the table of stage 2 allows, R5 counts what leads to the stop, and the probe of the page alone is not taken in its place:
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R5c | five rounds: a field view is thrown away while the graphics process is held and the answer to its picture is still to come; garbage is collected. Counted: queues collected while their answer is still to come | with the repair 0; without it at least 1 | step 3 of D3 | 0; 3 to 6, as in the trials | none | code verification |
+
+Two trials do not count. In one, the mutation read `await q.onSubmittedWorkDone()`, and a function that waits keeps the queue as the repair does; the base reads `return q.onSubmittedWorkDone()`. In the other an older package was run, because a Studio left over from the run before held its folder.
+
+R8 without the repair, seen in the same trials: the application had not ended after 30 s, neither when the window was closed nor when it was quit.
