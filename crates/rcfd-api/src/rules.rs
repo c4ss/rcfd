@@ -698,8 +698,8 @@ fn turning_sponge_rule(patch: String) -> RuleDiagnostic {
         path: path.clone(),
         message: format!(
             "{path} = \"matched\" on a mesh that turns (dynamic_mesh.rotation_angle_expression): the matched layer keeps the \
-             normal it has at the start, so it is matched no longer once the mesh has turned, and it can reflect more or become \
-             unstable (ADR 0344); set {path} = \"plain\", which has no direction"
+             normal it has at the start, so it is no longer matched once the mesh has turned; how much it then reflects, and \
+             whether it stays stable, was not measured (ADR 0344); set {path} = \"plain\", which has no direction"
         ),
         fix: Some(json!({"path": path, "value": "plain"})),
     }

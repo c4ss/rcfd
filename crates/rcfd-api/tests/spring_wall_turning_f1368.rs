@@ -269,6 +269,7 @@ definition = "{ramp} * cos({ky:?} * y / 1 [m]) * sin({kx:?} * x / 1 [m])"
 }
 
 #[test]
+#[ignore = "heavy: two runs of 20480 cells, 3 min, release"]
 fn o_oblique_wave_on_a_mesh_that_moves_with_the_gas() {
     let rest = duct("rest", [0.0; 2]);
     let moving = duct("moving", [0.1, 0.05]);

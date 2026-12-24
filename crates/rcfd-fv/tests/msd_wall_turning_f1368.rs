@@ -173,6 +173,7 @@ fn a2_a3_plate_on_an_oscillating_face() {
 
 /// S, Sp and Sn: a turning vessel.
 #[test]
+#[ignore = "heavy: 12800 cells, 7640 steps, 4.5 min, release"]
 fn s_turning_vessel_at_its_equilibrium() {
     const W: f64 = 0.5;
     const A: f64 = 0.5;
