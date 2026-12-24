@@ -152,6 +152,29 @@ Limits: the Coriolis term is neglected; the damping (a ratio of 0.01 for every m
 material is nominal; the pressure harmonic is a unit pattern, not a computed wake.
 The results are not validated against a measured blade; they are consistency checks of the solver on a fan-like geometry.
 
+## Bladed hub at speed (F-972, ADR 1504)
+
+The test `crates/rcfd-api/tests/si_fan_rotor_speed_f972.rs`
+([ADR 1504](adr/1504-f972-registration-bladed-hub-campbell-table-sector-against-full-rotor.md)) takes the bladed hub of the
+section above from rest to 4000 rpm. It solves one sector for the nodal diameters 0 to 3 and compares every frequency with
+the full rotor of seven blades.
+
+* Table A: stress stiffening and spin softening (`RotatingSector::campbell`).
+* Table B: the same with the Coriolis term (`RotatingSector::whirl_campbell` with `RotatingOptions::coriolis` and
+  `WhirlSolver::Sparse`; the default dense solver refuses a model of this size). The two waves of a nodal diameter then have
+  their own frequencies.
+* Crossings: each crossing with engine orders 1 to 7 is listed with its nodal diameter and with whether the order excites it.
+  On seven blades the orders 1 to 7 excite the diameters 1, 2, 3, 3, 2, 1 and 0.
+
+Results at 9 speeds: sector and full rotor (53193 equations) agree within 6.6e-10 in both tables. The first blade mode rises
+from 185.80 Hz at rest to 205.04 Hz at 4000 rpm; the Coriolis term changes it by 6.7e-5 of its value. Orders 4 to 7 cross it
+at about 2948, 2310, 1904 and 1621 rpm. Because the hub is stiff, the four diameters lie within 1.6e-5 of each other. The
+flag "excited" names the diameter, not which of its two waves is driven.
+
+Limits: the comparison checks one solver route against another on the same coarse mesh. It is not validated against a
+measured rotor, and mesh convergence is not studied. The bore is held, so there is no shaft or bearing flexibility; there is
+no damping and no difference between the blades.
+
 ## What the solver does today
 
 A hand-written summary of the 307 roadmap items of the line "Structural solver" as of 2026-11-18: 152 done, 129
