@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1466",
+  "item": "F-1375",
+  "base": "662365722a00ca1272ffb2bb7b32d5c69c6d344a",
+  "status": "done",
+  "note": "ADR 1466, 2026-12-24, done: the opt-in c_grid_construction = offset_seam_settled makes the same offset-seam fan mesh on Windows and Linux. The step that amplifies a last digit is found: the quasi-Newton passes that place the nodes turn 2e-16 into 1e-2 of the pitch, and their last phase stops before the minimum, so the difference stays. With Newton's method as the last phase, and nothing else changed, 25 last-digit changes of stagger, chord and place on five fans (three of them not looked at before) move the largest angle by at most 3.3e-11 degrees and no node by more than 5.8e-15 of the size; Windows and WSL differ by at most 1.5e-15, where offset_seam_refinable differs by 6e-5 to 4e-3. The largest angles are those of offset_seam_refinable to 0.02 degrees and 1 to 15 degrees below offset_seam; a mesh takes about 60 percent of the time. The present constructions keep their hashes, so the Linux miss of offset_seam_counts_f1319 stays. No flow was run on the new mesh. Open for the maintainer: recommend the new value for new fan studies.",
+  "follow_ups": []
+}

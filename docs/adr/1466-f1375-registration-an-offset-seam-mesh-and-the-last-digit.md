@@ -105,3 +105,61 @@ The angle between layers of `offset_seam` on hosted Linux (row P1 of ADR 1417, 6
 ## Open questions
 
 For the maintainer: should `offset_seam_settled` replace `offset_seam_refinable`, or `offset_seam`, for the fan? It would move the meshes and so the results a little. Nothing is replaced here. Recommendation in the addendum.
+
+## Addendum 1 (2026-12-24): results
+
+Windows and WSL (Ubuntu 20.04, glibc 2.35), commit d3fed2e8a, each registered row run once; H2 on the merge 6e533adbe. The suite tests also passed on hosted `ubuntu-24.04`, run 51508823711, with D1 at 1.0e-4 and 2.2e-15.
+
+| Id | Limit | Result | Met |
+|---|---|---|---|
+| D1 | `>= 1e-6`; `<= 1e-12` | 6.1e-5 with today's last phase, 2.2e-15 with Newton's method | yes |
+| D2 | `>= 1e-10`; `>= 1e-9`; `<= 1e-12` | after one pass 3.1e-2 of the pitch, after today's end 4.3e-4, after Newton's method 2.0e-15 (WSL: 1.1e-2, 1.7e-4, 2.0e-15) | yes |
+| X1 | `<= 0.1` degrees; `<= 1e-9` | spread at most 3.3e-11 degrees, d / R at most 5.8e-15 | yes |
+| X2 | the same | 2.1e-11; 4.5e-15. All six held-out set-ups were built | yes |
+| X3 | the same | 1.8e-11; 3.6e-15 | yes |
+| X4 | `<= 1e-9` | default, 320724 cells: 5.6e-15; rom, 411444 cells: 5.8e-16 | yes |
+| L1 | cells equal; `<= 1e-9` | equal; at most 1.5e-15 | yes |
+| L2 | `>= 1e-6` | `offset_seam_refinable`: 6.1e-5 to 3.9e-3 | yes |
+| L3 | stated | at most 1.5e-15 R and 2.0e-12 of the shortest edge: far inside the bounds of ADR 1431, 1e-10 and 1e-6 | stated |
+| W1 | `<= 0.5` degrees | between -0.013 and +0.003 | yes |
+| W2 | `<= 2` degrees; 70; 4 | 1.2 to 15.1 degrees **less** than `offset_seam`; known fans at most 57.0 degrees and a skewness of 2.43 | yes |
+| C1 | as said | met | yes |
+| H1 | equal | the 12 hashes are equal | yes |
+| H2 | 0 failed | all pass, with `docs_site`, 180 tests of `rcfd-api --lib` and clippy | yes |
+| T1 | stated | M: 8.8 s against 15.0 s | stated |
+
+Largest angles at `k` = 0 [degrees], the new construction, `offset_seam_refinable` and `offset_seam`:
+
+| Set-up | Cells | New | Refinable | `offset_seam` |
+|---|---|---|---|---|
+| default S1, M, R1 | 26645, 94356, 43539 | 56.99, 52.29, 52.20 | 56.99, 52.29, 52.20 | 62.84, 67.39, 66.27 |
+| rom S1, M, R1 | 34040, 121572, 55699 | 56.65, 54.25, 53.47 | 56.65, 54.27, 53.47 | 57.85, 58.98, 57.95 |
+| V1 S1, R1 | 31575, 50835 | 54.41, 48.51 | 54.41, 48.52 | 59.63, 61.74 |
+| V2 S1, R1 | 29110, 47795 | 50.04, 51.03 | 50.04, 51.03 | 59.63, 65.37 |
+| V3 S1, R1 | 33547, 54483 | 52.69, 51.94 | 52.69, 51.94 | 58.97, 58.83 |
+
+**The step.** The quasi-Newton passes amplify a last digit to 1e-3 to 1e-2 of the pitch, and the last phase stops before the minimum, so what is left stays in the mesh. Exchanging that phase alone removes it. This holds for both present constructions, since the meshes of both differ between the systems. In `offset_seam` the unopened layer of ADR 1422 comes on top and moves the largest angle.
+
+**One estimate was off.** The exploration had 2.2e-3 after one pass, D2 has 3.1e-2: D2 starts the tip layer with another first `eps`. It does not touch a limit.
+
+**Mutations.** MU1, MU2 and MU3 are caught by D1 and by the test of X on hosted Linux; MU3 through the refusal, since a wrong second derivative never comes to rest. A fourth, committed with the case-file test, sends the new value to `offset_seam_refinable`; C1 catches it.
+
+**Deviations.** None in set-ups or limits. The first version of the comparison of hashes printed its first line behind the name of the test; it was compared by hand.
+
+**Not proven.** macOS and other processors. Blades that change the offset within a last digit (D3): none was looked for. No flow was run on a mesh of the new construction. How far its nodes lie from those of `offset_seam_refinable` was not measured; the largest angles agree to 0.02 degrees. The row P1 of ADR 1417 still misses on Linux, since `offset_seam` keeps its bits.
+
+**Decision by the rule: done.**
+
+Size (agent), actual: done; 0; 0; 1; 180000
+
+### Open questions
+
+For the maintainer, one: may `offset_seam_settled` become the construction that the pages recommend for a new fan study, and may later items use it in place of `offset_seam_refinable`? Recommended: yes for new work; keep the two older values as they are, so that every recorded mesh and result can be made again. Making it take the place of an existing value would move recorded meshes, and nothing here needs that.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: see `docs/roadmap/proposals/1466-F-1375.json`.
+
+No follow-up.

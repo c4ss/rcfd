@@ -416,9 +416,8 @@ The nodes of `offset_seam` and `offset_seam_refinable` hang on the last digit of
 iteration that places them turns a rounding error into a visible distance and stops before it has forgotten it. Between Windows and
 Linux a node moves by 6e-5 to 3e-2 of the size of the mesh. `offset_seam_settled` is `offset_seam_refinable` with another last step,
 Newton's method, which ends at the same minimum whichever way it came. On five fans with 26645 to 121572 cells the two systems then
-agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and the mesh is made in about half
-the time.
-Take it when a mesh must be repeated on another computer: a mesh study, a comparison of two designs, a restart on the other system.
+agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
+mesh takes about 60 percent of the time. Take it when a mesh must be repeated on another computer: a mesh study, a comparison of two designs, a restart on the other system.
 Counts and quality are those of the table above.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
