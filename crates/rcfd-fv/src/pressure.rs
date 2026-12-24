@@ -23,6 +23,7 @@ use rcfd_linalg::{
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 thread_local! {
     // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
@@ -92,6 +93,35 @@ pub fn coupled_pressure_builds() -> (usize, usize) {
 /// same bits (ADR 1098).
 fn with_amg<R>(a: &CsrMatrix, settings: AmgSettings, f: impl FnOnce(&Amg) -> R) -> R {
     AMG_CACHE.with(|c| f(c.borrow_mut().get(a, settings)))
+}
+
+/// Where the wall time of one pressure solve went (diagnostic, F-1227, ADR 1482 D2). Every part has its own clock.
+#[derive(Debug, Clone, Default)]
+pub struct PressureCost {
+    /// Divergence, matrix and initial residual, s.
+    pub assembly: f64,
+    /// The CSR and the AMG hierarchy, or its comparison with the kept one, s (0 without AMG: then inside `iterate`).
+    pub setup: f64,
+    /// The iterations of the linear solver with its cycles, s.
+    pub iterate: f64,
+    /// Iterations of the linear solver.
+    pub iterations: usize,
+    /// AMG hierarchies built.
+    pub built: usize,
+    /// Unknowns of the AMG levels of the last pass, the coarsest (solved dense) last; empty without AMG.
+    pub levels: Vec<usize>,
+    /// Cells whose source slope is larger than ten times the rest of their diagonal.
+    pub stiff_cells: usize,
+}
+
+/// Seconds since `t`, which is then set to now; 0 without a clock.
+fn lap(t: &mut Option<Instant>) -> f64 {
+    t.as_mut().map_or(0.0, |t| {
+        let now = Instant::now();
+        let d = (now - *t).as_secs_f64();
+        *t = now;
+        d
+    })
 }
 
 /// Pressure boundary coefficients with the velocity-boundary logic applied.
@@ -410,8 +440,28 @@ pub fn solve_pressure_parts_src_k(
     slope: Option<&[f64]>,
 ) -> (f64, usize, Option<crate::simple::ResidualParts>) {
     solve_pressure_inner(
-        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, vol_src, slope, None, None, None,
+        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, vol_src, slope, None, None, None, None,
     )
+}
+
+/// [`solve_pressure_parts_src_k`] without the residual parts, with the wall time of its parts written to `cost` when it is
+/// given (diagnostic, F-1227, ADR 1482 D3). The solve is the same with and without it.
+#[allow(clippy::too_many_arguments)]
+pub fn solve_pressure_src_k_cost(
+    geom: &FvGeometry,
+    gamma_p: &[f64],
+    bc: &PressureBc,
+    phi_hby_a: &[f64],
+    p: &mut [f64],
+    ctl: &PressureControls,
+    vol_src: Option<&[f64]>,
+    slope: Option<&[f64]>,
+    cost: Option<&mut PressureCost>,
+) -> (f64, usize) {
+    let (r0, it, _) = solve_pressure_inner(
+        geom, gamma_p, bc, phi_hby_a, p, ctl, false, vol_src, slope, None, None, None, cost,
+    );
+    (r0, it)
 }
 
 /// A pressure gradient for the explicit non-orthogonal correction, as a function of the current cell pressures.
@@ -435,7 +485,7 @@ pub fn solve_pressure_parts_grad(
     grad: Option<PressureGradientFn>,
 ) -> (f64, usize, Option<crate::simple::ResidualParts>) {
     solve_pressure_inner(
-        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None, None, grad, None, None,
+        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None, None, grad, None, None, None,
     )
 }
 
@@ -455,7 +505,7 @@ pub fn solve_pressure_parts_opt(
     opts: Option<GradientOptions>,
 ) -> (f64, usize, Option<crate::simple::ResidualParts>) {
     solve_pressure_inner(
-        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None, None, grad, opts, None,
+        geom, gamma_p, bc, phi_hby_a, p, ctl, want_parts, None, None, grad, opts, None, None,
     )
 }
 
@@ -473,7 +523,9 @@ fn solve_pressure_inner(
     grad_fn: Option<PressureGradientFn>,
     opts: Option<GradientOptions>,
     coupled_no: Option<&CoupledNonOrth>,
+    mut cost: Option<&mut PressureCost>,
 ) -> (f64, usize, Option<crate::simple::ResidualParts>) {
+    let mut clock = cost.is_some().then(Instant::now);
     let mut parts = None;
     let mut div = divergence(geom, phi_hby_a);
     if let Some(src) = vol_src {
@@ -560,6 +612,16 @@ fn solve_pressure_inner(
                 });
             }
         }
+        if let Some(c) = cost.as_deref_mut() {
+            c.stiff_cells = slope.map_or(0, |k| {
+                (pm.a.diag.iter().zip(k))
+                    .filter(|(d, k)| -**k > 10.0 * (**d + **k))
+                    .count()
+            });
+            c.assembly += lap(&mut clock);
+        }
+        let builds = cost.is_some().then(|| coupled_pressure_builds().1);
+        let before = iters;
         if extras.is_empty() {
             let dev = if ctl.linear.device == LinearDevice::Cpu {
                 None
@@ -570,6 +632,10 @@ fn solve_pressure_inner(
                 Some(s) => s,
                 // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
                 None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
+                    if let Some(c) = cost.as_deref_mut() {
+                        c.setup += lap(&mut clock);
+                        c.levels = amg.level_sizes();
+                    }
                     cg(&pm.a, &pm.b, p, amg, &ctl.solver)
                 }),
                 None => pm.solve(p, &ctl.solver),
@@ -585,10 +651,19 @@ fn solve_pressure_inner(
             iters += match dev {
                 Some(s) => s,
                 None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
+                    if let Some(c) = cost.as_deref_mut() {
+                        c.setup += lap(&mut clock);
+                        c.levels = amg.level_sizes();
+                    }
                     cg(&*csr, &pm.b, p, amg, &ctl.solver)
                 }),
             }
             .iterations;
+        }
+        if let Some(c) = cost.as_deref_mut() {
+            c.iterate += lap(&mut clock);
+            c.iterations += iters - before;
+            c.built += coupled_pressure_builds().1 - builds.unwrap_or(0);
         }
     }
     (res0, iters, parts)
@@ -1173,6 +1248,7 @@ pub fn solve_pressure_coupled(
         Some(&gf),
         None,
         Some(cn),
+        None,
     );
     (r, it)
 }

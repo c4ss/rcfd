@@ -31,13 +31,14 @@ use crate::masstransfer::{HertzKnudsen, R_UNIVERSAL};
 use crate::mixture::{MixtureSettings, SlipTransport};
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc_with,
-    solve_pressure_parts_src, solve_pressure_parts_src_k, PressureBc, PressureControls,
+    solve_pressure_parts_src, solve_pressure_src_k_cost, PressureBc, PressureControls, PressureCost,
 };
 use crate::waves::{liquid_fraction, ramp, relax, zone_chi, Blend, Wave};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::{LinearOptions, SolveControl};
 use std::sync::Arc;
+use std::time::Instant;
 
 /// Initial shape of phase 1 (`alpha = 1` inside).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -549,6 +550,10 @@ pub struct VofSettings {
     /// `sum_k n_k^2 interp(V/a_kk)`, `HbyA_k = H_k/a_kk` and the cell correction with `rAU_k`; it subsumes
     /// `component_diagonal`. `false` (the default) keeps the component-averaged diagonal.
     pub per_component_rau: bool,
+    /// Print where the wall time of every pressure re-linearisation of the cavitation coupling went, one line each on standard
+    /// error, and keep it in [`VofSolver::cav_costs`] (ADR 1482, F-1227). The results are the same bits. `false` (the default)
+    /// reads no clock.
+    pub cavitation_cost: bool,
 }
 
 impl VofSettings {
@@ -595,6 +600,7 @@ impl VofSettings {
             height_function_csf_fallback: true,
             oblique_symmetry_flux: false,
             per_component_rau: false,
+            cavitation_cost: false,
         }
     }
 }
@@ -801,6 +807,23 @@ const CAV_TOL: f64 = 1e-9;
 /// Half-width (Pa) of the pressure band around saturation in which the chord slope is regularised.
 const CAV_D_REG: f64 = 1e-3;
 
+/// Wall time of one pressure re-linearisation of the cavitation coupling (ADR 1482 D2, `VofSettings::cavitation_cost`).
+#[derive(Debug, Clone)]
+pub struct CavCost {
+    /// Pressure corrector of the step, from 0 (over all outer iterations).
+    pub corrector: usize,
+    /// Re-linearisation of the corrector, from 0.
+    pub iteration: usize,
+    /// The whole re-linearisation by one outer clock, s.
+    pub total: f64,
+    /// The source: its linearisation before the solve and its exact value and difference after it, s.
+    pub source: f64,
+    /// The pressure solve.
+    pub pressure: PressureCost,
+    /// Largest difference between the linearised and the exact source, a vapour-fraction change per step.
+    pub disc: f64,
+}
+
 /// Implicit (pressure-coupled) Schnerr-Sauer source of one step (ADR 0056 D). The exact source `S(p)` of a cell is the exact
 /// radius update of [`Cavitation::advance`] at the pressure `p`, converted to the volume source `S_v V` of the host. It is
 /// linearised by the chord to the saturation point, `S_lin(p) = S_k (p - p_sat)/(p_k - p_sat)` (slope `K <= 0`, `S(p_sat) = 0`
@@ -825,6 +848,8 @@ struct CavIter {
     disc: f64,
     /// Total re-linearisations of the step.
     iters: usize,
+    /// The records of ADR 1482, `None` without `VofSettings::cavitation_cost`.
+    costs: Option<Vec<CavCost>>,
 }
 
 impl CavIter {
@@ -895,13 +920,30 @@ impl CavIter {
         let n = p_old.len();
         let mut est = p_old.to_vec();
         let (mut res0, mut lin_iters) = (0.0, 0);
+        let corrector = self
+            .costs
+            .as_ref()
+            .map_or(0, |r| r.last().map_or(0, |c| c.corrector + 1));
         for it in 0..CAV_MAX_ITERS {
+            let start = self.costs.is_some().then(Instant::now);
+            let mut cost = start.map(|_| PressureCost::default());
             let (sk, k, pa) = self.linearise(&est);
             // S_lin(p) = S_0 + K (p - p_a) = (S_0 - K p_a) + K p
             let src: Vec<f64> = (0..n).map(|c| sk[c] - k[c] * pa[c]).collect();
             p_new.copy_from_slice(&est);
-            let (r0, li, _) =
-                solve_pressure_parts_src_k(g, gamma_p, pbc, phi_hby_a, p_new, ctl, false, Some(&src), Some(&k));
+            let linearised = start.map(|t| t.elapsed().as_secs_f64());
+            let (r0, li) = solve_pressure_src_k_cost(
+                g,
+                gamma_p,
+                pbc,
+                phi_hby_a,
+                p_new,
+                ctl,
+                Some(&src),
+                Some(&k),
+                cost.as_mut(),
+            );
+            let solved = start.map(|_| Instant::now());
             if it == 0 {
                 res0 = r0;
             }
@@ -917,6 +959,24 @@ impl CavIter {
             }
             self.disc = disc;
             est.copy_from_slice(p_new);
+            if let (Some(t0), Some(t1), Some(lin), Some(pressure), Some(costs)) =
+                (start, solved, linearised, cost, self.costs.as_mut())
+            {
+                let c = CavCost {
+                    corrector,
+                    iteration: it,
+                    source: lin + t1.elapsed().as_secs_f64(),
+                    total: t0.elapsed().as_secs_f64(),
+                    pressure,
+                    disc,
+                };
+                let q = &c.pressure;
+                eprintln!(
+                    "cavitation cost: corrector {corrector} re-linearisation {it}: {:.6} s = source {:.6} + assembly {:.6} + set-up {:.6} + iterations {:.6} ({}); hierarchies built {}, levels {:?}, stiff cells {}, difference {disc:.3e}",
+                    c.total, c.source, q.assembly, q.setup, q.iterate, q.iterations, q.built, q.levels, q.stiff_cells
+                );
+                costs.push(c);
+            }
             if disc <= CAV_TOL {
                 break;
             }
@@ -953,6 +1013,8 @@ pub struct VofSolver {
     pub cav_disc: f64,
     /// Implicit cavitation coupling, last step: total pressure re-linearisations (0 without cavitation).
     pub cav_iters: usize,
+    /// Where the time of every re-linearisation of the last step went (empty without `VofSettings::cavitation_cost`; ADR 1482).
+    pub cav_costs: Vec<CavCost>,
     /// Velocity before the last relaxation blend (reference of the Rhie-Chow defect of the next step).
     u_rc: Option<Vec<Vec3>>,
     /// Vertical extent `[y_lo, y_hi]` of every cell (wave zones).
@@ -1010,6 +1072,7 @@ impl VofSolver {
             mdot: Vec::new(),
             cav_disc: 0.0,
             cav_iters: 0,
+            cav_costs: Vec::new(),
             u_rc: None,
             cell_y: Vec::new(),
             recon,
@@ -1712,6 +1775,7 @@ impl VofSolver {
                 s_used: vec![0.0; n],
                 disc: 0.0,
                 iters: 0,
+                costs: self.settings.cavitation_cost.then(Vec::new),
             }
         });
         let a = self.transport.alpha.values.clone();
@@ -1942,7 +2006,8 @@ impl VofSolver {
             }
         }
 
-        if let Some(ci) = &cav {
+        if let Some(ci) = &mut cav {
+            self.cav_costs = ci.costs.take().unwrap_or_default();
             transfer = Some(self.finish_cavitation(ci, dt));
             self.cav_disc = ci.disc;
             self.cav_iters = ci.iters;
