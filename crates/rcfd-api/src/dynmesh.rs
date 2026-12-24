@@ -1905,8 +1905,8 @@ impl DynMesh {
         self.tech.set_independent_of_numbering(on);
     }
 
-    /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5; F-1260, ADR 1351 D3: a body and a
-    /// solved motion are, their load has the turbulent wall shear).
+    /// What of this dynamic mesh is not available with a turbulence model (F-1048, ADR 1295 D5).
+    /// A body and a solved motion are available: their load has the turbulent wall shear (F-1260, ADR 1351 D3).
     pub(crate) fn refuses_turbulence(&self) -> Option<&'static str> {
         (self.layers.is_some() || self.remeshing.is_some())
             .then_some("layering or remeshing (the model's fields are sized to the cells)")
