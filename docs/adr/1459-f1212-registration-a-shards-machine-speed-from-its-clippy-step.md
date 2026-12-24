@@ -123,3 +123,7 @@ Decision by the registered rule: **partial**, because G1 has no result. Every ot
 ## Amendment 1 (2026-12-24, before the second hosted run)
 
 The lead allows a second hosted run for G1. Its branch is this one with one more commit that is never merged: in the `fmt` step, `cargo fmt -p "$p" -- --check` becomes `python scripts/fmt_check.py "$p"`, which passes the files in batches. The row G1, its limit and the inputs of the run (`-f only=rcfd-core/table_expr -f shards=2`) stay.
+
+## Amendment 2 (2026-12-24, before the log of the second hosted run is read)
+
+C1 did not say how the added time is measured. It is bounded from the timestamps in the job logs of run 51494674373, for each shard: (a) from the last line of the clippy step's header to cargo's first line, plus (b) from cargo's `Finished` line to the first line of the next step. That sum holds the added commands and also cargo's own start and the runner's change of step, so it is an upper bound. C1 is met if the sum is at most 1 s on both shards. If it is larger, the bound decides nothing and C1 stays unmeasured. The limit stays.
