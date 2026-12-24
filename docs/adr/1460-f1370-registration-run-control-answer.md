@@ -281,3 +281,33 @@ H1 decides nothing without H2 if the counts are small. If the stacks show this i
 **H3b.** As H3, but the canvas keeps its id and only its title changes, so that nothing is made anew. Judged at H3's limits: at most 6 s without a drawing, the last at most 1 s after it was sent. The committed test is H3b. The page with a plain `setState` is run beside it and reported.
 
 What H3 shows by itself is reported to the lead: canvases that follow each other quickly, each with a field view, can hold the page for seconds, with and without this item.
+
+## Addendum 2 (2026-12-24): the hang is a deadlock in Chromium's graphics client, with and without this item
+
+**H1.** Hosted run 51519485643, 12 jobs, 720 runs a side. Side A, without this item: 37 hangs, 5.1 %. Side B, with it: 62, 8.6 %. Fisher's exact test, two-sided: p = 0.012. By job, A/B: 0/4, 4/4, 1/2, 3/2, 7/8, 1/3, 3/12, 1/1, 1/11, 6/3, 6/3, 4/9; the last four under load. Three of the 99 (one of B, two of A) stood still for 20 s and still ended with exit code 0; they are counted, as registered.
+
+The rule did not foresee this outcome: both sides hang, one more often. Read here as: this item does not bring the hang, and it probably makes it likelier, by its timing.
+
+**H2.** All 99 stacks are the same in the point that matters: the page's main thread waits for a mutex and uses no processor time in 2 s. The addresses were named with the symbols Electron publishes for 45.7.0. The waiting function is `base::Lock::Acquire` in all 99. In 82 its callers are `gpu::CommandBufferHelper::HasTokenPassed` and `gpu::CommandBufferProxyImpl::GetLastState`; in the other 17 the stack ends before them. In all 99 the page's other threads are idle, its IO thread among them; the graphics process was read in one dump and is idle there. No stack shows this item's code, React or a drawing in slices, so nothing of this item is repaired. Who holds the lock is not known, nor whether a machine with a real GPU can meet it.
+
+Amendment 5 says that the field views were making their WebGL roots. That was a guess from three warnings of three.js. The hosted runner has a software WebGPU adapter (ADR 0804, amendment 1), and the field view asks for WebGPU first.
+
+**H3, H3b, H4**, on Windows only:
+
+| check | result |
+|---|---|
+| H3 | missed, see amendment 6 |
+| H3b | met: 657 states in 10.0 s, 53 drawn, longest time without a drawing 0.32 s, the last drawn 0.16 s after it was sent. Earlier runs: 0.41 to 0.64 s, and 0.31 to 0.43 s |
+| H4 | met: reload, closing window and lost renderer; the main process answers within 1 s, the application ends after 109 and 134 ms (earlier runs 137 to 208 ms) |
+
+After those earlier runs the canvas of the test was changed: a case panel and a table instead of a field view, a plot and a table. It then needs no graphics and cannot meet the deadlock. The limits are the same. The mutation (states put off by a timer) is caught with both forms; with the second: 1 drawing in 10 s, the longest time without one 10.3 s against 6 s.
+
+The deadlock is taken up as F-1382 (ADR 1475).
+
+## Open questions for the maintainer (addendum 2)
+
+None beyond the one of addendum 1.
+
+## For the lead: roadmap entries (addendum 2)
+
+Status of F-1370 unchanged.

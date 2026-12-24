@@ -6,6 +6,8 @@
 // the application still ends.
 //
 // The states are the engine's own: quick-start with a canvas shown by show_view, as canvas-f977.spec.ts does it.
+// Its panels need no graphics: a view thrown away while it makes its WebGPU renderer can stop the page inside Chromium
+// (ADR 1460 addendum 2), which is not what is tested here.
 import { expect, test } from '@playwright/test';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { rm } from 'node:fs/promises';
@@ -107,7 +109,7 @@ async function start(): Promise<Studio> {
 }
 
 const show = (title: string) =>
-  client!.ok('show_view', { view: { version: 1, title, panels: [{ kind: 'field', run: RE100, field: 'ux' }, { kind: 'plot', run: RE100 }, { kind: 'table', runs: [RE100] }] }, reason: 'F-1370' });
+  client!.ok('show_view', { view: { version: 1, title, panels: [{ kind: 'case', case: 'cases/cavity-re100.toml' }, { kind: 'table', runs: [RE100] }] }, reason: 'F-1370' });
 const states = () => studio!.app.evaluate(() => (globalThis as Main).__count1370!);
 
 test.beforeAll(async () => {
