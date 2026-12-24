@@ -131,3 +131,65 @@ The points of the plate are computed as before, so the numbers of the runs shoul
 ## Amendment 4 (2026-12-24, before the hosted runs)
 
 From 12:20 on this day tests run on hosted machines only, by the maintainer's decision. On this machine the code of amendment 3 had run: all nine tests and the unit tests, all met and every printed number equal to those of the runs before it, and MU1 and MU2, both caught. **Cut off**: MU3 in its build, and MU4, K1 and X, which had not started. The runs of these rows on the code before amendment 3 are complete and are given in the addendum as such; MU1 to MU4, K1, X and K are run on the hosted Windows runner, on this branch merged with 9f405c31f of `lead-batch20-1223`. The lists of tests and the limits are the same.
+
+## Addendum 1 (2026-12-24): results
+
+Runs. Local, before 12:20: R1 on the first code (O missed; EQ, EI, NC, TQ, R not run, amendment 1), R2 (EQ and EI not run, amendment 2), R3 (EQ and EI), R4 on the code of amendment 3 (all nine tests, numbers equal to R2 and R3). Hosted, Windows, the same code merged with 9f405c31f: run 51583753913 (all nine tests and the mutations) and run 51583867278 (118 test binaries, K1 included). Two hosted runs before them, 51580933201 and 51580931173, ended by faults of the job's own script and of the format of the K1 copy, before a mutation or a test of the selection ran.
+
+| Row | Limit | Result | Met |
+| --- | --- | --- | --- |
+| A1 | as stated | T 32958 cells, TP 10986; three files, one journal line, the stated zones and patches, 0 shared points, 24 parameters | yes |
+| A2 | equal; 4 of 4 | equal to `inspect_mesh`; every patch has a role, `hub`, `blade`, `inflow`, `outflow` the right one | yes |
+| G1 | `<= 1e-12` | chord 8.9e-16, twist 1.7e-16 rad, 13 layers | yes |
+| G2 | in [0, 3.04e-2] | 5.2e-3 | yes |
+| G3 | `<= 1e-12` | volume 8.3e-15, areas at most 4.7e-15 | yes |
+| Q1 | `<= 70` | D 25.7, T 52.4, TP 52.4, O 31.2 degrees. **First run: O 76.5** | **missed in the first run**; yes after amendment 1 |
+| Q2 | `<= 4` | at most 0.34 | yes |
+| Q3 | accepted | D, T and O join | yes |
+| EQ | `<= 1e-12` | 0 in every field, angle and speed: C and CP, prescribed and solved with two connectors | yes |
+| EI | equal | equal, 9 and 11 regions | yes |
+| NC | `>= 1e-3` | 1.24 | yes |
+| TQ | signs; `<= 1e-6` | +0.1407 and -0.1407 rad/s, sum 7.0e-9 | yes |
+| B | as stated | equal bytes in two projects; `verify` equal, and not after a changed byte | yes |
+| R | 9 of 9 | 9 of 9, nothing written; MG005 names 76 edges with more than two faces | yes |
+| M5 | 3 free edges | 3 | yes |
+| S | absent | absent in 231 source files and the case schema | yes |
+| K | unedited | `baseline_hashes`, `case_hashes_w48u`, `golden_every_tool_f1001` and `docs_site` pass; no golden changed | yes |
+| X | no failure that the base does not have | hosted, with the tests of row K and of the fan reduced model: 888 passed, **1 failed: K0**. First local run: `rcfd-mesh/tests/fan.rs` did not compile (amendment 3); it passes now | **no**, as estimated for K0 |
+| K1 | 0 failed | 9 passed, 1 ignored record; the copy is not committed | yes |
+| Z | clean | rustfmt, clippy on all targets of `rcfd-mesh`, `rcfd-workspace` and `rcfd-mcp`, every mutation patch with `git apply --check`, proposal check, `process_report.py --check` | yes |
+
+**Mutations**, all four caught:
+
+| Mutation | Predicted | Fails |
+| --- | --- | --- |
+| MU1 no change toward straight lines in the gap; committed | Q3 or EQ | Q3, EQ, NC: the interface is not radial |
+| MU2 twist with the other sign | G1, TQ | G1, TQ |
+| MU3 no closure check | R | R: the mesher refuses the plate, but without MG005 |
+| MU4 no sidecar | A1 | A1, B, NC |
+
+**What the check EQ says.** Both runs use the same numbers, since the writer and the reader keep every digit. It shows that nothing about the file is special to the solver; it says nothing about accuracy.
+
+**Corrections.** The size line of this ADR and of the brief gave 168315 bytes; the reading list sums to 151081. The tools-list golden is unchanged: the tool's description names one family as an example and was not extended for the others.
+
+**Verdict by the rule**: partial, by K0.
+
+**Not proven.** The accuracy of the flow or of the torque: no grid study, no measured case, 5 steps from a uniform start. A full turn, or one pitch, of the head. Turbulent runs. A frozen passage (needs F-1093). Blades with a root near the rotor plane: 60 degrees at the root and 20 at the tip gave 66 degrees in an exploratory build, more was not tried on the final code. Five blades at the default counts give a skewness of 2.0 to 7.5 at the hub, above the limit of SV102 at 60 degrees of twist; the user must change the counts. The hub is a cylinder over the whole length, the blade has no rounded edges, and `refine_case_mesh` does not refine this family.
+
+### Open questions for the maintainer
+
+1. May `crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs` gain one build of this family and its counts rise by one? Added after the last build of `flow_builds()` (`a1`, or `s2` when the edit of F-1093 is in): `// ADR 1489: the bladed rotor head of F-1082, one passage` and `("h1", "bladed_rotor_head", json!({"passage": true, "twist": [40.0, 20.0]})),`.
+
+| Text | On the base | With this edit | On top of F-1093's edit (item 65) |
+| --- | --- | --- | --- |
+| `built.len() ==` | 19 | 20 | 21 to 22 |
+| `flow_builds().len() ==` and `assert_eq!(flow_builds().len(),` | 18 | 19 | 20 to 21 |
+| `origins_ok ==`, `want.len() ==` and `of .. origins` | 22 | 23 | 24 to 25 |
+
+Recommendation: yes, as for F-1090 and F-1096.
+
+### For the lead: roadmap entries
+
+Proposed status: partial; done with the answer yes to question 1 and the edit made.
+
+> ADR 1489, 2026-12-24, partial: build_mesh has the family bladed_rotor_head. It writes a rotor with flat plate blades (chord, twist and thickness tables, 1 blade or more) and a stationary ring, unjoined in one file, full annulus or one passage, with zones, patches, the F-1024 sidecar and the case entries of its pairs. The blade passage is meshed by the axial fan mesher of ADR 0065. Prescribed and solved sliding runs on the file and on its re-imported copy are equal bit for bit, full and passage. Four mutations caught.
