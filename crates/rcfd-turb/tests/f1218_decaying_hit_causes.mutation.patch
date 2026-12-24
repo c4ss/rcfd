@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test f1218_decaying_hit_causes s1_s2_starts
+diff --git a/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs b/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
+index 8e589ccd7..91d0a6d59 100644
+--- a/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
++++ b/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
+@@ -401,7 +401,7 @@ fn prepare(g: &Grid, mut u: VectorField, steps: usize, dt: f64) -> VectorField {
+         step(&mut s, m.as_mut(), dt);
+         let mut a = coefficients(g, &s.u);
+         for (q, &w) in g.m.iter().enumerate() {
+-            if m2(w) > 0 {
++            if m2(w) < 0 {
+                 let v = normal(w, [a[0][q], a[1][q], a[2][q]]);
+                 for c in 0..3 {
+                     a[c][q] = v[c];
