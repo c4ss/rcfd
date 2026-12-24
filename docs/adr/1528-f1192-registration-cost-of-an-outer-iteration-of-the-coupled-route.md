@@ -170,3 +170,35 @@ In the same job U1, V1 and V2 passed and MU1 to MU4 were each caught by the name
 ## Amendment 4 (2026-12-24): P1, the profile of the accelerated route
 
 Written before the run. **P1, recorded and not judged:** P0 again on the code of 9aa69ce8e, with these additions in the copy on the gate branch: for every outer iteration the norm of the residual `G(x) - x`, the gain of the least squares (what is left of it over its norm), the coefficients and whether the history was dropped. And, for the cost of a linear iteration, at outer iterations 10, 30 and 60 the same linear system is solved again from the same start with a restart length of 40 and of 100, printing iterations and seconds; these extra solves do not enter the run.
+
+## Addendum 4 (2026-12-24): P1, what the acceleration does and what is left
+
+Run 51643685556 (AMD EPYC 7763). A first start, 51642967507, did not compile: the clock code had a wrong format string, which the local check had shown and I had overlooked. It measured nothing. P1 repeats T1's run bit for bit (97 steps, the same digest).
+
+- **The gain of the least squares is about 0.9, not the 0.77 to 0.80 of the paper.** All four differences are used in every step from the sixth on, so neither the drop rule nor the safeguard limits it (the history was dropped once, in step 2). The coefficients are near zero in most steps: the new residual is nearly orthogonal to the differences. So "one slow mode" in amendment 3 was wrong; the steady factor 0.86 of plain Picard is not one mode. A reading of the cause, not tested: each solve is exact to one tenth only, and that remainder is no function of the state. The acceleration does lower the linear iterations, from about 102 to 40 to 85 a step.
+- **A restart length of 100 does not pay.** At steps 10, 30 and 60: 47, 73 and 77 iterations against 50, 85 and 86, but 0.205, 0.280 and 0.294 s against 0.161, 0.278 and 0.284 s. It stays at 40.
+- **Where the time is:** GMRES 22.2 of 24.8 s; the AMG cycle 11.1, the ILU sweeps 3.9, the operator 2.0; the continuity block 1.75, the momentum blocks 0.47, the preconditioner 0.35.
+
+## Amendment 5 (2026-12-24): a Schur matrix of the compact stencil (D5)
+
+Written before the code and before any run of it. No limit changes.
+
+**D5.** The preconditioner works on `S = C - sum_k D_k diag(M_k)^-1 G_k`, with 101 604 entries on C4, 12.7 a row. Let `A_c` be the compact pressure operator (5 points in 2-D) and `A_w = -D G` the wide one, both with the coefficient `V / diag(M)`. ADR 1097 gives the flux the coefficient `alpha V / diag(M)` with the segregated `alpha`, while the route's own relaxation is 1. So the continuity block is `C = alpha A_c - alpha A_w`, and
+
+    S = alpha A_c - alpha A_w + A_w = alpha A_c + (1 - alpha) A_w.
+
+On a smooth pressure `A_w` and `A_c` agree, and on a uniform mesh `0 <= A_w <= A_c`. So `alpha A_c <= S <= A_c`: with C4's `alpha = 0.9` the compact matrix is within 10 % of `S` in every mode. The route therefore uses `A_c` in place of `S`, in the preconditioner only: the coefficient of a face is the linear interpolation of `V / a_P` (`a_P` the mean of the diagonals of the `M_k`) times the face's Laplacian coefficient; an open face keeps its term `rAtU |S| / dn` of the continuity block; the reference row stays `p = p_ref`. That is 39 520 entries in place of 101 604. The system that is solved does not change, so the fixed point does not either.
+
+New public field `CoupledSolver::compact_schur: bool`, `true` by default and read only with `segregated` set.
+
+**Estimate.** The AMG cycle costs in proportion to its entries: 11.1 s become about 4.5 s, 0.74 of the route of T1, with at most a few per cent more iterations. Ratio to the old route about 0.40.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| V3 | D5 | the two cases of V1: `m(compact, full)` where they stop; in the step channel (`alpha = 0.9`) the linear iterations until both residuals are below 1e-8, compact over full | `<= 1e-8`; `<= 1.25` | tolerance table, two routes; D5: a bound of 1 / 0.9 = 1.11 on the spread of the modes, rounded up for the paths of the outer iteration | 1e-11; 1.05 | 1000; 1.2 | code verification |
+
+V1 and V2 now run with the compact matrix, as the route does.
+
+**New mutation MU5:** the compact matrix takes the coefficient without the interpolated `V / a_P`. It must be caught by V3.
+
+**T2, a third trial run like T1**, recorded and not judged, with the same rule for going on (0.45). V1 to V3, U1 and the mutations run in the same job after the timing.
