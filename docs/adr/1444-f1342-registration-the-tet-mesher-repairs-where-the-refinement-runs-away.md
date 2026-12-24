@@ -74,3 +74,53 @@ The survey shows 0 changed meshes, but none of its meshes is repaired: the tests
 | B3 | c | the same comparison of base and head over (i) the survey's test files of `rcfd-mesh` and `rcfd-io` with the repair forced on in a scratch copy, (ii) `tet_limit_f1328.rs` with its four known sweeps: meshes that changed although `angle_left` was 0 at the base | 0 | D3 | 0 | 1 | unchanged default output |
 
 M3 is run through B3 and must change at least one such mesh. If it changes none, the order of the tries has no effect on any known mesh, and M3 is recorded as not caught.
+
+## Addendum 1 (2026-12-24): results
+
+Code: 35500358e; the committed mutation: 714a640f0. No code was changed after the first run of any check. Windows, and Ubuntu under WSL 2 (glibc 2.35, rustc 1.99.0), release. Nothing was run hosted.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| N1 | 85 degrees | 85.892 to 81.603, one region filled again, on both systems | yes |
+| N2 | an error without the repair; 85 degrees | "Steiner point budget exhausted"; 1487 cells, worst 83.365, on both | yes |
+| N3 | pass | both known-miss tests pass on both systems | yes |
+| H5 | 0 of 100 | Windows 0 (worst 84.815, 29 repaired); Linux 0 (84.855, 29) | yes |
+| H6 | 0 of 100 | Windows 0 (84.887, 71 repaired); Linux 0 (84.839, 54) | yes |
+| V1 | 0; 1e-10; 1e-10 | asserted for every mesh of N1, N2, H5 and H6 | yes |
+| B1 | 0 changed | 159 different inputs, 240 calls: 141 within the limit (115 different meshes), 0 changed | yes |
+| B2 | 0 changed | 0; no repaired mesh among them (amendment 1) | yes |
+| B3 | 0 changed | 508 inputs, 182 of them repaired at the base: 0 changed | yes |
+| X1 | equal | N1 7b08f3fdc248646f, N2 5ecef9c79f92a01e on both | yes |
+| G1 | pass | the survey's files (167 tests), `tet_limit_f1328`, `baseline_hashes` 3 and `docs_site` 2 on Windows; `tet_limit_f1328` and `tetmesh` on Linux. `tetmesh::t5_torus_known_miss`, an ignored record of ADR 0030, fails when asked for, as recorded | yes |
+| P1 | all | 542 of 542 | yes |
+| E1 | reported | below | - |
+
+**E1.** With the repair on, two of the 508 inputs of B3 change: N2, and the box 1 x 0.1 x 0.1 with 10 x 1 x 1 squares and size 0.025, which ADR 1405 left at 89.703 degrees: now 84.926, 2766 cells instead of 3206. It is in no shipped case, and the test that records it switches the repair off. The smallest volume quality of the mesh of N1 is 2.79e-3 before and after:
+it belongs to another cell, so the filling gives up less than that.
+
+**What the held-out sweeps reach.** The same tests on the code of the base: on Linux 3 of the 100 variants of H6 (9, 10 and 28) give no mesh; on Windows none misses, and H5 has no miss on either. So clause a was tested three times by variants not seen before; clause b rests on N1 and the box of E1.
+
+**Mutations.** M1: N2 fails. M2 (committed): N1 fails. M3: one repaired mesh of B3 changes (1116 to 1098 cells). M3 passed the registered tests and was caught by amendment 1's check only.
+
+**Cost.** A mesh within the limit is checked once more (`finish`), which was not timed. The four known sweeps, B1 and the rest of `tet_limit_f1328` took 101 s before and after, though H4 stopped at variant 58 before.
+
+Not proven: `ubuntu-24.04` with its newer glibc, macOS, ARM; other shapes than those named; that every surface gets a mesh within the limit. Where both ways fail, the mesh comes back with `angle_left` above 0, or the first error.
+
+Deviations: amendment 1. Existing tests, goldens and patches edited: none.
+
+Size (actual): done; 0; 0; 1; 200000
+
+Decision by the registered rule: F-1342 **done**.
+
+## Open questions for the maintainer
+
+1. **The two ignores of ADR 1405.** In `crates/rcfd-mesh/tests/tet_limit_f1328.rs` the two `#[cfg_attr(..., ignore = "known miss on ...")]` above `l3_the_last_digit_does_not_decide_p1_linux_known_miss` and `h4_held_out_long_cylinder_windows_known_miss` can be deleted (lines 386 to 389 and 407 to 411). (a) Delete them. (b) Leave them. Recommendation: (a), names
+unchanged, since ADR 1405 cites them. Both pass on both systems. This is an edit of an existing test, so it is not made here.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1444, 2026-12-24, done: where the first refinement of the tet mesher ends without a mesh, the spaced one is used, and where no filling keeps the volume quality, one that gives up as little of it as the 85 degree limit needs. The two known misses of ADR 1405 pass on Windows and Linux (81.6 and 83.4 degrees). A new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on either system (worst 84.89); the old code gave no mesh for 3 of them on Linux. None of the 141 surveyed inputs within the limit changes its mesh, and none of 182 repaired ones; the thin box of size 0.025, which stayed at 89.70 degrees, is now at 84.93.
+
+The gap of F-1328 names the same two misses. They pass now, so its status can be looked at again.
