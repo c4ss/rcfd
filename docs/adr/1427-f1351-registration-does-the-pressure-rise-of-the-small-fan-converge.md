@@ -101,3 +101,17 @@ Validation; the default fan (F-1344); the outlet further away and the free room 
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-24, before any flow run): the family as measured
+
+Built with the generator of the base on Windows. All three meshes keep M1, so the family stands and R1 to R3 are not needed.
+
+| Mesh | Cells | Largest angle | Skewness | Largest aspect ratio | Ratio in length to the one before | First cell [m] | Stack [mm] | y+ on the blade, estimate |
+|---|---|---|---|---|---|---|---|---|
+| A | 41108 | 55.73 | 1.546 | 208 | | 5e-5 | 0.26840 | 4.6 |
+| B | 138168 | 53.28 | 2.075 | 209 | 1.498 | 3.3333e-5 | 0.26839 | 3.4 |
+| K | 460323 | 51.39 | 2.491 | 214 | 1.494 | 2.2222e-5 | 0.26840 | 2.4 |
+
+The largest angle falls with refinement. The skewness grows and stays below 4. The runs use the meshes of Linux, whose nodes are not bit-equal to these ([ADR 1422](1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md)); each run prints its own figures.
+
+One detail of the harness: the change of the flow (rule 5 above) is taken over iterations that end at a multiple of 500, so the last complete span can end up to 499 iterations before the end of a run that the time stops.
