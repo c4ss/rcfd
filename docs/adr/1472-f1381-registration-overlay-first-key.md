@@ -156,3 +156,13 @@ Size (actual): partial; 1 session; 4 hosted runs; none on this machine.
 
 > Proposed status: partial
 > ADR 1472, 2026-12-24, status: partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back. Missed: Enter pressed twice on "Remove entry" still removes it; an existing test holds that focus, so the maintainer decides.
+
+## Amendment 3 (2026-12-24, after the maintainer's answer, before its run)
+
+The maintainer answered question 1 with option (a) (item 93, passed on by the lead): `Keep` has the focus when "Remove … from the session?" opens.
+
+- `settings/Groups.tsx`: the focus is on `Keep`. `Keep` stands last, so Tab would leave the question; as in the strip of Stop it now goes round the two choices.
+- `tests/e2e/settings.spec.ts`: exactly the two approved lines are added before line 355 (`Keep` has the focus; Shift+Tab). No line is removed or changed.
+- `tests/e2e/overlay-first-key-f1381.spec.ts`: the row O8 now has its confirming key, and K3 for O8: Enter pressed twice, and held down. The entry must still be there.
+
+Limits as registered. 10 rounds on hosted Ubuntu and Windows, with `settings.spec.ts` beside it. K3 for O8 is each of the two presses in both ways, 5 rounds, so 10 for each press. If they pass and the pull request's jobs pass, the item is `done`.

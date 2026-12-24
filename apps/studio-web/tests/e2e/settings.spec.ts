@@ -352,6 +352,8 @@ test('the surface works from the keyboard alone, with visible focus (G8)', async
   await expectFocusRing();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('group', { name: 'Remove boundaries.lid?' })).toContainText('Remove boundaries.lid and its 2 keys from the session?');
+  await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect.poll(() => fake.received.filter((r) => r.method === 'settings.remove').map((r) => r.params['path'])).toEqual(['boundaries.lid']);

@@ -361,6 +361,18 @@ test('O8, O11: Remove an entry, and Use with Claude Code', async () => {
   await page.getByRole('button', { name: /^lid/ }).first().click();
   const remove = () => page.getByRole('button', { name: /^Remove entry / }).first();
   await expect(remove()).toBeVisible();
-  // the key that confirms is left out: Remove has the focus here, as tests/e2e/settings.spec.ts holds it (ADR 1472)
-  await check({ overlay: '.st-confirm', opener: remove, tab: /^Keep/ });
+  const row: Row = { overlay: '.st-confirm', opener: remove, tab: /^Remove$/, confirm: { key: 'Enter', then: () => gone({ overlay: '.st-confirm', opener: remove }) } };
+  await check(row);
+  // K3: pressed twice, and held down
+  const name = await remove().getAttribute('aria-label');
+  for (let i = 0; i < Math.max(1, ROUNDS / 2); i++)
+    for (const presses of [[ENTER, ENTER], [{ key: 'Enter', repeats: 5 }]] as Press[][])
+      for (const way of WAYS) {
+        await remove().focus();
+        await send(way, presses);
+        await page.waitForTimeout(300);
+        await shut(row);
+        await expect(page.getByRole('button', { name: name!, exact: true }), 'the entry is still there').toBeVisible();
+      }
+});
 });
