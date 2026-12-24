@@ -730,6 +730,31 @@ def sh(cmd, cwd, capture=False):
     return subprocess.run(cmd, cwd=cwd, shell=True).returncode, (time.time() - t0) / 60.0, ""
 
 
+def patcher(root, path, text):
+    """apply() of verify_patch: `()` applies the patch and `("-R")` takes it back. `git apply -R` alone is not enough: it looks for
+    the changed lines near the stated line and may take another place that reads the same, which leaves the fault in and
+    spoils every later patch (wall_velocity_stress_f1246, pull request 84). So the kept bytes of the files are put back."""
+    names = {m[1] for m in re.finditer(r"^(?:--- a/|\+\+\+ b/|rename from |rename to )([^\t\r\n]+)", text, re.M)}
+    kept = {}
+
+    def apply(*a):
+        if not a:
+            for n in names:
+                f = os.path.join(root, n)
+                kept[f] = open(f, "rb").read() if os.path.isfile(f) else None
+        code = subprocess.run(["git", "apply", *a, path], cwd=root).returncode
+        if not a:
+            return code
+        for f, data in kept.items():
+            if data is not None:
+                with open(f, "wb") as fh:
+                    fh.write(data)
+            elif os.path.isfile(f):
+                os.remove(f)
+        return 0
+    return apply
+
+
 def verify_patch(root, path, run=sh, apply=None, judge=None):
     """Apply a mutation patch, require its command to fail, remove the patch. Returns (ok, message). With `judge`, a failure
     counts only when judge(the patch's text, command, output, run the command again without the patch) gives no reason
@@ -739,7 +764,7 @@ def verify_patch(root, path, run=sh, apply=None, judge=None):
     cmd = expect_fail(text)
     if not cmd:
         return False, f"{path}: first line is not `# expect-fail: <command>`"
-    apply = apply or (lambda *a: subprocess.run(["git", "apply", *a, path], cwd=root).returncode)
+    apply = apply or patcher(root, path, text)
     if apply():
         return False, f"{path}: git apply failed"
     try:
