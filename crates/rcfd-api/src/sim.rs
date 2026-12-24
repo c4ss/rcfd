@@ -5084,6 +5084,7 @@ impl Simulation {
                         let sl = self.sliding.as_mut().expect("checked");
                         // F-1046, ADR 1273: with the turbulence state of an SST run in the outer iterations
                         match sliding_turb::step(sl, s, &mut self.turb, dt) {
+                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                             Ok((i, rec)) => {
                                 self.geom = s.geom.clone();
                                 // F-729, ADR 1035 P1p: the planar slider's offset in place of the angle
@@ -5110,7 +5111,6 @@ impl Simulation {
                                 }
                                 i
                             }
-                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                             Err(e) => {
                                 if turb_start.is_some() {
                                     self.turb = turb_start;

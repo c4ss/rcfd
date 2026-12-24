@@ -106,6 +106,8 @@ Two parts of the case test were changed before its first recorded comparison: th
 
 **Existing tests that rely on Ok after a divergence:** none was found. The four files named above pass unedited.
 
+**After the last merge** with e32678afe an arm of the case run's match was moved, without a change of what it does, because it stood in the lines that `sliding_bdf2_f1047.mutation.patch` needs. The new tests, the sliding, motion and dynamic-mesh tests and `baseline_hashes` then ran again: 410 passed, 0 failed, clippy clean.
+
 ### What each caller shows
 
 "Same" is state `diverged`, exit code 6 and the guard's message, `PIMPLE divergence guard: ...`, or `PIMPLE pressure-lag check: ...` for the refusal of the lag check.
