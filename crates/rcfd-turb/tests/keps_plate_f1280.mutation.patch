@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test keps_plate_f1280 n2_closed_form_against_integration_of_the_two_zones
+diff --git a/crates/rcfd-turb/src/wall.rs b/crates/rcfd-turb/src/wall.rs
+index 1da953ebd..5d104d319 100644
+--- a/crates/rcfd-turb/src/wall.rs
++++ b/crates/rcfd-turb/src/wall.rs
+@@ -342,7 +342,7 @@ impl WallConstants {
+         } else {
+             p_s * y * y / (2.0 * nu)
+         };
+-        let ratio = ((u_t - du) / u_t).clamp(0.0, 2.0);
++        let ratio = ((u_t + du) / u_t).clamp(0.0, 2.0);
+         let tau_w = (nu_eff * ratio).max(0.05 * nu) * u_t / y;
+         let y_n = 2.0 * y;
+         let extra_production = if y_n > y_v {

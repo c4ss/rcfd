@@ -1787,9 +1787,16 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "wall_function",
-            Schema::enumeration("standard", &["standard", "scalable", "enhanced"]).doc(
-                "k-epsilon wall treatment: standard equilibrium log-law wall functions (Launder and Spalding 1974), scalable (y* limited below the viscous/log intersection, Grotjans and Menter 1998) or enhanced (two-layer near-wall length scales blended with the transported values for Re_y < 200 and Kader's blended law, wall-resolved meshes). k_epsilon only",
+            Schema::enumeration("standard", &["standard", "scalable", "enhanced", "non_equilibrium"]).doc(
+                "k-epsilon wall treatment: standard equilibrium log-law wall functions (Launder and Spalding 1974), scalable (y* limited below the viscous/log intersection, Grotjans and Menter 1998) or enhanced (two-layer near-wall length scales blended with the transported values for Re_y < 200 and Kader's blended law, wall-resolved meshes; set wall_epsilon_rows = \"exact\" with it) or non_equilibrium (the standard functions with the pressure gradient along the wall in the wall shear and in the production, ADR 1481; steady algorithms, smooth walls). k_epsilon only",
             ),
+        )
+        .field(
+            "wall_epsilon_rows",
+            Schema::enumeration("penalty", &["penalty", "exact"])
+                .doc("How the epsilon of the wall cells is imposed in the epsilon equation of k_epsilon (F-1280, ADR 1481): penalty (default, every earlier result) multiplies the diagonal of these rows by 1e8, which lets the linear solver stop before the other cells are solved: enhanced on a wall-resolved mesh then cycles and does not converge; exact gives these rows the imposed value alone, at their own size. k_epsilon only")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "roughness_height",
