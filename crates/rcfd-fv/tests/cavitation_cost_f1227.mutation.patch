@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cavitation_cost_f1227 k1_the_set_up_clock_holds_the_build_of_the_hierarchy
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index cb4f4a6a7..815fa9edb 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -633,7 +633,6 @@ fn solve_pressure_inner(
+                 // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
+                 None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
+                     if let Some(c) = cost.as_deref_mut() {
+-                        c.setup += lap(&mut clock);
+                         c.levels = amg.level_sizes();
+                     }
+                     cg(&pm.a, &pm.b, p, amg, &ctl.solver)
