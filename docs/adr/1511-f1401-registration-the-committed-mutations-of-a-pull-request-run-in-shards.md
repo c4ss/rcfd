@@ -147,3 +147,15 @@ The script tests run hosted too, in `ci.yml`'s self-test job. Before that word, 
 with one failure and one error, their names not kept; the hosted job decides E1.
 
 Mutation X5, committed: `names` does not compare the digest. Expected caught by N1.
+
+## Note on the local run of E1 (2026-12-24)
+
+Amendment 1 says that one local run of the five files of E1 ended with one failure and one error whose names were not kept. The
+hosted self-test job of pull request 67 (run 51582344858) ended "Ran 616 tests in 71.044s, OK (skipped=11)", so E1 is met there.
+
+- The error: `test_gate_selection_f1186.py` imports `yaml` at its head, and this machine's Python has no such module. That file
+  cannot be loaded here, which counts as one error. This is deduced from the file; the message was not kept.
+- The failure: not known. A likely cause is the brief of this item, whose reading list did not add up to the size it gave; the process
+  check that `test_apply_proposals.py` runs reports that. It was corrected before the pull request was opened.
+
+None of the 11 skips is in a file of this item: its new test files hold no skip.

@@ -5,6 +5,5 @@
  "base": "9f37887a8c6393e019d3a88f192823f7729cc7e9",
  "status": "done",
  "note": "ADR 1519, 2026-12-24, done: a pull request runs the tests its change can affect. Workflow files and gate scripts select their readers and four quick binaries, Cargo.lock the crates that reach a changed package, and four kinds of jobs of ci.yml skip their steps when the change does not concern them; pushes and gates run everything. Over 300 merges: 24 select everything before, 4 now; about 726 job hours before, 418 now (estimate).",
- "gap": null,
  "follow_ups": []
 }
