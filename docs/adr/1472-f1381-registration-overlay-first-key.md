@@ -156,3 +156,42 @@ Size (actual): partial; 1 session; 4 hosted runs; none on this machine.
 
 > Proposed status: partial
 > ADR 1472, 2026-12-24, status: partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back. Missed: Enter pressed twice on "Remove entry" still removes it; an existing test holds that focus, so the maintainer decides.
+
+## Amendment 3 (2026-12-24, after the maintainer's answer, before its run)
+
+The maintainer answered question 1 with option (a) (item 93, passed on by the lead): `Keep` has the focus when "Remove … from the session?" opens.
+
+- `settings/Groups.tsx`: the focus is on `Keep`. `Keep` stands last, so Tab would leave the question; as in the strip of Stop it now goes round the two choices.
+- `tests/e2e/settings.spec.ts`: exactly the two approved lines are added before line 355 (`Keep` has the focus; Shift+Tab). No line is removed or changed.
+- `tests/e2e/overlay-first-key-f1381.spec.ts`: the row O8 now has its confirming key, and K3 for O8: Enter pressed twice, and held down. The entry must still be there.
+
+Limits as registered. 10 rounds on hosted Ubuntu and Windows, with `settings.spec.ts` beside it. K3 for O8 is each of the two presses in both ways, 5 rounds, so 10 for each press. If they pass and the pull request's jobs pass, the item is `done`.
+
+**Result of its run, and a fault of mine** (gate/f1381-5, both systems): O8 passes with the confirming key and with K3, `settings.spec.ts` passes with the two lines, and the list of overlays passes. But the results above call K3 met for O3, O4 and O5, and my test pressed there only once in each way, so 2 rounds and not the 10 that K3 asks for. The test now makes 10 for each press, and is run once more. The limit is as registered.
+
+## Addendum 2: results after the maintainer's answer (2026-12-24)
+
+Hosted run gate/f1381-6, Ubuntu 24.04 and Windows. The rows of the first addendum that change:
+
+| Check | Result |
+|---|---|
+| K2 | met for O8 with its confirming key too: Enter right after the opening acts on `Keep`, 10 of 10 rounds on both systems |
+| K3 | **met for O3, O4, O5 and O8:** the key pressed twice, and held down, 10 of 10 rounds each on both systems. Nothing was removed, stopped or closed. This replaces "met for O3, O4 and O5" above, which rested on 2 rounds |
+| K6 | met: the list passes on both systems |
+| K8 | met: 37 tests of settings, undo and accessibility pass. One existing test is edited, with approval: `tests/e2e/settings.spec.ts` has two lines more before line 355, none removed |
+| K9 | `npm run typecheck` passed; the pull request's jobs run on this commit |
+
+The mutations and the base were not run again: the kept keys and the shared hook are as they were.
+
+Decision by the registered rule: **done**, if the pull request's Studio jobs pass on this commit.
+
+Size (actual): done; 1 session; 6 hosted runs; none on this machine.
+
+## Open questions for the maintainer (addendum 2)
+
+None. Question 1 is answered.
+
+## For the lead: roadmap entries (addendum 2, replaces the one above)
+
+> Proposed status: done
+> ADR 1472, 2026-12-24, status: done. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), five other overlays give the focus back, and "Remove entry" asks with the focus on Keep, so Enter pressed twice removes nothing.

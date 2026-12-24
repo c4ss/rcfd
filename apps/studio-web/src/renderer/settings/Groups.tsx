@@ -2,6 +2,7 @@
 // that keep the rest one step away, nested objects, and named collections with their entries.
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
+import { containTab } from '../ui/containFocus.js';
 import { Button, Icon, StatePictogram, TextField } from '../ui/index.js';
 import { useSettings } from './context.js';
 import { keyCount, ownKeys, setCount } from './disclosure.js';
@@ -159,7 +160,7 @@ function Entry({ node, path, name }: { node: SettingNode; path: string; name: st
   );
 }
 
-/** Removing an entry is confirmed in words that name what is lost (G18). */
+/** Removing an entry is confirmed in words that name what is lost, with the focus on the choice that keeps (G18). */
 function RemoveEntry({ path, keys }: { path: string; keys: number }) {
   const c = useSettings();
   const [asking, setAsking] = useState(false);
@@ -192,6 +193,8 @@ function RemoveEntry({ path, keys }: { path: string; keys: number }) {
       role="group"
       aria-label={`Remove ${path}?`}
       onKeyDown={(e) => {
+        // Keep has the focus and stands last: Tab goes on to Remove, not out of the question
+        containTab(e);
         if (e.key !== 'Escape') return;
         e.stopPropagation();
         keep();
@@ -202,7 +205,6 @@ function RemoveEntry({ path, keys }: { path: string; keys: number }) {
       </span>
       <Button
         variant="primary"
-        autoFocus
         onPress={() => {
           kept.current = false;
           setAsking(false);
@@ -211,7 +213,7 @@ function RemoveEntry({ path, keys }: { path: string; keys: number }) {
       >
         Remove
       </Button>
-      <Button onPress={keep}>Keep</Button>
+      <Button autoFocus onPress={keep}>Keep</Button>
     </div>
   );
 }
