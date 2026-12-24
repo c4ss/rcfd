@@ -1170,7 +1170,7 @@ the default `static` they are refused:
   rest (ADR 0344). Take it for a `matched` layer when the mesh moves along the layer: there `mesh` reflects more and can
   become unstable. For `plain` the two are the same.
 - `boundaries.<name>.wall_frame = "mesh"`: spring and damper are fixed to the face, which moves with the mesh, and the wall
-  feels the acceleration of the face. The wall starts with the velocity of its face.
+  feels the acceleration of the face. The wall starts with the velocity that its face has at the start time.
 
 Both are refused with `dynamic_mesh.deformation` = `layering` or `remeshing`, which replace the mesh during the run. Neither
 form of the sponge is matched for oblique waves when the mesh moves towards or away from the layer, and `matched` is not

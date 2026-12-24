@@ -260,9 +260,11 @@ acceleration: `m (dv/dt + n . dw/dt) + r v + k xi = p_face - p`. The mesh moves 
   `k - m W^2` (within `3.0e-3` on 64 cells around, `2.5e-4` on 256), and modes that run with and against the wall follow
   linear theory. The gas needs the cells: 64 around the ring gave the mode against the wall 5 percent and 0.07 rad off, with
   rigid walls nearly as much; 256 gave 0.4 percent and 0.005 rad.
-* The start: a plate starts with the velocity its face has over the first step. If the mesh turns at the rate `W` from the
-  first step on, that is `a W^2 dt/2` too slow (`a` the distance of the face from the axis along its normal), and the plate
-  swings from it. Let the motion begin smoothly, or set the state with `set_msd_wall_state`.
+* The start: a plate of a case starts with the velocity that its face has at the start time, taken from the motion of the
+  mesh within the first step (ADR 1469). A displacement that is not zero at the start takes the plates with it. In the
+  library give that velocity with `set_msd_start_velocity`. Without it the plates start with the mean velocity of the first
+  step; on a mesh that turns at the rate `W` that is `a W^2 dt/2` too slow (`a` the distance of the face from the axis along
+  its normal), and the plates swing from it.
 * Limits: the force of the guide along the face is not given; the displacement is small against the cell; not with layering
   or remeshing.
 
