@@ -17,11 +17,13 @@ pub mod eigen_pencil;
 pub mod matrix;
 pub mod precond;
 pub mod reorder;
+pub mod rows;
 pub mod skyline;
 pub mod skyline_lu;
 pub mod solvers;
 pub mod sparse_chol;
 pub mod vecops;
+mod wave;
 
 pub use amg::{Amg, AmgCache, AmgSettings};
 pub use backend::{

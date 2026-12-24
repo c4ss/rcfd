@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test f1218_decaying_hit_causes s1_s2_starts
+diff --git a/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs b/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
+index 2c002f23a..70cfb70b2 100644
+--- a/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
++++ b/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
+@@ -312,7 +312,6 @@ fn random_modes(g: &Grid, seed: u64) -> Modes {
+         }
+     };
+     draw(&wave_vectors(32), 1, SHELLS);
+-    draw(&g.m, SHELLS + 1, g.top);
+     scale_to_data(g, &mut u);
+     u
+ }

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test f1218_decaying_hit_causes s3_s4_the
+diff --git a/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs b/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
+index 2c002f23a..77a787228 100644
+--- a/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
++++ b/crates/rcfd-turb/tests/f1218_decaying_hit_causes.rs
+@@ -398,7 +398,7 @@ fn prepare(g: &Grid, mut u: VectorField, steps: usize, dt: f64) -> VectorField {
+     let mut m = smagorinsky(g);
+     for _ in 0..steps {
+         let mut s = solver(g, u, p);
+-        step(&mut s, m.as_mut(), dt);
++        let _ = (&mut m, &mut s, dt);
+         let mut a = coefficients(g, &s.u);
+         for (q, &w) in g.m.iter().enumerate() {
+             if m2(w) > 0 {
