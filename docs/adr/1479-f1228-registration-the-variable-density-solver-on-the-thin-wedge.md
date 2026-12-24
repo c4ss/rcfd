@@ -104,3 +104,83 @@ Seen so far: parts A and B and the four mutations. Z and T are missed on the bas
 | T2 | the option, both angles, steps 1 to 200: change of T over 300 K, of density over 1000 | `<= 1e-6` | as T | 1e-9 | 1e3 | code verification |
 
 They do not replace Z and T in the decision rule.
+
+## Addendum 1 (2026-12-24): the results
+
+**The cause is the averaged momentum diagonal. With each component's own diagonal both wedges stay finite; the default keeps its bits.**
+
+### Part A, the unrepaired solver
+
+First non-finite step, or "W" with the largest Courant number where the row stays finite.
+
+| Row | 2 degrees | 10 degrees | `E(8)` |
+| --- | --- | --- | --- |
+| A0 none | 6 | 6 | - |
+| A1 exact sides | W, 0.040 | W, 0.040 | 2.3e-4, 1.0e-3 |
+| A2 small step | W | W | not developed in so short a time |
+| A3 `component_diag_correction` | 4 | 2 | - |
+| A4 `simple` | W, 0.074 | W, 0.070 | **0.98, 0.98** |
+| A5 `alpha_u` 1 | 5 | 6 | - |
+| A6 `Upwind` | 8 | 17 | - |
+| A7 tight linear solves | 6 | 6 | - |
+| A8 `max_inner` 5 | 10 | 14 | - |
+| A8 `max_inner` 100 | 6 | 6 | - |
+| A9 flat layer | 7 | 5 | - |
+
+`simple` stays finite but its axial velocity is wrong by 98 % of `2U`: no cure. The flat layer diverges, so angle and taper are not needed. G: inside step 1 the change of `u` per inner iteration grows about 2.5 times each time at 2 degrees (1.8e-2 to 4.1 in seven iterations) and about 1.35 times at 10 degrees: the inner iteration itself diverges.
+
+### Checks
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A0 | step 6 | 6, 6 | yes |
+| A1, A2 | W | W | yes |
+| Z | `<= 1e-14` | 2 degrees: 2.9e-15 at step 1, 2.2e-14 at step 2, 5.7e3 at step 5; 10 degrees: 8.1e-13 to 1.2e-11 | **no** |
+| T | `<= 1e-6` | 2.0e-15 up to step 4; at step 5 3.3e20 (2 degrees), 3.6e-9 (10 degrees) | **no** |
+| B2, B10 | W | W, 0.040 both | yes |
+| E | `<= 3e-2` | 8.3e-3, 2.8e-3 | yes |
+| M | `<= 1e-6` | 5.7e-8 both | yes |
+| F | W | W, 0.030 both | yes |
+| N16 | printed | W both; `E(8)` 5.1e-3, 7.2e-3 | - |
+| Q | `<= 1e-10` | at most 8.0e-16 | yes |
+| R | refused by name | as said | yes |
+| D | equal bits | B2 `18de97b31eb495e0`, cavity `simple` `d4d1b1c1148daca6`, `simplec` `47ec99c663821dbc`, before and after; `varden_ideal_hash` and `baseline_hashes` pass | yes |
+| X | no new failure | `rcfd-fv` 1428 passed, 0 failed; `rcfd-api` (whole suite) 2915 passed, 1 failed: `steep_faces_f1316`, `s1_every_shipped_case_is_silent`, line 100 ("6 with steep faces", wants 7), which fails with the same message on the base commit (run 51567847801) | yes |
+| Z2 | `<= 1e-14` | 3.5e-18 | yes |
+| T2 | `<= 1e-6` | 0 | yes |
+
+**Z and T** are missed because the flow they are measured on has run away: at step 2 its fastest speed is 23 m/s (2 degrees) and 69 m/s (10 degrees) against an inflow of about 0.01 m/s, and at step 5 1.2e34 and 1.7e4 m/s. Over the fastest speed times the inflow area, a measure that was not registered, the planes' flux is at most 3.3e-16 at every step. With the option (Z2, T2) both hold for 200 steps. So neither open planes (F-1333) nor the energy equation is the cause. Z is kept as an ignored test with its limit; T is asserted for steps 1 to 4.
+
+### Mutations
+
+| Mutation | First non-finite step | `E(8)` | Caught |
+| --- | --- | --- | --- |
+| Q1 option not read | 6, 6 | - | yes |
+| Q2 face coefficients averaged | 4, 3 | - | yes |
+| Q3 cell correction averaged | none | 2.8, 1.1 | yes |
+| Q4 `HbyA_k = H_k / a_p` | none | 0.55, 0.85 | yes |
+
+The face coefficient alone decides whether the flow stays finite; the other two places decide whether it is right. As in ADR 1196, a limit on W alone would have missed Q3 and Q4.
+
+Hosted run 51535483012, `windows-latest`, at commit b3d5ee911; the rows of parts A and B were also run on a local Windows machine, where D was compared.
+
+### Verdict
+
+The cause is located by the registered rule: A0 reproduces, A1, A2, B2 and B10 are met, and Q2 brings the divergence back. The decision rule contradicts itself on Z and T: its first sentence asks for them, its last says that a miss outside its list does not change the verdict. The strict reading is taken: **partial**. The roadmap's own acceptance is met in both of its alternatives.
+
+### What is not proven
+
+- The option with the compressible mode, with an equation of state other than the ideal gas, with turbulence, or on a skewed or periodic mesh; with gravity it is refused.
+- That it is as good as the default where the diagonals differ little: only the cavity with equal diagonals was compared.
+- Meshes finer than nr 16. The VOF host still diverges at nr 16 (F-127) with the same idea; this solver does not, and why is not examined.
+- `piso`, `pimple` and `simple` of constant density (F-1234).
+
+Size (actual): partial; 0; 0; 0; not measured
+
+### For the lead: roadmap entries
+
+> Note: ADR 1479, 2026-12-24, partial. Cause located: the pressure coupling uses the mean of the three momentum diagonals, and the side planes of a thin wedge raise one of them 1149 times (2 degrees) and 47 times (10 degrees). Opt-in VdSettings::per_component_rau, default off with equal bits, gives each velocity component its own diagonal: both wedges stay finite for 200 steps of 0.01 s, largest Courant number 0.040, error of the axial velocity 0.8 % and 0.3 %; nr 16 also stays finite. With the option on and only the face coefficients averaged again, both wedges diverge at steps 4 and 3. A flat layer as thin as the axis cell diverges too, so the wedge shape is not needed. Library only, no case key; not available with gravity. This covers the variable-density part of F-1234.
+
+> Gap: Two checks on the unrepaired solver are missed as registered: flux through the closed planes over the inflow is 8.8e-12 and more (limit 1e-14), and at 2 degrees the temperature moves at step 5 (limit 1e-6). Both are measured on a flow that has already run away; on the bounded flow with the option both are met over 200 steps. The registered rule asks for both and also says that such a miss does not change the verdict; the strict reading is taken.
+
+No new follow-up: F-1234 already asks for a case key and the other two kernels.
