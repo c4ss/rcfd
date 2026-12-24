@@ -179,3 +179,7 @@ Size, actual: done; 0 further registrations, 1 amendment; 1 hosted run of 45 min
 ## Open questions for the maintainer after the work
 
 1. The default of `solver.periodic_ddt_correction`. Recommended: stay off, for the four reasons above.
+
+## Addendum 2 (2026-12-24): the hosted run, row Q met
+
+Run 51584553694 (Windows, commit e8a8cf374, this branch with the base of its pull request merged in): 16 test binaries, 85 tests, 0 failed. Among them the new checks K1 to K4, S1 to S3, R1 and R2, `baseline_hashes` unedited, the schema and registry tests, `docs_site`, and the three test files whose mutation patches lie beside the lines this work touches. The library tests ran in the pull request's own check. A run before it, 51580821733, stopped at a wrong name in its list and ran no test. H1, H1b and F1 are ignored tests and ran only locally, before the base was merged in; so did the three mutations.
