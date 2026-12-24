@@ -220,6 +220,8 @@ pub struct OversetSolver {
     exact_parts: Option<ExactParts>,
     /// Set by [`OversetSolver::set_own_frame_fringe_start`] (F-1214, ADR 1500).
     own_frame_start: bool,
+    /// The donors of the last step whose velocity gradient was not determined (ADR 1508).
+    own_frame_undetermined: usize,
 }
 
 /// A velocity field given in closed form (the measuring switch of ADR 1164).
@@ -936,7 +938,8 @@ fn refusal(s: &PimpleSettings, geom: &FvGeometry, outer_opt_in: bool, bdf2_opt_i
 
 /// ADR 1500 (opt-in): the start value of the fringe cell `c` at its own old time and place. A cell that was not a hole has
 /// it in `u_old`; for one that was, `interpolant` (the new donors' old values) is the value at `sum_k w_k x_k` of the old
-/// centres, and the donors' velocity gradients move it to the old centre of `c`.
+/// centres, and the donors' velocity gradients move it to the old centre of `c`. Raises `undetermined` by the donors whose
+/// gradient is not determined, which do not move it (ADR 1508).
 fn own_frame_start(
     old: &FvGeometry,
     conn_old: &Connectivity,
@@ -944,6 +947,7 @@ fn own_frame_start(
     c: usize,
     st: &rcfd_mesh::overset::Stencil,
     interpolant: Vec3,
+    undetermined: &mut usize,
 ) -> Vec3 {
     if conn_old.kind[c] != CellKind::Hole {
         return u_old[c];
@@ -955,14 +959,17 @@ fn own_frame_start(
     }
     let mut v = interpolant;
     for (&k, &w) in st.cells.iter().zip(&st.weights) {
-        vec3::axpy(&mut v, w, donor_shift(old, conn_old, u_old, k, shift));
+        match donor_shift(old, conn_old, u_old, k, shift) {
+            Some(d) => vec3::axpy(&mut v, w, d),
+            None => *undetermined += 1,
+        }
     }
     v
 }
 
 /// `G . shift`, `G` the inverse-distance weighted least-squares velocity gradient of the cell `k` over its neighbours that
-/// were not holes; zero where these do not determine it.
-fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usize, shift: Vec3) -> Vec3 {
+/// were not holes; `None` where these do not determine it.
+fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usize, shift: Vec3) -> Option<Vec3> {
     let mesh = &old.mesh;
     let (own, nei, cc) = (mesh.owner(), mesh.neighbour(), mesh.cell_centres());
     let mut m = [[0.0; 3]; 3];
@@ -994,12 +1001,10 @@ fn donor_shift(old: &FvGeometry, conn_old: &Connectivity, u_old: &[Vec3], k: usi
             m[d][d] = 1.0;
         }
     }
-    let Some(inv) = inverse3(m) else {
-        return [0.0; 3];
-    };
+    let inv = inverse3(m)?;
     // the gradient of component i is inv . rhs[i]; inv is symmetric
     let y = [0, 1, 2].map(|j| if old.active[j] { vec3::dot(inv[j], shift) } else { 0.0 });
-    [0, 1, 2].map(|i| vec3::dot(rhs[i], y))
+    Some([0, 1, 2].map(|i| vec3::dot(rhs[i], y)))
 }
 
 fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
@@ -1155,6 +1160,7 @@ impl OversetSolver {
             changed_face_velocity: None,
             exact_parts: None,
             own_frame_start: false,
+            own_frame_undetermined: 0,
         })
     }
 
@@ -1194,6 +1200,13 @@ impl OversetSolver {
     /// Whether [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) is on.
     pub fn own_frame_fringe_start(&self) -> bool {
         self.own_frame_start
+    }
+
+    /// With [`set_own_frame_fringe_start`](Self::set_own_frame_fringe_start) on, the donors of the last step whose
+    /// velocity gradient their neighbours do not determine, such as in a mesh one cell thick (F-1399, ADR 1508). They do
+    /// not move the interpolant of a cell that was a hole, so its start value is that of another place, as by default.
+    pub fn own_frame_undetermined_donors(&self) -> usize {
+        self.own_frame_undetermined
     }
 
     /// Switch the skewness and non-orthogonal corrections of the step on or off (F-368, ADR 0367), from the next step on.
@@ -1440,6 +1453,14 @@ impl OversetSolver {
                 "overset: the second-order ring gradient (ADR 0409) needs FringeFlux::PrescribedOwnGradient".into(),
             );
         }
+        if self.own_frame_start
+            && self
+                .exact_parts
+                .as_ref()
+                .is_some_and(|e| e.start_background || e.start_component)
+        {
+            return Err("overset: the own-frame fringe start (ADR 1500) with ExactParts::start_background or start_component, which set the same values, is not supported".into());
+        }
         let old = self.geom.clone();
         let n = old.n_cells();
         if st.geom.n_cells() != n
@@ -1590,6 +1611,7 @@ impl OversetSolver {
             } else {
                 0.0
             };
+            self.own_frame_undetermined = 0;
             for (c, stn) in &conn.stencils {
                 let mut v = [0.0; 3];
                 let mut q = 0.0;
@@ -1600,7 +1622,7 @@ impl OversetSolver {
                     q += w * self.p.values[k];
                 }
                 if self.own_frame_start {
-                    v = own_frame_start(&old, &conn_old, &u_old, *c, stn, v);
+                    v = own_frame_start(&old, &conn_old, &u_old, *c, stn, v, &mut self.own_frame_undetermined);
                 }
                 if let Some(e) = &self.exact_parts {
                     if (*c < nb && e.start_background) || (*c >= nb && e.start_component) {
