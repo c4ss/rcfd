@@ -51,6 +51,8 @@ export interface UnsavedCase {
   readonly path: string;
   readonly count: number;
   readonly paths: readonly string[];
+  /** F-1385: why the changes could not be read; they may be there. */
+  readonly unread?: string;
 }
 
 interface Ask {
@@ -86,17 +88,30 @@ async function commitTyping(): Promise<HTMLElement | null> {
   return null;
 }
 
-/** The sessions of the scope that hold changes not saved, oldest first (the counts Save writes). */
+/** F-1385: how long a close waits for the engine's word on one case before it counts as not read. */
+const READ_MS = 5000;
+const noAnswer: { readonly ok: false; readonly error: { readonly code: 'timeout'; readonly message: string } } = { ok: false, error: { code: 'timeout', message: 'the engine does not answer' } };
+const inTime = <T,>(p: Promise<T>): Promise<T | typeof noAnswer> => Promise.race([p, new Promise<typeof noAnswer>((r) => setTimeout(() => r(noAnswer), READ_MS))]);
+
+/**
+ * The sessions of the scope that hold changes not saved, oldest first (the counts Save writes). F-1385: one whose
+ * changes cannot be read is listed too; a session no longer on the service holds none. Rejects when the open cases
+ * themselves cannot be listed.
+ */
 export async function unsavedCases(scope: CloseScope): Promise<{ unsaved: UnsavedCase[]; project: string | null }> {
-  const s = await caseDoor.state();
-  if (!s.ok) return { unsaved: [], project: null };
+  const s = await inTime(caseDoor.state());
+  if (!s.ok) {
+    if (s.error.code === 'no_port') return { unsaved: [], project: null }; // a window without a case editor
+    throw new Error(s.error.message);
+  }
   const folder = s.result.project?.folder ?? null;
   const inScope = (b: CaseBinding): boolean =>
     scope.kind === 'window' ? true : scope.kind === 'session' ? b.session === scope.session : folder !== null && b.folder === folder;
   const out: UnsavedCase[] = [];
   for (const b of [...s.result.bindings].filter(inScope).sort((x, y) => x.openedAt.localeCompare(y.openedAt))) {
-    const st = await caseDoor.status(b.session);
-    if (st.ok && st.result.pending.count > 0) out.push({ session: b.session, path: b.path, count: st.result.pending.count, paths: st.result.pending.paths });
+    const st = await inTime(caseDoor.status(b.session));
+    if (!st.ok && st.error.code !== 'not_bound') out.push({ session: b.session, path: b.path, count: 0, paths: [], unread: st.error.message });
+    else if (st.ok && st.result.pending.count > 0) out.push({ session: b.session, path: b.path, count: st.result.pending.count, paths: st.result.pending.paths });
   }
   return { unsaved: out, project: folder === null ? null : baseName(folder) };
 }
@@ -154,11 +169,12 @@ function listenForWindowClose(): () => void {
   app.onCloseRequest((request) => {
     void app.closeAnswer(request, 'asking').catch(() => undefined);
     void confirmCloseDecision({ kind: 'window' })
-      .catch((): CloseDecision => ({ outcome: 'clean', runs: null, done: nothing }))
       .then((d) => {
         const answer = d.outcome === 'cancel' ? 'cancel' : d.runs === 'stop' ? 'stop-runs' : d.runs === 'keep' ? 'keep-runs' : 'close';
         return app.closeAnswer(request, answer);
       })
+      // F-1385: no question could be asked here; the main process asks
+      .catch(() => app.closeAnswer(request, 'unknown'))
       .catch(() => undefined);
   });
   return () => app.onCloseRequest(null);
@@ -186,6 +202,10 @@ async function discard(unsaved: readonly UnsavedCase[]): Promise<void> {
 
 function titleOf(a: Ask): string {
   const n = a.unsaved.reduce((t, u) => t + u.count, 0);
+  if (a.unsaved.some((u) => u.unread !== undefined)) {
+    const what = a.scope.kind === 'session' ? a.unsaved[0]!.path : a.scope.kind === 'project' ? (a.project ?? 'the project') : 'rcfd Studio';
+    return `Close ${what}? Changes not saved could not be read`;
+  }
   if (a.scope.kind === 'session') return `Close ${a.unsaved[0]!.path} with ${plural(n, 'change', 'changes')} not saved?`;
   return closeTitle(a.scope.kind === 'project' ? (a.project ?? 'the project') : 'rcfd Studio', n, a.runs.length);
 }
@@ -287,7 +307,7 @@ export function CloseGuardHost() {
           <ul className="hi-losses" aria-label="Changes not saved">
             {ask.unsaved.map((u) => (
               <li key={u.session} data-unsaved-session={u.session}>
-                {u.path}: {plural(u.count, 'change', 'changes')}
+                {u.path}: {u.unread !== undefined ? `changes could not be read (${u.unread})` : plural(u.count, 'change', 'changes')}
                 {u.paths.length > 0 ? ` (${u.paths.slice(0, 4).join(', ')}${u.paths.length > 4 ? ', …' : ''})` : ''}
               </li>
             ))}

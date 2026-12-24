@@ -51,6 +51,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHANNELS, CLOSE_ANSWERS, CLOSE_REQUEST_CHANNEL, type AppInfo, type Channel, type CloseAnswer, type IpcContract } from '../shared/ipc.js';
+import { CloseRequest, type Choice, type Question } from './closeQuestion.js';
 import { backgroundOf, preferencesFile, ThemePreference, type ThemeTargets } from './theme.js';
 import { SERVICE_PORT_CHANNEL } from '../shared/service.js';
 import { PROJECT_ANSWER_CHANNEL, PROJECT_PORT_CHANNEL } from '../shared/project.js';
@@ -649,8 +650,9 @@ app.on('window-all-closed', () => app.quit());
 //
 // A request goes to the page on CLOSE_REQUEST_CHANNEL; the page answers `asking` at once, then `close` or `cancel` once
 // the user has chosen (with no unsaved change, `close` straight after). A page that does not say `asking` within
-// CLOSE_ACK_MS (hung, crashed, not loaded) cannot hold the window: it closes. A page that crashes or goes away while
-// asking lets the window close; a page that loads again ends the question as a cancel, so a second close asks again.
+// CLOSE_ACK_MS (slow, hung, not loaded), that crashes, or that answers `unknown` cannot hold the window: with no case
+// open it closes, else the main process asks by the system's dialog (F-1385, ./closeQuestion.ts). A page that loads
+// again ends the question as a cancel, so a second close asks again.
 //
 // Test mode (RCFD_TEST_HEADLESS=1) quits without asking: Playwright's close() is app.quit(), and a test that leaves a
 // change unsaved must not hang its teardown. A close of the window itself (BrowserWindow.close(), what the close button
@@ -661,53 +663,89 @@ const closeAllowed = new WeakSet<BrowserWindow>();
 /** A quit that does not ask the windows (test mode, the P10 measurement); a window's own close still asks. */
 let quitWithoutAskingSet = HEADLESS;
 let closeSeq = 0;
-/** Requests waiting for the page's answer, by number: the page that was asked, and how to settle the request. */
-const closeRequests = new Map<number, { contents: WebContents; ack: () => void; done: (ok: boolean) => void }>();
+/** The time for the engine's word on changes not saved, when the page does not say (F-1385). */
+const CLOSE_READ_MS = 2000;
+/** Requests waiting for an answer, by number: the page that was asked, and the request. */
+const closeRequests = new Map<number, { contents: WebContents; request: CloseRequest }>();
 /** The request in flight per window, shared by its close event and the quit. */
-const closeAsks = new Map<BrowserWindow, Promise<boolean>>();
+const closeAsks = new Map<BrowserWindow, CloseRequest>();
 
-function askToClose(win: BrowserWindow): Promise<boolean> {
-  const asked = closeAsks.get(win);
-  if (asked) return asked;
-  const contents = win.webContents;
-  if (win.isDestroyed() || contents.isDestroyed() || contents.isCrashed()) return Promise.resolve(true);
-  const n = ++closeSeq;
-  const p = new Promise<boolean>((resolve) => {
-    let settled = false;
-    const gone = (): void => done(true);
-    const reloaded = (): void => done(false);
-    const timer = setTimeout(() => done(true), CLOSE_ACK_MS);
-    function done(ok: boolean): void {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      closeRequests.delete(n);
-      closeAsks.delete(win);
-      if (!contents.isDestroyed()) {
-        contents.off('render-process-gone', gone);
-        contents.off('did-navigate', reloaded);
-        contents.off('destroyed', gone);
-      }
-      resolve(ok);
-    }
-    contents.once('render-process-gone', gone);
-    contents.once('did-navigate', reloaded);
-    contents.once('destroyed', gone);
-    closeRequests.set(n, { contents, ack: () => clearTimeout(timer), done });
-    contents.send(CLOSE_REQUEST_CHANNEL, n);
+const systemMessageBox = dialog.showMessageBox;
+/** F-1385: the question of the main process, on the window. */
+async function showCloseQuestion(win: BrowserWindow, q: Question, signal: AbortSignal): Promise<Choice> {
+  // test mode: no dialog of the system on the screen of the person who runs the tests, unless the test has its own
+  if (HEADLESS && dialog.showMessageBox === systemMessageBox) return 'stay';
+  const r = await dialog.showMessageBox(win, {
+    type: 'warning',
+    title: 'rcfd Studio',
+    message: q.message,
+    detail: q.detail,
+    buttons: q.buttons.map((b) => b.label),
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+    signal,
   });
-  closeAsks.set(win, p);
-  return p;
+  return q.buttons[r.response]?.choice ?? 'stay';
 }
 
-/** Windows whose page has agreed to its close (F-1382); a page that only did not answer is not one of them. */
+/** Why a save of the main process did not write, in the words of the page's own question; null when it did. */
+async function saveForClose(session: string): Promise<string | null> {
+  const file = caseEditor.state().bindings.find((b) => b.session === session)?.path ?? session;
+  const o = await caseEditor.save(session, 'opened');
+  if (o.kind === 'saved' || o.kind === 'nothing') return null;
+  return o.kind === 'conflict' ? `Not saved: ${file} changed outside the Studio.` : `Not saved: ${file}: ${o.message}`;
+}
+
+function askToClose(win: BrowserWindow): Promise<boolean> {
+  const open = closeAsks.get(win);
+  if (open) {
+    open.again();
+    return open.answer;
+  }
+  const contents = win.webContents;
+  if (win.isDestroyed() || contents.isDestroyed()) return Promise.resolve(true);
+  const n = ++closeSeq;
+  const request = new CloseRequest(
+    {
+      cases: () => caseEditor.state().bindings,
+      changes: async (session) => (await caseEditor.status(session)).pending,
+      save: saveForClose,
+      show: (q, signal) => showCloseQuestion(win, q, signal),
+      ping: () => contents.executeJavaScript('0'),
+      reload: () => contents.reload(),
+    },
+    { ackMs: CLOSE_ACK_MS, readMs: CLOSE_READ_MS },
+  );
+  const crashed = (): void => request.pageCrashed();
+  const reloaded = (): void => request.end(false);
+  const gone = (): void => request.end(true);
+  contents.once('render-process-gone', crashed);
+  contents.once('did-navigate', reloaded);
+  contents.once('destroyed', gone);
+  closeRequests.set(n, { contents, request });
+  closeAsks.set(win, request);
+  void request.answer.then((ok) => {
+    closeRequests.delete(n);
+    closeAsks.delete(win);
+    if (ok) closeAgreed.add(win);
+    if (contents.isDestroyed()) return;
+    contents.off('render-process-gone', crashed);
+    contents.off('did-navigate', reloaded);
+    contents.off('destroyed', gone);
+  });
+  if (contents.isCrashed()) request.pageCrashed();
+  else contents.send(CLOSE_REQUEST_CHANNEL, n);
+  return request.answer;
+}
+
+/** Windows whose close was agreed: by the page, by the person's answer to the question above, or with no case open. */
 const closeAgreed = new WeakSet<BrowserWindow>();
 
 /**
  * F-1382 (ADR 1475): close() waits for the page once more, and a page that has stopped never answers. A window that may
- * close and is still there CLOSE_ACK_MS later is destroyed, if nothing can be lost by it: its page has agreed, or no
- * case is open in the editor, or the quit asks nobody (`unasked`). Else the page may only be slow, with changes not
- * saved: the close waits for it.
+ * close and is still there CLOSE_ACK_MS later is destroyed, if nothing can be lost by it: its close was agreed, or no
+ * case is open in the editor, or the quit asks nobody (`unasked`).
  */
 function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void {
   setTimeout(() => {
@@ -721,11 +759,9 @@ function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void
 function closeAnswered(sender: WebContents, n: number, answer: CloseAnswer): void {
   const r = closeRequests.get(n);
   if (!r || r.contents !== sender) return;
-  if (answer === 'asking') return r.ack();
+  if (answer === 'asking') return r.request.pageAsks();
   if (answer === 'stop-runs' || answer === 'keep-runs') runnerAnswer = answer === 'stop-runs' ? 'stop' : 'keep';
-  const win = BrowserWindow.fromWebContents(sender);
-  if (win && answer !== 'cancel') closeAgreed.add(win);
-  r.done(answer !== 'cancel');
+  r.request.pageAnswers(answer === 'unknown' ? null : answer !== 'cancel');
 }
 
 // G7 as amended 2026-11-17 (src/shared/runner-lifetime.ts): the page's answer for the active runs of the runner the
@@ -753,7 +789,11 @@ let quitAsking = false;
 app.on('before-quit', (e) => {
   if (serviceStopped) return;
   e.preventDefault();
-  if (quitAsking) return;
+  if (quitAsking) {
+    // F-1385: a further quit while the windows are asked
+    for (const request of closeAsks.values()) request.again();
+    return;
+  }
   quitAsking = true;
   const windows = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
   const asks = quitWithoutAskingSet ? [] : windows.filter((w) => !closeAllowed.has(w)).map((w) => askToClose(w));
