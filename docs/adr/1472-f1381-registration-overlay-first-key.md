@@ -111,7 +111,7 @@ O10 is taken off the list of overlays: it is a disclosure like `details`.
 |---|---|---|---|
 | O2 first, Tab | both | the key reaches the palette, but the focus stays in the field | a key given by a script has no action of its own in the browser. In the list the field stops the event before React Aria's focus scope sees it, so nobody moves the focus |
 | K11 | both | the text is in the field, but Enter does nothing | React Aria's list marks its first entry only after a `beforeinput` of the kind `insertText`. `document.execCommand` sends none |
-| O11, Tab | both | the panel stays open after one Escape of my own closing step | the focus is on an icon button, whose tooltip is open. React Aria's tooltip takes the first Escape. The base does the same |
+| O11, Tab | both | the panel stays open after one Escape of my own closing step | the focus is on an icon button, whose tooltip is open. React Aria's tooltip takes the first Escape. Nothing in the repair touches that, so the base should do the same (not measured) |
 | O5, Tab | Ubuntu | the strip stays open after one Escape of my own closing step | not known. A tooltip under the resting pointer would explain it |
 
 The causes in the first two rows are read from the source of the library, not measured one by one. The next run decides whether they are right.
