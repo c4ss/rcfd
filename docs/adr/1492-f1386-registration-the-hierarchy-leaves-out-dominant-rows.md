@@ -1,0 +1,72 @@
+# ADR 1492: F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1386 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1386-amg-dominant-rows.md) (`docs/adr/briefs/f1386-amg-dominant-rows.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1386-amg-dominant-rows` at 22fd4976f (lead-batch20-1223 with F-1185), called the base, scratch folder `E:/projects/cfd/w49i-work/f1386-scratch`.
+
+Size (agent): done; 0; 1; 1; 62582
+
+## What was read
+
+The reading list of the brief. Nothing was run or tried for this item before this text.
+
+ADR 1482: on the wedge venturi (6900 cells, `sigma = 0.40`) step 2 has about 810 cells whose cavitation slope `-K` is above ten times the rest of their diagonal. The hierarchy then has nine levels, `[6900, 2111, 1164, 821, 573, 445, 336, 233, 128]`, whose entries are 42 times those of the first level (1 400 083 over 33 770); from the fourth level on they are nearly dense. Step 2 takes 81 to 147 s, and 0.8 to 1.2 s without AMG. That the dominant cells cause this is a reading there, not shown by a run without them. **This item tests that reading.** If it is wrong, V2 or V1 is missed and that is recorded.
+
+## Design
+
+**D1, the option.** `AmgSettings::dominant_rows_out: bool`, `false` by default, and `LinearOptions::amg_dominant_rows_out: bool`, `false` by default, which `LinearOptions::amg_settings` passes on. A flow solver gets it through its `linear` settings (`VofSettings::linear` here), so no file of the VOF part changes. It is not a key of the case schema.
+
+**D2, the test.** On each level row `i` is dominant when `a_ii >= 2 * sum_(j != i) |a_ij|`. Such a row needs no coarse correction: with the other values held, one Gauss-Seidel step leaves in it at most half of the largest error of its neighbours, and one cycle makes two steps. A dominant row therefore cannot carry a smooth error, which is all that a coarse level is for.
+
+Why the factor is 2 and not the 10 of ADR 1482's count. In a row with `m` equal connections to rows like itself, a connection is strong when `a_ii <= |a_ij| / theta`, so when the diagonal is at most `1 / (theta m)` times the sum: 3.1 for `m = 4`, 2.1 for `m = 6`, with `theta = 0.08`. Above that the row has no strong connection at all and becomes an aggregate of its own. With a factor of 2 none of those rows stays in the coarsening. The factor is a constant, not a setting, and is not searched for.
+
+**D3, what leaving out means.** A dominant row gets no aggregate and its row of the prolongator is empty. A connection to it is not strong, and it is dropped from the filtered matrix without being added to the diagonal: seen from the neighbour, a dominant cell acts like a cell with a fixed value, so the constant is not a smooth error there. The Galerkin product and the smoother use the full matrix as before. With a symmetric positive definite matrix and a prolongator of full column rank the coarse matrix and the cycle stay symmetric positive definite, whatever rows are empty. The limit of 0.85 at which coarsening stops compares the aggregates with the rows that are left, not with all rows.
+
+**D4, a level of dominant rows alone** ends the hierarchy and is solved by sweeps (the 20 pairs already used above 2000 unknowns), not by a dense factorisation: they reduce the error at least by `2^-40`.
+
+**D5, threads.** The test and the sums run by rows on the pool, each row by itself, so F-1185's equal bits hold. The smoother is not touched, so its tiles stay.
+
+With the option off, no operation changes. With it on and no dominant row in any level, the hierarchy has the bits of the option off.
+
+The theory of smoothed aggregation is that of Vanek, Mandel and Brezina (1996), which `amg.rs` cites. That codes leave out rows by the size of their row sum is known to me from memory only, and no source was read; the test above is derived here.
+
+## Estimate
+
+Step 2 has 180 re-linearisations. A hierarchy with entries like those of step 1 costs about 5 ms to build and 0.5 ms for a CG iteration (ADR 1482: 0.241 s for 48 and 0.149 s for 308), so `180 * 5 + 614 * 0.5` ms, 1.2 s, with the rest about 1.4 s. Without AMG 0.8 to 1.2 s. Ratio about 1.3.
+
+## Checks
+
+New tests: `crates/rcfd-linalg/tests/amg_dominant_rows_f1386.rs` (U) and `crates/rcfd-fv/tests/cavitation_dominant_rows_f1386.rs` (V, B). The venturi and its settings are those of ADR 1482: two steps of 1e-5 s, `amg_pressure = true`, and now `linear.amg_dominant_rows_out = true`.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| V1 | time | hosted, 4 jobs, 4 threads, 5 rounds in turns: wall time of step 2 with AMG and the option over that with `amg_pressure = false`, medians of the rounds | `<= 2` in every job | acceptance | 1.3 | 1.5 | code verification |
+| V2 | entries | every re-linearisation of steps 1 and 2: entries of all levels over those of the first | `<= 3` | acceptance | 1.6 | 1.9 | code verification |
+| V3 | pressure | after step 2: largest difference of p between the run with the option and the run without AMG, over the largest p | `<= 1e-8` | acceptance | 5e-11 | 200 | code verification |
+| B1 | threads | the venturi with the option: digests after steps 1 and 2 at 1, 2, 3, 4 and 16 threads | equal | tolerance table, bit-identity | equal | exact | code verification |
+| B2 | defaults | base against tip, option off, the same added file: digests after steps 1 and 2 | equal | acceptance; tolerance table, bit-identity | equal | exact | unchanged default output |
+| U1 | works alone | 5-point matrix of a 120 x 120 grid, `1e3` added to the diagonal of every seventh cell and of a block of 30 x 30: entries over those of the first level; CG to a relative 1e-12 against a chosen solution, relative error in the largest norm | `<= 3`; `<= 1e-8` | acceptance; tolerance table, two routes | 1.6; 1e-11 | 1.9; 1000 | code verification |
+| U2 | threads | a 400 x 400 grid with the same additions: every level, prolongator and one cycle at 1, 2, 3, 4 and 16 threads | 0 values with other bits | tolerance table, bit-identity | 0 | exact | code verification |
+| U3 | no dominant row | 7-point matrix of a 20 x 20 x 20 grid with one side fixed by half a connection: option on against off, every level and one cycle | 0 values with other bits | tolerance table, bit-identity | 0 | exact | code verification |
+| U4 | dominant rows alone | diagonal ten times the sum, 400 and 3000 rows: one level, no dense factor, and CG to a relative 1e-12 against a chosen solution | as stated; error `<= 1e-8` | D4; tolerance table, two routes | 1e-12 | exact; 1e4 | code verification |
+| U5 | symmetric | `x . M y` against `y . M x` for the cycle `M` of U1's matrix, 5 pairs of vectors | relative difference `<= 1e-12` | tolerance table, rounding | 1e-14 | 100 | code verification |
+| U6 | kept hierarchy | `AmgCache` asked for the same matrix with the option off, on, on | builds 1, 2, 2 | ADR 1098 | equal | exact | code verification |
+| T1 | defaults | the hosted jobs: run time of L2 (`large_mesh_bench`), tip over base, 5 rounds in turns, the median of the jobs | `<= 1.10` | tolerance table, run time budget; ADR 1482 T1 | 1.00 | 1.10 | unchanged default output |
+| R1 | unchanged | unedited: `baseline_hashes`; all of rcfd-linalg; `--lib` of rcfd-fv; of rcfd-fv `cavitation`, `cavitation_cost_f1227`, `cavitating_venturi`, `amg_reuse_pressure_adr1098`, `vof_dambreak_amg`, `pressure_matrix_shared_f1225`, `amg_definiteness_f474` | 0 failed; a failure is shown on the base too | rule 3 | 0 | exact | unchanged default output |
+| Q | rules | rustfmt, clippy, `process_report.py --check`, `docs_site`, `git apply --check` of all mutation patches | clean, but for generated pages | rules 7, 9 | clean | exact | code verification |
+
+**Recorded, not judged:** the levels, entries and CG iterations of step 2 with the option; the split of its time (`cavitation_cost`); how many rows each level leaves out; the same made matrix of U1 with the option off; step 2 with the option at 1 thread.
+
+V1 and T1 come from one workflow on a gate branch of this item, at most 2 jobs at a time, deleted afterwards. The order of the arms is reversed every round. A job that breaks off for a cause outside the code is started again once, recorded.
+
+### Mutations
+
+MA dominant rows are given aggregates of their own again: V2, U1. MB `amg_settings` does not pass the option on: V2. MC the comparison of the settings leaves the option out: U6. MD the test takes the sum without magnitudes, so that every row with a negative sum passes: U3. **MA and MC are committed beside the tests.**
+
+## Decision rule
+
+**done** when every row is met in its registered run and every mutation is caught. If V1 or V2 is missed, the item is **partial** with the numbers and the split of the time that is left. A differing bit in B2, U3 or R1 stops the change.
+
+## Not covered
+
+Other `sigma`, later steps and other meshes; the elastic AMG (`amg_elastic.rs`); device solvers; a case key; the option as a default; why the coupling needs so many re-linearisations (F-1387, F-1392).
