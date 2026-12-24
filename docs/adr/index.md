@@ -1001,7 +1001,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 | F-1362 | done |
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 | F-1365 | done |
 
-## Studio desktop app (85)
+## Studio desktop app (86)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1089,7 +1089,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1447](1447-f1364-registration-workspace-tab-task-is-split.md) | F-1364 registration: opening the workspace of a run blocks the window for less than 100 ms | REGISTERED | 2026-12-24 | 2 | F-1364 | done |
 | [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 2 | F-1370 | partial |
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 | F-1372 | done |
-| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 2 | F-1382 | partial |
+| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 | F-1382 | partial |
+| [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 | F-1385 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
