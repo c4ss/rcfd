@@ -90,3 +90,13 @@ Row H missed for `simplec`: largest speed 0.88 `sqrt(g L)` against 1e-8 (`simple
 | the same | on | 0.88 | 4.7e-12 |
 
 Row H for `simplec` is repeated with `wall_pressure_trapezoid = true`, as the case layer sets it for a rotating frame; limit unchanged, `<= 1e-8`. The first run stays recorded as missed on a defective set-up. By the decision rule the repeat counts.
+
+## Amendment 2 (2026-12-24, after the first run of every row, before the repeats of S and of H for PISO)
+
+Two rows missed. Comparisons that were not registered show for each that the set-up is at fault.
+
+**S1, S2, `simple`**: non-finite within 5000 iterations with every value of the key, at both heights. "Default relaxation" meant the case defaults `alpha_u` 0.9, `alpha_p` 1.0, which are those of `simplec` (the schema says about 0.3 for `simple`). At height 1, where the layer is not thin, `simple` with the option runs away with them too; with 0.7 and 0.3 it is finite at heights 0.1 and 1, with the same largest cell speed 0.964. S is repeated for `simple` with `alpha_u` 0.7, `alpha_p` 0.3, the library's own defaults; limits, tolerances and the cap of 5000 unchanged. `simplec` is not changed.
+
+**H, `piso`**: 2.4e-6 against 1e-8. From `p = 0` the first step accelerates the fluid before the pressure is known, and that error decays with the viscous time, which is long against 20 steps of 0.02 s. The default gives the same 2.4e-6 at height 1, with symmetry planes and with walls, and tighter pressure solves change nothing. (In the thin layer the default gives 7.8e-12, because its false sink brakes the flow.) So the row measured the start, not the balance. It is repeated for PISO from the balanced pressure `p = -y`; limit unchanged, `<= 1e-8`.
+
+Both first runs stay recorded as missed on defective set-ups; by the decision rule the repeats count. S3 becomes an ignored record, because it has no limit and takes minutes.
