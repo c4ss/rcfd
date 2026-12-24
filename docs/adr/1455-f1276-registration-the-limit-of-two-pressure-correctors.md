@@ -80,3 +80,52 @@ Three dimensions, turbulence, a blade tip, a measured case, an exact bound for o
 ## Open questions for the maintainer
 
 None.
+
+## Amendment 1 (2026-12-24, committed before any library code and before the registered run): stage 1 and the concrete rows
+
+Stage 1 is done: scratch runs of the unchanged library, about 150 runs of one thread. Everything below is therefore **known from a probe, not blind**. The Courant number is that of the first step in the frame at rest; that relative to the turning mesh is 0.89 of it.
+
+### What the probe says
+
+A run lasts 200 steps or 6 s, whichever is longer. The time had to be added: with BDF2 the growth is slow at small steps, and 200 steps of a small step end before it shows.
+
+| Set-up, two correctors | bounded (largest speed) | grows (largest speed) | estimate in the growing step's run |
+| --- | --- | --- | --- |
+| Euler, piso, turning | 7.0 (2.00) | 7.5 (5.2), 8.0 (59) | 1.33 to 1.4 |
+| Euler, pimple 3, turning | 9.2 (3.2) | 9.6 (4.9), 12.2 (126) | 1.5 to 4 |
+| Euler, piso, at rest | 21.4 (3.8), 22 (3.9) | 23 (4.9), 24.5 (145) | 2.4 at the start |
+| Euler, pimple 3, at rest | 23 (3.6) | 24.5 (50) | 30 at the start |
+| BDF2, piso, turning | 0.45 (2.4) | 0.5 (16) | 0.01 |
+| BDF2, pimple 3, turning | 1.95 (3.0) | 2.2 (56) | 0.00 |
+| BDF2, piso, at rest | 0.26 (3.1) | 0.29 (4.4), 0.38 (53) | 0.01 |
+| BDF2, pimple 3, at rest | 1.30 (2.8) | 1.35 (5.0), 1.5 (23) | 0.00 |
+
+1. **Euler on the turning pair is the pressure lag.** With 3 or 4 correctors `piso` is bounded up to 21.3 (1.99 at 8), with 3 outer iterations up to 14 (3 correctors) and 21.3 (4). Relaxation 0.8 keeps 10.6 and 14 bounded; **relaxation 0.5 does not** (it grows at once). The adaptive count takes 3 to 4 correctors and is bounded.
+2. **BDF2 grows by something else.** Eight correctors change nothing (first passage at step 38 instead of 39 at Courant 3). Upwind convection stops it up to 12.2, 10 outer iterations stop it at 3 and 6.1, `linear_upwind` leaves a growth to 4 to 6. The change of the Rhie-Chow carry-over does nothing. So it is the convection with a lagged flux and no numerical damping, not the pressure. No pressure-lag estimate can see it, and none is asked to. The limits are about 0.26 to 2 and depend on how long one runs.
+3. **SV301 before the run** looks at the mesh at rest. For the turning pair it says 0.94 at 7 and 1.06 at 8, and passes 1.3 only at about 10.6 (`piso`) and 8 (`pimple`). At rest it warns from 10.6 and 8 on although the runs stay bounded to 22: the start flow decays and the estimate falls below 1.
+4. **During the run the two estimates go opposite ways** on the turning pair. Made in the real step, with the mesh flux, it rises: at 8 from 0.83 to 1.30 at step 30 and 1.40 at step 90, at 7 it stops at 1.26. The estimate of the present watch, a trial step on the mesh at rest, falls from 0.56 to 0.22 over the same steps. **The watch would be blind here even if it looked.** With `pimple` the estimate in the step passes 1.3 from 6.1 on, where the run stays bounded but no longer smooth (from 8 on the speed rises to 2.2 and 3.2): it warns early, by a third of the limit.
+5. 20 power iterations instead of 60 give 1.21 for 1.26 at 7, and 1.28 for 1.33 at 7.5.
+6. `solver.corrector_control = "adaptive"`, the only remedy that SV301 names, is **refused** for `[mesh.sliding]` (`crates/rcfd-api/src/sim/sliding.rs`, `others`). A user who follows the message gets an error.
+
+### Design
+
+D1 is taken, for the pressure lag. In detail:
+
+- **E1.** The run-time watch gets a second kind of look: the estimate of ADR 0073 made inside a real step of the run (`pressure_lag_check` and `moving_mesh_lag` set for that one step, action `Warn`, 20 iterations; the estimate changes no field). It sees the mesh flux. The settings are put back after the step, and its record is taken out of the list from which the `pressure_lag` warnings of one corrector are made.
+- **E2.** When: only if the conditions of SV301 hold, no warning has been given, and the largest Courant number of the last step is at least 4 (the estimate stays below 1 up to 5.3 in every run of the probe). The first look when that is met; then when the steps since the first look have tripled (1, 3, 9, 27, 81, ...) or the Courant number has grown by 1.2 since the last look. At most 5 looks, and one more per 500 steps. A run below Courant 4 makes none and pays one comparison per step. Not for `[mesh.overset]`, whose lag check refuses two correctors.
+- **E3.** At 1.3 or more one warning, id `SV301`, as today.
+- **E4.** For a `[mesh.sliding]` case the text of SV301, before the run and during it, names what works there: one more corrector (`solver.n_correctors`, with that fix) or a smaller `solver.dt`. For every other case the text, path and fix stay as they are.
+- **E5.** `docs/dynamic-mesh.md` and `docs/case-schema.md` get the table's limits, the settings that raise them, and the case of BDF2, which has no warning.
+
+### Rows made concrete
+
+- **L1, L2**: the rungs (7.0, 7.5), (9.2, 9.6), (21.4, 24.5), (23, 24.5) for Euler in the order of the table and (0.45, 0.5), (1.95, 2.2), (0.26, 0.29), (1.30, 1.45) for BDF2; 200 steps or 6 s; a growing run may stop at a speed above 4.
+- **L3**: Euler at the upper rung with three correctors. BDF2 at the upper rung with upwind convection, and **B1**, new: with eight correctors it still grows, passes 4 (the control that it is not the pressure lag).
+- **S1**: known to miss for the mesh at rest (it warns at 0.7 of the limit) and for BDF2 (it is silent at 1.4 of it). The limit stays; those six are the ignored `*_known_miss` test. For the two Euler set-ups of the turning pair: 4.9 and 9.8 for `piso`, 6.44 and 12.9 for `pimple`. By interpolation in the table the estimate at 9.8 is about 1.26, so **`piso` is likely to miss above**; the look during the run is what closes it.
+- **S3**, new: the estimate made in the step, at 7 and at 9.2 with `piso`, turning, steps 1 to 81, 20 iterations: below 1.3 and at least 1.3 at or before step 27 of the looks.
+- **R1**: the case file of ADR 1315 with `nu = 1e-5`, `piso`, two correctors, at Courant 9.2 (estimate before the run 1.20, so no warning then): one `SV301` during the run, before the speed passes 4 (step 51 in the probe); its fix is `solver.n_correctors = 3`; the case with that fix builds and gives no `SV301` in 60 steps. **R2**: the same at 4.9, 200 steps: none.
+- **R3**, new: a case at Courant 24.5 (warned of before the run) does not name `adaptive`; a fixed-mesh case that is warned of keeps the text of today (the existing tests).
+- **N1**: warnings of the base (de68088c0) and of the branch from the same driver, at most 60 steps a case. **N3**: the rule of E2 by itself, on a Courant number that grows by 1 % per step and on a constant one, 1000 steps; at most 7.
+- **Mutations**: V1 the two correctors run as one (L1 fails); V2 no look after the first (R1 fails); V3 no bound of the number (N3 fails); V4 the look on the mesh at rest, that is without the mesh flux (S3 or R1 fails). V2 and V3 are committed.
+
+Tests that take over 2 minutes are `#[ignore]`d with their time and run once here; the `piso` rungs of the turning pair stay in the ordinary run.
