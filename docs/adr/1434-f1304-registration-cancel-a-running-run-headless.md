@@ -71,3 +71,43 @@ H5 met its limits. H6, which had met them in the first run, failed on the same f
 - **H6** now sets a call aside when it got no answer and its folder is empty: nothing was begun, as ADR 1370 has it. At least 50 of the 60 must have begun, and for these the limits stay as they are.
 - V1, V2 and V3 have run by now and H1 caught each. H1 does not change, so they do not run again.
 - To see that the tests do not depend on the instant any more, the file runs five times on the final commit; every run counts.
+
+## Addendum 1: results (2026-12-24)
+
+Library code 1283aded8; the commits after it hold the mutation patch, the test and this record. Release builds, 2 threads. H1 to H6 are those of the final test, 54928f648, run five times; every run met every limit. The earlier runs stand in amendments 1 to 3.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| H1 cancelled after step 20 | no answer, one record, `interrupted` | five of five; the call ended 116 to 124 ms after the cancel, the last files included | yes |
+| H2 steps after the last one seen | at most 2 | 0 each time | yes |
+| H3 the files | names as with a stop file, bytes as an uncancelled run of the same steps | 10 files and folders, no other bytes; only `status.jsonl` states a time | yes |
+| H4 the way on | five more steps | step 25 | yes |
+| H5 during the set-up | 0 steps, files as with a stop file that is there | 0 steps, 7 names and all bytes equal | yes |
+| H6 60 cancels at swept times | an answer or an orderly end, always the files, both at least 5 times, at least 50 begun | all of the 59 or 60 that began; 25 to 33 answered | yes |
+| U1 | met | met | yes |
+| H7 base against branch | equal bytes but for the masked times | 10 of 10 (8 runs, 2 refusals); masked: `elapsed_s`, `wall_s` | yes |
+| H8 unedited tests | pass | all: 5 files and the lib tests of `rcfd-mcp`, 4 files and the lib tests of `rcfd-api` (178), `serve_cancel_f1281`, lib tests of `rcfd-core` (58) | yes |
+
+One to two of the 60 cancels of H6 came between the last step and the end of the run in some runs: the run had then reached its limit of steps, all its files were written, and no answer was sent.
+
+**Mutations.** H1 caught all three. V1: the call answered, all three retakes. V2 (committed): the run ended as `failed`, "solver panicked", with other fields. V3: the run went on to step 2000.
+
+**Q1.** Clippy (`-D warnings`, all targets) of `rcfd-core`, `rcfd-api` and `rcfd-mcp` and fmt are clean, `docs_site` passes, every tracked mutation patch applies. `roadmap_proposals.py check` answers `unknown-item`, because F-1304 is not in the roadmap of this base. `process_report.py --check` names only `docs/adr/index.md` as not current, which is the lead's.
+
+**Deviations.** Amendments 1 to 3: cases the settings refuse, and two checks whose cancel could come before the call began. H8 and the mutations ran before amendment 3, which changes only H6; H1, which caught the mutations, is the same.
+
+**Worth knowing.** The status file of a cancelled run says `stop requested`, where a stop file gives its path. A cancel that comes while the call still waits, or before its run begins, starts nothing and writes nothing.
+
+**Decision by the rule: done.** H1 to H8, U1 and Q1 hold and all three mutations are caught.
+
+**Size, actual:** done; 0; 3 heavy runs, where 2 were registered (H8, the mutations, the five repeats); 0; bytes read not counted.
+
+## Open questions for the maintainer
+
+None from this ADR.
+
+## For the lead: roadmap entries
+
+> F-1304: done.
+
+> Note: ADR 1434, 2026-12-24, done: a cancel of a running run_headless ends the run at its next step as stop_file does. The files written so far stay, the restart file and the result files of the end are written, no answer is sent, and the session can go on from the restart file. In six runs of the test a run cancelled at step 20 ended at step 20, with the bytes of an uncancelled run of 20 steps in every file that states no time. A cancel during the set-up ends the run before its first step. Of 60 calls cancelled at swept times each that began gave an answer or an orderly end, never a failed run. An uncancelled run_headless gives the answers and files of the base byte for byte but for the elapsed times (8 runs, 2 refusals), and baseline_hashes passes unedited. run.headless of rcfd serve still finishes and answers.
