@@ -91,3 +91,7 @@ The first run of the case tests met U1, U2, U3, N1 to N4 and R2. R1 and K1 faile
 - K1: the SIMPLEC case started from rest, so the plane of ADR 0059 stopped it at the first exchange, with and without the key (no flux through a band). It now starts from `initial.velocity = [0, 0, 1]`.
 
 No limit and no library line changes. Both tests are run once more.
+
+## Amendment 2 (2026-12-24): the key is `compressible.mixing_plane`
+
+Row X found one failure that the base does not have: `t13_flagged_keys_are_not_required` (ADR 1109 amendment 4) states that `transient_coupled` is the only key of `mixing_plane` left out of written files at its default, so `mixing_plane.compressible` broke it. An existing test is not edited, and a key without that flag would change the written text of every case. The key moves to the section of the solver, with the same meaning, default and flags: `compressible.mixing_plane`. D3, D4 and D5 are read with that name; no other line of the design changes. All rows of the case test file and row X are run once more, with their limits.
