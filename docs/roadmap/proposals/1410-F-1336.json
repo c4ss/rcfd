@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1410",
+  "item": "F-1336",
+  "base": "9cae3842c9b6a1b55cf2ac56d2ae621c7f58bd37",
+  "status": "done",
+  "note": "ADR 1410, 2026-12-23, done: a moving-mesh step whose flow diverged is an error of step_explicit that names the step, its times and the guard's message; the mesh, the angle and the motion stay those of the last good step, and the same holds for step_implicit, the strong coupling, the layered and the planar mesh and the flow wall of the solid coupling. A case run ends with the state diverged, exit code 6 and the message it had; the row of the step that did not happen is no longer written to the monitors of the join and the motion's history, and with at_cap = \"stop\" the guard's message stands in place of the cap's. Aerodynamic damping, which ran on in silence, now stops with the error. Runs that do not diverge keep every bit. 5 of 5 mutations caught.",
+  "follow_ups": [
+    {
+      "title": "The service reports a diverged background run as diverged",
+      "deps": [
+        "F-1336"
+      ],
+      "key": "service-says-diverged",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A run started in the service whose divergence guard trips is reported today with the state finished and the outer converged true, the guard's message only in simulation.stop_reason. State, flag and event say diverged, with the message; what Studio and the MCP tools show of it is looked at and named; a run that ends well keeps its answer. At least one mutation."
+    },
+    {
+      "title": "A non-finite flow in implicit and strong coupling ends as diverged with exit code 6",
+      "deps": [
+        "F-1336"
+      ],
+      "key": "not-finite-is-diverged",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A case with an implicit or strong coupling whose velocity is not finite ends today with the state failed and exit code 1, the explicit one with diverged and 6. All end as diverged with exit code 6 and a message that names the step and the coupling's iteration; runs that do not diverge keep every bit; an existing test that pins failed is reported with its text. At least one mutation."
+    }
+  ]
+}
