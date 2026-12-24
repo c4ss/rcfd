@@ -285,6 +285,23 @@ impl Workspace {
     /// object (`{source: "generator", generator}` or `{source: "file", file}`). A refused mesh file is 1004, a mesh that
     /// cannot be built 1003 with `build_mesh`'s located diagnostics.
     pub(crate) fn build_case_mesh(&self, rel: &str, case: &Case) -> Result<(Mesh, Value), RpcError> {
+        self.build_case_mesh_if(rel, case, || Ok(()))
+    }
+
+    /// [`Workspace::build_case_mesh`] of a mesh within the workspace's cell limit (F-1365, ADR 1448 D4: the count reads the
+    /// mesh file, so it is asked for once the file is confined).
+    pub(crate) fn build_limited_mesh(&self, rel: &str, case: &Case) -> Result<(Mesh, Value), RpcError> {
+        self.build_case_mesh_if(rel, case, || {
+            self.within_limit(rel, rcfd_api::mesh_preview::mesh_cells(case))
+        })
+    }
+
+    fn build_case_mesh_if(
+        &self,
+        rel: &str,
+        case: &Case,
+        allowed: impl FnOnce() -> Result<(), RpcError>,
+    ) -> Result<(Mesh, Value), RpcError> {
         let source = if get_str(case, "mesh.source") == "file" {
             let file = get_str(case, "mesh.file");
             let (_, frel) =
@@ -293,6 +310,7 @@ impl Workspace {
         } else {
             json!({"source": "generator", "generator": get_str(case, "mesh.generator")})
         };
+        allowed()?;
         let mesh =
             rcfd_api::sim::build_mesh(case).map_err(|d| invalid(&format!("{rel}: the mesh cannot be built"), d))?;
         Ok((mesh, source))
@@ -300,7 +318,7 @@ impl Workspace {
 
     pub(crate) fn check_case_mesh(&self, args: &Value) -> Result<Value, RpcError> {
         let (rel, case) = self.read_case_file("check_case_mesh", str_arg(args, "case"))?;
-        let (mesh, source) = self.build_case_mesh(&rel, &case)?;
+        let (mesh, source) = self.build_limited_mesh(&rel, &case)?;
         let q = check_mesh(&mesh);
         let mut v = json!({"case": rel, "mesh": source});
         let budget = TEXT_BUDGET.saturating_sub(text_len(&v) + 16);
@@ -317,7 +335,7 @@ impl Workspace {
         if !MEASURES.contains(&measure) {
             return Err(err(PARAMS, format!("measure: one of {MEASURES:?}, not {measure:?}")));
         }
-        let (mesh, _) = self.build_case_mesh(&rel, &case)?;
+        let (mesh, _) = self.build_limited_mesh(&rel, &case)?;
         let values = cell_measure(&mesh, measure).expect("a known measure");
         let finite: Vec<f64> = values.iter().copied().filter(|x| x.is_finite()).collect();
         let (min, max) = finite
