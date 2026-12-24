@@ -104,3 +104,9 @@ The record gets one more field, `nonzeros`, the stored entries of each level's o
 | H5 | cycle work per CG iteration, step 2 over step 1, against the ratio of the measured iteration time per CG iteration, each over all records of the step | the two ratios agree within a factor of 2 |
 
 Recorded, not judged: the re-linearisations of step 2 whose solve took 0 CG iterations, and their time; the settings of the pressure solver.
+
+## Amendment 4 (2026-12-24): the set-up clock moves, and the measured rows run again
+
+Written before any run of the hosted repeat. Nothing above is changed; no limit moves.
+
+My clock lines inside `solve_pressure_inner` split the context of the existing patch `vof_dambreak_amg.mutation.patch`, which no longer applied. That patch may not be edited, so the end of the set-up is now taken in `with_amg`, right after the hierarchy is there, and the lines the patch needs are as in the base. The same moment is measured, but the measured code is not the code of the hosted run. So the hosted run is repeated once on the final code, with the same workflow. **Both runs are recorded, and V1, S1, T1 and B2 must be met in both.** R1, D1, N1, K1 and the mutations are run again on the final code. MA now takes the ready time before the hierarchy is fetched, the same fault as registered.

@@ -32,6 +32,16 @@ thread_local! {
     static AMG_CACHE: RefCell<AmgCache> = RefCell::new(AmgCache::default());
     // F-1225 (ADR 1462 D2): the CSR of this thread's last pressure matrix with periodic faces, under the same condition
     static COUPLED_CACHE: RefCell<CoupledCsr> = RefCell::new(CoupledCsr::default());
+    // F-1227 (ADR 1482 D3): set for the length of one solve whose cost is asked for; [`with_amg`] then writes to it
+    static AMG_READY: RefCell<Option<AmgReady>> = const { RefCell::new(None) };
+}
+
+/// The moment at which the hierarchy of a solve is ready, and its levels with their stored entries.
+#[derive(Default)]
+struct AmgReady {
+    at: Option<Instant>,
+    levels: Vec<usize>,
+    nonzeros: Vec<usize>,
 }
 
 /// The entries `(row, column, value)` of the periodic pairs.
@@ -92,7 +102,18 @@ pub fn coupled_pressure_builds() -> (usize, usize) {
 /// `f` with the hierarchy of `a` and `settings`, kept from this thread's last pressure solve where that was built from the
 /// same bits (ADR 1098).
 fn with_amg<R>(a: &CsrMatrix, settings: AmgSettings, f: impl FnOnce(&Amg) -> R) -> R {
-    AMG_CACHE.with(|c| f(c.borrow_mut().get(a, settings)))
+    AMG_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        let amg = c.get(a, settings);
+        AMG_READY.with(|r| {
+            if let Some(r) = r.borrow_mut().as_mut() {
+                r.levels = amg.level_sizes();
+                r.nonzeros = (0..amg.n_levels()).map(|l| amg.level_operator(l).nnz()).collect();
+                r.at = Some(Instant::now());
+            }
+        });
+        f(amg)
+    })
 }
 
 /// Where the wall time of one pressure solve went (diagnostic, F-1227, ADR 1482 D2). Every part has its own clock.
@@ -623,6 +644,9 @@ fn solve_pressure_inner(
             c.assembly += lap(&mut clock);
         }
         let builds = cost.is_some().then(|| coupled_pressure_builds().1);
+        if cost.is_some() {
+            AMG_READY.set(Some(AmgReady::default()));
+        }
         let before = iters;
         if extras.is_empty() {
             let dev = if ctl.linear.device == LinearDevice::Cpu {
@@ -634,11 +658,6 @@ fn solve_pressure_inner(
                 Some(s) => s,
                 // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
                 None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
-                    if let Some(c) = cost.as_deref_mut() {
-                        c.setup += lap(&mut clock);
-                        c.levels = amg.level_sizes();
-                        c.nonzeros = (0..amg.n_levels()).map(|l| amg.level_operator(l).nnz()).collect();
-                    }
                     cg(&pm.a, &pm.b, p, amg, &ctl.solver)
                 }),
                 None => pm.solve(p, &ctl.solver),
@@ -654,18 +673,19 @@ fn solve_pressure_inner(
             iters += match dev {
                 Some(s) => s,
                 None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
-                    if let Some(c) = cost.as_deref_mut() {
-                        c.setup += lap(&mut clock);
-                        c.levels = amg.level_sizes();
-                        c.nonzeros = (0..amg.n_levels()).map(|l| amg.level_operator(l).nnz()).collect();
-                    }
                     cg(&*csr, &pm.b, p, amg, &ctl.solver)
                 }),
             }
             .iterations;
         }
         if let Some(c) = cost.as_deref_mut() {
-            c.iterate += lap(&mut clock);
+            let begun = clock;
+            let all = lap(&mut clock);
+            let ready = AMG_READY.take().unwrap_or_default();
+            let setup = (ready.at.zip(begun)).map_or(0.0, |(at, t)| (at - t).as_secs_f64());
+            c.setup += setup;
+            c.iterate += all - setup;
+            (c.levels, c.nonzeros) = (ready.levels, ready.nonzeros);
             c.iterations += iters - before;
             c.built += coupled_pressure_builds().1 - builds.unwrap_or(0);
         }
