@@ -135,6 +135,7 @@ Paired difference from A, standard error in brackets, and the verdict by the reg
 - **Seed.** The verdict is narrow. The mean of A is 0.043 inside the limit for Q1 and 0.020 for Q2, where the standard error of the mean is 0.030: for Q2 the data do not show that the true mean is inside. The bias of A at Q1 (+16 %) is real and comes from the start.
 - **Start.** It lowers all twelve numbers on both meshes. Twice the preparation (B2) changes the twelve by at most 0.043, and only one of them by more than its scatter, so the length of the preparation does not matter much.
 - **Mesh.** With random phases it lowers the energy and raises k 0.3 to 0.7 at 171. With a prepared start its effect at 98 for k <= 0.5 is not shown.
+- **Step.** Half the step leaves Q3 where it was (+0.152). That agrees with F-1380 (ADR 1471, tip 51c409e8f): the growth of BDF2 with central convection does not explain the energy miss. I cite its runs and did not repeat them.
 - **Both.** Their effects on Q3 add to more than the miss: -0.276 against +0.152.
 
 **A tempting reading that I do not take.** Condition C, 64^3 with random phases, has all ten means inside 20 % (largest +0.165) and both energies inside 13 %. It was not the registered comparison, and its agreement needs the unphysical start: with developed phases the same mesh misses.
