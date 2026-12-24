@@ -20,10 +20,13 @@ use rcfd_linalg::{
     cg, Amg, AmgCache, AmgSettings, CsrMatrix, LduMatrix, LinearBackend, LinearDevice, LinearOptions, SolveControl,
     SolveStats,
 };
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
+
+use rcfd_linalg::vecops::{each_entry, map_indexed};
 
 thread_local! {
     // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
@@ -182,31 +185,25 @@ pub fn pressure_bc(geom: &FvGeometry, u: &VectorField, p: &ScalarField) -> Press
 pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, oblique_symmetry: bool) -> PressureBc {
     let ucoef: Vec<Vec<FaceCoeffs>> = (0..3).map(|k| u.boundary_coeffs(geom, k)).collect();
     let pcoef = p.boundary_coeffs(geom);
-    let mut fixed_u: Vec<bool> = (0..pcoef.len())
-        .map(|i| {
-            let n = geom.normal(geom.n_internal + i);
-            let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
-            // a symmetry plane has a = 1 - n_k^2, which is 1e-16 rather than 0 when the face normal is
-            // not exactly axis-aligned in floating point
-            ucoef[k][i].a.abs() < 1e-12
-        })
-        .collect();
-    let mut coeffs: Vec<FaceCoeffs> = pcoef
-        .iter()
-        .zip(&fixed_u)
-        .map(|(c, &fu)| {
-            if fu {
-                FaceCoeffs {
-                    a: 1.0,
-                    b: 0.0,
-                    c: 0.0,
-                    d: 0.0,
-                }
-            } else {
-                *c
+    let mut fixed_u: Vec<bool> = map_indexed(pcoef.len(), |i| {
+        let n = geom.normal(geom.n_internal + i);
+        let k = (0..3).max_by(|&a, &b| n[a].abs().total_cmp(&n[b].abs())).unwrap_or(0);
+        // a symmetry plane has a = 1 - n_k^2, which is 1e-16 rather than 0 when the face normal is
+        // not exactly axis-aligned in floating point
+        ucoef[k][i].a.abs() < 1e-12
+    });
+    let mut coeffs: Vec<FaceCoeffs> = map_indexed(pcoef.len(), |i| {
+        if fixed_u[i] {
+            FaceCoeffs {
+                a: 1.0,
+                b: 0.0,
+                c: 0.0,
+                d: 0.0,
             }
-        })
-        .collect();
+        } else {
+            pcoef[i]
+        }
+    });
     if oblique_symmetry {
         for (pi, patch) in geom.mesh.patches().iter().enumerate() {
             // the Bc types whose face value has no normal component: Symmetry and SlipWall
@@ -224,7 +221,7 @@ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, obl
             }
         }
     }
-    let mut coupled = vec![None; pcoef.len()];
+    let mut coupled = map_indexed(pcoef.len(), |_| None);
     for (pi, patch) in geom.mesh.patches().iter().enumerate() {
         if p.bc(pi).is_coupled() {
             if let Some(map) = &geom.periodic_partner[pi] {
@@ -265,20 +262,21 @@ pub fn apply_body_force_wall_gradient(geom: &FvGeometry, bf: &crate::simple::Bod
 /// periodic faces using the *current* partner cell value (not a lagged copy).
 pub fn boundary_values_pbc(geom: &FvGeometry, bc: &PressureBc, cells: &[f64]) -> Vec<f64> {
     let own = geom.mesh.owner();
-    (0..bc.coeffs.len())
-        .map(|i| {
-            let c = &bc.coeffs[i];
-            match bc.coupled[i] {
-                Some(g) => c.a * cells[own[geom.n_internal + i]] + (1.0 - c.a) * cells[own[g]],
-                None => c.value(cells[own[geom.n_internal + i]]),
-            }
-        })
-        .collect()
+    map_indexed(bc.coeffs.len(), |i| {
+        let c = &bc.coeffs[i];
+        match bc.coupled[i] {
+            Some(g) => c.a * cells[own[geom.n_internal + i]] + (1.0 - c.a) * cells[own[g]],
+            None => c.value(cells[own[geom.n_internal + i]]),
+        }
+    })
 }
 
 /// Face diffusivity with the two faces of every periodic pair set to the same
 /// distance-weighted mean (so the pair carries exactly opposite fluxes).
-pub(crate) fn coupled_gamma(geom: &FvGeometry, bc: &PressureBc, gamma: &[f64]) -> Vec<f64> {
+pub(crate) fn coupled_gamma<'a>(geom: &FvGeometry, bc: &PressureBc, gamma: &'a [f64]) -> Cow<'a, [f64]> {
+    if bc.coupled.iter().all(Option::is_none) {
+        return gamma.into();
+    }
     let mut out = gamma.to_vec();
     for (i, cp) in bc.coupled.iter().enumerate() {
         if let Some(g) = *cp {
@@ -288,7 +286,7 @@ pub(crate) fn coupled_gamma(geom: &FvGeometry, bc: &PressureBc, gamma: &[f64]) -
             out[f] = w * gamma[f] + (1.0 - w) * gamma[g];
         }
     }
-    out
+    out.into()
 }
 
 /// Boundary face values from coefficients and cell values (index `f - n_internal`).
@@ -304,16 +302,15 @@ pub fn boundary_values(geom: &FvGeometry, coeffs: &[FaceCoeffs], cells: &[f64]) 
 /// Cell field interpolated to all faces (owner value on boundary faces).
 pub fn face_interpolate(geom: &FvGeometry, cells: &[f64]) -> Vec<f64> {
     let mesh = &geom.mesh;
-    (0..mesh.n_faces())
-        .map(|f| {
-            if f < geom.n_internal {
-                let w = geom.weights[f];
-                w * cells[mesh.owner()[f]] + (1.0 - w) * cells[mesh.neighbour()[f]]
-            } else {
-                cells[mesh.owner()[f]]
-            }
-        })
-        .collect()
+    // ADR 1131 D3: each face computed alone, so the thread pool does not change its bits
+    map_indexed(mesh.n_faces(), |f| {
+        if f < geom.n_internal {
+            let w = geom.weights[f];
+            w * cells[mesh.owner()[f]] + (1.0 - w) * cells[mesh.neighbour()[f]]
+        } else {
+            cells[mesh.owner()[f]]
+        }
+    })
 }
 
 /// Settings of one pressure solve.
@@ -369,22 +366,21 @@ fn device_solve(
 /// Net outward flux of each cell for a face flux field.
 pub fn divergence(geom: &FvGeometry, phi: &[f64]) -> Vec<f64> {
     let mesh = &geom.mesh;
-    (0..mesh.n_cells())
-        .map(|c| {
-            let mut sum = 0.0;
-            for &f in mesh.cell_faces(c) {
-                if geom.empty[f] {
-                    continue;
-                }
-                sum += if f >= geom.n_internal || mesh.owner()[f] == c {
-                    phi[f]
-                } else {
-                    -phi[f]
-                };
+    // ADR 1131 D3: each cell summed alone, in its `cell_faces` order as before
+    map_indexed(mesh.n_cells(), |c| {
+        let mut sum = 0.0;
+        for &f in mesh.cell_faces(c) {
+            if geom.empty[f] {
+                continue;
             }
-            sum
-        })
-        .collect()
+            sum += if f >= geom.n_internal || mesh.owner()[f] == c {
+                phi[f]
+            } else {
+                -phi[f]
+            };
+        }
+        sum
+    })
 }
 
 /// Solve `div(gamma grad p) = div(phiHbyA)` starting from `p`. Returns the
@@ -566,9 +562,7 @@ fn solve_pressure_inner(
             (Some(o), Some((cells, bvals))) => laplacian_with(geom, &gamma_eff, &bc.coeffs, grad, cells, bvals, o),
             _ => laplacian(geom, &gamma_eff, &bc.coeffs, grad),
         };
-        for (b, d) in pm.b.iter_mut().zip(&div) {
-            *b -= d;
-        }
+        each_entry(&mut pm.b, |c, b| *b -= div[c]);
         if let Some(k) = slope {
             for (d, kk) in pm.a.diag.iter_mut().zip(k) {
                 *d -= kk;
@@ -758,9 +752,7 @@ pub fn solve_pressure_implicit_non_orth(
     };
     let assemble = |gr: Option<&[Vec3]>| -> FvMatrix {
         let mut pm: FvMatrix = laplacian(geom, &gamma_eff, &bc.coeffs, gr);
-        for (b, d) in pm.b.iter_mut().zip(&div) {
-            *b -= d;
-        }
+        each_entry(&mut pm.b, |c, b| *b -= div[c]);
         if !bc.has_dirichlet() {
             let (cell, value) = ctl.p_ref;
             let d = pm.a.diag[cell];
@@ -904,12 +896,13 @@ fn corrected_flux_impl(
     let mesh = &geom.mesh;
     let sf = mesh.face_area_vectors();
     let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let gamma_p = &coupled_gamma(geom, bc, gamma_p)[..];
-    let mut phi = vec![0.0; mesh.n_faces()];
-    for f in 0..mesh.n_faces() {
+    let gamma_p = &*coupled_gamma(geom, bc, gamma_p);
+    // ADR 1131 D3: each face computed alone, so the thread pool does not change its bits
+    map_indexed(mesh.n_faces(), |f| {
         if geom.empty[f] {
-            continue;
+            return 0.0;
         }
+        let mut phi: f64;
         if f < geom.n_internal {
             let mut flux = gamma_p[f] * geom.lap_coeff[f] * (p[nei[f]] - p[own[f]]);
             if let Some(gr) = &grad {
@@ -924,27 +917,27 @@ fn corrected_flux_impl(
                 };
                 flux += gamma_p[f] * vec3::dot(k, gf);
             }
-            phi[f] = phi_hby_a[f] - flux;
+            phi = phi_hby_a[f] - flux;
         } else if bc.fixed_u[f - geom.n_internal] {
-            phi[f] = vec3::dot(ub[f - geom.n_internal], sf[f]);
+            phi = vec3::dot(ub[f - geom.n_internal], sf[f]);
         } else if let Some(g) = bc.coupled[f - geom.n_internal] {
             let span = geom.dn[f - geom.n_internal] + geom.dn[g - geom.n_internal];
-            phi[f] = phi_hby_a[f] - gamma_p[f] * vec3::norm(sf[f]) * (p[own[g]] - p[own[f]]) / span;
+            phi = phi_hby_a[f] - gamma_p[f] * vec3::norm(sf[f]) * (p[own[g]] - p[own[f]]) / span;
         } else {
             let co = &bc.coeffs[f - geom.n_internal];
-            phi[f] = phi_hby_a[f] - gamma_p[f] * vec3::norm(sf[f]) * co.gradient(p[own[f]]);
+            phi = phi_hby_a[f] - gamma_p[f] * vec3::norm(sf[f]) * co.gradient(p[own[f]]);
             // ADR 0221 D3: the non-orthogonal part of the paired equation on a fixed-pressure face, under the options
             if let (Some(gr), Some((kind, bv)), true) = (grad, boundary, co.a == 0.0) {
                 if let Some(gb) = secondary_boundary_gradient(geom, f, gr, p, bv, kind) {
                     let d = geom.delta[f];
                     let a = vec3::norm(sf[f]);
                     let k = vec3::sub(sf[f], vec3::scale(d, a * a / vec3::dot(sf[f], d)));
-                    phi[f] -= gamma_p[f] * vec3::dot(k, gb);
+                    phi -= gamma_p[f] * vec3::dot(k, gb);
                 }
             }
         }
-    }
-    phi
+        phi
+    })
 }
 
 /// Boundary-face values of `HbyA` for the flux `phiHbyA`: the prescribed
@@ -954,15 +947,13 @@ fn corrected_flux_impl(
 pub fn boundary_hby_a(geom: &FvGeometry, bc: &PressureBc, ub: &[Vec3], hby_a: &[Vec3]) -> Vec<Vec3> {
     let mesh = &geom.mesh;
     let own = mesh.owner();
-    let mut out: Vec<Vec3> = (0..mesh.n_boundary_faces())
-        .map(|i| {
-            if bc.fixed_u[i] {
-                ub[i]
-            } else {
-                hby_a[own[geom.n_internal + i]]
-            }
-        })
-        .collect();
+    let mut out: Vec<Vec3> = map_indexed(mesh.n_boundary_faces(), |i| {
+        if bc.fixed_u[i] {
+            ub[i]
+        } else {
+            hby_a[own[geom.n_internal + i]]
+        }
+    });
     for (pi, p) in mesh.patches().iter().enumerate() {
         if let Some(partner) = &geom.periodic_partner[pi] {
             for (local, f) in p.faces().enumerate() {
