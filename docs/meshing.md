@@ -456,6 +456,14 @@ mid-span wake cell), persists at a tenth of the Reynolds number, and does not oc
 the ADR 0079 scan, 22 of 39 in-range FAN-01 combinations build (G: 20; one of the two gained meshes is above the 85 deg error
 threshold of `check_mesh`). A' 66.2 / 0.89 / 394 and B' 80.9 / 8.9 / 8805 with the H mesh options (gates still MISSED).
 
+**The last digit and the fallback chain (F-1348, [ADR 1424](adr/1424-f1348-registration-the-fallback-chain-and-the-last-digit.md)).**
+`pursuit`, `smoothed`, `camber_seam` and `camber_seam_h` give the same largest angle when the last digit of the staggers changes, as
+another operating system may change it: on 40 set-ups with six blades and up to 40 000 cells no mesh took another link of the
+chain, and the angle moved by less than 1e-7 degrees. The exception is a stagger at which the chain switches from one link to the
+next, or from a mesh to a refusal. There the last digit decides, in a band that reached 1e-10 of the stagger, and the angle jumps by
+up to 13 degrees in the switches found. All of them were on meshes with more than 72 degrees, which `rcfd check-mesh` warns
+about anyway. `offset_seam` is different: see its list above.
+
 **Construction S (ADR 0692, library only: `CGridOptions::camber_seam_s_construction()`, no case value yet).** For strongly
 staggered blades, where H folds (the reduced-order reference `ComputerFan::rom_reference()`, stagger 69.8 to 77.6 deg). H plus:
 

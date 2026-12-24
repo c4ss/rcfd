@@ -15,7 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
-use crate::level::{refusal, settled, Hold};
+use crate::level::{balance_key, refusal, settled, unbalanced, Hold};
 use crate::zone_sources::{ZoneSources, ZoneTerms};
 use rcfd_core::expr::Compiled;
 use rcfd_core::{Dimension, Error, Result};
@@ -392,6 +392,8 @@ struct Entry {
     hold: Option<Hold>,
     /// The field has reached its uniform answer (F-1330).
     settled: bool,
+    /// The key of sources that must cancel in every step of a transient run (F-1352).
+    balance_key: Option<String>,
 }
 
 /// Configured scalars and species.
@@ -400,6 +402,8 @@ pub struct ScalarState {
     species: Vec<Entry>,
     /// Name of the balance species (empty without species).
     balance: String,
+    /// Why the last transient step has no solution (F-1352).
+    failure: Option<String>,
 }
 
 /// What sets the level of a steady scalar or transported species: a run that starts one without a level anew has another solution
@@ -618,6 +622,7 @@ fn make(
         particle: None,
         hold,
         settled: false,
+        balance_key: balance_key(case, section, name),
     }
 }
 
@@ -723,6 +728,7 @@ impl ScalarState {
             passive,
             species,
             balance,
+            failure: None,
         }))
     }
 
@@ -739,10 +745,13 @@ impl ScalarState {
 
     /// The refusals of scalars and species without a level whose sources have no steady solution (F-1330). `open`: fluid
     /// enters or leaves the domain.
-    pub(crate) fn refusals(&mut self, case: &Case, ctx: &StepCtx, open: bool) -> Vec<Diagnostic> {
+    pub(crate) fn refusals(&mut self, case: &Case, ctx: &StepCtx, open: bool, transient: bool) -> Vec<Diagnostic> {
         let mut out = Vec::new();
         for (section, entries) in SECTIONS.into_iter().zip([&mut self.passive, &mut self.species]) {
             for e in entries.iter_mut().filter(|e| e.alg.is_none()) {
+                if transient && e.balance_key.is_none() {
+                    continue;
+                }
                 refresh(e, ctx);
                 let t = &e.transport;
                 let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
@@ -760,6 +769,11 @@ impl ScalarState {
             }
         }
         out
+    }
+
+    /// Why the last transient step has no solution, once (F-1352).
+    pub(crate) fn take_failure(&mut self) -> Option<String> {
+        self.failure.take()
     }
 
     /// One sweep of every scalar and species on the flux `phi`. `nu_face` (the flow solver's face
@@ -818,6 +832,28 @@ impl ScalarState {
             if e.schmidt > 0.0 {
                 if let Some(nf) = nu_face {
                     e.transport.diffusivity_face = Some(nf.iter().map(|v| v / e.schmidt).collect());
+                }
+            }
+            if let Some(key) = &e.balance_key {
+                let geom = e.transport.geom.clone();
+                let t = &mut e.transport;
+                let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
+                if let Some(why) = unbalanced(&geom, &t.field, &gamma, t.source.as_deref(), key, ctx.time) {
+                    self.failure.get_or_insert(why);
+                    continue;
+                }
+                if let Some(h) = &mut e.hold {
+                    h.before(&geom, &t.field, &gamma, &mut t.source);
+                    if h.pin {
+                        let mut fixed = vec![None; geom.n_cells()];
+                        fixed[0] = Some(t.field.values[0]);
+                        t.fixed = Some(fixed);
+                    }
+                    e.res = t.iterate(&zeros);
+                    t.fixed = None;
+                    h.after(&geom, &mut t.field.values);
+                    worst = worst.max(e.res);
+                    continue;
                 }
             }
             e.res = match e.equation.as_str() {

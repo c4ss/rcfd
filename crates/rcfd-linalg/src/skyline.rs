@@ -7,6 +7,7 @@
 
 use crate::matrix::CsrMatrix;
 use crate::reorder::{inverse_permutation, rcm_order};
+use rcfd_core::cancel::{point, step};
 use std::fmt;
 
 /// Order in which the unknowns are eliminated.
@@ -191,6 +192,7 @@ pub fn envelope_size(a: &CsrMatrix, order: Option<&[usize]>) -> usize {
 pub(crate) fn rcm_of(a: &CsrMatrix) -> Vec<usize> {
     let (mut lower, mut upper) = (Vec::new(), Vec::new());
     for r in 0..a.n {
+        step(r);
         for k in a.row_ptr[r]..a.row_ptr[r + 1] {
             let c = a.col[k];
             if c < r {
@@ -219,6 +221,7 @@ pub(crate) fn validate(a: &CsrMatrix, delta: f64) -> Result<(), SkylineError> {
         });
     }
     for r in 0..a.n {
+        step(r);
         for k in a.row_ptr[r]..a.row_ptr[r + 1] {
             if !a.val[k].is_finite() {
                 return Err(SkylineError::NonFinite {
@@ -231,6 +234,7 @@ pub(crate) fn validate(a: &CsrMatrix, delta: f64) -> Result<(), SkylineError> {
     }
     let diag = a.diag();
     for r in 0..a.n {
+        step(r);
         for k in a.row_ptr[r]..a.row_ptr[r + 1] {
             let c = a.col[k];
             if c == r {
@@ -303,7 +307,9 @@ impl SkylineLdlt {
             }
         };
         let inv = inverse_permutation(&order);
+        point();
         let first = first_columns(a, &inv);
+        point();
         let mut ptr = Vec::with_capacity(n + 1);
         ptr.push(0usize);
         for (i, &f) in first.iter().enumerate() {
@@ -314,6 +320,7 @@ impl SkylineLdlt {
         // Scatter the lower triangle (in the elimination order) into the envelope: the entry (order[i], order[j]),
         // j < i, if stored, else its transpose.
         for r in 0..n {
+            step(r);
             let i = inv[r];
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
                 let j = inv[a.col[k]];
@@ -325,6 +332,7 @@ impl SkylineLdlt {
             }
         }
         for r in 0..n {
+            step(r);
             let i = inv[r];
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
                 let j = inv[a.col[k]];
@@ -335,6 +343,7 @@ impl SkylineLdlt {
         }
         for i in 0..n {
             let fi = first[i];
+            point();
             let (done, rest) = env.split_at_mut(ptr[i]);
             let row = &mut rest[..i - fi];
             // step 1: u_ij = a_ij - sum_{k=lo}^{j-1} u_ik l_jk
@@ -443,6 +452,7 @@ impl SkylineLdlt {
         assert_eq!(b.len(), self.n, "right-hand side length");
         assert_eq!(x.len(), self.n, "solution length");
         let mut y: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
+        point();
         for i in 0..self.n {
             let fi = self.first[i];
             if fi < i {

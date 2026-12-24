@@ -127,7 +127,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 
-## Moving meshes, rotors and coupling (156)
+## Moving meshes, rotors and coupling (158)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -285,8 +285,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1385](1385-f1223-registration-a-warning-for-the-averaged-diagonal-at-symmetry-planes.md) | F-1223 registration: a warning for the averaged diagonal at symmetry planes | REGISTERED | 2026-12-23 | 2 | F-1223 | todo |
 | [1394](1394-f1322-registration-gradient-schemes-on-the-coupled-faces-of-a-sliding-sector.md) | F-1322 registration: the convection schemes with a gradient on the coupled faces of a sliding sector | REGISTERED | 2026-12-23 | 2 | F-1322 | partial |
 | [1396](1396-f1307-registration-the-start-velocity-of-a-constrained-six-dof-body.md) | F-1307 registration: the start velocity of a constrained six-dof body | REGISTERED | 2026-12-23 | 1 | F-1307 | done |
-| [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 1 | F-1327 | done |
+| [1398](1398-f1327-registration-a-rotor-sector-that-turns-backwards.md) | F-1327 registration: a rotor sector that turns backwards | REGISTERED | 2026-12-23 | 2 | F-1327 | done |
 | [1409](1409-f1309-registration-case-key-for-numbering-independence-and-rotor-smoothing.md) | F-1309 registration: a case key for a run that does not depend on the mesh numbering, and the smoothing inside the deforming rotor | REGISTERED | 2026-12-23 | 2 | F-1309 | todo |
+| [1410](1410-f1336-registration-a-step-that-diverged-is-an-error-of-step-explicit.md) | F-1336 registration: a step that diverged is an error of step_explicit | REGISTERED | 2026-12-23 | 1 | F-1336 | todo |
+| [1446](1446-f1337-registration-growth-on-the-reversing-path-with-the-implicit-partner.md) | F-1337 registration: the growth on the reversing path with the implicit periodic partner on uneven nodes | REGISTERED | 2026-12-23 | 1 | F-1337 | todo |
 
 ## Structural solver (421)
 
@@ -1030,7 +1032,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (119)
+## Quality, docs and validation (120)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1153,8 +1155,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1379](1379-f969-registration-the-laminar-step-at-re-800-with-the-inlet-of-each-source.md) | F-969 registration: the laminar step at Re_D 800, compared with each source under that source's own inlet, and in a gate test | REGISTERED | 2026-12-23 | 1 | F-969 | done |
 | [1380](1380-f1311-registration-the-integration-tests-on-linux.md) | F-1311 registration: the integration tests on Linux | REGISTERED | 2026-12-23 | 1 | F-1311 | done |
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | done |
+| [1442](1442-f1318-registration-a-changed-rust-file-selects-the-walks-over-every-crate.md) | F-1318 registration: a changed Rust file selects the tests that walk the Rust files of every crate | REGISTERED | 2026-12-23 | 1 | F-1318 | todo |
 
-## Records with no item in the file name (288)
+## Records with no item in the file name (296)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1443,6 +1446,14 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1384](1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md) | F-1303 registration: a check of 1.5 million cells stops within 1 s of a cancel | REGISTERED | 2026-12-23 | 3 |  |
 | [1408](1408-f1335-registration-the-pre-run-pressure-lag-estimate-stops-when-settled.md) | F-1335 registration: the pre-run pressure-lag estimate stops when its question is settled | REGISTERED | 2026-12-23 | 1 |  |
 | [1413](1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md) | F-1339 registration: the outlet for a fan that blows into a free room | REGISTERED | 2026-12-23 | 1 |  |
+| [1416](1416-f1305-registration-cancel-solid-run-until-its-first-write.md) | F-1305 registration: a cancel ends solid_run until its first write | REGISTERED | 2026-12-23 | 1 |  |
 | [1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md) | F-1343 registration: a full gate on Linux, weekly and before a release | REGISTERED | 2026-12-23 | 1 |  |
 | [1421](1421-f1346-registration-the-pressure-mode-near-the-steep-faces-and-a-notice-during-the-run.md) | F-1346 registration: the pressure mode near the steep faces, and a notice during the run |  |  | 3 |  |
 | [1422](1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md) | F-1347 registration: an offset-seam fan passage whose largest angle does not grow with refinement | REGISTERED | 2026-12-23 | 1 |  |
+| [1424](1424-f1348-registration-the-fallback-chain-and-the-last-digit.md) | F-1348 registration: whether the fallback chain of the elliptic C-grid constructions hangs on the last digit | REGISTERED | 2026-12-23 | 1 |  |
+| [1425](1425-f1349-registration-a-runaway-of-the-turbulence-quantities-can-end-the-run.md) | F-1349 registration: a runaway of the turbulence quantities can end the run | REGISTERED | 2026-12-23 | 1 |  |
+| [1426](1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md) | F-1350 registration: a steady run with a rotor that does not settle names one outlet pressure as a possible cause | REGISTERED | 2026-12-23 | 2 |  |
+| [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 |  |
+| [1433](1433-f1355-registration-the-answer-after-a-cancelled-mesh-check-on-linux.md) | F-1355 registration: the answer after a cancelled mesh check on Linux | REGISTERED | 2026-12-23 | 1 |  |
+| [1434](1434-f1304-registration-cancel-a-running-run-headless.md) | F-1304 registration: a cancel ends a running run_headless at the next step | REGISTERED | 2026-12-23 | 1 |  |
+| [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 |  |

@@ -76,6 +76,19 @@ fn applies(case: &Case) -> bool {
         && !crate::comp::enabled(case)
 }
 
+/// Is `name` a scalar that a transient run solves in every step without a time derivative (F-1352)?
+pub(crate) fn transient_poisson(case: &Case, section: &str, name: &str) -> bool {
+    section == "scalars"
+        && matches!(gs(case, "solver.algorithm").as_str(), "piso" | "pimple")
+        && gs(case, &format!("scalars.{name}.equation")) == "poisson"
+}
+
+/// The key of the sources of a transient Poisson scalar that only its start gives a level: they must cancel in every step.
+pub(crate) fn balance_key(case: &Case, section: &str, name: &str) -> Option<String> {
+    let start = transient_poisson(case, section, name) && level_of(case, section, name) == Level::Start;
+    start.then(|| source_key(case, section, name))
+}
+
 /// Is the mean held of an equation with the relaxation factor `relax` whose level only the start sets? With a factor below 1 the
 /// matrix is regular and the run ends at a mean of its own, which stays the default.
 fn is_held(case: &Case, relax: f64, regular: bool) -> bool {
@@ -87,13 +100,27 @@ pub(crate) struct Hold {
     mean: Option<f64>,
     /// Heat capacity per cell; `None` for the volume mean.
     weight: Option<Vec<f64>>,
+    /// One cell keeps its value in the solve, which makes the matrix regular without a lower relaxation (F-1352).
+    pub(crate) pin: bool,
 }
 
 impl Hold {
     /// The hold of the scalar or species `path` (`section.name`), and its relaxation factor.
     pub(crate) fn scalar(case: &Case, section: &str, name: &str, relax: &mut f64) -> Option<Hold> {
-        let start = applies(case) && level_of(case, section, name) == Level::Start;
-        (start && is_held(case, *relax, false)).then(|| Hold::new(relax, None))
+        let transient = transient_poisson(case, section, name);
+        let start = (applies(case) || transient) && level_of(case, section, name) == Level::Start;
+        if !start || !is_held(case, *relax, false) {
+            return None;
+        }
+        if transient {
+            // one sweep is the solution of its step, so it is not relaxed
+            return Some(Hold {
+                mean: None,
+                weight: None,
+                pin: *relax == 1.0,
+            });
+        }
+        Some(Hold::new(relax, None))
     }
 
     /// The hold of the temperature with the capacity `weight`.
@@ -107,7 +134,11 @@ impl Hold {
         if *relax == 1.0 {
             *relax = RELAX;
         }
-        Hold { mean: None, weight }
+        Hold {
+            mean: None,
+            weight,
+            pin: false,
+        }
     }
 
     fn mean_of(&self, geom: &FvGeometry, v: &[f64]) -> f64 {
@@ -149,6 +180,24 @@ impl Hold {
             v.iter_mut().for_each(|x| *x += off);
         }
     }
+}
+
+/// Why a step of a transient Poisson scalar has no solution: its sources, with the key `key`, do not cancel at `time`.
+pub(crate) fn unbalanced(
+    geom: &FvGeometry,
+    field: &ScalarField,
+    gamma: &dyn Fn(usize) -> f64,
+    source: Option<&[f64]>,
+    key: &str,
+    time: f64,
+) -> Option<String> {
+    let (net, gross) = balance(geom, field, gamma, source);
+    (net.abs() > BALANCE * gross).then(|| {
+        format!(
+            "{key}: the sources and fluxes of a scalar with equation = \"poisson\" and no value anywhere do not cancel at t = {time:e} \
+             (net {net:.3e} of {gross:.3e}), so the step has no solution; fix a value somewhere or balance them (F-1352)"
+        )
+    })
 }
 
 /// Net source of the volume and of the prescribed gradients, and the sum of the magnitudes.
@@ -224,10 +273,17 @@ pub(crate) fn refusal(
         _ => level_of(case, section, name) == Level::Start,
     };
     let (net, gross) = balance(geom, field, gamma, source);
-    if !applies(case) || !start || gross == 0.0 || (!open && net.abs() <= BALANCE * gross) {
+    let transient = transient_poisson(case, section, name);
+    if !(applies(case) || transient) || !start || gross == 0.0 || (!open && net.abs() <= BALANCE * gross) {
         return None;
     }
-    let message = if open {
+    let message = if transient {
+        format!(
+            "{name} has equation = \"poisson\" and no value or linear sink that could take up its sources and fluxes, and they do not \
+             cancel (net {net:.3e} of {gross:.3e}): no step has a solution; fix a value somewhere, balance the sources, or give the \
+             scalar a time derivative (equation = \"diffusive\") (F-1352)"
+        )
+    } else if open {
         format!(
             "{name} has a source or a prescribed flux, but no value anywhere: fluid flows through the domain and the inlet says \
              nothing about {name}, so a steady run has no answer; give the inlet a value (F-1330)"
@@ -285,14 +341,25 @@ fn source_key(case: &Case, section: &str, name: &str) -> String {
 
 /// SV310 (the mean of the start is held) and SV311 (the relaxation keeps another mean), one per equation without a level.
 pub(crate) fn diagnostics(case: &Case) -> Vec<RuleDiagnostic> {
-    if !applies(case) {
-        return Vec::new();
-    }
+    let steady = applies(case);
     let mut out = Vec::new();
     let mut add = |path: String, what: &str, relax: f64, regular: bool, heat: bool| {
         let held = is_held(case, relax, regular);
         let mean = if heat { "heat content" } else { "volume mean" };
-        let message = if held {
+        let message = if !steady {
+            let kept = if held {
+                "every step keeps the volume mean of its start".to_string()
+            } else {
+                format!(
+                    "the relaxation does not keep the volume mean of a start that varies in space, it keeps a mean weighted with the \
+                     matrix; set {KEY} = \"start_mean\" to keep the volume mean"
+                )
+            };
+            format!(
+                "nothing in the case fixes the level of {what}, which has no time derivative (equation = \"poisson\"): no boundary value \
+                 and no zone value or linear sink; {kept} (F-1352)"
+            )
+        } else if held {
             format!(
                 "nothing in the case fixes the level of {what}: no boundary value and no zone value or linear sink; the steady run \
                  keeps the {mean} of its start (F-1330)"
@@ -313,7 +380,7 @@ pub(crate) fn diagnostics(case: &Case) -> Vec<RuleDiagnostic> {
             fix: (!held).then(|| json!({"path": KEY, "value": "start_mean"})),
         });
     };
-    if gb(case, "energy.enabled") && temperature_level(case) == Level::Start {
+    if steady && gb(case, "energy.enabled") && temperature_level(case) == Level::Start {
         let p1 = gs(case, "radiation.model") == "p1";
         add("energy".into(), "the temperature", gf(case, "energy.relax"), p1, true);
     }
@@ -321,6 +388,9 @@ pub(crate) fn diagnostics(case: &Case) -> Vec<RuleDiagnostic> {
     for section in SECTIONS {
         for n in section_names(case, section) {
             let algebraic = section == "scalars" && gs(case, &format!("scalars.{n}.equation")) == "algebraic";
+            if !steady && !transient_poisson(case, section, &n) {
+                continue;
+            }
             if algebraic || (section == "species" && n == balance) || level_of(case, section, &n) != Level::Start {
                 continue;
             }

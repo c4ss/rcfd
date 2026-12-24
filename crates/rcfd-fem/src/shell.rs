@@ -33,6 +33,7 @@ use crate::element::{Element, ElementMatrix, Pending};
 use crate::error::{FemError, Result};
 use crate::mesh::{BlockProperty, ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
 /// The work package that adds Shell4; `None` once it has landed (ADR 0432).
@@ -1740,6 +1741,7 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
     }
     let mut solid_of: Vec<Option<usize>> = vec![None; mesh.nodes().len()];
     for e in 0..mesh.n_elements() {
+        step(e);
         if mesh.element_kind(e).is_solid() {
             for &n in mesh.element_nodes(e) {
                 if solid_of[n].is_none() {
@@ -1749,6 +1751,7 @@ pub fn check_shell_model(model: &SolidModel) -> Result<()> {
         }
     }
     for e in 0..mesh.n_elements() {
+        step(e);
         let kind = mesh.element_kind(e);
         if !matches!(kind, ElementKind::Shell4 | ElementKind::Shell3) {
             continue;
@@ -1865,6 +1868,7 @@ pub fn stresses(model: &SolidModel, displacement: &[f64]) -> Result<Vec<(usize, 
     let gradient = crate::thermal::temperature_gradient_field(model)?;
     let mut out = Vec::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         if let Some(g) = gradient {
             crate::thermal::refuse_gradient_unless_taken(mesh, e, g)?;
         }
@@ -2074,6 +2078,7 @@ pub(crate) fn centre_strains(model: &SolidModel, displacement: &[f64]) -> Result
     let gradient = crate::thermal::temperature_gradient_field(model)?;
     let mut out = Vec::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         if mesh.element_kind(e) != ElementKind::Shell4 {
             continue;
         }

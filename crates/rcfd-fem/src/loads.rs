@@ -34,6 +34,7 @@ use crate::error::{FemError, Result};
 use crate::mesh::{FaceRef, SolidMesh};
 use crate::model::{DofMap, Load, SolidModel};
 use crate::quadrature::QuadratureRule;
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, sub, Vec3};
 
 /// A force at one node, N.
@@ -655,6 +656,7 @@ where
     B: Fn(usize, &IntegrationPoint, &[usize]) -> Result<Vec3>,
 {
     for e in 0..mesh.n_elements() {
+        step(e);
         if let Some(rule) = beam {
             if mesh.element_kind(e) == crate::mesh::ElementKind::Beam2 {
                 let body = rule(e).map_err(|source| FemError::Element {

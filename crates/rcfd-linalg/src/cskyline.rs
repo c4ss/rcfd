@@ -16,6 +16,7 @@ use crate::complex::C64;
 use crate::matrix::CsrMatrix;
 use crate::reorder::{inverse_permutation, rcm_order};
 use crate::skyline::SkylineOrdering;
+use rcfd_core::cancel::{point, step};
 use std::fmt;
 
 /// The work package that fills this module; `None` once it has landed.
@@ -416,7 +417,9 @@ impl ComplexSkylineLdlt {
             }
         };
         let inv = inverse_permutation(&order);
+        point();
         let first = first_columns(a, &inv);
+        point();
         let mut ptr = Vec::with_capacity(n + 1);
         ptr.push(0usize);
         for (i, &f) in first.iter().enumerate() {
@@ -425,6 +428,7 @@ impl ComplexSkylineLdlt {
         let mut env = vec![C64::ZERO; ptr[n]];
         let mut d = vec![C64::ZERO; n];
         for r in 0..n {
+            step(r);
             let i = inv[r];
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
                 let j = inv[a.col[k]];
@@ -436,6 +440,7 @@ impl ComplexSkylineLdlt {
             }
         }
         for r in 0..n {
+            step(r);
             let i = inv[r];
             for k in a.row_ptr[r]..a.row_ptr[r + 1] {
                 let j = inv[a.col[k]];
@@ -446,6 +451,7 @@ impl ComplexSkylineLdlt {
         }
         for i in 0..n {
             let fi = first[i];
+            point();
             let (done, rest) = env.split_at_mut(ptr[i]);
             let row = &mut rest[..i - fi];
             // u_ij = a_ij - sum_{k=lo}^{j-1} u_ik l_jk
@@ -533,6 +539,7 @@ impl ComplexSkylineLdlt {
         assert_eq!(b.len(), self.n, "right-hand side length");
         assert_eq!(x.len(), self.n, "solution length");
         let mut y: Vec<C64> = self.order.iter().map(|&o| b[o]).collect();
+        point();
         for i in 0..self.n {
             let fi = self.first[i];
             if fi < i {

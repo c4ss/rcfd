@@ -63,6 +63,7 @@ use crate::model::{Load, Material, SolidModel, SolidResult, SolverStats};
 use crate::solve::{DirectFactor, PIVOT_TOLERANCE};
 use crate::thermal::{FieldAt, TemperatureFieldHistory};
 use crate::transient::{LoadHistory, LoadTable, MotionHistory};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::skyline::{PivotRule, SkylineError, SkylineLdlt, SkylineOptions, SkylineOrdering};
 use rcfd_linalg::skyline_lu::EnvelopeLu;
@@ -1028,6 +1029,7 @@ pub(crate) fn internal_force_field(
     let mut out = vec![0.0; u.len()];
     let mut buffer = Vec::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let d = element_dofs(&dofs, nodes);
@@ -1094,6 +1096,7 @@ fn force_and_states(
     let mut trial = Vec::with_capacity(mesh.n_elements());
     let mut buffer = Vec::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
         let d = element_dofs(&dofs, nodes);

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_stop_f1349 h_hash_and_text_at_the_default
+diff --git a/crates/rcfd-api/src/schema.rs b/crates/rcfd-api/src/schema.rs
+index c7c7bfb1d..3f340ab1c 100644
+--- a/crates/rcfd-api/src/schema.rs
++++ b/crates/rcfd-api/src/schema.rs
+@@ -1829,7 +1829,6 @@ pub fn case_schema() -> Schema {
+             "stop_on_runaway",
+             Schema::boolean(false)
+                 .doc("End the run at the first iteration or step at which k, omega, epsilon or nuTilda is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (F-1349, ADR 1425). false (default) = the run goes on and says so")
+-                .hash_omit_default()
+                 .write_omit_default(),
+         )
+         .field(

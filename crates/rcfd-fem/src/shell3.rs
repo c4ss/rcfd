@@ -28,6 +28,7 @@ use crate::model::Material;
 use crate::shell::{
     homogeneous_section, SectionStiffness, ShearStiffness, ShellStresses, TransverseShear, DRILLING_FACTOR,
 };
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 
 /// The work package that fills this module; `None` once it has landed (ADR 0454).
@@ -1143,6 +1144,7 @@ pub(crate) fn check_membrane_edges(mesh: &SolidMesh) -> Result<()> {
     let linear = |c: &str| c.starts_with("a linear edge");
     let mut seen: std::collections::HashMap<(usize, usize), (usize, &'static str)> = std::collections::HashMap::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         let Some(class) = class_of(e) else { continue };
         let nodes = mesh.element_nodes(e);
         for a in 0..nodes.len() {
@@ -1317,6 +1319,7 @@ pub fn warped_membrane_report(model: &crate::model::SolidModel, threshold_degree
     // Edge (low node, high node) -> the Shell3 elements with it and whether each traverses it from the low node.
     let mut edges: std::collections::BTreeMap<(usize, usize), Vec<(usize, bool)>> = std::collections::BTreeMap::new();
     for e in 0..mesh.n_elements() {
+        step(e);
         if mesh.element_kind(e) != ElementKind::Shell3 {
             continue;
         }

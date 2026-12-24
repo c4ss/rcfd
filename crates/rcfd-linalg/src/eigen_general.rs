@@ -15,6 +15,7 @@
 //! complex state matrix.
 
 use crate::complex::C64;
+use rcfd_core::cancel::point;
 use std::fmt;
 
 /// The work package that fills this module; `None` once it has landed.
@@ -317,6 +318,7 @@ fn hessenberg(a: &mut [f64], n: usize) -> Vec<f64> {
         q[i * n + i] = 1.0;
     }
     for k in 0..n.saturating_sub(2) {
+        point();
         let m = n - k - 1;
         let x: Vec<f64> = (k + 1..n).map(|i| a[i * n + k]).collect();
         let nrm = x.iter().map(|t| t * t).sum::<f64>().sqrt();
@@ -508,6 +510,7 @@ fn real_eigen(mut a: Vec<f64>, n: usize, options: &GeneralEigenOptions) -> Resul
         }
         total += 1;
         its += 1;
+        point();
         let (s, t) = if its == 10 || its == 20 {
             let e = h[hi * n + hi - 1].abs() + h[(hi - 1) * n + hi - 2].abs();
             (1.5 * e, e * e)
@@ -530,6 +533,7 @@ fn real_eigen(mut a: Vec<f64>, n: usize, options: &GeneralEigenOptions) -> Resul
     let mut vectors = Vec::with_capacity(n);
     let mut i = 0;
     while i < n {
+        point();
         if i + 1 < n && t[(i + 1) * n + i] != 0.0 {
             let (a, b, c, dd) = (
                 t[i * n + i],
@@ -748,6 +752,7 @@ fn cholesky(m: &[f64], n: usize) -> Result<Vec<f64>, GeneralEigenError> {
     let eps = f64::EPSILON;
     let mut l = vec![0.0; n * n];
     for j in 0..n {
+        point();
         let mut s = m[j * n + j];
         for p in 0..j {
             s -= l[j * n + p] * l[j * n + p];
@@ -774,6 +779,7 @@ fn congruence(l: &[f64], x: &[f64], n: usize) -> Vec<f64> {
     let fwd = |b: &[f64]| -> Vec<f64> {
         let mut w = b.to_vec();
         for col in 0..n {
+            point();
             for i in 0..n {
                 let mut s = w[i * n + col];
                 for p in 0..i {

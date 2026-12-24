@@ -47,6 +47,7 @@ use crate::loads::nodal_load_vector;
 use crate::mass::consistent_with;
 use crate::model::{Constraint, SolidModel};
 use crate::mpc::{add_supports, refuse_nonzero_values, transformation, Transformation};
+use rcfd_core::cancel::{point, step};
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::complex::C64;
 use rcfd_linalg::eigen::{
@@ -205,7 +206,8 @@ fn sub_csr(a: &CsrMatrix, rows: &[usize], col_of: &[usize], ncols: usize) -> Csr
     let mut col = Vec::new();
     let mut val = Vec::new();
     row_ptr.push(0);
-    for &r in rows {
+    for (i, &r) in rows.iter().enumerate() {
+        step(i);
         for p in a.row_ptr[r]..a.row_ptr[r + 1] {
             let c = col_of[a.col[p]];
             if c != usize::MAX {
@@ -222,6 +224,7 @@ fn sub_csr(a: &CsrMatrix, rows: &[usize], col_of: &[usize], ncols: usize) -> Csr
 fn dense_block(a: &CsrMatrix, rows: &[usize], col_of: &[usize], ncols: usize) -> Vec<f64> {
     let mut d = vec![0.0; rows.len() * ncols];
     for (ri, &r) in rows.iter().enumerate() {
+        step(ri);
         for p in a.row_ptr[r]..a.row_ptr[r + 1] {
             let c = col_of[a.col[p]];
             if c != usize::MAX {
@@ -236,6 +239,7 @@ fn dense_block(a: &CsrMatrix, rows: &[usize], col_of: &[usize], ncols: usize) ->
 fn csr_dense(a: &CsrMatrix, x: &[f64], nc: usize) -> Vec<f64> {
     let mut y = vec![0.0; a.n * nc];
     for r in 0..a.n {
+        point();
         for p in a.row_ptr[r]..a.row_ptr[r + 1] {
             let v = a.val[p];
             let c = a.col[p];
@@ -251,6 +255,7 @@ fn csr_dense(a: &CsrMatrix, x: &[f64], nc: usize) -> Vec<f64> {
 fn at_b(a: &[f64], b: &[f64], k: usize, n: usize, m: usize) -> Vec<f64> {
     let mut y = vec![0.0; n * m];
     for r in 0..k {
+        point();
         for i in 0..n {
             let v = a[r * n + i];
             if v != 0.0 {
@@ -267,6 +272,7 @@ fn at_b(a: &[f64], b: &[f64], k: usize, n: usize, m: usize) -> Vec<f64> {
 fn a_b(a: &[f64], b: &[f64], n: usize, k: usize, m: usize) -> Vec<f64> {
     let mut y = vec![0.0; n * m];
     for i in 0..n {
+        point();
         for r in 0..k {
             let v = a[i * k + r];
             if v != 0.0 {
@@ -999,7 +1005,8 @@ impl ReducedPart {
             out.push_str(name);
             out.push(' ');
             out.push_str(&v.len().to_string());
-            for x in v {
+            for (i, x) in v.iter().enumerate() {
+                step(i);
                 out.push(' ');
                 out.push_str(&format!("{:016x}", x.to_bits()));
             }
@@ -1073,7 +1080,13 @@ impl ReducedPart {
                 .next()
                 .and_then(|c| c.parse().ok())
                 .ok_or_else(|| bad(format!("section '{name}' has no count")))?;
-            let v: Vec<String> = it.map(|s| s.to_string()).collect();
+            let v: Vec<String> = it
+                .enumerate()
+                .map(|(i, s)| {
+                    step(i);
+                    s.to_string()
+                })
+                .collect();
             if v.len() != count {
                 return Err(bad(format!(
                     "section '{name}' has {} values, {count} expected",
@@ -1092,7 +1105,9 @@ impl ReducedPart {
         };
         let to_floats = |name: &str, v: Vec<String>| -> Result<Vec<f64>> {
             v.iter()
-                .map(|s| {
+                .enumerate()
+                .map(|(i, s)| {
+                    step(i);
                     if s.len() != 16 {
                         return Err(bad(format!("section '{name}': '{s}' is not 16 hexadecimal digits")));
                     }
@@ -1188,7 +1203,12 @@ impl ReducedPart {
 
     /// Writes the part to `path` ([`ReducedPart::to_text`]).
     pub fn write(&self, path: &Path) -> Result<()> {
-        std::fs::write(path, self.to_text()).map_err(|e| invalid("part file", format!("{}: {e}", path.display())))
+        Self::write_text(path, &self.to_text())
+    }
+
+    /// Writes the text of a part ([`ReducedPart::to_text`]) to `path`.
+    pub fn write_text(path: &Path, text: &str) -> Result<()> {
+        std::fs::write(path, text).map_err(|e| invalid("part file", format!("{}: {e}", path.display())))
     }
 
     /// Reads a part written by [`ReducedPart::write`].

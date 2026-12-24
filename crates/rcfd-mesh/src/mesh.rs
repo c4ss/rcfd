@@ -276,7 +276,7 @@ impl Mesh {
         patches: Vec<(String, PatchKind, usize)>,
         failed: &mut Option<MeshTopology>,
     ) -> Result<Mesh> {
-        let faces = Aside::new(faces);
+        let faces = Aside::list(faces);
         let mut face_offsets = vec![0];
         let mut face_points = Vec::new();
         for (i, f) in faces.iter().enumerate() {
@@ -402,8 +402,8 @@ impl Mesh {
         // room for the distinct faces of a mesh one cell thick, the most a large mesh has: one growth of the table is a
         // long gap between two looks (ADR 1384 D4)
         let listed: usize = cells.iter().map(Vec::len).sum();
-        let mut by_key: Aside<HashMap<Vec<usize>, Vec<Entry>>> = Aside::new(HashMap::with_capacity(listed / 3 * 2));
-        let mut order: Aside<Vec<Vec<usize>>> = Aside::new(Vec::new());
+        let mut by_key: Aside<HashMap<Vec<usize>, Vec<Entry>>> = Aside::list(HashMap::with_capacity(listed / 3 * 2));
+        let mut order: Aside<Vec<Vec<usize>>> = Aside::list(Vec::new());
         for (ci, cell) in cells.iter().enumerate() {
             cancel::step(ci);
             let mut est = vec3::ZERO;
@@ -448,10 +448,10 @@ impl Mesh {
             neigh: usize,
             loop_ids: Vec<usize>,
         }
-        let mut internal = Aside::new(Vec::new());
+        let mut internal = Aside::list(Vec::new());
         type Free = HashMap<Vec<usize>, (usize, Vec<usize>)>;
-        let mut boundary_faces: Aside<Free> = Aside::new(HashMap::new());
-        let mut boundary_order: Aside<Vec<Vec<usize>>> = Aside::new(Vec::new());
+        let mut boundary_faces: Aside<Free> = Aside::list(HashMap::new());
+        let mut boundary_order: Aside<Vec<Vec<usize>>> = Aside::list(Vec::new());
         for (i, k) in order.iter().enumerate() {
             cancel::step(i);
             let entries = by_key.remove(k).expect("key present");
@@ -480,7 +480,7 @@ impl Mesh {
         cancel::point();
         internal.sort_by_key(|f| (f.owner, f.neigh));
         cancel::point();
-        let mut faces: Aside<Vec<Vec<usize>>> = Aside::new(Vec::new());
+        let mut faces: Aside<Vec<Vec<usize>>> = Aside::list(Vec::new());
         let mut owner = Vec::new();
         let mut neighbour = Vec::new();
         for f in internal.take() {

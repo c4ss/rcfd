@@ -1347,7 +1347,9 @@ impl Service {
         self.events
             .emit(&s.id, "started", json!({"max_steps": max_steps, "headless": true}));
         let mut events: Vec<Value> = Vec::new();
-        let outcome = runctl::drive(&sim, &opts, &|| s.ctl.stop.load(Ordering::SeqCst), &mut |ev: &Value| {
+        // ADR 1434 D2: a cancelled `run_headless` ends as a stopped one
+        let should_stop = || s.ctl.stop.load(Ordering::SeqCst) || rcfd_core::cancel::asked();
+        let outcome = runctl::drive(&sim, &opts, &should_stop, &mut |ev: &Value| {
             if let Some(f) = file.as_mut() {
                 let _ = writeln!(f, "{ev}");
             }
@@ -1367,6 +1369,8 @@ impl Service {
             }
             events.push(ev.clone());
         });
+        // the run has ended: a cancel from here on comes too late
+        rcfd_core::cancel::begin_write();
         if events.len() > 60 {
             let skip = events.len() - 60;
             events.drain(1..=skip.min(events.len() - 1));
@@ -1816,7 +1820,15 @@ impl Service {
                 let mut g = lock(sim);
                 if g.is_done() {
                     let converged = g.is_converged() || !g.is_steady();
+                    let outlet = g.rotor_outlet();
                     drop(g);
+                    if let Some(f) = outlet {
+                        // F-1350, ADR 1426: said at the end, as `runctl::drive` does
+                        let m = f.message();
+                        lock(&s.inner).log.push_back(format!("warning: {m}"));
+                        self.events
+                            .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
+                    }
                     s.set_state(RunState::Finished { converged });
                     self.events.emit(&s.id, "finished", json!({"converged": converged}));
                     return;
@@ -1844,6 +1856,9 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
             }
+            if self.ended_by_runaway(s, sim) {
+                return;
+            }
             let ran_away = lock(sim).turbulence_runaway().filter(|r| r.step == step.index).cloned();
             if let Some(r) = ran_away {
                 // F-1340, ADR 1415: said once, as `runctl::drive` does
@@ -1870,6 +1885,18 @@ impl Service {
                 return;
             }
         }
+    }
+
+    /// Ends the session's run as the steady divergence guard does when `turbulence.stop_on_runaway` ended it (F-1349, ADR 1425 D5).
+    fn ended_by_runaway(&self, s: &Session, sim: &Mutex<Simulation>) -> bool {
+        let Some(m) = lock(sim).turbulence_stop().map(|r| r.message()) else {
+            return false;
+        };
+        lock(&s.inner).log.push_back(format!("error: {m}"));
+        // the event first: a caller that waits for the state then finds it
+        self.events.emit(&s.id, "error", json!({"message": m}));
+        s.set_state(RunState::Failed(m));
+        true
     }
 
     fn record(&self, s: &Session, step: &crate::sim::StepSummary) {
@@ -1924,7 +1951,7 @@ impl Service {
             self.record(&s, &step);
         }
         let done = lock(&sim).is_done();
-        if done {
+        if done && !self.ended_by_runaway(&s, &sim) {
             let converged = {
                 let g = lock(&sim);
                 g.is_converged() || !g.is_steady()

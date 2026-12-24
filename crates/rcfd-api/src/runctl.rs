@@ -582,6 +582,11 @@ pub fn drive(
             // the steady divergence guard (ADR 0077, amendment 1: the driver ends the run)
             break finish("diverged", exit::DIVERGED, why);
         }
+        let ran_away = lock_sim(sim).turbulence_stop().map(|r| r.message());
+        if let Some(why) = ran_away {
+            // turbulence.stop_on_runaway (F-1349, ADR 1425 D2)
+            break finish("diverged", exit::DIVERGED, why);
+        }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
             let why = {
                 let g = lock_sim(sim);
@@ -624,6 +629,12 @@ pub fn drive(
     {
         outcome.reason = format!("{}; {}", outcome.reason, r.message());
     }
+    // F-1350, ADR 1426: a run that has not settled names one outlet pressure behind a rotor as a possible cause
+    let outlet = lock_sim(sim).rotor_outlet();
+    let outlet = outlet.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(f) = &outlet {
+        outcome.reason = format!("{}; {}", outcome.reason, f.message());
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -653,6 +664,9 @@ pub fn drive(
     }
     if let Some(r) = runaway {
         body["turbulence_runaway"] = r.to_json();
+    }
+    if let Some(f) = outlet {
+        body["rotor_outlet"] = f.to_json();
     }
     if let Some(c) = lock_sim(sim).outer_summary() {
         // ADR 1388 D5: only with solver.outer_tolerance

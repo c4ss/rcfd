@@ -278,3 +278,7 @@ assertion after its first case shows only the cases before it; 6 ignored tests o
 turn a rotor pass `rcfd validate`. By its commits, the item has no other new refusal of a case: D5 and D6 only take away stops, and the library refused a step over two images before.
 
 **Mutation MU9** (the error looks at 1000 steps again): caught by K1 with K4 and by ten tests of `solid_reads_motion_history_f1074`; committed as `crates/rcfd-api/tests/sliding_backwards_case_f1327.mutation.patch`. 9 of 9 caught in all.
+
+## Addendum (2026-12-24, by F-1337): the growth seen on M4's path
+
+Point 2 of "Seen, not changed here" and "Why uniform nodes" are explained by [ADR 1446](1446-f1337-registration-growth-on-the-reversing-path-with-the-implicit-partner.md): the growth is the pressure lag of the test's single pressure corrector without relaxation, on the parts of the path that run at 4 rad/s. Neither the reversal nor the implicit partner nor the uneven nodes cause it, and with two correctors, the default of a case, it is gone. No result of this ADR changes.
