@@ -1,0 +1,74 @@
+# ADR 1460: F-1370 registration: the answer to a run control reaches the page without waiting for a frame
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1370 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1370-run-control-answer.md) (`docs/adr/briefs/f1370-run-control-answer.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1370-run-control-answer` at 6b7530563 (the base of every comparison below), scratch folder `E:/projects/cfd/w49i-work/f1370-run-control-answer-scratch`.
+
+Size (agent): done; 1; 1; 0; 140397
+
+## The acceptance, by clause
+
+(a) The time of each run-control action is measured in its parts on hosted ubuntu. (b) The largest part is reduced: the median and the 95th percentile of the slowest action fall to a registered share of the base's, same machine, in turns. (c) `run-control.spec.ts` passes unedited in at least 6 hosted ubuntu jobs, processors recorded. (d) What is on disk before the answer stays there, as durable. (e) If it is only noise, the measurement shows it and the work stops.
+
+**The limited quantity does not hold the engine's work.** `P2_MS` limits `receivedMs`, which starts at `answeredAt`: the main process already has the engine's answer (`control.ts`, `measured()` in the spec). A faster queue file or lock would not move it. Clause (b) is therefore judged on `receivedMs`, "the way back"; the other parts are measured and reported, also if one of them is longer.
+
+## What was read, and what is known (not blind)
+
+- **ADR 1244, addendum 2** (hosted ubuntu, 2026-12-22) named the cause: after a key press, Chromium's `DeferRendererTasksAfterInput` holds the renderer's tasks until the next frame, and without a GPU that frame is slow. Off: `stop_run` received 17.1 to 1.6 ms, over 20 ms 11 of 29 to 0 of 29. The lead decided against switching the feature off in the product or in the job (addendum 3). This ADR keeps it on.
+- **`p2.json` of 12 hosted ubuntu runs** that still exist: `run_case` 0.8 to 1.3 ms, `queue_case` 0.6 to 20.0, `cancel_run` 2.2 to 19.7, `pause_run` 1.5 to 8.8, `resume_run` 2.2 to 24.1, `stop_run` 1.1 to 6.0. No processor model stands out.
+- **Chromium 156.0.8078.129** (that of Electron 45.7.0), `third_party/blink/common/features.cc`: the feature is on by default with the policy `all-types`. `frame_scheduler_impl.cc`, `ComputeCanBeDeferredForRendering`: under it every task queue of a frame is held but for a few named types. The comment there says that channel-associated interfaces "typically use the default task queue", which is not a frame's. `message_port.cc`: a port's messages run as `TaskType::kPostedMessage`, a frame's queue, so they are held.
+- **Electron 45.7.0**, `shell/renderer/electron_api_service_impl.cc`: the receiver of `webContents.send` is bound to the channel-associated interface with no task runner of a frame.
+
+## Hypotheses
+
+- **H1**: the largest part of `receivedMs` is the wait of the held port message for the next frame. Then the base with the feature off loses most of it, and so does a message that comes by `webContents.send` with the feature on.
+- **H2**: it is noise of the machine. Then neither changes it.
+
+## Design
+
+**D1.** What the main process says on the project port (states and replies) goes to the page's preload script by `webContents.send` on one new fixed channel, not over the MessagePort. Requests still come over the port and are checked as today. Both kinds go the new way, so that their order stays.
+
+**D2.** Each port gets a number, which is handed over with it and stands on every message. The preload script drops a message whose number is not that of its port, so a page never gets what was meant for the page before it. The port is handed over before the first state is sent; both ways keep their order.
+
+**D3.** The page's side is unchanged: same bridge, same functions, no new name in the page, no generic listener (G10). `ProjectPortBridge` is unchanged. The other ports are not touched.
+
+**D4.** No Rust file is changed, so what the engine writes, syncs and locks before its answer is the same by construction.
+
+**The price** is that a project state may now run before the frame that answers a key press. ADR 1244 addendum 3 gave limits for that loss; they are used here (T4).
+
+## Checks
+
+Hosted, `ubuntu-24.04`, set up as the `studio-web` job of `ci.yml`, on a gate branch that also holds the measuring files, which are not merged. In each of 6 fresh jobs the unedited spec runs first (T2), then 20 pairs of base and branch in turns; the order in a pair alternates, and the base goes first in the odd jobs, the branch in the even ones. Each launch has a project and a runner of its own and makes, by keyboard, `run_case`, `queue_case`, `cancel_run`, `pause_run`, `resume_run` and `stop_run`. The slowest action of a launch is the largest `receivedMs` of the six.
+
+| check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| D1: base with the feature off over base as shipped, median of the slowest action, 20 pairs in one job | at most 0.35 (H1); else H1 is not shown and the work stops | ADR 1244 addendum 2: 0.09 for `stop_run` | 0.15 | 2.3 | code verification |
+| T1a: median of the slowest action, branch over base, in every one of the 6 jobs | at most 0.35 | the same | 0.15 | 2.3 | code verification |
+| T1b: 95th percentile of the slowest action over the 120 launches of a side, branch over base | at most 0.50, and at most 10 ms | half of `P2_MS` | 0.25; 6 ms | 2; 1.7 | code verification |
+| T2: `run-control.spec.ts` unedited, 6 hosted jobs, processor recorded | 6 of 6 pass | brief | 6 | 0 | code verification |
+| T3: `stop_run` and `queue_case` shown (the note in the run list), branch minus base, median, 95 % interval of 10000 resamples of the pairs | upper end below 5 ms | ADR 1244 addendum 3 | -10 ms | 15 ms | code verification |
+| T4: typing in the run filter while a case runs, 72 keys a launch, key to the second frame after it, branch minus base, the same interval | median: upper end below 2 ms; 95th percentile: below 8 ms | ADR 1244 addendum 3 | 0 ms; 1 ms | 2; 7 ms | code verification |
+| T5: files under `crates/` changed by the branch | 0 | brief (d) | 0 | 0 | unchanged default output |
+| T6: `npm run typecheck`, `npm test` locally, the `studio-web` job of `ci.yml` on both systems once | no failure that the base does not have | rules | 0 | 0 | unchanged default output |
+
+**Clause (a), reported and not judged**, 10 launches of the base in one job, through a small program between the Studio and `rcfd-mcp` that notes the time of each line: key press to the main process's dispatch, main to engine, the engine's own time, engine to main, main to page; and in 3 more launches the engine under `strace` for the number and time of `fsync` and `fdatasync`. These launches are in no other line.
+
+Values with no note drawn (a request settled at once, ADR 1244 addendum 4) drop from T3 and are counted. A job lost to the runner, with no result file, is run again and said; a job with a result is never run again.
+
+## Decision rule
+
+`done` if D1 and T1 to T6 are met. If D1 is missed the work stops under clause (e) and the numbers are reported. If T1 or T2 is missed, `partial` with the numbers; if T3 or T4 is missed, the change is not proposed for merging, because it takes from typing what it gives to the answer.
+
+## Controls and mutations
+
+Negative control: the job of D1 also holds 10 pairs of the base against itself; the ratio of the medians is reported, and outside 0.5 to 2 the method is registered again (the values of one side spread from 2 to 24 ms).
+
+A new spec, which names this item, checks the way and not the speed. Planned mutations: MU1, the messages go over the port again (committed as `<spec>.mutation.patch`); MU2, the preload script does not look at the number; MU3, replies stay on the port while states go the new way.
+
+## Not covered
+
+The service, case, run, provenance and data ports, whose messages are held in the same way; a machine with a GPU; the engine's own time, which is reported only.
+
+## Further registrations
+
+One is expected, if a limit or the method needs a correction.
