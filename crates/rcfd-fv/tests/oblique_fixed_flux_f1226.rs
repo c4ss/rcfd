@@ -1,6 +1,9 @@
 //! F-1226 (ADR 1529): the laminar pipe flow of ADR 1192 on wedges whose symmetry planes are oblique to the axes, in the VOF
 //! solver. Part A, why nr 16 diverges, is a printed record. Limits are those of ADR 1529.
 
+use rcfd_core::vec3::{self, Vec3};
+use rcfd_fv::bc::{SlipLaw, SlipWall};
+use rcfd_fv::pressure::pressure_bc_with;
 use rcfd_fv::vof::{VofSettings, VofSolver};
 use rcfd_fv::{FixedValue, FvGeometry, Profile, ScalarField, Symmetry, VectorField};
 use rcfd_mesh::gen::{box_mesh, warp, Grading};
@@ -149,20 +152,25 @@ fn turned_back(v: [f64; 3], deg: f64) -> [f64; 3] {
     [v[0], c * v[1] - s * v[2], s * v[1] + c * v[2]]
 }
 
-/// ADR 1193 A2-d: `(D_u, D_p)` of the quarter wedge turned by -45 degrees against the aligned one.
-fn rotation(set: impl Fn(&mut VofSettings) + Copy) -> (Run, f64, f64) {
-    let a = march(inert(pipe(&wedge(0.0, 90.0, 8), false, set)), DT, 200, 0);
-    let b = march(inert(pipe(&wedge(-45.0, 45.0, 8), false, set)), DT, 200, 0);
-    let (ca, cb) = (a.s.geom.mesh.cell_centres(), b.s.geom.mesh.cell_centres());
+/// ADR 1193 A2-d: `(D_u, D_p)` of `b`, which is `a` turned by `deg`, against `a`.
+fn residual(a: &Run, b: &Run, deg: f64) -> (f64, f64) {
     let gap = |x: &[[f64; 3]], y: &[[f64; 3]]| {
         largest(x.iter().zip(y).flat_map(|(x, y)| {
-            let y = turned_back(*y, -45.0);
+            let y = turned_back(*y, deg);
             [0, 1, 2].map(|k| x[k] - y[k])
         }))
     };
+    let (ca, cb) = (a.s.geom.mesh.cell_centres(), b.s.geom.mesh.cell_centres());
     assert!(gap(ca, cb) <= 1e-12 * R, "the cells do not correspond");
-    let du = gap(&a.s.u.values, &b.s.u.values) / (2.0 * U);
     let dp = largest(a.s.p.iter().zip(&b.s.p).map(|(x, y)| x - y)) / DP;
+    (gap(&a.s.u.values, &b.s.u.values) / (2.0 * U), dp)
+}
+
+/// The quarter wedge turned by -45 degrees, and its residual against the aligned one.
+fn rotation(set: impl Fn(&mut VofSettings) + Copy) -> (Run, f64, f64) {
+    let a = march(inert(pipe(&wedge(0.0, 90.0, 8), false, set)), DT, 200, 0);
+    let b = march(inert(pipe(&wedge(-45.0, 45.0, 8), false, set)), DT, 200, 0);
+    let (du, dp) = residual(&a, &b, -45.0);
     (b, du, dp)
 }
 
@@ -335,4 +343,220 @@ fn a3_the_number_of_correctors() {
             if r.meets_w() { "met" } else { "MISSED" }
         );
     }
+}
+
+// ---------------------------------------------------------------- part B, the configuration with the 6 correctors of row A3
+
+fn item(s: &mut VofSettings) {
+    configured(s, 6);
+}
+
+const PLANES: [&str; 3] = ["ymin", "zmin", "zmax"];
+
+/// A box of 8 x 5 x 4 cells turned about (1, 2, 3) by `deg`, a lid on `ymax` that moves along the turned x axis at speed 1, walls
+/// on `xmin` and `xmax`, and a plane of each kind: `ymin` free of stress, `zmin` symmetry, `zmax` with a slip length.
+fn lid_box(deg: f64, set: impl Fn(&mut VofSettings)) -> VofSolver {
+    let k = vec3::unit([1.0, 2.0, 3.0]);
+    let (sn, cs) = deg.to_radians().sin_cos();
+    let turn = |v: Vec3| {
+        if deg == 0.0 {
+            return v;
+        }
+        let (kv, d) = (vec3::cross(k, v), vec3::dot(k, v) * (1.0 - cs));
+        [0, 1, 2].map(|i| cs * v[i] + sn * kv[i] + d * k[i])
+    };
+    let g = [Grading::Uniform, Grading::Uniform, Grading::Uniform];
+    let b = box_mesh([8, 5, 4], [1.6, 1.0, 0.8], g).unwrap();
+    let g = Arc::new(FvGeometry::new(Arc::new(warp(&b, turn).unwrap())).unwrap());
+    let slip = |law| {
+        Box::new(SlipWall {
+            law,
+            wall_velocity: Profile::Uniform([0.0; 3]),
+            stress: Profile::Uniform([0.0; 3]),
+        })
+    };
+    let mut u = VectorField::uniform("U", &g, [0.0; 3]);
+    u.set_bc(&g, "ymax", Box::new(FixedValue::vector(turn([1.0, 0.0, 0.0]))))
+        .unwrap();
+    for p in ["xmin", "xmax"] {
+        u.set_bc(&g, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+    }
+    u.set_bc(&g, "ymin", slip(SlipLaw::Shear)).unwrap();
+    u.set_bc(&g, "zmin", Box::new(Symmetry)).unwrap();
+    u.set_bc(&g, "zmax", slip(SlipLaw::Navier(0.1))).unwrap();
+    let mut s = VofSettings::new([1.0, 1.0], [0.1, 0.1]);
+    s.oblique_symmetry_flux = true;
+    set(&mut s);
+    let (p, alpha) = (
+        ScalarField::uniform("p_rgh", &g, 0.0),
+        ScalarField::uniform("alpha", &g, 1.0),
+    );
+    inert(VofSolver::new(g.clone(), u, p, alpha, s).unwrap())
+}
+
+/// Largest flux through a face of the three planes after 5 steps, over its area (the lid's speed is 1).
+fn leak(mut s: VofSolver) -> f64 {
+    for _ in 0..5 {
+        s.step(0.05).unwrap();
+    }
+    let m = &s.geom.mesh;
+    let speed = largest(s.u.values.iter().flatten().copied());
+    assert!(speed > 1e-2, "nothing moves");
+    let faces = PLANES.iter().flat_map(|p| m.patch(p).unwrap().faces());
+    largest(faces.map(|f| s.phi[f] / vec3::norm(m.face_area_vectors()[f])))
+}
+
+#[test]
+fn p1_every_plane_is_fixed_flux_at_any_angle() {
+    let s = lid_box(40.0, item);
+    let g = &s.geom;
+    let faces: Vec<usize> = PLANES
+        .iter()
+        .flat_map(|p| g.mesh.patch(p).unwrap().faces())
+        .map(|f| f - g.n_internal)
+        .collect();
+    for &i in &faces {
+        let n = g.normal(i + g.n_internal);
+        assert!(n.iter().all(|x| x.abs() < 0.99), "a normal along an axis: {n:?}");
+    }
+    let closed = |on: bool| {
+        let b = pressure_bc_with(g, &s.u, &s.p_rgh, on);
+        let neumann = |i: usize| (b.coeffs[i].a, b.coeffs[i].b, b.coeffs[i].c, b.coeffs[i].d) == (1.0, 0.0, 0.0, 0.0);
+        faces.iter().filter(|&&i| b.fixed_u[i] && neumann(i)).count()
+    };
+    println!(
+        "P1: {} faces, closed with the setting {}, without {}",
+        faces.len(),
+        closed(true),
+        closed(false)
+    );
+    assert!(closed(true) == faces.len() && closed(false) == 0);
+}
+
+#[test]
+fn p2_p3_no_flux_through_the_planes_only_with_the_setting() {
+    let on = leak(lid_box(40.0, item));
+    let off = leak(lid_box(40.0, |s| {
+        item(s);
+        s.oblique_symmetry_flux = false;
+    }));
+    println!("P2 with the setting {on:.3e} (limit 1e-14); P3 without {off:.3e} (at least 1e-6)");
+    assert!(on <= 1e-14, "P2 {on:e}");
+    assert!(off >= 1e-6, "P3 {off:e}");
+}
+
+#[test]
+fn g1_g2_each_remedy_leaves_the_bits_where_it_has_nothing_to_do() {
+    let bits = |tensor: bool, one_sided: bool| {
+        let mut s = lid_box(0.0, |s| {
+            s.per_component_rau = true;
+            s.plane_tensor_rau = tensor;
+            s.inlet_force_one_sided = one_sided;
+        });
+        for _ in 0..5 {
+            s.step(0.05).unwrap();
+        }
+        let all = s.u.values.iter().flatten().chain(&s.p_rgh.values).chain(&s.phi);
+        all.map(|x| x.to_bits()).collect::<Vec<_>>()
+    };
+    let base = bits(false, false);
+    assert!(bits(true, false) == base, "G1");
+    assert!(bits(false, true) == base, "G2");
+}
+
+#[test]
+fn w_the_thin_wedge_stays_finite() {
+    let r = march(inert(pipe(&thin(8), false, item)), DT, 200, 0);
+    println!("W: {:?}, Courant {:.4e}, E(8) {:.4e}", r.bad, r.courant, r.error());
+    assert!(r.meets_w(), "W {:?} {}", r.bad, r.courant);
+}
+
+#[test]
+fn n_the_thin_wedge_diverges_with_closed_planes_alone() {
+    let r = march(inert(pipe(&thin(8), false, |_| {})), DT, 200, 0);
+    println!("N: first non-finite step {:?} (ADR 1194: 16)", r.bad);
+    assert!(r.bad.is_some(), "N stayed finite");
+}
+
+#[test]
+fn q_r_the_turned_quarter_wedge_is_the_aligned_one() {
+    let (r, du, dp) = rotation(item);
+    println!(
+        "Q: {:?}, Courant {:.4e}; R: D_u {du:.4e}, D_p {dp:.4e} (limit 1e-8)",
+        r.bad, r.courant
+    );
+    assert!(r.meets_w(), "Q {:?} {}", r.bad, r.courant);
+    assert!(du <= 1e-8 && dp <= 1e-8, "R {du:e} {dp:e}");
+}
+
+#[test]
+fn nr_the_cartesian_diagonals_do_not_turn_with_the_frame() {
+    let (_, du, dp) = rotation(|s| {
+        item(s);
+        s.plane_tensor_rau = false;
+        s.per_component_rau = true;
+    });
+    println!("NR: D_u {du:.4e}, D_p {dp:.4e}");
+    assert!(du.max(dp) > 1e-8, "NR {du:e} {dp:e}");
+}
+
+/// `E(8)` and `E(16)` of V2a, with the phase-fraction sub-steps at their default.
+fn v2a(set: impl Fn(&mut VofSettings) + Copy) -> [f64; 2] {
+    [8, 16].map(|nr| {
+        let r = march(pipe(&thin(nr), false, set), DT, 200, 0);
+        assert!(r.meets_w(), "nr {nr}: {:?} {}", r.bad, r.courant);
+        r.error()
+    })
+}
+
+#[test]
+fn v_the_order_between_8_and_16_rings() {
+    let e = v2a(item);
+    let order = (e[0] / e[1]).log2();
+    println!("V: E(8) {:.4e}, E(16) {:.4e}, order {order:.3} (limit 1.5)", e[0], e[1]);
+    assert!(order >= 1.5, "V {order}");
+}
+
+#[test]
+fn va_the_errors_are_those_of_the_closed_form() {
+    let e = v2a(item);
+    for (nr, e) in [8, 16].into_iter().zip(e) {
+        let g = thin(nr);
+        let cc = g.mesh.cell_centres();
+        let by_hand = developed(nr, 2.0);
+        let hand = largest((0..nr).map(|j| by_hand[j] - profile(cc[j * NX])[0] / (2.0 * U)));
+        println!(
+            "Va nr {nr}: E {e:.4e}, closed form {hand:.4e}, relative {:.3e} (limit 0.1)",
+            e / hand - 1.0
+        );
+        assert!((e / hand - 1.0).abs() <= 0.1, "Va nr {nr}");
+    }
+}
+
+#[test]
+fn nv_the_inlet_spoils_the_order_without_the_one_sided_force() {
+    let e = v2a(|s| {
+        item(s);
+        s.inlet_force_one_sided = false;
+    });
+    let order = (e[0] / e[1]).log2();
+    println!("NV: E(8) {:.4e}, E(16) {:.4e}, order {order:.3}", e[0], e[1]);
+    assert!(order < 1.5, "NV {order}");
+}
+
+#[test]
+fn wt_the_turned_thin_wedge_is_the_one_not_turned() {
+    let a = march(inert(pipe(&thin(8), false, item)), DT, 200, 0);
+    let b = march(inert(pipe(&wedge(44.0, 46.0, 8), false, item)), DT, 200, 0);
+    let (du, dp) = residual(&a, &b, 45.0);
+    println!(
+        "WT: {:?}, Courant {:.4e}; D_u {du:.4e}, D_p {dp:.4e} (limit 1e-8)",
+        b.bad, b.courant
+    );
+    assert!(
+        b.meets_w() && du <= 1e-8 && dp <= 1e-8,
+        "WT {:?} {} {du:e} {dp:e}",
+        b.bad,
+        b.courant
+    );
 }
