@@ -126,4 +126,4 @@ CI run 51603557519 of pull request 83: every job green. Studio on Ubuntu 1081 pa
 ## Note of the lead (2026-12-24): both mutations are verified on Ubuntu
 
 The tests D1 and D3 need a core dump by Linux and skip on Windows, so in pull request 94 both mutations passed there. They stand in
-`UBUNTU_PATCHES` of `scripts/pr_check.py` now (ADR 1527).
+`UBUNTU_PATCHES` of `scripts/pr_check.py` now (F-1418).
