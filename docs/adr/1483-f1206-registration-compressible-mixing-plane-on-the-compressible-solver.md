@@ -145,3 +145,7 @@ Q1. May F-1206 count as done? (a) Yes: the acceptance is met, and the three seco
 > Gap: Every row of ADR 1483 is met, three of them in a second run after an amendment, which its rule does not allow for done; the maintainer may accept it as done (question 1). Not shown: a solved run with swirl or blades at the plane, and that correcting by the difference of both sides conserves better than Chima's interface. Both rows stand still: the compressible solver has no rotating frame.
 
 > Follow-up: "Rotating frame in the compressible solver, so that a turning row can stand before the compressible mixing plane"; deps F-1206; acceptance: an opt-in zone of the compressible solver turns about an axis with the absolute velocity as unknown; a uniform axial stream through a turning zone stays unchanged; along a turning passage the rothalpy of ADR 1108 (Wu 1952, eq. (9)) is constant and, through the plane, mass and total enthalpy are conserved per band; a case without it is bit-identical (baseline_hashes); every limit is registered in the ADR before the run.
+
+## Addendum 2 (2026-12-24): row Z
+
+Formatting of every crate, clippy of `rcfd-fv` and `rcfd-api` with all targets, and the proposal check are clean; all 598 tracked mutation patches apply. `process_report.py --check` names only `docs/adr/index.md`. Row Z is met. Left to the lead, who sets them per batch: the index, and the counts of the Studio inventory and of `docs/studio-coverage.md` for the one new row (`compressible` 23 instead of 22, `case_key` and `total` one more).
