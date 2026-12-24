@@ -80,3 +80,11 @@ Other subgrid models and constants. Convection schemes. Shells above 0.8 cm-1. A
 ## Open questions for the maintainer
 
 1. **The tolerance row for a measured spectrum** (ADR 1182, question 1, still open). (a) 20 % per compared point and 13 % on the resolved energy, from AR-345 pp. 3 and 11, for the mean over an ensemble. (b) Other values. Recommendation: (a), decided before anybody looks at the results here, if that is still possible.
+
+## Amendment 1: S1 and S2 did not see a NaN (2026-12-24)
+
+Written while the hosted run was going and before any of its numbers were read. No limit changes.
+
+MU3, as first run, was **not caught**: an empty shell divides 0 by 0, and the largest value was taken with `f64::max`, which drops a NaN, so S1 read 0 and passed. S1 and S2 now count a value that is not a number as infinite. MU3 is run again against the corrected check; MU1 and MU2 were caught the first time (S2 0.896; S4 -0.0093).
+
+The hosted run (51549162984, commit 7093ac6b9, which is bc4458088 with a temporary workflow file) uses the check as it was. It asserts that every velocity at the end is finite, which a start with a NaN cannot meet, and its spectra are printed, so it stays the registered run and is not repeated.
