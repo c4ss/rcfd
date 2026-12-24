@@ -168,3 +168,30 @@ The maintainer answered question 1 with option (a) (item 93, passed on by the le
 Limits as registered. 10 rounds on hosted Ubuntu and Windows, with `settings.spec.ts` beside it. K3 for O8 is each of the two presses in both ways, 5 rounds, so 10 for each press. If they pass and the pull request's jobs pass, the item is `done`.
 
 **Result of its run, and a fault of mine** (gate/f1381-5, both systems): O8 passes with the confirming key and with K3, `settings.spec.ts` passes with the two lines, and the list of overlays passes. But the results above call K3 met for O3, O4 and O5, and my test pressed there only once in each way, so 2 rounds and not the 10 that K3 asks for. The test now makes 10 for each press, and is run once more. The limit is as registered.
+
+## Addendum 2: results after the maintainer's answer (2026-12-24)
+
+Hosted run gate/f1381-6, Ubuntu 24.04 and Windows. The rows of the first addendum that change:
+
+| Check | Result |
+|---|---|
+| K2 | met for O8 with its confirming key too: Enter right after the opening acts on `Keep`, 10 of 10 rounds on both systems |
+| K3 | **met for O3, O4, O5 and O8:** the key pressed twice, and held down, 10 of 10 rounds each on both systems. Nothing was removed, stopped or closed. This replaces "met for O3, O4 and O5" above, which rested on 2 rounds |
+| K6 | met: the list passes on both systems |
+| K8 | met: 37 tests of settings, undo and accessibility pass. One existing test is edited, with approval: `tests/e2e/settings.spec.ts` has two lines more before line 355, none removed |
+| K9 | `npm run typecheck` passed; the pull request's jobs run on this commit |
+
+The mutations and the base were not run again: the kept keys and the shared hook are as they were.
+
+Decision by the registered rule: **done**, if the pull request's Studio jobs pass on this commit.
+
+Size (actual): done; 1 session; 6 hosted runs; none on this machine.
+
+## Open questions for the maintainer (addendum 2)
+
+None. Question 1 is answered.
+
+## For the lead: roadmap entries (addendum 2, replaces the one above)
+
+> Proposed status: done
+> ADR 1472, 2026-12-24, status: done. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), five other overlays give the focus back, and "Remove entry" asks with the focus on Keep, so Enter pressed twice removes nothing.
