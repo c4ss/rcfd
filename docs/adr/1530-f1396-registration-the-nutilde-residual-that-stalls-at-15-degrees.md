@@ -111,7 +111,7 @@ The old set-up stays as the ignored record `first_set_up_known_miss`. V1 and V2 
 
 ## Addendum 1 (2026-12-24): results
 
-G0 to G5, X1 and X2 come from the hosted run 51634006371 on 5a3277b9a, that is dec9d8669 with a workflow file. F1 to F3, V1 and V2 come from the hosted run 51644402451 on the tests of amendment 1. Both ran on `windows-latest`; the gate branches are deleted. The lines of every aerofoil run: [runs.txt](../investigations/f1396-sa-stall/runs.txt). The mesh has the sha256 `58edaa75...`, that of ADR 1484's runs and not that of ADR 0760's.
+G0 to G5, X1 and X2 come from the hosted run 51634006371 on 5a3277b9a, that is dec9d8669 with a workflow file. F1 to F3, V1 and V2 come from the hosted run 51644402451 on the tests of amendment 1. Both ran on `windows-latest`; the gate branches are deleted. The lines of every aerofoil run: `docs/investigations/f1396-sa-stall/runs.txt`. The mesh has the sha256 `58edaa75...`, that of ADR 1484's runs and not that of ADR 0760's.
 
 | Id | Limit | Measured | Met |
 |---|---|---|---|
