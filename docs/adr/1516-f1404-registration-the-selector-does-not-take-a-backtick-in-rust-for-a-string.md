@@ -62,3 +62,25 @@ code that is lost and the design cannot keep it.
 
 Single and double quotes in a comment still count as literals, which selects more. The share of the mutation patches a diff selects
 is F-1405's.
+
+## Addendum 1: results (2026-12-24)
+
+The rows below were measured at the code commit by scripts that read git objects and start no test. T1 to T4, E1 and the two mutations
+run in the pull request's own checks, by the maintainer's word of this day that tests run there; it cannot merge while one is red.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | the first commit holds the two files alone | yes |
+| C1 | 0 | 0 over 2 096 commits; 636 select fewer binaries, none selects more, none changes to or from `ALL` | yes |
+| C2 | 14 of 14 | 13 of 13 binaries, which hold the 14 tests | yes |
+| C3 | reported | below | - |
+| Q1 | none refused; no failure | none refused; 0 failures | yes |
+
+**C3**, test binaries selected before and after: F-1210 1 742 and 30; F-1393 743 and 742; F-1397 747 and 743; F-972 39 and 37; F-1386
+1 635 and 1 635. `crates/rcfd-core/src/fluids.rs` was the first reason of 48 847 of the 67 998 binaries no longer selected.
+
+Actual size: done; 0; 0; 0; 16039. Decision by the rule: done once the pull request's checks are green.
+
+### For the lead: roadmap entries
+
+> F-1404, status done. ADR 1516, 2026-12-24, done: scripts/select_tests.py no longer takes a backtick in a Rust comment for a string; inside a string it still counts. Over 2096 commits of main 636 select fewer test binaries, none more, and ADR 1133's past gate failures stay selected; F-1210 selects 30 binaries instead of 1742.

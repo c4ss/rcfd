@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1516",
+ "item": "F-1404",
+ "base": "cc720a8b0f8c57c24c0ac1907a4402f9d7c6b8bf",
+ "status": "done",
+ "note": "ADR 1516, 2026-12-24, done: scripts/select_tests.py no longer takes a backtick in a Rust comment for a string; inside a string it still counts. Over 2096 commits of main 636 select fewer test binaries, none more, and ADR 1133's past gate failures stay selected; F-1210 selects 30 binaries instead of 1742.",
+ "follow_ups": []
+}
