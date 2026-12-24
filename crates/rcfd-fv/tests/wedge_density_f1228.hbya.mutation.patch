@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_density_f1228 b2_b10_e_m_each_component_with_its_own_diagonal
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index d0c5c1ee1..60d6626d0 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1385,7 +1385,7 @@ impl VarDensitySolver {
+                 for k in 0..3 {
+                     if g.active[k] {
+                         v[k] = match &own_rau {
+-                            Some([au, _]) => h[c][k] * au[c][k] / vol[c],
++                            Some([au, _]) => { let _ = au; h[c][k] / a_p[c] },
+                             None => h[c][k] / a_p[c],
+                         };
+                     }

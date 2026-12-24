@@ -578,6 +578,12 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
   exact Taylor-Green solution is 1.6 to 1.8 times that of the default coupling; with the quadratic donor interpolation
   1.04 to 1.14 times. The variant that keeps the interpolated fringe pressure in that gradient
   (`FringeFlux::Prescribed`) is unstable and is kept for its record tests only.
+- **Start value of the fringe cells (F-1214, ADR 1500).** A fringe cell starts a step from its new donors' old values. The
+  explicit part of the central convection takes the difference to its neighbour, which still holds a value of its own old
+  place, so a moving component makes an error of about the velocity gradient times the motion of one step.
+  `OversetSolver::set_own_frame_fringe_start(true)` (off by default) starts each fringe cell from its own old time and
+  place: a linear flow with a translating component then keeps its error at 8e-15 instead of 3.1e-4. Not checked for a flow
+  that is not linear, nor with BDF2 or the other options of this list.
 - **Second-order ring gradient under the prescribed fringe flux (F-479, ADR 0409).** Under
   `FringeFlux::PrescribedOwnGradient`, `OversetSolver::set_second_order_ring_gradient(true)` takes the pressure gradient
   of the calculated cells next to a fringe cell from a weighted least-squares fit of a quadratic polynomial to the

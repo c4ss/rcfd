@@ -1,0 +1,18 @@
+{
+ "form": 1,
+ "adr": "1500",
+ "item": "F-1214",
+ "base": "a9ab9a1519be86375a9300ef453de8c46792717c",
+ "status": "done",
+ "note": "ADR 1500, 2026-12-24, done: the coupling's own error of a linear field under translation comes from the value the fringe cells start a step from. It belongs to another time and place than the neighbour's, and the explicit part of the central convection takes the difference. Made exact alone it takes E(RT) from 3.06e-4 to 8.2e-15; fringe velocity, HbyA, rAU and the cells that change kind have shares of at most 0.013. Opt-in repair OversetSolver::set_own_frame_fringe_start: 8.4e-15 without an exact field. With a turning component it takes 0.84 of the excess of F-369 (printed, not a registered check). Defaults unchanged.",
+ "follow_ups": [
+  {
+   "title": "Overset: the own-frame start of the fringe cells on a flow that is not linear",
+   "deps": [
+    "F-1214"
+   ],
+   "key": "own-frame-start-nonlinear",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. OversetSolver::set_own_frame_fringe_start of ADR 1500 measured on the Taylor-Green case of ADR 0219 with a moving component: error and observed order against the default, with implicit Euler and with BDF2, translating and turning; the settings it does not suit are refused or named, and a recommendation on the default is given."
+  }
+ ]
+}
