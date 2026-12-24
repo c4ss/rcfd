@@ -49,3 +49,9 @@ Done when every row is met, the four mutations are caught, and the edit above is
 ## Amendment 1 (2026-12-24, before any code and any run): the pinned state
 
 The lead allowed the edit named above: the test is of F-1336, taken into batch 20 and not on `origin/main`. Line 325 of `crates/rcfd-api/tests/diverged_step_case_f1336.rs` now expects `("diverged", 6)`. The `("failed", 1)` that it pinned was the old behaviour, recorded by ADR 1410 as seen and not changed. Nothing else in that file is edited; its comment "the coupled steps say so themselves, as before" speaks of the text, which stays.
+
+## Amendment 2 (2026-12-24, after the first run of every check, before the corrected code): where the case run keeps the record
+
+The first program met L1, K1, K2, K3, B1 and B2 (but for one known test) and all four mutations were caught. The check of the committed patches then found that `turbulence_runaway_stop_f1349.mutation.patch` no longer applied, because D2 had added a line to `Simulation::diverged`. The patch is not edited; the design changes. The case run keeps no field of its own. After the step's error it writes the record back to `PimpleSolver::diverged`, as the overset step does, so that `Simulation::diverged` and `divergence_json` stay as they were. What a run shows is the same.
+
+MU3 becomes: the case run does not put the record back (K1, K2). L1, K1, K2, K3, B1 and the four mutations run again on the corrected program with unchanged limits, and B2 on its merge with `lead-batch20-1223` of today.
