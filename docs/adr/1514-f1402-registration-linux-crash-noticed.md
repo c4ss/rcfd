@@ -69,3 +69,12 @@ Decision: `done` if D1 to D10 are met; else `partial` with the misses named.
 **D4, new.** The window is closed (a) while the dialog is open: no second dialog; (b) after `Wait for the report`, while the dump is still being written: the question comes within 2 s, `Save and close` writes the change, and the application ends within 10 s.
 
 **D5, made exact.** "A debugger's stop" is SIGSTOP for 10 s and then SIGCONT: the state in which a debugger holds a process.
+
+## Amendment 2 (2026-12-24, after the first hosted run, 51592166071)
+
+Windows met D5, D6 and D7 in 3 of 3 rounds. On Ubuntu the notice came 614 to 708 ms after the crash (D1 so far as it went), D7 and D9 were met, and both mutations were caught. **D2 to D6 were not measured on Ubuntu**, by two faults of mine:
+
+- The test asked the page for its list while the old page was being replaced. That call is refused ("Render frame was disposed before the request completed") and ended the test in 3 of 3 rounds. It now counts as "nothing listed yet"; the limit of 10 s is unchanged.
+- The base was not built, because the new unit test, which needs the new code, was left in the tree.
+
+Nothing of the application is changed. The run is repeated.
