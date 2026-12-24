@@ -318,6 +318,6 @@ fn e_the_key() {
         .map(|line| Case::parse_toml(&piston("made_edges", line)).unwrap());
     assert!(!none.to_toml().contains("long_edge_split"));
     assert_eq!(none.to_toml(), default.to_toml());
-    assert_eq!(none.settings_hash(), default.settings_hash());
-    assert_ne!(none.settings_hash(), other.settings_hash());
+    assert_eq!(none.tree.content_hash(), default.tree.content_hash());
+    assert_ne!(none.tree.content_hash(), other.tree.content_hash());
 }

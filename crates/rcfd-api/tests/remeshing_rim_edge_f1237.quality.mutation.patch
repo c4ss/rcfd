@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test remeshing_rim_edge_f1237 a_p
+diff --git a/crates/rcfd-mesh/src/remesh.rs b/crates/rcfd-mesh/src/remesh.rs
+--- a/crates/rcfd-mesh/src/remesh.rs
++++ b/crates/rcfd-mesh/src/remesh.rs
+@@ -998,7 +998,7 @@
+         let mut offer = |c: Cand, cap: f64| {
+             if let Some(e) = self.evaluate(&c) {
+                 let sizes = self.sizes_ok(&e, self.s.l_max) && e.hi_new <= cap;
+-                if sizes && e.min_new >= self.s.q_split.min(e.min_old) && beats(&best, e.min_new) {
++                if sizes && beats(&best, e.min_new) {
+                     best = Some((e.min_new, c));
+                 }
+             }
