@@ -62,3 +62,15 @@ Done when every row with a limit is met. Partial when one is missed.
 ## Not covered
 
 Meshes made with `refine` off. The input surfaces that fail before refinement. Other shapes than p1, the long cylinder, the set R and the surveyed ones. macOS and ARM. The first form of L3, whose points move one by one, stays a record.
+
+## Amendment 1 (2026-12-24): B2 has no repaired mesh in it; one more check
+
+Written after the survey, N1 to N3, X1 and the mutations, and before the run of B3. H5 and H6 have not been run.
+
+The survey shows 0 changed meshes, but none of its meshes is repaired: the tests that record a mesh above the limit switch the repair off since ADR 1405, addendum 3. So B2 says nothing about repaired meshes, and M3 was not caught by it or by a test on R. The limits stay. Added:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B3 | c | the same comparison of base and head over (i) the survey's test files of `rcfd-mesh` and `rcfd-io` with the repair forced on in a scratch copy, (ii) `tet_limit_f1328.rs` with its four known sweeps: meshes that changed although `angle_left` was 0 at the base | 0 | D3 | 0 | 1 | unchanged default output |
+
+M3 is run through B3 and must change at least one such mesh. If it changes none, the order of the tries has no effect on any known mesh, and M3 is recorded as not caught.
