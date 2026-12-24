@@ -61,3 +61,8 @@ anything else is done. Todo if the maintainer refuses the change.
 
 A patch that neither runner can judge. Other Studio patches: the Windows shards of run 51606583816 refuse a skipped test by F-1406's rule, so
 they would show.
+
+## Amendment 1 (2026-12-24): the numbers
+
+This item was registered on its local branch as F-1414 with ADR 1525, numbers the lead had reserved for other items. It is F-1418 with
+ADR 1527. Only the names changed. The hosted run of U1 and U2, 51628499362, was started before that and keeps the old name (`gate/f1414`).

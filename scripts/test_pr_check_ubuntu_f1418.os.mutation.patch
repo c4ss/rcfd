@@ -1,0 +1,13 @@
+# expect-fail: python -m unittest scripts/test_pr_check_ubuntu_f1418.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -146,7 +146,7 @@
+     """The matrix of a job that verifies `patches`: one entry for each part of split."""
+     parts = split(root, patches)
+     return [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part),
+-             "os": UBUNTU if part[0] in UBUNTU_PATCHES else WINDOWS} for k, part in enumerate(parts, 1)]
++             "os": WINDOWS if part[0] in UBUNTU_PATCHES else WINDOWS} for k, part in enumerate(parts, 1)]
+ 
+ 
+ def on_ubuntu(patches):
