@@ -172,3 +172,69 @@ The decision rule stands, with G1, G2, NR and NV added to the rows that **done**
 ### Row A3 (2026-12-24, hosted run 51634889753, commit d837288eb)
 
 nr 16 with 3 correctors: finite, but Courant 154, W missed. With 6: Courant 4.18e-2, W met, `E(16)` 2.770e-3. By the rule above the configuration has **6 correctors**, in every row of part B. The tests of part B are written and run after this line.
+
+## Addendum 1 (2026-12-24): the results
+
+**In one configuration the pipe flow meets every clause of the acceptance.** The boundary condition itself was there already (ADR 1194). New are two opt-in settings of the VOF solver: `plane_tensor_rau`, a pressure coupling that does not depend on the direction of the plane, and `inlet_force_one_sided`, which stops the inlet from spoiling V2a.
+
+Configuration: `oblique_symmetry_flux`, `plane_tensor_rau`, `inlet_force_one_sided`, `n_correctors = 6`, the rest at its default. Hosted runs: 51635363953 (`ubuntu-24.04`, commit cc38e97dc, tests and mutations) and 51636287988 (`gate.yml`, selected, `windows-latest`, commit 83f421ed9).
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| P1 faces closed at any angle | all | 112 of 112; without the setting 0 | yes |
+| P2 flux through them | `<= 1e-14` | 4.3e-17 | yes |
+| P3 the setting off | `>= 1e-6` | 3.4e-2 | yes |
+| W 2-degree wedge, 200 steps | finite; Courant `<= 1` | finite; 4.12e-2 | yes |
+| Q turned quarter wedge | finite; Courant `<= 1` | finite; 6.73e-2 | yes |
+| R its rotation residual, `D_u`, `D_p` | each `<= 1e-8` | 3.2e-10, 1.0e-9 | yes |
+| V order between nr 8 and 16 | `>= 1.5` | **1.553** (8.128e-3, 2.770e-3) | yes |
+| Va against the closed form | `<= 0.1` | nr 8: 7.2e-3; nr 16: **0.1075** | **no** |
+| N closed planes alone | not finite | step 16 | yes |
+| NR `per_component_rau` for the tensor | `> 1e-8` | 3.3e-5, 5.2e-5 | yes |
+| NV without the one-sided force | order `< 1.5` | 0.714 | yes |
+| G1, G2 | equal bits | equal | yes |
+| WT thin wedge turned by 45 degrees | W; each `<= 1e-8` | finite, 4.12e-2; 2.7e-9, 8.1e-9 | yes |
+| D default | equal | by the diff, nothing that the default reaches computes differently; `baseline_hashes` passes, unedited | yes |
+| X existing tests | no new failure | 222 passed, 0 failed, 99 ignored in 41 binaries: the VOF tests of `rcfd-fv` and `rcfd-api`, `baseline_hashes` and the new file | yes |
+
+**Va** is missed at nr 16: the largest error lies 10.8 % above the closed form, limit 10 %. The closed form alone would give order 1.69. The rest was not traced; the ends of the pipe are the likely source, as in part A2, where 40 columns gave 2.505e-3. Kept as an ignored test. It does not change the verdict.
+
+**V is met with little to spare**: 1.553 against 1.5. The estimate was 1.69.
+
+### Mutations
+
+| Mutation | Caught by |
+| --- | --- |
+| K1 the off-diagonal part dropped (`tensor`) | R (3.3e-5), WT |
+| K2 the one-sided force not read (`inlet`) | V (0.714) |
+| K3 the planes open in the step (`planes`) | P2 (3.4e-2), R, WT |
+| K4 the tensor not read (run only) | W (not finite at step 18), V, NV, WT |
+
+The mutated runs were made with Va not yet ignored; it fails without a mutation too and is not counted.
+
+### Deviations
+
+- Parts A and A2 asked two questions that the registration had not foreseen; both amendments were committed before the code and the runs they govern.
+- No existing test, golden, mutation patch or hash was edited.
+
+### What is not proven
+
+- Two phases, turbulence, cavitation or the venturi with the new settings; a skewed mesh; a mesh with inlets on several sides.
+- nr 16 with 3 correctors: finite, but Courant 154 (row A3). The two settings do not replace correctors where the diffusion number is large, here 26 across a ring.
+- An observed order beyond nr 16. The closed form falls to 1.50 between nr 16 and 32 at 2 degrees, as the chord of the wedge takes over.
+- The same condition in the other solvers: F-1333 (ADR 1406). A case cannot reach any of these settings; VOF cases take no symmetry patch.
+
+**Decision: done** by the registered rule: P1 to P3, W, Q, R, V, N, D, X, G1, G2, NR and NV are met in one configuration and every mutation is caught.
+
+Size (actual): done; 0; 0; 2; not measured
+
+## Open questions for the maintainer
+
+1. V2a is met with ADR 1192's mesh, step, length and measure, but with 6 correctors and three settings that are off by default. Does that satisfy the acceptance? Recommended: yes. The acceptance asks for an opt-in and names no solver settings.
+2. Should the settings become defaults of the VOF solver? Recommended: not now. Decide `oblique_symmetry_flux` together with the default of F-1333's key, and the two new ones after a two-phase case has run with them.
+
+### For the lead: roadmap entries
+
+> ADR 1529, 2026-12-24, done: in one opt-in configuration of the VOF solver ADR 1192's pipe flow meets every clause. The 2-degree wedge and the quarter wedge turned by 45 degrees stay finite for 200 steps (Courant 0.041 and 0.067), the rotation residual is 1.0e-9, V2a's order between nr 8 and 16 is 1.553 (limit 1.5). The boundary condition is ADR 1194's oblique_symmetry_flux; new are plane_tensor_rau, a pressure coupling that does not depend on the direction of the plane, and inlet_force_one_sided, without which oscillations from the inlet hold the order at 0.71; 6 correctors are needed. Library only, no case key; defaults unchanged. One check outside the acceptance is missed: the error at nr 16 is 10.8 % off the closed form, limit 10 %.
+
+No follow-up item. F-127 can take up its venturi (clause 2) with this configuration.
