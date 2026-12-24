@@ -3,9 +3,10 @@
 // there is one (a loss: keeping is the default), else to the title, so no choice is preselected (a conflict); Escape
 // is Cancel; focus goes back where it was when the panel closes. Keyboard: Tab moves through the choices and stays in
 // the panel while it is open (G8, F-816).
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from '../ui/index.js';
 import { containTab } from '../ui/containFocus.js';
+import { useOverlayFocus } from '../ui/overlayFocus.js';
 import './history.css';
 
 export interface Choice {
@@ -34,16 +35,10 @@ export function DecisionPanel({ title, children, choices, onCancel, failed }: De
   const cancel = useRef(onCancel);
   cancel.current = onCancel;
 
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    const safe = root.current?.querySelector<HTMLElement>('[data-safe="true"]');
-    (safe ?? heading.current)?.focus();
-    return () => {
-      if (before && before.isConnected) before.focus();
-    };
-  }, []);
+  useOverlayFocus(root, (r) => r.querySelector<HTMLElement>('[data-safe="true"]') ?? heading.current);
 
-  useEffect(() => {
+  // a layout effect: Escape is answered from the task that draws the panel (F-1381)
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && root.current?.contains(document.activeElement)) {
         e.preventDefault();

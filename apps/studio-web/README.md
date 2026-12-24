@@ -1282,6 +1282,10 @@ What F-816 changed in the product:
   click-only `div`, and the runs list was the only keyboard path.
 - The decision panel (F-829) and a run's confirmation strip (F-807) keep Tab inside while they ask (`ui/containFocus.ts`,
   `aria-modal`), so Escape, which only they answer, stays in reach. Before, Tab left them open behind the focus.
+- No key is lost at an opening (F-1381, ADR 1472): `ui/overlayFocus.ts` gives a panel the focus in the task that draws
+  it and gives it back at the close; `commands/firstKeys.ts` keeps the keys pressed while the palette is loaded for the
+  first time in a window and gives them to it afterwards. Tests: `tests/e2e/overlay-first-key-f1381.spec.ts`;
+  `tests/unit/first-keys-f1381.spec.ts` holds the list of the overlays.
 - Play under reduced motion steps at most one stop per 500 ms (`ui/motion.ts`), below three changes a second; without
   the preference it is unchanged.
 - The live band segment ends in a 2px ink edge, and its band end says "live" in its description and tooltip. Before,
