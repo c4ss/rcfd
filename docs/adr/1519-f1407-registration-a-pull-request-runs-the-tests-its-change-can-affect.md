@@ -80,3 +80,72 @@ Found while the code was written and in a first, reported replay of 300 merges.
   "docs" in `crates/rcfd-api/src/ui.rs`, the name of a kind of link, did so for 189 of the 300 merges. `pr-check.yml` still runs that library.
 - D3, `studio-web`: a Studio test counts when it names the file. Of folders count `cases/` and `example-projects/`, which the tests copy
   whole. The words "docs" and "crates" as parts of a path had started the job for all 300 merges.
+
+## Addendum 1: results (2026-12-24)
+
+D1 is in: the maintainer answered on 2026-12-24 "yes, edit both selector tests" (item 79, passed on by the lead). Changed are
+`scripts/test_select_tests.py` lines 136, 137 and 141 and `scripts/test_select_tests_f1219.py` lines 144, 145, 147 and 152, as
+listed there and nowhere else. The table's measured rows come from reading git objects and logs; no test ran on this machine.
+A1, A2, L1, L2, S1, S2, S3 and the three mutations run in the pull request's own checks, which must be green before it merges.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | the first commit holds the two files alone | yes |
+| P1, gates | selected, or named with the reason | 33 pairs of a red gate's test and a merge (ledger, and the list of ADR 1133): the old rule selects 20, the new one the same 20 | yes |
+| P1, ci.yml | selected, or named with the reason | from 5 to 23 December 10 jobs turned from green to red on main: 8 would have run, 2 not (below) | yes |
+| P2 | reported | below | - |
+| P3 | reported | below | - |
+| Q1 | none refused; no failure | none refused; 0 failures | yes |
+
+**The two that would not have run.** Studio on Windows, commits 8c35a729f (run 51134240160) and c91b451a4 (run 51173444987). Both
+failed one test, `responsiveness.spec.ts:260`, on its time limits (tasks over 100 ms, frames over 150 ms). Both changed only roadmap
+files, the changelog, pages under `docs/` and `scripts/roadmap_progress.py`. That the runner's speed is the cause is inferred from
+this; neither commit was run again.
+
+**The 13 pairs that neither rule selects.** `sa_beam_opt_ins_default_f672_bits` on 11 merges of the gate of 2026-12-01, and
+`feature_registry_f1112` and `feature_registry_f1113` on 9d28cde34d (gate of 2026-12-06). They are misses of the selector as it was
+before this item and are outside P1's limit; their cause was not looked for here.
+
+**P2.** The 300 merges end on 23 December at 21:28 UTC and begin on 5 December. Hours are estimates: median job times of
+main's runs (Studio 26.6 and 30.8 min, unit tests 6.3, clippy 1.6, Rust 1.90 1.4), one minute for a job that skips its steps, and for the
+tests the seconds of the gate of 2026-12-21 with an assumed build time for each shard. Mutation jobs are not counted.
+
+| 300 merges, as pull requests | Old | New |
+| --- | --- | --- |
+| merges that select every test | 24 | 4 |
+| test job hours | 393 | 292 |
+| ci.yml jobs that do their work (of the four kinds, five jobs) | 1 500 | 484 |
+| their job hours | 333 | 126 |
+| job hours together | 726 | 418 |
+
+The four that still select everything: three changed a crate's `Cargo.toml`, one `THIRD_PARTY_LICENSES.md`, which no test found reads.
+Four merges changed `Cargo.lock`; they select the dependents of 1, 5, 7 and 19 crates.
+
+**P3.** One file of each crate, at the base of this branch:
+
+| Crate | Binaries | Run time of the tests | Job hours |
+| --- | --- | --- | --- |
+| rcfd-core | 1 741 | 728 min | 7.7 |
+| rcfd-linalg | 1 637 | 692 min | 7.3 |
+| rcfd-fem | 1 275 | 332 min | 4.0 |
+| rcfd-fv | 1 129 | 618 min | 5.4 |
+| rcfd-api | 740 | 243 min | 2.3 |
+| rcfd-mcp | 129 | 19 min | 0.3 |
+
+rcfd-api's own 517 binaries take 217 min, and 10 of them take 113: `pressure_interp_f246` 27, `wall_motion` 17, `fan_sector` 13,
+`rotating_mesh_study` 11, `validation_blasius_plate` 9, `transient_sources` 9, `solved_rotation_f1066` 8, `naca0012_sst_f043` 7,
+`validation_cavity_ghia` 6, `seam_flux_w33a` 5. Options, none taken:
+
+1. Leave it. The checks are complete; a change of rcfd-core or rcfd-linalg costs 7 to 8 job hours.
+2. For a change in a crate that the slow tests only depend on, leave the slowest binaries (a named list) to the daily gate. This saves
+   the most, and a fault that only such a test finds then reaches main and shows up to a day later. This is the maintainer's decision.
+3. Make the ten slowest tests cheaper, one item each. Nothing is lost, but it is work on the tests themselves.
+
+Recommended: 1 now, and 3 for the first two or three.
+
+Actual size: done; 0; 0; 1; 16039. Decision by the rule: done when the pull request's checks have run green; until then the
+rows A1 to S3 are open.
+
+### For the lead: roadmap entries
+
+> F-1407, status done. ADR 1519, 2026-12-24, done: a pull request runs the tests its change can affect. Workflow files and gate scripts select their readers and four quick binaries, Cargo.lock the crates that reach a changed package, and four kinds of jobs of ci.yml skip their steps when the change does not concern them; pushes and gates run everything. Over 300 merges: 24 select everything before, 4 now; about 726 job hours before, 418 now (estimate).
