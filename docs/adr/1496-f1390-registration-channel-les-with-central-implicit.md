@@ -68,3 +68,53 @@ In the words of rule 14; no check and no limit changes.
 | Id | Kind |
 | --- | --- |
 | V1 | validation |
+
+## Addendum 1 (2026-12-24): results. The run is complete and bounded; the log law is missed
+
+| Id | Result | |
+| --- | --- | --- |
+| H1 | 3000 of 3000 steps, not diverged. Largest deviation from the log law **0.0847**, at y+ 111, over 17 rows with `y+ >= 30` (limit 0.05) | **missed** |
+| V1 | largest Courant number **1.98** at step 1343, largest speed **25.71** at step 2698 | reported |
+| R1 | 40 steps in one piece and 20 + 20: equal bits | met |
+| S1 | all settings of ADR 1183 but `central_implicit` | met |
+| Q | clippy of `rcfd-turb` with all targets, format, every tracked mutation patch applies, the proposal check, `process_report.py --check` | met |
+| Q, `docs_site` | runs hosted, see the pull request | open |
+
+**The run.** Hosted run 51563409888 on Windows, commit ae84d0708 of the branch `gate/f1390-channel-les`, two jobs of 77 and 66 minutes, one after the other, nothing repeated. The second job is red because H1 missed. R1, S1 and the mutations ran locally before it.
+
+| Rows (y+) | 31 | 39 | 49 | 61 | 75 | 91 | 111 | 135 | 164 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| deviation from the log law | 0.038 | 0.051 | 0.061 | 0.069 | 0.074 | 0.081 | 0.085 | 0.082 | 0.069 |
+
+| Block of 500 steps | 1 | 2 | 3 | 4 | window |
+| --- | --- | --- | --- | --- | --- |
+| friction velocity (target 1) | 0.965 | 0.986 | 0.949 | 0.963 | 0.966 |
+| largest deviation | 0.089 | 0.060 | 0.107 | 0.085 | 0.085 |
+
+Every block misses the limit, so the miss is not one bad stretch of the average. All rows above y+ 25 lie above the log law.
+
+**Seen after the run, not a check.** The friction velocity at the station is 3.4 % below the target, so the wall shear is 6.8 % too small. H1 divides by the computed friction velocity, as registered. With the target value 1 the same mean velocities would lie within 0.042 of the log law, which is about the distance of the DNS (0.043). So the miss goes with a wall shear that is too small. What makes it too small this run does not say. The limit and the verdict stay.
+
+The test is now `h1_channel_les_with_central_implicit_against_the_log_law_known_miss`, ignored, with the number in its reason. Its body is unchanged since the run.
+
+| Mutation (all committed) | Caught by |
+| --- | --- |
+| 1 the first part's inflow is not drawn again | R1 |
+| 2 the older velocity level is not read back | R1 |
+| 3 the option is not set | S1 |
+
+**By clause.** A1: this text. A2: one run, no second seed, window or station. A3: ADR 1183 and its test are unchanged. A4: the log law is not met; Courant number and speed are V1. The option does what ADR 1471 promised: the same set-up without it stops as diverged at step 231.
+
+**Not shown.** Why the wall shear is too small: the mesh, the length of the channel before the station, the inflow, the WALE constant of 0.325 and the average over 10 time units all remain possible. The Reynolds stresses. The outlet's influence. The faces of the periodic pair across the span ran without the time term of [ADR 1497](1497-f1391-registration-order-on-periodic-faces.md), as registered; its share in the miss is not known.
+
+Size, actual: done; 0 further registrations, 1 amendment; 1 hosted run of 2.4 h; 0 questions; bytes read not measured
+
+### For the lead: roadmap entries
+
+> F-1390 done: the channel LES of ADR 1183 with the central convection in the matrix runs all 3000 steps (without it: diverged at step 231), largest Courant number 1.98, largest speed 25.71. The log law is missed: largest deviation 8.5 percent at y+ 111 against 5 percent. The friction velocity at the station is 3.4 percent below its target. F-207 stays partial, its channel clause not met.
+
+> New item, deps F-1390, F-207: Why the wall shear of the channel LES is too small. Acceptance: Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1496 has a friction velocity 3.4 percent below its target at the station and misses the log law with 8.5 percent. The friction velocity is given along the whole channel, and at least three possible causes (the subgrid constant, the mesh, the inflow or the length before the station) are changed one at a time against that run, each in a run bounded over 3000 steps. The result names the change that moves the friction velocity most, or says that none does by more than the scatter of the blocks. No limit of ADR 1183 changes.
+
+## Open questions for the maintainer after the work
+
+None.

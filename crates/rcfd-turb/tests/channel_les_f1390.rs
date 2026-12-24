@@ -285,8 +285,8 @@ fn read_state(path: &Path, c: &mut Case, s: &mut Sums) -> usize {
 
 /// ADR 1496 H1 and V1, one part of 1500 steps: `CHANNEL_PART` 1 writes `CHANNEL_STATE`, 2 goes on from it and evaluates.
 #[test]
-#[ignore = "heavy: ADR 1496 H1, two parts of about 1.2 to 3 h each on a hosted machine (CHANNEL_PART, CHANNEL_STATE)"]
-fn h1_channel_les_with_central_implicit_against_the_log_law() {
+#[ignore = "known miss, ADR 1496 H1: largest deviation from the log law 0.0847 against 0.05; heavy, two parts of about 1.2 h each (CHANNEL_PART, CHANNEL_STATE)"]
+fn h1_channel_les_with_central_implicit_against_the_log_law_known_miss() {
     let part: usize = std::env::var("CHANNEL_PART").expect("CHANNEL_PART").parse().unwrap();
     let path = std::env::var("CHANNEL_STATE").expect("CHANNEL_STATE");
     let t0 = Instant::now();
