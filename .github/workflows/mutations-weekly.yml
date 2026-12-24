@@ -26,6 +26,9 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     outputs:
       mutation_shards: ${{ steps.p.outputs.mutation_shards }}
       patch_digest: ${{ steps.p.outputs.patch_digest }}
@@ -36,6 +39,19 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/pr_check.py every | tee -a "$GITHUB_OUTPUT"
+      # A test that is red without its patch too makes that patch count as caught (ADR 1518, known limit).
+      - name: Say so when main is not green
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for w in ci.yml gate.yml; do
+            c=$(gh run list -R "$GITHUB_REPOSITORY" -w "$w" -b main -s completed -L 1 --json conclusion --jq '.[0].conclusion' || true)
+            [ "$c" = success ] && continue
+            m="The last finished run of $w on main: ${c:-not known}. A patch whose test is red there without the patch too counts as caught here and is not verified."
+            echo "::warning::$m"
+            echo "$m" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   mutations:
     needs: plan

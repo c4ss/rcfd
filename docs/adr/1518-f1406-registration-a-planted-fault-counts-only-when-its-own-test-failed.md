@@ -92,3 +92,20 @@ Actual size: done; 0; 0; 1; 16893. Decision by the rule: done when the pull requ
 The lead asked for F-1406 before F-1197. Both commits were moved, before they were pushed, from be39078d5 to 0d9821724
 (`f1407-applicable-checks`). There `docs/process/agent-rules.md` is version 7 and the reading list has 16039 bytes, not 16893;
 version 8 comes with F-1197. No check or limit changes.
+
+## Amendment 3 (2026-12-24): a known limit, and the weekly run on a red main
+
+**Known limit.** For scripts and the Studio a failed test in the output counts, and the command is not run again. A test that
+fails without the patch too therefore makes its patch count as caught; the same holds for a cargo test. In a pull request the
+self-test job, the Studio job or the job `tests` shows such a test red. The Studio job is not a required check, so for a Studio patch
+somebody has to look. It happened on 2026-12-24 in the first run of pull request 75: three patches were reported caught while their test files were red without them.
+
+The weekly run has no such job beside it. Its plan job now reads the last finished run of `ci.yml` and of `gate.yml` on main and, when
+one is not green or cannot be read, says on the run's page that a patch whose test is red there is not verified. It needs the
+permission `actions: read`, for that job alone.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| J7 | the text of `mutations-weekly.yml` | the step and its permission are in the plan job | the lead's order of 2026-12-24 | as stated | exact | code verification |
+
+The step itself first runs when the workflow is on main.

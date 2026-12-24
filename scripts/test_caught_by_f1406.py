@@ -77,6 +77,14 @@ class Judge(unittest.TestCase):
 TEST = "import unittest\nimport {module}\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        self.assertEqual(tool.X, 1)\n"
 
 
+class Weekly(unittest.TestCase):
+    def test_j7_the_weekly_run_names_a_red_main(self):
+        with open(os.path.join(HERE, "..", ".github", "workflows", "mutations-weekly.yml"), encoding="utf-8") as fh:
+            plan = fh.read().split("\n  plan:\n", 1)[1].split("\n  mutations:\n", 1)[0]
+        for part in ("actions: read", "for w in ci.yml gate.yml; do", '[ "$c" = success ] && continue', "without the patch too counts as caught"):
+            self.assertIn(part, plan)
+
+
 class Runs(unittest.TestCase):
     """Real unittest runs in a scratch repository."""
 
