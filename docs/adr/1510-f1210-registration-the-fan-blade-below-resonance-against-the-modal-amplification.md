@@ -83,3 +83,49 @@ and, by point 1, not B1.
 test's own code, committed as an amendment before the new run with no limit changed, does not prevent done.
 
 **Fast gate.** The whole test is expected to take a few seconds; if it takes more than 20 s, the conjugate gradient rows become an ignored heavy test.
+
+## Addendum 1: results (2026-12-24)
+
+**Registered run**, commit e26911503, one run, no amendment, 63 s. Crossing 313.965339 rad/s; modes at 199.88, 597.77, 1297.43 and 1852.52 Hz; shares of the
+static tip 1.014784, -0.007911, -0.007173, 0.001377, static correction -0.001078; the part of mode 1 across the static tip 0.024.
+
+| Ratio to the static tip | Solver | Formula (1) | Without modes (2) | Complex sum (3) |
+|---|---|---|---|---|
+| one tenth | 1.010237899 | 1.010239947 | 1.010239843 | 1.010237899 |
+| one twentieth | 1.002540216 | 1.002540721 | 1.002540690 | 1.002540216 |
+
+| Id | Limit | Measured | |
+|---|---|---|---|
+| B0 | <= 5e-4 rad/s | 3.4e-4 | met |
+| B1 | <= 1e-3 | 2.03e-6 | met |
+| B2 | <= 5e-3 | 2.540e-3 | met |
+| B3, 1/10; 1/20 | <= 1e-3 | 1.92e-6; 4.7e-7 | met |
+| B4, 1/10; 1/20 | <= 1e-8 | 5.1e-12; 1.3e-12 | met |
+| C1 | <= 1e-8 | 2.0e-10 | met |
+| N1 | >= 1e-3 | 1.02e-2 | met |
+
+What is left between the solver and the formula, 2.03e-6, is the damping: the derivation gave 2.04e-6 before the run. Without a limit: the solver's excess over the static
+value is 0.99980 of the formula's and 0.99981 of the solution's without modes. So BP2 of ADR 1118 is explained: the 1.02 percent is the amplification itself.
+
+**Mutations**, on a copy with its own build folder: Y1 (`l + w2`; committed) fails B1 (2.0e-2), B3 and B4; Y2 (`w2` halved) fails B1 (5.1e-3), B3 and B4; Y3 (factor 2 of the damping dropped)
+fails B4 (1.5e-6) and leaves B1 met, as derived. All caught by the rows named.
+
+**Fast gate.** 63 s is above the registered 20 s, so B3 and C1, the conjugate gradients, are now the ignored heavy test
+`the_blade_below_resonance_against_a_solution_without_modes`; the gate runs B0, B1, B2, B4 and N1 with unchanged limits. There the references take the static solution of the
+solver's side, which C1 showed to be the same within 2e-10. The short form does not guard against an error in the mode vectors or in the static solution.
+
+**Not shown:** anything about `K`, `M` or the load, which both sides share; the library's own static correction, which has no spin softening and is off here as in ADR 1118; a real blade: the material is nominal and the damping assumed.
+
+**Size, actual:** done; 0; 0; 0; 160000 (estimate).
+
+**Decision by the registered rule: done.**
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1510, 2026-12-24, done: at one tenth of its first frequency the demonstration blade answers with 1.010238 times the static tip amplitude, the modal amplification within 2.0e-6 (limit 1e-3), and within 1.9e-6 of a solution without modes; at one twentieth it is 0.254 percent above static (limit 0.5 percent).

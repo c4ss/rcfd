@@ -117,8 +117,9 @@ fn tip(model: &SolidModel, x: &[f64]) -> [f64; 3] {
     sum.map(|s| s / area)
 }
 
-#[test]
-fn the_blade_below_resonance_follows_the_modal_amplification() {
+/// Every row; without `heavy` those of the conjugate gradients (B3, C1) are left out, and the static solution of the
+/// references is the solver side's `x0`, which C1 showed to be the same within 2e-10.
+fn check(heavy: bool) {
     let model = blade();
     let modal = ModalOptions::new(4)
         .tolerance(1e-12)
@@ -171,7 +172,11 @@ fn the_blade_below_resonance_follows_the_modal_amplification() {
     for &node in model.mesh().node_set("hub").unwrap() {
         (0..3).for_each(|c| free[model.dof_map().equation(node, c).unwrap()] = false);
     }
-    let static_field = conjugate_gradients(&k, m, 0.0, &load, &free);
+    let static_field = if heavy {
+        conjugate_gradients(&k, m, 0.0, &load, &free)
+    } else {
+        x0.clone()
+    };
     let t = tip(&model, &static_field);
     let t2 = dot(&t, &t);
     let lambda: Vec<f64> = modes.modes.iter().map(|phi| form(&k, phi) / form(m, phi)).collect();
@@ -210,6 +215,9 @@ fn the_blade_below_resonance_follows_the_modal_amplification() {
         norm3(re).hypot(norm3(im)) / t2.sqrt()
     };
     let direct = Q.map(|q| {
+        if !heavy {
+            return f64::NAN;
+        }
         let x = conjugate_gradients(&k, m, q * lambda[0], &load, &free);
         norm3(tip(&model, &x)) / t2.sqrt()
     });
@@ -241,11 +249,24 @@ fn the_blade_below_resonance_follows_the_modal_amplification() {
     }
     row("B1 formula at 1/10", off(ratio[0], formula(Q[0])), 1e-3, true);
     row("B2 static value at 1/20", (ratio[1] - 1.0).abs(), 5e-3, true);
-    row("B3 direct at 1/10", off(ratio[0], direct[0]), 1e-3, true);
-    row("B3 direct at 1/20", off(ratio[1], direct[1]), 1e-3, true);
+    if heavy {
+        row("B3 direct at 1/10", off(ratio[0], direct[0]), 1e-3, true);
+        row("B3 direct at 1/20", off(ratio[1], direct[1]), 1e-3, true);
+        row("C1 static tip", off(t2.sqrt(), still), 1e-8, true);
+    }
     row("B4 complex sum at 1/10", off(ratio[0], complex(Q[0])), 1e-8, true);
     row("B4 complex sum at 1/20", off(ratio[1], complex(Q[1])), 1e-8, true);
-    row("C1 static tip", off(t2.sqrt(), still), 1e-8, true);
     row("N1 no amplification", (ratio[0] - 1.0).abs(), 1e-3, false);
     assert!(missed.is_empty(), "missed: {missed:?}");
+}
+
+#[test]
+fn the_blade_below_resonance_follows_the_modal_amplification() {
+    check(false);
+}
+
+#[test]
+#[ignore = "heavy (ADR 1510), about one minute: run once with --ignored; adds the solution without modes (B3, C1)"]
+fn the_blade_below_resonance_against_a_solution_without_modes() {
+    check(true);
 }

@@ -2932,3 +2932,12 @@ Recorded 2026-12-24 for ADR 1507. Source: O. G. McGee, "Finite Element Analysis 
 |---|---|---|
 | Geometry | p. 14 (read) | flat cantilever plate, length over chord 3, setting angle 90 degrees (in the plane of rotation). p. 14 puts the axis at the root; the numbers fit a root radius of 2/3 of the length instead (ADR 1507, an inference). Thickness and Poisson ratio are not stated with the table; 1/20 of the chord and 0.3 assumed |
 | Frequency ranges, `w L^2 sqrt(rho h/D)`, at speeds 0, 2, 6 | Table XVIII p. 31 (read) | 1B 3.35 to 3.42, 4.04 to 4.54, 9.32 to 9.53; 1T 20.88 to 21.2, 19.76 to 21.5, 21.94 to 23.7; 2B 20.96 to 21.7, 22.1 to 23.12, 29.25 to 30.4; 3B 59 to 60.1, 60.1 to 62.15, 66.17 to 69.5; used by `si_rotating_plate_ritz_f1398` |
+
+## F-1210 The modal amplification below resonance (ADR 1510)
+
+Recorded 2026-12-24 for ADR 1510. Derived there from the equations of motion; no outside source.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Amplitude over static amplitude at `w^2 = q lambda_1` | derived, ADR 1510 | `sum_r s_r/(1 - q lambda_1/lambda_r) + s_res`; for one mode 1.010101 at `q` = 1/100 and 1.002506 at 1/400; used by `si_fan_below_resonance_f1210` |
+| Effect of a damping ratio of 0.01 on it | derived, ADR 1510 | -2.04e-6 at `q` = 1/100, -5.0e-7 at 1/400 |
