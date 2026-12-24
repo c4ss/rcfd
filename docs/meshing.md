@@ -565,7 +565,7 @@ case with `mesh.source = "file"`. No case key names the family. The passage mesh
 | `r_interface`, `r_outer` | 1.3, 2.6 | the interface between the blocks, outside the tip, and the edge of the domain |
 | `axial_extent`, `z_blade` | 3.0, 1.2 | the length of the domain from `z = 0`, and the plane of the mid-chord lines |
 | `station_radius` | `[]` | radii of the tables from `r_hub` to `r_tip`; empty means these two |
-| `chord`, `twist`, `thickness` | 0.3, 0, 0.03 | a number, or one value per station. Twist is measured from the axis, between -80 and 80; positive drives the rotor about `+z` in a stream along `+z` |
+| `chord`, `twist`, `thickness` | 0.3, 0, 0.03 | a number, or one value per station; the thickness from 0.0084 to 0.66 of the chord. Twist is measured from the axis, between -80 and 80; positive drives the rotor about `+z` in a stream along `+z` |
 | `passage` | false | one blade passage (3 blades or more) in place of the full annulus |
 | `n_up`, `n_chord`, `n_down` | 9, 8, 10 | axial cells before, along and behind the blade |
 | `n_side`, `n_mid` | 8, 2 | cells around on each side of a blade, and across its thickness |
