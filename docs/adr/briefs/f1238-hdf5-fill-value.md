@@ -17,7 +17,7 @@ The lead gave this work as a message, not as a file; the agent filed it here. Th
 ## Reading list
 
 - docs/process/agent-rules.md 14341
-- ADR 1345 on approved-stack-1223 18128
+- docs/adr/1345-f1238-registration-hdf5-fill-value-of-unallocated-contiguous-storage.md 18128
 - crates/rcfd-io/src/hdf5/mod.rs 48014
 - crates/rcfd-io/src/hdf5/chunk.rs 30997
 
