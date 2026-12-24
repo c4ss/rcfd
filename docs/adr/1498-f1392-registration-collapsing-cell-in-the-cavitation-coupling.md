@@ -1,0 +1,58 @@
+# ADR 1498: F-1392 registration: a collapsing cell in the cavitation coupling
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1392 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on [the brief](briefs/f1392-collapsing-cell.md) (`docs/adr/briefs/f1392-collapsing-cell.md`) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1392-collapsing-cell` at a9ab9a151 (lead-batch20-1223), called the base, scratch folder `E:/projects/cfd/w49i-work/f1392-scratch`.
+
+Size (agent): done; 0; 0; 2; 71403
+
+## The cause, from ADR 1493 G1
+
+`d = p - p_sat`. A condensing cell loses vapour until its bubbles are nuclei again; from the pressure `d_lo` on, its source stays at the lower bound `lo`. With the radius update of `Cavitation::advance`,
+
+`d_lo = (3 rho_l / 2) ((R - R_0) / (f_cond dt))^2`.
+
+The true source falls from evaporation (`d < 0`) through 0 to `lo` at `d_lo`, and is flat after that. The coupling uses two straight lines: flat at `lo` when the last pressure was above `d_lo`, and the chord through `(p_sat, 0)` when it was below saturation. **If the solution lies between 0 and `d_lo`, each line leads to the other**: the flat one takes away too much volume and the pressure falls below saturation; the chord of evaporation is so shallow that the pressure lands beyond `d_lo`. Neither pressure is ever inside the interval, so its steep line is never used.
+
+## Design
+
+**D1, `VofSettings::cavitation_collapse_chord`, `false` by default.** When a cell goes from its lower bound to `d < 0`, or the other way, from one re-linearisation to the next, its line in the next solve is the one through `(p_sat, 0)` and `(p_sat + d_lo, lo)`. The solve after that uses the lines as now.
+
+For one cell with `a d = b + S(d)`, `a > 0`, this ends the cycle. The line leads into the interval if the solution is there. If it leads beyond `d_lo`, the flat line leads there too, and if it leads below 0, so does the chord of evaporation. For coupled cells this is no proof, only the reason to expect it.
+
+**D2, the same switch: the edge of the band.** Above saturation the band's straight line ends at 1e-3 Pa with the source of that pressure. When `d_lo` is smaller, that source is `lo`, and the law of ADR 1493's `cavitation_band_law` jumps at `d_lo` from `lo d_lo / 1e-3` to `lo`. A cell whose solution lies in the jump has none. ADR 0056 saw such cells in N5: "p about p_sat with tiny bounds". With the switch the line ends at the smaller of the band and `d_lo`, in the linearisation and in the comparison, so the law is continuous.
+
+A cell whose `|lo|` is at most the tolerance of 1e-9 keeps today's lines: its error is below the tolerance, and its slope would be needlessly steep.
+
+**D3.** `Cavitation::collapse_pressure` gives `d_lo`.
+
+The upper bound (no liquid left) is reached by the radius law only at an infinite radius, so it has no such edge and is not treated.
+
+## Checks
+
+New test file `crates/rcfd-fv/tests/cavitation_collapse_f1392.rs`; case of ADR 1493, `sigma = 0.40`, no AMG.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | 20 steps | both opt-ins on: re-linearisations and last difference of each corrector of steps 1 to 20 | every one `< 60` and `<= 1e-9` | acceptance | 15 to 40 | | code verification |
+| K2 | control | only `cavitation_band_law`: the same for steps 1 to 5 | step 5 has a corrector at 60 and above 1e-9 | ADR 1493 | as there | exact | code verification |
+| K3 | same solution | after step 4, where both runs of K1 and K2 have ended: largest difference of p over the largest p, and of alpha | `<= 1e-6` each | the coupling's 1e-9 per step, 12 correctors, a factor of about 80 | 1e-9 | 1000 | code verification |
+| K4 | D3 | `advance` for a vapour fraction of 0.001, 0.01 and 0.5: at `1.0001 d_lo` the nuclei's fraction, at `0.99 d_lo` more than it; at the nuclei `d_lo = 0` | relative `1e-12`; above it by at least a relative 1e-6 of the change | derivation | | exact | code verification |
+| K5 | N5 | ADR 0056's corrected venturi (`dt` 5e-5 s, 6000 steps), both opt-ins on: the worst global balance, its step, and the steps above 1e-9 | recorded against 1e-6; the run is finite | acceptance | below 1e-6 if every step ends | | record |
+| K6 | base | digests of steps 1 and 2 with the defaults, without and with AMG | equal to ADR 1493's four | tolerance table, bit-identity | equal | exact | unchanged default output |
+| R1 | unchanged | unedited: `baseline_hashes`, `--lib` of rcfd-fv, `cavitation`, `cavitating_venturi`, `cavitation_stall_f1387`, `cavitation_cost_f1227` | 0 failed; a failure is shown on the base too | rule 3 | 0 | exact | unchanged default output |
+| Q | rules | rustfmt, clippy, `process_report.py --check`, `docs_site`, `git apply --check` of all mutation patches | clean, but for generated pages | rules 7, 9 | clean | exact | code verification |
+
+**Recorded, not judged:** K1 with the new switch alone; K5 with neither switch and with `cavitation_band_law` alone, so that each switch's part in N5 is seen; wall times; N4' of ADR 0056 (its 16 sign violations) in the same runs.
+
+### Mutations
+
+MA the change of side is not seen (D1 off): K1. MB `d_lo` without the factor 3/2: K4. MC D2 left out of the comparison: K1 or K5; if neither catches it, D2 is shown to have no effect in these cases, and the results say so. **MA is committed beside the test.**
+
+## Decision rule
+
+**done** when K1 to K4, K6, R1 and Q are met, K5 is recorded, and MA and MB are caught. If K1 misses in some corrector, the cells are named as in ADR 1493 G1 and one amendment may register a further step before its code; if it still misses, the item is **partial**. K5 decides nothing here: whether N5 is met is a matter for F-127. A differing bit in K6 stops the change.
+
+## Not covered
+
+The change of a default: the results end with one recommendation on both opt-ins for the maintainer. Other `sigma`, meshes and time steps; N3 and N4 of F-127; the AMG.
