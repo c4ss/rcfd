@@ -145,11 +145,14 @@ fn k1_a_changed_input_is_never_solved_with_the_old_matrix() {
     }
 }
 
+/// Takes step `n` (from 1) of a run.
+type Advance = Box<dyn FnMut(&mut PimpleSolver, usize) + Send>;
+
 /// A run that takes one step at a time.
 struct Run {
     name: &'static str,
     s: PimpleSolver,
-    advance: Box<dyn FnMut(&mut PimpleSolver, usize) + Send>,
+    advance: Advance,
     steps: usize,
 }
 

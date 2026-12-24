@@ -33,10 +33,13 @@ thread_local! {
     static COUPLED_CACHE: RefCell<CoupledCsr> = RefCell::new(CoupledCsr::default());
 }
 
+/// The entries `(row, column, value)` of the periodic pairs.
+type Entries = Vec<(usize, usize, f64)>;
+
 /// The last pressure matrix with periodic faces (its LDU part and the entries of the periodic pairs) and its CSR.
 #[derive(Default)]
 struct CoupledCsr {
-    kept: Option<(LduMatrix, Vec<(usize, usize, f64)>, Rc<CsrMatrix>)>,
+    kept: Option<(LduMatrix, Entries, Rc<CsrMatrix>)>,
     builds: usize,
 }
 
