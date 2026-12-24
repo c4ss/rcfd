@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1456",
+  "item": "F-1369",
+  "base": "28609cfafd59409a917ccf361920371efccd59f7",
+  "status": "partial",
+  "note": "ADR 1456, 2026-12-24, partial: `session.list` of the service and the tool `list_runs` have `diverged: true` in the row of a run that diverged and no such member in any other row; the command palette, the settings page and the plots page say \"failed, diverged\" for such a session or run. For `list_runs` the mark comes from the solver's finish event in the run's record, so runs recorded before this change have it too. With no diverged run in the list, both replies have the same bytes as before. Checked in the packaged app with real diverged runs. The sentence of the monitor plot waits on branch f1369-monitor-sentence.",
+  "gap": "The monitor plot of a steady run without monitors that diverged still says \"diverged before it recorded any\". The new sentence is made and tested on branch f1369-monitor-sentence; it needs an edit of one existing line, apps/studio-web/tests/e2e/diverged-f1367.spec.ts line 135, which pins the old sentence.",
+  "follow_ups": []
+}

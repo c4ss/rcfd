@@ -42,3 +42,65 @@ MA the member is left out of `session.list`: L1. MB every failed session has it:
 ## Decision rule
 
 **done** when every row is met in its registered run and every mutation is caught. A miss becomes an ignored `*_known_miss` and the item is **partial**. If the edit named under Design is not wanted, clause (d) stays open and the item is **partial** without its second branch.
+
+## Addendum 1 (2026-12-24): results
+
+Run on this branch at 95e83d33a (code) and on `f1369-monitor-sentence` (M1), engine in `--release`, Windows.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| L1 | first row only | diverged: `true`; failed without diverging, finished, defined: no member | yes |
+| L2 | first row only | runner: guard trips `true`; refused before launch, finished: no member. Written by hand: `failed` with finish `diverged` `true`; the five others, among them `cancelled` with finish `diverged`: no member | yes |
+| B1 | equal bytes | `list_runs` with 4 sets of arguments (2849, 659, 1207, 1483 characters; one failed and one finished run of this folder beside the stored ones) and `session.list` (finished, failed, defined, ready): equal | yes |
+| S1 | as stated | 2 tests pass | yes |
+| S2 | "failed, diverged" at each | palette for a session and a run, settings select and list, plots select: said; the finished session reads "finished" | yes |
+| M1 | the sentence; no failure but the pinned line | unit and packaged test pass; unit project 588 passed, 0 failed; of `diverged-f1367` and `plots`, line 135 of the first fails and nothing else | yes |
+| R1 | 0 failed | rcfd-workspace 35, rcfd-api 13, rcfd-mcp 31 passed; unit project 587 passed, 29 skipped; e2e `diverged-f1367` 2, `commands` 10, `settings` 10, `settings-rcfd` 6, `plots` 5, `runs` 3 passed; 0 failed | yes |
+| Q | clean | rustfmt, typecheck, `docs_site`: clean; clippy of rcfd-api and rcfd-workspace: 0 warnings; 564 mutation patches apply; `process_report.py --check` names `docs/adr/index.md` only, which the lead generates | yes |
+
+Mutations: MA and MB caught by L1, MC by L2 (the records written by hand), MD by L2 (both tests), ME by S1. MA and MC are beside the tests.
+
+### Deviations
+
+- S2 failed in its first run: the test typed into the palette before its field had the focus. It now waits for the focus. No limit changed.
+- After R1, clippy named one line of the new L2 test (`then` for `then_some`). It was changed, and L1, L2 and clippy of that test ran again, clean.
+- P1 of `diverged-f1367.spec.ts` stops at line 135 on the second branch, and P2 then does not run. A copy of the file with only the edit named below, not committed, passed both.
+
+Size (actual): done; 0; 1; 0; about 200000
+
+Decision: every row is met and every mutation caught. **done** with `f1369-monitor-sentence` and the edit below; **partial** without them, with clause (d) open. The proposal file on this branch says partial, the one on the second branch says done.
+
+### Not shown
+
+- The words with a run that a user function or a crash ended were checked for `session.list` only through a coupling that did not converge.
+- `list_runs` marks a run only when the solver wrote its finish event. A solver that is killed in the step in which it diverges is not marked.
+- A Studio of this branch with an engine from before it: the lists say "failed" as they did. This follows from the unit test S1 and was not run.
+- Platforms other than Windows, and the hosted gate.
+
+## Open questions for the maintainer
+
+1. May this existing line be edited, so that the second branch can be merged? `apps/studio-web/tests/e2e/diverged-f1367.spec.ts`, line 135. Recommended: yes. The line pins the sentence that F-1369 is to replace.
+
+Old:
+
+```ts
+      await expect(none).toHaveText(`No monitor values: session ${session} diverged before it recorded any: ${status.error!.replace(/\.$/, '')}.`);
+```
+
+New:
+
+```ts
+      await expect(none).toHaveText(`No monitor values: session ${session} recorded only residuals before it diverged: ${status.error!.replace(/\.$/, '')}.`);
+```
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1369: partial with this branch alone; done with `f1369-monitor-sentence` and the edit above.
+
+> ADR 1456, 2026-12-24, partial: `session.list` of the service and the tool `list_runs` have `diverged: true` in the row of a run that diverged and no such member in any other row; the command palette, the settings page and the plots page say "failed, diverged" for such a session or run. For `list_runs` the mark comes from the solver's finish event in the run's record, so runs recorded before this change have it too. With no diverged run in the list, both replies have the same bytes as before. Checked in the packaged app with real diverged runs. The sentence of the monitor plot waits on branch f1369-monitor-sentence.
+
+> Gap: The monitor plot of a steady run without monitors that diverged still says "diverged before it recorded any". The new sentence is made and tested on branch f1369-monitor-sentence; it needs an edit of one existing line, apps/studio-web/tests/e2e/diverged-f1367.spec.ts line 135, which pins the old sentence.
+
+> With the second branch, in place of the two paragraphs above: ADR 1456, 2026-12-24, done: `session.list` of the service and the tool `list_runs` have `diverged: true` in the row of a run that diverged and no such member in any other row; the command palette, the settings page and the plots page say "failed, diverged" for such a session or run. For `list_runs` the mark comes from the solver's finish event in the run's record, so runs recorded before this change have it too. With no diverged run in the list, both replies have the same bytes as before. The monitor plot of a failed run that recorded residuals and no monitor says that it "recorded only residuals before it diverged", in place of "diverged before it recorded any". Checked in the packaged app with real diverged runs.
+
+> Follow-ups: none.
