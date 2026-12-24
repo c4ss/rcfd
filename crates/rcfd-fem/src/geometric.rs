@@ -21,6 +21,7 @@ use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{SolidModel, SolidResult};
 use crate::recover::IntegrationPointField;
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 use rcfd_linalg::eigen::{lowest_eigenpairs, Shift, SubspaceOptions};
 use rcfd_linalg::CsrMatrix;
@@ -123,6 +124,7 @@ impl Prestress {
         let mut offsets = Vec::with_capacity(mesh.n_elements() + 1);
         offsets.push(0);
         for e in 0..mesh.n_elements() {
+            step(e);
             let n = element_for(mesh.element_kind(e)).stiffness_rule().len();
             offsets.push(offsets[e] + n);
         }

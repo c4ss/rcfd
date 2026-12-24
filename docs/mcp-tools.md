@@ -22,7 +22,9 @@ F-147, F-148):
   text `{"error": {"code", "message", "data"?}}`. Messages are located: they name the parameter, setting path or file.
 * The service resolves file paths against its sandbox root (`rcfd-mcp --root`). It refuses `..` and absolute paths outside the
   root with code 1004 and creates nothing. The limits `--max-cells`, `--max-steps`, `--max-run-seconds` and
-  `--max-design-evaluations` apply to every tool that starts runs.
+  `--max-design-evaluations` apply to every tool that starts runs. A case over `--max-cells` is refused before its mesh is
+  built where the cells can be counted first (ADR 1439). `--runner-max-cells` is the limit for the runs that a `design_*` tool
+  queues on the project's runner; without it they have none.
 * A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
   [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
   still waits is not started. A `read` tool stops at the next place in its work that looks for a cancel. A project tool that
@@ -33,9 +35,13 @@ F-147, F-148):
   `run_workflow_task`, `run_headless`, `design_create_study`, `design_create_variant`, `design_run_operating_map`,
   `design_run_study`, `design_evaluate`, `design_record`, `design_ledger_append`, `design_ledger_export`, `design_uq`,
   `design_sobol`, `solid_run`, `create_project`. To end a `run_headless` early, give it a `stop_file` and create that file.
-* Two kinds of work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh `.msh`,
-  OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), and the build of a solid case
-  (`solid_check`, `validate_case`). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
+  `solid_run` is the exception (F-1305, [ADR 1416](adr/1416-f1305-registration-cancel-solid-run-until-its-first-write.md)):
+  a cancel also ends it while it solves, until its first write, and then nothing is written and `out_dir` is not created.
+  So is `run_headless` (F-1304, [ADR 1434](adr/1434-f1304-registration-cancel-a-running-run-headless.md)): a cancel ends the
+  run at its next step, as `stop_file` does. The files written so far stay, the restart file and the result files of the end
+  are written, and the session can go on from there. `run.headless` of `rcfd serve` finishes and answers as before.
+* Reading a mesh file or folder has no place of its own that looks for a cancel (Fluent and Gmsh `.msh`, OpenFOAM, rcfd's own
+  format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
   no answer, and the calls behind it wait until then. The pressure-lag estimate in the check of a transient case (rule SV301)
   does look (F-1303, [ADR 1384](adr/1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md)).
 * A cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with

@@ -160,6 +160,8 @@ pub struct ServiceConfig {
     pub root: Option<PathBuf>,
     /// Refuse to build simulations with more cells than this.
     pub max_cells: usize,
+    /// The same limit for the runs a `design.*` call makes on a project's runner (F-1359, ADR 1439 D5); `None` = none.
+    pub runner_max_cells: Option<usize>,
     /// Largest `max_steps` / `count` accepted in one run or step request.
     pub max_steps_per_call: usize,
     /// Event log capacity.
@@ -175,6 +177,7 @@ impl Default for ServiceConfig {
         ServiceConfig {
             root: None,
             max_cells: 2_000_000,
+            runner_max_cells: None,
             max_steps_per_call: 10_000_000,
             event_capacity: 20_000,
             max_run_seconds: None,
@@ -1332,7 +1335,9 @@ impl Service {
         self.events
             .emit(&s.id, "started", json!({"max_steps": max_steps, "headless": true}));
         let mut events: Vec<Value> = Vec::new();
-        let outcome = runctl::drive(&sim, &opts, &|| s.ctl.stop.load(Ordering::SeqCst), &mut |ev: &Value| {
+        // ADR 1434 D2: a cancelled `run_headless` ends as a stopped one
+        let should_stop = || s.ctl.stop.load(Ordering::SeqCst) || rcfd_core::cancel::asked();
+        let outcome = runctl::drive(&sim, &opts, &should_stop, &mut |ev: &Value| {
             if let Some(f) = file.as_mut() {
                 let _ = writeln!(f, "{ev}");
             }
@@ -1352,6 +1357,8 @@ impl Service {
             }
             events.push(ev.clone());
         });
+        // the run has ended: a cancel from here on comes too late
+        rcfd_core::cancel::begin_write();
         if events.len() > 60 {
             let skip = events.len() - 60;
             events.drain(1..=skip.min(events.len() - 1));
@@ -1668,14 +1675,15 @@ impl Service {
     fn initialize(&self, s: &Arc<Session>) -> Rpc<()> {
         let case = lock(&s.inner).case.clone();
         self.check_case_paths(&case)?;
-        let sim = Simulation::new(&case).map_err(RpcError::validation)?;
-        if sim.geom.n_cells() > self.cfg.max_cells {
-            return Err(RpcError::new(
-                code::LIMIT,
-                format!("mesh has {} cells, limit is {}", sim.geom.n_cells(), self.cfg.max_cells),
-            ));
+        // F-1359 (ADR 1439 D2): by the estimate first, so that nothing is built for a case over the limit
+        if let Some(m) = crate::mesh_preview::run_over_limit(&case, self.cfg.max_cells) {
+            return Err(RpcError::new(code::LIMIT, m));
         }
+        let sim = Simulation::new(&case).map_err(RpcError::validation)?;
         let n = sim.geom.n_cells();
+        if let Some(m) = crate::mesh_preview::over_limit(n as u64, self.cfg.max_cells) {
+            return Err(RpcError::new(code::LIMIT, m));
+        }
         let mut inner = lock(&s.inner);
         inner.sim = Some(Arc::new(Mutex::new(sim)));
         inner.log.push_back(format!("initialised simulation with {n} cells"));
@@ -1800,7 +1808,15 @@ impl Service {
                 let mut g = lock(sim);
                 if g.is_done() {
                     let converged = g.is_converged() || !g.is_steady();
+                    let outlet = g.rotor_outlet();
                     drop(g);
+                    if let Some(f) = outlet {
+                        // F-1350, ADR 1426: said at the end, as `runctl::drive` does
+                        let m = f.message();
+                        lock(&s.inner).log.push_back(format!("warning: {m}"));
+                        self.events
+                            .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
+                    }
                     s.set_state(RunState::Finished { converged });
                     self.events.emit(&s.id, "finished", json!({"converged": converged}));
                     return;
@@ -1828,6 +1844,9 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
             }
+            if self.ended_by_runaway(s, sim) {
+                return;
+            }
             let ran_away = lock(sim).turbulence_runaway().filter(|r| r.step == step.index).cloned();
             if let Some(r) = ran_away {
                 // F-1340, ADR 1415: said once, as `runctl::drive` does
@@ -1854,6 +1873,18 @@ impl Service {
                 return;
             }
         }
+    }
+
+    /// Ends the session's run as the steady divergence guard does when `turbulence.stop_on_runaway` ended it (F-1349, ADR 1425 D5).
+    fn ended_by_runaway(&self, s: &Session, sim: &Mutex<Simulation>) -> bool {
+        let Some(m) = lock(sim).turbulence_stop().map(|r| r.message()) else {
+            return false;
+        };
+        lock(&s.inner).log.push_back(format!("error: {m}"));
+        // the event first: a caller that waits for the state then finds it
+        self.events.emit(&s.id, "error", json!({"message": m}));
+        s.set_state(RunState::Failed(m));
+        true
     }
 
     fn record(&self, s: &Session, step: &crate::sim::StepSummary) {
@@ -1908,7 +1939,7 @@ impl Service {
             self.record(&s, &step);
         }
         let done = lock(&sim).is_done();
-        if done {
+        if done && !self.ended_by_runaway(&s, &sim) {
             let converged = {
                 let g = lock(&sim);
                 g.is_converged() || !g.is_steady()

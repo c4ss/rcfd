@@ -107,6 +107,12 @@ pressure rise is not.
 What did not help: more iterations, the outlet twice as far away, `tvd_minmod` instead of `upwind`, `velocity_correction =
 "face_flux"`, `wall_omega = "low_re"`. The period changes with the mesh and the scheme (from 58 to 194 iterations were seen in the small fan).
 
+**The program names this outlet itself.** When a steady run ends unsettled, the message at its end says "a possible cause is the
+outlet" with the keys to write, if the case has a rotor, the outlet holds one pressure over a ring about its axis, and flow comes
+back in through it. "Unsettled" means that the residuals stand above 5e-4 over the last 500 iterations; a run of fewer than 1000
+iterations is not judged ([ADR 1426](adr/1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md)).
+A run that settles with this outlet gets no message, although its static rise can be wrong too (see below).
+
 **This outlet does not stop every cycle.** All of the above is with `upwind`. With `tvd_minmod` the small fan cycled in radial
 equilibrium too, on the middle mesh: every 71 iterations, with a swing of 2.9 Pa in the static rise and 8 percent in the torque. On
 the finest mesh a small cycle stayed even with `upwind`.

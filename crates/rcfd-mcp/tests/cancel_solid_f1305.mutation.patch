@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test cancel_solid_f1305 c2_a_cancel_ends_a_small_solid_run_and_leaves_the_folder
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index f1391dc..eb72f35 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -2654,6 +2654,7 @@ pub fn run_solid_case_late(
+         before: Some(before),
+         first: None,
+     };
++    out.open()?;
+     let run = run_any(path.as_ref(), &mut out);
+     out.open()?;
+     run

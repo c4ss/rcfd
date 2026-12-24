@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The test binaries a range of commits affects (ADR 1133, F-1186; narrowed by ADR 1236, F-1219, and by ADR 1322, F-1235 and
-F-1236).
+F-1236; the walks of rule 2 widened by ADR 1442, F-1318).
 
     python scripts/select_tests.py --base REV [--head REV] [--explain] [--root DIR] [--metadata FILE]
 
@@ -23,9 +23,10 @@ The rules, for each file of `git diff --name-only --no-renames BASE HEAD` (ADR 1
     format string before its first `{`). Such readers of every crate are selected for it, a src/ source with its
     crate's dependents. Not for a `*.mutation.patch` either (its check is push_main.verify_patch and the pull-request
     check's job `mutations`), nor for a `.rs` file under the crate's tests/ (ADR 1322 D2 to D4): that one selects the
-    test roots it is compiled into (`mod`, `path = "..."`, `include!`, followed to the root, from any crate) and the sources
-    that hold the literal "rs", which walk the Rust files. The crate rule stays for a test file that is deleted, that no
-    root is found to reach, that a src/ source reaches, or whose root is not `tests/<target>.rs`;
+    test roots it is compiled into (`mod`, `path = "..."`, `include!`, followed to the root, from any crate). The crate rule
+    stays for a test file that is deleted, that no root is found to reach, that a src/ source reaches, or whose root is not
+    `tests/<target>.rs`. Every `.rs` file of a crate, under src/ or not, also selects the sources that hold the literal
+    "rs", which walk the Rust files (ADR 1322 D4, ADR 1442 D1);
  3. every file: the binaries whose sources read it, by ADR 1072's scan of string literals (push_main.LITERAL, CHAIN_SEP),
     extended to any file, to every `.rs` source of a crate, and to the names of a list (`["bench", "cases"]`: each
     literal of a chain joined by commas is also a folder name). A root test file gives its binary; a file under
@@ -439,6 +440,8 @@ def select(files, model, srcs, unread=(), pins=()):
             ok = ok and all(path == f"{pdir}/tests/{t['target']}.rs" for t in ts)
             hits = hits + ts
         return hits, ok and bool(hits)
+    walkers = [(p, hits_of(p, crate_of_source(p), False)) for p in sorted(srcs) if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]
+    walks = []  # those beside the crate rule: added last, so that no other reason changes (ADR 1442 D3)
     for f in files:
         c = crate_of[f]
         if c and f.endswith(PATCH):
@@ -450,8 +453,7 @@ def select(files, model, srcs, unread=(), pins=()):
                 named.append((hits, f"compiled in: {f}"))
             if instead:
                 narrowed.add(f)
-                named += [(hits_of(p, crate_of_source(p), False), f"{p} walks the Rust files ({f})") for p in sorted(srcs)
-                          if p.endswith(".rs") and srcs[p][7] and crate_of_source(p)]
+            (named if instead else walks).extend((ts, f"{p} walks the Rust files ({f})") for p, ts in walkers)
     for f in files:
         c = crate_of[f]
         cdir = crates[c]["dir"].rstrip("/") if c else ""
@@ -503,7 +505,7 @@ def select(files, model, srcs, unread=(), pins=()):
             if any(f == u or f.startswith(u) for u in unread):
                 continue
             return ALL, [f"read by no test found: {f}"]
-    for hits, why in named:
+    for hits, why in named + walks:
         add(hits, why)
     return sel, notes
 

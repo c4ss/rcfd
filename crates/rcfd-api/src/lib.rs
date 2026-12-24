@@ -63,6 +63,7 @@ pub mod requests;
 pub mod residual_growth;
 pub mod restart;
 pub mod rheology;
+pub mod rotor_outlet;
 pub mod rotor_region;
 pub mod rotor_rules;
 pub mod rules;

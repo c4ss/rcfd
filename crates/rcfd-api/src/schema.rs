@@ -1078,7 +1078,7 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("relaxed", &["relaxed", "start_mean"])
                 .hash_omit_default()
                 .write_omit_default()
-                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
+                .doc("The mean of a scalar, species or temperature that nothing fixes, in a steady simple, simplec or coupled run (F-1330, ADR 1401), and of a scalar with equation = poisson in a transient piso or pimple run (F-1352, ADR 1430): no boundary value, no fixed zone value, no linear sink. relaxed (default): with a relaxation factor below 1 the run ends at a mean weighted with the matrix, which differs from that of a start that varies in space; with a factor of 1 the mean of the start is held, since nothing else would hold it. start_mean: the mean of the start is held with every factor, the volume mean for a scalar and the heat content for the temperature"),
         )
         .field(
             "wall_loads",
@@ -1824,6 +1824,13 @@ pub fn case_schema() -> Schema {
         .field(
             "convection",
             Schema::enumeration("upwind", CONVECTION_SCHEMES).doc("Convection scheme of k and epsilon"),
+        )
+        .field(
+            "stop_on_runaway",
+            Schema::boolean(false)
+                .doc("End the run at the first iteration or step at which k, omega, epsilon or nuTilda is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (F-1349, ADR 1425). false (default) = the run goes on and says so")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "relax",

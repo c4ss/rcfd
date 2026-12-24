@@ -1680,7 +1680,8 @@ impl DynMesh {
     /// position at the end of the step, the ALE step onto the stack's points, then the layer check; on an event the new
     /// mesh, the volume-weighted remap of `u` and `p`, the face-flux map of ADR 0213 M3 and `replace_mesh`.
     fn step_layered(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<StepInfo, String> {
-        let dx = self.piston_displacement(s.time + dt);
+        s.undiverged()?;
+        let (dx, before) = (self.piston_displacement(s.time + dt), self.piston_displacement(s.time));
         let Some(Layers {
             stack: Stack::Extruded(stack),
             x0,
@@ -1693,6 +1694,11 @@ impl DynMesh {
         let old = s.geom.mesh.clone();
         let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
+        if let Err(e) = s.undiverged() {
+            // F-1336, ADR 1410 D5: the layers of the last good step
+            stack.set_piston(*x0 + before).map_err(|e| e.to_string())?;
+            return Err(e);
+        }
         if let Some(change) = stack.adjust() {
             let old = s.geom.clone();
             let mesh = stack.mesh().map_err(|e| e.to_string())?;

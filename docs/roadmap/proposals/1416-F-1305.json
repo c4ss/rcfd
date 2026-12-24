@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1416",
+  "item": "F-1305",
+  "base": "9eafbf359a9fe6bd5ce891ecd217b317dde4fc5e",
+  "status": "done",
+  "note": "ADR 1416, 2026-12-23, done: a cancel of solid_run before its first write leaves the folder byte for byte as before and stops within 1 s (18 cases of up to 500 000 elements, 144 cancels spread over the time to the first write: the longest stop 0.48 s). The matrix factorisations look for the cancel themselves, so the exception the acceptance allows is not used. The output folder and the mass properties file are now written after the solve. Replies and files of uncancelled runs have the bytes of the base (59 cases each through rcfd-mcp and rcfd solid), 510 unedited tests pass, baseline_hashes among them, and looking costs at most 0.4 % of the time.",
+  "follow_ups": []
+}

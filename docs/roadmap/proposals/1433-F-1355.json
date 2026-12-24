@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1433",
+  "item": "F-1355",
+  "base": "9eafbf359a9fe6bd5ce891ecd217b317dde4fc5e",
+  "status": "done",
+  "note": "ADR 1433, 2026-12-23, done: on Linux the next answer after a cancelled mesh.check no longer waits for the freeing of the mesh build's lists. The other threads that free them held up the allocator (glibc): with the freeing left out the wait fell from a median of 120 ms to 0.3 ms. The lists are now freed 4096 items at a time with a pause of 1 ms, one thread at a time. In ten cancels at 640 000 cells in WSL the median wait is 1.4 ms (longest 24 ms), and the stop itself took at most 82 ms instead of 814 ms. An uncancelled check takes the same time within 10 % (three pairs each on Windows and Linux) and holds up to 10 % more memory at its peak on Linux. The hosted Linux gate, where S1 of ADR 1370 failed with 1082 ms, has not run on it yet.",
+  "follow_ups": []
+}

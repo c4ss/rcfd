@@ -73,6 +73,7 @@ use crate::modal::{modal_analysis, ModalOptions, ModalResult};
 use crate::model::{Load, SolidModel, SolidResult};
 use crate::mpc::Transformation;
 use crate::solve::{solve_static, StaticOptions};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::{norm, Vec3};
 use rcfd_linalg::eigen::{count_below, lowest_eigenpairs, EigenError, Shift, SubspaceOptions};
 use rcfd_linalg::skyline::SkylineOrdering;
@@ -1095,6 +1096,7 @@ pub fn free_sector_unit_static(model: &SolidModel, options: &RotatingOptions) ->
     }
     let mut in_element = vec![false; n_nodes];
     for e in 0..mesh.n_elements() {
+        step(e);
         for &n in mesh.element_nodes(e) {
             in_element[n] = true;
         }

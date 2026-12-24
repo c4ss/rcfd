@@ -2,6 +2,7 @@
 //! LDU matrices, and ILU(0) on CSR matrices.
 
 use crate::matrix::{CsrMatrix, LduMatrix};
+use rcfd_core::cancel::step;
 
 /// Approximate inverse application `z = M^-1 r`.
 pub trait Preconditioner: Sync {
@@ -639,6 +640,7 @@ fn ic_attempt(
     d: &mut [f64],
 ) -> Result<(), (usize, f64)> {
     for i in 0..n {
+        step(i);
         let (lo, hi) = (row_ptr[i], row_ptr[i + 1]);
         for p in lo..hi {
             marker[col[p]] = p;
@@ -705,6 +707,7 @@ pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) 
     let mut lev = vec![usize::MAX; n];
     let mut set = std::collections::BTreeSet::new();
     for i in 0..n {
+        step(i);
         for p in a.row_ptr[i]..a.row_ptr[i + 1] {
             let k = a.col[p];
             if k < i {
@@ -772,6 +775,7 @@ impl IncompleteCholesky {
         // The stored values at the positions of `a`, zero at the fill positions.
         let mut low = vec![0.0; col.len()];
         for i in 0..n {
+            step(i);
             let mut p = row_ptr[i];
             for k in a.row_ptr[i]..a.row_ptr[i + 1] {
                 let j = a.col[k];
