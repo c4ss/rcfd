@@ -66,3 +66,18 @@ In 10 rounds of profiles no single function stands out; the largest single part,
 |---|---|---|---|---|---|---|
 | S6 | a project with 150 runs, pause and resume 10 times each, hosted Linux, interleaved with the base | median at most 50 ms on the branch; the base's median given beside it | the limit of the spec file; the list's length is my own | 30 ms; base 140 ms | 20 ms | performance |
 | S7 | new e2e in the pull request: a request over a list of 150 runs makes at most 3 rows again (rows whose DOM or whose render count changes, counted in the page) | at most 3; on the base all | own limit | 1 | 2 | code verification |
+
+## Amendment 2 (2026-12-24, after stage 1b, hosted run 51602782931, before the pairs)
+
+**A fault of mine:** stage 1b was to run on the base. It ran on this branch, whose repair of the list had been committed meanwhile. So it says nothing about H4 and H5 on the base. What it says of the branch (20 interleaved rounds each on one machine, medians from the answer to the commit, ms):
+
+| | run | queue | cancel | pause | resume | stop |
+|---|---|---|---|---|---|---|
+| (a) the spec file as it is | 18.8 | 19.2 | 9.7 | 8.0 | 8.4 | **11.8** |
+| (b) without the picture | 19.2 | 19.2 | 9.5 | 8.4 | 9.0 | 11.4 |
+| (c) without the Escape and the second opening | 20.2 | 19.6 | 10.3 | 8.5 | 8.7 | 11.7 |
+| (d) without both | 19.4 | 19.2 | 9.7 | 8.0 | 8.4 | 11.9 |
+
+The stop's excess is 3.6 ms here, against 14 ms on the base in the run of F-1382. Neither the picture nor the second opening makes it. The largest stop of the 80 took 17.0 ms.
+
+**H6, the new guess: the list itself.** Each request made every row again; right after the start of the Studio, where only the stop is measured, that costs more. The pairs of S2 and S3 decide it by the rule of the plan, on the same machines: the cause is named if the repair takes away at least 60 % of the base's difference between the stop and the median of pause and resume. Limits are unchanged. **I expect the ratio of S2 (1.3) to be missed**, at about 1.4, because pause and resume have become twice as fast; a miss is reported as one.
