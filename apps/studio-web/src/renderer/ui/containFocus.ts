@@ -5,11 +5,21 @@ import type { KeyboardEvent } from 'react';
 
 const TABBABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const tabbables = (root: HTMLElement, selector = TABBABLE) => Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((el) => el.checkVisibility?.() ?? true);
+
+/** What the browser does for Tab, inside `root`: the next control has the focus, after the last one the first. */
+export function focusNext(root: HTMLElement, back: boolean): void {
+  const list = tabbables(root, `${TABBABLE}, summary`).filter((el) => el.tabIndex >= 0);
+  if (list.length === 0) return;
+  const i = list.indexOf(document.activeElement as HTMLElement);
+  list[i < 0 ? (back ? list.length - 1 : 0) : (i + (back ? list.length - 1 : 1)) % list.length]!.focus();
+}
+
 /** onKeyDown of the dialog's root: Tab past the last control goes to the first, Shift+Tab before the first to the last. */
 export function containTab(e: KeyboardEvent<HTMLElement>): void {
   if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
   const root = e.currentTarget;
-  const list = Array.from(root.querySelectorAll<HTMLElement>(TABBABLE)).filter((el) => el.checkVisibility?.() ?? true);
+  const list = tabbables(root);
   if (list.length === 0) {
     e.preventDefault();
     return;

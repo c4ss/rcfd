@@ -133,8 +133,21 @@ async function gone(row: Row): Promise<void> {
   await expect(row.opener()).toBeFocused({ timeout: 500 });
   expect(await inert()).toBe(false);
 }
+/** Closed with Escape. A tooltip that is open takes the first Escape for itself (React Aria), so it is closed before. */
 async function shut(row: Row): Promise<void> {
-  if ((await page.locator(row.overlay).count()) > 0) await page.keyboard.press('Escape');
+  const overlay = page.locator(row.overlay);
+  const tips = () => page.getByRole('tooltip').allInnerTexts();
+  if ((await overlay.count()) > 0) {
+    const open = await tips();
+    if (open.length > 0) {
+      await page.keyboard.press('Escape');
+      await expect.poll(tips).toEqual([]);
+      await expect(overlay, 'the tooltip took this Escape').toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    if ((await overlay.count()) > 0) console.log(`still open: ${row.overlay}, tooltips ${JSON.stringify([open, await tips()])}, focus ${await focusName()}`);
+  }
   await gone(row);
 }
 

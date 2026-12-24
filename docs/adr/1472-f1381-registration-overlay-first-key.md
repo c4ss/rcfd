@@ -102,3 +102,20 @@ O10 is taken off the list of overlays: it is a disclosure like `details`.
 | Id | Kind |
 |---|---|
 | K1 | code verification |
+
+## Amendment 2 (2026-12-24, after hosted run gate/f1381-3, before the next run)
+
+**Result of the first run with the repair** (Ubuntu 24.04 and Windows, 10 rounds for each row): 7 of 10 rows pass on Windows and 6 of 10 on Ubuntu. The base fails 6 of 10, both mutations are caught, the unit tests (5) and the neighbouring tests (86) pass on both. The rows that fail:
+
+| Row | System | What happens | Cause, from the source |
+|---|---|---|---|
+| O2 first, Tab | both | the key reaches the palette, but the focus stays in the field | a key given by a script has no action of its own in the browser. In the list the field stops the event before React Aria's focus scope sees it, so nobody moves the focus |
+| K11 | both | the text is in the field, but Enter does nothing | React Aria's list marks its first entry only after a `beforeinput` of the kind `insertText`. `document.execCommand` sends none |
+| O11, Tab | both | the panel stays open after one Escape of my own closing step | the focus is on an icon button, whose tooltip is open. React Aria's tooltip takes the first Escape. The base does the same |
+| O5, Tab | Ubuntu | the strip stays open after one Escape of my own closing step | not known. A tooltip under the resting pointer would explain it |
+
+The causes in the first two rows are read from the source of the library, not measured one by one. The next run decides whether they are right.
+
+**Changes.** `firstKeys.ts` does for a kept key what the browser does for a pressed one: `beforeinput` before an edit, the next control for Tab, and Enter or Space on a `summary`. The test's closing step closes an open tooltip first and expects that the overlay is still there then. If an overlay stays open all the same, the step prints the tooltips and the focus, and fails. No limit is changed, and no check is taken away.
+
+An open tooltip that takes the first Escape is not counted as a lost key: that key does what the open tooltip is there for, and the overlay's own first Escape (K1) is tested right after its opening.

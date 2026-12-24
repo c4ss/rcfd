@@ -3,6 +3,8 @@
 // They are kept here and given to the palette in their order, each in a task of its own, once a control of it has the
 // focus. A key pressed meanwhile joins the end of the line. No time is waited for.
 
+import { focusNext } from '../ui/containFocus.js';
+
 const NAMED = new Set(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /** The commands that always open the palette. A key after any other command belongs to the page. */
@@ -18,15 +20,22 @@ export function belongsToOverlay(e: KeyOf & { readonly isComposing: boolean; get
   return e.key.length === 1 || NAMED.has(e.key);
 }
 
-/** One key given to what has the focus, with what the browser does for it in a text field. */
+/** An edit in a text field as typing makes it: a script's edit sends no `beforeinput`, by which the list knows typing. */
+function edit(at: HTMLElement, inputType: string, command: string, data?: string): void {
+  if (at.dispatchEvent(new InputEvent('beforeinput', { inputType, data: data ?? null, bubbles: true, cancelable: true }))) document.execCommand(command, false, data);
+}
+
+/** One key given to what has the focus, with what the browser does for it: a script's key has no action of its own. */
 function give(k: KeyOf): void {
-  const at = document.activeElement ?? document.body;
+  const at = (document.activeElement ?? document.body) as HTMLElement;
   const init = { key: k.key, code: k.code, ctrlKey: k.ctrlKey, shiftKey: k.shiftKey, altKey: k.altKey, metaKey: k.metaKey, bubbles: true, cancelable: true };
-  const goOn = at.dispatchEvent(new KeyboardEvent('keydown', init));
-  if (goOn && (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement)) {
-    if (k.key.length === 1) document.execCommand('insertText', false, k.key);
-    else if (k.key === 'Backspace') document.execCommand('delete');
-    else if (k.key === 'Delete') document.execCommand('forwardDelete');
+  if (at.dispatchEvent(new KeyboardEvent('keydown', init))) {
+    if (k.key === 'Tab') focusNext(at.closest<HTMLElement>('[role="dialog"]') ?? document.body, k.shiftKey);
+    else if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) {
+      if (k.key.length === 1) edit(at, 'insertText', 'insertText', k.key);
+      else if (k.key === 'Backspace') edit(at, 'deleteContentBackward', 'delete');
+      else if (k.key === 'Delete') edit(at, 'deleteContentForward', 'forwardDelete');
+    } else if (at.tagName === 'SUMMARY' && (k.key === 'Enter' || k.key === ' ')) at.click();
   }
   (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keyup', init));
 }
