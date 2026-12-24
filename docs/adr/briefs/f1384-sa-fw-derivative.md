@@ -10,14 +10,20 @@ As in `docs/roadmap/proposals/1476-F-1221.json`:
 
 The lead adds: the iteration count on grids that converge today is not worse than a registered factor; the diagonal stays positive (shown, or the term is limited); at least one other shipped SA case is run. If it is clearly better everywhere, a change of the default is a question for the maintainer, with the list of the recorded results it moves.
 
-## Reading list (under 194023 bytes)
+## Size
 
-- `docs/adr/1476-f1221-registration-sa-flat-plate-mesh-study-that-converges.md` (19572 bytes)
-- `docs/investigations/f1221-sa-cycle/probe.patch` (5217 bytes)
-- `docs/adr/1027-f967-registration-sa-relax-nut-on-the-flat-plate-and-the-stalled-residuals.md` (33961 bytes)
-- `crates/rcfd-turb/src/sa.rs` (41444 bytes)
-- `crates/rcfd-turb/tests/flat_plate_sa_f1221_mesh_study.rs` (24282 bytes)
-- `crates/rcfd-api/tests/sa_relax_nut_second_case_f967.rs` (32310 bytes)
+Size (lead): not stated; not stated; not stated; not stated; 156786
+
+Filed by the agent; the lead's message gave no size. The last value is the sum of the reading list.
+
+## Reading list
+
+- docs/adr/1476-f1221-registration-sa-flat-plate-mesh-study-that-converges.md 19572
+- docs/investigations/f1221-sa-cycle/probe.patch 5217
+- docs/adr/1027-f967-registration-sa-relax-nut-on-the-flat-plate-and-the-stalled-residuals.md 33961
+- crates/rcfd-turb/src/sa.rs 41444
+- crates/rcfd-turb/tests/flat_plate_sa_f1221_mesh_study.rs 24282
+- crates/rcfd-api/tests/sa_relax_nut_second_case_f967.rs 32310
 
 Only in part, by search: the SA parts of `model.rs`, `schema.rs` and `turb.rs`.
 

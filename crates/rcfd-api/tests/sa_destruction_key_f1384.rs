@@ -1,0 +1,97 @@
+//! ADR 1484 (F-1384), row K1: the case key `turbulence.sa.destruction`. At its default a case keeps its hash, its text and every
+//! bit of its fields; `newton` reaches the model and gives the same solution; another model refuses it.
+
+use rcfd_api::case::Case;
+use rcfd_api::sim::Simulation;
+
+const KEY: &str = "turbulence.sa.destruction";
+
+/// A steady channel with SA; `sa` is the text after `[turbulence]`.
+fn channel(model: &str, sa: &str, iterations: usize) -> Case {
+    let text = format!(
+        r#"[mesh]
+generator = "box_2d"
+nx = 12
+ny = 16
+lx = 4.0
+ly = 1.0
+[physics]
+nu = 1e-4
+[initial]
+velocity = [1.0, 0.0, 0.0]
+[boundaries.xmin]
+velocity = "fixed"
+velocity_value = [1.0, 0.0, 0.0]
+turbulence = "inlet"
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+[boundaries.ymin]
+velocity = "fixed"
+turbulence = "wall"
+[boundaries.ymax]
+velocity = "fixed"
+turbulence = "wall"
+[solver]
+algorithm = "simplec"
+max_iterations = {iterations}
+tolerance_u = 1e-11
+tolerance_p = 1e-11
+[turbulence]
+model = "{model}"
+{sa}"#
+    );
+    Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+fn sa(value: &str) -> String {
+    if value.is_empty() {
+        String::new()
+    } else {
+        format!("[turbulence.sa]\ndestruction = \"{value}\"\n")
+    }
+}
+
+/// nuTilda after at most `n` iterations, and whether the run converged.
+fn nutilda(value: &str, n: usize) -> (Vec<f64>, bool) {
+    let case = channel("spalart_allmaras", &sa(value), n);
+    assert!(case.semantic_errors().is_empty(), "{:?}", case.semantic_errors());
+    let mut s = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
+    s.run(n);
+    (s.field("nuTilda").unwrap(), s.is_converged())
+}
+
+fn largest(a: &[f64], b: &[f64]) -> f64 {
+    let top = b.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / top
+}
+
+#[test]
+fn k1_hash_and_text_at_the_default() {
+    let of = |v: &str| channel("spalart_allmaras", &sa(v), 5);
+    let (none, lagged, newton) = (of(""), of("lagged"), of("newton"));
+    assert_eq!(none.tree.content_hash(), lagged.tree.content_hash());
+    assert_eq!(none.to_toml(), lagged.to_toml());
+    assert!(!none.to_toml().contains("destruction"));
+    assert_ne!(none.tree.content_hash(), newton.tree.content_hash());
+    let read = Case::parse_toml(&newton.to_toml()).unwrap();
+    assert_eq!(read.tree.get(KEY).unwrap(), serde_json::json!("newton"));
+}
+
+#[test]
+fn k1_the_key_reaches_the_model_and_keeps_the_solution() {
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let (none, lagged, newton) = (nutilda("", 5).0, nutilda("lagged", 5).0, nutilda("newton", 5).0);
+    assert_eq!(bits(&none), bits(&lagged));
+    let early = largest(&newton, &none);
+    let ((a, ca), (b, cb)) = (nutilda("newton", 4000), nutilda("", 4000));
+    let end = largest(&a, &b);
+    println!("K1: difference after 5 iterations {early:.2e}, converged ({ca}, {cb}) {end:.2e}");
+    assert!(early > 1e-6 && ca && cb && end < 1e-6);
+}
+
+#[test]
+fn k1_another_model_refuses_it() {
+    let e = format!("{:?}", channel("k_epsilon", &sa("newton"), 5).semantic_errors());
+    assert!(e.contains(KEY), "{e}");
+}
