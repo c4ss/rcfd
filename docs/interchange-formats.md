@@ -86,6 +86,8 @@ the layer the CGNS reader of ADR 1210 builds on; cases, commands and imports use
   set that was never written reads as the data set's fill value (messages 0x05, then 0x04), or zeros where none is
   defined; a data set with such chunks above 2^30 bytes is refused (ADR 1239). A contiguous data set whose storage was
   never allocated (an undefined address, layout message versions 2 to 4) reads the same way, with the same bound (ADR 1345).
+  Zeros also stand for a fill value that the file marks as *undefined*; the HDF5 library itself gives no value there
+  (ADR 1491).
 * **Refused, with the specification section in the message.** Any other filter; filtered fractal heaps; variable-length,
   compound, array, enumerated, reference, opaque, bit field, time and complex types; shared messages; external data
   files; virtual data sets; an undefined address in a version 1 layout message; soft and external links when followed. Every address and

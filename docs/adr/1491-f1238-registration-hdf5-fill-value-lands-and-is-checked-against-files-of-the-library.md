@@ -65,3 +65,34 @@ Done with the merge of `f1238-approved-row` if every row with a limit is met. Pa
 ## Not covered
 
 Files of other writers, or of other versions of the library; a data set with external files; the fill value write time, which the reader does not use; writing.
+
+## Addendum 1: results (2026-12-24)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| L1 | 18 of 18 equal | 18 | yes |
+| L2 | 2 of 2 | 2 | yes |
+| L3 | seven refused, two read, in each file | as stated; `large` refused too | yes |
+| L4 | the six others equal to the table | equal, in both files; `undefined`: an error, "read failed: dataset doesn't exist, no data can be read" | yes |
+| K1 | 7 of 7 | 7 | yes |
+| K2 | pass, unedited | unit tests 40, `hdf5_chunked_f014` 8, `hdf5_dense_f014` 8, `hdf5_fill_f1231` 6, `cgns_reader_f014` 9, `cgns_export_f103` 6 | yes |
+| K3 | only C8, at one row; all pass on the second branch | first branch: 10 of 11 pass, C8 has 9 of 10 rows, "unallocated contiguous storage: no error" | yes, second branch in addendum 2 |
+
+**The files.** HDF5 2.0.0 through h5py 3.16.0. The oldest format gives superblock 0, the newest superblock 3. Their hashes are in `docs/reference-data.d/1491-F-1238.part`. The unallocated data sets have layout messages of version 3 in the newest file; version 4 stands there for `chunked` alone.
+
+**Undefined, beyond the registered rows.** A second probe, a chunked data set with an undefined fill value: with no chunk written the library gives the same error. With one chunk written it reads that chunk and leaves the caller's memory for the other as it was. So the library never gives a value there. This reader gives zeros, for chunks since ADR 1239 and now for contiguous storage.
+
+**Mutations.** M1 failed L1, and C1 and C2 of ADR 1345. M2 failed C2; L1 passes with it. M3 failed C1 and R1 of ADR 1345; L1 passes with it, since the library does not write a size below that of the data. M4 failed L2 and R1. So on the library's files L1 shows the value, and only the built files of ADR 1345 show the order of the two messages and the size 0.
+
+**Not shown by a foreign file:** layout versions 2 and 4 for unallocated contiguous storage, the old fill value message on its own, and addresses of 4 bytes. ADR 1345 has them on files built from the specification.
+
+## Open questions for the maintainer
+
+1. The removal of the row "unallocated contiguous storage" of C8 (`hdf5_core_f014.rs`, commit a0d870a7b). The lead's list has it as approved on 2026-12-23, item 14. Options: (a) merge `f1238-approved-row` on that answer; (b) ask again. Recommendation: (a). The row asserts the refusal that this item removes.
+2. A fill value marked **undefined** reads as zeros, as the acceptance of F-1231 and of this item says. The library refuses, and the specification gives no value. Options: (a) keep the zeros, named in the documentation, as done; (b) refuse with an error that names IV.A.2.f, for chunks and contiguous storage alike. (b) changes the acceptance of both items and existing rows of `hdf5_fill_f1231.rs`. Recommendation: (b), as an item of its own: a reader should not invent data that its source marks as unknown. A value never set stays zero in both; there the library reads zeros too.
+
+## For the lead: roadmap entries
+
+> Status: partial until `f1238-approved-row` is merged, then done.
+
+The note is in `docs/roadmap/proposals/1491-F-1238.json`.
