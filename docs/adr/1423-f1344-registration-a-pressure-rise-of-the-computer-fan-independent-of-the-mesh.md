@@ -245,3 +245,57 @@ The orders are far below 1 for a scheme that should come near 2. The steps hardl
 | MU1, MU2, MU3 | the test must fail | caught on Windows and Linux | caught |
 
 **What was expected and what came.** I gave 55 % that the total rise meets 3 %; it misses by far. I expected the torque and the efficiency to meet it; both miss. W1 was expected below 2 % and goes to 3.6 %. The old family S1 to S3 looked better in the torque (1.6 %) only because its course turned back.
+
+## Addendum 3 (2026-12-24): step 3, the cause, and the decision
+
+Hosted run 51563610555, two jobs at a time, the binary of the runs N1 to N4 (sha256 `0b205960...`). All three settled at 3000 iterations; the mass balance is at most 3e-13, nothing flows back.
+
+| Run | Refined against N2 | Cells | Angle, skewness | Total rise [Pa] | Static rise [Pa] | Torque [N m] | Efficiency | False part |
+|---|---|---|---|---|---|---|---|---|
+| NX | along the flow | 119100 | 53.67, 1.39 | 51.246 | 11.827 | 0.0130338 | 0.8138 | 1.22 % |
+| NY | across the passage | 102864 | 54.24, 2.28 | 52.036 | 12.255 | 0.0132128 | 0.8151 | 1.22 % |
+| NZ | along the span | 108619 | 54.24, 1.52 | 50.849 | 11.425 | 0.0130506 | 0.8065 | 1.43 % |
+
+**K1**, share of the change from N2 to N3:
+
+| Run | Total rise | Efficiency | Static rise | Torque |
+|---|---|---|---|---|
+| NX | +0.54 Pa, 33 % | +0.0072, 56 % | 41 % | 10 % |
+| NY | +1.33 Pa, **80 %** | +0.0086, 66 % | 78 % | 93 % |
+| NZ | +0.15 Pa, 9 % | -0.0001, -1 % | 7 % | 18 % |
+| Sum | 121 % | 122 % | 126 % | 121 % |
+
+**The direction across the passage is named as the cause**: its share of the total rise is above one half and the largest. The three together give a fifth more than N3. What is left, about -20 %, is the finer wall (first cell, layers, growth), which only N3 has, and what the directions do to each other; the runs do not tell these apart.
+
+**Decision by the rule: partial.** G1 and G2 are missed, and B1 on N1. K1 names the cause.
+
+| Expected | Came |
+|---|---|
+| the total rise meets 3 % (55 %) | 35 % |
+| if it fails, the direction across the passage or along the flow | across the passage, along the flow second |
+
+**What it means for the default fan.** The four quantities still climb at 618552 cells. No mesh used so far, M of ADR 1397 with 102420 cells included, gives a pressure rise, a torque or an efficiency to design from. From M-outlet (`offset_seam`) to N4 the total rise is 7.8 % higher, the static rise 2.5 Pa, the torque 3.7 %. NY reaches with 102864 cells nearly what N3 gives with 217576 (52.0 against 52.4 Pa), so extra cells pay most there.
+
+**Beside F-1351** ([ADR 1427](1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md)): the pressure rise of the small fan does not converge either, with `upwind`; there the torque does. Two fans and two schemes, so the outcome is not a peculiarity of one of them; that the cause is the same has not been tested.
+
+**Not proven.** That the values converge at all, and to what. That more cells across the passage remove the dependence: only one step was made, from 14 to 20. Whether `n_side` or `n_core`, the cells over the thickness of the blade in the tip gap, does it, for NY changes both. The effect of the wall alone: y+ falls from 6.6 to 3.7 at most over the family, and the automatic wall treatment may change with it. The runs use `offset_seam_refinable`, as registered before [ADR 1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) recommended `offset_seam_settled`; on one mesh of the small fan the two agree to 0.02 %. One operating point, one passage, steady. No validation: this fan was never measured.
+
+**Disclosed.** NX, NY and NZ ran on two kinds of processor (Intel Xeon 6975P-C, AMD EPYC 9V74). The artifacts expire 14 days after the runs; a copy lies in the scratch folder.
+
+Size (actual): partial; 3; 3; 1; 300000
+
+The last value is an estimate; the agent has no counter.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1423-F-1344.json`, one follow-up.
+
+> ADR 1423, 2026-12-24, partial: the pressure rise of the default 120 mm fan (0.065025 m^3/s, 3000 rpm, tvd_minmod, radial_equilibrium_outlet) is not independent of the mesh to 3 percent. Four meshes of offset_seam_refinable, ratio 1.414, also at the wall, 26645, 77316, 217576 and 618552 cells, all settled: total rise 49.78, 50.70, 52.37, 53.89 Pa; static rise 10.40, 11.34, 12.52, 13.41 Pa; torque 0.013049, 0.013011, 0.013229, 0.013446 N m; efficiency 0.790, 0.807, 0.819, 0.830. Index on the finest: total rise 35 percent, torque without bound because its steps do not fall, efficiency 5.6 percent, static rise 3.6 Pa (limit 2.08). The cause is named by runs with one change each: the cells across the passage (n_side, n_core) give 80 percent of the step from the second to the third mesh in total rise, along the flow 33, along the span 9. The false part of the torque is 2.07 percent on the coarsest mesh (limit 2) and 0.71 on the finest. Stated beside it: three meshes of offset_seam, a second scheme (linear_upwind, total rise +2.0 percent) and the new outlet (static rise +3.6 Pa on one mesh). docs/fan-flow.md has the table. No validation.
+
+> Gap: The pressure rise, torque and efficiency still climb at 618552 cells: index 35 percent for the total rise, no bound for the torque, 5.6 percent for the efficiency, 3.6 Pa for the static rise (limits 3 percent and 2.08 Pa). The direction across the passage is named as the main cause; it has not been shown that refining it removes the dependence. The false part of the torque misses 2 percent on the coarsest mesh.
+
+> How many cells across the passage the default 120 mm fan needs, with the wall layers and the tip gap refined on their own. Every limit not stated here is registered in the ADR before the run. The default fan at 0.065025 m^3/s and 3000 rpm with tvd_minmod and radial_equilibrium_outlet, as in ADR 1423, on mesh N2 with offset_seam_settled: n_side is raised alone in at least three steps of one ratio up to four times its count, n_core alone in two steps, and the first cell with n_bl and growth alone in two steps. For each it is stated whether the run settles, with total and static rise, torque, efficiency, largest angle and skewness. It is said at which n_side the total rise and the torque change by less than 1 percent per step, or that they do not; which of the three carries the rest; and where in the passage the flow changes, from the radial distribution of axial and tangential velocity behind the blade and the torque per span. A set of counts for a family that is refined to the need of each direction is recommended, or it is said why none can be. No validation: no measured data of this fan exist.
+
+## Open questions for the maintainer
+
+None.
