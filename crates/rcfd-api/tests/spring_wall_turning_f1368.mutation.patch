@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test spring_wall_turning_f1368 v_matched_layer_that_turns_with_the_mesh_warns
+diff --git a/crates/rcfd-api/src/sponge_opts.rs b/crates/rcfd-api/src/sponge_opts.rs
+index 66f772859..4c340a1e3 100644
+--- a/crates/rcfd-api/src/sponge_opts.rs
++++ b/crates/rcfd-api/src/sponge_opts.rs
+@@ -118,7 +118,7 @@ pub(crate) fn check_frame(case: &Case, at: &str, owner: &str, refused: &str, out
+ /// angle that is not a plain number, and it moves the patch.
+ pub(crate) fn turning_matched(case: &Case) -> Vec<String> {
+     let angle = get_s(case, "dynamic_mesh.rotation_angle_expression");
+-    let turns = !angle.trim().is_empty() && angle.trim().parse::<f64>().is_err();
++    let turns = angle.trim().parse::<f64>().is_err();
+     if !(turns && crate::dynmesh::enabled(case) && get_s(case, "solver.algorithm") == "compressible") {
+         return Vec::new();
+     }

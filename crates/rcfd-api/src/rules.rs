@@ -608,6 +608,11 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::level::diagnostics(case));
     mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     mt.extend(crate::turbulence_range::unlimited_scheme(case).map(unlimited_turbulence_rule));
+    mt.extend(
+        crate::sponge_opts::turning_matched(case)
+            .into_iter()
+            .map(turning_sponge_rule),
+    );
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -680,6 +685,23 @@ fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
              other the drag changed by 48 %"
         ),
         fix: Some(json!({"path": "turbulence.convection", "value": "tvd_van_leer"})),
+    }
+}
+
+/// SV312 (F-1368, ADR 1452 D2), emitted by code from the case alone: a matched sponge layer in front of `patch` turns with the mesh.
+fn turning_sponge_rule(patch: String) -> RuleDiagnostic {
+    let path = format!("boundaries.{patch}.sponge_form");
+    RuleDiagnostic {
+        id: "SV312".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: path.clone(),
+        message: format!(
+            "{path} = \"matched\" on a mesh that turns (dynamic_mesh.rotation_angle_expression): the matched layer keeps the \
+             normal it has at the start, so it is no longer matched once the mesh has turned; how much it then reflects, and \
+             whether it stays stable, was not measured (ADR 0344); set {path} = \"plain\", which has no direction"
+        ),
+        fix: Some(json!({"path": path, "value": "plain"})),
     }
 }
 

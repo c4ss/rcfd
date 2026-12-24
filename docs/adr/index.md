@@ -1161,7 +1161,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1454](1454-f793-registration-a-record-written-after-the-tests-is-not-their-primary-adr.md) | F-793 registration: a record written after the tests is not their primary ADR | REGISTERED | 2026-12-24 | 1 | F-793 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
-## Records with no item in the file name (307)
+## Records with no item in the file name (308)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1470,5 +1470,6 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 |  |
 | [1450](1450-f1366-registration-a-fan-goes-to-the-other-system-with-its-mesh-file.md) | F-1366 registration: a fan goes to the other system with its mesh file | REGISTERED | 2026-12-24 | 1 |  |
 | [1451](1451-f1367-registration-the-studio-says-that-a-run-diverged.md) | F-1367 registration: the Studio says that a run diverged | REGISTERED | 2026-12-24 | 1 |  |
+| [1452](1452-f1368-registration-spring-wall-on-a-turning-face-and-under-oblique-waves-on-a-moving-mesh.md) | F-1368 registration: the mass-spring-damper wall on a turning face and under oblique waves on a moving mesh | REGISTERED | 2026-12-24 | 1 |  |
 | [1456](1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md) | F-1369 registration: the lists of sessions and runs say diverged | REGISTERED | 2026-12-24 | 1 |  |
 | [1461](1461-f1371-registration-the-gates-format-step-in-batches.md) | F-1371 registration: the gate's format step in batches | REGISTERED | 2026-12-24 | 1 |  |

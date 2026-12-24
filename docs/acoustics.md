@@ -249,8 +249,14 @@ acceleration: `m (dv/dt + n . dw/dt) + r v + k xi = p_face - p`. The mesh moves 
   plain sponge; free heavy plates stay in the lab within `5.2e-14` while their faces shake; the sound of a wall whose
   support is shaken at the resonance is within 0.08 percent and `1.3e-3` rad of linear theory; without mass and spring the
   wall is the impedance boundary, bit for bit.
-* Limits: a face that turns is derived but not checked, and the centrifugal force `m W^2 xi` on the plate is left out; the
-  displacement is small against the cell; not with layering or remeshing.
+* A face that turns at the rate `W` (F-1368, [ADR 1452](adr/1452-f1368-registration-spring-wall-on-a-turning-face-and-under-oblique-waves-on-a-moving-mesh.md)):
+  the plate slides along the turning normal and takes the centrifugal force `m W^2 xi`, so the spring acts with `k - m W^2`; with
+  `W^2 > k/m` the plate runs away. Checked: a heavy plate on a turning rod within
+  `2.8e-8` of the closed form, on an oscillating face within `9.8e-6` with order 2.01, and a turning vessel at its
+  equilibrium within `3.8e-4`. An oblique wave at 30 degrees is reflected on a mesh that moves with the gas as at rest,
+  within `6.7e-7`.
+* Limits: the force of the guide along the face is not given; the displacement is small against the cell; not with layering
+  or remeshing.
 
 ## Sponge layer of the compressible solver (F-331, ADR 0237)
 

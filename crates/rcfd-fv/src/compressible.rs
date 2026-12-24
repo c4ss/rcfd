@@ -473,7 +473,8 @@ impl CompressibleSolver {
 
     /// The inertia of the frame (F-1354, ADR 1432 DR3): the mesh moves with one velocity per step, `w` per boundary face at
     /// the face centre. Where it differs from that of the last step the plate does not follow the jump, so its velocity
-    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step the plate starts with its face.
+    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step the plate starts with its face. Called on
+    /// the geometry before the step: the plate slides along the normal it has at the jump (F-1368, ADR 1452 DR2).
     fn msd_frame_jump(&mut self, w: Vec<Vec3>) {
         let n_int = self.geom.n_internal;
         let sf = self.geom.mesh.face_area_vectors();
@@ -491,7 +492,7 @@ impl CompressibleSolver {
     /// Set the frame of the mass-spring-damper walls on a moving mesh (F-1354, ADR 1432 D1). With
     /// [`MsdWallFrame::StaticMesh`] (the default) [`Self::step_ale`] refuses a wall; with [`MsdWallFrame::AttachedToMesh`]
     /// spring and damper are fixed to the moving face, the state `[xi, v]` of [`Self::msd_wall_state`] is relative to it, and
-    /// the plate feels the acceleration of the face. The setting is kept across [`Self::set_msd_wall`].
+    /// the plate feels the acceleration of the face, also where the face turns (ADR 1452). The setting is kept across [`Self::set_msd_wall`].
     /// [`Self::replace_mesh`] refuses a wall in both frames.
     pub fn set_msd_wall_frame(&mut self, frame: MsdWallFrame) {
         self.msd_frame = frame;
@@ -510,14 +511,16 @@ impl CompressibleSolver {
     }
 
     /// [`Self::msd_faces`] with the normal mesh speed `wn` of every face (F-1354, ADR 1432 DR2): the wall meets the gas as
-    /// it is seen from the face, `xi` and `v` are relative to the face, and the face state is given in the lab frame.
+    /// it is seen from the face, `xi` and `v` are relative to the face, and the face state is given in the lab frame. Beside
+    /// `wn` stands `W^2` of every boundary face, the square of the rate at which its normal turns: a plate with a mass takes
+    /// the centrifugal acceleration `W^2 xi` (F-1368, ADR 1452 DR1).
     #[allow(clippy::type_complexity)]
     fn msd_faces_moving(
         &self,
         u: &[Cons],
         xi: &[f64],
         v: &[f64],
-        wn: Option<&[f64]>,
+        moving: Option<(&[f64], &[f64])>,
     ) -> Result<(Vec<Option<Prim>>, Vec<f64>, Vec<f64>)> {
         let mesh = &self.geom.mesh;
         let n_int = self.geom.n_internal;
@@ -543,7 +546,7 @@ impl CompressibleSolver {
                 }
                 let b = f - n_int;
                 let n = vec3::unit(sf[f]);
-                let w = wn.map(|w| w[f]).filter(|&w| w != 0.0).map(|w| vec3::scale(n, w));
+                let w = moving.map(|m| m.0[f]).filter(|&w| w != 0.0).map(|w| vec3::scale(n, w));
                 let seen = match w {
                     Some(w) => Prim {
                         u: vec3::sub(q.u, w),
@@ -565,6 +568,9 @@ impl CompressibleSolver {
                 faces[b] = Some(r.face);
                 xd[b] = r.xi_dot;
                 vd[b] = r.v_dot;
+                if let Some((_, turn)) = moving.filter(|_| wall.m > 0.0) {
+                    vd[b] += turn[b] * xi[b];
+                }
             }
         }
         Ok((faces, xd, vd))
@@ -1071,11 +1077,23 @@ impl CompressibleSolver {
                 .map(|f| vec3::scale(vec3::sub(c_new[f], c_old[f]), 1.0 / dt))
                 .collect()
         });
-        self.geom = new_geom;
-        self.ls_inv = ls_inverse(&self.geom);
+        // F-1368 (ADR 1452 DR3): the square of the rate at which the normal of each boundary face turns over the step
+        let turn: Vec<f64> = if self.msd.is_some() {
+            let (s_old, s_new) = (old.face_area_vectors(), new_geom.mesh.face_area_vectors());
+            (self.geom.n_internal..s_old.len())
+                .map(|f| {
+                    let d = vec3::scale(vec3::sub(vec3::unit(s_new[f]), vec3::unit(s_old[f])), 1.0 / dt);
+                    vec3::dot(d, d)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         if let Some(w) = face_velocity {
             self.msd_frame_jump(w);
         }
+        self.geom = new_geom;
+        self.ls_inv = ls_inverse(&self.geom);
         let sf = self.geom.mesh.face_area_vectors();
         let wn: Vec<f64> = (0..w.len())
             .map(|f| w[f] / (dt * vec3::norm(sf[f]).max(1e-300)))
@@ -1118,7 +1136,7 @@ impl CompressibleSolver {
                      c: f64|
          -> Result<StageOut> {
             let walls = if self.msd.is_some() {
-                Some(self.msd_faces_moving(u_prev, &x_prev[0], &x_prev[1], Some(&wn))?)
+                Some(self.msd_faces_moving(u_prev, &x_prev[0], &x_prev[1], Some((&wn, &turn)))?)
             } else {
                 None
             };
