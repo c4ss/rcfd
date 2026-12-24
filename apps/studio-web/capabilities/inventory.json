@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 224,
-    "case_key": 1077,
+    "case_key": 1078,
     "monitor_format_key": 6,
-    "total": 1513
+    "total": 1514
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -693,6 +693,7 @@
     {"id":"case:dynamic_mesh.remeshing.h0","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:dynamic_mesh.remeshing.improvement_collapse","kind":"case_key","source":"settings.schema","type":"string","enum":["cavity_edges","made_edges"]},
     {"id":"case:dynamic_mesh.remeshing.limit_face_angle","kind":"case_key","source":"settings.schema","type":"boolean"},
+    {"id":"case:dynamic_mesh.remeshing.long_edge_split","kind":"case_key","source":"settings.schema","type":"string","enum":["midpoint","absorbing"]},
     {"id":"case:dynamic_mesh.rest_patches","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:dynamic_mesh.rotation_angle_expression","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.rotation_axis","kind":"case_key","source":"settings.schema","type":"array"},
