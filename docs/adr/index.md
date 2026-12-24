@@ -111,7 +111,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1159](1159-f221-registration-the-surviving-mutations-on-the-current-head.md) | F-221 registration: the surviving mutations MU3 and MU6 on the current head | REGISTERED | 2026-12-16 | 2 | F-221 | partial |
 | [1429](1429-f330-registration-case-keys-of-the-impedance-boundary-sponge-and-spring-wall.md) | F-330 registration: case keys for the compressible impedance boundary, the sponge layer and the mass-spring-damper wall | REGISTERED | 2026-12-23 | 1 | F-330 | todo |
 
-## Multiphase and particles (18)
+## Multiphase and particles (19)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -133,6 +133,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 | [1479](1479-f1228-registration-the-variable-density-solver-on-the-thin-wedge.md) | F-1228 registration: the variable-density solver on the thin wedge |  |  | 1 | F-1228 | todo |
 | [1482](1482-f1227-registration-cost-of-the-cavitation-re-linearisations.md) | F-1227 registration: the cost of the cavitation pressure re-linearisations on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1227 | todo |
+| [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | todo |
 
 ## Moving meshes, rotors and coupling (162)
 

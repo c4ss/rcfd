@@ -106,3 +106,69 @@ Both first runs stay recorded as missed on defective set-ups; by the decision ru
 With amendment 2 `simple` with the option meets S2 (1.97e-3) at height 0.1 and misses S1: 5000 iterations without `tolerance_u`. At height 0.01 it converges in 1339. A comparison that was not registered (2000 iterations, library level): the velocity stands still, its change per iteration is 3e-10 at iteration 1000 and 1e-14 at 2000, and the pressure residual is 3e-10, while `res_u` stays between 1e-1 and 4e-3. `res_u` is the largest of three residuals, each over its own component's scale, and the axial velocity of this flow is zero: its residual is rounding error over rounding error. `corrected` at height 1, where the layer is not thin, shows the same (8e-3 at iteration 2000). So the row measured noise.
 
 S1 is repeated for `simple` with `solver.residual_norm = "scaled"`, which exists for this and takes one scale for all components. `simplec`, the tolerances, the cap and the limits are unchanged. The run under amendment 2 stays recorded as missed. This is the last repeat of S: if it misses, S1 is missed.
+
+## Addendum 1 (2026-12-24): the results
+
+**With `per_component` the thin layers that ran away or were braked are right in all three kernels, and nothing changes where the diagonals are equal.** The default keeps its bits.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| B | finite, `<= 1` | both angles finite, 0.040 | yes |
+| T | `<= 2.35e-2` | annulus 1.54e-2, sector 1.62e-2 | yes |
+| Tc | `> 0.5` | 1.69 | yes |
+| S1 | converged within 5000 | `simplec` 531, `simple` 716 iterations (amendments 2 and 3) | yes |
+| S2 | `<= 1e-2` | 1.97e-3 both | yes |
+| V | finite, `<= 1` | 200 steps, 0.030 | yes |
+| Vc | fails before step 200 | stopped at step 1 | yes |
+| H | `<= 1e-8` | `simple` 6.2e-12, `simplec` 4.7e-12 (amendment 1), `piso` 7.3e-13 (amendment 2) | yes |
+| Q | `<= 1e-10` | at most 1.7e-14 | yes |
+| Xa | `<= 1e-10` | 5.6e-16 | yes |
+| Xb | `<= 1e-2` | 3.6e-3 | yes |
+| Xc | `<= 1.25` | 1.000, 0.999 | yes |
+| F1, F2 | converges; `<= 1.25` | 356 and 356 iterations | yes |
+| F3 | `<= 1e-2` | 8.7e-15, 0 | yes |
+| R | located, named | 11 of 11 | yes |
+| D | pass | pass | yes |
+| Dq | equal bits | all 8 hashes equal to those of the base library | yes |
+| E | no new failure | `rcfd-fv` 1460 passed, 0 failed; `rcfd-api` 2960 passed, 0 failed (whole suites) | yes |
+
+**First runs, missed on set-ups corrected by amendment**: H `simplec` 0.88; H `piso` 2.4e-6; S1 `simple` non-finite, then 5000 iterations with a velocity that stands still.
+
+**S3**, printed; "error" is the largest velocity error over the wall speed, 5000 iterations unless converged. `simple` here with amendment 2's relaxation and the reference norm.
+
+| Kernel, height | `averaged` | `corrected` | `per_component` |
+| --- | --- | --- | --- |
+| `simplec`, 0.1 | 0.33, not converged | 2.0e-3, not converged | 2.0e-3, 531 iterations |
+| `simplec`, 0.01 | 2.0e4 | 1.9e4 | 2.0e-3, 359 iterations |
+| `simple`, 0.1 | 0.52, not converged | 2.0e-3, not converged | 2.0e-3, not converged in this norm |
+| `simple`, 0.01 | 0.90, not converged | 2.7e3 | 2.0e-3, 1339 iterations |
+
+**O**, printed: the thin layer turned by 45 degrees runs away at step 8 without the option and stays finite for 200 steps with it, as the plain one does. The registration expected less help there. This is the variable-density kernel, which closes oblique planes; the other kernels need F-1333's key first.
+
+| Mutation | Caught by |
+| --- | --- |
+| M1 the key does not reach PISO | T annulus 1.69, sector 1.77; Xb |
+| M2 SIMPLE keeps the averaged face coefficients | S1 `simplec`, error 6e3 |
+| M3 PISO keeps `HbyA_k = H_k/a_p` | T annulus 1.69, sector 1.77; Xb |
+| M4 the refusals are not made | R |
+
+Runs: hosted run 51580754487 on `windows-latest`, code of commit dc0e37ed1. After it one line of the pressure-lag estimate was rewritten for clippy, with the same meaning, and the base was merged; the selected gate 51615517095 at commit 3fd8707bf then ran both test files of this item, `wedge_density_f1228`, `varden_ideal_hash`, `baseline_hashes`, `motion_mesh_bits_f1065` and 17 files that use the estimate: 150 passed, 0 failed. The two suites as a whole and the mutations were not run again. The first runs, S3 and the comparisons of the amendments ran on a local Windows machine; a local repeat of S under amendment 3 was stopped while it compiled, when tests moved to hosted machines, and the hosted run took its place.
+
+### What is not proven
+
+- The pressure-lag estimate of PISO uses the option's coefficients, but no row measures it where the diagonals differ.
+- `[dynamic_mesh]`, mixing planes, turbulence, energy and scalars with the option in a thin layer; `pimple` there only through the variable-density kernel; a restart in the middle of a run.
+- The mean-velocity driver takes the diagonal along its direction; not measured.
+- Real thin wedges in PISO and SIMPLE: their planes are oblique, which is F-1333 and F-1226.
+
+Verdict: **done**. Every row that has a limit is met and every mutation is caught.
+
+Size (actual): done; 0; 3; 0; not measured
+
+### For the lead: roadmap entries
+
+> Note: ADR 1506, 2026-12-24, done. solver.component_diagonal = "per_component" (library: per_component_rau) couples each velocity component to the pressure with its own momentum diagonal in simple, simplec, piso, pimple and variable density, on fixed and sliding meshes. The default keeps its bits. ADR 1233's sliding annulus and sector at dt 0.01 give the Couette torque to 1.5 % and 1.6 % (limit 2.35 %; the default is 169 % too high); B2 and B10 stay finite; a steady annulus of height 0.1 converges in simplec, where the other two values do not. The shipped fan sector takes the same 356 iterations and gives the same result, a transient box the same to 6e-16. Three set-ups of the registration were corrected by amendments; the first runs are recorded as missed. Refused by name: coupled, compressible, fractional step, VOF, overset, adapt, cosim, components, consistent correctors, step-consistent Rhie-Chow, variable density with gravity.
+
+Follow-up `simplec-body-force-rest`, "simplec with a body force comes to rest", deps F-1234:
+
+> Every limit not stated here is registered in the ADR before the run. Measured in ADR 1506, with the default as with the new value: in a closed box of 8 x 8 cells with walls all round and a constant body force, SimpleSolver with simplec keeps a speed of 0.73 sqrt(g L) after 300 iterations and 0.28 after 3000 unless wall_pressure_trapezoid is on; with it the speed is 1.2e-14. It is shown which case files reach simplec with a body force without that switch (buoyancy, physics.body_force, a momentum UDF), with the error of one shipped or tested case of each kind; then a case key, a set-up warning, or the switch for those cases as a question to the maintainer. Defaults keep their bits.
