@@ -105,3 +105,20 @@ No test runs on the shared machine. All rows but Z run hosted, on Windows, by `g
 - Agreement with a measured rotor or stage (F-126), viscosity, turbulence, tip gaps (a wall at rest that is not of revolution inside the zone), one passage between periodic patches (the solver has none; a row is meshed over the full circle), transient runs, moving meshes, supersonic flow through the plane.
 - Reports of force and moment stay refused with this solver, so the torque of the row is not a report; it follows from the total enthalpy.
 - A flow that is not symmetric about the axis across the edge of the zone is the frozen-rotor approximation, as for the incompressible zone.
+
+## Amendment 1 (2026-12-24, after run 51635576033, before any corrected run)
+
+Run 51635576033 (commit e925f2978) met A1, W1, W2, B1 to B4, P1, P2, P3, R1, R2, X1, K1 and K2. It missed **P4**: the angular and radial momentum of a band agree to 2.3e-12 and 4.9e-14, but the normal momentum is 4.36e-4 apart (limit 1e-8).
+
+The registration is wrong there, not the plane. The two sides of P are polygons of 72 and 60 sides, so the area of a band differs, by `1 - (1 - (2 pi/60)^2/6)/(1 - (2 pi/72)^2/6)` = 5.6e-4. The step between them is a wall under pressure, and by ADR 1483 DR4 the plane passes `I2' = I2 + p_m (A' - A)`, not `I2`. N3 of ADR 1483, from which P4 takes its scale, had 24 cells on both sides, where the step is zero. With `p` 1e5 against `p + rho u^2` of about 1.3e5 the force is 4.3e-4 of `I2`, the size of the miss.
+
+- P4 stays missed. It becomes the ignored test `p4_normal_momentum_without_the_step_known_miss`, with its limit.
+- New row, one run:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P5 P: normal momentum of each band of the downstream side against that of the upstream side with the force `p_m (A' - A)` of the step, over the latter; `A`, `A'` from the area vectors, `p_m` the mixed-out pressure on the upstream side's own area (`average_gas`, `pass_gas`; not `step_force`) | `<= 1e-8` | tolerances.md, same discrete problem by two routes; ADR 1483 DR4 | 1e-11 | 1000 | code verification |
+
+The test of P then asserts P1, P2, P3, P5 and the angular and radial part of P4. No code of the solver or the case changes. The gate log holds no output of a test that passed, so the run of P5 repeats both files and prints their numbers; the verdict of the other rows is that of run 51635576033.
+
+The decision rule stays: with P4 missed, the item is partial by its letter.
