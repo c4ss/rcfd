@@ -84,7 +84,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   default it acts on internal faces only; the opt-in `PimpleSettings::coupled_ddt_correction` (F-754, ADR 0675; default
   `false`) gives the coupled pairs the same term with the partner cell (its old velocity rotated by `R`) and the pair mean of
   `rAU`. With `ddt_correction` on, the channel stays within `5.6e-15 U_ref` of its twin and the sector within `7.1e-15` of
-  its annulus over 200 steps; without the opt-in they miss by up to `1.4e-5` and `9.4e-5`. The default is unchanged. Since
+  its annulus over 200 steps; without the opt-in they miss by up to `1.4e-5` and `9.4e-5`. The default is unchanged.
+  On a periodic box of vortices the opt-in also restores the second order in time of BDF2 (F-1391, ADR 1497). Since
   F-757 (ADR 0687) the same opt-in acts in the fractional step with `fractional_step_consistent` (the pair-harmonic `Gamma`
   of ADR 0356's carried-defect flux), checked on the channel's meshes together with the opt-in
   `fractional_periodic_implicit` (the implicit periodic partner of the fractional predictor), and the PISO term is checked
