@@ -93,3 +93,14 @@ Size (agent): done; 0; 0; 0; 200000
 ## Not covered
 
 `simple`, `piso` and `pimple` of constant density, a case key (F-1234); gravity with the option; the compressible mode with the option beyond the unchanged defaults; meshes finer than nr 16.
+
+## Amendment 1 (2026-12-24, before the runs it governs)
+
+Seen so far: parts A and B and the four mutations. Z and T are missed on the base, because by step 2 its flow is a thousand times faster than the inflow both are measured by (figures in the addendum). They stay missed. Two rows are added, on a flow that stays bounded:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| Z2 | the option, both angles, steps 1 to 200: flux through the three planes over inflow | `<= 1e-14` | as Z | 1e-16 | 100 | code verification |
+| T2 | the option, both angles, steps 1 to 200: change of T over 300 K, of density over 1000 | `<= 1e-6` | as T | 1e-9 | 1e3 | code verification |
+
+They do not replace Z and T in the decision rule.
