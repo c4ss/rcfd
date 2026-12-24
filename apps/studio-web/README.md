@@ -1443,6 +1443,10 @@ A close that would lose case-editor changes not saved asks first, with F-829's d
   from the engine and asks by the system's dialog: Wait (Load the window again after a crash), Save and close, Close and
   lose them. A page that is free again takes the dialog away and asks by itself; a further close asks again. A case
   whose changes cannot be read (the engine refuses, or does not answer within 5 s) is listed as such, never passed over.
+- When the page has crashed (F-1402, ADR 1514; `src/main/coreDump.ts`): the same dialog comes at once, not only at a
+  close. On Linux the kernel's line `CoreDumping` of the renderer is read once a second, because Electron is told of the
+  crash only when the core dump is written, which took 3.5 minutes. Nothing ends the dump but the choice to load the
+  window again. Tests: `tests/e2e/crash-notice-f1402.spec.ts`, `tests/unit/core-dump-f1402.spec.ts`.
 - The words name what is lost: the title (`Close cases/cavity-re100.toml with 1 change not saved?`, `Close <project>
   with ...`, `Close rcfd Studio with ...`) and each file with its count and its first four setting paths. The panel is
   an exception surface (G22: a loss speaks), so no word budget changes.

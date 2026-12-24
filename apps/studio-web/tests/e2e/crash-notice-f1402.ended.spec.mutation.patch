@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/crash-notice-f1402.spec.ts --project=electron -g "D3"
+diff --git a/apps/studio-web/src/main/index.ts b/apps/studio-web/src/main/index.ts
+index f0a4cefef..a068cd8db 100644
+--- a/apps/studio-web/src/main/index.ts
++++ b/apps/studio-web/src/main/index.ts
+@@ -724,6 +724,7 @@ function watchForCrash(win: BrowserWindow): void {
+     if (dumping.get(win) === pid || !isDumpingCore(pid)) return;
+     dumping.set(win, pid);
+     noticeCrash(win);
++    endDumping(pid);
+   }, DUMP_WATCH_MS);
+   contents.once('destroyed', () => {
+     clearInterval(watch);
