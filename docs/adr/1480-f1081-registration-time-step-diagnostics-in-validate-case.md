@@ -182,3 +182,11 @@ Proposed status: done.
 ## Addendum 2 (2026-12-24): a citation taken out
 
 "What was read" cited a paper by its arXiv number for the 5 degrees of TS101, with no place in it. The author of this record did not read that paper; the number was copied from the text of RP105. The citation is taken out there. The source of the limit in this record is F-1033's rule RP105, and the limit is unchanged. The message of TS101 still names the paper and the section, word for word as RP105's message does; that reference is F-1033's reading, not checked again here.
+
+**The proposed status of addendum 1 was wrong.** The decision rule asks for B1, and B1 does not hold while `e1` fails: the item is partial until question 1 is answered and `e1` passes. The amendments stand in the way of a proposal "done" as well (`scripts/apply_proposals.py check`); the lead decides that by the registered rule.
+
+### For the lead: roadmap entries, in place of those of addendum 1
+
+Proposed status: partial. Gap: The registered row B1 does not hold yet: e1 of inertia_inside_project_f1261 holds the digest of whole validate_case replies that now also have a true TS103 and TS104, and waits for the maintainer's answer to question 1 of ADR 1480.
+
+> ADR 1480, 2026-12-24, partial: validate_case warns of a time step that is too large for what moves, with the step that meets the limit in dt_limit. TS101 a mesh that turns more than 5 degrees a step at the largest speed that the set-up states, TS102 a spring with fewer than 20 steps per period, TS103 the same for the frequency coupled with the inertia of the fluid and for the lowest mode of a linked solid case, TS104 an explicit coupling whose inertia is below what the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors with Euler. TS104 was checked against runs on both sides of its bound. No shipped case gets a warning. BDF2 with central convection gets none before the result of F-1380. Not judged: turbulent friction, freedoms beyond the driven one, rotating frames. 9 of 9 mutations caught.
