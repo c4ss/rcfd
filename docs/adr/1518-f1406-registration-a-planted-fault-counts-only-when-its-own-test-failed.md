@@ -86,3 +86,9 @@ Actual size: done; 0; 0; 1; 16893. Decision by the rule: done when the pull requ
 ### For the lead: roadmap entries
 
 > F-1406, status done. ADR 1518, 2026-12-24, done: in pull requests and the weekly run a planted fault counts as caught only when its own test failed. For cargo the output must name that test; a build error, a missing target or another failed test is red with the reason. Other commands must name a failed test or pass without the patch. Of 276 recorded outputs one is refused (test_gate_selection_f1186, a missing Python module, installed by F-1405).
+
+## Amendment 2 (2026-12-24): the branch now starts from F-1407
+
+The lead asked for F-1406 before F-1197. Both commits were moved, before they were pushed, from be39078d5 to 0d9821724
+(`f1407-applicable-checks`). There `docs/process/agent-rules.md` is version 7 and the reading list has 16039 bytes, not 16893;
+version 8 comes with F-1197. No check or limit changes.

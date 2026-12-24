@@ -1516,4 +1516,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1516](1516-f1404-registration-the-selector-does-not-take-a-backtick-in-rust-for-a-string.md) | F-1404 registration: the test selector does not take a backtick in Rust for a string | REGISTERED | 2026-12-24 | 1 |  |
 | [1517](1517-f1405-registration-planted-faults-run-where-their-test-is-chosen-and-all-of-them-weekly.md) | F-1405 registration: planted faults run where their test is chosen, and all of them weekly | REGISTERED | 2026-12-24 | 1 |  |
 | [1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md) | F-1406 registration: a planted fault counts only when its own test failed | REGISTERED | 2026-12-24 | 1 |  |
-| [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 1 |  |
+| [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 2 |  |
