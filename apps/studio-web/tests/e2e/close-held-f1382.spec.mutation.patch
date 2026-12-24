@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/close-held-f1382.spec.ts --project=electron
+diff --git a/apps/studio-web/src/main/index.ts b/apps/studio-web/src/main/index.ts
+index e1b1b0648..6da88f082 100644
+--- a/apps/studio-web/src/main/index.ts
++++ b/apps/studio-web/src/main/index.ts
+@@ -713,7 +713,7 @@ function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void
+   setTimeout(() => {
+     for (const w of windows) {
+       if (w.isDestroyed()) continue;
+-      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) w.destroy();
++      if (unasked || !closeAgreed.has(w) || caseEditor.state().bindings.length >= 0) w.destroy();
+     }
+   }, CLOSE_ACK_MS);
+ }

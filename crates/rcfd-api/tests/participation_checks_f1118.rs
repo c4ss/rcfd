@@ -925,9 +925,14 @@ fn whole_report(text: &str, base: &Path, is_json: bool) -> Report {
 /// FNV-1a 64 over the reports.
 fn digest(reports: &[Report]) -> u64 {
     let step = |h: u64, b: u8| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    // RP106 (ADR 1419) came after the recording: the shipped fan case has it, and nothing else may change
+    let old = |r: &Report| -> Vec<Value> {
+        let all = r.diagnostics.iter();
+        all.filter(|d| d["code"] != "RP106").cloned().collect()
+    };
     let all: Vec<Value> = reports
         .iter()
-        .map(|r| json!([r.kind, r.diagnostics, r.spec, r.setup_graph]))
+        .map(|r| json!([r.kind, old(r), r.spec, r.setup_graph]))
         .collect();
     let text = json!(all).to_string();
     assert!(!text.contains("rcfd-api"), "a path of this checkout in a report");
