@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1463",
+  "item": "F-1372",
+  "base": "a4e7038bb964d573e4111717fee9b1ff13aa1790",
+  "status": "done",
+  "note": "ADR 1463, 2026-12-24, done: an Escape pressed right after a provenance number was opened by Enter or a click was lost while the popover did not have the focus yet; the popover stayed open and kept the page inert, so the next number could not take the focus (CI run 51486113861). Such an opening now holds the Escape until the dialog has the focus, as Ctrl+I has done since ADR 0845. Forced orders fail on the base and pass 10 of 10 on the branch; all provenance specs pass unedited in 6 of 6 hosted ubuntu jobs (run 51514992439).",
+  "follow_ups": []
+}
