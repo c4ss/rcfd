@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --lib triplet_pattern_gives
 diff --git a/crates/rcfd-fv/src/coupled.rs b/crates/rcfd-fv/src/coupled.rs
-index 6b41913a9..3522e2cf1 100644
+index 38a3a9f5d..dcabbf0fa 100644
 --- a/crates/rcfd-fv/src/coupled.rs
 +++ b/crates/rcfd-fv/src/coupled.rs
 @@ -232,7 +232,7 @@ impl TripletPattern {
