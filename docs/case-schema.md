@@ -3763,6 +3763,61 @@ Located errors at the key: another algorithm than `pimple`, `n_outer = 1`, varia
 18 without a tolerance, and a window above 1 with a rotation of `coupling.scheme = "implicit"` (set `outer_scale_window = 1`). At
 their defaults the keys enter neither the case hash nor the written case text, and earlier results stay bit for bit.
 
+## BDF2 with central convection (`solver.central_implicit`, F-1380, ADR 1471)
+
+`convection = "central"` and `"blended"` solve the upwind part of the convection in the matrix and add the rest from known
+velocities. With `time_scheme = "bdf2"` the first outer iteration takes these from the last two steps, extrapolated. That keeps
+second order in time, but without enough viscosity it **grows, at every Courant number**, the slower the smaller the step. More
+pressure correctors do not help. With one iteration and no viscosity a disturbance grows by up to 2 % a step at a Courant number of
+0.3 and by 15 % at 1.
+
+It does not grow while the cell Peclet number `U dx / nu` stays below this, for a uniform flow on a uniform mesh (`nu` with the eddy
+viscosity):
+
+| `n_outer` | Courant 0.1 | 0.2 | 0.3 | 0.5 | 1 | 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 210 | 56 | 28 | 13 | 6.9 | 5.1 |
+| 2 | 3800 | 580 | 210 | 67 | 22 | 12 |
+| 3 | 100000 | 6800 | 1600 | 330 | 62 | 23 |
+
+Three ways out:
+
+* `central_implicit = true` puts the central part into the matrix too. In the same flow it never grows, and second order is kept.
+* `algorithm = "pimple"` with `n_outer = 3`, `alpha_u = 1` and `alpha_p = 1`, as far as the table reaches. It costs about three times
+  the time.
+* `convection = "linear_upwind"` or `"quick"` with `n_outer = 2`. These add numerical damping, which a large-eddy simulation may
+  not want.
+
+```toml
+[solver]
+algorithm = "piso"
+convection = "central"
+time_scheme = "bdf2"
+central_implicit = true
+```
+
+**What the key costs.** Nothing in the scheme damps any more, so what grows for another reason, such as an unresolved shear layer,
+is not hidden. The momentum diagonal is smaller, so the pressure lags more and a large step needs more: with two correctors, one
+outer iteration and Euler a flow between cylinders grew at a Courant number of 7, where the default held to 21. Stay below about 3,
+or use 3 outer iterations. On periodic boxes a part of first order in time, from the face flux at the periodic faces, weighs more than
+with the default: on 32 cells the last measured order was 1.5 to 1.7 instead of 1.7 to 2.0.
+
+**Which runs of this repository are concerned** (2026-12-24):
+
+| Run | Settings | Grows? |
+| --- | --- | --- |
+| Channel LES, library test `f207_channel_les.rs` (ADR 1183, 1184) | BDF2, central, one iteration, Courant 0.6 to 1.2 | **Yes.** It stopped as diverged at step 231 on its own mesh of 128 x 64 x 32 cells and at step 299 on two coarser ones; with the key all three ran the 400 steps of the trial. Whether the profile is then right was not looked at. The long run H1 of ADR 1183 was never made |
+| Decaying turbulence, library test `f207_decaying_hit.rs` (ADR 1182) | BDF2, central, one iteration, Courant 0.29 | Not visibly. With the subgrid model, three iterations or Euler change the energy at the recorded station by 0.2 points; the miss recorded there has another cause |
+| Order case of the sliding mesh (ADR 1286, 1455) with `nu = 1e-5` | BDF2, central | **Yes** (ADR 1455); not at the viscosity of ADR 1286 |
+| Cylinder of ADR 0763, NACA 0012 at 15 and 17 degrees | BDF2, `linear_upwind`; one and three iterations | Not expected, by calculation only: `linear_upwind` grows with one iteration from a Courant number of about 1 on, above a cell Peclet number of 24, and not with two or more. The cylinder reaches 1.1 |
+| Sliding and rotor cases (`c11_sliding_annulus.toml` and the rotor rules) | Euler | No |
+| The computer fan of [fan-flow.md](fan-flow.md) and the noise estimates of [acoustics.md](acoustics.md) | steady, `tvd_minmod`; no transient fan flow is shipped | No. A transient one with BDF2 and `central` or `blended` would need one of the three ways out |
+
+The TVD schemes are treated the same way in time; their limiter bounds the growth, and they were not measured.
+
+Located errors at the key: an algorithm other than `piso` and `pimple`, a convection other than `central` and `blended`, variable
+density, VOF and `mesh.overset`. At its default the key enters neither the case hash nor the written case text.
+
 ## Co-simulation fluid participant (`[cosim]`, F-444, ADR 0380)
 
 The optional table `[cosim]` makes the case the fluid participant of a co-simulation with a structural solver

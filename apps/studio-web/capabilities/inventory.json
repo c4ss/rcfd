@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 225,
-    "case_key": 1083,
+    "case_key": 1084,
     "monitor_format_key": 6,
-    "total": 1520
+    "total": 1521
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1289,6 +1289,7 @@
     {"id":"case:solver.blend_factor","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.bulk_direction","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:solver.bulk_velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.central_implicit","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.component_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["averaged","corrected"]},
     {"id":"case:solver.compressive_k","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.consistent_correctors.body_force","kind":"case_key","source":"settings.schema","type":"boolean"},

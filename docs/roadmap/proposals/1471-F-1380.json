@@ -1,0 +1,27 @@
+{
+ "form": 1,
+ "adr": "1471",
+ "item": "F-1380",
+ "base": "f25b912a78f8afb99cae4a51aff4b60d3b86bb98",
+ "status": "done",
+ "note": "ADR 1471, 2026-12-24, done: the growth of BDF2 with central convection is the deferred part of the convection, extrapolated from the last two steps in the first outer iteration. Without viscosity it grows at every Courant number, as the third power of it; a wave in a uniform flow follows the closed form to 5e-10. Not the cause, each switched alone: the extrapolated flux, the time term of the Rhie-Chow flux, the first step after Euler. New, opt-in: solver.central_implicit (PimpleSettings::central_implicit) puts the central part into the matrix; the order case with nu 1e-5 at rest then stays bounded at Courant numbers of 1 and 1.5 (largest speed 2.73, limit 4) and the order in time is 1.96. It lowers the largest step of two correctors, and on periodic boxes the order falls to 1.5 to 1.7. The docs have the table of cell Peclet numbers and the runs concerned. Finding: the channel LES set-up of ADR 1183 stops as diverged at step 231 on its own mesh and runs on with the key; the miss of ADR 1182 has another cause. Defaults keep their bits. Three of three mutations caught.",
+ "follow_ups": [
+  {
+   "title": "Channel LES against the log law with the central convection in the matrix",
+   "deps": [
+    "F-1380",
+    "F-207"
+   ],
+   "key": "channel-les-central-implicit",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1183 (H1), whose set-up stops as diverged at step 231 (ADR 1471), is run once with solver.central_implicit or its library option, everything else as registered in ADR 1183, against the limits of H1. The recorded text of ADR 1183 stays; its test is not edited, a new one carries the setting. The result says whether the log law is met and gives the largest Courant number and speed over the run."
+  },
+  {
+   "title": "Order in time on periodic faces with the central convection in the matrix",
+   "deps": [
+    "F-1380"
+   ],
+   "key": "periodic-order-central-implicit",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. On a periodic box of 32 x 32 cells the last measured order in time of BDF2 falls to 1.5 to 1.7 with solver.central_implicit, against 1.7 to 2.0 without and 1.96 between walls (ADR 1471). The term that causes it is isolated by switching one at a time, the Rhie-Chow flux of coupled faces first. Either it is corrected behind an option to at least 1.9, or the docs name the cause. Defaults keep their bits."
+  }
+ ]
+}

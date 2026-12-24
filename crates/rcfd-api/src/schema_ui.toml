@@ -909,6 +909,10 @@ advanced = "Drives periodic channel and pipe flows only."
 [keys."solver.bulk_velocity"]
 advanced = "Drives periodic channel and pipe flows only."
 
+[keys."solver.central_implicit"]
+see = "case-schema.md#bdf2-with-central-convection-solvercentral_implicit-f-1380-adr-1471"
+advanced = "Only for central or blended convection in a time-dependent run; needed with bdf2 at low viscosity."
+
 [keys."solver.component_diagonal"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 

@@ -2374,6 +2374,8 @@ impl Simulation {
             if let Some(flags) = crate::consistent_opts::flags(case) {
                 s.set_consistent(flags);
             }
+            // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)
+            s.central_implicit = get_b(case, crate::central_opt::KEY);
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
             // ADR 1388 D1: the outer-iteration criterion (checked in `outer_opts::check`)

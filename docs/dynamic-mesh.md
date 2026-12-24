@@ -294,8 +294,9 @@ number is reached, and when the number has grown by 1.2 (at most 5 times and onc
 iterations it warns early, from about two thirds of the limit. The estimate changes no result; `solver.pressure_lag_check = "off"` switches it off.
 
 BDF2 with central convection at such a small viscosity is another matter: it grew at Courant numbers between 0.3 and 2.2, with eight
-correctors as with two, on the mesh at rest too. That is the convection with a flux from the last iteration, not the pressure, and
-**no warning sees it**. Upwind convection (tried to 12) or 10 outer iterations (tried at 3 and 6) stopped it, `linear_upwind` did not quite.
+correctors as with two, on the mesh at rest too. That is the part of the convection taken from known velocities, extrapolated in time,
+not the pressure (F-1380, ADR 1471), and **no warning sees it**. `solver.central_implicit = true` stops it; the limits and the other ways
+out are under "BDF2 with central convection" in the [case schema](case-schema.md).
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
 
