@@ -172,3 +172,14 @@ Done if every clause of A, B, C and D has its number, C1 is met (or GV answers i
 ## Not covered
 
 One vortex, one motion each, Reynolds numbers of these set-ups, no turbulence, no walls in the overlap. Parts whose holes move. Linux beyond what the tests do by themselves. The default does not change here.
+
+# Amendment 1 (2026-12-24, before any run)
+
+Two settings that the overset solver accepts are missing from the table of part B. They are added with the same checks and limits.
+
+| Row | Setting | B1 | B2 |
+|---|---|---|---|
+| 18 | `component_diagonal` | yes | yes |
+| 19 | `pressure_lag_check` with one pressure corrector | yes | yes |
+
+The error of the background alone in A2 is taken from the record of ADR 0219: 7.682e-4 at level 1 (1.0785e-3 over 1.404) and 1.930e-4 at level 2.
