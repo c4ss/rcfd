@@ -260,8 +260,9 @@ impl PimpleSolver {
             let mut x = cells;
             match &lk {
                 Some(lk) => {
-                    res_u = res_u.max(lk.residual(&sys, &x));
-                    lk.solve(&sys, &mut x, &s.momentum_solver);
+                    if let Some(r) = lk.solve(&sys, &mut x, &s.momentum_solver, true) {
+                        res_u = res_u.max(r);
+                    }
                 }
                 None => {
                     res_u = res_u.max(normalised_residual(&sys, &x));

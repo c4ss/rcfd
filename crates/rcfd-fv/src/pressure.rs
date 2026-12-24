@@ -21,12 +21,68 @@ use rcfd_linalg::{
     SolveStats,
 };
 use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
 
 thread_local! {
     // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
     // equal to its own bit for bit (the PISO correctors of one outer iteration). shortcut: the last hierarchy stays in
     // memory until the next AMG pressure solve on the thread or its end; hold it in the solver if that matters.
     static AMG_CACHE: RefCell<AmgCache> = RefCell::new(AmgCache::default());
+    // F-1225 (ADR 1462 D2): the CSR of this thread's last pressure matrix with periodic faces, under the same condition
+    static COUPLED_CACHE: RefCell<CoupledCsr> = RefCell::new(CoupledCsr::default());
+}
+
+/// The last pressure matrix with periodic faces (its LDU part and the entries of the periodic pairs) and its CSR.
+#[derive(Default)]
+struct CoupledCsr {
+    kept: Option<(LduMatrix, Vec<(usize, usize, f64)>, Rc<CsrMatrix>)>,
+    builds: usize,
+}
+
+/// The CSR of `a` with the periodic entries `extras`: the kept one when `a` and `extras` equal its own bit for bit, else a new
+/// build, which is then kept.
+fn coupled_csr(a: &LduMatrix, extras: &[(usize, usize, f64)]) -> Rc<CsrMatrix> {
+    COUPLED_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some((ka, ke, csr)) = &c.kept {
+            if same_ldu(ka, a) && same_entries(ke, extras) {
+                return csr.clone();
+            }
+        }
+        let csr = Rc::new(a.to_csr_with(extras));
+        c.kept = Some((a.clone(), extras.to_vec(), csr.clone()));
+        c.builds += 1;
+        csr
+    })
+}
+
+fn same_bits(x: &[f64], y: &[f64]) -> bool {
+    x.len() == y.len() && x.iter().zip(y).all(|(a, b)| a.to_bits() == b.to_bits())
+}
+
+fn same_ldu(x: &LduMatrix, y: &LduMatrix) -> bool {
+    let (ax, ay) = (&x.addr, &y.addr);
+    (Arc::ptr_eq(ax, ay) || (ax.n == ay.n && ax.lower == ay.lower && ax.upper == ay.upper))
+        && same_bits(&x.diag, &y.diag)
+        && same_bits(&x.lower, &y.lower)
+        && same_bits(&x.upper, &y.upper)
+}
+
+fn same_entries(x: &[(usize, usize, f64)], y: &[(usize, usize, f64)]) -> bool {
+    x.len() == y.len()
+        && x.iter()
+            .zip(y)
+            .all(|(a, b)| (a.0, a.1, a.2.to_bits()) == (b.0, b.1, b.2.to_bits()))
+}
+
+/// The matrices with periodic faces and the AMG hierarchies that the pressure solves of this thread have built so far
+/// (diagnostic, F-1225, ADR 1462 D4).
+pub fn coupled_pressure_builds() -> (usize, usize) {
+    (
+        COUPLED_CACHE.with(|c| c.borrow().builds),
+        AMG_CACHE.with(|c| c.borrow().builds()),
+    )
 }
 
 /// `f` with the hierarchy of `a` and `settings`, kept from this thread's last pressure solve where that was built from the
@@ -177,15 +233,6 @@ pub(crate) fn coupled_gamma(geom: &FvGeometry, bc: &PressureBc, gamma: &[f64]) -
         }
     }
     out
-}
-
-fn ldu_triplets(a: &LduMatrix) -> Vec<(usize, usize, f64)> {
-    let mut t: Vec<(usize, usize, f64)> = a.diag.iter().enumerate().map(|(i, &d)| (i, i, d)).collect();
-    for f in 0..a.upper.len() {
-        t.push((a.addr.lower[f], a.addr.upper[f], a.upper[f]));
-        t.push((a.addr.upper[f], a.addr.lower[f], a.lower[f]));
-    }
-    t
 }
 
 /// Boundary face values from coefficients and cell values (index `f - n_internal`).
@@ -476,10 +523,7 @@ fn solve_pressure_inner(
         if extras.is_empty() {
             crate::simple::normalised_residual(pm, p)
         } else {
-            let mut t = ldu_triplets(&pm.a);
-            t.extend_from_slice(extras);
-            let csr = CsrMatrix::from_triplets(p.len(), t);
-            crate::simple::normalised_residual_csr(&csr, &pm.b, p)
+            crate::simple::normalised_residual_csr(&coupled_csr(&pm.a, extras), &pm.b, p)
         }
     };
     for pass in 0..=ctl.non_orth_correctors {
@@ -509,10 +553,7 @@ fn solve_pressure_inner(
                 parts = Some(if extras.is_empty() {
                     crate::simple::residual_parts(&pm, p)
                 } else {
-                    let mut t = ldu_triplets(&pm.a);
-                    t.extend_from_slice(&extras);
-                    let csr = CsrMatrix::from_triplets(p.len(), t);
-                    crate::simple::residual_parts_csr(&csr, &pm.b, p)
+                    crate::simple::residual_parts_csr(&coupled_csr(&pm.a, &extras), &pm.b, p)
                 });
             }
         }
@@ -532,9 +573,7 @@ fn solve_pressure_inner(
             }
             .iterations;
         } else {
-            let mut t = ldu_triplets(&pm.a);
-            t.extend(extras);
-            let csr = CsrMatrix::from_triplets(p.len(), t);
+            let csr = coupled_csr(&pm.a, &extras);
             let dev = if ctl.linear.device == LinearDevice::Cpu {
                 None
             } else {
@@ -543,7 +582,7 @@ fn solve_pressure_inner(
             iters += match dev {
                 Some(s) => s,
                 None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
-                    cg(&csr, &pm.b, p, amg, &ctl.solver)
+                    cg(&*csr, &pm.b, p, amg, &ctl.solver)
                 }),
             }
             .iterations;
