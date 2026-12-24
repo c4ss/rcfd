@@ -57,3 +57,32 @@ maintainer. Todo if an existing test on main forbids the design.
 ## Not covered
 
 Patches without a recorded output: the first weekly run (F-1405) judges each by the new rule and names those it refuses.
+
+## Amendment 1 (2026-12-24, before any test run): an error of a script test asks for the second run
+
+Of unittest's output only `FAIL:`, a refused assertion, counts by itself. `ERROR:` does not, whatever test it names: a missing module or
+tool gives it with and without the patch, which is the fault this item is about. The command is then run again without the patch and
+must pass. This is stricter than the design above; J4 gains the case of a test that errors with the patch only (caught). The file
+`scripts/test_pr_check_shards_f1401.py`, not on main yet, plants a command that always fails and calls it caught; its command now fails with
+the patch only.
+
+## Addendum 1: results (2026-12-24)
+
+J1 to J6 and the two mutations have not run on this machine; they run in the pull request's own checks, which must be green before
+it merges.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | the first commit holds the two files alone | yes |
+| J1 to J6 | as stated | open: the pull request's self-test job | open |
+| G1 | 275 accepted, 1 not | 275 accepted, for each cargo patch by the named test; `scripts/test_gate_selection_f1186.mutation.patch` refused, its test file could not be imported | yes |
+| Q1 | none refused; no failure | none refused; 0 failures | yes |
+
+No existing test on main had to change. `scripts/test_push_main.py` (`test_verify_requires_failure_and_always_reverts`) counts any
+failure without output as caught, so `push_main.py --run` keeps the old rule; only `pr_check.py` applies the new one.
+
+Actual size: done; 0; 0; 1; 16893. Decision by the rule: done when the pull request's checks have run green.
+
+### For the lead: roadmap entries
+
+> F-1406, status done. ADR 1518, 2026-12-24, done: in pull requests and the weekly run a planted fault counts as caught only when its own test failed. For cargo the output must name that test; a build error, a missing target or another failed test is red with the reason. Other commands must name a failed test or pass without the patch. Of 276 recorded outputs one is refused (test_gate_selection_f1186, a missing Python module, installed by F-1405).

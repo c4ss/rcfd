@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1518",
+ "item": "F-1406",
+ "base": "be39078d5fc6cd30e0a6960587576e4b91e82975",
+ "status": "done",
+ "note": "ADR 1518, 2026-12-24, done: in pull requests and the weekly run a planted fault counts as caught only when its own test failed. For cargo the output must name that test; a build error, a missing target or another failed test is red with the reason. Other commands must name a failed test or pass without the patch. Of 276 recorded outputs one is refused (test_gate_selection_f1186, a missing Python module, installed by F-1405).",
+ "follow_ups": []
+}
