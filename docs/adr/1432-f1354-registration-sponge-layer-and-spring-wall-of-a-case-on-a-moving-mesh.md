@@ -96,3 +96,52 @@ The derivations of ADR 0207 (M3), 0243, 0265 and 0344, read in the repository; D
 ## Open questions for the maintainer
 
 None before the runs.
+
+## Addendum 1 (2026-12-24): results
+
+Machine: Windows, release build, two build jobs and two test threads. The rows of the two new test files ran once at dc43b0044; every row was met at the first run and there is no amendment. No row took more than two minutes, so none is ignored.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T1, T2, T3 | `<= 1e-2` | `9.379e-7` each | yes |
+| T4 `mesh_lab_memory` | `<= 1e-2` | `9.379e-7` | yes |
+| T0 | `>= 0.9` | 0.99934 | yes |
+| G six runs | `<= 1e-12` | `3.6e-14` to `2.11e-13` | yes |
+| G0 | `>= 1e-9` | 0.173 | yes |
+| F | `<= 1e-12` | `5.15e-14`, displacements up to 0.098 | yes |
+| H magnitude; phase | `<= 2e-2`; `<= 2e-2` rad | `8.0e-4`; `1.21e-3` (2.68527, -1.445234 rad) | yes |
+| H0 | `>= 0.5` | 7.06 | yes |
+| Q magnitude; phase | `<= 2e-2`; `<= 2e-2` rad | `7.0e-5`; `5.02e-3` | yes |
+| Q2 | `<= 1e-3`; `<= 1e-3` rad | `9.7e-8`; `4.1e-7` | yes |
+| B1 | bit for bit | equal, 3 schemes and 3 pairs | yes |
+| B2 | `<= 1e-12` | `6.2e-15` | yes |
+| B3 | exact | `1.200e-4` s both, CFL step `1.999e-3` s | yes |
+| R | refused, unchanged | as stated | yes |
+| W four set-ups | `<= 1e-12` | `4.4e-15`, `3.6e-15`, 0, `1.9e-14` | yes |
+| W0 | `>= 1e-9` | 0.122 | yes |
+| V | as stated | 9 bad cases at their keys, 6 good cases accepted and started | yes |
+| K | as stated | as stated; `case_hashes_w48u` unedited, passes | yes |
+| X | 0 failed, no file edited | 0 failed: `rcfd-fv` 257 passed and 70 ignored (20 binaries), `rcfd-api` 526 and 44 (49), `rcfd-cli` `docs_site`, `tree_wiring_f259`, `layering_ale_f259` 6; Studio type check and unit tests 581 passed, 29 skipped. The ignored heavy records were not run. No existing test edited | yes |
+| Z | clean | rustfmt, clippy, 547 patches with `git apply --check`, clean; the proposal check stops at `unknown-item`, because the roadmap has no F-1354 yet, and passes in a scratch clone whose base has the entry (the lead adds it and sets `base` to that commit); `process_report.py --check` names only `docs/adr/index.md` | yes |
+
+**W is not a quiet set-up.** The mesh moves at 0.2 along the layer and the slip walls `ymin` and `ymax` move with it, so they push the gas like pistons: `|p/p0 - 1|` reaches 0.25 to 0.32 in all four runs, the ones without a matched layer included. The registration called it a round pulse and did not say this. It is a stronger set-up for the comparison of two routes, and it says nothing about the reflection or the stability of either frame; for these the source is ADR 0344. The size of W0 comes from the same waves. A print of that amplitude was added to the test after the first run; no limit uses it.
+
+**One number of the T rows for four set-ups** is as in ADR 0265, where T0m, T0mr and T0pr agree to four digits: at normal incidence the forms solve the same equations, and `1e-6` is the attenuation of the layer.
+
+**Mutations.** All seven are caught. MU1 (no jump): F, where the plate follows its face, and H, which then gives 1/3. MU2 (face state not shifted): G, B1, H by its phase, Q. MU3 (`xi`, `v` not advanced): G, B1, B2, F, H, Q. MU4 (no wall limit): B3. MU5 (`mesh_lab_memory` as `mesh`): W, 0.122. MU6 (sign of the jump): F, H by its phase. MU7 (`hash_omit_default` missing): only the `case_hashes_w48u` part of row K; the new test `k_...` passes with it, because the two cases it compares both carry the default. MU1 and MU5 are committed as patches. W compares two callers of one library, so it sees MU5 and not the mutations of `rcfd-fv`.
+
+**What is there now.** Keys `boundaries.<patch>.sponge_frame` (`static`, `mesh`, `mesh_lab_memory`) and `boundaries.<patch>.wall_frame` (`static`, `mesh`); `MsdWallFrame`, `set_msd_wall_frame`, `msd_wall_frame`; the wall in the ALE step, and its limit in `max_dt_moving`. The errors of ADR 1429 D6 stay where the keys are not written.
+
+Additive golden edit: `apps/studio-web/capabilities/inventory.json` (and `docs/studio-coverage.md`, written from it) has two rows of this item. The regeneration also added a third, `cli:rcfd-mcp --runner-max-cells`, an option of F-1359 that the base had without its row; no row is changed or removed.
+
+**Verdict by the rule**: done.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1432, 2026-12-24, done: every row met at its first run. Built: boundaries.*.sponge_frame (static, mesh, mesh_lab_memory) and boundaries.*.wall_frame (static, mesh), both outside hash and text at their default static, where the errors of ADR 1429 stay; the mass-spring-damper wall in step_ale (MsdWallFrame), relative to its face and with the acceleration of the face. From case files: the moving tube of ADR 0265 reflects 9.4e-7 (limit 1e-2) in four set-ups; the sound of a wall shaken at its resonance is within 8.0e-4 and 1.2e-3 rad of linear theory; the resonance on a mesh moving with the gas is within 1e-7 of the run at rest. Wall under a uniform motion against the fixed mesh 2.2e-13, three schemes, with and without a sponge. Not with layering or remeshing; a wall on a turning face and oblique waves on a moving wall are not checked. Seven mutations caught. Studio inventory: 2 rows of this item.
