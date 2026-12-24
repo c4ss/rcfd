@@ -806,9 +806,12 @@ impl McpServer {
             return Ok(error_result(&denied));
         }
         // ADR 1370 D5: a tool outside the project's changes the session or files as it goes, so its write counts as begun;
-        // a project tool is cancellable until its first write, and so is `solid_run` (ADR 1416 D4)
+        // a project tool is cancellable until its first write, and so is `solid_run` (ADR 1416 D4); a cancelled
+        // `run_headless` ends at its next step (ADR 1434 D2)
         let of_project = || self.project.is_some() && project::tools().iter().any(|t| t.name == name);
-        if tool.access != Access::Read && name != "solid_run" && !of_project() {
+        if name == "run_headless" {
+            rcfd_api::cancel::by_steps();
+        } else if tool.access != Access::Read && name != "solid_run" && !of_project() {
             rcfd_api::cancel::begin_write();
         }
         Ok(match self.dispatch(tool.name, args) {

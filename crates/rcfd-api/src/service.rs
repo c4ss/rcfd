@@ -1335,7 +1335,9 @@ impl Service {
         self.events
             .emit(&s.id, "started", json!({"max_steps": max_steps, "headless": true}));
         let mut events: Vec<Value> = Vec::new();
-        let outcome = runctl::drive(&sim, &opts, &|| s.ctl.stop.load(Ordering::SeqCst), &mut |ev: &Value| {
+        // ADR 1434 D2: a cancelled `run_headless` ends as a stopped one
+        let should_stop = || s.ctl.stop.load(Ordering::SeqCst) || rcfd_core::cancel::asked();
+        let outcome = runctl::drive(&sim, &opts, &should_stop, &mut |ev: &Value| {
             if let Some(f) = file.as_mut() {
                 let _ = writeln!(f, "{ev}");
             }
@@ -1355,6 +1357,8 @@ impl Service {
             }
             events.push(ev.clone());
         });
+        // the run has ended: a cancel from here on comes too late
+        rcfd_core::cancel::begin_write();
         if events.len() > 60 {
             let skip = events.len() - 60;
             events.drain(1..=skip.min(events.len() - 1));

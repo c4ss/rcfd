@@ -37,6 +37,9 @@ F-147, F-148):
   `design_sobol`, `solid_run`, `create_project`. To end a `run_headless` early, give it a `stop_file` and create that file.
   `solid_run` is the exception (F-1305, [ADR 1416](adr/1416-f1305-registration-cancel-solid-run-until-its-first-write.md)):
   a cancel also ends it while it solves, until its first write, and then nothing is written and `out_dir` is not created.
+  So is `run_headless` (F-1304, [ADR 1434](adr/1434-f1304-registration-cancel-a-running-run-headless.md)): a cancel ends the
+  run at its next step, as `stop_file` does. The files written so far stay, the restart file and the result files of the end
+  are written, and the session can go on from there. `run.headless` of `rcfd serve` finishes and answers as before.
 * Reading a mesh file or folder has no place of its own that looks for a cancel (Fluent and Gmsh `.msh`, OpenFOAM, rcfd's own
   format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
   no answer, and the calls behind it wait until then. The pressure-lag estimate in the check of a transient case (rule SV301)
