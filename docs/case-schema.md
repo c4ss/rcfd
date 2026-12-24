@@ -3207,7 +3207,22 @@ connector with the `nearest` solved DOFs) and adds, for a case that loads (F-107
 | `MO104` | warning | `motions.<n>` | a load that does not depend on the state drives a rotation, and no limit, brake, damper, spring to ground, load against the speed or fluid load holds it |
 | `MO201` | info | `connectors.<c>` | springs (`connectors`) form a closed loop between solved DOFs without a damper |
 
-None is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
+For a transient case that loads it also compares `solver.dt` with what moves (F-1081,
+[ADR 1480](adr/1480-f1081-registration-time-step-diagnostics-in-validate-case.md)). All are warnings; `dt_limit` is the step that
+meets the limit, null where none does:
+
+| Code | Key | Given when |
+|---|---|---|
+| `TS101` | `solver.dt` | a motion turns the mesh by more than 5 degrees per step at the largest speed that the set-up states: the initial or the constant prescribed one, a bound of a `limit` against the speed, or where a table against the speed balances an estimate of the fluid's friction |
+| `TS102` | `solver.dt` | a spring has fewer than 20 steps per period of `sqrt(k/I)` |
+| `TS103` | `solver.dt` | the same for the springs of a part together with the fluid's added inertia, and for the lowest mode of the solid case of `inertia_from` |
+| `TS104` | `motions.<n>.coupling.scheme`, `dynamic_mesh.region_coupling.scheme` | the coupling is explicit and the inertia is below what the fluid at the walls needs at this step: its potential flow and the layer that a step moves; on a dynamic mesh half of that |
+| `TS105` | `solver.n_correctors` | a sliding pair with two pressure correctors and `euler` turns at a Courant number above 6.2, or 8.2 with three or more outer iterations ([ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md)) |
+
+The fluid's inertia is an estimate with the molecular viscosity; its pressure part is left out above 200 000 cells (`pressure_part`),
+so a warning can be missing there.
+
+None of these codes is an error, since such a case runs. A rotor that the flow alone drives to runaway gets no MO104: the case does not show
 it, the `runaway` outcome below does.
 
 A run whose sliding pair is turned by a motion writes, with its other results, `motions/<name>.csv` in the output

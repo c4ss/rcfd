@@ -80,6 +80,7 @@ pub mod participation;
 pub(crate) mod participation_checks;
 pub mod setup_graph;
 mod shell_normals;
+mod time_step_checks;
 
 /// Validate a case (ADR 1007 D2), then the feature registry's requirements and conflicts appended (ADR 1078 D1).
 pub fn validate(input: &Input) -> Report {
@@ -884,6 +885,7 @@ fn flow(input: &Input) -> Report {
     }
     if let Some(m) = mesh.as_ref().filter(|_| sem_empty) {
         motion_checks::flow(&settings, m, &graph, input, &mut out);
+        time_step_checks::flow(&case, &settings, m, &graph, input, &mut out);
     }
     out.extend(crate::rotor_rules::diagnostics(input, &settings, mesh.as_ref()));
     if mesh.is_some() {
