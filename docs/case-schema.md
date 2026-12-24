@@ -541,7 +541,8 @@ uniform box above; `"rectangles"` gives the same hexahedra in the face order of 
 rectangle of the y-z cross-section into two triangles, so each of the `nx` layers holds `2 ny nz` prisms. The patches are
 the same six for all three. `"rectangles"` and `"triangles"` need `nx >= 2` (`mesh.nx`), and the table belongs to
 `box_3d` only (`mesh.box_3d.section` with another generator or a mesh file). A case that does not write the table keeps
-its text, its hash and its mesh.
+its text, its hash and its mesh. `build_mesh` builds the same boxes as mesh files (family `box_3d`, `section` a parameter;
+F-1094, ADR 1361); a file with at least 2 layers records its layer stack, by which layering takes it.
 
 Options a generator does not apply are rejected with a located diagnostic instead of being ignored:
 
@@ -1067,8 +1068,12 @@ and its results. An empty table is ADR 0242's adapted cavity: 2 cycles, level 2,
 | `tolerance` | 1e-7 | a solve stops when the largest velocity change of an iteration is below it and the continuity error below 1e-6 |
 
 The lattice is the mesh of `mesh.generator = "cavity_2d"`, `"box_2d"` or `"box_3d"` (same points and patches, cells in
-the lattice's order; 2-D meshes are refined in x and y, `box_3d` in all three directions). The mesh must be uniform
-(`mesh.source = "generator"`, no `grading`, `wall_layers`, periodic pairs, `[mesh.box_3d] section` other than `"box"` or
+the lattice's order; 2-D meshes are refined in x and y, `box_3d` in all three directions), or a mesh file that
+`build_mesh` wrote for one of them (F-1095, ADR 1364). Such a file records its base lattice (`provided/lattice`) beside its
+recipe. The run rebuilds the lattice from the recipe; the record, and the case's mesh bit for bit, must agree with it, so a file
+without the record, with one that does not fit, or whose mesh is scaled, paired or changed is a located error at `mesh.source`.
+The run gives the bits of the generator case. It changes its mesh in memory only: the file and its records stay as they
+are, and the adapted mesh, which the results carry, records no lattice. The mesh must be uniform (no `grading`, `wall_layers`, periodic pairs, `[mesh.box_3d] section` other than `"box"` or
 mesh rotation), the flow laminar with constant properties: turbulence, energy, scalars, sources, components, rheology,
 properties, user functions, velocity expressions, catalogue conditions, moving meshes, particles, body forces and the
 steady-solver options that the loop's solver would not carry (`linear_upwind_limiter`, `periodic_gradient`,
@@ -1740,6 +1745,8 @@ only the energy equation sees the solids. Located errors:
 * `solver.p_ref_cell`: reference cell inside a solid, closed domain; set a fluid cell explicitly because the default is cell 0
 * `solids.<name>.zone`: a closed fluid region split by solids, or a fluid region without an open boundary
 * `boundaries.<patch>.velocity`: non-zero prescribed flux through the boundary face of a solid cell
+* `sources.<name>.type` and `mixing_plane.enabled`: an MRF zone or a mixing plane with `transient_coupled` together with solids
+  ([ADR 1348](adr/1348-f1275-registration-solids-with-the-coupled-algorithm-start-again.md))
 
 Still diagnosed with a located error: turbulence models, rheology, user functions, momentum sources, lumped components,
 radiation, property laws, `bc_kind` conditions, zone sources, `solver.bulk_velocity`, `solver.non_orthogonal_correctors`,
@@ -2972,8 +2979,8 @@ Static errors are located (exit 3, nothing runs):
 
 `dynamic_mesh` moves the mesh in incompressible laminar `piso` / `pimple` runs with `solver.time_scheme = "euler"`, and
 since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic-mesh.md`. `turbulence.model = "k_omega_sst"` runs too, with
-`motion = "prescribed"` and `deformation` `rigid` or `smoothing` (F-1259, ADR 1309); with a six-degree-of-freedom body, a solved motion of
-`[motions]` or layering it is a located error at `dynamic_mesh.enabled`, as every other model is. Every key is inert while
+`deformation` `rigid` or `smoothing` (F-1259, ADR 1309) and any motion, also a six-degree-of-freedom body or a solved motion of `[motions]` (F-1291,
+ADR 1354); with layering it is a located error at `dynamic_mesh.enabled`, as every other model is. Every key is inert while
 `dynamic_mesh.enabled = false` (the default) and older cases are unchanged. Unset values: empty strings and lists, 0.
 
 | key | type, default | meaning |
@@ -3139,9 +3146,16 @@ Located errors (the path in brackets):
 * `motion = "six_dof"` (`dynamic_mesh.motion`; six-DOF coupling of the compressible solver is F-244)
 * a non-empty `follow_patches` or `rest_patches` (that key)
 * `time_step = "mesh_speed"` with a solver other than `compressible` (`dynamic_mesh.compressible.time_step`)
-* layering with a mesh file (`mesh.source`) or another
-  generator (`mesh.generator`), with `moving_patches` other than `["xmax"]`, with a y or z displacement or a rotation (that
+* layering with a mesh file that records no layer stack, or one that does not fit the recipe or the mesh of the file
+  (`mesh.source`, see below), or another generator (`mesh.generator`), with `moving_patches` other than `["xmax"]`, with a y or z displacement or a rotation (that
   key), with `mesh.nx < 2`, with `fixed_patches`, or with `mesh.transform` (`mesh.transform.rotate_z_deg`)
+
+Layering takes a mesh file that `build_mesh` wrote for the family `box_3d` with at least 2 layers (F-1094, ADR 1361). The
+file records its stack (`provided/layer_stack`) with the axis `x`, the number of layers and the piston patch `xmax`
+(`provided/layering`). The run uses the stack that the file's recipe builds, never the record alone: the record must say
+the same, and the rebuilt mesh must be the case's mesh bit for bit, so `mesh.scale`, a rotation, `mesh.periodic_pairs` or
+`mesh.exclude` that changes it is refused. The run then gives the bits of the generator case. With `piso` /
+`pimple` the `section` of the build must be `rectangles` or `triangles`; the case has no `[mesh.box_3d]` table.
 
 A piston driven through the last static plane stops the run: `dynamic_mesh: step N, t = ...: mesh error: layering: piston at
 ... is not beyond the last static plane ...`.
@@ -3149,7 +3163,7 @@ A piston driven through the last static plane stops the run: `dynamic_mesh: step
 ### Layering with `piso` / `pimple` (F-259, ADR 0257)
 
 `deformation = "layering"` also runs on the incompressible transient path (F-257, ADR 0213), on a `box_3d` mesh with
-`[mesh.box_3d] section = "rectangles"` or `"triangles"`. The piston is `xmax` (`moving_patches = ["xmax"]`, its velocity
+`[mesh.box_3d] section = "rectangles"` or `"triangles"`, or on a mesh file built with one of these sections. The piston is `xmax` (`moving_patches = ["xmax"]`, its velocity
 condition `"fixed"`, as for every following patch) at `x = lx + d_x(t)`. Each step moves the piston plane, takes the ALE
 step of ADR 0033 and then checks the piston layer against the thresholds 0.4 and 1.6 of `lx / nx`. A layer change carries
 the velocity and the pressure over by cell volume and the face flux so that the discrete continuity holds on the new mesh

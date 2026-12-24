@@ -811,7 +811,7 @@ fn toml_header(line: &str) -> Option<String> {
 }
 
 /// The key of a `key = value` line, `None` for a blank line, a comment or a header.
-fn toml_line_key(line: &str) -> Option<String> {
+pub(crate) fn toml_line_key(line: &str) -> Option<String> {
     let t = line.trim_start();
     if t.is_empty() || t.starts_with('#') || t.starts_with('[') {
         return None;
@@ -901,7 +901,7 @@ pub fn switch_clear(text: &str, feature: &Feature) -> Option<String> {
 }
 
 /// The table each line belongs to, with the index of its header line (an array of tables counts as the table `[[`).
-fn line_tables(lines: &[&str]) -> Vec<(String, Option<usize>)> {
+pub(crate) fn line_tables(lines: &[&str]) -> Vec<(String, Option<usize>)> {
     let mut out = Vec::with_capacity(lines.len());
     let mut cur: (String, Option<usize>) = (String::new(), None);
     for (i, l) in lines.iter().enumerate() {

@@ -19,7 +19,7 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   the sliding mesh" below); `replace_mesh` stays Euler-only.
 * No turbulence, energy, scalars, particles, sources, rheology, statistics or restart; k-omega SST runs on the sliding
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
-  on a mesh that moves or deforms by a prescribed motion (F-1048, ADR 1295; F-1259, ADR 1309; see "k-omega SST on a deforming mesh" below).
+  on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
 * Sliding interfaces (F-250, ADR 0216): a rotor block turning against a stator block across a cylinder, the interface
   rebuilt every step, in the PISO/PIMPLE path (`rcfd_fv::sliding`, `PimpleSolver::step_sliding`). In the case tree since
   F-303 (ADR 0637): the optional table `[mesh.sliding]` (`angular_velocity`, `rotor_walls`) on
@@ -117,7 +117,9 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   background, `piso` with implicit Euler. No second component, no moving background.
 * Layering in the case tree on a `box_3d` stack with one piston (`xmax`), for the compressible solver and, with
   `[mesh.box_3d] section = "rectangles"` or `"triangles"`, for PISO/PIMPLE and for prism layers (ADR 0257). The library
-  stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones.
+  stacks prisms over any planar cross-section (F-257, ADR 0213); the tree offers the two rectangular ones. The mesh is the
+  generator's or a file that `build_mesh` wrote for the family `box_3d`, which records its layer stack (F-1094, ADR 1361).
+  The record describes the mesh in the file; a run that adds or removes layers changes neither (ADR 1364 D7).
 * Compressible runs in the case tree: the time step leaves out the mesh speed unless
   `[dynamic_mesh.compressible] time_step = "mesh_speed"` asks for it (ADR 0257; the default is ADR 0207 Q2, open). No
   six-DOF body (F-244).
@@ -299,22 +301,25 @@ correctors as with two, on the mesh at rest too. That is the part of the convect
 not the pressure (F-1380, ADR 1471), and **no warning sees it**. `solver.central_implicit = true` stops it; the limits and the other ways
 out are under "BDF2 with central convection" in the [case schema](case-schema.md).
 
-## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
+## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354)
 
 `step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,
 so the volume of the sources matters: over `V0` a uniform k and omega stay those of the mesh at rest. The wall distance is
 exact and renewed every step.
 
-- A case file with `turbulence.model = "k_omega_sst"` and `[dynamic_mesh]` runs with `motion = "prescribed"`, or a `region_motion` in a case
-  without a solved motion, `deformation` `rigid` or `smoothing`, and `piso` or `pimple`.
+- A case file with `turbulence.model = "k_omega_sst"` and `[dynamic_mesh]` runs with `deformation` `rigid` or `smoothing` and `piso` or
+  `pimple`. The displacement expressions, a six-degree-of-freedom body or a `region_motion`, prescribed or solved, may move the patches.
 - `Simulation::set_dynamic_mesh_of(&moving)` moves the mesh of an SST run (`pimple`) as the laminar case `moving` does. The two cases
   may differ only in `[dynamic_mesh]` and the turbulence settings; for `piso` in `moving` the SST case has `n_outer = 1`, the same step. The
   case file with both tables gives the same bits.
 - `DeformingRotorJoin::set_turbulence_closure(true)` lets the turning rotor with deforming walls run with a lent closure. Without it the
   join refuses one, and it always refuses a face viscosity without a closure.
 
-Refused by name: BDF2, a six-degree-of-freedom body and a solved motion (their fluid load would leave out the turbulent wall shear),
-layering, remeshing and the other turbulence models.
+Refused by name: BDF2, layering, remeshing and the other turbulence models.
+
+The load of a six-degree-of-freedom body and of a solved motion takes the face viscosity of the solver when one is set (F-1260, ADR 1351), as the
+sliding rotor's load and the reports do. The strong coupling puts a lent turbulence state back to the start of the step in every
+iteration. Before the first step no face viscosity is set, so an explicit first step holds the molecular load.
 
 ## BDF2 on the sliding mesh (F-1047, ADR 1286, ADR 1308)
 

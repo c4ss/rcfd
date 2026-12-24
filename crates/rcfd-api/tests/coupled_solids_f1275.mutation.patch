@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test coupled_solids_f1275 v1_v2_n1_the_three_cases_have_no_error
+diff --git a/crates/rcfd-api/rules/setup_rules.json b/crates/rcfd-api/rules/setup_rules.json
+index 6dd660e63..08b31b068 100644
+--- a/crates/rcfd-api/rules/setup_rules.json
++++ b/crates/rcfd-api/rules/setup_rules.json
+@@ -4,7 +4,7 @@
+   "comment": "Setup validation rules of ADR 0031 D6. Data, not code: ids, severities, conditions and thresholds are registered in the ADR.",
+   "rules": [
+     {"id": "SV001", "name": "solids need frozen flow", "severity": "error", "category": "models",
+-     "when": {"all": [{"count": "solids", "op": "ge", "value": 1}, {"path": "solver.frozen_flow", "op": "eq", "value": false}, {"path": "solver.algorithm", "op": "ne", "value": "coupled"}]},
++     "when": {"all": [{"count": "solids", "op": "ge", "value": 1}, {"path": "solver.frozen_flow", "op": "eq", "value": false}]},
+      "path": "solver.frozen_flow",
+      "message": "solid zones are defined (solids) but the flow is not frozen: solids need a prescribed flow field, or solver.algorithm = coupled, which solves the flow around them",
+      "fix": {"path": "solver.frozen_flow", "value": true}},

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --test design_tools_ledger_f1302 n1_what_does_not_fit_is_refused_before_anything_is_done
+diff --git a/crates/rcfd-api/src/design/tools.rs b/crates/rcfd-api/src/design/tools.rs
+index cd183f820..299912fb8 100644
+--- a/crates/rcfd-api/src/design/tools.rs
++++ b/crates/rcfd-api/src/design/tools.rs
+@@ -742,7 +742,7 @@ impl Loaded {
+         };
+         let names = match given {
+             Some(cs) => cs.iter().flat_map(|c| c.metrics.keys().cloned()).collect(),
+-            None => self.base.tree.names("reports").unwrap_or_default(),
++            None => Vec::new(),
+         };
+         t.check(&self.def, &self.dir, &self.store(false)?, &names, given.is_some())?;
+         Ok(Some(t))

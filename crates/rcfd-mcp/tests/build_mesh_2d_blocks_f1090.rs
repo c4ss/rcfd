@@ -10,10 +10,11 @@ mod common;
 use common::*;
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::sim::Simulation;
-use rcfd_io::native_mesh::{self, NativeMesh, Provided};
+use rcfd_io::native_mesh::{self, Lattice, NativeMesh, Provided};
 use rcfd_mcp::policy::Policy;
 use rcfd_mcp::McpServer;
-use rcfd_mesh::Mesh;
+use rcfd_mesh::gen::{axis_coords, Grading};
+use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_project::Project;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -574,9 +575,21 @@ fn dc_cavity_2d_writes_the_bytes_it_wrote() {
             "rcfd_version": env!("CARGO_PKG_VERSION"),
         }],
     });
+    // ADR 1364 D1: a built cavity records its base lattice
+    let sides = ["walls", "walls", "walls", "lid", "frontAndBack", "frontAndBack"];
+    let lattice = Lattice {
+        coords: [(8, 2.0), (5, 1.0), (1, 0.25)].map(|(n, l)| axis_coords(n, l, Grading::Uniform).unwrap()),
+        axes: [true, true, false],
+        max_level: 0,
+        patches: sides.map(|s| {
+            let empty = s == "frontAndBack";
+            (s.to_string(), if empty { PatchKind::Empty } else { PatchKind::Wall })
+        }),
+    };
     let want = NativeMesh {
         mesh: Some(legacy("cavity_2d", &given)),
         provided: Provided {
+            lattice: Some(lattice),
             recipe_counts: [("nx".to_string(), 8), ("ny".to_string(), 5)].into_iter().collect(),
             ..Provided::default()
         },
