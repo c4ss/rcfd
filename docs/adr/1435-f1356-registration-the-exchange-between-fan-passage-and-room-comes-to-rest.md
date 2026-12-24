@@ -135,3 +135,74 @@ Each is made once, with the ends of runs registered above.
 | V4 the flow in `room/rest` and `room/fine/free`: free jet if the largest axial speed at 0.1 m is above 1 m/s, wall jet if it is below 0.5 m/s | stated | this amendment | wall jet; free jet | none | solution verification |
 
 If `room/rest` is a wall jet, the room has two steady flows at one profile on one mesh, and every number at rest is that of the free jet only. If it is a free jet, the finer mesh (or the start on it) makes the other flow, and that is said. In both cases the page names it.
+
+## Addendum 1 (2026-12-24): results of the registered runs and of the three added ones
+
+**The exchange is at rest after round 6, two rounds after the state of ADR 1413. Static rise into the room 18.72 Pa, torque 2.909e-3 N m, backflow 11.7 %. This holds for the flow in which the air leaves as a free jet. The room has a second steady flow at the same profile on the same mesh, a jet that turns out along the wall, and a steady run that starts from still air falls into that one.**
+
+Hosted runs 51462050070 (chain, `fine`) and 51489959552 (the added three), `ubuntu-24.04`, four threads.
+
+| Round | rise into the room | at the exit plane | torque | backflow | change of rise; torque | the room's answer to it differs by |
+|---|---|---|---|---|---|---|
+| 4 (ADR 1413) | 18.71 Pa | 15.67 Pa | 2.9062e-3 N m | 12.8 % | | 0.342 Pa |
+| 5 | 18.90 Pa | 15.97 Pa | 2.9092e-3 N m | 11.6 % | +0.193 Pa; +0.103 % | 0.414 Pa |
+| 6 | 18.72 Pa | 15.93 Pa | 2.9093e-3 N m | 11.7 % | -0.178 Pa; +0.005 % | 0.262 Pa |
+
+Round 5 met E1 and not E3, so by the stop rule round 6 followed. With the short duct (`design/C`, ADR 1412) the rise is 15.60 Pa and the torque 2.903e-3 N m: into the room 3.1 Pa more, torque 0.2 % more.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| E1 | `<= 0.326 Pa`; `<= 1 %` | 0.178 Pa; 0.005 % | yes |
+| E2 | 0.98 to 1.02 | 1.0013 to 1.0014 and 1.0014 to 1.0034 in all six rooms, with 11.6 to 12.8 % backflow | yes |
+| E3 | `<= 0.326 Pa` | 0.262 Pa | yes |
+| E4 | `<= 1e-3` | at most 1.0e-6 | yes |
+| E5 | first 1000 iterations left out | every passage run 2000 iterations, every room 3000 or 6000, means over the last 1000 | yes |
+| V1 `room/fine`, from rest | stated | jet +2.00 Pa, edge -4.38 Pa; matters, but it is the other flow | stated |
+| V2 `exit/fine` | stated | rise -1.22 Pa, torque -0.03 %; matters, the same | stated |
+| V3 `room/fine/free`, `exit/fine/free` | stated | jet -0.02 Pa, edge -0.14 Pa; rise +0.19 Pa, torque +0.06 %; does not matter | stated |
+| V4 | stated | `room/fine/free` free jet (2.91 m/s at 0.1 m); `room/rest` wall jet (nothing forwards) | stated |
+| X1 | 2 % | speeds 0.14 %, pressure 1.07 % | yes |
+| N1 to N4 | as said | pass on the hosted machine; N1: flow factor 0.889 with the area mean, 1.001 with the flux | yes |
+
+Mutations MU1 to MU4 are each caught by the named test, on the hosted machine.
+
+### What a finer room changes
+
+At the same profile **and in the same flow** 2.25 times as many cells move the pressure behind the fan by -0.02 Pa and, after one relaxed round, the static rise by +0.19 Pa. That is about the size of the last round's own change.
+
+### Two flows of the room
+
+`room/rest` differs from the last room of the chain in nothing but its start. It is a wall jet: pressure of the jet -0.89 in place of -2.53 Pa, at its edge -6.80 in place of -1.39 Pa. So the start decides, not the mesh.
+
+- The chain is in the free jet because the last state of ADR 1413 is. Its three rooms from rest were free jets too, at a profile only a little different. Which flow comes from rest is therefore sensitive.
+- The wall jet is less steady: `room/fine` and `room/rest` did not settle within 6000 iterations (edge pressure within 0.10 and 0.13 Pa, limit 0.05), with residuals ten times those of the free jet.
+- The exchange was not brought to rest in the wall jet. One relaxed round towards it lowers the static rise by 1.2 Pa; how far it goes is not known. Round 1 of ADR 1413 followed a wall jet (`room/1`) and gave 9.6 Pa.
+- Nothing here says which flow a real fan makes. The slice is steady and the same all round, and has an eddy viscosity.
+
+### Expectation
+
+Expected were 18.0 Pa (17 to 19), 2.90e-3 N m, 13 to 15 % backflow and rest after round 7 or 8. Rise and torque are inside, backflow is lower, and rest came one round earlier. Risk 3, more than one state, came true, but not as a swing between rounds.
+
+The passage amplified by 1.27 and 0.39, the room by 1.57 and 0.95 in the two rounds; the naming rule is not needed.
+
+### Deviations and weak points
+
+- Amendment 1 and its three runs.
+- E3 has little margin (0.262 of 0.326 Pa), and the difference did not fall in every round (0.342, 0.414, 0.262). The exchange stands within the limit; it is not converged far below it.
+- `last.json` of the chain, not a new run, gave the added runs their profile.
+- After the chain the harness lost a function newer than the minimum Rust version and gained the added runs; no rule changed.
+- On mesh C the static rise of the passage is not converged with the mesh (ADR 1412: 15.6, 15.9 and 21.2 Pa with the duct on C, M and F). The difference of 3.1 Pa is that of two set-ups on one mesh.
+
+**Not run:** nothing that was registered.
+
+**Decision by the rule: done.** E1 to E5, X1 and N1 to N4 are met, V1 to V4 are stated, and [the page on fan flow](../fan-flow.md) carries the result. The checker of proposals does not accept done with an amendment, so the proposal file says partial and leaves the decision to the lead.
+
+Actual size: done; 0; 10; 0; 200000
+
+### For the lead: roadmap entries
+
+Status: partial in the file (amendment); done by the rule of this ADR.
+
+> ADR 1435, 2026-12-24: the exchange between the passage of the small 120 mm fan (mesh C) and a room at rest stands still after two more rounds with a relaxation of 1/3. Static rise into the room 18.7 Pa (last round -0.18 Pa; a finer room +0.19 Pa), 3.1 Pa more than with the short duct; torque the same within 0.2 percent; backflow 12 percent. Volume flow and swirl are kept within 0.4 percent also with backflow, since the volume flux of a ring goes to the room. The number holds for the free jet: at the same profile the steady room has a second flow, a jet along the wall, which comes from a start at rest. No validation, no measured data, no default changed.
+
+Gap: none in the acceptance; the ADR has an amendment (three more runs). Which of the two flows of the room a fan makes is open; that is the follow-up, with its acceptance in `docs/roadmap/proposals/1435-F-1356.json`.
