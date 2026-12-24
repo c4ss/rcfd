@@ -140,3 +140,40 @@ V is about 2.9 and is computed by the test.
 **W1 missed in one of its parts.** The warning came as registered (once, at step 1, estimate 1.392, both keys named), but the run did not diverge within 40 steps, nor within 400 when looked at. It was wrong all the same: its largest speed stood 18 % above that of the run with the default correctors after 10 steps and 38 % after 15, then the rotor had dragged the flow along, the Courant number relative to the mesh fell and the difference shrank to 6 % after 200. This is the one-sidedness of the estimate named in amendment 1.
 
 **The set-up was not the one of the probe.** I had left the waves out of the start. The library runs, on which the expectation "diverges" rests, start with M4's three waves in a pitch. Corrected: the case starts with M4's start in its mirror image, for W1 and W2. Limits, steps and everything else stay. The first set-up stays in the file as an ignored test, `w1_smooth_start_known_miss`.
+
+## Addendum 1: results (2026-12-24)
+
+No library line changed. Tests: `crates/rcfd-fv/tests/reversing_partner_lag_f1337.rs`, `crates/rcfd-api/tests/reversing_partner_lag_case_f1337.rs`. `V` = 2.901.
+
+| Id | Result | |
+| --- | --- | --- |
+| B1 | one corrector: sector and annulus both pass `10 V` at step 233, both with 2.802e2 | met |
+| B2 | two correctors, 546 steps: sector and annulus both 1.003 V | met |
+| B3 | no reversal: 4 rad/s, one corrector passes `10 V` at step 14; two correctors 1.143 V; 2 rad/s, one corrector 0.619 V | met |
+| B4 | ring at rest: one corrector 1.828e3; two 1.088; one at half the step 1.083 (18) | met |
+| E1 | 16 reversals; sector against annulus, every one of 546 steps: 2.9e-13 with Euler, 5.0e-13 with BDF2 (1e-8) | met |
+| W1 | first set-up: warned of at step 1 with 1.392, **not diverged** | **missed in part** (amendment 2) |
+| W1 | corrected set-up: one warning at step 1 with 1.420, naming `solver.n_correctors` and `solver.dt`; diverged after 21 steps | met |
+| W2 | default correctors, corrected set-up: no warning, 40 steps, largest speed 2.06 (5.8) | met |
+| Z1 | `baseline_hashes`, `sliding_backwards_f1327`, `sliding_backwards_case_f1327`, `sliding_lag_f1269`, `lag_follow_f1273` (rcfd-fv), `sector_as_annulus_case_f1293`: 36 passed, 0 failed, 2 ignored, none edited. The other sliding tests were not run, since no library line changed | met |
+| Q | clippy clean on rcfd-fv and rcfd-api, format 0 differences over all crates, `docs_site` 2 of 2, all 544 mutation patches apply; `process_report.py --check` names only the generated `docs/adr/index.md`, which is the lead's | met |
+
+| Mutation | Caught by |
+| --- | --- |
+| MU1 one corrector whatever is asked | all three library tests |
+| MU2 the implicit partner's links left out of the correctors' `H` | E1 (43 and 56 instead of 1e-13); B1 to B4 pass, as they should |
+| MU3 no estimate on a moving mesh | W1 |
+
+**By clause.** A1: the cause is the single pressure corrector without relaxation at a cell Courant number above about 1; B1 against B2 switches it alone, B3 and B4 show it without a reversal and without an interface. A2a: with two correctors, the default of a case, the growth is gone and the sector equals the annulus. A2b was not needed; the warning that exists names the estimate. A3: no library code. A4: three of three.
+
+**Corrections to what the item says.** The growth does not begin "just after the first reversal": seven reversals pass before it, and it begins in the first part of the path that runs at 4 rad/s instead of 2. The lagged partner and uniform nodes are not immune: they only outlast the short fast leg.
+
+**Not shown.** An exact limit: on the tested meshes the estimate 1 lies on the safe side, with runs up to 1.24 (and at a first step up to 3.0) that did not grow to 10. Whether two correctors hold at much larger Courant numbers: ADR 1316 entered growth of the order case at 11. No test was made here with turbulence or in three dimensions. A library caller of `PimpleSettings::pimple` who sets the relaxation to 1 is warned of only if `pressure_lag_check` is set.
+
+### For the lead: roadmap entries
+
+> F-1337 done, tests and documentation only: the growth on path M4 of ADR 1398 is the pressure lag (ADR 0073, 1311, 1315) of the test's single pressure corrector without relaxation at a cell Courant number above about 1, on the parts of the path at 4 rad/s. It needs no reversal, no implicit partner, no uneven nodes and no interface: 4 rad/s from the start and a ring at rest grow too, the reversals at 2 rad/s do not. With two correctors, the default of a case, the growth is gone over 16 reversals and the sector equals the annulus within 2.9e-13 (Euler) and 5.0e-13 (BDF2). A case with one corrector is warned of by the existing pressure_lag warning, which names solver.n_correctors and solver.dt; the estimate errs to the early side. Three of three mutations caught.
+
+## Open questions for the maintainer after the work
+
+None.
