@@ -2962,8 +2962,12 @@ impl Simulation {
         }
         if crate::mixing_run::enabled(case) {
             // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
-            let opt_in = crate::mixing_run::transient_coupled(case)
-                && matches!(sim.engine, Engine::Transient(_) | Engine::Coupled(_));
+            // F-1206 (ADR 1483): with mixing_plane.compressible also the compressible one
+            let opt_in = match &sim.engine {
+                Engine::Transient(_) | Engine::Coupled(_) => crate::mixing_run::transient_coupled(case),
+                Engine::Compressible(_) => crate::mixing_run::compressible(case),
+                _ => false,
+            };
             if !matches!(sim.engine, Engine::Steady(_)) && !opt_in {
                 return Err(diag(
                     "mixing_plane.enabled",
@@ -4738,7 +4742,12 @@ impl Simulation {
                 let t_end = (!c.steady).then_some(self.end_time);
                 // F-259, ADR 0191 W4: the ALE step on a moving mesh; a failure of the mesh motion stops the run as on the
                 // incompressible path
-                let moved = self.dynmesh.as_mut().map(|dm| c.advance_moving(t_end, dm));
+                let moved = match &mut self.mixing {
+                    // F-1206 (ADR 1483 D3): a failure of the exchange stops the run as one of the mesh motion does
+                    Some(mx) if mx.due(c.solver.steps) => mx.exchange_gas(&mut c.solver).err().map(Err),
+                    _ => None,
+                }
+                .or_else(|| self.dynmesh.as_mut().map(|dm| c.advance_moving(t_end, dm)));
                 let a = match moved {
                     None => c.advance(t_end),
                     Some(Ok(a)) => {
@@ -4762,7 +4771,7 @@ impl Simulation {
                     reason_override = Some(format!("compressible solver failed at step {index}: {e}"));
                     (true, false)
                 } else if c.steady {
-                    let conv = a.res_rho < c.tol;
+                    let conv = a.res_rho < c.tol && self.mixing.as_ref().is_none_or(|m| m.converged());
                     if conv {
                         reason_override = Some(format!(
                             "steady state: largest relative density change per step {:.3e} < {:.3e}",

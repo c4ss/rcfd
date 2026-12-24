@@ -933,6 +933,7 @@
     {"id":"case:mesh.wall_layers","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:mixing_plane.axis","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mixing_plane.bands","kind":"case_key","source":"settings.schema","type":"integer"},
+    {"id":"case:mixing_plane.compressible","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mixing_plane.downstream_patch","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:mixing_plane.enabled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:mixing_plane.every","kind":"case_key","source":"settings.schema","type":"integer"},

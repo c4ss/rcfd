@@ -2682,8 +2682,16 @@ pressure. Both are under-relaxed.
 | `relax` | `0.5` | under-relaxation, `0 < relax <= 1` |
 | `every` | `1` | exchange interval in iterations (>= 1) |
 | `tolerance` | `1e-6` | the run is converged only if the relative change of the exchange (monitor `res_mixing`) is below this, with at least 2 exchanges |
+| `compressible` | `false` | also run the plane with `solver.algorithm = "compressible"` and `compressible.mode = "steady"` (F-1206, ADR 1483), below; changes nothing with another algorithm |
 
 Unequal numbers of cells around are allowed (the passed axial velocity is scaled by the ratio of the two polygon areas).
+
+On the compressible solver (`compressible = true`) each band passes the mixed-out state of a perfect gas: four waves enter
+the downstream patch, and the upstream patch holds the pressure that makes the two sides agree. In a converged run mass, total
+enthalpy and the three momentum fluxes of every band are the same on both sides. The two patches need a `[boundaries]` section
+with `compressible_bc` left at `auto` and no sponge; their `velocity` and `pressure` are not read. Refused: a band whose area
+differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. The solver has no
+rotating frame, so both rows stand still. A `mass_flow` report on the two patches gives the flux of the adjacent cells.
 
 Located errors:
 
@@ -2703,7 +2711,7 @@ At run time a band whose flux cancels fails the run with a message starting `mix
 Not delivered:
 
 * transient and coupled solvers
-* compressible mixed-out state
+* a turning row on the compressible solver
 * rothalpy
 * area-fraction splitting across band edges
 * curved or non-aligned interfaces
