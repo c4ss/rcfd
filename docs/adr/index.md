@@ -148,7 +148,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
 | [1479](1479-f1228-registration-the-variable-density-solver-on-the-thin-wedge.md) | F-1228 registration: the variable-density solver on the thin wedge |  |  | 1 | F-1228 | partial |
-| [1482](1482-f1227-registration-cost-of-the-cavitation-re-linearisations.md) | F-1227 registration: the cost of the cavitation pressure re-linearisations on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1227 | done |
+| [1482](1482-f1227-registration-cost-of-the-cavitation-re-linearisations.md) | F-1227 registration: the cost of the cavitation pressure re-linearisations on the wedge venturi | REGISTERED | 2026-12-24 | 2 | F-1227 | done |
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 | F-1386 | done |
 | [1493](1493-f1387-registration-stall-of-the-cavitation-coupling.md) | F-1387 registration: why the cavitation coupling stops at its cap on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1387 | done |
 
@@ -1090,7 +1090,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (137)
+## Quality, docs and validation (138)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1226,11 +1226,12 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1488](1488-f1245-registration-item-names-of-any-length-land-and-the-studio-counts-are-recounted.md) | F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory | REGISTERED | 2026-12-24 | 2 | F-1245 | done |
 | [1490](1490-f1205-registration-a-measured-rotating-plate-from-nasa-tp-2304.md) | F-1205 registration: the measured rotating flat plate of NASA TP-2304 recorded and compared with the solid solver at rest and at speed | REGISTERED | 2026-12-24 | 4 | F-1205 | partial |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 | F-1398 | partial |
-| [1511](1511-f1401-registration-the-committed-mutations-of-a-pull-request-run-in-shards.md) | F-1401 registration: the committed mutations of a pull request run in shards | REGISTERED | 2026-12-24 | 0 | F-1401 | partial |
+| [1511](1511-f1401-registration-the-committed-mutations-of-a-pull-request-run-in-shards.md) | F-1401 registration: the committed mutations of a pull request run in shards | REGISTERED | 2026-12-24 | 1 | F-1401 | partial |
 | [1516](1516-f1404-registration-the-selector-does-not-take-a-backtick-in-rust-for-a-string.md) | F-1404 registration: the test selector does not take a backtick in Rust for a string | REGISTERED | 2026-12-24 | 1 | F-1404 | done |
 | [1517](1517-f1405-registration-planted-faults-run-where-their-test-is-chosen-and-all-of-them-weekly.md) | F-1405 registration: planted faults run where their test is chosen, and all of them weekly | REGISTERED | 2026-12-24 | 1 | F-1405 | partial |
 | [1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md) | F-1406 registration: a planted fault counts only when its own test failed | REGISTERED | 2026-12-24 | 2 | F-1406 | done |
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
+| [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 
 ## Records with no item in the file name (282)
 
