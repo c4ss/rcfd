@@ -122,7 +122,7 @@ The test of K1 did not compile in the first run (it used private items); it is c
 | C1 | default passes 100 at step 251; option 24.1 over 300 steps | met |
 | K1 | bits of velocity, pressure and flux equal to the library call; hash and text unchanged at the default; five refusals at the key | met |
 | Z1 | the tests named, unedited: 0 failed | met |
-| Q | clippy clean on the three crates with all targets, format 0 differences, `docs_site` 2 of 2, all 591 mutation patches apply, the proposal is accepted; `process_report.py --check` names only the generated `docs/adr/index.md`, which is the lead's | met |
+| Q | clippy clean on the three crates with all targets, format 0 differences, `docs_site` 2 of 2, all 591 mutation patches apply; the proposal check says only that F-1380 is not yet in the roadmap of this branch; `process_report.py --check` names only the generated `docs/adr/index.md`, which is the lead's | met |
 
 | Mutation (all committed) | Caught by |
 | --- | --- |
@@ -131,6 +131,8 @@ The test of K1 did not compile in the first run (it used private items); it is c
 | 3 the key does not reach the solver | K1 |
 
 **First runs.** K1 did not compile in the first run, and in the second its case named a mesh generator that does not exist; C1 did not compile in the first two. None of these gave a number, the checks are unchanged.
+
+**Second run of everything.** The end check found that four existing mutation patches (`f885_frozen_limiter`, `outer_criterion_keys_f692`, `coupled_ddt_fractional_bdf2_f757`, `sector_bdf2_partner_f1279`) no longer applied to the changed lines. The code was laid out so that they do, without a change of what it calculates, and every check above, Z1 and the three mutations were run again: the same numbers. The schema tests (`schema_defaults_f834`, `ui_byte_identity_adr0730`, `ui_metadata_adr0730`, `case_schema_page`, `physics_schema`, `feature_registry_f1109`, `feature_registry_f1111`) and `frame_motion_f1071` pass too.
 
 **The full channel mesh** (scratch, 128 x 64 x 32, the set-up of ADR 1183 unchanged but for the option): the default stops as diverged at step 231, its largest speed 27 at step 120, 157 at step 200 and 2414 at step 220. With the option it ran the 400 steps of the trial with a largest speed of 23 and a largest Courant number of 1.5. The rising Courant number that ADR 1184 observed (0.67 to 1.16 in six steps) is not the growth: with the option it rises alike in those steps (0.68 to 1.16).
 
