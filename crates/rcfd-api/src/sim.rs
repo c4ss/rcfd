@@ -4448,6 +4448,9 @@ impl Simulation {
             Engine::Steady(s) => {
                 if let Some(t) = &mut self.turb {
                     // eddy viscosity from the current flux, then the momentum step with it
+                    if t.model.needs_wall_driving() {
+                        t.model.set_wall_driving(&s.p, s.body_acceleration().as_deref());
+                    }
                     t.change = t.model.update(&s.u, &s.phi);
                     s.nu_face = Some(t.nu_face());
                 }

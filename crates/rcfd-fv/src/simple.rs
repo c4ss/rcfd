@@ -746,6 +746,20 @@ impl SimpleSolver {
         w.least_squares(geom, p, &bv)
     }
 
+    /// Acceleration of every cell by the body force and the mean-velocity driver; `None` without either (F-1280, ADR 1481).
+    pub fn body_acceleration(&self) -> Option<Vec<Vec3>> {
+        let mut a = match (&self.body_force, &self.driver) {
+            (None, None) => return None,
+            (Some(b), _) => b.cell.clone(),
+            (None, Some(_)) => vec![[0.0; 3]; self.geom.n_cells()],
+        };
+        if let Some(d) = &self.driver {
+            let g = vec3::scale(d.dir, d.accel);
+            a.iter_mut().for_each(|a| *a = vec3::add(*a, g));
+        }
+        Some(a)
+    }
+
     /// Create a solver; initial flux is computed from the velocity field.
     pub fn new(geom: Arc<FvGeometry>, u: VectorField, p: ScalarField, settings: SimpleSettings) -> Self {
         let bu = u.boundary_values(&geom);

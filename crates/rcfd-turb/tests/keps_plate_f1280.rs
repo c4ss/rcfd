@@ -285,3 +285,29 @@ fn n3_signs_and_safeguards() {
         }
     }
 }
+
+/// Beside the registered rows: a body acceleration drives the wall layer as the opposite pressure gradient does.
+#[test]
+fn a_body_acceleration_acts_as_the_opposite_pressure_gradient() {
+    let mesh = box_2d_graded(8, 8, 1.0, 1.0, [Grading::Uniform, Grading::Uniform], false, false).unwrap();
+    let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+    let u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
+    let phi = vec![0.0; geom.mesh.n_faces()];
+    let nu_face = |slope: f64, body: f64| {
+        let mut m = KEpsilon::new(KEpsilonVariant::Standard, geom.clone(), 1e-4, &["ymin"], 1e-2, 1e-2).unwrap();
+        m.wall_function = WallFunction::NonEquilibrium;
+        let mut p = ScalarField::uniform("p", &geom, 0.0);
+        for (p, x) in p.values.iter_mut().zip(geom.mesh.cell_centres()) {
+            *p = slope * x[0];
+        }
+        // the end values, so that the gradient is exact in every cell
+        p.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(0.0))).unwrap();
+        p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(slope))).unwrap();
+        m.set_wall_driving(&p, Some(&vec![[body, 0.0, 0.0]; geom.n_cells()]));
+        m.update(&u, &phi);
+        let f = geom.mesh.patch("ymin").unwrap().faces().nth(4).unwrap();
+        m.nu_face()[f]
+    };
+    let (p, b, none) = (nu_face(-0.5, 0.0), nu_face(0.0, 0.5), nu_face(0.0, 0.0));
+    assert!((p / b - 1.0).abs() < 1e-10 && b > 1.01 * none, "{p} {b} {none}");
+}
