@@ -272,7 +272,11 @@ impl PrecondParts {
                 }
             }
         }
-        let s_mat = CsrMatrix::from_triplets(n, s_t);
+        Self::of(blocks, amg, CsrMatrix::from_triplets(n, s_t))
+    }
+
+    /// ILU(0) of each `M_k` and the AMG of the given Schur matrix.
+    fn of(blocks: &Blocks, amg: bool, s_mat: CsrMatrix) -> Self {
         let schur = amg.then(|| Amg::new(&s_mat, AmgSettings::default()));
         let schur_diag_inv: Vec<f64> = s_mat
             .diag()
@@ -421,6 +425,9 @@ pub struct CoupledSolver {
     /// With `segregated` set (F-1192, ADR 1528 D4): depth of the Anderson acceleration of the outer iteration; 0 is the plain
     /// Picard iteration. Default 4.
     pub acceleration_depth: usize,
+    /// With `segregated` set (F-1192, ADR 1528 D5): precondition the pressure with the compact operator in place of the Schur
+    /// matrix with its wide stencil. Default `true`.
+    pub compact_schur: bool,
     /// Preconditioner builds so far.
     pub preconditioner_builds: usize,
     /// With `segregated` set: the pattern of the continuity block (ADR 1528 D1) and the kept preconditioner (D2).
@@ -656,6 +663,7 @@ impl CoupledSolver {
             segregated: None,
             preconditioner_growth: Some(2.0),
             acceleration_depth: 4,
+            compact_schur: true,
             preconditioner_builds: 0,
             c_pattern: None,
             kept: None,
@@ -979,7 +987,35 @@ impl CoupledSolver {
             };
         let fresh = (!keep).then(|| {
             self.preconditioner_builds += 1;
-            PrecondParts::new(&blocks, s.amg)
+            if seg.is_some() && self.compact_schur {
+                // ADR 1528 D5: S = alpha A_c + (1 - alpha) A_w lies between alpha A_c and A_c, the compact operator
+                let r: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+                let row = |c: usize| !use_ref || c != s.p_ref.0;
+                let mut t: Vec<(usize, usize, f64)> = Vec::new();
+                for f in 0..g.n_internal {
+                    if class[f] == FaceClass::Fluid {
+                        let (o, nb, w) = (own[f], nei[f], g.weights[f]);
+                        let a = (w * r[o] + (1.0 - w) * r[nb]) * g.lap_coeff[f];
+                        for (i, j) in [(o, nb), (nb, o)] {
+                            if row(i) {
+                                t.extend([(i, i, a), (i, j, -a)]);
+                            }
+                        }
+                    }
+                }
+                for f in g.n_internal..mesh.n_faces() {
+                    if class[f] == FaceClass::Open {
+                        let c = own[f];
+                        t.push((c, c, r_open[c] * vec3::norm(sf[f]) / g.dn[f - g.n_internal]));
+                    }
+                }
+                if use_ref {
+                    t.push((s.p_ref.0, s.p_ref.0, 1.0));
+                }
+                PrecondParts::of(&blocks, s.amg, CsrMatrix::from_triplets(n, t))
+            } else {
+                PrecondParts::new(&blocks, s.amg)
+            }
         });
         let parts = match (&fresh, &self.kept) {
             (Some(p), _) | (None, Some(KeptPrecond { parts: p, .. })) => p,

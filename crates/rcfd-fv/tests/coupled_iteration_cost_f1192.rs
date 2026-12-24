@@ -1,4 +1,4 @@
-//! F-1192, ADR 1528 (rows V1 and V2): the preconditioner kept across outer iterations (D2) and the acceleration of the outer
+//! F-1192, ADR 1528 (rows V1 to V3): the preconditioner kept across outer iterations (D2) and the acceleration of the outer
 //! iteration (D4) leave the fixed point of the coupled route of ADR 1097 where it was, with fewer builds and fewer iterations.
 //!
 //! The cases (those (a) and (b) of ADR 1097's V1), the stopping rule and the limits are those of
@@ -59,11 +59,17 @@ struct Run {
     builds: usize,
     /// Outer iterations until `res_u` and `res_p` were first below 1e-8.
     to_1e8: usize,
+    /// GMRES iterations until then.
+    linear_to_1e8: usize,
 }
 
 /// The coupled route of ADR 1097 (own `alpha_u = 1`, linear tolerance 0.1) with the given `preconditioner_growth` and
 /// `acceleration_depth`, to `res_u`, `res_p` < 1e-12 or 300 outer iterations.
-fn coupled((geom, u, p): Fields, seg: SegregatedFixedPoint, growth: Option<f64>, depth: usize) -> Run {
+fn coupled(fields: Fields, seg: SegregatedFixedPoint, growth: Option<f64>, depth: usize) -> Run {
+    route(fields, seg, growth, depth, true)
+}
+
+fn route((geom, u, p): Fields, seg: SegregatedFixedPoint, growth: Option<f64>, depth: usize, compact: bool) -> Run {
     let mut s = CoupledSettings::new(NU);
     s.convection = ConvScheme::LinearUpwind;
     s.alpha_u = 1.0;
@@ -72,20 +78,22 @@ fn coupled((geom, u, p): Fields, seg: SegregatedFixedPoint, growth: Option<f64>,
     sol.segregated = Some(seg);
     sol.preconditioner_growth = growth;
     sol.acceleration_depth = depth;
-    let mut to_1e8 = usize::MAX;
+    sol.compact_schur = compact;
+    let (mut to_1e8, mut linear_to_1e8) = (usize::MAX, usize::MAX);
     let mut last = (f64::NAN, f64::NAN);
     for _ in 0..300 {
         let i = sol.iterate();
         last = (i.res_u, i.res_p);
         if i.res_u < 1e-8 && i.res_p < 1e-8 {
             to_1e8 = to_1e8.min(i.iteration);
+            linear_to_1e8 = linear_to_1e8.min(sol.linear_iterations);
         }
         if i.res_u < 1e-12 && i.res_p < 1e-12 {
             break;
         }
     }
     eprintln!(
-        "  growth {growth:?}, depth {depth}: {} outer iterations ({to_1e8} to 1e-8), {} preconditioner builds, {} linear, res_u {:e}, res_p {:e}",
+        "  growth {growth:?}, depth {depth}, compact {compact}: {} outer iterations ({to_1e8}, linear {linear_to_1e8}, to 1e-8), {} preconditioner builds, {} linear, res_u {:e}, res_p {:e}",
         sol.iterations(),
         sol.preconditioner_builds,
         sol.linear_iterations,
@@ -97,6 +105,7 @@ fn coupled((geom, u, p): Fields, seg: SegregatedFixedPoint, growth: Option<f64>,
         iterations: sol.iterations(),
         builds: sol.preconditioner_builds,
         to_1e8,
+        linear_to_1e8,
     }
 }
 
@@ -186,6 +195,28 @@ fn acceleration_keeps_the_fixed_point_with_fewer_iterations() {
                 "{name}: {} iterations to 1e-8 against {}",
                 fast.to_1e8, plain.to_1e8
             ));
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+}
+
+/// V3: in (a) and (b), `m(compact, full) <= 1e-8`; in (b) the compact matrix needs at most 1.25 times the GMRES iterations
+/// of the full one to 1e-8.
+#[test]
+fn compact_schur_matrix_keeps_the_fixed_point_and_the_linear_iterations() {
+    let mut missed = Vec::new();
+    for (i, (name, setup, seg)) in cases().into_iter().enumerate() {
+        eprintln!("V3 {name}");
+        let compact = route(setup(), seg, Some(2.0), 4, true);
+        let full = route(setup(), seg, Some(2.0), 4, false);
+        let m = measure(&compact.solution, &full.solution);
+        let ratio = compact.linear_to_1e8 as f64 / full.linear_to_1e8 as f64;
+        eprintln!("  m(compact, full) = {m:e} (limit 1e-8), linear iterations {ratio:.3}");
+        if m.is_nan() || m > 1e-8 {
+            missed.push(format!("{name}: m = {m:e} above 1e-8"));
+        }
+        if i == 1 && ratio > 1.25 {
+            missed.push(format!("{name}: {ratio:.3} times the linear iterations, above 1.25"));
         }
     }
     assert!(missed.is_empty(), "{missed:?}");
