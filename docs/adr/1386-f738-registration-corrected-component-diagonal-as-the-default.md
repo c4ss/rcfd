@@ -366,6 +366,8 @@ F-1234 (ADR 1506) adds a third value, `per_component`, to `solver.component_diag
 
 Hosted Windows run 51644750199 (bf533f2af, the flip merged into batch 21 at 7ae05728c), a selected run of 70 test binaries, the edited ones and those that batch 21 added or changed in `rcfd-api`, `rcfd-mcp`, `rcfd-fv` and `rcfd-fem`: 428 passed, 0 failed, 96 ignored. No recorded value of batch 21 moves and no further test was edited.
 
-**What the flip does to thin layers.** Between planes 0.1 apart ADR 1506 (S3) measured for `simplec` an error of 0.33 of the wall speed with `averaged` and 2.0e-3 with `corrected`, neither converged; at 0.01 both run away. With `simple` at 0.01 `averaged` stays finite with an error of 0.90 and `corrected` runs away. There a case without the key now stops where it gave a wrong result before; `per_component` is the remedy.
+**What the flip does to thin layers.** Between planes 0.1 apart F-1234 measured (S3 of its record) for `simplec` an error of 0.33 of the wall speed with `averaged` and 2.0e-3 with `corrected`, neither converged; at 0.01 both run away. With `simple` at 0.01 `averaged` stays finite with an error of 0.90 and `corrected` runs away. There a case without the key now stops where it gave a wrong result before; `per_component` is the remedy.
 
 **Not proven.** No full gate and no mutation run on this merge. The ignored tests did not run; among them the flow runs of F-1344 and of ADR 1505 F1, which were recorded with the old default and may move.
+
+**After the batch moved on.** Batch 21 then took in more items (61534dad7), among them F-1081, whose checks of the time step run cases between symmetry planes. A second selected run covers the tests that this added or changed; its result is in the hand-back of the branch and in the pull request's text.
