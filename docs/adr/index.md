@@ -1167,7 +1167,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
-## Records with no item in the file name (318)
+## Records with no item in the file name (319)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1489,3 +1489,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1468](1468-f1377-registration-the-stl-surface-that-gives-no-mesh-on-linux.md) | F-1377 registration: the STL surface that gives no tet mesh on Linux | REGISTERED | 2026-12-24 | 1 |  |
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 |  |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 |  |
+| [1477](1477-f1383-registration-the-surface-remesher-leaves-no-three-points-in-a-line.md) | F-1383 registration: the surface remesher leaves no triangle of three points in a line | REGISTERED | 2026-12-24 | 1 |  |

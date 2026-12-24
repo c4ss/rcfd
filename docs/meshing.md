@@ -45,6 +45,9 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * `remesh(&surface, &field, &RemeshOptions)` does split / collapse / valence flip / tangential smoothing, projecting vertices
   on the input surface (vertices stay on it to 1e-9). It preserves feature edges (dihedral angle above `feature_angle_deg`,
   and tag boundaries) and corners. `edge_ratios` gives edge length over target size for checking.
+* `RemeshOptions::refuse_collinear` (F-1383, ADR 1477), off by default. On a flat face an edge flip can leave a triangle whose
+  three points lie in a line, which `diagnose` counts as degenerate. With the switch on such a surface is remeshed again
+  without those flips; a surface that holds none is the same as with it off.
 * Inscribed-polygon effect: a curvature size with angle theta loses about `1 - sin(theta)/theta` of the volume of a round tube.
 * Closest-point queries are brute force: suitable for a few thousand triangles.
 * Not done: anisotropic sizes, geodesic size fields, hard/soft controls, wrapping.
