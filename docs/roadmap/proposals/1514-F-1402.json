@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1514",
+  "item": "F-1402",
+  "base": "74cc458279878c3a9078d9893328fae54a941078",
+  "status": "done",
+  "note": "ADR 1514, 2026-12-24, status: done. A window whose page has crashed says so within 3 s on Linux too, while the system still writes its core dump; the dump is ended only when the person chooses to load the window again, and a busy page is never taken for a crashed one.",
+  "follow_ups": []
+}
