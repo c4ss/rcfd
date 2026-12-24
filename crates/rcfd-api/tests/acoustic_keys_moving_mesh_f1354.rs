@@ -517,7 +517,11 @@ fn w_the_case_is_the_solver_set_up_by_hand() {
             })
             .collect();
         let d = difference(&state, &h.primitives()).max((s.solver_time() - h.time).abs());
-        println!("W {what}: t = {:.3}, largest difference {d:.2e} (<= 1e-12)", h.time);
+        let top = state.iter().map(|p| (p.p / P0 - 1.0).abs()).fold(0.0, f64::max);
+        println!(
+            "W {what}: t = {:.3}, largest difference {d:.2e} (<= 1e-12); largest |p/p0 - 1| {top:.2e}, 1.0e-2 at the start",
+            h.time
+        );
         worst = worst.max(d);
         states.push(state);
     }
