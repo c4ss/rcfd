@@ -271,6 +271,11 @@ A run with one corrector on any moving mesh (`[dynamic_mesh]`, `[mesh.sliding]`,
 first step (`warn` by default) and again when the eddy viscosity, the flow or the mesh has made the lag larger (F-1273, ADR 1316). It warns once. A library
 caller sets `pressure_lag_check`, `moving_mesh_lag` and `lag_follow` of `PimpleSettings`. Runs with two or more correctors have the estimate SV301 before the run only.
 
+A fast flow past narrow cells does the same without any eddy viscosity: one corrector without relaxation grows once the Courant number of a cell, taken relative to
+the moving mesh, is somewhat above 1 (F-1337, ADR 1446). A rotor that reverses meets this when it then turns against the flow. With 24 cells in 60 degrees and a step
+of 0.01 s it grew at 4 rad/s and not at 2, with `solver.periodic_partner` `implicit` or `lagged`, on the sector, on the full annulus and on a ring at rest. The default of
+two correctors, a smaller step or relaxation stops it; the sector with the settings of `sector_as_annulus` then stays equal to the annulus over many reversals.
+
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
 
 `step_ale_with_walls` takes a lent turbulence closure as the sliding step does, with the same equations. Here the cell volumes change,

@@ -134,3 +134,9 @@ These rows make B1 to B3, E1 and W1 concrete. Limits are unchanged. Library test
 V is about 2.9 and is computed by the test.
 
 **Mutations.** MU1: the correctors' loop runs once whatever is asked (B2, E1). MU2: the links of the implicit partner are left out of the correctors' `H` (E1). MU3: the estimate is not made on a moving mesh (W1).
+
+## Amendment 2 (2026-12-24, after the first run of W1 and W2, before the corrected run)
+
+**W1 missed in one of its parts.** The warning came as registered (once, at step 1, estimate 1.392, both keys named), but the run did not diverge within 40 steps, nor within 400 when looked at. It was wrong all the same: its largest speed stood 18 % above that of the run with the default correctors after 10 steps and 38 % after 15, then the rotor had dragged the flow along, the Courant number relative to the mesh fell and the difference shrank to 6 % after 200. This is the one-sidedness of the estimate named in amendment 1.
+
+**The set-up was not the one of the probe.** I had left the waves out of the start. The library runs, on which the expectation "diverges" rests, start with M4's three waves in a pitch. Corrected: the case starts with M4's start in its mirror image, for W1 and W2. Limits, steps and everything else stay. The first set-up stays in the file as an ignored test, `w1_smooth_start_known_miss`.
