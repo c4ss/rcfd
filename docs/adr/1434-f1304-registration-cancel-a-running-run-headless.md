@@ -63,3 +63,11 @@ No check was reached. The cases themselves were refused: the tests asked for a t
 H1 to H4, H6 and H7 ran once and met their limits. H5 failed in its set-up: the cancel followed the call at once and reached the server while the call still waited, so no run began and no status file was there to read (ADR 1370: a waiting request is dropped).
 
 - **H5** now waits 100 ms before it cancels, and holds only when the engine's record says `running` and the status file, which is made after the set-up, is not there yet. Else it fails as not carried out. Its limits stay.
+
+## Amendment 3 (2026-12-24, after the second run of H1 to H6, before the corrected run of H6)
+
+H5 met its limits. H6, which had met them in the first run, failed on the same fault of set-up as H5 before: its first delays are nearly zero, and a cancel that comes while the call still waits starts no run, so there is no status file to read.
+
+- **H6** now sets a call aside when it got no answer and its folder is empty: nothing was begun, as ADR 1370 has it. At least 50 of the 60 must have begun, and for these the limits stay as they are.
+- V1, V2 and V3 have run by now and H1 caught each. H1 does not change, so they do not run again.
+- To see that the tests do not depend on the instant any more, the file runs five times on the final commit; every run counts.

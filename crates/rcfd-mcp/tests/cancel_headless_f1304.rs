@@ -268,11 +268,16 @@ fn h6_a_cancel_at_any_time_gives_an_answer_or_an_end_and_always_the_files() {
     let t0 = Instant::now();
     p.answer(&id);
     let whole = t0.elapsed().as_secs_f64();
-    let (mut good, mut answered, mut ended) = (0, 0, BTreeMap::<String, usize>::new());
+    let (mut good, mut answered, mut unbegun, mut ended) = (0, 0, 0, BTreeMap::<String, usize>::new());
     for k in 0..60 {
         let (id, dir) = p.send(32, 40, json!({}));
         std::thread::sleep(Duration::from_secs_f64(1.3 * whole * k as f64 / 59.0));
         let got = p.cancel(&id);
+        if !got && tree(&dir).is_empty() {
+            // cancelled while it waited, before the run began: nothing is started (ADR 1370)
+            unbegun += 1;
+            continue;
+        }
         let end = finish(&dir);
         let state = end["state"].as_str().unwrap().to_string();
         let steps = end["iterations"].as_u64().unwrap();
@@ -289,9 +294,10 @@ fn h6_a_cancel_at_any_time_gives_an_answer_or_an_end_and_always_the_files() {
         answered += got as usize;
         *ended.entry(format!("{state}, answered {got}")).or_default() += 1;
     }
-    let met = good == 60 && answered >= 5 && 60 - answered >= 5;
+    let begun = 60 - unbegun;
+    let met = good == begun && begun >= 50 && answered >= 5 && begun - answered >= 5;
     println!(
-        "H6: {good} of 60; {answered} answered (at least 5 each way); {ended:?}: {}",
+        "H6: {good} of {begun} that began (at least 50 of 60); {answered} answered (at least 5 each way); {ended:?}: {}",
         verdict(met)
     );
     assert!(met);
