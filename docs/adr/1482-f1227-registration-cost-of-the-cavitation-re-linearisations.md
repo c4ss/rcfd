@@ -213,3 +213,18 @@ that in `setup`. With `saved = (setup1 + iterate1) - (setup2 + iterate2)`:
 
 K1 prints both set-up times, both iteration times and the share, before any assertion. K1b stands before the older ratio, so that
 a failure names it. If K1c is missed, 0.5 is not moved: K1b is replaced by a check that measures no time, by a further amendment.
+
+## Addendum 2 (2026-12-24): K1b and K1c
+
+Hosted run 51634468067, one job on windows-latest, once.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1b | at least 0.5 | without MA 0.964 to 1.051 in 10 runs | yes |
+| K1c | 10 of 10 pass; 10 of 10 miss K1b | without MA 10 of 10 pass; with MA 10 of 10 fail at K1b, share 0.097 to 0.130 | yes |
+
+With MA the set-up took 0.85 to 1.08 ms, then 0.19 to 0.28 ms: a ratio of 0.20 to 0.32. The older assertion, at most 0.5, holds in all ten, so on
+these runners K1 without K1b misses MA every time and not by chance, as amendment 5 supposed. A right clock gave 6.4 to 6.8 ms, then 0.16 to 0.29 ms. The
+share under MA is not 0, because the first conversion of the matrix is slower than the second.
+
+The mutation table of addendum 1 stands as measured on the machine it names. The decision, done, does not change.
