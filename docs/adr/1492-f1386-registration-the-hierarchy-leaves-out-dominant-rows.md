@@ -76,3 +76,17 @@ Other `sigma`, later steps and other meshes; the elastic AMG (`amg_elastic.rs`);
 Written before any code. Y. Notay, "An aggregation-based algebraic multigrid method", Electronic Transactions on Numerical Analysis 37 (2010), pages 123 to 146, read in the publisher's open copy. Its Algorithm 2.1 (page 126) starts from the rows that are not marked by `a_ii > 5 sum_(j != i) |a_ij|`; the nodes of the marked rows "are not associated to any aggregate", since "a fast reduction of the error at the corresponding node can be obtained without multilevel enhancement". So leaving such rows out is a published step. It replaces what "Design" says from memory.
 
 Two things differ here, and stay as registered. The factor is 2, for the reason in D2: with this code's strength test rows between 2 and 5 would have no strong connection and stay alone. And the test is made on every level, where the paper makes it on the first alone: this code smooths its prolongators, so a coarse row can be dominant although no fine row that makes it up was left out.
+
+## Amendment 1 (2026-12-24): when coarsening stops, and U7
+
+Written after the first run of U1 to U6, all met, and before any run on the venturi. No limit moves.
+
+U1 showed a fault of D3 that its limits do not catch. With the option the hierarchy had two levels, 14 400 and **1978** unknowns, the second factorised dense at about 5e9 operations. On that level most rows are dominant and the few that are left do not aggregate, so "0.85 of the rows that are left" stops the coarsening, and D4 does not help because not every row is dominant. That is the cost ADR 1482 first suspected, made by this option.
+
+**The limit of 0.85 now compares the aggregates with all rows of the level**, as with the option off. That is the question it is there to answer: is the next level enough smaller to be worth it. Rows that are left out do make it smaller.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| U7 | works alone | U1's matrix with the option: unknowns of the coarsest level | `<= 150` | `max_coarse`, below which the dense solve is meant to be used | 60 | 2.5 | code verification |
+
+U1 to U6 run again on the changed code.
