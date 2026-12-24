@@ -872,7 +872,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 | F-1320 | partial |
 | [1400](1400-f1329-registration-study-map-and-workflow-run-show-the-rule-diagnostics.md) | F-1329 registration: `study`, `map` and `workflow run` show the rule diagnostics | REGISTERED | 2026-12-23 | 1 | F-1329 | done |
 
-## Claude and the MCP server (79)
+## Claude and the MCP server (80)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -955,6 +955,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 | F-1297 | done |
 | [1375](1375-f1306-registration-the-root-as-an-absolute-path.md) | F-1306 registration: the root as an absolute path | REGISTERED | 2026-12-23 | 1 | F-1306 | done |
 | [1407](1407-f1334-registration-the-design-tools-show-the-rule-diagnostics.md) | F-1334 registration: the design tools show the rule diagnostics | REGISTERED | 2026-12-23 | 1 | F-1334 | done |
+| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | todo |
 
 ## Studio desktop app (81)
 
