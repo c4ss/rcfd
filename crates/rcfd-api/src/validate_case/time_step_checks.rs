@@ -57,6 +57,13 @@ impl Fluid {
         let turns = dof_of(m) == "rotation";
         let (sf, xf) = (mesh.face_area_vectors(), mesh.face_centres());
         let rate = |f: usize| if turns { cross(e, sub(xf[f], o)) } else { e };
+        // of a patch that closes rotor and stator only the rotor's faces turn (ADR 1480, amendment 4)
+        let zone = (by == By::Sliding)
+            .then(|| crate::rotor_rules::sliding_frame(settings))
+            .flatten();
+        let zone = zone.and_then(|(name, ..)| mesh.cell_zone(&name));
+        let rotor: Option<BTreeSet<usize>> = zone.map(|z| z.ids.iter().copied().collect());
+        let still = |f: usize| rotor.as_ref().is_some_and(|r| !r.contains(&mesh.owner()[f]));
         let (mut faces, mut through, mut all) = (Vec::new(), 0.0, 0.0);
         let mut patches: Vec<(String, PotentialBc)> = Vec::new();
         for p in mesh.patches().iter().filter(|p| p.kind != PatchKind::Empty) {
@@ -65,6 +72,10 @@ impl Fluid {
             if walls.contains(&p.name) {
                 let mut flux = Vec::new();
                 for f in p.faces() {
+                    if still(f) {
+                        flux.push(0.0);
+                        continue;
+                    }
                     let (w, area) = (rate(f), norm(sf[f]));
                     let wn = dot(w, unit(sf[f]));
                     let height = dot(sub(xf[f], mesh.cell_centres()[mesh.owner()[f]]), unit(sf[f]));

@@ -479,7 +479,12 @@ fn f3_the_clean_neighbours() {
     let steady = still
         .replace("algorithm = \"piso\"", "algorithm = \"simple\"")
         .replace("dt = @DT@\nend_time = 10.0\n", "");
+    let floor = turning(&rotor(1.0, &starts(1.0))).replace(
+        "[boundaries.zmin]\nvelocity = \"symmetry\"",
+        "[boundaries.zmin]\nvelocity = \"fixed\"",
+    );
     let cases: Vec<(&str, String, f64)> = vec![
+        ("a wall of rotor and stator", floor, 0.005),
         ("implicit", fine(&light("coupling = { scheme = \"implicit\" }")), 0.005),
         (
             "strong",
