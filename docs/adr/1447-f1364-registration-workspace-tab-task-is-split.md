@@ -137,3 +137,77 @@ T1 and T5 are met in every job, and the spec passes in 6 of 6. **Three faults of
 | T9: from the click on the tab to the small run drawn, as the page itself sees it in its frames, branch median minus base median, every job | at most 150 ms (`LONG_FRAME_LIMIT_MS`) | this amendment | -50 ms | 200 ms | code verification |
 
 **A correction to the size**: heavy runs 3, further registrations 2.
+
+## Addendum 1 (2026-12-24): results
+
+**What the task was (clause (a), check D).** 12 passes of the base on three hosted machines with a sampling profile (run 51470169405). The longest task is the animation-frame draw of a line plot in all 12, and three's `render()` is 90 to 96 % of it (median 94 %). Inside it:
+
+| part | ms, least, median, largest |
+|---|---|
+| the whole task | 116, 148, 250 |
+| building the shader nodes (`getNodeBuilderState`) | 28, 48, 55 |
+| waiting for the graphics process to compile and link (`_completeCompile`) | 31, 74, 164 |
+| of both, the share of the output pass | 27, 30, 44 |
+
+H1 holds, with the wait of H3 inside it. The wait is what differs between machines and passes. It is up to 66 % of the task, but it can be taken off the window's thread, so clause (e) does not apply.
+
+**The change.** `linePlot.ts` makes the shaders of new lines with three's `compileAsync` before it draws them; `ahead.ts` does it once, on a canvas that is thrown away, while the start page is idle; nothing a running compilation uses is freed before it ends. No material, buffer or order of drawing changed.
+
+**The third run** (51486085871, on the code of 417693efe), each job on a fresh machine, the spec first:
+
+| job | processor | median ms, base to branch | ratio (T1) | largest ms | first launch of each copy | field empty | plots empty (T5) | small run drawn (T9) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | EPYC 9V45 | 125.3 to 27.1 | 0.217 | 131 to 31 | 120, 29 | -68 ms | +61 ms | -122 ms |
+| 2 | Xeon 8573C | 190.0 to 35.9 | 0.189 | 207 to 47 | 196, 38 | -73 ms | +70 ms | -206 ms |
+| 3 | Xeon 6973P-C | 169.0 to 36.2 | 0.214 | 184 to 42 | 175, 41 | -61 ms | +72 ms | -166 ms |
+| 4 | EPYC 7763 | 158.2 to 32.5 | 0.206 | 174 to 41 | 162, 41 | -61 ms | +82 ms | -162 ms |
+| 5 | EPYC 7763 | 94.8 to 32.4 | 0.342 | 220 to 41 | 220, 32 | -32 ms | +83 ms | -82 ms |
+| 6 | Xeon 8573C | 107.7 to 30.5 | 0.283 | 150 to 53 | 142, 34 | -67 ms | +74 ms | -112 ms |
+
+The base went first in jobs 1 to 3 and the branch in jobs 4 to 6.
+
+| check | limit | result | met |
+|---|---|---|---|
+| D | at least 80 % | 94 %, least 90 % | yes |
+| T1 | 0.60 in every job | 0.189 to 0.342 | yes (first run: no, amendment 1) |
+| T2 | 6 of 6 | 6 of 6 on fresh machines, each in its first pass, no `longtask` in `workspace.tab`; also 12 of 12 in the two earlier runs and in both full CI runs | yes |
+| T3 | no failure the base does not have | run 51481249168: one failure on each system, `capabilities.spec.ts:175`, see below | yes (first run: no, amendment 1) |
+| T4 | 0 pixels | 0, over the whole workspace: every pass of all 6 hosted jobs (WebGL 2), and 10 passes of each copy here with WebGPU and with WebGL 2 | yes |
+| T5 | +150 ms | field -73 to -32, plots +61 to +83 | yes (first run: no) |
+| T6 | no failure the base does not have | type checks clean; 993 passed, the same one failure | yes |
+| T7 | 0 and 0 | 0 and 0 | yes |
+| T8 | the larger of 100 ms and the base's | at most 58 ms | yes |
+| T9 | +150 ms | -206 to -82 | yes |
+
+The control, base against base, gave 0.988.
+
+**The one failure is the base's.** `capabilities.spec.ts:175` finds `cli:rcfd-mcp --runner-max-cells` in the engine and not in the committed inventory. The flag is in `crates/rcfd-mcp/src/main.rs` at 817813d5b (F-1359); this item changes no Rust file and no inventory. `npm run capabilities` and a mapping row are left to the lead.
+
+**On this machine**, which has a GPU and ran other agents' work: with WebGPU 37.0 to 21.7 ms, the plots 28 ms less empty than in the base; with WebGL 2 on a software driver 143.0 to 35.6 ms.
+
+**Fault 3 of amendment 2**: by the page's own frames the small run is drawn earlier in every job, and the steps of 300 ms did not come again. That Playwright's growing intervals made them is likely and not shown.
+
+**Mutations.** Four of four caught by `plot-first-draw-f1364.spec.ts`: MU1 (drawn in one piece; committed) by the first and third test, MU2 (the draw after the compilation left out) by the first, MU3 (a failed compilation keeps its half-made programs) by the second, MU4 (freed at once) by the third. The spec measures no time.
+
+**Deviations.**
+
+- The first version did not meet T1, T3 and T5, and the measurement of the second run had three faults; both are in the amendments, with every number.
+- The step "drawn" of T5 is the end of the draw call. With WebGPU that is before the picture is on the screen. Screenshots of the compositor for the first version, 5 passes: the lines on the screen 70 ms later with WebGPU and 31 ms earlier with WebGL 2. The final version was not measured so.
+
+**Decision by the rule: done.**
+
+Size (actual): done; 2; 3; 0; about 340000
+
+The bytes are what was read in all, with the CI file, the workspace, the test support and parts of three; the brief's list alone is 170782.
+
+**Not shown.** That main's CI stays green: this step was its cause in runs 51441699199 and 51442332978, other steps have not been looked at. A window without WebGL 2 or with a lost context during a compilation was not tried; a failed compilation was. The start page now makes one small WebGPU or WebGL renderer while idle, also for a person who never opens a run: its memory and power were not measured, only that it makes no long task and that `idle-frames.spec.ts` passes. The first draw of the field still waits for its link; it is a small task here (none over 53 ms).
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done.
+
+> ADR 1447, 2026-12-24, done: opening the workspace holds the window for 27 to 36 ms at its longest on the hosted Windows machines, where it was 95 to 190 ms (median of 10 passes, both copies in turns, 6 fresh machines, ratio 0.19 to 0.34). The long task was the first draw of a line plot: three.js built the line's shader in one piece and then waited for the graphics process to link it, and that wait, 31 to 164 ms, is what differed between machines. The shader is now made before the draw, in pieces and without waiting, and once ahead while the start page is idle. The unedited responsiveness.spec.ts passes in 6 of 6 fresh hosted jobs, one of them on the processor of a failing run of main. The picture is the same to the pixel; the small run is drawn 82 to 206 ms sooner, and the lines stand 61 to 83 ms longer undrawn in their frame (limit 150). A first version left three.js asking for a deleted program's state for ever; an existing test found it, and it is repaired and has a test. Four of four mutations caught.
