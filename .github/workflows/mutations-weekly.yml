@@ -1,6 +1,6 @@
 # Every committed mutation patch, once a week on main (ADR 1517, F-1405): a pull request verifies only the patches its change
 # can reach (pr-check.yml), so what that selection leaves out is found here. The logic and the shards are
-# scripts/pr_check.py's. About 12 to 13 job hours. A patch not caught makes its shard red and is named on the run's page.
+# scripts/pr_check.py's. About 16 to 18 job hours. A patch not caught makes its shard red and is named on the run's page.
 name: Weekly committed mutations
 
 on:

@@ -200,3 +200,9 @@ Actual size: partial; 0; 1; 0; 16039. Decision by the rule: **partial**, by H1, 
 > F-1401, status partial. ADR 1511, 2026-12-24, partial: the committed mutation patches of a pull request run in up to 8 shards of a matrix, each selecting its own part again from the repository and stopping when it differs from the plan; long lists of test names are sharded the same way, and chained pull requests are checked too. Pull request 60 ran 604 patches in 7 shards, each once, in 60 to 185 minutes.
 
 > F-1401, gap: The longest shard took 185 minutes against the registered 180: patches of rcfd-api take 150 s, not the 82 counted. 17 of 604 patches were refused in that run, 11 of them only because the reverse of an earlier patch left a changed file; that is repaired, the run with all patches caught is still to come.
+
+## Amendment 2 (2026-12-24): the counted seconds of run 51606583816
+
+`PATCH_SECONDS` and the seconds of a Studio and of a script patch take the means of the patches caught in run 51606583816, rounded up; the 180-minute limit of
+H1 stays. rcfd-cli keeps 84, because its 8 patches did not compile there. Low by what is not measured: rcfd-mcp and rcfd-runner, whose programs are
+now built before each patch ([ADR 1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md), section Amendment 4).
