@@ -108,7 +108,7 @@ With the switch forced on exactly those three tests fail (on Linux only the last
 
 **Deviations.** Amendment 1. A first run of P1 together with W2 was cut off by my own time limit before a result; the test was then split in two. The survey did not run the long ignored tests `c1_`, `l3_first` and those of `stl_no_mesh_f1377.rs`; the surfaces of the last are of the family of P. Existing tests, goldens and patches edited: none.
 
-**Not proven.** That a second run never leaves one: then the first result comes back, silently, and the caller sees it only with `diagnose`. It did not happen in 325 surfaces. Slivers just above the measure. Input surfaces that hold one. Flat faces that are flat only to more than rounding. Newer glibc, macOS, ARM.
+**Not proven.** That a second run never leaves one: then the first result comes back, silently, and the caller sees it only with `diagnose`. It did not happen in the 100 (Windows) and 104 (Linux) second runs of P and H. Slivers just above the measure. Input surfaces that hold one. Flat faces that are flat only to more than rounding. Newer glibc, macOS, ARM.
 
 Size (actual): done; 1; 0; 1; 170000
 
