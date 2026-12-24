@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test amg_dominant_rows_f1386 u6_
+diff --git a/crates/rcfd-linalg/src/amg.rs b/crates/rcfd-linalg/src/amg.rs
+index feda90082..4d1a45507 100644
+--- a/crates/rcfd-linalg/src/amg.rs
++++ b/crates/rcfd-linalg/src/amg.rs
+@@ -719,7 +719,7 @@ fn same_settings(x: &AmgSettings, y: &AmgSettings) -> bool {
+         && post_sweeps == y.post_sweeps
+         && cycle_index == y.cycle_index
+         && coarse_lu_interchanges_first == y.coarse_lu_interchanges_first
+-        && dominant_rows_out == y.dominant_rows_out
++        && (dominant_rows_out || !y.dominant_rows_out || max_coarse > 0)
+ }
+ 
+ fn diag_positions(a: &CsrMatrix) -> Vec<usize> {
