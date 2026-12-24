@@ -30,7 +30,8 @@ plan then exits 1, naming them on standard error, when any tracked *.mutation.pa
 every prints mutation_shards, patch_digest and a summary for all tracked patches, and mutations --every verifies one part
 of them: the weekly run (.github/workflows/mutations-weekly.yml, ADR 1517).
 names selects again and prints the names one per line; it exits 2 when their digest is not the plan's.
-mutations verifies each patch by push_main.verify_patch (apply, its `# expect-fail:` command must fail, remove) and
+mutations verifies each patch by push_main.verify_patch (apply, its `# expect-fail:` command must fail, remove) with
+caught_by (the output must show that the patch's own test failed; ADR 1518, F-1406), and
 exits 1 when any is not caught; with --shard it selects the patches again and verifies part K of N, and exits 2 before
 any patch when the digest or the count of shards is not the plan's. verdict exits 1 unless plan succeeded, tests succeeded (or was skipped in mode none)
 and mutations succeeded (or was skipped with no patch).
@@ -181,12 +182,52 @@ def plan(root, base, head, selector, meta_path=None):
             ("summary", f"mode {mode}: {why}; {len(names)} names; {len(patches)} mutation patches in {len(matrix)} shards")]
 
 
-def mutations(root, patches, run=pm.sh):
+VALUE_FLAGS = {"-p", "--package", "--test", "--bin", "--example", "--bench", "--features", "-F", "--target-dir", "--target",
+               "--manifest-path", "--profile", "-j", "--jobs", "--color", "--skip", "--test-threads", "--format", "--message-format"}
+CARGO_LIST = re.compile(r"^failures:\n((?:    \S.*\n)+)\n+test result: FAILED", re.M)  # the names, after the tests' own output
+UNITTEST = re.compile(r"^FAIL: \S+ \(\S+\)", re.M)  # not ERROR: a missing module or tool gives that with or without the patch
+PLAYWRIGHT = re.compile(r"^ +\d+ failed\n +\[[^\]\n]+\] \S+ \S+\.spec\.ts:\d+", re.M)
+
+
+def test_filters(cmd):
+    """(name filters, whether --exact) of the `cargo test` in a command."""
+    words = re.split(r"\s(?:&&|\|\||;|\|)\s", cmd[cmd.index("cargo test") + len("cargo test"):])[0].replace('"', "").split()
+    names = [w for before, w in zip([""] + words, words) if not w.startswith("-") and before not in VALUE_FLAGS]
+    return names, "--exact" in words
+
+
+def caught_by(text, cmd, out, again):
+    """None when the failure `out` of a patch's command shows the patch caught, else the reason why it does not count."""
+    out = re.sub(r"\x1b\[[0-9;]*m", "", out).replace("\r\n", "\n")
+    stops = re.match(r"[^\n]*\n# stops-the-build:[ \t]*(\S[^\r\n]*)", text)
+    if stops:
+        return None if stops[1].strip() in out else f"its output does not hold the text of stops-the-build: {stops[1].strip()}"
+    if "cargo test" not in cmd:
+        if UNITTEST.search(out) or PLAYWRIGHT.search(out) or again() == 0:
+            return None
+        return "no failed test is named in its output, and it fails without the patch too"
+    names, exact = test_filters(cmd)
+    failed = [n.strip() for part in CARGO_LIST.findall(out) for n in part.splitlines()]
+    failed = [n.removesuffix(" - should panic") for n in failed]
+    if any(not names or any(n == w if exact else w in n for w in names) for n in failed):
+        return None
+    if failed:
+        return f"another test than its own failed: {' '.join(failed[:5])}"
+    if re.search(r"^error: could not compile|^error\[E\d+\]", out, re.M):
+        return "the build failed, so its test did not run (a patch meant to stop the build says so: # stops-the-build: <text>)"
+    if re.search(r"^error: no (?:\w+ )?target|^error: package ID specification", out, re.M):
+        return "cargo knows no such target"
+    if not re.search(r"^running [1-9]\d* tests?$", out, re.M):
+        return "no test ran"
+    return "the test program ended without naming a failed test"
+
+
+def mutations(root, patches, run=lambda cmd, cwd: pm.sh(cmd, cwd, capture=True)):
     """Verify each patch; 0 when every one is caught, 1 otherwise. A patch that cannot be removed stops at once."""
     bad = []
     for p in patches:
         t0 = time.time()
-        ok, msg = pm.verify_patch(root, p, run=run)
+        ok, msg = pm.verify_patch(root, p, run=run, judge=caught_by)
         print(f"pr_check: mutation {msg} ({time.time() - t0:.0f} s)", flush=True)
         if not ok:
             bad.append(p)

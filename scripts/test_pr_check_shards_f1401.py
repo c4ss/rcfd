@@ -123,7 +123,7 @@ class Plan(base.Repo):
     def test_a_shard_that_differs_from_the_plan_stops(self):
         # the changed file is a patch, so that it is selected and still applies
         head = self.change("scripts/test_tool.mutation.patch",
-                           base.patch_text("scripts/tool.py", f'{base.PY} -c "import sys; sys.exit(2)"'))
+                           base.patch_text("scripts/tool.py", f"{base.PY} -c \"import sys; sys.exit('x = 2' in open('scripts/tool.py').read())\""))
         p = self.plan(self.selector("pass\n"), head)
         code, out, err = self.shard(head, "1/1", p["patch_digest"])
         self.assertEqual(code, 0, out + err)
