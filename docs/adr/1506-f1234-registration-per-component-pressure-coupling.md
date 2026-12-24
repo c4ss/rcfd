@@ -77,3 +77,16 @@ Size (agent): done; 0; 0; 0; 250000
 ## Not covered
 
 The default of `solver.component_diagonal`; a formula for layers oblique to the axes; turbulence; `[dynamic_mesh]` beyond the sliding join; VOF.
+
+## Amendment 1 (2026-12-24, after the first run of rows H, Q, Dq and O, before the repeat of H)
+
+Row H missed for `simplec`: largest speed 0.88 `sqrt(g L)` against 1e-8 (`simple` 6.2e-12). The set-up is defective, not the option: `simplec` with a body force does not come to rest without `wall_pressure_trapezoid`, whatever the diagonals. A comparison that was not registered shows it (8 x 8 x 1 closed box, body force, 300 iterations, largest speed over `sqrt(g L)`):
+
+| Box | Option | without trapezoid | with |
+| --- | --- | --- | --- |
+| height 1, walls all round (equal diagonals) | off | 0.73 | 1.2e-14 |
+| the same | on | 0.73 | 6.3e-14 |
+| height 0.01, symmetry in z | off | 1.9e2 | 5.0e2 |
+| the same | on | 0.88 | 4.7e-12 |
+
+Row H for `simplec` is repeated with `wall_pressure_trapezoid = true`, as the case layer sets it for a rotating frame; limit unchanged, `<= 1e-8`. The first run stays recorded as missed on a defective set-up. By the decision rule the repeat counts.
