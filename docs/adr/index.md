@@ -134,7 +134,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1479](1479-f1228-registration-the-variable-density-solver-on-the-thin-wedge.md) | F-1228 registration: the variable-density solver on the thin wedge |  |  | 1 | F-1228 | todo |
 | [1482](1482-f1227-registration-cost-of-the-cavitation-re-linearisations.md) | F-1227 registration: the cost of the cavitation pressure re-linearisations on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1227 | todo |
 
-## Moving meshes, rotors and coupling (161)
+## Moving meshes, rotors and coupling (162)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -299,6 +299,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1449](1449-f1237-registration-a-long-rim-edge-beside-a-band-point-is-split.md) | F-1237 registration: a long edge of the piston's rim beside a band point is split | REGISTERED | 2026-12-24 | 1 | F-1237 | todo |
 | [1455](1455-f1276-registration-the-limit-of-two-pressure-correctors.md) | F-1276 registration: the limit of two pressure correctors at the Courant numbers of a fan | REGISTERED | 2026-12-24 | 1 | F-1276 | todo |
 | [1483](1483-f1206-registration-compressible-mixing-plane-on-the-compressible-solver.md) | F-1206 registration: the compressible mixing plane on the compressible solver | REGISTERED | 2026-12-24 | 2 | F-1206 | todo |
+| [1500](1500-f1214-registration-the-couplings-own-error-of-a-linear-field-under-translation.md) | F-1214 registration: the coupling's own error of a linear field when the component only translates | REGISTERED | 2026-12-24 | 1 | F-1214 | todo |
 
 ## Structural solver (421)
 
