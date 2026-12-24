@@ -245,6 +245,9 @@ struct PrecondParts {
     ilu: Vec<Ilu0>,
     schur: Option<Amg>,
     schur_diag_inv: Vec<f64>,
+    /// The Schur matrix, for U2 of ADR 1528.
+    #[cfg(test)]
+    s_mat: CsrMatrix,
 }
 
 impl PrecondParts {
@@ -287,8 +290,46 @@ impl PrecondParts {
             ilu: blocks.m.iter().map(Ilu0::new).collect(),
             schur,
             schur_diag_inv,
+            #[cfg(test)]
+            s_mat,
         }
     }
+}
+
+/// The compact pressure operator `A_c` (ADR 1528 D5) with the coefficient `r = V / a_P` interpolated to the faces and `r_open` on
+/// open faces; the row of the reference cell is `p = p_ref`. The Schur matrix is `S = alpha A_c + (1 - alpha) A_w` with the wide
+/// operator `A_w <= A_c`, so `alpha A_c <= S <= A_c`.
+fn compact_schur(
+    g: &FvGeometry,
+    class: &[FaceClass],
+    r: &[f64],
+    r_open: &[f64],
+    reference: Option<usize>,
+) -> CsrMatrix {
+    let mesh = &g.mesh;
+    let (own, nei, sf) = (mesh.owner(), mesh.neighbour(), mesh.face_area_vectors());
+    let mut t: Vec<(usize, usize, f64)> = Vec::new();
+    for f in 0..g.n_internal {
+        if class[f] == FaceClass::Fluid {
+            let (o, nb, w) = (own[f], nei[f], g.weights[f]);
+            let a = (w * r[o] + (1.0 - w) * r[nb]) * g.lap_coeff[f];
+            for (i, j) in [(o, nb), (nb, o)] {
+                if reference != Some(i) {
+                    t.extend([(i, i, a), (i, j, -a)]);
+                }
+            }
+        }
+    }
+    for f in g.n_internal..mesh.n_faces() {
+        if class[f] == FaceClass::Open {
+            let c = own[f];
+            t.push((c, c, r_open[c] * vec3::norm(sf[f]) / g.dn[f - g.n_internal]));
+        }
+    }
+    if let Some(c) = reference {
+        t.push((c, c, 1.0));
+    }
+    CsrMatrix::from_triplets(r.len(), t)
 }
 
 /// A preconditioner kept across outer iterations (ADR 1528 D2) with the GMRES iterations of the first solve after its
@@ -988,31 +1029,9 @@ impl CoupledSolver {
         let fresh = (!keep).then(|| {
             self.preconditioner_builds += 1;
             if seg.is_some() && self.compact_schur {
-                // ADR 1528 D5: S = alpha A_c + (1 - alpha) A_w lies between alpha A_c and A_c, the compact operator
                 let r: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
-                let row = |c: usize| !use_ref || c != s.p_ref.0;
-                let mut t: Vec<(usize, usize, f64)> = Vec::new();
-                for f in 0..g.n_internal {
-                    if class[f] == FaceClass::Fluid {
-                        let (o, nb, w) = (own[f], nei[f], g.weights[f]);
-                        let a = (w * r[o] + (1.0 - w) * r[nb]) * g.lap_coeff[f];
-                        for (i, j) in [(o, nb), (nb, o)] {
-                            if row(i) {
-                                t.extend([(i, i, a), (i, j, -a)]);
-                            }
-                        }
-                    }
-                }
-                for f in g.n_internal..mesh.n_faces() {
-                    if class[f] == FaceClass::Open {
-                        let c = own[f];
-                        t.push((c, c, r_open[c] * vec3::norm(sf[f]) / g.dn[f - g.n_internal]));
-                    }
-                }
-                if use_ref {
-                    t.push((s.p_ref.0, s.p_ref.0, 1.0));
-                }
-                PrecondParts::of(&blocks, s.amg, CsrMatrix::from_triplets(n, t))
+                let a_c = compact_schur(&g, &class, &r, r_open, use_ref.then_some(s.p_ref.0));
+                PrecondParts::of(&blocks, s.amg, a_c)
             } else {
                 PrecondParts::new(&blocks, s.amg)
             }
@@ -1202,6 +1221,59 @@ mod tests {
     use super::*;
     use crate::simple::{SimpleSettings, SimpleSolver};
     use crate::FixedValue;
+
+    /// U2 of ADR 1528 (F-1192): `alpha A_c <= S <= A_c` for the compact and the full Schur matrix of the first outer iteration.
+    #[test]
+    fn the_compact_schur_matrix_bounds_the_full_one() {
+        let alpha = 0.7;
+        let matrix = |compact: bool| {
+            let geom = Arc::new(FvGeometry::new(Arc::new(rcfd_mesh::gen::cavity_2d(8, 1.0).unwrap())).unwrap());
+            let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
+            u.set_bc(&geom, "lid", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
+                .unwrap();
+            u.set_bc(&geom, "walls", Box::new(FixedValue::vector([0.0; 3])))
+                .unwrap();
+            let p = ScalarField::uniform("p", &geom, 0.0);
+            let mut settings = CoupledSettings::new(0.01);
+            settings.alpha_u = 1.0;
+            let mut sol = CoupledSolver::new(geom, u, p, settings).unwrap();
+            sol.segregated = Some(SegregatedFixedPoint {
+                alpha_u: alpha,
+                coupling: Coupling::Simple,
+            });
+            sol.compact_schur = compact;
+            sol.iterate();
+            (
+                sol.kept.unwrap().parts.s_mat,
+                sol.settings.p_ref.0,
+                sol.geom.mesh.cell_centres().to_vec(),
+            )
+        };
+        let (a_c, reference, x) = matrix(true);
+        let (full, _, _) = matrix(false);
+        assert!(a_c.col.len() < full.col.len());
+        let form = |m: &CsrMatrix, p: &[f64]| {
+            let mut y = vec![0.0; p.len()];
+            m.matvec(p, &mut y);
+            dot(p, &y)
+        };
+        for k in 0..5 {
+            let mut p: Vec<f64> = (0..x.len())
+                .map(|c| match k {
+                    0 => (3.0 * x[c][0]).cos() + x[c][1],
+                    1 => [1.0, -1.0][((8.0 * x[c][0]) as usize + (8.0 * x[c][1]) as usize) % 2],
+                    _ => ((c * c * (k + 3) + 7 * c) % 23) as f64 - 11.0,
+                })
+                .collect();
+            p[reference] = 0.0;
+            let ratio = form(&full, &p) / form(&a_c, &p);
+            eprintln!("U2 pressure {k}: x.Sx / x.A_c x = {ratio}");
+            assert!(
+                (alpha - 1e-12..=1.0 + 1e-12).contains(&ratio),
+                "pressure {k}: {ratio} outside [{alpha}, 1]"
+            );
+        }
+    }
 
     /// U1 of ADR 1528 (F-1192): the pattern gives the bits of `CsrMatrix::from_triplets`, and a list of another length or
     /// with a changed column does not fit.
