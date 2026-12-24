@@ -406,7 +406,7 @@ const DZ: f64 = 0.0025;
 const BEHIND: f64 = 0.2;
 
 /// The runs in time, the first four with the room of ADR 1435 as it is.
-const IN_TIME: [&str; 12] = [
+const IN_TIME: [&str; 13] = [
     "rest",
     "free",
     "wall",
@@ -419,6 +419,7 @@ const IN_TIME: [&str; 12] = [
     "rest-scheme",
     "rest-body",
     "rest-disc",
+    "body-disturbed",
 ];
 
 /// The mesh of a room whose plate is a patch of its own (`plate`), or in which a body stands free (`body`, `disc`), and the height of
@@ -426,7 +427,7 @@ const IN_TIME: [&str; 12] = [
 fn cut(name: &str) -> (Mesh, f64) {
     let (below, radius) = match name {
         "rest-plate" => (DZ, f64::INFINITY),
-        "rest-body" => (BEHIND, EDGE),
+        "rest-body" | "body-disturbed" => (BEHIND, EDGE),
         "rest-disc" => (BEHIND, 0.1),
         n => panic!("no cut room {n}"),
     };
@@ -464,7 +465,7 @@ fn cut(name: &str) -> (Mesh, f64) {
 
 /// The case of a run in time, the patch of the jet and the height of its plane; the mesh of a cut room goes to a file in `out`.
 fn in_time(name: &str, exit: &Plane, out: &Path) -> (Value, &'static str, f64) {
-    let own_mesh = ["rest-plate", "rest-body", "rest-disc"]
+    let own_mesh = ["rest-plate", "rest-body", "rest-disc", "body-disturbed"]
         .contains(&name)
         .then(|| cut(name));
     let room = Room::of(name);
@@ -511,12 +512,12 @@ fn in_time(name: &str, exit: &Plane, out: &Path) -> (Value, &'static str, f64) {
     }
     let mut jet = c["boundaries"]["zmin"].clone();
     let r = "sqrt(x*x+y*y)";
-    if name == "free" {
+    if let Some([from, to]) = disturbed(name) {
         // the disturbance: for a while the radial speed is raised by the axial one
         for (key, along) in [("velocity_expression_x", "x"), ("velocity_expression_y", "y")] {
             let old = jet[key].as_str().unwrap().to_string();
             jet[key] = json!(format!(
-                "{old} + if(t < {DISTURBED:?} [s], exit_uz({r}), 0 [m/s])*{along}/{r}"
+                "{old} + if(t > {from:?} [s], if(t < {to:?} [s], exit_uz({r}), 0 [m/s]), 0 [m/s])*{along}/{r}"
             ));
         }
     }
@@ -632,8 +633,18 @@ fn over_jet(edge: &[[f64; 2]], f: impl Fn(usize) -> f64) -> f64 {
     sum / area
 }
 
-/// Time for which the free jet is disturbed [s].
+/// Time for which a jet is disturbed [s].
 const DISTURBED: f64 = 0.2;
+
+/// Begin and end of the disturbance of a run [s].
+fn disturbed(name: &str) -> Option<[f64; 2]> {
+    match name {
+        "free" => Some([-1.0, DISTURBED]),
+        "body-disturbed" => Some([1.0, 1.0 + DISTURBED]),
+        _ => None,
+    }
+}
+
 /// Largest axial speed 0.1 m behind the fan [m/s]: above the first the jet is free, below the second it runs along the wall.
 const FREE: f64 = 1.0;
 const WALL: f64 = 0.5;
@@ -784,15 +795,14 @@ fn k2_a_body_that_stands_free() {
 #[test]
 fn k3_the_disturbance_and_the_swirl() {
     let (dir, profile) = (folder("k3"), made_up());
-    let ring = rings(&ROOM.mesh(), "zmin");
     let at_step = |name: &str, dt: f64, steps: usize| {
-        let (mut c, _, _) = in_time(name, &profile, &dir);
+        let (mut c, patch, _) = in_time(name, &profile, &dir);
         c["solver"]["dt"] = json!(dt);
         let mut sim = build(&c);
         for _ in 0..steps {
             sim.step();
         }
-        plane(&sim, &ring, 0.0, SLICES, RHO)
+        plane(&sim, &rings(&sim.geom.mesh, patch), 0.0, SLICES, RHO)
     };
     let worst = |a: &Plane, f: &dyn Fn([f64; 3]) -> [f64; 3], b: &Plane| {
         let d =
@@ -805,7 +815,18 @@ fn k3_the_disturbance_and_the_swirl() {
     let during = at_step("free", 1e-3, 1);
     let after = at_step("free", 0.11, 2);
     let more = at_step("rest-swirl-more", 1e-3, 1);
+    // the body's jet is left alone at first, disturbed from 1.0 to 1.2 s, and left alone again
+    let [body, before, turned, later] = [
+        ("rest-body", 1),
+        ("body-disturbed", 1),
+        ("body-disturbed", 2),
+        ("body-disturbed", 3),
+    ]
+    .map(|(name, steps)| at_step(name, 0.55, steps));
     let e = [
+        worst(&before, &|u| u, &body),
+        worst(&turned, &|u| [u[0] + u[2], u[1], u[2]], &body),
+        worst(&later, &|u| u, &body),
         worst(&during, &|u| [u[0] + u[2], u[1], u[2]], &plain),
         worst(&after, &|u| u, &plain),
         worst(&more, &|u| [u[0], 1.1 * u[1], u[2]], &plain),
@@ -1093,7 +1114,13 @@ fn run_in_time(s: &Setup, name: &str, start: &Path) {
         println!("START {name} from {f}: {how}");
     }
     let dt = c["solver"]["dt"].as_f64().unwrap();
-    let (second, longest) = ((1.0 / dt).round() as usize, if name == "rest-dt" { 3 } else { 5 });
+    let second = (1.0 / dt).round() as usize;
+    // when the end is judged for the first time, in half seconds, and the longest run [s]
+    let (first, longest) = match name {
+        "rest-dt" => (4, 3),
+        "body-disturbed" => (7, 6),
+        _ => (4, 5),
+    };
     let most = s.most.unwrap_or(longest * second);
     let ring = rings(&sim.geom.mesh, patch);
     let ahead = layer(&sim.geom.mesh, height);
@@ -1140,7 +1167,7 @@ fn run_in_time(s: &Setup, name: &str, start: &Path) {
             stop = "diverged";
             break;
         }
-        if i >= 2 * second && i % (second / 2) == 0 {
+        if 2 * i >= first * second && i % (second / 2) == 0 {
             if let Some(how) = over(&series[0], &series[1], &series[2], second) {
                 stop = how;
                 break;
