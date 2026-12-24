@@ -155,7 +155,7 @@ pub fn alpha_l0(family: SectionFamily, camber: f64, camber_pos: f64) -> f64 {
     }
     let split = match family {
         SectionFamily::Naca4 => (1.0 - 2.0 * camber_pos).acos(),
-        SectionFamily::CircularArc => 0.5 * PI,
+        SectionFamily::CircularArc | SectionFamily::Plate => 0.5 * PI,
     };
     let (gx, gw) = gauss_legendre(24);
     let mut s = 0.0;

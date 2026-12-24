@@ -384,7 +384,7 @@ fn camber_s_at_z(fan: &AxialFan, st: &Station, zt: f64) -> f64 {
     f(0.5 * (a + b)).1
 }
 
-fn hex_faces(p: [usize; 8]) -> Vec<Vec<usize>> {
+pub(crate) fn hex_faces(p: [usize; 8]) -> Vec<Vec<usize>> {
     vec![
         vec![p[0], p[2], p[6], p[4]],
         vec![p[1], p[3], p[7], p[5]],
