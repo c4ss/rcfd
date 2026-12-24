@@ -33,10 +33,15 @@ const END_MS = 10_000;
 const answers = (page: Page, ms: number): Promise<boolean> =>
   Promise.race([page.evaluate(() => true).catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), ms))]);
 
-/** Resolves with the time until the process of the application is gone; ends it and gives null after `ms`. */
+/**
+ * Resolves with the time until the process of the application is gone; ends it and gives null after `ms`. Playwright
+ * learns of the end a little later: a test that is over before that fails in Playwright's own trace, which still asks
+ * the application's window (CI run 51570549130).
+ */
 function ended(app: ElectronApplication, ms: number): Promise<number | null> {
   const p = app.process();
   const t0 = Date.now();
+  const closed = new Promise<void>((known) => app.once('close', () => known()));
   if (p.exitCode !== null) return Promise.resolve(0);
   return new Promise((done) => {
     const late = setTimeout(() => {
@@ -45,7 +50,8 @@ function ended(app: ElectronApplication, ms: number): Promise<number | null> {
     }, ms);
     p.once('exit', () => {
       clearTimeout(late);
-      done(Date.now() - t0);
+      const took = Date.now() - t0;
+      void Promise.race([closed, new Promise((next) => setTimeout(next, 5000))]).then(() => done(took));
     });
   });
 }
