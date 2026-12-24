@@ -82,3 +82,30 @@ Rows P1 to P4, B1 and B2 belong to the branch `f1245-approved-patterns` and stan
 > Status: partial until `f1245-approved-patterns` is merged, then done.
 
 > ADR 1488, 2026-12-24, partial: `scripts/studio_counts.py` recounts the Studio inventory and its page from the rows after a merge, and its test fails while a number is wrong. The three patterns of ADR 1321 read item numbers of any length; they are finished on `f1245-approved-patterns`.
+
+## Addendum 2: results on `f1245-approved-patterns` (2026-12-24)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| P1 | 3 of 3 fail; 3 of 3 runs pass | as stated | yes |
+| P2 | 3; 0 | 3; 0 | yes |
+| P3 | equal | equal: 4,468 stems, ADR files and branches | yes |
+| P4 | applies; `test_push_main.py` fails | applies; 3 of 91 tests fail | yes |
+| B1 | no failure that the base does not have | 603 tests, 0 failures, 11 skipped | yes |
+| B2 | all apply | 605 patches on `f1245-process-patterns`, 606 here | yes |
+
+**Mutations.** M4 failed the test of the branch name, M5 that of the stem, M6 that of the ADR file.
+
+**Deviation.** My first search for P2 had a filter that hid one of the three places and also showed the corrected line; it was given again without the filter. ADR 1321 tells the same slip.
+
+ADR 1321 is here as it stands on `approved-stack-1223`, so a later merge of that branch meets the same text. Its proposal `1321-F-1245.json` is not here; 1488-F-1245.json takes its place, and one of the two has to go when that branch is merged.
+
+Size (agent), actual: done; 0; 0; 1; 156372 (the reading list; other reading was not counted)
+
+Decision by the registered rule: **done** once this branch is merged.
+
+### For the lead: roadmap entries
+
+> Status: done, with the merge of this branch.
+
+> ADR 1488 and ADR 1321, 2026-12-24, done: the three lowercase f<digits> patterns of adr_test_index.py and push_main.py read item numbers of any length; the self-test with f10021 fails without the change and passes 3 of 3 with it; the names of today give the same items; test_push_main.items.mutation.patch is refreshed (the maintainer's answer of 2026-12-23, item 3) and still fails its test. `scripts/studio_counts.py` recounts the Studio inventory and its page from the rows after a merge, and its test fails while a number is wrong.
