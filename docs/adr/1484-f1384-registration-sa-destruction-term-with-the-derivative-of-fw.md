@@ -85,3 +85,10 @@ Diffusion damps this, more so on a fine wall-normal grid. The cycling cell of AD
 **The default.** It is not changed here. If `newton` converges wherever `lagged` does, in at most the same number of iterations on every pair of C3 and C7, and also on the cases that cycle, a change of the default is put to the maintainer with the recorded results it would move. If it is slower somewhere, it stays an opt-in and the numbers are given.
 
 **Not covered.** DES, three dimensions, the wall mode `auto_sa_law`, parallel runs beyond the ones named, the linearisation of the production term.
+
+## Amendment 1 (2026-12-24, before the corrected runs)
+
+The first run of the fast tests was made at 62dd179e1. All its rows met their limits, but the test of C5 failed on an assertion of its own that is not in the table: that the max of D1 acts somewhere in the sweep. It never does with the model's default coefficients. By the closed form, evaluated outside the test after that run, the addition is there at least 0.517 D/x on the swept points, so without the max the diagonal would still be larger than the lagged one. For other coefficients that the schema allows this need not hold (`cw3` = 5: 0.007 D/x).
+
+1. **C5** gets a second set of coefficients, `cw3` = 10 (the top of its schema range) and the others at their defaults. For both sets the limits of the table hold unchanged. The max must act at one point at least of the second set; the number of points where it acts is printed for both. Mutation V2 is judged on this test.
+2. **The continuation of C2 and C4.** The stop at 1e-13 and 1e-11 cannot be reached: the velocity change stays near 2e-10 to 7e-10 (the momentum solver's own tolerance), so both runs went on to the cap of 40000. Cf agreed to 7e-13 (816 cells) and 2e-13 (3264 cells, first order), and these results stand. The heavy tests keep the cap. The two fast tests get a cap of 5000 to save time in every gate; limits unchanged.
