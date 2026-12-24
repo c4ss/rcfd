@@ -90,3 +90,79 @@ U1 showed a fault of D3 that its limits do not catch. With the option the hierar
 | U7 | works alone | U1's matrix with the option: unknowns of the coarsest level | `<= 150` | `max_coarse`, below which the dense solve is meant to be used | 60 | 2.5 | code verification |
 
 U1 to U6 run again on the changed code.
+
+## Addendum 1 (2026-12-24): results
+
+Measured on the code of 6b18192a8. Hosted run 51566909439, `windows-latest`, 2 cores with 4 logical processors, 4 threads, 4 jobs, at most 2 at a time.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| V1 | `<= 2` in every job | 0.440, 0.432, 0.440, 0.434 | yes, but see below |
+| V2 | `<= 3` | 1.352 in step 1, 1.339 in step 2 | yes |
+| V3 | `<= 1e-8` | 4.97e-11 (7.8e-4 Pa) | yes |
+| B1 | equal | `9f1348fb33dcad9c`, `6aa0c4be1d5e4d6d` at 1, 2, 3, 4 and 16 threads | yes |
+| B2 | equal | `98affcedc07096ec`, `4cc59218330af15e`: base and tip in all 4 jobs, and those of ADR 1482 | yes |
+| U1 | `<= 3`; `<= 1e-8` | 1.161; 2.5e-9 | yes |
+| U2 | 0 | 0 | yes |
+| U3 | 0 | 0 | yes |
+| U4 | one level, no dense factor; `<= 1e-8` | as stated; 4e-16 for both sizes | yes |
+| U5 | `<= 1e-12` | at most 1.1e-14 | yes |
+| U6 | 1, 2, 2 | 1, 2, 2 | yes |
+| U7 | `<= 150` | 34 | yes |
+| T1 | `<= 1.10` | 0.993 (0.990 to 1.000) | yes |
+| R1 | 0 failed | all of rcfd-linalg, rcfd-fv `--lib` and the seven named files, `baseline_hashes` at 1 and 4 threads: 0 failed | yes |
+| Q | clean | rustfmt, clippy, `docs_site` clean; all mutation patches apply; `process_report.py --check` names only `docs/adr/index.md` | yes |
+
+### Step 2
+
+| Runner | With AMG, before | With AMG and the option | Without AMG |
+| --- | --- | --- | --- |
+| AMD EPYC 9V74 | 89.7 s | 0.784 s | 1.784 s |
+| AMD EPYC 9V74 | 90.8 s | 0.818 s | 1.888 s |
+| AMD EPYC 7763 | 113.3 s | 1.066 s | 2.466 s |
+| AMD EPYC 7763 | 116.4 s | 1.086 s | 2.469 s |
+
+The step takes about a hundredth of the time. Its last hierarchies have 6900, 1176, 154 and 17 unknowns with 33 770, 9964, 1410 and 85 entries, against nine levels and 42 times the entries. The 180 re-linearisations take 622 CG iterations (614 before). On one runner: assembly 0.08, set-up 0.31, iterations 0.33, source 0.16 s of 0.89.
+
+**ADR 1482's reading of the cause is confirmed**: with the dominant cells out, and nothing else changed, the slow coarsening, the filling and the time are gone.
+
+**V1 is met, but its divisor is too large.** ADR 1482 measured 0.76 to 1.22 s for the step without AMG. Here it takes 1.8 to 2.5 s with 4 threads. On this machine the same code takes 0.86 s with 1 thread and 1.13 s with 2. The likely cause is F-1185, whose tiled sweeps start at a size where waking the threads costs more than the sweep; the lead was told, and an amendment of ADR 1473 settles it. Against a run without AMG as fast as in ADR 1482 the ratio would be near 1, still within 2, but that is an estimate from different runs. V1 should be read again on the repaired code.
+
+### U1's matrix without the option
+
+Levels of 14 400, 4806, 3338 and 2768 unknowns with 30 times the first entries, the last factorised dense; 11 CG iterations. With the option 14 400, 1978 and 34, and 10 iterations.
+
+### Mutations
+
+MA U1 (its new row U7: 3228 unknowns) and V2 (8.9). MB V2 (41.5). MC U6. MD U3. All caught. MA and MC are committed beside the tests.
+
+### Deviations
+
+- Amendment 1: when coarsening stops, after the first run of U1.
+- `LinearOptions::amg_settings` was split in two, because two committed mutation patches name its lines.
+- Not recorded, though announced: how many rows each level of the venturi leaves out, and the time of step 2 with the option at 1 thread.
+- The estimate of V1 was 1.3. The hierarchy costs about a third of what I assumed, and the divisor is larger, as said.
+- The hosted run used snapshots of the crates on top of the public main, without the history of the lead's branch.
+
+Size (actual): done; 0; 0 on this machine; 1; 62582 and the paper
+
+Decision: every row is met and every mutation is caught: **done**.
+
+### Not shown
+
+- Other `sigma`, later steps, 3D meshes, other flows with a dominant diagonal (small time steps, immersed solids).
+- Whether the option costs iterations where the dominance is close to 2.
+- Device solvers and the elastic AMG do not know the option. Overset pressure solves take the same settings, but were not run with it.
+
+## Open questions for the maintainer
+
+1. Should cases reach the option, by a key of the case schema? (a) Yes, beside the key of F-1393, which switches the AMG of the VOF pressure off. (b) No, Rust only. **Recommended: (a)**, as its own item after F-1393 has landed; until then F-1393's key is the way for cases.
+2. Should it become the default for the VOF pressure with cavitation? It changes default results there in the last digits. **Recommended: not yet**: first the key and a longer venturi run.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1386: done.
+
+> ADR 1492, 2026-12-24, done: an opt-in of the scalar AMG (LinearOptions::amg_dominant_rows_out, AmgSettings::dominant_rows_out) leaves rows whose diagonal is at least twice the sum of their connections out of the coarser levels. On ADR 1482's wedge venturi step 2 takes 0.78 to 1.09 s with AMG on hosted runners, where it took 88 to 116 s, and 0.43 to 0.44 of the time without AMG (limit 2). The levels are again four, 1.35 times the entries of the first (before: 42; limit 3), and the pressure agrees with the run without AMG to 5e-11. This shows that the cells with a dominant source slope were the cause. The results have the same bits at 1, 2, 3, 4 and 16 threads, and the defaults keep their bits. The run without AMG was slowed at 4 threads by F-1185 on this small mesh; the ratio is to be read again after that repair.
+
+> Follow-ups: none; question 1 would be one.
