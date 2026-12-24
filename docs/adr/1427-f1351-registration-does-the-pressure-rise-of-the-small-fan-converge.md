@@ -115,3 +115,69 @@ Built with the generator of the base on Windows. All three meshes keep M1, so th
 The largest angle falls with refinement. The skewness grows and stays below 4. The runs use the meshes of Linux, whose nodes are not bit-equal to these ([ADR 1422](1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md)); each run prints its own figures.
 
 One detail of the harness: the change of the flow (rule 5 above) is taken over iterations that end at a multiple of 500, so the last complete span can end up to 499 iterations before the end of a run that the time stops.
+
+## Addendum 1 (2026-12-24): results
+
+**Decision: done.** R1, G1, J1 and T1 are stated, every row with a limit is met, and `docs/fan-flow.md` carries the result.
+
+**The answer: no.** All three runs with `upwind` settle, the torque converges, and the pressure rise does not. The jump of ADR 1412 is found again on meshes that differ by one ratio everywhere, so it does not come from the uneven refinement of the old family, nor from the cycle of its finest run.
+
+Hosted runs 51477054429 and 51521013842, `ubuntu-24.04`, code of commit 234d20f80, about 18 hours of computation. Each run was made once.
+
+| Run | Cells | Verdict | Torque [N m] | Total rise [Pa] | Static rise [Pa] | Efficiency | Backflow | False part of the torque | y+ | Mass balance |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `A/U` | 41108 | settled at 3000 | 2.922697e-3 | 30.4568 | 15.7973 | 0.60928 | 0 | 0.573 | 4.365 | 6.3e-10 |
+| `B/U` | 138168 | settled at 3000 | 3.053996e-3 | 30.3339 | 16.9223 | 0.58074 | 0.030 | 0.383 | 3.597 | 1.1e-13 |
+| `K/U` | 460323 | settled at 3000 | 3.109304e-3 | 33.1652 | 22.2187 | 0.62365 | 0 | 0.277 | 2.951 | 1.1e-13 |
+| `A/T` | 41108 | settled at 3000 | 3.417886e-3 | 35.9340 | 25.6125 | 0.61471 | 0 | 0.089 | 4.591 | 5.8e-12 |
+| `B/T` | 138168 | **not settled** at 6000, period 57 | 3.168915e-3 (3.1399e-3 to 3.1953e-3) | 30.9899 | 16.3163 (15.975 to 16.623) | 0.57178 | 0.108 | 0.077 | 3.768 | 6.1e-10 |
+| `K/T` | | not run, because `B/T` did not settle | | | | | | | | |
+
+The figures of `B/T` are the mean of a cycle, not a result of the fan. In the last 1000 iterations of `K/U` the torque ranges over 3.1e-5 of itself and the static rise over 0.0016 Pa. `K/U` was made in two jobs (1963 and 1037 iterations), `B/T` in two (3692 and 2308).
+
+**G1, error band on K, arm U, ratio 1.5:**
+
+| Quantity | A to B | B to K | Order | Index | Converged |
+|---|---|---|---|---|---|
+| Torque | +1.313e-4 | +5.53e-5 | 2.13 (2 used) | 1.8 % | **yes** (`<= 3 %`) |
+| Total rise | -0.12 Pa | +2.83 Pa | none, it turns | 20.5 % (6.8 Pa) | no |
+| Static rise | +1.13 Pa | +5.30 Pa | none, the steps grow | 57 % (12.7 Pa) | no (0.98 Pa) |
+| Efficiency | -0.0285 | +0.0429 | none, it turns | 16.5 % | no |
+
+Where there is no order the rule takes three times the last step over `1.5^2 - 1`. Such a number says that nothing is known better, not that the value lies in that range.
+
+| Id | Limit | Result | Verdict |
+|---|---|---|---|
+| R1 | 3 of 3 stated | above | stated |
+| G1 | stated | above; no run of the arm U cycles | stated |
+| J1 | the definition | B to K +5.30 Pa; the whole ranges give +5.29 to +5.30, above 2.66 | **found again** |
+| T1 | stated | A settles, B cycles, no band | stated |
+| M1 | 70 degrees; 4; 1.45 to 1.55; 342 000 | 55.73, 53.28, 51.39; 1.546, 2.075, 2.491; 1.498, 1.494; 460323 | met |
+| M2 | as said | passes | met |
+| Y1 | 1.2 to 1.5 | 1.213 and 1.219 | met, close to the lower limit |
+| X1 | `<= 1e-3` | the cut `A/U` equals the uncut one in every printed digit | met |
+| A1 | `<= 1e-3`; 0 to 1 | at most 6.3e-10; 0.58 to 0.62 | met |
+| P1, P2, P3 | as said | pass | met |
+| MU1 to MU4 | the test must fail | all four caught | caught |
+
+**Where the flow changes most** in the run that cycles, `B/T`: 4.19 m/s at r 23.7 mm, z 37.9 mm, near the hub (r 21.5 mm) and inside the blade (z 31.9 to 39.7 mm), not in a cell at a wall. Of the volume integral of the square 22 % lie before the blade, 66 % within and 12 % behind; 91 % in the inner third of the span.
+
+**What was expected and what came.** I gave 50 % that K settles; it did, and faster than A in its residuals. Expected on K: torque 3 %, total rise 5 %, static rise 3 Pa; the last two are four times worse. y+ falls less than the 1.35 expected.
+
+**Seen afterwards, not registered, a hint only.** 5 mm behind the blade the plain means over rings of the axial velocity are nearly the same on A and B. On K the air has moved outwards: 1.3 against 2.1 m/s at about r 29 mm and 2.2 against 1.3 m/s at about r 54 mm, with more swirl outside. So K does not refine the flow of A and B, it has another flow. Which of the two a still finer mesh keeps is not known.
+
+**Disclosed.** After the registration and amendment 1, and before the hosted runs, the harness was tried on Windows on mesh A: 510 iterations with `upwind` and 10 with `tvd_minmod`. They showed a torque of about 3.07e-3 N m and 19 Pa while still moving; no limit was touched. The meshes are those of Linux; `offset_seam_refinable` places nodes differently on Windows, which changes the results on mesh A by at most 1.2e-4 ([ADR 1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)). The two parts of `K/U` may have run on different processors.
+
+**Not proven.** That the pressure rise converges at all, and to what; one more mesh would have to show it. That the converged torque is right: `upwind` still leaves 28 % false torque on K, and `tvd_minmod` gives 17 % more torque than `upwind` on A. Whether `tvd_minmod` settles on K. The cause of the jump. Any other fan, point or outlet. No validation: the fan was never measured.
+
+Size (agent), actual: done; 0; 0; 1; 200000
+
+The last value is an estimate; the agent has no counter.
+
+### Open questions
+
+None.
+
+### For the lead: roadmap entries
+
+`docs/roadmap/proposals/1427-F-1351.json`: F-1351 done, and one follow-up, a fourth mesh of about 1.5 million cells and the finest present mesh with `tvd_minmod`.
