@@ -85,3 +85,19 @@ Done if every row meets its limit. Partial if R1 is missed by files that are the
 - Whether the primary of any other file is right. That is F-788.
 - The text of the copied lines in the test files.
 - The set of D1 is a list. A later ADR that quotes a file and says that it has no ADR can become its primary by rule H2 until it is added.
+
+## Amendment 1 (2026-12-24, before the corrected run of R1 to R5)
+
+The first run, at e7b7dce9f, missed R1: 15 files changed and not 13. `crates/rcfd-io/tests/datapack.rs` (4 tests) and `crates/rcfd-cli/tests/data.rs` (1) went from ADR 0060 to ADR 1110 by rule E8. The commit that added them names F-125. The only registration of F-125 is ADR 1110, a later part of that item, which decided nothing in these files. ADR 0060, named in the copied line and in its own "Test files" note, is right.
+
+The fault is in D3, which sets every copied line aside. D3 is replaced:
+
+**D3a.** A copied line is set aside only where rule H does not confirm it, that is, where no unit that rule H accepts from the ADR of the line cites the file. A confirmed line counts as before, as evidence E0.
+
+The limit of R1 stays: the same 13 files and 79 tests. The other 13 files with a copied line now show no difference at all, where the estimate above said evidence E2 instead of E0. In U3 the expected value of the confirmed line becomes "the ADR by E0". A new row:
+
+| Row | Claim | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| U5 | a3 | a git workspace: a file with a confirmed copied line, added by a commit that names another ADR which cites the file | the ADR of the line | D3a | as stated | 1 | code verification |
+
+**M4** (a further mutation): every copied line is set aside, as in the first D3. U5 must fail.
