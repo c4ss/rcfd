@@ -64,3 +64,15 @@ MA switch B is ignored (the comparison stays with the square root): C5. MB switc
 ## Not covered
 
 A change of any default; the misses N3 to N5 of F-127; other `sigma`, meshes and time steps; whether the line in the band or the square root is the better model: they differ by at most 2.6e-7 of a vapour fraction per step here.
+
+## Amendment 1 (2026-12-24): a second stall at later steps
+
+Written after C1 to C6 and the recorded runs, and before the code and the run of the row below. Nothing above is changed; the row does not decide the item, whose acceptance is step 2.
+
+With switch B the coupling ends below the cap in 18 of the 20 recorded steps. At step 5 (correctors 2 and 3, 5.9e-6 and 9.2e-6) and at step 15 (all three, 3.2e-5) it does not, and the default gives the same values there. That is another cause. The guess is ADR 0056's: a cell that alternates between held and free.
+
+| Id | Recorded | The guess holds when |
+| --- | --- | --- |
+| G1 | switch B, the last corrector of steps 5 and 15: the cells above the tolerance in the last 4 re-linearisations with pressure, sources, bounds and the held mark | in both steps the cells above the tolerance change between held and free from one re-linearisation to the next, or lie on opposite sides of the edge of the held range |
+
+Also recorded: 20 steps with a band of 1e-7 Pa and no switch B, which ended each corrector of step 2 against the square root itself.
