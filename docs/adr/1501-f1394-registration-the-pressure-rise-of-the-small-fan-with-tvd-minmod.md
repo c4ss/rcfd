@@ -111,3 +111,21 @@ None.
 ## Amendment 1 (2026-12-24, before any run): the order of the runs
 
 The registration names no order. By the lead's word `B/T*` and `B/U*` start first, then `K/T` and `K/T*`; limits, lengths and the meaning of the outcomes stay as they are.
+
+## Amendment 2 (2026-12-24, before any flow run, after W1 to W3 were read on the stored fields): W3 is missed, and a better section
+
+The stored fields of ADR 1427 were read as registered (hosted run 51566479287; the mutations MU1 to MU3 were caught there, and no flow run started). **W3 is missed**: the flow through the slab differs from the flow of the fan by up to 5.1 % on A, 22.3 % on B (S3) and 3.1 % on K; in S1, on which W1 rests, by 2.0, 0.4 and 0.2 %. W1 by its definition: 42.44, 41.59, 45.17 mm, found again. The miss stays on record with its limit, and the reader that made it stays as a known miss.
+
+The cause: the cells far behind the blade are longer in z than I took them for, and they do not end on planes of constant z. A slab that takes whole cells by their centre then has a ragged edge as large as itself.
+
+**In its place, W4**: the section with a plane of constant z, at 45, 65 and 90 mm, the middles of the slabs. Every cell that the plane cuts counts with the area of the cut and its own velocity. The areas then cover the annulus. Everything else, rings, mean radius, share of backflow (now of the area), stays as defined for the slabs.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W4 | the areas of the cuts against the annulus sector; the flow through each plane against the flow of the fan, every run | both `<= 2 %` | as W3 | 0.5 %, from the edges of the sector; 1 % | 4; 2 | code verification |
+| W5 | the outward shift by W4 at 45 mm | found again or not, by the definition of W1 | acceptance | found | 2 | solution verification |
+| P3 | the area of a cut on made-up cells: a box cut across, a box cut askew by its position, a prism, a plane that misses; the sum over a mesh | 1e-9 | exact by construction | 1e-14 | 1e5 | code verification |
+
+P3 stays in the suite. MU4: the corners of a cut are not put in order before its area is taken, P3 must fail.
+
+The flow runs do not hang on this and start now.
