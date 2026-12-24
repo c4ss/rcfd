@@ -101,3 +101,59 @@ The limit of R1 stays: the same 13 files and 79 tests. The other 13 files with a
 | U5 | a3 | a git workspace: a file with a confirmed copied line, added by a commit that names another ADR which cites the file | the ADR of the line | D3a | as stated | 1 | code verification |
 
 **M4** (a further mutation): every copied line is set aside, as in the first D3. U5 must fail.
+
+## Addendum 1: results (2026-12-24)
+
+R1 to R5 were run at the commit "a copied header line counts where rule H confirms it", with the script of 171f589b5 as "before", on the same tree and the same `cargo metadata`. The run before Amendment 1 missed R1, as told there; its other rows had the values below.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| R1 | the 13 files and 79 tests of the estimate, each to none | those 13 files, 79 tests, each to none; no other primary or evidence kind differs (10,642 tests) | yes, second run |
+| R2 | 0 | 0 | yes |
+| R3 | 0 differences | 0 | yes |
+| R4 | equal bytes | equal, both rules | yes |
+| R5 | `primary_adr` only | 13 failures, 13 differ in `primary_adr` and in nothing else; no diff in `gate_attribute.py` or the workflows | yes |
+| U1 to U5 | as stated | as stated | yes |
+| A1 | pass; 0 bytes | 584 run, OK, 11 skipped; no existing test file has a diff | yes |
+
+Tests with a primary: 10,339 before, 10,260 after. No test has one by rule H today.
+
+**Files whose primary changes** (each to no primary):
+
+| File | Tests | Before |
+|---|---|---|
+| `crates/rcfd-api/tests/mesh_params.rs` | 4 | 0685 |
+| `crates/rcfd-turb/tests/channel_wall_function.rs` | 2 | 0685 |
+| `crates/rcfd-cli/tests/physics_cases.rs` | 7 | 0685 |
+| `crates/rcfd-core/tests/table_expr.rs` | 2 | 0685 |
+| `crates/rcfd-api/tests/workflow.rs` | 5 | 0123 |
+| `crates/rcfd-fv/src/pimple.rs` | 8 | 0704 |
+| `crates/rcfd-fv/tests/step_laminar.rs` | 7 | 0704 |
+| `crates/rcfd-cli/tests/run_control.rs` | 5 | 0704 |
+| `crates/rcfd-fv/tests/cavity.rs` | 4 | 0704 |
+| `crates/rcfd-fv/tests/cylinder.rs` | 3 | 0704 |
+| `crates/rcfd-api/src/sim.rs` | 19 | 0705 |
+| `crates/rcfd-core/src/table.rs` | 8 | 0705 |
+| `crates/rcfd-api/tests/tables.rs` | 5 | 0705 |
+
+Of the six files a3 names, `physics_workflow.rs` and the `workflow.rs` of `rcfd-assistant` no longer exist; the other four are in the table.
+
+**Mutations.** M1 was caught by U1 and U3, M2 by U2, M3 by U3, M4 by U3 and U5. The unchanged copy passed. M1 is committed.
+
+**Deviations.** U3's expected value for a confirmed line was changed in the test by Amendment 1, not kept as an ignored record: it stated the withdrawn D3.
+
+**Not run.** `docs_site` and any cargo command (the lead's limit for this work); the links of the new files were checked by a script. No test was run through `scripts/push_main.py`, which names the first ADR of a failing test's list where it has no primary.
+
+Size (agent), actual: done; 0; 0; 1; about 260000 (one amendment)
+
+Decision by the registered rule: **done**. The limit of R1 was not changed; the first design missed it and the amended one meets it.
+
+## Open questions for the maintainer
+
+1. Ten test files keep a first line that calls ADR 0685, 0704, 0705 or 0123 "the primary ADR of its tests", which the index no longer gives. The line is in an existing test file, so it was not edited. Options: (a) leave it: rule 12 asks for a record, and the index ignores the claim; (b) shorten it in the ten files, for example in `crates/rcfd-api/tests/mesh_params.rs` line 1 from `// ADR 0685, F-760: the record of this file, the primary ADR of its tests by scripts/adr_test_index.py (evidence E2).` to `// ADR 0685, F-760: the record of this file.` Taking (b) needs the index to go on ignoring the shorter line, since any `ADR NNNN` in a leading comment is evidence E0. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1453, 2026-12-24, done: in `scripts/adr_test_index.py --primary git` a file that no ADR registered beforehand has the ADR that decided its checks, else none: ADRs 0685, 0703 to 0705 and the later records 0706 to 0710 are no source, nor is a "Test files" note that says its ADR does not describe the file, and a header line copied from the index counts only where such a note confirms it. 13 files with 79 tests lose their primary (0685, 0123, 0704 or 0705) and no other test changes; the other two rules are equal byte for byte, and the attribution differs in the primary only.
