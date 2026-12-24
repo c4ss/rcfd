@@ -64,3 +64,36 @@ Done when every row with a limit is met. Partial when one is missed, or when the
 ## Not covered
 
 Rotated and scaled copies of the family. STL files from other programs. Hosted runners, macOS, ARM.
+
+## Amendment 1 (2026-12-24): the cause and the design, before any product code
+
+Stage 1 is through. It ran in scratch copies of the base, one of which held a trial of the design below. P has been run on that trial. Q and G1 to G3 have not been run on anything.
+
+**The cause (S1).** `recover`, in the first call, before any refinement. The Linux points give the same end on Windows. The surface is sound: no edge meets a triangle it does not belong to (exact predicates), and the smallest inner angle is 90 degrees. But 13 diagonals between two triangles of one flat cap are not the Delaunay ones in the plane. `recover` keeps such a diagonal and halves it. The halves make thinner triangles, whose edges are missing in turn: 12 missing edges at first, 46081 after 15 rounds, all round (-0.27, -0.40, -0.5).
+With the 13 diagonals exchanged, and points, tags and shape as they were, the unchanged mesher misses no edge and gives 3195 cells, valid. The candidates (1), (2) and (4) are out, and so is (3): `split_flat_boundary` was not reached.
+
+**A second cause, found by P.** In 3 of the first 10 variants of the Windows points the remesher leaves a triangle of three rim points in a line on a cap, and the mesher refuses the surface as "degenerate". It is the extreme case of the same thing: a diagonal opposite an angle of 180 degrees.
+
+**A slow runaway.** In variant 10 the halving closes in on one vertex. After several minutes on the base it had not ended.
+
+**Design.**
+
+- **D1** `flat_delaunay(surface)`: exchanges every diagonal of a pair of triangles that have one tag and lie in one plane to rounding, if the angles opposite add up to more than 180 degrees and the exchanged triangles keep the direction of the face. Points, tags and shape stay.
+- **D2** The boundary is recovered as today. If that fails, or an edge to be halved is shorter than 1e-6 of the shortest edge of the surface, it is tried again on D1's surface. If that fails too, today's way is gone to its end, so the error stays today's.
+- **D3** A surface refused for degenerate triangles alone is meshed from D1's surface if that has none.
+- **D4** D2 and D3 act only with `limit_face_angle` on, the default, as the second refinement of ADR 1444 does. With it off the mesher is the one of today. So the records of `tet_fold_f306.rs` (an error on Windows) and `tet_linux_f325.rs` (K's error), both made with it off, stay true, and no existing test moves. The price: with it off, K has no mesh on Linux.
+
+**Clause e under D2.** The fallback starts where today's mesher returns an error, with one exception: an input whose recovery passes below 1e-6 and would still end well would now get another mesh. The base's recoveries were measured. In the 249 of the test files the shortest edge halved to at least 0.30 of the shortest edge of the surface; in the 203 successful ones of P's run to at least 4.5e-4. So 1e-6 is 450 times below the nearest. This is a measurement, not a proof, and B1 and B2 check it.
+
+**Checks added.**
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| A2 | a | as A1 for the second cause: a variant with three points in a line, refused as it is, meshed with only the diagonals exchanged | as stated, on both systems | acceptance | as stated | exact | code verification |
+| B4 | e | the smallest part of the shortest edge in any recovery of B1's files that succeeds on the base | at least 1e-5, ten times the threshold | D2 | 0.30 | 30000 | solution verification |
+
+A1 and A2 use `limit_face_angle` off, which is today's mesher, and exchange the diagonals in the test itself, so they stay true after the change.
+
+**N1** is a surface of two boxes that cross each other, and an open one.
+
+**Mutations.** M1: D2's second try gets the surface as given; K1 must fail. M2: D3 off; the test of A2's variant at default options must fail. M3: the sign of D1's angle test reversed; K1 must fail. M1 is committed.
