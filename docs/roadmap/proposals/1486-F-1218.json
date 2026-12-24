@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1486",
+  "item": "F-1218",
+  "base": "0e824fa7619499c57d46f37b0ed062853187bd6b",
+  "status": "partial",
+  "gap": "Causes separated (ADR 1486). Missed: with a developed start, 64^3 and eight seeds, 4 of 10 spectrum points are outside 20 percent (largest -39 percent, k 0.3 at tU0/M 171) and the energy is -21 percent at 171 against 13: the LES decays too fast, cause not found. The maintainer has not set the tolerance row for a measured spectrum (ADR 1182 question 1); the limits are the recommended values.",
+  "note": "ADR 1486, 2026-12-24, partial: 48 runs, eight seeds each, one thing switched at a time. The energy miss of ADR 1182 at tU0/M 98 (+15.2 percent mean) is caused by the random-phase start (-11.2 points) and by the 32^3 mesh (-9.6 points), either enough alone; its two spectrum misses are scatter of seed 207; the time step has no part. The random-phase start had hidden a decay that is too fast.",
+  "follow_ups": []
+}

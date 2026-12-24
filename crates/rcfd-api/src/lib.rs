@@ -6,6 +6,7 @@ pub mod built;
 pub mod case;
 pub mod case_save;
 pub mod case_text;
+mod central_opt;
 pub mod chain;
 pub mod chemistry;
 pub mod cht;

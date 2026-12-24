@@ -10,6 +10,7 @@
 use crate::compressible_bc::{self, MsdWall, MsdWallFrame, TotalInlet};
 use crate::convection::TvdLimiter;
 use crate::geometry::FvGeometry;
+use crate::mixing_plane::{GasPassedState, MixingPlane};
 pub use crate::riemann::{to_prim, Cons, Gas, Prim, RiemannSolver};
 use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
 use rcfd_core::vec3::{self, Vec3};
@@ -53,6 +54,28 @@ pub enum CompBc {
         /// Specific acoustic impedance [Pa s/m], finite and `>= 0`.
         z: f64,
     },
+}
+
+/// The condition of one face of a mixing plane (F-1206, ADR 1483 D2). It replaces the condition of the patch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlaneFace {
+    /// Outlet of the upstream row: [`CompBc::PressureOutlet`] with the pressure of the face's band.
+    Pressure(f64),
+    /// Inlet of the downstream row: [`MixingPlane::inlet_characteristic`] about `average` with the state of the cell.
+    Inlet {
+        /// The state that the four entering waves carry.
+        average: GasPassedState,
+        /// Unit normal of the band, along the flow.
+        normal: Vec3,
+    },
+}
+
+/// The faces of a mixing plane on this solver (F-1206, ADR 1483 D2).
+#[derive(Debug, Clone)]
+struct PlaneFaces {
+    plane: MixingPlane,
+    /// The condition of every boundary face (index `face - n_internal`), if it has one.
+    faces: Vec<Option<PlaneFace>>,
 }
 
 /// Time integration scheme.
@@ -129,6 +152,8 @@ pub struct CompressibleSolver {
     msd_frame: MsdWallFrame,
     /// The opt-in mass-spring-damper walls and their state (F-332, ADR 0243); `None` by default.
     msd: Option<MsdState>,
+    /// The opt-in faces of a mixing plane (F-1206, ADR 1483); `None` by default.
+    plane: Option<PlaneFaces>,
 }
 
 /// The mass-spring-damper walls of a solver (F-332, ADR 0243 D1, D2).
@@ -188,6 +213,7 @@ impl CompressibleSolver {
             sponge_frame: SpongeFrame::StaticMesh,
             msd_frame: MsdWallFrame::StaticMesh,
             msd: None,
+            plane: None,
         })
     }
 
@@ -341,6 +367,66 @@ impl CompressibleSolver {
     }
 
     /// Index of the patch `patch`.
+    /// Set the conditions of the faces of a mixing plane (F-1206, ADR 1483 D2), one entry per boundary face (index
+    /// `face - n_internal`); `None` leaves a face to its patch. They hold until the next call. While they are set
+    /// [`Self::step_ale`] is an error.
+    pub fn set_plane_faces(&mut self, plane: &MixingPlane, faces: Vec<Option<PlaneFace>>) -> Result<()> {
+        let n = self.geom.mesh.n_faces() - self.geom.n_internal;
+        if faces.len() != n {
+            return Err(Error::InvalidValue {
+                path: "mixing_plane".into(),
+                reason: format!("{} face conditions for {n} boundary faces", faces.len()),
+            });
+        }
+        self.plane = Some(PlaneFaces {
+            plane: plane.clone(),
+            faces,
+        });
+        Ok(())
+    }
+
+    /// The states of the faces set by [`Self::set_plane_faces`], by boundary face, for the present state of the cells. The
+    /// flux of the solver through such a face is the physical flux of its state.
+    pub fn plane_face_states(&self) -> Result<Vec<Option<Prim>>> {
+        let mesh = &self.geom.mesh;
+        (self.geom.n_internal..mesh.n_faces())
+            .map(|f| {
+                let cell = to_prim(self.gas, &self.u[mesh.owner()[f]]);
+                self.plane_face_state(f, &cell, vec3::unit(mesh.face_area_vectors()[f]))
+            })
+            .collect()
+    }
+
+    /// The error of a call that moves or replaces the mesh while a mixing plane is set.
+    fn no_plane(&self, call: &str) -> Result<()> {
+        match self.plane {
+            None => Ok(()),
+            Some(_) => Err(Error::Numerical(format!(
+                "{call}: the mixing plane is not built for moving meshes (ADR 1483 D2)"
+            ))),
+        }
+    }
+
+    /// The state of the boundary face `f` if it belongs to a mixing plane.
+    fn plane_face_state(&self, f: usize, interior: &Prim, n: Vec3) -> Result<Option<Prim>> {
+        let Some(pf) = &self.plane else { return Ok(None) };
+        Ok(match &pf.faces[f - self.geom.n_internal] {
+            None => None,
+            Some(PlaneFace::Pressure(p)) => Some(compressible_bc::pressure_outlet(self.gas, *p, 1.0, interior, n)),
+            Some(PlaneFace::Inlet { average, normal }) => {
+                let interior = (interior.rho, interior.u, interior.p);
+                let q = pf
+                    .plane
+                    .inlet_characteristic(average, *normal, interior, self.gas.gamma)?;
+                Some(Prim {
+                    rho: q.rho,
+                    u: q.u,
+                    p: q.p,
+                })
+            }
+        })
+    }
+
     fn patch_index(&self, patch: &str) -> Result<usize> {
         self.geom
             .mesh
@@ -876,6 +962,9 @@ impl CompressibleSolver {
             let fs = if let Some(q) = wall.and_then(|w| w[f - n_int]) {
                 // F-332 (ADR 0243 D3): the face of a mass-spring-damper wall
                 Some(q)
+            } else if let Some(q) = self.plane_face_state(f, pr, n)? {
+                // F-1206 (ADR 1483 D2): a face of a mixing plane
+                Some(q)
             } else if vn != 0.0 {
                 characteristic_face_state(gas, &self.bcs[pi], pr, n, vn)
             } else {
@@ -989,6 +1078,7 @@ impl CompressibleSolver {
     /// a moving face is evaluated in the frame of the face ([`characteristic_face_state`], F-258, ADR 0207 M3). The step
     /// keeps its `w_n` for [`Self::mesh_speeds`] and [`Self::max_dt_ale`].
     pub fn step_ale(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
+        self.no_plane("step_ale")?;
         if self.msd.is_some() && self.msd_frame == MsdWallFrame::StaticMesh {
             return Err(Error::Numerical(
                 "step_ale: the mass-spring-damper wall is refused on moving meshes in its default frame (ADR 0243 D6); \
@@ -1236,6 +1326,7 @@ impl CompressibleSolver {
     /// Replace the mesh (any topology) and the conserved state, e.g. after a layer change (ADR 0090 D3). The mesh speeds of
     /// the last ALE step are dropped ([`Self::mesh_speeds`]).
     pub fn replace_mesh(&mut self, geom: FvGeometry, u: Vec<Cons>) -> Result<()> {
+        self.no_plane("replace_mesh")?;
         if self.msd.is_some() {
             return Err(Error::Numerical(
                 "replace_mesh: the mass-spring-damper wall holds its state per face of the old mesh (ADR 0243 D6); clear it first"

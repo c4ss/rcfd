@@ -45,6 +45,9 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * `remesh(&surface, &field, &RemeshOptions)` does split / collapse / valence flip / tangential smoothing, projecting vertices
   on the input surface (vertices stay on it to 1e-9). It preserves feature edges (dihedral angle above `feature_angle_deg`,
   and tag boundaries) and corners. `edge_ratios` gives edge length over target size for checking.
+* `RemeshOptions::refuse_collinear` (F-1383, ADR 1477), off by default. On a flat face an edge flip can leave a triangle whose
+  three points lie in a line, which `diagnose` counts as degenerate. With the switch on such a surface is remeshed again
+  without those flips; a surface that holds none is the same as with it off.
 * Inscribed-polygon effect: a curvature size with angle theta loses about `1 - sin(theta)/theta` of the volume of a round tube.
 * Closest-point queries are brute force: suitable for a few thousand triangles.
 * Not done: anisotropic sizes, geodesic size fields, hard/soft controls, wrapping.
@@ -394,7 +397,7 @@ stacks `h1 g^q` are exact. Things to know:
 * Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
-* The largest angle grows as the mesh is refined. For a new study take the next construction.
+* The largest angle grows as the mesh is refined. For a new study take `offset_seam_settled`, below.
 * `offset_seam` can give another largest angle on another operating system: a layer whose cells
   have only just come unfolded may be left as it is, and that hangs on the last digit. The coarsest mesh of the table above has
   62.8 degrees on Windows and 68.1 on Linux on the default fan.
@@ -422,8 +425,14 @@ iteration that places them turns a rounding error into a visible distance and st
 Linux a node moves by 6e-5 to 3e-2 of the size of the mesh. `offset_seam_settled` is `offset_seam_refinable` with another last step,
 Newton's method, which ends at the same minimum whichever way it came. On five fans with 26645 to 121572 cells the two systems then
 agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
-mesh takes about 60 percent of the time. Take it when a mesh must be repeated on another computer: a mesh study, a comparison of two designs, a restart on the other system.
-Counts and quality are those of the table above.
+mesh takes about 60 percent of the time. Counts and quality are those of the table above.
+
+**Take `offset_seam_settled` for every new fan study with offset seams.** Keep `offset_seam` and `offset_seam_refinable` to repeat a
+result that was recorded with them. The flow on it was tested once ([ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)):
+the small 120 mm fan at its design point on 41108 cells, with `upwind` and with `tvd_minmod`. Against `offset_seam_refinable` the
+torque differs by less than 0.01 percent, the total rise by 0.02 percent and the static rise by 0.008 Pa, far below the error of
+the mesh itself, and the runs settle after the same number of iterations. Between Windows and Linux torque and pressure rise
+differ by at most 6e-6, against 1e-4 on `offset_seam_refinable`. Other fans and finer meshes were not run.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the

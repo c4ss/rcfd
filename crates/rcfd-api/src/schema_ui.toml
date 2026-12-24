@@ -909,6 +909,10 @@ advanced = "Drives periodic channel and pipe flows only."
 [keys."solver.bulk_velocity"]
 advanced = "Drives periodic channel and pipe flows only."
 
+[keys."solver.central_implicit"]
+see = "case-schema.md#bdf2-with-central-convection-solvercentral_implicit-f-1380-adr-1471"
+advanced = "Only for central or blended convection in a time-dependent run; needed with bdf2 at low viscosity."
+
 [keys."solver.component_diagonal"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
@@ -1212,6 +1216,9 @@ advanced = "A model constant; change it only to reproduce a published set-up."
 [keys."turbulence.length_scale"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
+[keys."turbulence.low_re"]
+advanced = "A model variant or wall treatment; the default is the standard form."
+
 [keys."turbulence.mixing_profile"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
@@ -1244,6 +1251,9 @@ advanced = "Rough walls only; walls are smooth by default."
 
 [keys."turbulence.roughness_height"]
 advanced = "Rough walls only; walls are smooth by default."
+
+[keys."turbulence.sa.destruction"]
+advanced = "Numerics of the nuTilda equation; the converged solution is the same."
 
 [keys."turbulence.sst_variant"]
 advanced = "A model variant or wall treatment; the default is the standard form."

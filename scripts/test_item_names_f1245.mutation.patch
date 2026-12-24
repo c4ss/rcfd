@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_item_names_f1245.py
+diff --git a/scripts/push_main.py b/scripts/push_main.py
+index ae4a8367c..043d71e98 100644
+--- a/scripts/push_main.py
++++ b/scripts/push_main.py
+@@ -157,7 +157,7 @@ def subject_branches(subject):
+ def branch_items(branch):
+     """The items the head of a branch name gives: its leading run of `f<digits>-` segments. `f855-edit-lock-f2-lockbusy` is
+     F-855 alone (finding 18 of F-851: the `-f2-` inside a name is not an item)."""
+-    m = re.match(r"(?:f\d+-)+", branch)
++    m = re.match(r"(?:f\d{1,4}-)+", branch)
+     return sorted({f"F-{int(n):03d}" for n in re.findall(r"f(\d+)-", m.group(0))}) if m else []
+ 
+ 

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1470",
+  "item": "F-1379",
+  "base": "0860c3ad0529edb0ef6da0cb702f7c36e6b4ba58",
+  "status": "done",
+  "note": "ADR 1470, 2026-12-24, done: the small 120 mm fan (rom_reference, design point, radial equilibrium outlet, 41108 cells) was run on offset_seam_refinable and offset_seam_settled at the same counts, on Windows and Linux, 3000 iterations with upwind and 3000 with tvd_minmod; all settle. The two constructions agree to 0.0085 percent in torque (limit 0.16), 0.02 percent in total rise (limit 0.64) and 0.008 Pa in static rise (limit 0.27; limits are a tenth of the discretisation error known on 2026-12-24). Windows and Linux agree on the settled mesh to 6e-6 with upwind and 6.5e-9 with tvd_minmod (limit 1e-4), on the refinable mesh, the control, to 1.2e-4 and 1.8e-5. Iterations to rest are equal; the time per iteration is equal on Windows and was 30 percent longer on Linux, on another hosted machine, cause not examined. docs/meshing.md, docs/fan-flow.md and docs/case-schema.md recommend offset_seam_settled for new studies and keep the two older values for repeating recorded results. One fan, one point, one coarse mesh; no validation.",
+  "follow_ups": []
+}

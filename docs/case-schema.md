@@ -77,7 +77,8 @@ Example cases (all run in seconds to a minute in a debug build):
 | `model` | `laminar` | `laminar`, `k_epsilon`, `k_omega_sst` (Menter 2003), `spalart_allmaras` (SA-noft2) or `plugin` (see below) |
 | `variant` | `standard` | `standard`, `rng`, `realizable` (k-epsilon only; rejected for SST) |
 | `wall_treatment` | `smooth` | k-epsilon wall cells: `smooth` (compound viscous/log epsilon and blended production, no switch), `hysteresis` (+-10 percent dead band on the y* = 11.225 switch) or `switch` (original hard switch; its nu_t never settles, see docs/bfs-convergence-findings.md) |
-| `wall_function` | `standard` | k-epsilon wall treatment: `standard` (log-law wall functions), `scalable` (y* limited below the viscous/log intersection) or `enhanced` (two-layer near-wall scales plus Kader's blended law, wall-resolved meshes); k_epsilon only. Library options (rcfd-turb); the build path does not apply non-default values yet, they are rejected with a located error (ADR 0015) |
+| `wall_function` | `standard` | k-epsilon wall treatment: `standard` (log-law wall functions), `scalable` (y* limited below the viscous/log intersection), `enhanced` (two-layer near-wall scales plus Kader's blended law, wall-resolved meshes) or `non_equilibrium` (`standard` with the pressure gradient along the wall in the wall shear and the production; steady algorithms, smooth walls; ADR 1481); k_epsilon only. The y+ range of each is in the table below |
+| `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
@@ -87,6 +88,19 @@ Example cases (all run in seconds to a minute in a debug build):
 | `k_initial`, `epsilon_initial` | 0 | initial values; both must be set together, or leave both 0 to derive them |
 | `omega_initial` | 0 | k-omega SST only, replaces `epsilon_initial` (`k_initial` and `omega_initial` together, or both 0 to derive them) |
 | `initial_intensity`, `initial_viscosity_ratio` | 0.05, 10 | used to derive the initial k, epsilon from the initial velocity when the two above are 0 |
+
+First-cell y+ at which each `wall_function` was within 5 percent of the Prandtl-Schlichting friction of a smooth flat plate
+(plate average over Re 5e6 and 1e7, standard variant; ADR 1481). Nothing between or beyond these values was checked.
+
+| `wall_function` | y+ | Conditions |
+| --- | --- | --- |
+| `standard` | about 30 | -4.0 percent. The wall cells must have y* = C_mu^(1/4) sqrt(k) y / nu above 11.5 from the leading edge on; with a free stream too weak for that (1 percent intensity on the test plate) the first cells run laminar and the average is 6.2 percent low |
+| `scalable` | about 1 and about 30 | -4.6 and -4.0 percent |
+| `enhanced` | about 1 | -1.1 percent, with `wall_epsilon_rows = "exact"`; at y+ 30 it is not validated |
+| `non_equilibrium` | about 30 | -4.2 percent, the same condition as `standard`; its effect in a pressure gradient is not validated against a measured flow |
+
+On a fully rough plate `standard` with `roughness_height` was within 6.4 percent of the fully rough friction law (first cell centre
+at two roughness heights).
 
 `k_epsilon` runs with the steady algorithms (`simple`, `simplec`) and with `pimple` (below), needs at least one wall
 patch, a positive `physics.nu`, and cannot be combined with `energy.enabled`. Walls must be at
@@ -185,6 +199,7 @@ Extra keys:
 | `sa.wall_mode` | `auto` | `auto`: Spalding law of the wall for the wall shear, plus a wall-cell `nuTilda` matching the law for wall-cell y+ > 5 (works from y+ about 1 into the log layer); `resolved`: `nuTilda = 0` on the wall and no wall function (y+ of order 1); `auto_sa_law` (opt-in, ADR 0168): see below |
 | `sa.limiter` | `allmaras` | `S~` limiter: `allmaras` (Allmaras, Johnson and Spalart 2012, c2 0.7, c3 0.9), `min_0p3` (`S~ >= 0.3 Omega`), `positive` |
 | `sa.negative_nutilde` | true | SA-neg treatment of negative `nuTilda` (production `cb1 Omega nuTilda`, destruction `+cw1 (nuTilda/d)^2`, diffusion `nu + fn nuTilda`, `nut = 0`); off: clip at zero |
+| `sa.destruction` | `lagged` | Linearisation of the destruction term in the matrix (ADR 1484); the converged solution is the same. `lagged`: `fw` of the sweep before. `newton`: with the derivative of `fw`, never less on the diagonal than `lagged`; it ends the period-2 cycle that `lagged` can fall into on a coarse wall-normal grid, and needs about as many iterations elsewhere. Near stall neither form converges from every start |
 | `sa.des` | `off` | `off`: RANS length scale `d` (wall distance). `des`: detached-eddy simulation, `d~ = min(d, C_DES Delta)`. `ddes`: delayed DES, `d~ = d - f_d max(0, d - C_DES Delta)`, `f_d = 1 - tanh((8 r_d)^3)`, `r_d = (nu + nut)/(max(sqrt(U_ij U_ij), 1e-10) kappa^2 d^2)`. `des` and `ddes` run with the transient algorithms (`piso`, `pimple`) only and add an implicit-Euler time derivative on `nuTilda` (ADR 0032) |
 | `sa.des_delta` | `max_extent` | Grid scale `Delta`: `max_extent` (largest distance between two face centres of the cell, empty directions excluded: `max(dx, dy, dz)` on boxes) or `cbrt_volume` (`V^(1/3)`) |
 | `sa.c_des` | 0.65 | `C_DES`, range 0.1 to 2 (value from secondary literature, see `docs/reference-data.md`) |
@@ -254,6 +269,21 @@ mode changes four things:
 
 It assumes the equilibrium inner layer over the first two cells, also where the wall cell resolves the viscous sublayer
 and where u_tau tends to zero (stagnation, separation). Its validation is in ADR 0168.
+
+### `k_omega_wilcox` (F-1217, ADR 1126, ADR 1478)
+
+The Wilcox (2006) k-omega model of the NASA Turbulence Modeling Resource, for `simple` and `simplec`.
+
+| Key | Type, default | Meaning |
+|---|---|---|
+| `turbulence.low_re` | bool, `false` | the low-Reynolds-number form (Wilcox2006-LRN); an error with another model |
+| `turbulence.k_initial`, `turbulence.omega_initial` | float, `0` | start values, both or neither; 0 = from `initial_intensity` and `initial_viscosity_ratio`, as for `k_omega_sst` |
+
+- There is no wall law: k is 0 and omega is `60 nu / (0.0708 y^2)` on the wall, with `y` the distance of the first cell
+  centre. Use a mesh with y+ of order 1.
+- Refused: moving walls, roughness, `wall_function`, `wall_omega`, `sst_variant`, `periodic_seam.diffusivity = "pair"`, and
+  the transient algorithms.
+- Inlets and free streams take k and omega as with `k_omega_sst`.
 
 ### `smagorinsky`, `wale` and `mixing_length` (F-045, F-206, ADR 0026)
 
@@ -824,7 +854,7 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   smaller and does not grow as the mesh is refined. Options and refusals are those of `offset_seam`.
 - `offset_seam_settled` (F-1375, ADR 1466): `offset_seam_refinable` with its nodes placed to rounding, so that Windows and Linux make
   the same mesh. The nodes of the other two differ between the systems, those of `offset_seam` even in the largest angle. Options
-  and refusals are those of `offset_seam`.
+  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470).
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -2031,8 +2061,6 @@ Source and property roles act in steady SIMPLE/SIMPLEC runs only. The ABI, limit
 
 ## Caveats
 
-* Only the standard wall-function formulation is implemented (no scalable or enhanced wall
-  treatment, no rough walls).
 * k-epsilon is steady-only and incompressible, without heat transfer.
 * k-omega SST: same limits. Its skin friction and channel velocity depend on the first-cell y+
   (flat plate Cf rises as y+ falls: -10.5 percent against White's formula at y+ 2 down to
@@ -2685,6 +2713,14 @@ pressure. Both are under-relaxed.
 
 Unequal numbers of cells around are allowed (the passed axial velocity is scaled by the ratio of the two polygon areas).
 
+With `compressible.mixing_plane = true` (default `false`) the plane also runs with `solver.algorithm = "compressible"` and
+`compressible.mode = "steady"` (F-1206, ADR 1483); with another algorithm the key changes nothing. Each band then passes the mixed-out state of a perfect gas: four waves enter
+the downstream patch, and the upstream patch holds the pressure that makes the two sides agree. In a converged run mass, total
+enthalpy and the three momentum fluxes of every band agree on both sides, to about `mixing_plane.tolerance`. The two patches need a `[boundaries]` section
+with `compressible_bc` left at `auto` and no sponge; their `velocity` and `pressure` are not read. Refused: a band whose area
+differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. The solver has no
+rotating frame, so both rows stand still. A `mass_flow` report on the two patches gives the flux of the adjacent cells.
+
 Located errors:
 
 * unknown or equal patches
@@ -2703,7 +2739,7 @@ At run time a band whose flux cancels fails the run with a message starting `mix
 Not delivered:
 
 * transient and coupled solvers
-* compressible mixed-out state
+* a turning row on the compressible solver
 * rothalpy
 * area-fraction splitting across band edges
 * curved or non-aligned interfaces
@@ -2732,7 +2768,7 @@ Behaviour of a restart:
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
-* A run with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` starts from a file of the same model on the same mesh only
+* A run with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or `"k_omega_wilcox"` starts from a file of the same model on the same mesh only
   (F-1314, ADR 1383; [run control](run-control.md#checkpoints)); with any other turbulence model a restart is refused.
 
 Command line:
@@ -3528,8 +3564,18 @@ Cavitation. The model is Schnerr-Sauer with a bubble-number density:
 
 The source is coupled IMPLICITLY to the pressure equation. It is linearised by the chord to the saturation point, the
 slope goes on the diagonal of the pressure matrix, and the linearisation is repeated until the delivered source equals the
-exact one to 1e-10 of a vapour fraction per step (at most 60 repetitions per pressure correction). So the pressure in a
+exact one to 1e-9 of a vapour fraction per step (at most 60 repetitions per pressure correction). So the pressure in a
 cavity sits at `p_sat` and the sign of the source is that of `p_sat - p` at the solved pressure.
+
+Within 1e-3 Pa of `p_sat` the source is a straight line through zero in place of the square root. A cell whose pressure
+settles there keeps a difference of up to 2.6e-7 to the square root (1e11 nuclei of 1e-5 m per m^3, steps of 1e-5 s), so
+all 60 repetitions are used although nothing changes any more. In the library `VofSettings::cavitation_band_law = true`
+compares with the straight line there, and `cavitation_band` sets the width (ADR 1493). The defaults are unchanged.
+
+Run time. For a cavitating venturi set `VofSettings::amg_pressure = false`. The slope of the source makes the multigrid
+hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
+without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). A case file cannot set this: it
+switches AMG on above 2000 cells.
 
 The vapour fraction never leaves `[alpha_floor, 1]`, `alpha_floor = x_0/(1 + x_0)` (every cell starts with the nuclei).
 The phase fraction is transported in advective form (`alpha_t + div(alpha phi) - alpha div phi`) when cavitation is on.
@@ -3742,6 +3788,68 @@ window goes into a checkpoint, so a restart continues bit for bit.
 Located errors at the key: another algorithm than `pimple`, `n_outer = 1`, variable density, VOF, `mesh.overset`, a window other than
 18 without a tolerance, and a window above 1 with a rotation of `coupling.scheme = "implicit"` (set `outer_scale_window = 1`). At
 their defaults the keys enter neither the case hash nor the written case text, and earlier results stay bit for bit.
+
+## BDF2 with central convection (`solver.central_implicit`, F-1380, ADR 1471)
+
+`convection = "central"` and `"blended"` solve the upwind part of the convection in the matrix and add the rest from known
+velocities. With `time_scheme = "bdf2"` the first outer iteration takes these from the last two steps, extrapolated. That keeps
+second order in time, but without enough viscosity it **grows, at every Courant number**, the slower the smaller the step. More
+pressure correctors do not help. With one iteration and no viscosity a disturbance grows by up to 2 % a step at a Courant number of
+0.3 and by 15 % at 1.
+
+It does not grow while the cell Peclet number `U dx / nu` stays below this, for a uniform flow on a uniform mesh (`nu` with the eddy
+viscosity):
+
+| `n_outer` | Courant 0.1 | 0.2 | 0.3 | 0.5 | 1 | 2 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 210 | 56 | 28 | 13 | 6.9 | 5.1 |
+| 2 | 3800 | 580 | 210 | 67 | 22 | 12 |
+| 3 | 100000 | 6800 | 1600 | 330 | 62 | 23 |
+
+Three ways out:
+
+* `central_implicit = true` puts the central part into the matrix too. In the same flow it never grows, and second order is kept.
+* `algorithm = "pimple"` with `n_outer = 3`, `alpha_u = 1` and `alpha_p = 1`, as far as the table reaches. It costs about three times
+  the time.
+* `convection = "linear_upwind"` or `"quick"` with `n_outer = 2`. These add numerical damping, which a large-eddy simulation may
+  not want.
+
+```toml
+[solver]
+algorithm = "piso"
+convection = "central"
+time_scheme = "bdf2"
+central_implicit = true
+```
+
+**What the key costs.** Nothing in the scheme damps any more, so what grows for another reason, such as an unresolved shear layer,
+is not hidden. The momentum diagonal is smaller, so the pressure lags more and a large step needs more: with two correctors, one
+outer iteration and Euler a flow between cylinders grew at a Courant number of 7, where the default held to 21. Stay below about 3,
+or use 3 outer iterations. On periodic boxes the order in time falls: on 32 cells the last measured order was
+1.4 to 1.8 instead of 1.7 to 2.0.
+
+**Why, and what helps** (F-1391, ADR 1497). The faces of a periodic pair lack a term that every internal face has: the old difference
+between its flux and the velocity on both sides, which the Rhie-Chow flux carries on. So the seam can be seen in the flow, also
+without this key, and a smaller time step does not remove it: on that box with a largest speed of 1.5 the velocity differed by up to
+0.03 with the key and 0.01 without it from the same flow started half a box further. The library setting
+`PimpleSettings::coupled_ddt_correction` gives the pair the term. With it the order is 1.99 to 2.01 and the seam cannot be seen (2e-14). It has
+no key in a case file yet, does not act on moving or sliding meshes, and was tried here on translational pairs of a uniform mesh only.
+
+**Which runs of this repository are concerned** (2026-12-24):
+
+| Run | Settings | Grows? |
+| --- | --- | --- |
+| Channel LES, library test `f207_channel_les.rs` (ADR 1183, 1184) | BDF2, central, one iteration, Courant 0.6 to 1.2 | **Yes.** It stopped as diverged at step 231 on its own mesh of 128 x 64 x 32 cells and at step 299 on two coarser ones; with the key all three ran the 400 steps of the trial. Whether the profile is then right was not looked at. The long run H1 of ADR 1183 was never made |
+| Decaying turbulence, library test `f207_decaying_hit.rs` (ADR 1182) | BDF2, central, one iteration, Courant 0.29 | Not visibly. With the subgrid model, three iterations or Euler change the energy at the recorded station by 0.2 points; the miss recorded there has another cause |
+| Order case of the sliding mesh (ADR 1286, 1455) with `nu = 1e-5` | BDF2, central | **Yes** (ADR 1455); not at the viscosity of ADR 1286 |
+| Cylinder of ADR 0763, NACA 0012 at 15 and 17 degrees | BDF2, `linear_upwind`; one and three iterations | Not expected, by calculation only: `linear_upwind` grows with one iteration from a Courant number of about 1 on, above a cell Peclet number of 24, and not with two or more. The cylinder reaches 1.1 |
+| Sliding and rotor cases (`c11_sliding_annulus.toml` and the rotor rules) | Euler | No |
+| The computer fan of [fan-flow.md](fan-flow.md) and the noise estimates of [acoustics.md](acoustics.md) | steady, `tvd_minmod`; no transient fan flow is shipped | No. A transient one with BDF2 and `central` or `blended` would need one of the three ways out |
+
+The TVD schemes are treated the same way in time; their limiter bounds the growth, and they were not measured.
+
+Located errors at the key: an algorithm other than `piso` and `pimple`, a convection other than `central` and `blended`, variable
+density, VOF and `mesh.overset`. At its default the key enters neither the case hash nor the written case text.
 
 ## Co-simulation fluid participant (`[cosim]`, F-444, ADR 0380)
 

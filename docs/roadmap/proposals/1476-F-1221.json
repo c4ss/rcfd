@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1476",
+  "item": "F-1221",
+  "base": "2b3a0ca2452b185d33aeee250eea701776bba47d",
+  "status": "done",
+  "note": "ADR 1476, 2026-12-24, done: with linear-upwind nuTilde the nested TMR grids of 3264, 13056 and 52224 cells all converge (1013, 2631, 11163 iterations) and monotonically at x = 0.97 and 1.0 (orders 1.71 and 1.74); the Richardson value is 2.72390e-3 at x = 1.0 (+3.41 % on 0.0576 Re_x^-0.2) and 2.73567e-3 at x = 0.97 (+1.11 % on 2.70565e-3); hosted gate run 51530179717 (windows-latest, selected). The 816-cell cycle is diagnosed: the turbulence equation alone alternates with period 2 in near-wall cells, beside a stable solution; relax_turb 0.3 or twice as many cells across the plate remove it. A probe outside the registration points to the destruction term, whose fw is lagged by one sweep. No product code changed. The distance to CFL3D on the same grid grows with refinement (0.02, 0.83, 1.05 %).",
+  "follow_ups": [
+    {
+      "title": "SA: a linearisation of the destruction term that includes the derivative of fw",
+      "deps": [
+        "F-1221"
+      ],
+      "acceptance": "An opt-in setting of the Spalart-Allmaras model linearises the destruction term with the derivative of fw with respect to nuTilde, in a form that keeps the matrix diagonal positive; the default keeps its bits. With it, the 816-cell TMR grid of ADR 1476 (run C, relax_turb 0.6) converges to a velocity change below 1e-9 and a nuTilde change below 1e-6, and its Cf at x = 0.97 equals that of control K9 of ADR 1476 within a registered tolerance. The grids of 3264 and 13056 cells converge to the values of the default within the same tolerance, and their iteration counts are reported. The aerofoil cases of ADR 1027 are run with it and reported. Every limit not stated here is registered in the ADR before the run.",
+      "phase": 3,
+      "key": "sa-fw-linearisation"
+    }
+  ]
+}

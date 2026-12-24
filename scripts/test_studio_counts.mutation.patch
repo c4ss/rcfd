@@ -1,0 +1,14 @@
+# expect-fail: python scripts/test_studio_counts.py
+diff --git a/scripts/studio_counts.py b/scripts/studio_counts.py
+index 273cc586a..ae6399447 100644
+--- a/scripts/studio_counts.py
++++ b/scripts/studio_counts.py
+@@ -65,7 +65,7 @@ def recount(inventory, page):
+     page = replace_once(page, r"^\| \*\*All\*\* \| \*\*\d+\*\* \|$", f"| **All** | **{len(rows)}** |", f"{PAGE}: the total")
+     for k, title in TITLES.items():
+         page = replace_once(page, rf"^\| {title} \| \d+ \|$", f"| {title} | {counts[k]} |", f"{PAGE}: summary of {title}")
+-        page = replace_once(page, rf"^## {title} \(\d+\)\n\n.*$", f"## {title} ({counts[k]})\n\n{names_line(k, by_kind[k])}",
++        page = replace_once(page, rf"^## {title} \(\d+\)\n\n.*$", f"## {title} ({counts[k]})\n\nNone.",
+                             f"{PAGE}: section {title}")
+     return inventory, page
+ 

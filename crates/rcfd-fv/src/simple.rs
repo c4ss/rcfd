@@ -29,6 +29,7 @@ use crate::pressure::{
 };
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_linalg::vecops::{copied, each_entry, map_indexed, max_of};
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, LduMatrix, LinearOptions, SolveControl};
 use std::sync::Arc;
 
@@ -746,6 +747,20 @@ impl SimpleSolver {
         w.least_squares(geom, p, &bv)
     }
 
+    /// Acceleration of every cell by the body force and the mean-velocity driver; `None` without either (F-1280, ADR 1481).
+    pub fn body_acceleration(&self) -> Option<Vec<Vec3>> {
+        let mut a = match (&self.body_force, &self.driver) {
+            (None, None) => return None,
+            (Some(b), _) => b.cell.clone(),
+            (None, Some(_)) => vec![[0.0; 3]; self.geom.n_cells()],
+        };
+        if let Some(d) = &self.driver {
+            let g = vec3::scale(d.dir, d.accel);
+            a.iter_mut().for_each(|a| *a = vec3::add(*a, g));
+        }
+        Some(a)
+    }
+
     /// Create a solver; initial flux is computed from the velocity field.
     pub fn new(geom: Arc<FvGeometry>, u: VectorField, p: ScalarField, settings: SimpleSettings) -> Self {
         let bu = u.boundary_values(&geom);
@@ -851,7 +866,7 @@ impl SimpleSolver {
         let n_int = g.n_internal;
         let s = self.settings.clone();
         self.iteration += 1;
-        let u_old = self.u.values.clone();
+        let u_old = copied(&self.u.values);
 
         // ---- momentum predictor ------------------------------------------
         let gamma_nu = match &self.nu_face {
@@ -932,7 +947,7 @@ impl SimpleSolver {
         let ub = self.u.boundary_values(&g);
         let phi_conv: Vec<f64> = match &self.conv_flux_offset {
             Some(o) => self.phi.iter().zip(o).map(|(p, o)| p - o).collect(),
-            None => self.phi.clone(),
+            None => copied(&self.phi),
         };
         let partners = if self.periodic_gradient_partner {
             crate::gradient::periodic_partner_points(&g, &self.u, &u_old)
@@ -1062,15 +1077,13 @@ impl SimpleSolver {
             }
             m.relax(s.alpha_u, &cells);
             if self.component_diag_correction {
-                comp_diag[k] = m.a.diag.clone();
+                comp_diag[k] = copied(&m.a.diag);
             }
             // H operator (without pressure): b - sum offdiag u
             let mut hk = m.a.h_operator(&cells, &m.b);
             let off = m.a.off_diag_abs_sum();
-            for c in 0..n {
-                a_p[c] += m.a.diag[c];
-                h1[c] += off[c];
-            }
+            each_entry(&mut a_p, |c, a| *a += m.a.diag[c]);
+            each_entry(&mut h1, |c, h| *h += off[c]);
             if self.coupled_offdiag_in_h1 {
                 // ADR 0113 F1: a cyclic face keeps its partner coefficient in the lagged source; count it in h1 as an
                 // internal face counts its neighbour (upwind convection part and the Laplacian partner coefficient)
@@ -1082,13 +1095,14 @@ impl SimpleSolver {
                 }
             }
             // solve with the pressure gradient as source
-            let mut sys = m.clone();
-            for c in 0..n {
-                sys.b[c] -= vol[c] * grad_p[c][k];
+            let b = copied(&m.b);
+            let mut sys = m;
+            each_entry(&mut sys.b, |c, b| {
+                *b -= vol[c] * grad_p[c][k];
                 if let Some(bf) = &body {
-                    sys.b[c] += vol[c] * bf.cell[c][k];
+                    *b += vol[c] * bf.cell[c][k];
                 }
-            }
+            });
             let r_k = if self.record_parts || self.residual_norm != ResidualNorm::Reference {
                 let parts = residual_parts(&sys, &cells);
                 if self.record_parts {
@@ -1105,8 +1119,9 @@ impl SimpleSolver {
             };
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
-            if sys.a.is_symmetric() {
+            let a = if sys.a.is_symmetric() {
                 sys.solve(&mut x, &s.momentum_solver);
+                &sys.a
             } else {
                 // F-1376 (ADR 1467 D4): one CSR and ILU(0) for the components whose matrices have the same bits
                 let (_, csr, ilu) = match factored.take() {
@@ -1119,10 +1134,11 @@ impl SimpleSolver {
                     }
                 };
                 bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
-            }
+                &factored.as_ref().expect("kept above").0
+            };
             if s.h_from_solution && self.driver.is_none() {
                 // classic SIMPLE: neighbour contributions from the solved predictor instead of the old iterate
-                hk = m.a.h_operator(&x, &m.b);
+                hk = a.h_operator(&x, &b);
             }
             if self.component_diag_correction {
                 comp_x[k] = if s.h_from_solution && self.driver.is_none() {
@@ -1131,20 +1147,16 @@ impl SimpleSolver {
                     u_old.iter().map(|v| v[k]).collect()
                 };
             }
-            for c in 0..n {
-                h[c][k] = hk[c];
-                self.u.values[c][k] = x[c];
-            }
+            each_entry(&mut h, |c, h| h[k] = hk[c]);
+            each_entry(&mut self.u.values, |c, u| u[k] = x[c]);
         }
         if self.residual_norm == ResidualNorm::Scaled {
             let s_max = scaled_parts.iter().map(|p| p.scale).fold(0.0, nan_max);
             let n_max = scaled_parts.iter().map(|p| p.num).fold(0.0, nan_max);
             res_u = n_max / (s_max + 1e-30);
         }
-        for c in 0..n {
-            a_p[c] /= n_active;
-            h1[c] /= n_active;
-        }
+        each_entry(&mut a_p, |_, a| *a /= n_active);
+        each_entry(&mut h1, |_, h| *h /= n_active);
         if self.component_diag_correction {
             for c in 0..n {
                 let ks: Vec<usize> = (0..3).filter(|&k| g.active[k]).collect();
@@ -1160,26 +1172,24 @@ impl SimpleSolver {
         }
 
         // ---- pressure equation --------------------------------------------
-        let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+        let r_au: Vec<f64> = map_indexed(n, |c| vol[c] / a_p[c]);
         let r_atu: Vec<f64> = match s.coupling {
             Coupling::Simple => r_au.clone(),
-            Coupling::Simplec => (0..n).map(|c| vol[c] / (a_p[c] - h1[c]).max(1e-3 * a_p[c])).collect(),
+            Coupling::Simplec => map_indexed(n, |c| vol[c] / (a_p[c] - h1[c]).max(1e-3 * a_p[c])),
         };
         self.body_ratio = (0..n).map(|c| r_au[c] / r_atu[c]).collect();
         if self.wall_pressure_trapezoid && s.coupling == Coupling::Simplec && body.is_some() {
             self.wall_grad = wall_used.clone();
         }
-        let hby_a0: Vec<Vec3> = (0..n)
-            .map(|c| {
-                let mut v = [0.0; 3];
-                for k in 0..3 {
-                    if g.active[k] {
-                        v[k] = h[c][k] / a_p[c];
-                    }
+        let hby_a0: Vec<Vec3> = map_indexed(n, |c| {
+            let mut v = [0.0; 3];
+            for k in 0..3 {
+                if g.active[k] {
+                    v[k] = h[c][k] / a_p[c];
                 }
-                v
-            })
-            .collect();
+            }
+            v
+        });
         // SIMPLEC: cell velocity uses HbyA - (rAU - rAtU) grad p; the face flux uses the
         // compact form of the same correction (added below), built from the original HbyA.
         let mut hby_a = hby_a0.clone();
@@ -1193,11 +1203,11 @@ impl SimpleSolver {
             }
         }
         if s.coupling == Coupling::Simplec {
-            for c in 0..n {
+            each_entry(&mut hby_a, |c, h| {
                 for k in 0..3 {
-                    hby_a[c][k] -= (r_au[c] - r_atu[c]) * grad_p[c][k];
+                    h[k] -= (r_au[c] - r_atu[c]) * grad_p[c][k];
                 }
-            }
+            });
         }
         let mut gamma_p = face_interpolate(&g, &r_atu);
         // velocity that carries the boundary mass flux: the prescribed one, or its tangential part on impermeable faces
@@ -1260,9 +1270,7 @@ impl SimpleSolver {
         }
         if s.coupling == Coupling::Simplec {
             let corr = self.simplec_flux_correction(&r_au, &r_atu, &self.p.values);
-            for f in 0..n_int {
-                phi_hby_a[f] += corr[f];
-            }
+            each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);
             if s.simplec_non_orth_compensation && s.non_orth_correctors > 0 {
                 let corr = self.simplec_non_orth_flux_correction(&r_au, &r_atu, &pbc, bfw.as_ref());
                 for f in 0..n_int {
@@ -1289,8 +1297,8 @@ impl SimpleSolver {
                 gamma_p[f] /= den;
             }
         }
-        let mut p_new = self.p.values.clone();
-        let p_old = self.p.values.clone();
+        let mut p_new = copied(&self.p.values);
+        let p_old = copied(&self.p.values);
         let controls = PressureControls {
             p_ref: s.p_ref,
             non_orth_correctors: s.non_orth_correctors,
@@ -1437,9 +1445,9 @@ impl SimpleSolver {
         };
 
         // under-relax pressure, correct velocity
-        for c in 0..n {
-            self.p.values[c] = p_old[c] + s.alpha_p * (p_new[c] - p_old[c]);
-        }
+        each_entry(&mut self.p.values, |c, p| {
+            *p = p_old[c] + s.alpha_p * (p_new[c] - p_old[c])
+        });
         // velocity correction uses the new (unrelaxed-consistent) pressure gradient
         let mut grad_corr = self.pressure_gradient(&pbc, body.as_ref(), bfw.as_ref(), &p_new);
         if let Some(j) = &self.face_jump {
@@ -1452,16 +1460,21 @@ impl SimpleSolver {
                 *a = vec3::add(*a, *b);
             }
         }
-        let mut max_du: f64 = 0.0;
-        for c in 0..n {
+        each_entry(&mut self.u.values, |c, u| {
             for k in 0..3 {
                 if g.active[k] {
-                    let un = match &recon {
+                    u[k] = match &recon {
                         Some(r) => hby_a[c][k] - r_atu[c] * grad_p[c][k] + r[c][k],
                         None => hby_a[c][k] - r_atu[c] * grad_corr[c][k],
                     };
-                    self.u.values[c][k] = un;
-                    max_du = nan_max(max_du, (un - u_old[c][k]).abs());
+                }
+            }
+        });
+        let mut max_du: f64 = 0.0;
+        for (un, uo) in self.u.values.iter().zip(&u_old) {
+            for k in 0..3 {
+                if g.active[k] {
+                    max_du = nan_max(max_du, (un[k] - uo[k]).abs());
                 }
             }
         }
@@ -1477,22 +1490,27 @@ impl SimpleSolver {
             d.accel += (d.target - ub) / ra.max(1e-300);
         }
         // continuity measure
-        let mut cont: f64 = 0.0;
-        for c in 0..n {
+        // ADR 1131 D4: each cell's sum alone over the thread pool, then the maximum in cell order as before
+        let phi_new = &self.phi;
+        let sums = map_indexed(n, |c| {
             let mut sum = 0.0;
             for &f in mesh.cell_faces(c) {
                 if g.empty[f] {
                     continue;
                 }
                 sum += if f >= n_int || mesh.owner()[f] == c {
-                    self.phi[f]
+                    phi_new[f]
                 } else {
-                    -self.phi[f]
+                    -phi_new[f]
                 };
             }
+            sum
+        });
+        let mut cont: f64 = 0.0;
+        for sum in sums {
             cont = nan_max(cont, sum.abs());
         }
-        let area_scale = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
+        let area_scale = max_of(sf.len(), |f| vec3::norm(sf[f]));
         let info = IterationInfo {
             iteration: self.iteration,
             max_du,
@@ -1599,7 +1617,7 @@ impl SimpleSolver {
         let g = &self.geom;
         let mesh = &g.mesh;
         let mut out = vec![0.0; mesh.n_faces()];
-        for f in 0..g.n_internal {
+        each_entry(&mut out[..g.n_internal], |f, out| {
             let w = g.weights[f];
             let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
             let dr = w * (r_atu[o] - r_au[o]) + (1.0 - w) * (r_atu[nb] - r_au[nb]);
@@ -1610,8 +1628,8 @@ impl SimpleSolver {
             } else {
                 0.0
             };
-            out[f] = dr * g.lap_coeff[f] * (p[nb] - p[o] - jump);
-        }
+            *out = dr * g.lap_coeff[f] * (p[nb] - p[o] - jump);
+        });
         out
     }
 
@@ -1624,7 +1642,8 @@ impl SimpleSolver {
         let mesh = &g.mesh;
         let (own, sf, n_int) = (mesh.owner(), mesh.face_area_vectors(), g.n_internal);
         let dr: Vec<f64> = r_atu.iter().zip(r_au).map(|(a, b)| a - b).collect();
-        let dr_f = crate::pressure::coupled_gamma(g, pbc, &face_interpolate(g, &dr));
+        let dr_f = face_interpolate(g, &dr);
+        let dr_f = crate::pressure::coupled_gamma(g, pbc, &dr_f);
         let p = &self.p.values;
         let mut out = vec![0.0; mesh.n_faces()];
         for f in n_int..mesh.n_faces() {
