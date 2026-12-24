@@ -641,6 +641,25 @@ impl CompState {
         let (step, t_new) = (self.solver.steps + 1, self.solver.time + dt);
         let moved = |e: String| crate::dynmesh::failure_message(step, t_new, &e);
         let geom = dm.compressible_geometry(t_new).map_err(moved)?;
+        if self.solver.msd_start_open() {
+            // F-1378 (ADR 1469 DR2, DR3): the velocity of the faces at the start of the step, from the motion within the step;
+            // a jump of the mesh to its place at that time takes the plates with it
+            let t = self.solver.time;
+            let (at, mid) = (
+                dm.compressible_geometry(t).map_err(moved)?,
+                dm.compressible_geometry(t + 0.5 * dt).map_err(moved)?,
+            );
+            let centres = [&self.solver.geom, &at, &mid, &geom].map(|g| g.mesh.face_centres());
+            let w: Vec<[f64; 3]> = (geom.n_internal..geom.mesh.n_faces())
+                .map(|f| {
+                    let [stands, at, mid, end] = centres.map(|c| c[f]);
+                    std::array::from_fn(|k| (4.0 * mid[k] - 2.0 * at[k] - stands[k] - end[k]) / dt)
+                })
+                .collect();
+            if let Err(e) = self.solver.set_msd_start_velocity(&w) {
+                return Ok(fail(e.to_string(), dt));
+            }
+        }
         if let Err(e) = self.solver.step_ale(geom, dt) {
             return Ok(fail(e.to_string(), dt));
         }

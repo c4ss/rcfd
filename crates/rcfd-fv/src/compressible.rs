@@ -140,8 +140,8 @@ struct MsdState {
     xi: Vec<f64>,
     /// Velocity of the wall relative to its face, per boundary face; not used by a wall without mass.
     v: Vec<f64>,
-    /// Velocity of every boundary face in the last [`CompressibleSolver::step_ale`] (F-1354, ADR 1432 DR3); `None` before
-    /// the first one.
+    /// Velocity of every boundary face in the last [`CompressibleSolver::step_ale`] (F-1354, ADR 1432 DR3), or at the start
+    /// ([`CompressibleSolver::set_msd_start_velocity`]); `None` before the first one without a start velocity.
     w: Option<Vec<Vec3>>,
 }
 
@@ -473,7 +473,7 @@ impl CompressibleSolver {
 
     /// The inertia of the frame (F-1354, ADR 1432 DR3): the mesh moves with one velocity per step, `w` per boundary face at
     /// the face centre. Where it differs from that of the last step the plate does not follow the jump, so its velocity
-    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step the plate starts with its face. Called on
+    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step without a start velocity the plate starts with its face. Called on
     /// the geometry before the step: the plate slides along the normal it has at the jump (F-1368, ADR 1452 DR2).
     fn msd_frame_jump(&mut self, w: Vec<Vec3>) {
         let n_int = self.geom.n_internal;
@@ -496,6 +496,30 @@ impl CompressibleSolver {
     /// [`Self::replace_mesh`] refuses a wall in both frames.
     pub fn set_msd_wall_frame(&mut self, frame: MsdWallFrame) {
         self.msd_frame = frame;
+    }
+
+    /// Whether a start velocity of the wall faces can be given ([`Self::set_msd_start_velocity`]): there is a wall, and neither a
+    /// moving step nor a start velocity yet.
+    pub fn msd_start_open(&self) -> bool {
+        self.msd.as_ref().is_some_and(|st| st.w.is_none())
+    }
+
+    /// Give the velocity `w` of every boundary face (at its centre, in the order of the faces after the internal ones) at the
+    /// start time (F-1378, ADR 1469 D1). The plates of the mass-spring-damper walls start with it; without this call they
+    /// start with the mean velocity of their face over the first [`Self::step_ale`], which on a mesh that accelerates is
+    /// off by a term of first order in the step. An error without a wall, after the first moving step or a start velocity,
+    /// with another number of faces, or with a value that is not finite.
+    pub fn set_msd_start_velocity(&mut self, w: &[Vec3]) -> Result<()> {
+        let n_bnd = self.geom.mesh.n_faces() - self.geom.n_internal;
+        if !self.msd_start_open() || w.len() != n_bnd || w.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(Error::Numerical(format!(
+                "set_msd_start_velocity: it needs a mass-spring-damper wall before its first moving step and one finite velocity for each of the {n_bnd} boundary faces"
+            )));
+        }
+        if let Some(st) = self.msd.as_mut() {
+            st.w = Some(w.to_vec());
+        }
+        Ok(())
     }
 
     /// The frame of the mass-spring-damper walls on a moving mesh.
