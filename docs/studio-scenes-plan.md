@@ -1,6 +1,6 @@
 # Plan: simple scenes that Claude navigates, and the end of the self-navigated Studio
 
-Status: PROPOSED 2026-12-24 by the lead, from the maintainer's idea of that day. Nothing here is built, retired or registered yet.
+Status: AGREED 2026-12-24 by the maintainer up to the proof (F-1421 to F-1423); the record is [ADR 1532](adr/1532-the-studio-as-windows-claude-opens-record.md).
 It continues [ADR 0803](adr/0803-the-studio-as-claudes-canvas-record.md) (the Studio as Claude's canvas).
 
 ## The idea
