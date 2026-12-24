@@ -3486,7 +3486,7 @@ impl PimpleSolver {
                         }
                     }
                 }
-                let gamma = own_f.as_ref().unwrap_or(&gamma);
+                let gamma = std::borrow::Cow::Borrowed(own_f.as_deref().unwrap_or(&gamma));
                 let p_old = p.clone();
                 // ADR 0388 D1 (`lag_fluid`): the solve started from zero instead of from the error
                 let mut p_new = if zero_start { vec![0.0; n] } else { p_old.clone() };
