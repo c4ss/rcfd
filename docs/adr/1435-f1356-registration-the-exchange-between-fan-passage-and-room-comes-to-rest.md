@@ -174,8 +174,8 @@ At the same profile **and in the same flow** 2.25 times as many cells move the p
 
 `room/rest` differs from the last room of the chain in nothing but its start. It is a wall jet: pressure of the jet -0.89 in place of -2.53 Pa, at its edge -6.80 in place of -1.39 Pa. So the start decides, not the mesh.
 
-- The chain is in the free jet because the last state of ADR 1413 is. Its three rooms from rest were free jets too, at a profile only a little different. Which flow comes from rest is therefore sensitive.
-- The wall jet is less steady: `room/fine` and `room/rest` did not settle within 6000 iterations (edge pressure within 0.10 and 0.13 Pa, limit 0.05), with residuals ten times those of the free jet.
+- The chain is in the free jet because the last state of ADR 1413 is. Its three rooms from rest were free jets too (`room/fine` by its field, the other two by their pressures), at a profile only a little different. Which flow comes from rest is therefore sensitive.
+- The wall jet is less steady: `room/fine` and `room/rest` did not settle within 6000 iterations (edge pressure within 0.10 and 0.13 Pa, limit 0.05), with residuals six and eleven times those of the free jet.
 - The exchange was not brought to rest in the wall jet. One relaxed round towards it lowers the static rise by 1.2 Pa; how far it goes is not known. Round 1 of ADR 1413 followed a wall jet (`room/1`) and gave 9.6 Pa.
 - Nothing here says which flow a real fan makes. The slice is steady and the same all round, and has an eddy viscosity.
 
@@ -203,6 +203,6 @@ Actual size: done; 0; 10; 0; 200000
 
 Status: partial in the file (amendment); done by the rule of this ADR.
 
-> ADR 1435, 2026-12-24: the exchange between the passage of the small 120 mm fan (mesh C) and a room at rest stands still after two more rounds with a relaxation of 1/3. Static rise into the room 18.7 Pa (last round -0.18 Pa; a finer room +0.19 Pa), 3.1 Pa more than with the short duct; torque the same within 0.2 percent; backflow 12 percent. Volume flow and swirl are kept within 0.4 percent also with backflow, since the volume flux of a ring goes to the room. The number holds for the free jet: at the same profile the steady room has a second flow, a jet along the wall, which comes from a start at rest. No validation, no measured data, no default changed.
+> ADR 1435, 2026-12-24, partial: the exchange between the passage of the small 120 mm fan (mesh C) and a room at rest stands still after two more rounds with a relaxation of 1/3. Static rise into the room 18.7 Pa (last round -0.18 Pa; a finer room +0.19 Pa), 3.1 Pa more than with the short duct; torque the same within 0.2 percent; backflow 12 percent. Volume flow and swirl are kept within 0.4 percent also with backflow, since the volume flux of a ring goes to the room. The number holds for the free jet: at the same profile the steady room has a second flow, a jet along the wall, which comes from a start at rest. No validation, no measured data, no default changed.
 
 Gap: none in the acceptance; the ADR has an amendment (three more runs). Which of the two flows of the room a fan makes is open; that is the follow-up, with its acceptance in `docs/roadmap/proposals/1435-F-1356.json`.

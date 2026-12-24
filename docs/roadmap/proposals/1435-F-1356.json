@@ -4,7 +4,7 @@
   "item": "F-1356",
   "base": "e9c714e4db2e3b2beb46c2714456168c676cbf29",
   "status": "partial",
-  "note": "ADR 1435, 2026-12-24: the exchange between the passage of the small 120 mm fan (mesh C) and a room at rest stands still after two more rounds with a relaxation of 1/3. Static rise into the room 18.7 Pa (last round -0.18 Pa; a finer room +0.19 Pa), 3.1 Pa more than with the short duct; torque the same within 0.2 percent; backflow 12 percent. Volume flow and swirl are kept within 0.4 percent also with backflow, since the volume flux of a ring goes to the room. The number holds for the free jet: at the same profile the steady room has a second flow, a jet along the wall, which comes from a start at rest. No validation, no measured data, no default changed.",
+  "note": "ADR 1435, 2026-12-24, partial: the exchange between the passage of the small 120 mm fan (mesh C) and a room at rest stands still after two more rounds with a relaxation of 1/3. Static rise into the room 18.7 Pa (last round -0.18 Pa; a finer room +0.19 Pa), 3.1 Pa more than with the short duct; torque the same within 0.2 percent; backflow 12 percent. Volume flow and swirl are kept within 0.4 percent also with backflow, since the volume flux of a ring goes to the room. The number holds for the free jet: at the same profile the steady room has a second flow, a jet along the wall, which comes from a start at rest. No validation, no measured data, no default changed.",
   "gap": "No clause of the acceptance is missing and every limit is met. The ADR has an amendment (three more runs, registered before they were made), and the checker does not accept done with one. Which of the two steady flows of the room a real fan makes is not known; that is the follow-up.",
   "follow_ups": [
     {
