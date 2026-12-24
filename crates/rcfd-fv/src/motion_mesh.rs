@@ -1107,7 +1107,7 @@ impl MeshTechnique for SlidingJoin {
 
 /// The rigid and smoothed dynamic mesh as a mesh technique (F-063, F-290; ADR 0033 D4, D5): the initial mesh mapped by the
 /// pose, or its moving patches mapped and the rest smoothed, the following and resting walls' conditions, the force on the
-/// force patches with the wall pressure of F-358.
+/// force patches with the wall pressure of F-358 and the face viscosity of the solver when one is set (F-1260).
 pub struct MovingMesh {
     /// The initial mesh.
     pub mesh0: Mesh,
@@ -1241,7 +1241,8 @@ impl MeshTechnique for MovingMesh {
         let load = WallLoad {
             rho: self.rho,
             nu: self.nu,
-            nu_face: None,
+            // F-1260, ADR 1351: the face viscosity of the momentum equation when one is set, as the sliding join
+            nu_face: s.nu_face.as_deref(),
             wall_dpdn: corrected.then_some(self.wall_dpdn.as_slice()),
             wall_stress: s.settings.wall_stress,
         };
