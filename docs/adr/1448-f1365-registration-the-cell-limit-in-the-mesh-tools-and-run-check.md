@@ -82,3 +82,38 @@ Done when every row is met, every mutation is caught and no existing test change
 ## Amendment 1 (2026-12-24, before the corrected run of E1)
 
 The first run of E1 gave 80 of 80 replies of `rcfd serve`, 48 of 49 of `rcfd-mcp` and 23 of 23 files equal. The one that differs is `build_mesh` of the fan with `r_tip = 0.001`: its default counts make 138,192 cells, so in a server with limit 100 it is not a call at or below the limit, and the tip names the limit where the base names the fault (as D1 and P2 say). The script is at fault, not the row. That call is now made in a server without `--max-cells`, where 138,192 is below the limit of 2,000,000; the fault stops it before a mesh is built. The limit of the row stays.
+
+## Addendum 1: results (2026-12-24)
+
+Release profile, Windows, 2 build jobs and 2 test threads.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | 4 of 4: 1004 with 110 and 100 | 4 of 4, the canary's own fault not named | yes |
+| S2 | 99 cells answered; 1004 with 108 | as stated | yes |
+| S3 | an answer with `over_limit` 100; today's event with the fault | as stated, 400 cells after the refinement | yes |
+| P1 | 4 of 4: 1004 with both numbers; the case files unchanged | 4 of 4, no file changed | yes |
+| P2 | 7 of 7: 1004 with both numbers; no new file | 7 of 7, no new file | yes |
+| P3 | 4 of 4 | 4 of 4: 36, 12, 24 and 35 cells | yes |
+| E1 | equal bytes but for time stamps, process ids and folder names | 80 of 80 replies of `rcfd serve`, 52 of 52 of `rcfd-mcp --project` and 23 of 23 files equal, nothing taken out; 54 and 16 of the replies hold an error | yes, in the run after amendment 1 |
+
+Mutations: 10 of 10 caught: M1, M2, M4 and M5 by S1, M3 by S2, M6 and M9 by P1, M7 and M8 by P2, M10 by P3. M1 and M6 are committed. Their files held the whole uncommitted change at first, which was seen by `git apply --check` and corrected with amendment 1.
+
+**a3.** No check of this ADR built a mesh of 200 cells or more; the largest are inflated ones of E1. P2 and E1 name the fan with its default counts (138,192 cells) and a fault that stops the generator before a mesh; it was built in none of them, nor in M7.
+
+Tests, none failed, no existing one changed (the new ones counted): `rcfd-api` 263 (`--lib`, the files left out after F-1362, namely `case_facts_estimate_cgrid_adr0846` and the design files, and those of the routes), `rcfd-workspace` 144 (its whole suite), `rcfd-mcp` 273 (`--lib` and 45 files, all of F-1362's first run among them), `rcfd-cli` 5 (`docs_site`, `serve_cancel_f1281`, `serve_relative_root_f1306`). `e2_` and `e5_` of `case_facts_estimate_adr0812` were left out by name. Clippy with `-D warnings` on `rcfd-api`, `rcfd-mcp` and `rcfd-workspace` and `rustfmt --check` on the changed files pass. All mutation patches of the repository apply.
+
+Not shown: E1 covers cavities, boxes and the families it names; for other meshes below the limit the equality rests on the code, which only reads. The refusal of `refine_case_mesh` on a built mesh file (its own mesh or the refined one) has no test of its own. A mesh file is read once more by the project's case tools; the time was not measured. Not run: the whole suites of `rcfd-api`, `rcfd-mcp` and `rcfd-cli`, any run on Linux.
+
+Size (agent), actual: done; 0; 0; 1; about 200000 (one amendment)
+
+### Open questions for the maintainer
+
+1. Should `edit_case` refuse a mesh setting above `max_cells`, as built (D5)? (a) Yes: a case for the runner above 2,000,000 cells needs a server with a higher `--max-cells`, or an edit of the file by hand. (b) No: write it and say that the mesh was not checked. Recommendation: (a), since the tool promises a checked mesh.
+2. Should the solid families of `build_mesh` have a limit of elements? (a) No, as built (D6). (b) Yes, as an item of its own, with a count of elements before the build and a limit for the solid tools too. Recommendation: (a) until a large solid mesh is a problem.
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1448, 2026-12-24, done: mesh.partition, mesh.inflate, mesh.refine and run.check, and the project tools check_case_mesh, preview_mesh, edit_case, refine_case_mesh and build_mesh (also verify), refuse a mesh over max_cells by its count before it is built, with both numbers in the message; the project tools now have the server's --max-cells. mesh.inflate also judges its result before building it; mesh.refine builds no refined mesh and still answers with over_limit. 132 replies and 23 files at or below the limit equal those of before in every byte. The solid families of build_mesh have no cell limit by design, and a mesh whose cells cannot be counted first is built as before.
