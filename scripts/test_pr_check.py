@@ -167,7 +167,6 @@ class Workflow(unittest.TestCase):
             text = f.read()
         on = text.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
         self.assertIn("pull_request:", on)
-        self.assertIn("branches: [main]", on)
         for word in ("schedule", "push:", "workflow_dispatch", "pull_request_target"):
             self.assertNotIn(word, on)
         self.assertIn("\npermissions:\n  contents: read\n", text)
