@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       mode: ${{ steps.p.outputs.mode }}
-      only: ${{ steps.p.outputs.only }}
+      only_digest: ${{ steps.p.outputs.only_digest }}
       shards: ${{ steps.p.outputs.shards }}
       hooks: ${{ steps.p.outputs.hooks }}
       mutation_shards: ${{ steps.p.outputs.mutation_shards }}
@@ -47,8 +47,8 @@ jobs:
           set -o pipefail
           python3 scripts/pr_check.py plan --base HEAD^1 --head HEAD > "$RUNNER_TEMP/plan.txt"
           cat "$RUNNER_TEMP/plan.txt"
-          # The list itself is no output: it does not fit in a Windows environment variable (ADR 1511). A shard selects again.
-          grep -v "^patches=" "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
+          # The two lists are no outputs: they do not fit in a Windows environment variable (ADR 1511). A shard selects again.
+          grep -vE "^(only|patches)=" "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
           grep "^summary=" "$RUNNER_TEMP/plan.txt" | cut -d= -f2- >> "$GITHUB_STEP_SUMMARY"
 
   tests:
@@ -63,7 +63,8 @@ jobs:
     timeout-minutes: 340
     env:
       MODE: ${{ needs.plan.outputs.mode }}
-      ONLY: ${{ needs.plan.outputs.only }}
+      ONLY_DIGEST: ${{ needs.plan.outputs.only_digest }}
+      SHARDS: ${{ strategy.job-total }}
       HOOKS: ${{ needs.plan.outputs.hooks }}
       SHARD: ${{ matrix.shard }}
     defaults:
@@ -71,6 +72,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_GATE_TOOLCHAIN }}
@@ -85,8 +88,8 @@ jobs:
           args=()
           if [ "$MODE" = "all" ]; then args=(--shard "$SHARD/4" --timeout-min 3600); fi
           if [ "$MODE" = "list" ]; then
-            printf '%s\n' $ONLY > "$RUNNER_TEMP/only.txt"
-            args+=(--only-file "$RUNNER_TEMP/only.txt")
+            python scripts/pr_check.py names --base HEAD^1 --head HEAD --digest "$ONLY_DIGEST" > "$RUNNER_TEMP/only.txt"
+            args+=(--only-file "$RUNNER_TEMP/only.txt" --shard "$SHARD/$SHARDS")
           fi
           export PYTHONUNBUFFERED=1
           set -o pipefail

@@ -139,9 +139,10 @@ binaries in each of its 4 shards. `gate_test.py --shard` deals a list as it deal
 | C1 | `test_pr_check_chained_f1401.py` | no filter under `pull_request`; the diff is from `HEAD^1`; one concurrency group for each pull request | the lead's order of 2026-12-24 | as stated | exact | code verification |
 | H4 | the run of this item's own pull request, whose base is `lead-batch20-1223` | it starts, and `required check` is green exactly when the other jobs ran as planned and passed | F-1195 acceptance | as stated | exact | code verification |
 
-H1 to H4 are read from that pull request's run, in place of the gate branch the registration names: from 2026-12-24 every
-test runs in the item's pull request (the maintainer's word of that day), and its diff holds `.github/`, so it selects every
-binary; the count of its patches is what the plan prints, fewer than batch 20's.
+No gate branch is made, in place of what the registration says: from 2026-12-24 every test runs in a pull request (the
+maintainer's word of that day). H4 is read from this item's pull request. That one selects every test binary (its diff holds
+`.github/`) and only a few patches, so it says nothing about 589: H1, H2 and H3 are read from the first run of pull request 60
+after this work is merged into its branch, and stay open until then.
 The script tests run hosted too, in `ci.yml`'s self-test job. Before that word, one local run of the five files of E1 ended
 with one failure and one error, their names not kept; the hosted job decides E1.
 

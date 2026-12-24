@@ -135,20 +135,53 @@ class Plan(base.Repo):
             self.assertIn("pr_check: ", err)
 
 
+    def names(self, head, body, digest):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = pc.main(["names", "--base", self.base, "--head", head, "--digest", digest, "--root", self.root,
+                            "--selector", self.selector(body), "--metadata", self.meta])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_names_are_the_plans(self):
+        head = self.change("crates/b/src/lib.rs")
+        body = "print('b/b'); print('b/c')\n"
+        p = self.plan(self.selector(body), head)
+        code, out, err = self.names(head, body, p["only_digest"])
+        self.assertEqual((code, out.split()), (0, ["b/b", "b/c", pc.BASELINE]), err)
+        code, out, err = self.names(head, "print('b/b')\n", p["only_digest"])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("not the plan's", err)
+
+    def test_shards_of_a_list(self):
+        for n, want in ((1, 1), (500, 1), (501, 2), (1742, 4), (5000, 4)):
+            self.assertEqual(pc.test_shards("list", ["x"] * n), list(range(1, want + 1)), n)
+        self.assertEqual(pc.test_shards("all", []), [1, 2, 3, 4])
+
+
 class Workflow(unittest.TestCase):
     def test_workflow_text(self):
         with open(base.WORKFLOW, encoding="utf-8") as f:
             text = f.read()
         plan = text.split("\n  plan:\n", 1)[1].split("\n  tests:\n", 1)[0]
         body = text.split("\n  mutations:\n", 1)[1].split("\n  required:\n", 1)[0]
-        self.assertNotIn("outputs.patches", text)
-        self.assertIn('grep -v "^patches=" "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"', plan)
+        self.assertIn('grep -vE "^(only|patches)=" "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"', plan)
         for line in ("if: needs.plan.outputs.patch_digest != ''", "fail-fast: false", "fetch-depth: 2",
                      "include: ${{ fromJSON(needs.plan.outputs.mutation_shards) }}",
                      'mutations --base HEAD^1 --head HEAD --shard "$SHARD" --digest "$DIGEST"'):
             self.assertIn(line, body)
         self.assertEqual(body.count("- if: matrix.studio\n"), 2)
         self.assertIn("PLAN_PATCHES: ${{ needs.plan.outputs.patch_digest }}", text)
+
+    def test_no_list_in_a_variable(self):
+        """Pull request 60: the list of 589 patches in PATCHES ended the step with exit 126 as it began."""
+        with open(base.WORKFLOW, encoding="utf-8") as f:
+            text = f.read()
+        for name in ("only", "patches"):
+            self.assertIsNone(re.search(rf"outputs\.{name}\b(?!_)", text), name)
+        tests = text.split("\n  tests:\n", 1)[1].split("\n  mutations:\n", 1)[0]
+        for part in ("fetch-depth: 2", 'names --base HEAD^1 --head HEAD --digest "$ONLY_DIGEST"', '--shard "$SHARD/$SHARDS"',
+                     "SHARDS: ${{ strategy.job-total }}"):
+            self.assertIn(part, tests)
 
 
 if __name__ == "__main__":

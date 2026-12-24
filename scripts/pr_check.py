@@ -4,6 +4,7 @@
     python scripts/pr_check.py plan --base REV --head REV [--root DIR] [--selector PATH] [--metadata FILE]
     python scripts/pr_check.py mutations PATCH...
     python scripts/pr_check.py mutations --base REV --head REV --shard K/N --digest D
+    python scripts/pr_check.py names --base REV --head REV --digest D
     python scripts/pr_check.py verdict        (reads PLAN_MODE, PLAN_PATCHES and NEEDS, the JSON of the jobs' needs)
 
 plan prints `key=value` lines for $GITHUB_OUTPUT:
@@ -11,7 +12,8 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
            resolve_selection), ALL, or no name. Any fault of the selector is mode all. A list that is not empty also
            runs rcfd-api/baseline_hashes; mode none builds no test binary.
   only     the names of a list, separated by spaces
-  shards   [1] for a list, [1, 2, 3, 4] for all
+  only_digest  of these names; the jobs compare their own selection with it (as patch_digest)
+  shards   [1, 2, 3, 4] for all; for a list one shard for each LIST_SHARD names begun, at most 4 (ADR 1511)
   hooks    true when rcfd-project/edit_lock_f755 runs (listed, or mode all): gate.yml's test-hooks step
   patches  the mutation patches to verify, separated by spaces: every tracked *.mutation.patch that is in the diff, lies
            under a crate the diff touches, or patches a changed file. A fault of this step selects every patch.
@@ -19,9 +21,10 @@ plan prints `key=value` lines for $GITHUB_OUTPUT:
   mutation_shards  the matrix of the job `mutations` (ADR 1511, F-1401): shard, of, and studio (a Studio patch in it)
   patch_digest     of the selected list, empty when no patch is selected; the job compares its own selection with it
   summary  one line
-`patches` stays out of the job's outputs: a list of several hundred paths fits in no Windows environment variable.
+`only` and `patches` stay out of the job's outputs: several hundred names fit in no Windows environment variable.
 plan then exits 1, naming them on standard error, when any tracked *.mutation.patch does not pass `git apply --check`
 (push_main.stale_patches; F-1242, ADR 1247): every patch, whatever the diff, with no exception.
+names selects again and prints the names one per line; it exits 2 when their digest is not the plan's.
 mutations verifies each patch by push_main.verify_patch (apply, its `# expect-fail:` command must fail, remove) and
 exits 1 when any is not caught; with --shard it selects the patches again and verifies part K of N, and exits 2 before
 any patch when the digest or the count of shards is not the plan's. verdict exits 1 unless plan succeeded, tests succeeded (or was skipped in mode none)
@@ -47,6 +50,7 @@ import select_tests as st  # noqa: E402
 BASELINE = "rcfd-api/baseline_hashes"
 HOOKS = "rcfd-project/edit_lock_f755"
 SHARDS_ALL = 4  # the scheduled gate's shards (ADR 0653 Amendment 4)
+LIST_SHARD = 500  # names of a list in one shard of the tests; a shard of everything has about 350 (ADR 1511 amendment 1)
 # Seconds counted per patch, by the crate its command tests: measured, ADR 1511. The new times stand in the result lines.
 PATCH_SECONDS = {"rcfd-cli": 84, "rcfd-api": 82, "rcfd-mcp": 76, "rcfd-io": 72, "rcfd-workspace": 63, "rcfd-post": 56,
                  "rcfd-fem": 41, "rcfd-turb": 32, "rcfd-runner": 30, "rcfd-fv": 28}
@@ -75,9 +79,14 @@ def select_patches(files, crates, patches):
     return out
 
 
-def digest(patches):
-    """A short digest of the selected list; empty for an empty one."""
-    return hashlib.sha256("\n".join(patches).encode("utf-8")).hexdigest()[:16] if patches else ""
+def digest(names):
+    """A short digest of a selected list; empty for an empty one."""
+    return hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()[:16] if names else ""
+
+
+def test_shards(mode, names):
+    """The shards of the tests."""
+    return list(range(1, (SHARDS_ALL if mode == "all" else max(1, min(SHARDS_ALL, math.ceil(len(names) / LIST_SHARD)))) + 1))
 
 
 def split(root, patches):
@@ -135,10 +144,10 @@ def plan(root, base, head, selector, meta_path=None):
     except Exception as e:  # noqa: BLE001  (a fault selects every patch)
         print(f"pr_check: fault in the patch selection, every patch is selected: {e!r}", file=sys.stderr)
         patches = sorted(tracked_patches(root))
-    shards = list(range(1, SHARDS_ALL + 1)) if mode == "all" else [1]
+    shards = test_shards(mode, names)
     parts = split(root, patches)
     matrix = [{"shard": k, "of": len(parts), "studio": any(p.startswith(STUDIO) for p in part)} for k, part in enumerate(parts, 1)]
-    return [("mode", mode), ("only", " ".join(names)), ("shards", json.dumps(shards)),
+    return [("mode", mode), ("only", " ".join(names)), ("only_digest", digest(names)), ("shards", json.dumps(shards)),
             ("hooks", "true" if mode == "all" or HOOKS in names else "false"), ("patches", " ".join(patches)),
             ("studio", "true" if any(p.startswith(STUDIO) for p in patches) else "false"),
             ("mutation_shards", json.dumps(matrix)), ("patch_digest", digest(patches)),
@@ -201,6 +210,13 @@ def main(argv=None):
     m.add_argument("--digest", default="")
     m.add_argument("--selector", default=os.path.join(HERE, "select_tests.py"))
     m.add_argument("--metadata")
+    n = sub.add_parser("names")
+    n.add_argument("--base", required=True)
+    n.add_argument("--head", default="HEAD")
+    n.add_argument("--digest", required=True)
+    n.add_argument("--root", default=".")
+    n.add_argument("--selector", default=os.path.join(HERE, "select_tests.py"))
+    n.add_argument("--metadata")
     sub.add_parser("verdict")
     a = ap.parse_args(argv)
     if a.cmd == "plan":
@@ -212,6 +228,16 @@ def main(argv=None):
         if stale:
             print("pr_check: mutation patches that do not apply (git apply --check): " + " ".join(stale), file=sys.stderr)
         return 1 if stale else 0
+    if a.cmd == "names":
+        root = os.path.abspath(a.root)
+        base, head = (st.git(root, "rev-parse", r).decode().strip() for r in (a.base, a.head))
+        names = dict(plan(root, base, head, a.selector, a.metadata))["only"].split()
+        if digest(names) != a.digest:
+            print(f"pr_check: the {len(names)} names selected here are not the plan's (digest {digest(names)}, plan {a.digest})",
+                  file=sys.stderr)
+            return 2
+        print("\n".join(names))
+        return 0
     if a.cmd == "mutations":
         root, patches = os.path.abspath(a.root), a.patches
         if a.shard:

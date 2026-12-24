@@ -1,9 +1,9 @@
 # expect-fail: python -m unittest scripts/test_pr_check_shards_f1401.py
 diff --git a/scripts/pr_check.py b/scripts/pr_check.py
-index dd10b292c..37776bb66 100644
+index ac024ed..df0caf1 100644
 --- a/scripts/pr_check.py
 +++ b/scripts/pr_check.py
-@@ -163,7 +163,7 @@ def mutations(root, patches, run=pm.sh):
+@@ -172,7 +172,7 @@ def mutations(root, patches, run=pm.sh):
  def shard_part(root, patches, shard, want):
      """The patches of shard "K/N"; a ValueError when the selection or its split is not the plan's."""
      k, n = map(int, shard.split("/"))
