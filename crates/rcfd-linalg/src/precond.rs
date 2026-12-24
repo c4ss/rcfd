@@ -128,25 +128,25 @@ impl Ic0 {
         }
     }
 
-    /// The sweeps for one thread, alone: beside the tiles the compiler makes them slower (ADR 1473, amendment 4).
-    #[inline(never)]
-    fn apply_by_face(&self, r: &[f64], z: &mut [f64]) {
-        for i in 0..z.len() {
-            z[i] = self.r_d[i] * r[i];
-        }
-        for f in 0..self.fwd.len() {
-            let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[u] -= self.fwd[f] * z[l];
-        }
-        for f in (0..self.bwd.len()).rev() {
-            let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[l] -= self.bwd[f] * z[u];
-        }
-    }
-
     /// Whether the sweeps run in tiles on several threads (diagnostic, F-1185).
     pub fn in_tiles(&self) -> bool {
         self.rows.is_some()
+    }
+}
+
+/// The sweeps of [`Ic0`] on one thread. The lists come as slices, not as fields: an `Ic0` holds a lock, so through `&self`
+/// the compiler would read the place of each list again after every write to `z` (ADR 1473, addendum 7).
+fn ic0_by_face(r_d: &[f64], [lower, upper]: [&[usize]; 2], [fwd, bwd]: [&[f64]; 2], r: &[f64], z: &mut [f64]) {
+    for i in 0..z.len() {
+        z[i] = r_d[i] * r[i];
+    }
+    for f in 0..fwd.len() {
+        let (l, u) = (lower[f], upper[f]);
+        z[u] -= fwd[f] * z[l];
+    }
+    for f in (0..bwd.len()).rev() {
+        let (l, u) = (lower[f], upper[f]);
+        z[l] -= bwd[f] * z[u];
     }
 }
 
@@ -164,7 +164,7 @@ impl Preconditioner for Ic0 {
             });
             return;
         }
-        self.apply_by_face(r, z);
+        ic0_by_face(&self.r_d, [&self.lower, &self.upper_idx], [&self.fwd, &self.bwd], r, z);
     }
 }
 
@@ -291,19 +291,27 @@ impl Preconditioner for Ilu0 {
             });
             return;
         }
-        for i in 0..self.n {
+        // slices, for the reason given at `ic0_by_face`
+        let (n, row_ptr, col, lu, diag_pos) = (
+            self.n,
+            &self.row_ptr[..],
+            &self.col[..],
+            &self.lu[..],
+            &self.diag_pos[..],
+        );
+        for i in 0..n {
             let mut s = r[i];
-            for j in self.row_ptr[i]..self.diag_pos[i] {
-                s -= self.lu[j] * z[self.col[j]];
+            for j in row_ptr[i]..diag_pos[i] {
+                s -= lu[j] * z[col[j]];
             }
             z[i] = s;
         }
-        for i in (0..self.n).rev() {
+        for i in (0..n).rev() {
             let mut s = z[i];
-            for j in self.diag_pos[i] + 1..self.row_ptr[i + 1] {
-                s -= self.lu[j] * z[self.col[j]];
+            for j in diag_pos[i] + 1..row_ptr[i + 1] {
+                s -= lu[j] * z[col[j]];
             }
-            z[i] = s / self.lu[self.diag_pos[i]];
+            z[i] = s / lu[diag_pos[i]];
         }
     }
 }

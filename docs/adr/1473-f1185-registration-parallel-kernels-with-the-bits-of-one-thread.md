@@ -306,3 +306,11 @@ A development run comes before the registered one: one hosted job, 3 rounds, to 
 | A5 | ladder and S1 to S3: tip at 1 thread over before at 1 thread | `<= 1.05` each | V1 | 1.00 to 1.03, if the guess of addendum 5 holds | unchanged default output |
 
 Most users run small cases on few threads, so this is judged and no longer only recorded. It enters the decision like A1 to A4. The code after F-1185 would miss it with 1.07 (2D, 2025 cells), 1.10 (3D, 2197), 1.08 (3D, 6859) and 1.06 (3D, 19 683). The registered run may use 3 jobs at a time.
+
+## Addendum 7 (2026-12-24): the development run, and what it changed, before the registered run
+
+Actions run 51585487220, one job on an EPYC 9V45, 3 rounds, on 6180fef40. Tip over before at 4 threads: `step-re800` 1.04, venturi 1.02, pressure solves at 2000 to 20 000 cells 1.03 to 1.08, momentum 0.92 to 1.02; from 50 000 cells 0.55 to 0.85. Digests equal, at 3 and 16 threads too.
+
+**The guess of addendum 5 about one thread was wrong.** With the loops in functions of their own the pressure solves still take 1.01 to 1.10. Timed alone at one thread, the product takes 0.93 to 1.06 of its time before, but the sweeps of `Ic0` 1.04 to 1.19 on small meshes. Their loop has the same text as before. What differs is the type: since F-1185 an `Ic0` holds a lock for the vector of its tiles. Through a reference to such a type the compiler may not assume that the lists stay where they are, and reads their places and lengths again after every write to `z`. The sweeps now get the lists as slices, those of `Ilu0` too. Gauss-Seidel got its matrix so before. This is a reading of the language's rules, not of the machine code; A5 of the registered run decides.
+
+Also seen: on this processor pressure solves of 40 000 and 50 000 cells with **2** threads take 1.08 to 1.45 times the time of 1 thread. "Before" does as badly there (1.21 to 1.25), from its vector loops. No limit of this amendment can repair that. A2 may be missed for 2 threads at 50 000 cells, depending on the processors the jobs get. The limits stay as registered.

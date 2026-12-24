@@ -84,7 +84,7 @@ impl LduMatrix {
         self.matvec_by_face(x, y);
     }
 
-    /// The loop for one thread, alone: beside the other one the compiler makes it slower (ADR 1473, amendment 4).
+    /// The loop over the faces, on one thread.
     #[inline(never)]
     fn matvec_by_face(&self, x: &[f64], y: &mut [f64]) {
         for (yi, (d, xi)) in y.iter_mut().zip(self.diag.iter().zip(x)) {
