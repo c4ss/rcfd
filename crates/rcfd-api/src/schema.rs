@@ -2002,6 +2002,13 @@ pub fn case_schema() -> Schema {
                 .doc("Steady-mode stop criterion: largest relative density change per step"),
         )
         .field(
+            "mixing_plane",
+            Schema::boolean(false)
+                .doc("Run the plane of the mixing_plane section in this solver, in steady mode: the mixed-out state of the gas passes between two patches, mass and total enthalpy conserved per band (F-1206, ADR 1483)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "initial",
             Schema::object()
                 .doc("Initial condition: a uniform state, a Riemann problem (Sod-style) with different states left and right of a plane, or a field from expressions")

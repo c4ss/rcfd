@@ -2962,7 +2962,7 @@ impl Simulation {
         }
         if crate::mixing_run::enabled(case) {
             // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
-            // F-1206 (ADR 1483): with mixing_plane.compressible also the compressible one
+            // F-1206 (ADR 1483): with compressible.mixing_plane also the compressible one
             let opt_in = match &sim.engine {
                 Engine::Transient(_) | Engine::Coupled(_) => crate::mixing_run::transient_coupled(case),
                 Engine::Compressible(_) => crate::mixing_run::compressible(case),

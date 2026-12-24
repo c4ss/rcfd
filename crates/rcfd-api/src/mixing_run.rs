@@ -18,7 +18,7 @@
 //! |S|, sum |p_passed - p| |S| / (1/2 sum |u_passed|^2 |S|))`; the run converges only if at least two exchanges were made and the
 //! change is below `mixing_plane.tolerance`. A band whose flux cancels is a failure with the message prefix `mixing_plane:`.
 //!
-//! With `mixing_plane.compressible` the plane also runs in the steady compressible solver, by [`GasPlane`] (F-1206, ADR 1483).
+//! With `compressible.mixing_plane` the plane also runs in the steady compressible solver, by [`GasPlane`] (F-1206, ADR 1483).
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
@@ -51,9 +51,9 @@ pub fn transient_coupled(case: &Case) -> bool {
     get_b(case, "mixing_plane.transient_coupled")
 }
 
-/// Does the plane ask for the compressible solver (`mixing_plane.compressible`, F-1206, ADR 1483)?
+/// Does the plane ask for the compressible solver (`compressible.mixing_plane`, F-1206, ADR 1483)?
 pub fn compressible(case: &Case) -> bool {
-    get_b(case, "mixing_plane.compressible")
+    get_b(case, "compressible.mixing_plane")
 }
 
 /// Schema of the `mixing_plane` section.
@@ -72,7 +72,6 @@ pub fn schema() -> Schema {
         .field("every", Schema::int(1).at_least(1.0).doc("Update the exchange every this many iterations (>= 1)"))
         .field("tolerance", Schema::float(1e-6).doc("The run counts as converged only if the relative change of the exchange is below this (> 0)"))
         .field("transient_coupled", Schema::boolean(false).doc("Also run the plane with piso, pimple (iterative time advance, one exchange per due step) and coupled (F-126, ADR 1109)").hash_omit_default().write_omit_default())
-        .field("compressible", Schema::boolean(false).doc("Also run the plane with solver.algorithm = compressible in steady mode: mixed-out state of a compressible stream, mass and total enthalpy conserved per band (F-1206, ADR 1483)").hash_omit_default().write_omit_default())
 }
 
 /// Settings checks that need no mesh.
@@ -100,7 +99,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let opt_in = gas || transient_coupled(case) && matches!(alg.as_str(), "piso" | "pimple" | "coupled");
     if gas && get_s(case, "compressible.mode") != "steady" {
         out.push(d(
-            "mixing_plane.compressible",
+            "compressible.mixing_plane",
             "the mixing plane on the compressible solver needs compressible.mode = \"steady\"",
         ));
     }
@@ -240,7 +239,7 @@ pub struct MixingRun {
     exchanges: usize,
     /// Iterations or steps before the solver's own record began, modulo `every` (a continued run, ADR 1395).
     offset: usize,
-    /// The plane of the compressible solver, with `mixing_plane.compressible` (ADR 1483).
+    /// The plane of the compressible solver, with `compressible.mixing_plane` (ADR 1483).
     gas: Option<GasPlane>,
 }
 

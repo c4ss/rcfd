@@ -1,4 +1,4 @@
-//! F-1206 (ADR 1483): the mixing plane between two rows on the steady compressible solver (`mixing_plane.compressible`).
+//! F-1206 (ADR 1483): the mixing plane between two rows on the steady compressible solver (`compressible.mixing_plane`).
 //! Checks U, N, R and K1 of the registration, with its limits. A limit that is missed stays in an ignored `*_known_miss`.
 
 use rcfd_api::case::Case;
@@ -58,6 +58,7 @@ rk_order = 2
 cfl = 0.8
 reconstruction = "{scheme}"
 steady_tolerance = 1e-12
+mixing_plane = true
 [compressible.initial.left]
 density = {r0:?}
 velocity = [0.0, 0.0, {w0:?}]
@@ -78,7 +79,6 @@ pressure_value = {p:?}
 [boundaries.plane_in]
 [mixing_plane]
 enabled = true
-compressible = true
 upstream_patch = "plane_out"
 downstream_patch = "plane_in"
 bands = {bands}
@@ -236,14 +236,14 @@ fn r1_refusals() {
     };
     refused(
         "no key",
-        base.replace("\ncompressible = true", ""),
+        base.replace("\nmixing_plane = true", ""),
         "mixing_plane.enabled",
     );
     refused(
         "transient",
         base.replace("mode = \"steady\"", "mode = \"transient\"")
             .replace("[compressible]", "end_time = 1e-3\n[compressible]"),
-        "mixing_plane.compressible",
+        "compressible.mixing_plane",
     );
     for p in ["plane_out", "plane_in"] {
         let at = |line: &str| base.replace(&format!("[boundaries.{p}]\n"), &format!("[boundaries.{p}]\n{line}\n"));
@@ -290,12 +290,12 @@ fn r2_the_registry_fires_where_the_check_refuses() {
     for key in [None, Some(false), Some(true)] {
         for algorithm in ["simple", "simplec", "coupled", "piso", "pimple", "compressible"] {
             for mode in ["steady", "transient"] {
-                let mut plane = json!({"enabled": true});
+                let mut gas = json!({"mode": mode});
                 if let Some(k) = key {
-                    plane["compressible"] = json!(k);
+                    gas["mixing_plane"] = json!(k);
                 }
                 let seed =
-                    json!({"solver": {"algorithm": algorithm}, "compressible": {"mode": mode}, "mixing_plane": plane});
+                    json!({"solver": {"algorithm": algorithm}, "compressible": gas, "mixing_plane": {"enabled": true}});
                 let case = Case {
                     tree: SettingsTree::from_json(rcfd_api::schema::case_schema(), &seed).unwrap(),
                     base_dir: ".".into(),
@@ -304,7 +304,7 @@ fn r2_the_registry_fires_where_the_check_refuses() {
                 let fires = !reg.violations(&case.tree.to_json(), None).is_empty();
                 let refuses = rcfd_api::mixing_run::check(&case)
                     .iter()
-                    .any(|d| d.path == "mixing_plane.enabled" || d.path == "mixing_plane.compressible");
+                    .any(|d| d.path == "mixing_plane.enabled" || d.path == "compressible.mixing_plane");
                 agree += usize::from(fires == refuses);
                 fired += usize::from(fires);
                 if fires != refuses {
@@ -328,8 +328,8 @@ fn k1_the_key_changes_nothing_elsewhere() {
     };
     let (none, off, on) = (
         steady(""),
-        steady("compressible = false\n"),
-        steady("compressible = true\n"),
+        steady("[compressible]\nmixing_plane = false\n"),
+        steady("[compressible]\nmixing_plane = true\n"),
     );
     assert_eq!(none.tree.content_hash(), off.tree.content_hash(), "K1 hash");
     assert_eq!(none.to_toml(), off.to_toml(), "K1 text");
