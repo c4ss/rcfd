@@ -1752,6 +1752,13 @@ pub fn case_schema() -> Schema {
             Schema::boolean(true).doc("SA-neg treatment of a negative nuTilda (Allmaras, Johnson and Spalart 2012); off: nuTilda is clipped at zero"),
         )
         .field(
+            "destruction",
+            Schema::enumeration("lagged", &["lagged", "newton"])
+                .doc("Linearisation of the destruction term cw1 fw (nuTilda/d)^2 in the matrix (ADR 1484); the converged solution is the same. lagged: fw of the sweep before; newton: with the derivative of fw, never less on the diagonal than lagged. newton ends the period-2 cycle that lagged can fall into on a coarse wall-normal grid")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "des",
             Schema::enumeration("off", &["off", "des", "ddes"]).doc("Hybrid RANS-LES length scale (ADR 0032): off = plain SA (steady algorithms, and pimple with one sweep in every outer iteration, ADR 0210); des = detached-eddy simulation d~ = min(d, c_des Delta) (Spalart et al. 1997); ddes = delayed DES d~ = d - f_d max(0, d - c_des Delta) with f_d = 1 - tanh((8 r_d)^3) (Spalart et al. 2006). des and ddes run with the transient algorithms (piso, pimple) only, with an implicit-Euler time derivative on nuTilda once per step"),
         )

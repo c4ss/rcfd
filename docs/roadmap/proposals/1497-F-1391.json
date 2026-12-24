@@ -1,0 +1,18 @@
+{
+ "form": 1,
+ "adr": "1497",
+ "item": "F-1391",
+ "base": "f25b912a78f8afb99cae4a51aff4b60d3b86bb98",
+ "status": "done",
+ "note": "ADR 1497, 2026-12-24, done: the order in time of BDF2 falls on a periodic box because the periodic faces lack the old-difference term of the Rhie-Chow flux that every internal face carries. Switched alone, PimpleSettings::coupled_ddt_correction (F-754, in the library since ADR 0675) brings the last order with solver.central_implicit from 1.49 to 2.00; in eight combinations of viscosity, time and outer iterations it is at least 1.987 (limit 1.9). The step-consistent face coefficient, four correctors and the extrapolated partner value change nothing. The seam shows in the flow without the term, by up to 2.4e-2 on a largest speed of 1.5, and to 2e-14 with it. By scratch runs it shows with the default settings too (about 0.01) and does not go away with smaller steps; the decaying turbulence of ADR 1182 hardly feels it (+14.8 instead of +14.9 percent). No library change; the docs name cause and setting. The setting has no key in a case file. Two of two mutations caught.",
+ "follow_ups": [
+  {
+   "title": "A case key for the Rhie-Chow time term on periodic faces",
+   "deps": [
+    "F-1391"
+   ],
+   "key": "periodic-face-time-term-key",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [solver], absent by default, switches on PimpleSettings::coupled_ddt_correction for the transient piso and pimple solvers; a case with it gives the bits of the library run, and the settings that do not read it (moving and sliding meshes, the fractional step without its consistent form, steady, compressible and VOF runs) give located errors. The case schema page says when to use it. On a periodic case with a wall-normal grading the order in time and the flow's independence of the place of the seam are measured with and without it. A case without the key keeps its bits, its hash and its schema apart from the new row."
+  }
+ ]
+}

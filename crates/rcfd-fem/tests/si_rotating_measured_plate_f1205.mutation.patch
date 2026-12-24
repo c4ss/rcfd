@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fem --release --test si_rotating_measured_plate_f1205
+diff --git a/crates/rcfd-fem/tests/si_rotating_measured_plate_f1205.rs b/crates/rcfd-fem/tests/si_rotating_measured_plate_f1205.rs
+index dad261d94..b977ae829 100644
+--- a/crates/rcfd-fem/tests/si_rotating_measured_plate_f1205.rs
++++ b/crates/rcfd-fem/tests/si_rotating_measured_plate_f1205.rs
+@@ -19,7 +19,7 @@ const LENGTH: f64 = 6.0 * INCH;
+ const CHORD: f64 = 2.0 * INCH;
+ const THICKNESS: f64 = 0.1 * INCH;
+ const ROOT_RADIUS: f64 = 4.0 * INCH;
+-const AXIS: Vec3 = [0.0, 0.0, 1.0];
++const AXIS: Vec3 = [0.0, 1.0, 0.0];
+ /// The cells are graded as `sinh(GRADING s)/sinh(GRADING)` along the plate.
+ const GRADING: f64 = 3.0;
+ const RHO: f64 = 7850.0;

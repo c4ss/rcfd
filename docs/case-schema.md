@@ -199,6 +199,7 @@ Extra keys:
 | `sa.wall_mode` | `auto` | `auto`: Spalding law of the wall for the wall shear, plus a wall-cell `nuTilda` matching the law for wall-cell y+ > 5 (works from y+ about 1 into the log layer); `resolved`: `nuTilda = 0` on the wall and no wall function (y+ of order 1); `auto_sa_law` (opt-in, ADR 0168): see below |
 | `sa.limiter` | `allmaras` | `S~` limiter: `allmaras` (Allmaras, Johnson and Spalart 2012, c2 0.7, c3 0.9), `min_0p3` (`S~ >= 0.3 Omega`), `positive` |
 | `sa.negative_nutilde` | true | SA-neg treatment of negative `nuTilda` (production `cb1 Omega nuTilda`, destruction `+cw1 (nuTilda/d)^2`, diffusion `nu + fn nuTilda`, `nut = 0`); off: clip at zero |
+| `sa.destruction` | `lagged` | Linearisation of the destruction term in the matrix (ADR 1484); the converged solution is the same. `lagged`: `fw` of the sweep before. `newton`: with the derivative of `fw`, never less on the diagonal than `lagged`; it ends the period-2 cycle that `lagged` can fall into on a coarse wall-normal grid, and needs about as many iterations elsewhere. Near stall neither form converges from every start |
 | `sa.des` | `off` | `off`: RANS length scale `d` (wall distance). `des`: detached-eddy simulation, `d~ = min(d, C_DES Delta)`. `ddes`: delayed DES, `d~ = d - f_d max(0, d - C_DES Delta)`, `f_d = 1 - tanh((8 r_d)^3)`, `r_d = (nu + nut)/(max(sqrt(U_ij U_ij), 1e-10) kappa^2 d^2)`. `des` and `ddes` run with the transient algorithms (`piso`, `pimple`) only and add an implicit-Euler time derivative on `nuTilda` (ADR 0032) |
 | `sa.des_delta` | `max_extent` | Grid scale `Delta`: `max_extent` (largest distance between two face centres of the cell, empty directions excluded: `max(dx, dy, dz)` on boxes) or `cbrt_volume` (`V^(1/3)`) |
 | `sa.c_des` | 0.65 | `C_DES`, range 0.1 to 2 (value from secondary literature, see `docs/reference-data.md`) |
@@ -3814,8 +3815,15 @@ central_implicit = true
 **What the key costs.** Nothing in the scheme damps any more, so what grows for another reason, such as an unresolved shear layer,
 is not hidden. The momentum diagonal is smaller, so the pressure lags more and a large step needs more: with two correctors, one
 outer iteration and Euler a flow between cylinders grew at a Courant number of 7, where the default held to 21. Stay below about 3,
-or use 3 outer iterations. On periodic boxes a part of first order in time, from the face flux at the periodic faces, weighs more than
-with the default: on 32 cells the last measured order was 1.4 to 1.8 instead of 1.7 to 2.0.
+or use 3 outer iterations. On periodic boxes the order in time falls: on 32 cells the last measured order was
+1.4 to 1.8 instead of 1.7 to 2.0.
+
+**Why, and what helps** (F-1391, ADR 1497). The faces of a periodic pair lack a term that every internal face has: the old difference
+between its flux and the velocity on both sides, which the Rhie-Chow flux carries on. So the seam can be seen in the flow, also
+without this key, and a smaller time step does not remove it: on that box with a largest speed of 1.5 the velocity differed by up to
+0.03 with the key and 0.01 without it from the same flow started half a box further. The library setting
+`PimpleSettings::coupled_ddt_correction` gives the pair the term. With it the order is 1.99 to 2.01 and the seam cannot be seen (2e-14). It has
+no key in a case file yet, does not act on moving or sliding meshes, and was tried here on translational pairs of a uniform mesh only.
 
 **Which runs of this repository are concerned** (2026-12-24):
 
