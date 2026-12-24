@@ -70,8 +70,8 @@ class F787(unittest.TestCase):
             self.assertEqual(self.prim(name), (None, None), name)
         self.assertEqual(self.prim("u2_host"), ("0110", "E2"))
 
-    def test_u3_a_copied_result_is_not_evidence(self):
-        self.assertEqual(self.prim("u3_confirmed"), ("0110", "E2"))
+    def test_u3_a_copied_result_counts_only_where_rule_h_confirms_it(self):
+        self.assertEqual(self.prim("u3_confirmed"), ("0110", "E0"))
         self.assertEqual(self.prim("u3_refused"), (None, None))
         self.assertEqual(self.prim("u3_e0"), ("0150", "E0"))
         self.assertEqual(self.prim("u3_hand"), ("0150", "E0"))
@@ -86,6 +86,30 @@ class F787(unittest.TestCase):
                 self.assertEqual(self.prim(n, t), want, (kw, n))
             for n, adr in cites.items():
                 self.assertEqual(self.prim(n, t), (None, None) if kw["primary_rule"] == "git" else (adr, "E2"), (kw, n))
+
+
+@unittest.skipUnless(tg.HAVE_GIT, "git is not installed")
+class F787OnGit(unittest.TestCase):
+    def test_u5_a_confirmed_line_stays_when_the_adding_commit_names_another_adr(self):
+        tmp = tempfile.mkdtemp(prefix="adr_f787_git_")
+        try:
+            root = os.path.join(tmp, "w")
+            os.makedirs(root)
+            tg.run(root, "init", "-q")
+            for p, text in FILES.items():
+                tg.put(root, p, text)
+            tg.put(root, "docs/adr/0950-later-part.md", "# ADR 0950\nReads u3_confirmed.rs.\n")
+            tg.run(root, "add", "-A")
+            tg.run(root, "commit", "-q", "-m", "Tests (ADR 0950)", date="2026-01-01T00:00:00")
+            t = {x["name"]: x for x in ati.build(root, meta(root), "git", e8=True)["tests"]}
+            self.assertIn(("E8", "0950"), {(e["kind"], e.get("adr")) for e in t["u3_confirmed"]["evidence"]})
+            self.assertEqual(self.prim_of(t["u3_confirmed"]), ("0110", "E0"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    @staticmethod
+    def prim_of(t):
+        return t["primary_adr"], t["primary_evidence"]
 
 
 if __name__ == "__main__":

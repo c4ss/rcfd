@@ -36,8 +36,8 @@ on a full history the ADRs named in the subject of the commit that first adds a 
 registration ADR of every `F-ddd` that has one) are evidence of kind E8 of its tests (`adrs`, `items`, `evidence` extended, no
 coherence step), and the first of them is the primary in the tier order E0 > E1 > E6 > E8 > E2.
 In rule H (ADR 1453) an ADR that decided no check (`RETRO_NO_DECISION`) and a unit that says its ADR does not describe the file
-(`RETRO_ONLY_NAMES`) are no source, and a header line copied from this index with `(evidence E2)` does not choose the primary: a file
-that no ADR registered has the ADR that decided its checks, else none.
+(`RETRO_ONLY_NAMES`) are no source, and a header line copied from this index with `(evidence E2)` chooses the primary only where rule H
+still accepts a unit of its ADR for the file: a file that no ADR registered has the ADR that decided its checks, else none.
 """
 import argparse
 import json
@@ -647,8 +647,10 @@ def build(root, meta, primary_rule="p0679", retro=None, e8=False):
         t["adrs"] = sorted(found)
         t["items"] = sorted(set(items) | {i for n in found for i in adr_items.get(n, ())})
         t["evidence"] = ev
+        # a copied header line counts only where a registering unit of its ADR cites the file (ADR 1453 D3a)
+        unconfirmed = copied.get(t["file"]) and not (h0 and any(fk & keys for _, keys in adrs[h0]["retro"]))
         t["primary_adr"], t["primary_evidence"] = primary_adr(
-            [e for e in ev if e["kind"] != "E0"] if copied.get(t["file"]) else ev, item_adrs, adr_files, primary_rule, e8)
+            [e for e in ev if e["kind"] != "E0"] if unconfirmed else ev, item_adrs, adr_files, primary_rule, e8)
 
     gstat = None
     if primary_rule == "git":
