@@ -1157,7 +1157,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1392](1392-f969-registration-the-laminar-step-within-the-gate-time.md) | F-969 registration: the laminar step at Re_D 800 within the gate time, by AMG and a start from the coarser mesh | REGISTERED | 2026-12-23 | 1 | F-969 | done |
 | [1442](1442-f1318-registration-a-changed-rust-file-selects-the-walks-over-every-crate.md) | F-1318 registration: a changed Rust file selects the tests that walk the Rust files of every crate | REGISTERED | 2026-12-23 | 1 | F-1318 | todo |
 
-## Records with no item in the file name (297)
+## Records with no item in the file name (298)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1458,3 +1458,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1434](1434-f1304-registration-cancel-a-running-run-headless.md) | F-1304 registration: a cancel ends a running run_headless at the next step | REGISTERED | 2026-12-23 | 1 |  |
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 |  |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 |  |
+| [1444](1444-f1342-registration-the-tet-mesher-repairs-where-the-refinement-runs-away.md) | F-1342 registration: the tet mesher repairs where the refinement runs away | REGISTERED | 2026-12-23 | 1 |  |

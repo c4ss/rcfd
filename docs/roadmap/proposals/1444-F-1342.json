@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1444",
+ "item": "F-1342",
+ "base": "e32678afeb8e8384dbce163c7d935709113b1bc1",
+ "status": "done",
+ "note": "ADR 1444, 2026-12-24, done: where the first refinement of the tet mesher ends without a mesh, the spaced one is used, and where no filling keeps the volume quality, one that gives up as little of it as the 85 degree limit needs. The two known misses of ADR 1405 pass on Windows and Linux (81.6 and 83.4 degrees). A new held-out sweep of 100 variants each of p1 and the long cylinder has none above 85 degrees or without a mesh on either system (worst 84.89); the old code gave no mesh for 3 of them on Linux. None of the 141 surveyed inputs within the limit changes its mesh, and none of 182 repaired ones; the thin box of size 0.025, which stayed at 89.70 degrees, is now at 84.93.",
+ "follow_ups": []
+}
