@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-turb --release --target-dir target/mutation --test channel_les_f1390 s1_the_set_up_is_that_of_adr_1183_but_for_the_option
+diff --git a/crates/rcfd-turb/tests/channel_les_f1390.rs b/crates/rcfd-turb/tests/channel_les_f1390.rs
+index 80912c441..17c75ba42 100644
+--- a/crates/rcfd-turb/tests/channel_les_f1390.rs
++++ b/crates/rcfd-turb/tests/channel_les_f1390.rs
+@@ -135,7 +135,7 @@ fn log_law_deviation(points: &[(f64, f64)]) -> (f64, usize) {
+ /// The case of ADR 1183 with the one setting of F-1390.
+ fn case_f1390(n: [usize; 3]) -> Case {
+     let mut c = case(n);
+-    c.s.settings.central_implicit = true;
++    c.s.settings.central_implicit = false;
+     c
+ }
+ 
