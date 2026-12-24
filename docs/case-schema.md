@@ -3395,6 +3395,7 @@ The model:
 | `multiphase.curvature_smoothing` | 2 | smoothing passes of alpha before the CSF curvature (`curvature = "csf"` and the CSF fallback) |
 | `multiphase.curvature` | "height_function" | interface curvature: `height_function` = height functions on a uniform axis-aligned Cartesian mesh with the CSF estimator on any other mesh, without surface tension and near under-resolved interfaces (ADR 0106, 0108); `csf` = the CSF estimator everywhere (before ADR 0114) |
 | `multiphase.viscous_stress` | "full" | `full` = `div(mu (grad u + grad u^T))`, the transposed part explicit, non-zero at the viscosity jump (ADR 0103); `laplacian` = `div(mu grad u)` only (before ADR 0114) |
+| `multiphase.pressure_amg` | "auto" | algebraic multigrid for the pressure solve: `auto` = on above 2000 cells, `on`, `off`; set `off` for a cavitating venturi, see [the run time there](#wave-29b-multiphasemixture-and-multiphasecavitation-f-127-adr-0056) (F-1393, ADR 1499). An error with `linear_solver.device = "cuda"`. At `auto` it enters neither the case hash nor the written case text |
 | `multiphase.component_diagonal` | "corrected" | `corrected` = `HbyA` consistent with the component diagonals (ADR 0103); `averaged` = mean diagonal only (before ADR 0114) |
 | `multiphase.initial.shape` | "unset" | `box` (`box_min`, `box_max`), `sphere` (`centre`, `radius`), `half_space` (`normal`, `point`: the side `n . (x - point) <= 0`); required |
 | `multiphase.initial.inside` | "phase_1" | which phase fills the shape; the other fills the rest |
@@ -3556,9 +3557,9 @@ settles there keeps a difference of up to 2.6e-7 to the square root (1e11 nuclei
 all 60 repetitions are used although nothing changes any more. In the library `VofSettings::cavitation_band_law = true`
 compares with the straight line there, and `cavitation_band` sets the width (ADR 1493). The defaults are unchanged.
 
-Run time. For a cavitating venturi set `VofSettings::amg_pressure = false`. The slope of the source makes the multigrid
+Run time. For a cavitating venturi set `multiphase.pressure_amg = "off"` (`VofSettings::amg_pressure = false` in the library). The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
-without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). A case file cannot set this: it
+without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). Without the key a case file
 switches AMG on above 2000 cells.
 
 The vapour fraction never leaves `[alpha_floor, 1]`, `alpha_floor = x_0/(1 + x_0)` (every cell starts with the nuclei).

@@ -20,9 +20,9 @@
     "mcp_tool": 82,
     "cli_command": 55,
     "cli_option": 225,
-    "case_key": 1084,
+    "case_key": 1085,
     "monitor_format_key": 6,
-    "total": 1521
+    "total": 1522
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1008,6 +1008,7 @@
     {"id":"case:multiphase.mixture.model","kind":"case_key","source":"settings.schema","type":"string","enum":["none","drift_flux"]},
     {"id":"case:multiphase.mixture.particle_diameter","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:multiphase.model","kind":"case_key","source":"settings.schema","type":"string","enum":["vof"]},
+    {"id":"case:multiphase.pressure_amg","kind":"case_key","source":"settings.schema","type":"string","enum":["auto","on","off"]},
     {"id":"case:multiphase.reference_point","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:multiphase.surface_tension","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:multiphase.viscosity_1","kind":"case_key","source":"settings.schema","type":"number"},

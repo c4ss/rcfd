@@ -19,6 +19,9 @@ use std::sync::Arc;
 /// Sentinel of the unset positive numbers.
 const UNSET: f64 = -1.0;
 
+/// The AMG of the pressure solve (F-1393, ADR 1499).
+const PRESSURE_AMG: &str = "multiphase.pressure_amg";
+
 fn d(path: impl Into<String>, message: impl Into<String>) -> Diagnostic {
     Diagnostic {
         path: path.into(),
@@ -68,6 +71,13 @@ pub fn schema() -> Schema {
         .field("curvature", Schema::enumeration("height_function", &["height_function", "csf"]).doc("Interface curvature of the surface tension: height_function = height functions on a uniform axis-aligned Cartesian mesh, the CSF estimator on any other mesh and near under-resolved interfaces (default, ADR 0106 / 0108 / 0114); csf = the CSF estimator everywhere (the behaviour before ADR 0114)"))
         .field("viscous_stress", Schema::enumeration("full", &["full", "laplacian"]).doc("Viscous term of the two-phase momentum equation: full = div(mu (grad u + grad u^T)), the transposed part explicit, non-zero at the viscosity jump (default, ADR 0103 / 0114); laplacian = div(mu grad u) only (the behaviour before ADR 0114)"))
         .field("component_diagonal", Schema::enumeration("corrected", &["corrected", "averaged"]).doc("Momentum-diagonal treatment of the two-phase pressure corrector: corrected = HbyA consistent with the component diagonals, so a component-specific condition does not act as extra wall friction (default, ADR 0103 / 0114); averaged = the mean diagonal only (the behaviour before ADR 0114)"))
+        .field(
+            "pressure_amg",
+            Schema::enumeration("auto", &["auto", "on", "off"])
+                .doc("Algebraic multigrid as the preconditioner of the two-phase pressure solve (F-1393, ADR 1499): auto = on above 2000 cells (default), on, off = incomplete Cholesky. Set off for a cavitating venturi: the slope of the cavitation source makes the multigrid hierarchy dense and a step about a hundred times slower (ADR 1482)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
         .field("initial", initial)
         .field("reference_point", Schema::list(Schema::float(0.0)).doc("Point [x, y, z] where p_rgh equals p (origin of the gravity potential g.(x - x_ref)); empty = the origin. For a tank with an open top set a point on the open boundary so that still water is in equilibrium with p_rgh = 0 there"))
         .field("mass_transfer", mass_transfer_schema())
@@ -138,6 +148,17 @@ fn waves_schema() -> Schema {
 /// Settings checks (no mesh needed).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
+    // ADR 1499 D2: the key where nothing reads it
+    if get_s(case, PRESSURE_AMG) != "auto" {
+        if !enabled(case) {
+            out.push(d(PRESSURE_AMG, "only used with multiphase.enabled = true"));
+        } else if get_s(case, "linear_solver.device") == "cuda" {
+            out.push(d(
+                PRESSURE_AMG,
+                "not used with linear_solver.device = \"cuda\", whose pressure solve has its own preconditioner (linear_solver.preconditioner)",
+            ));
+        }
+    }
     let lst = |p: &str| -> usize {
         case.tree
             .get(p)
@@ -836,7 +857,11 @@ impl VofState {
         );
         // AMG as in the single-phase transient path (ADR 0052 A: the NaN hierarchy of the 1000:1 density-jump pressure matrix was a
         // zero filtered diagonal in the AMG setup, fixed in rcfd-linalg; the 120 x 40 dam break passes with AMG)
-        s.amg_pressure = geom.n_cells() > 2000;
+        s.amg_pressure = match get_s(case, PRESSURE_AMG).as_str() {
+            "on" => true,
+            "off" => false,
+            _ => geom.n_cells() > 2000,
+        };
         let (mt, mi) = (
             get_f(case, "solver.momentum_rel_tol"),
             get_i(case, "solver.momentum_max_iter"),

@@ -50,3 +50,7 @@ MA `"off"` is read as `"auto"`: K4. MB the default of the key is `"off"`: K1. MC
 ## Not covered
 
 `symmetry` in VOF cases; the AMG itself (F-1386); a key for the two opt-ins of ADR 1493, whose defaults are decided with F-1392.
+
+## Amendment 1 (2026-12-24): a cheaper large case in the committed test
+
+Written after all rows of the new test file had run as registered and been met. K1 takes 97 s there, because the default run at 2400 cells builds the dense hierarchy of ADR 1482. The committed K1 and K4 use at 2400 cells the same box half full, with a tilted surface under gravity and without cavitation. Limits, sizes and steps stay. The results give both runs.
