@@ -100,3 +100,9 @@ Two rows missed. Comparisons that were not registered show for each that the set
 **H, `piso`**: 2.4e-6 against 1e-8. From `p = 0` the first step accelerates the fluid before the pressure is known, and that error decays with the viscous time, which is long against 20 steps of 0.02 s. The default gives the same 2.4e-6 at height 1, with symmetry planes and with walls, and tighter pressure solves change nothing. (In the thin layer the default gives 7.8e-12, because its false sink brakes the flow.) So the row measured the start, not the balance. It is repeated for PISO from the balanced pressure `p = -y`; limit unchanged, `<= 1e-8`.
 
 Both first runs stay recorded as missed on defective set-ups; by the decision rule the repeats count. S3 becomes an ignored record, because it has no limit and takes minutes.
+
+## Amendment 3 (2026-12-24, after the first repeat of S, before the second)
+
+With amendment 2 `simple` with the option meets S2 (1.97e-3) at height 0.1 and misses S1: 5000 iterations without `tolerance_u`. At height 0.01 it converges in 1339. A comparison that was not registered (2000 iterations, library level): the velocity stands still, its change per iteration is 3e-10 at iteration 1000 and 1e-14 at 2000, and the pressure residual is 3e-10, while `res_u` stays between 1e-1 and 4e-3. `res_u` is the largest of three residuals, each over its own component's scale, and the axial velocity of this flow is zero: its residual is rounding error over rounding error. `corrected` at height 1, where the layer is not thin, shows the same (8e-3 at iteration 2000). So the row measured noise.
+
+S1 is repeated for `simple` with `solver.residual_norm = "scaled"`, which exists for this and takes one scale for all components. `simplec`, the tolerances, the cap and the limits are unchanged. The run under amendment 2 stays recorded as missed. This is the last repeat of S: if it misses, S1 is missed.
