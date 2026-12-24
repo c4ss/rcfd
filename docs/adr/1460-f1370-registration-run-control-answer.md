@@ -197,3 +197,62 @@ Reported: shown, branch minus base: `cancel_run` -17.0, `pause_run` -4.0, `resum
 MU7 (an urgent state drawn by React's own task) and MU8 (drawn inside the listener) must fail T10.
 
 **A correction to the size**: further registrations 4, heavy runs 4.
+
+## Addendum 1 (2026-12-24): results
+
+**The third run.** Hosted run 51508293983 on 485559abf (D1 to D7), 6 jobs, 20 pairs each, no launch failed. The slowest action of a launch, base to branch:
+
+| job | processor | median ms | ratio | 95th percentile ms | over 20 ms |
+|---|---|---|---|---|---|
+| 1 | EPYC 9V74 | 34.5 to 4.3 | 0.123 | 46.3 to 9.6 | 20 to 0 |
+| 2 | Xeon 8573C | 37.1 to 5.1 | 0.138 | 66.9 to 12.3 | 16 to 0 |
+| 3 | EPYC 9V45 | 26.2 to 4.3 | 0.165 | 53.0 to 8.3 | 14 to 0 |
+| 4 | EPYC 9V45 | 27.3 to 5.3 | 0.195 | 40.9 to 17.2 | 14 to 0 |
+| 5 | EPYC 9V74 | 27.4 to 3.9 | 0.141 | 40.5 to 13.6 | 15 to 1 |
+| 6 | EPYC 9V74 | 36.9 to 4.4 | 0.120 | 48.2 to 11.2 | 17 to 0 |
+| all | | 29.7 to 4.5 | 0.150 | 55.9 to 12.9 | 96 to 1 |
+
+| check | measured | met |
+|---|---|---|
+| D1 | 0.226 (amendment 2) | yes |
+| T1a | 0.120 to 0.195 | yes |
+| T1b | ratio 0.231; **12.9 ms against 10 ms** | ratio yes, **time no** |
+| T2 | 6 of 6 | yes |
+| T3 | `stop_run` -22.5 [-24.5, -18.3] ms; `queue_case` -0.0 [-0.7, +0.7] ms, 10 of 120 pairs without a note | yes |
+| T4 | median -0.2 [-0.4, -0.0] ms; 95th percentile -0.3 [-1.2, +0.5] ms | yes |
+| T5 | 0 files | yes |
+| T6 | type checks pass; `npm test` on Windows 1008 passed, 0 failed, 21 skipped; the `studio-web` job of CI run 51508310321 passes on ubuntu and on Windows | yes |
+| T7a, T7b, T8a, T8b, T10 | pass, locally and in that CI run | yes |
+| T9 | -7.4 [-9.3, -4.9] ms | yes |
+
+In that CI run the job of the script self-tests fails on one line only: `docs/adr/index.md` is not current. The lead writes that file.
+
+**Reported and not judged.** Shown, branch minus base: `cancel_run` -16.4, `resume_run` -9.4, `pause_run` -2.7, `run_case` -0.3 ms. Shown later than the spec's 50 ms: `cancel_run` 44 launches of 120 in the base and 2 on the branch, `stop_run` 27 and 0. Key to the second frame: `pause_run` **+10.8 [+9.1, +13.8]** and `queue_case` **+5.0 [+0.9, +7.3]** ms later, `cancel_run` -6.1 and `resume_run` -2.9 ms sooner, `stop_run` and `run_case` within the noise.
+
+**One failure outside the counted run.** A smoke run of the same code on a slow EPYC 9V74 (not counted, made to try the script) failed the spec once: `stop_run` was shown after 52.7 ms against the spec's 50 ms. The base's median there was 57 ms. So the spec's other limit, `SHOWN_MS`, can still be passed on a slow machine, though less often than before.
+
+**Mutations.** MU1 to MU8 are caught. MU1 and MU5 are committed as patches; every existing patch still applies.
+
+**Why T1b's time is missed.** As in amendment 3: single tasks of 5 to 12 ms and garbage collections of 9 to 20 ms. No part of the way is left that is long and that this item could take away. The brief asks for a share of the base's, and that is met; the 10 ms was this ADR's own addition and is not changed after the run.
+
+**Durability.** No file under `crates/` changed. What the engine writes before it answers, and how it is synced, is as before.
+
+**Deviations.** Three counted runs instead of one, each after an amendment; the first two missed T1b, and also T3 (first) or T1a and T2 (second).
+
+Size (actual): partial; 4; 5; 0; about 260000
+
+**Decision.** By the decision rule: `partial`, because of T1b's 10 ms alone. T3 and T4 are met, so the change is proposed for merging.
+
+**Not shown.** The other ports (service, case, run, provenance, data), whose messages are held in the same way; a machine with a GPU; the engine's own 57 ms for a start, which the 20 ms limit does not contain.
+
+## Open questions for the maintainer
+
+1. T1b's 10 ms was the agent's own limit, half of the spec's 20. Is the measured 12.9 ms enough to close F-1370? Recommended: yes; the brief's share of the base is met, and 1 launch of 120 passes 20 ms where 96 did.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial
+
+> ADR 1460, 2026-12-24, partial: states and replies of the project port go to the Studio's page by webContents.send, which Chromium does not hold until the next frame after a key press; a state nobody waits for is drawn in slices, and an answer is drawn in the task that brings it. On hosted ubuntu (run 51508293983, 6 jobs, 120 pairs) the slowest run control falls from 29.7 to 4.5 ms in the median and from 55.9 to 12.9 ms at the 95th percentile; run-control.spec.ts passes unedited in 6 of 6; launches over 20 ms fall from 96 to 1. Only the project's own page gets the messages, in the order they were sent. The engine is unchanged.
+
+> Gap: the 95th percentile is 12.9 ms against the 10 ms the ADR had set for itself; what is left are single tasks and garbage collections. In one uncounted run on a slow machine stop_run was shown after 52.7 ms against the spec's 50 ms.
