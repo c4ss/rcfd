@@ -169,3 +169,17 @@ result of the test it is paired with, so leaving it out is right.
 One way to miss the second kind of fault was tried on the tree of today: a new solid case under `tests/` of another crate (rcfd-io,
 rcfd-fem, rcfd-mcp), under `cases/` or under `bench/`. Each selects both `feature_registry` tests, because their folder scan is seen.
 No item F-1408 is needed for these pairs.
+
+## Addendum 3 (2026-12-24): the first hosted run, and a comment that is out of date
+
+Pull request 75, CI run 51590673318: the self-test job was red, 2 failures in 639 tests. The mutation job reported 16 of 16 caught,
+but the patches of `test_select_tests_f1219` and `test_select_tests_f1404` do not count, since those files were red without them too.
+
+- `test_select_tests_f1219.py` line 146: the value approved as item 79 was wrong. The range from `pin` also holds a change of
+  `crates/z/src/lib.rs`, so the three tests of that crate are selected. The maintainer approved the right value the same day (item 81).
+- `test_select_tests_f1404.py`, new with F-1404: it asked for the page's full path in `erosion_presets_f254.rs`, which names folder
+  and file apart. The selection was right; the check now takes both forms.
+
+In `test_select_tests_f1219.py` the comment "a fault while the diff is read leaves the file on the select-everything list" is out of
+date: a workflow file is no longer on that list, and after such a fault it is placed by its readers. The comment is not part of the
+approval and stays as it is.
