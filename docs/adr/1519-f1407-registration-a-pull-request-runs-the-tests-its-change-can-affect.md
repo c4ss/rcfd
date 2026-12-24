@@ -149,3 +149,37 @@ rows A1 to S3 are open.
 ### For the lead: roadmap entries
 
 > F-1407, status done. ADR 1519, 2026-12-24, done: a pull request runs the tests its change can affect. Workflow files and gate scripts select their readers and four quick binaries, Cargo.lock the crates that reach a changed package, and four kinds of jobs of ci.yml skip their steps when the change does not concern them; pushes and gates run everything. Over 300 merges: 24 select everything before, 4 now; about 726 job hours before, 418 now (estimate).
+
+## Addendum 2 (2026-12-24): the 13 pairs that neither rule selects are not misses
+
+Addendum 1 calls them "misses of the selector as it was before this item" and says that their cause was not looked for. That was
+wrong; this is the cause. The ledger's `escaped=` names every merge before the red gate that touched the test's crate and left the test
+out of its own run. It is a list of suspects, not of culprits. The changes that broke the tests are known, and the selector of
+today selects the tests on both merges, and so did the rule before this item:
+
+| Red test | What broke it | Merge | Selected there |
+| --- | --- | --- | --- |
+| `sa_beam_opt_ins_default_f672_bits` | f622503c5 (F-1038) added a field to a `Debug` text that the test hashes (ADR 1113, and the test's own header) | 33fbf2c9d3 | yes, rcfd-fem is touched |
+| `feature_registry_f1112`, `feature_registry_f1113` | 5574d364c (F-1116) added solid cases that are invalid on purpose (ADR 1113) | 9af50ef23 | yes, rcfd-api is touched |
+
+The 11 merges paired with the first test hold decision records, proposals and other tests with their patches; none changes a source of
+rcfd-fem. Merge 9d28cde34d, paired with the other two, holds briefs, an index and two process pages. None of these can change the
+result of the test it is paired with, so leaving it out is right.
+
+One way to miss the second kind of fault was tried on the tree of today: a new solid case under `tests/` of another crate (rcfd-io,
+rcfd-fem, rcfd-mcp), under `cases/` or under `bench/`. Each selects both `feature_registry` tests, because their folder scan is seen.
+No item F-1408 is needed for these pairs.
+
+## Addendum 3 (2026-12-24): the first hosted run, and a comment that is out of date
+
+Pull request 75, CI run 51590673318: the self-test job was red, 2 failures in 639 tests. The mutation job reported 16 of 16 caught,
+but the patches of `test_select_tests_f1219` and `test_select_tests_f1404` do not count, since those files were red without them too.
+
+- `test_select_tests_f1219.py` line 146: the value approved as item 79 was wrong. The range from `pin` also holds a change of
+  `crates/z/src/lib.rs`, so the three tests of that crate are selected. The maintainer approved the right value the same day (item 81).
+- `test_select_tests_f1404.py`, new with F-1404: it asked for the page's full path in `erosion_presets_f254.rs`, which names folder
+  and file apart. The selection was right; the check now takes both forms.
+
+In `test_select_tests_f1219.py` the comment "a fault while the diff is read leaves the file on the select-everything list" is out of
+date: a workflow file is no longer on that list, and after such a fault it is placed by its readers. The comment is not part of the
+approval and stays as it is.

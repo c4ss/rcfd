@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_caught_by_f1406.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index 40cb0bc..cf3da4a 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -209,7 +209,7 @@ def caught_by(text, cmd, out, again):
+     names, exact = test_filters(cmd)
+     failed = [n.strip() for part in CARGO_LIST.findall(out) for n in part.splitlines()]
+     failed = [n.removesuffix(" - should panic") for n in failed]
+-    if any(not names or any(n == w if exact else w in n for w in names) for n in failed):
++    if any(True or any(n == w if exact else w in n for w in names) for n in failed):
+         return None
+     if failed:
+         return f"another test than its own failed: {' '.join(failed[:5])}"
