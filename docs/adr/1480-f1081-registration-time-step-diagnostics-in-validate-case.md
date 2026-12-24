@@ -71,3 +71,21 @@ Done when F1 to F3, A1 to A3, G1, G2, M1, S1 and B1 hold and every mutation is c
 ## Not covered
 
 Turbulent friction (the molecular viscosity is used: the bound of TS104 is then too low). DOFs beyond the driven one in the balance speed. Pre-stressed or rotating modes. `[dynamic_mesh.six_dof]`, whose set-up is not of `[motions]`. The sprung mode's damping. BDF2 with central convection (F-1380).
+
+## Amendment 1 (2026-12-24, after the first run, before the corrected code)
+
+The first run of F1 to F3, A, G, M1 and S1 met M1, S1 and 11 of the 12 bounds of F2 that it reached; F1 gave 9 of 13, F3 7 of 8, G 2 of 4, A stopped. These misses are kept here. No limit of the table is moved.
+
+**A fault of the design, found by G1.** The rotor of 0.025 did not grow although TS104 fired. The seed's mesh has wall cells of 0.125, whose centre is 0.0625 from the wall, while the layer that a step moves is `sqrt(nu dt/2)` = 0.05. The solver takes the friction over that distance, so it cannot be larger than `mu/delta`, `delta` the distance of the wall cell's centre. **The friction of a face is therefore the smaller of `sqrt(rho mu s)` and `mu/delta`**, with `s = 2/dt`: the friction term of TS104 is `(dt/2) N sum_f |w_t|^2 A min(sqrt(2 rho mu/dt), mu/delta)`, and `dt_limit` is its root, found by bisection. In TS103 a face counts only where its layer `sqrt(2 nu/omega)` is at least `delta`. Without this a mesh of ordinary wall spacing would be warned of with a bound far too high. A new row:
+
+| Id | Clause | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| G3 | d | the annulus with the wall cells of 0.125 at `dt = 0.001`, 40 steps, `I` 0.003 and 0.009: TS104 fires; is silent (without the wall distance it would fire, bound 0.0140); the largest speed over the start speed | >= 10; <= 1 | as G1 | 1e2; 1 | 10; exact | code verification |
+
+and a mutation: MU7 the wall distance is left out (G3).
+
+**A fault of the code.** The settings leave out keys at their default (`against = "speed"`, `min`, `max`), and the module read them as "" and 0, so TS101 did not see the limit and the table. Absent now means the default.
+
+**Defective set-ups of the test.** (1) The generated channel is `lx/nx` = 0.05 deep, not 1: `rho L A` is 0.01 and the piston's masses are multiples of that. (2) The seed of the light rotor compared a wall of 48 chords with a circle (1.006 % against 1 %): it is compared with the polygon. (3) The frame of F3 needs `pimple`. (4) G1 runs on ADR 1274's own mesh (144 and 120 around, 16 and 8 across), whose wall cells resolve the layer; the seeds take 16 and 8 across.
+
+**Two narrower readings.** A sliding pair with `rotor_walls = "rest"` has no wall that turns: its fluid is not estimated. The sectors multiply the fluid's load on a sliding pair only, as in the run.
