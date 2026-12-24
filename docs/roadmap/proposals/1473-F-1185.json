@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1473",
+  "item": "F-1185",
+  "base": "a55a05f15c36f5280ab6e190bbcfd7f1921a592c",
+  "status": "partial",
+  "note": "ADR 1473, 2026-12-24, partial: the default pressure and momentum kernels run on several threads and give the bits of one thread, shown at 1, 2, 3, 4 and 16 threads on L1 to L3 of ADR 1096 and on three fan sectors. On hosted runners with 2 cores and 4 logical processors, 4 threads take 0.64, 0.68 and 0.57 of the time of 1 thread on L1, L2 and L3 and 0.66 on a fan sector of 121 572 cells (medians of 6 jobs; before the change 0.96, 0.88, 0.89 and 0.88). Triangular and Gauss-Seidel sweeps run in tiles that keep the order of every sum, face loops run cell by cell, and sparse products are shared out by their terms. One thread is not slower. The acceptance at 16 threads, at most 0.5, has not run: it needs a quiet machine with 16 logical processors and one command, python scripts/threads_bench_f1185.py.",
+  "gap": "The acceptance at 16 threads (median run time at most 0.5 of 1 thread on L1 to L3) has not been measured. It needs a quiet machine with 16 logical processors: python scripts/threads_bench_f1185.py, about 7 minutes and a build.",
+  "follow_ups": []
+}

@@ -2,7 +2,11 @@
 //! LDU matrices, and ILU(0) on CSR matrices.
 
 use crate::matrix::{CsrMatrix, LduMatrix};
+use crate::rows::{CsrSweeps, FaceRows};
+use crate::vecops::{each_entry, map_indexed};
+use crate::wave::{read, Shared, Triangles, Work};
 use rcfd_core::cancel::step;
+use std::sync::Arc;
 
 /// Approximate inverse application `z = M^-1 r`.
 pub trait Preconditioner: Sync {
@@ -52,11 +56,26 @@ pub struct Ic0 {
     fwd: Vec<f64>,
     /// `r_d[lower[f]] * a_f`, the factor of the backward sweep.
     bwd: Vec<f64>,
+    /// The sweeps by cell on several threads (F-1185, ADR 1473 D1), in which case `lower` to `bwd` are empty.
+    rows: Option<Ic0Rows>,
+}
+
+struct Ic0Rows {
+    faces: Arc<FaceRows>,
+    /// `fwd` and `bwd` in the order of the sweeps.
+    before: Vec<f64>,
+    after: Vec<f64>,
+    work: Work,
 }
 
 impl Ic0 {
     /// Factorise a symmetric positive definite matrix.
     pub fn new(m: &LduMatrix) -> Self {
+        if let Some(faces) = FaceRows::of(&m.addr) {
+            if let Some(t) = faces.sweeps(&m.addr) {
+                return Ic0::by_cell(m, &faces, t);
+            }
+        }
         let mut r_d = m.diag.clone();
         for f in 0..m.upper.len() {
             let (l, u) = (m.addr.lower[f], m.addr.upper[f]);
@@ -73,12 +92,62 @@ impl Ic0 {
             upper_idx: m.addr.upper.clone(),
             fwd,
             bwd,
+            rows: None,
         }
+    }
+
+    /// The factor of the face loop, computed by cell in tiles.
+    fn by_cell(m: &LduMatrix, faces: &Arc<FaceRows>, t: &Triangles) -> Self {
+        let a = |f: usize| m.upper[f];
+        let work = Work::new(m.addr.n);
+        let mut r_d = vec![0.0; m.addr.n];
+        work.with(|x| {
+            t.wave.sweep(x, true, |p, i, x| {
+                let (owners, r) = t.before.row(p);
+                let d = owners.iter().zip(t.before.numbers(r)).fold(m.diag[i], |d, (&l, &f)| {
+                    d - a(f as usize) * a(f as usize) / x.get(l as usize)
+                });
+                x.set(i, d);
+            });
+            read(x, &mut r_d);
+        });
+        each_entry(&mut r_d, |_, d| *d = 1.0 / *d);
+        let rows = Ic0Rows {
+            faces: faces.clone(),
+            before: t.before.values(|f| r_d[m.addr.upper[f]] * a(f)),
+            after: t.after.values(|f| r_d[m.addr.lower[f]] * a(f)),
+            work,
+        };
+        Ic0 {
+            r_d,
+            lower: Vec::new(),
+            upper_idx: Vec::new(),
+            fwd: Vec::new(),
+            bwd: Vec::new(),
+            rows: Some(rows),
+        }
+    }
+
+    /// Whether the sweeps run in tiles on several threads (diagnostic, F-1185).
+    pub fn in_tiles(&self) -> bool {
+        self.rows.is_some()
     }
 }
 
 impl Preconditioner for Ic0 {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
+        if let Some(s) = &self.rows {
+            let t = s.faces.kept_sweeps().expect("made by `Ic0::new`");
+            s.work.with(|x| {
+                t.wave.sweep(x, true, |p, i, x| {
+                    x.set(i, t.before.take(p, &s.before, self.r_d[i] * r[i], x));
+                });
+                t.wave
+                    .sweep(x, false, |p, i, x| x.set(i, t.after.take(p, &s.after, x.get(i), x)));
+                read(x, z);
+            });
+            return;
+        }
         for i in 0..z.len() {
             z[i] = self.r_d[i] * r[i];
         }
@@ -100,13 +169,52 @@ pub struct Ilu0 {
     col: Vec<usize>,
     lu: Vec<f64>,
     diag_pos: Vec<usize>,
+    /// The sweeps in tiles on several threads (F-1185, ADR 1473 D1), in which case the lists above are empty.
+    rows: Option<Ilu0Rows>,
+}
+
+struct Ilu0Rows {
+    pattern: Arc<CsrSweeps>,
+    /// The entries of `lu` before and after the diagonal, in the order of the sweeps.
+    before: Vec<f64>,
+    after: Vec<f64>,
+    diag: Vec<f64>,
+    work: Work,
+}
+
+impl Ilu0Rows {
+    /// The factor of the loop over the rows, computed in tiles with the kept lists of what the loop finds by `pos`.
+    fn new(a: &CsrMatrix, diag_pos: &[usize], pattern: &Arc<CsrSweeps>) -> Option<Self> {
+        let t = &pattern.sweeps;
+        let (ptr, hits) = pattern.hits(a, diag_pos)?;
+        let lu = Work::of(&a.val);
+        Some(lu.with(|lu| {
+            t.wave.sweep(lu, true, |_, i, lu| {
+                let mut hits = hits[ptr[i] as usize..ptr[i + 1] as usize].iter().peekable();
+                for l in a.row_ptr[i]..diag_pos[i] {
+                    let factor = lu.get(l) / lu.get(diag_pos[a.col[l]]);
+                    lu.set(l, factor);
+                    while let Some(&[p, _, u]) = hits.next_if(|h| h[1] as usize == l) {
+                        lu.set(p as usize, lu.get(p as usize) - factor * lu.get(u as usize));
+                    }
+                }
+            });
+            let value = |k: usize| Shared(lu).get(k);
+            Ilu0Rows {
+                before: t.before.values(value),
+                after: t.after.values(value),
+                diag: map_indexed(a.n, |i| value(diag_pos[i])),
+                work: Work::new(a.n),
+                pattern: pattern.clone(),
+            }
+        }))
+    }
 }
 
 impl Ilu0 {
     /// Factorise `a` (every row must contain its diagonal).
     pub fn new(a: &CsrMatrix) -> Self {
         let n = a.n;
-        let mut lu = a.val.clone();
         let diag_pos: Vec<usize> = (0..n)
             .map(|i| {
                 (a.row_ptr[i]..a.row_ptr[i + 1])
@@ -114,6 +222,19 @@ impl Ilu0 {
                     .expect("ILU(0) requires a stored diagonal in every row")
             })
             .collect();
+        if let Some(pattern) = CsrSweeps::of(a, &diag_pos, true) {
+            if let Some(rows) = Ilu0Rows::new(a, &diag_pos, &pattern) {
+                return Ilu0 {
+                    n,
+                    row_ptr: Vec::new(),
+                    col: Vec::new(),
+                    lu: Vec::new(),
+                    diag_pos: Vec::new(),
+                    rows: Some(rows),
+                };
+            }
+        }
+        let mut lu = a.val.clone();
         let mut pos = vec![usize::MAX; n];
         for i in 0..n {
             for j in a.row_ptr[i]..a.row_ptr[i + 1] {
@@ -140,12 +261,30 @@ impl Ilu0 {
             col: a.col.clone(),
             lu,
             diag_pos,
+            rows: None,
         }
+    }
+
+    /// Whether the sweeps run in tiles on several threads (diagnostic, F-1185).
+    pub fn in_tiles(&self) -> bool {
+        self.rows.is_some()
     }
 }
 
 impl Preconditioner for Ilu0 {
     fn apply(&self, r: &[f64], z: &mut [f64]) {
+        if let Some(s) = &self.rows {
+            let t = &s.pattern.sweeps;
+            s.work.with(|x| {
+                t.wave
+                    .sweep(x, true, |p, i, x| x.set(i, t.before.take(p, &s.before, r[i], x)));
+                t.wave.sweep(x, false, |p, i, x| {
+                    x.set(i, t.after.take(p, &s.after, x.get(i), x) / s.diag[i]);
+                });
+                read(x, z);
+            });
+            return;
+        }
         for i in 0..self.n {
             let mut s = r[i];
             for j in self.row_ptr[i]..self.diag_pos[i] {

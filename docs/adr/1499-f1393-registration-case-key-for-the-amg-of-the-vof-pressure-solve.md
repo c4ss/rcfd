@@ -93,3 +93,7 @@ None that decides this item. One gap found on the way: a VOF case refuses `symme
 ## For the lead: roadmap entries
 
 Status proposed: done. The note and the follow-up are in `docs/roadmap/proposals/1499-F-1393.json`. F-1393 is not in the roadmap of this branch, so the check of the proposal ends with `unknown-item` here, and the lead sets `base`.
+
+## Addendum 2 (2026-12-24): after the merge of the base
+
+The branch was merged with lead-batch20-1223 at 9f405c31f. All results above were measured before that merge, at 7352a327d. On the merged tree clippy and rustfmt are clean, all mutation patches apply, and the counts (1086 case keys, with one key from the base) and the index are generated again. Tests of the merged tree run hosted; the pull request names the runs.
