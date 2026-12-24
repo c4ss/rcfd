@@ -154,7 +154,12 @@ fn tc_the_default_brakes_the_annulus() {
 /// Iterations, converged, largest error of the velocity over the wall speed.
 fn couette(algorithm: &str, key: &str, lz: f64) -> (u64, bool, f64) {
     // amendment 2 of ADR 1506: the case defaults are those of simplec, and simple runs away with them in any annulus
-    let (alpha_u, alpha_p) = if algorithm == "simple" { (0.7, 0.3) } else { (0.9, 1.0) };
+    // amendment 3 of ADR 1506: the axial velocity is zero, and the reference norm divides its rounding error by itself
+    let (alpha_u, alpha_p, norm) = if algorithm == "simple" {
+        (0.7, 0.3, "scaled")
+    } else {
+        (0.9, 1.0, "reference")
+    };
     let text = format!(
         r#"[mesh]
 generator = "annulus_3d"
@@ -182,6 +187,7 @@ convection = "central"
 component_diagonal = "{key}"
 alpha_u = {alpha_u:?}
 alpha_p = {alpha_p:?}
+residual_norm = "{norm}"
 max_iterations = 5000
 tolerance_u = 1e-8
 tolerance_p = 1e-8
