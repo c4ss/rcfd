@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test periodic_ddt_key_f1397 k4_
+diff --git a/crates/rcfd-api/src/periodic_ddt_opt.rs b/crates/rcfd-api/src/periodic_ddt_opt.rs
+index eef95ba3d..7daddab39 100644
+--- a/crates/rcfd-api/src/periodic_ddt_opt.rs
++++ b/crates/rcfd-api/src/periodic_ddt_opt.rs
+@@ -32,7 +32,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
+         "is not available with solver.time_advance = \"fractional_step\"".into()
+     } else if !get_b(case, "solver.ddt_correction") {
+         "needs solver.ddt_correction = true, the term it extends to the periodic faces".into()
+-    } else if crate::sim::has_mesh_sliding(case) {
++    } else if false && crate::sim::has_mesh_sliding(case) {
+         "is not available with mesh.sliding, whose steps do not read it; mesh.sliding.sector_as_annulus gives the side seams of a sliding sector their old difference".into()
+     } else if crate::dynmesh::enabled(case) {
+         "is not available with dynamic_mesh, whose steps do not read it: the seam stays as it is without the key".into()

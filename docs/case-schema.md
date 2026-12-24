@@ -3659,6 +3659,42 @@ nothing. Scalars and the temperature keep the lagged partner. `"implicit"` is a 
 `compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
 `rsm` and `plugin`. The key at its default does not enter the case hash.
 
+## Time term on periodic faces (`solver.periodic_ddt_correction`, F-1397, ADR 1505)
+
+A transient `piso` or `pimple` step keeps, on every internal face, the old difference between the face flux and the velocity of its two
+cells (`solver.ddt_correction`). The faces of a periodic pair do not have it by default. **So the place of the seam shows in the flow**:
+the same flow, started half a box further, comes out a little different. `periodic_ddt_correction = true` gives the term to the
+periodic faces ([ADR 1505](adr/1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md)).
+
+```toml
+[solver]
+algorithm = "piso"
+convection = "central"
+time_scheme = "bdf2"
+periodic_ddt_correction = true
+```
+
+* **How large it is.** The largest velocity difference between a run and the same run with the seam elsewhere, over the largest velocity:
+
+  | Flow | without the key | with it |
+  | --- | --- | --- |
+  | box 32 x 32, `"upwind"` or `"central"`, Euler or `bdf2` | 0.006 to 0.04 | below 2e-14 |
+  | 120 degree sector 24 x 12 against the full annulus | 1e-5 to 5e-5 | below 2e-14 |
+
+  Without the key it falls with about the third power of the cell size (box, `nu` 1e-3, `bdf2`, 8, 16, 32 and 64 cells: 0.15, 0.042, 0.0076,
+  0.0010) and **does not fall with the time step**. A mesh of 8 to 16 cells between the seams shows it most.
+* **When to use it.** For a time-dependent run with periodic faces and `convection` `"upwind"`, `"central"` or `"blended"`. On a sector set
+  `periodic_partner = "implicit"` too.
+* **With `"linear_upwind"` (the default scheme) and `"quick"` it gains little.** A seam face takes the central value there, which is a
+  larger difference (0.036 on the 32 x 32 box with and without the key). There is no key for that on a mesh at rest.
+* **What it sets.** The library's `coupled_ddt_correction`, `coupled_body_pair_mean` and `periodic_partner_extrapolated`. The first alone
+  makes the seam worse when a body force acts across it.
+* With `[solver.rhie_chow] step_consistent = true` the seam still shows, about forty times less than without the key.
+* **Refused, at the key:** steady algorithms, `ddt_correction = false`, `time_advance = "fractional_step"`, variable density, VOF,
+  `[mesh.overset]`, and **every moving mesh**: `[dynamic_mesh]` and `[mesh.sliding]` do not read it. For the side seams of a sliding sector
+  use `mesh.sliding.sector_as_annulus`.
+* Without a periodic pair it changes nothing. At its default it does not enter the case hash.
+
 ## Consistent pressure correctors (`[solver.consistent_correctors]`, ADR 0214, ADR 0223)
 
 The optional table `[solver.consistent_correctors]` has the key `enabled` (default `false`) and five keys that each accept one
@@ -3817,8 +3853,8 @@ or use 3 outer iterations. On periodic boxes the order in time falls: on 32 cell
 between its flux and the velocity on both sides, which the Rhie-Chow flux carries on. So the seam can be seen in the flow, also
 without this key, and a smaller time step does not remove it: on that box with a largest speed of 1.5 the velocity differed by up to
 0.03 with the key and 0.01 without it from the same flow started half a box further. The library setting
-`PimpleSettings::coupled_ddt_correction` gives the pair the term. With it the order is 1.99 to 2.01 and the seam cannot be seen (2e-14). It has
-no key in a case file yet, does not act on moving or sliding meshes, and was tried here on translational pairs of a uniform mesh only.
+`PimpleSettings::coupled_ddt_correction` gives the pair the term. With it the order is 1.99 to 2.01 and the seam cannot be seen (2e-14). The case
+key is [`solver.periodic_ddt_correction`](#time-term-on-periodic-faces-solverperiodic_ddt_correction-f-1397-adr-1505).
 
 **Which runs of this repository are concerned** (2026-12-24):
 

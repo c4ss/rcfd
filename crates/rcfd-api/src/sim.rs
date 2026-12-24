@@ -2370,14 +2370,15 @@ impl Simulation {
                 }
                 s.corrector_control = Some(c);
             }
+            // ADR 1505 D1: the time term on periodic faces (checked in `periodic_ddt_opt::check`)
+            crate::periodic_ddt_opt::apply(case, &mut s);
             // ADR 1404 D2: the consistent correctors (validated below)
             if let Some(flags) = crate::consistent_opts::flags(case) {
                 s.set_consistent(flags);
             }
             // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)
             s.central_implicit = get_b(case, crate::central_opt::KEY);
-            crate::periodic_ddt_opt::apply(case, &mut s); // ADR 1505 D1
-                                                          // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
+            // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
             // ADR 1388 D1: the outer-iteration criterion (checked in `outer_opts::check`)
             (s.outer_pressure_tolerance, s.outer_scale_window) = crate::outer_opts::settings(case);
