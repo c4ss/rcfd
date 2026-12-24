@@ -188,3 +188,9 @@ Size (agent), actual: done; 0; 1; 1; 180000 (one heavy hosted job of 65 minutes 
 > Note: ADR 1530, 2026-12-24, done: the stall of the NACA 0012 at 15 degrees with destruction = "newton" sits in one wall cell (cell 28, x 0.865 on the upper side) and in one term, the switch of the wall mode auto that fixes nuTilde above y+ 5 and frees it below. Held free the cell settles at y+ 5.0125, held fixed at 4.9427, so neither state is consistent and no relaxation can settle it; holding the switch in this cell alone converges in either state, holding S~, fw, cb2, the diffusivity, the vorticity, the production or the destruction does not. The lift is the same to 2.5e-7. Hosted runs 51634006371 and 51644402451. No product code changed.
 
 > Follow-up: SA: a wall mode without the step at y+ 5. Deps: F-1396. Acceptance: An opt-in setting of the Spalart-Allmaras wall mode auto passes continuously between the transport equation and the value of Spalding's law over a band of y+; the default keeps its bits. The channel of ADR 1530 shows no step at any y+ from 1 to 30 (relative change of the wall-cell nuTilde at most 1e-4 for a change of y+ by 2e-6). The case SA-a15 of ADR 0760 with it meets the residual targets of 1e-6 within 8000 iterations, and its lift is within 1e-3 of 1.4932. The flat plate of ADR 1476 with first cells between y+ 1 and 30 is run with both settings and reported. Every limit not stated here is registered in the ADR before the run.
+
+### Lead, 2026-12-24: the row Q1
+
+Q1 above says "yes" for `docs_site`. On the final text it failed in pull request 90 (run 51646163342): a link led to `runs.txt`, which is no docs page. The link is now a path in code. The test has not yet run on the corrected text; the pull request of batch 21 shows it, and "done" holds only if it passes there.
+
+Answer to the question, by the standing instruction to take the recommended option: (a), the opt-in continuous passage, entered as F-1420.
