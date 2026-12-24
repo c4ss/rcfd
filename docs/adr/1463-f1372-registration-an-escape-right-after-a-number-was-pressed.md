@@ -95,3 +95,37 @@ The local `npm test`, begun on the same commit, was stopped before its end and c
 **The second run of Q7**, once, exactly as the first, with that repair; no limit is changed. Q5 and the unit mutation of Q6 are run again, together with the other unit specs of the provenance.
 
 **A correction to the size**: further registrations 2, heavy runs 2.
+
+## Addendum 1 (2026-12-24): results
+
+| check | measured | met |
+|---|---|---|
+| Q1 | on the base FO1, FO2 and FO5 fail at the first of ten times, with the popover open after Escape and the order forced | yes |
+| Q2 (FO1), Q3 (FO2), Q9 (FO5) | 10 of 10 each | yes |
+| Q4 (FO3) | passes on the base and on the branch | yes |
+| Q5 (FO4) | 6 of 6 cases pass; the four of the window fail on the base | yes |
+| Q6 | the button without `askOpen`: FO1, FO2, FO5 fail; `openMember` and `openTrigger` without it: four of the FO4 cases fail | yes |
+| Q7 | second run 51514992439 on 70e486e11: 6 of 6 jobs, 60 passed, 1 skipped, 0 failed in each; EPYC 7763 three times, EPYC 9V74 twice, EPYC 9V45. The first run failed on the new unit test (amendment 2) | yes |
+| Q8 | type checks pass; `npm test` on Windows 1015 passed, 0 failed, 21 skipped; `docs_site` passes; every existing mutation patch applies | yes |
+
+The skipped case of Q7 is SC KT KQ of `provenance-f828.spec.ts`, which has its own condition and was not touched.
+
+**The answer to the brief's question.** The button did not lose a focus: it never got it. The Escape before had been lost, the popover stayed open, and the page behind it was inert. A person who presses Escape soon after Enter or a click meets the same, so it was a fault of the application and it is repaired there. No existing test is edited.
+
+**Deviations.** The first way of forcing the order did not work (amendment 1); the first hosted run failed on a fault of the new unit test (amendment 2).
+
+Size (actual): done; 2; 2; 1; about 170000
+
+**Not shown.** The failure of CI run 51486113861 was not reproduced as such; its state was made by force. It was seen once, so the hosted passes alone say little. Keys other than Escape in the window, and other overlays of the Studio, were not looked at. A number without a subject, whose press opens nothing, holds an Escape for ten frames, as Ctrl+I does.
+
+**Decision.** `done`.
+
+## Open questions for the maintainer
+
+1. The title of the existing test KK5d (`apps/studio-web/tests/unit/provenance-focus-f1000.spec.ts:142`) says "a popover opened by a click, or one whose dialog has had the focus, is not closed by the registry". The first half is no longer true of a click; the test itself opens a popover that nobody asked for, and still passes. May the title say "a popover opened without being asked for" instead? Options: change the title only (recommended), or leave it.
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+
+> ADR 1463, 2026-12-24, done: an Escape pressed right after a provenance number was opened by Enter or a click was lost while the popover did not have the focus yet; the popover stayed open and kept the page inert, so the next number could not take the focus (CI run 51486113861). Such an opening now holds the Escape until the dialog has the focus, as Ctrl+I has done since ADR 0845. Forced orders fail on the base and pass 10 of 10 on the branch; all provenance specs pass unedited in 6 of 6 hosted ubuntu jobs (run 51514992439).
