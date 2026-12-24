@@ -202,3 +202,19 @@ V1 and V2 now run with the compact matrix, as the route does.
 **New mutation MU5:** the compact matrix takes the coefficient without the interpolated `V / a_P`. It must be caught by V3.
 
 **T2, a third trial run like T1**, recorded and not judged, with the same rule for going on (0.45). V1 to V3, U1 and the mutations run in the same job after the timing.
+
+## Addendum 5 (2026-12-24): T2 gives 0.403; MU5 is not caught
+
+T2, run 51645399392, one job (AMD EPYC 9V45), one round, the code of da01fb4ba; CPU seconds on 1 thread: old route 28.77 (118 steps), base 31.17 (118), new 11.58 (94), default 12.84 in the base and 12.72 in the new code, equal digests. New over old **0.403**, new over base 0.371, coupled over default 0.91. So the registered jobs may follow.
+
+In the same job U1 and V1 to V3 passed; V3 (b) took 0.976 times the linear iterations of the full matrix, (a) 0.996. MU1 to MU4 were caught by the named tests. **MU5 was not caught: V3 passed with it.** A wrong size of the whole pressure block moves one cluster of eigenvalues of the preconditioned system and leaves it a cluster, and GMRES needs as many iterations as before. So the iteration count of V3 cannot see this fault. MU5 stands as not caught by its registered check.
+
+## Amendment 6 (2026-12-24): a test of the bound that D5 rests on
+
+Written before the test and before its run. D5's reason is `alpha A_c <= S <= A_c`, and no check looks at it. With `r` the value of `V / a_P` in a cell, a uniform mesh and any pressure `x` that is zero in the reference cell, `x . A_w x = sum_c r_c |sum_f (x_f - x_c) S_f|^2 / V`, and in each direction the square of the mean of the two face differences is at most the mean of their squares; summed over the cells that is `x . A_c x` with the interpolated `r`. So the bound holds exactly, not only for smooth pressures.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| U2 | D5 | cavity 8 x 8, SIMPLE at `alpha = 0.7`, the two matrices of the first outer iteration: `x . S x / x . A_c x` for a smooth, a chequered and three uneven pressures, zero in the reference cell | between `0.7 - 1e-12` and `1 + 1e-12` | derived above; tolerance table, rounding | inside | exact | code verification |
+
+MU5 must be caught by U2. This does not make up for the miss of V3: by the decision rule a mutation that its registered check did not catch means partial, and the results say so. The assembly of the compact matrix moves into a function; its bits do not change, and the jobs of A3 run on the code after this change.
