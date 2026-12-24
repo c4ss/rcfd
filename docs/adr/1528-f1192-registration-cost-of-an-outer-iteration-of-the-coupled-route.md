@@ -1,0 +1,87 @@
+# ADR 1528: F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1192 on this branch and before any run of the checks below.** An earlier attempt had code and local runs; they are named under "The earlier attempt" and were known when this text was written. Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the lead's message of 2026-12-24 and [the brief](briefs/f1192-coupled-iteration-cost.md) (`docs/adr/briefs/f1192-coupled-iteration-cost.md`, written for the earlier attempt), under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1192-work` at cf79fc2f5, called the base. Scratch folder `E:/projects/cfd/w49i-work/f1192-scratch`.
+
+Size (agent): done; 0; 0; 1; 230000
+
+## The item
+
+F-1192, a follow-up of [ADR 1097](1097-f1130-registration-coupled-steady-solve-at-the-segregated-fixed-point.md). Acceptance: "Every limit not stated here is registered in the ADR before the run. C4 of ADR 0943 by the coupled route of ADR 1097 to 1e-8 with a 1-thread CPU time at most 0.5 of the 22.3 s of ADR 1097 and fields within 1e-6 of the default's; the default stays bit-identical."
+
+C4 is `example-projects/wind-tunnel/cases/step-re400.toml` ([ADR 0943](0943-speedup-registration-benchmark-set-bit-identity-checks-and-opt-in-limits.md)): a backward-facing step, Re 400, 200 x 40 cells, SIMPLEC, linear upwind. The coupled route is the coupled engine after `Simulation::set_coupled_segregated_fixed_point(true)`.
+
+**How the time is judged. This reading of the acceptance is the lead's word (2026-12-24), not the maintainer's.** The 22.3 s were measured on the maintainer's machine, where nothing is timed any more. A hosted runner is another machine, so its seconds cannot be held against 22.3 s. Instead the old route and the new route run in the same job on the same runner, the ratio of their CPU times is held against 0.5, and the median of several jobs decides. The 22.3 s are only reported.
+
+**Which code is the old route.** ADR 1097 took its 22.3 s at c495b717e, so the old route is that commit, built in the same job. The base has become faster since (sparse products of ADR 1467, among others), and those gains are not this work's. So the base is timed in the same jobs too and its ratio is reported beside the deciding one, without a limit. If the limit is met only with the help of the earlier gains, the results say so.
+
+## The earlier attempt
+
+The local branch `f1192-coupled-iteration-cost` (37953f438 to e36d9abec, 2026-12-16, never merged or pushed) holds a registration under the number 1152, code and tests. It stopped before its timing and its gate run. Its text, code and logs were read in full. Its local runs, on a base of 2026-12-16:
+
+| Run | Result |
+| --- | --- |
+| cavity 32 x 32, kept against rebuilt | 300 and 300 outer iterations (the cap), 2 and 300 builds, 591 and 592 linear iterations, fields 3.4e-12 apart |
+| step channel 48 x 8, the same | 57 and 55 outer iterations, 3 and 55 builds, 607 and 614 linear iterations, 1.9e-12 apart |
+| C4 | default 613 steps, coupled 123 (118 in ADR 1097), both converged, fields 6.70e-7 apart |
+| its four mutations | each caught |
+
+No time was taken. This work takes the design and the code over. So U1, V1, A1 and A2 below repeat checks whose outcome on the older base is known, and only A3 is open. The limits are those of the earlier registration, the tolerance table and the acceptance; none was set from these results.
+
+## Design
+
+All of it acts only with `CoupledSolver::segregated` set, that is on the route of ADR 1097. Without it the arithmetic is that of today.
+
+**D1, the pattern of the continuity block is built once.** For C4 every outer iteration pushes about 700 000 triplets and sorts them into about 104 000 entries. The (row, column) sequence of the list depends only on the mesh and the boundary conditions. `TripletPattern` keeps, for every position of the list, its slot in the matrix and whether it is the first of its group. The values are then put in place in the order of the list: the first of a group is stored, the others are added. The sort of `CsrMatrix::from_triplets` is stable, so these are the same additions in the same order and give the same bits. A list that does not fit the pattern makes a new pattern, so a wrong pattern costs time and never changes a matrix.
+
+**D2, the preconditioner is kept while it works.** The ILU(0) factors, the Schur matrix and its AMG hierarchy only precondition GMRES. With right preconditioning GMRES stops on the residual of the current system whatever the preconditioner is, so the fixed point does not move; only the number of linear iterations can. The preconditioner is built in the first outer iteration, and again after a solve that needed more than twice the iterations of the first solve after the last build. The factor 2 is the usual bound of rent or buy: the extra iterations of one solve never exceed what a fresh preconditioner needs. The rule counts iterations and reads no clock, so runs repeat. New public fields of `CoupledSolver`: `preconditioner_growth: Option<f64>` (default `Some(2.0)`; `None` builds every time, as ADR 1097) and the counter `preconditioner_builds`.
+
+The route of ADR 1097 so takes another path to the same fixed point. It is an opt-in library call without a case key; no default uses it.
+
+**D3, only if T0 asks for it.** If T0 below gives a ratio above 0.45, further work on this route that leaves its bits as D1 and D2 leave them may follow before the registered jobs (for example putting the values in place without the list of triplets). Anything that changes its bits needs an amendment first.
+
+No published source is used; D1 and D2 follow from the repository's code and first principles.
+
+## Checks
+
+Tests: `coupled.rs` `tests::triplet_pattern_gives_the_bits_of_from_triplets` (U1), `crates/rcfd-fv/tests/coupled_iteration_cost_f1192.rs` (V1), `crates/rcfd-api/tests/coupled_iteration_cost_f1192.rs` (A1, A2). `m(a, b)` is the measure of ADR 1097: the largest, over `ux`, `uy` and `p - mean(p)`, of the largest difference over the largest value.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 | to 1e-8 | C4 by the coupled route reports converged at 1e-8 | within 500 steps | acceptance; the cap of ADR 1097 | 123 | 4 | code verification |
+| A2 | fields | C4, the default converged to 1e-8 within 20000 steps, `m(coupled, default)` | `<= 1e-6` | acceptance | 6.7e-7 | 1.5 | code verification |
+| A3 | time | C4 by the coupled route, 1 thread, process CPU time (user and kernel): new over old route, medians of 3 rounds in one job; the median of 3 jobs | `<= 0.5` | acceptance, in the lead's reading above | 0.40 | 1.25 | unchanged default output |
+| A4 | default | `baseline_hashes`, unedited (it holds the coupled engine without the opt-in); in the jobs of A3 the digest of the default C4, base against new | pass; equal | acceptance; tolerance table, bit-identity | equal | exact | unchanged default output |
+| U1 | D1 | matrix of the pattern against `from_triplets`: a `-0.0` first in a group and alone, rows out of order, an empty row; a shorter list and one with a changed column | equal bits; both refused | tolerance table, bit-identity | equal | exact | code verification |
+| V1 | D2 | cavity 32 x 32 and step channel 48 x 8 of ADR 1097's V1, to 1e-12 or 300 outer iterations: `m(kept, rebuilt)`; builds | `<= 1e-8`; kept fewer than the outer iterations, `None` equal to them | tolerance table, two routes; D2 | 3e-12 | 3000 | code verification |
+| R1 | unchanged | unedited: `--lib` of rcfd-fv; of rcfd-fv `coupled`, `coupled_open`, `coupled_solid`, `coupled_segregated_f1130`; of rcfd-api `coupled`, `coupled_cht`, `coupled_steady_f1130`, `f126_interfaces_transient_coupled`, `nonfinite_coupled_exit_f1358`, `w36b_coupled_guard` | 0 failed; a failure is shown on the base too | rule 3 | 0 | exact | unchanged default output |
+| Q | rules | rustfmt, clippy, `process_report.py --check`, `docs_site`, `git apply --check` of all mutation patches | clean, but for generated pages | rules 7, 9 | clean | exact | code verification |
+
+**T0, a trial run, recorded and not judged:** one job with one round of the arms of A3, before the registered jobs. It shows whether the arms build and whether D3 is needed.
+
+**Runs of A3:** a workflow on a gate branch of this item, Windows runners, one job at a time, `RAYON_NUM_THREADS=1`. Each job builds c495b717e, the base and the new code, and runs `f1130_bench c4` in turns, the order reversed every round: the coupled route of all three, and the default of the base and of the new code. All coupled runs must converge with one digest for each code; otherwise A3 is missed. A job that breaks off for a cause outside the code is started again once, recorded.
+
+**Recorded, not judged:** the seconds of every arm beside the 22.3 s and 10.4 s of ADR 1097; new over base; the coupled route over the default (2.14 in ADR 1097); steps; the ratio of every job.
+
+The other checks run by `gate.yml -f only` and in the pull request.
+
+## Mutations
+
+| Id | Mutation | Must be caught by |
+| --- | --- | --- |
+| MU1 | D2 never keeps a preconditioner | V1 |
+| MU2 | D1 stores every value of a group instead of adding it | U1 |
+| MU3 | D1 accepts a list with a changed column | U1 |
+
+All three are committed as patches and run hosted.
+
+## Decision rule
+
+**done**: every row met without an amendment to a row and every mutation caught. **partial**: A4 met and another row missed, not run or met only after an amendment, or a mutation not caught. **todo**: A4 missed; the code is then taken out.
+
+## Not covered
+
+- The number of outer iterations. The title names it, the acceptance does not. It is not lowered here (118 before, about 123 expected).
+- C2, whose clauses belong to F-1130, and the limit 0.2 of F-1130 on C4.
+- More than one thread, other cases, and the seconds on the maintainer's machine.
