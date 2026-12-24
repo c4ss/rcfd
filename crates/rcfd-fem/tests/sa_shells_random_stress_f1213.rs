@@ -556,22 +556,29 @@ fn r1_refusals() {
     let e = rs.shell_stress(&hex, &load, 1, false).err().map(|e| e.to_string());
     refused(&mut c, "R1 a model without shells", e, "no Shell4 or Shell3");
 
-    let m = strip(ElementKind::Shell4, 8, 0.0);
-    let rs = RandomSolver::with_shells(&m, basis(&m, 1), &opts()).unwrap();
-    let short = Excitation::force(vec![1.0; 3], spectrum.clone());
-    let e = rs.shell_stress(&m, &short, 1, false).err().map(|e| e.to_string());
-    refused(&mut c, "R1 a short pattern", e, "random load");
-    let load = Excitation::force(tip_force(&m, 1.0), spectrum);
-    let e = rs
-        .response(&m, &load, &RandomRequest::new(vec![]).stress(true))
-        .err()
-        .map(|e| e.to_string());
-    refused(&mut c, "R1 the integration-point stress of a shell", e, "");
-    let r = rs.shell_stress(&m, &load, 1, false).unwrap();
-    c.holds(
-        "R1 an entry or component out of range",
-        r.moments(r.elements.len(), 0).is_err() && r.moments(0, N).is_err(),
-        "",
-    );
+    for kind in KINDS {
+        let m = strip(kind, 8, 0.0);
+        let rs = RandomSolver::with_shells(&m, basis(&m, 1), &opts()).unwrap();
+        let short = Excitation::force(vec![1.0; 3], spectrum.clone());
+        let e = rs.shell_stress(&m, &short, 1, false).err().map(|e| e.to_string());
+        refused(&mut c, &format!("R1 a short pattern, {kind:?}"), e, "random load");
+        let load = Excitation::force(tip_force(&m, 1.0), spectrum.clone());
+        let e = rs
+            .response(&m, &load, &RandomRequest::new(vec![]).stress(true))
+            .err()
+            .map(|e| e.to_string());
+        refused(
+            &mut c,
+            &format!("R1 the integration-point stress of a shell, {kind:?}"),
+            e,
+            "",
+        );
+        let r = rs.shell_stress(&m, &load, 1, false).unwrap();
+        c.holds(
+            &format!("R1 an entry or component out of range, {kind:?}"),
+            r.moments(r.elements.len(), 0).is_err() && r.moments(0, N).is_err(),
+            "",
+        );
+    }
     c.finish();
 }
