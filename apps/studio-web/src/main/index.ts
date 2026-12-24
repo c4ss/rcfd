@@ -53,7 +53,7 @@ import { fileURLToPath } from 'node:url';
 import { CHANNELS, CLOSE_ANSWERS, CLOSE_REQUEST_CHANNEL, type AppInfo, type Channel, type CloseAnswer, type IpcContract } from '../shared/ipc.js';
 import { backgroundOf, preferencesFile, ThemePreference, type ThemeTargets } from './theme.js';
 import { SERVICE_PORT_CHANNEL } from '../shared/service.js';
-import { PROJECT_PORT_CHANNEL } from '../shared/project.js';
+import { PROJECT_ANSWER_CHANNEL, PROJECT_PORT_CHANNEL } from '../shared/project.js';
 import { CASE_PORT_CHANNEL } from '../shared/case.js';
 import { RUN_PORT_CHANNEL } from '../shared/run.js';
 import { RunPortBridge, type RunPortLike } from './run/bridge.js';
@@ -371,8 +371,11 @@ const adaptPort = (p: MessagePortMain): PortLike => ({
 /** The project port of each web contents (F-805), like the service port. */
 const projectPorts = new Map<number, ProjectPortBridge>();
 
-const adaptProjectPort = (p: MessagePortMain): ProjectPortLike => ({
-  postMessage: (m) => p.postMessage(m),
+let nextProjectLine = 1;
+
+/** Requests come over the port; states and replies go by PROJECT_ANSWER_CHANNEL, which no frame holds up (F-1370). */
+const adaptProjectPort = (p: MessagePortMain, contents: WebContents, line: number): ProjectPortLike => ({
+  postMessage: (m) => contents.send(PROJECT_ANSWER_CHANNEL, line, m),
   onMessage: (listener) => {
     p.on('message', (e) => listener(e.data));
   },
@@ -387,9 +390,11 @@ function offerProjectPort(contents: WebContents): void {
   projectPorts.delete(contents.id);
   if (contents.isDestroyed() || !isAppUrl(contents.getURL())) return;
   const { port1, port2 } = new MessageChannelMain();
-  projectPorts.set(contents.id, new ProjectPortBridge(adaptProjectPort(port1), projects, claudeCode));
+  // the port and its line number first: the bridge says the state at once, and the page must know the line by then
+  const line = nextProjectLine++;
+  contents.postMessage(PROJECT_PORT_CHANNEL, line, [port2]);
+  projectPorts.set(contents.id, new ProjectPortBridge(adaptProjectPort(port1, contents, line), projects, claudeCode));
   port1.start();
-  contents.postMessage(PROJECT_PORT_CHANNEL, null, [port2]);
 }
 
 /** The case port of each web contents (F-812), like the project port. */
