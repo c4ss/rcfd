@@ -39,7 +39,9 @@ use crate::pressure::pressure_bc;
 use crate::simple::{normalised_residual_csr, BodyForce, Coupling, IterationInfo, RunSummary};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
+use rcfd_linalg::vecops::{axpy, dot, norm2};
 use rcfd_linalg::{gmres, Amg, AmgSettings, CsrMatrix, Ilu0, LinearOperator, Preconditioner, SolveControl};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 /// Settings of the coupled solver.
@@ -295,6 +297,55 @@ struct KeptPrecond {
     converged: bool,
 }
 
+/// Anderson acceleration of the outer iteration (Pollock, Rebholz, Xiao 2018, arXiv:1810.08494, Algorithm 2.2; F-1192,
+/// ADR 1528 D4). With `f = G(x) - x` the next state is `G(x_k) - sum_j c_j (G(x_j+1) - G(x_j))`, the `c_j` minimising
+/// `|f_k - sum_j c_j (f_j+1 - f_j)|`: the combination of Algorithm 2.2 written in differences.
+#[derive(Default)]
+struct Anderson {
+    /// The residual and the value of `G` of the last step.
+    last: Option<(Vec<f64>, Vec<f64>)>,
+    /// Differences of successive residuals and of successive values of `G`, the newest first.
+    diffs: VecDeque<(Vec<f64>, Vec<f64>)>,
+}
+
+impl Anderson {
+    /// The next state from the value `gx` of `G` and its residual `f` (weighted, so that its norm is the one minimised).
+    fn next(&mut self, depth: usize, f: Vec<f64>, gx: Vec<f64>) -> Vec<f64> {
+        let sub = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x - y).collect::<Vec<f64>>();
+        if let Some((f0, g0)) = self.last.take() {
+            if norm2(&f) <= 2.0 * norm2(&f0) {
+                self.diffs.push_front((sub(&f, &f0), sub(&gx, &g0)));
+                self.diffs.truncate(depth);
+            } else {
+                self.diffs.clear(); // also for a residual that is not finite
+            }
+        }
+        // modified Gram-Schmidt of the residual differences; the same operations on those of G, so no back substitution
+        let mut basis: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
+        let (mut rest, mut x) = (f.clone(), gx.clone());
+        for (df, dg) in &self.diffs {
+            let (mut q, mut w) = (df.clone(), dg.clone());
+            for (qi, wi) in &basis {
+                let c = dot(qi, &q);
+                axpy(-c, qi, &mut q);
+                axpy(-c, wi, &mut w);
+            }
+            let left = norm2(&q);
+            if left.is_nan() || left <= 1e-6 * norm2(df) {
+                continue;
+            }
+            q.iter_mut().for_each(|v| *v /= left);
+            w.iter_mut().for_each(|v| *v /= left);
+            let c = dot(&q, &rest);
+            axpy(-c, &q, &mut rest);
+            axpy(-c, &w, &mut x);
+            basis.push((q, w));
+        }
+        self.last = Some((f, gx));
+        x
+    }
+}
+
 /// Block-triangular preconditioner.
 struct BlockPrecond<'a> {
     blocks: &'a Blocks,
@@ -367,11 +418,15 @@ pub struct CoupledSolver {
     /// earlier outer iteration until a GMRES solve needs more than this factor times the iterations of the first solve
     /// after its build, or does not converge; `None` builds it every outer iteration, as ADR 1097 did. Default `Some(2.0)`.
     pub preconditioner_growth: Option<f64>,
+    /// With `segregated` set (F-1192, ADR 1528 D4): depth of the Anderson acceleration of the outer iteration; 0 is the plain
+    /// Picard iteration. Default 4.
+    pub acceleration_depth: usize,
     /// Preconditioner builds so far.
     pub preconditioner_builds: usize,
     /// With `segregated` set: the pattern of the continuity block (ADR 1528 D1) and the kept preconditioner (D2).
     c_pattern: Option<TripletPattern>,
     kept: Option<KeptPrecond>,
+    anderson: Anderson,
     iteration: usize,
     /// Solid cell mask (ADR 0029 D3); `None` = no solids.
     solid: Option<Vec<bool>>,
@@ -600,9 +655,11 @@ impl CoupledSolver {
             conv_flux_offset: None,
             segregated: None,
             preconditioner_growth: Some(2.0),
+            acceleration_depth: 4,
             preconditioner_builds: 0,
             c_pattern: None,
             kept: None,
+            anderson: Anderson::default(),
             iteration: 0,
             solid,
             class,
@@ -1044,7 +1101,36 @@ impl CoupledSolver {
             res_p,
         };
         self.history.push(info);
+        if seg.is_some() && self.acceleration_depth > 0 {
+            self.accelerate(&u_old);
+        }
         info
+    }
+
+    /// ADR 1528 D4: replace the state (velocity, pressure, flux) by the Anderson combination. The residual is that of the
+    /// velocity in the volume-weighted L2 norm; the state is stored as the solved components, `p` and `phi` in one vector.
+    fn accelerate(&mut self, u_old: &[Vec3]) {
+        let n = u_old.len();
+        let vol = self.geom.mesh.cell_volumes();
+        let mut f = Vec::with_capacity(self.comps.len() * n);
+        let mut x = Vec::with_capacity((self.comps.len() + 1) * n + self.phi.len());
+        for &k in &self.comps {
+            for c in 0..n {
+                f.push(vol[c].sqrt() * (self.u.values[c][k] - u_old[c][k]));
+                x.push(self.u.values[c][k]);
+            }
+        }
+        x.extend_from_slice(&self.p.values);
+        x.extend_from_slice(&self.phi);
+        let x = self.anderson.next(self.acceleration_depth, f, x);
+        for (ci, &k) in self.comps.iter().enumerate() {
+            for c in 0..n {
+                self.u.values[c][k] = x[ci * n + c];
+            }
+        }
+        let at = self.comps.len() * n;
+        self.p.values.copy_from_slice(&x[at..at + n]);
+        self.phi.copy_from_slice(&x[at + n..]);
     }
 
     /// Iterate until the largest velocity change falls below `tol` or `max_iter` is reached.
