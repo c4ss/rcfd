@@ -1249,7 +1249,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 
-## Records with no item in the file name (287)
+## Records with no item in the file name (288)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1540,3 +1540,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 |  |
 | [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 |  |
 | [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 |  |
+| [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 |  |
