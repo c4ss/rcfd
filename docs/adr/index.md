@@ -1041,7 +1041,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (124)
+## Quality, docs and validation (126)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1153,6 +1153,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1247](1247-f1242-registration-the-two-stale-mutation-patches-and-the-check-that-every-patch-applies.md) | F-1242 registration: the two stale mutation patches and the check that every patch applies | REGISTERED | 2026-12-20 | 1 | F-1242 | done |
 | [1248](1248-f1243-registration-intermittent-d1b-and-t3.md) | F-1243 registration: the intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 | REGISTERED | 2026-12-20 | 2 | F-1243 | partial |
 | [1249](1249-f1244-registration-item-ids-of-any-length.md) | F-1244 registration: item ids of any length in the process scripts | REGISTERED | 2026-12-20 | 1 | F-1244 | partial |
+| [1321](1321-f1245-registration-lowercase-item-names-of-any-length.md) | F-1245 registration: the lowercase f<digits> names of the process scripts read item numbers of any length | REGISTERED | 2026-12-22 | 4 | F-1245 | todo |
 | [1322](1322-f1235-f1236-registration-mutation-patches-and-test-files-select-what-they-reach.md) | F-1235 and F-1236 registration: a mutation patch selects no Rust binary, and a test file the binaries it is compiled into | REGISTERED | 2026-12-22 | 3 | F-1235 | done |
 | [1322](1322-f1235-f1236-registration-mutation-patches-and-test-files-select-what-they-reach.md) | F-1235 and F-1236 registration: a mutation patch selects no Rust binary, and a test file the binaries it is compiled into | REGISTERED | 2026-12-22 | 3 | F-1236 | done |
 | [1323](1323-f1162-registration-test-sources-by-their-path-below-crates.md) | F-1162 registration: errors_catalogue_adr0730 leaves out test sources by their path below crates/ | REGISTERED | 2026-12-22 | 2 | F-1162 | done |
@@ -1169,6 +1170,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1454](1454-f793-registration-a-record-written-after-the-tests-is-not-their-primary-adr.md) | F-793 registration: a record written after the tests is not their primary ADR | REGISTERED | 2026-12-24 | 1 | F-793 | todo |
 | [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
+| [1488](1488-f1245-registration-item-names-of-any-length-land-and-the-studio-counts-are-recounted.md) | F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory | REGISTERED | 2026-12-24 | 2 | F-1245 | todo |
 
 ## Records with no item in the file name (319)
 
