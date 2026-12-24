@@ -136,3 +136,7 @@ The first run met R1 to R3, N2, N3, L1 to L3 (`piso`, turning), S3 and S1 but fo
 
 - **E2 changed**: on a sliding step the number is the largest Courant number of the flux relative to the mesh, which the solver keeps from the step (one pass over the faces per sliding step, no field changed). Elsewhere it stays the solver's own. Threshold, growth and budget stay.
 - **R1 sharpened**: the warning comes at or before step 30. The other limits stay; R1, R2, R3, N2 and N3 are run again.
+
+## Amendment 3 (2026-12-24, before the second run of N1)
+
+N1's driver, a scratch program, did not hand the warnings found before the run to the run, as `rcfd run`, the chain and the service do (`info.warnings`). So the watch did not know that SV301 had been given, and `bench/large/l2_cylinder512_piso.toml` (Courant number 155, estimate 2.17 before the run) got a second one at step 20 on the branch; its fields had the same bits. The other ten cases that build gave equal lists and equal bits. The driver is corrected and N1 run again for all cases; the limit stays.
