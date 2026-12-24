@@ -176,7 +176,7 @@ Pull request 75, CI run 51590673318: the self-test job was red, 2 failures in 63
 but the patches of `test_select_tests_f1219` and `test_select_tests_f1404` do not count, since those files were red without them too.
 
 - `test_select_tests_f1219.py` line 146: the value approved as item 79 was wrong. The range from `pin` also holds a change of
-  `crates/z/src/lib.rs`, so the three tests of that crate are selected. The line changes only on the maintainer's word (item 81).
+  `crates/z/src/lib.rs`, so the three tests of that crate are selected. The maintainer approved the right value the same day (item 81).
 - `test_select_tests_f1404.py`, new with F-1404: it asked for the page's full path in `erosion_presets_f254.rs`, which names folder
   and file apart. The selection was right; the check now takes both forms.
 
