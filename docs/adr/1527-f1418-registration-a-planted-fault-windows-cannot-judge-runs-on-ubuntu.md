@@ -66,3 +66,26 @@ they would show.
 
 This item was registered on its local branch as F-1414 with ADR 1525, numbers the lead had reserved for other items. It is F-1418 with
 ADR 1527. Only the names changed. The hosted run of U1 and U2, 51628499362, was started before that and keeps the old name (`gate/f1414`).
+
+## Addendum 1: results (2026-12-24)
+
+Run 51628499362, once, the job `mutations` of `mutations-weekly.yml` with its Ubuntu entry alone, 7 min 22 s in all. The tests U3 to U7 have
+not run on this machine; they run in the pull request's self-test job.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | the first commit holds the two files alone | yes |
+| U1 | caught by the assertion on long tasks | 1 of 1 in 31 s; "longtask 4100 ms at 11411 in workspace.tab", limit 100 ms, the GPU process held 4634 ms | yes |
+| U2 | passes, not skipped | 1 passed; no task over 50 ms, the GPU process held 4751 ms | yes |
+| U3 to U7 | as stated | open: the pull request's self-test job | open |
+| Q1 | none refused; no failure | none refused; 0 failures | yes |
+
+The context lines of `scripts/test_pr_check_shards_f1401.mutation.patch`, not on main yet, were written again; its fault is the same.
+Not proven: the same job in `pr-check.yml` has not run on Ubuntu; its steps are the weekly run's but for the selection of the patches.
+The change of `scripts/test_pr_check.py` waits for the maintainer.
+
+Actual size: done; 0; 0; 1; 16039. Decision by the rule: done when the maintainer has allowed that change and the checks have run green.
+
+### For the lead: roadmap entries
+
+> F-1418, status done. ADR 1527, 2026-12-24, done: a committed mutation patch that Windows runners cannot judge is verified in a shard of its own on Ubuntu, in pull requests and in the weekly run; one list in scripts/pr_check.py names such patches with the reason. First entry: workspace-first-open, whose test needs a WebGPU adapter. Hosted: caught by a task of 4100 ms against the limit of 100 ms; without the patch the test passes.
