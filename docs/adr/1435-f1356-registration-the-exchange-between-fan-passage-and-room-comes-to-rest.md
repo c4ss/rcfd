@@ -188,6 +188,7 @@ The passage amplified by 1.27 and 0.39, the room by 1.57 and 0.95 in the two rou
 ### Deviations and weak points
 
 - Amendment 1 and its three runs.
+- The base is 37378eac1, not e9c714e4d as the head of this file says; between them only documents changed.
 - E3 has little margin (0.262 of 0.326 Pa), and the difference did not fall in every round (0.342, 0.414, 0.262). The exchange stands within the limit; it is not converged far below it.
 - `last.json` of the chain, not a new run, gave the added runs their profile.
 - After the chain the harness lost a function newer than the minimum Rust version and gained the added runs; no rule changed.
