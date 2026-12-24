@@ -110,3 +110,87 @@ Recorded, not judged: the re-linearisations of step 2 whose solve took 0 CG iter
 Written before any run of the hosted repeat. Nothing above is changed; no limit moves.
 
 My clock lines inside `solve_pressure_inner` split the context of the existing patch `vof_dambreak_amg.mutation.patch`, which no longer applied. That patch may not be edited, so the end of the set-up is now taken in `with_amg`, right after the hierarchy is there, and the lines the patch needs are as in the base. The same moment is measured, but the measured code is not the code of the hosted run. So the hosted run is repeated once on the final code, with the same workflow. **Both runs are recorded, and V1, S1, T1 and B2 must be met in both.** R1, D1, N1, K1 and the mutations are run again on the final code. MA now takes the ready time before the hierarchy is fetched, the same fault as registered.
+
+## Addendum 1 (2026-12-24): results
+
+The measured code is the commit of amendment 4. Hosted runs on GitHub Actions, `windows-latest`, 4 logical processors, 4 threads: run A 51539586546 (before amendment 4), run B 51547483064 (final code), 4 jobs each.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| N1 | equal | 48 records and 48 re-linearisations, 308 and 308 iterations, first level 6900 | yes |
+| S1 | 0.95 to 1.00 | step 1 0.992 to 0.999, step 2 0.9999 to 1.0000 | yes |
+| K1 | true, false; `<= 0.5`; equal bits | true, false; 0.04 (5.1 ms, then 0.2 ms); equal | yes |
+| D1 | 0 bits, no record | digests and diagnostics equal, 0 records without the opt-in | yes |
+| B2 | equal | after step 1 `98affcedc07096ec`, after step 2 `4cc59218330af15e`: base and tip in all 48 hosted runs, base 9d6fb50ff and the branch locally | yes |
+| V1 | both `>= 0.5`, the same part | **the iterations** in all 8 jobs: share of step 2 0.532 to 0.557 (A), 0.506 to 0.541 (B); share of the growth 0.535 to 0.560 (A), 0.508 to 0.544 (B) | yes |
+| T1 | `<= 1.10` | A 0.9995 (0.985 to 1.016), B 0.992 (0.981 to 1.017) | yes |
+| R1 | 0 failed | rcfd-fv `--lib` 119, the six named files 13, `baseline_hashes` 3 passed; 0 failed | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `docs_site` clean; all 598 mutation patches apply; `process_report.py --check` names only generated pages | yes |
+
+**V1's margin is thin, and the name of the winning part says less than the table.** The set-up is close behind with 0.44 to 0.49. Both are the same thing, the AMG hierarchy, once built and once used.
+
+### Where step 2 goes
+
+| Seconds, over the step | Step 1 (run A, job 1) | Step 2 (run A, job 1) | Step 2, all 8 jobs |
+| --- | --- | --- | --- |
+| number of re-linearisations | 48 | 180 | 180 |
+| assembly | 0.029 | 0.083 | 0.05 to 0.09 |
+| set-up | 0.241 | 65.8 | 37.6 to 66.8 |
+| iterations (308 and 614 CG) | 0.149 | 75.2 | 43.3 to 80.0 |
+| source | 0.038 | 0.125 | 0.08 to 0.13 |
+| mean per re-linearisation | 0.0096 | 0.784 | 0.450 to 0.817 |
+
+Assembly and source together are under 0.2 %. ADR 1193's 310 s and 1.7 s each came from a shared machine and older code; how the difference divides between the two was not measured.
+
+### The cause
+
+| Id | Measured | Holds |
+| --- | --- | --- |
+| H1 | the coarsest level has at most 131 unknowns; records above 150 carry 0 of step 2 | **no** |
+| H2 | the dense factorisation is 0.06 to 0.18 % of the set-up | **no** |
+| H3 | cells with a dominant slope: 2.0 at step 1, 811.6 at step 2; half the median coarsest size is 64 | yes, as registered |
+| H4 | largest filling 1.00 at step 2, 0.065 at step 1 | yes |
+| H5 | cycle work per CG iteration 476 times that of step 1, time 336 times (first local run), 278 times (final code) | yes |
+
+**The registered hypothesis was wrong**: the cost is not a large dense factorisation. The levels of the last hierarchy of step 2:
+
+| Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Unknowns | 6900 | 2111 | 1164 | 821 | 573 | 445 | 336 | 233 | 128 |
+| Entries | 33770 | 34591 | 147380 | 478437 | 325215 | 198025 | 112896 | 54289 | 16384 |
+| Filling | 0.001 | 0.008 | 0.109 | 0.710 | 0.991 | 1 | 1 | 1 | 1 |
+
+Step 1 has 6900, 1179, 156 and 20 unknowns. At step 2 the levels shrink slowly and turn dense from the fourth on. The set-up multiplies these dense matrices, and the W-cycle visits level `l` up to `2^l` times. That the dominant cells cause the slow coarsening is a reading: their number (about 812 to 835) and the sizes fit it, and it follows from the strength test, but no run with those cells taken out was made.
+
+**That the hierarchy is the cost is shown by a run without it.** With `amg_pressure = false`, an existing setting, step 2 takes 0.76 to 1.22 s with the same 180 re-linearisations and 8035 CG iterations in place of 614. The pressure differs by at most 7.5e-4 Pa, 4.8e-11 of its largest value.
+
+ADR 1196's `per_component_rau` changes nothing here: 122 to 150 s for step 2 (run A), with the same split.
+
+**The number of re-linearisations.** All three correctors of step 2 stop at the cap of 60. The difference between the linearised and the exact source stays at 2.56e-7 against a tolerance of 1e-9. In 93 of the 180 the CG took no iteration, so the pressure no longer moved; these cost only 1.8 to 2.7 s. The cap therefore adds little to the time, but step 2 ends without having met the coupling's tolerance. Why the difference stays is not known.
+
+### Mutations
+
+MA K1, MB D1, MC N1: each caught on the final code. In their first run MA was not caught (amendment 2). MA is committed beside the test.
+
+### Deviations and what was not run
+
+Amendments 1 to 4: the hosted base commit, the stronger K1, the rows H4 and H5, the repeat after the clock moved. The first start of run B (51545324905) broke off in all 4 jobs before any measurement, because the checkout was too shallow for the base commit; it was started again once. The two hosted runs used 4d2d2e795, not 9d6fb50ff, as amendment 1 says. Only 2 steps at one `sigma` were run.
+
+Size (agent), actual: done; 0; 4 (two steps each, 2 min); 2; 187000
+
+**Decision by the rule: done.** Every row of the first table is met in its registered runs, and MA to MC are caught.
+
+## Open questions for the maintainer
+
+1. Should venturi runs with cavitation use `amg_pressure = false` until the hierarchy is repaired? (a) Yes, set it in those runs: step 2 is about 100 times faster and the pressure is the same to 5e-11. (b) Wait for the repair. **Recommendation: (a)**, as a setting of the runs; no default changes. It was measured on this mesh and these 2 steps only.
+2. Is the repair of the hierarchy a new item? (a) Yes, after F-1185, which works on the same file: rows whose diagonal outweighs their connections are left out of the coarsening. (b) No repair, with 1(a) as the lasting answer. **Recommendation: (a)**, as the follow-up below.
+
+## For the lead: roadmap entries
+
+Status proposed: done.
+
+> Note: "ADR 1482, 2026-12-24, done: an opt-in (VofSettings::cavitation_cost) prints where the time of each pressure re-linearisation of the cavitation coupling goes; the defaults keep their bits and their time. On the wedge venturi step 2 now takes 81 to 147 s on hosted runners (ADR 1193: 310 s on a busy machine). 99.8 percent of it is the AMG hierarchy: its cycles in the iterations 51 to 56 percent, its set-up 44 to 49; assembly and source together 0.2 percent. About 810 cells whose source slope outweighs their other coefficients slow the coarsening from four levels to nine, and the middle levels fill up to dense matrices, so one CG iteration costs about 300 times that of step 1. The registered guess, a large dense coarsest level, was wrong. With amg_pressure = false step 2 takes 0.8 to 1.2 s and the pressure agrees to 5e-11. All three correctors of step 2 stop at the cap of 60 with the source difference stuck at 2.6e-7 against a tolerance of 1e-9; why is not known."
+
+> Follow-up: "The pressure hierarchy leaves out cells whose diagonal outweighs their connections", deps F-1227, F-1185. Acceptance: "On ADR 1482's wedge venturi with amg_pressure = true, step 2 takes at most twice the time of the same step with amg_pressure = false, both on the same hosted runner, and the stored entries of all levels together are at most 3 times those of the first level; the pressure agrees with the run without AMG to a relative 1e-8; it is an opt-in, or every default result keeps its bits (baseline_hashes unedited); every limit not stated here is registered in the ADR before the run."
+
+> Follow-up: "Why the cavitation coupling stops at its cap on the wedge venturi", deps F-1227. Acceptance: "On ADR 1482's wedge venturi, step 2, the cells that hold the difference between the linearised and the exact source at 2.6e-7 are named with their pressure, source and bounds, and the cause is shown by a run in which each corrector ends below the tolerance of 1e-9 in fewer than 60 re-linearisations, or by a proof that the present linearisation cannot; the defaults keep their bits; every limit not stated here is registered in the ADR before the run."
