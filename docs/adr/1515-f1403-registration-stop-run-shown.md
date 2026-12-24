@@ -109,3 +109,45 @@ The stop's excess is 3.6 ms here, against 14 ms on the base in the run of F-1382
 | S8 | the same project, a run going on, no request | three seconds one after the other with at most 10 rows made in each | own limit | 1 to 4 | 6 | code verification |
 
 The pairs, S6 and S7 are run again in the same way, against the same base. The limits and the rule of the cause stay; both rounds are reported.
+
+## Addendum: results (2026-12-24)
+
+Second round of pairs, hosted run 51618333600 (branch at 5a21b4fc9; 60 interleaved pairs, 30 on each of two machines, Xeon 8573C and Xeon 6975P-C; the same base). From the answer to the note, ms:
+
+| | run | queue | cancel | pause | resume | **stop** |
+|---|---|---|---|---|---|---|
+| Base, median | 18.0 | 17.4 | 16.2 | 13.5 | 16.3 | **20.1** |
+| Base, largest | 23.0 | 25.0 | 25.2 | 17.8 | 22.1 | 28.7 |
+| Branch, median | 17.4 | 16.6 | 8.9 | 7.9 | 8.4 | **10.6** |
+| Branch, largest | 21.9 | 23.7 | 13.8 | 10.6 | 11.5 | **14.5** |
+| Median of the paired differences | -0.6 | -1.5 | -6.8 | -5.6 | -7.5 | -9.5 |
+
+| Check | Result |
+|---|---|
+| S1 | **no cause is named by the rule.** H1 to H3 were ruled out on the base, H4 and H5 were seen to do nothing on the branch only. H6, the list drawn again, takes away 54 % of the stop's excess in both rounds (6.1 to 2.8 ms, 5.4 to 2.5 ms); the rule asks for 60 %. Machine by machine it is 63, 50, 64 and 65 % |
+| S2 | **the ratio is missed by a little:** 1.31 against 1.3 (first round 1.39). 95th percentile 13.9 ms (limit 40) and largest 14.5 ms (limit 50) met |
+| S3 | met: at most -0.6 ms (first round at most +0.4) |
+| S4 | met: the limit of 50 ms is as it was; no existing test edited |
+| S5 | `npm run typecheck` passed; the Studio's jobs run on the pull request |
+| S6 | met: median 34 ms with 155 runs, base 294 ms |
+| S7 | met: 0 or 1 row for each request, 12 of 12 rounds; base at least 155 |
+| S8 | met: 0 to 2 rows in each second |
+| Mutation | caught on both machines |
+
+**What it means for the limit of 50 ms.** On the branch the largest stop of 200 is 17.0 ms (120 in pairs, 80 in stage 1b). On these machines the base reached 28.7 ms, and 49.8 and 50.7 ms on others before. So the known tail is expected to be gone, but no machine that showed it was measured again.
+
+**What is left, and is new.** In 9 of the 12 rounds of the long list the first request was shown after 90 to 366 ms, with one row made or none. It is the only request sent while the run had been going on for some seconds, and it met a step of the run. When one row changes, the table of React Aria reads its whole collection again; that this takes the time is my reading, not measured. If it is so, each step of a running run costs the page about 0.3 s with 155 runs. It is so on the base for every request. Two other requests of 228 took 53 ms. No limit here covers it: S6 is a median.
+
+Decision by the registered rule: **partial**. Misses: no cause named (S1's rule, 54 % against 60 %), and S2's ratio.
+
+Size (actual): partial; 1 session; 4 hosted runs; none on this machine.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: partial
+> ADR 1515, 2026-12-24, status: partial. A stop is shown after 10 ms instead of 20 (largest 14.5 of 120), and with 155 runs a request after 34 ms instead of 294, because the run list is no longer drawn again as a whole. Missed: the stop still takes 1.31 times as long as pause and resume (limit 1.3), and the list explains 54 % of the excess, not 60 %.
+> Suggested follow-up, needs an id: a step of a running run holds the page for about 0.3 s when a project has 155 runs.
