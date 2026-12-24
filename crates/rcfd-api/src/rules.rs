@@ -737,6 +737,22 @@ pub fn lag_watch_rule(p: &crate::sim::LagPreflight, step: usize, dt: f64) -> Opt
     })
 }
 
+/// SV301 for a `[mesh.sliding]` case, which refuses `solver.corrector_control = "adaptive"` (F-1276, ADR 1455 E4): the remedy is one
+/// more corrector or a smaller step. Every other case keeps the diagnostic as it is.
+pub fn sv301_remedy(mut d: RuleDiagnostic, case: &Case, n_correctors: usize) -> RuleDiagnostic {
+    if crate::sim::has_mesh_sliding(case) {
+        let more = n_correctors + 1;
+        d.message.truncate(d.message.find("Remedy:").unwrap_or(d.message.len()));
+        d.message += &format!(
+            "Remedy: set solver.n_correctors = {more} or a smaller solver.dt (the adaptive corrector count is not available with \
+             [mesh.sliding])"
+        );
+        d.path = "solver.n_correctors".into();
+        d.fix = Some(json!({"path": "solver.n_correctors", "value": more}));
+    }
+    d
+}
+
 /// Level of the computed setup rule SV302 (ADR 0172 D3): a wall-cell `aspect ratio x tan(non-orthogonality)` at or above it
 /// warns when `linear_upwind` is unlimited. It lies between ADR 0171's values for M1w15 (about 1 600, clean at 6 degrees) and
 /// M1w05 (about 6 900, diverged at 6 degrees); a judgement, not a fit.
@@ -911,7 +927,9 @@ impl SimFacts {
 /// mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
-    out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
+    if let Some(p) = &facts.lag {
+        out.extend(lag_preflight_rule(p).map(|d| sv301_remedy(d, case, p.n_correctors)));
+    }
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }

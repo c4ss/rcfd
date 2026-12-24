@@ -4029,6 +4029,46 @@ impl Simulation {
         self.lag_watch_solver().is_some()
     }
 
+    /// Largest Courant number of the last step while the watch of SV301 may look inside a step (F-1276, ADR 1455 E2): where SV301
+    /// applies, but not with `[mesh.overset]`, whose lag check looks at one corrector only.
+    pub fn lag_look_courant(&self) -> Option<f64> {
+        let s = self.lag_watch_solver().filter(|_| self.overset.is_none())?;
+        s.history.last().map(|h| h.courant)
+    }
+
+    /// [`step`](Self::step) with the pressure-lag estimate made inside it by `iterations` power iterations, on the matrices of the
+    /// step with the flux of a turning mesh (F-1276, ADR 1455 E1). The estimate changes no field. For a run with the conditions of
+    /// SV301, whose solver has no pressure-lag check of its own; the settings are put back and the record is taken out again.
+    pub(crate) fn step_with_lag_look(&mut self, iterations: usize) -> (StepSummary, Option<LagPreflight>) {
+        use rcfd_fv::pimple::{LagAction, LagCheck};
+        let Engine::Transient(s) = &mut self.engine else {
+            return (self.step(), None);
+        };
+        let kept = (s.lag_estimates.len(), s.lag_warnings.len());
+        let own = (s.settings.pressure_lag_check, s.settings.moving_mesh_lag);
+        let mut check = LagCheck::new(1, LagAction::Warn);
+        check.iterations = iterations;
+        (s.settings.pressure_lag_check, s.settings.moving_mesh_lag) = (Some(check), true);
+        let summary = self.step();
+        let Engine::Transient(s) = &mut self.engine else {
+            return (summary, None);
+        };
+        (s.settings.pressure_lag_check, s.settings.moving_mesh_lag) = own;
+        let w = s.lag_estimates.get(kept.0..).and_then(|e| e.last()).copied();
+        s.lag_estimates.truncate(kept.0);
+        s.lag_warnings.truncate(kept.1);
+        let n_correctors = s.settings.n_correctors;
+        let look = w.map(|w| LagPreflight {
+            rho: w.rho,
+            step: w.step,
+            cell: w.cell,
+            position: (self.geom.mesh.cell_centres().get(w.cell).copied()).unwrap_or([f64::NAN; 3]),
+            n_correctors,
+            iterations,
+        });
+        (summary, look)
+    }
+
     /// True for the steady incompressible `simple` / `simplec` solver with `solver.convection = "linear_upwind"` and no
     /// limiter (`solver.linear_upwind_limiter = "none"`): the set-up SV302 (ADR 0172 D3) and the guard hint (D4) apply.
     pub fn unlimited_linear_upwind(&self) -> bool {

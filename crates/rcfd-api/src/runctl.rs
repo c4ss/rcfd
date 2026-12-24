@@ -6,7 +6,7 @@
 //! See `docs/run-control.md`.
 
 use crate::case::{Case, Diagnostic};
-use crate::sim::Simulation;
+use crate::sim::{Simulation, StepSummary};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -221,6 +221,48 @@ pub struct LagWatch {
     stable: usize,
     evaluations: usize,
     steps: usize,
+    plan: LookPlan,
+}
+
+/// When the watch looks inside a step of the run (F-1276, ADR 1455 E2). With a fixed step the flow can still develop until two
+/// pressure correctors are too few; on a turning mesh only the estimate inside the step sees that.
+#[derive(Debug, Default, Clone)]
+pub struct LookPlan {
+    /// Steps since the first look, counted from 1, and the count at the last look.
+    since: usize,
+    last: usize,
+    courant: f64,
+    looks: usize,
+}
+
+impl LookPlan {
+    /// Courant number from which two correctors can be too few: the estimate stayed below 1 up to 5.3 (ADR 1455).
+    pub const COURANT: f64 = 4.0;
+    /// Growth of the Courant number since the last look that asks for the next one.
+    pub const GROWTH: f64 = 1.2;
+    /// Power iterations of a look.
+    pub const ITERATIONS: usize = 20;
+
+    /// Whether to look in the next step, after a step with the largest Courant number `courant`: at the first one of at least
+    /// [`Self::COURANT`], then when the steps since then have tripled or the number has grown by [`Self::GROWTH`]; at most 5 looks
+    /// and one more per 500 steps.
+    pub fn due(&mut self, courant: f64) -> bool {
+        if self.looks > 0 {
+            self.since += 1;
+        }
+        // a number that is not finite is the divergence guard's
+        if !courant.is_finite() || courant < Self::COURANT {
+            return false;
+        }
+        let grown = self.looks == 0 || self.since >= 3 * self.last || courant >= Self::GROWTH * self.courant;
+        if !grown || self.looks >= 5 + self.since / 500 {
+            return false;
+        }
+        self.since = self.since.max(1);
+        (self.last, self.courant) = (self.since, courant);
+        self.looks += 1;
+        true
+    }
 }
 
 /// Steps of a stable step before the watch looks at a changed step (ADR 0172 D1).
@@ -238,12 +280,35 @@ impl LagWatch {
             stable: 0,
             evaluations: 0,
             steps: 0,
+            plan: LookPlan::default(),
         }
     }
 
     /// Estimates made so far.
     pub fn evaluations(&self) -> usize {
         self.evaluations
+    }
+
+    /// Take the next step of the run, with a look inside it when one is due ([`LookPlan`]); the event body as from
+    /// [`observe`](Self::observe).
+    pub fn step(&mut self, sim: &mut Simulation) -> (StepSummary, Option<Value>) {
+        let courant = (self.active && !self.fired).then(|| sim.lag_look_courant()).flatten();
+        if !courant.is_some_and(|c| self.plan.due(c)) {
+            return (sim.step(), None);
+        }
+        let (summary, look) = sim.step_with_lag_look(LookPlan::ITERATIONS);
+        let dt = sim.last_step_dt().unwrap_or(f64::NAN);
+        (summary, look.and_then(|p| self.warn(sim, &p, self.steps + 1, dt)))
+    }
+
+    fn warn(&mut self, sim: &Simulation, p: &crate::sim::LagPreflight, step: usize, dt: f64) -> Option<Value> {
+        let d = crate::rules::lag_watch_rule(p, step, dt)?;
+        let d = crate::rules::sv301_remedy(d, &sim.case, p.n_correctors);
+        self.fired = true;
+        let mut w = crate::rules::warnings_json(std::slice::from_ref(&d));
+        let mut body = w.as_array_mut().and_then(|a| a.pop())?;
+        body["fix"] = d.fix.unwrap_or(Value::Null);
+        Some(body)
     }
 
     /// Call after each step. Returns the `warning` event body (`message`, `rule`, `path`, `category`, `fix`) the first time the
@@ -271,12 +336,7 @@ impl LagWatch {
         self.stable = 0;
         self.evaluations += 1;
         let p = sim.lag_estimate_next_step(crate::sim::LAG_PREFLIGHT_ITERATIONS)?;
-        let d = crate::rules::lag_watch_rule(&p, self.steps, dt)?;
-        self.fired = true;
-        let mut w = crate::rules::warnings_json(std::slice::from_ref(&d));
-        let mut body = w.as_array_mut().and_then(|a| a.pop())?;
-        body["fix"] = d.fix.unwrap_or(Value::Null);
-        Some(body)
+        self.warn(sim, &p, self.steps, dt)
     }
 }
 
@@ -444,7 +504,7 @@ pub fn drive(
         if opts.max_steps.is_some_and(|m| steps >= m) {
             break finish("step_limit", exit::OK, format!("{steps} steps taken"));
         }
-        let step = {
+        let (step, looked) = {
             let mut g = lock_sim(sim);
             if g.is_done() {
                 let (steady, conv) = (g.is_steady(), g.is_converged());
@@ -465,7 +525,7 @@ pub fn drive(
                     finish("not_converged", exit::NOT_CONVERGED, reason)
                 };
             }
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| g.step())) {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lag_watch.step(&mut g))) {
                 Ok(s) => s,
                 Err(_) => {
                     drop(g);
@@ -478,7 +538,7 @@ pub fn drive(
         for w in lock_sim(sim).take_runtime_warnings() {
             sink(&event("warning", &mut seq, t0.elapsed().as_secs_f64(), w));
         }
-        let lag_warning = lag_watch.observe(&lock_sim(sim));
+        let lag_warning = looked.or_else(|| lag_watch.observe(&lock_sim(sim)));
         if let Some(w) = lag_warning {
             sink(&event("warning", &mut seq, t0.elapsed().as_secs_f64(), w));
         }
