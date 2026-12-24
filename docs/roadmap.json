@@ -14820,10 +14820,9 @@
     "deps": [
       "F-1372"
     ],
-    "status": "partial",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Every overlay (popovers, dialogs, menus, command palette, confirmation of stop or delete, canvas panels of ADR 0803) is listed from the source with its ways of opening; for each, Escape, Tab and the key that confirms, sent in the same task as the opening and before the focus has moved, act on the overlay or are kept for it, and never act on the page behind it or on nothing; a confirmation that destroys something is never confirmed by the key that opened it; after closing, the page is not inert and the focus is back on the opener; one shared route instead of a repair per overlay where the code allows it. Forced orders as in F-1372, first shown to fail on the base where they do.",
-    "gap": "Enter pressed twice on \"Remove entry\" still removes it: the confirmation has the focus on Remove, and tests/e2e/settings.spec.ts:354 to :356 hold it so. The maintainer decides.",
-    "note": "ADR 1472, 2026-12-24, partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back."
+    "note": "ADR 1472, 2026-12-24, done. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), five other overlays give the focus back, and \"Remove entry\" asks with the focus on Keep, so Enter pressed twice removes nothing."
   },
   {
     "id": "F-1393",

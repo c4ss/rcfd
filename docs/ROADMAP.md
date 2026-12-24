@@ -1100,7 +1100,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-219 items: 145 done, 46 partly done, 28 not started.
+219 items: 146 done, 45 partly done, 28 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1963,11 +1963,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: none
   - acceptance: Every limit not stated here is registered in the ADR before the run. The cause of the lost focus in provenance.spec.ts (CI run 51486113861, the button "Provenance of lid_drag") is found by a test that forces the order. If a person can lose the focus that way, the app is repaired, not the test; if it is only the test's race, that is said, and the edit of the existing test is a question for the maintainer.
   - note: ADR 1463, 2026-12-24, done: an Escape pressed right after a provenance number was opened by Enter or a click was lost while the popover did not have the focus yet; the popover stayed open and kept the page inert, so the next number could not take the focus (CI run 51486113861). Such an opening now holds the Escape until the dialog has the focus, as Ctrl+I has done since ADR 0845. Forced orders fail on the base and pass 10 of 10 on the branch; all provenance specs pass unedited in 6 of 6 hosted ubuntu jobs (run 51514992439).
-- [~] **F-1381** No overlay of the Studio loses a key pressed right after it opens
+- [x] **F-1381** No overlay of the Studio loses a key pressed right after it opens
   - depends on: F-1372
   - acceptance: Every limit not stated here is registered in the ADR before the run. Every overlay (popovers, dialogs, menus, command palette, confirmation of stop or delete, canvas panels of ADR 0803) is listed from the source with its ways of opening; for each, Escape, Tab and the key that confirms, sent in the same task as the opening and before the focus has moved, act on the overlay or are kept for it, and never act on the page behind it or on nothing; a confirmation that destroys something is never confirmed by the key that opened it; after closing, the page is not inert and the focus is back on the opener; one shared route instead of a repair per overlay where the code allows it. Forced orders as in F-1372, first shown to fail on the base where they do.
-  - gap: Enter pressed twice on "Remove entry" still removes it: the confirmation has the focus on Remove, and tests/e2e/settings.spec.ts:354 to :356 hold it so. The maintainer decides.
-  - note: ADR 1472, 2026-12-24, partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back.
+  - note: ADR 1472, 2026-12-24, done. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), five other overlays give the focus back, and "Remove entry" asks with the focus on Keep, so Enter pressed twice removes nothing.
 - [~] **F-1382** The Studio's page does not stop for ever in the graphics lock while field views are replaced
   - depends on: none
   - acceptance: Every limit not stated here is registered in the ADR before the run. The order of calls that leads to the stop is found and forced by a test or a hosted repeat that hangs at a known rate on the base; with the repair, canvas-f977 on hosted ubuntu, the same machines and load as run 51519485643, has 0 hangs in at least 720 runs (the bound it proves is stated); no field view loses its picture or draws later than before by more than a registered amount; no existing test edited.
