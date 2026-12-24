@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test service_diverged_f1357 v5_the_state_and_its_event_change_together
+diff --git a/crates/rcfd-api/src/service.rs b/crates/rcfd-api/src/service.rs
+index 35c3a2809..b187aabcf 100644
+--- a/crates/rcfd-api/src/service.rs
++++ b/crates/rcfd-api/src/service.rs
+@@ -312,9 +312,10 @@ impl Session {
+     fn change(&self, events: &EventLog, state: RunState, kind: &str, data: Value) {
+         let mut g = lock(&self.ctl.state);
+         *g = state;
+-        events.emit(&self.id, kind, data);
+         drop(g);
+         self.ctl.cv.notify_all();
++        std::thread::sleep(Duration::from_millis(1));
++        events.emit(&self.id, kind, data);
+     }
+ 
+     /// Ends the run with the error `m`.
