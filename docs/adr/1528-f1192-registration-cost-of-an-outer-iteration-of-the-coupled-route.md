@@ -109,3 +109,54 @@ The estimate rested on ADR 1097's reading, taken over by the earlier attempt and
 ## Amendment 2 (2026-12-24): a profile before any further design
 
 Written before the run. **P0, recorded and not judged:** one hosted job runs C4 by the coupled route of the new code at 1 thread, with clocks written into a copy of `coupled.rs` on the gate branch only (nothing of it is committed here). It prints the seconds of the momentum blocks, of the continuity block, of the preconditioner's build and of GMRES; inside GMRES those of the operator, the ILU sweeps and the AMG cycle; the linear iterations of every outer iteration; the residuals of every outer iteration; and the entries of the AMG levels. The design that follows from it is registered in a further amendment before its code.
+
+## Addendum 2 (2026-12-24): P0, where the time goes
+
+Run 51637774796 (Intel Xeon Platinum 8573C). A first start, 51637488697, broke off in the script that writes the clocks into the copy (line ends) before anything was built; it measured nothing. C4 by the coupled route, 123 steps, the digest of T0, 38.36 s of wall time on 1 thread:
+
+| Part | s | Share |
+| --- | --- | --- |
+| momentum blocks | 0.56 | 1.4 % |
+| continuity block (with D1) | 2.72 | 7.1 % |
+| preconditioner (with D2) | 0.32 | 0.8 % |
+| **GMRES** | **34.04** | **88.7 %** |
+| of it: AMG cycle | 17.33 | 45 % |
+| of it: ILU sweeps and gradient | 5.67 | 15 % |
+| of it: operator | 3.72 | 9.7 % |
+| of it: divergence rows | 1.03 | 2.7 % |
+| of it: the rest, mostly orthogonalisation | 6.3 | 16 % |
+
+An outer iteration needs 14 to 100 linear iterations up to step 50 and 101 to 104 from there on, whether the preconditioner is fresh or not. The Schur hierarchy has 4 levels and 2.3 times the entries of its first. From about step 45 the outer residual falls by a steady factor of 0.86 a step: the Picard iteration, not the linear solve, sets the count. In step 2 the solve with the kept preconditioner stopped at 400 iterations unconverged, and the rule of amendment 1 built it anew.
+
+## Amendment 3 (2026-12-24): Anderson acceleration of the outer iteration (D4)
+
+Written before the code and before any run of it. "Not covered" said that the number of outer iterations is not lowered. P0 shows that this is what has to happen, and the item's title names it. No limit changes.
+
+**D4.** One outer iteration of the coupled route is a map `G` from the state `x = (u, p, phi)` to a new one, and it converges linearly with one slow mode. Anderson acceleration of depth `m` replaces the new state `G(x_k)` by the combination, with coefficients of sum 1, of the last `m + 1` values of `G` whose combined residual `G(x_j) - x_j` is smallest. Source, read for this amendment: S. Pollock, L. G. Rebholz, M. Xiao, "Anderson-accelerated convergence of Picard iterations for incompressible Navier-Stokes equations", arXiv:1810.08494v1 (2018), Algorithm 2.2, section 4 and section 5 with tables 5.1 to 5.4. There `G` is the Picard linearisation of the steady equations, as here.
+
+- *Fixed point.* At a fixed point every residual is zero and the combination returns the state. The coefficients have sum 1, so prescribed boundary fluxes stay, and a combination of fluxes that satisfy continuity satisfies it. `p` and `phi` take the coefficients found for `u`.
+- *Norm.* That of the velocity, as in the paper; here the volume-weighted L2 norm, the paper uses its gradient's.
+- *Depth.* **`m = 4`**, the depth with the lowest convergence rate at each of the three Reynolds numbers of the paper's table 5.2. It is not searched for here. The paper calls `m = 3` more stable and suspects its minimiser (`fminsearch`) for that; here the least-squares problem is solved directly.
+- *Least squares.* In differences of successive residuals, by modified Gram-Schmidt from the newest to the oldest. A difference of which less than 1e-6 of its norm is left is dropped, since rounding alone would then fix its coefficient to no more than about ten digits.
+- *Safeguard.* If the residual norm is more than twice that of the step before, the history is dropped and the step is a plain Picard step. The theory (theorem 2.4) holds only near the solution; a residual that grows has left that range.
+- *Where.* Only with `segregated` set. New public field `CoupledSolver::acceleration_depth: usize`, 4 by default; 0 gives D1 and D2 alone. Without `segregated` it is not read.
+
+**Estimate.** Plain Picard has the rate 0.86. The paper's gains at `m = 4` of 0.77 to 0.80 give about 0.67; half of the 123 steps are before the steady range and gain less. About 50 steps of about 80 linear iterations, 4000 in place of about 11 000: with the 3.6 s outside GMRES reduced in proportion, a ratio of about 0.38 of the old route.
+
+**New row, and the limit of A3 as it was:**
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| V2 | D4 | the two cases of V1: `m(depth 4, depth 0)` where they stop; in the step channel the outer iterations until both residuals are below 1e-8, depth 4 against depth 0 | `<= 1e-8`; fewer | tolerance table, two routes; D4 | 1e-11; 0.7 | 1000; 1.4 | code verification |
+
+V1 now compares kept and rebuilt preconditioners at depth 4, as the route runs.
+
+**New mutation MU4:** the combination has the wrong sign. It must be caught by V2.
+
+**T1, a second trial run like T0, recorded and not judged.** If it gives a ratio above 0.45 the design goes on by another amendment; otherwise the three jobs of A3 follow with the code of T1.
+
+**Reading for the decision rule.** T0 missed the limit, and the design was changed because of it. A3 itself is not amended: its set-up, limit and jobs are those of the registration. The results name this history beside the decision.
+
+## Sources read (2026-12-24)
+
+arXiv:1810.08494v1, from the PDF at `https://arxiv.org/pdf/1810.08494`: the introduction, section 2 with Algorithm 2.2 and theorem 2.4, the head of section 4, section 5. No other source is used.
