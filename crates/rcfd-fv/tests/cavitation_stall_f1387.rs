@@ -251,3 +251,38 @@ fn recorded_switches_and_twenty_steps() {
         spread(&a.p, &b.p)
     );
 }
+
+#[test]
+#[ignore = "record of ADR 1493 amendment 1 (G1): the cells of the stall at steps 5 and 15, and 20 steps with a band of 1e-7 Pa"]
+fn g1_the_second_stall_and_the_narrow_band() {
+    let mut s = run(0, |s| s.cavitation_band_law = true);
+    for step in 1..=15 {
+        s.step(venturi::DT).unwrap();
+        if step != 5 && step != 15 {
+            continue;
+        }
+        let r = *correctors(&s).last().unwrap();
+        for c in &r[r.len() - 4..] {
+            println!(
+                "G1 step {step}, re-linearisation {}: difference {:.3e}, {} cells",
+                c.iteration,
+                c.disc,
+                c.above.len()
+            );
+            let mut worst = c.above.clone();
+            worst.sort_by(|a, b| (b.source - b.exact).abs().total_cmp(&(a.source - a.exact).abs()));
+            println!("  held among them {}", worst.iter().filter(|x| x.held).count());
+            for x in worst.iter().take(4) {
+                println!(
+                    "  cell {} (column {}, row {}): alpha_v {:.6e}, p - p_sat {:.6e} Pa, linearised {:.6e}, exact {:.6e}, bounds {:.6e} to {:.3e}, held {}",
+                    x.cell, x.cell % 345, x.cell / 345, x.alpha_v, x.pressure - venturi::P_SAT, x.source, x.exact, x.bounds.0, x.bounds.1, x.held
+                );
+            }
+        }
+    }
+    let mut s = run(0, |s| s.cavitation_band = 1e-7);
+    for step in 1..=20 {
+        s.step(venturi::DT).unwrap();
+        println!("band 1e-7, step {step}: {:?}", ends(&s));
+    }
+}

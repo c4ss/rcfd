@@ -76,3 +76,7 @@ With switch B the coupling ends below the cap in 18 of the 20 recorded steps. At
 | G1 | switch B, the last corrector of steps 5 and 15: the cells above the tolerance in the last 4 re-linearisations with pressure, sources, bounds and the held mark | in both steps the cells above the tolerance change between held and free from one re-linearisation to the next, or lie on opposite sides of the edge of the held range |
 
 Also recorded: 20 steps with a band of 1e-7 Pa and no switch B, which ended each corrector of step 2 against the square root itself.
+
+## Amendment 2 (2026-12-24): G1 prints the worst cells
+
+The first run of G1 printed the first six cells by number, which show a cycle of two re-linearisations but no cell that is held, so it cannot decide the guess. The record now prints the four cells with the largest difference and the number of held cells. G1's rule is unchanged. The runs with the band of 1e-7 Pa stand.
