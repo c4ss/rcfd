@@ -1231,7 +1231,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md) | F-1406 registration: a planted fault counts only when its own test failed | REGISTERED | 2026-12-24 | 2 | F-1406 | done |
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 
-## Records with no item in the file name (282)
+## Records with no item in the file name (283)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1517,3 +1517,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1306](1306-approved-edits-registration-held-test-golden-and-description-edits.md) | registration: the held edits of existing tests, goldens and descriptions that the maintainer approved on 2026-12-22 (F-1070, F-1076, F-1111, F-1072, F-1075, F-1117, F-1247, F-1248, F-1067, F-565, F-1119) | REGISTERED | 2026-12-22 | 1 | F-565, F-1072, F-1075, F-1076, F-1111, F-1117 |
 | [1314](1314-approved-edits-registration-motion-keys-and-the-new-codes-in-the-tool-text.md) | registration: the held motion keys on the merged code, and VC261 to VC265 and CP007 in the tool text (F-1070, F-1067, F-1118, F-1074) | REGISTERED | 2026-12-22 | 1 | F-1067, F-1070, F-1253 |
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
+| [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 |  |
