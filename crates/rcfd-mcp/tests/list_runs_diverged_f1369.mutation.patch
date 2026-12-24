@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test list_runs_diverged_f1369 l2_records_written_by_hand
+diff --git a/crates/rcfd-workspace/src/queries.rs b/crates/rcfd-workspace/src/queries.rs
+index 2d28ecf82..e710a6b4c 100644
+--- a/crates/rcfd-workspace/src/queries.rs
++++ b/crates/rcfd-workspace/src/queries.rs
+@@ -55,7 +55,7 @@ fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
+         if let Some(r) = v.get("reports").filter(|r| r.is_object()) {
+             s.metrics = rcfd_project::records::metrics_from_json(r);
+         }
+-        diverged = s.state == RunState::Failed && v["solver_finish"]["state"] == "diverged";
++        diverged = v["solver_finish"]["state"] == "diverged";
+     }
+     (s, diverged)
+ }

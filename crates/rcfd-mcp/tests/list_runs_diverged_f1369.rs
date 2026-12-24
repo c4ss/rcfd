@@ -145,6 +145,6 @@ fn l2_records_written_by_hand() {
     let listed = rows(&dir);
     assert_eq!(listed.len(), 6);
     for (id, state, said) in listed {
-        assert_eq!(said, (id == yes).then(|| json!(true)), "{id} {state}");
+        assert_eq!(said, (id == yes).then_some(json!(true)), "{id} {state}");
     }
 }
