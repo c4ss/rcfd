@@ -1511,7 +1511,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 |  |
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 |  |
 | [1493](1493-f1387-registration-stall-of-the-cavitation-coupling.md) | F-1387 registration: why the cavitation coupling stops at its cap on the wedge venturi | REGISTERED | 2026-12-24 | 1 |  |
-| [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 0 |  |
+| [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 |  |
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 |  |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 |  |
 | [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 1 |  |

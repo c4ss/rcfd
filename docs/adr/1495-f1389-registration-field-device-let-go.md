@@ -72,3 +72,33 @@ With `state` of the render loop set to undefined where the renderer is released,
 What is kept for 100 000 cells is about 1 to 2 MB, against the 20 MB of the decision rule. Besides, three.js destroys the device when its renderer is released (`WebGPUBackend.dispose`), so what stays is the page's objects and not the memory of the graphics card; read in the source, not measured. **So nothing in the Studio is changed**, by the rule of amendment 1.
 
 The guard: `tests/e2e/field-devices-f1389.spec.ts` with V2, V3 and V4 as registered, at every change. Its mutation makes the field view keep each of its renderers.
+
+## Addendum: results (2026-12-24)
+
+Hosted run 51616198074 (gate commit 6f5331a17; 3 rounds on Ubuntu and on Windows, Chromium's software adapter).
+
+| Check | Result |
+|---|---|
+| V1 | met: one holder, the variable `state` of the render loop of `@react-three/fiber` 9.8.2; cut, no device is left (amendment 2) |
+| V2 | met: 1 device of a field view left after every change, 6 of 6 rounds; 10 or 11 made. The one is explained by V1 |
+| V3 | met: 0 devices of plots left |
+| V4 | met: 0.29 MB for each change after the second (limit 1) |
+| V5 | nothing of the application is changed; the Studio's jobs run on the pull request |
+| V6 | R5d, R5e, R5f and R8 passed on both systems |
+| V7 | caught: with the mutation 2 devices are left after change 2 and 10 after change 10 |
+| V8 | `npm run typecheck` passed; the Studio's jobs run on the pull request |
+
+**So the item's question is answered:** the devices do not add up. The one that stays belongs to the view drawn last and goes when another view draws. It holds about 1 to 2 MB of the page for 100 000 cells, and its device has been destroyed.
+
+**Not proven.** A real graphics card under Windows; the heap still grew by about 0.2 MB for each of the last changes, so whether it levels off after more than ten is not known.
+
+Size (actual): done if the pull request's Studio jobs pass; 1 session; 4 hosted runs; none on this machine.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status: done
+> ADR 1495, 2026-12-24, status: done. After ten changes of the workspace at most one device of a field view is left, held by the render loop of @react-three/fiber until another view draws; it does not add up, and a test holds it. Nothing in the Studio is changed.
