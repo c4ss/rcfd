@@ -108,3 +108,30 @@ Everything named in ADR 1413 as not covered; mesh M of the passage at rest with 
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-24): three more runs, written after the registered runs and before these
+
+All registered runs are made; their results come in addendum 1. The chain came to rest after round 6. No limit is changed. Three runs are added, because `room/fine` answered a question other than the one that was asked:
+
+| | last room of the chain | `room/fine` | `room/fine` of ADR 1413 | `room/1` of ADR 1413 |
+|---|---|---|---|---|
+| Started from | the room before it | rest | rest | rest |
+| Pressure at the edge of the jet | -1.39 Pa | -5.77 Pa | -1.49 Pa | -5.94 Pa |
+| Largest axial speed 0.1 m behind the fan | 2.84 m/s | none forwards | 2.87 m/s | none forwards |
+
+Read from the saved fields. In the first and third the air leaves as a **free jet**. In the second and fourth it turns outwards within about 50 mm and leaves along the wall that the fan sits in, a **wall jet**. So the difference between `room/fine` and the last room is that of two flows, not that of two meshes.
+
+| Run | What | Asks |
+|---|---|---|
+| `room/fine/free` | the finer room, the same profile, started from the saved free jet of `room/fine` of ADR 1413 | the change by the mesh within one flow |
+| `exit/fine/free` | the passage, one relaxed round with that room, from `exit/6` | the same in the static rise |
+| `room/rest` | the last room, same mesh and same profile, started from rest | does the start alone decide which flow comes |
+
+Each is made once, with the ends of runs registered above.
+
+| id / check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| V3 `room/fine/free` against the last room: mean pressure of the jet; `exit/fine/free` against `exit/6`: static rise, torque | stated; "matters" (0.98 Pa) or not | V1, V2 | +-0.2 Pa; +-0.3 Pa; no | none | solution verification |
+| V4 the flow in `room/rest` and `room/fine/free`: free jet if the largest axial speed at 0.1 m is above 1 m/s, wall jet if it is below 0.5 m/s | stated | this amendment | wall jet; free jet | none | solution verification |
+
+If `room/rest` is a wall jet, the room has two steady flows at one profile on one mesh, and every number at rest is that of the free jet only. If it is a free jet, the finer mesh (or the start on it) makes the other flow, and that is said. In both cases the page names it.
