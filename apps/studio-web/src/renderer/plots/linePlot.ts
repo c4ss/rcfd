@@ -12,6 +12,12 @@
 // residual of 1e-320, an abscissa of 1e9 s with steps of 1e-3 s), the buffers hold coordinates in a frame: (v - origin)
 // / span, with the origin and span of what was drawn when the frame was set. When the data outgrows the frame a
 // thousandfold, the frame is set again and every segment is written again from the f64 samples.
+//
+// F-1364 (ADR 1447, G21): a line's shader is made before its first draw and not in it. three's `render()` builds the
+// shader of a material it has not met in one piece and then waits for the graphics process to link it, 110 to 250 ms of
+// the window's thread on a machine without a GPU. So a draw that meets a new material first has three make it with
+// `compileAsync`, which gives the window a frame between pieces and asks for the link without waiting, and draws after.
+// The first time, an empty scene is drawn meanwhile: it makes the output pass, which `compileAsync` leaves out.
 import { Color, InstancedInterleavedBuffer, InterleavedBufferAttribute, Line2NodeMaterial, OrthographicCamera, Scene, WebGPURenderer } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
@@ -97,6 +103,12 @@ export class LinePlot {
   private frame: Frame | null = null;
   private frameId = 0;
   private disposed = false;
+  /** F-1364: the materials whose shaders are made (or that `render()` shall make, after a failed `prepare`). */
+  private readonly made = new WeakSet<Line2NodeMaterial>();
+  /** F-1364: the running `prepare`, or null. */
+  private preparing: Promise<void> | null = null;
+  /** F-1364: the output pass has been made. */
+  private outputMade = false;
   /** F-818: stops following the theme. */
   private unTheme: (() => void) | null = null;
   /** Times the frame was set (for the dev route and the tests). */
@@ -193,22 +205,45 @@ export class LinePlot {
     this.updateCamera();
   }
 
-  /** Draws at the next animation frame (several requests in one frame draw once). */
+  /**
+   * Draws at the next animation frame (several requests in one frame draw once); with a line whose shader is not made
+   * yet, once it is made (F-1364). Requests meanwhile are met by that draw, which shows what there is then.
+   */
   requestDraw(): void {
-    if (this.frameId || this.disposed) return;
+    if (this.frameId || this.preparing || this.disposed) return;
     const t0 = performance.now();
     this.frameId = requestAnimationFrame(() => {
       this.frameId = 0;
-      if (!this.renderer || this.disposed) return;
-      this.updateDistances();
-      const t1 = performance.now();
-      this.renderer.render(this.scene, this.camera);
-      this.lastDrawMs = performance.now() - t0;
-      // for the dev route and the measurement script: request to drawn, and the render call alone
-      this.canvas.dataset['drawMs'] = hundredths(this.lastDrawMs);
-      this.canvas.dataset['renderMs'] = hundredths(performance.now() - t1);
-      this.canvas.dataset['segments'] = String([...this.tracks.values()].reduce((a, t) => a + t.count, 0));
+      this.draw(t0);
     });
+  }
+
+  /** F-1364: draws, and resolves when the lines there are now have been drawn. */
+  async drawn(): Promise<void> {
+    if (!this.renderer) return;
+    this.preparing ??= this.prepare(this.renderer).finally(() => (this.preparing = null));
+    await this.preparing;
+    this.draw(performance.now());
+  }
+
+  /** Draws now, or makes the shaders that are missing and draws then. `t0`: when the draw was asked for. */
+  private draw(t0: number): void {
+    if (!this.renderer || this.disposed) return;
+    if ([...this.tracks.values()].some((t) => !this.made.has(t.material))) {
+      this.preparing = this.prepare(this.renderer).then(() => {
+        this.preparing = null;
+        this.draw(t0);
+      });
+      return;
+    }
+    this.updateDistances();
+    const t1 = performance.now();
+    this.renderer.render(this.scene, this.camera);
+    this.lastDrawMs = performance.now() - t0;
+    // for the dev route and the measurement script: request to drawn, and the render call alone
+    this.canvas.dataset['drawMs'] = hundredths(this.lastDrawMs);
+    this.canvas.dataset['renderMs'] = hundredths(performance.now() - t1);
+    this.canvas.dataset['segments'] = String([...this.tracks.values()].reduce((a, t) => a + t.count, 0));
   }
 
   dispose(): void {
@@ -217,11 +252,41 @@ export class LinePlot {
     this.unTheme = null;
     if (this.frameId) cancelAnimationFrame(this.frameId);
     for (const name of [...this.tracks.keys()]) this.drop(name);
-    this.renderer?.dispose();
+    if (this.renderer) this.free(this.renderer);
     this.renderer = null;
   }
 
   // ---- internals
+
+  /**
+   * Disposes of `x`, once a running `prepare` has ended: three asks a program for its state every frame until it is
+   * complete, and one that was deleted meanwhile never is.
+   */
+  private free(x: { dispose(): void }): void {
+    if (this.preparing) void this.preparing.then(() => x.dispose());
+    else x.dispose();
+  }
+
+  /** F-1364: makes the shaders of the lines there are now, in pieces. Never rejects: what fails here `render()` makes. */
+  private async prepare(r: WebGPURenderer): Promise<void> {
+    const materials = [...this.tracks.values()].map((t) => t.material);
+    let failed = false;
+    const lines = r.compileAsync(this.scene, this.camera).catch(() => (failed = true));
+    if (!this.outputMade) {
+      // the output pass, in the compilation's first pause: no line is being linked yet, so nothing is waited for but it
+      this.outputMade = true;
+      await new Promise((next) => setTimeout(next));
+      try {
+        if (!this.disposed) r.render(new Scene(), this.camera);
+      } catch {
+        failed = true;
+      }
+    }
+    await lines;
+    // the draw then makes them in one piece, as without this, and from nothing: no half-made program is kept
+    if (failed) for (const m of materials) m.dispose();
+    for (const m of materials) this.made.add(m);
+  }
 
   /** No frame yet, or the data reaches a thousand frame spans away from the frame, or spans a thousandth of it. */
   private needsFrame(e: Extent): boolean {
@@ -316,8 +381,8 @@ export class LinePlot {
     const t = this.tracks.get(name);
     if (!t) return;
     this.scene.remove(t.mesh);
-    t.geometry.dispose();
-    t.material.dispose();
+    this.free(t.geometry);
+    this.free(t.material);
     this.tracks.delete(name);
   }
 
@@ -351,7 +416,7 @@ export class LinePlot {
     const old = t.geometry;
     t.geometry = geometry;
     t.mesh.geometry = geometry;
-    if (old !== geometry) old.dispose();
+    if (old !== geometry) this.free(old);
   }
 
   /** Turns the samples of `t.data` after `t.synced` into segments, in frame coordinates. */
