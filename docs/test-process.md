@@ -474,9 +474,9 @@ The `Full gate` workflow (`.github/workflows/gate.yml`) runs every day at 02:00 
 finds the last run on `main` whose job `full gate, windows-latest` passed (read-only API calls). A scheduled run whose commit is
 that run's commit is skipped. If the query fails, the gate runs. A run started by hand always runs. The gate checks the same
 things as before: fmt, clippy, then `scripts/gate_test.py` and the doc-tests. The only difference is that fmt runs package by
-package (`cargo fmt -p <package> -- --check` for each workspace member). `cargo fmt --all` hands every target's root file to one
-`rustfmt` process. Since November 2026 that command line is longer than the Windows limit of 32767 characters, and it fails with
-os error 206. The same happens on the local machine.
+package and in batches (`python scripts/fmt_check.py <package>` for each workspace member). `cargo fmt --all` hands every target's
+root file to one `rustfmt` process. Since November 2026 that command line is longer than the Windows limit of 32767 characters, and
+it fails with os error 206; since December 2026 `cargo fmt -p rcfd-api` alone does (ADR 1461). The same happens on the local machine.
 
 Two more steps belong to the feature-gated tests (ADR 0681). The test file `crates/rcfd-project/tests/edit_lock_f755.rs` (ADR
 0676) is compiled only with the feature `test-hooks`, so the workspace step builds it as an empty binary. The step **feature
