@@ -61,3 +61,52 @@ Rotational pairs and the fractional step (ADR 0687 checked the term there, not t
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-24, after the runs): the kinds of two rows
+
+In the words of rule 14; no check and no limit changes.
+
+| Id | Kind |
+| --- | --- |
+| D1 | validation |
+| D4 | code verification |
+
+## Addendum 1 (2026-12-24): results
+
+One run of each check, at the first commit of the test, no amendment of a check (amendment 1 names the kinds of two rows).
+
+| Id | Result | |
+| --- | --- | --- |
+| D1 | 1.743 with one outer iteration, 1.492 with three | met |
+| D2 | (a) time term on the periodic faces **1.998**; (b) time term on no face 1.355; (c), (d), (e) 1.492 each | met |
+| D3 | 1.992, 1.998, 1.987, 1.998 (`nu` 1e-5: one and three iterations to 0.25, then to 0.5); 2.007, 1.998, 1.999, 1.999 (`nu` 1e-3) | met |
+| D4 | as it is 2.42e-2; with the term 2.04e-14 | met |
+| D5 | 1.001 and 1.007 | met |
+| Z1 | no library line changed; the three test files named, unedited: 0 failed | met |
+| Q | clippy clean on `rcfd-fv` with all targets, format 0 differences, `docs_site` 2 of 2, all 614 mutation patches apply; the proposal check says only that F-1391 is not yet in the roadmap of this branch; `process_report.py --check` names only the generated `docs/adr/index.md`, which is the lead's | met |
+
+| Mutation (both committed) | Caught by |
+| --- | --- |
+| 1 the term at half its size | D4, 2.18e-2 against 1e-10 |
+| 2 the older time level left out | D4, 0.291 against 1e-10 |
+
+**By clause.** A2: D1 shows the fall, D2 (a) that the missing term alone makes it. D2 (b) agrees: without the term anywhere the order falls further. A3: corrected by an option the library has had since ADR 0675, to at least 1.987; the docs name cause and setting. A4: no library line changed.
+
+**Beyond the checks** (scratch, one run each, no limits):
+
+- **The seam shows with the default settings too, and smaller steps do not remove it.** The measure of D4 with one outer iteration and 16, 32, 128 and 512 steps: with `central_implicit` 0.021, 0.024, 0.026, 0.027; with the default BDF2 0.0071, 0.0083, 0.0093, 0.0095; with Euler 0.0059, 0.0075, 0.0090, 0.0095; the largest speed is 1.5. With the term at most 2.4e-13 in all of them. So it is an error of the periodic faces on this mesh, not only of the order.
+- **It does not explain the miss of [ADR 1182](1182-f207-registration-decaying-isotropic-turbulence-against-comte-bellot-corrsin.md).** That run with the term has an energy of +14.8 % at tU0/M 98 where the record has +14.9 %; with the term and `central_implicit` +13.1 %, where ADR 1471 had +13.4 % with `central_implicit` alone.
+
+**Not shown.** Meshes that are not uniform, with a different coefficient on the two sides of the seam; rotational pairs; moving and sliding meshes, which do not read the option; flows with walls and a seam, such as the channel LES of ADR 1496, which runs without the term as registered. How the size of the seam's error falls with the cell size.
+
+Size, actual: done; 0 further registrations, 0 amendments; 0 heavy runs; 0 questions; bytes read not measured
+
+### For the lead: roadmap entries
+
+> F-1391 done: the order in time of BDF2 falls on a periodic box because the periodic faces lack the old-difference term of the Rhie-Chow flux that every internal face carries. Switched alone, PimpleSettings::coupled_ddt_correction (F-754, in the library since ADR 0675) brings the last order with solver.central_implicit from 1.49 to 2.00; in eight combinations of viscosity, time and outer iterations it is at least 1.987 (limit 1.9). The step-consistent face coefficient, four correctors and the extrapolated partner value change nothing. The seam shows in the flow without the term, by up to 2.4e-2 on a largest speed of 1.5, and to 2e-14 with it. By scratch runs it shows with the default settings too (about 0.01) and does not go away with smaller steps; the decaying turbulence of ADR 1182 hardly feels it (+14.8 instead of +14.9 percent). No library change; the docs name cause and setting. The setting has no key in a case file. Two of two mutations caught.
+
+> New item, deps F-1391: A case key for the Rhie-Chow time term on periodic faces. Acceptance: Every limit not stated here is registered in the ADR before the run. An optional key of [solver], absent by default, switches on PimpleSettings::coupled_ddt_correction for the transient piso and pimple solvers; a case with it gives the bits of the library run, and the settings that do not read it (moving and sliding meshes, the fractional step without its consistent form, steady, compressible and VOF runs) give located errors. The case schema page says when to use it. On a periodic case with a wall-normal grading the order in time and the flow's independence of the place of the seam are measured with and without it. A case without the key keeps its bits, its hash and its schema apart from the new row.
+
+## Open questions for the maintainer after the work
+
+None. Whether the term should become the default is the question the maintainer has held since 2026-11-18 for the fractional step (the default change moves existing results); the two measurements above are new evidence for it.
