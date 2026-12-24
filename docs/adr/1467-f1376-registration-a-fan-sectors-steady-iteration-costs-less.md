@@ -87,3 +87,18 @@ MA the sum starts from the first term and the dense row takes a factor that is n
 ## Not covered
 
 Runners other than Windows; more than 4 threads; meshes above 121 572 cells, though the maintainer's fine meshes are larger; the number of iterations a run needs; the start of a run (20 to 34 s for M, 8 to 14 s of it the wall distance); the maintainer's own fan, which no agent has.
+
+## Amendment 1 (2026-12-24): D1 as it is built, and its two mutations
+
+Written after the code and after a first run of L1 and L2, and before G1, N1, B2, R1, V1 and every mutation. No limit and no check changes.
+
+D1 is built in another way than the text above says, still with each entry's terms added in the order of before. Loops tried on the matrices of M showed that the set of bits for every term and the dense rows save little; what costs is the test of each term for a new column, the sort, and lists that grow.
+
+- **A product whose rows have 512 terms or more on average**: a sum for every column. An unused one is -0, and each term is added as `a * b + 0`. Such a term is never -0, nor is a sum of such terms, so a sum that is still -0 has had no term; and the sum has the bits of one that starts at +0. The columns are then read off in order, only in the groups of 8 or more columns that the right factor's rows fill. No test of a term, no sort.
+- **Any other product**: the sums stand in the order in which their columns are met, and the columns are sorted.
+- There is no limit of 2048 columns, no dense row and no other route for a factor that is not finite. A right factor of more columns than 32 bits number is refused with a message; such a matrix would need more than 32 GB for one list of the old loop.
+- On one thread the rows are written to the result directly and not joined from blocks.
+
+D2: the prolongator's row takes its sums in the order its columns are met and sorts these; the filtered values use the pattern of the matrix itself, so no copy of the pattern is made.
+
+**Mutations MA and MB** are therefore: MA the term is added without the `+ 0` (a product that is -0 leaves its column unused): L1. MB the groups of a row leave out its last word: L1. The others stay.

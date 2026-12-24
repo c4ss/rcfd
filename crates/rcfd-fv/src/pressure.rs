@@ -64,7 +64,7 @@ fn same_bits(x: &[f64], y: &[f64]) -> bool {
     x.len() == y.len() && x.iter().zip(y).all(|(a, b)| a.to_bits() == b.to_bits())
 }
 
-fn same_ldu(x: &LduMatrix, y: &LduMatrix) -> bool {
+pub(crate) fn same_ldu(x: &LduMatrix, y: &LduMatrix) -> bool {
     let (ax, ay) = (&x.addr, &y.addr);
     (Arc::ptr_eq(ax, ay) || (ax.n == ay.n && ax.lower == ay.lower && ax.upper == ay.upper))
         && same_bits(&x.diag, &y.diag)

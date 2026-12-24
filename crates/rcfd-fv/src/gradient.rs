@@ -171,6 +171,42 @@ pub fn least_squares_partner(
     (0..n).map(|c| solve_masked(mat[c], rhs[c], geom.active)).collect()
 }
 
+/// [`least_squares`] in the cells `at` only, one gradient for each of them in their order, with its bits (F-1376, ADR 1467 D3).
+pub fn least_squares_at(geom: &FvGeometry, cells: &[f64], bvals: &[f64], at: &[usize]) -> Vec<Vec3> {
+    let mesh = &geom.mesh;
+    let (own, nei) = (mesh.owner(), mesh.neighbour());
+    let mut faces = Vec::new();
+    at.iter()
+        .map(|&c| {
+            let (mut mat, mut rhs) = ([[0.0; 3]; 3], [0.0; 3]);
+            // the faces in ascending order, in which the loop over the whole mesh adds them
+            faces.clear();
+            faces.extend_from_slice(mesh.cell_faces(c));
+            faces.sort_unstable();
+            for &f in &faces {
+                let (dr, dphi) = if f >= geom.n_internal {
+                    if geom.empty[f] {
+                        continue;
+                    }
+                    (geom.delta[f], bvals[f - geom.n_internal] - cells[c])
+                } else if own[f] == c {
+                    (geom.delta[f], cells[nei[f]] - cells[c])
+                } else {
+                    (vec3::scale(geom.delta[f], -1.0), cells[own[f]] - cells[c])
+                };
+                let w = 1.0 / vec3::dot(dr, dr);
+                for i in 0..3 {
+                    for j in 0..3 {
+                        mat[i][j] += w * dr[i] * dr[j];
+                    }
+                    rhs[i] += w * dr[i] * dphi;
+                }
+            }
+            solve_masked(mat, rhs, geom.active)
+        })
+        .collect()
+}
+
 /// The weighted least-squares fit of [`least_squares`] applied to given increments instead of the differences of a cell field
 /// (ADR 0193 V2-c): `internal[f]` is the increment from the owner to the neighbour of internal face `f`, `boundary[f - n_internal]`
 /// the increment from the owner centre to the boundary face centre (faces on empty patches are skipped). With the plain differences
