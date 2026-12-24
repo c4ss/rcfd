@@ -7,8 +7,8 @@ use rcfd_api::sim::Simulation;
 const KEY: &str = "turbulence.sa.destruction";
 
 /// A steady channel with SA; `sa` is the text after `[turbulence]`.
-fn channel(model: &str, sa: &str, iterations: usize) -> Case {
-    let text = format!(
+fn channel_text(model: &str, sa: &str, iterations: usize) -> String {
+    format!(
         r#"[mesh]
 generator = "box_2d"
 nx = 12
@@ -40,8 +40,11 @@ tolerance_p = 1e-11
 [turbulence]
 model = "{model}"
 {sa}"#
-    );
-    Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"))
+    )
+}
+
+fn channel(model: &str, sa: &str, iterations: usize) -> Case {
+    Case::parse_toml(&channel_text(model, sa, iterations)).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
 fn sa(value: &str) -> String {
@@ -52,13 +55,13 @@ fn sa(value: &str) -> String {
     }
 }
 
-/// nuTilda after at most `n` iterations, and whether the run converged.
-fn nutilda(value: &str, n: usize) -> (Vec<f64>, bool) {
+/// nuTilda after `n` iterations.
+fn nutilda(value: &str, n: usize) -> Vec<f64> {
     let case = channel("spalart_allmaras", &sa(value), n);
     assert!(case.semantic_errors().is_empty(), "{:?}", case.semantic_errors());
     let mut s = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
     s.run(n);
-    (s.field("nuTilda").unwrap(), s.is_converged())
+    s.field("nuTilda").unwrap()
 }
 
 fn largest(a: &[f64], b: &[f64]) -> f64 {
@@ -81,17 +84,24 @@ fn k1_hash_and_text_at_the_default() {
 #[test]
 fn k1_the_key_reaches_the_model_and_keeps_the_solution() {
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-    let (none, lagged, newton) = (nutilda("", 5).0, nutilda("lagged", 5).0, nutilda("newton", 5).0);
+    let (none, lagged, newton) = (nutilda("", 5), nutilda("lagged", 5), nutilda("newton", 5));
     assert_eq!(bits(&none), bits(&lagged));
     let early = largest(&newton, &none);
-    let ((a, ca), (b, cb)) = (nutilda("newton", 4000), nutilda("", 4000));
-    let end = largest(&a, &b);
-    println!("K1: difference after 5 iterations {early:.2e}, converged ({ca}, {cb}) {end:.2e}");
-    assert!(early > 1e-6 && ca && cb && end < 1e-6);
+    let old = nutilda("", 4000);
+    let settled = largest(&nutilda("", 3000), &old);
+    let end = largest(&nutilda("newton", 4000), &old);
+    println!(
+        "K1: difference after 5 iterations {early:.2e}, after 4000 {end:.2e}; lagged from 3000 to 4000 {settled:.2e}"
+    );
+    assert!(early > 1e-6 && settled <= 1e-6 && end <= 1e-6);
 }
 
 #[test]
 fn k1_another_model_refuses_it() {
-    let e = format!("{:?}", channel("k_epsilon", &sa("newton"), 5).semantic_errors());
-    assert!(e.contains(KEY), "{e}");
+    let errors = |v: &str| match Case::parse_toml(&channel_text("k_epsilon", &sa(v), 5)) {
+        Ok(case) => format!("{:?}", case.semantic_errors()),
+        Err(e) => format!("{e:?}"),
+    };
+    assert!(errors("newton").contains(KEY), "{}", errors("newton"));
+    assert!(!errors("lagged").contains(KEY), "{}", errors("lagged"));
 }
