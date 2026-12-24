@@ -75,3 +75,23 @@ counts as caught. Both workflows' mutation jobs now install `pyyaml==6.0.3`, as 
 | Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
 | Y1 | `test_the_mutation_jobs_have_pyyaml`: the mutation job of pr-check.yml and of mutations-weekly.yml installs the version ci.yml installs, before the patches run | both | rule 16: a patch is caught by its test, not by a missing module | both | exact | code verification |
+
+## Addendum 1: results (2026-12-24)
+
+Measured by `pr_check.py plan` and `every`, which start no test. B1 to B5, W1, W2, Y1, E1 and the two mutations run in the pull
+request's own checks; it cannot merge while one is red.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | the first commit holds the two files alone | yes |
+| C1 | reported | patches of a pull request before and after: F-1210 96 and 2; F-1393 231 and 231; F-1397 287 and 235; F-972 231 and 14 | - |
+| H1 | every patch once; no job over 180 min | not run: the schedule and the first run need the workflow on main. Planned: 640 patches in 7 shards | open |
+| Q1 | none refused; no failure | none refused; 0 failures | yes |
+
+Actual size: partial; 1; 0; 0; 16039. Decision by the rule: partial, since H1 has not run.
+
+### For the lead: roadmap entries
+
+> F-1405, status partial. ADR 1517, 2026-12-24, partial: in a pull request a planted fault chosen by its crate alone runs only if its test binary is selected (F-972 14 patches instead of 231, F-1210 2 instead of 96); mutations-weekly.yml runs all of them on main on Saturdays at 14:00 UTC and names those not caught; the mutation jobs install pyyaml, without which three patches counted as caught.
+
+> Gap: the weekly run of all committed patches on main has not run yet (H1: each patch once, no job over 180 min).
