@@ -151,3 +151,18 @@ None.
 > Proposed status: partial
 > ADR 1515, 2026-12-24, status: partial. A stop is shown after 10 ms instead of 20 (largest 14.5 of 120), and with 155 runs a request after 34 ms instead of 294, because the run list is no longer drawn again as a whole. Missed: the stop still takes 1.31 times as long as pause and resume (limit 1.3), and the list explains 54 % of the excess, not 60 %.
 > Suggested follow-up, needs an id: a step of a running run holds the page for about 0.3 s when a project has 155 runs.
+
+## Amendment 4 (2026-12-24, after the pull request's jobs, CI run 51625068688, before the change named here)
+
+**S7 is missed in CI on both systems:** 4 rows for one request on Ubuntu, 4 and 5 on Windows, limit 3. All other tests passed (1084 and 1078). So the results table above is wrong to call S7 met: it is met on two hosted machines and missed on two others.
+
+**Why, from the printed times.** The requests with several rows are those that met a step of the running run: 275 and 278 ms on Ubuntu, 427 to 477 ms on Windows. The page is held so long by one changed row that several more steps have come when the note is drawn, and each makes the run's row again. It is what the results name as "left, and new". It is not another fault, and a higher limit would hide it.
+
+**The change:** the table is given only what orders and names its rows (id, case, state). What a step changes (state mark, result, residuals) is read by each cell itself, from a store that tells only the cells of the run that has changed. A step then no longer makes the table read its collection.
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S7, unchanged | a request over 155 runs; a row counts when its row or its result cell is made | at most 3 | as registered | 0 to 1 | 2 | code verification |
+| S9 | the pairs of S6 again: the first request, which meets a run that has been going on | at most 50 ms in at least 10 of 12 rounds | the limit of the spec file; base about 300 ms | 35 ms | 15 ms | code verification |
+
+S2, S3 and the rule of the cause are measured a third time with it. All rounds are reported.
