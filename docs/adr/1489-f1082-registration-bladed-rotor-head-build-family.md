@@ -121,3 +121,9 @@ The corrected run repeats all nine tests and M5, since the geometry changed.
 ## Amendment 2 (2026-12-24, after the corrected run of amendment 1, before the run of EQ and EI)
 
 In that run every row that ran was met. EQ and EI did not get to a run: the test wrote the copy to `<folder>/constant/polyMesh`, and `import_mesh` takes `<folder>/polyMesh` or the folder itself. The test now writes to `<folder>/polyMesh`. Only the test `eq_ei_...` is run again; no limit and no code under test changes.
+
+## Amendment 3 (2026-12-24, after the first run of row X, before the runs that follow)
+
+**A miss of row X and of Z that was not foreseen:** `crates/rcfd-mesh/tests/fan.rs` did not compile, because it matches the members of `SectionFamily` without a wildcard and D3 added one. That test is not edited. D3 is changed: `SectionFamily` keeps its two members and `rcfd_mesh::fan` is as on the base. The passage mesher has a second entry inside the crate, `build_plate_sector_mesh`, which takes the plate for the section's sides; `build_sector_mesh_with` is the same function without it. So the enum and the two matches changed in `rcfd-post` and `rcfd-api` are taken back, and those crates are now unchanged.
+
+The points of the plate are computed as before, so the numbers of the runs should not change. All nine tests, the four mutations, K1, X and Z are run again on this code.

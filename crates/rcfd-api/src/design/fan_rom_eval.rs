@@ -205,7 +205,6 @@ impl FanRomModel {
         put(match fan.family {
             rcfd_mesh::fan::SectionFamily::Naca4 => 0.0,
             rcfd_mesh::fan::SectionFamily::CircularArc => 1.0,
-            rcfd_mesh::fan::SectionFamily::Plate => 2.0,
         });
         for s in &fan.sections {
             for x in [s.radius, s.chord, s.stagger, s.camber, s.camber_pos] {

@@ -48,10 +48,6 @@ pub enum SectionFamily {
     Naca4,
     /// Double circular arc (camber `m`, thickness `t`; `camber_pos` is ignored).
     CircularArc,
-    /// A flat plate of constant thickness `t` without camber, open at its ends (F-1082, ADR 1489 D3): only for
-    /// [`crate::rotor_head`], whose mesher cuts the ends off. No file can name it.
-    #[serde(skip)]
-    Plate,
 }
 
 /// One radial station of the blade.
@@ -139,7 +135,6 @@ pub fn camber_line(family: SectionFamily, m: f64, p: f64, x: f64) -> (f64, f64) 
                 (q - (r - m), -(x - 0.5) / q)
             }
         }
-        SectionFamily::Plate => (0.0, 0.0),
     }
 }
 
@@ -154,7 +149,6 @@ pub fn half_thickness(family: SectionFamily, t: f64, x: f64) -> f64 {
             let r = (0.25 + h * h) / (2.0 * h);
             ((r * r - (x - 0.5) * (x - 0.5)).sqrt() - (r - h)).max(0.0)
         }
-        SectionFamily::Plate => 0.5 * t,
     }
 }
 

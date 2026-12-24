@@ -308,12 +308,22 @@ struct ZCurve<'a> {
     fan: &'a AxialFan,
     st: Station,
     side: Side,
+    plate: bool,
     x_min: f64,
 }
 
+/// Unrolled `(z, s)` of a surface point: of the fan's section, or of a flat plate of the section's thickness (ADR 1489).
+fn surface_zs(fan: &AxialFan, st: &Station, x: f64, side: Side, plate: bool) -> (f64, f64) {
+    if plate {
+        fan.place(st, x, side.sign() * 0.5 * st.thickness)
+    } else {
+        fan.surface_zs(st, x, side)
+    }
+}
+
 impl<'a> ZCurve<'a> {
-    fn new(fan: &'a AxialFan, st: Station, side: Side, path: &str) -> Result<Self, FanError> {
-        let z = |x: f64| fan.surface_zs(&st, x, side).0;
+    fn new(fan: &'a AxialFan, st: Station, side: Side, plate: bool, path: &str) -> Result<Self, FanError> {
+        let z = |x: f64| surface_zs(fan, &st, x, side, plate).0;
         let n = 4000;
         let xs: Vec<f64> = (0..=n)
             .map(|i| 0.5 * (1.0 - (std::f64::consts::PI * i as f64 / n as f64).cos()))
@@ -343,12 +353,13 @@ impl<'a> ZCurve<'a> {
             fan,
             st,
             side,
+            plate,
             x_min: xs[im],
         })
     }
 
     fn s_at_z(&self, zt: f64, path: &str) -> Result<f64, FanError> {
-        let f = |x: f64| self.fan.surface_zs(&self.st, x, self.side);
+        let f = |x: f64| surface_zs(self.fan, &self.st, x, self.side, self.plate);
         let (z0, z1) = (f(self.x_min).0, f(1.0).0);
         if zt < z0 || zt > z1 {
             return Err(FanError::new(
@@ -406,6 +417,16 @@ pub fn build_sector_mesh_with(
     spec: &SectorSpec,
     opts: &SectorOptions,
 ) -> Result<SectorMesh, Vec<FanError>> {
+    build(fan, spec, opts, false)
+}
+
+/// [`build_sector_mesh_with`] with every section a flat plate of its thickness, whatever the family of `fan`, which has no
+/// camber (F-1082, ADR 1489 D3).
+pub(crate) fn build_plate_sector_mesh(fan: &AxialFan, spec: &SectorSpec) -> Result<SectorMesh, Vec<FanError>> {
+    build(fan, spec, &SectorOptions { span_capped: true }, true)
+}
+
+fn build(fan: &AxialFan, spec: &SectorSpec, opts: &SectorOptions, plate: bool) -> Result<SectorMesh, Vec<FanError>> {
     let mut errs = fan.validate();
     let mut bad = |p: &str, m: String| errs.push(FanError::new(p, m));
     for (name, v) in [
@@ -487,8 +508,8 @@ pub fn build_sector_mesh_with(
     for (k, &r) in radii.iter().enumerate() {
         let path = format!("layer k={k} (r = {r:.5})");
         let st = fan.station_at(r);
-        let suc = ZCurve::new(fan, st, Side::Suction, &path).map_err(|e| vec![e])?;
-        let pres = ZCurve::new(fan, st, Side::Pressure, &path).map_err(|e| vec![e])?;
+        let suc = ZCurve::new(fan, st, Side::Suction, plate, &path).map_err(|e| vec![e])?;
+        let pres = ZCurve::new(fan, st, Side::Pressure, plate, &path).map_err(|e| vec![e])?;
         let pitch = r * ang;
         // cut planes along the camber line
         let za = fan.camber_zs(&st, spec.trunc_le).0;

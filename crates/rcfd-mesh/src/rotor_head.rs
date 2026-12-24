@@ -9,8 +9,7 @@
 
 use crate::fan::{AxialFan, FanError, SectionFamily, Station};
 use crate::fan_mesh::{
-    build_sector_mesh_with, hex_faces, quality_summary, FirstCell, QualitySummary, SectorMesh, SectorOptions,
-    SectorSpec,
+    build_plate_sector_mesh, hex_faces, quality_summary, FirstCell, QualitySummary, SectorMesh, SectorSpec,
 };
 use crate::mesh::{BoundarySpec, Mesh, PatchKind};
 use crate::surface::{diagnose, DiagOptions, TriSurface};
@@ -264,7 +263,8 @@ impl HeadSpec {
             tip_clearance: self.r_tip,
             axial_extent: self.axial_extent,
             z_le_root: self.z_blade,
-            family: SectionFamily::Plate,
+            // without camber; the mesher takes the plate for the sections
+            family: SectionFamily::CircularArc,
             stations: stations
                 .iter()
                 .map(|&[radius, chord, stagger, thickness]| {
@@ -560,12 +560,7 @@ pub fn build(spec: &HeadSpec) -> Result<(Mesh, QualitySummary), Vec<FanError>> {
     }
     let stations = spec.stations();
     check_closed(&plate_surface(&stations)).map_err(|m| vec![bad("thickness", m)])?;
-    let sector = build_sector_mesh_with(
-        &spec.fan(&stations),
-        &spec.sector_spec(),
-        &SectorOptions { span_capped: true },
-    )
-    .map_err(|e| {
+    let sector = build_plate_sector_mesh(&spec.fan(&stations), &spec.sector_spec()).map_err(|e| {
         e.into_iter()
             .map(|e| FanError::new(parameter(&e.path), e.message))
             .collect::<Vec<_>>()
