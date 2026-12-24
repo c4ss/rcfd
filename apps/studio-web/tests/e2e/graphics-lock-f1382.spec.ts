@@ -60,7 +60,7 @@ interface Gpu {
   requestAdapter(): Promise<{ requestDevice(): Promise<Device> }>;
   getPreferredCanvasFormat(): string;
 }
-type HoldWindow = Window & { __gpuHold: { start(): void; heldMs: number | null }; __keepQueue(renderer: unknown): void };
+type HoldWindow = Window & { __gpuHold: { start(): void; heldMs: number | null }; __keepQueue(renderer: unknown): void; __queues: FinalizationRegistry<number> };
 
 /** Waits until the held answers have come; false when the page has stopped. */
 const goesOn = (page: Page): Promise<boolean> =>
@@ -78,6 +78,23 @@ const collect = async (page: Page): Promise<void> => {
   await cdp.detach();
 };
 
+/** Collects garbage while the graphics process is held, with messages to it going on; whether the page then goes on. */
+async function collectedUnderHold(page: Page): Promise<boolean> {
+  await collect(page);
+  expect((await gpuHold(page)).heldMs, 'forced: the graphics process is still held after the collection').toBeNull();
+  const sent = page.evaluate(async () => {
+    const hold = (window as unknown as HoldWindow).__gpuHold;
+    // for a while longer than the hold: the view's own answer comes after the one that ends it
+    for (let end = Infinity; performance.now() < end; ) {
+      if (hold.heldMs !== null && end === Infinity) end = performance.now() + 500;
+      void (navigator as unknown as { gpu: Gpu }).gpu.requestAdapter();
+      await new Promise((next) => setTimeout(next, 1));
+    }
+    return true;
+  });
+  return Promise.race([sent.catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), ANSWER_MS))]);
+}
+
 test('R5d: a view that goes before its last submit is answered does not stop the page', async () => {
   test.setTimeout(400_000);
   const { app, page } = await launchStudio({});
@@ -85,7 +102,7 @@ test('R5d: a view that goes before its last submit is answered does not stop the
     await armGpuHold(page, 'no-such-element', HOLD_MS);
     // the module as the Studio has it, without its types
     const source = stripTypeScriptTypes(readFileSync(path.join(import.meta.dirname, '../../src/renderer/ui/keepQueue.ts'), 'utf8')).replace('export function', 'function');
-    await page.evaluate(`(() => { ${source}\nwindow.__keepQueue = keepQueue; })()`);
+    await page.evaluate(`(() => { ${source}\nwindow.__keepQueue = keepQueue; window.__queues = new FinalizationRegistry(() => undefined); })()`);
     for (const way of ['a submit of the page', 'an uploaded image', 'a picture not presented'] as const)
       for (let i = 0; i < ROUNDS; i++) {
         await page.evaluate(async (w) => {
@@ -95,13 +112,16 @@ test('R5d: a view that goes before its last submit is answered does not stop the
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = 64;
           const context = canvas.getContext('webgpu') as unknown as { configure(d: unknown): void; getCurrentTexture(): { createView(): unknown } };
-          context.configure({ device, format: gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+          // a configured canvas holds the device, which would hide the first two ways
+          if (w === 'a picture not presented') context.configure({ device, format: gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
           win.__keepQueue({ backend: { isWebGPUBackend: true, device }, domElement: canvas });
+          win.__queues.register(device.queue, 0); // without it the browser may take the collected queue apart too late to stop
           win.__gpuHold.heldMs = null;
           if (w === 'a submit of the page') {
             win.__gpuHold.start();
             device.queue.submit([]);
           } else if (w === 'an uploaded image') {
+            // submits only where the image cannot be shared with the graphics card, as without a card
             const image = new OffscreenCanvas(16, 16);
             image.getContext('2d', { willReadFrequently: true })!.fillRect(0, 0, 8, 8); // kept off the card
             const texture = device.createTexture({ size: [16, 16], format: 'rgba8unorm', usage: 0x10 | 0x2 });
@@ -116,18 +136,7 @@ test('R5d: a view that goes before its last submit is answered does not stop the
           }
           device.destroy(); // as three's dispose() does; the canvas stays configured
         }, way);
-        await collect(page);
-        expect((await gpuHold(page)).heldMs, 'forced: the graphics process is still held after the collection').toBeNull();
-        // messages to the graphics process go on until the held answers have come
-        void page
-          .evaluate(async () => {
-            while ((window as unknown as HoldWindow).__gpuHold.heldMs === null) {
-              void (navigator as unknown as { gpu: Gpu }).gpu.requestAdapter();
-              await new Promise((next) => setTimeout(next, 1));
-            }
-          })
-          .catch(() => undefined);
-        const on = await goesOn(page);
+        const on = await collectedUnderHold(page);
         console.log(`R5d: ${way}, round ${i + 1} of ${ROUNDS}: the page ${on ? 'goes on' : 'has stopped'}`);
         expect(on, `${way}: the page goes on when the held answers have come`).toBe(true);
       }

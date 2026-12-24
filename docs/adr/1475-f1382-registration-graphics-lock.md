@@ -272,3 +272,15 @@ R5e was missed as registered. A run workspace makes three devices, one for the f
 The module does not hold it. In a trial without the repair none of the three was collected in the same time. Something else keeps a field view that has been left, and did so before this item; what it is was not looked for. It is reported as a follow-up.
 
 R5e's limit becomes: for each device the order as before; no queue collected before its last answer; the queues of the plots collected afterwards. That the module itself lets go is R5f.
+
+## Amendment 6 (2026-12-24, after P1 and the mutations, before the full run)
+
+**P1, run 51554845762** (base a7def9658, GL4 f4e038439): base 10 hangs in 120, GL4 0 in 120. No run failed otherwise. As registered, the full run starts.
+
+**R6b.** `keepQueue` doing nothing: caught by R5d, the page stops, in the first round. The canvas not unconfigured: **not caught by R5d** as registered; the page goes on in all rounds. It is caught by R5e, because the queues are then not collected. So the probe shows that a canvas left configured can stop the page if nothing keeps the queue; that it still can once the queue has been kept until the answer has not been shown. The canvas is unconfigured all the same: without it Chromium may submit after the last question.
+
+**R5d.** The first form of the test did not force the stop by ways 1 and 2, for three reasons found with the mutation: a configured canvas held the device; without a registered finalizer the browser takes the collected queue apart too late; and the messages ended with the first answer, before the view's own came. Repaired, way 1 and way 4 stop without `keepQueue`, each in the first round. Way 2 does not stop on Windows with a real card: Chromium shares such an image with the card and submits only where it cannot. It is a call of the page's before `dispose()`, held by the same hold as way 1. Way 3 is not forced, for the same reason.
+
+The committed mutation is `keepQueue` doing nothing, together with GL3 taken out.
+
+The application code of the full run is that of P1; only the test and its mutation differ.

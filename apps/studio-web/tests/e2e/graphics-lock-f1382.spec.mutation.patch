@@ -12,24 +12,16 @@ index e1b1b0648..cc4e5ba0e 100644
      }
    }, CLOSE_ACK_MS);
  }
-diff --git a/apps/studio-web/src/renderer/field/FieldCanvas.tsx b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
-index 8cf68a697..15f36927c 100644
---- a/apps/studio-web/src/renderer/field/FieldCanvas.tsx
-+++ b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
-@@ -30,7 +30,6 @@ import { clipPlane, type Cut } from './derived.js';
- import type { EngineCut, EngineIso } from './glb.js';
- import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, gridEdges } from './surface.js';
- import { drawOnDemand } from '../ui/onDemand.js';
--import { workDone } from '../ui/workDone.js';
- import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Axis, type Vec3 } from './camera.js';
- import type { PreparedSurface } from './prepare.js';
- import type { SharedCamera } from './sharedCamera.js';
-@@ -153,7 +152,7 @@ function gpuQueue(r: THREE.WebGPURenderer): { onSubmittedWorkDone(): Promise<voi
- /** Resolves when the GPU has finished the work submitted so far: the queue on WebGPU, a fence polled per frame on WebGL 2. */
- async function finished(r: THREE.WebGPURenderer): Promise<void> {
-   const q = gpuQueue(r);
--  if (q) return workDone(q); // F-1382: the queue is kept until its answer has come
-+  if (q) return q.onSubmittedWorkDone();
-   const gl = (r.backend as unknown as { gl?: WebGL2RenderingContext }).gl;
-   if (!gl) return;
-   const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+diff --git a/apps/studio-web/src/renderer/ui/keepQueue.ts b/apps/studio-web/src/renderer/ui/keepQueue.ts
+index 7bee7377f..d001dd38b 100644
+--- a/apps/studio-web/src/renderer/ui/keepQueue.ts
++++ b/apps/studio-web/src/renderer/ui/keepQueue.ts
+@@ -31,7 +31,7 @@ const kept = new Set<{ readonly device: Device; readonly queue: Device['queue']
+ /** To be called once, right after `init()` of a WebGPURenderer; does nothing on its WebGL 2 back end. */
+ export function keepQueue(renderer: Renderer): void {
+   const { isWebGPUBackend, device } = renderer.backend as { isWebGPUBackend?: boolean; device?: Device };
+-  if (!isWebGPUBackend || !device) return;
++  if (!isWebGPUBackend || !device || kept.size >= 0) return;
+   const canvas = renderer.domElement as { getContext(kind: 'webgpu'): Context | null };
+   const entry = { device, queue: device.queue };
+   kept.add(entry);
