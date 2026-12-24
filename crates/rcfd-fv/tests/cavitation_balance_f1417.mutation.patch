@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cavitation_balance_f1417 k3_a_closed_coupling_has_a_closed_balance
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 192229579..351f202f6 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -1090,7 +1090,7 @@ impl CavIter {
+                 self.s_used[c] = lin;
+                 self.excess += in_flux - lin;
+                 let exact = self.s_target(c, p_new[c] + self.off[c]);
+-                let compared = if self.flux_law { in_flux } else { lin };
++                let compared = if self.flux_law { lin } else { lin };
+                 disc = disc.max((compared - exact).abs() * self.dt / self.vol[c]);
+             }
+             self.disc = disc;

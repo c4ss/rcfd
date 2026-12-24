@@ -3562,6 +3562,11 @@ evaporation until the 60 repetitions are used. In the library `VofSettings::cavi
 1498). It does not make a run stable whose cavity reaches the outlet at a time step that is too large: the venturi of ADR 0056
 was lost with it at 5e-5 s and finished at 2.5e-5 s.
 
+A collapsing cell can also land beyond the pressure where that lower bound begins. The loop then ends, but the flux carries
+more than the bound, and the volume balance of the step was off by up to 1.5e-3 of the inflow. In the library
+`VofSettings::cavitation_flux_law = true` solves once more (ADR 1526); with all three switches the worst step of the venturi of
+ADR 0056 at 2.5e-5 s was 1e-11. The default is unchanged.
+
 Run time. For a cavitating venturi set `VofSettings::amg_pressure = false`. The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
 without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). A case file cannot set this: it

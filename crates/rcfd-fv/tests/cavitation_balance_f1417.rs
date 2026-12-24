@@ -80,6 +80,60 @@ fn balance(s: &mut VofSolver, dt: f64) -> (f64, f64) {
     ((net - info.volume_source).abs() / inflow, s.cav_excess.abs() / inflow)
 }
 
+/// K3: a duct with 1 % vapour that a high outlet pressure closes cell by cell. Returns the worst balance of 40 steps, over the
+/// steps whose coupling is closed and over all.
+fn closing_duct(flux_law: bool) -> (f64, f64) {
+    use rcfd_fv::{FixedValue, FvGeometry, ScalarField, Symmetry, VectorField, ZeroGradient};
+    let geom = std::sync::Arc::new(rcfd_mesh::gen::box_2d(20, 1, 1.0, 0.05, false, false).unwrap());
+    let geom = std::sync::Arc::new(FvGeometry::new(geom).unwrap());
+    let mut u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
+    u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([1.0, 0.0, 0.0])))
+        .unwrap();
+    u.set_bc(&geom, "xmax", Box::new(ZeroGradient)).unwrap();
+    for p in ["ymin", "ymax"] {
+        u.set_bc(&geom, p, Box::new(Symmetry)).unwrap();
+    }
+    let mut p = ScalarField::uniform("p_rgh", &geom, plane::P_SAT);
+    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(plane::P_SAT + 1e4)))
+        .unwrap();
+    let alpha = ScalarField::uniform("alpha", &geom, 0.99);
+    let mut set = VofSettings::new([1000.0, 0.02], [1e-3, 1e-5]);
+    set.cavitation = Some(Cavitation {
+        liquid_phase: 1,
+        p_sat: plane::P_SAT,
+        n0: 1e11,
+        r_nucleus: 1e-5,
+        f_vap: 1.0,
+        f_cond: 1.0,
+    });
+    set.cavitation_band_law = true;
+    set.cavitation_collapse_chord = true;
+    set.cavitation_flux_law = flux_law;
+    let mut s = VofSolver::new(geom, u, p, alpha, set).unwrap();
+    let (mut closed, mut all) = (0.0f64, 0.0f64);
+    for k in 1..=40 {
+        let (b, e) = balance(&mut s, 1e-3);
+        println!(
+            "K3 flux law {flux_law}, step {k}: balance {b:.3e}, from the excess {e:.3e}, coupling {:.3e}, {} re-linearisations",
+            s.cav_disc, s.cav_iters
+        );
+        all = all.max(b);
+        if s.cav_disc <= 1e-9 {
+            closed = closed.max(b);
+        }
+    }
+    (closed, all)
+}
+
+#[test]
+fn k3_a_closed_coupling_has_a_closed_balance() {
+    let (closed, _) = closing_duct(false);
+    let (_, all) = closing_duct(true);
+    println!("K3: without the switch {closed:.3e}, with it {all:.3e}");
+    assert!(closed > 1e-5, "the case does not land beyond the bound: {closed:e}");
+    assert!(all <= 1e-6, "{all:e}");
+}
+
 #[test]
 #[ignore = "E1 and E2 of ADR 1526: three steps far into runs of ADR 1498, many minutes"]
 fn e1_e2_the_excess_in_the_flux_is_the_balance() {
