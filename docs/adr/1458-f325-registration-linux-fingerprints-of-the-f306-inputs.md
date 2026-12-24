@@ -60,3 +60,62 @@ The 13 inputs with sin and cos: torus and cylinder with three numbers of sweeps 
 ## Open questions for the maintainer
 
 1. **N1 and N1s themselves.** (a) They read the Linux record too, by the text in the addendum, and L1 and L1s are removed. (b) They stay as they are, and L1 and L1s do the comparing; a gate then meshes the inputs twice, about 50 s. Recommendation: (a).
+
+## Addendum 1 (2026-12-24): results
+
+A is the container (glibc 2.39), B is WSL (glibc 2.35), both on this machine with rustc 1.99.0. The hosted Linux run is 51501238532 (`ubuntu-24.04`, selected) at 560d2dc22. Each row was run once.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| C1 | 118 of 118 equal; V holds | **117 of 118.** N1: 111 of 111. N1s: 6 of 7; `(0.15, 0.03, 0.3)` differs, and its mesh at fb62d0c31 fails V | **no** |
+| C2 | reported | B equals A for all 118 | - |
+| C3 | reported | equal for all 118 without FMA and AVX2 | - |
+| C4 | reported | the 105 inputs without sin and cos have the Windows fingerprints; the other 13 do not (below) | - |
+| C5 | pass | L1 111 lines, on Windows and in A; L1s 7 lines on Windows, 6 in A | yes, but for the input of C1 |
+| C6 | pass in both | hosted Linux: passed. **Hosted Windows: no result**, run 51502469623 ended in the step `fmt` before any test (ADR 1457, addendum 1) | **no** |
+| E1 | pass | N1 (6 tests) and N1s pass with the text, on Windows and in A | yes |
+| E2 | committed | not committed, question 1 | **no** |
+| D1 | empty | empty | yes |
+| Q1 | pass | fmt and clippy clean, `docs_site` 2 passed, 564 mutation patches apply; the process report names only `docs/adr/index.md`, which is the lead's | yes |
+
+**The input without a Linux value.** For the STL surface `(0.15, 0.03, 0.3)` the library of 9f95fb12 makes a mesh on Linux whose volume is wrong by 2.4e-6: "V(b): cell volume 3.123721405516268e1 against enclosed 3.123713948880844e1". The commit with the repair of F-306 and nothing after it (501904dbb) gives the line of the base, whose mesh is valid. So on Linux this input is one of the folded ones that F-306 repaired; on Windows it is not. The reference commit has no valid value for it, and by the registration it gets none. L1s names it, checks V for it and compares the other six.
+
+**The 13 inputs with sin and cos.** Torus and cylinder have the same cells and points as on Windows and differ in the bits only. The STL surfaces give other meshes:
+
+| STL input | Windows, cells | Linux, cells |
+|---|---|---|
+| (0.5, 0.1, 1.0) | 1115 | 1022 |
+| (0.25, 0.05, 0.5) | 3499 | **no mesh**: "Steiner point budget exhausted during boundary recovery or refinement" |
+| (0.2, 0.04, 0.4) | 4439 | 4523 |
+| (0.15, 0.03, 0.3) | 6866 | 6851, no record |
+| (0.12, 0.025, 0.25) | no mesh: "surface has 2 degenerate and 0 duplicate triangle(s)" | 12346 |
+| (0.15, 0.03, 0.2) | 10710 | 10687 |
+| (0.15, 0.03, 0.15) | 16855 | 17071 |
+
+**A finding about the mesher.** `(0.25, 0.05, 0.5)` gives no mesh on Linux, at the reference and at the base. The record keeps the error text, as the Windows record does for `(0.12, 0.025, 0.25)`; it says what happens, not that it is right. In a run outside the registration, with `limit_face_angle` on and so the second refinement of ADR 1444, the same error came. So a user on Linux gets no tet mesh for a surface that has one on Windows. It is proposed as an item below. The cause was not looked for.
+
+**Mutations.** M1 (committed): L1 fails on Windows and in A, and L1s in A. M2: L1 and L1s fail in A, each naming the changed line.
+
+**The text for N1 and N1s** is `docs/investigations/f325-linux-records/01-n1-reads-the-linux-record.patch`. It adds a Linux record to each file (the 6 differing inputs of N1, the 6 recorded ones of N1s) and reads it on x86_64 Linux. No Windows value, input, option or assertion changes. With it, the files `tetmesh_linux_f325.rs` and `tet_linux_f325.rs` can go.
+
+**Deviations.** None from the registered rows. The runs of 501904dbb and with `limit_face_angle` on were added after C1 to find the cause.
+
+**Decision by the rule: partial.** C1 fails for one input, and it is one with sin and cos, so it is not todo. The Windows half of C6 and E2 are open. C1 cannot be met as written: the rule of ADR 0137 has no value for that input.
+
+**Not proven.** That L1 and L1s pass on a hosted Windows machine (they do on this one). Why the mesher runs out of points on Linux.
+
+Size (agent), actual: partial; 0; 0; 2; 260000
+
+### Open questions, continued
+
+2. **The 118th input.** (a) It stays without a Linux value, checked by V only, and the item counts as met with 117. (b) Its value is taken from 501904dbb and the base, which agree (6851 cells, 2051 points, `a402fcef11ddec4b`), as an exception to ADR 0137. Recommendation: (b); the old library is wrong for this input, so it cannot be its reference.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> Note: ADR 1458, 2026-12-24, partial: 117 of the 118 fold-free F-306 inputs have x86_64 Linux fingerprints by the rule of ADR 0137, equal at fb62d0c31 and 28609cfaf and equal for glibc 2.35 and 2.39; new tests compare them (hosted run 51501238532 passed). Options as the F-306 checks use them today, limit_face_angle off. The 105 inputs without sine and cosine have the Windows values. The STL input (0.15, 0.03, 0.3) has no Linux value, because the library of 9f95fb12 makes a folded mesh of it on Linux, which F-306 repaired. The STL input (0.25, 0.05, 0.5) gives no mesh on Linux, on Windows 3499 cells.
+
+> Gap: N1 and N1s themselves do not compare the Linux record: the edit is written and tried (docs/investigations/f325-linux-records) and needs the maintainer's word (ADR 1458 question 1). One of the 118 inputs has no Linux value (question 2). The new tests have not run on a hosted Windows machine.
+
+> Follow-up: The tet mesher gives no mesh on Linux for an STL surface that it meshes on Windows. Deps: F-325. Acceptance: the STL surface (0.25, 0.05, 0.5) of the F-306 check N1s, which ends on x86_64 Linux in "Steiner point budget exhausted" with limit_face_angle on and off, gives with default options a mesh that passes V of ADR 0228 and has no face above 85 degrees, on Windows and Linux; or the cause is shown to lie in the surface and the error names the place. A registered sweep of rotated and scaled copies of the seven surfaces reports how many give no mesh on each system. The recorded fingerprints of inputs that give a mesh today do not change. Every limit not stated here is registered in the ADR before the run.
