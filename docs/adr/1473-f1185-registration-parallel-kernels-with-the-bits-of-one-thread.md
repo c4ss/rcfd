@@ -244,3 +244,13 @@ If a limit rises above the size of a grid in L1, L2 or G1, those tests would com
 **Mutations.** MH the limit of the sweeps as before this amendment: N2. MI the limit of the faces as before: N2. And MB, MD and ME, committed, must still be caught as they are.
 
 **Decision.** If A1 to A4, N2, R1 and Q are met, the small-mesh loss is repaired and F-1185 is again partial for V16 alone, now with A16. If not, the numbers are given and the lead decides whether F-1185 stays in the batch.
+
+## Addendum 3 (2026-12-24): amendment 2, where C1 and C2 run, before their runs
+
+The gate branch for the hosted runs could not be pushed: the tool's permission check refused to publish the source, and only the user can allow it. So:
+
+- C1 and C2 run on this machine, before and after in turns in one script, at 1 and 2 threads only, since the agents' limit here is 2. Other programs use the processors, so each value is the median of 7 rounds.
+- The limits of the kernels are set by the rule of addendum 2 from the times at 2 threads alone. That says nothing about 4 threads.
+- A1 and A2 are run on the tip here in the same way, 7 rounds, N = 2, as an indication. **They do not decide A1, A2 or A3**: those rows stay open until the hosted run, whose limits do not change.
+
+Seen before this amendment, on the code after F-1185 and one round, 2 threads over 1: pressure solve at about 7000 cells 1.37 and 1.45, momentum step in 2D 1.20, `step-re800` 1.12. In that round the 2D boxes also had a fixed value on their front and back, which made the solves too easy; corrected in the example since. Empty work handed to the pool from outside took 13 to 19 microseconds, from inside 1 to 3.
