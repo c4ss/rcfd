@@ -183,9 +183,9 @@ impl Plate {
     }
 }
 
-/// Runs `newton` at relaxation 0.6 and `lagged` at `lagged_relax` to the stop of ADR 1476, then on to a tight stop. Returns the two
+/// Runs `newton` at relaxation 0.6 and `lagged` at `lagged_relax` to the stop of ADR 1476, then on for `further` iterations at most. Returns the two
 /// iteration counts at the first stop and the largest relative difference of Cf at the end.
-fn pair(level: u32, scheme: ConvScheme, lagged_relax: f64) -> (usize, usize, f64) {
+fn pair(level: u32, scheme: ConvScheme, lagged_relax: f64, further: usize) -> (usize, usize, f64) {
     let run = |destruction, relax| {
         let mut p = Plate::new(level, scheme, destruction, relax);
         p.run(14000, 1e-9, 1e-6);
@@ -201,7 +201,7 @@ fn pair(level: u32, scheme: ConvScheme, lagged_relax: f64) -> (usize, usize, f64
         assert!(p.converged(), "{label}: not converged");
         let n = p.iterations;
         p.model.solver.tol_abs = 1e-24;
-        p.run(40000, 1e-13, 1e-11);
+        p.run(further, 1e-13, 1e-11);
         println!(
             "[{label}] went on to {}: du {:.2e}, dnut {:.2e}, Cf(0.97) {:.12e}",
             p.iterations,
@@ -232,7 +232,7 @@ fn pair(level: u32, scheme: ConvScheme, lagged_relax: f64) -> (usize, usize, f64
 /// C1 and C2: the grid that cycles converges with `Newton` at the relaxation 0.6, to the solution that `Lagged` finds at 0.3.
 #[test]
 fn c1_c2_the_816_cell_grid_converges_to_the_stable_solution() {
-    let (_, _, d) = pair(4, UPWIND, 0.3);
+    let (_, _, d) = pair(4, UPWIND, 0.3, 5000);
     assert!(d <= SAME, "C2: {d:.3e}");
     let mut p = Plate::new(4, SECOND, SaDestruction::Newton, 0.6);
     p.run(14000, 1e-9, 1e-6);
@@ -252,8 +252,8 @@ fn n1_the_lagged_form_cycles() {
     assert!(p.iterations == 3000 && p.du > 1e-5 && p.change > 1e-3);
 }
 
-fn c3_c4(level: u32, scheme: ConvScheme) {
-    let (new, old, d) = pair(level, scheme, 0.6);
+fn c3_c4(level: u32, scheme: ConvScheme, further: usize) {
+    let (new, old, d) = pair(level, scheme, 0.6, further);
     let mut bad = Vec::new();
     if new as f64 > FACTOR * old as f64 {
         bad.push(format!("C3: {new} iterations on {old}"));
@@ -267,25 +267,25 @@ fn c3_c4(level: u32, scheme: ConvScheme) {
 /// C3 and C4 on 3264 cells, first order: the fast one.
 #[test]
 fn c3_c4_3264_cells_first_order() {
-    c3_c4(3, UPWIND);
+    c3_c4(3, UPWIND, 5000);
 }
 
 #[test]
 #[ignore = "heavy record of ADR 1484, C3 and C4; the first-order pair is the fast test"]
 fn c3_c4_3264_cells_second_order() {
-    c3_c4(3, SECOND);
+    c3_c4(3, SECOND, 40000);
 }
 
 #[test]
 #[ignore = "heavy record of ADR 1484, C3 and C4 (13056 cells)"]
 fn c3_c4_13056_cells_first_order() {
-    c3_c4(2, UPWIND);
+    c3_c4(2, UPWIND, 40000);
 }
 
 #[test]
 #[ignore = "heavy record of ADR 1484, C3 and C4 (13056 cells)"]
 fn c3_c4_13056_cells_second_order() {
-    c3_c4(2, SECOND);
+    c3_c4(2, SECOND, 40000);
 }
 
 /// The points of C5 and C6: (nuT, vorticity, length) for the viscosity `NU`.
@@ -307,25 +307,29 @@ fn points() -> Vec<(f64, f64, f64)> {
     out
 }
 
-/// C5: the addition is finite and never negative, and the lagged part is never negative.
+/// C5: the addition is finite and never negative, and the lagged part is never negative; with the default coefficients and with
+/// `cw3` at the top of its range, where the limit has to act (amendment 1).
 #[test]
 fn c5_the_diagonal_stays_positive() {
-    let cf = SaCoefficients::default();
-    let mut clipped = 0;
-    for limiter in LIMITERS {
-        for (x, omega, d) in points() {
-            let e = sa_destruction_newton(x, omega, d, NU, &cf, limiter);
-            let lagged = cf.cw1() * sa_s_fw(x, omega, d, NU, &cf, limiter).1 * x / (d * d);
-            assert!(
-                e.is_finite() && e >= 0.0 && lagged >= 0.0,
-                "{limiter:?} {x} {omega} {d}: {e} {lagged}"
-            );
-            clipped += usize::from(e == 0.0);
+    let default = SaCoefficients::default();
+    let clipped = [default, SaCoefficients { cw3: 10.0, ..default }].map(|cf| {
+        let mut clipped = 0;
+        for limiter in LIMITERS {
+            for (x, omega, d) in points() {
+                let e = sa_destruction_newton(x, omega, d, NU, &cf, limiter);
+                let lagged = cf.cw1() * sa_s_fw(x, omega, d, NU, &cf, limiter).1 * x / (d * d);
+                assert!(
+                    e.is_finite() && e >= 0.0 && lagged >= 0.0,
+                    "{limiter:?} {x} {omega} {d}: {e} {lagged}"
+                );
+                clipped += usize::from(e == 0.0);
+            }
+            assert_eq!(sa_destruction_newton(0.0, 1.0, 1e-3, NU, &cf, limiter), 0.0);
         }
-        assert_eq!(sa_destruction_newton(0.0, 1.0, 1e-3, NU, &cf, limiter), 0.0);
-    }
-    println!("C5: the limit acts at {clipped} points");
-    assert!(clipped > 0, "the limit is not exercised");
+        clipped
+    });
+    println!("C5: the limit acts at {clipped:?} points (default, cw3 = 10)");
+    assert!(clipped[1] > 0, "the limit is not exercised");
 }
 
 /// C6: the addition is `max(0, dD/dx - D/x)` with `dD/dx` from central differences of the model's own `D`.
