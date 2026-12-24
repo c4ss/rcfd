@@ -14714,7 +14714,7 @@
     ],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The committed mutation patches a pull request selects run in a matrix of shards whose number follows from the patches and their measured time; every shard ends well under 340 minutes. Each shard finds its own part from the repository or a file, not from a long variable. Each selected patch runs in exactly one shard, shown by a test over the patches batch 20 selects. Patches of one crate and one test binary run in the same shard. The Studio is set up only in a shard with a Studio patch. The required check is green only if every shard ran as planned and passed. What is selected is unchanged (F-1195).",
-    "gap": "Not shown yet: the first run of batch 20's pull request with these shards, every shard under its time limit and each selected patch run once (ADR 1511, H1 to H3).",
+    "gap": "Three limits of ADR 1511 were missed in pull request 60's run 51606583816: the longest shard took 185 minutes (H1: 180), 587 of 604 patches were caught (H3; 11 of the 17 were refused only because of what an earlier patch left behind, repaired since), and one generated page was not on the list of files (G0).",
     "note": "ADR 1511, 2026-12-24, partial: the mutations of a pull request and long lists of selected tests run in shards, and each shard reads its own part from the plan's file instead of a variable; the required check also starts on a pull request whose base is another branch."
   },
   {
@@ -14772,5 +14772,16 @@
     ],
     "status": "todo",
     "acceptance": "an opt-in zone of the compressible solver turns about an axis with the absolute velocity as unknown; a uniform axial stream through a turning zone stays unchanged; along a turning passage the rothalpy of ADR 1108 (Wu 1952, eq. (9)) is constant and, through the plane, mass and total enthalpy are conserved per band; a case without it is bit-identical (baseline_hashes); every limit is registered in the ADR before the run."
+  },
+  {
+    "id": "F-1418",
+    "title": "Planted faults that Windows runners cannot judge are verified in an Ubuntu shard",
+    "phase": 8,
+    "deps": [
+      "F-1401"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A committed mutation patch whose test is skipped on Windows runners is verified on ubuntu-24.04, in pull requests and in the weekly run, `required check` waits for it, one list names such patches with the reason, and every other patch stays on Windows.",
+    "note": "ADR 1527, 2026-12-24, done: a committed mutation patch that Windows runners cannot judge is verified in a shard of its own on Ubuntu, in pull requests and in the weekly run; one list in scripts/pr_check.py names such patches with the reason. First entry: workspace-first-open, whose test needs a WebGPU adapter. Hosted: caught by a task of 4100 ms against the limit of 100 ms; without the patch the test passes."
   }
 ]
