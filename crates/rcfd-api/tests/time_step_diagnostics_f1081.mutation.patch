@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test time_step_diagnostics_f1081 f2_five_percent_on_either_side_of_the_step
 diff --git a/crates/rcfd-api/src/validate_case/time_step_checks.rs b/crates/rcfd-api/src/validate_case/time_step_checks.rs
-index 7f91181c7..1453e6693 100644
+index 2dc32a90f..1eb2ad1e8 100644
 --- a/crates/rcfd-api/src/validate_case/time_step_checks.rs
 +++ b/crates/rcfd-api/src/validate_case/time_step_checks.rs
 @@ -20,7 +20,7 @@ use std::sync::Arc;
@@ -11,4 +11,4 @@ index 7f91181c7..1453e6693 100644
 +const STEPS_PER_PERIOD: f64 = 10.0;
  /// The mean friction of a laminar plate, `0.664 rho U^2 / sqrt(Re)` (ADR 1480, TS101).
  const PLATE_FRICTION: f64 = 0.664;
- /// The largest Courant number of the turning that stayed bounded with two correctors: below three outer iterations, from
+ /// The largest Courant number of the turning that stayed bounded with two correctors, relative to the mesh (ADR 1455 for
