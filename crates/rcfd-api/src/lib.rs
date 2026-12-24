@@ -50,6 +50,7 @@ mod outer_opts;
 pub mod particle_coupling;
 pub mod particle_run;
 pub mod particles;
+mod periodic_ddt_opt;
 pub mod periodic_pairs;
 pub mod phase_change;
 pub mod point_rules;

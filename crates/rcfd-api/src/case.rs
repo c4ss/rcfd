@@ -548,6 +548,7 @@ impl Case {
         out.extend(crate::wall_opts::check(self));
         out.extend(crate::outer_opts::check(self));
         out.extend(crate::central_opt::check(self));
+        out.extend(crate::periodic_ddt_opt::check(self));
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::comp::check(self));
         out.extend(crate::vd::check(self));

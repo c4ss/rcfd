@@ -82,3 +82,13 @@ A key for the scheme at the seam (point 3): proposed as a follow-up. Turbulence 
 ## Open questions for the maintainer
 
 None before the work; the default is put to the maintainer after it.
+
+## Amendment 1 (2026-12-24, after the first runs, committed before the corrected ones)
+
+**H1 missed on the box.** From 32 to 64 cells the last order was -0.23 with 64 steps and 2.01 with 512 (`nu` 1e-3), -0.19 and 0.86 (`nu` 1e-2), and the error fell with the step, 0.0163 to 0.0019 on 64 cells. The table under point 6 above was measured with `periodic_partner_extrapolated` on; the check ran the library's defaults. There a second difference of the seam is in it, the partner's velocity of the deferred correction, one step behind with BDF2 and one iteration (point 2), and that one falls with the step. The limits stay, and the check stays as `h1_box_known_miss`, ignored. New:
+
+- **H1b**, the same with `periodic_partner_extrapolated` on, so that only the missing term is left: the two limits of H1. Not blind, point 6. The sector's part of H1 has no limit and stands.
+
+**F1** diverged without the key at step 21 with a step of 2e-4. As registered, a smaller step is taken once: **5e-5, and 800 steps, to 0.04 s.** Scratch runs without the key: 100 steps with 5e-5 and with 2e-5 are bounded, and with 2e-4 and the consistent correctors too. Nothing has been run with the key.
+
+**Set-ups that did not run.** K1 to K4 drove the channel with `physics.body_force`, which a transient run refuses; they take an acceleration source. The last part of K4 (`set_dynamic_mesh_of`) runs without a drive, because a dynamic mesh refuses sources. The checks are the same. The first compilation of H1 failed; it gave no number.
