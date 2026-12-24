@@ -120,6 +120,8 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
     let settings = RemeshSettings {
         collapse_made_edges: get_s(case, &format!("{REMESHING}.improvement_collapse")) == "made_edges",
+        // F-1237, ADR 1449 D2
+        absorbing_split: get_s(case, &format!("{REMESHING}.long_edge_split")) == "absorbing",
         ..RemeshSettings::for_size(h0)
     };
     TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), settings)
@@ -568,6 +570,13 @@ pub fn schema() -> Schema {
                         .hash_omit_default()
                         .write_omit_default()
                         .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed (default). false = the mesh as the mesher leaves it"),
+                )
+                .field(
+                    "long_edge_split",
+                    Schema::enumeration("midpoint", &["midpoint", "absorbing"])
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("How an edge longer than 2 h0 on an edge of the box is split: midpoint = at its midpoint, or not at all while a point beside it is in the way (default, ADR 0215); absorbing = then with that point drawn into the new one, or at a point of the edge clear of it (F-1237, ADR 1449)"),
                 ),
         )
 }

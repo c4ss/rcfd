@@ -1,0 +1,110 @@
+diff --git a/crates/rcfd-turb/src/sa.rs b/crates/rcfd-turb/src/sa.rs
+index 2c89f31ab..72edfbe6c 100644
+--- a/crates/rcfd-turb/src/sa.rs
++++ b/crates/rcfd-turb/src/sa.rs
+@@ -88,6 +88,16 @@ impl SaCoefficients {
+     }
+ }
+ 
++/// PROBE
++#[derive(Default, Clone)]
++pub struct Probe { /// p
++ pub mask: u32, /// p
++ pub st: Vec<f64>, /// p
++ pub fw: Vec<f64>, /// p
++ pub g2: Vec<f64>, /// p
++ pub gam: Vec<f64> }
++thread_local! { /// PROBE
++ pub static PROBE: std::cell::RefCell<Probe> = Default::default(); }
+ /// Limiter of `S~` (TMR options a, b, c).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum SLimiter {
+@@ -825,6 +835,9 @@ impl SpalartAllmaras {
+         self.seam.apply(&g, nu, &eff, &mut gam);
+         gam.iter_mut().for_each(|x| *x /= cf.sigma);
+ 
++        let mut pr = PROBE.with(|p| p.borrow().clone());
++        if pr.mask & 8 != 0 { gam = pr.gam.clone(); } else { pr.gam = gam.clone(); }
++        if pr.st.len() != n { pr.st = vec![0.0; n]; pr.fw = vec![0.0; n]; pr.g2 = vec![0.0; n]; }
+         // ---- matrix
+         let cells = self.nutilde.values.clone();
+         let bc = self.nutilde.boundary_coeffs(&g);
+@@ -846,21 +859,26 @@ impl SpalartAllmaras {
+         for c in 0..n {
+             let d = len[c];
+             let x = nt[c];
+-            let g2 = vec3::dot(gnt[c], gnt[c]);
++            let g2 = if pr.mask & 4 != 0 { pr.g2[c] } else { vec3::dot(gnt[c], gnt[c]) };
++            pr.g2[c] = g2;
+             m.b[c] += cf.cb2 / cf.sigma * g2 * vol[c];
+             if x >= 0.0 || !self.negative_nutilde {
+                 let x = x.max(0.0);
+                 let chi = x / nu;
+                 let sb = x * fv2(chi, cf.cv1) / (cf.kappa * cf.kappa * d * d);
+-                let st = s_tilde(vort[c], sb, self.limiter, cf.c2, cf.c3);
+-                let r = r_function(x, st, cf.kappa, d);
+-                let fwv = fw(r, cf.cw2, cf.cw3);
++                let st0 = s_tilde(vort[c], sb, self.limiter, cf.c2, cf.c3);
++                let st = if pr.mask & 1 != 0 { pr.st[c] } else { st0 };
++                pr.st[c] = st;
++                let r = r_function(x, st0, cf.kappa, d);
++                let fwv = if pr.mask & 2 != 0 { pr.fw[c] } else { fw(r, cf.cw2, cf.cw3) };
++                pr.fw[c] = fwv;
+                 m.b[c] += cf.cb1 * st.max(0.0) * x * vol[c];
+                 m.a.diag[c] += cw1 * fwv * x / (d * d) * vol[c];
+             } else {
+                 m.b[c] += (cf.cb1 * vort[c] * x + cw1 * x * x / (d * d)) * vol[c];
+             }
+         }
++        PROBE.with(|p| *p.borrow_mut() = pr);
+         if let Some(dt) = self.step_dt {
+             // implicit-Euler time derivative, no under-relaxation
+             for c in 0..n {
+diff --git a/crates/rcfd-turb/tests/flat_plate_sa_f1221_mesh_study.rs b/crates/rcfd-turb/tests/flat_plate_sa_f1221_mesh_study.rs
+index 320d9e84e..70c29b4b2 100644
+--- a/crates/rcfd-turb/tests/flat_plate_sa_f1221_mesh_study.rs
++++ b/crates/rcfd-turb/tests/flat_plate_sa_f1221_mesh_study.rs
+@@ -651,3 +651,43 @@ fn g1_diagnosis_of_the_816_cell_limit_cycle() {
+     assert!(out[0].1 >= 0.5, "no single cell holds the largest change");
+     assert!(!cured.is_empty(), "no control converges");
+ }
++
++#[test]
++fn zz_probe() {
++    use rcfd_turb::sa::PROBE;
++    let fixed = control("K9").solve(14000);
++    assert!(fixed.converged());
++    let c = control("C").solve(14000);
++    let cyc = c.model.nutilde.values.clone();
++    let nut = c.model.nut.clone();
++    let mut q = c;
++    // the flow of the converged state throughout
++    q.flow = fixed.flow;
++    q.change = 1.0;
++    for (name, mask) in [("nothing", 0u32), ("S~", 1), ("fw", 2), ("cb2 term", 4), ("diffusivity", 8), ("S~ and fw", 3), ("all but fw", 13), ("all but S~", 14), ("all but cb2", 11), ("all but diffusivity", 7)] {
++        // record the parts at the fixed point, then start from the cycle
++        q.model.nutilde.values = fixed.model.nutilde.values.clone();
++        q.model.nut = fixed.model.nut.clone();
++        PROBE.with(|p| p.borrow_mut().mask = 0);
++        q.update_model();
++        PROBE.with(|p| p.borrow_mut().mask = mask);
++        q.model.nutilde.values = cyc.clone();
++        q.model.nut = nut.clone();
++        let mut n = 0;
++        for k in 0..6000 { q.watch = true; q.update_model(); n = k; if q.change < 1e-6 { break; } }
++        println!("[probe] frozen: {name}: {} iterations, dnut {:.3e}, cell {}", n + 1, q.change, q.nut_cell);
++    }
++    // profile of the column of the cycling cell: fixed point, two iterates of the cycle, fw and r
++    PROBE.with(|p| p.borrow_mut().mask = 0);
++    q.model.nutilde.values = cyc.clone();
++    q.model.nut = nut;
++    for _ in 0..50 { q.update_model(); }
++    let a = q.model.nutilde.values.clone(); let fa = PROBE.with(|p| p.borrow().clone());
++    q.update_model();
++    let b = q.model.nutilde.values.clone(); let fb = PROBE.with(|p| p.borrow().clone());
++    for j in 0..10 {
++        let i = 122 % 34 + 34 * j;
++        let x = q.geom.mesh.cell_centres()[i];
++        println!("[column] x {:.3} y {:.3e} nuT/nu fixed {:.4} even {:.4} odd {:.4}; fw {:.3} {:.3}; S~ {:.4e} {:.4e}", x[0], x[1], fixed.model.nutilde.values[i]/NU, a[i]/NU, b[i]/NU, fa.fw[i], fb.fw[i], fa.st[i], fb.st[i]);
++    }
++}

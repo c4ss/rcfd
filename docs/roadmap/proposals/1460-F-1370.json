@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1460",
+  "item": "F-1370",
+  "base": "6b7530563c9736456ec448595254f1826d8c8381",
+  "status": "partial",
+  "note": "ADR 1460, 2026-12-24, partial: states and replies of the project port go to the Studio's page by webContents.send, which Chromium does not hold until the next frame after a key press; a state nobody waits for is drawn in slices, and an answer is drawn in the task that brings it. On hosted ubuntu (run 51508293983, 6 jobs, 120 pairs) the slowest run control falls from 29.7 to 4.5 ms in the median and from 55.9 to 12.9 ms at the 95th percentile; run-control.spec.ts passes unedited in 6 of 6; launches over 20 ms fall from 96 to 1. Only the project's own page gets the messages, in the order they were sent. The engine is unchanged.",
+  "gap": "The 95th percentile is 12.9 ms against the 10 ms the ADR had set for itself; what is left are single tasks and garbage collections. In one uncounted run on a slow machine stop_run was shown after 52.7 ms against the spec's 50 ms.",
+  "follow_ups": []
+}

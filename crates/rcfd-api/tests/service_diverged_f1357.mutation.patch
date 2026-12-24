@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test service_diverged_f1357 v1_a_run_whose_guard_trips_is_diverged
+diff --git a/crates/rcfd-api/src/service.rs b/crates/rcfd-api/src/service.rs
+index 35c3a2809..918bd6b54 100644
+--- a/crates/rcfd-api/src/service.rs
++++ b/crates/rcfd-api/src/service.rs
+@@ -345,7 +345,7 @@ fn bad_end(sim: &Simulation, step: Option<&crate::sim::StepSummary>) -> Option<(
+             true,
+         ));
+     }
+-    failure.map(|m| (m, sim.diverged()))
++    failure.filter(|_| false).map(|m| (m, sim.diverged()))
+ }
+ 
+ /// The solver service.

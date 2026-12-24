@@ -5,7 +5,7 @@
 //! (sharp dihedral angle or tag change) are kept. Deterministic: sorted work lists, no random numbers, brute-force
 //! closest-point queries with ties resolved by the lowest triangle id.
 
-use crate::surface::{edge_groups, TriSurface};
+use crate::surface::{edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
 use std::collections::BTreeSet;
@@ -59,6 +59,9 @@ pub struct RemeshOptions {
     pub smooth_passes: usize,
     /// Size growth gradient used to smooth the size field (size change per unit length).
     pub gradient: f64,
+    /// Opt-in (ADR 1477): where the result would hold a triangle whose three points lie in a line, as `diagnose` counts them
+    /// by default, remesh again with flips refused that make one. A result without one is the same as with `false`.
+    pub refuse_collinear: bool,
 }
 
 impl Default for RemeshOptions {
@@ -69,6 +72,7 @@ impl Default for RemeshOptions {
             flip_angle_deg: 30.0,
             smooth_passes: 2,
             gradient: 0.5,
+            refuse_collinear: false,
         }
     }
 }
@@ -413,6 +417,12 @@ struct Mesh2 {
     feat: BTreeSet<(usize, usize)>,
 }
 
+/// Three points in a line, as `diagnose` counts them with its default options.
+fn in_a_line([a, b, c]: [Vec3; 3]) -> bool {
+    let l = norm(sub(b, a)).max(norm(sub(c, b))).max(norm(sub(a, c)));
+    0.5 * norm(cross(sub(b, a), sub(c, a))) <= DiagOptions::default().area_tol * l * l
+}
+
 fn ek(a: usize, b: usize) -> (usize, usize) {
     (a.min(b), a.max(b))
 }
@@ -683,6 +693,9 @@ impl<'a> Ctx<'a> {
         if dot(unit(m0), unit(old0)) < 0.5 || dot(unit(m1), unit(old0)) < 0.5 || dot(unit(m0), unit(m1)) < cosflip {
             return false;
         }
+        if self.opt.refuse_collinear && [n1, n2].iter().any(|t| in_a_line(t.map(|v| self.m.pts[v]))) {
+            return false;
+        }
         let tag = self.m.tags[ts[0]];
         self.m.kill_tri(ts[0]);
         self.m.kill_tri(ts[1]);
@@ -840,6 +853,23 @@ impl<'a> Ctx<'a> {
 
 /// Remesh a closed surface to the size field. The input must be a closed manifold (see `diagnose`); topology is preserved.
 pub fn remesh(s: &TriSurface, field: &SizeField, opt: &RemeshOptions) -> Result<(TriSurface, RemeshReport)> {
+    let clean = |r: &TriSurface| !(0..r.n_tris()).any(|i| in_a_line(r.tri_points(i)));
+    let as_before = RemeshOptions {
+        refuse_collinear: false,
+        ..opt.clone()
+    };
+    let first = remesh_once(s, field, &as_before)?;
+    if opt.refuse_collinear && !clean(&first.0) {
+        // ADR 1477 D2: only here, so a result without such a triangle keeps its bits
+        let second = remesh_once(s, field, opt)?;
+        if clean(&second.0) {
+            return Ok(second);
+        }
+    }
+    Ok(first)
+}
+
+fn remesh_once(s: &TriSurface, field: &SizeField, opt: &RemeshOptions) -> Result<(TriSurface, RemeshReport)> {
     let groups = edge_groups(&s.tris);
     if groups.values().any(|u| u.len() != 2) {
         return Err(Error::Mesh(

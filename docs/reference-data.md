@@ -2881,3 +2881,27 @@ nonlinear analysis of shells", Finite Elem. Anal. Des. 40 (2004) 1551-1569. Its 
 | Measured, quarter `48 x 48`: Shell4 `584.74`, `-384.87`; Shell3 `584.54`, `-385.04` | computed | ADR 1391 |
 | Measured, Shell3 `96 x 96`: `584.42`, `-384.76`; the lower value still moves by `0.28` per halving of the mesh (`0.25` before), a known miss of the convergence row | computed | ADR 1391 |
 | Measured, Shell4 `96 x 96`: `584.46`, `-384.67`. First-order extrapolation of the lower limit load from meshes 24, 48, 96: `-384.40` (Shell4), `-384.37` (Shell3), an observation | computed | ADR 1391 addendum 3 |
+
+
+## F-1280 near-wall treatments of the k-epsilon family (ADR 1481)
+
+Recorded 2026-12-24 for [ADR 1481](adr/1481-f1280-registration-near-wall-treatments-of-the-k-epsilon-family.md). Smooth plate: average friction over Re 5e6 / 1e7 against Prandtl-Schlichting. Set-up T is a free stream that starts the first wall cell in the log layer.
+
+| Item | Status | Source |
+|---|---|---|
+| Total shear stress of the wall layer, `tau = tau_w + y dP/dx` per unit density | cited | Shih, Povinelli, Liu, Potapczuk, Lumley, "A Generalized Wall Function", NASA/TM-1999-209398, Eq. (14) |
+| Wall shear and production of the non-equilibrium function | computed | derived in ADR 1481, D2 |
+| y+ 30, set-up T: standard -4.01 / -3.19 %, scalable -3.84 / -3.01 %, non-equilibrium -4.18 / -3.29 % | computed | `keps_plate_f1280.rs` |
+| y+ 30, set-up of ADR 0015: standard -6.15 / -4.42 %, scalable -4.01 / -3.10 %, non-equilibrium -6.16 / -4.43 % | computed | `keps_plate_f1280.rs` |
+| y+ 1: scalable -4.56 / -3.13 %, enhanced with exact epsilon rows -0.38 / -1.13 % | computed | `near_wall_catalogue.rs`, `keps_plate_f1280.rs` |
+
+
+## F-1238 HDF5 files written by the HDF5 library (ADR 1491)
+
+Recorded 2026-12-24 for [ADR 1491](adr/1491-f1238-registration-hdf5-fill-value-lands-and-is-checked-against-files-of-the-library.md). Written on this project's machine by `crates/rcfd-io/tests/data/gen_hdf5_fill_samples.py` with h5py 3.16.0 and HDF5 2.0.0 (the package `h5py` of the Python Package Index), by public functions only. The content is this project's own.
+
+| Item | Status | Source |
+|---|---|---|
+| `hdf5_fill_oldest.h5`, 8,496 bytes, superblock 0, SHA-256 `f53d3cd6000640a1f9b8519dea3b0f8470120962b0a63f2f025b5385f16b7537` | computed | h5py, `libver="earliest"` |
+| `hdf5_fill_newest.h5`, 6,398 bytes, superblock 3, SHA-256 `c77a60841f97c1c5374a251f948bdfdb4960003e78b1b7d2c26932998704ea2b` | computed | h5py, `libver="latest"` |
+| A data set without storage whose fill value is marked undefined: the library gives an error, no values | computed | the same library, ADR 1491 addendum 1 |

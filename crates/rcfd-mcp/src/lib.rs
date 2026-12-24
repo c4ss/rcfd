@@ -696,7 +696,8 @@ impl McpServer {
     /// [`SESSION_ONLY`] are then neither listed nor callable (ADR 0195 P1), and those of [`PROJECT_EXECUTE`] have the class
     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
-        self.project = Some(project);
+        // ADR 1448 D3: the project tools have the server's cell limit
+        self.project = Some(project.with_max_cells(self.svc.config().max_cells));
         self
     }
 

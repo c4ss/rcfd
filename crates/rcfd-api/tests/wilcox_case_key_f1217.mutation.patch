@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wilcox_case_key_f1217 t_the_case_equals_the_library_loop
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -987,7 +987,7 @@
+         // F-1217, ADR 1478 D3: the Wilcox model is not in the built-in registry (ADR 1126, registration 2)
+         let built = if is_wilcox(case) {
+             WilcoxModel::new(&ctx).map(|mut w| {
+-                w.m.low_re = get_b(case, "turbulence.low_re");
++                w.m.low_re = false;
+                 Box::new(w) as Box<dyn TurbulenceModel>
+             })
+         } else {

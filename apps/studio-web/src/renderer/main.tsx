@@ -108,6 +108,10 @@ function Root() {
   return <ProjectHome />;
 }
 
+// F-1364 (G21): the shaders of the plots' lines, made while the page is idle and not when the workspace opens. Asked for
+// in a task of its own, so that it comes after the canvas context below, which must find the graphics process idle.
+setTimeout(() => requestIdleCallback(() => void import('./plots/ahead').then((m) => m.makePlotShadersAhead()), { timeout: 2000 }));
+
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root element');
 

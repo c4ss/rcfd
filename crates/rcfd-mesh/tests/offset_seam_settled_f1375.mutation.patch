@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test offset_seam_settled_f1375 d1_the_last_phase_alone_decides_whether_a_last_digit_is_forgotten
+diff --git a/crates/rcfd-mesh/src/fan_offset.rs b/crates/rcfd-mesh/src/fan_offset.rs
+index c2c0d2504..95efc671a 100644
+--- a/crates/rcfd-mesh/src/fan_offset.rs
++++ b/crates/rcfd-mesh/src/fan_offset.rs
+@@ -911,7 +911,7 @@ impl Passage<'_> {
+         if !open {
+             return Err(bad(format!("offset_seam: the cells of the layer at r = {r:.5} m stay folded with these counts; change n_nose, n_side or n_chord")));
+         }
+-        if !self.settled {
++        if true {
+             l.minimise(1e-30, 3000, 1e-9);
+         } else if !l.settle() {
+             return Err(bad(format!("offset_seam_settled: the nodes of the layer at r = {r:.5} m do not come to rest with these counts; change n_nose, n_side or n_chord")));

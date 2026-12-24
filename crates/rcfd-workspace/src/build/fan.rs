@@ -88,6 +88,13 @@ fn legacy(fan: &Map<String, Value>) -> Result<Case, Vec<Diagnostic>> {
     Case::from_json(&json!({"mesh": {"source": "generator", "generator": NAME, "fan": Value::Object(fan.clone())}}))
 }
 
+/// The cells of the passage before it is built (F-1365, ADR 1448 D1); None for parameters the case reader refuses.
+pub(super) fn cells(params: &Map<String, Value>) -> Option<u64> {
+    legacy(params)
+        .ok()
+        .and_then(|case| rcfd_api::mesh_preview::mesh_cells(&case))
+}
+
 /// A case path located in the call's arguments: `mesh.fan.<k>` at `/params/<k>`, `mesh.fan.<k>[i]` at `/params/<k>/<i>`,
 /// anything else at `/params`.
 fn pointer(path: &str) -> String {

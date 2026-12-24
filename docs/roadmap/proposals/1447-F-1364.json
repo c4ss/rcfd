@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1447",
+  "item": "F-1364",
+  "base": "817813d5bb448a6197da2cde42f2875d32d46af4",
+  "status": "done",
+  "note": "ADR 1447, 2026-12-24, done: opening the workspace holds the window for 27 to 36 ms at its longest on the hosted Windows machines, where it was 95 to 190 ms (median of 10 passes, both copies in turns, 6 fresh machines, ratio 0.19 to 0.34). The long task was the first draw of a line plot: three.js built the line's shader in one piece and then waited for the graphics process to link it, and that wait, 31 to 164 ms, is what differed between machines. The shader is now made before the draw, in pieces and without waiting, and once ahead while the start page is idle. The unedited responsiveness.spec.ts passes in 6 of 6 fresh hosted jobs, one of them on the processor of a failing run of main. The picture is the same to the pixel; the small run is drawn 82 to 206 ms sooner, and the lines stand 61 to 83 ms longer undrawn in their frame (limit 150). A first version left three.js asking for a deleted program's state for ever; an existing test found it, and it is repaired and has a test. Four of four mutations caught.",
+  "follow_ups": []
+}

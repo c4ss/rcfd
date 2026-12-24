@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mesh --release --test tetmesh_linux_f325
+diff --git a/crates/rcfd-mesh/src/tetmesh.rs b/crates/rcfd-mesh/src/tetmesh.rs
+index 844b459b1..033d6e755 100644
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -508,7 +508,7 @@ impl Del {
+             // a triangle (i < j < k in ring order) of a valid triangulation has d on its side -s and e on its side s; one with
+             // the signs the other way round is folded across a reflex corner of the ring, and its cells would overlap the
+             // cells outside the ring (ADR 0228)
+-            if od != -s || oe != s {
++            if od != s || oe != -s {
+                 return None;
+             }
+             let t1 = if od > 0 { [a, b, c, d] } else { [a, c, b, d] };

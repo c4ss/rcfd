@@ -1520,6 +1520,9 @@ pub struct PimpleSolver {
     /// Set when the divergence guard stopped the run (ADR 0067); every later `step` returns at once. Cleared by `restore`
     /// and `reinitialise`.
     pub diverged: Option<Divergence>,
+    /// The guard's record of the trial with which the last sub-iterated or strongly coupled step failed because its flow was
+    /// not finite; the step has put the solver back since, `diverged` too. The next such step clears it (F-1358, ADR 1437).
+    pub trial_divergence: Option<Divergence>,
     /// Every estimate of the pressure-lag check (ADR 0073 B4).
     pub lag_estimates: Vec<LagWarning>,
     /// Estimates of the pressure-lag check with `rho >= 1` made in `Warn` mode.
@@ -1546,6 +1549,8 @@ pub struct PimpleSolver {
     lag_mode: Option<Vec<f64>>,
     /// Set by [`lag_preflight_below`](Self::lag_preflight_below) on its copy: the early stop of the estimate (ADR 1408).
     lag_stop: Option<LagStop>,
+    /// Largest Courant number of the flux relative to the mesh of the last sliding step (F-1276, ADR 1455); `None` before one.
+    pub(crate) sliding_courant: Option<f64>,
     /// The last estimate, for `settings.lag_follow` (ADR 1316).
     lag_follow: lag_follow::FollowState,
     /// Set by [`PimpleSolver::project_immersed_start`] (F-515, ADR 0425 D3): the start was projected onto the fluid region of
@@ -1641,6 +1646,7 @@ impl PimpleSolver {
             closure: Default::default(),
             fs_q: Vec::new(),
             diverged: None,
+            trial_divergence: None,
             lag_estimates: Vec::new(),
             lag_warnings: Vec::new(),
             correctors: CorrectorRecord::default(),
@@ -1650,6 +1656,7 @@ impl PimpleSolver {
             lag_fluid: None,
             lag_mode: None,
             lag_stop: None,
+            sliding_courant: None,
             lag_follow: Default::default(),
             start_projected: false,
             outer_record: Vec::new(),
@@ -1688,6 +1695,7 @@ impl PimpleSolver {
             closure: Default::default(),
             fs_q: self.fs_q.clone(),
             diverged: None,
+            trial_divergence: None,
             lag_estimates: Vec::new(),
             lag_warnings: Vec::new(),
             correctors: CorrectorRecord::default(),
@@ -1697,6 +1705,7 @@ impl PimpleSolver {
             lag_fluid: self.lag_fluid,
             lag_mode: None,
             lag_stop: None,
+            sliding_courant: None,
             lag_follow: Default::default(),
             start_projected: self.start_projected,
             outer_record: Vec::new(),
@@ -2604,11 +2613,10 @@ impl PimpleSolver {
                     }
                 }
                 if rot.is_empty() {
-                    if outer == 0 {
-                        res_u = res_u.max(lk.residual(&sys, &cells));
-                    }
                     let mut x = cells;
-                    lk.solve(&sys, &mut x, &s.momentum_solver);
+                    if let Some(r) = lk.solve(&sys, &mut x, &s.momentum_solver, outer == 0) {
+                        res_u = res_u.max(r);
+                    }
                     for c in 0..n {
                         self.u.values[c][k] = x[c];
                     }
@@ -3351,7 +3359,7 @@ impl PimpleSolver {
                     sys.b[c] -= vol[c] * grad[c][k];
                 }
                 let mut x = vec![0.0; n];
-                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver);
+                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver, false);
                 for c in 0..n {
                     u[c][k] = x[c];
                     a_p[c] += m.a.diag[c];
@@ -3726,31 +3734,21 @@ impl PeriodicLinks {
 
     /// The matrix with the links as a CSR system.
     fn csr(&self, sys: &FvMatrix) -> rcfd_linalg::CsrMatrix {
-        let csr = sys.a.to_csr();
-        let mut tr = Vec::with_capacity(csr.val.len() + self.t.len());
-        for r in 0..csr.n {
-            for k in csr.row_ptr[r]..csr.row_ptr[r + 1] {
-                tr.push((r, csr.col[k], csr.val[k]));
-            }
-        }
-        tr.extend(self.t.iter().copied());
-        rcfd_linalg::CsrMatrix::from_triplets(csr.n, tr)
+        sys.a.to_csr_with(&self.t)
     }
 
-    fn residual(&self, sys: &FvMatrix, x: &[f64]) -> f64 {
+    /// Solve the component's system from `x`; with `want_residual` also the normalised residual of the start values, on the
+    /// same CSR (F-1225, ADR 1462 D3).
+    fn solve(&self, sys: &FvMatrix, x: &mut [f64], ctl: &SolveControl, want_residual: bool) -> Option<f64> {
         if self.is_empty() {
-            return normalised_residual(sys, x);
-        }
-        crate::simple::normalised_residual_csr(&self.csr(sys), &sys.b, x)
-    }
-
-    fn solve(&self, sys: &FvMatrix, x: &mut [f64], ctl: &SolveControl) {
-        if self.is_empty() {
+            let r = want_residual.then(|| normalised_residual(sys, x));
             sys.solve(x, ctl);
-            return;
+            return r;
         }
         let a = self.csr(sys);
+        let r = want_residual.then(|| crate::simple::normalised_residual_csr(&a, &sys.b, x));
         rcfd_linalg::bicgstab(&a, &sys.b, x, &rcfd_linalg::Ilu0::new(&a), ctl);
+        r
     }
 
     /// `H` numerator `b - sum_offdiag A_ij x_j` including the links.

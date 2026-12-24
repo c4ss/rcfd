@@ -92,6 +92,31 @@ fn wrong(fam: &RegistryFamily, p: &str, v: &Value) -> Option<String> {
     }
 }
 
+/// The cells of the build before it is made (F-1365, ADR 1448 D1), as `CaseDef::generate_mesh` reads `n` and `level`; None
+/// for an `n` it refuses.
+pub(super) fn cells(fam: &RegistryFamily, params: &Map<String, Value>) -> Option<u64> {
+    let n: Vec<u64> = params
+        .get("n")?
+        .as_array()?
+        .iter()
+        .map(Value::as_u64)
+        .collect::<Option<_>>()?;
+    match (fam.generator, n.as_slice()) {
+        ("cavity_2d", n) => {
+            let level = params.get("level").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let k = *n.get(level.min(n.len().saturating_sub(1)))?;
+            Some(k.saturating_mul(k))
+        }
+        ("channel" | "box", &[x, y, z]) => Some(x.saturating_mul(y).saturating_mul(z)),
+        // no cells upstream of the step below the inlet
+        ("backward_step", &[up, down, inlet, step]) => Some(
+            up.saturating_mul(inlet)
+                .saturating_add(down.saturating_mul(inlet.saturating_add(step))),
+        ),
+        _ => None,
+    }
+}
+
 /// The registry's error located in the call's arguments: `/params/<k>` when it names `param '<k>'` of the family.
 fn located(fam: &RegistryFamily, message: String) -> Refusal {
     let at = fam

@@ -319,15 +319,21 @@ impl Ctx {
         Some((now.0, now.1, p))
     }
 
-    /// Fill regions again until no face is above the limit or nothing helps (ADR 1405 D3, D4).
-    pub(super) fn limit_face_angle(&mut self, floor: f64) {
+    /// Fill regions again until no face is above the limit or nothing helps (ADR 1405 D3, D4). `floors` bound the smallest
+    /// volume quality: a filling under the first counts if it lowers the worst angle, under the next, tried in order where
+    /// there is none, only if it meets the limit (ADR 1444 D2).
+    pub(super) fn limit_face_angle(&mut self, floors: &[f64]) {
         for _pass in 0..20 {
             let mut changed = false;
             for (_, t, i) in self.steep() {
                 if !self.d.alive[t] || self.d.inside[t] != 1 || self.cos_at(t, i) >= COS_LIMIT {
                     continue;
                 }
-                let Some(b) = self.best_refill(t, i, floor) else {
+                let found = floors
+                    .iter()
+                    .enumerate()
+                    .find_map(|(k, &floor)| self.best_refill(t, i, floor).filter(|b| k == 0 || b.cos >= COS_LIMIT));
+                let Some(b) = found else {
                     continue;
                 };
                 if let Some(p) = b.point {

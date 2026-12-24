@@ -474,9 +474,9 @@ The `Full gate` workflow (`.github/workflows/gate.yml`) runs every day at 02:00 
 finds the last run on `main` whose job `full gate, windows-latest` passed (read-only API calls). A scheduled run whose commit is
 that run's commit is skipped. If the query fails, the gate runs. A run started by hand always runs. The gate checks the same
 things as before: fmt, clippy, then `scripts/gate_test.py` and the doc-tests. The only difference is that fmt runs package by
-package (`cargo fmt -p <package> -- --check` for each workspace member). `cargo fmt --all` hands every target's root file to one
-`rustfmt` process. Since November 2026 that command line is longer than the Windows limit of 32767 characters, and it fails with
-os error 206. The same happens on the local machine.
+package and in batches (`python scripts/fmt_check.py <package>` for each workspace member). `cargo fmt --all` hands every target's
+root file to one `rustfmt` process. Since November 2026 that command line is longer than the Windows limit of 32767 characters, and
+it fails with os error 206; since December 2026 `cargo fmt -p rcfd-api` alone does (ADR 1461). The same happens on the local machine.
 
 Two more steps belong to the feature-gated tests (ADR 0681). The test file `crates/rcfd-project/tests/edit_lock_f755.rs` (ADR
 0676) is compiled only with the feature `test-hooks`, so the workspace step builds it as an empty binary. The step **feature
@@ -554,7 +554,8 @@ For a merge of one ADR's branch, the lead runs `python scripts/push_main.py --ru
 and before the push (without `--run` it prints the plan and runs nothing). The script is the one list of what is checked per
 merge. It always runs these five checks:
 
-1. `cargo fmt -p <package> -- --check` for each package the merge touches, then
+1. `python scripts/fmt_check.py <package>` for each package the merge touches (`cargo fmt -p <package> -- --check` in batches,
+   as Windows refuses the command line of a crate with some 500 test files, ADR 1461), then
    `cargo clippy -p <packages> --all-targets -- -D warnings`.
 2. The ADR's own registered tests: `python scripts/adr_test_index.py --adr <NNNN>` prints the cargo commands. Add the tests the
    ADR names that the index does not map.
@@ -619,9 +620,9 @@ test steps still differ, because the four machines of one run differ in speed: i
 23:46 on one shard's machine and 38:25 on another's, and the test steps 41.7 to 64.8 min, though the split had dealt
 equal recorded seconds; a split made before the run cannot know this. Times recorded on such machines also distort the
 next split, by up to 5 % of the even share. `gate_test.py --order-dir` therefore scales each shard's times by its build
-time (ADR 1156, F-1201). It cannot do so for a run whose shards downloaded their binaries, since those have no build time:
-the times are then used as recorded and the log says `not scaled` (ADR 1140). Another measure of the machine's speed is
-F-1212, not started.
+time (ADR 1156, F-1201). A shard that downloaded its binaries (ADR 1140) has no build time; the times are then scaled by the
+seconds of the clippy step, which is the same work on every shard and which the gate writes to `clippy_seconds.txt` beside
+`times.tsv` (ADR 1459, F-1212). If a shard lacks that too, the times are used as recorded and the log says `not scaled`.
 
 The schedule-only tier (ADR 1138, F-1189). `scripts/gate_schedule_only.tsv` lists tests that run weekly only (columns
 crate, binary, test, reason, adr, approved; a row only on the maintainer's word for that test). `gate_test.py` reads it

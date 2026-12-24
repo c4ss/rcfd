@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_fmt_check_f1371.py
+diff --git a/scripts/fmt_check.py b/scripts/fmt_check.py
+index c50b23bcb..faec556df 100644
+--- a/scripts/fmt_check.py
++++ b/scripts/fmt_check.py
+@@ -17,7 +17,7 @@ BATCH = 40
+ 
+ def roots(crate_dir):
+     out = [p for p in (crate_dir / "build.rs", crate_dir / "src" / "lib.rs", crate_dir / "src" / "main.rs") if p.is_file()]
+-    for sub in ("src/bin", "tests", "benches", "examples"):
++    for sub in ("src/bin", "tests", "benches"):
+         d = crate_dir / sub
+         if d.is_dir():
+             out += sorted(d.glob("*.rs"))

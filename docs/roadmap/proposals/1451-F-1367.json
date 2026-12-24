@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1451",
+  "item": "F-1367",
+  "base": "b8d306c9f8c6af7e4930133bf4747bf9391691cc",
+  "status": "done",
+  "note": "ADR 1451, 2026-12-24, done: where the Studio shows the end of a run, it says that the run diverged and gives the message of the engine. A session of the service: the state line says Failed · diverged beside the message, and the sentence of a plot without lines, the settings facts and the words on what an action would lose say it too; the sentence of a session that failed for another reason now gives that reason. A run of a project: the note in the runs table and the reason of the selected run are \"Diverged: <message>\", taken from the solver's finish event, in place of the runner's sentence, which the table cut before the message; the home table, the workspace's list and its bands say \"Failed, diverged\" with the message as tooltip. The state stays failed, with its pictogram, colour and filter. Checked in the packaged app with real diverged runs. The pages of runs that ended well have the same HTML as before, but for timings and the port. Lists that hold only the state word (the session list, the command palette) still say failed. Five of five mutations caught.",
+  "follow_ups": [
+    {
+      "title": "The engine's lists of sessions and runs tell a diverged run from a failed one",
+      "deps": [
+        "F-1367"
+      ],
+      "key": "lists-say-diverged",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. session.list and list_runs give the state word only, so the Studio's session list and command palette say failed for a run that diverged. Both answers have diverged: true for such a run and are unchanged for every other; the two lists of the Studio say it. Existing tests are not changed. At least one mutation."
+    }
+  ]
+}

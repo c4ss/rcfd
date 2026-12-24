@@ -45,6 +45,9 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * `remesh(&surface, &field, &RemeshOptions)` does split / collapse / valence flip / tangential smoothing, projecting vertices
   on the input surface (vertices stay on it to 1e-9). It preserves feature edges (dihedral angle above `feature_angle_deg`,
   and tag boundaries) and corners. `edge_ratios` gives edge length over target size for checking.
+* `RemeshOptions::refuse_collinear` (F-1383, ADR 1477), off by default. On a flat face an edge flip can leave a triangle whose
+  three points lie in a line, which `diagnose` counts as degenerate. With the switch on such a surface is remeshed again
+  without those flips; a surface that holds none is the same as with it off.
 * Inscribed-polygon effect: a curvature size with angle theta loses about `1 - sin(theta)/theta` of the volume of a round tube.
 * Closest-point queries are brute force: suitable for a few thousand triangles.
 * Not done: anisotropic sizes, geodesic size fields, hard/soft controls, wrapping.
@@ -76,10 +79,17 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
   misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
   the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
+  Where no filling keeps the volume quality `sliver_q`, one that gives up as little of it as the limit needs is taken; where
+  the first refinement ends without a mesh, for example out of points, the second is used (F-1342, ADR 1444).
   `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
   The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
   its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
   restart file of the old mesh is refused on the new one.
+* A second try for the surface (F-1377, ADR 1468). The boundary recovery halves edges of the surface that are missing in the
+  tetrahedral mesh. On a flat face whose diagonals are not the Delaunay ones it could go on without end, and the mesher refused
+  a face with three points in a line. By default such a surface is now meshed with the Delaunay diagonals of its flat faces;
+  points, tags and shape stay. With `limit_face_angle: false` both stay errors. A surface that crosses itself is still
+  refused, but takes several times as long as with `false`, since the ways are tried in turn.
 * The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
   last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry
@@ -387,8 +397,8 @@ stacks `h1 g^q` are exact. Things to know:
 * Another blade needs its own look: run `rcfd check-mesh` on yours.
 * `rcfd check-mesh` measures internal and boundary faces, not the angle across a periodic pair. That holds for every periodic mesh.
 * One offset serves the whole span: it is too long at the hub and too short at the tip.
-* The largest angle grows as the mesh is refined. For a new study take the next construction.
-* `offset_seam` can give another largest angle on another operating system, `offset_seam_refinable` does not: a layer whose cells
+* The largest angle grows as the mesh is refined. For a new study take `offset_seam_settled`, below.
+* `offset_seam` can give another largest angle on another operating system: a layer whose cells
   have only just come unfolded may be left as it is, and that hangs on the last digit. The coarsest mesh of the table above has
   62.8 degrees on Windows and 68.1 on Linux on the default fan.
 
@@ -408,6 +418,21 @@ to 57 degrees and a skewness below 3 on these meshes, from 43539 to 1165069 cell
 Each is 1.41 times as fine as the one before. The growth falls with the refinement, `1.2^(1/l)` for the counts of F-1300 times `l`,
 so that the wall stack keeps its height. With a constant growth it becomes higher on finer meshes, and above about twice those
 counts it folds at the trailing edge of the default fan's hub and is refused.
+
+**The same mesh on every system (F-1375, [ADR 1466](adr/1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md), `mesh.fan.c_grid_construction = "offset_seam_settled"`).**
+The nodes of `offset_seam` and `offset_seam_refinable` hang on the last digit of the inputs, and so on the operating system. The
+iteration that places them turns a rounding error into a visible distance and stops before it has forgotten it. Between Windows and
+Linux a node moves by 6e-5 to 3e-2 of the size of the mesh. `offset_seam_settled` is `offset_seam_refinable` with another last step,
+Newton's method, which ends at the same minimum whichever way it came. On five fans with 26645 to 121572 cells the two systems then
+agree to 2e-15 of the size, the largest angle is that of `offset_seam_refinable` to 0.02 degrees, and making the
+mesh takes about 60 percent of the time. Counts and quality are those of the table above.
+
+**Take `offset_seam_settled` for every new fan study with offset seams.** Keep `offset_seam` and `offset_seam_refinable` to repeat a
+result that was recorded with them. The flow on it was tested once ([ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)):
+the small 120 mm fan at its design point on 41108 cells, with `upwind` and with `tvd_minmod`. Against `offset_seam_refinable` the
+torque differs by less than 0.01 percent, the total rise by 0.02 percent and the static rise by 0.008 Pa, far below the error of
+the mesh itself, and the runs settle after the same number of iterations. Between Windows and Linux torque and pressure rise
+differ by at most 6e-6, against 1e-4 on `offset_seam_refinable`. Other fans and finer meshes were not run.
 
 **Camber-seam construction (ADR 0079, `mesh.fan.c_grid_construction = "camber_seam"`, `CGridOptions::camber_seam_construction()`).**
 This construction is for blades that straight seams cannot hold. At the FAN-01 hub (chord 99 mm, stagger 44 deg, pitch 87 mm) the

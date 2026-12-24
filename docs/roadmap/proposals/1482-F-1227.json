@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1482",
+  "item": "F-1227",
+  "base": "9d6fb50ff8182624c395a3ace9058463d7e6ce2e",
+  "status": "done",
+  "note": "ADR 1482, 2026-12-24, done: an opt-in (VofSettings::cavitation_cost) prints where the time of each pressure re-linearisation of the cavitation coupling goes; the defaults keep their bits and their time. On the wedge venturi step 2 now takes 81 to 147 s on hosted runners (ADR 1193: 310 s on a busy machine). 99.8 percent of it is the AMG hierarchy: its cycles in the iterations 51 to 56 percent, its set-up 44 to 49; assembly and source together 0.2 percent. About 810 cells whose source slope outweighs their other coefficients slow the coarsening from four levels to nine, and the middle levels fill up to dense matrices, so one CG iteration costs about 300 times that of step 1. The registered guess, a large dense coarsest level, was wrong. With amg_pressure = false step 2 takes 0.8 to 1.2 s and the pressure agrees to 5e-11. All three correctors of step 2 stop at the cap of 60 with the source difference stuck at 2.6e-7 against a tolerance of 1e-9; why is not known.",
+  "follow_ups": [
+    {
+      "title": "The pressure hierarchy leaves out cells whose diagonal outweighs their connections",
+      "deps": [
+        "F-1227",
+        "F-1185"
+      ],
+      "acceptance": "On ADR 1482's wedge venturi with amg_pressure = true, step 2 takes at most twice the time of the same step with amg_pressure = false, both on the same hosted runner, and the stored entries of all levels together are at most 3 times those of the first level; the pressure agrees with the run without AMG to a relative 1e-8; it is an opt-in, or every default result keeps its bits (baseline_hashes unedited); every limit not stated here is registered in the ADR before the run.",
+      "key": "amg-dominant-rows"
+    },
+    {
+      "title": "Why the cavitation coupling stops at its cap on the wedge venturi",
+      "deps": [
+        "F-1227"
+      ],
+      "acceptance": "On ADR 1482's wedge venturi, step 2, the cells that hold the difference between the linearised and the exact source at 2.6e-7 are named with their pressure, source and bounds, and the cause is shown by a run in which each corrector ends below the tolerance of 1e-9 in fewer than 60 re-linearisations, or by a proof that the present linearisation cannot; the defaults keep their bits; every limit not stated here is registered in the ADR before the run.",
+      "key": "cavitation-coupling-stall"
+    }
+  ]
+}

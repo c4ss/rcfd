@@ -1,0 +1,12 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/plot-first-draw-f1364.spec.ts --project=electron
+--- a/apps/studio-web/src/renderer/plots/linePlot.ts
++++ b/apps/studio-web/src/renderer/plots/linePlot.ts
+@@ -229,7 +229,7 @@
+   /** Draws now, or makes the shaders that are missing and draws then. `t0`: when the draw was asked for. */
+   private draw(t0: number): void {
+     if (!this.renderer || this.disposed) return;
+-    if ([...this.tracks.values()].some((t) => !this.made.has(t.material))) {
++    if (!this.renderer) {
+       this.preparing = this.prepare(this.renderer).then(() => {
+         this.preparing = null;
+         this.draw(t0);

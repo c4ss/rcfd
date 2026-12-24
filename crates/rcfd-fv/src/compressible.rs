@@ -7,9 +7,10 @@
 //! SSP-RK schemes; Darwish and Moukalled, Int. J. Heat Mass Transfer 46 (2003) 599-611 for
 //! the unstructured TVD reconstruction.
 
-use crate::compressible_bc::{self, MsdWall, TotalInlet};
+use crate::compressible_bc::{self, MsdWall, MsdWallFrame, TotalInlet};
 use crate::convection::TvdLimiter;
 use crate::geometry::FvGeometry;
+use crate::mixing_plane::{GasPassedState, MixingPlane};
 pub use crate::riemann::{to_prim, Cons, Gas, Prim, RiemannSolver};
 use crate::sponge::{self, MatchedOptions, Sponge, SpongeForm, SpongeFrame, SpongeMemories};
 use rcfd_core::vec3::{self, Vec3};
@@ -53,6 +54,28 @@ pub enum CompBc {
         /// Specific acoustic impedance [Pa s/m], finite and `>= 0`.
         z: f64,
     },
+}
+
+/// The condition of one face of a mixing plane (F-1206, ADR 1483 D2). It replaces the condition of the patch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlaneFace {
+    /// Outlet of the upstream row: [`CompBc::PressureOutlet`] with the pressure of the face's band.
+    Pressure(f64),
+    /// Inlet of the downstream row: [`MixingPlane::inlet_characteristic`] about `average` with the state of the cell.
+    Inlet {
+        /// The state that the four entering waves carry.
+        average: GasPassedState,
+        /// Unit normal of the band, along the flow.
+        normal: Vec3,
+    },
+}
+
+/// The faces of a mixing plane on this solver (F-1206, ADR 1483 D2).
+#[derive(Debug, Clone)]
+struct PlaneFaces {
+    plane: MixingPlane,
+    /// The condition of every boundary face (index `face - n_internal`), if it has one.
+    faces: Vec<Option<PlaneFace>>,
 }
 
 /// Time integration scheme.
@@ -125,8 +148,12 @@ pub struct CompressibleSolver {
     sponge_rate2: Vec<f64>,
     /// The frame of the sponge on a moving mesh (F-341, ADR 0265 E1); `StaticMesh` by default.
     sponge_frame: SpongeFrame,
+    /// The frame of the mass-spring-damper walls on a moving mesh (F-1354, ADR 1432 D1); `StaticMesh` by default.
+    msd_frame: MsdWallFrame,
     /// The opt-in mass-spring-damper walls and their state (F-332, ADR 0243); `None` by default.
     msd: Option<MsdState>,
+    /// The opt-in faces of a mixing plane (F-1206, ADR 1483); `None` by default.
+    plane: Option<PlaneFaces>,
 }
 
 /// The mass-spring-damper walls of a solver (F-332, ADR 0243 D1, D2).
@@ -136,8 +163,11 @@ struct MsdState {
     walls: Vec<Option<MsdWall>>,
     /// Displacement of the wall along the outward normal, per boundary face (index `face - n_internal`).
     xi: Vec<f64>,
-    /// Velocity of the wall, per boundary face; not used by a wall without mass.
+    /// Velocity of the wall relative to its face, per boundary face; not used by a wall without mass.
     v: Vec<f64>,
+    /// Velocity of every boundary face in the last [`CompressibleSolver::step_ale`] (F-1354, ADR 1432 DR3), or at the start
+    /// ([`CompressibleSolver::set_msd_start_velocity`]); `None` before the first one without a start velocity.
+    w: Option<Vec<Vec3>>,
 }
 
 impl CompressibleSolver {
@@ -181,7 +211,9 @@ impl CompressibleSolver {
             sponge_m: Vec::new(),
             sponge_rate2: Vec::new(),
             sponge_frame: SpongeFrame::StaticMesh,
+            msd_frame: MsdWallFrame::StaticMesh,
             msd: None,
+            plane: None,
         })
     }
 
@@ -335,6 +367,66 @@ impl CompressibleSolver {
     }
 
     /// Index of the patch `patch`.
+    /// Set the conditions of the faces of a mixing plane (F-1206, ADR 1483 D2), one entry per boundary face (index
+    /// `face - n_internal`); `None` leaves a face to its patch. They hold until the next call. While they are set
+    /// [`Self::step_ale`] is an error.
+    pub fn set_plane_faces(&mut self, plane: &MixingPlane, faces: Vec<Option<PlaneFace>>) -> Result<()> {
+        let n = self.geom.mesh.n_faces() - self.geom.n_internal;
+        if faces.len() != n {
+            return Err(Error::InvalidValue {
+                path: "mixing_plane".into(),
+                reason: format!("{} face conditions for {n} boundary faces", faces.len()),
+            });
+        }
+        self.plane = Some(PlaneFaces {
+            plane: plane.clone(),
+            faces,
+        });
+        Ok(())
+    }
+
+    /// The states of the faces set by [`Self::set_plane_faces`], by boundary face, for the present state of the cells. The
+    /// flux of the solver through such a face is the physical flux of its state.
+    pub fn plane_face_states(&self) -> Result<Vec<Option<Prim>>> {
+        let mesh = &self.geom.mesh;
+        (self.geom.n_internal..mesh.n_faces())
+            .map(|f| {
+                let cell = to_prim(self.gas, &self.u[mesh.owner()[f]]);
+                self.plane_face_state(f, &cell, vec3::unit(mesh.face_area_vectors()[f]))
+            })
+            .collect()
+    }
+
+    /// The error of a call that moves or replaces the mesh while a mixing plane is set.
+    fn no_plane(&self, call: &str) -> Result<()> {
+        match self.plane {
+            None => Ok(()),
+            Some(_) => Err(Error::Numerical(format!(
+                "{call}: the mixing plane is not built for moving meshes (ADR 1483 D2)"
+            ))),
+        }
+    }
+
+    /// The state of the boundary face `f` if it belongs to a mixing plane.
+    fn plane_face_state(&self, f: usize, interior: &Prim, n: Vec3) -> Result<Option<Prim>> {
+        let Some(pf) = &self.plane else { return Ok(None) };
+        Ok(match &pf.faces[f - self.geom.n_internal] {
+            None => None,
+            Some(PlaneFace::Pressure(p)) => Some(compressible_bc::pressure_outlet(self.gas, *p, 1.0, interior, n)),
+            Some(PlaneFace::Inlet { average, normal }) => {
+                let interior = (interior.rho, interior.u, interior.p);
+                let q = pf
+                    .plane
+                    .inlet_characteristic(average, *normal, interior, self.gas.gamma)?;
+                Some(Prim {
+                    rho: q.rho,
+                    u: q.u,
+                    p: q.p,
+                })
+            }
+        })
+    }
+
     fn patch_index(&self, patch: &str) -> Result<usize> {
         self.geom
             .mesh
@@ -348,7 +440,8 @@ impl CompressibleSolver {
     /// replaces the patch's [`CompBc`]; its state (displacement and velocity per face) starts at zero and is advanced with
     /// the Runge-Kutta stages of [`Self::step`]. Without any wall [`Self::step`] and [`Self::max_dt`] are unchanged. With
     /// a wall, [`Self::max_dt`] is also limited by [`Self::msd_dt_limit`], [`Self::step`] refuses a larger step, and
-    /// [`Self::step_ale`], [`Self::replace_mesh`] and [`Self::set_sponge`] return an error. An error for an unknown patch,
+    /// [`Self::replace_mesh`], [`Self::set_sponge`] and, unless the wall is attached to the mesh
+    /// ([`Self::set_msd_wall_frame`]), [`Self::step_ale`] return an error. An error for an unknown patch,
     /// an invalid wall ([`MsdWall::validate`]) or while a sponge is set.
     pub fn set_msd_wall(&mut self, patch: &str, wall: Option<MsdWall>) -> Result<()> {
         let i = self.patch_index(patch)?;
@@ -381,6 +474,7 @@ impl CompressibleSolver {
             walls: vec![None; n_patches],
             xi: vec![0.0; n_bnd],
             v: vec![0.0; n_bnd],
+            w: None,
         });
         st.walls[i] = wall;
         for f in faces {
@@ -463,10 +557,81 @@ impl CompressibleSolver {
         lim
     }
 
+    /// The inertia of the frame (F-1354, ADR 1432 DR3): the mesh moves with one velocity per step, `w` per boundary face at
+    /// the face centre. Where it differs from that of the last step the plate does not follow the jump, so its velocity
+    /// relative to the face changes by `-n . (w - w_old)`. In the first moving step without a start velocity the plate starts with its face. Called on
+    /// the geometry before the step: the plate slides along the normal it has at the jump (F-1368, ADR 1452 DR2).
+    fn msd_frame_jump(&mut self, w: Vec<Vec3>) {
+        let n_int = self.geom.n_internal;
+        let sf = self.geom.mesh.face_area_vectors();
+        let Some(st) = self.msd.as_mut() else { return };
+        if let Some(old) = &st.w {
+            for (b, v) in st.v.iter_mut().enumerate() {
+                if !self.geom.empty[n_int + b] {
+                    *v -= vec3::dot(vec3::unit(sf[n_int + b]), vec3::sub(w[b], old[b]));
+                }
+            }
+        }
+        st.w = Some(w);
+    }
+
+    /// Set the frame of the mass-spring-damper walls on a moving mesh (F-1354, ADR 1432 D1). With
+    /// [`MsdWallFrame::StaticMesh`] (the default) [`Self::step_ale`] refuses a wall; with [`MsdWallFrame::AttachedToMesh`]
+    /// spring and damper are fixed to the moving face, the state `[xi, v]` of [`Self::msd_wall_state`] is relative to it, and
+    /// the plate feels the acceleration of the face, also where the face turns (ADR 1452). The setting is kept across [`Self::set_msd_wall`].
+    /// [`Self::replace_mesh`] refuses a wall in both frames.
+    pub fn set_msd_wall_frame(&mut self, frame: MsdWallFrame) {
+        self.msd_frame = frame;
+    }
+
+    /// Whether a start velocity of the wall faces can be given ([`Self::set_msd_start_velocity`]): there is a wall, and neither a
+    /// moving step nor a start velocity yet.
+    pub fn msd_start_open(&self) -> bool {
+        self.msd.as_ref().is_some_and(|st| st.w.is_none())
+    }
+
+    /// Give the velocity `w` of every boundary face (at its centre, in the order of the faces after the internal ones) at the
+    /// start time (F-1378, ADR 1469 D1). The plates of the mass-spring-damper walls start with it; without this call they
+    /// start with the mean velocity of their face over the first [`Self::step_ale`], which on a mesh that accelerates is
+    /// off by a term of first order in the step. An error without a wall, after the first moving step or a start velocity,
+    /// with another number of faces, or with a value that is not finite.
+    pub fn set_msd_start_velocity(&mut self, w: &[Vec3]) -> Result<()> {
+        let n_bnd = self.geom.mesh.n_faces() - self.geom.n_internal;
+        if !self.msd_start_open() || w.len() != n_bnd || w.iter().flatten().any(|x| !x.is_finite()) {
+            return Err(Error::Numerical(format!(
+                "set_msd_start_velocity: it needs a mass-spring-damper wall before its first moving step and one finite velocity for each of the {n_bnd} boundary faces"
+            )));
+        }
+        if let Some(st) = self.msd.as_mut() {
+            st.w = Some(w.to_vec());
+        }
+        Ok(())
+    }
+
+    /// The frame of the mass-spring-damper walls on a moving mesh.
+    pub fn msd_wall_frame(&self) -> MsdWallFrame {
+        self.msd_frame
+    }
+
     /// The face states of the mass-spring-damper walls for the state `u` and the wall state `(xi, v)`, per boundary face
     /// (`None` on a face without a wall), and the rates of `xi` and `v` (ADR 0243 DR2, DR3).
     #[allow(clippy::type_complexity)]
     fn msd_faces(&self, u: &[Cons], xi: &[f64], v: &[f64]) -> Result<(Vec<Option<Prim>>, Vec<f64>, Vec<f64>)> {
+        self.msd_faces_moving(u, xi, v, None)
+    }
+
+    /// [`Self::msd_faces`] with the normal mesh speed `wn` of every face (F-1354, ADR 1432 DR2): the wall meets the gas as
+    /// it is seen from the face, `xi` and `v` are relative to the face, and the face state is given in the lab frame. Beside
+    /// `wn` stands `W^2` of every boundary face, the square of the rate at which its normal turns: a plate with a mass takes
+    /// the centrifugal acceleration `W^2 xi` (F-1368, ADR 1452 DR1).
+    #[allow(clippy::type_complexity)]
+    fn msd_faces_moving(
+        &self,
+        u: &[Cons],
+        xi: &[f64],
+        v: &[f64],
+        moving: Option<(&[f64], &[f64])>,
+    ) -> Result<(Vec<Option<Prim>>, Vec<f64>, Vec<f64>)> {
         let mesh = &self.geom.mesh;
         let n_int = self.geom.n_internal;
         let n_bnd = mesh.n_faces() - n_int;
@@ -490,17 +655,32 @@ impl CompressibleSolver {
                     ));
                 }
                 let b = f - n_int;
-                let r = wall
-                    .rates(self.gas, &q, vec3::unit(sf[f]), xi[b], v[b])
+                let n = vec3::unit(sf[f]);
+                let w = moving.map(|m| m.0[f]).filter(|&w| w != 0.0).map(|w| vec3::scale(n, w));
+                let seen = match w {
+                    Some(w) => Prim {
+                        u: vec3::sub(q.u, w),
+                        ..q
+                    },
+                    None => q,
+                };
+                let mut r = wall
+                    .rates(self.gas, &seen, n, xi[b], v[b])
                     .ok_or_else(|| {
                         Error::Numerical(format!(
                             "mass-spring-damper wall of patch {}: the displacement {} takes the reference pressure to zero or below",
                             patch.name, xi[b]
                         ))
                     })?;
+                if let Some(w) = w {
+                    r.face.u = vec3::add(r.face.u, w);
+                }
                 faces[b] = Some(r.face);
                 xd[b] = r.xi_dot;
                 vd[b] = r.v_dot;
+                if let Some((_, turn)) = moving.filter(|_| wall.m > 0.0) {
+                    vd[b] += turn[b] * xi[b];
+                }
             }
         }
         Ok((faces, xd, vd))
@@ -610,8 +790,14 @@ impl CompressibleSolver {
             .map(|c| 2.0 * vol[c] / sum[c])
             .fold(f64::INFINITY, f64::min)
             * self.settings.cfl;
-        Ok(if self.sponge.is_some() {
+        let dt = if self.sponge.is_some() {
             dt.min(self.sponge_dt_limit())
+        } else {
+            dt
+        };
+        // F-1354 (ADR 1432 DR4): the wall's limit has no mesh velocity in it
+        Ok(if self.msd.is_some() {
+            dt.min(self.msd_dt_limit())
         } else {
             dt
         })
@@ -776,6 +962,9 @@ impl CompressibleSolver {
             let fs = if let Some(q) = wall.and_then(|w| w[f - n_int]) {
                 // F-332 (ADR 0243 D3): the face of a mass-spring-damper wall
                 Some(q)
+            } else if let Some(q) = self.plane_face_state(f, pr, n)? {
+                // F-1206 (ADR 1483 D2): a face of a mixing plane
+                Some(q)
             } else if vn != 0.0 {
                 characteristic_face_state(gas, &self.bcs[pi], pr, n, vn)
             } else {
@@ -889,11 +1078,16 @@ impl CompressibleSolver {
     /// a moving face is evaluated in the frame of the face ([`characteristic_face_state`], F-258, ADR 0207 M3). The step
     /// keeps its `w_n` for [`Self::mesh_speeds`] and [`Self::max_dt_ale`].
     pub fn step_ale(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
-        if self.msd.is_some() {
+        self.no_plane("step_ale")?;
+        if self.msd.is_some() && self.msd_frame == MsdWallFrame::StaticMesh {
             return Err(Error::Numerical(
-                "step_ale: the mass-spring-damper wall is not built for moving meshes (ADR 0243 D6); clear it first"
+                "step_ale: the mass-spring-damper wall is refused on moving meshes in its default frame (ADR 0243 D6); \
+                 clear it, or attach it to the mesh with set_msd_wall_frame (ADR 1432)"
                     .into(),
             ));
+        }
+        if self.sponge.is_none() && self.msd.is_some() {
+            return self.step_ale_sponged(new_geom, dt);
         }
         if self.sponge.is_some() {
             if self.sponge_frame != SpongeFrame::StaticMesh {
@@ -956,10 +1150,20 @@ impl CompressibleSolver {
     /// every stage adds `V_p S(U_p, Q_p)` to the undivided residual of the cells in the layer, with `V_p = V^n + c_p dv` the
     /// volume of the stage state `U_p` (DR4), and the memories advance per cell with the stage weights of the state (DR3).
     /// Cells outside the layer are not touched, so a sponge whose rates are all zero gives the bits of `step_ale`.
+    ///
+    /// With mass-spring-damper walls attached to the mesh (F-1354, ADR 1432; with or without a sponge) the stage takes the
+    /// face states of the walls and advances `(xi, v)` with the stage weights; before the first stage `v`, the velocity
+    /// relative to the face, takes the jump of the face velocity ([`Self::msd_frame_jump`]).
     fn step_ale_sponged(&mut self, new_geom: FvGeometry, dt: f64) -> Result<()> {
-        let Some(sp) = self.sponge.clone() else {
-            return Err(Error::Numerical("step_ale_sponged: no sponge is set".into()));
-        };
+        // without a sponge (walls only): one that does nothing
+        let sp = self.sponge.clone().unwrap_or_else(|| Sponge {
+            reference: to_prim(self.gas, &self.u[0]),
+            rate: vec![0.0; self.u.len()],
+            form: SpongeForm::Plain,
+        });
+        if self.msd.is_some() {
+            self.check_wall_step(dt)?;
+        }
         let old = &self.geom.mesh;
         if new_geom.mesh.n_points() != old.n_points() || new_geom.mesh.n_cells() != old.n_cells() {
             return Err(Error::Numerical(
@@ -981,6 +1185,27 @@ impl CompressibleSolver {
             } else {
                 None
             };
+        let face_velocity: Option<Vec<Vec3>> = self.msd.is_some().then(|| {
+            let (c_old, c_new) = (old.face_centres(), new_geom.mesh.face_centres());
+            (self.geom.n_internal..c_old.len())
+                .map(|f| vec3::scale(vec3::sub(c_new[f], c_old[f]), 1.0 / dt))
+                .collect()
+        });
+        // F-1368 (ADR 1452 DR3): the square of the rate at which the normal of each boundary face turns over the step
+        let turn: Vec<f64> = if self.msd.is_some() {
+            let (s_old, s_new) = (old.face_area_vectors(), new_geom.mesh.face_area_vectors());
+            (self.geom.n_internal..s_old.len())
+                .map(|f| {
+                    let d = vec3::scale(vec3::sub(vec3::unit(s_new[f]), vec3::unit(s_old[f])), 1.0 / dt);
+                    vec3::dot(d, d)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(w) = face_velocity {
+            self.msd_frame_jump(w);
+        }
         self.geom = new_geom;
         self.ls_inv = ls_inverse(&self.geom);
         let sf = self.geom.mesh.face_area_vectors();
@@ -998,22 +1223,38 @@ impl CompressibleSolver {
             .collect();
         let vu0: Vec<Cons> = (0..n).map(|i| self.u[i].map(|x| x * v0[i])).collect();
         let m0 = SpongeMemories {
-            q: self.sponge_q.clone(),
+            q: if self.sponge.is_some() {
+                self.sponge_q.clone()
+            } else {
+                vec![0.0; n]
+            },
             r: self.sponge_r.clone(),
             m: self.sponge_m.clone(),
         };
         // the stage of `step_ale` with the source at the volume of the stage state (`c_prev`: the `c` of the stage that
         // produced `u_prev`, 0 for the state of the start of the step) and the memories advanced with the same weights
-        type StageOut = (Vec<Cons>, Vec<Cons>, SpongeMemories);
+        // and the state `[xi, v]` of the walls, empty without one
+        type StageOut = (Vec<Cons>, Vec<Cons>, SpongeMemories, [Vec<f64>; 2]);
+        let x0: [Vec<f64>; 2] = self
+            .msd
+            .as_ref()
+            .map(|st| [st.xi.clone(), st.v.clone()])
+            .unwrap_or_default();
         let stage = |vu_prev: &[Cons],
                      u_prev: &[Cons],
                      m_prev: &SpongeMemories,
+                     x_prev: &[Vec<f64>; 2],
                      c_prev: f64,
                      a: f64,
                      b: f64,
                      c: f64|
          -> Result<StageOut> {
-            let mut r = self.flux_sum(u_prev, Some(&wn), None)?;
+            let walls = if self.msd.is_some() {
+                Some(self.msd_faces_moving(u_prev, &x_prev[0], &x_prev[1], Some((&wn, &turn)))?)
+            } else {
+                None
+            };
+            let mut r = self.flux_sum(u_prev, Some(&wn), walls.as_ref().map(|w| w.0.as_slice()))?;
             let mut s = vec![[0.0; 5]; n];
             let mut d = match &shifted {
                 Some(o) => sponge::add_source_shifted(&self.geom, self.gas, &sp, o, rate2, u_prev, m_prev, &mut s),
@@ -1048,30 +1289,34 @@ impl CompressibleSolver {
                     .map(|i| std::array::from_fn(|k| a * m0.m[i][k] + b * (m_prev.m[i][k] + dt * d.m[i][k])))
                     .collect(),
             };
-            Ok((vu, u, mem))
+            let x = match &walls {
+                Some((_, xd, vd)) => [adv(&x0[0], &x_prev[0], xd), adv(&x0[1], &x_prev[1], vd)],
+                None => Default::default(),
+            };
+            Ok((vu, u, mem, x))
         };
         let u0 = self.u.clone();
-        let (u_new, m_new) = match self.settings.rk {
-            RkScheme::Euler => {
-                let (_, u1, m1) = stage(&vu0, &u0, &m0, 0.0, 0.0, 1.0, 1.0)?;
-                (u1, m1)
-            }
+        let (_, u_new, m_new, x_new) = match self.settings.rk {
+            RkScheme::Euler => stage(&vu0, &u0, &m0, &x0, 0.0, 0.0, 1.0, 1.0)?,
             RkScheme::Rk2 => {
-                let (vu1, u1, m1) = stage(&vu0, &u0, &m0, 0.0, 0.0, 1.0, 1.0)?;
-                let (_, u2, m2) = stage(&vu1, &u1, &m1, 1.0, 0.5, 0.5, 1.0)?;
-                (u2, m2)
+                let (vu1, u1, m1, x1) = stage(&vu0, &u0, &m0, &x0, 0.0, 0.0, 1.0, 1.0)?;
+                stage(&vu1, &u1, &m1, &x1, 1.0, 0.5, 0.5, 1.0)?
             }
             RkScheme::Rk3 => {
-                let (vu1, u1, m1) = stage(&vu0, &u0, &m0, 0.0, 0.0, 1.0, 1.0)?;
-                let (vu2, u2, m2) = stage(&vu1, &u1, &m1, 1.0, 0.75, 0.25, 0.5)?;
-                let (_, u3, m3) = stage(&vu2, &u2, &m2, 0.5, 1.0 / 3.0, 2.0 / 3.0, 1.0)?;
-                (u3, m3)
+                let (vu1, u1, m1, x1) = stage(&vu0, &u0, &m0, &x0, 0.0, 0.0, 1.0, 1.0)?;
+                let (vu2, u2, m2, x2) = stage(&vu1, &u1, &m1, &x1, 1.0, 0.75, 0.25, 0.5)?;
+                stage(&vu2, &u2, &m2, &x2, 0.5, 1.0 / 3.0, 2.0 / 3.0, 1.0)?
             }
         };
         self.u = u_new;
-        self.sponge_q = m_new.q;
-        self.sponge_r = m_new.r;
-        self.sponge_m = m_new.m;
+        if self.sponge.is_some() {
+            self.sponge_q = m_new.q;
+            self.sponge_r = m_new.r;
+            self.sponge_m = m_new.m;
+        }
+        if let Some(st) = self.msd.as_mut() {
+            [st.xi, st.v] = x_new;
+        }
         self.time += dt;
         self.steps += 1;
         self.ale_speeds = Some((self.steps, wn));
@@ -1081,6 +1326,7 @@ impl CompressibleSolver {
     /// Replace the mesh (any topology) and the conserved state, e.g. after a layer change (ADR 0090 D3). The mesh speeds of
     /// the last ALE step are dropped ([`Self::mesh_speeds`]).
     pub fn replace_mesh(&mut self, geom: FvGeometry, u: Vec<Cons>) -> Result<()> {
+        self.no_plane("replace_mesh")?;
         if self.msd.is_some() {
             return Err(Error::Numerical(
                 "replace_mesh: the mass-spring-damper wall holds its state per face of the old mesh (ADR 0243 D6); clear it first"
@@ -1108,6 +1354,11 @@ impl CompressibleSolver {
 
     /// Advance one step of size `dt`.
     pub fn step(&mut self, dt: f64) -> Result<()> {
+        // F-1354 (ADR 1432 DR3): after a moving step the faces are at rest again
+        if self.msd.as_ref().is_some_and(|st| st.w.is_some()) {
+            self.check_wall_step(dt)?;
+            self.msd_frame_jump(vec![[0.0; 3]; self.geom.mesh.n_faces() - self.geom.n_internal]);
+        }
         if self.sponge.is_some() && self.msd.is_some() {
             return self.step_walled_sponged(dt);
         }

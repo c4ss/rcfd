@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test msd_wall_moving_f1354 f_a_free_plate_does_not_follow_its_face
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index 4f765ed0f..1f39170e8 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -481,7 +481,7 @@ impl CompressibleSolver {
+         if let Some(old) = &st.w {
+             for (b, v) in st.v.iter_mut().enumerate() {
+                 if !self.geom.empty[n_int + b] {
+-                    *v -= vec3::dot(vec3::unit(sf[n_int + b]), vec3::sub(w[b], old[b]));
++                    let _ = (&v, vec3::dot(vec3::unit(sf[n_int + b]), vec3::sub(w[b], old[b])));
+                 }
+             }
+         }

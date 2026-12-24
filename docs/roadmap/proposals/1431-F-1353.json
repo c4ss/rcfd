@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1431",
+  "item": "F-1353",
+  "base": "a16e85d6980782bdd89ebb758c51849b0623029e",
+  "status": "done",
+  "note": "ADR 1431, 2026-12-24, done: a restart file goes from Windows to Linux and back where the meshes have the same topology and no point differs by more than 1e-10 of the size of the mesh and 1e-6 of its shortest edge; one warning names the largest difference, and a mesh that differs by more is refused as before. The 120 mm fan with offset_seam stays refused, because its meshes on the two systems differ by 6e-5 to 3e-2 of their size. Both o2 tests of laminar_restart_f1317 pass on Linux (hosted run 51450884415), so their two proposed skip rows are not needed.",
+  "follow_ups": []
+}

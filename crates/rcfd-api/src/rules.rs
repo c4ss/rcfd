@@ -608,6 +608,11 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::level::diagnostics(case));
     mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
     mt.extend(crate::turbulence_range::unlimited_scheme(case).map(unlimited_turbulence_rule));
+    mt.extend(
+        crate::sponge_opts::turning_matched(case)
+            .into_iter()
+            .map(turning_sponge_rule),
+    );
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -683,6 +688,23 @@ fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
     }
 }
 
+/// SV312 (F-1368, ADR 1452 D2), emitted by code from the case alone: a matched sponge layer in front of `patch` turns with the mesh.
+fn turning_sponge_rule(patch: String) -> RuleDiagnostic {
+    let path = format!("boundaries.{patch}.sponge_form");
+    RuleDiagnostic {
+        id: "SV312".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: path.clone(),
+        message: format!(
+            "{path} = \"matched\" on a mesh that turns (dynamic_mesh.rotation_angle_expression): the matched layer keeps the \
+             normal it has at the start, so it is no longer matched once the mesh has turned; how much it then reflects, and \
+             whether it stays stable, was not measured (ADR 0344); set {path} = \"plain\", which has no direction"
+        ),
+        fix: Some(json!({"path": path, "value": "plain"})),
+    }
+}
+
 /// Level of the computed setup rule SV301 (ADR 0156 D7): a pre-run pressure-lag estimate at or above it warns. It lies between
 /// the largest step-1 estimate of a clean run (1.166) and the smallest of a spoky or diverged one (2.418) in ADR 0154's DG1.
 pub const SV301_LEVEL: f64 = 1.3;
@@ -735,6 +757,22 @@ pub fn lag_watch_rule(p: &crate::sim::LagPreflight, step: usize, dt: f64) -> Opt
         ),
         fix: Some(json!({"path": "solver.corrector_control", "value": "adaptive"})),
     })
+}
+
+/// SV301 for a `[mesh.sliding]` case, which refuses `solver.corrector_control = "adaptive"` (F-1276, ADR 1455 E4): the remedy is one
+/// more corrector or a smaller step. Every other case keeps the diagnostic as it is.
+pub fn sv301_remedy(mut d: RuleDiagnostic, case: &Case, n_correctors: usize) -> RuleDiagnostic {
+    if crate::sim::has_mesh_sliding(case) {
+        let more = n_correctors + 1;
+        d.message.truncate(d.message.find("Remedy:").unwrap_or(d.message.len()));
+        d.message += &format!(
+            "Remedy: set solver.n_correctors = {more} or a smaller solver.dt (the adaptive corrector count is not available with \
+             [mesh.sliding])"
+        );
+        d.path = "solver.n_correctors".into();
+        d.fix = Some(json!({"path": "solver.n_correctors", "value": more}));
+    }
+    d
 }
 
 /// Level of the computed setup rule SV302 (ADR 0172 D3): a wall-cell `aspect ratio x tan(non-orthogonality)` at or above it
@@ -911,7 +949,9 @@ impl SimFacts {
 /// mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
-    out.extend(facts.lag.as_ref().and_then(lag_preflight_rule));
+    if let Some(p) = &facts.lag {
+        out.extend(lag_preflight_rule(p).map(|d| sv301_remedy(d, case, p.n_correctors)));
+    }
     if facts.unlimited_linear_upwind {
         out.extend(wall_cell_risk(case, mesh).as_ref().and_then(linear_upwind_wall_rule));
     }

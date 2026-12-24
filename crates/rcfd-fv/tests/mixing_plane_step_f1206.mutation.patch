@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test mixing_plane_step_f1206 a_the_step_between_two_polygons_is_isentropic_flow
+diff --git a/crates/rcfd-fv/src/mixing_plane.rs b/crates/rcfd-fv/src/mixing_plane.rs
+index f2da86ad8..60a4cc5c6 100644
+--- a/crates/rcfd-fv/src/mixing_plane.rs
++++ b/crates/rcfd-fv/src/mixing_plane.rs
+@@ -671,7 +671,7 @@ impl MixingPlane {
+             .iter()
+             .enumerate()
+             .map(|(b, st)| GasBandState {
+-                momentum: st.momentum + pressure[b] * (area[b] - st.area),
++                momentum: st.momentum + 0.0 * pressure[b] * (area[b] - st.area),
+                 ..*st
+             })
+             .collect())

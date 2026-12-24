@@ -77,7 +77,8 @@ Example cases (all run in seconds to a minute in a debug build):
 | `model` | `laminar` | `laminar`, `k_epsilon`, `k_omega_sst` (Menter 2003), `spalart_allmaras` (SA-noft2) or `plugin` (see below) |
 | `variant` | `standard` | `standard`, `rng`, `realizable` (k-epsilon only; rejected for SST) |
 | `wall_treatment` | `smooth` | k-epsilon wall cells: `smooth` (compound viscous/log epsilon and blended production, no switch), `hysteresis` (+-10 percent dead band on the y* = 11.225 switch) or `switch` (original hard switch; its nu_t never settles, see docs/bfs-convergence-findings.md) |
-| `wall_function` | `standard` | k-epsilon wall treatment: `standard` (log-law wall functions), `scalable` (y* limited below the viscous/log intersection) or `enhanced` (two-layer near-wall scales plus Kader's blended law, wall-resolved meshes); k_epsilon only. Library options (rcfd-turb); the build path does not apply non-default values yet, they are rejected with a located error (ADR 0015) |
+| `wall_function` | `standard` | k-epsilon wall treatment: `standard` (log-law wall functions), `scalable` (y* limited below the viscous/log intersection), `enhanced` (two-layer near-wall scales plus Kader's blended law, wall-resolved meshes) or `non_equilibrium` (`standard` with the pressure gradient along the wall in the wall shear and the production; steady algorithms, smooth walls; ADR 1481); k_epsilon only. The y+ range of each is in the table below |
+| `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
@@ -87,6 +88,19 @@ Example cases (all run in seconds to a minute in a debug build):
 | `k_initial`, `epsilon_initial` | 0 | initial values; both must be set together, or leave both 0 to derive them |
 | `omega_initial` | 0 | k-omega SST only, replaces `epsilon_initial` (`k_initial` and `omega_initial` together, or both 0 to derive them) |
 | `initial_intensity`, `initial_viscosity_ratio` | 0.05, 10 | used to derive the initial k, epsilon from the initial velocity when the two above are 0 |
+
+First-cell y+ at which each `wall_function` was within 5 percent of the Prandtl-Schlichting friction of a smooth flat plate
+(plate average over Re 5e6 and 1e7, standard variant; ADR 1481). Nothing between or beyond these values was checked.
+
+| `wall_function` | y+ | Conditions |
+| --- | --- | --- |
+| `standard` | about 30 | -4.0 percent. The wall cells must have y* = C_mu^(1/4) sqrt(k) y / nu above 11.5 from the leading edge on; with a free stream too weak for that (1 percent intensity on the test plate) the first cells run laminar and the average is 6.2 percent low |
+| `scalable` | about 1 and about 30 | -4.6 and -4.0 percent |
+| `enhanced` | about 1 | -1.1 percent, with `wall_epsilon_rows = "exact"`; at y+ 30 it is not validated |
+| `non_equilibrium` | about 30 | -4.2 percent, the same condition as `standard`; its effect in a pressure gradient is not validated against a measured flow |
+
+On a fully rough plate `standard` with `roughness_height` was within 6.4 percent of the fully rough friction law (first cell centre
+at two roughness heights).
 
 `k_epsilon` runs with the steady algorithms (`simple`, `simplec`) and with `pimple` (below), needs at least one wall
 patch, a positive `physics.nu`, and cannot be combined with `energy.enabled`. Walls must be at
@@ -254,6 +268,21 @@ mode changes four things:
 
 It assumes the equilibrium inner layer over the first two cells, also where the wall cell resolves the viscous sublayer
 and where u_tau tends to zero (stagnation, separation). Its validation is in ADR 0168.
+
+### `k_omega_wilcox` (F-1217, ADR 1126, ADR 1478)
+
+The Wilcox (2006) k-omega model of the NASA Turbulence Modeling Resource, for `simple` and `simplec`.
+
+| Key | Type, default | Meaning |
+|---|---|---|
+| `turbulence.low_re` | bool, `false` | the low-Reynolds-number form (Wilcox2006-LRN); an error with another model |
+| `turbulence.k_initial`, `turbulence.omega_initial` | float, `0` | start values, both or neither; 0 = from `initial_intensity` and `initial_viscosity_ratio`, as for `k_omega_sst` |
+
+- There is no wall law: k is 0 and omega is `60 nu / (0.0708 y^2)` on the wall, with `y` the distance of the first cell
+  centre. Use a mesh with y+ of order 1.
+- Refused: moving walls, roughness, `wall_function`, `wall_omega`, `sst_variant`, `periodic_seam.diffusivity = "pair"`, and
+  the transient algorithms.
+- Inlets and free streams take k and omega as with `k_omega_sst`.
 
 ### `smagorinsky`, `wale` and `mixing_length` (F-045, F-206, ADR 0026)
 
@@ -821,8 +850,10 @@ robust against arbitrary control changes: most neighbouring combinations of `n_n
   an outlet block). `front_gap` is ignored, `c_grid_grading` must stay `capped`, `n_side` must be at least `n_bl + 2` and `n_down` at
   least 2. A blade on which no offset helps is refused at this key. The quality depends on the counts: see docs/meshing.md.
 - `offset_seam_refinable` (F-1347, ADR 1422): `offset_seam` with other rules for the placement of the nodes. Its largest angle is
-  smaller and does not grow as the mesh is refined. `offset_seam` can give another largest angle on another operating system;
-  `offset_seam_refinable` does not. Options and refusals are those of `offset_seam`.
+  smaller and does not grow as the mesh is refined. Options and refusals are those of `offset_seam`.
+- `offset_seam_settled` (F-1375, ADR 1466): `offset_seam_refinable` with its nodes placed to rounding, so that Windows and Linux make
+  the same mesh. The nodes of the other two differ between the systems, those of `offset_seam` even in the largest angle. Options
+  and refusals are those of `offset_seam`. Take this one for a new study, and the other two to repeat a recorded result (ADR 1470).
 
 `mesh.fan.c_grid_grading` (experimental, ADR 0181, not accepted):
 
@@ -1125,7 +1156,7 @@ place; gas may cross the face, because the wall velocity is a transpiration velo
 | `compressible_bc` | keys | meaning |
 |---|---|---|
 | `impedance` | `impedance_value` [Pa s/m], >= 0, no default | `p - pressure_value = impedance_value * u_n`. A plane wave at normal incidence returns with `(z - rho c)/(z + rho c)`: 0 = pressure release, `rho c` = no reflection, large = rigid. |
-| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. Not with `dynamic_mesh`. |
+| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. With `dynamic_mesh` it needs `wall_frame`, below. |
 
 Sponge layer (F-330, ADR 1429; ADR 0237): a layer of cells in front of a patch absorbs waves before they reach it. The patch
 keeps its own `compressible_bc`.
@@ -1135,12 +1166,13 @@ keeps its own `compressible_bc`.
 - `boundaries.<name>.sponge_thickness` [m], > 0: about 20 cells or more, and for `plain` several wavelengths.
 - `boundaries.<name>.sponge_reflection`, between 0 and 1, default 1e-6: the part of a wave at normal incidence that is left
   after two crossings; it sets the damping rate.
+- `boundaries.<name>.sponge_frame`: the frame of the layer on a moving mesh, below.
 
 The gas in the layer relaxes to the `left` state of `compressible.initial`, also when the initial field comes from
 expressions. The layer is the whole slab of the mesh within `sponge_thickness` of the plane of the patch, also beside
 the patch where the domain is wider. The rate of the layer limits the time step. `validate` rejects, at the key: a
 thickness that is not positive or that stands without a form, a reflection outside (0, 1), `matched` with a `left`
-state that moves, a sponge with `mode = riemann` or `dynamic_mesh`, and two forms in one case. When the mesh is known
+state that moves, a sponge with `mode = riemann`, and two forms or two frames in one case. When the mesh is known
 the run rejects a patch that is not planar, a layer that holds no cell centre or leaves no cell free, and `matched`
 layers on patches that are not parallel.
 
@@ -1157,6 +1189,21 @@ wall_mass = 0.5
 wall_stiffness = 2.0e5
 wall_damping = 200.0
 ```
+
+On a moving mesh (`dynamic_mesh`, F-1354, ADR 1432) a sponge layer and a mass-spring-damper wall need their frame; with
+the default `static` they are refused:
+
+- `boundaries.<name>.sponge_frame = "mesh"`: the layer consists of the cells that are in it at the start and moves with
+  them (ADR 0265). The ambient state stays a state of the lab: a gas at rest is at rest whatever the mesh does.
+- `boundaries.<name>.sponge_frame = "mesh_lab_memory"`: the same, with the memory of a `matched` layer kept in the frame at
+  rest (ADR 0344). Take it for a `matched` layer when the mesh moves along the layer: there `mesh` reflects more and can
+  become unstable. For `plain` the two are the same.
+- `boundaries.<name>.wall_frame = "mesh"`: spring and damper are fixed to the face, which moves with the mesh, and the wall
+  feels the acceleration of the face. The wall starts with the velocity that its face has at the start time.
+
+Both are refused with `dynamic_mesh.deformation` = `layering` or `remeshing`, which replace the mesh during the run. Neither
+form of the sponge is matched for oblique waves when the mesh moves towards or away from the layer, and `matched` is not
+for a layer that turns (rule SV312 below).
 
 Unsupported combinations that `validate` rejects, each with the key and line:
 
@@ -2013,8 +2060,6 @@ Source and property roles act in steady SIMPLE/SIMPLEC runs only. The ABI, limit
 
 ## Caveats
 
-* Only the standard wall-function formulation is implemented (no scalable or enhanced wall
-  treatment, no rough walls).
 * k-epsilon is steady-only and incompressible, without heat transfer.
 * k-omega SST: same limits. Its skin friction and channel velocity depend on the first-cell y+
   (flat plate Cf rises as y+ falls: -10.5 percent against White's formula at y+ 2 down to
@@ -2667,6 +2712,14 @@ pressure. Both are under-relaxed.
 
 Unequal numbers of cells around are allowed (the passed axial velocity is scaled by the ratio of the two polygon areas).
 
+With `compressible.mixing_plane = true` (default `false`) the plane also runs with `solver.algorithm = "compressible"` and
+`compressible.mode = "steady"` (F-1206, ADR 1483); with another algorithm the key changes nothing. Each band then passes the mixed-out state of a perfect gas: four waves enter
+the downstream patch, and the upstream patch holds the pressure that makes the two sides agree. In a converged run mass, total
+enthalpy and the three momentum fluxes of every band agree on both sides, to about `mixing_plane.tolerance`. The two patches need a `[boundaries]` section
+with `compressible_bc` left at `auto` and no sponge; their `velocity` and `pressure` are not read. Refused: a band whose area
+differs by more than 5 % between the sides, and at run time a normal velocity at or above the speed of sound. The solver has no
+rotating frame, so both rows stand still. A `mass_flow` report on the two patches gives the flux of the adjacent cells.
+
 Located errors:
 
 * unknown or equal patches
@@ -2685,7 +2738,7 @@ At run time a band whose flux cancels fails the run with a message starting `mix
 Not delivered:
 
 * transient and coupled solvers
-* compressible mixed-out state
+* a turning row on the compressible solver
 * rothalpy
 * area-fraction splitting across band edges
 * curved or non-aligned interfaces
@@ -2708,12 +2761,13 @@ keys have an explicit unset sentinel, so a case without them behaves exactly as 
 Behaviour of a restart:
 
 * A restart on the same mesh restores the state of the writing engine exactly; what a file lacks is named in a warning
-  (F-1317; [run control](run-control.md#checkpoints)).
+  (F-1317; [run control](run-control.md#checkpoints)). A mesh whose points differ by rounding only, as between Windows and
+  Linux, counts as the same mesh, with a warning (F-1353).
 * A steady file starts a transient run on the same mesh (velocity, pressure and flux are taken over, time 0, fresh
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
-* A run with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` starts from a file of the same model on the same mesh only
+* A run with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or `"k_omega_wilcox"` starts from a file of the same model on the same mesh only
   (F-1314, ADR 1383; [run control](run-control.md#checkpoints)); with any other turbulence model a restart is refused.
 
 Command line:
@@ -2793,6 +2847,10 @@ ADR 0172 (job 49J) changes three things here:
    such a run a watch re-evaluates (at most about a dozen estimates) when the step has moved by a factor 1.5 or has
    settled after moving, and emits one `warning` event if the coupling has become unstable; it is silent after a pre-run
    SV301. A fixed step is evaluated exactly as before.
+   The flow can also develop at a fixed step: from a Courant number of 4 (relative to the mesh with `[mesh.sliding]`) the run
+   repeats the estimate inside some of its steps, at most 5 and one more per 500 steps (F-1276,
+   [ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md)). With `[mesh.sliding]`, where the adaptive
+   count is refused, SV301 names `solver.n_correctors` plus one instead, with that path and fix.
 2. The static rules and the computed ones are one list: `rcfd check`, `rcfd run`, the chain driver, `run.check` and
    `run.headless` (the latter two never refuse because of rule errors) all show it.
 3. **SV302** (warning, `solver`, path `solver.linear_upwind_limiter`, no `fix`): a steady `simple`/`simplec` case with
@@ -2829,6 +2887,9 @@ of a fixed `solver.dt`. The run starts and would stop there; the message names t
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
 below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
+
+**SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
+the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
 
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 
@@ -2936,6 +2997,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.remeshing.h0` | float, 0 | target edge length in m (`> 0`, a located error otherwise): an event runs when a cell's mean ratio falls below 0.3 or an edge leaves `[0.5 h0, 2 h0]` (ADR 0215 S1). Refused with remeshing (located): another solver than `compressible`, another generator or a mesh file, `moving_patches` other than `["xmax"]`, a y or z displacement or a rotation, `fixed_patches`, `[mesh.box_3d] section`, a `[mesh.transform]` rotation |
 | `dynamic_mesh.remeshing.improvement_collapse` | `cavity_edges` (default), `made_edges` | which edges refuse, when longer than `2 h0`, a collapse that would raise the mean ratio of a poor cell: `cavity_edges` counts every edge of the cells the collapse leaves (ADR 0215 amendment 2); `made_edges` counts only the edges the collapse makes, so a long edge that was already there does not hold a poor cell (F-1233, ADR 1243: on ADR 1165's piston with the stroke `T = 4` the default leaves a cell at a mean ratio of 0.140). A case without the key runs as before |
 | `dynamic_mesh.remeshing.limit_face_angle` | bool, `true` | repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check (F-1328, ADR 1405): the cells round such a face are filled again, the surface stays; a mesh within the limit is not changed. With `false` the mesh stays as the mesher leaves it, and the error of the mesh check names this key |
+| `dynamic_mesh.remeshing.long_edge_split` | `midpoint` (default), `absorbing` | how an edge longer than `2 h0` on an edge of the box is split (F-1237, ADR 1449): `midpoint` splits it at its midpoint, or leaves it while a point beside it is in the way (ADR 0215); `absorbing` then draws that point into the new one, or splits the edge at a point clear of it. On ADR 1165's piston such edges stayed for up to 1751 steps and held cells at a mean ratio of 0.140 (0.204 with `made_edges`). A case without the key runs as before and keeps its text and hash |
 | `dynamic_mesh.wall_displacement.x`, `.y`, `.z` | expression strings, `""` | optional table `[dynamic_mesh.wall_displacement]` (F-1044, ADR 1294): the displacement in m, in the rotor frame, of the `moving_patches`, walls of the rotor of `[mesh.sliding]`, as expressions of `x, y, z` (the undeformed position with the rotor at angle 0) and `t`. Only with `[mesh.sliding]` on a full annulus (generator or one declared pair), `enabled = true` and `deformation = "smoothing"`; zero at the interface points. Not with a sector or planar pair, BDF2, the fractional step, a turbulence model, `mesh.sliding.motion`, `turning_walls`, `radial_inlet`, `six_dof`, `region_motion`, the expressions of `t` above, `follow_patches`, `rest_patches` or `[dynamic_mesh.force_reports]`: each is a located error. See `docs/dynamic-mesh.md` |
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |
@@ -3516,7 +3578,8 @@ Located errors:
 The solver stops a run at the first step whose velocity, predicted flux, pressure or flux is not finite, or whose Courant number is
 not finite or exceeds the limit. The value 0 (unset) means the built-in limit 1e6; a positive value replaces it (`1e300` disables
 the Courant criterion in practice; a non-finite state is always fatal). The run ends with the state `diverged`, exit code 6 and
-a located message that names the quantity, step, outer iteration, stage and cell. For finite runs below the limit the checks only
+a located message that names the quantity, step, outer iteration, stage and cell. A sub-iterated or strongly coupled step whose
+flow is not finite ends the run in the same way; its message names the iteration of the coupling first (F-1358, ADR 1437). For finite runs below the limit the checks only
 read the state, so results are bit-identical to runs without the key.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)

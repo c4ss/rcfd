@@ -2962,8 +2962,12 @@ impl Simulation {
         }
         if crate::mixing_run::enabled(case) {
             // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
-            let opt_in = crate::mixing_run::transient_coupled(case)
-                && matches!(sim.engine, Engine::Transient(_) | Engine::Coupled(_));
+            // F-1206 (ADR 1483): with compressible.mixing_plane also the compressible one
+            let opt_in = match &sim.engine {
+                Engine::Transient(_) | Engine::Coupled(_) => crate::mixing_run::transient_coupled(case),
+                Engine::Compressible(_) => crate::mixing_run::compressible(case),
+                _ => false,
+            };
             if !matches!(sim.engine, Engine::Steady(_)) && !opt_in {
                 return Err(diag(
                     "mixing_plane.enabled",
@@ -3568,6 +3572,15 @@ impl Simulation {
         }
     }
 
+    /// The compressible solver of the run, to read what the fields do not show, such as the state of a mass-spring-damper wall
+    /// (F-1378, ADR 1469); `None` for every other algorithm.
+    pub fn compressible_solver(&self) -> Option<&rcfd_fv::compressible::CompressibleSolver> {
+        match &self.engine {
+            Engine::Compressible(c) => Some(&c.solver),
+            _ => None,
+        }
+    }
+
     /// The solver's own time (0 for steady runs): the sum of the steps it took, never snapped onto the end time (ADR 0160 D2);
     /// the time to take differences of between steps.
     pub fn solver_time(&self) -> f64 {
@@ -4029,6 +4042,46 @@ impl Simulation {
         self.lag_watch_solver().is_some()
     }
 
+    /// Largest Courant number of the last step, relative to a sliding mesh, while the watch of SV301 may look inside a step (F-1276, ADR 1455 E2): where SV301
+    /// applies, but not with `[mesh.overset]`, whose lag check looks at one corrector only.
+    pub fn lag_look_courant(&self) -> Option<f64> {
+        let s = self.lag_watch_solver().filter(|_| self.overset.is_none())?;
+        s.lag_courant()
+    }
+
+    /// [`step`](Self::step) with the pressure-lag estimate made inside it by `iterations` power iterations, on the matrices of the
+    /// step with the flux of a turning mesh (F-1276, ADR 1455 E1). The estimate changes no field. For a run with the conditions of
+    /// SV301, whose solver has no pressure-lag check of its own; the settings are put back and the record is taken out again.
+    pub(crate) fn step_with_lag_look(&mut self, iterations: usize) -> (StepSummary, Option<LagPreflight>) {
+        use rcfd_fv::pimple::{LagAction, LagCheck};
+        let Engine::Transient(s) = &mut self.engine else {
+            return (self.step(), None);
+        };
+        let kept = (s.lag_estimates.len(), s.lag_warnings.len());
+        let own = (s.settings.pressure_lag_check, s.settings.moving_mesh_lag);
+        let mut check = LagCheck::new(1, LagAction::Warn);
+        check.iterations = iterations;
+        (s.settings.pressure_lag_check, s.settings.moving_mesh_lag) = (Some(check), true);
+        let summary = self.step();
+        let Engine::Transient(s) = &mut self.engine else {
+            return (summary, None);
+        };
+        (s.settings.pressure_lag_check, s.settings.moving_mesh_lag) = own;
+        let w = s.lag_estimates.get(kept.0..).and_then(|e| e.last()).copied();
+        s.lag_estimates.truncate(kept.0);
+        s.lag_warnings.truncate(kept.1);
+        let n_correctors = s.settings.n_correctors;
+        let look = w.map(|w| LagPreflight {
+            rho: w.rho,
+            step: w.step,
+            cell: w.cell,
+            position: (self.geom.mesh.cell_centres().get(w.cell).copied()).unwrap_or([f64::NAN; 3]),
+            n_correctors,
+            iterations,
+        });
+        (summary, look)
+    }
+
     /// True for the steady incompressible `simple` / `simplec` solver with `solver.convection = "linear_upwind"` and no
     /// limiter (`solver.linear_upwind_limiter = "none"`): the set-up SV302 (ADR 0172 D3) and the guard hint (D4) apply.
     pub fn unlimited_linear_upwind(&self) -> bool {
@@ -4399,6 +4452,9 @@ impl Simulation {
             Engine::Steady(s) => {
                 if let Some(t) = &mut self.turb {
                     // eddy viscosity from the current flux, then the momentum step with it
+                    if t.model.needs_wall_driving() {
+                        t.model.set_wall_driving(&s.p, s.body_acceleration().as_deref());
+                    }
                     t.change = t.model.update(&s.u, &s.phi);
                     s.nu_face = Some(t.nu_face());
                 }
@@ -4689,7 +4745,12 @@ impl Simulation {
                 let t_end = (!c.steady).then_some(self.end_time);
                 // F-259, ADR 0191 W4: the ALE step on a moving mesh; a failure of the mesh motion stops the run as on the
                 // incompressible path
-                let moved = self.dynmesh.as_mut().map(|dm| c.advance_moving(t_end, dm));
+                let moved = match &mut self.mixing {
+                    // F-1206 (ADR 1483 D3): a failure of the exchange stops the run as one of the mesh motion does
+                    Some(mx) if mx.due(c.solver.steps) => mx.exchange_gas(&mut c.solver).err().map(Err),
+                    _ => None,
+                }
+                .or_else(|| self.dynmesh.as_mut().map(|dm| c.advance_moving(t_end, dm)));
                 let a = match moved {
                     None => c.advance(t_end),
                     Some(Ok(a)) => {
@@ -4713,7 +4774,7 @@ impl Simulation {
                     reason_override = Some(format!("compressible solver failed at step {index}: {e}"));
                     (true, false)
                 } else if c.steady {
-                    let conv = a.res_rho < c.tol;
+                    let conv = a.res_rho < c.tol && self.mixing.as_ref().is_none_or(|m| m.converged());
                     if conv {
                         reason_override = Some(format!(
                             "steady state: largest relative density change per step {:.3e} < {:.3e}",
@@ -5202,6 +5263,11 @@ impl Simulation {
                 if let (Some(c), Some((dtp, target))) = (&mut self.timectl, planned) {
                     c.finish(s, dtp, target);
                 }
+                // F-1358, ADR 1437 D2: the coupled step has put the solver back; its error says where, the guard says what
+                if let (Some(d), Some(e)) = (s.trial_divergence.take(), &mut udf_error) {
+                    *e = format!("{e}; {}", d.message(Some(s.geom.mesh.cell_centres())));
+                    s.diverged = Some(d);
+                }
                 if let Some(d) = &s.diverged {
                     // divergence guard (ADR 0067): the run stops with a located message
                     if udf_error.is_none() {
@@ -5594,7 +5660,7 @@ impl Simulation {
             return Err(Error::InvalidValue {
                 path: name.into(),
                 reason: format!(
-                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
+                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"k_omega_wilcox\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
                 ),
             });
         }
@@ -6219,6 +6285,8 @@ impl Simulation {
                     "key": turb::model_key(&self.case),
                     "variant": match get_s(&self.case, "turbulence.model").as_str() {
                         "k_omega_sst" => "menter_2003".to_string(),
+                        "k_omega_wilcox" if get_b(&self.case, "turbulence.low_re") => "wilcox_2006_lrn".to_string(),
+                        "k_omega_wilcox" => "wilcox_2006".to_string(),
                         "spalart_allmaras" => "sa_noft2".to_string(),
                         m @ ("smagorinsky" | "wale" | "mixing_length") => m.to_string(),
                         "plugin" => get_s(&self.case, "turbulence.plugin"),
@@ -6298,9 +6366,7 @@ impl Simulation {
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
         restart::check_laminar(&meta)?;
-        if meta["mesh_hash"].as_str() != Some(format!("{:016x}", self.geom.mesh.content_hash()).as_str()) {
-            return Err(Error::Io("checkpoint was written for a different mesh".into()));
-        }
+        let rounding = self.check_mesh_of_file(&c, &meta)?;
         if meta["energy"].as_bool().unwrap_or(false) != self.energy.is_some() {
             return Err(Error::Io(
                 "checkpoint and case disagree about the energy equation".into(),
@@ -6333,6 +6399,7 @@ impl Simulation {
             en.solver.t.values = t;
         }
         self.set_lagged(lagged);
+        self.note_rounding(rounding);
         self.done = false;
         self.converged = false;
         self.last = None;

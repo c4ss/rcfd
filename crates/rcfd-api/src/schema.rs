@@ -701,7 +701,7 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .dim(Dimension::ANGULAR_VELOCITY)
-                .doc("Specific dissipation rate of an inlet (k_omega_sst with turbulence_spec = values)"),
+                .doc("Specific dissipation rate of an inlet (k_omega_sst and k_omega_wilcox with turbulence_spec = values)"),
         )
         .field(
             "nutilde_value",
@@ -787,6 +787,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "wall_frame",
+            Schema::enumeration("static", &["static", "mesh"])
+                .doc("compressible_bc = mass_spring_damper with dynamic_mesh: static = refused on a moving mesh; mesh = spring and damper are fixed to the moving face, and the wall feels its acceleration (ADR 1432)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "sponge_form",
             Schema::enumeration("none", &["none", "plain", "matched"])
                 .doc("Compressible solver: sponge layer of thickness sponge_thickness in front of this planar patch, which absorbs waves before they reach the patch (ADR 0237, ADR 1429). The state in the layer relaxes to compressible.initial.left. plain: every conserved variable relaxes; quiet for waves at normal incidence, also in a flow. matched: a perfectly matched layer for sound about a gas at rest, quiet at oblique incidence too. The patch keeps its own compressible_bc")
@@ -798,6 +805,13 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .dim(Dimension::LENGTH)
                 .doc("Thickness [m] of the sponge layer (sponge_form), > 0: about 20 cells or more, and for plain several wavelengths")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_frame",
+            Schema::enumeration("static", &["static", "mesh", "mesh_lab_memory"])
+                .doc("Sponge layer with dynamic_mesh: static = refused on a moving mesh; mesh = the layer moves with the cells that are in it at the start (ADR 0265); mesh_lab_memory = the same, with the memory of a matched layer kept in the frame at rest: for a mesh that moves along the layer (ADR 0344, ADR 1432)")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1763,7 +1777,7 @@ pub fn case_schema() -> Schema {
         .doc("Turbulence modelling (RANS models: steady SIMPLE / SIMPLEC runs, and pimple for k_epsilon, k_omega_sst and spalart_allmaras without DES (ADR 0199, ADR 0210); smagorinsky and wale: transient runs; mixing_length: both)")
         .field(
             "model",
-            Schema::enumeration("laminar", &["laminar", "k_epsilon", "k_omega_sst", "spalart_allmaras", "smagorinsky", "wale", "mixing_length", "rsm", "plugin"]).doc("rsm is the Reynolds stress transport model (SSG or LRR-IP pressure-strain, generalised gradient diffusion; ADR 0032): transient algorithms (piso, pimple) only, no wall treatment, so no wall patches. smagorinsky and wale are algebraic subgrid-scale models for large-eddy simulation (transient algorithms piso/pimple only; resolved walls, nu_sgs = 0 on wall faces, filter width = cell volume^(1/3); ADR 0026), mixing_length is the Prandtl algebraic closure (steady or transient, needs a wall and turbulence.length_scale; ADR 0026). Otherwise: laminar, the k-epsilon eddy-viscosity family with wall functions, k-omega SST (Menter 2003) with an automatic wall treatment that works from y+ about 1 (wall-resolved) to the log layer, Spalart-Allmaras (SA-noft2 with the negative-nuTilda treatment, wall-resolved or with the automatic wall treatment), or a registered plugin model (turbulence.plugin). k_epsilon, k_omega_sst and spalart_allmaras without DES run with the steady algorithms and with pimple on a static mesh: the transported quantities get the time derivative of solver.time_scheme and one sweep at the start of every outer iteration (ADR 0199, ADR 0210). The model can be changed in a live session with settings.set (the flow field is kept, see docs/case-schema.md)"),
+            Schema::enumeration("laminar", &["laminar", "k_epsilon", "k_omega_sst", "spalart_allmaras", "smagorinsky", "wale", "mixing_length", "rsm", "plugin", "k_omega_wilcox"]).doc("rsm is the Reynolds stress transport model (SSG or LRR-IP pressure-strain, generalised gradient diffusion; ADR 0032): transient algorithms (piso, pimple) only, no wall treatment, so no wall patches. smagorinsky and wale are algebraic subgrid-scale models for large-eddy simulation (transient algorithms piso/pimple only; resolved walls, nu_sgs = 0 on wall faces, filter width = cell volume^(1/3); ADR 0026), mixing_length is the Prandtl algebraic closure (steady or transient, needs a wall and turbulence.length_scale; ADR 0026). Otherwise: laminar, the k-epsilon eddy-viscosity family with wall functions, k-omega SST (Menter 2003) with an automatic wall treatment that works from y+ about 1 (wall-resolved) to the log layer, Spalart-Allmaras (SA-noft2 with the negative-nuTilda treatment, wall-resolved or with the automatic wall treatment), the Wilcox (2006) k-omega model without a wall law (steady algorithms, y+ of order 1, turbulence.low_re; F-1217, ADR 1478), or a registered plugin model (turbulence.plugin). k_epsilon, k_omega_sst and spalart_allmaras without DES run with the steady algorithms and with pimple on a static mesh: the transported quantities get the time derivative of solver.time_scheme and one sweep at the start of every outer iteration (ADR 0199, ADR 0210). The model can be changed in a live session with settings.set (the flow field is kept, see docs/case-schema.md)"),
         )
         .field(
             "variant",
@@ -1773,9 +1787,16 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "wall_function",
-            Schema::enumeration("standard", &["standard", "scalable", "enhanced"]).doc(
-                "k-epsilon wall treatment: standard equilibrium log-law wall functions (Launder and Spalding 1974), scalable (y* limited below the viscous/log intersection, Grotjans and Menter 1998) or enhanced (two-layer near-wall length scales blended with the transported values for Re_y < 200 and Kader's blended law, wall-resolved meshes). k_epsilon only",
+            Schema::enumeration("standard", &["standard", "scalable", "enhanced", "non_equilibrium"]).doc(
+                "k-epsilon wall treatment: standard equilibrium log-law wall functions (Launder and Spalding 1974), scalable (y* limited below the viscous/log intersection, Grotjans and Menter 1998) or enhanced (two-layer near-wall length scales blended with the transported values for Re_y < 200 and Kader's blended law, wall-resolved meshes; set wall_epsilon_rows = \"exact\" with it) or non_equilibrium (the standard functions with the pressure gradient along the wall in the wall shear and in the production, ADR 1481; steady algorithms, smooth walls). k_epsilon only",
             ),
+        )
+        .field(
+            "wall_epsilon_rows",
+            Schema::enumeration("penalty", &["penalty", "exact"])
+                .doc("How the epsilon of the wall cells is imposed in the epsilon equation of k_epsilon (F-1280, ADR 1481): penalty (default, every earlier result) multiplies the diagonal of these rows by 1e8, which lets the linear solver stop before the other cells are solved: enhanced on a wall-resolved mesh then cycles and does not converge; exact gives these rows the imposed value alone, at their own size. k_epsilon only")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "roughness_height",
@@ -1800,6 +1821,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("sst", &["sst", "bsl"]).doc(
                 "k_omega_sst variant: sst (Menter 2003) or bsl (baseline, no shear-stress limiter; Menter 1994)",
             ),
+        )
+        .field(
+            "low_re",
+            Schema::boolean(false)
+                .doc("k_omega_wilcox: the low-Reynolds-number form (Wilcox2006-LRN of the NASA Turbulence Modeling Resource), whose damping functions of k/(nu omega) give the peak of k near a wall; false (default) = the standard form. Both need y+ of order 1 (F-1217, ADR 1478)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "wall_treatment",
@@ -1863,7 +1891,7 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .dim(Dimension::ANGULAR_VELOCITY)
-                .doc("Initial omega (k_omega_sst); 0 = derive from initial_viscosity_ratio. Set together with k_initial"),
+                .doc("Initial omega (k_omega_sst and k_omega_wilcox); 0 = derive from initial_viscosity_ratio. Set together with k_initial"),
         )
         .field(
             "initial_intensity",
@@ -1986,6 +2014,13 @@ pub fn case_schema() -> Schema {
             Schema::float(1e-8)
                 .range(1e-14, 1.0)
                 .doc("Steady-mode stop criterion: largest relative density change per step"),
+        )
+        .field(
+            "mixing_plane",
+            Schema::boolean(false)
+                .doc("Run the plane of the mixing_plane section in this solver, in steady mode: the mixed-out state of the gas passes between two patches, mass and total enthalpy conserved per band (F-1206, ADR 1483)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "initial",

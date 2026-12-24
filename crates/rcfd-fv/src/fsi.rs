@@ -321,6 +321,7 @@ pub fn strong_step_motion(
         ));
     }
     flow.undiverged()?;
+    flow.trial_divergence = None;
     let prescribed = wall_pressure == WallPressure::PrescribedGradient;
     if flow.settings.corrector_control.is_some() {
         return Err("strong coupling: the adaptive corrector count (corrector_control) is not supported".into());
@@ -388,10 +389,12 @@ pub fn strong_step_motion(
             last_walls.clone_from(&walls);
             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {
+                flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite velocity".into());
             }
             let (ft, mt) = load(flow, about, prescribed.then_some(last_walls.as_slice()))?;
             if !ft.iter().chain(&mt).all(|x| x.is_finite()) {
+                flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite force or moment".into());
             }
             Ok((ft, mt))

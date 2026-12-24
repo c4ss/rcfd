@@ -234,7 +234,39 @@ Limits:
 * Together with a sponge layer only through `CompressibleSolver::set_sponge_with_walls`, after the walls (F-330, ADR 1429;
   a case file does this by itself): the step then advances the gas, the memories of the sponge and the wall with the same
   stage weights. `set_sponge` still returns an error while a wall is set.
-* Not on moving meshes (`step_ale` and `replace_mesh` return an error while a wall is set).
+* On moving meshes only when attached to the mesh (next section); `replace_mesh` returns an error while a wall is set.
+
+### The wall on a moving mesh (F-1354, ADR 1432)
+
+By default `step_ale` refuses a wall. `CompressibleSolver::set_msd_wall_frame(MsdWallFrame::AttachedToMesh)`, in a case file
+`wall_frame = "mesh"` ([case-schema.md](case-schema.md)), fixes spring and damper to the moving face. The displacement `xi` and
+the velocity `v` of the plate are then relative to the face, which has the velocity `w`, and the plate feels its
+acceleration: `m (dv/dt + n . dw/dt) + r v + k xi = p_face - p`. The mesh moves with one velocity per step; between two steps
+`v` takes the jump `-n . (w_new - w_old)`. Every check is in
+[ADR 1432](adr/1432-f1354-registration-sponge-layer-and-spring-wall-of-a-case-on-a-moving-mesh.md).
+
+* Checked: a wall on a mesh that moves uniformly with the gas gives the fixed-mesh result within `2.2e-13`, also with a
+  plain sponge; free heavy plates stay in the lab within `5.2e-14` while their faces shake; the sound of a wall whose
+  support is shaken at the resonance is within 0.08 percent and `1.3e-3` rad of linear theory; without mass and spring the
+  wall is the impedance boundary, bit for bit.
+* A face that turns at the rate `W` (F-1368, [ADR 1452](adr/1452-f1368-registration-spring-wall-on-a-turning-face-and-under-oblique-waves-on-a-moving-mesh.md)):
+  the plate slides along the turning normal and takes the centrifugal force `m W^2 xi`, so the spring acts with `k - m W^2`; with
+  `W^2 > k/m` the plate runs away. Checked: a heavy plate on a turning rod within
+  `2.8e-8` of the closed form, on an oscillating face within `9.8e-6` with order 2.01, and a turning vessel at its
+  equilibrium within `3.8e-4`. An oblique wave at 30 degrees is reflected on a mesh that moves with the gas as at rest,
+  within `6.7e-7`.
+* Sound at a wall that turns (F-1373, [ADR 1464](adr/1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md)): in a
+  ring of gas whose outer plates turn at Mach 0.5, a ring pulse moves the plates as on a mesh at rest with the stiffness
+  `k - m W^2` (within `3.0e-3` on 64 cells around, `2.5e-4` on 256), and modes that run with and against the wall follow
+  linear theory. The gas needs the cells: 64 around the ring gave the mode against the wall 5 percent and 0.07 rad off, with
+  rigid walls nearly as much; 256 gave 0.4 percent and 0.005 rad.
+* The start: a plate of a case starts with the velocity that its face has at the start time, taken from the motion of the
+  mesh within the first step (ADR 1469). A displacement that is not zero at the start takes the plates with it. In the
+  library give that velocity with `set_msd_start_velocity`. Without it the plates start with the mean velocity of the first
+  step; on a mesh that turns at the rate `W` that is `a W^2 dt/2` too slow (`a` the distance of the face from the axis along
+  its normal), and the plates swing from it.
+* Limits: the force of the guide along the face is not given; the displacement is small against the cell; not with layering
+  or remeshing.
 
 ## Sponge layer of the compressible solver (F-331, ADR 0237)
 
@@ -328,9 +360,10 @@ What it does not do:
 * Three layers meeting in a corner of a three-dimensional box are not built.
 * As before: reference at rest, explicit source, Cartesian grids only checked; not reachable from a case file; on moving meshes only attached to the mesh (next section).
 
-### The sponge on a moving mesh (F-341, ADR 0265; library only)
+### The sponge on a moving mesh (F-341, ADR 0265)
 
 By default `step_ale` refuses a sponge, as before. `CompressibleSolver::set_sponge_frame(SpongeFrame::AttachedToMesh)`
+(in a case file `sponge_frame = "mesh"`, F-1354, ADR 1432: the tube of ADR 0265 reflects `9.4e-7` there)
 attaches it to the mesh: the rates (of both layers of a corner) and the memories belong to the cells and move with them,
 and `step_ale` adds the source at the volume of each Runge-Kutta stage, so the damping is consistent with the geometric
 conservation law of the ALE step. The setting is kept across `set_sponge`. Every check with its limit and measured value
@@ -354,14 +387,14 @@ is in [ADR 0265](adr/0265-f341-registration-sponge-layer-on-moving-meshes.md).
   along a matched layer can make it unstable); their `normal` does not rotate with a rotating mesh; one-dimensional and
   two-dimensional checks only.
 
-### A mesh moving along a matched layer, and a rotating mesh (F-407, ADR 0344; library only)
+### A mesh moving along a matched layer, and a rotating mesh (F-407, ADR 0344)
 
 With `AttachedToMesh` the memory of a matched layer is the integral of `p - p_ref` along the path of each cell. When the
 mesh moves along the layer, that memory makes the layer unstable for waves grazing along it. Linear theory gives the
 growth rate `rate M / (2 (1 - M))` when the rate is small against the wave number (ADR 0344 DR2). The one-dimensional
 check grew a grazing pulse to 6 times its amplitude by `t = 1.5`, where the same column at rest stays at 0.30.
 
-`SpongeFrame::AttachedWithLabMemory` keeps the rates attached to the cells but gives the matched forms the memories of the
+`SpongeFrame::AttachedWithLabMemory`, in a case file `sponge_frame = "mesh_lab_memory"`, keeps the rates attached to the cells but gives the matched forms the memories of the
 lab frame: each cell's memory gains `w_c . grad Q` (and likewise `r` and `m` of the shifted form), `w_c` being the
 velocity of the cell centre over the step. On a mesh translating along a planar layer this is exactly the matched layer at
 rest. The plain form has no memory, so both attached frames give it the same bits, and so does a cell that does not move.

@@ -66,11 +66,18 @@ centrifugal = true
 All keys are in the [case schema](case-schema.md).
 
 This condition describes a duct that goes on behind the outlet. A fan that blows into a free room is another flow. For the small fan
-it was computed once, with the room as a second domain
-([ADR 1413](adr/1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md)): the static rise into the room was
-18.7 Pa, 3 Pa more than with the short duct, at the same torque. That computation had not come to rest, so take the 3 Pa as a sign
-and not as a correction. No case file can do it today. So use the duct **to compare** fans, always with the same length, and do not
-quote its static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
+it was computed with the room as a second domain
+([ADR 1413](adr/1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md),
+[ADR 1435](adr/1435-f1356-registration-the-exchange-between-fan-passage-and-room-comes-to-rest.md)): the static rise into the room is
+18.7 Pa, 3.1 Pa more than with the short duct, at the same torque. The last round between the two domains and a finer room each moved
+it by 0.2 Pa.
+
+That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the steady room has a second solution:
+the jet turns outwards and runs along the wall that the fan sits in. Which one comes depends on the start of the computation, and
+which one a real fan makes is not known here. So a steady computation of a room behind a fan should say which of the two it found.
+
+No case file can couple the two domains today. Use the duct **to compare** fans, always with the same length, and do not quote its
+static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
 
 ### Say where the outlet is when you quote a static pressure rise
 
@@ -87,6 +94,11 @@ of the outlet with the figure, and compare two fans only with the outlet at the 
 The mesh moves it even more. With the short duct the static rise was 15.6, 15.9 and 21.2 Pa on meshes of 43 000, 122 000 and
 342 000 cells. The first two agree by chance: **two meshes that agree do not show that the number is right.** The run on the finest
 mesh did not quite settle, so no error band can be given.
+
+**For a new study take `c_grid_construction = "offset_seam_settled"`.** It gives the same mesh on Windows and Linux, and the same flow
+as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The two older values, `offset_seam` and
+`offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
+[ADR 1470](adr/1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md)).
 
 ## How the cycle shows in the monitors
 

@@ -172,6 +172,19 @@ pub fn run_cells(case: &Case) -> Option<u64> {
     cell_estimate(case).map(|n| n.saturating_add(component))
 }
 
+/// The cells of `build_mesh(case)`, before it is built (F-1362, ADR 1443 D1): that mesh has neither the stator columns of
+/// a planar sliding pair nor the component of `[mesh.overset]`. None where [`cell_estimate`] gives none and with excluded
+/// zones.
+pub fn mesh_cells(case: &Case) -> Option<u64> {
+    if !crate::mesh_exclude::zones(case).is_empty() {
+        return None;
+    }
+    if sim::has_planar_sliding(case) {
+        return Some(int(case, "mesh.nx").saturating_mul(int(case, "mesh.ny")));
+    }
+    cell_estimate(case)
+}
+
 /// The refusal of more than `max_cells` cells, before and after the build. `usize::MAX` = no limit.
 pub fn over_limit(cells: u64, max_cells: usize) -> Option<String> {
     (cells > max_cells as u64).then(|| format!("mesh has {cells} cells, limit is {max_cells}"))
@@ -217,14 +230,15 @@ fn other_generator_cells(case: &Case) -> Option<u64> {
     })
 }
 
-/// `axial_fan_sector` with an offset seam (ADRs 1368 and 1422): the count depends on the offset the generator
+/// `axial_fan_sector` with an offset seam (ADRs 1368, 1422 and 1466): the count depends on the offset the generator
 /// chooses. None where it would refuse. The key is not read by `h_slit`.
 fn offset_seam_cells(case: &Case) -> Option<u64> {
     if text(case, "mesh.fan.topology") != "c_grid" {
         return Some(fan_cells(case));
     }
     let (fan, spec) = (crate::fan_case::fan_of(case), crate::fan_case::cgrid_spec_of(case));
-    let refinable = text(case, "mesh.fan.c_grid_construction") == "offset_seam_refinable";
+    // both later constructions choose the offset in the same way
+    let refinable = text(case, "mesh.fan.c_grid_construction") != "offset_seam";
     rcfd_mesh::fan_offset::offset_seam_cells_of(&fan, &spec, refinable).map(|n| n as u64)
 }
 

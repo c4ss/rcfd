@@ -12,7 +12,7 @@ use rcfd_core::expr::Compiled;
 use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::compressible::{to_prim, CompBc, CompSettings, CompressibleSolver, Gas, Prim, RiemannSolver, RkScheme};
-use rcfd_fv::compressible_bc::{MsdWall, TotalInlet};
+use rcfd_fv::compressible_bc::{MsdWall, MsdWallFrame, TotalInlet};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
@@ -154,6 +154,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     crate::sponge_opts::check(case, &names, &mut out);
     for n in &names {
+        let p = format!("boundaries.{n}.wall_frame");
+        if get_s(case, &p) != "static"
+            && get_s(case, &format!("boundaries.{n}.compressible_bc")) != "mass_spring_damper"
+        {
+            out.push(diag(&p, "wall_frame needs compressible_bc = \"mass_spring_damper\""));
+        }
+    }
+    for n in &names {
         let b = format!("boundaries.{n}");
         if get_s(case, &format!("{b}.compressible_bc")) == "fixed" {
             if get_f(case, &format!("{b}.pressure_value")) <= 0.0 {
@@ -261,12 +269,13 @@ fn check_characteristic(case: &Case, b: &str, out: &mut Vec<Diagnostic>) {
                     "mass_spring_damper needs at least one of wall_mass, wall_stiffness and wall_damping",
                 ));
             }
-            if crate::dynmesh::enabled(case) {
-                out.push(diag(
-                    &format!("{b}.compressible_bc"),
-                    "a mass_spring_damper wall is not available on a moving mesh (dynamic_mesh); impedance is",
-                ));
-            }
+            crate::sponge_opts::check_frame(
+                case,
+                &format!("{b}.wall_frame"),
+                &format!("{b}.compressible_bc"),
+                "a mass_spring_damper wall is not available on a moving mesh (dynamic_mesh) with wall_frame = \"static\"; wall_frame = \"mesh\" fixes it to the moving face, and impedance needs no frame",
+                out,
+            );
         }
         "farfield" => {
             positive("pressure_value", "free-stream static pressure [Pa]", out);
@@ -488,6 +497,10 @@ impl CompState {
                 solver
                     .set_msd_wall(&n, Some(msd_wall(case, &b)))
                     .map_err(|e| vec![diag(&format!("{b}.compressible_bc"), e.to_string())])?;
+                // on a moving mesh every wall has this frame (check), elsewhere it changes nothing
+                if get_s(case, &format!("{b}.wall_frame")) == "mesh" {
+                    solver.set_msd_wall_frame(MsdWallFrame::AttachedToMesh);
+                }
             }
             let bc = match kind.as_str() {
                 "slip" => CompBc::Slip,
@@ -506,6 +519,10 @@ impl CompState {
             solver
                 .set_sponge_with_walls(sponge)
                 .map_err(|e| vec![diag("boundaries", e.to_string())])?;
+            solver.set_sponge_frame(crate::sponge_opts::frame(
+                case,
+                &case.tree.names("boundaries").unwrap_or_default(),
+            ));
         }
         let n = geom.n_cells();
         let mut st = CompState {
@@ -624,6 +641,25 @@ impl CompState {
         let (step, t_new) = (self.solver.steps + 1, self.solver.time + dt);
         let moved = |e: String| crate::dynmesh::failure_message(step, t_new, &e);
         let geom = dm.compressible_geometry(t_new).map_err(moved)?;
+        if self.solver.msd_start_open() {
+            // F-1378 (ADR 1469 DR2, DR3): the velocity of the faces at the start of the step, from the motion within the step;
+            // a jump of the mesh to its place at that time takes the plates with it
+            let t = self.solver.time;
+            let (at, mid) = (
+                dm.compressible_geometry(t).map_err(moved)?,
+                dm.compressible_geometry(t + 0.5 * dt).map_err(moved)?,
+            );
+            let centres = [&self.solver.geom, &at, &mid, &geom].map(|g| g.mesh.face_centres());
+            let w: Vec<[f64; 3]> = (geom.n_internal..geom.mesh.n_faces())
+                .map(|f| {
+                    let [stands, at, mid, end] = centres.map(|c| c[f]);
+                    std::array::from_fn(|k| (4.0 * mid[k] - 2.0 * at[k] - stands[k] - end[k]) / dt)
+                })
+                .collect();
+            if let Err(e) = self.solver.set_msd_start_velocity(&w) {
+                return Ok(fail(e.to_string(), dt));
+            }
+        }
         if let Err(e) = self.solver.step_ale(geom, dt) {
             return Ok(fail(e.to_string(), dt));
         }

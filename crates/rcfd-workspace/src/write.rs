@@ -108,7 +108,7 @@ impl Workspace {
         }
         // ADR 0187 M7: a mesh setting changed: the edited mesh is confined, built and checked before anything is written
         let mesh_check = if set.keys().any(|k| is_mesh_key(k)) {
-            let (mesh, _) = self.build_case_mesh(&norm, &expected)?;
+            let (mesh, _) = self.build_limited_mesh(&norm, &expected)?;
             let q = check_mesh(&mesh);
             Some((mesh, q))
         } else {
