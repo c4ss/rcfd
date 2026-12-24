@@ -1,5 +1,7 @@
 //! ADR 1484 (F-1384), row K1: the case key `turbulence.sa.destruction`. At its default a case keeps its hash, its text and every
-//! bit of its fields; `newton` reaches the model and gives the same solution; another model refuses it.
+//! bit of its fields; `newton` reaches the model and gives the same solution; another model refuses it. Row C7, ignored: the
+//! aerofoil of ADR 1027 with both forms. Its mesh is built by `python scripts/w49d_aoa_sweep_fixed.py mesh <rcfd> <work>`, and
+//! `F1384_MESH_DIR` names the folder that holds `M1w-far500`.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -104,4 +106,58 @@ fn k1_another_model_refuses_it() {
     };
     assert!(errors("newton").contains(KEY), "{}", errors("newton"));
     assert!(!errors("lagged").contains(KEY), "{}", errors("lagged"));
+}
+
+/// C7: SA-a13 or SA-a16 of ADR 1027 (`relax_nut` 0.5) with `value`: iterations, converged, effective lift coefficient.
+fn aerofoil(alpha: u32, value: &str) -> (usize, bool, f64) {
+    let form = if value == "newton" { "NW" } else { "LG" };
+    let path = format!(
+        "{}/../../docs/investigations/f1384-sa-destruction/cases/{form}-SA-a{alpha}.toml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let dir = std::env::var("F1384_MESH_DIR")
+        .expect("F1384_MESH_DIR")
+        .replace('\\', "/");
+    let text = std::fs::read_to_string(path)
+        .unwrap()
+        .replace("../meshes/M1w-far500", &format!("{dir}/M1w-far500"));
+    let mut s = Simulation::new(&Case::parse_toml(&text).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+    s.run(8000);
+    let cl = s
+        .step_report_values()
+        .into_iter()
+        .find(|(n, _)| n == "cl_eff")
+        .unwrap()
+        .1;
+    println!(
+        "C7 {alpha} degrees, {value}: {} iterations, converged {}, cl_eff {cl:.9}",
+        s.iteration(),
+        s.is_converged()
+    );
+    (s.iteration(), s.is_converged(), cl)
+}
+
+fn c7(alpha: u32) {
+    let (new, old) = std::thread::scope(|s| {
+        let a = s.spawn(|| aerofoil(alpha, "newton"));
+        let b = s.spawn(|| aerofoil(alpha, "lagged"));
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    assert!(new.1 && old.1, "not converged: {new:?} {old:?}");
+    assert!(
+        (new.2 - old.2).abs() <= 1e-4 && new.0 as f64 <= 1.5 * old.0 as f64,
+        "{new:?} {old:?}"
+    );
+}
+
+#[test]
+#[ignore = "heavy: 32768 cells, needs F1384_MESH_DIR (ADR 1484, C7)"]
+fn c7_aerofoil_at_13_degrees() {
+    c7(13);
+}
+
+#[test]
+#[ignore = "ADR 1484 C7 known miss: at 16 degrees newton is still separated after 8000 iterations, lagged converges in 2011"]
+fn c7_aerofoil_at_16_degrees_known_miss() {
+    c7(16);
 }
