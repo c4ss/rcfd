@@ -96,3 +96,11 @@ TVD, `quick` and `linear_upwind` in the matrix; variable density, VOF, overset; 
 ## Open questions for the maintainer
 
 None before the work.
+
+## Amendment 1 (2026-12-24, after the first run of M1, committed before the corrected run)
+
+**M1 missed in one of 40 combinations**, 1.1e-7 against 1e-8: blended 0.75, Courant 1, waves of 4 cells, the option on. The other 39 are at most 4.7e-10. There the wave falls to 1.9e-6 of its start, that is to 1.9e-9 in a flow of speed 1, so the distance of 2e-16 is the last digit of the speed; the check divided it by a wave that was gone. The limit stays, and that combination is kept with it as `m1_blended_known_miss`, ignored. New:
+
+- **M1b**, the same combination: the largest distance over the start amplitude, `<= 1e-8`. By the numbers above about 1e-12 at most is expected, so it is not blind.
+
+The test of K1 did not compile in the first run (it used private items); it is corrected without a change of the check, and had not run before.

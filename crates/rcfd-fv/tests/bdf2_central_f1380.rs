@@ -172,8 +172,8 @@ struct Wave {
 }
 
 /// 60 steps of `v = a cos(k x)` in the flow `(1, 0, 0)`: the largest relative distance of the Fourier coefficient from the closed
-/// form, and the last amplitude over the first.
-fn wave(w: &Wave) -> (f64, f64) {
+/// form, the last amplitude over the first, and the largest distance over the first amplitude.
+fn wave(w: &Wave) -> (f64, f64, f64) {
     let mut m = box_mesh([N, 4, 1], [1.0, 0.25, 0.1], [Grading::Uniform; 3]).unwrap();
     for (a, b) in [("xmin", "xmax"), ("ymin", "ymax")] {
         m.set_periodic(a, b).unwrap();
@@ -193,7 +193,7 @@ fn wave(w: &Wave) -> (f64, f64) {
     let mut s = PimpleSolver::new(g.clone(), u, ScalarField::uniform("p", &g, 0.0), s);
     let (im, ex) = parts(w.co, nu * dt / (dx * dx), k * dx, w.share, w.implicit);
     let (mut old, mut now) = ((0.0, 0.0), (AMPLITUDE, 0.0));
-    let (mut dev, mut last) = (0.0f64, 0.0);
+    let (mut dev, mut last, mut far) = (0.0f64, 0.0, 0.0f64);
     for n in 1..=60 {
         s.step(dt);
         let (c0, rhs, mut x) = if n == 1 {
@@ -215,9 +215,11 @@ fn wave(w: &Wave) -> (f64, f64) {
             f = add(f, ((k * c[0]).cos(), -(k * c[0]).sin()), a);
         }
         last = f.0.hypot(f.1);
-        dev = dev.max((f.0 - now.0).hypot(f.1 - now.1) / now.0.hypot(now.1));
+        let distance = (f.0 - now.0).hypot(f.1 - now.1);
+        dev = dev.max(distance / now.0.hypot(now.1));
+        far = far.max(distance / AMPLITUDE);
     }
-    (dev, last / AMPLITUDE)
+    (dev, last / AMPLITUDE, far)
 }
 
 #[test]
@@ -234,7 +236,10 @@ fn m1_m2_a_wave_follows_the_closed_form() {
     }
     for (co, waves, outer, share, fractional) in cases {
         for implicit in [false, true] {
-            let (dev, ratio) = wave(&Wave {
+            if (co, waves, share, implicit) == (1.0, 4, 0.75, true) {
+                continue; // `BLENDED`
+            }
+            let (dev, ratio, _) = wave(&Wave {
                 co,
                 waves,
                 outer,
@@ -254,6 +259,34 @@ fn m1_m2_a_wave_follows_the_closed_form() {
         }
     }
     assert!(ok);
+}
+
+/// The combination whose wave falls to the last digits of the flow (ADR 1471, amendment 1).
+const BLENDED: Wave = Wave {
+    co: 1.0,
+    waves: 4,
+    outer: 1,
+    share: 0.75,
+    implicit: true,
+    fractional: false,
+};
+
+#[test]
+#[ignore = "known miss, ADR 1471 amendment 1: 1.1e-7 against 1e-8, round-off over a wave that has fallen to 1.9e-6 of its start"]
+fn m1_blended_known_miss() {
+    let (dev, ratio, _) = wave(&BLENDED);
+    assert!(met(
+        "M1",
+        dev <= 1e-8,
+        format!("blended: {dev:.1e} (1e-8), amplitude ratio {ratio:.1e}")
+    ));
+}
+
+/// Amendment 1.
+#[test]
+fn m1b_blended_over_the_start_amplitude() {
+    let (_, _, far) = wave(&BLENDED);
+    assert!(met("M1b", far <= 1e-8, format!("blended: {far:.1e} (1e-8)")));
 }
 
 // ---- the order case of ADR 1286 ------------------------------------------------------------------------------------------

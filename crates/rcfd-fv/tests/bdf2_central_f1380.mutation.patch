@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test bdf2_central_f1380 m1_m2_a_wave_follows_the_closed_form
+# ADR 1471, mutation 1: the central share of the partner cell's part on a linked periodic face is left out
+--- a/crates/rcfd-fv/src/convection.rs
++++ b/crates/rcfd-fv/src/convection.rs
+@@ -374,7 +374,7 @@
+ /// `share` of the central correction.
+ pub(crate) fn linked_convection(flux: f64, a: f64, share: f64) -> f64 {
+     let up = if flux < 0.0 { 1.0 } else { 0.0 };
+-    (1.0 - share) * up + share * (1.0 - a)
++    (1.0 - share) * up + share * (1.0 - a) * 0.0
+ }
+ 
+ /// Lag the inflow through boundary faces that are linked implicitly to their owner cell (ADR 0042).

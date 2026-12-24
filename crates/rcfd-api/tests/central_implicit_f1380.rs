@@ -2,7 +2,7 @@
 //! it stays out of the hash and the text, and it is refused where nothing reads it.
 
 use rcfd_api::case::Case;
-use rcfd_api::sim::{Engine, Simulation};
+use rcfd_api::sim::Simulation;
 
 const KEY: &str = "solver.central_implicit";
 
@@ -23,18 +23,16 @@ fn k1_the_key_is_the_library_option() {
     let run = |keys: &str, library: bool| {
         let mut sim = Simulation::new(&parse(&text(&format!("{PISO}{keys}"), ""))).unwrap_or_else(|d| panic!("{d:#?}"));
         if library {
-            let Engine::Transient(s) = &mut sim.engine else {
-                panic!("a transient engine")
-            };
-            s.settings.central_implicit = true;
+            sim.pimple_solver_mut().unwrap().settings.central_implicit = true;
         }
         for _ in 0..10 {
-            sim.step().unwrap();
+            sim.step();
+            assert!(sim.failure().is_none(), "{:?}", sim.failure());
         }
-        let Engine::Transient(s) = &sim.engine else {
-            panic!("a transient engine")
-        };
-        s.u.values.iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>()
+        let s = sim.pimple_solver().unwrap();
+        (s.u.values.iter().flatten().chain(&s.p.values).chain(&s.phi))
+            .map(|v| v.to_bits())
+            .collect::<Vec<_>>()
     };
     let (default, key) = (run("", false), run(ON, false));
     assert!(key == run("", true), "the key is not the library option");
