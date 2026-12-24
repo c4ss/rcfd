@@ -35,7 +35,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1331](1331-f028-registration-the-cavity-v-profiles-at-re-400-and-1000.md) | F-028 registration: the v profiles of the lid-driven cavity at Re 400 and 1000 against Ghia et al. | REGISTERED | 2026-12-22 | 1 | F-028 | done |
 | [1381](1381-f1312-registration-first-flow-of-the-computer-fan.md) | F-1312 registration: the flow of the 120 mm fan on the seam-offset mesh | REGISTERED | 2026-12-23 | 1 | F-1312 | partial |
 | [1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md) | F-1314 registration: checkpoint and restart of the k-omega SST and k-epsilon state | REGISTERED | 2026-12-23 | 1 | F-1314 | partial |
-| [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 3 | F-738 | partial |
+| [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 3 | F-738 | done |
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 | F-1315 | done |
 | [1388](1388-f692-registration-case-keys-of-the-outer-iteration-criterion.md) | F-692 registration: the case keys of the outer-iteration criterion and its window | REGISTERED | 2026-12-23 | 1 | F-692 | partial |
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 | F-1316 | partial |
@@ -51,7 +51,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1414](1414-f1332-registration-sv306-from-the-growth-of-the-pressure-mode.md) | F-1332 registration: SV306 from the growth of the pressure mode itself |  |  | 3 | F-1332 | partial |
 | [1419](1419-f1345-registration-a-set-up-warning-for-one-uniform-outlet-pressure-behind-a-rotor.md) | F-1345 registration: a set-up warning for one uniform pressure across the outlet of a rotor with swirl | REGISTERED | 2026-12-23 | 1 | F-1345 | done |
 | [1421](1421-f1346-registration-the-pressure-mode-near-the-steep-faces-and-a-notice-during-the-run.md) | F-1346 registration: the pressure mode near the steep faces, and a notice during the run |  |  | 3 | F-1346 | done |
-| [1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md) | F-1344 registration: a pressure rise of the 120 mm fan that does not depend on the mesh | REGISTERED | 2026-12-23 | 3 | F-1344 | todo |
+| [1423](1423-f1344-registration-a-pressure-rise-of-the-computer-fan-independent-of-the-mesh.md) | F-1344 registration: a pressure rise of the 120 mm fan that does not depend on the mesh | REGISTERED | 2026-12-23 | 3 | F-1344 | partial |
 | [1426](1426-f1350-registration-an-unsettled-run-names-one-outlet-pressure-behind-a-rotor.md) | F-1350 registration: a steady run with a rotor that does not settle names one outlet pressure as a possible cause | REGISTERED | 2026-12-23 | 2 | F-1350 | done |
 | [1427](1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) | F-1351 registration: does the pressure rise of the small 120 mm fan converge on a family of similar meshes? | REGISTERED | 2026-12-24 | 1 | F-1351 | done |
 | [1430](1430-f1352-registration-a-transient-poisson-scalar-without-a-fixed-value-keeps-its-mean.md) | F-1352 registration: a transient Poisson scalar without a fixed value keeps its mean | REGISTERED | 2026-12-23 | 1 | F-1352 | partial |
@@ -59,7 +59,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 | F-1376 | done |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 | F-1379 | done |
 
-## Turbulence (25)
+## Turbulence (26)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -87,7 +87,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1481](1481-f1280-registration-near-wall-treatments-of-the-k-epsilon-family.md) | F-1280 registration: near-wall treatments of the k-epsilon family on the flat plate | REGISTERED | 2026-12-24 | 1 | F-1280 | partial |
 | [1484](1484-f1384-registration-sa-destruction-term-with-the-derivative-of-fw.md) | F-1384 registration: an opt-in linearisation of the SA destruction term with the derivative of fw | REGISTERED | 2026-12-24 | 1 | F-1384 | partial |
 | [1486](1486-f1218-registration-causes-of-the-decaying-turbulence-miss.md) | F-1218 registration: causes of the ADR 1182 miss of decaying isotropic turbulence | REGISTERED | 2026-12-24 | 1 | F-1218 | partial |
-| [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | todo |
+| [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 | F-1395 | partial |
+| [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | done |
 
 ## Heat, materials and chemistry (9)
 
@@ -129,7 +130,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 | F-1373 | partial |
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 | F-1378 | done |
 
-## Multiphase and particles (23)
+## Multiphase and particles (25)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -153,11 +154,13 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1482](1482-f1227-registration-cost-of-the-cavitation-re-linearisations.md) | F-1227 registration: the cost of the cavitation pressure re-linearisations on the wedge venturi | REGISTERED | 2026-12-24 | 2 | F-1227 | done |
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 | F-1386 | done |
 | [1493](1493-f1387-registration-stall-of-the-cavitation-coupling.md) | F-1387 registration: why the cavitation coupling stops at its cap on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1387 | done |
-| [1498](1498-f1392-registration-collapsing-cell-in-the-cavitation-coupling.md) | F-1392 registration: a collapsing cell in the cavitation coupling | REGISTERED | 2026-12-24 | 1 | F-1392 | todo |
-| [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | todo |
-| [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | todo |
+| [1498](1498-f1392-registration-collapsing-cell-in-the-cavitation-coupling.md) | F-1392 registration: a collapsing cell in the cavitation coupling | REGISTERED | 2026-12-24 | 1 | F-1392 | partial |
+| [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 | F-1393 | done |
+| [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | done |
+| [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 | F-1400 | done |
+| [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 
-## Moving meshes, rotors and coupling (172)
+## Moving meshes, rotors and coupling (173)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -306,8 +309,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1341](1341-f1282-registration-the-order-in-time-of-bdf2-on-a-sector-against-the-full-annulus.md) | F-1282 registration: the order in time of BDF2 on a sector against the full annulus | REGISTERED | 2026-12-22 | 1 | F-1282 | done |
 | [1342](1342-f1283-registration-the-kept-interface-flux-with-the-implicit-periodic-partner.md) | F-1283 registration: the kept interface flux together with the implicit periodic partner | REGISTERED | 2026-12-22 | 2 | F-1283 | partial |
 | [1350](1350-f1284-registration-the-velocity-excess-of-a-sector-at-the-interface-seam.md) | F-1284 registration: the velocity excess of a sector at the interface seam | REGISTERED | 2026-12-22 | 1 | F-1284 | done |
-| [1351](1351-f1260-registration-the-load-of-a-moving-wall-with-the-turbulent-wall-shear.md) | F-1260 registration: the load of a moving wall with the turbulent wall shear | REGISTERED | 2026-12-22 | 2 | F-1260 | todo |
+| [1351](1351-f1260-registration-the-load-of-a-moving-wall-with-the-turbulent-wall-shear.md) | F-1260 registration: the load of a moving wall with the turbulent wall shear | REGISTERED | 2026-12-22 | 2 | F-1260 | done |
 | [1353](1353-f1268-registration-numbering-independence-on-every-path.md) | F-1268 registration: symmetry planes and swept volumes that do not depend on the mesh numbering, on every path | REGISTERED | 2026-12-22 | 3 | F-1268 | done |
+| [1354](1354-f1291-registration-sst-with-a-solved-motion-or-a-body-from-the-case-file.md) | F-1291 registration: k-omega SST with a solved motion or a six-DOF body from the case file | REGISTERED | 2026-12-22 | 1 | F-1291 | done |
 | [1356](1356-f1289-registration-case-key-of-the-carried-interface-defect.md) | F-1289 registration: `[mesh.sliding] carry_interface_defect`, the case key of the carried interface defect, and its accuracy | REGISTERED | 2026-12-22 | 3 | F-1289 | partial |
 | [1357](1357-f1293-registration-case-key-of-a-sliding-sector-that-equals-the-annulus.md) | F-1293 registration: `[mesh.sliding] sector_as_annulus`, the case key of a sliding sector that equals the full annulus | REGISTERED | 2026-12-22 | 2 | F-1293 | done |
 | [1363](1363-f1298-registration-motion-history-on-a-dynamic-mesh.md) | F-1298 registration: a run on a dynamic mesh records the history of its solved motions, and a spin-up needs a final speed | REGISTERED | 2026-12-22 | 2 | F-1298 | done |
@@ -328,11 +332,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1456](1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md) | F-1369 registration: the lists of sessions and runs say diverged | REGISTERED | 2026-12-24 | 1 | F-1369 | done |
 | [1471](1471-f1380-registration-bdf2-with-central-convection.md) | F-1380 registration: BDF2 with central convection at a small viscosity grows | REGISTERED | 2026-12-24 | 1 | F-1380 | done |
 | [1483](1483-f1206-registration-compressible-mixing-plane-on-the-compressible-solver.md) | F-1206 registration: the compressible mixing plane on the compressible solver | REGISTERED | 2026-12-24 | 2 | F-1206 | partial |
-| [1496](1496-f1390-registration-channel-les-with-central-implicit.md) | F-1390 registration: the channel LES against the log law with the central convection in the matrix | REGISTERED | 2026-12-24 | 2 | F-1390 | todo |
+| [1496](1496-f1390-registration-channel-les-with-central-implicit.md) | F-1390 registration: the channel LES against the log law with the central convection in the matrix | REGISTERED | 2026-12-24 | 2 | F-1390 | done |
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 | F-1391 | done |
 | [1500](1500-f1214-registration-the-couplings-own-error-of-a-linear-field-under-translation.md) | F-1214 registration: the coupling's own error of a linear field when the component only translates | REGISTERED | 2026-12-24 | 1 | F-1214 | done |
-| [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | todo |
-| [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | todo |
+| [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | done |
+| [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
 
 ## Structural solver (423)
 
@@ -759,8 +763,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1352](1352-f1254-registration-stress-stiffening-of-a-rigid-set.md) | F-1254 registration: the stress stiffening of a rigid set | REGISTERED | 2026-12-22 | 1 | F-1254 | partial |
 | [1389](1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md) | F-678 registration: consistent mass of warping sections with a shear-centre offset | REGISTERED | 2026-12-23 | 1 | F-678 | done |
 | [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 3 | F-798 | partial |
-| [1510](1510-f1210-registration-the-fan-blade-below-resonance-against-the-modal-amplification.md) | F-1210 registration: the response of the fan blade below resonance against the modal amplification | REGISTERED | 2026-12-24 | 1 | F-1210 | todo |
-| [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | todo |
+| [1510](1510-f1210-registration-the-fan-blade-below-resonance-against-the-modal-amplification.md) | F-1210 registration: the response of the fan blade below resonance against the modal amplification | REGISTERED | 2026-12-24 | 1 | F-1210 | done |
+| [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | done |
 
 ## Parallel and GPU (3)
 
@@ -818,8 +822,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1343](1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md) | F-1099 registration: refine_case_mesh, the coarse pre-solve and the cell estimates of a built mesh from its recipe | REGISTERED | 2026-12-22 | 2 | F-1099 | partial |
 | [1344](1344-f1285-registration-coarse-pre-solve-for-pipe-sweep.md) | F-1285 registration: the coarse pre-solve for pipe_sweep, on the generator path and on a built pipe | REGISTERED | 2026-12-22 | 2 | F-1285 | done |
 | [1345](1345-f1238-registration-hdf5-fill-value-of-unallocated-contiguous-storage.md) | F-1238 registration: the HDF5 reader gives the fill value of unallocated contiguous storage | REGISTERED | 2026-12-22 | 1 | F-1238 | done |
-| [1361](1361-f1094-registration-build-recipe-of-box-3d-and-layering-on-a-built-box.md) | F-1094 registration: the build recipe of box_3d with its sections, and layering on a built box by its recorded layer stack | REGISTERED | 2026-12-22 | 1 | F-1094 | todo |
-| [1364](1364-f1095-registration-mesh-adapt-on-a-built-box-by-its-recorded-lattice.md) | F-1095 registration: [mesh.adapt] on a built cavity_2d, box_2d or box_3d mesh by its recorded lattice | REGISTERED | 2026-12-22 | 1 | F-1095 | todo |
+| [1361](1361-f1094-registration-build-recipe-of-box-3d-and-layering-on-a-built-box.md) | F-1094 registration: the build recipe of box_3d with its sections, and layering on a built box by its recorded layer stack | REGISTERED | 2026-12-22 | 1 | F-1094 | done |
+| [1364](1364-f1095-registration-mesh-adapt-on-a-built-box-by-its-recorded-lattice.md) | F-1095 registration: [mesh.adapt] on a built cavity_2d, box_2d or box_3d mesh by its recorded lattice | REGISTERED | 2026-12-22 | 1 | F-1095 | done |
 | [1365](1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md) | F-1266 registration: capped span cells bring the default h_slit fan passage inside the quality limits | REGISTERED | 2026-12-22 | 2 | F-1266 | done |
 | [1367](1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md) | F-1267 registration: the opt-in that brings the C-grid fan passages below 70 degrees exists already, and the lower bound on a 120 mm fan | REGISTERED | 2026-12-22 | 4 | F-1267 | done |
 | [1368](1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md) | F-1300 registration: fan passage seams that match with an offset along the seam | REGISTERED | 2026-12-22 | 2 | F-1300 | done |
@@ -891,7 +895,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1015](1015-f776-registration-adr-0695-checks-run-again-unamended.md) | F-776 registration: ADR 0695's checks run again on main unamended, with A0b registered from the start | REGISTERED | 2026-12-05 | 2 | F-776 | done |
 | [1355](1355-f1101-registration-a-study-over-a-build-parameter.md) | F-1101 registration: a study over a build parameter builds the mesh file of each variant | REGISTERED | 2026-12-22 | 1 | F-1101 | done |
 | [1371](1371-f1292-registration-the-design-loop-varies-a-build-parameter.md) | F-1292 registration: the design loop varies a build parameter, with a mesh of its own for each candidate | REGISTERED | 2026-12-22 | 1 | F-1292 | done |
-| [1376](1376-f1302-registration-the-design-tools-write-to-the-ledger.md) | F-1302 registration: the design tools write to the ledger | REGISTERED | 2026-12-23 | 1 | F-1302 | todo |
+| [1376](1376-f1302-registration-the-design-tools-write-to-the-ledger.md) | F-1302 registration: the design tools write to the ledger | REGISTERED | 2026-12-23 | 1 | F-1302 | done |
 
 ## Command line, Python and API (19)
 
@@ -912,7 +916,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1324](1324-f1215-registration-ci-job-for-the-python-wheel.md) | F-1215 registration: a CI job that builds the rcfd_py wheel and runs its cavity test on Windows and Linux | REGISTERED | 2026-12-22 | 4 | F-1215 | done |
 | [1325](1325-f1117-registration-the-excluded-role-in-the-flow.md) | F-1117 registration: an excluded cell zone has the role `excluded` in the flow | REGISTERED | 2026-12-22 | 1 | F-1117 | done |
 | [1328](1328-f1277-registration-a-script-test-for-the-wheels-lock-file.md) | F-1277 registration: a script test that finds a stale lock file of the Python wheel | REGISTERED | 2026-12-22 | 1 | F-1277 | done |
-| [1348](1348-f1275-registration-solids-with-the-coupled-algorithm-start-again.md) | F-1275 registration: a case with solids in a flow solved by the coupled algorithm is not refused | REGISTERED | 2026-12-22 | 2 | F-1275 | todo |
+| [1348](1348-f1275-registration-solids-with-the-coupled-algorithm-start-again.md) | F-1275 registration: a case with solids in a flow solved by the coupled algorithm is not refused | REGISTERED | 2026-12-22 | 2 | F-1275 | done |
 | [1378](1378-f1216-registration-rcfd-py-check-monitors-and-the-settings-mirror.md) | F-1216 registration: rcfd_py gives check, the reports and monitors of a run, and the settings by attribute | REGISTERED | 2026-12-23 | 1 | F-1216 | done |
 | [1390](1390-f1320-registration-check-only-shows-the-rule-diagnostics.md) | F-1320 registration: `rcfd run --check-only` shows the rule diagnostics in plain output | REGISTERED | 2026-12-23 | 2 | F-1320 | partial |
 | [1400](1400-f1329-registration-study-map-and-workflow-run-show-the-rule-diagnostics.md) | F-1329 registration: `study`, `map` and `workflow run` show the rule diagnostics | REGISTERED | 2026-12-23 | 1 | F-1329 | done |
@@ -992,10 +996,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1298](1298-f1248-registration-validate-case-counts-every-faulty-cell.md) | F-1248 registration: validate_case MG007, every faulty cell of a mesh read that fails Mesh::validate | REGISTERED | 2026-12-22 | 3 | F-1248 | done |
 | [1299](1299-f1247-registration-shell-normals-in-validate-case.md) | F-1247 registration: validate_case MG004, inconsistent normals on the shell element sets of a solid case | REGISTERED | 2026-12-22 | 1 | F-1247 | done |
 | [1301](1301-f1118-registration-checks-of-region-participation.md) | F-1118 and F-1250 registration: validate_case checks of region participation, and rotor_walls on four sliding cases | REGISTERED | 2026-12-22 | 1 | F-1118 | done |
-| [1319](1319-f1077-registration-motion-diagnostics-in-validate-case.md) | F-1077 registration: the motion diagnostics MO of validate_case | REGISTERED | 2026-12-22 | 2 | F-1077 | partial |
+| [1319](1319-f1077-registration-motion-diagnostics-in-validate-case.md) | F-1077 registration: the motion diagnostics MO of validate_case | REGISTERED | 2026-12-22 | 2 | F-1077 | done |
 | [1339](1339-f1024-registration-dropped-elements-counted-for-the-other-readers.md) | F-1024 registration: dropped elements counted for the Fluent, CGNS and Exodus II readers | REGISTERED | 2026-12-22 | 1 | F-1024 | done |
 | [1358](1358-f1294-registration-check-uses-root-and-no-command-ignores-it.md) | F-1294 registration: `rcfd check` uses `--root`, and no command ignores it | REGISTERED | 2026-12-22 | 2 | F-1294 | todo |
-| [1360](1360-f1115-registration-set-feature-switches-a-registry-feature-and-attaches-it-to-regions.md) | F-1115 registration: `set_feature` switches a registry feature on or off and attaches it to named regions | REGISTERED | 2026-12-22 | 2 | F-1115 | todo |
+| [1360](1360-f1115-registration-set-feature-switches-a-registry-feature-and-attaches-it-to-regions.md) | F-1115 registration: `set_feature` switches a registry feature on or off and attaches it to named regions | REGISTERED | 2026-12-22 | 2 | F-1115 | done |
 | [1366](1366-f1100-registration-flow-category-from-the-mesh-files-regions-and-recipe.md) | F-1100 registration: the canvas's flow category from the regions and the recipe of the mesh file | REGISTERED | 2026-12-22 | 1 | F-1100 | done |
 | [1370](1370-f1281-registration-cancel-entry-points-in-the-engine.md) | F-1281 registration: cancel entry points in the engine (`rcfd-mcp` and `rcfd serve`) | REGISTERED | 2026-12-22 | 4 | F-1281 | done |
 | [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 | F-1297 | done |
@@ -1008,10 +1012,10 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 | F-1359 | done |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 | F-1362 | done |
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 | F-1365 | done |
-| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | todo |
-| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | todo |
+| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | partial |
+| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | partial |
 
-## Studio desktop app (87)
+## Studio desktop app (90)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1099,9 +1103,12 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1447](1447-f1364-registration-workspace-tab-task-is-split.md) | F-1364 registration: opening the workspace of a run blocks the window for less than 100 ms | REGISTERED | 2026-12-24 | 2 | F-1364 | done |
 | [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 2 | F-1370 | partial |
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 | F-1372 | done |
+| [1472](1472-f1381-registration-overlay-first-key.md) | F-1381 registration: no overlay of the Studio loses a key pressed right after it opens | REGISTERED | 2026-12-24 | 1 | F-1381 | partial |
 | [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 | F-1382 | partial |
-| [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 | F-1385 | todo |
-| [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 | F-1389 | todo |
+| [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 | F-1385 | done |
+| [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 1 | F-1389 | done |
+| [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 | F-1402 | done |
+| [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 | F-1403 | partial |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -1244,7 +1251,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1461](1461-f1371-registration-the-gates-format-step-in-batches.md) | F-1371 registration: the gate's format step in batches | REGISTERED | 2026-12-24 | 1 | F-1371 | done |
 | [1488](1488-f1245-registration-item-names-of-any-length-land-and-the-studio-counts-are-recounted.md) | F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory | REGISTERED | 2026-12-24 | 2 | F-1245 | done |
 | [1490](1490-f1205-registration-a-measured-rotating-plate-from-nasa-tp-2304.md) | F-1205 registration: the measured rotating flat plate of NASA TP-2304 recorded and compared with the solid solver at rest and at speed | REGISTERED | 2026-12-24 | 4 | F-1205 | partial |
-| [1504](1504-f972-registration-bladed-hub-campbell-table-sector-against-full-rotor.md) | F-972 registration: the Campbell table of the bladed hub at speed, one sector against the full rotor | REGISTERED | 2026-12-24 | 1 | F-972 | todo |
+| [1504](1504-f972-registration-bladed-hub-campbell-table-sector-against-full-rotor.md) | F-972 registration: the Campbell table of the bladed hub at speed, one sector against the full rotor | REGISTERED | 2026-12-24 | 1 | F-972 | done |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 | F-1398 | partial |
 | [1511](1511-f1401-registration-the-committed-mutations-of-a-pull-request-run-in-shards.md) | F-1401 registration: the committed mutations of a pull request run in shards | REGISTERED | 2026-12-24 | 1 | F-1401 | partial |
 | [1516](1516-f1404-registration-the-selector-does-not-take-a-backtick-in-rust-for-a-string.md) | F-1404 registration: the test selector does not take a backtick in Rust for a string | REGISTERED | 2026-12-24 | 1 | F-1404 | done |
@@ -1253,7 +1260,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1519](1519-f1407-registration-a-pull-request-runs-the-tests-its-change-can-affect.md) | F-1407 registration: a pull request runs the tests its change can affect | REGISTERED | 2026-12-24 | 3 | F-1407 | done |
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 
-## Records with no item in the file name (290)
+## Records with no item in the file name (283)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1312,7 +1319,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0053](0053-wave28b-chemistry-acceleration-combustion.md) | Wave 28B, stiff-chemistry acceleration (F-223) and combustion extensions (F-129) | ACCEPTED |  | 0 | F-129, F-223 |
 | [0054](0054-wave28c-adaptation-turbo-post.md) | Wave 28C, mesh adaptation and turbomachinery post-processing (F-102, F-123) | ACCEPTED |  | 3 | F-102, F-123, F-132, F-348 |
 | [0055](0055-wave29a-rotor-interfaces-bcs.md) | Wave 29A, frozen-rotor interface library and checks, mixing-plane library, guarded secant outlet update (F-126, F-200) | ACCEPTED |  | 4 | F-126, F-200 |
-| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387 |
+| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392 |
 | [0057](0057-wave29c-lagrangian-extensions.md) | Wave 29C, Lagrangian extensions: two-way exchange, discrete random walk dispersion, injection distributions (F-128, F-056) | ACCEPTED |  | 1 | F-056, F-128, F-255, F-323 |
 | [0058](0058-wave29d-distributed-parallel.md) | Wave 29D, transport-agnostic distributed-memory layer (F-100, F-016) | ACCEPTED |  | 1 | F-100, F-848 |
 | [0059](0059-wave30a-wiring-particles-mixing-plane.md) | Wave 30A, wiring of the two-way particle coupling (F-128) and of the mixing plane (F-126) into the solver loops | ACCEPTED |  | 2 | F-126, F-128 |
@@ -1321,7 +1328,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0062](0062-wave31a-solver-defects.md) | Wave 31A, solver defects found by the wave 30 validation | ACCEPTED |  | 4 | F-006, F-029, F-060 |
 | [0063](0063-wave31b-turbulence-wall-diagnosis.md) | Wave 31B, diagnosis of the SST wall-resolved skin-friction deficit and of the k-epsilon wall-function mesh dependence | REGISTERED |  | 2 | F-042, F-043 |
 | [0064](0064-wave31c-reference-reading.md) | Wave 31C, reference reading (turning secondary and unverified citations into read ones) | DONE |  | 0 | F-006, F-028, F-125 |
-| [0065](0065-wave32a-fan-geometry-mesh.md) | Wave 32A, parametric axial-fan geometry and a body-fitted periodic-sector mesh | REGISTERED |  | 1 | F-133 |
+| [0065](0065-wave32a-fan-geometry-mesh.md) | Wave 32A, parametric axial-fan geometry and a body-fitted periodic-sector mesh | REGISTERED |  | 1 | F-133, F-1082 |
 | [0066](0066-wave32b-aeroacoustics.md) | Wave 32B, aeroacoustics library chain for fan noise (F-243 partial, builds on F-136) | ACCEPTED |  | 1 | F-136, F-243 |
 | [0067](0067-wave32c-design-loop.md) | Wave 32C, design-loop infrastructure | ACCEPTED |  | 2 | F-095, F-786 |
 | [0068](0068-wave33a-mesh-quality-foundation.md) | Wave 33A, mesh quality foundation (body-fitted C-grid passage mesh, seam-flux diagnosis, test hardening) | REGISTERED |  | 1 |  |
@@ -1539,11 +1546,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1306](1306-approved-edits-registration-held-test-golden-and-description-edits.md) | registration: the held edits of existing tests, goldens and descriptions that the maintainer approved on 2026-12-22 (F-1070, F-1076, F-1111, F-1072, F-1075, F-1117, F-1247, F-1248, F-1067, F-565, F-1119) | REGISTERED | 2026-12-22 | 1 | F-565, F-1072, F-1075, F-1076, F-1111, F-1117 |
 | [1314](1314-approved-edits-registration-motion-keys-and-the-new-codes-in-the-tool-text.md) | registration: the held motion keys on the merged code, and VC261 to VC265 and CP007 in the tool text (F-1070, F-1067, F-1118, F-1074) | REGISTERED | 2026-12-22 | 1 | F-1067, F-1070, F-1253 |
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
-| [1354](1354-f1291-registration-sst-with-a-solved-motion-or-a-body-from-the-case-file.md) | F-1291 registration: k-omega SST with a solved motion or a six-DOF body from the case file | REGISTERED | 2026-12-22 | 1 |  |
-| [1472](1472-f1381-registration-overlay-first-key.md) | F-1381 registration: no overlay of the Studio loses a key pressed right after it opens | REGISTERED | 2026-12-24 | 1 |  |
-| [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 |  |
-| [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 |  |
-| [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 |  |
-| [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 2 |  |
-| [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 |  |
 | [1532](1532-the-studio-as-windows-claude-opens-record.md) | The Studio as windows that Claude opens, and the freeze of its hand-operated pages (record) | RECORDED | 2026-12-24 | 0 |  |

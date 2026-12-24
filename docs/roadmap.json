@@ -1724,7 +1724,7 @@
     ],
     "status": "partial",
     "acceptance": "Synthetic inflow reproduces prescribed Reynolds-stress and spectrum targets in a statistical test; channel LES recovers the log law within 5 percent after a developing length; decaying isotropic turbulence follows the published spectrum decay",
-    "gap": "Met: synthetic inflow (ADR 1181). Missing: channel LES within 5 percent of the log law after a developing length (ADR 1183, not run: its set-up diverges, ADR 1471). Missed: decaying turbulence against Comte-Bellot and Corrsin. With a developed start, 64^3 and eight seeds the LES decays too fast (ADR 1486: 4 of 10 points outside 20 percent, energy -21 percent at tU0/M 171); no maintainer-set tolerance for a measured case. Not delivered: subgrid and hybrid variants, synthetic-inflow case keys.",
+    "gap": "Met: synthetic inflow (ADR 1181). Missing: channel LES within 5 percent of the log law after a developing length (ADR 1496: missed, 8.5 percent). Missed: decaying turbulence against Comte-Bellot and Corrsin. With a developed start, 64^3 and eight seeds the LES decays too fast (ADR 1486: 4 of 10 points outside 20 percent, energy -21 percent at tU0/M 171); no maintainer-set tolerance for a measured case. Not delivered: subgrid and hybrid variants, synthetic-inflow case keys.",
     "note": "Priority P3. Size L. Area: turb. PARTIAL: the acceptance criteria are NOT met; WAVE 20A (ADR 0032) covers SA-based DES and delayed DES. Enumerates the subgrid and hybrid variants as sub-criteria of the LES work; zonal forcing and scheme switching included. WAVE 20A (ADR 0032), PARTIAL: SA-based DES and delayed DES (turbulence.sa.des = des | ddes, des_delta, c_des; transient piso/pimple, implicit-Euler time derivative on nuTilda). Verified: length-scale formulas, DDES shielding function, grid scales, the RANS limit (bit-identical to SA with a large C_DES), the LES-limit fixed point and the time derivative. The formulas are checked against secondary web sources only (docs/reference-data.md), C_DES 0.65 is secondary. NOT delivered: any separated-flow validation, IDDES, SAS, dynamic Smagorinsky, Vreman, sigma, wall-modelled LES, stress-blended hybrid, embedded LES zones, bounded central differencing, synthetic inflow; the acceptance criteria are NOT met. ADR 1181, 2026-12-16, partial (part P1 done): rcfd_turb::synthetic_inflow generates seeded inflow fluctuations from 128 random Fourier modes per step (Davidson 2007, modified von Karman spectrum), Davidson's time filter and a Cholesky map onto a target stress tensor; over 1024 faces and 8000 steps the six stresses of a chan180 row (y+ 30) and of 2.25 I and the windowed longitudinal spectrum at 15 wavenumbers met limits of 4 derived sampling deviations in gate run 49893398603, 6 of 6 mutations caught. ADR 1182, 2026-12-16, partial: a 32^3 triply periodic PISO LES (central, BDF2, Smagorinsky 0.17) started from a solenoidal random-phase field on the Comte-Bellot and Corrsin tU0/M = 42 spectrum misses the registered 20 % per point at k <= 0.7 cm-1 (largest 24 %, at 171, k 0.3) and the 13 % on the resolved energy at 98 (+14.9 %; at 171 -0.06 %); without the model energy piles up near k_max as predicted (2.2 and 6.0 times the data at k 1.0 and 1.5). ADR 1183, 2026-12-16, partial (part P3 registered, heavy run not made): rcfd_turb::synthetic_inflow::InflowBc feeds P1's generator to an inflow-outflow channel LES (WALE, PISO, BDF2, central) at Re_tau 178 on 128 x 64 x 32 cells, Davidson's inflow (Davidson 2007, section 6.1); the log-law check H1 at 12.7 delta is an ignored heavy test for the lead; adapter bits, mass, evaluator checks and 5 of 5 mutations caught in gate run 49926008908, the timing probe missed (42.3 s a step, H1 about 35 h). ADR 1184, 2026-12-17, partial (this part done: diagnosed, part P4, read and measure): the P3 channel LES case (262 144 cells) takes 3.59 s a step on 4 threads (P3's probe saw 42.3 s under heavier load), so H1 is about 3.0 h; 84 % of a step is the two pressure solves, which with the periodic pair rebuild a CSR and an AMG hierarchy per solve (38 % of the step) for 10 CG iterations each; threads give 1.006x; Cw 0.325 is not in Nicoud and Ducros 1999 (they set 0.5). Text corrected 2026-12-22: ADR 1182's table has two of the ten spectrum points above the limit of 20 %, +22.3 % at tU0/M 98 (k 0.5) and -24.0 % at 171 (k 0.3); its own gap text, copied here, said one."
   },
   {
@@ -8204,10 +8204,9 @@
     "deps": [
       "F-712"
     ],
-    "status": "partial",
+    "status": "done",
     "acceptance": "the maintainer's decision on ADR 0650 Q1 is applied; if the default is flipped, the transient split is guarded to cells whose component diagonals differ, so that symmetry-free 3-D transient results stay bit-identical; packed_bed, the settings hash tables and the goldens are re-registered with the maintainer's approval; and the 11 tests of ADR 0650 B3 and the transient_sources t3d test that was not run are rerun with their limits.",
-    "gap": "The default is still averaged: the maintainer decides on the flip and on the edits of 28 tests that the answer of 2026-11-17 does not clearly cover. Until then a case file with [mesh.adapt] or the consistent correctors still refuses corrected.",
-    "note": "Follow-up of F-712 (ADR 0650, 2026-11-16). ADR 1386, 2026-12-23, partial: solver.component_diagonal = corrected is ready to be the default, and the default is unchanged. The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit with either value; the split also works on overset meshes, in the library's adaptive loop and with the consistent correctors on a moving mesh; restart reports name a changed value, and runs can record the numerical defaults they were made under. The full Windows gate with the default flipped changes 41 of about 8230 tests, two of them new in batch 19: 13 are covered by the maintainer's answer of 2026-11-17, 28 are not or not clearly. All pass after the edits kept as patches. The transient_sources t3d test passes with the flip. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. One registered check is missed, an overset plug whose set-up is not exact with either value."
+    "note": "Follow-up of F-712 (ADR 0650, 2026-11-16). ADR 1386, 2026-12-24, done: solver.component_diagonal is corrected by default, by the maintainer's answers of 2026-12-23 (item 32) and 2026-12-24 (items 40 and 80). The transient split acts only in cells whose component diagonals differ, so cases without a symmetry-type condition keep every bit. The key also works on overset and adapted meshes and with the consistent correctors on periodic patches and moving meshes. packed_bed, the hash tables and the goldens are re-registered, and the 11 tests of ADR 0650 B3 and the transient_sources t3d test were rerun with their limits. Sizes: packed_bed 1.3e-5 in velocity and 16 iterations instead of 1700; the sliding annulus of bench C11 29 percent in velocity. Two registered checks are missed and kept as ignored records: an overset plug whose set-up is not exact with either value (O1), and the distance of the flip with the consistent correctors from the one without them (K4)."
   },
   {
     "id": "F-739",
@@ -10149,9 +10148,9 @@
       "F-500",
       "F-499"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. One sector of the bladed hub of F-406 at registered speeds from rest to the registered maximum, with stress stiffening and spin softening and, as a second table, with the Coriolis term: for every harmonic index 0 to Z/2 the sector frequencies equal those of the full rotor on the coarse mesh within 1e-6 (heavy record), at rest they have the bits of the sector of F-406, and every crossing of the engine orders is listed with its nodal diameter. Milestone fan-structure, headline.",
-    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0779 (question 2, option (b)), with the title, dependencies and acceptance of its follow-up as written."
+    "note": "Lead (2026-11-25): entered on the maintainer's answer of that day to ADR 0779 (question 2, option (b)), with the title, dependencies and acceptance of its follow-up as written. ADR 1504, 2026-12-24, done: the bladed hub of F-406 from rest to 4000 rpm in 9 speeds, one cyclic sector against the full rotor of 53193 equations on the coarse mesh: for every nodal diameter 0 to 3 the largest relative difference is 5.7e-10 with stress stiffening and spin softening and 6.6e-10 with the Coriolis term (limit 1e-6), the diameter of each full mode found from its own shape; at rest the sector has the bits of F-406's call; 16 crossings of engine orders 4 to 7 without and 28 with the Coriolis term are listed with their nodal diameter (orders 1 to 3 have none up to 4000 rpm), equal to the full rotor's within 5.8e-10; hosted run 51577550564 (windows-latest). One reference row (R2) was registered against the wrong quantity and corrected by amendment 1, its first form kept as a known miss. Verification on one coarse mesh; nothing is validated against a measured rotor (F-1205)."
   },
   {
     "id": "F-973",
@@ -11507,10 +11506,9 @@
     "deps": [
       "F-1076"
     ],
-    "status": "partial",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports the faults of MO001 to MO007 by the codes VC101, VC110, VC120 or MG002 that refuse them, and by MO004 and MO005 as warnings, and the codes MO101 to MO104 (warnings) and MO201 (info) of ADR 0941's catalogue, each with severity, path, region, message and suggestion, as rules in the F-240 format or as coded checks over the set-up graph: floating DOF, dangling connector end with the valid names and the nearest three, over-constraint, empty or missing region, axis that misses its region or an interface that is not a surface of revolution about it, technique that cannot take the motion kind, invalid table, motion without wet walls, undriven DOF, two inertias that disagree, unbounded drive, undamped spring loop. Checks: each code fires on a seeded case at the expected path with its severity and on none of the clean cases; the shipped examples raise no new error; an error blocks start_run with code 1003 (F-1034) and a warning does not; the F-240 rules keep their results.",
-    "gap": "The acceptance is amended (the maintainer's answer of 2026-12-23, item 9). Missing: the sentence of that answer that names the MO codes in the description of validate_case, its golden and docs/mcp-tools.md.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-motion-graph) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1319, 2026-12-22, partial: validate_case gives MO004 (a region that is not in the mesh), MO005 (an axis that misses its region), MO101, MO102 and MO104 as warnings and MO201 as an info; MO001, MO002, MO003, MO006, MO007 and MO103 and the other cases of MO004 and MO005 keep the code of the check that refuses them (VC101, VC110, VC120, MG002), MO002 with the nearest three names. None of the new codes is an error, because the cases they name run. 14 of 14 seeds, 0 codes on 25 clean cases, 0 new errors on 2283 replayed cases, 12 of 12 mutations caught. Known miss: three refusals of a technique are repeated by the feature registry (F-1116), as before. It becomes done with the maintainer's answer that accepts this gap. Lead (2026-12-24): acceptance amended by the maintainer's answer of 2026-12-23, item 9: the codes VC101, VC110, VC120 and MG002, and MO004 and MO005 as warnings, in place of \"MO001 to MO007 (errors)\"."
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-motion-graph) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1319, 2026-12-23, done: validate_case gives MO004 (a region that is not in the mesh), MO005 (an axis that misses its region), MO101, MO102 and MO104 as warnings and MO201 as an info; MO001, MO002, MO003, MO006, MO007 and MO103 and the other cases of MO004 and MO005 keep the code of the check that refuses them (VC101, VC110, VC120, MG002), MO002 with the nearest three names. None of the new codes is an error, because the cases they name run. 14 of 14 seeds, 0 codes on 25 clean cases, 0 new errors on 2283 replayed cases, 12 of 12 mutations caught. Known miss: three refusals of a technique are repeated by the feature registry (F-1116), as before. The maintainer accepted these codes on 2026-12-23. Lead (2026-12-24): acceptance amended by the maintainer's answer of 2026-12-23, item 9: the codes VC101, VC110, VC120 and MG002, and MO004 and MO005 as warnings, in place of \"MO001 to MO007 (errors)\"."
   },
   {
     "id": "F-1078",
@@ -11558,9 +11556,10 @@
       "F-1077",
       "F-1033"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case reports TS101 to TS104 (warnings) of ADR 0941's catalogue, extending F-1033's degrees-per-step rule to solved motions: the rotation per step at the largest speed the set-up states (initial speed, a limit connector's speed, or the balance speed of a table torque against a registered estimate of the fluid's) above F-1033's limit; fewer steps per period than a registered count for each connector's natural frequency sqrt(k/I), for the coupled frequency with the fluid's added inertia estimated as the registration fixes, and for the lowest mode of a linked solid case; explicit coupling with dt above the stability bound of ADR 0941 D10. Each suggestion gives the dt that meets the limit. Checks: each code fires on a seeded case and is silent one registered step below its threshold; the shipped examples raise no new warning that F-1033 does not.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-time-step-and-frequencies) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "gap": "Row B1 of ADR 1480: e1 of inertia_inside_project_f1261 leaves the time step codes out by the maintainer's answer of 2026-12-24 (item 91); its pass in the pull request of batch 21 is still to be shown.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key setup-diagnostics-time-step-and-frequencies) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1480, 2026-12-24, partial: validate_case warns of a time step that is too large for what moves, with the step that meets the limit in dt_limit. TS101 a mesh that turns more than 5 degrees a step at the largest speed that the set-up states, TS102 a spring with fewer than 20 steps per period, TS103 the same for the frequency coupled with the inertia of the fluid and for the lowest mode of a linked solid case, TS104 an explicit coupling whose inertia is below what the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors with Euler. TS104 was checked against runs on both sides of its bound. No shipped case gets a warning. BDF2 with central convection gets none before the result of F-1380. Not judged: turbulent friction, freedoms beyond the driven one, rotating frames. 9 of 9 mutations caught."
   },
   {
     "id": "F-1082",
@@ -11574,9 +11573,10 @@
       "F-1031",
       "F-1069"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A build step of ADR 0942's mesh-build tools, called through the MCP server, builds a bladed rotor head from blade count, hub and tip radius, chord and twist tables against radius (default a flat plate of constant chord and zero twist), interface radius, domain extent and sizes, full annulus or one blade passage with its periodic pair, and writes into meshes/ a mesh file with the rotor cell zone, the stationary zone, the interface patches, inflow, outflow, hub and blade patches under stated names, and the sidecar of F-1024 with the unit, the inventory and suggested roles; the case imports it by mesh.file and declares its pairs by mesh.interfaces and mesh.periodic_pairs like any imported mesh. No case key, schema entry or solver path names the tool or its parameters. Checks: the equivalence check, a case on the built mesh (prescribed and solved rotation with connectors) and the same case on the same mesh written out by rcfd's writer and re-imported with its regions give equal results within 1e-12, and the region inventories of F-1023 are equal; the same parameters build the same bytes twice; a blade surface that is not closed (MG005), a tip radius at or beyond the interface radius and a blade count below 1 are refused with the parameter; the mesher and its quality limits are registered; the call writes through the workspace write rule with one journal line. The tools-list golden changes only by added entries or fields; that golden edit is additive and needs the maintainer's approval.",
-    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-rotor-mesh-build-tool) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1."
+    "gap": "k0 of inspect_mesh_families_f1158 counts the new family by the maintainer's answer of 2026-12-24 (item 86); its pass in the pull request of batch 21 is still to be shown.",
+    "note": "Lead (2026-11-30): scoped by ADR 0941 (key bladed-rotor-mesh-build-tool) at the maintainer's request of 2026-11-30 (solved region motion, connectors and general set-up diagnostics through the MCP server); priority line 1. ADR 1489, 2026-12-24, partial: build_mesh has the family bladed_rotor_head. It writes a rotor with flat plate blades (chord, twist and thickness tables, 1 blade or more) and a stationary ring, unjoined in one file, full annulus or one passage, with zones, patches, the F-1024 sidecar and the case entries of its pairs. The blade passage is meshed by the axial fan mesher of ADR 0065. Prescribed and solved sliding runs on the file and on its re-imported copy are equal bit for bit, full and passage. Four mutations caught."
   },
   {
     "id": "F-1083",
@@ -11747,9 +11747,9 @@
       "F-1088",
       "F-259"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. build_mesh takes box_3d with section = box, rectangles or triangles and records the layer stack (layers, axis, piston patch) as a provided structure; dynamic_mesh.deformation = layering accepts a mesh file that provides a layer stack when the stack rebuilt from the recorded recipe gives the file's mesh bit for bit (the same_mesh check of crates/rcfd-api/src/dynmesh.rs), and refuses any other mesh file with a located message naming the missing structure; the generator path keeps its refusal texts (dynmesh.rs:391-399, 617-626). Equivalence E1 to E3 of ADR 0942, for each generator of the family and each case of the inventory that uses it (the case files case_hashes_w48u.rs reads, the inline cases of baseline_hashes.rs, read and not edited, and cases of the registration that cover every option of the family): E1, the mesh written by the build tool and read back from its file equals the generator's mesh in memory (content_hash, the bits of every coordinate, every patch's kind, start, size, periodic partner and rotation, every zone); E2, its derived geometry (face centres, area vectors, cell centres, volumes) is equal bit for bit; E3, the case run with mesh.file naming the built file gives the field and face-flux bits of the generator path after the registered iterations, hashed as baseline_hashes.rs hashes them. A difference is a known miss with a diagnosis, never a tolerance, and the family stays disabled in the translator until E1 to E3 pass. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipe-box-3d-and-layering) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key build-recipe-box-3d-and-layering) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1361, 2026-12-23, done: build_mesh takes box_3d with section = box, rectangles or triangles and records its layer stack (layers, axis x, piston patch xmax) in the mesh file; dynamic_mesh.deformation = layering takes a built box when the stack rebuilt from the recipe fits the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without the record, 8 of 8 planted, 4 of 4 changed meshes); 13 built meshes equal the generator's, 6 steady runs and 7 layering runs give the generator path's bits, defaults keep theirs, 5 of 5 mutations caught. The five additions to inspect_mesh_families_f1158.rs are in (approved 2026-12-23)."
   },
   {
     "id": "F-1095",
@@ -11760,9 +11760,9 @@
       "F-1094",
       "F-342"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A built mesh of the three families records its lattice (axis coordinates and side patches) as a provided structure; [mesh.adapt] (crates/rcfd-api/src/sim/adapt.rs) accepts a mesh file that provides a lattice and builds base_lattice from it instead of from mesh.generator, and refuses any other mesh file with a located message naming the missing structure; the adaptive cavity case cases/cavity/adapt_re100.toml run on its built mesh gives the generator run's cycle records and field bits (expected identical); generator cases keep their results and refusal texts. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key adapt-on-built-lattice-meshes) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key adapt-on-built-lattice-meshes) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1364, 2026-12-23, done: build_mesh records the base lattice of cavity_2d, of a uniform box_2d and of box_3d with section = box in the mesh file (provided/lattice); [mesh.adapt] takes such a file when the lattice rebuilt from the recipe equals the record and gives the case's mesh bit for bit, and refuses any other file at mesh.source, naming what is missing or wrong (6 of 6 without it, 7 of 7 planted, 4 of 4 changed meshes); six adaptive cases, cases/cavity/adapt_re100.toml among them, give the generator path's cycle records, lattices and field bits; files written by the code before the item still verify, inspect and run as before, and their refusal gives the build_mesh call that rebuilds them; 6 of 6 mutations caught. Four existing test files that asserted that a built cavity has no lattice are corrected (approved 2026-12-23); the last was found only by the run, so row D2 was missed there."
   },
   {
     "id": "F-1096",
@@ -11811,7 +11811,7 @@
     ],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. For a case whose mesh.file is a built mesh, refine_case_mesh builds a new mesh file from the recorded recipe with every count of crates/rcfd-api/src/refine.rs count_keys doubled and edits mesh.file through edit_case's rule; initial.method = coarse (crates/rcfd-api/src/init.rs) builds its coarse mesh in memory from the recipe with the counts divided; the cell estimates of plan.rs and mesh_preview.rs read the recipe counts; on built cavity, annulus and pipe cases the refined file equals the mesh of the generator at doubled counts bit for bit and the coarse pre-solve gives the generator path's bits; a mesh file without a recipe keeps today's refusal texts; generator cases keep their results and texts. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "gap": "The coarse pre-solve of a built pipe has no generator bits to equal, because the generator path refuses initial.method = coarse for pipe_sweep; F-1285 adds it on both paths. The description of refine_case_mesh and the schema doc of initial.coarse_factor do not yet name built meshes; their wording is in ADR 1343, addendum 1, for the maintainer.",
+    "gap": "The coarse pre-solve of a built pipe came with F-1285 (ADR 1344, done). The schema doc of initial.coarse_factor does not yet name built meshes; its wording is in ADR 1343, addendum 1, point 2, and was not part of the answer of 2026-12-23.",
     "note": "Lead (2026-11-30): scoped by ADR 0942 (key refine-and-coarse-by-recipe) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1343, 2026-12-22, partial: for a case on a mesh that build_mesh wrote, refine_case_mesh builds the mesh again from its recipe at twice the counts (equal to the generator's mesh bit for bit on 13 of 13 set-ups) and edits mesh.file, initial.method = coarse gives the generator path's bits on 7 of 7 cases, and the plan and preview estimates read the recipe (13 of 13); mesh files without a recipe keep today's texts, defaults keep their bits, 5 of 5 mutations caught; the coarse method on a pipe is left to F-1285."
   },
   {
@@ -12019,9 +12019,9 @@
       "F-1032",
       "F-1034"
     ],
-    "status": "todo",
+    "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A project tool set_feature {case, feature, enabled, regions, params} writes the registry's switch and attachment keys through edit_case's rule (one journal line, one revision of F-1034) and returns the feature's resolved state and the validate_case diagnostics of its requirements and conflicts; off writes the registry's off value, and a case toggled on and then off without other edits is byte-equal to the case before; a region of the wrong kind or a missing one is refused with the valid names of that kind and the nearest three, nothing written; a toggled case runs with the bits of the same case edited by hand. The tools-list golden gains only this tool; that golden edit is additive and waits for the maintainer's word at the merge. Defaults keep their bits: a case, mesh or call that does not use the new capability gives the bytes it gave before, and baseline_hashes.rs and the case and mesh hash tables pass unedited.",
-    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-toggle-tool) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1."
+    "note": "Lead (2026-11-30): scoped by ADR 0942 (key feature-toggle-tool) at the maintainer's request of 2026-11-30 (retire the mesh generator enumeration: meshes built or imported through LLM harness tools, features toggled per region, region participation per physics, CFD-only, FEA-only or coupled); priority line 1. ADR 1360, 2026-12-22, done: the project tool set_feature {case, feature, enabled, regions, params} switches any feature of the registry on or off in a flow or solid case and attaches it to named regions, with one journal line and one revision. Nothing in its code names a feature: all 74 of the registry go on and off, and 15 of 15 toggles through the tool give the file's bytes back. Nine of nine wrong regions are refused with the valid names and the nearest three, nothing written; four toggled cases run with the bits of the cases written by hand; 31 of 31 refusals of edit_case equal the base's byte for byte. Where the bytes cannot come back (an edit in between, the journal line gone, an old text over 4000 bytes that no revision holds) the off value is written and the reply says restored: false. Seven of seven mutations caught. The golden entry is in (approved 2026-12-23)."
   },
   {
     "id": "F-1116",
@@ -12790,8 +12790,9 @@
     "deps": [
       "F-406"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. On the blade and crossing of ADR 1118 (track 0, engine order 4, zeta = 0.01), the tip amplitude at one tenth of the frequency divided by the static tip amplitude equals the modal amplification sum_r s_r / (1 - 0.01 lambda_1 / lambda_r) + s_res (s_r the modes' shares of the static tip vector, s_res that of the static correction) within 1e-3, and at one twentieth of the frequency the amplitude is within 0.5 percent of the static value."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On the blade and crossing of ADR 1118 (track 0, engine order 4, zeta = 0.01), the tip amplitude at one tenth of the frequency divided by the static tip amplitude equals the modal amplification sum_r s_r / (1 - 0.01 lambda_1 / lambda_r) + s_res (s_r the modes' shares of the static tip vector, s_res that of the static correction) within 1e-3, and at one twentieth of the frequency the amplitude is within 0.5 percent of the static value.",
+    "note": "ADR 1510, 2026-12-24, done: at one tenth of its first frequency the demonstration blade answers with 1.010238 times the static tip amplitude, the modal amplification within 2.0e-6 (limit 1e-3), and within 1.9e-6 of a solution without modes; at one twentieth it is 0.254 percent above static (limit 0.5 percent)."
   },
   {
     "id": "F-1211",
@@ -12823,8 +12824,9 @@
     "deps": [
       "F-983"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A random response of a model with Shell4 or Shell3 elements gives, as an opt-in, the covariance and the spectral moments of the membrane forces, moments, shear forces and surface stresses of shell::stresses at each element by the modal channels of ADR 0477 D6: the strip of ADR 1150 under a flat spectrum against the one-mode closed form of its root moment within a registered limit, and the densities against the harmonic resultants of ADR 1150 within 1e-8; models without shells keep their bits."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A random response of a model with Shell4 or Shell3 elements gives, as an opt-in, the covariance and the spectral moments of the membrane forces, moments, shear forces and surface stresses of shell::stresses at each element by the modal channels of ADR 0477 D6: the strip of ADR 1150 under a flat spectrum against the one-mode closed form of its root moment within a registered limit, and the densities against the harmonic resultants of ADR 1150 within 1e-8; models without shells keep their bits.",
+    "note": "ADR 1513, 2026-12-24, done: opt-in RandomSolver::shell_stress gives the 14 x 14 covariances and the spectral moments of the membrane forces, moments, shear forces and surface stresses of each Shell4 and Shell3 element; the root moment of the S(32) strip meets one mode in closed form within 1.2e-7 and Euler-Bernoulli within 1.5e-4 (limit 1e-3), the densities meet the harmonic resultants within 3e-11 (limit 1e-8); existing random and shell tests and baseline_hashes pass unedited."
   },
   {
     "id": "F-1214",
@@ -12967,8 +12969,9 @@
     "deps": [
       "F-127"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. A symmetry or slip face is fixed-flux in the pressure equation whatever the direction of its normal, as an opt-in with the defaults bit-identical (baseline_hashes unchanged). On the 2-degree wedge and the 45-degree rotated quarter wedge of ADR 1193, ADR 1192's laminar pipe flow (nr 8, 200 steps of 0.01 s) stays finite with a phase-fraction Courant number <= 1 at every step, its rotation residual against the axis-aligned quarter wedge is <= 1e-8 (ADR 1193 row A2-d), and ADR 1192's V2a observed order between nr 8 and 16 is >= 1.5."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A symmetry or slip face is fixed-flux in the pressure equation whatever the direction of its normal, as an opt-in with the defaults bit-identical (baseline_hashes unchanged). On the 2-degree wedge and the 45-degree rotated quarter wedge of ADR 1193, ADR 1192's laminar pipe flow (nr 8, 200 steps of 0.01 s) stays finite with a phase-fraction Courant number <= 1 at every step, its rotation residual against the axis-aligned quarter wedge is <= 1e-8 (ADR 1193 row A2-d), and ADR 1192's V2a observed order between nr 8 and 16 is >= 1.5.",
+    "note": "ADR 1529, 2026-12-24, done: in one opt-in configuration of the VOF solver ADR 1192's pipe flow meets every clause. The 2-degree wedge and the quarter wedge turned by 45 degrees stay finite for 200 steps (Courant 0.041 and 0.067), the rotation residual is 1.0e-9, V2a's order between nr 8 and 16 is 1.553 (limit 1.5). The boundary condition is ADR 1194's oblique_symmetry_flux; new are plane_tensor_rau, a pressure coupling that does not depend on the direction of the plane, and inlet_force_one_sided, without which oscillations from the inlet hold the order at 0.71; 6 correctors are needed. Library only, no case key; defaults unchanged. One check outside the acceptance is missed: the error at nr 16 is 10.8 % off the closed form, limit 10 %."
   },
   {
     "id": "F-1227",
@@ -13056,8 +13059,9 @@
     "deps": [
       "F-127"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in of the three kernels, the defaults bit-identical, takes the face coefficient sum_k n_k^2 interp(V/a_kk) and the cell correction with rAU_k; with it the variable-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6) stays finite with a Courant number <= 1 for 200 steps of 0.01 s, and ADR 1233's annulus with symmetry ends at lz = 0.1, nu = 1, dt = 0.01 gives a torque within ADR 1233's T0 limit of c; it replaces ADR 1195's proposed variable-density wedge diagnosis (one item for the family)."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An opt-in of the three kernels, the defaults bit-identical, takes the face coefficient sum_k n_k^2 interp(V/a_kk) and the cell correction with rAU_k; with it the variable-density pipe flow of ADR 1195's rows B2 and B10 (non-finite from step 6) stays finite with a Courant number <= 1 for 200 steps of 0.01 s, and ADR 1233's annulus with symmetry ends at lz = 0.1, nu = 1, dt = 0.01 gives a torque within ADR 1233's T0 limit of c; it replaces ADR 1195's proposed variable-density wedge diagnosis (one item for the family).",
+    "note": "ADR 1506, 2026-12-24, done. solver.component_diagonal = \"per_component\" (library: per_component_rau) couples each velocity component to the pressure with its own momentum diagonal in simple, simplec, piso, pimple and variable density, on fixed and sliding meshes. The default keeps its bits. ADR 1233's sliding annulus and sector at dt 0.01 give the Couette torque to 1.5 % and 1.6 % (limit 2.35 %; the default is 169 % too high); B2 and B10 stay finite; a steady annulus of height 0.1 converges in simplec, where the other two values do not. The shipped fan sector takes the same 356 iterations and gives the same result, a transient box the same to 6e-16. Three set-ups of the registration were corrected by amendments; the first runs are recorded as missed. Refused by name: coupled, compressible, fractional step, VOF, overset, adapt, cosim, components, consistent correctors, step-consistent Rhie-Chow, variable density with gravity."
   },
   {
     "id": "F-1235",
@@ -13352,8 +13356,9 @@
     "deps": [
       "F-1048"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. MovingMesh::load takes the solver's face viscosity when one is set, as SlidingJoin::load does; the recorded load of a six-DOF body and of a solved motion with k-omega SST equals the moment and force reports of the same patches within 1e-8 relative with explicit and with strong coupling; the refusal of ADR 1295 D5 for both is lifted; laminar runs keep their bits."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. MovingMesh::load takes the solver's face viscosity when one is set, as SlidingJoin::load does; the recorded load of a six-DOF body and of a solved motion with k-omega SST equals the moment and force reports of the same patches within 1e-8 relative with explicit and with strong coupling; the refusal of ADR 1295 D5 for both is lifted; laminar runs keep their bits.",
+    "note": "ADR 1351, 2026-12-23, done: the load of a moving wall (MovingMesh::load and the strong coupling, fsi::strong_step_motion) takes the solver's face viscosity when one is set, as SlidingJoin::load does. In k-omega SST runs the load that moves a six-DOF body or a solved motion equals the moment and force reports of the same patches within 4e-14 (explicit) and 4e-11 (strong; limit 1e-8), also with solver.wall_loads.stress = wall_velocity, which chooses the velocity gradient and not the viscosity. The strong coupling now puts a lent turbulence state and the face viscosity back between its iterations and after a failed step. The refusal of ADR 1295 D5 for both is lifted in Simulation::set_dynamic_mesh_of; layering, remeshing, BDF2 and the other models stay refused. No existing run changes: the listed suites pass unedited but for the two refusals the item lifts. All four mutations caught."
   },
   {
     "id": "F-1261",
@@ -13498,8 +13503,9 @@
       "F-1270",
       "F-1108"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives no SV001 and no VC240 on solids for a case with solids and solver.algorithm = coupled whose flow is solved (the 3 cases of coupled_cht that ADR 1312 names), and start_run starts it; solids with a segregated algorithm and an unfrozen flow keep both errors, on at least two seeded cases; the edit of feature_registry_f1108.rs that the changed registry line needs is approved by the maintainer first."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. validate_case gives no SV001 and no VC240 on solids for a case with solids and solver.algorithm = coupled whose flow is solved (the 3 cases of coupled_cht that ADR 1312 names), and start_run starts it; solids with a segregated algorithm and an unfrozen flow keep both errors, on at least two seeded cases; the edit of feature_registry_f1108.rs that the changed registry line needs is approved by the maintainer first.",
+    "note": "ADR 1348, 2026-12-22, done: a case with solids in a flow solved by the coupled algorithm has no error in validate_case and starts through start_run; the three cases of coupled_cht that were refused run to finished, the cavity with Nu 1.1183 against 1.118 (2.8e-4, limit 2 %). 14 seeded cases the engine refuses stay refused at their keys (4 segregated ones keep VC101, SV001 and VC240). New: solids with an MRF zone or a mixing plane on the coupled algorithm are refused at their own key, also in library calls and live sessions, where they ran unchecked; no existing test or repository case uses either. Reports of 516 case files keep their bytes; 5 of 5 mutations caught. Lines 309 and 310 of feature_registry_f1108.rs are replaced (approved 2026-12-23)."
   },
   {
     "id": "F-1277",
@@ -13727,8 +13733,9 @@
     "deps": [
       "F-1292"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. design_run_study, design_evaluate and design_record take one optional argument that names a design ledger file and gives the unit of every parameter and of every metric that is an objective, a constraint or recorded; a missing unit, or a path outside the sandbox, is refused by name before anything is evaluated or written. With the argument, every (record, condition) pair of the study's store has exactly one entry in the ledger, also for records stored before the argument was given and after a repeated call, and each entry equals the one that the library's LedgerSink writes for the same study, but for the time stamp, with geometry_hash and settings.mesh for a study with a build parameter, whose mesh can be built again from the entry alone. Without the argument the three tools give the same results, study.json, evaluations.jsonl, entries of runs and journal lines, byte for byte, as before. The goldens that change are crates/rcfd-mcp/tests/golden/tools_list_default.json and crates/rcfd-mcp/tests/golden/tools_list_project_f270.json, only in the input schema and description of these three tools; the exact text of each edit, and of any other pinned list found to change, is given to the maintainer before it is made."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. design_run_study, design_evaluate and design_record take one optional argument that names a design ledger file and gives the unit of every parameter and of every metric that is an objective, a constraint or recorded; a missing unit, or a path outside the sandbox, is refused by name before anything is evaluated or written. With the argument, every (record, condition) pair of the study's store has exactly one entry in the ledger, also for records stored before the argument was given and after a repeated call, and each entry equals the one that the library's LedgerSink writes for the same study, but for the time stamp, with geometry_hash and settings.mesh for a study with a build parameter, whose mesh can be built again from the entry alone. Without the argument the three tools give the same results, study.json, evaluations.jsonl, entries of runs and journal lines, byte for byte, as before. The goldens that change are crates/rcfd-mcp/tests/golden/tools_list_default.json and crates/rcfd-mcp/tests/golden/tools_list_project_f270.json, only in the input schema and description of these three tools; the exact text of each edit, and of any other pinned list found to change, is given to the maintainer before it is made.",
+    "note": "ADR 1376, 2026-12-23, done: design_run_study, design_evaluate and design_record take one optional argument, design_ledger: a ledger file and the unit of every parameter and metric; a missing unit or a path outside the sandbox is refused by name before anything is evaluated or written. Every (candidate, condition) pair of the study's store then has exactly one entry, earlier ones included, equal to the library's but for the time stamp; a fan passage was built again from its ledger line alone. A ledger that holds another study of the same name is refused too. Without the argument replies, stores, runs and journal lines are the same byte for byte. Five of five mutations caught."
   },
   {
     "id": "F-1310",
@@ -14182,8 +14189,10 @@
     "deps": [
       "F-1324"
     ],
-    "status": "todo",
-    "acceptance": "ComputerFan::default() at the design point of ADR 1397 with tvd_minmod, three meshes of one family in which layers, growth and y+ change with one constant ratio and every angle stays at or below 70 degrees: total rise, wall torque and efficiency run one way, and their grid convergence index is at most 3 % on the finest; or the cause that prevents it is named by runs with one change each (wall cells, angle, tip gap)."
+    "status": "partial",
+    "acceptance": "ComputerFan::default() at the design point of ADR 1397 with tvd_minmod, three meshes of one family in which layers, growth and y+ change with one constant ratio and every angle stays at or below 70 degrees: total rise, wall torque and efficiency run one way, and their grid convergence index is at most 3 % on the finest; or the cause that prevents it is named by runs with one change each (wall cells, angle, tip gap).",
+    "gap": "The pressure rise, torque and efficiency still climb at 618552 cells: index 35 percent for the total rise, no bound for the torque, 5.6 percent for the efficiency, 3.6 Pa for the static rise (limits 3 percent and 2.08 Pa). The direction across the passage is named as the main cause; it has not been shown that refining it removes the dependence. The false part of the torque misses 2 percent on the coarsest mesh.",
+    "note": "ADR 1423, 2026-12-24, partial: the pressure rise of the default 120 mm fan (0.065025 m^3/s, 3000 rpm, tvd_minmod, radial_equilibrium_outlet) is not independent of the mesh to 3 percent. Four meshes of offset_seam_refinable, ratio 1.414, also at the wall, 26645, 77316, 217576 and 618552 cells, all settled: total rise 49.78, 50.70, 52.37, 53.89 Pa; static rise 10.40, 11.34, 12.52, 13.41 Pa; torque 0.013049, 0.013011, 0.013229, 0.013446 N m; efficiency 0.790, 0.807, 0.819, 0.830. Index on the finest: total rise 35 percent, torque without bound because its steps do not fall, efficiency 5.6 percent, static rise 3.6 Pa (limit 2.08). The cause is named by runs with one change each: the cells across the passage (n_side, n_core) give 80 percent of the step from the second to the third mesh in total rise, along the flow 33, along the span 9. The false part of the torque is 2.07 percent on the coarsest mesh (limit 2) and 0.71 on the finest. Stated beside it: three meshes of offset_seam, a second scheme (linear_upwind, total rise +2.0 percent) and the new outlet (static rise +3.6 Pa on one mesh). docs/fan-flow.md has the table. No validation."
   },
   {
     "id": "F-1345",
@@ -14550,8 +14559,8 @@
     "deps": [],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The order of calls that leads to the stop is found and forced by a test or a hosted repeat that hangs at a known rate on the base; with the repair, canvas-f977 on hosted ubuntu, the same machines and load as run 51519485643, has 0 hangs in at least 720 runs (the bound it proves is stated); no field view loses its picture or draws later than before by more than a registered amount; no existing test edited.",
-    "gap": "Every clause of the acceptance is met. The limit of row R5e was changed after its first local run, and one of the two mutations of R6b was caught by another check than the registered one (ADR 1475 amendment 5), so by its own rule the item is partial. Question for the maintainer: does it count as done?",
-    "note": "ADR 1475, 2026-12-24, partial: every submit to a WebGPU queue registers a callback inside Chromium that holds the queue; if a view goes before its last submit is answered, the queue is deleted under a lock its deletion needs again, and the page stops for ever. Chromium itself submits when an opaque canvas gives up its picture, so the Studio now holds each view's queue until its device is destroyed, its canvas unconfigured and one more question answered. canvas-f977 on hosted ubuntu: 70 stops in 720 runs before, 0 in 720 after; first picture 1.3 ms later in the median. The stop is forced by a test. A window whose page has stopped is destroyed after 3 s if the page had agreed to close or no case is open. A first repair, which kept the queue only for the page's own question, had no effect (53 against 53 in 720)."
+    "gap": "R5e was met only with a limit changed after its first run (the field view's queue is never collected, with or without the repair: F-1389), and the mutation \"canvas left configured\" is caught by R5e, not by R5d as registered. The maintainer is asked whether the item counts as done.",
+    "note": "ADR 1475, 2026-12-24, partial: every submit to a WebGPU queue registers a callback inside Chromium that holds the queue; if a view goes before its last submit is answered, the queue is deleted under a lock its deletion needs again, and the page stops for ever. Chromium itself submits when an opaque canvas gives up its picture, so the Studio now holds each view's queue until its device is destroyed, its canvas unconfigured and one more question answered. canvas-f977 on hosted ubuntu: 70 stops in 720 runs before, 0 in 720 after; first picture 1.3 ms later in the median. The stop is forced by a test. A window whose page has stopped is destroyed after 3 s if the page had agreed to close or no case is open. A first repair, which kept the queue only for the page's own question, had no effect (53 against 53 in 720). Two checks were missed in their registered form (R5e, R6b)."
   },
   {
     "id": "F-1383",
@@ -14584,8 +14593,9 @@
     "deps": [
       "F-1382"
     ],
-    "status": "todo",
-    "acceptance": "a window whose page has not answered within 3 s of being asked to close, with a case open, gets a dialog of the system that says that changes not saved would be lost and offers to wait or to close; waiting is the default; closing ends the window within 10 s also when the page never answers again; a page that is only slow and answers meanwhile takes the dialog away and asks its own question; no change not saved is lost without the person's choice; every limit not stated here is registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "a window whose page has not answered within 3 s of being asked to close, with a case open, gets a dialog of the system that says that changes not saved would be lost and offers to wait or to close; waiting is the default; closing ends the window within 10 s also when the page never answers again; a page that is only slow and answers meanwhile takes the dialog away and asks its own question; no change not saved is lost without the person's choice; every limit not stated here is registered in the ADR before the run.",
+    "note": "ADR 1485, 2026-12-24, done: no window of the Studio closes over a case with changes not saved without a question. When the page is busy for more than 3 s, has stopped, has crashed or cannot read the changes, the main process reads them from the engine and asks by the system's dialog (Wait, Save and close, Close and lose them); a page that is free again takes the dialog away and asks by itself. 22 of 22 on hosted Windows and Ubuntu, the system's own dialog included."
   },
   {
     "id": "F-1386",
@@ -14617,8 +14627,9 @@
     "deps": [
       "F-1382"
     ],
-    "status": "todo",
-    "acceptance": "what keeps the field view's device after its workspace has been left is named; after ten changes between the workspace and another page and a collection of garbage at most one device of a field view is left; no picture changes; every limit not stated here is registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "what keeps the field view's device after its workspace has been left is named; after ten changes between the workspace and another page and a collection of garbage at most one device of a field view is left; no picture changes; every limit not stated here is registered in the ADR before the run.",
+    "note": "ADR 1495, 2026-12-24, done. After ten changes of the workspace at most one device of a field view is left, held by the render loop of @react-three/fiber until another view draws; it does not add up, and a test holds it. Nothing in the Studio is changed."
   },
   {
     "id": "F-1390",
@@ -14628,8 +14639,9 @@
       "F-1380",
       "F-207"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1183 (H1), whose set-up stops as diverged at step 231 (ADR 1471), is run once with solver.central_implicit or its library option, everything else as registered in ADR 1183, against the limits of H1. The recorded text of ADR 1183 stays; its test is not edited, a new one carries the setting. The result says whether the log law is met and gives the largest Courant number and speed over the run."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1183 (H1), whose set-up stops as diverged at step 231 (ADR 1471), is run once with solver.central_implicit or its library option, everything else as registered in ADR 1183, against the limits of H1. The recorded text of ADR 1183 stays; its test is not edited, a new one carries the setting. The result says whether the log law is met and gives the largest Courant number and speed over the run.",
+    "note": "ADR 1496, 2026-12-24, done: the channel LES of ADR 1183 with the central convection in the matrix runs all 3000 steps (without it: diverged at step 231), largest Courant number 1.98, largest speed 25.71. The log law is missed: largest deviation 8.5 percent at y+ 111 against 5 percent. The friction velocity at the station is 3.4 percent below its target. F-207 stays partial, its channel clause not met."
   },
   {
     "id": "F-1391",
@@ -14649,8 +14661,10 @@
     "deps": [
       "F-1387"
     ],
-    "status": "todo",
-    "acceptance": "On ADR 1493's wedge venturi without AMG and with cavitation_band_law on, every corrector of the first 20 steps ends at or below 1e-9 in fewer than 60 re-linearisations, those of steps 5 and 15 included, where one cell alternates between its lower bound and evaporation now; the known miss N5 of ADR 0056 is run again and its worst step recorded against 1e-6; it is an opt-in with the defaults bit-identical; every limit not stated here is registered in the ADR before the run."
+    "status": "partial",
+    "acceptance": "On ADR 1493's wedge venturi without AMG and with cavitation_band_law on, every corrector of the first 20 steps ends at or below 1e-9 in fewer than 60 re-linearisations, those of steps 5 and 15 included, where one cell alternates between its lower bound and evaporation now; the known miss N5 of ADR 0056 is run again and its worst step recorded against 1e-6; it is an opt-in with the defaults bit-identical; every limit not stated here is registered in the ADR before the run.",
+    "gap": "Row K5 of ADR 1498: with both switches the venturi of ADR 0056 does not stay finite at its registered time step (lost at step 1508 of 6000, when the cavity reaches the outlet; it finishes at half the step). The cause at the outlet is F-1416's.",
+    "note": "ADR 1498, 2026-12-24, partial: an opt-in, cavitation_collapse_chord, ends the cycle of a collapsing cell between its lower bound and evaporation by the line from saturation to the pressure where the bound begins. With cavitation_band_law every corrector of the first 20 steps of the wedge venturi ends at or below 1e-9 in 10 to 42 re-linearisations, steps 5 and 15 included; the defaults keep their bits. N5 of ADR 0056, run again, stays missed: 4.888e-6 with the defaults against 1e-6, and with both switches the run is lost at step 1508 of 6000. The loss is not the coupling, which is closed at that point: the speed runs away in the last cells before the outlet when the cavity reaches it. The band law alone is lost too when the inlet speed changes by a relative 1e-9; at half the time step both switches finish, with 5 of 12000 steps above 1e-9 in place of 2987. Three of four runs with the switch were lost against one of four without, too few to clear the switch."
   },
   {
     "id": "F-1394",
@@ -14670,8 +14684,9 @@
     "deps": [
       "F-1384"
     ],
-    "status": "todo",
-    "acceptance": "The NACA 0012 case SA-a15 of ADR 0760 with turbulence.sa.destruction = \"newton\", which ends after 8000 iterations at a steady lift (1.4932) with momentum and pressure residuals near 1e-10 and an unmet nuTilde target (ADR 1484), is diagnosed: the cell and the term that keep the nuTilde change up are named by runs that hold one term at a time, as in ADR 1476. Every limit not stated here is registered in the ADR before the run."
+    "status": "done",
+    "acceptance": "The NACA 0012 case SA-a15 of ADR 0760 with turbulence.sa.destruction = \"newton\", which ends after 8000 iterations at a steady lift (1.4932) with momentum and pressure residuals near 1e-10 and an unmet nuTilde target (ADR 1484), is diagnosed: the cell and the term that keep the nuTilde change up are named by runs that hold one term at a time, as in ADR 1476. Every limit not stated here is registered in the ADR before the run.",
+    "note": "ADR 1530, 2026-12-24, done: the stall of the NACA 0012 at 15 degrees with destruction = \"newton\" sits in one wall cell (cell 28, x 0.865 on the upper side) and in one term, the switch of the wall mode auto that fixes nuTilde above y+ 5 and frees it below. Held free the cell settles at y+ 5.0125, held fixed at 4.9427, so neither state is consistent and no relaxation can settle it; holding the switch in this cell alone converges in either state, holding S~, fw, cb2, the diffusivity, the vorticity, the production or the destruction does not. The lift is the same to 2.5e-7. Hosted runs 51634006371 and 51644402451. No product code changed."
   },
   {
     "id": "F-1397",
@@ -14680,8 +14695,9 @@
     "deps": [
       "F-1391"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [solver], absent by default, switches on PimpleSettings::coupled_ddt_correction for the transient piso and pimple solvers; a case with it gives the bits of the library run, and the settings that do not read it (moving and sliding meshes, the fractional step without its consistent form, steady, compressible and VOF runs) give located errors. The case schema page says when to use it. On a periodic case with a wall-normal grading the order in time and the flow's independence of the place of the seam are measured with and without it. A case without the key keeps its bits, its hash and its schema apart from the new row."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key of [solver], absent by default, switches on PimpleSettings::coupled_ddt_correction for the transient piso and pimple solvers; a case with it gives the bits of the library run, and the settings that do not read it (moving and sliding meshes, the fractional step without its consistent form, steady, compressible and VOF runs) give located errors. The case schema page says when to use it. On a periodic case with a wall-normal grading the order in time and the flow's independence of the place of the seam are measured with and without it. A case without the key keeps its bits, its hash and its schema apart from the new row.",
+    "note": "ADR 1505, 2026-12-24, done: the key solver.periodic_ddt_correction, absent = today's bits and hashes. It gives periodic faces the old-difference term of the internal faces; a sector then equals the full annulus and the sector cut elsewhere to 1.3e-14 (1e-5 to 6e-5 without). Moving meshes, sliding included, refuse it at the key. The part of the seam's error from the missing term falls with the third power of the cell and not with the time step. No shipped case file changes. In a transient start of the shipped fan passage the key moves the local velocity by up to 4.7 percent of the tip speed and the torque by 0.4 percent. Recommendation to the maintainer: leave the default off; on by default, 24 tests fail, five of them recorded FAN-01 runs."
   },
   {
     "id": "F-1398",
@@ -14702,8 +14718,9 @@
     "deps": [
       "F-1214"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. OversetSolver::set_own_frame_fringe_start of ADR 1500 measured on the Taylor-Green case of ADR 0219 with a moving component: error and observed order against the default, with implicit Euler and with BDF2, translating and turning; the settings it does not suit are refused or named, and a recommendation on the default is given."
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. OversetSolver::set_own_frame_fringe_start of ADR 1500 measured on the Taylor-Green case of ADR 0219 with a moving component: error and observed order against the default, with implicit Euler and with BDF2, translating and turning; the settings it does not suit are refused or named, and a recommendation on the default is given.",
+    "note": "ADR 1508, 2026-12-24, done: the own-frame fringe start (opt-in of ADR 1500) does no harm on the Taylor-Green vortex across a turning component: error on over off 0.988 to 1.005, order in space 1.60 against 1.62, in time first order as before, BDF2 unchanged. With 18 of 19 option settings it is met; FringeFlux::Prescribed diverges by itself and is refused with it. With the geometry corrections on warped meshes the error falls to 0.4 times. The rest of F-369's error (1.04e-4) comes from the fringe pressure acting on the cells next to it: with PrescribedOwnGradient E falls to 2.8e-5, and the rest halves with the time step. Not slower. Recommended as the default, which would move 23 tests in 5 files; the maintainer decides. Defaults unchanged."
   },
   {
     "id": "F-1401",
@@ -14783,5 +14800,179 @@
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A committed mutation patch whose test is skipped on Windows runners is verified on ubuntu-24.04, in pull requests and in the weekly run, `required check` waits for it, one list names such patches with the reason, and every other patch stays on Windows.",
     "note": "ADR 1527, 2026-12-24, done: a committed mutation patch that Windows runners cannot judge is verified in a shard of its own on Ubuntu, in pull requests and in the weekly run; one list in scripts/pr_check.py names such patches with the reason. First entry: workspace-first-open, whose test needs a WebGPU adapter. Hosted: caught by a task of 4100 ms against the limit of 100 ms; without the patch the test passes."
+  },
+  {
+    "id": "F-1291",
+    "title": "SST with a solved motion or a six-DOF body from the case file",
+    "phase": 9,
+    "deps": [
+      "F-1259",
+      "F-1260"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. k-omega SST with a solved motion or a six-DOF body from the case file: the refusal of ADR 1309 D1, the registry condition dm_turbulence and the schema text of dynamic_mesh are lifted; the case-file run has the bits of the library run; the combinations that stay refused are named at their key.",
+    "note": "ADR 1354, 2026-12-23, done: a case file with turbulence.model = k_omega_sst and [dynamic_mesh] runs with a six-DOF body or a solved region_motion, explicit or strong, rigid or smoothing, piso or pimple. Seven cases have the bits of Simulation::set_dynamic_mesh_of; the load held equals the moment report within 3e-14 (limit 1e-8). Layering, remeshing, BDF2 and the other models stay refused at their key, and the registry fires exactly where the check refuses. One more case is accepted than the title says: a prescribed region_motion beside a solved motion of [motions] that nothing uses. ADR 1309 D4 refused it only because the registry language cannot follow the name of the motion. The condition tu_sst changed with dm_turbulence, because piso with SST needs it. No solver code; the listed suites pass unedited but for the refusals the item lifts. All four mutations caught."
+  },
+  {
+    "id": "F-1381",
+    "title": "No overlay of the Studio loses a key pressed right after it opens",
+    "phase": 8,
+    "deps": [
+      "F-1372"
+    ],
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Every overlay (popovers, dialogs, menus, command palette, confirmation of stop or delete, canvas panels of ADR 0803) is listed from the source with its ways of opening; for each, Escape, Tab and the key that confirms, sent in the same task as the opening and before the focus has moved, act on the overlay or are kept for it, and never act on the page behind it or on nothing; a confirmation that destroys something is never confirmed by the key that opened it; after closing, the page is not inert and the focus is back on the opener; one shared route instead of a repair per overlay where the code allows it. Forced orders as in F-1372, first shown to fail on the base where they do.",
+    "gap": "Enter pressed twice on \"Remove entry\" still removes it: the confirmation has the focus on Remove, and tests/e2e/settings.spec.ts:354 to :356 hold it so. The maintainer decides.",
+    "note": "ADR 1472, 2026-12-24, partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back."
+  },
+  {
+    "id": "F-1393",
+    "title": "A case key switches the AMG of the VOF pressure solve",
+    "phase": 9,
+    "deps": [
+      "F-1227"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case key switches the AMG of the VOF pressure solve on or off; absent it is today's rule (on above 2000 cells), so default bits and case hashes stay; wrong use gives a located error; schema, docs with numbers and one Studio inventory row. Checks: key absent bit-identical; key off equals the library setting bit for bit; the wedge venturi from a case file within a registered time.",
+    "note": "ADR 1499, 2026-12-24, done: the case key multiphase.pressure_amg = auto, on or off switches the AMG of the VOF pressure solve; auto, the default, is the rule as before (on above 2000 cells) and enters neither the case hash nor the written text. Base and tip give the same bits and hashes without the key; on and off are the library setting bit for bit; a located error with multiphase off or linear_solver.device = cuda. A cavitating venturi of 6900 cells from a case file takes 1.1 s for two steps with off (limit 10 s) and 25 s without the key. It is ADR 1482's mesh with empty side planes and a wall at the axis, since a VOF case refuses symmetry."
+  },
+  {
+    "id": "F-1395",
+    "title": "Why the LES of decaying isotropic turbulence loses energy too fast",
+    "phase": 3,
+    "deps": [
+      "F-1218"
+    ],
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. From the developed-start 64^3 case, ensemble mean, one switch at a time: first a Smagorinsky constant from a source that is read (open literature, cited with page; not tuned to the data, the value registered before the run), then the subgrid model off as a control with the resolved dissipation budget (how much of the loss is model, how much the scheme and the pressure-velocity coupling), then the convection scheme, then the preparation of the start, then the box. It is said beforehand what each outcome would mean.",
+    "gap": "No single switch brings the developed-start 64^3 LES within 20 percent per point and 13 percent on the energy (values recommended by ADR 1182, not set). E at k 0.3, tU0/M 171, stays at least 31 percent too low (ADR 1502). Left untested: the dispersion of the central scheme (the library has no other non-dissipative one), the Smagorinsky form, the state of the experiment's flow at 42, the box on 64^3 resolution, switches in combination.",
+    "note": "ADR 1502, 2026-12-24, partial: 80 decays, eight seeds, one switch at a time. The large scales lose their energy by resolved transfer (93 percent of the loss at k 0.3), not to the subgrid model; the sourced viscosity law of Meyers and Sagaut (2006, Eq. (2.29), p. 298), no model, and implicit central convection make all five misses worse. The scheme takes 21 percent of the lost energy, two thirds of it through the transient Rhie-Chow term. That term and the box take part, neither is enough."
+  },
+  {
+    "id": "F-1400",
+    "title": "A case key for the pressure hierarchy that leaves dominant rows out",
+    "phase": 9,
+    "deps": [
+      "F-1386",
+      "F-1393"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case file can ask for the pressure hierarchy that leaves dominant rows out (amg_dominant_rows_out, F-1386); without the key nothing changes and the defaults keep their bits.",
+    "note": "ADR 1509, 2026-12-24, done: the case key multiphase.pressure_amg_dominant_rows_out, false by default, gives the multigrid of the VOF pressure solve the option of F-1386, which leaves rows whose diagonal outweighs their connections out of the coarser levels. Without it base and tip give the same bits and case hashes; with it a case has the bits of the library option. A located error with multiphase off, pressure_amg = off or linear_solver.device = cuda. A cavitating venturi of 6900 cells from a case file takes 0.98 s for two steps with the multigrid on (hosted, limit 10 s), and its pressure agrees with the run without multigrid to 6.4e-9."
+  },
+  {
+    "id": "F-1402",
+    "title": "On Linux a page of the Studio that is dumping core is noticed",
+    "phase": 8,
+    "deps": [
+      "F-1385"
+    ],
+    "status": "done",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On Linux a renderer that is dumping core is noticed: the Studio says so instead of showing a stopped window. Ending the process is weighed against telling the person from the main process without losing the core dump; if ending it is needed, it is said after what time and why; a renderer that is only busy is never ended, and unsaved work is treated as in F-1385.",
+    "note": "ADR 1514, 2026-12-24, done. A window whose page has crashed says so within 3 s on Linux too, while the system still writes its core dump; the dump is ended only when the person chooses to load the window again, and a busy page is never taken for a crashed one."
+  },
+  {
+    "id": "F-1403",
+    "title": "Why the stop of a run takes longer to be shown than the other run controls",
+    "phase": 8,
+    "deps": [
+      "F-1382"
+    ],
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. It is shown why project.stop_run takes about twice as long as the other five actions until it is shown; the limit of 50 ms is kept and no existing test is edited.",
+    "gap": "The stop still takes 1.54 times as long as pause and resume (limit 1.3), and by the registered rule no cause is named: the list explains 51 % of the stop's excess, not 60 %. What the other 3.5 ms are is not known.",
+    "note": "ADR 1515, 2026-12-24, partial. A stop is shown after 10 ms instead of 20 (largest 16.3 of 60), and with 155 runs a request after 32 ms instead of 296, because neither a request nor a step of a run draws the whole run list again."
+  },
+  {
+    "id": "F-1410",
+    "title": "Why the wall shear of the channel LES is too small",
+    "phase": 9,
+    "deps": [
+      "F-1390",
+      "F-207"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1496 has a friction velocity 3.4 percent below its target at the station and misses the log law with 8.5 percent. The friction velocity is given along the whole channel, and at least three possible causes (the subgrid constant, the mesh, the inflow or the length before the station) are changed one at a time against that run, each in a run bounded over 3000 steps. The result names the change that moves the friction velocity most, or says that none does by more than the scatter of the blocks. No limit of ADR 1183 changes."
+  },
+  {
+    "id": "F-1411",
+    "title": "A case key for the convection scheme at periodic faces on a mesh at rest",
+    "phase": 9,
+    "deps": [
+      "F-1397"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key gives the periodic faces the scheme and the gradient correction of an internal face (coupled_non_orth, coupled_convection) in transient piso and pimple runs on a mesh at rest; absent, bits and hashes stay. With it and solver.periodic_ddt_correction a box flow with linear_upwind cannot show where the seam is, on a translational and on a rotational pair, to a limit registered beforehand; a case that does not read it gives a located error."
+  },
+  {
+    "id": "F-1412",
+    "title": "How many cells across the passage the default 120 mm fan needs, with the wall layers and the tip gap refined on their own",
+    "phase": 1,
+    "deps": [
+      "F-1344",
+      "F-1379"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The default fan at 0.065025 m^3/s and 3000 rpm with tvd_minmod and radial_equilibrium_outlet, as in ADR 1423, on mesh N2 with offset_seam_settled: n_side is raised alone in at least three steps of one ratio up to four times its count, n_core alone in two steps, and the first cell with n_bl and growth alone in two steps. For each it is stated whether the run settles, with total and static rise, torque, efficiency, largest angle and skewness. It is said at which n_side the total rise and the torque change by less than 1 percent per step, or that they do not; which of the three carries the rest; and where in the passage the flow changes, from the radial distribution of axial and tangential velocity behind the blade and the torque per span. A set of counts for a family that is refined to the need of each direction is recommended, or it is said why none can be. No validation: no measured data of this fan exist."
+  },
+  {
+    "id": "F-1414",
+    "title": "Symmetry patches in a VOF case",
+    "phase": 9,
+    "deps": [
+      "F-1393"
+    ],
+    "status": "todo",
+    "acceptance": "A case with multiphase.enabled = true takes velocity = symmetry on a boundary patch; the wedge venturi of ADR 1482 from a case file, two steps without AMG, equals the library run to a relative 1e-9 in p, u and alpha; what the VOF solver does not support beside symmetry keeps a located error; cases accepted today keep their bits and hashes; every limit not stated here is registered in the ADR before the run."
+  },
+  {
+    "id": "F-1415",
+    "title": "Overset: the own-frame start of the fringe cells as the default",
+    "phase": 9,
+    "deps": [
+      "F-1399"
+    ],
+    "status": "todo",
+    "acceptance": "Only after the maintainer's yes to question 1 of ADR 1508. OversetSolver starts the fringe cells from their own old time and place unless it is told otherwise, FringeFlux::Prescribed keeps the old start, the way back gives every recorded value of today bit for bit, and each test that moves is one that ADR 1508 lists or is named with its old and new value; the ratio limit of overset_f487.rs is not moved without the maintainer's word."
+  },
+  {
+    "id": "F-1416",
+    "title": "The speed runs away when a cavity reaches the outlet of a VOF case",
+    "phase": 9,
+    "deps": [
+      "F-1392"
+    ],
+    "status": "todo",
+    "acceptance": "On the venturi of ADR 0056 at its time step of 5e-5 s, the cause of the run-away of the speed in the last column of cells before the outlet (ADR 1498, G2) is shown by switching one thing at a time; with the repair, an opt-in whose default keeps its bits, the runs with the inlet speed as registered and larger by a relative 1e-9, 1e-7 and 1e-5 all finish, with and without cavitation_collapse_chord; one recommendation on the defaults of cavitation_band_law and cavitation_collapse_chord follows; every limit not stated here is registered in the ADR before the run."
+  },
+  {
+    "id": "F-1417",
+    "title": "The volume balance of a cavitating VOF run when its coupling is closed",
+    "phase": 9,
+    "deps": [
+      "F-1392"
+    ],
+    "status": "todo",
+    "acceptance": "On the venturi of ADR 0056 with both switches of ADRs 1493 and 1498 and half the time step, the step with the worst global volume balance (8.9e-4 of the inflow while the coupling differs by 3e-19) is explained by switching one thing at a time, and check N5 of ADR 0056 is met at its limit of 1e-6 or the reason why it cannot be is shown; the defaults keep their bits; every limit not stated here is registered in the ADR before the run."
+  },
+  {
+    "id": "F-1419",
+    "title": "simplec with a body force comes to rest",
+    "phase": 9,
+    "deps": [
+      "F-1234"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Measured in ADR 1506, with the default as with the new value: in a closed box of 8 x 8 cells with walls all round and a constant body force, SimpleSolver with simplec keeps a speed of 0.73 sqrt(g L) after 300 iterations and 0.28 after 3000 unless wall_pressure_trapezoid is on; with it the speed is 1.2e-14. It is shown which case files reach simplec with a body force without that switch (buoyancy, physics.body_force, a momentum UDF), with the error of one shipped or tested case of each kind; then a case key, a set-up warning, or the switch for those cases as a question to the maintainer. Defaults keep their bits."
+  },
+  {
+    "id": "F-1420",
+    "title": "SA: a wall mode without the step at y+ 5",
+    "phase": 3,
+    "deps": [
+      "F-1396"
+    ],
+    "status": "todo",
+    "acceptance": "An opt-in setting of the Spalart-Allmaras wall mode auto passes continuously between the transport equation and the value of Spalding's law over a band of y+; the default keeps its bits. The channel of ADR 1530 shows no step at any y+ from 1 to 30 (relative change of the wall-cell nuTilde at most 1e-4 for a change of y+ by 2e-6). The case SA-a15 of ADR 0760 with it meets the residual targets of 1e-6 within 8000 iterations, and its lift is within 1e-3 of 1.4932. The flat plate of ADR 1476 with first cells between y+ 1 and 30 is run with both settings and reported. Every limit not stated here is registered in the ADR before the run."
   }
 ]
