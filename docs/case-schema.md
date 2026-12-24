@@ -2810,6 +2810,10 @@ ADR 0172 (job 49J) changes three things here:
    such a run a watch re-evaluates (at most about a dozen estimates) when the step has moved by a factor 1.5 or has
    settled after moving, and emits one `warning` event if the coupling has become unstable; it is silent after a pre-run
    SV301. A fixed step is evaluated exactly as before.
+   The flow can also develop at a fixed step: from a Courant number of 4 (relative to the mesh with `[mesh.sliding]`) the run
+   repeats the estimate inside some of its steps, at most 5 and one more per 500 steps (F-1276,
+   [ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md)). With `[mesh.sliding]`, where the adaptive
+   count is refused, SV301 names `solver.n_correctors` plus one instead, with that path and fix.
 2. The static rules and the computed ones are one list: `rcfd check`, `rcfd run`, the chain driver, `run.check` and
    `run.headless` (the latter two never refuse because of rule errors) all show it.
 3. **SV302** (warning, `solver`, path `solver.linear_upwind_limiter`, no `fix`): a steady `simple`/`simplec` case with

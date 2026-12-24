@@ -140,3 +140,45 @@ The first run met R1 to R3, N2, N3, L1 to L3 (`piso`, turning), S3 and S1 but fo
 ## Amendment 3 (2026-12-24, before the second run of N1)
 
 N1's driver, a scratch program, did not hand the warnings found before the run to the run, as `rcfd run`, the chain and the service do (`info.warnings`). So the watch did not know that SV301 had been given, and `bench/large/l2_cylinder512_piso.toml` (Courant number 155, estimate 2.17 before the run) got a second one at step 20 on the branch; its fields had the same bits. The other ten cases that build gave equal lists and equal bits. The driver is corrected and N1 run again for all cases; the limit stays.
+
+## Addendum 1 (2026-12-24): results
+
+| Id | Result | |
+| --- | --- | --- |
+| L1, L2 | Euler: `piso` turning 2.00 at 7, passes 4 at 7.5 (step 175); 3 outer iterations turning 3.17 at 9.2, passes at 9.6 (step 151); at rest 3.77 at 21.4 and 3.58 at 23, both pass at 24.5 (steps 4, 3). BDF2: turning 2.37 at 0.45, passes at 0.5 (487); 2.96 at 1.95, passes at 2.2 (150); at rest 3.06 at 0.26, passes at 0.29 (892); 2.79 at 1.30, passes at 1.45 (158) | met, 16 of 16 |
+| L3 | the upper rungs with three correctors (Euler): 1.99, 1.90, 1.67, 1.81; with upwind convection (BDF2): 2.25, 2.24, 2.08, 2.07 | met |
+| B1 | BDF2 with eight correctors passes 4 at steps 493, 150, 892, 158; with two at 487, 150, 892, 158 | met |
+| S1 | turning, `piso`: 0.659 at 4.9, **1.259 at 9.8**; turning, 3 outer: 0.739 and 4.805; at rest below: **1.718 and 8.851**, above 2.723 and 64.5; BDF2 below 0.01, above **0.021 at most** | **missed in seven of sixteen**, all foreseen in amendment 1; ignored `s1_known_miss` |
+| S2 | the rungs of L1 and L2 (stage 1): the estimate before the run is 0.94 and 1.00 for `piso` turning, 2.07 and 2.31 for 3 outer: silent where the first grows, early where the second is bounded | recorded |
+| S3 | in the step at 7: 0.68, 0.68, 0.81, 1.01, 1.21; at 9.2: 0.99, 0.94, 1.16, 1.42 | met |
+| R1 | first run: warned at step 42 (amendment 2); after it at step 28 with 1.49, before the run 1.207; with the fix no warning in 60 steps | met |
+| R2 | at 4.9, 200 steps: no warning, 1.32 | met |
+| R3 | names `solver.n_correctors = 3`; the case with `adaptive` is refused | met |
+| N1 | 13 case files, 11 build (two need a mesh that is not in the repository): warnings and the hash of velocity, pressure and flux equal to the base | met after amendment 3 |
+| N2 | the order case at 9.2 and 4.9 with the look and with the check off: equal bits, settings put back. The three cases of N1 were not run with the check off; their bits are compared with the base in N1 | met, in part by N1 |
+| N3 | 6 looks at a constant number, 6 at one that grows by 1 %, 7 at a wild one | met |
+| Z1 | the tests named, `baseline_hashes`, `reversing_partner_lag_f1337` and `--lib` of both crates: 0 failed, none edited | met |
+| Q | clippy clean on rcfd-fv and rcfd-api with all targets, format 0 differences, `docs_site` 2 of 2, all 562 mutation patches apply, the proposal is accepted; `process_report.py --check` names only the generated `docs/adr/index.md`, which is the lead's | met |
+
+| Mutation | Caught by |
+| --- | --- |
+| V1 two correctors run as one | L1 (`piso`), S1, S3 |
+| V2 no look after the first (committed) | R1, N3 |
+| V3 no bound of the number (committed) | N3 |
+| V4 the look on the mesh at rest | R1 |
+
+**By clause.** A1: the table of L1 and L2; for BDF2 the number is that of a run of 6 s or 200 steps, a longer one may give a smaller. A2: SV301 before the run is right on neither side for a turning mesh with `piso`, and early elsewhere. A3: the estimate rises on the turning pair because the fluid falls behind the wall; the look inside the step sees it. A4: a warning by name for the pressure lag; the docs for BDF2 and for the settings that raise the limit. A5: N1, N2, Z1.
+
+**Not shown.** The exact limit: with 3 outer iterations the runs from 9.6 to 11.5 saturate at a speed of 4 to 6, so the number depends on the bound of 4. Any other mesh, three dimensions, turbulence, a blade tip. The threshold of 4 comes from this one mesh; a flow whose lag is viscous (an eddy viscosity that grows, at small Courant numbers) asks for no look with two correctors. A look costs about 20 more pressure solves per corrector and outer iteration; it was not timed. With 3 outer iterations the warning can come at a Courant number of 6.1 where the run stays bounded. The cause of the growth with BDF2 is narrowed to the convection, not isolated; it is entered as a follow-up. `[mesh.overset]` has no look.
+
+Size, actual: done; 0 further registrations, 3 amendments; 1 heavy run (5 minutes) beside about 90 minutes of stage 1; 0 questions; bytes read not measured
+
+### For the lead: roadmap entries
+
+> F-1276 done: with nu 1e-5, central convection and two correctors the order case stays bounded with Euler up to a Courant number of 7.0 (piso) and 9.2 (3 outer iterations) on the turning pair and 21.4 and 23 at rest, and grows at 7.5, 9.6, 24.5 and 24.5; a third corrector stops it at each. With BDF2 it grows from 0.29 to 2.2 on, with eight correctors as with two and not with upwind convection: that is the convection, not the pressure lag, and no warning sees it (follow-up). SV301 before the run looks at the mesh at rest: too late for the turning pair with piso (1.259 at 1.4 times the limit), too early at rest. New: from a Courant number of 4 relative to the mesh the run repeats the estimate inside its own steps (at most 5 and one more per 500 steps) and gives SV301 once; the turning case at 9.2 is warned of at step 28, before it grows at 51, and is silent at 4.9. For [mesh.sliding], which refuses the adaptive count, SV301 names one more corrector instead. No result bit changes. Four of four mutations caught.
+
+> New item, deps F-1276: BDF2 with central convection at a small viscosity grows with any number of pressure correctors. Acceptance: Every limit not stated here is registered in the ADR before the run. For the order case of ADR 1286 with nu 1e-5 at rest the cause of the growth with BDF2 (ADR 1455: from a Courant number of 0.29 with piso and 1.35 with 3 outer iterations, unchanged by eight correctors, gone with upwind convection or 10 outer iterations) is isolated by switching one term at a time, among them the flux that carries the momentum. Either a change behind an option keeps it bounded at a Courant number of 1 without losing second order in time, or a warning or the docs name the limit and the settings. Defaults keep their bits.
+
+## Open questions for the maintainer after the work
+
+None.

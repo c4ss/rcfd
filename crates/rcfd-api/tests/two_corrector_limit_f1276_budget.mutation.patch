@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test two_corrector_limit_f1276 n3_the_number_of_looks_is_bounded
+diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
+index 69a9114..06039df 100644
+--- a/crates/rcfd-api/src/runctl.rs
++++ b/crates/rcfd-api/src/runctl.rs
+@@ -255,7 +255,7 @@ impl LookPlan {
+             return false;
+         }
+         let grown = self.looks == 0 || self.since >= 3 * self.last || courant >= Self::GROWTH * self.courant;
+-        if !grown || self.looks >= 5 + self.since / 500 {
++        if !grown {
+             return false;
+         }
+         self.since = self.since.max(1);
