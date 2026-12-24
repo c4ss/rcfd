@@ -97,11 +97,45 @@ impl LduMatrix {
 
     /// Convert to CSR with sorted columns.
     pub fn to_csr(&self) -> CsrMatrix {
+        self.csr_rows(&[])
+    }
+
+    /// The matrix with the entries `(row, column, value)` of `extras` added, as CSR (F-1225, ADR 1462 D1): the bits of
+    /// [`CsrMatrix::from_triplets`] on the list diagonal, the two entries of each face, `extras`, without a sort of that list.
+    pub fn to_csr_with(&self, extras: &[(usize, usize, f64)]) -> CsrMatrix {
+        let mut m = self.csr_rows(extras);
+        // entries of one column of a row are added in the order of the list
+        let (mut to, mut start) = (0, 0);
+        for i in 0..m.n {
+            let end = m.row_ptr[i + 1];
+            let first = to;
+            for k in start..end {
+                if to > first && m.col[to - 1] == m.col[k] {
+                    m.val[to - 1] += m.val[k];
+                } else {
+                    m.col[to] = m.col[k];
+                    m.val[to] = m.val[k];
+                    to += 1;
+                }
+            }
+            start = end;
+            m.row_ptr[i + 1] = to;
+        }
+        m.col.truncate(to);
+        m.val.truncate(to);
+        m
+    }
+
+    /// The rows with sorted columns, equal columns beside each other in the order diagonal, faces, `extras`.
+    fn csr_rows(&self, extras: &[(usize, usize, f64)]) -> CsrMatrix {
         let n = self.addr.n;
         let mut counts = vec![1usize; n];
         for f in 0..self.upper.len() {
             counts[self.addr.lower[f]] += 1;
             counts[self.addr.upper[f]] += 1;
+        }
+        for &(r, _, _) in extras {
+            counts[r] += 1;
         }
         let mut row_ptr = vec![0usize; n + 1];
         for i in 0..n {
@@ -123,6 +157,11 @@ impl LduMatrix {
             col[fill[u]] = l;
             val[fill[u]] = self.lower[f];
             fill[u] += 1;
+        }
+        for &(r, c, v) in extras {
+            col[fill[r]] = c;
+            val[fill[r]] = v;
+            fill[r] += 1;
         }
         // sort each row by column (ADR 0943 D2b: a stable sort in one reused buffer, the order of before; a row already
         // sorted is left as it is, which the stable sort would also do)

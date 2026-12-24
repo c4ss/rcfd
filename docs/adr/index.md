@@ -48,7 +48,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1412](1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md) | F-1338 registration: the small 120 mm fan with an outlet in radial equilibrium, mesh study and stall point | REGISTERED | 2026-12-23 | 5 | F-1338 | todo |
 | [1414](1414-f1332-registration-sv306-from-the-growth-of-the-pressure-mode.md) | F-1332 registration: SV306 from the growth of the pressure mode itself |  |  | 3 | F-1332 | todo |
 
-## Turbulence (17)
+## Turbulence (18)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -69,6 +69,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1183](1183-f207-registration-inflow-outflow-channel-les.md) | F-207 registration: inflow-outflow channel LES at Re_tau 180 recovering the log law after a developing length (part P3) | REGISTERED | 2026-12-16 | 3 | F-207 | partial |
 | [1184](1184-f207-diagnosis-channel-les-step-time.md) | F-207 diagnosis: where the time of a channel LES step goes (part P4) | REGISTERED | 2026-12-17 | 2 | F-207 | partial |
 | [1415](1415-f1340-registration-a-runaway-of-the-turbulence-quantities-is-reported.md) | F-1340 registration: a runaway of the turbulence quantities is reported | REGISTERED | 2026-12-23 | 1 | F-1340 | todo |
+| [1462](1462-f1225-registration-one-pressure-matrix-per-step-with-periodic-faces.md) | F-1225 registration: one pressure matrix and hierarchy per step with periodic faces | REGISTERED | 2026-12-24 | 1 | F-1225 | todo |
 
 ## Heat, materials and chemistry (9)
 
@@ -724,7 +725,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (49)
+## Meshing and mesh formats (51)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -777,6 +778,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1399](1399-f1325-registration-a-first-cell-height-that-fits-the-tip-gap.md) | F-1325 registration: mesh.fan names a first cell height that fits when the wall layers do not fit the tip gap | REGISTERED | 2026-12-23 | 1 | F-1325 | done |
 | [1405](1405-f1328-registration-the-default-tet-mesh-keeps-its-quality-limit.md) | F-1328 registration: the default tet mesh keeps its quality limit on every system | REGISTERED | 2026-12-23 | 4 | F-1328 | todo |
 | [1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md) | F-1319 registration: counts for the offset-seam fan passage | REGISTERED | 2026-12-23 | 1 | F-1319 | todo |
+| [1458](1458-f325-registration-linux-fingerprints-of-the-f306-inputs.md) | F-325 registration: Linux fingerprints of the F-306 inputs | REGISTERED | 2026-12-24 | 1 | F-306 | done |
+| [1458](1458-f325-registration-linux-fingerprints-of-the-f306-inputs.md) | F-325 registration: Linux fingerprints of the F-306 inputs | REGISTERED | 2026-12-24 | 1 | F-325 | todo |
 
 ## Post-processing and output (4)
 
@@ -1033,7 +1036,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (123)
+## Quality, docs and validation (124)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1159,6 +1162,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1442](1442-f1318-registration-a-changed-rust-file-selects-the-walks-over-every-crate.md) | F-1318 registration: a changed Rust file selects the tests that walk the Rust files of every crate | REGISTERED | 2026-12-23 | 1 | F-1318 | todo |
 | [1453](1453-f787-registration-the-primary-adr-of-a-file-that-no-adr-registered.md) | F-787 registration: the primary ADR of a file that no ADR registered | REGISTERED | 2026-12-24 | 1 | F-787 | todo |
 | [1454](1454-f793-registration-a-record-written-after-the-tests-is-not-their-primary-adr.md) | F-793 registration: a record written after the tests is not their primary ADR | REGISTERED | 2026-12-24 | 1 | F-793 | todo |
+| [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
 ## Records with no item in the file name (309)
