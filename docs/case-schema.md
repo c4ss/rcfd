@@ -255,6 +255,21 @@ mode changes four things:
 It assumes the equilibrium inner layer over the first two cells, also where the wall cell resolves the viscous sublayer
 and where u_tau tends to zero (stagnation, separation). Its validation is in ADR 0168.
 
+### `k_omega_wilcox` (F-1217, ADR 1126, ADR 1478)
+
+The Wilcox (2006) k-omega model of the NASA Turbulence Modeling Resource, for `simple` and `simplec`.
+
+| Key | Type, default | Meaning |
+|---|---|---|
+| `turbulence.low_re` | bool, `false` | the low-Reynolds-number form (Wilcox2006-LRN); an error with another model |
+| `turbulence.k_initial`, `turbulence.omega_initial` | float, `0` | start values, both or neither; 0 = from `initial_intensity` and `initial_viscosity_ratio`, as for `k_omega_sst` |
+
+- There is no wall law: k is 0 and omega is `60 nu / (0.0708 y^2)` on the wall, with `y` the distance of the first cell
+  centre. Use a mesh with y+ of order 1.
+- Refused: moving walls, roughness, `wall_function`, `wall_omega`, `sst_variant`, `periodic_seam.diffusivity = "pair"`, and
+  the transient algorithms.
+- Inlets and free streams take k and omega as with `k_omega_sst`.
+
 ### `smagorinsky`, `wale` and `mixing_length` (F-045, F-206, ADR 0026)
 
 These are algebraic eddy-viscosity models: they transport no scalar and compute `nut` from the velocity gradient
@@ -2732,7 +2747,7 @@ Behaviour of a restart:
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
-* A run with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` starts from a file of the same model on the same mesh only
+* A run with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or `"k_omega_wilcox"` starts from a file of the same model on the same mesh only
   (F-1314, ADR 1383; [run control](run-control.md#checkpoints)); with any other turbulence model a restart is refused.
 
 Command line:

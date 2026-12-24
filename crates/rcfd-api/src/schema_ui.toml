@@ -1212,6 +1212,9 @@ advanced = "A model constant; change it only to reproduce a published set-up."
 [keys."turbulence.length_scale"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
+[keys."turbulence.low_re"]
+advanced = "A model variant or wall treatment; the default is the standard form."
+
 [keys."turbulence.mixing_profile"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
