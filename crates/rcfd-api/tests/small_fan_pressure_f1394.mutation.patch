@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test small_fan_pressure_f1394 p2_the_rules_on_made_up_numbers
 diff --git a/crates/rcfd-api/tests/small_fan_pressure_f1394.rs b/crates/rcfd-api/tests/small_fan_pressure_f1394.rs
-index 2ab20784b..541adc5de 100644
+index 351eb7254..2534b5fbb 100644
 --- a/crates/rcfd-api/tests/small_fan_pressure_f1394.rs
 +++ b/crates/rcfd-api/tests/small_fan_pressure_f1394.rs
-@@ -62,7 +62,7 @@ fn behind(cells: impl Iterator<Item = Cell>, slab: [f64; 2], hub: f64, shroud: f
+@@ -74,7 +74,7 @@ fn behind(cells: impl Iterator<Item = Cell>, slab: [f64; 2], hub: f64, shroud: f
      let mut rings = [[0.0; 3]; RINGS];
      for (x, volume, u) in cells.filter(|c| c.0[2] >= slab[0] && c.0[2] <= slab[1]) {
          let r = x[0].hypot(x[1]);

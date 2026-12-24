@@ -6,11 +6,12 @@
 //!
 //! - `write_a_start`: `F1394_SOURCE` (case file and restart file without their extension), `F1394_TARGET` (case file of the run),
 //!   `F1394_OUT` (the restart file to write);
-//! - `the_flow_behind_the_blade`: `F1394_FIELDS` (cases as for `F1394_SOURCE`, separated by `;`); `w3_the_flow_of_a_slab_known_miss`
+//! - `w4_the_flow_through_a_plane_known_miss`: `F1394_FIELDS` (cases as for `F1394_SOURCE`, separated by `;`); `w3_the_flow_of_a_slab_known_miss`
 //!   is its first form, with whole cells in place of cut ones.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
+use rcfd_io::container::{mesh_from_bytes, Container};
 use rcfd_mesh::fan::Station;
 use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_mesh::Mesh;
@@ -41,6 +42,17 @@ fn same_end(a: ([f64; 3], bool), b: ([f64; 3], bool)) -> bool {
 /// Whether the mean radius of the flow [m] on the meshes A, B and K shows the outward shift.
 fn shifted([a, b, k]: [f64; 3]) -> bool {
     k - b >= 1e-3 && k - b >= 3.0 * (b - a).abs()
+}
+
+/// Which flow stands in the duct behind the blade, by the mean radius [m] of the flow at 90 mm.
+fn kind(radius: f64) -> &'static str {
+    if radius >= 0.040 {
+        "fills the duct"
+    } else if radius <= 0.037 {
+        "jet at the hub"
+    } else {
+        "between"
+    }
 }
 
 /// A cell: its centre, its volume and its velocity in the frame at rest.
@@ -314,6 +326,11 @@ fn p2_the_rules_on_made_up_numbers() {
     assert!(shifted([0.0430, 0.0420, 0.04501]) && !shifted([0.0430, 0.0420, 0.04499]));
     assert!(!shifted([0.0420, 0.0420, 0.0390]));
 
+    assert_eq!(
+        [0.0401, 0.0399, 0.0371, 0.0369].map(kind),
+        ["fills the duct", "between", "between", "jet at the hub"]
+    );
+
     // five rings of 1 m from 1 m to 6 m, one cell of volume r in each; the innermost goes back; a sixth cell lies outside the slab
     let axial = [-1.0, 1.0, 2.0, 2.0, 1.0];
     let cell = |i: usize, z: f64| -> Cell {
@@ -438,6 +455,19 @@ fn write_a_start() {
     println!("START {} cells from {}", to.geom.n_cells(), from.geom.n_cells());
 }
 
+/// Mesh, velocity, flux and outlet pressure of a restart file. The file is read without its case, because the generator gives
+/// another mesh on another system (ADR 1466).
+fn stored(at: &str) -> (Mesh, Vec<[f64; 3]>, Vec<f64>, Vec<f64>) {
+    let c = Container::read_file(format!("{at}.rcfd")).unwrap();
+    let u = c.get_f64s("u").unwrap();
+    (
+        mesh_from_bytes(c.get("mesh").unwrap()).unwrap(),
+        u.chunks_exact(3).map(|u| [u[0], u[1], u[2]]).collect(),
+        c.get_f64s("phi").unwrap(),
+        c.get_f64s("bc.outlet.p").unwrap(),
+    )
+}
+
 /// The velocity of a point of the rotating passage in the frame at rest.
 fn still(x: &[f64; 3], w: &[f64; 3]) -> [f64; 3] {
     [w[0] - OMEGA * x[1], w[1] + OMEGA * x[0], w[2]]
@@ -474,10 +504,10 @@ fn w3_the_flow_of_a_slab_known_miss() {
     let (hub, shroud, area) = annulus();
     let (mut radii, mut worst) = (Vec::new(), 0.0f64);
     for at in std::env::var("F1394_FIELDS").expect("F1394_FIELDS").split(';') {
-        let sim = load(at);
-        let (m, u) = (&sim.geom.mesh, &sim.velocity().values);
+        let (m, u, ..) = stored(at);
         for (name, slab) in SLABS {
-            let cells = (m.cell_centres().iter().zip(m.cell_volumes()).zip(u)).map(|((x, v), w)| (*x, *v, still(x, w)));
+            let cells =
+                (m.cell_centres().iter().zip(m.cell_volumes()).zip(&u)).map(|((x, v), w)| (*x, *v, still(x, w)));
             let b = behind(cells, slab, hub, shroud);
             let miss = b.axial * area / FLOW - 1.0;
             worst = worst.max(miss.abs());
@@ -492,17 +522,15 @@ fn w3_the_flow_of_a_slab_known_miss() {
 }
 
 #[test]
-#[ignore = "reads the stored fields of ADR 1427 and ADR 1501 (F-1394), chosen by the environment"]
-fn the_flow_behind_the_blade() {
+#[ignore = "known miss of W4 (ADR 1501, F-1394): 65 mm behind the origin the flow of the cuts is off by up to 5 %; reads stored fields"]
+fn w4_the_flow_through_a_plane_known_miss() {
     let (hub, shroud, area) = annulus();
     let (mut radii, mut worst) = (Vec::new(), [0.0f64; 2]);
     for at in std::env::var("F1394_FIELDS").expect("F1394_FIELDS").split(';') {
-        let sim = load(at);
-        let g = &sim.geom;
+        let (m, u, phi, p_out) = stored(at);
         for z in PLANES {
-            let u = &sim.velocity().values;
-            let cells: Vec<Cell> = (section(&g.mesh, z).into_iter())
-                .map(|(c, a, x)| (x, a, still(&g.mesh.cell_centres()[c], &u[c])))
+            let cells: Vec<Cell> = (section(&m, z).into_iter())
+                .map(|(c, a, x)| (x, a, still(&m.cell_centres()[c], &u[c])))
                 .collect();
             let all = BLADES * cells.iter().map(|c| c.1).sum::<f64>() / area - 1.0;
             let b = behind(cells.into_iter(), [z, z], hub, shroud);
@@ -512,22 +540,20 @@ fn the_flow_behind_the_blade() {
             if z == PLANES[0] {
                 radii.push(b.radius);
             }
+            if z == PLANES[2] {
+                println!("KIND {at}: {}", kind(b.radius));
+            }
         }
-        // the parts of the pressure at the outlet, averaged with the flow
-        let (cf, ub, pb) = (
-            g.mesh.face_centres(),
-            sim.velocity().boundary_values(g),
-            sim.boundary_field("p").unwrap(),
-        );
+        // the parts of the pressure at the outlet, averaged with the flow; the velocity there is that of the cell
         let (mut q, mut parts) = (0.0, [0.0; 4]);
-        for f in g.mesh.patch("outlet").unwrap().faces() {
-            let (s, b, x) = (sim.flux()[f], f - g.n_internal, cf[f]);
-            let (c, r) = (still(&x, &ub[b]), x[0].hypot(x[1]));
+        for (f, p) in m.patch("outlet").unwrap().faces().zip(&p_out) {
+            let (s, x) = (phi[f], m.face_centres()[f]);
+            let (c, r) = (still(&x, &u[m.owner()[f]]), x[0].hypot(x[1]));
             let (swirl, radial) = ((x[0] * c[1] - x[1] * c[0]) / r, (x[0] * c[0] + x[1] * c[1]) / r);
             q += s;
             for (sum, v) in parts
                 .iter_mut()
-                .zip([pb[b], 0.5 * c[2] * c[2], 0.5 * swirl * swirl, 0.5 * radial * radial])
+                .zip([*p, 0.5 * c[2] * c[2], 0.5 * swirl * swirl, 0.5 * radial * radial])
             {
                 *sum += s * v;
             }

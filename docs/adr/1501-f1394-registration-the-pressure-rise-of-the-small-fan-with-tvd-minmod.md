@@ -129,3 +129,23 @@ The cause: the cells far behind the blade are longer in z than I took them for, 
 P3 stays in the suite. MU4: the corners of a cut are not put in order before its area is taken, P3 must fail.
 
 The flow runs do not hang on this and start now.
+
+## Amendment 3 (2026-12-24, before any result of a flow run of this item was seen): W4 read on the stored fields, and two kinds of flow
+
+**W4**: the areas cover the annulus to 0.016 %, met. The flow through the planes is off by at most 1.0 % at 45 mm and 1.2 % at 90 mm, but by 5.0 % on `A/U` and 4.0 % on `B/T` at 65 mm: **missed**. The cells there are long and each counts with one velocity. No third method is tried: the differences that matter below are ten times larger. **W5**: 41.12, 41.86, 45.13 mm on A, B, K at 45 mm: the shift is found again.
+
+**What the planes show** goes beyond the shift. At 90 mm, just before the outlet:
+
+| Run | Mean radius of the flow | Area with backflow | Axial speed in five rings, hub to casing [m/s] | Static rise [Pa] |
+|---|---|---|---|---|
+| `A/U` | 34.9 mm | 0 | 4.13, 3.90, 2.85, 0.68, 0.11 | 15.8 |
+| `B/U` | 33.6 mm | 27 % | 4.28, 4.22, 3.07, 0.94, -0.22 | 16.9 |
+| `B/T` (one state of the cycle) | 30.5 mm | 37 % | 5.22, 5.12, 3.08, 0.27, -0.62 | 16.3 |
+| `K/U` | 43.4 mm | 0 | 1.38, 1.88, 2.20, 2.39, 1.71 | 22.2 |
+| `A/T` | 42.6 mm | 0 | 2.01, 1.98, 1.95, 2.19, 1.46 | 25.6 |
+
+So the five runs show two flows in the duct behind the blade: the air **fills the duct** (`K/U`, `A/T`) or runs as a **jet at the hub** with still or returning air at the casing (`A/U`, `B/U`, `B/T`). The first has the high static rise, the second the low one. My guess of the registration sorted `A/U` by its missing backflow at the outlet; that was the wrong mark.
+
+**A name for it, fixed now**, for all runs of this item: mean radius of the flow at 90 mm at least 40 mm: fills the duct; at most 37 mm: jet at the hub; else between. The five values above were seen when these bounds were chosen. It is stated beside "same end or two ends" and changes no rule: the table of outcomes stands.
+
+**What B/T\* and B/U\* now test**: both start from a flow that fills the duct. If they keep it, mesh B carries both flows, and the jump from B to K is a choice of the flow.
