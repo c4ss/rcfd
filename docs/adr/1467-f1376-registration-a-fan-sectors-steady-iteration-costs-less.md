@@ -102,3 +102,85 @@ D1 is built in another way than the text above says, still with each entry's ter
 D2: the prolongator's row takes its sums in the order its columns are met and sorts these; the filtered values use the pattern of the matrix itself, so no copy of the pattern is made.
 
 **Mutations MA and MB** are therefore: MA the term is added without the `+ 0` (a product that is -0 leaves its column unused): L1. MB the groups of a row leave out its last word: L1. The others stay.
+
+## Addendum 1 (2026-12-24): results
+
+Code: 0852afc82. Every registered check ran on it once.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| T0 | given | below | yes |
+| L1 | same bits | 300 pairs (196 of few terms, 104 of many, 51 with values that are not finite, 204 597 stored zeros) and two larger products on 1 and 2 threads: equal | yes |
+| L2 | same bits | all levels of 4 hierarchies (3 to 5 levels, up to 34 000 rows) on 1 and 2 threads: equal | yes |
+| G1 | same bits | skewed box (240 cells), fan sector (4920), 2D channel (56), in all cells and in a list: equal | yes |
+| N1 | 1; at least 2 | fan sector 1 in each of 6 iterations; duct with a symmetry plane 3 from the second iteration on (x, y, z: only the last matrix is kept) | yes |
+| B2 | equal | the 6 digests are equal in base and tip | yes |
+| V1 | `<= 0.85` | **0.694**, the median of 6 jobs: 0.659, 0.660, 0.694, 0.695, 0.715, 0.728 | yes |
+| R1 | 0 failed | rcfd-linalg 154, rcfd-fv and rcfd-post units 151, `f966` 4, `sst_true_seams_f1252` 4, `si_amg` 4, `baseline_hashes` 3, rcfd-api 44, rcfd-cli 4 passed; 0 failed. Tests marked `ignore` did not run | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `docs_site` clean; all 582 mutation patches apply; `process_report.py --check` names `docs/adr/index.md` only, which the lead generates | yes |
+
+### V1 by job
+
+Actions run 51517739452, `windows-latest`, 4 logical processors, all jobs ended in the first attempt; base and tip gave the same digest in every run. Seconds an iteration, medians of 6 runs.
+
+| Processor | M base | M tip | **M** | Base, first 3 to last 3 | small | M2 | M, 1 thread |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AMD EPYC 7763 | 1.969 | 1.299 | 0.660 | 1.002 | 0.747 | 0.670 | 0.669 |
+| AMD EPYC 7763 | 1.977 | 1.304 | 0.659 | 1.014 | 0.754 | 0.671 | 0.674 |
+| AMD EPYC 9V74 | 1.580 | 1.096 | 0.694 | 0.982 | 0.770 | 0.696 | 0.708 |
+| AMD EPYC 9V74 | 1.634 | 1.135 | 0.695 | 0.978 | 0.764 | 0.695 | 0.727 |
+| AMD EPYC 9V45 | 1.209 | 0.864 | 0.715 | 0.991 | 0.767 | 0.697 | 0.731 |
+| AMD EPYC 9V45 | 1.173 | 0.853 | 0.728 | 1.029 | 0.780 | 0.717 | 0.739 |
+| **Median** | | | **0.694** | | 0.765 | 0.695 | 0.717 |
+
+### T0, base and tip by part
+
+One job of the same run (EPYC 9V74, 4 threads), clock reads added to both. Milliseconds an iteration:
+
+| Part | small, base | small, tip | M, base | M, tip | M2, base | M2, tip |
+| --- | --- | --- | --- | --- | --- | --- |
+| Assembly and field updates | 2.6 | 2.8 | 79 | 77 | 90 | 89 |
+| Momentum solve (3 components) | 3.0 | 2.3 | 89 | 60 | 95 | 68 |
+| Pressure matrix, its CSR and residual | 0.8 | 0.9 | 26 | 25 | 26 | 26 |
+| Hierarchy | 21.3 | 14.3 | 819 | 478 | 825 | 479 |
+| CG and AMG cycles | 7.0 | 7.1 | 282 | 280 | 281 | 283 |
+| Gradients of the flow solver | 0.2 | 0.2 | 6 | 6 | 43 | 43 |
+| Turbulence (k-omega SST) | 6.7 | 6.9 | 128 | 126 | 124 | 123 |
+| Monitors: reports | 4.5 | 1.4 | 124 | 13 | 123 | 14 |
+| Frame force, eddy viscosity, step control | 0.6 | 0.6 | 11 | 11 | 11 | 11 |
+| **Sum** | 46.7 | 36.6 | 1564 | 1076 | 1619 | 1137 |
+
+The wall distance is made once, at the start, and is in no iteration. Of the hierarchy of M, the two products fell from 561 to 317 ms and the prolongator from 83 to 30. **What the neighbours could reach now**: F-1133, the pressure matrix, hierarchy and cycles, 72.8 % of the tip's iteration of M (cycles alone 26.1 %); F-1185, 4 threads take 0.89 of the time of 1 (median of the 6 jobs, M), so nearly all of the iteration is open to it.
+
+### Mutations
+
+MA: L1 and L2. MB: L1 and L2. MC: L2. MD: G1. ME: N1's duct (1 build in place of 3) and B2's symmetry box (another digest). MF: N1. MD and ME are committed beside `fan_iteration_f1376.rs`, MC beside `hierarchy_bits_f1376.rs`.
+
+### Deviations
+
+- D1 and two mutations changed by amendment 1. L1 and L2 had run once before it; the code did not change after that run.
+- ME's "unit check against separate solves" was not written. N1's count on the duct and the digest catch it.
+
+Size (actual): done; 0; 1; 0; about 400000, an estimate
+
+Decision: every row is met and every mutation is caught: **done**.
+
+### Not shown
+
+- Meshes above 121 572 cells, more than 4 threads, runners other than Windows, and the maintainer's own fan.
+- The time of a whole run: the start is not faster, and the number of iterations is the same because the bits are.
+- Memory was not measured. A product with many terms holds one sum for each column in each thread.
+- Very small cases gain nothing: a duct of 240 cells took 0.190 to 0.194 ms an iteration against 0.185 to 0.188 on this machine, 2 to 3 % more. The cause was not looked for.
+- The heavy fan runs marked `ignore` in the files of R1.
+
+## Open questions for the maintainer
+
+1. The hierarchy is still 44 % of the iteration of M. Keeping one for several iterations while the pressure matrix changes a little would save part of that, but gives other bits and perhaps more CG iterations. Should an option for it, off by default, be tried? **Recommended: yes, as its own item, after F-1133's result is known**, since a pressure solve on the GPU may change where the time goes.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1376: done.
+
+> ADR 1467, 2026-12-24, done: a steady iteration of a fan sector with rotational periodic faces, k-omega SST and SIMPLEC costs less and keeps every bit. On a sector of 121 572 cells it takes 0.69 of the time of before (median of 6 hosted jobs with 4 threads, 0.66 to 0.73; limit 0.85), on the shipped sector of 4920 cells 0.77. Half of the iteration was the AMG hierarchy: its sparse products no longer test every term for a new column nor sort filled rows, and the prolongator is summed in place. Wall-force reports compute gradients only in the wall cells, where they built them in every cell nine times. The momentum matrix is factorised once for components that share it. The hierarchy is still 44 percent of the iteration, the cycles 26.
+
+> Follow-ups: none; the question above would be one.
