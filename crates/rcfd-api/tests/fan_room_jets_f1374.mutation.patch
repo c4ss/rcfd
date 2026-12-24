@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_room_jets_f1374 k1_which_flow_and_the_end_of_a_run
+diff --git a/crates/rcfd-api/tests/fan_room_jets_f1374.rs b/crates/rcfd-api/tests/fan_room_jets_f1374.rs
+--- a/crates/rcfd-api/tests/fan_room_jets_f1374.rs
++++ b/crates/rcfd-api/tests/fan_room_jets_f1374.rs
+@@ -635,7 +635,7 @@ fn over_jet(edge: &[[f64; 2]], f: impl Fn(usize) -> f64) -> f64 {
+ /// Time for which the free jet is disturbed [s].
+ const DISTURBED: f64 = 0.2;
+ /// Largest axial speed 0.1 m behind the fan [m/s]: above the first the jet is free, below the second it runs along the wall.
+-const FREE: f64 = 1.0;
++const FREE: f64 = 0.0;
+ const WALL: f64 = 0.5;
+ 
+ fn flow_of(forward: f64) -> &'static str {
