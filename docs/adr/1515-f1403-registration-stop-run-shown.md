@@ -49,3 +49,20 @@ In 5 further rounds of A the page's own profile is taken (CDP `Profiler`) from t
 | S5 | `npm run typecheck`; the Studio's jobs of ci.yml on the pull request | pass; known failures (ADR 1475, addendum 3) named if they come | rules | pass | none | unchanged default output |
 
 Decision: `done` if S1 names a cause and S2 to S5 are met; `partial` if the cause is named and the repair misses; else `partial` with what was ruled out.
+
+## Amendment 1 (2026-12-24, after stage 1, hosted run 51595865249, before any product code)
+
+**H1, H2 and H3 are not the cause.** 150 rounds in 30 turns on one machine (Xeon 6975P-C). My probe had a fault that turned out useful: every round left a run in the project, so the list grew from about 5 to about 155 runs, and the time grew with it. Fitted over all rounds: **16.3 ms + 0.91 ms for each run made before**. After taking that line off, the medians of the five cases lie between -7.9 and +1.8 ms: A (stop as today) -0.3, C (pause as the first request) -2.9, D (without the confirmation) +1.8, E (few steps) -1.2, B pause +1.4, resume -0.6, stop -7.9. Case A has no excess here: 16 and 20 ms in its first two rounds. So the excess of the stop in `run-control.spec.ts` was not reproduced, and by the rule of the plan no cause is named yet.
+
+**Found besides: the time of every request grows with the number of runs.** With 150 runs in a project a request is shown after about 140 ms, nearly three times the limit of 50 ms, and with about 40 runs it passes it. Read in the source: `RunsView.tsx` gives the table `dependencies` that hold `view.runRequests` and `view.runDetails`, so each request and each new detail makes every row of the list again.
+
+In 10 rounds of profiles no single function stands out; the largest single part, in the slowest round (37.5 ms), was a collection of garbage of 11.5 ms.
+
+**Stage 1b.** What the spec file does and my probe did not, just before the stop: it takes a picture of the window with the confirmation open (H4), and it closes the confirmation by Escape and opens it again (H5). Copies of the whole `run-control.spec.ts`, 20 interleaved rounds each on one hosted Linux machine: (a) as it is, (b) without that picture, (c) without the Escape and the second opening, (d) without both. The cause is named by the same rule: (b), (c) or (d) takes away at least 60 % of the difference between the stop in (a) and the median of pause and resume in (a). In 10 further rounds of (a) the page's profile from the answer to the commit is taken.
+
+**Stage 2 will hold in any case** that a request makes only the rows again that it changes. Additional check:
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S6 | a project with 150 runs, pause and resume 10 times each, hosted Linux, interleaved with the base | median at most 50 ms on the branch; the base's median given beside it | the limit of the spec file; the list's length is my own | 30 ms; base 140 ms | 20 ms | performance |
+| S7 | new e2e in the pull request: a request over a list of 150 runs makes at most 3 rows again (rows whose DOM or whose render count changes, counted in the page) | at most 3; on the base all | own limit | 1 | 2 | code verification |
