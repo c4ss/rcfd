@@ -133,3 +133,21 @@ coarse mesh, in a scratch copy), so that a reader sees how much the values the s
 
 **Decision.** Done if every row is met. If a row of S, R or T is missed: partial, with the miss named. Missing M1 or M2 makes the
 mesh the first suspect: one finer mesh by an amendment before its run.
+
+## Addendum 1: first run and amendment 1, a finer mesh (2026-12-24, written before the second run)
+
+**First run** (commit 60647607a, 36 x 12 x 1 and 72 x 24 x 2 cells, 325 s). Fine mesh: `S` 1B **2.220** (2.13 to 2.19, missed),
+1T 3.175 (met), 2B 12.207 (met), 2T **15.08** (13.8 to 14.0, missed); 3B 34.2 (no limit). R1 6.0554, R2 6.2396, R3 17.491,
+R4 19.016: met. T1 to T14: met. M1: 0.0030; 0.0033, 0.016, 0.023: met. **M2 missed** in three of four: 1T 1.74e-3 (8.7e-4), 3B
+7.2e-4 (3.1e-4), 2T 1.89e-3 (2.8e-4); 2B 2.4e-4 met.
+
+The two misses of `S` are 2 and 11 times the stated uncertainty from the measured value, while the mesh moves `S` by 0.003 and
+0.02: the mesh is not their cause. The rest ratios are not converged to M2's limit, and R1 is met by only 0.0025 with a mesh
+change of 0.0105 in the direction of a miss, so R1 is not decided by this run.
+
+**Amendment 1**, by the registered decision rule (one finer mesh). The change is in torsion and falls slowly, as expected from the
+stress singularity along the edges of the clamped face, which cells of 0.083 in do not resolve against a thickness of 0.1 in.
+New meshes, coarse 48 x 8 x 2 and fine 96 x 16 x 4 cells: uniform in `y` and `z`, graded in `x` as
+`x = 4 in + 6 in sinh(3 s)/sinh(3)`, `s` uniform in 0 to 1. The first cell is 0.037 in and 0.019 in long, the last 0.37 in and
+0.19 in. **No limit changes, and the rows of this run replace those of the first**, whatever they give; a row met in the first
+run and missed in this one counts as missed. There is no third mesh.
