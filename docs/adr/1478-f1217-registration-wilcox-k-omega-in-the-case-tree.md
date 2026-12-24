@@ -81,3 +81,54 @@ Transient runs. Moving walls. A mesh with a first cell above y+ 1. Any other flo
 ## Open questions for the maintainer
 
 1. **The model in the built-in registry.** It would make `plugin = "k_omega_wilcox"` work and needs an edit of C7b in `f043_wilcox_low_re.rs`. Options: (a) leave it out; (b) put it back and change C7b. Recommendation: (a), since the case key does all that is needed.
+
+## Addendum 1: results (2026-12-24)
+
+Built: `crates/rcfd-api/src/turb.rs` (D3 to D6), `schema.rs`, `schema_ui.toml`, `sim.rs` (the name in the status and one message), `rules/feature_registry.json` (D8), `docs/case-schema.md`, `docs/run-control.md`, the Studio's inventory, one test file. No limit was changed, and no existing test, golden or mutation patch was edited. Windows, release.
+
+| Id | Limit | `low_re` off | `low_re` on | |
+|---|---|---|---|---|
+| V0 first-cell y+; iterations to the registered end | 1 to 0.01; 30000 | 1.000; 5723 | 1.000; 5549 | met |
+| V1 U_c+ | 10 % | 20.758, +3.1 % | 20.828, +3.5 % | met |
+| V2 U_b+ | 10 % | 18.308, +5.2 % | 18.203, +4.6 % | met |
+| V3 largest of the nine points | 10 % | 6.0 % (y+ 100 and 150) | 5.2 % (y+ 150) | met |
+| V4 first-cell y+ 0.5: U_c+; U_b+ | none | +1.4 %; +3.4 % | +1.9 %; +3.1 % | reported |
+| T U, k, omega, nu_t against the library | 1e-12 | 0 | 0 | met |
+
+The four numbers of V1 and V2 agree with the one-dimensional estimate made beforehand to every digit printed there, and so does the peak of k+ (2.66 and 4.39). That is a second program, on the same equations, but by the same author.
+
+**The DNS does not say which form is better.** With the toggle on, U_b+ is nearer and U_c+ farther; both are high by a few percent, and the difference between the two (3.4 % at most) is about the size of the change from y+ 1 to 0.5. The toggle shows in the peak of k, which was not compared with the DNS.
+
+| Id | Result | |
+|---|---|---|
+| N1 | largest difference of U+ on against off 3.35e-2 (at least 1e-3) | met |
+| N2 | laminar U_c+ 155, +671 % (more than 10 %). It was stopped at 30000 iterations, before the exact 197.5 | met |
+| I | given and derived start values: 0 (1e-12) | met |
+| E | nine cases, the path of each. A pimple or piso case of this channel is also refused at `physics.body_force`, for a reason of its own | met |
+| L | SST to Wilcox to `low_re` goes on; the status says `wilcox_2006`, `wilcox_2006_lrn` | met |
+| R | every bit | met |
+| B1 | exact | met |
+| B2 | every named file passes, and so do `mesh_interfaces_f1030`, `sliding_named_interface_f1031`, `far_field_w49f`, `regions`, `periodic_partner_key_f1253` | met |
+| Q | fmt, clippy (rcfd-api, rcfd-turb), `docs_site`; all 599 mutation patches apply; `process_report.py --check` names only `docs/adr/index.md` as not current | met |
+
+| Mutation | Caught by |
+|---|---|
+| MU1 `low_re` ignored | T (3.1e-2), N1 (0) |
+| MU2 `omega_initial` not read | I (0.97), T |
+| MU3 zero gradient of omega at the wall | V1 to V3: U_c+ -38.4 % and -33.9 % |
+
+**Additive schema edit.** The repository has no schema golden besides the Studio's inventory. Its diff: a new row `case:turbulence.low_re` (boolean); `"k_omega_wilcox"` appended to the values of `case:turbulence.model`; `case_key` 1080 to 1081 and `total` 1517 to 1518.
+
+**One changed text.** The error of `omega_initial` with another model now ends `needs turbulence.model = "k_omega_sst" or "k_omega_wilcox"`.
+
+**Not shown.** Inlets and free streams of the model were built (D4) but no flow with one was run. Everything under "Not covered". Linux and the hosted gate were not run; no heavy run was needed.
+
+Size, actual: done; 0; 0; 1; about 260000 bytes read.
+
+**Decision:** done by the rule.
+
+### For the lead: roadmap entries
+
+> F-1217 done. ADR 1478, 2026-12-24, done: turbulence.model = "k_omega_wilcox" (simple, simplec) with turbulence.low_re (default false) and turbulence.omega_initial in the case tree. Re_tau = 395 channel at first-cell y+ 1 against the Moser-Kim-Mansour DNS, limit 10 percent: U_c+ +3.1 percent, U_b+ +5.2 percent with low_re off; +3.5 and +4.6 percent with it on. Defaults keep text, hash and bits. No wall law, no moving walls, no transient run; the model stays out of the built-in registry (question 1).
+
+> F-043, the last sentence of its gap: The low-Re toggle (KOmegaWilcox, low_re) is in the case tree (F-1217, ADR 1478) and was checked on the Re_tau 395 channel only.
