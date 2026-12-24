@@ -80,3 +80,33 @@ Planned mutations: MU1, the first draw made synchronously again (committed as `<
 ## Further registrations
 
 One is expected: if the trace chooses a remedy that D2 does not describe, an amendment is committed before its code is measured.
+
+## Amendment 1 (2026-12-24, before the second hosted run)
+
+**The first run, as it came out.** Hosted run 51473990572 on 4c1607a8d (the plots' first draw through `compileAsync`, after a draw of an empty scene that makes the output pass), 6 jobs, 10 passes of each copy in turns:
+
+| job | processor | median ms, base to branch | ratio | largest ms, base to branch | field empty | plots empty |
+|---|---|---|---|---|---|---|
+| 1 | EPYC 9V74 | 66.4 to 32.8 | 0.494 | 269 to 53 | -45 ms | +95 ms |
+| 2 | EPYC 7763 | 91.0 to 48.3 | 0.531 | 209 to 71 | -24 ms | +207 ms |
+| 3 | EPYC 9V74 | 68.9 to 47.9 | **0.696** | 288 to 55 | -11 ms | +187 ms |
+| 4 | EPYC 7763 | 94.8 to 61.0 | **0.643** | 211 to 71 | -26 ms | +176 ms |
+| 5 | EPYC 9V45 | 65.9 to 32.5 | 0.493 | 146 to 46 | -40 ms | +97 ms |
+| 6 | EPYC 7763 | 97.7 to 48.6 | 0.498 | 221 to 72 | -29 ms | +237 ms |
+
+**T1 is not met** (jobs 3 and 4) and **T5 is not met** (the plots, jobs 2, 3, 4 and 6). T2 is met, 6 of 6. **T3 is not met**: `idle-frames.spec.ts:153` failed on Windows in run 51474034524, by a defect of the change. A plot closed while its shader was compiled deleted the program, and three then asks for its state in every frame for ever. The control (base against base, run 51474013325) gave 0.988.
+
+**The corrected design.** (1) The empty scene is drawn in the first pause of `compileAsync` and not before it. (2) One small plot with a solid and a dashed line is drawn and thrown away while the start page is idle (`plots/ahead.ts`), as ADR 0787 does for the 2D canvas: the graphics process keeps its programs, and the page's code that builds shaders is compiled by then. A workspace opened before that is done goes the way of (1). (3) Nothing a running compilation uses is disposed of before it has ended.
+
+Tried on the shared machine and not taken: one shader per task without three's pauses inside it, by a patch of an internal method of three (no gain that shows).
+
+**The second run**, once, on the corrected branch: T1 to T6 as registered, no limit changed, and
+
+| check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T7: a plot closed during its compilation: line programs deleted before they are complete, and questions for their state after it | 0 and 0 | this amendment | 0 | 0 | code verification |
+| T8: the longest `longtask` from the start of the page to the click on the tab, largest over the 10 passes of a job, every job | at most the larger of 100 ms (`LONG_TASK_LIMIT_MS`) and the base's | this amendment | 70 ms | 30 ms | code verification |
+
+MU4, for T7: what the compilation uses is disposed of at once.
+
+**A correction to the size**: heavy runs 2, further registrations 1.
