@@ -3543,7 +3543,8 @@ Located errors:
 The solver stops a run at the first step whose velocity, predicted flux, pressure or flux is not finite, or whose Courant number is
 not finite or exceeds the limit. The value 0 (unset) means the built-in limit 1e6; a positive value replaces it (`1e300` disables
 the Courant criterion in practice; a non-finite state is always fatal). The run ends with the state `diverged`, exit code 6 and
-a located message that names the quantity, step, outer iteration, stage and cell. For finite runs below the limit the checks only
+a located message that names the quantity, step, outer iteration, stage and cell. A sub-iterated or strongly coupled step whose
+flow is not finite ends the run in the same way; its message names the iteration of the coupling first (F-1358, ADR 1437). For finite runs below the limit the checks only
 read the state, so results are bit-identical to runs without the key.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)

@@ -168,6 +168,7 @@ pub fn step_implicit(
         return Err("rotation coupling: the windowed outer scale (outer_scale_window) is not supported".into());
     }
     s.undiverged()?;
+    s.trial_divergence = None;
     let start = Start::of(s).map_err(|e| format!("rotation coupling: {e}"))?;
     match iterate(source, join, s, dt, coupling, &start) {
         Ok(step) => {
@@ -216,6 +217,7 @@ fn iterate(
         let (held, new) = (vec3::dot(axis, load.moment), vec3::dot(axis, end.moment));
         let r = new - held;
         if cap > 1 && !(r.is_finite() && s.u.values.iter().flatten().all(|x| x.is_finite())) {
+            s.trial_divergence = s.diverged.clone();
             return Err(at("the flow step gave a velocity or a torque that is not finite".into()));
         }
         let e = if r == 0.0 {
