@@ -109,9 +109,11 @@ test('a request to one of 155 runs makes at most 3 rows of the list again', asyn
   await run.click();
   const controls = page.locator('aside.rv-run .rc-run');
   const made = await rowCounter(await page.context().newCDPSession(page));
-  // the details of the runs are read after the list: the list is at rest when a second makes no more than the running row
+  // S8: the details of the runs are read after the list; then the steps of the running run make its own row again only
+  const each: number[] = [];
   let calm = 0;
-  await until(async () => (await page.waitForTimeout(1000), (calm = (await made()) <= 3 ? calm + 1 : 0) >= 3 ? true : null), 60_000, 'the list to come to rest').catch(() => console.log('F-1403: the list did not come to rest'));
+  await until(async () => (await page.waitForTimeout(1000), each.push(await made()), (calm = each.at(-1)! <= 10 ? calm + 1 : 0) >= 3 ? true : null), 60_000, 'the list to come to rest').catch(() => undefined);
+  console.log(`F-1403: rows made in each second while a run goes on: ${each.join(' ')}`);
   const rows: number[] = [];
   const ms: number[] = [];
   for (let i = 0; i < 20; i++) {
@@ -133,5 +135,6 @@ test('a request to one of 155 runs makes at most 3 rows of the list again', asyn
   }
   console.log(`F-1403: rows made for each request: ${rows.join(' ')}`);
   console.log(`F-1403: from the engine's answer to the note, ms: ${ms.map((x) => x.toFixed(1)).join(' ')}`);
+  expect(calm, 'three seconds one after the other with at most 10 rows made').toBeGreaterThanOrEqual(3);
   expect(Math.max(...rows)).toBeLessThanOrEqual(3);
 });

@@ -77,7 +77,8 @@ export function RunsView({ view, selected, onSelect, onOpenWorkspace }: RunsView
   ];
   const filtered = filter.trim() !== '' || stateFilter !== 'all';
   // F-837: the latest residuals of the engine's equations u and p, when some run has them
-  const resCols = useMemo(() => residualColumns(all), [all]);
+  // F-1403: the same list while the columns are the same: each step of a running run would draw every row again
+  const resCols = useSameData(useMemo(() => residualColumns(all), [all]));
   const [budgetsOpen, setBudgetsOpen] = useState(false);
   // ADR 0801 Addendum 23: the feed's latest change of the budgets file (by Claude Code, the CLI or another window)
   const budgetsChange = view.changes.find((c) => c.path === BUDGETS_FILE)?.n ?? 0;

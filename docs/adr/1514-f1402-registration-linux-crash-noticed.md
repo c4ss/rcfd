@@ -116,3 +116,9 @@ None.
 
 > Proposed status: done
 > ADR 1514, 2026-12-24, status: done. A window whose page has crashed says so within 3 s on Linux too, while the system still writes its report; the report is ended only when the person chooses to load the window again, and a busy page is never taken for a crashed one.
+
+## Addendum 2 (2026-12-24, the pull request's jobs, and a correction)
+
+CI run 51603557519 of pull request 83: every job green. Studio on Ubuntu 1081 passed, 22 skipped; on Windows 1075 passed, 28 skipped. D10 is met, so the item is `done`.
+
+**Correction of the results table, row D5.** The page held as a debugger holds it was measured on Ubuntu only. It is held by SIGSTOP, which Windows does not have; there the test is skipped with that reason. On both systems it is measured that a page busy for 30 s brings no dialog and is not ended.
