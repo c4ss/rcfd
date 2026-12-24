@@ -8,7 +8,9 @@ Usage (from the workspace root):
 --order    a TSV written by an earlier run: start its slowest tests first. Ordering only; every test still runs.
 --order-dir DIR  (ADR 1156, F-1201; the sharded gate) in place of --order: the folders under DIR, one per shard of an earlier
            run, each with its times.tsv and progress.log. Each folder's times are scaled by its build time over the longest
-           build time of that run, so the split is for equal machines; if a folder has no build time, none is scaled.
+           build time of that run, so the split is for equal machines. If a folder has no build time (its shard downloaded its
+           binaries), all are scaled by clippy_seconds.txt, the seconds of the shard's clippy step (ADR 1459, F-1212); if a
+           folder lacks that too, none is scaled.
 --tsv      write binary, test, outcome, seconds, peak working set (MB) for every test.
 --heartbeat S  every S seconds (default 300; 0 off) write a progress line to stderr: tests done of total, failures so far,
            elapsed, estimated time left, and the longest-running tests still going.
@@ -144,6 +146,7 @@ def read_times(path):
 
 
 BUILD_LINE = re.compile(r"^gate_test: build finished in (\d+):(\d\d):(\d\d),", re.M)
+BUILD_SKIPPED = re.compile(r"^gate_test: \d+ test binaries from .+, build skipped$", re.M)
 
 
 def build_seconds(text):
@@ -153,28 +156,43 @@ def build_seconds(text):
     return 3600 * int(m.group(1)) + 60 * int(m.group(2)) + int(m.group(3)) if m else None
 
 
+def clippy_seconds(folder):
+    """The seconds of the shard's clippy step (ADR 1459, F-1212), which gate.yml writes to clippy_seconds.txt; None without a
+    positive whole number there."""
+    try:
+        with open(os.path.join(folder, "clippy_seconds.txt"), encoding="utf-8") as fh:
+            s = fh.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return int(s) if re.fullmatch(r"[0-9]{1,6}", s) and int(s) > 0 else None
+
+
 def read_order_dir(root):
     """--order-dir (ADR 1156, F-1201): the times of every folder under root that holds a non-empty times.tsv (one per shard
     of the order run, as gate.yml downloads them), each scaled by its folder's build time over the longest build time of
     the run (progress.log), so the split deals the times the tests would take on equal machines (the slowest of the run).
-    If a folder lacks a build time, no time is scaled. Returns ({(binary, test): seconds}, a line that says which)."""
+    If a folder lacks a build time, the seconds of the clippy step take its place in every folder (ADR 1459, F-1212); if one
+    lacks those too, no time is scaled. Returns ({(binary, test): seconds}, a line that says which)."""
     shards = []
     for d in sorted(os.listdir(root)):
         tsv = os.path.join(root, d, "times.tsv")
         if not os.path.isfile(tsv) or os.path.getsize(tsv) == 0:
             continue
         log = os.path.join(root, d, "progress.log")
-        b = build_seconds(open(log, encoding="utf-8", errors="replace").read()) if os.path.isfile(log) else None
-        shards.append((d, read_times(tsv), b))
-    builds = [b for _, _, b in shards]
-    scale = bool(shards) and all(builds)
-    ref = max(builds) if scale else 1
+        text = open(log, encoding="utf-8", errors="replace").read() if os.path.isfile(log) else ""
+        # a shard on downloaded binaries has no build time: a build line in its log is the test-hooks step's (ADR 1459 D3)
+        b = None if BUILD_SKIPPED.search(text) else build_seconds(text)
+        shards.append((read_times(tsv), b, clippy_seconds(os.path.join(root, d))))
+    builds, clippy = [b for _, b, _ in shards], [c for _, _, c in shards]
+    speed = builds if shards and all(builds) else clippy if shards and all(clippy) else None
+    ref = max(speed) if speed else 1
     out = {}
-    for _, times, b in shards:
+    for (times, _, _), s in zip(shards, speed or [1] * len(shards)):
         for k, v in times.items():
-            out[k] = v * ref / b if scale else v
-    how = (f"scaled to the slowest build, {ref} s (builds {builds})" if scale
-           else f"not scaled (a folder has no build time: builds {builds})")
+            out[k] = v * ref / s if speed else v
+    how = (f"not scaled (a folder has no build time: builds {builds}; clippy steps {clippy})" if speed is None
+           else f"scaled to the slowest build, {ref} s (builds {builds})" if speed is builds
+           else f"scaled to the slowest clippy step, {ref} s (clippy steps {clippy})")
     return out, f"gate_test: order from {root}: {len(shards)} folders, {how}"
 
 

@@ -619,9 +619,9 @@ test steps still differ, because the four machines of one run differ in speed: i
 23:46 on one shard's machine and 38:25 on another's, and the test steps 41.7 to 64.8 min, though the split had dealt
 equal recorded seconds; a split made before the run cannot know this. Times recorded on such machines also distort the
 next split, by up to 5 % of the even share. `gate_test.py --order-dir` therefore scales each shard's times by its build
-time (ADR 1156, F-1201). It cannot do so for a run whose shards downloaded their binaries, since those have no build time:
-the times are then used as recorded and the log says `not scaled` (ADR 1140). Another measure of the machine's speed is
-F-1212, not started.
+time (ADR 1156, F-1201). A shard that downloaded its binaries (ADR 1140) has no build time; the times are then scaled by the
+seconds of the clippy step, which is the same work on every shard and which the gate writes to `clippy_seconds.txt` beside
+`times.tsv` (ADR 1459, F-1212). If a shard lacks that too, the times are used as recorded and the log says `not scaled`.
 
 The schedule-only tier (ADR 1138, F-1189). `scripts/gate_schedule_only.tsv` lists tests that run weekly only (columns
 crate, binary, test, reason, adr, approved; a row only on the maintainer's word for that test). `gate_test.py` reads it

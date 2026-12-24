@@ -247,7 +247,13 @@ jobs:
           exit $rc
       - name: clippy
         timeout-minutes: 45
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        # The same work on every shard, so its seconds measure the machine's speed: gate_test.py --order-dir scales the times
+        # of a later gate's order run by them where the shards had no build of their own (ADR 1459, F-1212).
+        run: |
+          mkdir -p gate-out
+          t=$(date +%s)
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          echo "$(( $(date +%s) - t ))" > gate-out/clippy_seconds.txt
       - name: feature isolation (test-hooks stays out of the workspace build, ADR 0681)
         # The workspace step below must not build rcfd-project with its test-only feature (ADR 0676): the feature is
         # enabled only by the separate step after it. If `cargo tree` of the workspace names it, a crate enabled it.
