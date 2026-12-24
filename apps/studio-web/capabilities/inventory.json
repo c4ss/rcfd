@@ -614,6 +614,7 @@
     {"id":"case:compressible.initial.velocity_expression_x","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:compressible.initial.velocity_expression_y","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:compressible.initial.velocity_expression_z","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:compressible.mixing_plane","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:compressible.mode","kind":"case_key","source":"settings.schema","type":"string","enum":["transient","steady"]},
     {"id":"case:compressible.reconstruction","kind":"case_key","source":"settings.schema","type":"string","enum":["first_order","tvd_minmod","tvd_van_leer","tvd_van_albada","tvd_superbee","tvd_muscl","tvd_koren"]},
     {"id":"case:compressible.rk_order","kind":"case_key","source":"settings.schema","type":"integer"},
