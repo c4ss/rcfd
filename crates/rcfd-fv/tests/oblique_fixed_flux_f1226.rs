@@ -17,10 +17,15 @@ const DT: f64 = 0.01;
 /// Pressure scale of the pipe flow (ADR 1193 amendment 1).
 const DP: f64 = 8.0 * MU * U * L / (R * R);
 
-/// The wedge between the angles `from` and `to` (degrees) about x, `nr` cells along the radius (ADR 1193's builder).
 fn wedge(from: f64, to: f64, nr: usize) -> Arc<FvGeometry> {
+    wedge_of(from, to, nr, NX, L)
+}
+
+/// The wedge between the angles `from` and `to` (degrees) about x, `nr` cells along the radius and `nx` along the length
+/// `len` (ADR 1193's builder).
+fn wedge_of(from: f64, to: f64, nr: usize, nx: usize, len: f64) -> Arc<FvGeometry> {
     let g = [Grading::Uniform, Grading::Uniform, Grading::Uniform];
-    let b = box_mesh([NX, nr, 1], [L, 1.0, 1.0], g).unwrap();
+    let b = box_mesh([nx, nr, 1], [len, 1.0, 1.0], g).unwrap();
     let m = warp(&b, |p| {
         let r = R * (F_AXIS + (1.0 - F_AXIS) * p[1]);
         let (s, c) = (from + (to - from) * p[2]).to_radians().sin_cos();
@@ -220,5 +225,92 @@ fn a_rotation_residual_of_the_settings_at_hand() {
             "{name}: D_u {du:.4e}, D_p {dp:.4e}; turned: {:?}, Courant {:.4e}",
             r.bad, r.courant
         );
+    }
+}
+
+/// The discrete developed flow of ADR 1529 in closed form: axial velocity over `2U` of each ring, for the ring faces and the
+/// flow rate of a wedge of `deg` degrees.
+fn developed(nr: usize, deg: f64) -> Vec<f64> {
+    let c = (0.5 * deg).to_radians().cos();
+    let y: Vec<f64> = (0..=nr)
+        .map(|i| c * (F_AXIS + (1.0 - F_AXIS) * i as f64 / nr as f64))
+        .collect();
+    let centre = |i: usize| {
+        let (a, b) = (y[i], y[i + 1]);
+        2.0 / 3.0 * (a * a + a * b + b * b) / (a + b)
+    };
+    let slope = |q: f64| 2.0 * (q - y[0] * y[0] / q);
+    let mut u = vec![0.0; nr];
+    u[nr - 1] = slope(y[nr]) * (y[nr] - centre(nr - 1));
+    for i in (0..nr - 1).rev() {
+        u[i] = u[i + 1] + slope(y[i + 1]) * (centre(i + 1) - centre(i));
+    }
+    let flow = |v: &dyn Fn(usize) -> f64| (0..nr).map(|i| v(i) * (y[i + 1].powi(2) - y[i].powi(2))).sum::<f64>();
+    let scale = flow(&|i| 1.0 - centre(i).powi(2)) / flow(&|i| u[i]);
+    u.iter().map(|v| v * scale).collect()
+}
+
+#[test]
+#[ignore = "part A2 of ADR 1529, a printed record: where the error at nr 16 comes from"]
+fn a2_where_the_error_at_nr_16_comes_from() {
+    let set = |s: &mut VofSettings| {
+        both(s);
+        s.n_correctors = 6;
+    };
+    let no_t = |s: &mut VofSettings| {
+        both_and_t(s);
+        s.n_correctors = 6;
+    };
+    type Row<'a> = (&'a str, usize, usize, f64, f64, usize, bool);
+    let rows: [Row; 8] = [
+        ("E0", 8, 20, L, 2.0, 200, true),
+        ("E0", 16, 20, L, 2.0, 200, true),
+        ("E1", 16, 40, L, 2.0, 200, true),
+        ("E2", 16, 40, 2.0 * L, 2.0, 200, true),
+        ("E3", 16, 20, L, 2.0, 400, true),
+        ("E4", 16, 20, L, 2.0, 200, false),
+        ("E5", 16, 20, L, 1.0, 200, true),
+        ("E5", 16, 20, L, 4.0, 200, true),
+    ];
+    for (name, nr, nx, len, deg, n, t) in rows {
+        let g = wedge_of(-0.5 * deg, 0.5 * deg, nr, nx, len);
+        let r = march(
+            inert(if t { pipe(&g, false, set) } else { pipe(&g, false, no_t) }),
+            DT,
+            n,
+            0,
+        );
+        let (cc, u, d) = (g.mesh.cell_centres(), &r.s.u.values, developed(nr, deg));
+        let err = |c: usize| (u[c][0] - profile(cc[c])[0]) / (2.0 * U);
+        let by_hand = |row: usize| d[row] - profile(cc[row * nx])[0] / (2.0 * U);
+        let mid = (0..cc.len()).filter(|&c| (cc[c][0] - 0.5 * len).abs() <= 0.02);
+        let c = mid.max_by(|&a, &b| err(a).abs().total_cmp(&err(b).abs())).unwrap();
+        let hand = largest((0..nr).map(by_hand));
+        println!(
+            "{name} nr {nr} nx {nx} length {len} angle {deg} steps {n} transposed {t}: {:?}, E {:.4e} in column {}, row {}; by hand {hand:.4e}",
+            r.bad, err(c), c % nx, c / nx
+        );
+        if name == "E0" {
+            for row in 0..nr {
+                println!(
+                    "    row {row}: error {:.4e}, by hand {:.4e}, u_r/2U {:.2e}",
+                    err(row * nx + nx / 2),
+                    by_hand(row),
+                    u[row * nx + nx / 2][1] / (2.0 * U)
+                );
+            }
+            let axis: Vec<String> = (0..nx).map(|i| format!("{:.2e}", err(i))).collect();
+            println!("    axis ring along the pipe: {}", axis.join(" "));
+            let (vol, own) = (g.mesh.cell_volumes(), g.mesh.owner());
+            let dx = len / nx as f64;
+            for i in [0, 5, 10, 15] {
+                let cells: f64 = (0..nr).map(|j| u[j * nx + i][0] * vol[j * nx + i] / dx).sum();
+                let faces: f64 = (0..g.n_internal)
+                    .filter(|&f| own[f] % nx == i && g.mesh.neighbour()[f] == own[f] + 1)
+                    .map(|f| r.s.phi[f])
+                    .sum();
+                println!("    column {i}: flow by cells {cells:.8e}, by faces {faces:.8e}");
+            }
+        }
     }
 }
