@@ -266,7 +266,7 @@ fn z_t_planes_are_closed_and_the_density_stands_still() {
 
 /// A lid cavity with walls all round: every component has the same diagonal.
 fn cavity(coupling: Coupling, tweak: &dyn Fn(&mut VdSettings)) -> VarDensitySolver {
-    let b = rcfd_mesh::gen::box_2d(12, 12, 1.0, 1.0, 0.1).unwrap();
+    let b = rcfd_mesh::gen::box_2d(12, 12, 1.0, 1.0, false, false).unwrap();
     let g = Arc::new(FvGeometry::new(Arc::new(b)).unwrap());
     let mut u = VectorField::uniform("U", &g, [0.0; 3]);
     for (patch, v) in [("xmin", 0.0), ("xmax", 0.0), ("ymin", 0.0), ("ymax", 1.0)] {
