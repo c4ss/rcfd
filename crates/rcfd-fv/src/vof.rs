@@ -928,14 +928,9 @@ impl CavIter {
         s <= lo + 1e-12 * lo.abs() || s >= hi - 1e-12 * hi.abs()
     }
 
-    /// The end of the band's straight line on the side of `d = p - p_sat`: above saturation not beyond the collapse of the cell
-    /// (ADR 1498 D2).
-    fn band_edge(&self, c: usize, d: f64) -> f64 {
-        if d > 0.0 {
-            self.collapse.as_ref().map_or(self.band, |e| e[c].min(self.band))
-        } else {
-            -self.band
-        }
+    /// The end `d_eff` of the band's straight line, but above saturation not beyond the collapse of the cell (ADR 1498 D2).
+    fn band_edge(&self, c: usize, d_eff: f64) -> f64 {
+        self.collapse.as_ref().map_or(d_eff, |e| d_eff.min(e[c]))
     }
 
     /// The source (m^3/s) that the linearised one is compared with at the physical pressure `p`: the exact one, and with
@@ -946,7 +941,8 @@ impl CavIter {
         if !self.band_law || d.abs() >= self.band || self.held(c, s) {
             return s;
         }
-        let d_eff = self.band_edge(c, d);
+        let d_eff = if d > 0.0 { self.band } else { -self.band };
+        let d_eff = self.band_edge(c, d_eff);
         self.s_true(c, self.cv.p_sat + d_eff) * (d / d_eff)
     }
 
@@ -1019,7 +1015,8 @@ impl CavIter {
                     k[c] = s / d;
                 }
             } else {
-                let d_eff = self.band_edge(c, d);
+                let d_eff = if d > 0.0 { self.band } else { -self.band };
+                let d_eff = self.band_edge(c, d_eff);
                 let s_a = self.s_true(c, self.cv.p_sat + d_eff);
                 k[c] = s_a / d_eff;
                 s0[c] = 0.0;
