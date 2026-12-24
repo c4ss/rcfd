@@ -69,3 +69,14 @@ that a removed package touches nothing (L1). X3, committed with D1: the smoke li
 
 Done if every row is met. Partial if D1 waits for the maintainer or a row is missed with its cause named. Todo if P1 finds a failure
 that the new rule loses and the design cannot keep it.
+
+## Amendment 1 (2026-12-24, before any test run): three points of the design
+
+Found while the code was written and in a first, reported replay of 300 merges.
+
+- D2: the old graph of the lock file is not walked. A package that is gone has changed the entry of each package that named it, so the
+  new graph finds the same crates. Mutation X2 is therefore: only the crates that name a changed package themselves are taken (L1).
+- D3, `unit-tests`: a library selected only because a source names a folder the file lies in does not start the job. The word
+  "docs" in `crates/rcfd-api/src/ui.rs`, the name of a kind of link, did so for 189 of the 300 merges. `pr-check.yml` still runs that library.
+- D3, `studio-web`: a Studio test counts when it names the file. Of folders count `cases/` and `example-projects/`, which the tests copy
+  whole. The words "docs" and "crates" as parts of a path had started the job for all 300 merges.
