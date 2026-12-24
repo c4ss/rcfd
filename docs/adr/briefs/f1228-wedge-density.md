@@ -6,7 +6,7 @@ ADR: 1479
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-24
-Size (lead): done; 0; 1; 0; 180586
+Size (lead): done; 0; 1; 0; 172035
 
 The lead gave this work in a message; the agent filed it here. The lead gave no size: it is the agent's, and its last value is the sum of the reading list.
 
@@ -25,4 +25,4 @@ The lead's rules: "A possible relative: F-1333 (symmetry and slip planes oblique
 - docs/adr/1195-f127-registration-wedge-thin-angle.md 30910
 - docs/adr/1196-f127-registration-per-component-rau.md 37227
 - crates/rcfd-fv/src/varden.rs 68431
-- crates/rcfd-fv/tests/wedge_thin_angle_f127.rs 27979 (lines 395 to 520 only)
+- crates/rcfd-fv/tests/wedge_thin_angle_f127.rs 19428 (lines 395 to 520 only)
