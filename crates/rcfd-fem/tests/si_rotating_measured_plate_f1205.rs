@@ -215,53 +215,73 @@ impl Run {
     }
 }
 
-/// Every row: name, value, lowest and highest allowed. The two meshes are run once.
-fn rows() -> &'static [(String, f64, f64, f64)] {
-    static ROWS: OnceLock<Vec<(String, f64, f64, f64)>> = OnceLock::new();
-    ROWS.get_or_init(|| {
-        let t = table();
-        let at_speed: Vec<&Row> = t.iter().filter(|r| r.kind == "speed").collect();
-        let mut speeds: Vec<f64> = at_speed.iter().map(|r| r.speed).collect();
-        speeds.push(0.0);
-        speeds.sort_by(f64::total_cmp);
-        speeds.dedup();
-        let coarse = Run::new([48, 8, 2], &speeds);
-        let fine = Run::new([96, 16, 4], &speeds);
-        let (lo1, hi1) = rest_range(&t, "1B");
-        let index = |mode: &str| MODES.iter().position(|m| *m == mode).unwrap();
-        println!("S of 3B, no limit: {:.3}", fine.southwell(index("3B")));
-        let mut out = Vec::new();
-        for (i, (mode, digit)) in [("1B", 0.005), ("1T", 0.05), ("2B", 0.05), ("2T", 0.05)]
-            .iter()
-            .enumerate()
-        {
-            let (s, ds) = southwell(&t, mode);
-            let (a, b) = (fine.southwell(index(mode)), coarse.southwell(index(mode)));
-            out.push((format!("S{} {mode}", i + 1), a, s - ds, s + ds));
-            out.push((format!("M1 {mode}"), (a - b).abs(), 0.0, *digit));
+type Rows = Vec<(String, f64, f64, f64)>;
+
+/// The rows S, R and T on `fine`, and M1 and M2 against `coarse` if there is one: name, value, lowest and highest allowed.
+fn rows_of(fine: &Run, coarse: Option<&Run>) -> Rows {
+    let t = table();
+    let (lo1, hi1) = rest_range(&t, "1B");
+    let index = |mode: &str| MODES.iter().position(|m| *m == mode).unwrap();
+    println!("S of 3B, no limit: {:.3}", fine.southwell(index("3B")));
+    let mut out = Vec::new();
+    for (i, (mode, digit)) in [("1B", 0.005), ("1T", 0.05), ("2B", 0.05), ("2T", 0.05)]
+        .iter()
+        .enumerate()
+    {
+        let (s, ds) = southwell(&t, mode);
+        let a = fine.southwell(index(mode));
+        out.push((format!("S{} {mode}", i + 1), a, s - ds, s + ds));
+        if let Some(c) = coarse {
+            out.push((format!("M1 {mode}"), (a - c.southwell(index(mode))).abs(), 0.0, *digit));
         }
-        for (i, mode) in ["1T", "2B", "3B", "2T"].iter().enumerate() {
-            let (lo, hi) = rest_range(&t, mode);
-            let (a, b) = (fine.ratio(0.0, index(mode)), coarse.ratio(0.0, index(mode)));
+    }
+    for (i, mode) in ["1T", "2B", "3B", "2T"].iter().enumerate() {
+        let (lo, hi) = rest_range(&t, mode);
+        let a = fine.ratio(0.0, index(mode));
+        out.push((format!("R{} {mode}", i + 1), a, lo / hi1, hi / lo1));
+        if let Some(c) = coarse {
             let digit = [8.7e-4, 8.5e-4, 3.1e-4, 2.8e-4][i];
-            out.push((format!("R{} {mode}", i + 1), a, lo / hi1, hi / lo1));
-            out.push((format!("M2 {mode}"), (b / a - 1.0).abs(), 0.0, digit));
+            out.push((
+                format!("M2 {mode}"),
+                (c.ratio(0.0, index(mode)) / a - 1.0).abs(),
+                0.0,
+                digit,
+            ));
         }
-        for (i, r) in at_speed.iter().enumerate() {
-            let (lo, hi) = speed_range(&t, r);
-            let name = format!("T{} {} {} Hz", i + 1, r.mode, r.speed);
-            out.push((name, fine.ratio(r.speed, index(&r.mode)), lo / hi1, hi / lo1));
-        }
-        for (name, v, lo, hi) in &out {
-            let word = if (lo..=hi).contains(&v) { "met" } else { "MISSED" };
-            println!("{name}: {v:.5} in {lo:.5} to {hi:.5} {word}");
-        }
-        out
+    }
+    for (i, r) in t.iter().filter(|r| r.kind == "speed").enumerate() {
+        let (lo, hi) = speed_range(&t, r);
+        let name = format!("T{} {} {} Hz", i + 1, r.mode, r.speed);
+        out.push((name, fine.ratio(r.speed, index(&r.mode)), lo / hi1, hi / lo1));
+    }
+    for (name, v, lo, hi) in &out {
+        let word = if (lo..=hi).contains(&v) { "met" } else { "MISSED" };
+        println!("{name}: {v:.5} in {lo:.5} to {hi:.5} {word}");
+    }
+    out
+}
+
+/// 0 and the speeds of Table II, Hz.
+fn speeds() -> Vec<f64> {
+    let mut out: Vec<f64> = table().iter().filter(|r| r.kind == "speed").map(|r| r.speed).collect();
+    out.push(0.0);
+    out.sort_by(f64::total_cmp);
+    out.dedup();
+    out
+}
+
+/// The rows of the registered run (addendum 1), its two meshes run once.
+fn registered() -> &'static Rows {
+    static ROWS: OnceLock<Rows> = OnceLock::new();
+    ROWS.get_or_init(|| {
+        let coarse = Run::new([48, 8, 2], &speeds());
+        let fine = Run::new([96, 16, 4], &speeds());
+        rows_of(&fine, Some(&coarse))
     })
 }
 
-fn check(keep: impl Fn(&str) -> bool) {
-    let missed: Vec<_> = rows()
+fn check(rows: &Rows, keep: impl Fn(&str) -> bool) {
+    let missed: Vec<_> = rows
         .iter()
         .filter(|(name, v, lo, hi)| keep(name) && !(lo..=hi).contains(&v))
         .collect();
@@ -272,19 +292,29 @@ fn check(keep: impl Fn(&str) -> bool) {
 const S_MISSES: [&str; 2] = ["S1 1B", "S4 2T"];
 const M2_MISSES: [&str; 3] = ["M2 1T", "M2 3B", "M2 2T"];
 
+/// The fast control (addendum 4): the rows S2, S3, R and T with their limits on one mesh of 24 x 8 x 1 cells.
 #[test]
+fn the_measured_plate_of_nasa_tp_2304_on_a_coarse_mesh() {
+    let rows = rows_of(&Run::new([24, 8, 1], &speeds()), None);
+    check(&rows, |name| !S_MISSES.contains(&name));
+}
+
+#[test]
+#[ignore = "heavy (ADR 1490 addendum 4), 4 to 10 minutes: run once with --ignored; the coarse mesh covers the path"]
 fn the_measured_plate_of_nasa_tp_2304_at_rest_and_at_speed() {
-    check(|name| !S_MISSES.contains(&name) && !M2_MISSES.contains(&name));
+    check(registered(), |name| {
+        !S_MISSES.contains(&name) && !M2_MISSES.contains(&name)
+    });
 }
 
 #[test]
 #[ignore = "ADR 1490: S of 1B 2.219 against 2.16 +- 0.03 and of 2T 15.08 against 13.9 +- 0.1, registered run of 2026-12-24"]
 fn s1_and_s4_southwell_coefficients_of_1b_and_2t_known_miss() {
-    check(|name| S_MISSES.contains(&name));
+    check(registered(), |name| S_MISSES.contains(&name));
 }
 
 #[test]
 #[ignore = "ADR 1490: M2 of 1T 3.1e-3, 3B 9.1e-4 and 2T 3.3e-3 against 8.7e-4, 3.1e-4 and 2.8e-4, registered run of 2026-12-24"]
 fn m2_rest_ratios_between_the_meshes_known_miss() {
-    check(|name| M2_MISSES.contains(&name));
+    check(registered(), |name| M2_MISSES.contains(&name));
 }

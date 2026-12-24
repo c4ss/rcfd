@@ -250,3 +250,15 @@ The first run of the committed test at the tip (c2e88d573) **failed**, on S3 and
 where the library of X4 (geometric stiffness times 0.97) was newer than the unchanged sources of the branch, so cargo did not
 rebuild it; its numbers are those of X4 digit for digit. In an empty build folder the test passes (618 s) and every row equals the
 registered run. That run of amendment 1 came before the scratch copy existed. A mutation copy needs a build folder of its own.
+
+## Addendum 4: a fast control for the gate (2026-12-24, at the lead's request)
+
+The registered run takes about 10 minutes on the loaded machine. It is now an ignored heavy test with its rows and limits unchanged,
+`the_measured_plate_of_nasa_tp_2304_at_rest_and_at_speed`; the two known-miss records keep its meshes. The gate runs
+`the_measured_plate_of_nasa_tp_2304_on_a_coarse_mesh`: one mesh of 24 x 8 x 1 graded cells, the rows S2, S3, R1 to R4 and T1 to T14 **with the same limits**.
+Its values were known when it was written (the base of the sensitivity table in addendum 2), so it is a control and no new evidence.
+
+- It still guards: the centrifugal stiffening and the axis, root radius and set-up of the case, through `S` of 1T and 2B, the rest ratios and the
+  frequencies at speed. The committed mutation X1 and X4 (3 % less geometric stiffness) both fail it.
+- It does not guard: the convergence rows M1 and M2, and `S` of 1B and 2T (S1, S4), which are misses. A change that only moves those two is
+  seen by the heavy tests, or by the rows of ADR 1507.
