@@ -139,12 +139,22 @@ impl Checks {
 
 /// An overset solver at `pose` with the fields `u0`, `p0` and the options `o`.
 fn solver(
-    mut ov: Overset,
+    ov: Overset,
     pose: Pose,
     nu: f64,
     o: &Opts,
     fields: impl Fn(&Arc<FvGeometry>) -> (VectorField, ScalarField),
 ) -> OversetSolver {
+    try_solver(ov, pose, nu, o, fields).unwrap()
+}
+
+fn try_solver(
+    mut ov: Overset,
+    pose: Pose,
+    nu: f64,
+    o: &Opts,
+    fields: impl Fn(&Arc<FvGeometry>) -> (VectorField, ScalarField),
+) -> Result<OversetSolver, String> {
     if o.donors != DonorInterpolation::Linear {
         ov.set_donor_interpolation(o.donors);
     }
@@ -152,10 +162,10 @@ fn solver(
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let (u, p) = fields(&geom);
     let coupling = OversetCoupling { overset: ov, pose };
-    let mut s = OversetSolver::new(geom, u, p, settings(nu), o.mass, Some(coupling)).unwrap();
+    let mut s = OversetSolver::new(geom, u, p, settings(nu), o.mass, Some(coupling))?;
     (o.alter)(&mut s);
     s.set_own_frame_fringe_start(o.on);
-    s
+    Ok(s)
 }
 
 /// One step onto `pose`, with the changes of `o` between `prepare` and `advance`; adds to `r`.
@@ -474,11 +484,11 @@ fn a1_taylor_green_level_1_with_the_option_and_the_control() {
 }
 
 /// G1 at its start: a mesh one cell thick with ordinary patches in `z`, a uniform flow.
-fn g1() -> OversetSolver {
+fn g1() -> Result<OversetSolver, String> {
     let g = |n: usize, len: f64| box_mesh([n, n, 1], [len, len, 0.1], [Grading::Uniform; 3]).unwrap();
     let ov = overset(&g(24, 2.4), &g(14, 1.4), &OUTER_2D, 2);
     let o = opts(true, nothing);
-    solver(ov, lin_pose(Shear::L2, 0.0), 0.01, &o, |g| {
+    try_solver(ov, lin_pose(Shear::L2, 0.0), 0.01, &o, |g| {
         let mut u = VectorField::uniform("U", g, U2);
         for p in g.mesh.patches().to_vec() {
             if !p.name.starts_with("c_x") && !p.name.starts_with("c_y") {
@@ -489,23 +499,20 @@ fn g1() -> OversetSolver {
     })
 }
 
-/// B6c (ADR 1508 amendment 2): the donor weights cannot be made in a mesh one cell thick, and `prepare` says where. The
+/// B6c (ADR 1508 amendments 2, 3): the donor weights cannot be made in a mesh one cell thick, and the error says where. The
 /// count of donors without a gradient is checked in `overset.rs`, `b6d_a_donor_without_a_determined_gradient_is_counted`.
 #[test]
 fn b6c_a_mesh_one_cell_thick_is_refused_with_the_cell() {
-    let mut s = g1();
-    let e = (1..=STEPS)
-        .find_map(|k| s.step(DT, lin_pose(Shear::L2, k as f64 * DT), &[]).err())
-        .expect("refused");
+    let e = g1().err().expect("refused");
     println!("B6c: {e}");
     assert!(e.contains("fringe cell") && e.contains(" at ("), "{e}");
 }
 
 /// B6 as registered: a defective set-up, the mesh is refused (amendment 2).
 #[test]
-#[ignore = "record of a defective set-up, ADR 1508 amendment 2: B6 G1 is refused by prepare, degenerate stencil"]
+#[ignore = "record of a defective set-up, ADR 1508 amendment 2: B6 G1 is refused, degenerate stencil"]
 fn b6_registered_set_up_record() {
-    let mut s = g1();
+    let mut s = g1().unwrap();
     let o = opts(true, nothing);
     let exact = |_: Vec3| U2;
     let pose = |t: f64| lin_pose(Shear::L2, t);
