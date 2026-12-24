@@ -128,3 +128,43 @@ MU5: every state is urgent. MU6: every state is background, the answer too. Both
 If D5 does not bring T1b under its limits, D1 to D3 stand on their own and the result is `partial`.
 
 **A correction to the size**: further registrations 2, heavy runs 2.
+
+## Amendment 3 (2026-12-24, before the second run of T1 to T5 and T9)
+
+**The first run, as it came out.** Hosted run 51501659135 on fa7035f3c, 6 jobs, 20 pairs each, no launch failed. The slowest action of a launch, base to branch:
+
+| job | processor | median ms | ratio | 95th percentile ms | over 20 ms |
+|---|---|---|---|---|---|
+| 1 | EPYC 7763 | 38.0 to 5.0 | 0.131 | 68.3 to 21.2 | 16 to 2 |
+| 2 | EPYC 9V74 | 33.5 to 4.6 | 0.136 | 44.4 to 14.3 | 17 to 0 |
+| 3 | Xeon 8573C | 40.0 to 4.4 | 0.109 | 57.7 to 14.8 | 17 to 0 |
+| 4 | EPYC 7763 | 38.8 to 6.4 | 0.165 | 54.4 to 20.4 | 17 to 2 |
+| 5 | EPYC 9V45 | 22.2 to 2.3 | 0.104 | 36.6 to 14.9 | 13 to 0 |
+| 6 | EPYC 7763 | 36.2 to 4.9 | 0.135 | 45.3 to 10.3 | 15 to 0 |
+| all | | 34.8 to 4.8 | 0.137 | 59.1 to 16.1 | 95 to 4 |
+
+| check | measured | met |
+|---|---|---|
+| T1a | 0.104 to 0.165 | yes |
+| T1b | ratio 0.273; **16.1 ms against 10 ms** | ratio yes, **time no** |
+| T2 | 6 of 6 | yes |
+| T3 | `queue_case` -0.5 [-1.3, +0.2] ms, 15 of 120 pairs without a note; **`stop_run` +1.3 [-5.6, +9.0] ms** | `queue_case` yes, **`stop_run` no** |
+| T4 | median -0.1 [-0.3, +0.1] ms; 95th percentile -0.5 [-1.5, +0.5] ms | yes |
+| T5 | 0 files | yes |
+| T9 | -7.7 [-9.6, -5.8] ms | yes |
+
+By the decision rule this change is not proposed for merging.
+
+**Why T3 is missed.** The answer comes 20 ms sooner and is drawn no sooner: from received to shown `stop_run` takes 19 ms in the base, 40 ms on the branch and 15 ms with the feature off. The traces show React's render of the answer beginning right after the next frame. React starts a render through a `MessageChannel`, and that message is held like the port's. So the wait was only moved.
+
+**Why T1b is missed.** What is left in the traces before a late answer are single tasks of 5 to 12 ms (a key's handlers, a frame, the end of a background render) and garbage collections of 9 to 20 ms. No one of them is long enough to treat here.
+
+**D6.** An urgent state is drawn in the task that brings it (`flushSync`), so that no message of React's own is waited for. Background states stay as in D5.
+
+**The second run**, once: 6 fresh jobs exactly as the first, all checks and limits as registered, on the branch with D1 to D6. The first run's misses stay on record. No limit is changed, T1b's 10 ms neither, although D6 is not expected to reach it (estimate 15 ms). Its miss gives `partial` by the rule; it does not touch merging, which hangs on T3 and T4.
+
+Reported and not judged: from the key that confirms a cancel or a stop to the second frame after it, which D6 may lengthen by the render it moves before the frame.
+
+MU7: an urgent state is not drawn in its own task. The unit test of D5 is changed with the code it reads; it is of this item.
+
+**A correction to the size**: further registrations 3, heavy runs 3.
