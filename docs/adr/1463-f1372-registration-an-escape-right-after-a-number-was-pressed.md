@@ -62,3 +62,24 @@ Decision: `done` if Q1 to Q8 are met. If Q1 does not fail on the base, the cause
 ## Not covered
 
 Keys other than Escape pressed in the window; other overlays of the Studio (lists, menus), whose focus is React Aria's own; a number without a subject, whose press opens nothing and leaves a token for ten frames, as Ctrl+I does today.
+
+## Amendment 1 (2026-12-24, before any change of the application and before any counted run)
+
+**The first try of Q1 did not force the order.** On the base FO1 and FO2 stopped at their own first assertion: in the microtask after the popover was mounted the dialog had the focus already. FO3 passed. By the decision rule the work stopped here for this amendment.
+
+**What a probe showed.** It noted each click, mount and change of focus in four openings on the base. In three, React drew the popover and ran the dialog's effect in one go. In one, the popover was there, the root was `inert` and the number still had the focus; the dialog took it 1.4 ms later. The state of the failed CI run is the second kind. React runs such an effect either at once or in a task of its own, and ADR 1460 found that Chromium holds such tasks after a key press until the next frame. So the cause stands, but the microtask after the mount is not always in the window.
+
+**The order is now forced in two ways:**
+
+- *Late focus* (FO1 with Enter, FO2 with a click): the page's `focus()` of the popover's dialog, and of nothing else, is put off by one task. In that task the Escape comes first and then the focus, if the dialog is still there. This is the second kind above, every time. The case asserts that at the Escape the popover is there and the focus is not in it.
+- *Keys in a row* (FO5): the click and the Escape are sent in one task, as a held page gets them. The case asserts that no popover is there at the Escape.
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Q1 | cause: FO1, FO2 and FO5 against the base's sources | each fails with the popover open after Escape, not at the assertion of the order | above | all fail | none | code verification |
+| Q2, Q3 | as registered, 10 times each, with the late focus | as registered | as registered | 10 of 10 | none | code verification |
+| Q9 | FO5, 10 times | as Q2 | as Q2 | 10 of 10 | none | code verification |
+
+All other checks stay as registered. If one of the three does not fail on the base as said, the work stops again.
+
+**A correction to the size**: further registrations 1.
