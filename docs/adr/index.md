@@ -1478,7 +1478,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1451](1451-f1367-registration-the-studio-says-that-a-run-diverged.md) | F-1367 registration: the Studio says that a run diverged | REGISTERED | 2026-12-24 | 1 |  |
 | [1452](1452-f1368-registration-spring-wall-on-a-turning-face-and-under-oblique-waves-on-a-moving-mesh.md) | F-1368 registration: the mass-spring-damper wall on a turning face and under oblique waves on a moving mesh | REGISTERED | 2026-12-24 | 1 |  |
 | [1456](1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md) | F-1369 registration: the lists of sessions and runs say diverged | REGISTERED | 2026-12-24 | 1 |  |
-| [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 1 |  |
+| [1460](1460-f1370-registration-run-control-answer.md) | F-1370 registration: the answer to a run control reaches the page without waiting for a frame | REGISTERED | 2026-12-24 | 2 |  |
 | [1461](1461-f1371-registration-the-gates-format-step-in-batches.md) | F-1371 registration: the gate's format step in batches | REGISTERED | 2026-12-24 | 1 |  |
 | [1463](1463-f1372-registration-an-escape-right-after-a-number-was-pressed.md) | F-1372 registration: an Escape right after a number was pressed | REGISTERED | 2026-12-24 | 1 |  |
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 |  |
