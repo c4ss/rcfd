@@ -1166,7 +1166,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1457](1457-f857-registration-linux-values-of-the-default-fan01-meshes.md) | F-857 registration: Linux values of the default FAN-01 meshes | REGISTERED | 2026-12-24 | 1 | F-857 | todo |
 | [1459](1459-f1212-registration-a-shards-machine-speed-from-its-clippy-step.md) | F-1212 registration: a shard's machine speed from its clippy step | REGISTERED | 2026-12-24 | 3 | F-1212 | todo |
 
-## Records with no item in the file name (315)
+## Records with no item in the file name (316)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1484,4 +1484,5 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 |  |
 | [1466](1466-f1375-registration-an-offset-seam-mesh-and-the-last-digit.md) | F-1375 registration: an offset-seam fan mesh that does not depend on the last digit of its inputs | REGISTERED | 2026-12-24 | 1 |  |
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 |  |
+| [1468](1468-f1377-registration-the-stl-surface-that-gives-no-mesh-on-linux.md) | F-1377 registration: the STL surface that gives no tet mesh on Linux | REGISTERED | 2026-12-24 | 1 |  |
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 |  |
