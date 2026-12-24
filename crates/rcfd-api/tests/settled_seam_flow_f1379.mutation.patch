@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test settled_seam_flow_f1379 p1_the_two_cases_differ_in_the_construction_only
+diff --git a/crates/rcfd-api/tests/settled_seam_flow_f1379.rs b/crates/rcfd-api/tests/settled_seam_flow_f1379.rs
+index 357046b15..f578d6fa5 100644
+--- a/crates/rcfd-api/tests/settled_seam_flow_f1379.rs
++++ b/crates/rcfd-api/tests/settled_seam_flow_f1379.rs
+@@ -61,7 +61,7 @@ impl Run<'_> {
+         let f = ComputerFan::rom_reference().axial_fan(0, 0.03, 0.04);
+         let list = |get: fn(&Station) -> f64| -> Vec<f64> { f.stations.iter().map(get).collect() };
+         let mut keys = json!({
+-            "topology": "c_grid", "c_grid_construction": self.construction,
++            "topology": "c_grid", "c_grid_construction": TODAY,
+             "n_blades": f.n_blades, "r_hub": f.r_hub, "r_tip": f.r_tip, "tip_clearance": f.tip_clearance,
+             "axial_extent": f.axial_extent, "z_le_root": f.z_le_root,
+             "station_radius": list(|s| s.radius), "station_chord": list(|s| s.chord),
