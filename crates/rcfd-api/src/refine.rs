@@ -86,7 +86,8 @@ impl Refinement {
 }
 
 /// The refinement of `case`'s generator mesh by `factor` (2 only), or the reason it is refused. The mesh is built once
-/// for its cell count (`max_cells`, when given, refuses a larger one before anything else).
+/// for its cell count (`max_cells`, when given, refuses a larger one: before the build where the cells can be counted first,
+/// F-1365, ADR 1448 D1).
 pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Result<Refinement, Refusal> {
     if !FACTORS.contains(&factor) {
         return Err(Refusal::Factor(format!(
@@ -155,6 +156,15 @@ pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Res
     if !diags.is_empty() {
         return Err(Refusal::Invalid(diags));
     }
+    let over = |cells: u64| match max_cells.filter(|l| cells > *l) {
+        Some(l) => Err(Refusal::Refused(format!(
+            "the mesh has {cells} cells, more than the limit {l}"
+        ))),
+        None => Ok(()),
+    };
+    if max_cells.is_some() && crate::mesh_exclude::zones(case).is_empty() {
+        crate::mesh_preview::cell_estimate(case).map_or(Ok(()), over)?;
+    }
     let mesh = if planar {
         crate::sim::planar_sliding_mesh(case)
     } else {
@@ -162,11 +172,7 @@ pub fn count_refinement(case: &Case, factor: u64, max_cells: Option<u64>) -> Res
     }
     .map_err(Refusal::Invalid)?;
     let cells = mesh.n_cells() as u64;
-    if let Some(l) = max_cells.filter(|l| cells > *l) {
-        return Err(Refusal::Refused(format!(
-            "the mesh has {cells} cells, more than the limit {l}"
-        )));
-    }
+    over(cells)?;
     let two_d = !keys.contains(&"nz");
     let cells_after = cells.saturating_mul(if two_d {
         factor * factor

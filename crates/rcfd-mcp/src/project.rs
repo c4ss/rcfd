@@ -700,6 +700,12 @@ impl ProjectTools {
         self
     }
 
+    /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
+    pub fn with_max_cells(mut self, max_cells: usize) -> Self {
+        self.ws = self.ws.with_max_cells(max_cells);
+        self
+    }
+
     /// Canonical project root.
     pub fn root(&self) -> &Path {
         self.ws.root()

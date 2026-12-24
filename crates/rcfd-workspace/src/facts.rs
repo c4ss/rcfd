@@ -102,7 +102,8 @@ impl Workspace {
         if let Some(b) = rcfd_api::built::of(&case) {
             return self.refine_built_mesh((&rel, &path), &case, &b, factor, base, reason);
         }
-        let r = refine::count_refinement(&case, factor, None).map_err(|e| refine_error(&rel, e))?;
+        let limit = (self.max_cells != usize::MAX).then_some(self.max_cells as u64);
+        let r = refine::count_refinement(&case, factor, limit).map_err(|e| refine_error(&rel, e))?;
         let mut edit = json!({"path": rel, "base_hash": base, "set": r.set()});
         if let Some(why) = reason {
             edit["reason"] = json!(why);

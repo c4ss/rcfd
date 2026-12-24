@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1448",
+  "item": "F-1365",
+  "base": "b69b25816d6ee7896ac6f20a785e35b58b477778",
+  "status": "done",
+  "note": "ADR 1448, 2026-12-24, done: mesh.partition, mesh.inflate, mesh.refine and run.check, and the project tools check_case_mesh, preview_mesh, edit_case, refine_case_mesh and build_mesh (also verify), refuse a mesh over max_cells by its count before it is built, with both numbers in the message; the project tools now have the server's --max-cells. mesh.inflate also judges its result before building it; mesh.refine builds no refined mesh and still answers with over_limit. 132 replies and 23 files at or below the limit equal those of before in every byte. The solid families of build_mesh have no cell limit by design, and a mesh whose cells cannot be counted first is built as before.",
+  "follow_ups": []
+}

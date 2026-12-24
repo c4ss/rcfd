@@ -223,6 +223,28 @@ fn case_key(p: &str) -> String {
     }
 }
 
+/// The cells of the mesh `build_mesh` makes of a flow family with `params`, before it is built (F-1365, ADR 1448 D1). None
+/// for the solid families, which have elements and no cell limit (D6), and for parameters the family refuses.
+fn cells_of(name: &str, params: &Map<String, Value>) -> Option<u64> {
+    if let Some(f) = registry::family(name) {
+        return registry::cells(f, params);
+    }
+    if fan::is_family(name) {
+        return fan::cells(params);
+    }
+    let fam = family(name)?;
+    let mut mesh = params.clone();
+    if !mesh.keys().all(|k| fam.params.contains(&k.as_str())) {
+        return None;
+    }
+    mesh.insert("source".into(), json!("generator"));
+    mesh.insert("generator".into(), json!(fam.generator));
+    // `nu` gives a layer height, not a count
+    mesh.remove("nu");
+    let case = Case::from_json(&json!({ "mesh": Value::Object(mesh) })).ok()?;
+    rcfd_api::mesh_preview::mesh_cells(&case)
+}
+
 /// D2 to D4: check the family and the parameters, build the mesh by the generator, materialise the parameters, make
 /// the recipe and the native file's bytes.
 pub fn build_family(name: &str, params: &Map<String, Value>) -> Result<Built, Vec<Refusal>> {
@@ -481,6 +503,7 @@ impl Workspace {
         if let Some(f) = solid::family(fam) {
             return self.build_solid(f, params, reason, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path));
         }
+        self.within_limit("build_mesh", cells_of(fam, params))?;
         let built = match registry::family(fam) {
             Some(f) => registry::build(f, params),
             None if fan::is_family(fam) => fan::build(params),
@@ -598,6 +621,7 @@ impl Workspace {
         if let Some(rebuilt) = solid::rebuilt(&fam, &values, &recipe)? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
+        self.within_limit("build_mesh: verify", cells_of(&fam, &values))?;
         if let Some(rebuilt) = registry::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }

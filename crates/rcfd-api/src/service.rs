@@ -755,6 +755,7 @@ impl Service {
                     .filter_map(|k| p.get(*k).map(|v| (k.to_string(), v.clone())))
                     .collect();
                 let case = crate::decomp::with_overrides(&case, &over).map_err(RpcError::validation)?;
+                self.within_limit(crate::mesh_preview::mesh_cells(&case))?;
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
                 let report = crate::decomp::run(&case, &mesh).map_err(RpcError::validation)?;
                 let with_parts = p.get("with_parts").and_then(Value::as_bool).unwrap_or(false);
@@ -764,8 +765,10 @@ impl Service {
                 let s = self.session(p)?;
                 let case = lock(&s.inner).case.clone();
                 self.check_case_paths(&case)?;
+                self.within_limit(crate::mesh_preview::mesh_cells(&case))?;
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
                 let req = crate::inflate::InflateRequest::from_json(p).map_err(|e| RpcError::params(e.to_string()))?;
+                self.within_limit(crate::inflate::cells_after(&mesh, &req))?;
                 crate::inflate::inflate(&mesh, &req)
                     .map(|(_, doc)| doc)
                     .map_err(|e| RpcError::params(e.to_string()))
@@ -1247,6 +1250,12 @@ impl Service {
                     Case::load_with(&path, self.cfg.root.as_deref()).map_err(RpcError::validation)?
                 };
                 self.check_case_paths(&case)?;
+                // F-1365 (ADR 1448 D2): 1004, not an event; a case with faulty settings builds nothing
+                if case.semantic_errors().is_empty() {
+                    if let Some(m) = crate::mesh_preview::run_over_limit(&case, self.cfg.max_cells) {
+                        return Err(RpcError::new(code::LIMIT, m));
+                    }
+                }
                 let (code, ev) = runctl::check_only(&case);
                 Ok(json!({"ok": code == runctl::exit::OK, "exit_code": code, "event": ev}))
             }
@@ -1275,6 +1284,14 @@ impl Service {
                 code::METHOD_NOT_FOUND,
                 format!("unknown method '{other}'"),
             )),
+        }
+    }
+
+    /// 1004 for a mesh of `cells` cells over `max_cells` (F-1365, ADR 1448 D1); a mesh without a count passes.
+    fn within_limit(&self, cells: Option<u64>) -> Rpc<()> {
+        match cells.and_then(|n| crate::mesh_preview::over_limit(n, self.cfg.max_cells)) {
+            Some(m) => Err(RpcError::new(code::LIMIT, m)),
+            None => Ok(()),
         }
     }
 

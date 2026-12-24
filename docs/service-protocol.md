@@ -106,7 +106,8 @@ All session methods take `session`.
 - `session.create | list | close`
 - `settings.get {path?}`, `settings.set {path, value, base_value?, base_hash?}`, `settings.remove {path, base_value?, base_hash?}` (delete a named entry such as `boundaries.lid`; journaled), `settings.validate`. With `base_value` (the value last read at `path`, null for absent) or `base_hash` (the `case_hash` of `journal.get`), the change is made only when the session still holds it, else 1007 (compare-and-set, ADR 0736); without either, the call answers as before
 - `mesh.check`: quality report and patch list; 1004 for a mesh over `max_cells` whose cells can be counted before it is built
-  (ADR 1443). `settings.validate` builds nothing for such a case either and gives `ok: false` with the limit as a diagnostic at `mesh`
+  (ADR 1443); so do `mesh.partition`, `mesh.inflate` (also for its result, before that is built), `mesh.refine` and `run.check`
+  (ADR 1448). `settings.validate` builds nothing for such a case either and gives `ok: false` with the limit as a diagnostic at `mesh`
 - `run.initialize | start {max_steps?} | pause | resume | stop | step {count?} | status | wait {timeout_ms?}`
 - `monitors.get {names?, since?}` (JSON format `rcfd-monitors` v1; `names` and `since` are applied before the document is built and on the line protocol the reply is written without an intermediate JSON tree, so the last 100 samples of four series at 1e5 samples cost 0.3 ms instead of 21 ms, ADR 0353; the bytes of the reply did not change), `reports.get`
 - `report.export {format: html|csv|json, path?}`
