@@ -87,7 +87,8 @@ test.beforeAll(async () => {
     saved[k] = (globalThis as Record<string, unknown>)[k];
     (globalThis as Record<string, unknown>)[k] = v;
   }
-  reg = await import('../../src/renderer/provenance/registry.js');
+  // a query of its own, as KK6: other specs of this worker import the registry, and it adds its listeners once
+  reg = (await import('../../src/renderer/provenance/registry.ts?f1372' as string)) as Registry;
   for (const n of ['A', 'B', 'C'] as const) {
     entries[n] = { el: () => nums[n] as unknown as HTMLElement, key: null, open: () => asked.push(n) };
     reg.addTrigger(entries[n]);
