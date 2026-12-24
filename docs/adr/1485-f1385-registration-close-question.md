@@ -70,3 +70,10 @@ In W3 the page is alive, so it asks by its own panel. The third way is thereby c
 **CQ5, new.** A case whose changes cannot be read, because the engine refuses, fails or has not answered within 5 s, is listed in the page's panel as "changes could not be read", and the panel asks as for a change not saved. `unknown` is answered only when the page cannot even list the open cases, or when its question fails; then the main process asks (CQ1).
 
 **Q6, new.** (a) The page does not answer and the engine does not either: the system's dialog opens within 6 s of the close and says that the changes could not be read. (b) The page is alive and the engine does not answer: the page's panel opens within 7 s and says so, for the window and for `Close project`; nothing is closed before a choice. (c) The page answers `unknown`: the system's dialog opens within 3 s. The second mutation of Q10 takes the listing out: Q6b fails.
+
+## Amendment 2 (2026-12-24, after the first hosted run and before the second)
+
+Hosted run 51574452894: every check passed on Windows. On Ubuntu Q1 to Q4 passed, and Q5 stopped in the test's own preparation: after `forcefullyCrashRenderer()` the renderer wrote "Crashing because hung", and the main process had no `render-process-gone` within the 2 minutes of the test. Q6 to Q9 did not run there.
+
+- Q5 now ends the renderer's process with SIGKILL. Its limits are unchanged.
+- **Q5b, new:** the crash as in the first form, without waiting for the event. The dialog opens within 6 s of the close, by whichever way the main process learns of it, and names the change; `Close and lose them` ends the application within 10 s.

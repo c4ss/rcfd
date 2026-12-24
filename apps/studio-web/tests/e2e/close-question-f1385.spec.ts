@@ -162,6 +162,7 @@ const freeAt = (page: Page) => page.evaluate(() => (window as unknown as { __fre
 function ended(ms: number): Promise<number | null> {
   const p = studio!.app.process();
   const t0 = Date.now();
+  const closed = new Promise<void>((known) => studio!.app.once('close', () => known()));
   return new Promise((done) => {
     const late = setTimeout(() => {
       p.kill('SIGKILL');
@@ -169,7 +170,9 @@ function ended(ms: number): Promise<number | null> {
     }, ms);
     p.once('exit', () => {
       clearTimeout(late);
-      done(Date.now() - t0);
+      const took = Date.now() - t0;
+      // Playwright learns of the end a little later; a test over before that fails in its trace
+      void Promise.race([closed, wait(5000)]).then(() => done(took));
     });
   });
 }
@@ -307,7 +310,7 @@ test('Q5: a page that has crashed: the system asks, and Load the window again br
   await studio!.app.evaluate(async ({ BrowserWindow }) => {
     const c = BrowserWindow.getAllWindows()[0]!.webContents;
     const gone = new Promise((r) => c.once('render-process-gone', r));
-    c.forcefullyCrashRenderer();
+    process.kill(c.getOSProcessId(), 'SIGKILL');
     await gone;
   });
   const t = await closeWindow();
@@ -323,6 +326,24 @@ test('Q5: a page that has crashed: the system asks, and Load the window again br
     );
   await expect.poll(listed, { timeout: 30_000 }).toContain('physics.nu');
   expect(await windows()).toBe(1);
+  expect(file()).toBe(before);
+});
+
+test('Q5: a crash the main process may not have been told of: the system asks all the same, and the window can be closed', async () => {
+  await edited('0.044');
+  const before = file();
+  // on hosted Ubuntu the event of this crash had not come after 2 min
+  await studio!.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.forcefullyCrashRenderer());
+  const t = await closeWindow();
+  const b = await box(1);
+  console.log(`Q5: asked ${b.at - t} ms after the close: ${b.message}`);
+  expect(b.at - t).toBeLessThanOrEqual(6000);
+  expect(b.detail).toContain(LISTED);
+  const end = ended(30_000);
+  await choose('Close and lose them');
+  const ms = await end;
+  expect(ms).not.toBe(null);
+  expect(ms!).toBeLessThanOrEqual(10_000);
   expect(file()).toBe(before);
 });
 
@@ -414,7 +435,7 @@ test('Q8: no case open and a page that never answers again: no question, and the
 });
 
 test('Q9: the dialog of the system itself opens on the window and is taken away when the page asks, 5 times', async () => {
-  test.skip(process.env['RCFD_TEST_SYSTEM_DIALOG'] !== '1', 'opens a dialog on the screen: RCFD_TEST_SYSTEM_DIALOG=1');
+  test.skip(process.env['RCFD_TEST_SYSTEM_DIALOG'] !== '1', 'ADR 1485: it opens a dialog on the screen; run with RCFD_TEST_SYSTEM_DIALOG=1');
   const page = await edited('0.043');
   // the system's own, behind a function that notes its calls (the Studio opens none in test mode otherwise)
   await studio!.app.evaluate(({ dialog }) => {
