@@ -240,16 +240,33 @@ def caught_by(text, cmd, out, again):
     return "the test program ended without naming a failed test"
 
 
+# Cargo could not replace a program that still runs: a run that an earlier patch's failed test left behind (ADR 1518, amendment 5).
+HELD = re.compile(r"^error: failed to (?:remove|link or copy) [^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*\(os error (?:5|32)\)", re.M)
+HELD_WAITS = (15, 30, 60, 120, 120)  # seconds; such a run ends by itself
+
+
+def unheld(cmd, cwd, sleep=None):
+    """The command's result; run again after each of HELD_WAITS while its build cannot replace a program that still runs."""
+    got = pm.sh(cmd, cwd, capture=True)
+    for wait in HELD_WAITS:
+        if not got[0] or not HELD.search(got[2].replace("\r\n", "\n")):
+            break
+        print(f"pr_check: a program of an earlier test still runs and holds its file; again in {wait} s", flush=True)
+        (sleep or time.sleep)(wait)
+        got = pm.sh(cmd, cwd, capture=True)
+    return got
+
+
 def run_command(cmd, cwd):
     """A patch's command, its output kept. The tests of rcfd-mcp and rcfd-runner start the programs beside their own, which
     `cargo test -p` does not build: they are built first, from the patched tree; without them the tests fail whatever
     the patch does (ADR 1518, amendment 4)."""
     if re.search(r"\bcargo test\b.*\s-p\s+rcfd-(?:mcp|runner)\s", cmd):
         where = re.search(r"\s--target-dir\s+\S+", cmd)
-        built = pm.sh("cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp" + (where[0] if where else ""), cwd, capture=True)
+        built = unheld("cargo build --release -p rcfd-cli -p rcfd-runner -p rcfd-mcp" + (where[0] if where else ""), cwd)
         if built[0]:
             return built
-    return pm.sh(cmd, cwd, capture=True)
+    return unheld(cmd, cwd)
 
 
 def mutations(root, patches, run=run_command):
