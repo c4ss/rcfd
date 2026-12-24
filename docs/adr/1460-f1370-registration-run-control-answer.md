@@ -72,3 +72,20 @@ The service, case, run, provenance and data ports, whose messages are held in th
 ## Further registrations
 
 One is expected, if a limit or the method needs a correction.
+
+## Amendment 1 (2026-12-24, before any counted run)
+
+The lead asked, having read the registration, for two more things to be shown. So far there is the code of D1 to D3 with its spec, and one hosted smoke run of the measuring script was started, which counts for nothing.
+
+**Only the project's own page gets the messages.** Today a port is handed over only to a page of ours (`isAppUrl` of the window's address) and dies with that page. `webContents.send` goes to the window's main frame, whatever page is there. So the same check is now made for every message: if the window is gone or its page is not ours, nothing is sent and the line is closed. The number (D2) covers the page before a reload.
+
+**Order.** The main process sends nothing over the project port any more, so there is one way and one order. Requests still go the other way over the port. Between the project port and the other ports (service, case, run, provenance, data) no order was ever given, and none is given now.
+
+| check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T7a: messages of the project channel that reach a second window, and a frame inside a window, while the Studio's own page gets its state and reply; control: one sent to that second window on purpose | 0 and 0; control 1 in its main frame, 0 in the inner frame | the lead | 0 | 0 | code verification |
+| T7b: messages sent once the window's address is not ours | 0 | the lead | 0 | 0 | code verification |
+| T8a: messages of the main process on the project port itself | 0 | the lead | 0 | 0 | code verification |
+| T8b: 200 requests sent at once right after a key press: the order in which the page gets states and replies against the order in which the main process said them | the same | the lead | the same | 0 | code verification |
+
+MU4, for T7b: the check of the address is left out.
