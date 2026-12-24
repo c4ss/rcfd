@@ -69,6 +69,9 @@ pub struct LinearOptions {
     /// whenever the coarsest factorisation interchanges rows at a step `k >= 1` (ADR 0369); the flag exists so that the
     /// records of ADR 0363 and ADR 0369 can be reproduced. It is not a key of the case schema. Default `false`.
     pub amg_coarse_lu_interleaved: bool,
+    /// F-1386 (ADR 1492): that AMG leaves the rows whose diagonal outweighs their connections out of its coarser levels
+    /// ([`crate::amg::AmgSettings::dominant_rows_out`]). It is not a key of the case schema. Default `false`.
+    pub amg_dominant_rows_out: bool,
 }
 
 impl LinearOptions {
@@ -77,6 +80,7 @@ impl LinearOptions {
     pub fn amg_settings(&self) -> crate::amg::AmgSettings {
         crate::amg::AmgSettings {
             coarse_lu_interchanges_first: !self.amg_coarse_lu_interleaved,
+            dominant_rows_out: self.amg_dominant_rows_out,
             ..crate::amg::AmgSettings::default()
         }
     }
