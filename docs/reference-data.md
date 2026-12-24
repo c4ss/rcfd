@@ -2894,3 +2894,14 @@ Recorded 2026-12-24 for [ADR 1481](adr/1481-f1280-registration-near-wall-treatme
 | y+ 30, set-up T: standard -4.01 / -3.19 %, scalable -3.84 / -3.01 %, non-equilibrium -4.18 / -3.29 % | computed | `keps_plate_f1280.rs` |
 | y+ 30, set-up of ADR 0015: standard -6.15 / -4.42 %, scalable -4.01 / -3.10 %, non-equilibrium -6.16 / -4.43 % | computed | `keps_plate_f1280.rs` |
 | y+ 1: scalable -4.56 / -3.13 %, enhanced with exact epsilon rows -0.38 / -1.13 % | computed | `near_wall_catalogue.rs`, `keps_plate_f1280.rs` |
+
+
+## F-1238 HDF5 files written by the HDF5 library (ADR 1491)
+
+Recorded 2026-12-24 for [ADR 1491](adr/1491-f1238-registration-hdf5-fill-value-lands-and-is-checked-against-files-of-the-library.md). Written on this project's machine by `crates/rcfd-io/tests/data/gen_hdf5_fill_samples.py` with h5py 3.16.0 and HDF5 2.0.0 (the package `h5py` of the Python Package Index), by public functions only. The content is this project's own.
+
+| Item | Status | Source |
+|---|---|---|
+| `hdf5_fill_oldest.h5`, 8,496 bytes, superblock 0, SHA-256 `f53d3cd6000640a1f9b8519dea3b0f8470120962b0a63f2f025b5385f16b7537` | computed | h5py, `libver="earliest"` |
+| `hdf5_fill_newest.h5`, 6,398 bytes, superblock 3, SHA-256 `c77a60841f97c1c5374a251f948bdfdb4960003e78b1b7d2c26932998704ea2b` | computed | h5py, `libver="latest"` |
+| A data set without storage whose fill value is marked undefined: the library gives an error, no values | computed | the same library, ADR 1491 addendum 1 |

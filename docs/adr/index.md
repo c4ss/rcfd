@@ -731,7 +731,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1096](1096-f1129-registration-large-mesh-benchmark-set.md) | F-1129 registration: a large-mesh benchmark set of three cases, its digests and its 1, 4 and 16-thread times | REGISTERED | 2026-12-16 | 1 | F-1129 | done |
 | [1099](1099-f1132-registration-owner-run-kernels-with-32-bit-indices.md) | F-1132 registration: owner-run IC0 and LDU kernels with 32-bit indices, bit-preserving | REGISTERED | 2026-12-16 | 3 | F-1132 | partial |
 
-## Meshing and mesh formats (51)
+## Meshing and mesh formats (53)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -778,6 +778,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1257](1257-f1090-registration-landing-of-the-2d-block-families-on-main.md) | F-1090 registration: landing the 2-D block families of build_mesh on today's main | REGISTERED | 2026-12-21 | 4 | F-1090 | done |
 | [1343](1343-f1099-registration-refine-coarse-pre-solve-and-cell-estimates-from-the-build-recipe.md) | F-1099 registration: refine_case_mesh, the coarse pre-solve and the cell estimates of a built mesh from its recipe | REGISTERED | 2026-12-22 | 2 | F-1099 | partial |
 | [1344](1344-f1285-registration-coarse-pre-solve-for-pipe-sweep.md) | F-1285 registration: the coarse pre-solve for pipe_sweep, on the generator path and on a built pipe | REGISTERED | 2026-12-22 | 2 | F-1285 | done |
+| [1345](1345-f1238-registration-hdf5-fill-value-of-unallocated-contiguous-storage.md) | F-1238 registration: the HDF5 reader gives the fill value of unallocated contiguous storage | REGISTERED | 2026-12-22 | 1 | F-1238 | todo |
 | [1365](1365-f1266-registration-capped-span-cells-of-the-h-slit-fan-passage.md) | F-1266 registration: capped span cells bring the default h_slit fan passage inside the quality limits | REGISTERED | 2026-12-22 | 2 | F-1266 | done |
 | [1367](1367-f1267-registration-c-grid-fan-passage-angle-and-its-lower-bound.md) | F-1267 registration: the opt-in that brings the C-grid fan passages below 70 degrees exists already, and the lower bound on a 120 mm fan | REGISTERED | 2026-12-22 | 4 | F-1267 | done |
 | [1368](1368-f1300-registration-fan-passage-seams-that-match-with-an-offset.md) | F-1300 registration: fan passage seams that match with an offset along the seam | REGISTERED | 2026-12-22 | 2 | F-1300 | done |
@@ -786,6 +787,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1417](1417-f1319-registration-counts-for-the-offset-seam-fan-passage.md) | F-1319 registration: counts for the offset-seam fan passage | REGISTERED | 2026-12-23 | 1 | F-1319 | todo |
 | [1458](1458-f325-registration-linux-fingerprints-of-the-f306-inputs.md) | F-325 registration: Linux fingerprints of the F-306 inputs | REGISTERED | 2026-12-24 | 1 | F-306 | done |
 | [1458](1458-f325-registration-linux-fingerprints-of-the-f306-inputs.md) | F-325 registration: Linux fingerprints of the F-306 inputs | REGISTERED | 2026-12-24 | 1 | F-325 | todo |
+| [1491](1491-f1238-registration-hdf5-fill-value-lands-and-is-checked-against-files-of-the-library.md) | F-1238 registration: the fill value of ADR 1345 lands on today's base and is checked against files that the HDF5 library wrote | REGISTERED | 2026-12-24 | 2 | F-1238 | todo |
 
 ## Post-processing and output (4)
 
