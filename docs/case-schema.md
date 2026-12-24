@@ -1739,6 +1739,8 @@ only the energy equation sees the solids. Located errors:
 * `solver.p_ref_cell`: reference cell inside a solid, closed domain; set a fluid cell explicitly because the default is cell 0
 * `solids.<name>.zone`: a closed fluid region split by solids, or a fluid region without an open boundary
 * `boundaries.<patch>.velocity`: non-zero prescribed flux through the boundary face of a solid cell
+* `sources.<name>.type` and `mixing_plane.enabled`: an MRF zone or a mixing plane with `transient_coupled` together with solids
+  ([ADR 1348](adr/1348-f1275-registration-solids-with-the-coupled-algorithm-start-again.md))
 
 Still diagnosed with a located error: turbulence models, rheology, user functions, momentum sources, lumped components,
 radiation, property laws, `bc_kind` conditions, zone sources, `solver.bulk_velocity`, `solver.non_orthogonal_correctors`,

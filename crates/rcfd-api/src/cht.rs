@@ -77,7 +77,7 @@ pub fn enabled(case: &Case) -> bool {
 pub fn solids_schema() -> Schema {
     Schema::named(
         Schema::object()
-            .doc("A solid cell zone with its own conductivity, density and specific heat (conjugate heat transfer, ADR 0024). Needs energy.enabled and solver.frozen_flow = true")
+            .doc("A solid cell zone with its own conductivity, density and specific heat (conjugate heat transfer, ADR 0024). Needs energy.enabled, and solver.frozen_flow = true or solver.algorithm = coupled")
             .field(
                 "zone",
                 Schema::enumeration("unset", &["unset", "all", "box", "cell_zone", "register"])
@@ -276,6 +276,21 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             out.push(d(
                 "solver.frozen_flow",
                 "solid zones need either solver.frozen_flow = true (prescribed flow, ADR 0024 D5) or solver.algorithm = \"coupled\" (solved flow with the solid cells excluded, ADR 0029); the segregated algorithms do not solve a flow next to solid zones",
+            ));
+        }
+    }
+    // F-126 (ADR 1109) gives the coupled algorithm MRF zones and the mixing plane; neither knows the solid cells (ADR 1348 D3)
+    if !solids.is_empty() && solved_coupled {
+        for n in crate::sources::names(case) {
+            out.push(d(
+                format!("sources.{n}.type"),
+                "a momentum source cannot be combined with solid zones in a flow solved by solver.algorithm = \"coupled\" (ADR 1348)",
+            ));
+        }
+        if crate::mixing_run::enabled(case) {
+            out.push(d(
+                "mixing_plane.enabled",
+                "the mixing plane cannot be combined with solid zones in a flow solved by solver.algorithm = \"coupled\" (ADR 1348)",
             ));
         }
     }

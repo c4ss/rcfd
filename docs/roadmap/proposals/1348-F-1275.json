@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1348",
+  "item": "F-1275",
+  "base": "744161af5ad7bebf16824f7774a68820580244a8",
+  "status": "done",
+  "note": "ADR 1348, 2026-12-22, done: a case with solids in a flow solved by the coupled algorithm has no error in validate_case and starts through start_run; the three cases of coupled_cht that were refused run to finished, the cavity with Nu 1.1183 against 1.118 (2.8e-4, limit 2 %). 14 seeded cases the engine refuses stay refused at their keys (4 segregated ones keep VC101, SV001 and VC240). New: solids with an MRF zone or a mixing plane on the coupled algorithm are refused at their own key, also in library calls and live sessions, where they ran unchecked; no existing test or repository case uses either. Reports of 516 case files keep their bytes; 5 of 5 mutations caught. Held for the maintainer: lines 309 and 310 of feature_registry_f1108.rs, whose one test fails until they are replaced.",
+  "follow_ups": []
+}
