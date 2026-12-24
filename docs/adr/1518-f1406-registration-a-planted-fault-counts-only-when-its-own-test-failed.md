@@ -128,3 +128,14 @@ same target folder and with the patch applied; when that build fails, its output
 | --- | --- | --- | --- | --- | --- | --- |
 | J8 | the build comes first for these two crates and no other, in the command's target folder; its failure ends the patch | as stated | this amendment | as stated | exact | code verification |
 | G2 | one hosted run of the patches of these two crates whose tests need the programs | each caught by its named test, no output with "missing" programs | the brief's goal | not known | n.a. | code verification |
+
+## Addendum 2 (2026-12-24): the hosted run of amendment 4
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| G2 | each caught by its named test, no missing program | run 51617712802, 38 patches of rcfd-mcp and rcfd-runner: 38 caught, no output names a missing program; each panic was read and shows the planted fault | yes |
+| J8 | as stated | runs with the next self-test job | open |
+
+Among the 38 are `cancel_f1281`, which now fails by name, and the 7 patches listed in amendment 4. One of the 38 was a copy of
+`export_view_f1006_u3.mutation.patch` with `replace('\\', "/")`: the patch on main has one backslash there and never compiled. With the
+second one the test fails as it should. The file on main changes only on the maintainer's word.
