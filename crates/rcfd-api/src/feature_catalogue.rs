@@ -182,7 +182,7 @@ pub const MAX_LIMIT: usize = 100;
 pub const PAGE_BUDGET: usize = 36_000;
 
 /// The schemas of a case kind.
-fn roots(case: &str) -> Vec<Schema> {
+pub(crate) fn roots(case: &str) -> Vec<Schema> {
     match case {
         "flow" => vec![crate::schema::case_schema()],
         "solid" => vec![
@@ -202,7 +202,7 @@ fn field<'a>(s: &'a Schema, name: &str) -> Option<&'a Schema> {
 }
 
 /// The schema node at a dotted path; `{name}` (or any segment) steps into a named collection.
-fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
+pub(crate) fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
     let segs: Vec<&str> = path.split('.').collect();
     let root = roots.iter().find(|r| field(r, segs[0]).is_some())?;
     let mut s = root;
@@ -216,7 +216,7 @@ fn node<'a>(roots: &'a [Schema], path: &str) -> Option<&'a Schema> {
     Some(s)
 }
 
-fn allowed(s: &Schema) -> Option<&Vec<String>> {
+pub(crate) fn allowed(s: &Schema) -> Option<&Vec<String>> {
     match &s.kind {
         Kind::Enum { allowed, .. } => Some(allowed),
         _ => None,

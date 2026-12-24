@@ -23,6 +23,7 @@ pub mod exprs;
 pub mod facts;
 pub mod fan_case;
 pub mod feature_catalogue;
+pub mod feature_toggle;
 pub mod features;
 pub mod fieldstore;
 pub mod fmi;
