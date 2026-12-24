@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1479",
+  "item": "F-1228",
+  "base": "4d2d2e795ce124f7380249493316058a13764a33",
+  "status": "partial",
+  "note": "ADR 1479, 2026-12-24, partial. Cause located: the pressure coupling uses the mean of the three momentum diagonals, and the side planes of a thin wedge raise one of them 1149 times (2 degrees) and 47 times (10 degrees). Opt-in VdSettings::per_component_rau, default off with equal bits, gives each velocity component its own diagonal: both wedges stay finite for 200 steps of 0.01 s, largest Courant number 0.040, error of the axial velocity 0.8 % and 0.3 %; nr 16 also stays finite. With the option on and only the face coefficients averaged again, both wedges diverge at steps 4 and 3. A flat layer as thin as the axis cell diverges too, so the wedge shape is not needed. Library only, no case key; not available with gravity. This covers the variable-density part of F-1234.",
+  "gap": "Two checks on the unrepaired solver are missed as registered: flux through the closed planes over the inflow is 8.8e-12 and more (limit 1e-14), and at 2 degrees the temperature moves at step 5 (limit 1e-6). Both are measured on a flow that has already run away; on the bounded flow with the option both are met over 200 steps. The registered rule asks for both and also says that such a miss does not change the verdict; the strict reading is taken.",
+  "follow_ups": []
+}
