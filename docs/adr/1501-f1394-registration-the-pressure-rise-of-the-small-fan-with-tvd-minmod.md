@@ -107,3 +107,7 @@ Validation; the default fan; another point or outlet; the room (F-1374); runs in
 ## Open questions
 
 None.
+
+## Amendment 1 (2026-12-24, before any run): the order of the runs
+
+The registration names no order. By the lead's word `B/T*` and `B/U*` start first, then `K/T` and `K/T*`; limits, lengths and the meaning of the outcomes stay as they are.
