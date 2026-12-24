@@ -68,8 +68,16 @@ fn channel() -> Mesh {
     Mesh::from_cell_faces(points, &cells, &specs).unwrap()
 }
 
-/// Settled nuTilde/nu of the wall cell in the middle of the channel whose fixed linear profile has `y_plus` there.
+/// Settled nuTilde/nu of the wall cell in the middle of the channel whose fixed linear profile has `y_plus` there. The far side has
+/// a zero gradient of nuTilde.
 fn wall_cell(y_plus: f64) -> f64 {
+    let (chi, largest) = settle(y_plus, false);
+    assert!(largest < 1e5, "y+ {y_plus}: nuTilde/nu up to {largest:.3e}");
+    chi
+}
+
+/// nuTilde/nu of the wall cell and the largest one; `first_set_up` fixes nuTilde at 50 nu on the far side (ADR 1530, amendment 1).
+fn settle(y_plus: f64, first_set_up: bool) -> (f64, f64) {
     let geom = Arc::new(FvGeometry::new(Arc::new(channel())).unwrap());
     let y1 = 0.5 * HEIGHT / N.1 as f64;
     let u1 = y_plus * NU / y1 * SpaldingLaw::default().u_plus(y_plus);
@@ -83,27 +91,34 @@ fn wall_cell(y_plus: f64) -> f64 {
     }
     let phi = vec![0.0; geom.mesh.owner().len()];
     let mut m = SpalartAllmaras::new(geom.clone(), NU, &["ymin"], 50.0 * NU).unwrap();
-    m.nutilde
-        .set_bc(&geom, "ymax", Box::new(FixedValue::scalar(50.0 * NU)))
-        .unwrap();
+    if first_set_up {
+        m.nutilde
+            .set_bc(&geom, "ymax", Box::new(FixedValue::scalar(50.0 * NU)))
+            .unwrap();
+    }
     m.destruction = SaDestruction::Newton;
     m.solver.tol_abs = 1e-30;
     m.solver.tol_rel = 1e-12;
     let mut sweeps = 0;
-    while sweeps < 5000 {
+    let mut change = f64::INFINITY;
+    while sweeps < 5000 && change >= 1e-10 {
         sweeps += 1;
-        if m.update(&u, &phi) < 1e-10 {
-            break;
-        }
+        let old = m.nutilde.values.clone();
+        m.update(&u, &phi);
+        // of nuTilde itself: the eddy viscosity is capped, so its change also vanishes when nuTilde runs away
+        change = (m.nutilde.values.iter().zip(&old))
+            .map(|(a, b)| ((a - b) / b).abs())
+            .fold(0.0, f64::max);
     }
     let c = N.0 / 2;
+    let largest = m.nutilde.values.iter().fold(0f64, |a, &b| a.max(b)) / NU;
     println!(
-        "y+ {y_plus:.6} (model {:.9}): {sweeps} sweeps, nuTilde/nu {:.9}",
+        "y+ {y_plus:.6} (model {:.9}): {sweeps} sweeps, nuTilde/nu {:.9}, largest {largest:.4e}",
         m.y_plus()[c],
         m.nutilde.values[c] / NU
     );
-    assert!(sweeps < 5000, "y+ {y_plus}: not settled");
-    m.nutilde.values[c] / NU
+    assert!(change < 1e-10, "y+ {y_plus}: not settled, change {change:.3e}");
+    (m.nutilde.values[c] / NU, largest)
 }
 
 /// Relative difference of the settled wall-cell nuTilde of the two sides of `y_plus`, and the value above it.
@@ -139,4 +154,13 @@ fn f3_above_it_the_cell_has_the_value_of_the_law() {
     let got = wall_cell(y_plus);
     println!("F3: {got:.9} against {want:.9}");
     assert!((got / want - 1.0).abs() <= 1e-6, "F3: {got} against {want}");
+}
+
+/// The set-up registered first: nuTilde runs away to about 1e8 nu, and F2 and F3 miss.
+#[test]
+#[ignore = "ADR 1530 known miss: the first set-up of F1 to F3, corrected by amendment 1"]
+fn first_set_up_known_miss() {
+    let (below, above) = (settle(4.5 * (1.0 - EPS), true), settle(4.5 * (1.0 + EPS), true));
+    let d = (above.0 / below.0 - 1.0).abs();
+    assert!(d <= 1e-4, "F2 at 4.5: {d:.3e}, largest nuTilde/nu {:.3e}", above.1);
 }

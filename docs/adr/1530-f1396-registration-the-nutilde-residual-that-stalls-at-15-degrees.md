@@ -95,3 +95,16 @@ F1's channel is the one of ADR 1484's C9 with a linear velocity profile, no conv
 **No repair here.** A repair would change where a wall cell is fixed. As an opt-in it needs a case key and so an edit of the schema golden, and it needs a choice between a hysteresis, whose answer depends on the path, and a continuous passage, which changes the converged solution in every cell near y+ 5. That is not small. It is proposed as a follow-up; E1 is made to inform it.
 
 **Not covered.** Other angles, meshes and models. The cycles of `lagged`. Whether the lift that ADR 0760 records at 15 degrees should count as converged. The accuracy of either state of the switch.
+
+## Amendment 1 (2026-12-24, before the corrected run of F1 to F3)
+
+The hosted run 51634006371 gave G0 to G5, X1 and X2 (addendum 1) and a defective set-up of the channel of F1 to F3. In every one of its runs nuTilde grew to about 1e8 nu. F2 missed its limit (3.7e-4 around y+ 4.5) and F3 too; F1 met its limit (0.101), but on a state that means nothing, and the failures of V1 and V2 rest on the same state.
+
+The likely cause is the far side. The linear profile keeps the full shear over the whole height, for which the model wants nuTilde of the order of S kappa^2 d^2, about 2000 nu there. The registered value of 50 nu forces a steep fall in the last cell. There the explicit cb2 term sees the gradient, while the diffusivity of the boundary face is formed with the small fixed value and lets little out. The runs counted as settled because the change is measured on the eddy viscosity, which the model caps at 1e5 nu.
+
+The corrected set-up, with every limit unchanged:
+
+1. The far side has a zero gradient of nuTilde, as in ADR 1484's C9.
+2. A run has settled when the largest relative change of **nuTilde** in one sweep is below 1e-10, within 5000 sweeps. The largest nuTilde must lie below 1e5 nu.
+
+The old set-up stays as the ignored record `first_set_up_known_miss`. V1 and V2 are judged again on the corrected tests.
