@@ -40,11 +40,7 @@ fn isentropic(a: f64) -> [f64; 3] {
         u -= f / df;
     }
     let ratio = (h0 - 0.5 * u * u) / (h0 - 0.5 * U * U);
-    [
-        P * ratio.powf(G / (G - 1.0)),
-        u,
-        RHO * ratio.powf(1.0 / (G - 1.0)),
-    ]
+    [P * ratio.powf(G / (G - 1.0)), u, RHO * ratio.powf(1.0 / (G - 1.0))]
 }
 
 /// Largest relative error of `(p, u, rho)` over the faces.

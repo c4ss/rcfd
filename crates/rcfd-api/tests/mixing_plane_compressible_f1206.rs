@@ -125,9 +125,16 @@ fn side(sim: &Simulation, up: bool) -> Vec<([f64; 5], [f64; 2])> {
     let states = solver.plane_face_states().unwrap();
     let (mx, g) = (sim.mixing().unwrap(), &solver.geom);
     let mut out = vec![([0.0; 5], [f64::MAX, f64::MIN]); mx.plane().n_bands()];
-    let (faces, sign) = if up { (mx.up_faces(), 1.0) } else { (mx.dn_faces(), -1.0) };
+    let (faces, sign) = if up {
+        (mx.up_faces(), 1.0)
+    } else {
+        (mx.dn_faces(), -1.0)
+    };
     for &f in faces {
-        let (s, x) = (vec3::scale(g.mesh.face_area_vectors()[f], sign), g.mesh.face_centres()[f]);
+        let (s, x) = (
+            vec3::scale(g.mesh.face_area_vectors()[f], sign),
+            g.mesh.face_centres()[f],
+        );
         let q = states[f - g.n_internal].unwrap();
         let m = q.rho * vec3::dot(q.u, s);
         let r = x[0].hypot(x[1]);
@@ -227,7 +234,11 @@ fn r1_refusals() {
         println!("R1 {what}: {:?}", hit.map(|d| &d.message));
         assert!(hit.is_some(), "R1 {what}: {errs:?}");
     };
-    refused("no key", base.replace("\ncompressible = true", ""), "mixing_plane.enabled");
+    refused(
+        "no key",
+        base.replace("\ncompressible = true", ""),
+        "mixing_plane.enabled",
+    );
     refused(
         "transient",
         base.replace("mode = \"steady\"", "mode = \"transient\"")
@@ -283,7 +294,8 @@ fn r2_the_registry_fires_where_the_check_refuses() {
                 if let Some(k) = key {
                     plane["compressible"] = json!(k);
                 }
-                let seed = json!({"solver": {"algorithm": algorithm}, "compressible": {"mode": mode}, "mixing_plane": plane});
+                let seed =
+                    json!({"solver": {"algorithm": algorithm}, "compressible": {"mode": mode}, "mixing_plane": plane});
                 let case = Case {
                     tree: SettingsTree::from_json(rcfd_api::schema::case_schema(), &seed).unwrap(),
                     base_dir: ".".into(),
@@ -314,7 +326,11 @@ fn k1_the_key_changes_nothing_elsewhere() {
         );
         parse(&t)
     };
-    let (none, off, on) = (steady(""), steady("compressible = false\n"), steady("compressible = true\n"));
+    let (none, off, on) = (
+        steady(""),
+        steady("compressible = false\n"),
+        steady("compressible = true\n"),
+    );
     assert_eq!(none.tree.content_hash(), off.tree.content_hash(), "K1 hash");
     assert_eq!(none.to_toml(), off.to_toml(), "K1 text");
     assert_ne!(none.tree.content_hash(), on.tree.content_hash(), "K1 hash with the key");
@@ -322,7 +338,12 @@ fn k1_the_key_changes_nothing_elsewhere() {
         let mut sim = Simulation::new(case).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(sim.run(30), 30);
         let s = sim.simple_solver().unwrap();
-        s.u.values.iter().flatten().chain(&s.p.values).map(|x| x.to_bits()).collect()
+        s.u.values
+            .iter()
+            .flatten()
+            .chain(&s.p.values)
+            .map(|x| x.to_bits())
+            .collect()
     };
     let (a, b) = (bits(&none), bits(&on));
     println!("K1: {} values after 30 SIMPLEC iterations, equal: {}", a.len(), a == b);

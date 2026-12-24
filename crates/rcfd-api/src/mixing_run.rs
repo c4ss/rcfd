@@ -393,7 +393,11 @@ impl MixingRun {
         let (plane, gamma, ni) = (&self.plane, solver.gas.gamma, solver.geom.n_internal);
         let first = gas.q.is_empty();
         // the solver's own face states; before the first exchange the upstream cells
-        let states = if first { Vec::new() } else { solver.plane_face_states().map_err(wrap)? };
+        let states = if first {
+            Vec::new()
+        } else {
+            solver.plane_face_states().map_err(wrap)?
+        };
         let cells = if first { solver.primitives() } else { Vec::new() };
         let own = solver.geom.mesh.owner();
         let donors = |faces: &[usize], side: &[ReceiverFace]| -> Vec<GasFace> {
