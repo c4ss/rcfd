@@ -19,6 +19,8 @@
 //!
 //! [`build_refinable_offset_seam_mesh`] (F-1347, ADR 1422; `"offset_seam_refinable"`) is the same topology with four changes,
 //! after which the largest angle no longer grows as the mesh is refined.
+//! [`build_settled_offset_seam_mesh`] (F-1375, ADR 1466; `"offset_seam_settled"`) is that one with Newton's method at the end of
+//! every master layer, after which the mesh no longer hangs on the last digits of its inputs.
 
 use crate::fan::{AxialFan, FanError, Side, Station};
 use crate::fan_cgrid::{capped_cells, graded_two_sided, CGridSpec};
@@ -42,6 +44,10 @@ const MASTERS: usize = 5;
 const WAKE_GROWTH: f64 = 1.3;
 /// Exponent of the weight `max(1, rows / distance)` near the seam's upstream end (ADR 1422 D2).
 const CORNER_WEIGHT: f64 = 0.5;
+/// Steps of Newton's method in one layer; from an open layer it takes about ten (ADR 1466 D1).
+const NEWTON_STEPS: usize = 200;
+/// A Newton step [pitches] from which rounding may have been reached.
+const NEWTON_NEAR: f64 = 1e-8;
 
 /// The angle [deg] against the normal of the channel at which a walk from blade to blade must go, when the lines leave and
 /// arrive `offset` apart along the chord (ADR 1368): `atan(|P sin g - D| / (P cos g))`. Without an offset it is the stagger.
@@ -359,6 +365,258 @@ fn minimise(cells: &[Shape], x: &mut Vec<P2>, free: &[[bool; 2]], pitch: f64, ep
     }
 }
 
+/// The cells and unknowns of a master layer.
+struct Layer {
+    cells: Vec<Shape>,
+    x: Vec<P2>,
+    free: Vec<[bool; 2]>,
+    pitch: f64,
+}
+
+/// The smallest corner of the cells that count: twice the area of the triangle it spans.
+fn least_corner(cells: &[Shape], x: &[P2], pitch: f64) -> f64 {
+    cells.iter().filter(|q| q.counts).fold(f64::INFINITY, |m, q| {
+        let p = corners(q, x, pitch);
+        (0..4).fold(m, |m, k| {
+            m.min(cross(sub(p[(k + 1) % 4], p[k]), sub(p[(k + 3) % 4], p[k])))
+        })
+    })
+}
+
+/// The place of every node in an order in which nodes that share a cell stand close together (Cuthill and McKee, from an end
+/// of the layer), and the largest distance of two such places.
+fn narrow_order(cells: &[Shape], n: usize) -> (Vec<usize>, usize) {
+    let mut near = vec![Vec::new(); n];
+    for q in cells {
+        for (a, _) in q.at {
+            near[a].extend(q.at.iter().map(|b| b.0).filter(|b| *b != a));
+        }
+    }
+    for l in &mut near {
+        l.sort_unstable();
+        l.dedup();
+    }
+    let walk = |from: usize| -> Vec<usize> {
+        let mut seen = vec![false; n];
+        seen[from] = true;
+        let mut order = vec![from];
+        let mut at = 0;
+        while at < order.len() {
+            let mut next: Vec<usize> = near[order[at]].iter().copied().filter(|m| !seen[*m]).collect();
+            next.sort_by_key(|m| (near[*m].len(), *m));
+            next.iter().for_each(|m| seen[*m] = true);
+            order.extend(next);
+            at += 1;
+        }
+        order
+    };
+    let end = |from: usize| *walk(from).last().expect("a node");
+    let order = walk(end(end(0)));
+    // all blocks of a layer hang together
+    assert_eq!(order.len(), n, "offset_seam: a node without a cell");
+    let mut place = vec![0; n];
+    order.iter().enumerate().for_each(|(p, m)| place[*m] = p);
+    let width = near.iter().enumerate().fold(0, |w, (a, l)| {
+        l.iter().fold(w, |w, b| w.max(place[a].abs_diff(place[*b])))
+    });
+    (place, width)
+}
+
+/// A symmetric matrix by its lower band: `band` entries a row, the diagonal last.
+#[derive(Clone)]
+struct Band {
+    size: usize,
+    band: usize,
+    m: Vec<f64>,
+}
+
+impl Band {
+    fn at(&self, row: usize, column: usize) -> usize {
+        (row + 1) * self.band - 1 - (row - column)
+    }
+
+    /// The first column of a row.
+    fn first(&self, row: usize) -> usize {
+        (row + 1).saturating_sub(self.band)
+    }
+
+    /// The Cholesky factor in place; false where the matrix is not positive definite.
+    fn factor(&mut self) -> bool {
+        for u in 0..self.size {
+            for v in self.first(u)..=u {
+                let from = self.first(u).max(self.first(v));
+                let (a, b, d) = (self.at(u, from), self.at(v, from), v - from);
+                let s: f64 = self.m[a..a + d].iter().zip(&self.m[b..b + d]).map(|(x, y)| x * y).sum();
+                let value = self.m[a + d] - s;
+                self.m[a + d] = if v < u {
+                    value / self.m[b + d]
+                } else if value > 0.0 {
+                    value.sqrt()
+                } else {
+                    return false;
+                };
+            }
+        }
+        true
+    }
+
+    /// Solves with the factor.
+    fn solve(&self, x: &mut [f64]) {
+        for u in 0..self.size {
+            let (from, end) = (self.first(u), self.at(u, u));
+            let s: f64 = self.m[self.at(u, from)..end]
+                .iter()
+                .zip(&x[from..u])
+                .map(|(l, x)| l * x)
+                .sum();
+            x[u] = (x[u] - s) / self.m[end];
+        }
+        for u in (0..self.size).rev() {
+            x[u] /= self.m[self.at(u, u)];
+            for v in self.first(u)..u {
+                x[v] -= self.m[self.at(u, v)] * x[u];
+            }
+        }
+    }
+}
+
+/// The second derivatives of one corner of [`energy`] without `eps` by `(a_z, a_s, b_z, b_s)`, its two sides.
+fn corner_hessian(a: P2, b: P2, r: f64, weight: f64) -> [[f64; 4]; 4] {
+    let d = cross(a, b);
+    let top = 0.5 * ((a[0] * a[0] + a[1] * a[1]) / r + (b[0] * b[0] + b[1] * b[1]) * r);
+    let mu = top / d;
+    // `weight mu^3` by the numerator `top` and the determinant `d`
+    let s = 3.0 * weight * mu / (d * d);
+    let (by_top, by_d) = (s * top, -s * top * mu);
+    let (top_top, top_d, d_d) = (2.0 * s, -3.0 * s * mu, 4.0 * s * mu * mu);
+    let (gt, gd) = ([a[0] / r, a[1] / r, b[0] * r, b[1] * r], [b[1], -b[0], -a[1], a[0]]);
+    let mut h = [[0.0; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            h[i][j] = top_top * gt[i] * gt[j] + top_d * (gt[i] * gd[j] + gd[i] * gt[j]) + d_d * gd[i] * gd[j];
+        }
+        h[i][i] += by_top * if i < 2 { 1.0 / r } else { r };
+    }
+    for (i, j, v) in [(0, 3, by_d), (1, 2, -by_d)] {
+        h[i][j] += v;
+        h[j][i] += v;
+    }
+    h
+}
+
+impl Layer {
+    fn least_corner(&self) -> f64 {
+        least_corner(&self.cells, &self.x, self.pitch)
+    }
+
+    fn minimise(&mut self, eps: f64, iterations: usize, tol: f64) {
+        minimise(&self.cells, &mut self.x, &self.free, self.pitch, eps, iterations, tol);
+    }
+
+    /// The second derivatives of the energy without `eps`; a held coordinate has a row of its own.
+    fn hessian(&self, row: &dyn Fn(usize, usize) -> usize, band: usize) -> Band {
+        let size = 2 * self.x.len();
+        let mut h = Band {
+            size,
+            band,
+            m: vec![0.0; size * band],
+        };
+        for q in self.cells.iter().filter(|q| q.counts) {
+            let p = corners(q, &self.x, self.pitch);
+            for k in 0..4 {
+                let (k1, k3) = ((k + 1) % 4, (k + 3) % 4);
+                let r = if k % 2 == 0 { q.ratio } else { 1.0 / q.ratio };
+                let c = corner_hessian(sub(p[k1], p[k]), sub(p[k3], p[k]), r, q.weight);
+                // each side is a corner less the corner `k`
+                let parts = [(k1, 0, 1.0), (k3, 2, 1.0), (k, 0, -1.0), (k, 2, -1.0)].map(|(k, i, w)| (q.at[k].0, i, w));
+                for ((na, i, wa), (nb, j, wb)) in parts.iter().flat_map(|a| parts.iter().map(move |b| (*a, *b))) {
+                    for (c0, c1) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                        let (u, v) = (row(na, c0), row(nb, c1));
+                        if v <= u && self.free[na][c0] && self.free[nb][c1] {
+                            let at = h.at(u, v);
+                            h.m[at] += wa * wb * c[i + c0][j + c1];
+                        }
+                    }
+                }
+            }
+        }
+        for (n, f) in self.free.iter().enumerate() {
+            for c in 0..2 {
+                if !f[c] {
+                    let at = h.at(row(n, c), row(n, c));
+                    h.m[at] = 1.0;
+                }
+            }
+        }
+        h
+    }
+
+    /// Newton's method on the energy without `eps`, from an open layer, until a step no longer gets smaller (ADR 1466 D1). The
+    /// layer then lies at the minimum to rounding, whichever way led to its start. False if it does not get there.
+    fn settle(&mut self) -> bool {
+        let n = self.x.len();
+        let (place, width) = narrow_order(&self.cells, n);
+        let row = |n: usize, c: usize| 2 * place[n] + c;
+        let mut g = vec![[0.0; 2]; n];
+        let mut e = energy(&self.cells, &self.x, self.pitch, 0.0, &mut g);
+        let (mut lift, mut before) = (0.0_f64, f64::INFINITY);
+        for _ in 0..NEWTON_STEPS {
+            let h = self.hessian(&row, 2 * width + 2);
+            // a matrix that is not positive definite gets a larger diagonal
+            let l = loop {
+                let mut l = h.clone();
+                for u in 0..l.size {
+                    let at = l.at(u, u);
+                    l.m[at] *= 1.0 + lift;
+                }
+                if l.factor() {
+                    break l;
+                }
+                lift = (10.0 * lift).max(1e-6);
+                if lift > 1e6 {
+                    return false;
+                }
+            };
+            let mut step = vec![0.0; 2 * n];
+            for (a, f) in self.free.iter().enumerate() {
+                for c in 0..2 {
+                    step[row(a, c)] = if f[c] { -g[a][c] } else { 0.0 };
+                }
+            }
+            l.solve(&mut step);
+            let largest = step.iter().fold(0.0_f64, |m, v| m.max(v.abs())) / self.pitch;
+            if lift == 0.0 && largest < NEWTON_NEAR && largest >= 0.5 * before {
+                return true;
+            }
+            let mut t = 1.0;
+            loop {
+                let x: Vec<P2> = (0..n)
+                    .map(|a| axpy(self.x[a], t, [step[row(a, 0)], step[row(a, 1)]]))
+                    .collect();
+                if least_corner(&self.cells, &x, self.pitch) > 0.0 {
+                    let en = energy(&self.cells, &x, self.pitch, 0.0, &mut g);
+                    // so near the minimum the energy no longer sees a step
+                    if en < e || largest < 1e-6 {
+                        (self.x, e) = (x, en);
+                        break;
+                    }
+                }
+                t *= 0.5;
+                if t < 1e-18 {
+                    return false;
+                }
+            }
+            before = if lift == 0.0 && t == 1.0 {
+                largest
+            } else {
+                f64::INFINITY
+            };
+            lift = if lift > 1e-6 { 0.1 * lift } else { 0.0 };
+        }
+        false
+    }
+}
+
 /// What is fixed over the whole passage.
 struct Passage<'a> {
     fan: &'a AxialFan,
@@ -371,6 +629,8 @@ struct Passage<'a> {
     xs: Vec<f64>,
     /// The construction of ADR 1422.
     refinable: bool,
+    /// Its layers end with Newton's method (ADR 1466).
+    settled: bool,
 }
 
 /// The outline of the C block at one radius: its wall nodes and what follows from them.
@@ -512,8 +772,8 @@ impl Passage<'_> {
         Ok(us)
     }
 
-    /// The nodes of a master layer, one row of cells for the wall stack; `from` is a layer to start from.
-    fn master(&self, b: &Blocks, r: f64, from: Option<&[P2]>) -> Result<Vec<P2>, FanError> {
+    /// A master layer before its nodes are placed, one row of cells for the wall stack; `from` is a layer to start from.
+    fn layer(&self, b: &Blocks, r: f64, from: Option<&[P2]>) -> Result<Layer, FanError> {
         let t = &self.t;
         let (h, ni, nw, rows) = (t.h(), t.ni(), t.nw, 1 + t.nf());
         let o = self.outline(r);
@@ -625,40 +885,38 @@ impl Passage<'_> {
                 }
             })
             .collect();
-        let least_area = |x: &[P2]| {
-            cells.iter().fold(f64::INFINITY, |m, q| {
-                let p = corners(q, x, pitch);
-                m.min(0.5 * cross(sub(p[2], p[0]), sub(p[3], p[1])))
-            })
-        };
-        let least_corner = |x: &[P2]| {
-            cells.iter().filter(|q| q.counts).fold(f64::INFINITY, |m, q| {
-                let p = corners(q, x, pitch);
-                (0..4).fold(m, |m, k| {
-                    m.min(cross(sub(p[(k + 1) % 4], p[k]), sub(p[(k + 3) % 4], p[k])))
-                })
-            })
-        };
+        Ok(Layer { cells, x, free, pitch })
+    }
+
+    /// The nodes of a master layer.
+    fn master(&self, b: &Blocks, r: f64, from: Option<&[P2]>) -> Result<Vec<P2>, FanError> {
+        let bad = |m: String| FanError::new("c_grid_construction", m);
+        let mut l = self.layer(b, r, from)?;
+        let least_area = l.cells.iter().fold(f64::INFINITY, |m, q| {
+            let p = corners(q, &l.x, l.pitch);
+            m.min(0.5 * cross(sub(p[2], p[0]), sub(p[3], p[1])))
+        });
         // first with a determinant that stays positive, until nothing is folded; then the energy itself
-        let mut eps = (0.3 * (pitch / 60.0).powi(2)).max(-2.0 * least_area(&x));
+        let mut eps = (0.3 * (l.pitch / 60.0).powi(2)).max(-2.0 * least_area);
         let mut open = false;
         for _ in 0..60 {
-            minimise(&cells, &mut x, &free, pitch, eps, 150, 1e-6);
+            l.minimise(eps, 150, 1e-6);
             // a layer that has only just opened stops the minimiser at once (ADR 1422 D4)
-            open = least_corner(&x) > if self.refinable { eps } else { 0.0 };
+            open = l.least_corner() > if self.refinable { eps } else { 0.0 };
             if open {
                 break;
             }
             eps *= 0.6;
         }
         if !open {
-            return Err(FanError::new(
-                "c_grid_construction",
-                format!("offset_seam: the cells of the layer at r = {r:.5} m stay folded with these counts; change n_nose, n_side or n_chord"),
-            ));
+            return Err(bad(format!("offset_seam: the cells of the layer at r = {r:.5} m stay folded with these counts; change n_nose, n_side or n_chord")));
         }
-        minimise(&cells, &mut x, &free, pitch, 1e-30, 3000, 1e-9);
-        Ok(x)
+        if !self.settled {
+            l.minimise(1e-30, 3000, 1e-9);
+        } else if !l.settle() {
+            return Err(bad(format!("offset_seam_settled: the nodes of the layer at r = {r:.5} m do not come to rest with these counts; change n_nose, n_side or n_chord")));
+        }
+        Ok(l.x)
     }
 }
 
@@ -744,6 +1002,7 @@ fn passage<'a>(fan: &'a AxialFan, spec: &CGridSpec) -> Result<Passage<'a>, Vec<F
         dl: (0..spec.n_bl).map(|q| h1 * spec.growth.powi(q as i32)).sum(),
         xs: chord_stations(spec.n_chord),
         refinable: false,
+        settled: false,
     })
 }
 
@@ -769,6 +1028,15 @@ pub fn offset_seam_cells(fan: &AxialFan, spec: &CGridSpec) -> Option<usize> {
 pub fn build_refinable_offset_seam_mesh(fan: &AxialFan, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>> {
     let mut p = passage(fan, spec)?;
     p.refinable = true;
+    p.t.us = p.choose_offset().map_err(|e| vec![e])?;
+    build(&p, spec)
+}
+
+/// Build the passage of [`build_refinable_offset_seam_mesh`] with every master layer at the minimum of its energy to rounding
+/// (F-1375, ADR 1466), so that the last digits of the inputs, and with them the operating system, do not change the mesh.
+pub fn build_settled_offset_seam_mesh(fan: &AxialFan, spec: &CGridSpec) -> Result<OffsetSeamMesh, Vec<FanError>> {
+    let mut p = passage(fan, spec)?;
+    (p.refinable, p.settled) = (true, true);
     p.t.us = p.choose_offset().map_err(|e| vec![e])?;
     build(&p, spec)
 }
@@ -1127,5 +1395,67 @@ fn fill_c_block(
             layer[to[i][nb + j]] = on_line(&line[1..], &arc, s);
         }
         layer[to[i][nb + nf]] = line[nf + 1];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fan_design::ComputerFan;
+
+    /// D2 of ADR 1466: which step of a master layer makes a last digit grow, and which end forgets it.
+    #[test]
+    fn a_last_digit_grows_in_the_passes_and_only_newton_forgets_it() {
+        let spec = CGridSpec {
+            n_up: 10,
+            n_chord: 21,
+            n_down: 14,
+            n_side: 10,
+            n_nose: 3,
+            n_core: 1,
+            n_span: 21,
+            n_gap: 8,
+            n_bl: 3,
+            growth: 1.2,
+            first_cell: FirstCell::Height(7.07e-5),
+            front_gap: 0.3,
+            include_blade: true,
+        };
+        // the tip layer after one pass, after the last pass, and after each of the two ends
+        let states = |k: f64| -> [Vec<P2>; 4] {
+            let mut fan = ComputerFan::default().axial_fan(0, 0.03, 0.04);
+            fan.stations.iter_mut().for_each(|s| s.stagger *= 1.0 + k * 2.3e-16);
+            let mut p = passage(&fan, &spec).unwrap();
+            p.refinable = true;
+            p.t.us = p.choose_offset().unwrap();
+            let blocks = Blocks::new(&p.t, 1 + p.t.nf(), true);
+            let mut l = p.layer(&blocks, fan.r_tip, None).unwrap();
+            let mut eps = 0.3 * (l.pitch / 60.0).powi(2);
+            l.minimise(eps, 150, 1e-6);
+            let first = l.x.clone();
+            while l.least_corner() <= eps {
+                eps *= 0.6;
+                l.minimise(eps, 150, 1e-6);
+            }
+            let open = l.x.clone();
+            l.minimise(1e-30, 3000, 1e-9);
+            let today = std::mem::replace(&mut l.x, open.clone());
+            assert!(l.settle());
+            [first, open, today, l.x].map(|x| x.iter().map(|q| [q[0] / l.pitch, q[1] / l.pitch]).collect())
+        };
+        let (a, b) = (states(0.0), states(1.0));
+        let far = |i: usize| {
+            a[i].iter()
+                .zip(&b[i])
+                .fold(0.0_f64, |m, (a, b)| m.max(len(sub(*a, *b))))
+        };
+        let d = [0, 1, 2, 3].map(far);
+        println!(
+            "D2: distance over the pitch after one pass {:.1e}, the last {:.1e}, today's end {:.1e}, Newton's method {:.1e}",
+            d[0], d[1], d[2], d[3]
+        );
+        assert!(d[0] >= 1e-10, "D2: the passes, {d:?}");
+        assert!(d[2] >= 1e-9, "D2: today's end, {d:?}");
+        assert!(d[3] <= 1e-12, "D2: Newton's method, {d:?}");
     }
 }

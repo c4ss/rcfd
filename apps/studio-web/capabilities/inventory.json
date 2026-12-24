@@ -811,7 +811,7 @@
     {"id":"case:mesh.exclude.zones","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:mesh.exit_height","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.axial_extent","kind":"case_key","source":"settings.schema","type":"number"},
-    {"id":"case:mesh.fan.c_grid_construction","kind":"case_key","source":"settings.schema","type":"string","enum":["pursuit","smoothed","camber_seam","camber_seam_h","offset_seam","offset_seam_refinable"]},
+    {"id":"case:mesh.fan.c_grid_construction","kind":"case_key","source":"settings.schema","type":"string","enum":["pursuit","smoothed","camber_seam","camber_seam_h","offset_seam","offset_seam_refinable","offset_seam_settled"]},
     {"id":"case:mesh.fan.c_grid_grading","kind":"case_key","source":"settings.schema","type":"string","enum":["capped","radial_geometric","wake_geometric","radial_wake_geometric"]},
     {"id":"case:mesh.fan.camber_pos","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:mesh.fan.family","kind":"case_key","source":"settings.schema","type":"string","enum":["naca4","circular_arc"]},
