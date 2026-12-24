@@ -49,6 +49,8 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "conditions_f1257",
     "conditions_f1289",
     "conditions_f1293",
+    "widened_f1413",
+    "conditions_f1413",
 ];
 
 /// The validation statuses (the roadmap's).
@@ -457,6 +459,8 @@ impl FeatureRegistry {
         merge_group_conditions(&doc, "conditions_f1257", "F-1111", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1289", "F-1111", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1293", "F-1111", &mut features)?;
+        widen_requirements(&doc, "widened_f1413", &mut features)?;
+        merge_group_conditions(&doc, "conditions_f1413", "F-1110", &mut features)?;
         Ok(FeatureRegistry { features, not_features })
     }
 
@@ -1036,12 +1040,37 @@ fn merge_group_conditions(doc: &Value, key: &str, group: &str, features: &mut [F
     Ok(())
 }
 
+/// Widen requirements of the registry (ADR 1531 D4): each entry `{"id", "or"}` of the optional top-level list
+/// `key` names a requirement, which then holds where its own condition or `or` holds.
+fn widen_requirements(doc: &Value, key: &str, features: &mut [Feature]) -> Result<(), String> {
+    let Some(v) = doc.get(key) else {
+        return Ok(());
+    };
+    let list = v.as_array().ok_or(format!("registry file: '{key}' must be a list"))?;
+    for (i, c) in list.iter().enumerate() {
+        let at = format!("{key}[{i}]");
+        let keys = ["id", "or"];
+        check_keys(c, &keys, &keys, &at)?;
+        let id = string(c, "id", &at)?;
+        one_rule(&c["or"]).map_err(|e| format!("{at}.or: {e}"))?;
+        let cond = features
+            .iter_mut()
+            .flat_map(|f| f.requires.iter_mut())
+            .find(|r| r.id.as_ref() == Some(&id))
+            .ok_or(format!("{at}: no requirement with the id {id}"))?;
+        cond.when = json!({"any": [cond.when.clone(), c["or"].clone()]});
+    }
+    Ok(())
+}
+
 /// The mesh context of the registry's mesh conditions (ADR 0963 D4): `{"mrf_non_axisymmetry": w}`, `w` the largest
 /// [`rcfd_fv::sources::MrfZone::worst_non_axisymmetry`] over the `sources` entries of type `mrf`, each zone and MRF
 /// zone built as [`crate::sources::Sources::from_case`] builds them; an entry whose zone cannot be built is left out, and `w`
 /// is 0 without an MRF entry. Nothing in a case or a run calls it.
 pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> Value {
-    use crate::sources::{gf, gs, gv};
+    use crate::sources::gs;
+    // F-1413 (ADR 1531 D4): on the compressible solver the slip walls turn with the zone and may have any shape
+    let turning = crate::sources::compressible_mrf(case).then(|| crate::comp::turning_patches(case, geom));
     let mut worst = 0.0_f64;
     for n in crate::sources::names(case) {
         let prefix = format!("sources.{n}");
@@ -1052,18 +1081,15 @@ pub fn mesh_properties(case: &crate::case::Case, geom: &rcfd_fv::FvGeometry) -> 
         let Ok(zone) = crate::sources::zone_cells(case, &prefix, geom, None) else {
             continue;
         };
-        let m = rcfd_fv::sources::MrfZone {
-            origin: gv(case, &p("rotation_origin")).flatten().unwrap_or([0.0; 3]),
-            axis: rcfd_core::vec3::unit(gv(case, &p("rotation_axis")).flatten().unwrap_or([0.0, 0.0, 1.0])),
-            omega: gf(case, &p("angular_velocity")),
-            cyclic_seams: case
-                .tree
-                .get(&p("cyclic_seams"))
-                .ok()
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
+        let m = crate::sources::mrf_zone(case, &n);
+        let here = match &turning {
+            None => m.worst_non_axisymmetry(geom, &zone).0,
+            Some(t) => {
+                let z = rcfd_fv::rotating_zone::RotatingZone { frame: m, cells: zone };
+                z.worst_non_axisymmetry(geom, t).0
+            }
         };
-        worst = worst.max(m.worst_non_axisymmetry(geom, &zone).0);
+        worst = worst.max(here);
     }
     json!({ "mrf_non_axisymmetry": worst })
 }

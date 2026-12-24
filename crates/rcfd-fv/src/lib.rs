@@ -46,6 +46,7 @@ pub mod radiation;
 pub mod realgas;
 pub mod region_dof;
 pub mod riemann;
+pub mod rotating_zone;
 pub mod rotor_interface;
 pub mod scalar;
 pub mod simple;
