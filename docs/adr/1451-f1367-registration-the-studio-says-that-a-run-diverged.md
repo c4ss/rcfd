@@ -53,3 +53,51 @@ MA `diverged` is ignored in the session's words: W1. MB the message is left out 
 ## Decision rule
 
 **done** when every row is met in its registered run and every mutation is caught. A miss becomes an ignored `*_known_miss` and the item is **partial**.
+
+## Addendum 1 (2026-12-24): results
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| W1 | as registered | the sentence says diverged only with `diverged: true` and has the message whenever there is one; without `error` the old text | yes |
+| W2 | as registered | so for note, mark, band and loss words; the settings facts are read in P1 | yes |
+| W3 | 0 differences | 0 in 528 ends (24 of a session, 504 of a run), against a record written by the modules of b8d306c9f | yes |
+| P1 | as registered | Courant guard at step 10 and at step 1: state line "Failed · diverged" and the message of `run.status`; a steady guard: D1's sentence in the plot without lines | yes, see Deviations |
+| P2 | as registered | home, runs table, selected run, workspace list and band: as D2 and D3, the message that of `events.jsonl`, no text out of its box | yes |
+| P3 | equal | home, runs and plots equal, and the base equal to itself; workspace equal to the base's first run. Left out, since the base differs from itself there: the drawing times, the service's port, and the place of the `style` attribute of one canvas | yes |
+| R1 | 0 failed, or shown on the base | unit 584 passed, 29 skipped, 1 failed, and that one fails on the base too (below); e2e 41 passed, 4 skipped, 0 failed | yes |
+| Q | clean | typecheck and `docs_site` clean; `process_report.py --check` names `docs/adr/index.md` only; all 557 tracked mutation patches apply | yes |
+
+The failure on both: `capabilities.spec.ts` line 175, "the committed inventory is what the engine reports now". `rcfd-mcp --runner-max-cells` came with F-1359 (ADR 1439) and has no row in `apps/studio-web/capabilities/inventory.json`. It is not of this item and is left as it is.
+
+**Mutations**: MA and MB caught by W1, MC by W2, MD and ME by W2 and W3. MA and MC are committed as `diverged-f1367.spec.mutation.patch` and `diverged-f1367.project.spec.mutation.patch`.
+
+### Deviations
+
+- P1 failed in its first run, by the test and not by the Studio: a transient run always records `dt` and `courant`, so neither of the two registered cases has a plot without lines. The steady case of `service_diverged_f1357.rs` was added for that sentence. No limit and no code of the Studio was changed for it.
+- W3 compares a failed session without `error`: with `error` its sentence gets the reason, as D1 says.
+- `plots/words.ts` takes the type `RunState` from `ui/pictogramPaths.js` and no longer from `ui/index.js`, so that a test can import the file. It is a type only.
+
+Size (actual): done; 0; 1; 0; about 300000
+
+**Decision: done.** Every row is met and every mutation is caught.
+
+### Not shown
+
+- Only the packaged app on Windows, at 1440 by 900, in the light theme.
+- A run on a remote site, and a diverged run in a canvas table; the canvas uses the table of the home.
+- The tooltip needs the pointer; on a band the message is also the accessible description, in the home table and the workspace list it is not. The runs table and the selected run have it as text.
+- A steady run that records no monitor says "diverged before it recorded any", as a failed one said before; such a run would not have recorded any later either.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1367: done.
+
+> ADR 1451, 2026-12-24, done: where the Studio shows the end of a run, it says that the run diverged and gives the message of the engine. A session of the service: the state line says Failed · diverged beside the message, and the sentence of a plot without lines, the settings facts and the words on what an action would lose say it too; the sentence of a session that failed for another reason now gives that reason. A run of a project: the note in the runs table and the reason of the selected run are "Diverged: <message>", taken from the solver's finish event, in place of the runner's sentence, which the table cut before the message; the home table, the workspace's list and its bands say "Failed, diverged" with the message as tooltip. The state stays failed, with its pictogram, colour and filter. Checked in the packaged app with real diverged runs. The pages of runs that ended well have the same HTML as before, but for timings and the port. Lists that hold only the state word (the session list, the command palette) still say failed. Five of five mutations caught.
+
+> Follow-up `lists-say-diverged`: The engine's lists of sessions and runs tell a diverged run from a failed one. Every limit not stated here is registered in the ADR before the run. session.list and list_runs give the state word only, so the Studio's session list and command palette say failed for a run that diverged. Both answers have diverged: true for such a run and are unchanged for every other; the two lists of the Studio say it. Existing tests are not changed. At least one mutation.
+
+> For F-1359: the inventory row of `rcfd-mcp --runner-max-cells` is missing (`npm run capabilities`); `capabilities.spec.ts` is red without it when an engine is there.

@@ -1,0 +1,23 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/diverged-f1367.spec.ts --project=unit --grep W1
+diff --git a/apps/studio-web/src/renderer/plots/words.ts b/apps/studio-web/src/renderer/plots/words.ts
+index 1389ac184..ffb5803e5 100644
+--- a/apps/studio-web/src/renderer/plots/words.ts
++++ b/apps/studio-web/src/renderer/plots/words.ts
+@@ -41,7 +41,7 @@ export function stateWords(status: RunStatus | null): string {
+     case 'stopped':
+       return 'was stopped';
+     case 'failed':
+-      return status.diverged ? 'has diverged' : 'has failed';
++      return false ? 'has diverged' : 'has failed';
+     default:
+       return `is ${status?.state}`;
+   }
+@@ -66,7 +66,7 @@ export function noSeriesSentence(feed: FeedSnapshot | null, status: RunStatus |
+   }
+   if (feed.status === 'error') return `The ${what} of ${who} could not be read: ${feed.message}`;
+   if (have) return null;
+-  if (status?.state === 'failed') return `No ${what}: ${who} ${status.diverged ? 'diverged' : 'failed'} before it recorded any${why(status)}.`;
++  if (status?.state === 'failed') return `No ${what}: ${who} ${false ? 'diverged' : 'failed'} before it recorded any${why(status)}.`;
+   if (what === 'residuals') return `No residuals yet: ${who} ${stateWords(status)}. They appear with its first iteration.`;
+   return `No monitor values: ${who} ${stateWords(status)}, and it records no series besides its residuals. The reports of a case (forces, averages) appear here.`;
+ }
