@@ -83,3 +83,9 @@ A repair; the later steps of the venturi and other `sigma`; why the coupling nee
 Written after the fast tests ran (N1, S1 at step 1, K1, D1, all met) and before the hosted run. Nothing above is changed; no limit moves.
 
 The base 9d6fb50ff is not on the public remote, and neither are the nine commits of F-1358 that it merges. A timing branch from it would publish them, which is not this item's to do. The hosted run therefore uses its first parent, 4d2d2e795, which is public already, as the base, and the same commit with this item's changes under `crates/rcfd-fv` as the tip. Between the two commits rcfd-fv differs by ten added lines in `fsi.rs`, `motion_coupling.rs` and `pimple.rs` and a test, none of which the VOF solver runs on this case; rcfd-linalg, rcfd-core, rcfd-mesh, rcfd-gpu and `Cargo.lock` are equal. In addition the added file is run once on the base 9d6fb50ff and once on the branch on the local machine, and the digests are compared with the hosted ones (B2).
+
+## Amendment 2 (2026-12-24): K1 also asks for a set-up time above zero
+
+Written after the first run of the mutations, before their second run and before any result of the hosted run was read. Nothing above is changed; no limit moves.
+
+Mutation MA was **not caught** by K1. Without its clock read the set-up time is 0 in both solves, and `0 <= 0.5 * 0` holds. MB (D1) and MC (N1) were caught. The code was right; the check was too weak. K1 now also asks that the second set-up take more than 0 s, which with the registered ratio makes the first positive too. The hosted run has the test file from before this line; its heavy test does not contain K1. All three mutations are run again.

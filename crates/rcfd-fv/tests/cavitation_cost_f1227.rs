@@ -156,6 +156,7 @@ fn k1_the_set_up_clock_holds_the_build_of_the_hierarchy() {
     );
     assert_eq!((c1.built, c2.built), (1, 0));
     assert!(p1.iter().zip(&p2).all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(c2.setup > 0.0, "K1: a set-up without time");
     assert!(c2.setup <= 0.5 * c1.setup, "K1 {} against {}", c2.setup, c1.setup);
 }
 
