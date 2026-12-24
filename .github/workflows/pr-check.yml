@@ -6,8 +6,8 @@
 name: Pull request check
 
 on:
+  # Whatever the base (F-1401): a chained pull request's base is its parent's branch, and HEAD^1 below is then that branch.
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
