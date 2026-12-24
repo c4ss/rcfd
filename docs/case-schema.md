@@ -3253,7 +3253,7 @@ meets the limit, null where none does:
 | `TS102` | `solver.dt` | a spring has fewer than 20 steps per period of `sqrt(k/I)` |
 | `TS103` | `solver.dt` | the same for the springs of a part together with the fluid's added inertia, and for the lowest mode of the solid case of `inertia_from` |
 | `TS104` | `motions.<n>.coupling.scheme`, `dynamic_mesh.region_coupling.scheme` | the coupling is explicit and the inertia is below what the fluid at the walls needs at this step: its potential flow and the layer that a step moves; on a dynamic mesh half of that |
-| `TS105` | `solver.n_correctors` | a sliding pair with two pressure correctors and `euler` turns at a Courant number above 6.2, or 8.2 with three or more outer iterations ([ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md)) |
+| `TS105` | `solver.n_correctors` | a sliding pair with two pressure correctors and `euler` turns at a Courant number above 6.2 with one outer iteration, 8.2 with three to five and 5.0 with two or with more than five ([ADR 1455](adr/1455-f1276-registration-the-limit-of-two-pressure-correctors.md), [ADR 1480](adr/1480-f1081-registration-time-step-diagnostics-in-validate-case.md)) |
 
 The fluid's inertia is an estimate with the molecular viscosity; its pressure part is left out above 200 000 cells (`pressure_part`),
 so a warning can be missing there.

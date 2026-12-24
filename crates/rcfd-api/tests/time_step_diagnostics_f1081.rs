@@ -402,6 +402,22 @@ fn seeds(dir: &Path) -> Vec<Seed> {
             "solver.n_correctors",
             Some((8.2 * TAU / 720.0, 5e-3)),
         ),
+        (
+            "two outer iterations",
+            fast(600, "algorithm = \"pimple\"\nn_outer = 2"),
+            0.06,
+            "TS105",
+            "solver.n_correctors",
+            Some((5.0 * TAU / 600.0, 5e-3)),
+        ),
+        (
+            "twenty outer iterations",
+            fast(600, "algorithm = \"pimple\"\nn_outer = 20"),
+            0.06,
+            "TS105",
+            "solver.n_correctors",
+            Some((5.0 * TAU / 600.0, 5e-3)),
+        ),
     ]
 }
 
@@ -457,7 +473,7 @@ fn f2_five_percent_on_either_side_of_the_step() {
             format!("{code} at 0.95 of {limit:.4e}: {below}, at 1.05: {above}"),
         );
     }
-    assert_eq!(rows.2, 12, "the seeds with a step");
+    assert_eq!(rows.2, 14, "the seeds with a step");
     rows.end(&dir);
 }
 
@@ -504,6 +520,11 @@ fn f3_the_clean_neighbours() {
         ),
         ("a steady case", steady + &piston(1.0, ""), 0.005),
         ("three correctors", fast("algorithm = \"piso\"\nn_correctors = 3"), 0.07),
+        (
+            "five outer iterations",
+            fast("algorithm = \"pimple\"\nn_outer = 5"),
+            0.06,
+        ),
         ("bdf2", fast("algorithm = \"piso\"\ntime_scheme = \"bdf2\""), 0.07),
         (
             "a Courant number that is held",

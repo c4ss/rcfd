@@ -23,9 +23,15 @@ const MAX_TURN: f64 = 5.0;
 const STEPS_PER_PERIOD: f64 = 20.0;
 /// The mean friction of a laminar plate, `0.664 rho U^2 / sqrt(Re)` (ADR 1480, TS101).
 const PLATE_FRICTION: f64 = 0.664;
-/// The largest Courant number of the turning that stayed bounded with two correctors: below three outer iterations, from
-/// three on (ADR 1455, relative to the mesh).
-const TWO_CORRECTORS: [f64; 2] = [6.2, 8.2];
+/// The largest Courant number of the turning that stayed bounded with two correctors, relative to the mesh (ADR 1455 for
+/// one and three outer iterations, ADR 1480 amendment 5 for the others).
+fn two_correctors(outer: f64) -> f64 {
+    match outer as u32 {
+        0 | 1 => 6.2,
+        3..=5 => 8.2,
+        _ => 5.0,
+    }
+}
 /// The largest mesh on which the potential of a moving wall is solved.
 const MAX_CELLS: usize = 200_000;
 /// The largest solid mesh whose lowest mode is computed.
@@ -620,7 +626,7 @@ pub(super) fn flow(case: &Case, settings: &Value, mesh: &Mesh, graph: &Value, in
     } else {
         number(settings, "solver.n_outer")
     };
-    let limit = TWO_CORRECTORS[usize::from(outer >= 3.0)];
+    let limit = two_correctors(outer);
     if let Some(unit) = turning_courant(settings, mesh) {
         let courant = unit * pair.abs() * dt;
         if courant > limit {
@@ -629,7 +635,7 @@ pub(super) fn flow(case: &Case, settings: &Value, mesh: &Mesh, graph: &Value, in
                 "TS105",
                 "solver.n_correctors",
                 Some(step),
-                format!("the turning mesh passes fluid at rest at a Courant number of {courant:.4}, above {limit}: with two pressure correctors and time_scheme = \"euler\" a sliding pair stayed bounded up to there and grew soon above it (ADR 1455, one mesh at nu = 1e-5); the estimate before the run (SV301) looks at the mesh at rest and does not see the turning"),
+                format!("the turning mesh passes fluid at rest at a Courant number of {courant:.4}, above {limit}: with two pressure correctors and time_scheme = \"euler\" a sliding pair stayed bounded up to there and grew soon above it (ADR 1455 and ADR 1480, two meshes); the estimate before the run (SV301) looks at the mesh at rest and does not see the turning"),
                 format!("set solver.n_correctors = 3, or solver.dt to at most {} s", down(step)),
                 json!({"speed": pair, "courant": courant, "courant_limit": limit}),
             );
