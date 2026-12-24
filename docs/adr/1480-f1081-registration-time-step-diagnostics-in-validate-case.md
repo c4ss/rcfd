@@ -105,3 +105,18 @@ What amendment 2 expected of `component_diagonal = "averaged"` is not so either:
 S2 gave a TS code on ten distinct cases of existing tests. Eight were run on, 200 steps each. One warning, on the set-up that two of them share, is **not true, a miss of S2**: an annulus whose wall `zmin` closes rotor and stator (`motions_connectors_f1069`, `f1`; `setup_graph_f1076`, `g2`), inertia 1. TS104 asked for 1.208, and the run is smooth. The friction was summed over the whole patch, but only its rotor faces turn and load the motion. **On a sliding pair the walls are the faces of the rotor zone's cells**; a stator face of the same patch has no flux and no friction. F3 gets a row, the annulus with that wall and inertia 1: no TS104 (with the stator's faces it would fire), and a mutation MU8: the stator's faces are counted (F3). S2 runs again.
 
 B1 found one existing test that pins a list which a TS code enters: `inertia_inside_project_f1261`, `e1`, holds the digest of three whole `validate_case` replies. It is on `origin/main` and is not edited; the results say what would have to change.
+
+## Amendment 5 (2026-12-24, after S2's longer runs on hosted machines): the outer iterations of TS105
+
+The two recorded cases that TS105 names and that were still open were run on (run 51581344904). Both warnings are true: with 2 correctors they diverge at steps 4 and 336, with 3 and 4 they stay bounded. **But the step that TS105 gives as `dt_limit` was wrong for one of them, a miss.** That case has 20 outer iterations; it diverges at step 10 at a Courant number of 6.25 too, where the design allows 8.2. A probe of the same mesh (`sliding_turned_axis_f1209`, `nu` = 0.01, 200 steps, 2 correctors; run 51588143815):
+
+| Outer iterations | Bounded at | Diverges at |
+|---|---|---|
+| 1 | 6.25 | 8.13 (step 122) |
+| 2 | 5.00 | 6.25 (step 29) |
+| 3 and 5 | 8.13 | not reached |
+| 10 and 20 | 5.00 | 6.25 (steps 13 and 10) |
+
+All six are bounded at 12.5 with 3 correctors. ADR 1455 measured one outer iteration and three, and the design took the first for two and the second for all above three. **The limit is now 6.2 for `piso` and one outer iteration, 8.2 for three to five, and 5.0 for two and for six or more**; between five and ten nothing was run, so the lower number holds there. The message names both ADRs and no longer one viscosity.
+
+F1 and F2 each get two rows, 20 and 2 outer iterations at a Courant number of 5.73 with the limit 5.0: 15 of 15 and 14 of 14. F3 gets one, 5 outer iterations at 5.73: silent. MU9: two and many outer iterations keep the old limits (F1). In S2 one more recorded case can now be named, the same mesh at the speed 60 and a Courant number of 7.5 with 20 outer iterations; it is run on. The other 23 recorded cases with 2 correctors, Euler and those outer iterations turn at 20 or slower and are far below 5.
