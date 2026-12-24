@@ -85,3 +85,68 @@ Mutation MB (the comparison leaves out the periodic entries) was **not caught** 
 | K2 | no stale matrix, an interface that turns | as K1, on the closed box with equal coefficients: B has each face of `zmin` coupled to the `zmax` face one cell further in x (the last to the first), and back | 0 differing bits and iterations; A and B differ; the LDU part of A and B is equal, shown by equal `gamma`, coefficients and mesh | tolerance table, bit-identity | 0 | exact | code verification |
 
 MB is run again on K2 and must be caught. K2 is a new test in the same file; no line of the present tests changes.
+
+## Addendum 1 (2026-12-24): results
+
+The code is a1591a6e2; V1 and R1 ran on it. After it came type names for clippy, tests and patches.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| N1 | 1 and 1 in every step | 1 CSR and 1 hierarchy in each of 5 steps | yes |
+| K1 | 0 differ | 0 in the 20 solves; A and B differ in 288 or 289 of 290 values | yes |
+| K2 | 0 differ | 0 in the 4 solves; A and B differ in 289 of 290 | yes |
+| T1 to T4 | 0 differ | 0 after each of the 29 steps | yes |
+| B2 | equal | the digests of T1 to T4 (29), of 20 steps of the small channel and of 6 steps of R3 are equal in base and tip | yes |
+| L1 | equal | 200 matrices, 2831 added entries: equal | yes |
+| V1 | `<= 0.85` | **0.779**, the median of 6 jobs: 0.741, 0.747, 0.764, 0.794, 0.800, 0.802 | yes |
+| R1 | 0 failed | rcfd-linalg 23 and 4, rcfd-fv 119 and 19, `f207_channel_les` 4, `baseline_hashes` 3, rcfd-api 29 passed; 0 failed | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `docs_site` clean; all 573 mutation patches apply; `process_report.py --check` names `docs/adr/index.md` only, which the lead generates | yes |
+
+### V1 by job
+
+GitHub Actions run 51497709898, `windows-latest`, 4 logical processors in each job. Seconds are medians of a run's mean over steps 2 to 6. All 6 jobs ended in the first attempt, and base and tip gave the same digests in each.
+
+| Processor | Base | Tip | Ratio | Base, first 3 runs to last 3 | fa2007c33 | Tip to fa2007c33 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Intel Xeon Platinum 8573C | 4.1845 | 3.1022 | 0.7413 | 1.002 | 5.5278 | 0.561 |
+| Intel Xeon Platinum 8573C | 4.6917 | 3.5036 | 0.7468 | 1.012 | 6.0387 | 0.580 |
+| Intel Xeon Platinum 8573C | 5.1455 | 3.9319 | 0.7641 | 0.992 | 6.4673 | 0.608 |
+| AMD EPYC 9V74 | 3.7724 | 2.9956 | 0.7941 | 1.037 | 4.5447 | 0.659 |
+| AMD EPYC 9V45 | 3.0118 | 2.4097 | 0.8001 | 0.986 | 3.7465 | 0.643 |
+| AMD EPYC 7763 | 3.9655 | 3.1802 | 0.8020 | 1.019 | 5.2639 | 0.604 |
+
+On this machine, once each with 2 threads and other work running: 2.957 s and 2.413 s, 0.816.
+
+### Mutations
+
+MA (a stale matrix): K1 and T1 to T4. MB (the periodic entries left out): not caught at first, caught by K2 of amendment 1. MC (the diagonal left out): K1. MD (never kept): N1. ME (last entry in place of the sum): L1. MF (a stale hierarchy, ADR 1098's key ignored): K1 and T1 to T4. MA is committed beside the rcfd-fv test, MD beside the rcfd-turb test.
+
+### Deviations
+
+- MB was not caught by the registered checks; amendment 1 added K2.
+- R1 was started twice. The first start was stopped while it compiled, before any test ran, because its shell had a time limit.
+- Clippy named two types, one in `pressure.rs` and one in the new test. They have names now; clippy, the new tests, `amg_cache_adr1098`, `amg_reuse_pressure_adr1098`, `f207_channel_les`, `baseline_hashes` and the unit tests of rcfd-linalg ran again after that of `pressure.rs`, all passed.
+
+Size (actual): done; 0; 1; 0; about 280000
+
+Decision: every row is met and, with K2, every mutation is caught: **done**.
+
+### Not shown
+
+- That fa2007c33 is slower only for the reason ADR 1184 gives: other changes lie between it and the base.
+- Runners other than Windows, more than 4 threads, the CUDA device.
+- The heavy checks of F-207 (H1, P1): not run. The 20 and 6 steps above have the bits of the base.
+- The gain with turned (rotational) seams: their momentum block solve is unchanged and still sorts; not timed.
+- Memory was not measured.
+
+## Open questions for the maintainer
+
+None.
+
+## For the lead: roadmap entries
+
+> Proposed status of F-1225: done.
+
+> ADR 1462, 2026-12-24, done: the pressure matrix with periodic faces is built once per step and shared by the correctors and their initial residuals, and with it the one AMG hierarchy that F-1131 keeps; it is used again only when the matrix has the same bits. The matrix is now built row by row in place of a sort of all its entries, also for the momentum components with periodic links, which build it once each. Every result keeps its bits. The step of the channel case of ADR 1184 (262 144 cells, 4 threads) takes 0.78 of the time of the code before this item (median of 6 hosted jobs, 0.74 to 0.80; limit 0.85) and 0.61 of the time of the code that ADR 1184 measured.
+
+> Follow-ups: none.
