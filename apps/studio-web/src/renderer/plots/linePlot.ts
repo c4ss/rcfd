@@ -25,6 +25,7 @@ import { Extent } from './range.js';
 import type { SeriesData } from './series.js';
 import { roleHex, type LineStyle } from './style.js';
 import { onThemeChange } from '../theme/theme.js';
+import { keepQueue } from '../ui/keepQueue.js';
 import { drawOnDemand } from '../ui/onDemand.js';
 
 /** Milliseconds to a hundredth, for a data attribute (not shown). */
@@ -126,6 +127,7 @@ export class LinePlot {
     const r = new WebGPURenderer({ canvas: this.canvas, antialias: true, alpha: false });
     r.setClearColor(new Color(roleHex('ground')), 1);
     await r.init();
+    keepQueue(r); // F-1382
     drawOnDemand(r); // F-817b: three's own frame loop stops at rest (a draw is asked for by requestDraw)
     if (this.disposed) {
       r.dispose();

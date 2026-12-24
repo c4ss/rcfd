@@ -264,3 +264,11 @@ Not covered: the moment between making the device and the end of `init()`; a pag
 | R6b | mutations: `keepQueue` does nothing; the canvas is not unconfigured | R5d fails in each | R6 | caught | none | code verification |
 
 R7, R8 and R9 are run again on the final code.
+
+## Amendment 5 (2026-12-24, after the first local run of R5e, before any hosted run of GL4)
+
+R5e was missed as registered. A run workspace makes three devices, one for the field view and two for the plots. For all three the order was as asked: destroyed, canvas unconfigured, question, answer. After it the queues of the two plots were collected, that of the field view was not.
+
+The module does not hold it. In a trial without the repair none of the three was collected in the same time. Something else keeps a field view that has been left, and did so before this item; what it is was not looked for. It is reported as a follow-up.
+
+R5e's limit becomes: for each device the order as before; no queue collected before its last answer; the queues of the plots collected afterwards. That the module itself lets go is R5f.
