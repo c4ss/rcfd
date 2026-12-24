@@ -57,3 +57,21 @@ Done when every row with a limit is met, whatever the default. Partial when one 
 ## Not covered
 
 Slivers above the measure. Surfaces that hold such a triangle in the input. Rotated and scaled copies. Hosted runners, macOS, ARM.
+
+## Amendment 1 (2026-12-24): S1 has run, before any product code
+
+**S1 is missed as registered.** In P the flip made 1099 triangles in a line and the split 1820; the limit was "the flip only". The row asked for the wrong thing: a split halves a triangle, so one that is in a line gives two. In a second count, by the state of the triangle that was split, all 1820 came from one already in a line. The collapse and the smoothing made none. The missed row stays missed, and this one is added; it was measured before it was written, so it is a record, not a test:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| S1b | a | operations in P that make a triangle in a line from sound ones | the flip only | S1 | measured: 1099, all by the flip | exact | code verification |
+
+A trial of D1 in the scratch copy: with the check on the flip and nothing else, no operation of P makes one, and 0 of 202 surfaces hold one instead of 85.
+
+**D2 matters.** Of the 117 surfaces of P that hold none, 85 had one on the way. D1 alone would have led those another way and perhaps changed their bits.
+
+**D2, more exactly.** The switch is `RemeshOptions::refuse_collinear`. If the second run still holds a triangle in a line, for example because the input does, the first result is returned.
+
+**A1's input.** The cylinder alone (radius 0.5, 16 points round, 2 rows, the Windows points as bits), sizes of K, 2 iterations.
+
+**M2's test.** The surfaces of P that hold none are equal bit for bit with the switch on and off.
