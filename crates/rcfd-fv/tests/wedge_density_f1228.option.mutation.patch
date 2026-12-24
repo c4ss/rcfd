@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test wedge_density_f1228 b2_b10_e_m_each_component_with_its_own_diagonal
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index d0c5c1ee1..2b8252c84 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1276,7 +1276,7 @@ impl VarDensitySolver {
+         let mut comp_diag: Vec<Vec<f64>> = vec![Vec::new(); 3];
+         let mut comp_x: Vec<Vec<f64>> = vec![Vec::new(); 3];
+         // ADR 1479: rAU_k and rAtU_k of each component, zero for an inactive one
+-        let mut own_rau = s.per_component_rau.then(|| [vec![[0.0; 3]; n], vec![[0.0; 3]; n]]);
++        let mut own_rau = false.then(|| [vec![[0.0; 3]; n], vec![[0.0; 3]; n]]);
+         let ub = self.u.boundary_values(&g);
+         for k in 0..3 {
+             if !g.active[k] {

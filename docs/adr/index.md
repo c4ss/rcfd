@@ -111,7 +111,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1159](1159-f221-registration-the-surviving-mutations-on-the-current-head.md) | F-221 registration: the surviving mutations MU3 and MU6 on the current head | REGISTERED | 2026-12-16 | 2 | F-221 | partial |
 | [1429](1429-f330-registration-case-keys-of-the-impedance-boundary-sponge-and-spring-wall.md) | F-330 registration: case keys for the compressible impedance boundary, the sponge layer and the mass-spring-damper wall | REGISTERED | 2026-12-23 | 1 | F-330 | todo |
 
-## Multiphase and particles (17)
+## Multiphase and particles (18)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -131,6 +131,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1195](1195-f127-registration-wedge-thin-angle.md) | F-127 registration: diagnosis of the thin-angle divergence of the wedge pipe flow (W of ADR 1194) | REGISTERED | 2026-12-17 | 1 | F-127 | partial |
 | [1196](1196-f127-registration-per-component-rau.md) | F-127 registration: per-component pressure coupling `rAU_k = V/a_kk` in the VOF host (the remedy of ADR 1195) | REGISTERED | 2026-12-17 | 4 | F-127 | partial |
 | [1338](1338-f323-registration-the-momentum-of-a-breakup-returned-to-the-gas.md) | F-323 registration: the momentum of a droplet breakup returned to the gas | REGISTERED | 2026-12-22 | 1 | F-323 | done |
+| [1479](1479-f1228-registration-the-variable-density-solver-on-the-thin-wedge.md) | F-1228 registration: the variable-density solver on the thin wedge |  |  | 1 | F-1228 | todo |
 | [1482](1482-f1227-registration-cost-of-the-cavitation-re-linearisations.md) | F-1227 registration: the cost of the cavitation pressure re-linearisations on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1227 | todo |
 
 ## Moving meshes, rotors and coupling (161)
