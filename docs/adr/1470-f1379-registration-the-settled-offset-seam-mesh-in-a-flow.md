@@ -113,4 +113,4 @@ None.
 
 ### For the lead: roadmap entries
 
-[docs/roadmap/proposals/1470-F-1379.json](../roadmap/proposals/1470-F-1379.json): F-1379 done, no follow-up.
+`docs/roadmap/proposals/1470-F-1379.json`: F-1379 done, no follow-up.
