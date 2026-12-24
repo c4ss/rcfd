@@ -417,7 +417,19 @@ fn rotor_nodes(spec: &HeadSpec, s: &SectorMesh, pitch: f64) -> (Vec<Vec3>, Vec<f
     let tip = layer * s.n_span;
     let gap = spec.r_interface - spec.r_tip;
     let offsets = one_ratio(gap, spec.n_gap, spec.first_cell_height);
-    let equal = |j: usize| pitch * (j as f64 / s.n_j as f64 - 0.5);
+    // the lines around at the interface: the spacing at the tip, taken over the length, between straight seams (ADR 1489
+    // amendment 1)
+    let theta = |i: usize, j: usize| {
+        let p = nodes[tip + i + (s.n_i + 1) * j];
+        p[1].atan2(p[0])
+    };
+    let straight: Vec<f64> = (0..=s.n_j)
+        .map(|j| match j {
+            0 => -0.5 * pitch,
+            j if j == s.n_j => 0.5 * pitch,
+            j => (0..=s.n_i).map(|i| theta(i, j) - theta(i, 0)).sum::<f64>() / (s.n_i + 1) as f64 - 0.5 * pitch,
+        })
+        .collect();
     for (m, x) in offsets.iter().enumerate().skip(1) {
         let last = m == spec.n_gap;
         let (r, w) = if last {
@@ -429,7 +441,7 @@ fn rotor_nodes(spec: &HeadSpec, s: &SectorMesh, pitch: f64) -> (Vec<Vec3>, Vec<f
             for i in 0..=s.n_i {
                 let p = nodes[tip + i + (s.n_i + 1) * j];
                 let theta = p[1].atan2(p[0]);
-                nodes.push(polar(r, (1.0 - w) * theta + w * equal(j), p[2]));
+                nodes.push(polar(r, (1.0 - w) * theta + w * straight[j], p[2]));
             }
         }
         radii.push(r);

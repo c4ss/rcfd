@@ -103,3 +103,17 @@ ADR 0065, 0112, 0941, 0942, 0990, 1111, 1114, 1231, 1241, 1253, read in the repo
 ## Open questions for the maintainer
 
 1. May `inspect_mesh_families_f1158.rs` gain one build of this family and its counts rise by one, on top of the edit asked for F-1093? Recommendation: yes, as for F-1090 and F-1096.
+
+## Amendment 1 (2026-12-24, after the first run on the first commit of the code, before the corrected run)
+
+First run: 5 of 9 tests passed. A1, A2, G1, G2, G3, B, S, M5, Q2, Q3 and Q1 for D (63.9), T (65.9) and TP (65.9) were met.
+
+**A miss: Q1 for O, 76.5 degrees against 70.** The cause is D4. Equal steps at the interface move the grid lines sideways between tip and interface, farthest from the blade's fine cells, and with half a turn per passage by more than the gap is wide. This is a fault of the design, not of the limit, since heads of one and two blades fail at the default counts. The limit stays. D4 is changed: **at the interface the lines keep the spacing they have at the tip, taken as the mean over the length, between straight seams at half a pitch.** The interface still has lines of constant theta and spans one pitch, which is all the join needs. The stationary block keeps equal steps.
+
+While the change was made its effect was looked at by exploratory builds, which are not checks: for 1, 2 and 3 blades 31.2, 31.2 and 25.7 degrees at twist 0, 54.7, 54.7 and 52.5 at 40 to 20, and 66.9, 66.9 and 65.8 at 60 to 20. With 5 blades the angles are like these, but the default wall layers crowd the narrow passage at the hub (skewness 2.0 at twist 0, 7.5 at 60 to 20).
+
+**A defective set-up: EQ, EI, NC, TQ and R did not run.** The smaller counts of the head C cannot be meshed: 6 cells along the blade leave 2 cells between the wall layers, too few for its length, and the build said so at `/params/n_chord`. C is now T, CP is TP, and CM is TP with the twists negated. Everything else stays, limits included.
+
+MU1 is now "the gap keeps the fan mesher's theta (no change toward straight lines)".
+
+The corrected run repeats all nine tests and M5, since the geometry changed.

@@ -578,8 +578,8 @@ The file has the cell zones `rotor` and `stator` and the patches `inflow`, `outf
 `mesh.interfaces` and `mesh.periodic_pairs` entries to give to `edit_case`. The rotor then turns by `[mesh.sliding]` with `interface = "rotor"`.
 
 Refused at the parameter, with nothing written: a blade that is not closed (`MG005`, a thickness of 0), a tip at or beyond the interface, no blade, a passage of fewer than 3
-blades, a mesh more than 85 degrees non-orthogonal. The angle grows with the twist: about 66 degrees at a twist of 40 at the hub, and above the 70 of the warning `SV101`,
-which the join of the blocks does not accept, for blades with a root near the rotor plane. The plates have no rounded edges and end in planes `z = const`; there is no nose and no hub end.
+blades, a mesh more than 85 degrees non-orthogonal. The angle grows with the twist: about 26 degrees without twist, 52 at a twist of 40 at the hub and 20 at the
+tip, 66 at 60 and 20. Above the 70 of the warning `SV101` at the interface the join of the blocks refuses the mesh. Many blades need fewer or thinner wall layers at the hub, where the passage is narrow; read `quality` in the reply. The plates have no rounded edges and end in planes `z = const`; there is no nose and no hub end.
 
 ## Where to go next
 

@@ -91,14 +91,12 @@ fn t() -> Value {
 fn tp() -> Value {
     with(t(), json!({"passage": true}))
 }
+/// The heads of the runs (amendment 1: at the counts of T and TP; the registered smaller counts cannot be meshed).
 fn c() -> Value {
-    with(
-        t(),
-        json!({"n_up": 6, "n_chord": 6, "n_down": 7, "n_side": 5, "n_mid": 1, "n_span": 7, "n_gap": 3, "n_outer": 4}),
-    )
+    t()
 }
 fn cp() -> Value {
-    with(c(), json!({"passage": true}))
+    tp()
 }
 fn cm() -> Value {
     with(cp(), json!({"twist": [-40.0, -30.0, -20.0]}))
