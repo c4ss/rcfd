@@ -139,3 +139,13 @@ same target folder and with the patch applied; when that build fails, its output
 Among the 38 are `cancel_f1281`, which now fails by name, and the 7 patches listed in amendment 4. One of the 38 was a copy of
 `export_view_f1006_u3.mutation.patch` with `replace('\\', "/")`: the patch on main has one backslash there and never compiled. With the
 second one the test fails as it should. The file on main changes only on the maintainer's word.
+
+## Amendment 5 (2026-12-24): a program that an earlier test left running
+
+In run 51643680864 (pull request 60) `cancel_headless_f1304` counted as not caught with "no test ran": cargo could not replace
+`rcfd.exe` ("failed to remove file", os error 5). The patch before it, `cancel_f1281`, makes its test fail, and a run which that test
+had started still used the program. In run 51617712802 the same two patches passed one after the other, so it depends on the time.
+
+`pr_check.py` now runs a patch's build or test again when cargo says that it cannot replace such a file: after 15, 30, 60, 120
+and 120 s. No program is stopped, and no other failure is repeated. If the file is still held after that, the patch counts as not
+caught, as before. The self-test is `scripts/test_pr_check_held_f1406.py`, its planted fault the patch beside it (no waiting).
