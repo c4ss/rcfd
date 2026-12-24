@@ -61,6 +61,18 @@ export function shownState(row: Pick<RunRow, 'state' | 'detail'>): MarkState | n
   }
 }
 
+/**
+ * F-1367 (ADR 1451): why a run diverged, in the solver's words (its finish event), or null for a run that did not. The
+ * runner's state of such a run is `failed`; only the finish event says that it diverged.
+ */
+export function divergedWhy(row: Pick<RunRow, 'state' | 'detail'>): string | null {
+  const f = row.detail?.finish;
+  return row.state === 'failed' && f?.state === 'diverged' ? `Diverged: ${f.reason ?? 'the solver gave no message.'}` : null;
+}
+
+/** The state mark's word for a run that diverged, where no note stands beside the mark; undefined keeps the state's. */
+export const divergedMark = (row: Pick<RunRow, 'state' | 'detail'>): string | undefined => (divergedWhy(row) === null ? undefined : 'Failed, diverged');
+
 /** The engine's word for a state it knows and the Studio does not (a newer runner): capitalised, as given. */
 export const unknownWord = (state: string): string => (state.length > 0 ? state[0]!.toUpperCase() + state.slice(1) : 'Unknown state');
 
@@ -130,7 +142,7 @@ export function result(row: RunRow): Result {
     case 'failed':
       return {
         head: row.step === 0 ? 'Failed before its first step' : `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`,
-        note: d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…'),
+        note: divergedWhy(row) ?? d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…'),
       };
     case 'cancelled':
       return { head: `Stopped at ${row.detail?.steady === true ? 'iteration' : 'step'} ${plain(row.step)}`, note: d?.reason ?? 'Cancelled on request.' };

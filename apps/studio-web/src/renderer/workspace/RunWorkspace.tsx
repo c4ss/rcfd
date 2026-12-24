@@ -15,7 +15,7 @@ import type { ProjectView } from '../../shared/project.js';
 import type { RunSeries } from '../../shared/run.js';
 import { openStore, cancelLoads } from '../data/door.js';
 import { FieldViewport } from '../field/FieldViewport.js';
-import { caseName, runRows, shownState, unknownWord, type RunRow } from '../runs/model.js';
+import { caseName, divergedMark, divergedWhy, runRows, shownState, unknownWord, type RunRow } from '../runs/model.js';
 import { SiteBadge } from '../runs/Sites.js';
 import type { RunSite } from '../../shared/sites.js';
 import { EmptyMark, Quiet, Select, StateMark, StatePictogram } from '../ui/index.js';
@@ -470,7 +470,7 @@ function RunItem({ row, faded, site }: { row: RunRow; faded: boolean; site?: Run
           <RunId id={row.id} />
         </Provenance>
       </span>
-      <span className="ws-item-state" data-words={row.state === 'failed' ? 'exception' : 'chrome'}>{s ? <StateMark state={s} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
+      <span className="ws-item-state" data-words={row.state === 'failed' ? 'exception' : 'chrome'} title={divergedWhy(row) ?? undefined}>{s ? <StateMark state={s} label={divergedMark(row)} faded={faded} quiet /> : <span className="ui-state">{unknownWord(row.state)}</span>}</span>
       {/* F-848: a remote run's site and link state */}
       <SiteBadge site={site} />
     </ListBoxItem>
