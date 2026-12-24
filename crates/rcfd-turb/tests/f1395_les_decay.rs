@@ -883,8 +883,8 @@ fn models_n1_without_the_model_energy_piles_up() {
 
 /// L1: the ten points of condition M, mean over the seeds.
 #[test]
-#[ignore = "heavy record, ADR 1502"]
-fn models_l1_spectrum_with_the_sourced_viscosity() {
+#[ignore = "known miss, heavy record: L1 largest 0.4007 > 0.20, ADR 1502 addendum 1"]
+fn models_l1_spectrum_with_the_sourced_viscosity_known_miss() {
     let v: Vec<f64> = (0..10).map(|i| stats(&column(models(), "M", i)).0).collect();
     println!("L1 {v:+.4?} (limit 0.20 each)");
     assert!(v.iter().all(|v| v.abs() <= 0.20));
@@ -892,8 +892,8 @@ fn models_l1_spectrum_with_the_sourced_viscosity() {
 
 /// L2: the energy of condition M, mean over the seeds.
 #[test]
-#[ignore = "heavy record, ADR 1502"]
-fn models_l2_energy_with_the_sourced_viscosity() {
+#[ignore = "known miss, heavy record: L2 0.2400 at tU0/M 171 > 0.13, ADR 1502 addendum 1"]
+fn models_l2_energy_with_the_sourced_viscosity_known_miss() {
     let v: Vec<f64> = (10..12).map(|i| stats(&column(models(), "M", i)).0).collect();
     println!("L2 {v:+.4?} (limit 0.13 each)");
     assert!(v.iter().all(|v| v.abs() <= 0.13));
