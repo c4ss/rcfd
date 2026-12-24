@@ -112,3 +112,37 @@ the patch before it); otherwise it is reported for its own item.
 
 The four hosted pull requests F-1195 still needs. Whether a patch's command fails for the mutation's reason and not for
 another (`verify_patch` asks only for a failure, as before). Sharding a long list of tests (ADR 1168, question 2).
+
+## Amendment 1 (2026-12-24): no list in a variable, long lists of tests in shards, chained pull requests
+
+Written before the code it describes and before any hosted run of this item. No limit above is changed. The lead added three things
+to the item on that day:
+
+- **Chained pull requests.** `pr-check.yml` runs whatever the base branch (commit 10e3d738f). The line of
+  `scripts/test_pr_check.py` that asked for the filter `branches: [main]` is removed on the maintainer's answer of 2026-12-24,
+  item 77, as the lead passed it on: "yes, remove that line from test_pr_check.py". G0's list gains that file, for this one line,
+  and `scripts/test_pr_check_chained_f1401.py`.
+- **The names of the tests.** The job `tests` gets its list through the variable `ONLY`. The list of F-1210 has 51 172
+  characters, so its job would stop as `mutations` did on pull request 60 (run 51578694063: exit 126 in the second it began).
+- **A long list in one job.** F-1210 selects 1 742 binaries, nearly every one there is; one job has 290 minutes for them.
+
+Design: `pr_check.py names --base REV --head REV --digest D` prints the names one per line, selected again on the same merge
+commit, and stops with exit 2 when their digest is not the plan's (`only_digest`, a new output; `only` is left out of the job's
+outputs as `patches` is). `shards` for a list is one for each 500 names begun, at most 4; the scheduled gate runs about 350
+binaries in each of its 4 shards. `gate_test.py --shard` deals a list as it deals everything ("Sharding works on the selection").
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| N1 | `test_names_are_the_plans`: the right digest prints the plan's names; a wrong one | the names, exit 0; nothing on standard output, exit 2 | F-1401 acceptance (second, sixth sentence) | as stated | exact | code verification |
+| N2 | `test_shards_of_a_list`: 1, 500, 501, 1 742 and 5 000 names | 1, 1, 2, 4, 4 | the design above | as stated | exact | code verification |
+| N3 | `test_no_list_in_a_variable`: `pr-check.yml` | neither `outputs.only` nor `outputs.patches` in it | F-1401 acceptance (second sentence) | as stated | exact | code verification |
+| C1 | `test_pr_check_chained_f1401.py` | no filter under `pull_request`; the diff is from `HEAD^1`; one concurrency group for each pull request | the lead's order of 2026-12-24 | as stated | exact | code verification |
+| H4 | the run of this item's own pull request, whose base is `lead-batch20-1223` | it starts, and `required check` is green exactly when the other jobs ran as planned and passed | F-1195 acceptance | as stated | exact | code verification |
+
+H1 to H4 are read from that pull request's run, in place of the gate branch the registration names: from 2026-12-24 every
+test runs in the item's pull request (the maintainer's word of that day), and its diff holds `.github/`, so it selects every
+binary; the count of its patches is what the plan prints, fewer than batch 20's.
+The script tests run hosted too, in `ci.yml`'s self-test job. Before that word, one local run of the five files of E1 ended
+with one failure and one error, their names not kept; the hosted job decides E1.
+
+Mutation X5, committed: `names` does not compare the digest. Expected caught by N1.

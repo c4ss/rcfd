@@ -1,6 +1,6 @@
 # Brief: F-1401 (lead, 2026-12-24)
 
-Size (lead): done; 0; 1; 0; 60000
+Size (lead): done; 0; 1; 0; 16039
 
 /goal The committed mutations of a pull request run in shards, so that a pull request that selects several hundred patches gets a verdict: shown by the script tests, a split of the 589 patches of batch 20 and one hosted run, or a miss recorded as a miss.
 
