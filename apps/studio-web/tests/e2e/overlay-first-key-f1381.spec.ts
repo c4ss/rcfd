@@ -16,10 +16,9 @@ const runnerExe = findRunner();
 test.skip(rcfd === null, NO_RCFD);
 test.skip(mcp === null, NO_MCP);
 test.skip(runnerExe === null, NO_RUNNER);
-test.describe.configure({ mode: 'default', timeout: 180_000 });
 
 const ROUNDS = Number(process.env.F1381_ROUNDS ?? '2');
-if (ROUNDS > 2) test.describe.configure({ mode: 'default', timeout: 900_000 });
+test.describe.configure({ mode: 'default', timeout: ROUNDS > 2 ? 900_000 : 180_000 });
 const ENDED = 'r-20261028T152641-f8c2';
 const RE100 = 'cases/cavity-re100.toml';
 const LONG = ['solver.max_iterations=1000000', 'solver.tolerance_u=1e-14', 'solver.tolerance_p=1e-14'];
