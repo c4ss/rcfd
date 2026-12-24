@@ -1,0 +1,56 @@
+# ADR 1488: F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory
+
+Status: **REGISTERED 2026-12-24, written before any code and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1245-process-patterns.md` ([the brief](briefs/f1245-process-patterns.md)), by [the rules](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 7. Base 0e824fa76. Dependency: F-1244 (done).
+
+Size (agent): done; 0; 0; 1; 156372
+
+## What exists already
+
+F-1245 was built on 2026-12-22 as ADR 1321 on the branch `scripts-1222c`: the three patterns without an upper bound, a self-test with f10021, a committed mutation, and the refresh of `scripts/test_push_main.items.mutation.patch`. Every row of it was met, but it never reached the main line, because the refresh changes a patch that is on `origin/main`. The lead's list of the maintainer's answer of 2026-12-23 has it as item 3: the refresh is approved and "F-1245 lands as a whole with it". The commits are also on `approved-stack-1223`, which is not merged, for other reasons.
+
+So nothing is built again. The lead's message for this item forbids an edit of such a patch here. Two branches follow from that:
+
+- `f1245-process-patterns`: this ADR and the recount (D2). All patches apply on it.
+- `f1245-approved-patterns`, on top of it: the commits of ADR 1321 with that ADR (D1). The lead merges it if the recorded answer is enough.
+
+## Design
+
+**D1.** The commits f39803f26 (self-test), 020b79771 (patterns), 6733950e6 (committed mutation) and 8c7f97b20 (refresh), and the text of ADR 1321 with its four addenda, unchanged. Only the lines of the three patterns change in `push_main.py` and `adr_test_index.py`.
+
+**D2. `scripts/studio_counts.py`.** `inventory.json` holds the number of its rows by kind, and `docs/studio-coverage.md` repeats these numbers and gives the case keys by section and the options by command. Two branches that each add one key write the same new number, and git takes it once. The script counts the rows. Without an option it names each wrong line and ends with status 1. With `--write` it corrects the `counts` of the inventory and, on the page, the summary, the headings and the line of each kind. Rows are never changed. It ends with status 2 and writes nothing if two rows have the same id, if the rows are out of order, or if a line that it has to correct is not there once: then `npm run capabilities` is the way.
+
+A test in `scripts/test_studio_counts.py` runs the check on the repository's own files. The hosted job runs every `scripts/test_*.py`, so a merge without the recount is red there.
+
+## Checks
+
+| Row | Claim | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| C1 | the fault is real and repaired | a scratch git repository with today's two files; two branches each add one key of the section `turbulence` and count right; `git merge` | merges without conflict; check status 1; after `--write` status 0 and counts two above the start | D2 | as stated | exact | code verification |
+| C2 | the output is the generator's | every number of both files set to 0, then `--write`, against the output of `inventoryText` and `inventoryReport` of the Studio, run by node; once, by hand | equal bytes | D2 | as stated | exact | code verification |
+| C3 | nothing is written when it cannot be right | a repeated id; rows out of order; a missing heading | status 2; both files keep their bytes | D2 | as stated | exact | code verification |
+| C4 | today's files are right | the check on the repository | status 0 | D2 | as stated | exact | code verification |
+| C5 | it finds the fault of today | the check on the two files as they are in the parent of 0e824fa76 | status 1; after `--write` the bytes of 0e824fa76 | the lead's repair by hand | as stated | exact | code verification |
+| P1 | the patterns of any length | on `f1245-approved-patterns`: `test_item_names_f1245.py` without the change of the patterns, then with it, three runs | 3 of 3 tests fail; 3 of 3 runs pass | acceptance | as stated | exact | code verification |
+| P2 | no other place | a search of `scripts/*.py` for a lowercase f with a bounded number of digits, at the base and at the end | 3; 0 | acceptance | as stated | exact | code verification |
+| P3 | today's names | stems of the tests of all crates, file names of `docs/adr`, all branches: items at base and end | equal | ADR 1321 N1 | equal | exact | unchanged default output |
+| P4 | the refreshed patch | it applies, and `test_push_main.py` fails with it | as stated | acceptance | as stated | exact | code verification |
+| B1 | nothing else breaks | all `scripts/test_*.py` at the end of `f1245-approved-patterns`, once | no failure that the base does not have | rule 7 | 0 | exact | unchanged default output |
+| B2 | the patches | `git apply --check` of every `*.mutation.patch` on both branches | all apply | rule 16 | all | exact | code verification |
+
+## Mutations
+
+- **M1** (committed): the line of case keys by section is not rebuilt. C1 or C4's neighbour test must fail.
+- **M2**: the total is left as it is. C1 must fail.
+- **M3**: a repeated id is accepted. C3 must fail.
+- **M4** (committed with ADR 1321): `branch_items` reads four digits. P1 must fail. **M5, M6**: each of the other two patterns back. P1 must fail.
+
+## Decision rule
+
+F-1245 is done when `f1245-approved-patterns` is merged and all rows are met. Until then it is partial, with the merge as its gap.
+
+## Not covered
+
+- Rows that differ from the engine, or a row that a merge lost: only `npm run capabilities` with the binaries shows that.
+- ADR numbers of more than four digits, as in ADR 1249.
