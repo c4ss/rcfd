@@ -17,7 +17,7 @@
 //!   `n_outer = 1` the algorithm is plain PISO.
 
 use crate::bc::FixedValue;
-use crate::convection::{central_into_matrix, central_share, convection, face_flux, linked_convection, ConvScheme};
+use crate::convection::{convection, face_flux, ConvScheme};
 use crate::ddt::{add_ddt, max_courant, CflController, History, TimeScheme};
 use crate::diffusion::{laplacian_opt, uniform_gamma, GradientOptions};
 use crate::field::{ScalarField, VectorField};
@@ -1259,7 +1259,7 @@ fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
 impl PimpleSettings {
     /// The part of the convection that `central_implicit` moves into the matrix, 0 without it.
     fn central_share(&self) -> f64 {
-        central_share(self.convection)
+        crate::convection::central_share(self.convection)
             .filter(|_| self.central_implicit)
             .unwrap_or(0.0)
     }
@@ -2349,15 +2349,18 @@ impl PimpleSolver {
             // F-743 (ADR 0664, opt-in): the rotational partner links; when any exists the component solves are deferred to
             // one block solve, so that every component is assembled from the iterate `u_iter`
             let rot = match (s.rotational_periodic_implicit, (0..3).find(|&k| g.active[k])) {
-                (true, Some(k0)) => RotationalLinks::build(
-                    &g,
-                    &self.u,
-                    &phi_conv,
-                    &gamma_nu,
-                    &self.u.boundary_coeffs(&g, k0),
-                    share,
-                ),
+                (true, Some(k0)) => {
+                    RotationalLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &self.u.boundary_coeffs(&g, k0))
+                }
                 _ => RotationalLinks::default(),
+            };
+            // F-1380 (ADR 1471, opt-in): the same links with the central part of the convection
+            let rot = match (0..3).find(|&k| g.active[k]) {
+                Some(k0) if share != 0.0 && !rot.is_empty() => {
+                    let bc = self.u.boundary_coeffs(&g, k0);
+                    RotationalLinks::build_with(&g, &self.u, &phi_conv, &gamma_nu, &bc, share)
+                }
+                _ => rot,
             };
             // F-744 (ADR 0667, opt-in): the coupled faces' non-orthogonal correction and the partner-point gradients of the
             // momentum, formed from the values the default gradient is formed from
@@ -2405,12 +2408,13 @@ impl PimpleSolver {
                 }
                 _ => None,
             };
-            let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
+            // the periodic faces whose central part goes into the matrix
             let linked: Vec<bool> = if share != 0.0 {
                 self.linked_faces(!rot.is_empty())
             } else {
                 Vec::new()
             };
+            let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
             // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field
             let bc_extrapolated: Vec<Vec<crate::bc::FaceCoeffs>> = match extrap {
                 Some(r) if s.periodic_partner_extrapolated && g.coupled_face.iter().any(|&c| c) => {
@@ -2554,7 +2558,7 @@ impl PimpleSolver {
                     ),
                 };
                 if share != 0.0 {
-                    central_into_matrix(&g, &phi_conv, &conv_cells, &bc, share, &linked, &mut m);
+                    crate::convection::central_into_matrix(&g, &phi_conv, &conv_cells, &bc, share, &linked, &mut m);
                 }
                 // ADR 0204 K3: the gradient options of the momentum Laplacian, with the values the gradient was computed from
                 // (F-744, ADR 0667: with `coupled_non_orth` the partner-point gradient)
@@ -3740,7 +3744,7 @@ impl PeriodicLinks {
                 }
                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;
                 if share != 0.0 {
-                    coef += flux[f] * linked_convection(flux[f], co.a, share);
+                    coef += flux[f] * crate::convection::linked_convection(flux[f], co.a, share);
                 } else if flux[f] < 0.0 {
                     coef += flux[f];
                 }
@@ -3824,7 +3828,12 @@ struct RotationalLinks {
 impl RotationalLinks {
     /// The links of the rotational patches from the boundary coefficients `bc` of one active component (the face filter and
     /// the coefficient of a periodic face do not depend on the component).
-    fn build(
+    fn build(geom: &FvGeometry, u: &VectorField, flux: &[f64], gamma: &[f64], bc: &[crate::bc::FaceCoeffs]) -> Self {
+        Self::build_with(geom, u, flux, gamma, bc, 0.0)
+    }
+
+    /// [`Self::build`] with `share` of the central correction (F-1380).
+    fn build_with(
         geom: &FvGeometry,
         u: &VectorField,
         flux: &[f64],
@@ -3854,7 +3863,7 @@ impl RotationalLinks {
                 }
                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;
                 if share != 0.0 {
-                    coef += flux[f] * linked_convection(flux[f], co.a, share);
+                    coef += flux[f] * crate::convection::linked_convection(flux[f], co.a, share);
                 } else if flux[f] < 0.0 {
                     coef += flux[f];
                 }

@@ -104,3 +104,52 @@ None before the work.
 - **M1b**, the same combination: the largest distance over the start amplitude, `<= 1e-8`. By the numbers above about 1e-12 at most is expected, so it is not blind.
 
 The test of K1 did not compile in the first run (it used private items); it is corrected without a change of the check, and had not run before.
+
+## Addendum 1 (2026-12-24): results
+
+| Id | Result | |
+| --- | --- | --- |
+| M1 | 39 of 40 at most 4.7e-10; **one 1.1e-7** (amendment 1), ignored `m1_blended_known_miss` | **missed in one of 40** |
+| M1b | 8.6e-13 | met |
+| M2 | default 1.1e3; option 0.0115 | met |
+| T1 | three rows equal; in the matrix no growth at any of the six Courant numbers | met |
+| O1 | as it is 4.04, without the time term 4.07, 20 Euler steps first 4.44, each stopped when it passed 4 | met |
+| O2 | at 1 and 1.5: `piso` at most 2.66 and 2.56, 3 outer iterations 2.73 and 2.55 | met |
+| O3 | 4.53 | met |
+| N1 | 1.96 with one iteration, 1.97 with three | met |
+| R1 | 3.4e-15 | met |
+| U1 | 4.4e-16 | met |
+| C1 | default passes 100 at step 251; option 24.1 over 300 steps | met |
+| K1 | bits of velocity, pressure and flux equal to the library call; hash and text unchanged at the default; five refusals at the key | met |
+| Z1 | the tests named, unedited: 0 failed | met |
+| Q | clippy clean on the three crates with all targets, format 0 differences, `docs_site` 2 of 2, all 591 mutation patches apply, the proposal is accepted; `process_report.py --check` names only the generated `docs/adr/index.md`, which is the lead's | met |
+
+| Mutation (all committed) | Caught by |
+| --- | --- |
+| 1 the central share of the partner cell left out | M1, M2 |
+| 2 interpolation weights exchanged in the matrix | U1 |
+| 3 the key does not reach the solver | K1 |
+
+**First runs.** K1 did not compile in the first run, and in the second its case named a mesh generator that does not exist; C1 did not compile in the first two. None of these gave a number, the checks are unchanged.
+
+**The full channel mesh** (scratch, 128 x 64 x 32, the set-up of ADR 1183 unchanged but for the option): the default stops as diverged at step 231, its largest speed 27 at step 120, 157 at step 200 and 2414 at step 220. With the option it ran the 400 steps of the trial with a largest speed of 23 and a largest Courant number of 1.5. The rising Courant number that ADR 1184 observed (0.67 to 1.16 in six steps) is not the growth: with the option it rises alike in those steps (0.68 to 1.16).
+
+**By clause.** A2: the calculation, M1 and M2 show the growth with a flux that does not change in time, so without any lag or extrapolation of it; O1 clears the time term and the first step; O2 keeps the extrapolated flux and is bounded. **The flux at `u^n` alone, on the order case, was switched only in a scratch build**, because the library has no such switch: it grows there too. A3: O2 and N1; the docs have the limits too. A4: Z1, K1. A5: the table in `docs/case-schema.md`.
+
+**Findings for the maintainer, nothing changed.** (1) H1 of ADR 1183, registered and never run, would stop as diverged at step 231 of its set-up; the three hours should not be spent on it as it stands. (2) The recorded miss of ADR 1182 is not explained by this growth: three iterations give the same +14.9 %.
+
+**Not shown.** Whether the channel LES meets the log law with the option. TVD schemes. `linear_upwind` and `quick` by a run (calculation only; ADR 1455 saw `linear_upwind` grow with one iteration). The cylinder of ADR 0763 and the NACA 0012 cases were judged by the calculation, not run. The table holds for a uniform flow on a uniform mesh; two and three dimensions add their Courant numbers. Large steps with the option: above about 3 it needs 3 outer iterations, seen on one mesh. The lower order on periodic faces is measured, its cause is taken from ADR 0245 and not isolated.
+
+Size, actual: done; 0 further registrations, 1 amendment; 1 heavy run (the full channel mesh, two runs of 20 minutes side by side, one thread each) beside about 90 minutes of probes; 0 questions; bytes read not measured
+
+### For the lead: roadmap entries
+
+> F-1380 done: the growth of BDF2 with central convection is the deferred part of the convection, extrapolated from the last two steps in the first outer iteration. Without viscosity it grows at every Courant number, as the third power of it; a wave in a uniform flow follows the closed form to 5e-10. Not the cause, each switched alone: the extrapolated flux, the time term of the Rhie-Chow flux, the first step after Euler. New, opt-in: solver.central_implicit (PimpleSettings::central_implicit) puts the central part into the matrix; the order case with nu 1e-5 at rest then stays bounded at Courant numbers of 1 and 1.5 (largest speed 2.73, limit 4) and the order in time is 1.96. It lowers the largest step of two correctors, and on periodic boxes the order falls to 1.5 to 1.7. The docs have the table of cell Peclet numbers and the runs concerned. Finding: the channel LES set-up of ADR 1183 stops as diverged at step 231 on its own mesh and runs on with the key; the miss of ADR 1182 has another cause. Defaults keep their bits. Three of three mutations caught.
+
+> New item, deps F-1380, F-207: Channel LES against the log law with the central convection in the matrix. Acceptance: Every limit not stated here is registered in the ADR before the run. The channel LES of ADR 1183 (H1), whose set-up stops as diverged at step 231 (ADR 1471), is run once with solver.central_implicit or its library option, everything else as registered in ADR 1183, against the limits of H1. The recorded text of ADR 1183 stays; its test is not edited, a new one carries the setting. The result says whether the log law is met and gives the largest Courant number and speed over the run.
+
+> New item, deps F-1380: Order in time on periodic faces with the central convection in the matrix. Acceptance: Every limit not stated here is registered in the ADR before the run. On a periodic box of 32 x 32 cells the last measured order in time of BDF2 falls to 1.5 to 1.7 with solver.central_implicit, against 1.7 to 2.0 without and 1.96 between walls (ADR 1471). The term that causes it is isolated by switching one at a time, the Rhie-Chow flux of coupled faces first. Either it is corrected behind an option to at least 1.9, or the docs name the cause. Defaults keep their bits.
+
+## Open questions for the maintainer after the work
+
+None. The two findings above need no answer; the first follow-up stands for H1.
