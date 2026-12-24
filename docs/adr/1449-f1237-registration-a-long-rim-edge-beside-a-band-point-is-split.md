@@ -101,3 +101,11 @@ The first two rows equal ADR 1243's and ADR 1165's records.
 **D1c.** Both operators also serve a long edge that the midpoint split leaves for any other reason. Edges that are not on a box-edge line are not touched.
 
 The checks, limits, held-out set and mutations stay. MU1 stops both operators. One mutation is added, MU4: the shifted split is left out (A-L on P-F). U gets a second case, a point beside the edge that only the shifted split can serve.
+
+## Amendment 2 (2026-12-24, after the first run of the tests and mutations): a check of the quality rule
+
+**MU3 was not caught.** Without the quality rule both A tests pass: P-F takes 7416 steps instead of 7434, so the rule does decide there, but the improvement step of the same event repairs the poor cell before anything is measured. A-Q alone therefore does not show that the rule is there, and neither did U: in 5880 made boxes of U's kind the rule never decided.
+
+**U-Q, added before it was run.** P-F's box, the remesher alone, the key at its default and `made_edges`, 7600 equal steps, so that long rim edges stay. At every step at which one is there, a copy of the mesh takes one pass with the key on and without the improvement step (`q_good` = 0). Each such pass must leave the smallest mean ratio at `>= min(q_split, the one before)`, `q_split` = 0.25 (D1's rule, ADR 0215 M7), to 1e-12; and the new operators must have split an edge in at least 5 of the passes, otherwise the check says nothing.
+
+MU3 is to be caught by U-Q. All else stays; no limit was moved.
