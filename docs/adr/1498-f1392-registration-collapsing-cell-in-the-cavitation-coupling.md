@@ -86,3 +86,17 @@ Written after G1's record and before the code and the runs of the rows below. No
 | G2c | `dt` 5e-5, arms band law and both, with the inlet speed larger by a relative 1e-9, 1e-7 and 1e-5 | the case itself is at its limit if a run with the band law alone is lost too; the switch is to blame if only "both" is lost, in most of its runs |
 
 If G2b's "both" is lost while the other two finish, the second guess is wrong as well, and the switch gives a solution that the scheme cannot follow. Whatever comes out, K5 stays a miss of this item at the registered time step.
+
+## Amendment 3 (2026-12-24): what G2 shows, and a run that can catch MC
+
+Written after G2 (hosted run 51581339883) and before the runs of the row below. Nothing above is changed; G2's numbers are in the results.
+
+G2b: "both" finishes at half the time step, so the second guess holds by its rule. G2c: a run with the band law alone is lost too, with the inlet speed larger by a relative 1e-9, so the case itself is at its limit at 5e-5 s.
+
+**MC has not been caught.** K1 passes under it. K5 fails under it, but K5 also fails without any mutation, so that says nothing. At half the time step the run finishes, and there D2 can be seen.
+
+| Id | Recorded | What it decides |
+| --- | --- | --- |
+| G3 | MC, both switches, `dt` 2.5e-5: finished or not, steps above 1e-9 | D2 has an effect in this case if the run has at least 10 times the 5 steps above 1e-9 of G2b; otherwise D2 is shown to have none here, as the registration foresaw |
+
+In the same job, on the branch merged with the current base: the test file, MA and MB again, and the digests of K6 for base and tip.
