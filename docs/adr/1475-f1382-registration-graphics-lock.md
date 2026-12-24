@@ -186,3 +186,81 @@ Otherwise the close waits for the page, as before this item. So a page that has 
 R8 stays as it is; it has no case open. The hosted run tests cca50c7bc, whose drawing code this amendment does not touch, so R1 to R3 hold for the final code. R4's specs of closing and `npm test` are run again on the final code.
 
 **Seen, not changed.** Since F-837 a page that is busy for more than 3 s when its window is closed goes without the question about changes not saved, as soon as it is free again. A question by the system's own dialog would close that gap and the one that GL3a leaves. It is a new behaviour, and is proposed as a follow-up.
+
+## Amendment 4 (2026-12-24, after the hosted run of GL1, before any code of GL4)
+
+### Results of the hosted run
+
+Run 51542690247, base a7def9658 against e822618be (GL1 to GL3). All 22 jobs ended.
+
+| Check | Base | GL1 | Result |
+|---|---|---|---|
+| R1a, `canvas-f977` | 53 hangs in 720 | 53 in 720 | **missed: GL1 has no effect** |
+| R1a, the page's thread | number 1 in its namespace in all dumps | the same | met: D1 is confirmed, the main thread waits for itself |
+| R2a, `canvas-f978` | 1 in 240 | 0 in 240 | met, and says nothing about a repair |
+| R3, 360 pictures a side | median 138.5 ms, 95 % 207.9 ms | 138.65 ms, 208.5 ms | met for GL1 |
+| R4, 6 jobs | | 3 passed | **missed**: `canvas-f977` stopped in two, R5c failed in two (one job had both) |
+
+R5c failed in the test, not in the product. It counts queues collected while a question is open. All questions of the Studio went through `workDone`, which held the same object until the answer; the only other asker in that page is the test's own holding device. This is a deduction from the code, not a measurement. R5c is withdrawn.
+
+### What amendment 1 had wrong
+
+The stacks of D3 had been read by searching the stack for return addresses. They are now unwound exactly, with Electron's published unwind tables. All 165 (58 of stage 1, 107 of this run, both sides) are one chain. It is the chain of amendment 1 but for one frame: the callback that lets the queue go is not the page's. It belongs to `dawn::wire::client::Queue::APISubmit`.
+
+The public source of this Chromium (156.0.8078.129, Dawn 7b7e6ba30861) says why. Every submit registers a completion callback of the browser's own that holds the queue and is completed inside the lock. The page's own question is completed outside the lock. So the condition is: **the last holder of a queue goes before the queue's last submit has been answered.** Whether the page asked anything does not matter.
+
+### Every way to such a callback
+
+Of the callbacks that WebGPU registers in this version, two may be completed inside the lock (`AllowSpontaneous`): the one of a submit, and the error scope of path 4 below, which holds nothing. All others wait until the lock is free. So the ways are the submits:
+
+| | Who submits | When | In the Studio |
+|---|---|---|---|
+| 1 | the page, `queue.submit()` | three's one place, `submit( device )`: each picture, read-backs, mipmaps, copies | field views, plots |
+| 2 | Chromium, `external_image_utils.cc` | `copyExternalImageToTexture()` with an image not on the card | three calls it for image textures; the Studio has none today |
+| 3 | Chromium, `gpu_canvas_context.cc` | a snapshot of a canvas (`toDataURL`, `drawImage` of it) where a copy without a blit is possible | possible |
+| 4 | Chromium, `webgpu_texture_alpha_clearer.cc` | an `opaque` canvas gives up its picture: when it is presented, resized, unconfigured, **or collected as garbage** | **all views**: three asks for `opaque` unless `alpha` is set |
+
+`writeBuffer`, `writeTexture`, `CopyTextureForBrowser`, `mapAsync` and pipelines register none.
+
+The users of WebGPU in the page are two: `FieldCanvas.tsx` and `linePlot.ts` (the plots of residuals and monitors), each by a `WebGPURenderer` of three. react-three-fiber makes none of its own.
+
+Path 4 is the one a repair at the page's submit cannot see. three's `dispose()` destroys the device and leaves the canvas configured. If the view's last picture was not presented, Chromium submits from the canvas's destructor, in the collection that also takes the queue.
+
+Forced on Windows with a real graphics card, Electron 45.7.0, graphics process held, garbage collected, requests for adapters going on:
+
+| Page | Result |
+|---|---|
+| submit, no question | stops at the first try |
+| submit and question, queue not kept | stops at the first try |
+| question, no submit | 4 of 4 go on |
+| submit, queue kept until a later question is answered | 4 of 4 go on |
+| a picture on an `opaque` canvas, not presented; the page's submit already answered | **stops at the first try** |
+| the same, canvas `premultiplied` | 4 of 4 go on |
+| the same, `opaque`; device destroyed, canvas unconfigured, queue kept until a question asked after that is answered | 4 of 4 go on |
+
+### The repair
+
+GL4, in place of GL1. New module `src/renderer/ui/keepQueue.ts`: `keepQueue(renderer)`, called by both users right after `init()`.
+
+1. The queue is held from then on, for the life of the view.
+2. When the device has been destroyed, which three does in `dispose()`, the canvas is unconfigured if it still belongs to this device. That is the last moment at which Chromium submits by itself (paths 3 and 4), and nothing of the page submits any more (paths 1 and 2).
+3. One question is asked, and with its answer the queue is let go.
+
+A device lost for another reason is not unconfigured, so the last picture stays on the screen as today, and its queue is held as long as the page lives. Nothing is added to a submit or a picture. `finished()` is as before this item. `workDone.ts` and its unit spec, both of this branch, go. GL3 and GL3a stand.
+
+Not covered: the moment between making the device and the end of `init()`; a page that is loaded again or ends while its graphics work is under way.
+
+### Checks
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P1 | the small hosted run: `canvas-f977`, base a7def9658 against GL4, 12 jobs of 10 runs a side, 120 a side, load as in R1a | decides: with 0 hangs of GL4 the full run starts; with 1 or more it does not, and the stack is read. At the base's 7.4 % a repair without effect shows 0 in 120 with a chance of 1 in 10 000. If the base shows 0 as well, P1 decides nothing and is repeated once | the lead | 0 against 9 | none | code verification |
+| R1b | as R1a, 12 new jobs of 60 runs a side; P1 and earlier runs are not counted | decides the item: 0 hangs in 720 with GL4; bound proven: below 0.42 % at 95 % | R1 | 0 | none | code verification |
+| R2b | as R2a | 0 hangs in 240 | R2 | 0 | none | code verification |
+| R3b, R4b | as R3 and R4, on GL4 | as R3 and R4 | R3, R4 | 0 ms later; 6 of 6 | none | as R3, R4 |
+| R5d | new e2e in place of R5c, the stop itself: in the Studio's page, with the module's own source, a device goes while the graphics process is held, by each of three ways: the page's submit (1), an uploaded image (2), a picture not presented (4); 3 rounds each | with GL4 the page answers in 9 of 9; without it, it stops | the probes | as stated; first round | none | code verification |
+| R5e | new e2e, the Studio's own views: every device made in the page is recorded while a field view and the plots are shown and left | for each device: canvas unconfigured, then a question, no submit after it; the queue is not collected before its answer, and is collected afterwards | the ways above | as stated | none | code verification |
+| R5f | new unit spec: the order of `keepQueue`; a canvas that belongs to another device is left alone; a device lost otherwise is left alone; WebGL 2 is left alone; and in `src` every file that makes a `WebGPURenderer` calls `keepQueue`, and none makes a device or submits by itself | as stated | the ways above | pass | none | code verification |
+| R6b | mutations: `keepQueue` does nothing; the canvas is not unconfigured | R5d fails in each | R6 | caught | none | code verification |
+
+R7, R8 and R9 are run again on the final code.
