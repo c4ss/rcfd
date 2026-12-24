@@ -56,3 +56,17 @@ MA the change of side is not seen (D1 off): K1. MB `d_lo` without the factor 3/2
 ## Not covered
 
 The change of a default: the results end with one recommendation on both opt-ins for the maintainer. Other `sigma`, meshes and time steps; N3 and N4 of F-127; the AMG.
+
+## Amendment 1 (2026-12-24): K5 is missed, the venturi of N5 diverges with the new switch
+
+Written after the first run of every row and before any further code. Nothing above is changed.
+
+K1 to K4, K6 and R1 are met. **K5 is missed: with `cavitation_collapse_chord` the run of N5 does not stay finite**, with `cavitation_band_law` and without it. It ends with a phase-fraction Courant number of 3.4e3 and 4.2e4. With neither switch, and with the band law alone, it takes its 6000 steps (worst balance 4.888e-6 in both). A switch that lets a run diverge that is stable without it is not finished, whatever K1 says, so the item is not done as it stands.
+
+| Id | Recorded | What it decides |
+| --- | --- | --- |
+| G1 | both switches, N5's case until it fails: for each step with a corrector above 1e-9 its re-linearisations and last differences, the global balance, the largest speed, and the worst cell of the last re-linearisation with pressure, sources and lower bound | the guess below holds when the first step whose balance is above 1e-4 has a corrector at the cap whose worst cell has a linearised source, before clipping, beyond its lower bound |
+
+**The guess:** the pressure solve uses the line without its bound, and only the delivered source is clipped. A corrector that ends at the cap right after a steep line has a flux with a sink far beyond the bound, which the vapour does not deliver. Today's lines do this too, but they are shallow.
+
+If the guess holds, the repair to be registered next must make a corrector at the cap harmless. If it does not, the cells of G1 say what to look at.
