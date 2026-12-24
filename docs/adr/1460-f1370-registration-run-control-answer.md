@@ -256,3 +256,20 @@ Size (actual): partial; 4; 5; 0; about 260000
 > ADR 1460, 2026-12-24, partial: states and replies of the project port go to the Studio's page by webContents.send, which Chromium does not hold until the next frame after a key press; a state nobody waits for is drawn in slices, and an answer is drawn in the task that brings it. On hosted ubuntu (run 51508293983, 6 jobs, 120 pairs) the slowest run control falls from 29.7 to 4.5 ms in the median and from 55.9 to 12.9 ms at the 95th percentile; run-control.spec.ts passes unedited in 6 of 6; launches over 20 ms fall from 96 to 1. Only the project's own page gets the messages, in the order they were sent. The engine is unchanged.
 
 > Gap: the 95th percentile is 12.9 ms against the 10 ms the ADR had set for itself; what is left are single tasks and garbage collections. In one uncounted run on a slow machine stop_run was shown after 52.7 ms against the spec's 50 ms.
+
+## Amendment 5 (2026-12-24, before the runs that look for a hang)
+
+CI run 51514536766 on 6b84307c2 (this item merged, F-1372 not) failed in `canvas-f977.spec.ts` E6. The lead asks whether this item is the cause.
+
+**What its trace shows.** The message names the trace fixture, but the body of E6 ran. `show_view` was answered ("general, 3 panels"), and the first wait on the page began. In the 30 ms after it the page wrote `THREE.Clock` three times: the three field views of E5 were just making their WebGL roots. Nothing came from the page again. Neither the wait's own limit of 20 s nor `app.close()` in `afterAll` ended. No stack was taken, so the trace cannot tell a page that runs for ever from one that waits, for the graphics process for example.
+
+**The run.** `canvas-f977.spec.ts`, unedited, as in CI (`ubuntu-24.04`, xvfb, the same switches, traces on). Side A is 0860c3ad0, the lead's branch just before this item was merged; side B is 6b84307c2, the merge. They differ in this item only, and have the same engine. 12 jobs with 60 runs of each side, in turns: 720 a side. In jobs 9 to 12 four busy processes load the machine. A run that prints nothing for 20 s counts as a hang; then the native stacks of the main, renderer and graphics processes are taken with `gdb`, the main thread's six times, and the processor time of each thread twice.
+
+| check | how it is judged | source | estimate | kind |
+|---|---|---|---|---|
+| H1: hangs of B and of A | B has hangs and A has none, Fisher's exact test at most 0.05 (5 against 0): this item brings them. Both have hangs and the test is above 0.05: not shown to be this item's. None in either: below 0.42 % a run each, at 95 % | the lead | unknown | code verification |
+| H2: the stacks of each hang | what the page's main thread does: runs or waits, and for what | the lead | unknown | code verification |
+| H3: states that keep coming, one every 5 ms for 10 s, while the canvas changes: the last canvas is drawn | at most 6 s after it was sent, since React ends a transition's patience after 5 s; and at most 1 s after the last state | React 19.3.1, `computeExpirationTime` | below 1 s | code verification |
+| H4: an answer sent while the page is closing, reloading or its renderer is gone | the main process answers within 1 s, and the application ends within 10 s | the lead | 0.1 s | code verification |
+
+H1 decides nothing without H2 if the counts are small. If the stacks show this item's code or a drawing in slices, it is repaired whatever the counts are.
