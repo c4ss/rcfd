@@ -95,3 +95,10 @@ Actual size: partial; 1; 0; 0; 16039. Decision by the rule: partial, since H1 ha
 > F-1405, status partial. ADR 1517, 2026-12-24, partial: in a pull request a planted fault chosen by its crate alone runs only if its test binary is selected (F-972 14 patches instead of 231, F-1210 2 instead of 96); mutations-weekly.yml runs all of them on main on Saturdays at 14:00 UTC and names those not caught; the mutation jobs install pyyaml, without which three patches counted as caught.
 
 > Gap: the weekly run of all committed patches on main has not run yet (H1: each patch once, no job over 180 min).
+
+## Correction to amendment 1 (2026-12-24)
+
+Two patches count as caught by the missing module, not three: those of `test_gate_linux_f1343` and `test_gate_selection_f1186`, which
+import `yaml` at the head of the file. The hosted log of 2026-12-16 (run 49915694901) shows it for the second: "ModuleNotFoundError: No
+module named 'yaml'", then "failed as expected". `test_apply_proposals` leaves out one test without the module and its patch is caught
+by the others. In the note proposed above, "three patches" is therefore "two patches"; the proposal file says so.

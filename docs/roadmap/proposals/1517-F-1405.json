@@ -4,7 +4,7 @@
  "item": "F-1405",
  "base": "cc720a8b0f8c57c24c0ac1907a4402f9d7c6b8bf",
  "status": "partial",
- "note": "ADR 1517, 2026-12-24, partial: in a pull request a planted fault chosen by its crate alone runs only if its test binary is selected (F-972 14 patches instead of 231, F-1210 2 instead of 96); mutations-weekly.yml runs all of them on main on Saturdays at 14:00 UTC and names those not caught; the mutation jobs install pyyaml, without which three patches counted as caught.",
+ "note": "ADR 1517, 2026-12-24, partial: in a pull request a planted fault chosen by its crate alone runs only if its test binary is selected (F-972 14 patches instead of 231, F-1210 2 instead of 96); mutations-weekly.yml runs all of them on main on Saturdays at 14:00 UTC and names those not caught; the mutation jobs install pyyaml, without which two patches counted as caught.",
  "gap": "The weekly run of all committed patches on main has not run yet (H1: each patch once, no job over 180 min).",
  "follow_ups": []
 }
