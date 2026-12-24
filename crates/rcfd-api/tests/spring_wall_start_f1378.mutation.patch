@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test spring_wall_start_f1378 s_turning_vessel_from_a_case_file
+diff --git a/crates/rcfd-api/src/comp.rs b/crates/rcfd-api/src/comp.rs
+index e26b48f19..17c8feb9e 100644
+--- a/crates/rcfd-api/src/comp.rs
++++ b/crates/rcfd-api/src/comp.rs
+@@ -641,7 +641,7 @@ impl CompState {
+         let (step, t_new) = (self.solver.steps + 1, self.solver.time + dt);
+         let moved = |e: String| crate::dynmesh::failure_message(step, t_new, &e);
+         let geom = dm.compressible_geometry(t_new).map_err(moved)?;
+-        if self.solver.msd_start_open() {
++        if false && self.solver.msd_start_open() {
+             // F-1378 (ADR 1469 DR2, DR3): the velocity of the faces at the start of the step, from the motion within the step;
+             // a jump of the mesh to its place at that time takes the plates with it
+             let t = self.solver.time;

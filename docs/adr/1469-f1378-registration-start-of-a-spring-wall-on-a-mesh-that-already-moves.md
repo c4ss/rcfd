@@ -70,3 +70,45 @@ Newton's law, a one-sided difference of second order. ADR 1432, 1452 and 1464 re
 ## Open questions for the maintainer
 
 None before the runs.
+
+## Addendum 1 (2026-12-24): results
+
+Machine: Windows, release build, one build job and two test threads. The registered rows ran once, at 133eaea08.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| A | `<= 1e-3` | `1.23e-6` | yes |
+| A2 | 2 within 0.5 | 2.000 | yes |
+| An | 1 within 0.5 | 1.000 (error `2.16e-3`) | yes |
+| S | `<= 1e-4` | `3.3e-6` (single plates move by up to `2.2e-3`, DR4) | yes |
+| S0 | `>= 3e-4` | `7.07e-4` | yes |
+| S1 | `<= 1e-6` | `7.3e-8` | yes |
+| J | `<= 5e-2` | `7.8e-3` | yes |
+| B | `<= 1e-12` | `3.3e-16` | yes |
+| R | refused | refused, state unchanged | yes |
+| C | `<= 1e-12` | `3.5e-14` | yes |
+| K | equal | `baseline_hashes`, `case_hashes_w48u` and the compressible and moving-mesh tests pass | yes |
+| X | no failure that the base does not have | `rcfd-fv` 265 passed; `rcfd-api` 665 passed, 1 failed; `rcfd-cli` 6 passed. The failure is `s1_every_shipped_case_is_silent`, which the base has. Rows S, N0A, N2A and F once by hand: met, with the figures of ADR 1452 and 1464 | yes |
+| Z | clean | rustfmt, clippy on all targets of `rcfd-fv` and `rcfd-api`, 583 patches with `git apply --check` clean; `process_report.py --check` names only `docs/adr/index.md`; the proposal check passes on a scratch base with the entry | yes |
+
+**What row S shows and what it does not.** The registered measure is the mean over the plates, because a case cannot start its plates at their own equilibrium. Row S of ADR 1452 took the largest error of a single plate. For single plates of a case there is S1: each is within `7.3e-8` of the library with the exact start. The library with that start and the plates at equilibrium has a largest error of `6.0e-5` on the same 80 x 40 cells (ADR 1464, D). The two together give the statement for single plates; no one run gives it.
+
+**What changed for cases.** A case with `wall_frame = "mesh"` whose mesh accelerates in its first step, or has a displacement at the start, gets other results: in row S by `7.1e-4` of the displacement. With a constant velocity only rounding changes; the unedited tests of ADR 1432 pass. The first moving step makes two more geometries.
+
+**Edited tests.** One: `c_turning_case_is_the_solver_set_up_by_hand` in `crates/rcfd-api/tests/spring_wall_turning_f1368.rs`, as D3 says; its limit is unchanged. The file is not on `origin/main`.
+
+**Mutations.** All three are caught. MU1 (no start velocity from the case): S `7.1e-4`, S1 `7.3e-4`, C `4.7e-4`. MU2 (the start displacement not taken out): J 0.995. MU3 (the library ignores it): A `2.2e-3`, A2 1.000, and R. MU1 is committed as a patch.
+
+**Verdict by the rule**: done.
+
+**Not proven**: a case with `deformation = "smoothing"` from its start velocity (the code is the same, no row covers an accelerating start there); three dimensions; a restart.
+
+### Open questions for the maintainer
+
+1. Does the mean over the plates, with S1 for the single plates, count as "row S from a case file"? Recommendation: yes.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1469, 2026-12-24, done: a mass-spring-damper wall of a case with wall_frame = "mesh" starts with the velocity its face has at the start time, taken from the motion of the case within the first step by a difference of second order; the library takes it with set_msd_start_velocity, and without that call it is unchanged. The turning vessel of row S of ADR 1452 from a case file on 80 x 40 cells: mean displacement of its plates 3.3e-6 of the centrifugal displacement (limit 1e-4), 7.1e-4 without the start velocity; every plate within 7.3e-8 of the library with the exact start. A bead on a turning rod is then of second order (1.2e-6) instead of first (2.2e-3). Cases with the key on a mesh that accelerates at the start get other results; no result without the key moved. Three mutations caught.
