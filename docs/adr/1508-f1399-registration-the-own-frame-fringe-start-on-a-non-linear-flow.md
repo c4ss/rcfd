@@ -222,3 +222,158 @@ From this day tests run on GitHub only (the maintainer's word). The first hosted
 | B9 | set-up of B8 | the corrections act: `abs(E - E(no corrections)) / E(no corrections)`, option on, rows 4 and 6 | >= 1e-3 | far above rounding; ADR 0367 saw a change of the order of 1 | 0.5 | 500 | code verification |
 
 Known beforehand: the last case of B8, from the run that lists what a new default would move (3.29e-3 off, 3.09e-3 on, a ratio of 0.94).
+
+# Addendum 1: results (2026-12-24)
+
+Size (actual): done; 0; 3; 1; 420000
+
+**The option does no harm in any of these runs, and one mode is refused with it.** On a linear flow it keeps the error at rounding with every other option. On the vortex it changes the error by between -10 % and +0.5 %. On the warped meshes, with the corrections on, the error falls to 0.4 times. What it leaves of F-369's error comes from the fringe pressure acting on the cells next to it.
+
+Runs, all on GitHub (Windows) but the first fast tests and the mutations, which ran here before the maintainer's word of this day:
+
+| Run | What | Result |
+|---|---|---|
+| 51574552868 | all parts, first time | amendment 4 |
+| 51574570168 | the option on by default, 42 test binaries | 215 passed, 23 failed: the list below |
+| 51581326139 | all parts after amendment 4, with seven existing test files | all passed |
+| 51581330531 | the committed mutation | B3 fails, as it must |
+
+## Part A: the Taylor-Green vortex
+
+| Run | `e`, off | `e`, on | on / off |
+|---|---|---|---|
+| TG_1, 200 steps | 1.0785e-3 | 1.0655e-3 | 0.988 |
+| TG_2, 200 steps | 6.426e-4 | 6.458e-4 | **1.005** |
+| TG_2, 400 steps | 3.834e-4 | 3.830e-4 | 0.999 |
+| TG_2, 800 steps | 3.514e-4 | 3.512e-4 | 0.999 |
+| TG_2, BDF2 and three outer iterations, 200, 400, 800 steps | 3.170e-4, 3.174e-4, 3.179e-4 | the same to five digits | 1.000 |
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| K1 | 3.6e-5, 6.1e-5, 5.4e-6 | 5e-3 | yes |
+| A1 | largest 1.005 | 1.02 | yes |
+| A2 | 1.387, 1.819 | 2 | yes |
+| A3 | 1.601 (off 1.618) | >= 1.5 | yes; ADR 0219's 1.7 is missed with and without the option |
+| A4 | -0.016 | >= -0.1 | yes |
+| A5 | 3.043 (off 3.061) | 2.5 to 3.5 | yes |
+| A6 | 0.968 (`d_200` 4.350e-4 against 4.494e-4) | 1.02 | yes |
+| A7 | 1.000 in all four | 1.02 | yes |
+| A8 | 6.0e-14 | 1e-9 | yes |
+| X1 | 1.192 | > 1.02 | yes |
+
+**My guess was wrong here.** I expected the error of TG_2 with 200 steps to fall to 0.7 and its time error to 0.6. They are 1.005 and 0.97. The start value is not what makes the vortex's time error with one outer iteration. The option is no gain on this flow, only no harm.
+
+## Part B: the combinations
+
+| Row | Setting | B1: `E` on L3 | B2: on / off on TG_1 |
+|---|---|---|---|
+| 1 | BDF2 | 1.7e-14 | 1.000 |
+| 2 | BDF2, three outer iterations | 1.7e-14 | 1.000 |
+| 3 | two outer iterations | 9.6e-15 | 0.999 |
+| 4, 5, 6 | geometry corrections, three forms | 9.0e-15 | 0.988 (corrections are zero there) |
+| 7 | `Prescribed` | **3.6e5, missed** | diverges with the option off too; **refused** |
+| 8 | `PrescribedOwnGradient` | 2.1e-14 | 0.971 |
+| 9 | with the second-order ring gradient | 1.4e-14 | 0.957 |
+| 10 | quadratic donors | 7.9e-15 | 1.000 |
+| 11 | continuous donors | 8.6e-15 | 0.997 |
+| 12 | `MassMode::Interpolated` | 1.3e-14 | 0.898 |
+| 13 | `rhie_chow_step_consistent` | 7.9e-15 | 0.994 |
+| 14, 15 | upwind; blended 0.5 | - | 1.000; 1.000 |
+| 16 | BDF2, `PrescribedOwnGradient`, quadratic donors | 3.7e-14 | 1.000 |
+| 17 | quadratic donors, corrections | 7.5e-15 | 1.000 |
+| 18 | `component_diagonal` | 8.4e-15 | 0.988 |
+| 19 | `pressure_lag_check`, one corrector | 7.5e-15 | 0.974 |
+
+B8, the warped meshes with a turning component:
+
+| Setting | `E`, off | `E`, on | on / off |
+|---|---|---|---|
+| row 4 | 9.97e-4 | 3.86e-4 | 0.388 |
+| row 5 | 9.85e-4 | 3.91e-4 | 0.397 |
+| row 6 | 9.85e-4 | 3.91e-4 | 0.397 |
+| row 17 | 1.005e-3 | 3.91e-4 | 0.389 |
+| row 6, quadratic donors | 9.93e-4 | 3.95e-4 | 0.398 |
+
+B9: 0.971 and 0.971 against 1e-3. B3c: 3.8e-15 on; B4c: 7.7e-4 off. B5: no undetermined donor in any run. B6c, B6d, B7: met. B3 and B6 as registered were defective set-ups (amendment 2).
+
+## Part C: the rest of P3
+
+`E(W3) = 3.1667e-4`, `E(PC1) = 2.1267e-4`, rest `X = 1.040e-4`. C0 met (3e-10, 4e-9), C3 met (3.4e-13).
+
+| Run | What is exact or taken out | `E` | Share of `X` |
+|---|---|---|---|
+| S | start value of the fringe cells | 3.151e-4 | 0.016 |
+| V | fringe velocity | 2.947e-4 | 0.211 |
+| H | `HbyA` | 3.164e-4 | 0.003 |
+| A | `rAU` | 3.167e-4 | -0.000 |
+| K | cells that change kind | 3.171e-4 | -0.005 |
+| RF | fringe pressure set to 0 | 3.201e-4 | -0.033 |
+| RK | flux of the faces that change | 3.167e-4 | -0.000 |
+| **G** | the fringe pressure no longer acts on the calculated cells | **2.82e-5** | **2.77** |
+| O2 | two outer iterations | 9.85e-5 | 2.10 |
+| GV | G and V | 2.83e-5 | 2.77 |
+
+**C1 is met by G.** S shows that the option already gives the start value its exact effect. The guess held in kind: the pressure imposed from the other mesh holds the rest. RF does not help, because it imposes a pressure from outside as well.
+
+Three things the numbers say beyond the check:
+
+- A share above 1 means that G goes below PC1. So `E(PC1)` is not a floor, and the rest `X` is only a convenient yardstick.
+- With half the step the rest halves (0.503). It is a first-order time error. O2 says the same: a second iteration takes out more than all of `X`.
+- G swaps more than the pressure. It prescribes the flux through the fringe faces and drops the mass offset. The run cannot tell these apart from the pressure's action.
+
+G is no candidate for a default: on TG_1 with linear donors its error is 3.5e-3 against 1.07e-3.
+
+## Part D: cost
+
+D1: median ratio of the time per step 0.959 (0.924 to 0.971), limit 1.05, met. The option itself costs next to nothing. The pressure needs fewer iterations with it. The runner is shared hardware, so I would read this only as "not slower". D2: all seven files pass, unchanged, `baseline_hashes` among them.
+
+## Mutations
+
+| Id | Failing check |
+|---|---|
+| M1 (committed as `overset_f1399.mutation.patch`) | B3c: 7.3e-4 |
+| M2 | B3c: 5.8e-5; B1 row 1: 1.6e-5 |
+| M3 | B1 row 1: 1.1e-5; rows 2 and 16 too |
+| M4 | B6d: count 0 instead of 1 |
+
+M1 does not fail the vortex test at level 1, so that test alone would not protect the option.
+
+## What a new default would move
+
+From run 51574570168. Nothing is edited. 23 tests in 5 files under `crates/rcfd-fv/tests`:
+
+| File | Tests |
+|---|---|
+| `overset_fingerprints_adr0748.rs` | 18: `t1` to `t9`, each under the default and under the old order: `f487::t1_d1c`, `f472::t2_d1b`, `f335::t3_r2b`, `f335::t4_r2_prime`, `f442::t5_f0`, `f338::t6_r2e`, `f450::t7_b1`, `f368::t8_d1`, `f479::t9_a6` |
+| `overset_f335_records.rs` | `r2a_uniform_flow_record`, `r2c_moving_cylinder_record` |
+| `overset_f369.rs` | `k0_reference_runs_reproduce_adr_0264` (8.72e-4 becomes 3.17e-4) |
+| `overset_f445.rs` | `b1_without_the_opt_in_every_bit_is_kept` |
+| `overset_f487.rs` | `a1_a2_error_ratios`: the ratio of the errors on warped and planar meshes 2.074 against a limit of 2. Both errors fall, 3.29e-3 to 3.09e-3 and 2.33e-3 to 1.49e-3, the planar one more |
+
+To these come `np_variant_p_re_level_1` and `_2` of `overset_f445.rs`, which use `FringeFlux::Prescribed`: the refusal, written after that run, would stop them if the option were on by default.
+
+Not run with the new default: the ignored tests. From reading, those with recorded numbers of a moving component are in `overset_f134`, `f314`, `f335`, `f338`, `f353`, `f359`, `f369`, `f450`, `f468`, `f472`, `f479`, `overset_motion_f442`, `ale_bdf2_f345` and `bdf2_remainder_f344`. No test of `rcfd-api`, `rcfd-cli` or `rcfd-mcp` moved, and `baseline_hashes` did not.
+
+## Decision
+
+**Done**, by the registered rule. B1 row 7 is a miss on record; the rule answers it with the refusal.
+
+## Not proven
+
+- Any gain on a flow like the vortex. The gain is on flows with a strong linear part.
+- Other pairs and triples of options than rows 16 and 17 and the last case of B8.
+- Turbulence, walls in the overlap, a full case such as the cylinder TR, parts whose holes move.
+- Linux.
+- Rows 4 to 6 of B2 say nothing about the corrections; B8 does, on the linear flow only.
+
+## Open questions
+
+1. **Should the option become the default?** By the registered rule: **yes**. It removes a first-order error of the coupling, harms nothing measured here and costs nothing. Two conditions: `FringeFlux::Prescribed` keeps the old start instead of being refused, and the 23 tests above are restated with the maintainer's word, the ratio test of `overset_f487.rs` among them. Against it: it changes the results of every case with a moving overset part, and the vortex gains nothing. This changes a default, so it stays open.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> note: ADR 1508, 2026-12-24, done: the own-frame fringe start (opt-in of ADR 1500) does no harm on the Taylor-Green vortex across a turning component: error on over off 0.988 to 1.005, order in space 1.60 against 1.62, in time first order as before, BDF2 unchanged. With 18 of 19 option settings it is met; FringeFlux::Prescribed diverges by itself and is refused with it. With the geometry corrections on warped meshes the error falls to 0.4 times. The rest of F-369's error (1.04e-4) comes from the fringe pressure acting on the cells next to it: with PrescribedOwnGradient E falls to 2.8e-5, and the rest halves with the time step. Not slower. Recommended as the default, which would move 23 tests in 5 files; the maintainer decides. Defaults unchanged.
+
+> Follow-up: "Overset: the own-frame start of the fringe cells as the default", deps F-1399. Acceptance: Only after the maintainer's yes to question 1 of ADR 1508. OversetSolver starts the fringe cells from their own old time and place unless it is told otherwise, FringeFlux::Prescribed keeps the old start, the way back gives every recorded value of today bit for bit, and each test that moves is one that ADR 1508 lists or is named with its old and new value; the ratio limit of overset_f487.rs is not moved without the maintainer's word.

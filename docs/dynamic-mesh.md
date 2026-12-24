@@ -582,8 +582,11 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
   explicit part of the central convection takes the difference to its neighbour, which still holds a value of its own old
   place, so a moving component makes an error of about the velocity gradient times the motion of one step.
   `OversetSolver::set_own_frame_fringe_start(true)` (off by default) starts each fringe cell from its own old time and
-  place: a linear flow with a translating component then keeps its error at 8e-15 instead of 3.1e-4. Not checked for a flow
-  that is not linear, nor with BDF2 or the other options of this list.
+  place: a linear flow with a translating component then keeps its error at 8e-15 instead of 3.1e-4. On the Taylor-Green
+  vortex across a turning component it changes the error by at most 0.5 percent for the worse and does not change the order
+  (F-1399, ADR 1508), so it is no gain there. It works with the other options of this list, BDF2 too. A step with it and
+  `FringeFlux::Prescribed` is refused. `OversetSolver::own_frame_undetermined_donors()` counts donors whose neighbours do not
+  determine a velocity gradient; they were 0 in every run.
 - **Second-order ring gradient under the prescribed fringe flux (F-479, ADR 0409).** Under
   `FringeFlux::PrescribedOwnGradient`, `OversetSolver::set_second_order_ring_gradient(true)` takes the pressure gradient
   of the calculated cells next to a fringe cell from a weighted least-squares fit of a quadratic polynomial to the
