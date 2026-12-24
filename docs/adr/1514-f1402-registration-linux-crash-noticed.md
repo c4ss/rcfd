@@ -61,3 +61,11 @@ Decision: `done` if D1 to D10 are met; else `partial` with the misses named.
 
 - A crash of the main process or of the graphics process.
 - A system that forbids reading `/proc/<pid>/status` of one's own processes: there it stays as it is today.
+
+## Amendment 1 (2026-12-24, before any code)
+
+**One dialog instead of two.** The notice of LC2 is F-1385's question for a crash, opened by the main process as soon as it knows of the crash and not only at a close. Its choices are then: Load the window again; Wait for the report (while a dump is being written) or Not now (Escape); Save and close, when the engine names changes; Close and lose them, or Close. With no case open the notice asks too; a close by the person closes such a window, as in F-1385. If the person has chosen to wait and the dump ends by itself, the dialog comes once more, because the window can be loaded without a loss now.
+
+**D4, new.** The window is closed (a) while the dialog is open: no second dialog; (b) after `Wait for the report`, while the dump is still being written: the question comes within 2 s, `Save and close` writes the change, and the application ends within 10 s.
+
+**D5, made exact.** "A debugger's stop" is SIGSTOP for 10 s and then SIGCONT: the state in which a debugger holds a process.
