@@ -211,3 +211,9 @@ None.
 > Proposed status: done.
 
 > ADR 1447, 2026-12-24, done: opening the workspace holds the window for 27 to 36 ms at its longest on the hosted Windows machines, where it was 95 to 190 ms (median of 10 passes, both copies in turns, 6 fresh machines, ratio 0.19 to 0.34). The long task was the first draw of a line plot: three.js built the line's shader in one piece and then waited for the graphics process to link it, and that wait, 31 to 164 ms, is what differed between machines. The shader is now made before the draw, in pieces and without waiting, and once ahead while the start page is idle. The unedited responsiveness.spec.ts passes in 6 of 6 fresh hosted jobs, one of them on the processor of a failing run of main. The picture is the same to the pixel; the small run is drawn 82 to 206 ms sooner, and the lines stand 61 to 83 ms longer undrawn in their frame (limit 150). A first version left three.js asking for a deleted program's state for ever; an existing test found it, and it is repaired and has a test. Four of four mutations caught.
+
+## Addendum 2 (2026-12-24): the call at start moved
+
+The call of `ahead.ts` in `main.tsx` stood in the context of F-890's committed mutation patch, which then did not apply. The call now stands above it (6eff1b03f), in a task of its own, so that the idle work still comes after F-890's canvas context, as in the measured code. Nothing else changed since the third run.
+
+A hosted confirmation of that code, not registered (run 51489766105, two fresh jobs, the spec first): the spec passes in both; EPYC 9V74 109.6 to 22.3 ms (0.203), plots +45 ms; EPYC 7763 196.2 to 30.8 ms (0.157), plots +78 ms. The local suite: 993 passed and the base's one failure. All 544 tracked mutation patches apply.
