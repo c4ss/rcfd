@@ -81,3 +81,31 @@ In 10 rounds of profiles no single function stands out; the largest single part,
 The stop's excess is 3.6 ms here, against 14 ms on the base in the run of F-1382. Neither the picture nor the second opening makes it. The largest stop of the 80 took 17.0 ms.
 
 **H6, the new guess: the list itself.** Each request made every row again; right after the start of the Studio, where only the stop is measured, that costs more. The pairs of S2 and S3 decide it by the rule of the plan, on the same machines: the cause is named if the repair takes away at least 60 % of the base's difference between the stop and the median of pause and resume. Limits are unchanged. **I expect the ratio of S2 (1.3) to be missed**, at about 1.4, because pause and resume have become twice as fast; a miss is reported as one.
+
+## Amendment 3 (2026-12-24, after the pairs, gate branch `gate/f1403-3`, b42e1ed4a, before the change named here)
+
+60 interleaved pairs, 30 on each of two hosted machines (EPYC 9V74, Xeon 6975P-C), base eca667ae9; every run of `run-control.spec.ts` passed. From the answer to the note, ms:
+
+| | run | queue | cancel | pause | resume | **stop** |
+|---|---|---|---|---|---|---|
+| Base, median | 17.1 | 17.0 | 15.1 | 13.0 | 14.8 | **19.8** |
+| Base, largest | 27.0 | 30.6 | 25.8 | 17.3 | 25.1 | 25.6 |
+| Branch, median | 17.3 | 15.9 | 7.9 | 7.2 | 7.2 | **10.0** |
+| Branch, largest | 24.4 | 19.2 | 11.5 | 9.4 | 10.2 | **13.4** |
+| Median of the paired differences | +0.4 | -1.2 | -7.3 | -5.4 | -7.3 | -10.1 |
+
+- **S2: the ratio is missed**, 1.39 against 1.3. The 95th percentile (12.1 against 40) and the largest (13.4 against 50) are met.
+- S3 met: at most +0.4 ms.
+- **H6 misses the rule of the cause:** the excess of the stop falls from 6.1 to 2.8 ms, 54 % and not 60 %.
+- S6 met: with 155 runs about 33 ms (base about 300 ms).
+- **S7 is missed in 5 of 12 rounds:** the first request made 155 to 338 rows, and one later request 13. In all rounds the list never came to rest before the first request.
+
+**Why S7 is missed, read in the source:** the list of the residual columns is a new array whenever any row changes, and the table takes a new array for a new set of columns. So each step of a running run still draws every row again, and a request that meets one is counted with it.
+
+**The change:** that list, too, stays the same object while it says the same. The test then holds what it only printed before:
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S8 | the same project, a run going on, no request | three seconds one after the other with at most 10 rows made in each | own limit | 1 to 4 | 6 | code verification |
+
+The pairs, S6 and S7 are run again in the same way, against the same base. The limits and the rule of the cause stay; both rounds are reported.
