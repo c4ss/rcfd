@@ -119,3 +119,7 @@ Decision by the registered rule: **partial**, because G1 has no result. Every ot
 > ADR 1459, 2026-12-24, partial: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. It costs a shard nothing but the writing of the file.
 
 > Gap: no hosted run has recorded the clippy seconds yet: the one allowed run stopped at the fmt step (os error 206 for rcfd-api on Windows, which stops every Windows gate at present). Wanted: a sharded gate whose artifacts all hold `clippy_seconds.txt`, equal to the step's time to 2 s, and a later gate whose log says `scaled to the slowest clippy step`.
+
+## Amendment 1 (2026-12-24, before the second hosted run)
+
+The lead allows a second hosted run for G1. Its branch is this one with one more commit that is never merged: in the `fmt` step, `cargo fmt -p "$p" -- --check` becomes `python scripts/fmt_check.py "$p"`, which passes the files in batches. The row G1, its limit and the inputs of the run (`-f only=rcfd-core/table_expr -f shards=2`) stay.
