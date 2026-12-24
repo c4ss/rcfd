@@ -147,7 +147,11 @@ fn flow_builds() -> Vec<(&'static str, &'static str, Value)> {
             json!({"nx": 4, "ny": 3, "nz": 2, "section": "rectangles"}),
         ),
         // ADR 1489: the bladed rotor head of F-1082, one passage
-        ("h1", "bladed_rotor_head", json!({"passage": true, "twist": [40.0, 20.0]})),
+        (
+            "h1",
+            "bladed_rotor_head",
+            json!({"passage": true, "twist": [40.0, 20.0]}),
+        ),
     ]
 }
 

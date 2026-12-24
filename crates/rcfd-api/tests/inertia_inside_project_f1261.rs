@@ -184,7 +184,8 @@ impl Folder {
             root: &self.root(),
             confine: &|_, _| Ok(()),
         });
-        r.diagnostics.retain(|d| d["code"] != "SV305"); // F-1223
+        r.diagnostics
+            .retain(|d| d["code"] != "SV305" && d["check"] != "time_step"); // F-1223, F-1081
         let whole = json!([r.kind, r.diagnostics, r.spec, r.setup_graph]).to_string();
         (r.diagnostics, whole)
     }
