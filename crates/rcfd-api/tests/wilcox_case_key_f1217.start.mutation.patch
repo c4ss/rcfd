@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wilcox_case_key_f1217 i_the_start_fields
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -928,7 +928,7 @@
+             get_f(
+                 case,
+                 if k_omega {
+-                    "turbulence.omega_initial"
++                    "turbulence.k_initial"
+                 } else {
+                     "turbulence.epsilon_initial"
+                 },
