@@ -1,0 +1,17 @@
+{
+  "format": "rcfd-setup-rules",
+  "version": 1,
+  "comment": "RP106 of the rotor set-up rules (F-1345, ADR 1419), reported by validate_case. The facts under $mesh.outlets are computed by rcfd-api's rotor_rules module: annular outlets that hold one pressure behind a rotor, keyed by the settings path that sets the pressure. swirl_share is there only when the mean speed through the outlet is known.",
+  "rules": [
+    {
+      "id": "RP106",
+      "name": "one outlet pressure over all radii behind a rotor",
+      "severity": "warning",
+      "category": "boundaries",
+      "each": {"over": "$mesh.outlets"},
+      "when": {"not": {"path": "@.swirl_share", "op": "lt", "value": 0.03}},
+      "path": "{name}",
+      "message": "{name}: this outlet holds one static pressure over all radii behind a rotor. Air that swirls needs a pressure that grows outwards, so the static pressure rise may be wrong and the run may not settle. Measured on two 120 mm fans: with radial_equilibrium_outlet the static pressure rise of one changed from 4.08 to 7.73 Pa (ADR 1412), and the other settled, which it never did with one pressure (ADR 1402)"
+    }
+  ]
+}

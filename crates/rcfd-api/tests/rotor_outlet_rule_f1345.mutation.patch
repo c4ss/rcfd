@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test rotor_outlet_rule_f1345 f3_it_is_silent_where_it_does_not_apply
+diff --git a/crates/rcfd-api/rules/rotor_outlet_rules.json b/crates/rcfd-api/rules/rotor_outlet_rules.json
+--- a/crates/rcfd-api/rules/rotor_outlet_rules.json
++++ b/crates/rcfd-api/rules/rotor_outlet_rules.json
+@@ -9,7 +9,7 @@
+       "severity": "warning",
+       "category": "boundaries",
+       "each": {"over": "$mesh.outlets"},
+-      "when": {"not": {"path": "@.swirl_share", "op": "lt", "value": 0.03}},
++      "when": {"not": {"path": "@.swirl_share", "op": "lt", "value": 0.0}},
+       "path": "{name}",
+       "message": "{name}: this outlet holds one static pressure over all radii behind a rotor. Air that swirls needs a pressure that grows outwards, so the static pressure rise may be wrong and the run may not settle. Measured on two 120 mm fans: with radial_equilibrium_outlet the static pressure rise of one changed from 4.08 to 7.73 Pa (ADR 1412), and the other settled, which it never did with one pressure (ADR 1402)"
+     }

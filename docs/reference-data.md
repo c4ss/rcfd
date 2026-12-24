@@ -2895,6 +2895,23 @@ Recorded 2026-12-24 for [ADR 1481](adr/1481-f1280-registration-near-wall-treatme
 | y+ 30, set-up of ADR 0015: standard -6.15 / -4.42 %, scalable -4.01 / -3.10 %, non-equilibrium -6.16 / -4.43 % | computed | `keps_plate_f1280.rs` |
 | y+ 1: scalable -4.56 / -3.13 %, enhanced with exact epsilon rows -0.38 / -1.13 % | computed | `near_wall_catalogue.rs`, `keps_plate_f1280.rs` |
 
+## F-1205 A measured rotating flat plate: NASA TP-2304 (ADR 1490)
+
+Recorded 2026-12-24 for ADR 1490. Source: G. V. Brown, R. E. Kielb, E. H. Meyn, R. E. Morris, S. J. Posta, "Lewis Research
+Center Spin Rig and Its Use in Vibration Analysis of Rotating Systems", NASA TP-2304 (May 1984), NTRS 19840016510 (public
+use permitted), read; page numbers are those printed. A measurement. All values used are in
+`validation-data/reference/f1205_nasa_tp2304_tables.csv` (manifest dataset `f1205-nasa-tp2304-rotating-plate`, which also
+fetches the report: 5 515 206 bytes, SHA-256 `34d671eb...82cffde9`).
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Geometry | p. 12, figs. 25 and 26, Table III p. 15 (read) | flat steel plate 6 x 2 x 0.1 in (15 x 5 x 0.25 cm), root 4 in (10 cm) from the axis, in the plane of rotation, clamped at the root; vacuum below 1 torr (p. 1) |
+| Rest frequencies, Hz | Table I p. 13, Table III p. 15 (read) | 1B 93.0 to 94.5; 1T 572 to 573; 2B 586 to 587; 3B 1628 to 1655; 2T 1793 to 1796 (holography, bench, rig) |
+| Southwell coefficient `S`, `(w/w0)^2 = 1 + S (Omega/w0)^2` | eq. 1 p. 14, Table III p. 15 (read) | 1B 2.16 +- 0.03; 1T 3.15 +- 0.1; 2B 12.3 +- 0.1; 2T 13.9 +- 0.1; 3B a double peak, 30 and 42, no uncertainty, not compared |
+| Resonances at speed | Table II p. 14 (read) | 14 pairs of engine order and speed, 16 to 122 Hz |
+| Not stated | - | alloy, modulus, density, Poisson ratio, tolerances, clamp stiffness, meaning of the +-. ADR 1490 D2 sets `E/rho` from 1B at rest |
+| Poisson ratio of a steel, 0.31 to 0.32 | J. A. Salem, A. Singh, NASA/TM-2005-213843, Table 3 p. 9, NTRS 20050215125 (read) | maraging steel 250, by resonance; 0.31 used |
+
 
 ## F-1238 HDF5 files written by the HDF5 library (ADR 1491)
 
@@ -2905,3 +2922,13 @@ Recorded 2026-12-24 for [ADR 1491](adr/1491-f1238-registration-hdf5-fill-value-l
 | `hdf5_fill_oldest.h5`, 8,496 bytes, superblock 0, SHA-256 `f53d3cd6000640a1f9b8519dea3b0f8470120962b0a63f2f025b5385f16b7537` | computed | h5py, `libver="earliest"` |
 | `hdf5_fill_newest.h5`, 6,398 bytes, superblock 3, SHA-256 `c77a60841f97c1c5374a251f948bdfdb4960003e78b1b7d2c26932998704ea2b` | computed | h5py, `libver="latest"` |
 | A data set without storage whose fill value is marked undefined: the library gives an error, no values | computed | the same library, ADR 1491 addendum 1 |
+
+## F-1398 Computed frequencies of a rotating flat plate: NASA TM-89906, Table XVIII (ADR 1507)
+
+Recorded 2026-12-24 for ADR 1507. Source: O. G. McGee, "Finite Element Analysis of Flexible, Rotating Blades", NASA TM-89906 (July 1987), NTRS
+19870016952, https://ntrs.nasa.gov/citations/19870016952, read (pp. 14, 15, 31). Computed values of five investigators A to E, not measurements. No copy is kept.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Geometry | p. 14 (read) | flat cantilever plate, length over chord 3, setting angle 90 degrees (in the plane of rotation). p. 14 puts the axis at the root; the numbers fit a root radius of 2/3 of the length instead (ADR 1507, an inference). Thickness and Poisson ratio are not stated with the table; 1/20 of the chord and 0.3 assumed |
+| Frequency ranges, `w L^2 sqrt(rho h/D)`, at speeds 0, 2, 6 | Table XVIII p. 31 (read) | 1B 3.35 to 3.42, 4.04 to 4.54, 9.32 to 9.53; 1T 20.88 to 21.2, 19.76 to 21.5, 21.94 to 23.7; 2B 20.96 to 21.7, 22.1 to 23.12, 29.25 to 30.4; 3B 59 to 60.1, 60.1 to 62.15, 66.17 to 69.5; used by `si_rotating_plate_ritz_f1398` |

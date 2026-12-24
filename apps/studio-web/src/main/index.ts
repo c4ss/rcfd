@@ -608,6 +608,7 @@ function openWindow(): void {
       if (win.isDestroyed()) return;
       closeAllowed.add(win);
       win.close();
+      destroyIfHeld([win]);
     });
   });
   win.once('ready-to-show', () => {
@@ -699,11 +700,31 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
   return p;
 }
 
+/** Windows whose page has agreed to its close (F-1382); a page that only did not answer is not one of them. */
+const closeAgreed = new WeakSet<BrowserWindow>();
+
+/**
+ * F-1382 (ADR 1475): close() waits for the page once more, and a page that has stopped never answers. A window that may
+ * close and is still there CLOSE_ACK_MS later is destroyed, if nothing can be lost by it: its page has agreed, or no
+ * case is open in the editor, or the quit asks nobody (`unasked`). Else the page may only be slow, with changes not
+ * saved: the close waits for it.
+ */
+function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void {
+  setTimeout(() => {
+    for (const w of windows) {
+      if (w.isDestroyed()) continue;
+      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) w.destroy();
+    }
+  }, CLOSE_ACK_MS);
+}
+
 function closeAnswered(sender: WebContents, n: number, answer: CloseAnswer): void {
   const r = closeRequests.get(n);
   if (!r || r.contents !== sender) return;
   if (answer === 'asking') return r.ack();
   if (answer === 'stop-runs' || answer === 'keep-runs') runnerAnswer = answer === 'stop-runs' ? 'stop' : 'keep';
+  const win = BrowserWindow.fromWebContents(sender);
+  if (win && answer !== 'cancel') closeAgreed.add(win);
   r.done(answer !== 'cancel');
 }
 
@@ -751,6 +772,9 @@ app.on('before-quit', (e) => {
         ]);
       })
       .catch(() => undefined)
-      .finally(() => app.quit());
+      .finally(() => {
+        app.quit();
+        destroyIfHeld(windows, quitWithoutAskingSet);
+      });
   });
 });
