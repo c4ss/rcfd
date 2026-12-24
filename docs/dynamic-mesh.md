@@ -758,6 +758,10 @@ displacement_expression_x = "-0.3 [m] * (1 - cos(pi * t / 16 [s]))"
   way down to a mean ratio of 0.140. With `RemeshSettings::collapse_made_edges`, or in a case
   `[dynamic_mesh.remeshing] improvement_collapse = "made_edges"`, only the edges the collapse makes count. The default is
   unchanged.
+- **A long edge of the piston's rim (F-1237, ADR 1449).** An edge on an edge of the box is split at its midpoint only, so a
+  point close to the midpoint protects it, and the long edge then holds poor cells for hundreds of steps. With
+  `RemeshSettings::absorbing_split`, or `[dynamic_mesh.remeshing] long_edge_split = "absorbing"`, the point is drawn into
+  the new one, or the edge is split clear of it. The default is unchanged.
 
 ## Where to go next
 
