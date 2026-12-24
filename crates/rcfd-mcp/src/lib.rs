@@ -280,7 +280,7 @@ fn tools() -> Vec<Tool> {
                         "max_steps": {"type": "integer", "minimum": 1},
                         "max_elapsed_s": {"type": "number", "minimum": 0.0},
                         "stop_file": {"type": "string"},
-                        "continue_from": {"type": "string", "description": "checkpoint file (steady SIMPLE/SIMPLEC without turbulence)"},
+                        "continue_from": {"type": "string", "description": "checkpoint file (steady or transient, laminar, k_epsilon or k_omega_sst)"},
                         "interpolate_case": {"type": "string", "description": "case file of the source mesh; with interpolate_checkpoint, initialise from that solution (F-115)"},
                         "interpolate_checkpoint": {"type": "string", "description": "checkpoint written for the source case"},
                         "interpolate_mode": {"type": "string", "enum": ["nonconservative", "conservative"]},
