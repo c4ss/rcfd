@@ -128,7 +128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 | F-1373 | partial |
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 | F-1378 | done |
 
-## Multiphase and particles (22)
+## Multiphase and particles (23)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -153,6 +153,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 | F-1386 | done |
 | [1493](1493-f1387-registration-stall-of-the-cavitation-coupling.md) | F-1387 registration: why the cavitation coupling stops at its cap on the wedge venturi | REGISTERED | 2026-12-24 | 1 | F-1387 | done |
 | [1498](1498-f1392-registration-collapsing-cell-in-the-cavitation-coupling.md) | F-1392 registration: a collapsing cell in the cavitation coupling | REGISTERED | 2026-12-24 | 1 | F-1392 | todo |
+| [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | todo |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | todo |
 
 ## Moving meshes, rotors and coupling (172)

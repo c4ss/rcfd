@@ -2248,6 +2248,7 @@ impl Simulation {
                 Coupling::Simplec
             };
             let mut s = SimpleSettings::new(nu, coupling);
+            s.per_component_rau = crate::component_opt::per_component(case);
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.alpha_p = get_f(case, "solver.alpha_p");
@@ -2336,6 +2337,7 @@ impl Simulation {
             } else {
                 PimpleSettings::piso(nu)
             };
+            s.per_component_rau = crate::component_opt::per_component(case);
             s.convection = conv;
             s.n_correctors = get_i(case, "solver.n_correctors") as usize;
             s.non_orth_correctors = get_i(case, "solver.non_orthogonal_correctors") as usize;

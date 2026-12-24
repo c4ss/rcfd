@@ -1414,18 +1414,9 @@ impl VarDensitySolver {
             }
         }
         // ADR 1479: their face coefficients `sum_k n_k^2 interp(rAU_k)`, the momentum equations projected on the face normal
-        let own_faces = own_rau.as_ref().map(|r| {
-            [&r[0], &r[1]].map(|r| {
-                let mut out = vec![0.0; mesh.n_faces()];
-                for k in 0..3 {
-                    let of_k: Vec<f64> = r.iter().map(|v| v[k]).collect();
-                    for (f, v) in face_interpolate(&g, &of_k).into_iter().enumerate() {
-                        out[f] += v * sf[f][k] * sf[f][k] / vec3::dot(sf[f], sf[f]).max(1e-300);
-                    }
-                }
-                out
-            })
-        });
+        let own_faces = own_rau
+            .as_ref()
+            .map(|r| [&r[0], &r[1]].map(|r| crate::own_rau::on_faces(&g, r)));
         // volumetric flux of HbyA (prescribed-velocity boundary faces carry their own flux)
         let hb = boundary_hby_a(&g, &pbc, &ub, &hby_a0);
         let mut q = face_flux(&g, &hby_a0, &hb);

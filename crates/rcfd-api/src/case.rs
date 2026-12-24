@@ -550,6 +550,7 @@ impl Case {
         out.extend(crate::central_opt::check(self));
         out.extend(crate::periodic_ddt_opt::check(self));
         out.extend(crate::numbering_opt::check(self));
+        out.extend(crate::component_opt::check(self));
         out.extend(crate::comp::check(self));
         out.extend(crate::vd::check(self));
         out.extend(crate::vof::check(self));
