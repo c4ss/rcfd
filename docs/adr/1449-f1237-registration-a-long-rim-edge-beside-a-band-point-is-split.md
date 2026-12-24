@@ -1,0 +1,73 @@
+# ADR 1449: F-1237 registration: a long edge of the piston's rim beside a band point is split
+
+Status: **REGISTERED 2026-12-24, written before any code of F-1237 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, on the brief `docs/adr/briefs/f1237-rim-edge-split.md` ([the brief](briefs/f1237-rim-edge-split.md)) and under `docs/process/agent-rules.md` ([the rules](../process/agent-rules.md)), version 7. Branch `f1237-rim-edge-split` at 6b12c4f16. Scratch folder `E:/projects/cfd/w49i-work/f1237-scratch`.
+
+Size (agent): done; 0; 1; 1; 300000
+
+## Acceptance, by clause
+
+- **c1** On P-F ([ADR 1243](1243-f1233-registration-remeshing-fast-piston-collapse-rule.md)) and on P-R with the default collapse rule ([ADR 1165](1165-f305-registration-remeshing-in-the-case-tree.md)) no edge on a box-edge line stays longer than `l_max = 2 h0 = 0.07` for more than **50 steps in a row**.
+- **c2** On both the smallest mean ratio after every step and every event is at least 0.25.
+- **c3** ADR 1243's other checks still hold.
+- **c4** Every default keeps every bit.
+
+**Why 50.** The piston moves at most `0.3 pi / 4 = 0.236` per unit of time and a run of 7600 steps to `t = 4` has a mean step of 5.3e-4. In 50 steps the piston moves at most 6.2e-3, about a third of the shortest wanted edge `l_min = 0.0175`: the cells beside the edge have hardly changed. ADR 1243 saw one such edge hold a cell for 704 steps and another for 180. A *streak* is counted for each pair of positions: an edge is the same as one of the step before if it lies on the same line and its ends moved by less than `l_min / 2` along it.
+
+**How c2 reads for P-R.** Its result with every key at its default may not change (c4), and it is 0.140. "The default rule" is therefore the default of `improvement_collapse`; the remedy of this item is switched on in both runs.
+
+## What was read
+
+The brief's list whole, and `crates/rcfd-mesh/src/remesh.rs` lines 1 to 170 and 540 to 1485. No published source is used: the operator below is put together from the split and the collapse of ADR 0215. No vendor code or text was used.
+
+## What the code says
+
+An edge on a box-edge line lies on two planes. Only a split (step 1), or a collapse of one of its ends along the line, can remove it; edge removal refuses it. Step 1 tries one point, the midpoint. A band point `v` beside the midpoint then gives an edge shorter than `min(l_min, shortest of the cavity)`, or a cell below `min(q_split, before)`, and the split is refused. Nothing else in the event looks at the long edge, so it stays until `v` has gone away for another reason. ADR 0215's step 2 may make such an edge, up to `2 l_max`, counting on step 1 to split it in the next pass.
+
+## Design
+
+**D1. The absorbing split.** When the midpoint split of a long edge `(a, b)` on two planes is refused, a second candidate is formed for each point `v` that is joined to `a` or `b` by a cell of the edge's ring and whose planes are a subset of the edge's planes: the edge is split at a point `m` and `v` is collapsed onto `m` in the same operator. Its cavity is the ring of the edge and the star of `v`; its cells are those of the split without the ones that hold both `m` and `v`, with `v` replaced by `m`. `m` is the midpoint or the foot of `v` on the line. The candidate goes through the validity test of ADR 0215 M4, its size rule with the cap `l_max`, its quality rule of a split (`min(q_split, before)`) and its conservative remap (M5, M6), all unchanged; the one with the largest smallest mean ratio is taken.
+
+**D2. Opt-in.** A field `absorbing_split: bool` of `RemeshSettings`, `false` in `for_size`; a key `long_edge_split` in `[dynamic_mesh.remeshing]` with `"midpoint"` (default) and `"absorbing"`. With `false` no candidate is formed. The flip is a question for the maintainer.
+
+**D3. Stage 1** (scratch copy, no library code): the streaks and the source of the long rim edges are traced on P-F and P-R with today's code, and D1 is tried there. These runs are not blind and are disclosed. If D1 does not meet c1 and c2, what else is needed is fixed by an amendment, with the numbers, before library code. Since the operator is thus shaped on P-F and P-R, a **held-out set** is fixed now and is run only with the final code:
+
+- **HO1** the box `[0, 1] x [0, 0.12] x [0, 0.08]`, surface `[20, 3, 2]`, `h0 = 0.035`, the stroke of P-F;
+- **HO2** ADR 0215's D-b (`[0, 0.8] x [0, 0.1] x [0, 0.12]`, `[16, 2, 3]`, `h0 = 0.035`, `T = 4`), piston from 0.8 to 0.32, to full compression;
+- **HO3** P-F with `h0 = 0.045`, `l_max = 0.09` below the box's 0.1.
+
+Each with both collapse rules, as the remesher alone (no flow): the piston in 7600 equal time steps.
+
+## Checks
+
+New file `crates/rcfd-api/tests/remeshing_rim_edge_f1237.rs` (A, E), unit tests in `crates/rcfd-mesh/tests/remesh_rim_edge_f1237.rs` (U, H).
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A-L | c1 | P-F and P-R with the key, library loop: longest streak of a rim edge above `l_max` | `<= 50` steps | acceptance; the number above | 5 | 10 | code verification |
+| A-Q | c2 | the same runs, through the tree after every step, and the library loop before and after every event | `>= 0.25` | acceptance | 0.26 | 1.04 | code verification |
+| A-eq | c3 | tree against library loop: steps, cells per step, `rho`, `p`, `u`, time | `<= 1e-12` | ADR 1243 A-eq | 0 | inf | code verification |
+| A-A1 | c3 | `p V^gamma` at `t = 4` | `<= 2e-2` | ADR 1243 A-A1 | 2.4e-4 | 85 | solution verification |
+| A-B4 | c3 | events that changed the mesh | `>= 5` | ADR 1243 A-B4 | 300 | 60 | code verification |
+| A-B2s, A-B3 | c3 | mass per step; volume | `<= 1e-13` each | ADR 1243 | 5e-15 | 20 | code verification |
+| C | c1 | the same streak with the key at its default, both runs | above 50 | ADR 1243: 704 and 180 steps | 700, 180 | 3.6 | code verification (negative control) |
+| U | - | the operator on a made mesh with a band point beside the midpoint of a rim edge: the midpoint split is refused, the absorbing one is taken, the edge and `v` are gone, the volume and the totals carried over | refused; taken; relative 1e-13 | ADR 0215 B2s | 1e-15 | 100 | code verification |
+| H | c1 | HO1 to HO3, both rules: streak; smallest mean ratio with the key; no failure | `<= 50`; `>= 0.2` | the number above; ADR 0215 `Q_min` | 5; 0.25 | 1.25 | code verification |
+| E | - | an unknown value of the key is a located error; the key absent leaves the case's text and hash | as said | ADR 1165 E, D1b | holds | - | code verification |
+| Z | c4 | unedited: `remeshing_fast_piston_f1233`, `remeshing_tree_f305`, `remesh_f247`, unit tests of `rcfd-mesh`, `case_hashes_w48u`, `baseline_hashes`; the printed records of the first three equal ADR 1243's | 0 failed; equal | rule 3 | equal | exact | unchanged default output |
+| Q | - | clippy `-D warnings`, format, `docs_site`, `case_schema_page`, the inventory tests, every mutation patch, `process_report.py --check`, the proposal | clean | rule 7 | clean | exact | code verification |
+
+**Mutations** (committed): MU1, the absorbing split is never formed (A-L). MU2, the tree ignores the key (A). MU3, the quality rule is left out for the new operator (A-Q or U).
+
+## Decision rule
+
+*done* if c1 to c4 hold as tabled and all mutations are caught. H is a check like the others: a miss there leaves the item *partial*, and is named. A miss becomes an ignored known-miss test; no limit is moved after a run.
+
+## Not covered
+
+The re-expansion, other shapes than boxes, more than one moving plane, a bound on the mean ratio for every mesh.
+
+## Open questions for the maintainer
+
+- **Q1.** Whether the new splitting, and with it `made_edges` (ADR 1243 Q1), becomes the default. It changes results of remeshing cases. Recommendation after the results.
