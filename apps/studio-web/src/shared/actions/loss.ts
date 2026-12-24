@@ -14,6 +14,8 @@ import type { JsonObject } from './params.js';
 export interface SessionFacts {
   /** run.status `state`. */
   readonly state?: string | null;
+  /** run.status `diverged` (F-1367, ADR 1436): the failed run diverged. */
+  readonly diverged?: boolean;
   /** run.status `iteration`. */
   readonly iteration?: number | null;
   /** Titles of the edits made in the Studio that only the session holds (the history's steps), newest last. */
@@ -29,7 +31,7 @@ export function statusFacts(result: unknown): SessionFacts {
   if (!isObject(result)) return {};
   const sim = isObject(result['simulation']) ? result['simulation'] : null;
   const it = sim && typeof sim['iteration'] === 'number' ? sim['iteration'] : typeof result['iteration'] === 'number' ? result['iteration'] : null;
-  return { state: typeof result['state'] === 'string' ? result['state'] : null, iteration: it };
+  return { state: typeof result['state'] === 'string' ? result['state'] : null, iteration: it, ...(result['diverged'] === true ? { diverged: true } : {}) };
 }
 
 /** Whether the session holds computed results: an ended run, or a run that has taken steps. */
@@ -39,7 +41,7 @@ export function hasResults(f: SessionFacts): boolean {
 
 /** "its results (finished, iteration 340)". */
 export function resultsWords(f: SessionFacts): string {
-  const bits = [f.state ?? null, typeof f.iteration === 'number' ? `iteration ${f.iteration}` : null].filter((x): x is string => x !== null);
+  const bits = [f.state ?? null, f.diverged ? 'diverged' : null, typeof f.iteration === 'number' ? `iteration ${f.iteration}` : null].filter((x): x is string => x !== null);
   return `its results${bits.length ? ` (${bits.join(', ')})` : ''}`;
 }
 

@@ -76,6 +76,8 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   `TetOptions::limit_face_angle` or `[dynamic_mesh.remeshing] limit_face_angle` of a case switches that off. A refined mesh that
   misses the limit is repaired: it is refined again without points that crowd a vertex, and the cells round each face above
   the limit are filled again from one point. The surface stays as it is, and a mesh within the limit is not touched.
+  Where no filling keeps the volume quality `sliver_q`, one that gives up as little of it as the limit needs is taken; where
+  the first refinement ends without a mesh, for example out of points, the second is used (F-1342, ADR 1444).
   `TetReport::angle_changes` counts the regions filled again and `angle_left` the faces that stay above the limit.
   The repair is on since 2026-12-23. A mesh that had such a face before can therefore differ from one built by an older program, in
   its cells and their number, from the same input; its case keeps its hash. `limit_face_angle = false` gives the old mesh. A
@@ -455,6 +457,14 @@ over 200-300). ADR 0083 located that oscillation: it sits away from the poor fac
 mid-span wake cell), persists at a tenth of the Reynolds number, and does not occur on the x0.75, x1.25 and x1.5 count sets. Of
 the ADR 0079 scan, 22 of 39 in-range FAN-01 combinations build (G: 20; one of the two gained meshes is above the 85 deg error
 threshold of `check_mesh`). A' 66.2 / 0.89 / 394 and B' 80.9 / 8.9 / 8805 with the H mesh options (gates still MISSED).
+
+**The last digit and the fallback chain (F-1348, [ADR 1424](adr/1424-f1348-registration-the-fallback-chain-and-the-last-digit.md)).**
+`pursuit`, `smoothed`, `camber_seam` and `camber_seam_h` give the same largest angle when the last digit of the staggers changes, as
+another operating system may change it: on 40 set-ups with six blades and up to 40 000 cells no mesh took another link of the
+chain, and the angle moved by less than 1e-7 degrees. The exception is a stagger at which the chain switches from one link to the
+next, or from a mesh to a refusal. There the last digit decides, in a band that reached 1e-10 of the stagger, and the angle jumps by
+up to 13 degrees in the switches found. All of them were on meshes with more than 72 degrees, which `rcfd check-mesh` warns
+about anyway. `offset_seam` is different: see its list above.
 
 **Construction S (ADR 0692, library only: `CGridOptions::camber_seam_s_construction()`, no case value yet).** For strongly
 staggered blades, where H folds (the reduced-order reference `ComputerFan::rom_reference()`, stagger 69.8 to 77.6 deg). H plus:

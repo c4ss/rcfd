@@ -172,6 +172,19 @@ pub fn run_cells(case: &Case) -> Option<u64> {
     cell_estimate(case).map(|n| n.saturating_add(component))
 }
 
+/// The cells of `build_mesh(case)`, before it is built (F-1362, ADR 1443 D1): that mesh has neither the stator columns of
+/// a planar sliding pair nor the component of `[mesh.overset]`. None where [`cell_estimate`] gives none and with excluded
+/// zones.
+pub fn mesh_cells(case: &Case) -> Option<u64> {
+    if !crate::mesh_exclude::zones(case).is_empty() {
+        return None;
+    }
+    if sim::has_planar_sliding(case) {
+        return Some(int(case, "mesh.nx").saturating_mul(int(case, "mesh.ny")));
+    }
+    cell_estimate(case)
+}
+
 /// The refusal of more than `max_cells` cells, before and after the build. `usize::MAX` = no limit.
 pub fn over_limit(cells: u64, max_cells: usize) -> Option<String> {
     (cells > max_cells as u64).then(|| format!("mesh has {cells} cells, limit is {max_cells}"))

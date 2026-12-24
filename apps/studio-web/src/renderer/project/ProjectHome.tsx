@@ -22,7 +22,7 @@ import { SlotValue } from '../ui/slots.js';
 import { RunId } from '../ui/RunId.js';
 import { baseName, clock, dateTime, inFolder, sourceWord } from './format.js';
 import { RunsView } from '../runs/RunsView.js';
-import { runRows, shownState, timeIsQuiet, timeNote, timeText, unknownWord, type RunRow } from '../runs/model.js';
+import { divergedMark, divergedWhy, runRows, shownState, timeIsQuiet, timeNote, timeText, unknownWord, type RunRow } from '../runs/model.js';
 import { cancelOpening, projectActions, watchProjectState } from './door.js';
 import { useWorkWhile, WorkProgress } from '../work/WorkProgress.js';
 import { caseHash } from '../case/hash.js';
@@ -926,8 +926,8 @@ export function RunsTable({ runs, changed, folder }: { runs: readonly RunRow[]; 
                   <RunId id={r.id} />
                 </span>
               </th>
-              <td data-words={r.state === 'failed' ? 'exception' : 'chrome'}>
-                {picto ? <StateMark state={picto} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
+              <td data-words={r.state === 'failed' ? 'exception' : 'chrome'} title={divergedWhy(r) ?? undefined}>
+                {picto ? <StateMark state={picto} label={divergedMark(r)} quiet /> : <span className="ui-state ph-state-word">{unknownWord(r.state)}</span>}
               </td>
               <td className="ph-num">
                 <SlotValue value={r.step} />

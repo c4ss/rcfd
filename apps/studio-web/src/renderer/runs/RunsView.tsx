@@ -21,6 +21,7 @@ import {
   filterRows,
   result,
   runRows,
+  divergedWhy,
   shownState,
   sortRows,
   stateCounts,
@@ -438,7 +439,7 @@ function SelectedRun({
         {/* G22: a failure's reason is shown; a normal state's, and the Studio's own words for it, are said to readers */}
         {row.state === 'failed' ? (
           <p className="rv-why rv-why--failed" data-words="exception">
-            {d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
+            {divergedWhy(row) ?? d?.reason ?? (d ? 'The runner recorded no reason.' : 'Reading the run’s status…')}
           </p>
         ) : d?.reason ? (
           // F-1152 (G22 Layer 1): the reason of a normal state is audit data: Log and events shows it with its state change

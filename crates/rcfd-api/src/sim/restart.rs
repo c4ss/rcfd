@@ -13,6 +13,8 @@
 //! own, written only when the case reads it. An older rcfd ignores them; a file without them is continued with a warning. The
 //! state of a further equation (`Simulation::not_held`) is not in the file: `meta.not_held` names it, and it starts anew.
 
+mod same_mesh;
+
 use super::{Engine, Simulation};
 use crate::case::Case;
 use crate::scalars::{weakest_level, Level};
@@ -24,6 +26,7 @@ use rcfd_fv::pressure::divergence;
 use rcfd_io::container::{mesh_from_bytes, mesh_to_bytes, Container};
 use rcfd_mesh::Mesh;
 use rcfd_post::remap::{RemapMethod, Remapper};
+use same_mesh::MeshOfFile;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -621,7 +624,8 @@ impl Simulation {
 
     /// Restore a restart file written by [`save_restart`](Self::save_restart) (or a v1 checkpoint)
     /// of the same engine into this freshly built simulation on the same mesh; the run continues
-    /// exactly where the file left off.
+    /// exactly where the file left off. A mesh whose points differ by rounding only, as between two systems, is the same mesh,
+    /// with a warning (F-1353, ADR 1431 D1).
     pub fn load_restart(&mut self, path: &Path) -> Result<()> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
@@ -631,9 +635,7 @@ impl Simulation {
         match meta["engine"].as_str().unwrap_or("steady") {
             "steady" => self.load_checkpoint(path),
             "transient" => {
-                if meta["mesh_hash"].as_str() != Some(self.mesh_hash_hex().as_str()) {
-                    return Err(io("checkpoint was written for a different mesh"));
-                }
+                let rounding = self.check_mesh_of_file(&c, &meta)?;
                 if !self.transient_restartable() {
                     return Err(Error::Other(
                         "this simulation cannot be restored from a transient restart file".into(),
@@ -655,6 +657,7 @@ impl Simulation {
                     }
                 }
                 self.set_lagged(lagged);
+                self.note_rounding(rounding);
                 self.reset_run_state();
                 Ok(())
             }
@@ -681,9 +684,7 @@ impl Simulation {
 
     /// The exact restart of a run with a turbulence model (ADR 1383 D3); an error leaves the simulation as it was.
     fn load_turbulent(&mut self, c: &Container, meta: &Value) -> Result<()> {
-        if meta["mesh_hash"].as_str() != Some(self.mesh_hash_hex().as_str()) {
-            return Err(io("checkpoint was written for a different mesh"));
-        }
+        let rounding = self.check_mesh_of_file(c, meta)?;
         let lagged = self.read_lagged(c)?;
         let Some(t) = &mut self.turb else {
             return Err(io("the case has no turbulence model"));
@@ -750,6 +751,7 @@ impl Simulation {
         }
         t.change = change;
         self.set_lagged(lagged);
+        self.note_rounding(rounding);
         self.reset_run_state();
         Ok(())
     }
@@ -796,7 +798,8 @@ impl Simulation {
 
     /// Start this freshly built simulation from the solution in a restart file (ADR 0031 D3).
     ///
-    /// * Same mesh: the state is restored exactly (same engine), or, for a steady file into a
+    /// * Same mesh, also when its points differ by rounding (another system; ADR 1431 D1, reported as `mesh_rounding` and in a
+    ///   warning): the state is restored exactly (same engine), or, for a steady file into a
     ///   transient run, the velocity, pressure and flux initialise the run at time 0 with a fresh
     ///   history.
     /// * Different mesh: velocity, pressure (and temperature when both runs solve the energy
@@ -815,7 +818,11 @@ impl Simulation {
         let meta = meta_of(&c)?;
         let file_engine = meta["engine"].as_str().unwrap_or("steady").to_string();
         let turbulent = self.check_turbulence(&meta)?;
-        let same_mesh = meta["mesh_hash"].as_str() == Some(self.mesh_hash_hex().as_str());
+        let (same_mesh, rounding) = match self.mesh_of_file(&c, &meta) {
+            MeshOfFile::Same => (true, None),
+            MeshOfFile::Rounding(d) => (true, Some(d)),
+            MeshOfFile::Other => (false, None),
+        };
         if turbulent && !same_mesh {
             return Err(Error::Other(
                 "the file was written on another mesh, and the state of a turbulence model is not transferred between meshes"
@@ -840,6 +847,9 @@ impl Simulation {
             let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
             if !missing.is_empty() {
                 report["missing"] = json!(missing);
+            }
+            if let Some(d) = rounding {
+                report["mesh_rounding"] = json!(d);
             }
             self.note_settings(&meta, &mut report);
             return Ok(report);
@@ -945,6 +955,10 @@ impl Simulation {
         if let (Some(en), Some(t)) = (&mut self.energy, t) {
             en.solver.t.values = t;
         }
+        if let Some(d) = rounding {
+            report["mesh_rounding"] = json!(d);
+        }
+        self.note_rounding(rounding);
         self.reset_run_state();
         self.note_settings(&meta, &mut report);
         Ok(report)

@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1446",
+ "item": "F-1337",
+ "base": "e32678afeb8e8384dbce163c7d935709113b1bc1",
+ "status": "done",
+ "note": "ADR 1446, 2026-12-24, done, tests and documentation only: the growth on path M4 of ADR 1398 is the pressure lag (ADR 0073, 1311, 1315) of the test's single pressure corrector without relaxation at a cell Courant number above about 1, on the parts of the path at 4 rad/s. It needs no reversal, no implicit partner, no uneven nodes and no interface: 4 rad/s from the start and a ring at rest grow too, the reversals at 2 rad/s do not. With two correctors, the default of a case, the growth is gone over 16 reversals and the sector equals the annulus within 2.9e-13 (Euler) and 5.0e-13 (BDF2). A case with one corrector is warned of by the existing pressure_lag warning, which names solver.n_correctors and solver.dt; the estimate errs to the early side. Three of three mutations caught.",
+ "follow_ups": []
+}

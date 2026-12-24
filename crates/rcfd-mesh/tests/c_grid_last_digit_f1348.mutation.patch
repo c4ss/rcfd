@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --test c_grid_last_digit_f1348
+diff --git a/crates/rcfd-mesh/src/fan_cgrid.rs b/crates/rcfd-mesh/src/fan_cgrid.rs
+index 6705fc8d2..36a1a429c 100644
+--- a/crates/rcfd-mesh/src/fan_cgrid.rs
++++ b/crates/rcfd-mesh/src/fan_cgrid.rs
+@@ -2421,7 +2421,7 @@ pub fn build_cgrid_mesh_with(
+         })
+     };
+     let mut last = None;
+-    for (step, &(lambda, freeze, exact, laplace)) in configs.iter().enumerate() {
++    for (step, &(lambda, freeze, exact, laplace)) in configs.iter().enumerate().skip((fan.stations[0].stagger.to_bits() & 1) as usize) {
+         match attempt(step, lambda, freeze, exact, laplace) {
+             Ok(m) => return Ok(m),
+             Err(e) => {

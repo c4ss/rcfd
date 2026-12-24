@@ -89,6 +89,12 @@ the working folder (ADR 0144). The journal's create entry records `base_dir` whe
 
 States: `defined` -> `ready` -> `running` <-> `paused` -> `finished` | `stopped` | `failed`.
 
+A `failed` run has the message in `error` of its status and in the `error` event. If it diverged (a divergence guard,
+`turbulence.stop_on_runaway`, residuals that are not finite), status and event also have `diverged: true` (F-1357,
+[ADR 1436](adr/1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md)). `finished` has `converged`; only a run
+that ended without an error is `finished`. State and event of an end change together: when `run.wait` returns, the event can be
+polled, and when the event comes, `run.status` gives the new state.
+
 The service refuses a settings change (1002) while the session is running or paused. A change discards the
 built simulation and returns the session to `defined`.
 
@@ -97,9 +103,11 @@ built simulation and returns the session to `defined`.
 All session methods take `session`.
 
 - `service.info`, `settings.schema` (JSON Schema of the case and of the monitor format)
-- `session.create | list | close`
+- `session.create | list | close`; a row of `session.list` has `diverged: true` when `run.status` has it, else no such member (ADR 1456)
 - `settings.get {path?}`, `settings.set {path, value, base_value?, base_hash?}`, `settings.remove {path, base_value?, base_hash?}` (delete a named entry such as `boundaries.lid`; journaled), `settings.validate`. With `base_value` (the value last read at `path`, null for absent) or `base_hash` (the `case_hash` of `journal.get`), the change is made only when the session still holds it, else 1007 (compare-and-set, ADR 0736); without either, the call answers as before
-- `mesh.check`: quality report and patch list
+- `mesh.check`: quality report and patch list; 1004 for a mesh over `max_cells` whose cells can be counted before it is built
+  (ADR 1443); so do `mesh.partition`, `mesh.inflate` (also for its result, before that is built), `mesh.refine` and `run.check`
+  (ADR 1448). `settings.validate` builds nothing for such a case either and gives `ok: false` with the limit as a diagnostic at `mesh`
 - `run.initialize | start {max_steps?} | pause | resume | stop | step {count?} | status | wait {timeout_ms?}`
 - `monitors.get {names?, since?}` (JSON format `rcfd-monitors` v1; `names` and `since` are applied before the document is built and on the line protocol the reply is written without an intermediate JSON tree, so the last 100 samples of four series at 1e5 samples cost 0.3 ms instead of 21 ms, ADR 0353; the bytes of the reply did not change), `reports.get`
 - `report.export {format: html|csv|json, path?}`

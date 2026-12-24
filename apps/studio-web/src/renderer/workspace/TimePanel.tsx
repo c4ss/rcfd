@@ -11,7 +11,7 @@ import { PlotFrame } from '../plots/PlotFrame.js';
 import type { Axis } from '../plots/range.js';
 import { SeriesData } from '../plots/series.js';
 import { MONITOR_STYLE, residualOrder, residualStyles, type LineStyle } from '../plots/style.js';
-import { caseName, type RunRow } from '../runs/model.js';
+import { caseName, divergedMark, type RunRow } from '../runs/model.js';
 import { Menu, MenuItem, MenuTrigger, Popover } from 'react-aria-components';
 import { IconButton, Quiet, Select, StatePictogram, Toggle } from '../ui/index.js';
 import { Icon } from '../ui/Pictogram.js';
@@ -228,8 +228,8 @@ export function TimePanel(props: TimePanelProps) {
                         data-words={b.state === 'failed' || b.state === 'cancelled' ? 'exception' : 'data'}
                         role="img"
                         aria-label={b.label}
-                        aria-description={live ? 'live' : undefined}
-                        title={live ? `${b.label} · live` : b.label}
+                        aria-description={live ? 'live' : b.why}
+                        title={live ? `${b.label} · live` : (b.why ?? b.label)}
                         data-live={live ? '' : undefined}
                         style={labelAfter(b.end, axis) ? { left: `calc(${pct(fraction(b.end, axis))} + var(--space-sm))` } : { right: `calc(${pct(1 - fraction(b.end, axis))} + var(--space-md))` }}
                       >
@@ -301,7 +301,7 @@ export function TimePanel(props: TimePanelProps) {
                     : row.state === 'queued'
                       ? `No residuals: ${name} has not started.`
                       : series
-                        ? `No residuals: ${name} recorded none${row.state === 'failed' ? ' before it failed' : ' yet'}.`
+                        ? `No residuals: ${name} recorded none${row.state === 'failed' ? ` before it ${divergedMark(row) ? 'diverged' : 'failed'}` : ' yet'}.`
                         : `Reading the residuals of ${name}…`}
                 </p>
               )}

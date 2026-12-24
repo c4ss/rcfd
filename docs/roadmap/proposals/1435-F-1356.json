@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1435",
+  "item": "F-1356",
+  "base": "37378eac109e73a1cc6d89bc570d98a25dd7dcb5",
+  "status": "partial",
+  "note": "ADR 1435, 2026-12-24, partial: the exchange between the passage of the small 120 mm fan (mesh C) and a room at rest stands still after two more rounds with a relaxation of 1/3. Static rise into the room 18.7 Pa (last round -0.18 Pa; a finer room +0.19 Pa), 3.1 Pa more than with the short duct; torque the same within 0.2 percent; backflow 12 percent. Volume flow and swirl are kept within 0.4 percent also with backflow, since the volume flux of a ring goes to the room. The number holds for the free jet: at the same profile the steady room has a second flow, a jet along the wall, which comes from a start at rest. No validation, no measured data, no default changed.",
+  "gap": "No clause of the acceptance is missing and every limit is met. The ADR has an amendment (three more runs, registered before they were made), and the checker does not accept done with one. Which of the two steady flows of the room a real fan makes is not known; that is the follow-up.",
+  "follow_ups": [
+    {
+      "title": "Say which jet leaves the fan, free or along the wall",
+      "deps": [
+        "F-1356"
+      ],
+      "key": "fan-room-which-jet",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The room of ADR 1435 with its last profile has two steady flows, a free jet and a jet along the wall. Unsteady runs of the slice start from each of the two and from rest and run until the pressure behind the fan stands still or repeats; it is said which flow each one ends in. The profile is varied in swirl by plus and minus 10 percent to say how near the change from one flow to the other is. If the jet along the wall lasts, the exchange with the passage is brought to rest in it with the rules of ADR 1435 and its static rise into the room is given beside the 18.7 Pa of the free jet. It is said what a slice about the axis cannot show of a real jet. The page on fan flow gets the result. No validation: no measured data of this fan exist."
+    }
+  ]
+}

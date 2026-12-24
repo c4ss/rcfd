@@ -1125,7 +1125,7 @@ place; gas may cross the face, because the wall velocity is a transpiration velo
 | `compressible_bc` | keys | meaning |
 |---|---|---|
 | `impedance` | `impedance_value` [Pa s/m], >= 0, no default | `p - pressure_value = impedance_value * u_n`. A plane wave at normal incidence returns with `(z - rho c)/(z + rho c)`: 0 = pressure release, `rho c` = no reflection, large = rigid. |
-| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. Not with `dynamic_mesh`. |
+| `mass_spring_damper` | `wall_mass` [kg/m^2], `wall_stiffness` [Pa/m], `wall_damping` [Pa s/m], each >= 0, at least one > 0 | the impedance depends on the frequency, `r + i (omega m - k/omega)`; the resonance is `sqrt(k/m)`. A light mass or a stiff spring shortens the time step. With `dynamic_mesh` it needs `wall_frame`, below. |
 
 Sponge layer (F-330, ADR 1429; ADR 0237): a layer of cells in front of a patch absorbs waves before they reach it. The patch
 keeps its own `compressible_bc`.
@@ -1135,12 +1135,13 @@ keeps its own `compressible_bc`.
 - `boundaries.<name>.sponge_thickness` [m], > 0: about 20 cells or more, and for `plain` several wavelengths.
 - `boundaries.<name>.sponge_reflection`, between 0 and 1, default 1e-6: the part of a wave at normal incidence that is left
   after two crossings; it sets the damping rate.
+- `boundaries.<name>.sponge_frame`: the frame of the layer on a moving mesh, below.
 
 The gas in the layer relaxes to the `left` state of `compressible.initial`, also when the initial field comes from
 expressions. The layer is the whole slab of the mesh within `sponge_thickness` of the plane of the patch, also beside
 the patch where the domain is wider. The rate of the layer limits the time step. `validate` rejects, at the key: a
 thickness that is not positive or that stands without a form, a reflection outside (0, 1), `matched` with a `left`
-state that moves, a sponge with `mode = riemann` or `dynamic_mesh`, and two forms in one case. When the mesh is known
+state that moves, a sponge with `mode = riemann`, and two forms or two frames in one case. When the mesh is known
 the run rejects a patch that is not planar, a layer that holds no cell centre or leaves no cell free, and `matched`
 layers on patches that are not parallel.
 
@@ -1157,6 +1158,21 @@ wall_mass = 0.5
 wall_stiffness = 2.0e5
 wall_damping = 200.0
 ```
+
+On a moving mesh (`dynamic_mesh`, F-1354, ADR 1432) a sponge layer and a mass-spring-damper wall need their frame; with
+the default `static` they are refused:
+
+- `boundaries.<name>.sponge_frame = "mesh"`: the layer consists of the cells that are in it at the start and moves with
+  them (ADR 0265). The ambient state stays a state of the lab: a gas at rest is at rest whatever the mesh does.
+- `boundaries.<name>.sponge_frame = "mesh_lab_memory"`: the same, with the memory of a `matched` layer kept in the frame at
+  rest (ADR 0344). Take it for a `matched` layer when the mesh moves along the layer: there `mesh` reflects more and can
+  become unstable. For `plain` the two are the same.
+- `boundaries.<name>.wall_frame = "mesh"`: spring and damper are fixed to the face, which moves with the mesh, and the wall
+  feels the acceleration of the face. The wall starts with the velocity of its face.
+
+Both are refused with `dynamic_mesh.deformation` = `layering` or `remeshing`, which replace the mesh during the run. Neither
+form of the sponge is matched for oblique waves when the mesh moves towards or away from the layer, and `matched` is not
+for a layer that turns (rule SV312 below).
 
 Unsupported combinations that `validate` rejects, each with the key and line:
 
@@ -2708,7 +2724,8 @@ keys have an explicit unset sentinel, so a case without them behaves exactly as 
 Behaviour of a restart:
 
 * A restart on the same mesh restores the state of the writing engine exactly; what a file lacks is named in a warning
-  (F-1317; [run control](run-control.md#checkpoints)).
+  (F-1317; [run control](run-control.md#checkpoints)). A mesh whose points differ by rounding only, as between Windows and
+  Linux, counts as the same mesh, with a warning (F-1353).
 * A steady file starts a transient run on the same mesh (velocity, pressure and flux are taken over, time 0, fresh
   history).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
@@ -2830,6 +2847,9 @@ of a fixed `solver.dt`. The run starts and would stop there; the message names t
 below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
 
+**SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
+the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
+
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 
 **SV305** (warning, `solver`, path `solver.component_diagonal`, fix `corrected`) says that the flow along some patches is slowed
@@ -2936,6 +2956,7 @@ since F-259 (ADR 0191) in transient compressible runs (below); see `docs/dynamic
 | `dynamic_mesh.remeshing.h0` | float, 0 | target edge length in m (`> 0`, a located error otherwise): an event runs when a cell's mean ratio falls below 0.3 or an edge leaves `[0.5 h0, 2 h0]` (ADR 0215 S1). Refused with remeshing (located): another solver than `compressible`, another generator or a mesh file, `moving_patches` other than `["xmax"]`, a y or z displacement or a rotation, `fixed_patches`, `[mesh.box_3d] section`, a `[mesh.transform]` rotation |
 | `dynamic_mesh.remeshing.improvement_collapse` | `cavity_edges` (default), `made_edges` | which edges refuse, when longer than `2 h0`, a collapse that would raise the mean ratio of a poor cell: `cavity_edges` counts every edge of the cells the collapse leaves (ADR 0215 amendment 2); `made_edges` counts only the edges the collapse makes, so a long edge that was already there does not hold a poor cell (F-1233, ADR 1243: on ADR 1165's piston with the stroke `T = 4` the default leaves a cell at a mean ratio of 0.140). A case without the key runs as before |
 | `dynamic_mesh.remeshing.limit_face_angle` | bool, `true` | repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check (F-1328, ADR 1405): the cells round such a face are filled again, the surface stays; a mesh within the limit is not changed. With `false` the mesh stays as the mesher leaves it, and the error of the mesh check names this key |
+| `dynamic_mesh.remeshing.long_edge_split` | `midpoint` (default), `absorbing` | how an edge longer than `2 h0` on an edge of the box is split (F-1237, ADR 1449): `midpoint` splits it at its midpoint, or leaves it while a point beside it is in the way (ADR 0215); `absorbing` then draws that point into the new one, or splits the edge at a point clear of it. On ADR 1165's piston such edges stayed for up to 1751 steps and held cells at a mean ratio of 0.140 (0.204 with `made_edges`). A case without the key runs as before and keeps its text and hash |
 | `dynamic_mesh.wall_displacement.x`, `.y`, `.z` | expression strings, `""` | optional table `[dynamic_mesh.wall_displacement]` (F-1044, ADR 1294): the displacement in m, in the rotor frame, of the `moving_patches`, walls of the rotor of `[mesh.sliding]`, as expressions of `x, y, z` (the undeformed position with the rotor at angle 0) and `t`. Only with `[mesh.sliding]` on a full annulus (generator or one declared pair), `enabled = true` and `deformation = "smoothing"`; zero at the interface points. Not with a sector or planar pair, BDF2, the fractional step, a turbulence model, `mesh.sliding.motion`, `turning_walls`, `radial_inlet`, `six_dof`, `region_motion`, the expressions of `t` above, `follow_patches`, `rest_patches` or `[dynamic_mesh.force_reports]`: each is a located error. See `docs/dynamic-mesh.md` |
 | `dynamic_mesh.force_reports.wall_pressure` | `prescribed_gradient` (default since ADR 0346), `boundary_value` | optional table `[dynamic_mesh.force_reports]` (F-440, ADR 0342; absent = `prescribed_gradient`, except with `deformation = "layering"` or the compressible solver, where it is `boundary_value`): the face pressure of the `force`, `moment` and `force_coefficient` reports on the following and resting walls: the face pressure of `rcfd_fv::sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, or the stored face value of the pressure condition (the wall-cell value; low by `1/(2N)` on an accelerated column of `N` cells, ADR 0269; the default before ADR 0346) |
 | `dynamic_mesh.six_dof.mass` | float, 0 | kg, must be > 0 for `motion = six_dof` |

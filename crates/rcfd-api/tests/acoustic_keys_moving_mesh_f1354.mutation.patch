@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test acoustic_keys_moving_mesh_f1354 w_the_case_is_the_solver_set_up_by_hand
+diff --git a/crates/rcfd-api/src/sponge_opts.rs b/crates/rcfd-api/src/sponge_opts.rs
+index 172220b9b..b852cc52a 100644
+--- a/crates/rcfd-api/src/sponge_opts.rs
++++ b/crates/rcfd-api/src/sponge_opts.rs
+@@ -121,7 +121,7 @@ pub(crate) fn frame(case: &Case, names: &[String]) -> SpongeFrame {
+         .map(|n| get_s(case, &key(n, "sponge_frame")));
+     match frame.as_deref() {
+         Some("mesh") => SpongeFrame::AttachedToMesh,
+-        Some("mesh_lab_memory") => SpongeFrame::AttachedWithLabMemory,
++        Some("mesh_lab_memory") => SpongeFrame::AttachedToMesh,
+         _ => SpongeFrame::StaticMesh,
+     }
+ }

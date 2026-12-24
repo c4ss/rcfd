@@ -226,6 +226,15 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 - The run that continues from a file without a state that its case reads gives one `warning` of `kind = "restart_state_missing"`, also
   on the error stream of `rcfd run`; the report of `--restart-from` has the names in `missing`. This is also how a file of an rcfd from
   before F-1317 is continued: as before, now with the words.
+- **A file from another system** (F-1353, [ADR 1431](adr/1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md)).
+  The points of a generated mesh can differ in their last digits between Windows and Linux. The run continues from such a file when the
+  mesh in it has the same topology and no point is further off than 1e-10 of the largest coordinate and 1e-6 of the shortest edge at
+  that point. One `warning` of `kind = "restart_mesh_rounding"` names the largest distance (`largest_difference`), and the report of
+  `--restart-from` has it in `mesh_rounding`. The same holds for a case whose geometry was changed by less than that. A mesh that differs
+  by more is another mesh, as before.
+- The 120 mm fan with the c-grid constructions `offset_seam` and `offset_seam_refinable` cannot go from one system to the other with
+  its generator: the points then differ by 6e-5 to 3e-2 of its size, because the mesher takes decisions that hang on a last digit.
+  It can with a mesh file, see [the next section](#taking-a-fan-to-another-system).
 - A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
   with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
 - A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.
@@ -286,6 +295,26 @@ solution files are byte-identical; 25 steps after a restore are bit-identical to
 steps. `--threads 1` and `--threads 4` give byte-identical solution files. The residual
 normalisation history restarts at the restore, so for runs that are restored in the middle of a
 transient phase the stopping iteration is not guaranteed to be identical.
+
+### Taking a fan to another system
+
+(F-1366, [ADR 1450](adr/1450-f1366-registration-a-fan-goes-to-the-other-system-with-its-mesh-file.md).) A stopped run of
+`mesh.generator = "axial_fan_sector"` goes on on another system when both read the same mesh file:
+
+1. On the system on which it ran, call the project tool [`build_mesh`](mcp-tools.md) with the family `axial_fan_sector` and the
+   keys of the case's `[mesh.fan]` as `params`. With the same version of rcfd its mesh is that of the run, bit for bit. It writes
+   `meshes/<name>.rcfdmesh`, which also holds these keys.
+2. In the case, replace `source = "generator"` and `generator = "axial_fan_sector"` in `[mesh]` by `source = "file"` and
+   `file = "../meshes/<name>.rcfdmesh"`. Leave the rest as it is; `[mesh.fan]` is no longer read.
+3. Take the case, the mesh file and the restart file to the other system and run `rcfd run <case> --continue-from <restart file>`.
+
+Do step 1 before you give up the first system: the restart file alone is not enough, because `mesh.file` does not take one. If you
+know that a run will move, make the mesh file before the first run. A boundary of the case that is no patch of the file is an error
+that names it. `inspect_mesh` shows from which file the case takes its mesh, and with which keys the file was built.
+
+`rcfd convert` does not serve here. The OpenFOAM folder that it writes does not hold the rotation between the two seams of a sector.
+`rcfd convert` and `rcfd check-mesh` do not say so; a run with that folder is refused with "periodic patches seam_lo/seam_hi are not
+matched by the periodic transform".
 
 ## Chains
 

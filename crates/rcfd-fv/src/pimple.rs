@@ -2609,11 +2609,10 @@ impl PimpleSolver {
                     }
                 }
                 if rot.is_empty() {
-                    if outer == 0 {
-                        res_u = res_u.max(lk.residual(&sys, &cells));
-                    }
                     let mut x = cells;
-                    lk.solve(&sys, &mut x, &s.momentum_solver);
+                    if let Some(r) = lk.solve(&sys, &mut x, &s.momentum_solver, outer == 0) {
+                        res_u = res_u.max(r);
+                    }
                     for c in 0..n {
                         self.u.values[c][k] = x[c];
                     }
@@ -3356,7 +3355,7 @@ impl PimpleSolver {
                     sys.b[c] -= vol[c] * grad[c][k];
                 }
                 let mut x = vec![0.0; n];
-                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver);
+                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver, false);
                 for c in 0..n {
                     u[c][k] = x[c];
                     a_p[c] += m.a.diag[c];
@@ -3731,31 +3730,21 @@ impl PeriodicLinks {
 
     /// The matrix with the links as a CSR system.
     fn csr(&self, sys: &FvMatrix) -> rcfd_linalg::CsrMatrix {
-        let csr = sys.a.to_csr();
-        let mut tr = Vec::with_capacity(csr.val.len() + self.t.len());
-        for r in 0..csr.n {
-            for k in csr.row_ptr[r]..csr.row_ptr[r + 1] {
-                tr.push((r, csr.col[k], csr.val[k]));
-            }
-        }
-        tr.extend(self.t.iter().copied());
-        rcfd_linalg::CsrMatrix::from_triplets(csr.n, tr)
+        sys.a.to_csr_with(&self.t)
     }
 
-    fn residual(&self, sys: &FvMatrix, x: &[f64]) -> f64 {
+    /// Solve the component's system from `x`; with `want_residual` also the normalised residual of the start values, on the
+    /// same CSR (F-1225, ADR 1462 D3).
+    fn solve(&self, sys: &FvMatrix, x: &mut [f64], ctl: &SolveControl, want_residual: bool) -> Option<f64> {
         if self.is_empty() {
-            return normalised_residual(sys, x);
-        }
-        crate::simple::normalised_residual_csr(&self.csr(sys), &sys.b, x)
-    }
-
-    fn solve(&self, sys: &FvMatrix, x: &mut [f64], ctl: &SolveControl) {
-        if self.is_empty() {
+            let r = want_residual.then(|| normalised_residual(sys, x));
             sys.solve(x, ctl);
-            return;
+            return r;
         }
         let a = self.csr(sys);
+        let r = want_residual.then(|| crate::simple::normalised_residual_csr(&a, &sys.b, x));
         rcfd_linalg::bicgstab(&a, &sys.b, x, &rcfd_linalg::Ilu0::new(&a), ctl);
+        r
     }
 
     /// `H` numerator `b - sum_offdiag A_ij x_j` including the links.

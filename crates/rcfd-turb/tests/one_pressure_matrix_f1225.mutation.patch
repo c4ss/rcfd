@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test one_pressure_matrix_f1225
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+index ada124c78..31044dac3 100644
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -49,7 +49,7 @@ fn coupled_csr(a: &LduMatrix, extras: &[(usize, usize, f64)]) -> Rc<CsrMatrix> {
+     COUPLED_CACHE.with(|c| {
+         let mut c = c.borrow_mut();
+         if let Some((ka, ke, csr)) = &c.kept {
+-            if same_ldu(ka, a) && same_entries(ke, extras) {
++            if false && same_ldu(ka, a) && same_entries(ke, extras) {
+                 return csr.clone();
+             }
+         }

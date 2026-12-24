@@ -696,7 +696,8 @@ impl McpServer {
     /// [`SESSION_ONLY`] are then neither listed nor callable (ADR 0195 P1), and those of [`PROJECT_EXECUTE`] have the class
     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
-        self.project = Some(project);
+        // ADR 1448 D3: the project tools have the server's cell limit
+        self.project = Some(project.with_max_cells(self.svc.config().max_cells));
         self
     }
 
@@ -806,9 +807,12 @@ impl McpServer {
             return Ok(error_result(&denied));
         }
         // ADR 1370 D5: a tool outside the project's changes the session or files as it goes, so its write counts as begun;
-        // a project tool is cancellable until its first write, and so is `solid_run` (ADR 1416 D4)
+        // a project tool is cancellable until its first write, and so is `solid_run` (ADR 1416 D4); a cancelled
+        // `run_headless` ends at its next step (ADR 1434 D2)
         let of_project = || self.project.is_some() && project::tools().iter().any(|t| t.name == name);
-        if tool.access != Access::Read && name != "solid_run" && !of_project() {
+        if name == "run_headless" {
+            rcfd_api::cancel::by_steps();
+        } else if tool.access != Access::Read && name != "solid_run" && !of_project() {
             rcfd_api::cancel::begin_write();
         }
         Ok(match self.dispatch(tool.name, args) {

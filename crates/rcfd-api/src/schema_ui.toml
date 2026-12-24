@@ -179,6 +179,9 @@ advanced = "A special wall condition (shear, slip or Marangoni) only."
 [keys."boundaries.*.sponge_form"]
 advanced = "The density-based compressible solver only."
 
+[keys."boundaries.*.sponge_frame"]
+advanced = "The sponge layer of the density-based compressible solver on a moving mesh only."
+
 [keys."boundaries.*.sponge_reflection"]
 advanced = "The sponge layer of the density-based compressible solver only."
 
@@ -266,6 +269,9 @@ advanced = "Settings of temperature = convection only."
 
 [keys."boundaries.*.wall_damping"]
 advanced = "The mass-spring-damper wall of the density-based compressible solver only."
+
+[keys."boundaries.*.wall_frame"]
+advanced = "The mass-spring-damper wall of the density-based compressible solver on a moving mesh only."
 
 [keys."boundaries.*.wall_emissivity"]
 advanced = "Settings of temperature = convection only."

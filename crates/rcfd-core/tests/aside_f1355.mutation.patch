@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-core --release --target-dir target/mutation --test aside_f1355
+diff --git a/crates/rcfd-core/src/cancel.rs b/crates/rcfd-core/src/cancel.rs
+index 2ef11d7..75100e6 100644
+--- a/crates/rcfd-core/src/cancel.rs
++++ b/crates/rcfd-core/src/cancel.rs
+@@ -154,7 +154,7 @@ impl<T: Send + 'static> Aside<T> {
+     where
+         T: IntoIterator,
+     {
+-        Aside::freed_by(value, |v| free_in_slices(v))
++        Aside::freed_by(value, drop)
+     }
+ 
+     /// Hold `value`, which `free` frees when that happens on a thread of its own.

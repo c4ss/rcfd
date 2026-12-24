@@ -35,6 +35,9 @@ or `no ADR describes ...`. Rule H3 of ADR 0701 (a table row with the file in one
 on a full history the ADRs named in the subject of the commit that first adds a test's file (every `ADR dddd` that exists, then the
 registration ADR of every `F-ddd` that has one) are evidence of kind E8 of its tests (`adrs`, `items`, `evidence` extended, no
 coherence step), and the first of them is the primary in the tier order E0 > E1 > E6 > E8 > E2.
+In rule H (ADR 1453) an ADR that decided no check (`RETRO_NO_DECISION`) and a unit that says its ADR does not describe the file
+(`RETRO_ONLY_NAMES`) are no source, and a header line copied from this index with `(evidence E2)` chooses the primary only where rule H
+still accepts a unit of its ADR for the file: a file that no ADR registered has the ADR that decided its checks, else none.
 """
 import argparse
 import json
@@ -56,6 +59,11 @@ TIERS = ("E0", "E1", "E6", "E2", "E3", "E7", "E5", "E4")  # rule P of ADR 0679 (
 REGISTERED_TIERS = ("E0", "E1", "E6", "E2")  # rule R of ADR 0684: the evidence that registers or first describes a file
 LISTING_ADRS = {"0653", "0679", "0684"}  # ADRs that list binaries or sample files: no E2 evidence for the primary (ADR 0684)
 RETRO_EXCLUDED = LISTING_ADRS | {"0690", "0701"}  # ADRs whose tables quote sample files: no source of rule H (ADR 0701)
+# ADRs about the index itself and records written after the tests: they decided no check of a file they cite (ADR 1453 D1)
+RETRO_NO_DECISION = {"0685", "0703", "0704", "0705", "0706", "0707", "0708", "0709", "0710", "1453", "1454"}
+RETRO_ONLY_NAMES = re.compile(r"no earlier ADR describes|this ADR only names the item|this ADR names F-\d+", re.I)  # ADR 1453 D2
+COPIED_HEADER = re.compile(r"^// ADR \d{4}\b.*: the record of this file, the primary ADR of its tests by "
+                           r"scripts/adr_test_index\.py \(evidence E2\)")  # ADR 1453 D3: this index's own result (ADR 0777 rule H)
 RETRO_SECTION = re.compile(r"^#{2,3}\s+Test files \(added \d{4}-\d{2}-\d{2}, ADR \d{4}\)\s*$")
 RETRO_PHRASE = re.compile(r"without an ADR|ADR-less|had no ADR|no ADR (?:describes|registers|registered|states|names|covers)", re.I)
 WORD = re.compile(r"\b[A-Za-z_]\w*\b")
@@ -97,6 +105,15 @@ def header_adr(path, known, cache={}, by_path=False):
         cache[(path, by_path)] = found or via_path
     n = cache[(path, by_path)]
     return n if n in known and n not in NOT_EVIDENCE else None
+
+
+def copied_header(path):
+    """Whether the first line of a Rust file is this index's own E2 result, copied there (ADR 1453 D3)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return bool(COPIED_HEADER.match(fh.readline()))
+    except OSError:
+        return False
 
 
 def waves_in_stem(stem):
@@ -282,14 +299,14 @@ class Text:
 def retro_units(text):
     """Rule H of ADR 0701: the registering units of one ADR text as (tier, keys): tier 1 a unit inside a `Test files (added ..., ADR dddd)`
     section, 2 a paragraph or table row with a `without an ADR` phrase (rule H3 is removed: ADRs 0703 and 0712). keys are the .rs file
-    keys the unit cites (rs_keys). A paragraph is the lines up to a blank line, a heading or a table row."""
+    keys the unit cites (rs_keys); a unit that matches RETRO_ONLY_NAMES registers nothing (ADR 1453). A paragraph is the lines up to a blank line, a heading or a table row."""
     out, para, in_section = [], [], False
 
     def flush():
         if para:
             unit = " ".join(para)
             keys = rs_keys(unit)
-            if keys:
+            if keys and not RETRO_ONLY_NAMES.search(unit):
                 if in_section:
                     out.append((1, keys))
                 if RETRO_PHRASE.search(unit):
@@ -307,7 +324,7 @@ def retro_units(text):
         elif st.startswith("|"):
             flush()
             keys = rs_keys(st)
-            if keys:
+            if keys and not RETRO_ONLY_NAMES.search(st):
                 if in_section:
                     out.append((1, keys))
                 if RETRO_PHRASE.search(st):
@@ -337,7 +354,7 @@ def load_docs(root):
         a["files"].append("docs/adr/" + fn)
         a["items"].update(items)
         a["text"].append(text)
-        if m.group(1) not in RETRO_EXCLUDED:
+        if m.group(1) not in RETRO_EXCLUDED | RETRO_NO_DECISION:
             a["retro"].extend(retro_units(text))
     for a in adrs.values():
         a["cite"] = Text("\n".join(a.pop("text")))
@@ -561,6 +578,7 @@ def build(root, meta, primary_rule="p0679", retro=None, e8=False):
     wtab = wave_table(adrs)
     adr_files = {n: a["files"] for n, a in adrs.items()}
     wave_map, wave_amb, wave_none, e7_common = {}, {}, set(), set()
+    copied = {f: copied_header(os.path.join(ws_root, f)) for f in {t["file"] for t in tests}} if retro else {}
     for t in tests:
         ev = []
         fn = t["name"].rsplit("::", 1)[-1]
@@ -629,7 +647,10 @@ def build(root, meta, primary_rule="p0679", retro=None, e8=False):
         t["adrs"] = sorted(found)
         t["items"] = sorted(set(items) | {i for n in found for i in adr_items.get(n, ())})
         t["evidence"] = ev
-        t["primary_adr"], t["primary_evidence"] = primary_adr(ev, item_adrs, adr_files, primary_rule, e8)
+        # a copied header line counts only where a registering unit of its ADR cites the file (ADR 1453 D3a)
+        unconfirmed = copied.get(t["file"]) and not (h0 and any(fk & keys for _, keys in adrs[h0]["retro"]))
+        t["primary_adr"], t["primary_evidence"] = primary_adr(
+            [e for e in ev if e["kind"] != "E0"] if unconfirmed else ev, item_adrs, adr_files, primary_rule, e8)
 
     gstat = None
     if primary_rule == "git":

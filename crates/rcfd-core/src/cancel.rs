@@ -5,6 +5,10 @@
 //! outlives the request calls [`begin_write`] first, the point of no return: after it a cancel has no effect. Both are
 //! one step of one atomic value, so a request is either cancelled with nothing written or written and answered.
 //!
+//! Work that writes as it goes and can end early in order, as a run between two steps, calls [`by_steps`] instead and
+//! looks at [`asked`] (F-1304, ADR 1434): a cancel then unwinds nothing, the work ends by itself with its files written,
+//! and the request gets no answer.
+//!
 //! Without a token on the thread, which is every program but those servers, all of this does nothing.
 
 use std::any::Any;
@@ -12,12 +16,14 @@ use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const OPEN: u8 = 0;
 const CANCELLED: u8 = 1;
 const BEGUN: u8 = 2;
+const BY_STEPS: u8 = 3;
+const ENDING: u8 = 4;
 /// Loops look at the token at every step whose number has these bits zero.
 const EVERY: usize = 0xFFF;
 
@@ -39,28 +45,39 @@ impl Token {
     }
 
     fn step(&self, to: u8) -> bool {
+        self.change(OPEN, to)
+    }
+
+    fn change(&self, from: u8, to: u8) -> bool {
         self.0
             .state
-            .compare_exchange(OPEN, to, Ordering::SeqCst, Ordering::SeqCst)
+            .compare_exchange(from, to, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     }
 
     /// Cancel the request; true when this call did it, false when it was cancelled before or has begun to write.
     pub fn cancel(&self) -> bool {
         let now = Instant::now();
-        let done = self.step(CANCELLED);
+        // the state goes from open to by steps and never back, so one of the two changes finds it
+        let done = self.step(CANCELLED) || self.change(BY_STEPS, ENDING);
         if done {
             let _ = self.0.at.set(now);
         }
         done
     }
 
-    /// The point of no return; false when the request was cancelled before it.
+    /// The point of no return; false when the request was cancelled before it. Work by steps that was asked to end goes
+    /// on writing and gets no answer all the same.
     pub fn begin_write(&self) -> bool {
-        self.step(BEGUN) || !self.is_cancelled()
+        self.step(BEGUN) || self.change(BY_STEPS, BEGUN) || !self.is_cancelled()
     }
 
-    /// Whether the cancel took effect.
+    /// Whether work by steps was asked to end.
+    pub fn is_ending(&self) -> bool {
+        self.0.state.load(Ordering::SeqCst) == ENDING
+    }
+
+    /// Whether the cancel took effect and ends the work at its next look.
     pub fn is_cancelled(&self) -> bool {
         self.0.state.load(Ordering::SeqCst) == CANCELLED
     }
@@ -103,7 +120,7 @@ pub fn run<T>(token: &Token, work: impl FnOnce() -> T) -> Option<T> {
     CURRENT.with(|c| *c.borrow_mut() = before);
     match r {
         // the last step: from here a cancel is one that comes after the answer
-        Ok(v) => token.begin_write().then_some(v),
+        Ok(v) => (token.begin_write() && !token.is_ending()).then_some(v),
         Err(e) if is_stop(&*e) => None,
         Err(e) => resume_unwind(e),
     }
@@ -143,15 +160,42 @@ pub fn begin_write() {
     }
 }
 
+/// From here to [`begin_write`] this thread's request writes as it goes and can end between two steps: a cancel makes
+/// [`asked`] true and takes the answer away, and no look ends the work. Ends the work when the request was cancelled
+/// before.
+pub fn by_steps() {
+    with_current(|t| t.step(BY_STEPS));
+    point();
+}
+
+/// Whether the request of this thread, which works [`by_steps`], was cancelled and shall end at its next step.
+pub fn asked() -> bool {
+    with_current(Token::is_ending) == Some(true)
+}
+
 /// A large collection of small allocations. When it is dropped by the unwinding of a cancelled request, a thread of its
 /// own frees it and the request's thread goes on (ADR 1370 amendment 1); else it is dropped as usual.
+/// A list of many small allocations is freed in slices, so that the threads that go on get at the allocator between them.
 #[derive(Debug)]
-pub struct Aside<T: Send + 'static>(Option<T>);
+pub struct Aside<T: Send + 'static>(Option<T>, fn(T));
 
 impl<T: Send + 'static> Aside<T> {
-    /// Hold `value`.
+    /// Hold `value`, which is freed in one go.
     pub fn new(value: T) -> Self {
-        Aside(Some(value))
+        Aside::freed_by(value, drop)
+    }
+
+    /// Hold a list, whose items are freed in slices ([`free_in_slices`]).
+    pub fn list(value: T) -> Self
+    where
+        T: IntoIterator,
+    {
+        Aside::freed_by(value, |v| free_in_slices(v))
+    }
+
+    /// Hold `value`, which `free` frees when that happens on a thread of its own.
+    pub fn freed_by(value: T, free: fn(T)) -> Self {
+        Aside(Some(value), free)
     }
 
     /// The value, no longer held.
@@ -162,16 +206,39 @@ impl<T: Send + 'static> Aside<T> {
     /// The normal end of the value's use: under a token a thread of its own frees it, because a cancel that comes
     /// meanwhile would wait for the freeing (ADR 1384 D3); without a token it is dropped here.
     pub fn leave(mut self) {
-        let held = self.0.take();
         if with_current(|_| ()).is_some() {
-            free_aside(held);
+            if let Some(v) = self.0.take() {
+                free_aside(v, self.1);
+            }
         }
     }
 }
 
 /// Free `value` on a thread of its own. A thread that cannot be started drops its closure, and the value with it, here.
-fn free_aside<T: Send + 'static>(value: T) {
-    let _ = std::thread::Builder::new().spawn(move || drop(value));
+fn free_aside<T: Send + 'static>(value: T, free: fn(T)) {
+    let _ = std::thread::Builder::new().spawn(move || free(value));
+}
+
+/// The items a slice of [`free_in_slices`] has.
+const SLICE: usize = 4096;
+/// The time between two slices.
+const PAUSE: Duration = Duration::from_millis(1);
+
+/// Drop the items of a list in slices with a pause after each, one thread of the process at a time. An allocator may
+/// keep one lock for all blocks of a thread's lists (glibc does); freeing millions in one go, from several threads,
+/// then holds up the thread that goes on for most of a second (ADR 1433 D2).
+pub fn free_in_slices(list: impl IntoIterator) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let mut items = list.into_iter();
+    loop {
+        let slice = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let n = items.by_ref().take(SLICE).count();
+        drop(slice);
+        if n < SLICE {
+            return;
+        }
+        std::thread::sleep(PAUSE);
+    }
 }
 
 impl<T: Send + 'static> Deref for Aside<T> {
@@ -191,7 +258,7 @@ impl<T: Send + 'static> Drop for Aside<T> {
     fn drop(&mut self) {
         if with_current(Token::is_cancelled) == Some(true) {
             if let Some(v) = self.0.take() {
-                free_aside(v);
+                free_aside(v, self.1);
             }
         }
     }
@@ -305,6 +372,43 @@ mod tests {
                 self.cancel();
             }
         }
+    }
+
+    /// ADR 1434 U1: work by steps is asked to end, not unwound, and gets no answer.
+    #[test]
+    fn u1_work_by_steps_ends_by_itself_without_an_answer() {
+        let t = Token::new();
+        let mut went_on = false;
+        let r = run(&t, || {
+            by_steps();
+            let before = asked();
+            let took = t.cancel();
+            point();
+            went_on = !before && took && asked() && !t.cancel();
+            // the files of the end are still written
+            begin_write();
+            point();
+        });
+        assert!(r.is_none() && went_on && t.since_cancel().is_some());
+        // once the write has begun a cancel has no effect
+        let t = Token::new();
+        let r = run(&t, || {
+            by_steps();
+            begin_write();
+            (t.cancel(), asked())
+        });
+        assert_eq!(r, Some((false, false)));
+        // a cancel that came before ends the work there
+        let t = Token::new();
+        let mut reached = false;
+        let r = run(&t, || {
+            t.cancel();
+            by_steps();
+            reached = true;
+        });
+        assert!(r.is_none() && !reached);
+        by_steps();
+        assert!(!asked());
     }
 
     #[test]

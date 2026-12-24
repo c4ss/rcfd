@@ -6303,9 +6303,7 @@ impl Simulation {
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
         restart::check_laminar(&meta)?;
-        if meta["mesh_hash"].as_str() != Some(format!("{:016x}", self.geom.mesh.content_hash()).as_str()) {
-            return Err(Error::Io("checkpoint was written for a different mesh".into()));
-        }
+        let rounding = self.check_mesh_of_file(&c, &meta)?;
         if meta["energy"].as_bool().unwrap_or(false) != self.energy.is_some() {
             return Err(Error::Io(
                 "checkpoint and case disagree about the energy equation".into(),
@@ -6338,6 +6336,7 @@ impl Simulation {
             en.solver.t.values = t;
         }
         self.set_lagged(lagged);
+        self.note_rounding(rounding);
         self.done = false;
         self.converged = false;
         self.last = None;

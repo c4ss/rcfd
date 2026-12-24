@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1436",
+  "item": "F-1357",
+  "base": "109fa90e30be69365eccc2becb57f7b3820243f5",
+  "status": "done",
+  "note": "ADR 1436, 2026-12-24, done: a run of the service that diverged is failed with the message of the guard, and its status and its error event have diverged: true; before, a transient run whose guard tripped was finished with converged true. The word of the state stays one of the seven of the protocol, since an existing test pins failed for a steady run with a tripped guard and the Studio knows no other. The same holds in the last step that max_steps allows, step by step (run.step) and for run.headless. A run that failed for another reason, such as a coupling that does not converge within its cap, was finished too and is failed now, without diverged. State and event of an end change as one act, so run.wait does not return before the event can be polled, and who gets the event reads the new state. The MCP tools run and status give the three members; the Studio shows the run as failed, but neither the message nor that it diverged. Runs that end well keep their answer byte for byte. Six of six mutations caught.",
+  "follow_ups": [
+    {
+      "title": "The Studio says why a session's run failed and that it diverged",
+      "deps": [
+        "F-1357"
+      ],
+      "key": "studio-says-diverged",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The run status of a session has error and, for a diverged run, diverged: true (ADR 1436); the Studio's plots say only that the session has failed. The sentence beside the pictogram says that the run diverged and gives the message of the engine; a run that ended well keeps its words. Existing tests are not changed. At least one mutation."
+    }
+  ]
+}

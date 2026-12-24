@@ -161,6 +161,8 @@ export interface RunEntry {
   readonly created: string;
   /** queued, running, paused, finished, failed or cancelled (the runner's states). */
   readonly state: string;
+  /** F-1369 (ADR 1456): true for a failed run whose solver ended diverged (`list_runs` `diverged`); absent otherwise. */
+  readonly diverged?: boolean;
   readonly step: number;
   /**
    * The simulated time of the last step as status.json holds it; null when the engine gives none (a `null` time, which

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test reversing_partner_lag_case_f1337 w1_one_corrector_is_warned_of_before_it_diverges
+diff --git a/crates/rcfd-fv/src/pimple.rs b/crates/rcfd-fv/src/pimple.rs
+--- a/crates/rcfd-fv/src/pimple.rs
++++ b/crates/rcfd-fv/src/pimple.rs
+@@ -2088,7 +2088,7 @@
+         };
+ 
+         // ADR 0223 E0: on a moving mesh the estimate and the adaptive count only with `moving_mesh_lag`
+-        let lag_here = self.ale.is_none() || s.moving_mesh_lag;
++        let lag_here = self.ale.is_none();
+         let lag_due = lag_here
+             && s.pressure_lag_check
+                 .is_some_and(|c| self.step_no == c.start.max(1) || (c.every > 0 && self.step_no % c.every == 0));

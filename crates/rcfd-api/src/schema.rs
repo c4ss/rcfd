@@ -787,6 +787,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "wall_frame",
+            Schema::enumeration("static", &["static", "mesh"])
+                .doc("compressible_bc = mass_spring_damper with dynamic_mesh: static = refused on a moving mesh; mesh = spring and damper are fixed to the moving face, and the wall feels its acceleration (ADR 1432)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "sponge_form",
             Schema::enumeration("none", &["none", "plain", "matched"])
                 .doc("Compressible solver: sponge layer of thickness sponge_thickness in front of this planar patch, which absorbs waves before they reach the patch (ADR 0237, ADR 1429). The state in the layer relaxes to compressible.initial.left. plain: every conserved variable relaxes; quiet for waves at normal incidence, also in a flow. matched: a perfectly matched layer for sound about a gas at rest, quiet at oblique incidence too. The patch keeps its own compressible_bc")
@@ -798,6 +805,13 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .dim(Dimension::LENGTH)
                 .doc("Thickness [m] of the sponge layer (sponge_form), > 0: about 20 cells or more, and for plain several wavelengths")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "sponge_frame",
+            Schema::enumeration("static", &["static", "mesh", "mesh_lab_memory"])
+                .doc("Sponge layer with dynamic_mesh: static = refused on a moving mesh; mesh = the layer moves with the cells that are in it at the start (ADR 0265); mesh_lab_memory = the same, with the memory of a matched layer kept in the frame at rest: for a mesh that moves along the layer (ADR 0344, ADR 1432)")
                 .hash_omit_default()
                 .write_omit_default(),
         )

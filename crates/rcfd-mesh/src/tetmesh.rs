@@ -1115,28 +1115,54 @@ pub fn tetrahedralize(surface: &TriSurface, opt: &TetOptions) -> Result<TetMesh>
         return Ok(m);
     }
     // ADR 1405 D5: repair a mesh refined with spaced points, else this mesh, else return it as it is
+    let within = |c: &Ctx| finish(c).ok().filter(|r| r.faces_above_limit() == 0);
+    let mut left = Vec::new();
     for spaced in [true, false] {
         let tried = if spaced {
             build(surface, opt, true)
         } else {
             Ok(ctx.clone())
         };
-        let repaired = tried.and_then(|mut c| {
-            c.limit_face_angle(opt.sliver_q);
-            finish(&c)
-        });
-        if let Ok(r) = repaired {
-            if r.faces_above_limit() == 0 {
+        if let Ok(mut c) = tried {
+            c.limit_face_angle(&[opt.sliver_q]);
+            if let Some(r) = within(&c) {
                 return Ok(r);
             }
+            left.push(c);
         }
+    }
+    // ADR 1444 D2: go on with both, now giving up volume quality where a face stays above the limit, as little as will do
+    let floors = [1.0, 0.5, 0.25, 0.125, 0.0625, 0.0].map(|k| k * opt.sliver_q);
+    for mut c in left {
+        c.limit_face_angle(&floors);
+        if let Some(r) = within(&c) {
+            return Ok(r);
+        }
+    }
+    if ctx.spaced && m.to_mesh(&BTreeMap::new()).is_err() {
+        // neither refinement gives a usable mesh: the error of the first
+        return finish(&build_once(surface, opt, false)?);
     }
     m.report.angle_left = m.faces_above_limit();
     Ok(m)
 }
 
-/// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
+/// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1).
 fn build(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
+    let made = build_once(surface, opt, spaced);
+    if spaced || !opt.limit_face_angle || !opt.refine {
+        return made;
+    }
+    match made.and_then(|c| finish(&c).map(|_| c)) {
+        Ok(c) => Ok(c),
+        Err(e) => build_once(surface, opt, true)
+            .and_then(|c| finish(&c).map(|_| c))
+            .map_err(|_| e),
+    }
+}
+
+/// The mesher up to the optional quality pass; `spaced` as in [`Ctx`].
+fn build_once(surface: &TriSurface, opt: &TetOptions, spaced: bool) -> Result<Ctx> {
     let mut used: Vec<usize> = surface.tris.iter().flatten().copied().collect();
     used.sort_unstable();
     used.dedup();

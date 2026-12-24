@@ -309,6 +309,8 @@ A case over `max_cells` is refused before its mesh is built when its cells can b
 would build, of which no file is written. Without such a count (excluded zones, a recipe, CGNS, Exodus or CalculiX file) the mesh is
 built and then counted. `rcfd-mcp --runner-max-cells N` sets the same limit for the runs that a design call queues on the project's
 runner, before they are queued and only by the count; there is none by default.
+`design_create_variant` refuses (1004) a variant whose mesh a `recipe:` target would build over `max_cells`; a variant that builds
+no mesh is written at any size (ADR 1443).
 
 ### Rule diagnostics in the replies (ADR 1407)
 
