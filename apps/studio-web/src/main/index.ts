@@ -59,6 +59,7 @@ import { RUN_PORT_CHANNEL } from '../shared/run.js';
 import { RunPortBridge, type RunPortLike } from './run/bridge.js';
 import { RunnerBudgetsEngine } from './run/extras.js';
 import { CloseRequest, type Choice, type Question } from './closeQuestion.js';
+import { endDumping, isDumpingCore } from './coreDump.js';
 import { engineSwitches, projectArgument } from './project/argv.js';
 import { PROVENANCE_PORT_CHANNEL } from '../shared/provenance.js';
 import { ProvenancePortBridge, type ProvenancePortLike } from './provenance/bridge.js';
@@ -601,17 +602,9 @@ function openWindow(): void {
   win.on('close', (e) => {
     if (closeAllowed.has(win)) return;
     e.preventDefault();
-    void askToClose(win).then(async (ok) => {
-      if (!ok || win.isDestroyed()) return;
-      // G7 as amended 2026-11-17: the last window's close ends the open project's runner as the page's answer says,
-      // while the window is still there (Stop runs and close waits for the runs to end)
-      if (BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length === 1) await endRunner();
-      if (win.isDestroyed()) return;
-      closeAllowed.add(win);
-      win.close();
-      destroyIfHeld([win]);
-    });
+    void askToClose(win).then((ok) => closeAnsweredWindow(win, ok));
   });
+  watchForCrash(win);
   win.once('ready-to-show', () => {
     if (!HEADLESS) return win.show();
     win.setIgnoreMouseEvents(true);
@@ -674,7 +667,8 @@ const systemMessageBox = dialog.showMessageBox;
 /** F-1385: the question of the main process, on the window. */
 async function showCloseQuestion(win: BrowserWindow, q: Question, signal: AbortSignal): Promise<Choice> {
   // test mode: no dialog of the system on the screen of the person who runs the tests, unless the test has its own
-  if (HEADLESS && dialog.showMessageBox === systemMessageBox) return 'stay';
+  if (HEADLESS && dialog.showMessageBox === systemMessageBox) return q.buttons.some((b) => b.choice === 'wait') ? 'wait' : 'stay';
+  const escape = Math.max(0, q.buttons.findIndex((b) => b.choice === 'wait'));
   const r = await dialog.showMessageBox(win, {
     type: 'warning',
     title: 'rcfd Studio',
@@ -682,11 +676,11 @@ async function showCloseQuestion(win: BrowserWindow, q: Question, signal: AbortS
     detail: q.detail,
     buttons: q.buttons.map((b) => b.label),
     defaultId: 0,
-    cancelId: 0,
+    cancelId: escape,
     noLink: true,
     signal,
   });
-  return q.buttons[r.response]?.choice ?? 'stay';
+  return q.buttons[r.response]?.choice ?? q.buttons[escape]!.choice;
 }
 
 /** Why a save of the main process did not write, in the words of the page's own question; null when it did. */
@@ -697,7 +691,76 @@ async function saveForClose(session: string): Promise<string | null> {
   return o.kind === 'conflict' ? `Not saved: ${file} changed outside the Studio.` : `Not saved: ${file}: ${o.message}`;
 }
 
-function askToClose(win: BrowserWindow): Promise<boolean> {
+/** The close of a window after its question: `ok` when it may close. */
+async function closeAnsweredWindow(win: BrowserWindow, ok: boolean): Promise<void> {
+  if (!ok || win.isDestroyed()) return;
+  // G7 as amended 2026-11-17: the last window's close ends the open project's runner as the page's answer says,
+  // while the window is still there (Stop runs and close waits for the runs to end)
+  if (BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length === 1) await endRunner();
+  if (win.isDestroyed()) return;
+  closeAllowed.add(win);
+  win.close();
+  destroyIfHeld([win]);
+}
+
+// ---- F-1402 (ADR 1514): a window whose page has crashed says so
+/** How often Linux is asked whether a renderer is dumping core. */
+const DUMP_WATCH_MS = 1000;
+/** Windows whose renderer has crashed and is dumping core, with the renderer's process. */
+const dumping = new Map<BrowserWindow, number>();
+/** Windows whose crashed page is being loaded again: the end of its old renderer is no new crash. */
+const loadingAgain = new WeakSet<BrowserWindow>();
+
+function watchForCrash(win: BrowserWindow): void {
+  const contents = win.webContents;
+  contents.on('render-process-gone', (_e, details) => {
+    dumping.delete(win);
+    if (details.reason !== 'clean-exit') noticeCrash(win);
+  });
+  if (process.platform !== 'linux') return;
+  const watch = setInterval(() => {
+    if (contents.isDestroyed()) return clearInterval(watch);
+    const pid = contents.getOSProcessId();
+    if (dumping.get(win) === pid || !isDumpingCore(pid)) return;
+    dumping.set(win, pid);
+    noticeCrash(win);
+  }, DUMP_WATCH_MS);
+  contents.once('destroyed', () => {
+    clearInterval(watch);
+    dumping.delete(win);
+  });
+}
+
+/** Asks at once, with F-1385's question for a crash. */
+function noticeCrash(win: BrowserWindow): void {
+  if (win.isDestroyed() || closeAllowed.has(win) || loadingAgain.has(win) || serviceStopped) return;
+  const open = closeAsks.get(win);
+  if (open) {
+    // a question is open: it hears of the renderer's end by itself (askToClose), but not of a core dump
+    if (dumping.has(win)) open.pageCrashed(true);
+    return;
+  }
+  void askToClose(win, true).then((ok) => closeAnsweredWindow(win, ok));
+}
+
+/** Loads a crashed page again. A renderer still dumping core is ended first: the person has chosen it (ADR 1514 LC3). */
+async function loadAgain(win: BrowserWindow): Promise<void> {
+  const contents = win.webContents;
+  loadingAgain.add(win);
+  try {
+    const pid = dumping.get(win);
+    if (pid !== undefined) {
+      const gone = new Promise<void>((done) => contents.once('render-process-gone', () => done()));
+      if (endDumping(pid)) await Promise.race([gone, new Promise((late) => setTimeout(late, CLOSE_ACK_MS))]);
+    }
+  } finally {
+    loadingAgain.delete(win);
+  }
+  if (!contents.isDestroyed()) contents.reload();
+}
+
+/** `notice`: not a close; the main process says that the page has crashed (F-1402). */
+function askToClose(win: BrowserWindow, notice = false): Promise<boolean> {
   const open = closeAsks.get(win);
   if (open) {
     open.again();
@@ -713,9 +776,10 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
       save: saveForClose,
       show: (q, signal) => showCloseQuestion(win, q, signal),
       ping: () => contents.executeJavaScript('0'),
-      reload: () => contents.reload(),
+      reload: () => void loadAgain(win),
     },
     { ackMs: CLOSE_ACK_MS, readMs: CLOSE_READ_MS },
+    notice,
   );
   const crashed = (): void => request.pageCrashed();
   const reloaded = (): void => request.end(false);
@@ -734,7 +798,8 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
     contents.off('did-navigate', reloaded);
     contents.off('destroyed', gone);
   });
-  if (contents.isCrashed()) request.pageCrashed();
+  if (dumping.has(win)) request.pageCrashed(true);
+  else if (notice || contents.isCrashed()) request.pageCrashed();
   else contents.send(CLOSE_REQUEST_CHANNEL, n);
   return request.answer;
 }
