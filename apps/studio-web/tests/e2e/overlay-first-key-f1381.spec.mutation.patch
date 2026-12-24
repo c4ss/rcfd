@@ -8,7 +8,7 @@ index eeea5ac90..3e8c6b485 100644
      };
      const onKey = (e: KeyboardEvent) => {
 -      if (first.take(e)) {
-+      if (first.take(e) && e.defaultPrevented) {
++      if (e.defaultPrevented && first.take(e)) {
          e.preventDefault();
          e.stopPropagation();
          return;
