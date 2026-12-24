@@ -305,3 +305,18 @@ Then the patches are cut again on batch 20 and the full gate runs once with the 
 **In the code** the two opt-ins of D7 are set before `set_consistent` and not after it, so that the mutation patch of F-1380 applies unchanged. `set_consistent` assigns another field, so the order has no effect.
 
 **Tests** run hosted from now on. A local run of the edited and the newer tests, started on 2026-12-24, ran no test: the list of targets had a wrong line ending. It is not repeated.
+
+## Amendment 6 (2026-12-24, after the first hosted run of the flip on batch 20, before the second)
+
+Hosted Windows run 51580814046, a selected run of 101 test binaries (the edited tests and those that batch 20 added or changed since b29d1dccf): 698 passed, 5 failed, 95 ignored. The five:
+
+| Test | Cause | Answer |
+| --- | --- | --- |
+| `case_hashes_w48u` h1 | the row of `axial_fan_cgrid` (amendment 5) | open: the maintainer |
+| `turbulence_runaway_stop_f1349` h | a hash of an older build, which had `averaged` as the default | the test writes `averaged`; the value stays |
+| `pressure_mode_notice_f1346` t1 | iteration numbers recorded with `averaged` (the ramp of 58 degrees stops at 94 instead of 125 with the flip) | the test writes `averaged`; the values stay |
+| `symmetry_sink_f1223` k4, k4b | **a defect of the flip**: SV305 (ADR 1385) kept a list of its own of what refuses `corrected`, and D7 and the flip shorten that list | code and test |
+
+**SV305.** With the flip, `[mesh.adapt]`, periodic patches and moving meshes take `corrected`. The rule went on to say that it is refused there and gave no fix. Now only `solver.consistent_correctors.component_diagonal = false`, written out, counts as a refusal, and the warning names that setting. K4 checks this row, and `[mesh.adapt]` moves to the cases with a fix; K4b expects the fix between periodic patches too. No limit changes.
+
+Mutations, hosted run 51580894605: 5 of 5 caught (both of F-366, the one of the flip, F-1380's and SV305's). The five tests they turn red pass without the mutation in the run above.
