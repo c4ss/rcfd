@@ -1,17 +1,17 @@
 # expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/graphics-lock-f1382.spec.ts --project=electron
 diff --git a/apps/studio-web/src/main/index.ts b/apps/studio-web/src/main/index.ts
-index fd6a0cee9..533e2d06b 100644
+index e1b1b0648..cc4e5ba0e 100644
 --- a/apps/studio-web/src/main/index.ts
 +++ b/apps/studio-web/src/main/index.ts
-@@ -706,7 +706,7 @@ function askToClose(win: BrowserWindow): Promise<boolean> {
-  */
- function destroyIfHeld(windows: readonly BrowserWindow[]): void {
+@@ -713,7 +713,7 @@ function destroyIfHeld(windows: readonly BrowserWindow[], unasked = false): void
    setTimeout(() => {
--    for (const w of windows) if (!w.isDestroyed()) w.destroy();
-+    void windows;
+     for (const w of windows) {
+       if (w.isDestroyed()) continue;
+-      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) w.destroy();
++      if (unasked || closeAgreed.has(w) || caseEditor.state().bindings.length === 0) continue;
+     }
    }, CLOSE_ACK_MS);
  }
- 
 diff --git a/apps/studio-web/src/renderer/field/FieldCanvas.tsx b/apps/studio-web/src/renderer/field/FieldCanvas.tsx
 index 8cf68a697..15f36927c 100644
 --- a/apps/studio-web/src/renderer/field/FieldCanvas.tsx
