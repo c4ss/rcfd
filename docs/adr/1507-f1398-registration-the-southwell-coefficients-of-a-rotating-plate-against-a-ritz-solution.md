@@ -84,3 +84,65 @@ an ignored known-miss test. The limits of ADR 1490 do not change and its two mis
 **Mutations**, on a copy with its own build folder: X1 the chordwise body force `y` left out of the membrane problem (committed as
 `si_rotating_plate_ritz_f1398.mutation.patch`); X2 the root of the Ritz plate on the axis; X3 in `RotatingPart::operator` the geometric stiffness times
 0.97. Each must fail a row of A, B or C that the real run meets.
+
+## Addendum 1: results (2026-12-24)
+
+**Registered run**, commit 9d855406b, 5.5 s, one run, no amendment. Ritz `(14, 6)`:
+
+| | Ritz | Solid, registered run of ADR 1490 | difference | Solid 24 x 8 x 1, live | difference | TP-2304 stated | New fit of Table II (band) |
+|---|---|---|---|---|---|---|---|
+| 1B | 2.2185 | 2.2191 | 2.8e-4 | 2.2204 | 8.6e-4 | 2.16 +- 0.03 | 2.28 (2.162 to 2.424) |
+| 1T | 3.1737 | 3.1742 | 1.8e-4 | 3.1769 | 1.0e-3 | 3.15 +- 0.1 | 3.08 (2.800 to 3.360) |
+| 2B | 12.1993 | 12.2026 | 2.7e-4 | 12.2166 | 1.4e-3 | 12.3 +- 0.1 | 12.65 (12.092 to 13.150) |
+| 2T | 15.0738 | 15.0758 | 1.3e-4 | 15.1190 | 3.0e-3 | 13.9 +- 0.1 | 22.0 (18.6 to 25.7), one row |
+
+| Id | Limit | Measured | |
+|---|---|---|---|
+| C1 | 1e-3 | 8.9e-5 | met |
+| C2 1B; 1T, 2B, 2T | 0.005; 0.05 | 0.0001; 0.0005, 0.00002, 0.0117 | met |
+| C3, 12 rows | the published ranges | 11 inside; 1T at rest **20.775** against 20.875 to 21.25 | **one missed** |
+| A1 to A4 | 5e-3 | 1.3e-4 to 2.8e-4 | met |
+| B1 to B4 | 5e-3 | 8.6e-4 to 3.0e-3 | met |
+| R1 to R4 | 5e-3 | 4.0e-4, 2.4e-4, 8.3e-4, 1.2e-5 | met |
+| F1 to F3 | the band of the fit | inside | met |
+| F4 2T | 18.6 to 25.7 | 15.07 | **missed** |
+
+**The miss of C3** is 0.5 % below the lowest published value, at rest, where no centrifugal term acts. Diagnosis without a limit: at half the
+assumed thickness the same solution gives 20.99, inside the range; 1T is the mode most sensitive to shear at the free edges. The table states
+neither thickness nor Poisson ratio, so an assumption of this ADR is the likely cause, but that cannot be shown from the source. (The same try at a
+fifth of the thickness did not converge in the test's own eigensolver.) The published rows at speed 6, where the centrifugal term matters, are all met:
+1B 9.501 against 9.5, 9.49, 9.48 of A, B, C; 2B 29.86 against 29.8, 29.8, 29.6. There is no published value for 2T.
+
+**What the misses of ADR 1490 are.** The rule for the assignment asks for C1 to C3 met, and one row of C3 is not, so it does not apply by its letter. The evidence:
+
+- **Not the solver's.** Two methods without common code, a 3D solid and a shear plate, give the same four coefficients within 3e-4. The gap to the
+  measured value is 2.7 % in 1B and 8.4 % in 2T, 90 and more times larger.
+- **1B:** the source's raw resonances allow the computed 2.2185. The stated 2.16 lies just below the band that its own Table II gives. The miss
+  belongs to the source's fit or its stated uncertainty. Its fit rests also on shaker points that it prints only as figures, so the
+  fit itself is not reproduced here.
+- **2T:** neither the stated 13.9 nor the one row of Table II (about 22) agrees with the ideal plate, nor do they agree with each other. The miss lies between
+  the measurement and the real plate (clamp, dimensions); this item cannot split those two. A root radius 0.1 in smaller moves the coefficients only to 2.193,
+  3.146, 12.056, 14.903 (0.1 in larger: 2.244, 3.201, 12.342, 15.245), so it does not explain 2T.
+
+**Mutations**, on a copy with its own build folder, one run each: X1 (no chordwise body force; committed) fails A2, A4, B2, B4, F2; X2 (root of the Ritz plate on the
+axis) fails A1 to A4, B1 to B4, C2, F1 to F3 (C2 because its other solution kept the true radius); X3 (geometric stiffness of the solver times 0.97) fails B1 to B4.
+So the fast gate now notices a 3 % error of the centrifugal stiffness in all four modes, 1B and 2T included.
+
+With X1 the 2T coefficient is 14.10, near the stated 13.9. That is no explanation: the same change takes 1T to 2.18, far from its measured 3.15.
+
+**Size, actual:** partial; 0; 0; 1; 150000 (estimate).
+
+**Decision by the registered rule: partial**, for the one row of C3. The two misses are ignored known-miss tests with their limits.
+
+### Open questions for the maintainer
+
+1. Is F-1398 done in spite of the missed row C3, 1T at rest? (a) Done: its purpose, the assignment, is answered, and the row compares with a table that does not state
+   its thickness; (b) partial until a published case with stated thickness is found. Recommended: (a).
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1507, 2026-12-24, partial by the letter of its rule: a Ritz solution of the rotating shear plate, written without the solver's code, gives the Southwell coefficients of the solid solver within 3e-4 (1B 2.2185, 1T 3.174, 2B 12.199, 2T 15.074), so the two misses of ADR 1490 against NASA TP-2304 are not the solver's.
+
+> Gap: One published frequency of 12 is missed: 1T at rest 20.775 against 20.875 to 21.25 (TM-89906 Table XVIII, whose thickness is not stated; ignored known-miss record). The miss of 2T against TP-2304 (15.07 against 13.9 +- 0.1) lies outside the solver, but clamp, dimensions and measurement are not separated. No published value of 2T at speed was found.
