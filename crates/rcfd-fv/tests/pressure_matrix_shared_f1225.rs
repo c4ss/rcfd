@@ -310,3 +310,32 @@ fn t1_to_t4_runs_whose_matrix_changes_have_the_bits_of_empty_stores() {
         }
     }
 }
+
+/// K2 (ADR 1462 amendment 1): the seam turned by one cell has the same diagonal and faces, only the partners differ.
+#[test]
+fn k2_a_seam_turned_by_one_cell_is_not_solved_with_the_old_partners() {
+    let mut a = System::new(1.5, false);
+    a.gamma.fill(1.0);
+    let mut b = a.clone();
+    let mesh = &a.geom.mesh;
+    let faces = |n: &str| -> Vec<usize> { mesh.patch(n).unwrap().faces().collect() };
+    let (lo, hi) = (faces("zmin"), faces("zmax"));
+    let (fc, n_int) = (mesh.face_centres(), a.geom.n_internal);
+    let dx = 1.5 / 8.0;
+    for &f in &lo {
+        let x = (fc[f][0] + dx) % 1.5;
+        let near = |g: usize| (fc[g][0] - x).abs() < 1e-9 && (fc[g][1] - fc[f][1]).abs() < 1e-9;
+        let g = hi.iter().copied().find(|&g| near(g)).unwrap();
+        b.pbc.coupled[f - n_int] = Some(g);
+        b.pbc.coupled[g - n_int] = Some(f);
+    }
+    let changed = a.pbc.coupled.iter().zip(&b.pbc.coupled).filter(|(x, y)| x != y).count();
+    assert_eq!(changed, lo.len() + hi.len());
+    let (ra, rb) = (alone(|| a.solve()), alone(|| b.solve()));
+    let n = ra.iter().zip(&rb).filter(|(x, y)| x != y).count();
+    println!("K2 {changed} partners changed; A and B differ in {n} of {}", ra.len());
+    assert!(n > 0);
+    for (k, (s, want)) in [(&a, &ra), (&a, &ra), (&b, &rb), (&a, &ra)].into_iter().enumerate() {
+        assert!(&s.solve() == want, "K2: solve {k} differs from the one alone");
+    }
+}
