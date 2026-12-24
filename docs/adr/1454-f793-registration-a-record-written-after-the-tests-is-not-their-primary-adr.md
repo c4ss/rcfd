@@ -61,3 +61,30 @@ Partial if V1 to V4 hold, because a1 is not met and only the maintainer can with
 ## Open questions for the maintainer
 
 1. F-793 asks for ADRs 0706 to 0710 as primary, and the answer of 2026-11-18 rules that out. Options: (a) the answer holds, and F-793 is closed with the acceptance "ADRs 0706 to 0710 are not the primary of the files they describe"; (b) records with a limits table are an exception to the answer, and the rule of D3 is built. Recommendation: (a). The group ADRs stay in the list of ADRs of each test, so nothing is lost for the reader of a failure.
+
+## Addendum 1: results (2026-12-24)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| V1 | none with 0707 in `adrs`; the deciding ADR | as stated | yes |
+| V2 | 20 of 20 | 20 of 20 | yes |
+| V3 | 20 tests take their group ADR; 0 others change | 20 (0706: 5, 0707: 2, 0708: 7, 0709: 4, 0710: 2); 0 others | yes |
+| V4 | pass | 585 run, OK, 11 skipped | yes |
+
+**Files whose primary changes by this item:** none, against ADR 1453. The number of tests with a primary stays 10,260 of 10,642.
+
+**Mutations.** M1 and M2 were each caught by V1. M1 is committed. The tests of ADR 1453 pass with the rule of M2 too, so choosing it later would need no edit there, only of V1.
+
+**Deviations.** None. **Not run:** `docs_site` and any cargo command (the lead's limit for this work); the links of the new files were checked by a script.
+
+Size (agent), actual: partial; 0; 0; 1; about 60000 more than for F-787, which had read most of the list
+
+Decision by the registered rule: **partial**. Clause a1 is not met, because it contradicts the maintainer's answer; a2 and a3 hold.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1454, 2026-12-24, partial: ADRs 0706 to 0710 say that the tests they describe predate them, and the maintainer's answer to question 1 of ADR 0704 says that a record written afterwards does not become the primary, so the rule this item asks for was not built; a test fixes that such a record is no primary and stays in the test's list of ADRs. In a scratch copy the rule would give the 20 tests that are left of the 35 their group ADR and change no other test.
+
+> Gap: the acceptance wants ADRs 0706 to 0710 as the primary of the files they describe, and the maintainer's answer to question 1 of ADR 0704 rules that out; the maintainer must say whether the answer holds and the item is closed (recommended), or whether records with a limits table are an exception. 15 of the 35 tests no longer exist.
