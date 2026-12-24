@@ -70,3 +70,9 @@ MA dominant rows are given aggregates of their own again: V2, U1. MB `amg_settin
 ## Not covered
 
 Other `sigma`, later steps and other meshes; the elastic AMG (`amg_elastic.rs`); device solvers; a case key; the option as a default; why the coupling needs so many re-linearisations (F-1387, F-1392).
+
+## Sources read (2026-12-24)
+
+Written before any code. Y. Notay, "An aggregation-based algebraic multigrid method", Electronic Transactions on Numerical Analysis 37 (2010), pages 123 to 146, read in the publisher's open copy. Its Algorithm 2.1 (page 126) starts from the rows that are not marked by `a_ii > 5 sum_(j != i) |a_ij|`; the nodes of the marked rows "are not associated to any aggregate", since "a fast reduction of the error at the corresponding node can be obtained without multilevel enhancement". So leaving such rows out is a published step. It replaces what "Design" says from memory.
+
+Two things differ here, and stay as registered. The factor is 2, for the reason in D2: with this code's strength test rows between 2 and 5 would have no strong connection and stay alone. And the test is made on every level, where the paper makes it on the first alone: this code smooths its prolongators, so a coarse row can be dominant although no fine row that makes it up was left out.
