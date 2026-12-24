@@ -3571,6 +3571,11 @@ settles there keeps a difference of up to 2.6e-7 to the square root (1e11 nuclei
 all 60 repetitions are used although nothing changes any more. In the library `VofSettings::cavitation_band_law = true`
 compares with the straight line there, and `cavitation_band` sets the width (ADR 1493). The defaults are unchanged.
 
+A collapsing cell, whose source ends at its lower bound a little above `p_sat`, can alternate between that bound and
+evaporation until the 60 repetitions are used. In the library `VofSettings::cavitation_collapse_chord = true` ends this (ADR
+1498). It does not make a run stable whose cavity reaches the outlet at a time step that is too large: the venturi of ADR 0056
+was lost with it at 5e-5 s and finished at 2.5e-5 s.
+
 Run time. For a cavitating venturi set `VofSettings::amg_pressure = false`. The slope of the source makes the multigrid
 hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
 without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). A case file cannot set this: it

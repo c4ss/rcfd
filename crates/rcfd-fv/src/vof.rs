@@ -562,6 +562,10 @@ pub struct VofSettings {
     /// straight line inside [`VofSettings::cavitation_band`] (ADR 1493, F-1387). `false` (the default) compares with the
     /// square-root law there as well, which a cell that comes to rest inside the band cannot meet.
     pub cavitation_band_law: bool,
+    /// Treat a collapsing cell, whose source ends at its lower bound a little above saturation, by the line from saturation to
+    /// that point when it changes between the bound and evaporation, and end the band's straight line there (ADR 1498, F-1392).
+    /// `false` (the default): such a cell can alternate between the two until the coupling stops at its cap.
+    pub cavitation_collapse_chord: bool,
 }
 
 impl VofSettings {
@@ -611,6 +615,7 @@ impl VofSettings {
             cavitation_cost: false,
             cavitation_band: CAV_D_REG,
             cavitation_band_law: false,
+            cavitation_collapse_chord: false,
         }
     }
 }
@@ -885,8 +890,21 @@ struct CavIter {
     band: f64,
     /// `VofSettings::cavitation_band_law`.
     band_law: bool,
+    /// `d_lo` of every cell (Pa above saturation), infinite for a cell with today's lines; `None` without
+    /// `VofSettings::cavitation_collapse_chord` (ADR 1498).
+    collapse: Option<Vec<f64>>,
     /// The records of ADR 1482, `None` without `VofSettings::cavitation_cost`.
     costs: Option<Vec<CavCost>>,
+}
+
+/// Where a cell was in the last linearisation of the cavitation source (ADR 1498 D1).
+#[derive(Clone, Copy)]
+enum Side {
+    /// At its lower bound, above saturation.
+    Bound,
+    /// Free, below saturation.
+    Evaporating,
+    Other,
 }
 
 impl CavIter {
@@ -910,6 +928,11 @@ impl CavIter {
         s <= lo + 1e-12 * lo.abs() || s >= hi - 1e-12 * hi.abs()
     }
 
+    /// The end `d_eff` of the band's straight line, but above saturation not beyond the collapse of the cell (ADR 1498 D2).
+    fn band_edge(&self, c: usize, d_eff: f64) -> f64 {
+        self.collapse.as_ref().map_or(d_eff, |e| d_eff.min(e[c]))
+    }
+
     /// The source (m^3/s) that the linearised one is compared with at the physical pressure `p`: the exact one, and with
     /// `band_law` inside the band the straight line that [`CavIter::linearise`] puts there (ADR 1493 D3).
     fn s_target(&self, c: usize, p: f64) -> f64 {
@@ -919,6 +942,7 @@ impl CavIter {
             return s;
         }
         let d_eff = if d > 0.0 { self.band } else { -self.band };
+        let d_eff = self.band_edge(c, d_eff);
         self.s_true(c, self.cv.p_sat + d_eff) * (d / d_eff)
     }
 
@@ -949,11 +973,13 @@ impl CavIter {
     /// Normally `S_0 = S(p_k)`, `p_a = p_k` and the slope is the chord to the saturation point. Within `band` of saturation, where
     /// the square-root law has an unbounded slope, the chord is taken from the source at `p_sat -+ band` (the model passes through
     /// `(p_sat, 0)`), which keeps the slope finite and the iteration from alternating between an unconstrained and a pinned cell.
-    fn linearise(&self, p_k: &[f64]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    /// `side` holds what each cell was in the last linearisation and is empty before the first (ADR 1498 D1).
+    fn linearise(&self, p_k: &[f64], side: &mut Vec<Side>) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
         let n = p_k.len();
         let mut s0 = vec![0.0; n];
         let mut k = vec![0.0; n];
         let mut pa = p_k.to_vec();
+        side.resize(n, Side::Other);
         for c in 0..n {
             let p = p_k[c] + self.off[c];
             let s = self.s_true(c, p);
@@ -962,7 +988,26 @@ impl CavIter {
             // a source held at its bound (all vapour condensed to the nuclei, or no liquid left) is flat in the pressure: a chord
             // through the saturation point would extend it beyond the bound, so it is held constant (slope 0) until the pressure
             // leaves the range where the bound is active
-            if self.held(c, s) {
+            let held = self.held(c, s);
+            if let Some(d_lo) = self.collapse.as_ref().map(|e| e[c]).filter(|e| e.is_finite()) {
+                let now = match (held, d < 0.0) {
+                    (true, false) => Side::Bound,
+                    (false, true) => Side::Evaporating,
+                    _ => Side::Other,
+                };
+                let jumped = matches!(
+                    (side[c], now),
+                    (Side::Bound, Side::Evaporating) | (Side::Evaporating, Side::Bound)
+                );
+                side[c] = if jumped { Side::Other } else { now };
+                if jumped {
+                    k[c] = self.bounds(c).0 / d_lo;
+                    s0[c] = 0.0;
+                    pa[c] = self.cv.p_sat - self.off[c];
+                    continue;
+                }
+            }
+            if held {
                 continue;
             }
             if d.abs() >= self.band {
@@ -971,6 +1016,7 @@ impl CavIter {
                 }
             } else {
                 let d_eff = if d > 0.0 { self.band } else { -self.band };
+                let d_eff = self.band_edge(c, d_eff);
                 let s_a = self.s_true(c, self.cv.p_sat + d_eff);
                 k[c] = s_a / d_eff;
                 s0[c] = 0.0;
@@ -996,6 +1042,7 @@ impl CavIter {
         let n = p_old.len();
         let mut est = p_old.to_vec();
         let (mut res0, mut lin_iters) = (0.0, 0);
+        let mut side = Vec::new();
         let corrector = self
             .costs
             .as_ref()
@@ -1003,7 +1050,7 @@ impl CavIter {
         for it in 0..CAV_MAX_ITERS {
             let start = self.costs.is_some().then(Instant::now);
             let mut cost = start.map(|_| PressureCost::default());
-            let (sk, k, pa) = self.linearise(&est);
+            let (sk, k, pa) = self.linearise(&est, &mut side);
             // S_lin(p) = S_0 + K (p - p_a) = (S_0 - K p_a) + K p
             let src: Vec<f64> = (0..n).map(|c| sk[c] - k[c] * pa[c]).collect();
             p_new.copy_from_slice(&est);
@@ -1841,6 +1888,20 @@ impl VofSolver {
                 .iter()
                 .map(|&a| if cv.liquid_phase == 1 { 1.0 - a } else { a })
                 .collect();
+            let collapse = self.settings.cavitation_collapse_chord.then(|| {
+                let floor = cv.alpha_floor();
+                (av.iter())
+                    .map(|&x| {
+                        // the largest source of a collapse, as `CAV_TOL` a vapour-fraction change per step
+                        let lo = (rl - rv) / (x * rv + (1.0 - x) * rl) * (x - floor);
+                        if x < 1.0 && lo > CAV_TOL {
+                            cv.collapse_pressure(x, rl, dt)
+                        } else {
+                            f64::INFINITY
+                        }
+                    })
+                    .collect()
+            });
             CavIter {
                 cv,
                 rl,
@@ -1855,6 +1916,7 @@ impl VofSolver {
                 iters: 0,
                 band: self.settings.cavitation_band,
                 band_law: self.settings.cavitation_band_law,
+                collapse,
                 costs: self.settings.cavitation_cost.then(Vec::new),
             }
         });
