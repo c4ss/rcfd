@@ -141,6 +141,8 @@ fn h_a_balanced_body_force_moves_nothing_in_a_thin_layer() {
                 set.per_component_rau = own;
                 let mut s = SimpleSolver::new(g, u, p, set);
                 s.body_force = body;
+                // amendment 1 of ADR 1506: without it simplec does not come to rest in any box
+                s.wall_pressure_trapezoid = matches!(k, Kernel::Simplec);
                 for _ in 0..300 {
                     s.iterate();
                 }
