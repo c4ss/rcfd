@@ -132,7 +132,7 @@ test('P1 a session that diverged: the state line, a plot without lines, the sett
     if (monitors) await expect(monitor.locator('.plot-frame')).toHaveCount(1);
     else {
       const none = monitor.getByRole('status');
-      await expect(none).toHaveText(`No monitor values: session ${session} diverged before it recorded any: ${status.error!.replace(/\.$/, '')}.`);
+      await expect(none).toHaveText(`No monitor values: session ${session} recorded only residuals before it diverged: ${status.error!.replace(/\.$/, '')}.`);
       await expect(none.locator('svg[data-state="failed"]')).toHaveCount(1);
       await fits(none);
     }
