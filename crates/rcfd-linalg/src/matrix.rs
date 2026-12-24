@@ -6,6 +6,9 @@ use rayon::prelude::*;
 use rcfd_core::cancel::{point, step};
 use std::sync::Arc;
 
+/// Entries from which the product of a CSR matrix pays on several threads (ADR 1473, amendment 4).
+const LEAST_TERMS: usize = 240_000;
+
 /// Sparsity pattern of a cell-centred matrix: one off-diagonal pair per
 /// internal face. `lower[f]` is the owner row, `upper[f]` the neighbour row
 /// (`lower[f] < upper[f]`).
@@ -72,12 +75,18 @@ impl LduMatrix {
 
     /// `y = A x`: a loop over the faces on one thread, over the cells on several (F-1185, ADR 1473 D2: the same bits).
     pub fn matvec(&self, x: &[f64], y: &mut [f64]) {
-        if let Some(rows) = FaceRows::of(&self.addr) {
+        if let Some(rows) = FaceRows::for_short_loops(&self.addr) {
             rows.rows(y, |i, y, faces| {
                 *y = faces.fold(self.diag[i] * x[i], |s, f| s + self.coeff(f) * x[f.other])
             });
             return;
         }
+        self.matvec_by_face(x, y);
+    }
+
+    /// The loop for one thread, alone: beside the other one the compiler makes it slower (ADR 1473, amendment 4).
+    #[inline(never)]
+    fn matvec_by_face(&self, x: &[f64], y: &mut [f64]) {
         for (yi, (d, xi)) in y.iter_mut().zip(self.diag.iter().zip(x)) {
             *yi = d * xi;
         }
@@ -91,7 +100,7 @@ impl LduMatrix {
     /// Sum of absolute off-diagonal entries per row.
     pub fn off_diag_abs_sum(&self) -> Vec<f64> {
         let mut s = vec![0.0; self.addr.n];
-        if let Some(rows) = FaceRows::of(&self.addr) {
+        if let Some(rows) = FaceRows::for_short_loops(&self.addr) {
             rows.rows(&mut s, |_, s, faces| faces.for_each(|f| *s += self.coeff(f).abs()));
             return s;
         }
@@ -105,7 +114,7 @@ impl LduMatrix {
     /// `H` operator numerator: `b - sum_offdiag A_ij x_j`, per row.
     pub fn h_operator(&self, x: &[f64], b: &[f64]) -> Vec<f64> {
         let mut h = b.to_vec();
-        if let Some(rows) = FaceRows::of(&self.addr) {
+        if let Some(rows) = FaceRows::for_short_loops(&self.addr) {
             rows.rows(&mut h, |_, h, faces| {
                 faces.for_each(|f| *h -= self.coeff(f) * x[f.other])
             });
@@ -707,7 +716,7 @@ impl CsrMatrix {
 
     /// [`CsrMatrix::matvec`] with the values `val` in place of the matrix's own.
     pub(crate) fn matvec_with(&self, val: &[f64], x: &[f64], y: &mut [f64]) {
-        if run_serial_terms(self.nnz()) {
+        if self.nnz() < LEAST_TERMS || run_serial_terms(self.nnz()) {
             // ADR 0943 D2a: the same row sums on the calling thread
             for (i, yi) in y.iter_mut().enumerate() {
                 let mut s = 0.0;

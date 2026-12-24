@@ -71,7 +71,7 @@ struct Ic0Rows {
 impl Ic0 {
     /// Factorise a symmetric positive definite matrix.
     pub fn new(m: &LduMatrix) -> Self {
-        if let Some(faces) = FaceRows::of(&m.addr) {
+        if let Some(faces) = FaceRows::for_short_loops(&m.addr) {
             if let Some(t) = faces.sweeps(&m.addr) {
                 return Ic0::by_cell(m, &faces, t);
             }
@@ -128,6 +128,22 @@ impl Ic0 {
         }
     }
 
+    /// The sweeps for one thread, alone: beside the tiles the compiler makes them slower (ADR 1473, amendment 4).
+    #[inline(never)]
+    fn apply_by_face(&self, r: &[f64], z: &mut [f64]) {
+        for i in 0..z.len() {
+            z[i] = self.r_d[i] * r[i];
+        }
+        for f in 0..self.fwd.len() {
+            let (l, u) = (self.lower[f], self.upper_idx[f]);
+            z[u] -= self.fwd[f] * z[l];
+        }
+        for f in (0..self.bwd.len()).rev() {
+            let (l, u) = (self.lower[f], self.upper_idx[f]);
+            z[l] -= self.bwd[f] * z[u];
+        }
+    }
+
     /// Whether the sweeps run in tiles on several threads (diagnostic, F-1185).
     pub fn in_tiles(&self) -> bool {
         self.rows.is_some()
@@ -148,17 +164,7 @@ impl Preconditioner for Ic0 {
             });
             return;
         }
-        for i in 0..z.len() {
-            z[i] = self.r_d[i] * r[i];
-        }
-        for f in 0..self.fwd.len() {
-            let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[u] -= self.fwd[f] * z[l];
-        }
-        for f in (0..self.bwd.len()).rev() {
-            let (l, u) = (self.lower[f], self.upper_idx[f]);
-            z[l] -= self.bwd[f] * z[u];
-        }
+        self.apply_by_face(r, z);
     }
 }
 

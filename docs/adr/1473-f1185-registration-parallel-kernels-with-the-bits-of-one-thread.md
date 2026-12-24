@@ -296,3 +296,5 @@ So F-1185 as merged makes a shipped case of 8000 cells 1.7 times slower with 4 t
 **More sizes, recorded, not judged**, since the ladder jumps over the new limits: 2D 200² (40 000 cells, products on one thread, vector loops on the pool since ADR 0943) and 3D 34³ (39 304 cells, just above the limit).
 
 Known before the run: "before" itself is 13 to 18 % slower at 4 threads than at 1 in pressure solves of 50 000 cells, from the vector loops above 32 768 rows. Where the tip has its kernels on one thread above that size, A2 could not be met. `SERIAL_LEN` is not changed: G1 rests on it.
+
+A development run comes before the registered one: one hosted job, 3 rounds, to see whether the guess about 1 thread holds. It is reported and decides nothing.
