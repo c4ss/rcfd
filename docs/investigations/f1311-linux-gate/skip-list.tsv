@@ -24,7 +24,6 @@ rcfd-api	f735_gp_zero_mean	z2_r3_fits_equal_main	A: hash recorded on Windows	138
 rcfd-api	f735_gp_zero_mean	z5_existing_modes_equal_main	A: hash recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
 rcfd-api	f758_repetition_trigger	h1_default_o1_points_hash_unchanged	A: hash recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
 rcfd-api	f758_repetition_trigger	hr_acquisition_restart_hash_unchanged	A: hash recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
-rcfd-api	fan01_hub_mesh_w49r	w49r_default_meshes_are_bit_identical	A: hash recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
 rcfd-api	motion_mesh_bits_f1065	b1_annulus_constant_speed_keeps_its_bits	A: hash recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
 rcfd-api	motion_mesh_bits_f1065	b2_sector_constant_speed_keeps_its_bits	A: hash recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
 rcfd-api	si_solid_case_default_bits	s1_basic_files_give_the_same_report_and_vtu	A: output bytes recorded on Windows	1380	the maintainer, 2026-12-23 (item 35)
