@@ -111,3 +111,60 @@ Both settings, 6 correctors, 2-degree wedge, 200 steps unless said otherwise. Fo
 | E5 | nr 16, wedge of 1 degree and of 4 degrees |
 
 Reading: if the ring errors in column 10 agree with the arithmetic, the excess comes from the ends (E1, E2 show which way); if they do not, the discrete equations differ from the arithmetic, and the ring where they part names the term.
+
+## Amendment 2 (2026-12-24, before any library code): part A2 measured, the remedies, the configuration
+
+Hosted run 51634135661, `ubuntu-24.04`, commit c292ca1e4.
+
+| Row | `E` | by hand | Column of the largest error |
+| --- | --- | --- | --- |
+| E0 nr 8 | 8.366e-3 | 8.070e-3 | 6 |
+| E0 nr 16 | 5.099e-3 | 2.501e-3 | 6 |
+| E1 nr 16, 40 columns | 2.505e-3 | 2.501e-3 | 12 |
+| E2 nr 16, 40 columns, twice the length | 2.526e-3 | 2.501e-3 | 16 |
+| E3 400 steps | 5.099e-3 | 2.501e-3 | 6 |
+| E4 no transposed stress | 4.956e-3 | 2.501e-3 | 6 |
+| E5 1 degree; 4 degrees | 5.324e-3; 4.202e-3 | 2.727e-3; 1.595e-3 | 6 |
+
+**The arithmetic is right and the excess comes from the inlet.** In column 10 every ring agrees with it to 4e-6 at nr 8. At nr 16 the axis ring's error swings from column to column, -1.5e-2, +5.5e-2, -1.3e-2, +9.3e-3, -9.0e-3, +1.6e-3, -5.1e-3 ..., dying out by about a quarter per column (by half at nr 8), and column 6, the first of the measured stretch, still carries it. V2a's 20 columns are part of ADR 1192's set-up, so this is not repaired by a finer mesh; E1 is only the proof.
+
+**Its source, by reading.** `VofSolver::reconstruct` builds the cell acceleration from the face values of force minus pressure gradient. A face whose velocity is given enters with the value **zero**. On a symmetry plane that is right. On an inlet it is not: nothing is known about the acceleration there, and in the first column the known value of the inner face is averaged with a zero, so that column gets about half the pressure gradient. The first column's flow by cell velocities is 8 % below the flow through its faces.
+
+### Remedy 1: `VofSettings::plane_tensor_rau`, default `false`
+
+`per_component_rau` divides by the Cartesian diagonals `a_kk`. A symmetry or slip face with coefficient `c_f = mu_f |S| / d_n` and tangential factor `kappa` (1, or the Navier factor) contributes `c_f [(1 - kappa) I + kappa n n^T]` to the momentum of its cell, a tensor. The present code takes its diagonal implicitly and its off-diagonal part `c_f kappa n_k n_j` from the last iterate; that part depends on the frame. With the option the whole block goes into the pressure coupling:
+
+    A_c = diag(a_kk) + sum_f c_f kappa (n n^T, off the diagonal),    B_c = V A_c^-1,
+    HbyA = A_c^-1 H',   H'_k = H_k + sum_(j != k) A_kj u_j^lagged   (the explicit part taken back),
+    u = HbyA + B_c g,   face: gamma_f = n . interp(B) n,   old-flux term: n . interp(rho B) n.
+
+It is ADR 1196's derivation with the cell's 3 x 3 block in place of its diagonal. `A_c` turns with the frame, so the coupling does. In a cell without off-diagonal part the formulas of `per_component_rau` are used as they are, so on planes along the axes both give the same bits; it subsumes `per_component_rau`. The momentum predictor stays segregated: a turned run and the aligned one may differ on the way, not in the steady state.
+
+### Remedy 2: `VofSettings::inlet_force_one_sided`, default `false`
+
+In a cell with a face whose velocity is given **and lets flow through** (`|u_b . S| > 1e-12 |u_b| |S|`), that face is left out of the reconstruction, of the sum (where it is zero already) and of the tensor `T`. The cell then takes the acceleration of its other faces, which is exact for a uniform pressure gradient. Walls, symmetry and slip planes keep their zero. Where `T` would become singular (inlets on both sides of a cell; determinant below 1e-3 of the full one) the cell keeps the present tensor.
+
+Both are library settings of the VOF solver without a case key, as those of ADR 1194 and ADR 1196. With both off no existing expression changes.
+
+### The configuration
+
+`oblique_symmetry_flux`, `plane_tensor_rau`, `inlet_force_one_sided`, everything else at its default, and the number of correctors by this rule: 3 (the default) if the nr 16 run with 3 meets W, else 6 (C6 of part A). The choice is made once by the printed row A3 and then holds in **every** row of part B.
+
+### Added checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A3 | the configuration at nr 16 with 3 and with 6 correctors | chooses the number | rule above | open | - | code verification |
+| G1 | lid flow of P2 in the box **not** turned: `plane_tensor_rau` against `per_component_rau`, 5 steps | equal bits | design | equal | exact | code verification |
+| G2 | the same: `inlet_force_one_sided` on and off (no inlet) | equal bits | design | equal | exact | code verification |
+| WT | 2-degree wedge turned by 45 degrees: W, and rotation residual against the one not turned | W; each `<= 1e-8` | as Q and R | 1e-9 | 10 | code verification |
+| NR | negative control of R: `per_component_rau` in place of the tensor | `> 1e-8` | part A: 3.2e-5 | 3e-5 | 3e3 | code verification |
+| NV | negative control of V: `inlet_force_one_sided` off, 6 correctors | order `< 1.5` | part A2: 0.71 | 0.71 | 2 | solution verification |
+
+WT, like Va, is recorded and does not change the verdict: the roadmap does not ask for it.
+
+### Mutations
+
+K1 the off-diagonal part of `A_c` is dropped (R, WT). K2 `inlet_force_one_sided` is not read (V). K3 the VOF step takes `pressure_bc` with the planes open (P2, Q). K4 `plane_tensor_rau` is not read (W). K1, K2 and K3 are committed as patches, K4 is run only.
+
+The decision rule stands, with G1, G2, NR and NV added to the rows that **done** needs.
