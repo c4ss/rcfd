@@ -226,6 +226,14 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 - The run that continues from a file without a state that its case reads gives one `warning` of `kind = "restart_state_missing"`, also
   on the error stream of `rcfd run`; the report of `--restart-from` has the names in `missing`. This is also how a file of an rcfd from
   before F-1317 is continued: as before, now with the words.
+- **A file from another system** (F-1353, [ADR 1431](adr/1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md)).
+  The points of a generated mesh can differ in their last digits between Windows and Linux. The run continues from such a file when the
+  mesh in it has the same topology and no point is further off than 1e-10 of the largest coordinate and 1e-6 of the shortest edge at
+  that point. One `warning` of `kind = "restart_mesh_rounding"` names the largest distance (`largest_difference`), and the report of
+  `--restart-from` has it in `mesh_rounding`. The same holds for a case whose geometry was changed by less than that. A mesh that differs
+  by more is another mesh, as before.
+- The 120 mm fan with the c-grid constructions `offset_seam` and `offset_seam_refinable` cannot go from one system to the other: its
+  points then differ by 6e-5 to 3e-2 of its size, because the mesher takes decisions that hang on a last digit.
 - A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
   with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
 - A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.
