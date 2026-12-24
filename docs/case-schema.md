@@ -3800,7 +3800,7 @@ central_implicit = true
 is not hidden. The momentum diagonal is smaller, so the pressure lags more and a large step needs more: with two correctors, one
 outer iteration and Euler a flow between cylinders grew at a Courant number of 7, where the default held to 21. Stay below about 3,
 or use 3 outer iterations. On periodic boxes a part of first order in time, from the face flux at the periodic faces, weighs more than
-with the default: on 32 cells the last measured order was 1.5 to 1.7 instead of 1.7 to 2.0.
+with the default: on 32 cells the last measured order was 1.4 to 1.8 instead of 1.7 to 2.0.
 
 **Which runs of this repository are concerned** (2026-12-24):
 
