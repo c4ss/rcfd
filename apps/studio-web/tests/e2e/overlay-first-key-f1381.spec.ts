@@ -375,4 +375,3 @@ test('O8, O11: Remove an entry, and Use with Claude Code', async () => {
         await expect(page.getByRole('button', { name: name!, exact: true }), 'the entry is still there').toBeVisible();
       }
 });
-});
