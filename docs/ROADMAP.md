@@ -1085,7 +1085,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-212 items: 139 done, 43 partly done, 30 not started.
+213 items: 140 done, 43 partly done, 30 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -1961,7 +1961,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 - [~] **F-1401** The committed mutations of a pull request run in shards
   - depends on: F-1195
   - acceptance: Every limit not stated here is registered in the ADR before the run. The committed mutation patches a pull request selects run in a matrix of shards whose number follows from the patches and their measured time; every shard ends well under 340 minutes. Each shard finds its own part from the repository or a file, not from a long variable. Each selected patch runs in exactly one shard, shown by a test over the patches batch 20 selects. Patches of one crate and one test binary run in the same shard. The Studio is set up only in a shard with a Studio patch. The required check is green only if every shard ran as planned and passed. What is selected is unchanged (F-1195).
-  - gap: Not shown yet: the first run of batch 20's pull request with these shards, every shard under its time limit and each selected patch run once (ADR 1511, H1 to H3).
+  - gap: Three limits of ADR 1511 were missed in pull request 60's run 51606583816: the longest shard took 185 minutes (H1: 180), 587 of 604 patches were caught (H3; 11 of the 17 were refused only because of what an earlier patch left behind, repaired since), and one generated page was not on the list of files (G0).
   - note: ADR 1511, 2026-12-24, partial: the mutations of a pull request and long lists of selected tests run in shards, and each shard reads its own part from the plan's file instead of a variable; the required check also starts on a pull request whose base is another branch.
 - [x] **F-1404** The test selector does not take a backtick in Rust for a string
   - depends on: F-1186
@@ -1980,6 +1980,10 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1405
   - acceptance: Every limit not stated here is registered in the ADR before the run. (1) .github/ and the gate's own scripts no longer select everything: the readers the scan finds, and for what drives the test run a small fixed smoke list with one mutation; toolchain files, .cargo/ and every Cargo.toml still select everything. (2) Cargo.lock selects the crates that depend on a package that changed; everything when that cannot be decided. (3) The Rust and Studio jobs of ci.yml do nothing for a change that cannot reach them, and the names of the required checks still report; pushes to main and the daily and weekly gates run all. (4) A fault of the plan runs everything. Evidence: a replay of the last 300 merges of main, jobs and job hours old and new, and every past failure on record still selected or named with the reason.
   - note: ADR 1519, 2026-12-24, done: a pull request runs the tests its change can affect. Workflow files and gate scripts select their readers and four quick binaries, Cargo.lock the crates that reach a changed package, and four kinds of jobs of ci.yml skip their steps when the change does not concern them; pushes and gates run everything. Over 300 merges: 24 select everything before, 4 now; about 726 job hours before, 418 now (estimate).
+- [x] **F-1418** Planted faults that Windows runners cannot judge are verified in an Ubuntu shard
+  - depends on: F-1401
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A committed mutation patch whose test is skipped on Windows runners is verified on ubuntu-24.04, in pull requests and in the weekly run, `required check` waits for it, one list names such patches with the reason, and every other patch stays on Windows.
+  - note: ADR 1527, 2026-12-24, done: a committed mutation patch that Windows runners cannot judge is verified in a shard of its own on Ubuntu, in pull requests and in the weekly run; one list in scripts/pr_check.py names such patches with the reason. First entry: workspace-first-open, whose test needs a WebGPU adapter. Hosted: caught by a task of 4100 ms against the limit of 100 ms; without the patch the test passes.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 

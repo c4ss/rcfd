@@ -1,0 +1,13 @@
+# expect-fail: python -m unittest scripts/test_pr_check_ubuntu_f1418.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -123,7 +123,7 @@
+     neighbours in path order in the same shard, about equal counted seconds. Those of UBUNTU_PATCHES are the last part."""
+     groups = {}  # (crate, test binary) -> [seconds, paths], in the order of the first path
+     for p in patches:
+-        if p in UBUNTU_PATCHES:
++        if p in UBUNTU_PATCHES and False:
+             continue
+         with open(os.path.join(root, p), encoding="utf-8", errors="replace") as f:
+             cmd = pm.expect_fail(f.read()) or p
