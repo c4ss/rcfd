@@ -150,3 +150,11 @@ Decision by the registered rule: **partial**. It says done only if every row mee
 > ADR 1459, 2026-12-24, partial: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. A hosted run recorded the file on both shards, equal to the step's time.
 
 > Gap: the time the added commands cost a shard (limit 1 s) is not measured: the log's bound of 3 s holds cargo's start and the runner's change of step too. No gate on downloaded binaries has recorded or used the file yet. Wanted: that cost timed on a hosted shard, and a sharded gate whose log says `scaled to the slowest clippy step`.
+
+## Amendment 3 (2026-12-24, before the third hosted run)
+
+The lead allows a third hosted run, for C1 only. It runs on `windows-latest`, as two jobs, each on a machine of its own. Each job runs the added lines of the clippy step (`mkdir -p gate-out`, `t=$(date +%s)`, `echo "$(( $(date +%s) - t ))" > gate-out/clippy_seconds.txt`), copied by script from `gate.yml` with the cargo line left out, 30 times in the step's own shell (`bash`, `-e -o pipefail`). `gate-out` is removed before each repetition, outside the timed part. The clock is bash's own `EPOCHREALTIME`, which starts no process.
+
+**The number that counts** is the larger of the two medians. The limit stays 1 s. The first repetition of each machine and the largest single value are reported beside it: a shard runs these lines once, so the first is the nearest to real use. If the median meets the limit and a first repetition does not, the addendum says so and C1 counts as missed.
+
+If C1 is met, every row has met its limit and the registered rule gives done. That a gate on downloaded binaries has not yet recorded or used the file stays named as not shown.
