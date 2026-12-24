@@ -104,15 +104,18 @@ test('R9c: a page that stalls right after it has agreed goes, and the change it 
   await closeWindow();
   const ask = page.getByRole('alertdialog');
   await expect(ask).toBeVisible();
-  // the page is busy for 20 s from the task after the question has gone, which is when it has answered
+  // the page is busy for 20 s from the task after the question has gone, which is when it has answered, or from the
+  // moment its window is asked to close, if that comes first
   await page.evaluate(() => {
+    const busy = () => {
+      const end = performance.now() + 20_000;
+      while (performance.now() < end);
+    };
+    window.addEventListener('beforeunload', busy);
     new MutationObserver((_, o) => {
       if (document.querySelector('[role="alertdialog"]')) return;
       o.disconnect();
-      setTimeout(() => {
-        const end = performance.now() + 20_000;
-        while (performance.now() < end);
-      }, 0);
+      setTimeout(busy, 0);
     }).observe(document.body, { childList: true, subtree: true });
   });
   const p = studio!.app.process();
