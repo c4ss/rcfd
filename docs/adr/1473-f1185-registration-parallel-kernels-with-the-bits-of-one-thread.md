@@ -298,3 +298,11 @@ So F-1185 as merged makes a shipped case of 8000 cells 1.7 times slower with 4 t
 Known before the run: "before" itself is 13 to 18 % slower at 4 threads than at 1 in pressure solves of 50 000 cells, from the vector loops above 32 768 rows. Where the tip has its kernels on one thread above that size, A2 could not be met. `SERIAL_LEN` is not changed: G1 rests on it.
 
 A development run comes before the registered one: one hosted job, 3 rounds, to see whether the guess about 1 thread holds. It is reported and decides nothing.
+
+## Addendum 6 (2026-12-24): amendment 5, one thread on small meshes as a row of its own, before any result of the tip
+
+| Id | Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A5 | ladder and S1 to S3: tip at 1 thread over before at 1 thread | `<= 1.05` each | V1 | 1.00 to 1.03, if the guess of addendum 5 holds | unchanged default output |
+
+Most users run small cases on few threads, so this is judged and no longer only recorded. It enters the decision like A1 to A4. The code after F-1185 would miss it with 1.07 (2D, 2025 cells), 1.10 (3D, 2197), 1.08 (3D, 6859) and 1.06 (3D, 19 683). The registered run may use 3 jobs at a time.
