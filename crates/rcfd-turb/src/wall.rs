@@ -309,6 +309,54 @@ impl WallConstants {
     }
 }
 
+/// The wall layer of the non-equilibrium wall function (F-1280, ADR 1481 D2): total shear stress `tau = tau_w + P y` (per unit
+/// density; Shih et al., NASA/TM-1999-209398, Eq. 14), `nu_t = 0` below `y_v = y*_lam nu / u*` and `nu_t = kappa u* y` above it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PressureLayer {
+    /// Wall shear stress `tau_w` (signed with the tangential speed).
+    pub tau_w: f64,
+    /// What the cell average of `tau^2 / nu_t` over the wall cell has beyond its `tau_w^2` part.
+    pub extra_production: f64,
+}
+
+impl WallConstants {
+    /// Wall shear and added production of a wall cell of height `2 y` with speed `u_t` and driving pressure gradient `p_s`
+    /// along it (ADR 1481 D2). `p_s = 0` gives the standard wall function's shear and no added production.
+    pub fn pressure_layer(&self, nu: f64, k: f64, y: f64, u_t: f64, p_s: f64) -> PressureLayer {
+        let ustar = self.cmu.powf(0.25) * k.max(0.0).sqrt();
+        let nu_eff = nu + self.nut_wall_from_k(nu, k, y);
+        if u_t <= 0.0 || p_s == 0.0 {
+            return PressureLayer {
+                tau_w: nu_eff * u_t / y,
+                extra_production: 0.0,
+            };
+        }
+        let y_v = if ustar > 0.0 {
+            self.y_plus_lam() * nu / ustar
+        } else {
+            f64::INFINITY
+        };
+        // the velocity that the pressure gradient takes from the wall layer
+        let du = if y > y_v {
+            p_s * (y_v * y_v / (2.0 * nu) + (y - y_v) / (self.kappa * ustar))
+        } else {
+            p_s * y * y / (2.0 * nu)
+        };
+        let ratio = ((u_t - du) / u_t).clamp(0.0, 2.0);
+        let tau_w = (nu_eff * ratio).max(0.05 * nu) * u_t / y;
+        let y_n = 2.0 * y;
+        let extra_production = if y_n > y_v {
+            (2.0 * tau_w * p_s * (y_n - y_v) + 0.5 * p_s * p_s * (y_n * y_n - y_v * y_v)) / (self.kappa * ustar * y_n)
+        } else {
+            0.0
+        };
+        PressureLayer {
+            tau_w,
+            extra_production,
+        }
+    }
+}
+
 impl SpaldingLaw {
     /// `y+(u+)` with an explicit log-law constant `e` (rough walls: `e` = effective constant).
     pub fn y_plus_with_e(&self, u_plus: f64, e: f64) -> f64 {

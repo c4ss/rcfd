@@ -94,6 +94,20 @@ pub enum WallFunction {
     /// Enhanced wall treatment: two-layer (Wolfstein) near-wall length scales blended with the transported values
     /// for `Re_y = sqrt(k) d / nu` below 200, wall shear from Kader's blended law.
     Enhanced,
+    /// Non-equilibrium wall function (F-1280, ADR 1481 D2): the standard function with the pressure gradient along the wall in
+    /// the wall shear and in the production ([`WallConstants::pressure_layer`]). Smooth walls; needs
+    /// [`KEpsilon::set_wall_driving`] before every sweep, without it the gradient is zero and it is the standard function.
+    NonEquilibrium,
+}
+
+/// How the epsilon of the wall cells is imposed in the epsilon equation (F-1280, ADR 1481 D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WallEpsilonRows {
+    /// A diagonal 1e8 times larger. These rows rule the residual norm, so the solver can stop before the other cells are solved.
+    #[default]
+    Penalty,
+    /// The row `diag eps = diag eps_w` without off-diagonal coefficients.
+    Exact,
 }
 
 /// Law of the wall eddy viscosity of the standard wall function on a smooth wall (F-300, ADR 0225 D4): the wall-face eddy
@@ -240,6 +254,62 @@ pub fn wall_cell_sources_law(
     }
 }
 
+/// Impose the values `wall_eps` in the rows of their cells; with exact rows also in the start vector `x` of the solve, so that
+/// these rows have no residual from the start.
+fn impose_rows(me: &mut rcfd_fv::FvMatrix, rows: WallEpsilonRows, wall_eps: &[Option<f64>], x: &mut [f64]) {
+    let scale = match rows {
+        WallEpsilonRows::Penalty => 1e8,
+        WallEpsilonRows::Exact => 1.0,
+    };
+    for (c, e) in wall_eps.iter().enumerate() {
+        if let Some(e) = e {
+            let big = scale * me.a.diag[c].abs().max(1e-30);
+            me.a.diag[c] = big;
+            me.b[c] = big * e;
+            if rows == WallEpsilonRows::Exact {
+                x[c] = *e;
+            }
+        }
+    }
+    if rows == WallEpsilonRows::Exact {
+        let addr = me.a.addr.clone();
+        for (f, (&lo, &up)) in addr.lower.iter().zip(addr.upper.iter()).enumerate() {
+            if wall_eps[lo].is_some() {
+                me.a.upper[f] = 0.0;
+            }
+            if wall_eps[up].is_some() {
+                me.a.lower[f] = 0.0;
+            }
+        }
+    }
+}
+
+/// `(G, epsilon)` of a wall cell with the non-equilibrium wall function (ADR 1481 D2): the standard sources at the wall shear of
+/// [`WallConstants::pressure_layer`], and its added production with the weight that `treatment` puts on the log-law production.
+#[allow(clippy::too_many_arguments)]
+pub fn non_equilibrium_wall_cell(
+    treatment: WallTreatment,
+    in_log: &mut bool,
+    wc: &WallConstants,
+    nu: f64,
+    k: f64,
+    y: f64,
+    u_t: f64,
+    p_s: f64,
+) -> (f64, f64) {
+    let (g0, eps) = wall_cell_sources(treatment, in_log, wc, nu, k, y, u_t);
+    let layer = wc.pressure_layer(nu, k, y, u_t, p_s);
+    let tau_std = (nu + wc.nut_wall_from_k(nu, k, y)) * u_t / y;
+    let ustar = wc.cmu.powf(0.25) * k.max(0.0).sqrt();
+    let log_prod = tau_std * ustar / (wc.kappa * y);
+    if p_s == 0.0 || log_prod <= 0.0 {
+        return (g0, eps);
+    }
+    let weight = g0 / log_prod;
+    let g = g0 * layer.tau_w / tau_std + weight * layer.extra_production;
+    (g.max(0.0), eps)
+}
+
 /// Velocity gradient `g[i][c][j] = d u_i / d x_j` by Green-Gauss.
 pub(crate) fn velocity_gradient(geom: &FvGeometry, u: &VectorField) -> Vec<Vec<[f64; 3]>> {
     let ub = u.boundary_values(geom);
@@ -306,6 +376,10 @@ pub struct KEpsilon {
     /// Law of the wall eddy viscosity of the standard wall function on a smooth wall (default [`WallNutLaw::Standard`]; F-300,
     /// ADR 0225 D4).
     pub wall_nut_law: WallNutLaw,
+    /// How the wall cells' epsilon is imposed (default [`WallEpsilonRows::Penalty`]; ADR 1481 D1).
+    pub wall_epsilon_rows: WallEpsilonRows,
+    /// Driving pressure gradient of the wall cells ([`KEpsilon::set_wall_driving`]); empty: zero.
+    wall_driving: Vec<vec3::Vec3>,
     /// Model constants.
     pub c_mu: f64,
     /// `C1` (standard and RNG).
@@ -388,6 +462,8 @@ impl KEpsilon {
             wall_function: WallFunction::Standard,
             roughness: Roughness::SMOOTH,
             wall_nut_law: WallNutLaw::Standard,
+            wall_epsilon_rows: WallEpsilonRows::Penalty,
+            wall_driving: Vec::new(),
             c_mu,
             c1,
             c2,
@@ -498,6 +574,27 @@ impl KEpsilon {
         (g, lam * eps_prev + (1.0 - lam) * eps2)
     }
 
+    /// Set the driving pressure gradient `grad p - f` of every cell for [`WallFunction::NonEquilibrium`] from the kinematic
+    /// pressure and the body acceleration `body` of the cells (ADR 1481 D2). Other wall functions ignore it.
+    pub fn set_wall_driving(&mut self, p: &ScalarField, body: Option<&[vec3::Vec3]>) {
+        let mut g = least_squares(&self.geom, &p.values, &p.boundary_values(&self.geom));
+        if let Some(b) = body {
+            g.iter_mut().zip(b).for_each(|(g, b)| *g = vec3::sub(*g, *b));
+        }
+        self.wall_driving = g;
+    }
+
+    /// The driving pressure gradient along the wall-parallel velocity of the cell next to wall face `f`.
+    fn wall_driving_along(&self, u: &VectorField, f: usize) -> f64 {
+        let c = self.geom.mesh.owner()[f];
+        let (n, v) = (self.geom.normal(f), u.values[c]);
+        let t = vec3::sub(v, vec3::scale(n, vec3::dot(v, n)));
+        match (self.wall_driving.get(c), vec3::norm(t)) {
+            (Some(g), s) if s > 0.0 => vec3::dot(*g, t) / s,
+            _ => 0.0,
+        }
+    }
+
     /// Wall-face eddy viscosity of the active wall function.
     fn wall_face_nut(&self, k: f64, y: f64, u: &VectorField, f: usize) -> f64 {
         match self.wall_function {
@@ -512,6 +609,13 @@ impl KEpsilon {
                 }
             }
             WallFunction::Scalable => self.wc.nu_eff_wall_scalable(self.nu, k, y, &self.roughness) - self.nu,
+            WallFunction::NonEquilibrium => {
+                let (u_t, p_s) = (self.tangential_speed(u, f), self.wall_driving_along(u, f));
+                if u_t <= 0.0 || p_s == 0.0 {
+                    return self.wc.nut_wall_from_k(self.nu, k, y);
+                }
+                self.wc.pressure_layer(self.nu, k, y, u_t, p_s).tau_w * y / u_t - self.nu
+            }
             WallFunction::Enhanced => {
                 let uu = self.tangential_speed(u, f);
                 if uu <= 0.0 {
@@ -643,8 +747,24 @@ impl KEpsilon {
             let f = self.cell_wall_face[c];
             let y = g.dn[f - g.n_internal];
             let u_t = self.tangential_speed(u, f);
+            let p_s = if self.wall_function == WallFunction::NonEquilibrium {
+                self.wall_driving_along(u, f)
+            } else {
+                0.0
+            };
             let (pc, ec) = if self.wall_function == WallFunction::Enhanced {
                 self.enhanced_wall_cell(kv[c], y, u_t, ev[c])
+            } else if p_s != 0.0 {
+                non_equilibrium_wall_cell(
+                    self.wall_treatment,
+                    &mut self.wall_log[c],
+                    &self.wc,
+                    self.nu,
+                    kv[c],
+                    y,
+                    u_t,
+                    p_s,
+                )
             } else {
                 wall_cell_sources_law(
                     self.wall_treatment,
@@ -713,15 +833,9 @@ impl KEpsilon {
             Some(t) => me = add_ddt(t.scheme, me, &vol, t.dt, &t.eps),
             None => me.relax(self.relax_turb, &ev),
         }
-        // wall cells: fix epsilon with a dominant diagonal
-        for &c in &wall_cells {
-            if let Some(e) = wall_eps[c] {
-                let big = 1e8 * me.a.diag[c].abs().max(1e-30);
-                me.a.diag[c] = big;
-                me.b[c] = big * e;
-            }
-        }
+        // wall cells: fix epsilon
         let mut enew = ev.clone();
+        impose_rows(&mut me, self.wall_epsilon_rows, &wall_eps, &mut enew);
         me.solve(&mut enew, &self.solver);
         enew.iter_mut().for_each(|x| *x = x.max(1e-10));
         // enhanced wall treatment: blend the transported epsilon and the eddy viscosity with the two-layer values
@@ -839,6 +953,65 @@ mod tests {
         // at the wall the eddy viscosity vanishes like Re_y^2 while epsilon stays finite
         let (nut0, eps0, _) = two_layer(cmu, kappa, nu, k_for_rey(0.01), d);
         assert!(nut0 < 1e-6 * nu * 1e3 && eps0.is_finite() && eps0 > 0.0);
+    }
+
+    /// ADR 1481 R1 (F-1280): with exact rows the imposed epsilon is met and the interior rows are solved to the solver
+    /// tolerance; with the penalty rows the solver stops before they are.
+    #[test]
+    fn exact_wall_rows_leave_the_interior_solved() {
+        use rcfd_mesh::gen::{box_2d_graded, Grading};
+        let mesh = box_2d_graded(24, 16, 2.0, 1.0, [Grading::Uniform, Grading::Uniform], false, false).unwrap();
+        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+        let mut m = KEpsilon::new(KEpsilonVariant::Standard, geom.clone(), 1e-4, &["ymin"], 1e-2, 1e-2).unwrap();
+        let cc = geom.mesh.cell_centres().to_vec();
+        for (e, x) in m.eps.values.iter_mut().zip(&cc) {
+            *e = 1e-2 * (1.0 + 0.5 * (3.0 * x[0] + 5.0 * x[1]).sin());
+        }
+        let phi: Vec<f64> = (0..geom.mesh.n_faces())
+            .map(|f| geom.mesh.face_area_vectors()[f][0] * 0.1)
+            .collect();
+        let old = m.eps.values.clone();
+        let wall: Vec<Option<f64>> = (0..cc.len())
+            .map(|c| (m.cell_wall_face[c] != usize::MAX).then_some(1.1 * old[c]))
+            .collect();
+        let system = |rows, x: &mut [f64]| {
+            let nut = effective_viscosity(&geom, 0.0, &m.nut, &[]);
+            let mut me = m.transport(&m.eps, &phi, m.sigma_e, &nut);
+            for (c, v) in geom.mesh.cell_volumes().iter().enumerate() {
+                me.a.diag[c] += v;
+            }
+            me.relax(0.6, &old);
+            impose_rows(&mut me, rows, &wall, x);
+            me
+        };
+        let exact = system(WallEpsilonRows::Exact, &mut old.clone());
+        let norm = |x: &[f64], interior: bool| {
+            let mut ax = vec![0.0; x.len()];
+            exact.a.matvec(x, &mut ax);
+            (0..x.len())
+                .filter(|&c| !interior || wall[c].is_none())
+                .map(|c| (exact.b[c] - ax[c]).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        let start = norm(&old, false);
+        let left = |rows| {
+            let mut x = old.clone();
+            let me = system(rows, &mut x);
+            me.solve(&mut x, &m.solver);
+            let worst = (0..x.len())
+                .filter_map(|c| wall[c].map(|e| (x[c] / e - 1.0).abs()))
+                .fold(0.0, f64::max);
+            (norm(&x, true) / start, worst)
+        };
+        let (e, p) = (left(WallEpsilonRows::Exact), left(WallEpsilonRows::Penalty));
+        println!(
+            "R1 interior residual: exact {:.2e}, penalty {:.2e}; imposed epsilon: exact {:.2e}",
+            e.0, p.0, e.1
+        );
+        assert!(e.0 <= 1e-6, "{e:?}");
+        assert!(e.1 <= 1e-12, "{e:?}");
+        assert!(p.0 > 1e-6, "{p:?}");
     }
 
     #[test]
