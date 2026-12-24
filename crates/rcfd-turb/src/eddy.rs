@@ -21,16 +21,14 @@ pub fn patch_faces(geom: &FvGeometry, patches: &[&str]) -> Vec<usize> {
 pub fn effective_viscosity(geom: &FvGeometry, nu: f64, nut: &[f64], wall_nut: &[(usize, f64)]) -> Vec<f64> {
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
-    let mut out: Vec<f64> = (0..mesh.n_faces())
-        .map(|f| {
-            if f < geom.n_internal {
-                let w = geom.weights[f];
-                nu + w * nut[own[f]] + (1.0 - w) * nut[nei[f]]
-            } else {
-                nu + nut[own[f]]
-            }
-        })
-        .collect();
+    let mut out: Vec<f64> = rcfd_linalg::vecops::map_indexed(mesh.n_faces(), |f| {
+        if f < geom.n_internal {
+            let w = geom.weights[f];
+            nu + w * nut[own[f]] + (1.0 - w) * nut[nei[f]]
+        } else {
+            nu + nut[own[f]]
+        }
+    });
     for &(f, v) in wall_nut {
         out[f] = nu + v;
     }

@@ -18,6 +18,31 @@ pub fn run_serial(n: usize) -> bool {
     n <= SERIAL_LEN || rayon::current_num_threads() <= 1
 }
 
+/// Terms of a sparse kernel that the calling thread computes alone (F-1185, ADR 1473 D3): the rows of a coarse level are few,
+/// but long.
+pub const SERIAL_TERMS: usize = 100_000;
+
+/// Whether a loop over rows with `terms` terms in all runs on the calling thread.
+#[inline]
+pub fn run_serial_terms(terms: usize) -> bool {
+    terms <= SERIAL_TERMS || rayon::current_num_threads() <= 1
+}
+
+/// Rows in one piece of a loop over `n` rows with `terms` terms in all: pieces of some 20 000 terms, at most [`CHUNK`] rows.
+pub(crate) fn rows_per_piece(n: usize, terms: usize) -> usize {
+    (n * 20_000 / terms.max(1)).clamp(1, CHUNK)
+}
+
+/// Runs `f(i, &mut y[i])` for every entry, over the thread pool when [`run_serial`] is false (F-1185, ADR 1473 D4).
+#[inline]
+pub fn each_entry<T: Send>(y: &mut [T], f: impl Fn(usize, &mut T) + Sync) {
+    if run_serial(y.len()) {
+        y.iter_mut().enumerate().for_each(|(i, y)| f(i, y));
+    } else {
+        crate::rows::each(y, f);
+    }
+}
+
 /// `(0..n).map(f).collect()`, over the thread pool when [`run_serial`] is false (ADR 0943 D2a). Each item is computed
 /// by `f` alone, so the result does not depend on the path.
 pub fn map_indexed<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) -> Vec<T> {
@@ -100,6 +125,25 @@ pub fn xpby(x: &[f64], beta: f64, y: &mut [f64]) {
             *yi = xi + beta * *yi;
         }
     });
+}
+
+/// `x += alpha p`, `r -= alpha q`, and the norm of the new `r`: the end of a step of conjugate gradients in one pass, with
+/// the bits of [`axpy`] twice and [`norm2`] (F-1185, ADR 1473 D4).
+pub(crate) fn cg_update(alpha: f64, p: &[f64], q: &[f64], x: &mut [f64], r: &mut [f64]) -> f64 {
+    let part = |(((x, r), p), q): (((&mut [f64], &mut [f64]), &[f64]), &[f64])| -> f64 {
+        x.iter_mut().zip(p).for_each(|(x, p)| *x += alpha * p);
+        r.iter_mut().zip(q).for_each(|(r, q)| *r += -alpha * q);
+        r.iter().map(|r| r * r).sum()
+    };
+    let sum: f64 = if run_serial(x.len()) {
+        let parts = x.chunks_mut(CHUNK).zip(r.chunks_mut(CHUNK));
+        parts.zip(p.chunks(CHUNK)).zip(q.chunks(CHUNK)).map(part).sum()
+    } else {
+        let parts = x.par_chunks_mut(CHUNK).zip(r.par_chunks_mut(CHUNK));
+        let parts = parts.zip(p.par_chunks(CHUNK)).zip(q.par_chunks(CHUNK));
+        parts.map(part).collect::<Vec<f64>>().iter().sum()
+    };
+    sum.sqrt()
 }
 
 /// `y *= alpha`

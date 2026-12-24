@@ -11,7 +11,7 @@ use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use rayon::prelude::*;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{map_indexed, run_serial};
+use rcfd_linalg::vecops::{each_entry, map_indexed, run_serial};
 
 /// Flux-limiter functions `psi(r)` for TVD schemes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -309,10 +309,8 @@ fn convection_impl(
         }
         (diag, rhs)
     });
-    for (c, (d, r)) in rows.into_iter().enumerate() {
-        m.a.diag[c] = d;
-        m.b[c] = r;
-    }
+    each_entry(&mut m.a.diag, |c, d| *d = rows[c].0);
+    each_entry(&mut m.b, |c, b| *b = rows[c].1);
     m
 }
 

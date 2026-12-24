@@ -9,8 +9,10 @@
 
 use crate::matrix::{CsrMatrix, Rows};
 use crate::precond::Preconditioner;
+use crate::rows::{each_row, triangles};
 use crate::solvers::{SolveControl, SolveStats};
-use crate::vecops::norm2;
+use crate::vecops::{each_entry, norm2};
+use crate::wave::{Triangles, Work};
 use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 
 /// AMG setup and cycling parameters.
@@ -57,6 +59,50 @@ struct Level {
     /// Restriction `P^T`.
     r: Option<CsrMatrix>,
     diag_pos: Vec<usize>,
+    /// The smoother in tiles on several threads, where that pays (F-1185, ADR 1473 D1).
+    tiles: Option<Tiles>,
+}
+
+struct Tiles {
+    sweeps: Triangles,
+    /// The entries before and after the diagonal, in the order of the sweeps.
+    before: Vec<f64>,
+    after: Vec<f64>,
+    work: Work,
+}
+
+impl Level {
+    fn new(a: CsrMatrix, p: Option<CsrMatrix>, r: Option<CsrMatrix>, diag_pos: Vec<usize>) -> Self {
+        // the coarsest level is mostly solved directly
+        let sweeps = p.as_ref().and_then(|_| triangles(&a, &diag_pos));
+        let tiles = sweeps.map(|sweeps| Tiles {
+            before: sweeps.before.values(|k| a.val[k]),
+            after: sweeps.after.values(|k| a.val[k]),
+            work: Work::new(a.n),
+            sweeps,
+        });
+        Level {
+            a,
+            p,
+            r,
+            diag_pos,
+            tiles,
+        }
+    }
+
+    /// One Gauss-Seidel sweep (forward or backward).
+    fn smooth(&self, b: &[f64], x: &mut [f64], forward: bool) {
+        let Some(t) = &self.tiles else {
+            return gauss_seidel(&self.a, &self.diag_pos, b, x, forward);
+        };
+        t.work.on(x, |x| {
+            t.sweeps.wave.sweep(x, forward, |p, i, x| {
+                let s = t.sweeps.before.take(p, &t.before, b[i], x);
+                let s = t.sweeps.after.take(p, &t.after, s, x);
+                x.set(i, s / self.a.val[self.diag_pos[i]]);
+            });
+        });
+    }
 }
 
 /// Multigrid hierarchy.
@@ -214,11 +260,9 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, val: &[f64], diag: &[f64]) -> f64 {
     for _ in 0..15 {
         point();
         let nx = norm2(&x);
-        x.iter_mut().for_each(|v| *v /= nx);
+        each_entry(&mut x, |_, v| *v /= nx);
         a.matvec_with(val, &x, &mut y);
-        for i in 0..n {
-            y[i] /= diag[i];
-        }
+        each_entry(&mut y, |i, y| *y /= diag[i]);
         rho = norm2(&y);
         std::mem::swap(&mut x, &mut y);
     }
@@ -234,14 +278,18 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
     let diag = a.diag();
     // strength of connection
     let mut strong = vec![false; a.nnz()];
-    for i in 0..n {
-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            let j = a.col[k];
-            if j == i || a.val[k].abs() >= theta * (diag[i].abs() * diag[j].abs()).sqrt() {
-                strong[k] = true;
-            }
+    let row = |i: usize| {
+        (
+            &a.col[a.row_ptr[i]..a.row_ptr[i + 1]],
+            &a.val[a.row_ptr[i]..a.row_ptr[i + 1]],
+        )
+    };
+    each_row(&a.row_ptr, &mut strong, |i, strong| {
+        let (cols, vals) = row(i);
+        for ((s, &j), v) in strong.iter_mut().zip(cols).zip(vals) {
+            *s = j == i || v.abs() >= theta * (diag[i].abs() * diag[j].abs()).sqrt();
         }
-    }
+    });
     point();
     let (agg, nc) = aggregate(a, &strong);
     point();
@@ -250,13 +298,13 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
     }
     // filtered matrix: weak connections lumped to the diagonal
     let mut fdiag = diag.clone();
-    for i in 0..n {
+    each_entry(&mut fdiag, |i, d| {
         for k in a.row_ptr[i]..a.row_ptr[i + 1] {
             if !strong[k] {
-                fdiag[i] += a.val[k];
+                *d += a.val[k];
             }
         }
-    }
+    });
     // A row without any strong coupling and with a zero row sum (Neumann operator) has the filtered diagonal exactly 0
     // (found on a coarse level of a 1000:1 variable-density pressure matrix, ADR 0052): the Jacobi smoothing below would
     // divide by it. Such a row keeps its unfiltered coupling; every other row is untouched.
@@ -269,22 +317,23 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
     // damped Jacobi smoothing of the tentative prolongator, on the filtered values (F-1376, ADR 1467 D2: the pattern is that
     // of `a`, and a row's terms are summed as they are met, without a sort of the terms)
     let mut fval = vec![0.0; a.nnz()];
-    for i in 0..n {
-        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            if a.col[k] == i {
-                fval[k] = fdiag[i];
-            } else if strong[k] || keep_row[i] {
-                fval[k] = a.val[k];
+    each_row(&a.row_ptr, &mut fval, |i, fval| {
+        let (cols, vals) = row(i);
+        for (k, f) in fval.iter_mut().enumerate() {
+            if cols[k] == i {
+                *f = fdiag[i];
+            } else if strong[a.row_ptr[i] + k] || keep_row[i] {
+                *f = vals[k];
             }
         }
-    }
+    });
     point();
     let rho = spectral_radius_dinv_a(a, &fval, &fdiag);
     point();
     let omega = (4.0 / 3.0) / rho;
     // by column, its place in the row plus 1 (0 between two rows); the row's entries as they are met
     type Work = (Vec<u32>, Vec<(usize, f64)>);
-    let p = Rows::build(n, nc, |i, (place, row): &mut Work, out| {
+    let p = Rows::build(n, nc, a.nnz(), |i, (place, row): &mut Work, out| {
         place.resize(nc, 0);
         row.clear();
         row.push((agg[i], 1.0));
@@ -323,31 +372,16 @@ impl Amg {
             point();
             let diag_pos = diag_positions(&cur);
             if cur.n <= settings.max_coarse || levels.len() + 1 >= settings.max_levels {
-                levels.push(Level {
-                    a: cur,
-                    p: None,
-                    r: None,
-                    diag_pos,
-                });
+                levels.push(Level::new(cur, None, None, diag_pos));
                 break;
             }
             match build_level(&cur, &settings, levels.len()) {
                 Some((p, r, ac)) => {
-                    levels.push(Level {
-                        a: cur,
-                        p: Some(p),
-                        r: Some(r),
-                        diag_pos,
-                    });
+                    levels.push(Level::new(cur, Some(p), Some(r), diag_pos));
                     cur = ac;
                 }
                 None => {
-                    levels.push(Level {
-                        a: cur,
-                        p: None,
-                        r: None,
-                        diag_pos,
-                    });
+                    levels.push(Level::new(cur, None, None, diag_pos));
                     break;
                 }
             }
@@ -385,14 +419,14 @@ impl Amg {
             } else {
                 x.iter_mut().for_each(|v| *v = 0.0);
                 for _ in 0..20 {
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+                    lev.smooth(b, x, true);
+                    lev.smooth(b, x, false);
                 }
             }
             return;
         };
         for _ in 0..self.settings.pre_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
+            lev.smooth(b, x, true);
         }
         let mut res = vec![0.0; n];
         lev.a.residual(b, x, &mut res);
@@ -411,9 +445,9 @@ impl Amg {
         }
         let mut corr = vec![0.0; n];
         p.matvec(&xc, &mut corr);
-        x.iter_mut().zip(&corr).for_each(|(xi, c)| *xi += c);
+        each_entry(x, |i, x| *x += corr[i]);
         for _ in 0..self.settings.post_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+            lev.smooth(b, x, false);
         }
     }
 
@@ -505,15 +539,15 @@ impl Amg {
             } else {
                 x.iter_mut().for_each(|v| *v = 0.0);
                 for _ in 0..20 {
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
-                    gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+                    lev.smooth(b, x, true);
+                    lev.smooth(b, x, false);
                 }
                 note(x, "coarse smoothing", first);
             }
             return;
         };
         for _ in 0..self.settings.pre_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, true);
+            lev.smooth(b, x, true);
         }
         note(x, "pre-smoothing", first);
         let mut res = vec![0.0; n];
@@ -533,10 +567,10 @@ impl Amg {
         }
         let mut corr = vec![0.0; n];
         p.matvec(&xc, &mut corr);
-        x.iter_mut().zip(&corr).for_each(|(xi, c)| *xi += c);
+        each_entry(x, |i, x| *x += corr[i]);
         note(x, "prolongation", first);
         for _ in 0..self.settings.post_sweeps {
-            gauss_seidel(&lev.a, &lev.diag_pos, b, x, false);
+            lev.smooth(b, x, false);
         }
         note(x, "post-smoothing", first);
     }

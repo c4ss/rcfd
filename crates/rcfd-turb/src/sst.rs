@@ -46,6 +46,7 @@ use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares};
 use rcfd_fv::pressure::CoupledNonOrth;
 use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
+use rcfd_linalg::vecops::map_indexed;
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
@@ -502,7 +503,7 @@ impl KOmegaSst {
             .map_or_else(|| vol.clone(), |m| m.source_volumes().to_vec());
         let gr = velocity_gradient(&g, u);
         let ub = u.boundary_values(&g);
-        let mut s_mag: Vec<f64> = (0..n).map(|c| strain_magnitude(&gr, c)).collect();
+        let mut s_mag: Vec<f64> = map_indexed(n, |c| strain_magnitude(&gr, c));
         let kv = self.k.values.clone();
         let wv = self.omega.values.clone();
 
@@ -550,21 +551,23 @@ impl KOmegaSst {
         let wb = self.omega.boundary_values(&g);
         let gk = green_gauss(&g, &kv, &kb, 0);
         let gw = green_gauss(&g, &wv, &wb, 0);
-        let mut cd = vec![0.0; n]; // 2 sigma_w2 / omega grad k . grad omega
-        let mut f1 = vec![0.0; n];
-        let mut f2 = vec![0.0; n];
-        for c in 0..n {
-            let (kc, wc, d) = (kv[c].max(1e-30), wv[c].max(1e-30), self.wall_dist[c]);
-            cd[c] = cross_diffusion(gk[c], gw[c], wc);
-            f1[c] = blend_f1(kc, wc, d, nu, cd[c]);
-            f2[c] = blend_f2(kc, wc, d, nu);
-        }
+        let state = |c: usize| (kv[c].max(1e-30), wv[c].max(1e-30), self.wall_dist[c]);
+        // 2 sigma_w2 / omega grad k . grad omega
+        let cd: Vec<f64> = map_indexed(n, |c| cross_diffusion(gk[c], gw[c], state(c).1));
+        let f1: Vec<f64> = map_indexed(n, |c| {
+            let (kc, wc, d) = state(c);
+            blend_f1(kc, wc, d, nu, cd[c])
+        });
+        let f2: Vec<f64> = map_indexed(n, |c| {
+            let (kc, wc, d) = state(c);
+            blend_f2(kc, wc, d, nu)
+        });
         self.f1 = f1.clone();
         let mix = blend_constant;
         let (c_sigma_k, c_sigma_w, c_beta, c_gamma) = self.coeffs();
 
         // eddy viscosity used in the transport equations (consistent with the strain used here)
-        let nut_now: Vec<f64> = (0..n).map(|c| self.nut_of(kv[c], wv[c], s_mag[c], f2[c])).collect();
+        let nut_now: Vec<f64> = map_indexed(n, |c| self.nut_of(kv[c], wv[c], s_mag[c], f2[c]));
         let gam_k: Vec<f64> = (0..n).map(|c| mix(f1[c], c_sigma_k) * nut_now[c]).collect();
         let gam_w: Vec<f64> = (0..n).map(|c| mix(f1[c], c_sigma_w) * nut_now[c]).collect();
         // ADR 0205 D2: one value per periodic pair when it is set
