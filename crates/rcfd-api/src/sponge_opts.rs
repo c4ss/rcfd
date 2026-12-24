@@ -114,6 +114,23 @@ pub(crate) fn check_frame(case: &Case, at: &str, owner: &str, refused: &str, out
     }
 }
 
+/// The boundaries whose matched sponge layer turns with the mesh (F-1368, ADR 1452 D2): the prescribed motion has a rotation
+/// angle that is not a plain number, and it moves the patch.
+pub(crate) fn turning_matched(case: &Case) -> Vec<String> {
+    let angle = get_s(case, "dynamic_mesh.rotation_angle_expression");
+    let turns = !angle.trim().is_empty() && angle.trim().parse::<f64>().is_err();
+    if !(turns && crate::dynmesh::enabled(case) && get_s(case, "solver.algorithm") == "compressible") {
+        return Vec::new();
+    }
+    let moving = crate::dynmesh::strings(case, "dynamic_mesh.moving_patches");
+    let deformation = get_s(case, "dynamic_mesh.deformation");
+    sponged(case, &case.tree.names("boundaries").unwrap_or_default())
+        .into_iter()
+        .filter(|n| get_s(case, &key(n, "sponge_form")) == "matched")
+        .filter(|n| deformation == "rigid" || (deformation == "smoothing" && moving.contains(n)))
+        .collect()
+}
+
 /// The frame of the sponge layers of the case.
 pub(crate) fn frame(case: &Case, names: &[String]) -> SpongeFrame {
     let frame = sponged(case, names)
