@@ -219,7 +219,7 @@ fn r1_refusals() {
     let base = text(&U);
     let refused = |what: &str, t: String, path: &str| {
         assert_ne!(t, base, "{what}: nothing was replaced");
-        let errs = match Simulation::new(&parse(&t)) {
+        let errs = match Case::parse_toml(&t).and_then(|c| Simulation::new(&c)) {
             Ok(_) => Vec::new(),
             Err(e) => e,
         };
@@ -310,7 +310,7 @@ fn k1_the_key_changes_nothing_elsewhere() {
     let steady = |extra: &str| {
         let plane = "[mixing_plane]\nenabled = true\nupstream_patch = \"plane_out\"\ndownstream_patch = \"plane_in\"\nbands = 4\n";
         let t = format!(
-            "[mesh]\ngenerator = \"annulus_3d_stage\"\nnx = 12\nny = 4\nnz = 3\nnz_right = 3\nr_in = 0.5\nr_out = 1.0\nlz = 0.4\n[physics]\nnu = 0.1\n[boundaries.inner]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n[boundaries.outer]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n[boundaries.zmin]\nvelocity = \"fixed\"\nvelocity_value = [0.1, 0.0, 1.0]\n[boundaries.zmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.plane_out]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.plane_in]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n[solver]\nalgorithm = \"simplec\"\nmax_iterations = 30\n{plane}{extra}"
+            "[mesh]\ngenerator = \"annulus_3d_stage\"\nnx = 12\nny = 4\nnz = 3\nnz_right = 3\nr_in = 0.5\nr_out = 1.0\nlz = 0.4\n[physics]\nnu = 0.1\n[initial]\nvelocity = [0.0, 0.0, 1.0]\n[boundaries.inner]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n[boundaries.outer]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n[boundaries.zmin]\nvelocity = \"fixed\"\nvelocity_value = [0.1, 0.0, 1.0]\n[boundaries.zmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.plane_out]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.plane_in]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 1.0]\n[solver]\nalgorithm = \"simplec\"\nmax_iterations = 30\n{plane}{extra}"
         );
         parse(&t)
     };
