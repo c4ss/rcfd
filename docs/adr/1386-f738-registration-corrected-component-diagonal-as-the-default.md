@@ -293,3 +293,15 @@ Then the patches are cut again on batch 20 and the full gate runs once with the 
 
 * **K4 is missed**: the difference is 4.2e-4 (B) and 7.8e-4 (N) of the largest velocity, limit 2e-8. The reasoning was wrong for one side. With `corrected` the steady flow does not know the correctors (K3), but with `averaged` it does. ADR 1382 found the same for the number of correctors. So the flip also removes this dependence, and its distance from today is not the same with and without the correctors. The limit stays; K4 is an ignored record, and K3 prints the distances: today's steady flow moves by 0.70 (P), 0.47 (B) and 0.57 (N) of the largest velocity on these coarse channels, by the false wall on one side.
 * **K5 for M: a defect of the set-up.** The flow was 0.12 off the uniform one beside the piston with either diagonal, with and without the correctors. The case gave the moving wall no `velocity_value`, so the momentum equation saw a wall at rest. *Corrected*: `velocity_value = [0.5, 0, 0]` at `xmin`. A probe has shown 0.5 to four digits for the flip, so the corrected check is not blind there; its control with `averaged` was not run. K1, K2, K5 and K6 run again for this arm, with their limits.
+
+## Amendment 5 (2026-12-24, on batch 20, before any test run of the flip on this tree)
+
+**The two answers.** The flip and the edits of 41 existing tests rest on the maintainer's answer of 2026-12-23, item 32. The edits of F-366's tests (`consistent_corrector_keys_f366.rs`, its `_paths` mutation patch, the unit test in `consistent_opts.rs`) and row R1 of `component_diagonal_f738.rs` rest on the maintainer's answer of 2026-12-24, item 40. Their texts are the ones that were shown.
+
+**One value has moved since.** In `case_hashes_6867e40.txt` the row of `cases/axial_fan_cgrid/axial_fan_cgrid.toml` got new hashes on batch 20 by F-1267 (ADR 1367 addendum 3). The approved row holds the old mesh with the new default, so it is right on neither tree. The row stays as batch 20 has it, and its value with both changes needs an answer of its own.
+
+**No dependence on the held stack.** The approved values were recorded on trees without `approved-stack-1223`, and the flip merges without it.
+
+**In the code** the two opt-ins of D7 are set before `set_consistent` and not after it, so that the mutation patch of F-1380 applies unchanged. `set_consistent` assigns another field, so the order has no effect.
+
+**Tests** run hosted from now on. A local run of the edited and the newer tests, started on 2026-12-24, ran no test: the list of targets had a wrong line ending. It is not repeated.
