@@ -284,3 +284,66 @@ R5e's limit becomes: for each device the order as before; no queue collected bef
 The committed mutation is `keepQueue` doing nothing, together with GL3 taken out.
 
 The application code of the full run is that of P1; only the test and its mutation differ.
+
+## Addendum 1: results (2026-12-24)
+
+**Done.** The cause is proven, the repair closes it, and `canvas-f977` did not stop in 720 hosted runs with it, against 70 stops in 720 without it.
+
+Run 51559483006, base a7def9658 against 98658e6b4, all 23 jobs ended without a failure.
+
+| Check | Limit | Base | With GL4 | |
+|---|---|---|---|---|
+| R1b, `canvas-f977`, 12 jobs | 0 hangs in 720 | 70 (9.7 %; 1 to 18 in every job) | 0 | met; at 95 % the rate is below 0.42 % |
+| R2b, `canvas-f978`, 4 jobs | 0 hangs in 240 | 0 | 0 | met, but the base shows none, so it proves only that the repair brings none |
+| R3b, first picture, 360 a side | median +20 ms, 95 % +50 ms | 120.3; 167.7 ms | 121.6; 171.8 ms | met: +1.3 and +4.1 ms |
+| R4b, 6 jobs | all pass | | 78 passed, 12 skipped in each | met |
+| P1, before it | 0 in 120 | 10 | 0 | met |
+
+Counted together, though only R1b was registered for the decision: 0 in 840 with GL4, 80 in 840 without.
+
+R3b has one slow picture in each of the six jobs, 0.5 to 1.6 s, all on the side of the repair. They are the first picture of the first run of the job, and the script starts every job with that side. The run of GL1, which changed nothing here, shows the same six (1.4 to 2.0 s). They are counted in the numbers above. A better script would change the side that begins from job to job.
+
+On Windows, a real graphics card, Electron 45.7.0:
+
+| Check | Result |
+|---|---|
+| R5d | the page goes on in 9 of 9; without `keepQueue` it stops in the first round by ways 1 and 4. Ways 2 and 3 are not forced there (amendment 6) |
+| R5e | met in the form of amendment 5, also in the 6 hosted jobs |
+| R5f | 7 tests pass |
+| R6b | both mutations caught; "canvas left configured" by R5e, not by R5d as registered |
+| R8 | the application has ended 6.2 s after its window was closed and 3.1 s after a quit; without GL3 not after 30 s |
+| R9a, R9b, R9d | met |
+| R9c | met: 3.2 to 9.5 s in 14 runs, limit 10 s. The time counts from the click on `Save and close` and so includes the save |
+| R7 | met on the final code: 1041 passed, 21 skipped, none failed; `typecheck`, `docs_site` and all 597 mutation patches pass. An earlier whole run had two failures. R9c had not forced its stall; the test was repaired. `runs.spec.ts` G7 expects the iteration in full, and the Studio writes `1.08e4` from 10 000 on; its run got to 10 764 that time. It depends on the speed of the machine, not on this item, and the test was not changed |
+
+**What a person with a real graphics card could meet.** The same stop. A field view or a plot is closed or replaced while the card still works for it, garbage is collected in that moment, and another view is being made. The window then never answers again, and before this item it could not be closed either. How often is not known; slow pictures and a busy machine make it likelier.
+
+**Why later pictures made it likelier (F-1370).** Only the timing: more views thrown away while work was under way. F-1370 is not the cause.
+
+**The lead's questions.**
+
+- Paths: the table of amendment 4. The unit spec fails if a file of the source makes a renderer without `keepQueue`, or makes a device or submits by itself. A library that made a device of its own would not be seen by it; there is none today.
+- R5c failed because of the test, not of the product (deduced, amendment 4).
+- Work of the person: the window is destroyed only after its page has agreed to close, or when no case is open (GL3a, R9). A page that has stopped for ever with a case open still holds its window.
+
+### Left open
+
+- `canvas-f978` stopped once in 240 on the base of the first counted run and not in 240 of this one. Its one stop has the same stack as all the others. That the repair ends it follows from that and is not shown by a count.
+- The time between the making of a device and the end of `init()`, and a page that is loaded again while graphics work is under way, are not covered.
+- The field view's device stays in memory after the view has been left, with and without this item.
+
+### Proposed, not made
+
+Electron 46 (Chromium 160) has the repair of the lock itself; 46.0.0-beta.7 had 0 stops in 240 runs of `canvas-f977` without any change of the Studio (stage 1). With it `keepQueue.ts` can go. It is a change of a dependency and the maintainer's decision; when this was written only betas of 46 had been tried.
+
+Size (actual): done; 2; 6; 2; about 700000, an estimate
+
+## Open questions for the maintainer
+
+1. Shall the Studio go to Electron 46 once it is released as stable? Recommended: yes, as an item of its own with the whole suite on the three systems, and `keepQueue.ts` removed there after the same counted run. Until then GL4 stays.
+
+## For the lead: roadmap entries
+
+> F-1382: The Studio's page does not stop for ever in the graphics lock while field views are replaced
+> Proposed status: done
+> ADR 1475, 2026-12-24, status: done. canvas-f977 on hosted ubuntu: 70 stops in 720 runs without the repair, 0 in 720 with it.
