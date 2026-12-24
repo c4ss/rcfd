@@ -166,6 +166,11 @@ the full rotor of seven blades.
 * Crossings: each crossing with engine orders 1 to 7 is listed with its nodal diameter and with whether the order excites it.
   On seven blades the orders 1 to 7 excite the diameters 1, 2, 3, 3, 2, 1 and 0.
 
+Results at 9 speeds: sector and full rotor (53193 equations) agree within 6.6e-10 in both tables. The first blade mode rises
+from 185.80 Hz at rest to 205.04 Hz at 4000 rpm; the Coriolis term changes it by 6.7e-5 of its value. Orders 4 to 7 cross it
+at about 2948, 2310, 1904 and 1621 rpm. Because the hub is stiff, the four diameters lie within 1.6e-5 of each other. The
+flag "excited" names the diameter, not which of its two waves is driven.
+
 Limits: the comparison checks one solver route against another on the same coarse mesh. It is not validated against a
 measured rotor, and mesh convergence is not studied. The bore is held, so there is no shaft or bearing flexibility; there is
 no damping and no difference between the blades.
