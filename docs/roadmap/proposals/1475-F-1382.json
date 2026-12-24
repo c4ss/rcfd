@@ -1,0 +1,24 @@
+{
+  "form": 1,
+  "adr": "1475",
+  "item": "F-1382",
+  "base": "a7def96580957d7744989bcc29e6b3678dd171d3",
+  "status": "done",
+  "note": "ADR 1475, 2026-12-24, done: every submit to a WebGPU queue registers a callback inside Chromium that holds the queue; if a view goes before its last submit is answered, the queue is deleted under a lock its deletion needs again, and the page stops for ever. Chromium itself submits when an opaque canvas gives up its picture, so the Studio now holds each view's queue until its device is destroyed, its canvas unconfigured and one more question answered. canvas-f977 on hosted ubuntu: 70 stops in 720 runs before, 0 in 720 after; first picture 1.3 ms later in the median. The stop is forced by a test. A window whose page has stopped is destroyed after 3 s if the page had agreed to close or no case is open. A first repair, which kept the queue only for the page's own question, had no effect (53 against 53 in 720).",
+  "follow_ups": [
+    {
+      "title": "The Studio asks by a system dialog when a page with a case open does not answer the close of its window",
+      "deps": ["F-1382"],
+      "acceptance": "a window whose page has not answered within 3 s of being asked to close, with a case open, gets a dialog of the system that says that changes not saved would be lost and offers to wait or to close; waiting is the default; closing ends the window within 10 s also when the page never answers again; a page that is only slow and answers meanwhile takes the dialog away and asks its own question; no change not saved is lost without the person's choice; every limit not stated here is registered in the ADR before the run.",
+      "phase": 8,
+      "key": "close-dialog-stopped-page"
+    },
+    {
+      "title": "A field view that has been left lets its graphics device and its data go",
+      "deps": ["F-1382"],
+      "acceptance": "what keeps the field view's device after its workspace has been left is named; after ten changes between the workspace and another page and a collection of garbage at most one device of a field view is left; no picture changes; every limit not stated here is registered in the ADR before the run.",
+      "phase": 8,
+      "key": "field-view-device-kept"
+    }
+  ]
+}

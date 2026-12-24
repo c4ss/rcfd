@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fem --release --test si_rotating_plate_ritz_f1398
+diff --git a/crates/rcfd-fem/tests/si_rotating_plate_ritz_f1398.rs b/crates/rcfd-fem/tests/si_rotating_plate_ritz_f1398.rs
+index 8dcbc83b8..b31d16889 100644
+--- a/crates/rcfd-fem/tests/si_rotating_plate_ritz_f1398.rs
++++ b/crates/rcfd-fem/tests/si_rotating_plate_ritz_f1398.rs
+@@ -254,7 +254,7 @@ fn membrane(p: Plate, terms: usize, each: usize) -> impl Fn(f64, f64) -> [f64; 3
+             let u = basis(&p, terms, each, 0, *s, *t);
+             let v = basis(&p, terms, each, 1, *s, *t);
+             let force_x = RHO * (p.radius + 0.5 * p.length * (1.0 + s));
+-            let force_y = RHO * 0.5 * p.chord * t;
++            let force_y = 0.0 * t;
+             // Strains xx, yy, xy of each unknown.
+             let strain = |i: usize| {
+                 if i < nb {
