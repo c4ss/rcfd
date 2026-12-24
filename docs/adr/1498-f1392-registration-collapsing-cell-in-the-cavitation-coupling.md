@@ -100,3 +100,71 @@ G2b: "both" finishes at half the time step, so the second guess holds by its rul
 | G3 | MC, both switches, `dt` 2.5e-5: finished or not, steps above 1e-9 | D2 has an effect in this case if the run has at least 10 times the 5 steps above 1e-9 of G2b; otherwise D2 is shown to have none here, as the registration foresaw |
 
 In the same job, on the branch merged with the current base: the test file, MA and MB again, and the digests of K6 for base and tip.
+
+## Addendum 1 (2026-12-24): results
+
+K1 to K4, K6, R1 and the first mutations ran on the local Windows machine (release, 2 threads) before the maintainer's word that tests run hosted; G2 and G3 ran hosted (`windows-latest`, 2 threads): runs 51581339883 and 51592949341. The second one repeats K1 to K4, K6, MA and MB on the branch merged with lead-batch20-1223 at 9f405c31f (70b2b7113).
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| K1 | every corrector `< 60` and `<= 1e-9` | **10 to 42 re-linearisations in all 60 correctors of the 20 steps**, the largest last difference 9.96e-10; step 5: 34, 26, 19; step 15: 24, 17, 13 | yes |
+| K2 | step 5 has a corrector at 60 | 34, 60, 60 with 5.9e-6 and 9.2e-6, as in ADR 1493 | yes |
+| K3 | `<= 1e-6` each | p 3.9e-10 of the largest, alpha 2.5e-12 | yes |
+| K4 | as stated | beyond `d_lo` the nuclei's fraction, before it more; `d_lo` 170 Pa, 5.35e3 Pa and 2.29e5 Pa; 0 below the nuclei | yes |
+| K5 | recorded against 1e-6; the run is finite | **lost at step 1508 of 6000**; the worst balance is then 21; up to step 1492 at most 2.5e-12 | **no** |
+| K6 | equal to the four digests | `55a8a97763d7de57`, `769d830c5e5d7d2a`; `98affcedc07096ec`, `4cc59218330af15e` | yes |
+| R1 | 0 failed | hosted run 51599362583 on 70b2b7113: 28 tests in the ten named files, 0 failed (the files of R1, and `cavitation_dominant_rows_f1386`, `mixture_cavitation_tree`, `case_schema_page`, `docs_site`). `--lib` of rcfd-fv: 120 passed locally before the merge of the base; on the merged branch the unit tests of the pull request run it | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `process_report.py --check` clean; all mutation patches apply | yes |
+
+### N5, every run
+
+| Chord | Band law | `dt`, s | Inlet speed | End | Worst balance | Steps above 1e-9 | Fastest, m/s | Wrong signs (N4') | Re-linearisations |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| no | no | 5e-5 | as registered | finished | 4.888e-6 | 1541 of 6000 | 21.7 | 19 | 341 825 |
+| no | yes | 5e-5 | as registered | finished | 4.888e-6 | 223 | 23.0 | 23 | 190 766 |
+| yes | yes | 5e-5 | as registered | **lost, step 1508** | | 11 | | | |
+| yes | no | 5e-5 | as registered | **lost** (local run) | | | | | |
+| no | yes | 5e-5 | +1e-9 | **lost, step 1523** | | 158 | | | |
+| yes | yes | 5e-5 | +1e-9 | **lost, step 1506** | | 6 | | | |
+| no | yes | 5e-5 | +1e-7 | finished | 1.216e-5 | 183 | 24.1 | 10 | 162 280 |
+| yes | yes | 5e-5 | +1e-7 | finished | 9.240e-4 | 5 | 23.3 | 0 | 159 892 |
+| no | yes | 5e-5 | +1e-5 | finished | 1.530e-3 | 193 | 25.8 | 10 | 166 141 |
+| yes | yes | 5e-5 | +1e-5 | **lost, step 1705** | | 22 | | | |
+| no | no | 2.5e-5 | as registered | finished | 1.716e-4 | 2987 of 12 000 | 21.0 | 750 | 613 302 |
+| no | yes | 2.5e-5 | as registered | finished | 3.953e-5 | 490 | 19.2 | 51 | 283 412 |
+| yes | yes | 2.5e-5 | as registered | finished | 8.907e-4 | **5** | 21.7 | **0** | **222 300** |
+
+**N5 stays missed in every run**; its limit is 1e-6. ADR 0056 had 1.96e-5; with today's code the defaults give 4.888e-6.
+
+What the runs show:
+
+- **The coupling is closed by the two switches together.** In the finished runs 5 steps in 6000 or 12 000 are above 1e-9, against hundreds to thousands, and the wrong signs of N4' are gone. At half the time step 222 300 re-linearisations take the place of 613 302.
+- **The first guess was wrong** (amendment 2): the loss does not come from correctors at the cap.
+- **The second guess holds by its rule, but its mechanism was not quite as I wrote it.** The run-away does not start when the Courant number passes 1. It starts at 0.5 to 0.6, in the last column of cells before the outlet (column 79, row 12 twice, row 14 once), when the cavity reaches the outlet and such a cell is 97 % vapour or loses its vapour. From there the speed grows by a factor of 1.3 to 1.8 per step. Finished runs stay below 26 m/s.
+- **Small changes decide which run is lost.** A change of the inlet speed by a relative 1e-9 loses the run with the band law alone, which finishes without it. So N5's case has no margin at 5e-5 s, with or without the new switch.
+- **It is not shown that the switch has no part in it.** With it 3 of 4 runs with the band law are lost, without it 1 of 4. Eight runs are too few to tell this from chance. At half the time step there is one run for each arm.
+- **The balance above 1e-6 is not always the coupling's.** In three finished runs the worst step has a coupling difference of 3e-19 and a balance of 9e-4 to 1.5e-3. There something else leaves the volume open, perhaps the tolerance of the pressure solve; it was not looked into. So even a closed coupling does not meet N5.
+
+### The chord alone
+
+On the wedge, 20 steps with the new switch and without the band law: every corrector from step 2 on ends at the cap with 2.6e-7 to 1.4e-6. The two causes are separate, and both switches are needed.
+
+### Mutations
+
+MA: K1, steps 5 and 15. MB: K4. MC: G3 (hosted run 51592949341), both switches at half the time step: 345 of 12 000 steps above 1e-9 in place of 5, 69 times as many against the 10 of the rule, and 265 819 re-linearisations in place of 222 300. So D2 has an effect; the run finishes either way. That is a record, not an assertion: **no test of the normal suite catches MC**. MA is committed beside the test.
+
+### Deviations and what was not run
+
+Amendments 1 to 3. G1's run was stopped at step 1492 when local tests ended. The function that finds the end of the band's line was rewritten once, because a committed mutation patch of ADR 1493 names lines that I had changed; the patch is untouched and applies. Not run: other cavitation numbers, meshes, the wedge beyond 20 steps, 3-D cases, a cause of the run-away at the outlet.
+
+Size (agent), actual: done; 0; 0; 1; 71403
+
+**Decision by the rule: partial.** The acceptance's own words are met: 20 steps with every corrector closed, N5 run and recorded against 1e-6, an opt-in with unchanged defaults. But the row K5 asked for a run that stays finite, and it does not at the registered time step. As amendment 1 says, that is not a finished switch.
+
+## Open questions for the maintainer
+
+1. The defaults of `cavitation_band_law` and `cavitation_collapse_chord`, together: (a) both stay opt-ins until the run-away at the outlet is understood. (b) Both become the default now. (c) Only the band law. **Recommendation: (a).** Together they close the coupling and save up to two thirds of its work, so they belong together, and one alone leaves the other stall. But as defaults they would lose ADR 0056's venturi at the time step of its existing test, which finishes today.
+
+## For the lead: roadmap entries
+
+Status proposed: partial. Note and follow-ups are in `docs/roadmap/proposals/1498-F-1392.json`. The check of the proposal ends with `unknown-item` until F-1392 is entered.
