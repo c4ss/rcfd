@@ -955,7 +955,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1374](1374-f1297-registration-the-parent-of-a-link.md) | F-1297 registration: the parent of a link | REGISTERED | 2026-12-23 | 1 | F-1297 | done |
 | [1375](1375-f1306-registration-the-root-as-an-absolute-path.md) | F-1306 registration: the root as an absolute path | REGISTERED | 2026-12-23 | 1 | F-1306 | done |
 | [1407](1407-f1334-registration-the-design-tools-show-the-rule-diagnostics.md) | F-1334 registration: the design tools show the rule diagnostics | REGISTERED | 2026-12-23 | 1 | F-1334 | done |
-| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 1 | F-1081 | todo |
+| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | todo |
 
 ## Studio desktop app (81)
 
