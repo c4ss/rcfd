@@ -342,3 +342,20 @@ The default is `corrected` on this branch. All runs below are hosted.
 **Linux.** Six of the seven are on the list of records that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`). The seventh, b0 of `consistent_corrector_keys_f366.rs`, is not on it: the hash of its fields was recorded on Windows, and Linux gives another one, the same with and without the flip. The eighth was the row above; that test does not compare meshes on Linux.
 
 **Not proven.** No full gate has run with the flip on batch 20. The last one with the flip was on the tree of batch 19 (51308874689). A test that is neither edited here nor changed in batch 20 since b29d1dccf, but that another merge has changed in its result, would not have shown. The ignored tests did not run.
+
+## Amendment 7 (2026-12-24, after the first CI run of pull request 84, before the second): the Studio and `numeric_defaults`
+
+The Windows run 51603647748 (6e3a00885) of the edited tests is green: 441 passed, 0 failed. `case_hashes_w48u` h1 is green on Linux as well (51603652571). The CI of the pull request (51603654691) found **a defect of the flip**: `provenance.spec.ts` of the Studio failed on both systems. With `NUMERIC_DEFAULTS` at 1 the runner writes `settings.numeric_defaults` into `run.json` (D4). The Studio takes every setting without an option of `rcfd-runner start` for a gap, so it told the user of every new run that the shown command would not give the same result.
+
+The Studio now knows the key: no gap when the number is the engine's, one gap in words when it is another, for the reproduce and the rerun command. The number is held twice, in `records.rs` and in `provenance.ts`.
+
+| Check | Limit | Kind |
+| --- | --- | --- |
+| N1 the Studio's number is that of `records.rs` | equal | code verification |
+| N2 a run under the present defaults: gaps of both commands; the command names the number | 0; no | code verification |
+| N3 a run under another number: gaps of both commands | exactly 1, with both numbers | code verification |
+| `provenance.spec.ts`, unchanged | passes on both systems | existing test |
+
+Mutation: every written number is a gap; N2 fails.
+
+**Not covered.** A run made before the change has no number in its record. It gets no gap although its result may differ now, because existing Studio tests expect none for a record without the key. The restart report has a note for the same situation; here it stays open for the maintainer.

@@ -35,7 +35,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1331](1331-f028-registration-the-cavity-v-profiles-at-re-400-and-1000.md) | F-028 registration: the v profiles of the lid-driven cavity at Re 400 and 1000 against Ghia et al. | REGISTERED | 2026-12-22 | 1 | F-028 | done |
 | [1381](1381-f1312-registration-first-flow-of-the-computer-fan.md) | F-1312 registration: the flow of the 120 mm fan on the seam-offset mesh | REGISTERED | 2026-12-23 | 1 | F-1312 | partial |
 | [1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md) | F-1314 registration: checkpoint and restart of the k-omega SST and k-epsilon state | REGISTERED | 2026-12-23 | 1 | F-1314 | partial |
-| [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 2 | F-738 | partial |
+| [1386](1386-f738-registration-corrected-component-diagonal-as-the-default.md) | F-738 registration: the corrected component diagonal as the default | REGISTERED | 2026-12-23 | 3 | F-738 | partial |
 | [1387](1387-f1315-registration-a-steady-run-says-that-its-residuals-have-grown.md) | F-1315 registration: a steady run says that its residuals have grown | REGISTERED | 2026-12-23 | 1 | F-1315 | done |
 | [1388](1388-f692-registration-case-keys-of-the-outer-iteration-criterion.md) | F-692 registration: the case keys of the outer-iteration criterion and its window | REGISTERED | 2026-12-23 | 1 | F-692 | partial |
 | [1393](1393-f1316-registration-face-flux-is-advised-before-the-run-on-steep-faces.md) | F-1316 registration: `face_flux` is advised before the run on steep faces | REGISTERED | 2026-12-23 | 2 | F-1316 | partial |
