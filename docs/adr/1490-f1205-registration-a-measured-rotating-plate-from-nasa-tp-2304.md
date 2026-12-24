@@ -240,3 +240,13 @@ F2, D and the housekeeping results are given in the hand-back report and in adde
 > Gap: Southwell coefficient of 1B 2.219 against 2.16 +- 0.03 and of 2T 15.08 against 13.9 +- 0.1 (ignored known-miss records); cause not separated between clamp, the source's fit and the solver in plate torsion. Mesh row M2 missed for 1T, 3B, 2T; a mesh graded to the free edges converges, without a registered limit. The steel's data are not in the source: E/rho is set from 1B at rest.
 
 > Follow-up: Southwell coefficients of plate torsion verified against an independent solution. Deps F-1205. Acceptance: the coefficients of the first two torsion modes of a rotating cantilever plate from the solid solver agree with an independent solution (a published one that is read, or a Ritz solution written for the test) within a limit registered in the ADR before the run, so that the miss of 2T in ADR 1490 is assigned to the solver or to the measurement.
+
+## Addendum 3: closing checks (2026-12-24)
+
+F2 met: `datapack`, 4 passed, 0 failed. D met: only the files it names. `clippy -D warnings` clean on the test; format clean; all 606
+mutation patches apply; the process report names only `docs/adr/index.md` as not current (the lead's file).
+
+The first run of the committed test at the tip (c2e88d573) **failed**, on S3 and T10. Cause: it used the build folder of the mutation runs,
+where the library of X4 (geometric stiffness times 0.97) was newer than the unchanged sources of the branch, so cargo did not
+rebuild it; its numbers are those of X4 digit for digit. In an empty build folder the test passes (618 s) and every row equals the
+registered run. That run of amendment 1 came before the scratch copy existed. A mutation copy needs a build folder of its own.
