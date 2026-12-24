@@ -730,23 +730,29 @@ def sh(cmd, cwd, capture=False):
     return subprocess.run(cmd, cwd=cwd, shell=True).returncode, (time.time() - t0) / 60.0, ""
 
 
-def verify_patch(root, path, run=sh, apply=None):
-    """Apply a mutation patch, require its command to fail, remove the patch. Returns (ok, message)."""
+def verify_patch(root, path, run=sh, apply=None, judge=None):
+    """Apply a mutation patch, require its command to fail, remove the patch. Returns (ok, message). With `judge`, a failure
+    counts only when judge(the patch's text, command, output, run the command again without the patch) gives no reason
+    against it (F-1406, ADR 1518)."""
     with open(os.path.join(root, path), encoding="utf-8") as f:
-        cmd = expect_fail(f.read())
+        text = f.read()
+    cmd = expect_fail(text)
     if not cmd:
         return False, f"{path}: first line is not `# expect-fail: <command>`"
     apply = apply or (lambda *a: subprocess.run(["git", "apply", *a, path], cwd=root).returncode)
     if apply():
         return False, f"{path}: git apply failed"
     try:
-        code = run(cmd, root)[0]
+        code, _, out = run(cmd, root)
     finally:
         back = apply("-R")
     if back:
         return False, f"{path}: could not remove the patch (git apply -R); the tree is dirty"
     if code == 0:
         return False, f"{path}: `{cmd}` passed with the mutation applied"
+    why = judge and judge(text, cmd, out, lambda: run(cmd, root)[0])
+    if why:
+        return False, f"{path}: `{cmd}` failed, but {why}"
     return True, f"{path}: `{cmd}` failed as expected"
 
 

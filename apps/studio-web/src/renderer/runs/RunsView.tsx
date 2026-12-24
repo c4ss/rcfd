@@ -10,8 +10,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
 import type { ProjectView } from '../../shared/project.js';
 import { Button, Cell, Column, Dash, EmptyMark, IconButton, Quiet, Row, Select, StateMark, StatePictogram, Table, TableBody, TableHeader, TextField, markWord } from '../ui/index.js';
-import { fmtGlance } from '../../shared/glance.js';
-import { SlotGlance, SlotValue } from '../ui/slots.js';
+import { fmtCount, fmtGlance } from '../../shared/glance.js';
+import { SlotGlance, SlotSteps, SlotValue } from '../ui/slots.js';
 import type { MarkState } from '../ui/index.js';
 import { dateTime } from '../project/format.js';
 import { projectActions } from '../project/door.js';
@@ -344,8 +344,8 @@ function SelectedRun({
       <HowItRanTools row={row} />
       <dl className="rv-grid" aria-label={`Numbers of ${row.id}`}>
         <Num caption={steady === true ? 'Iterations' : 'Steps'}>
-          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: fmtGlance(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
-            <SlotValue value={row.step} />
+          <Provenance subject={{ kind: 'number', source: statusValue({ run: row.id, quantity: steady === true ? 'iterations' : 'steps', shown: fmtCount(row.step), value: row.step, unit: { why: 'a count of the solver’s steps, status.json step' } }) }}>
+            <SlotSteps value={row.step} />
           </Provenance>
         </Num>
         {/* ADR 0734 P2: the unit run_status names; the caption kept its s before the engine named one */}
