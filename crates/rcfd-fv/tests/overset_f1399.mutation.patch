@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test overset_f1399 b3c_the_option_keeps_the_linear_field_in_two_dimensions
+diff --git a/crates/rcfd-fv/src/overset.rs b/crates/rcfd-fv/src/overset.rs
+index 5f07c409b..39a401315 100644
+--- a/crates/rcfd-fv/src/overset.rs
++++ b/crates/rcfd-fv/src/overset.rs
+@@ -1621,7 +1621,7 @@ impl OversetSolver {
+                     }
+                     q += w * self.p.values[k];
+                 }
+-                if self.own_frame_start {
++                if self.own_frame_start && *c < nb {
+                     v = own_frame_start(&old, &conn_old, &u_old, *c, stn, v, &mut self.own_frame_undetermined);
+                 }
+                 if let Some(e) = &self.exact_parts {

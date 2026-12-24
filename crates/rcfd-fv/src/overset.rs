@@ -1191,7 +1191,8 @@ impl OversetSolver {
     /// 1500), from the next step on. The explicit part of the convection takes differences of these start values; by
     /// default a fringe cell starts from its new donors' old values, which is a value of another place when a part moves.
     /// With this on a cell that was not a hole keeps its last value, and a cell that was one takes the interpolant moved
-    /// to its old centre by the donors' velocity gradient. Exact for a linear field. Off (the default) is the solver that
+    /// to its old centre by the donors' velocity gradient. Exact for a linear field. A step with it and
+    /// [`FringeFlux::Prescribed`] is refused (ADR 1508). Off (the default) is the solver that
     /// did not opt in, bit for bit.
     pub fn set_own_frame_fringe_start(&mut self, on: bool) {
         self.own_frame_start = on;
@@ -1460,6 +1461,9 @@ impl OversetSolver {
                 .is_some_and(|e| e.start_background || e.start_component)
         {
             return Err("overset: the own-frame fringe start (ADR 1500) with ExactParts::start_background or start_component, which set the same values, is not supported".into());
+        }
+        if self.own_frame_start && self.fringe_flux == FringeFlux::Prescribed {
+            return Err("overset: the own-frame fringe start (ADR 1500) with FringeFlux::Prescribed (ADR 0347, unstable by itself) is not supported; use FringeFlux::PrescribedOwnGradient".into());
         }
         let old = self.geom.clone();
         let n = old.n_cells();

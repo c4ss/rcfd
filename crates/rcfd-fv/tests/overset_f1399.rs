@@ -16,7 +16,7 @@ use rcfd_fv::overset::{ExactParts, FringeFlux, MassMode, OversetCoupling, Overse
 use rcfd_fv::pimple::{LagAction, LagCheck, PimpleSettings};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::{box_mesh, rectilinear_2d, Grading};
+use rcfd_mesh::gen::{box_mesh, rectilinear_2d, warp, Grading};
 use rcfd_mesh::motion::{moved_mesh, Pose};
 use rcfd_mesh::overset::{compose, CellKind, DonorInterpolation, Overset, OversetSpec};
 use rcfd_mesh::Mesh;
@@ -237,16 +237,26 @@ enum Shear {
     L2,
     /// L2 with `b . U0 = 0`, so that the pressure is constant (ADR 1508 amendment 2).
     L2c,
+    /// P3 on the warped meshes B3d of ADR 0264 (ADR 1508 amendment 4).
+    W3,
 }
 
 /// The flow F of ADR 0264, and the shear of L2.
 fn shear(case: Shear, x: Vec3) -> Vec3 {
     let (a, b, u0) = match case {
-        Shear::L3(_) => (vec3::unit([1.0, 2.0, 1.0]), vec3::unit([0.0, 1.0, -2.0]), U3),
+        Shear::L3(_) | Shear::W3 => (vec3::unit([1.0, 2.0, 1.0]), vec3::unit([0.0, 1.0, -2.0]), U3),
         Shear::L2 => (vec3::unit([1.0, 1.0, 0.0]), vec3::unit([1.0, -1.0, 0.0]), U2),
         Shear::L2c => (vec3::unit([2.0, 1.0, 0.0]), vec3::unit([1.0, -2.0, 0.0]), U2),
     };
-    let x0 = [1.2, 1.2, if matches!(case, Shear::L3(_)) { 1.2 } else { 0.0 }];
+    let x0 = [
+        1.2,
+        1.2,
+        if matches!(case, Shear::L3(_) | Shear::W3) {
+            1.2
+        } else {
+            0.0
+        },
+    ];
     vec3::add(u0, vec3::scale(a, 0.5 * vec3::dot(b, vec3::sub(x, x0))))
 }
 const U3: Vec3 = [1.0, 0.5, 0.25];
@@ -255,10 +265,10 @@ const U2: Vec3 = [1.0, 0.5, 0.0];
 /// The motion of ADR 0255 for L3 and P3; its part in the plane for L2 and G1.
 fn lin_pose(case: Shear, t: f64) -> Pose {
     match case {
-        Shear::L3(turning) => Pose {
+        Shear::L3(_) | Shear::W3 => Pose {
             origin: [0.7; 3],
             axis: vec3::unit([1.0, 2.0, 3.0]),
-            angle: 0.3 + if turning { 0.5 * t } else { 0.0 },
+            angle: 0.3 + if case == Shear::L3(false) { 0.0 } else { 0.5 * t },
             translation: [0.53 - 0.25 * t, 0.52 + 0.25 * t, 0.49 + 0.25 * t],
         },
         _ => Pose {
@@ -280,15 +290,31 @@ fn overset(bg: &Mesh, comp: &Mesh, outer: &[&str], dims: usize) -> Overset {
 
 const OUTER_2D: [&str; 4] = ["c_xmin", "c_xmax", "c_ymin", "c_ymax"];
 
-fn component3() -> Mesh {
-    box_mesh([14; 3], [1.4; 3], [Grading::Uniform; 3]).unwrap()
+/// The meshes of B3, `n` cells of 0.1 each way; `warped`: of B3d, the distortion of `overset_f368.rs`.
+fn box3(n: usize, warped: bool) -> Mesh {
+    let hi = 0.1 * n as f64;
+    let mesh = box_mesh([n; 3], [hi; 3], [Grading::Uniform; 3]).unwrap();
+    if !warped {
+        return mesh;
+    }
+    let jitter = |x: Vec3, seed: f64| {
+        let v = (x[0] * 127.1 + x[1] * 311.7 + x[2] * 74.7 + seed).sin() * 43758.5453;
+        2.0 * (v - v.floor()) - 1.0
+    };
+    warp(&mesh, move |p| {
+        if p.iter().any(|&x| x < 1e-9 * hi || hi - x < 1e-9 * hi) {
+            return p;
+        }
+        [0, 1, 2].map(|d| p[d] + 0.015 * jitter(p, 1.0 + d as f64))
+    })
+    .unwrap()
 }
 
 fn lin_overset(case: Shear) -> Overset {
     match case {
-        Shear::L3(_) => overset(
-            &box_mesh([24; 3], [2.4; 3], [Grading::Uniform; 3]).unwrap(),
-            &component3(),
+        Shear::L3(_) | Shear::W3 => overset(
+            &box3(24, case == Shear::W3),
+            &box3(14, case == Shear::W3),
             &["c_xmin", "c_xmax", "c_ymin", "c_ymax", "c_zmin", "c_zmax"],
             3,
         ),
@@ -312,7 +338,11 @@ fn lin_run_steps(name: &str, case: Shear, o: Opts, steps: usize) -> Run {
         dirichlet(&mut u, g, g, &exact);
         (u, ScalarField::uniform("p", g, 0.0))
     });
-    let scale = vec3::norm(if matches!(case, Shear::L3(_)) { U3 } else { U2 });
+    let scale = vec3::norm(if matches!(case, Shear::L3(_) | Shear::W3) {
+        U3
+    } else {
+        U2
+    });
     let mut r = Run::default();
     for k in 1..=steps {
         step(&mut s, dt, lin_pose(case, k as f64 * dt), &o, &exact, &mut r);
@@ -332,7 +362,7 @@ fn component_alone(steps: usize) -> Run {
     let dt = DT * STEPS as f64 / steps as f64;
     let case = Shear::L3(true);
     let exact = |x: Vec3| shear(case, x);
-    let reference = component3();
+    let reference = box3(14, false);
     let at = |t: f64| -> Vec<Vec3> { reference.points().iter().map(|&x| lin_pose(case, t).apply(x)).collect() };
     let geom = Arc::new(FvGeometry::new(Arc::new(moved_mesh(&reference, at(0.0)).unwrap())).unwrap());
     let mut u = VectorField::from_fn("U", &geom, exact);
@@ -544,7 +574,8 @@ fn exact_parts(edit: fn(&mut ExactParts)) -> ExactParts {
 /// B7: what is refused names its setting.
 #[test]
 fn b7_refused_combinations_name_the_setting() {
-    let cases: [(&str, Alter); 5] = [
+    let cases: [(&str, Alter); 6] = [
+        ("FringeFlux::Prescribed", |s| s.set_fringe_flux(FringeFlux::Prescribed)),
         ("ExactParts::start_background", |s| {
             s.set_exact_coupling_parts(Some(exact_parts(|e| e.start_background = true)))
         }),
@@ -771,11 +802,11 @@ fn rows() -> Vec<(usize, &'static str, Opts, bool)> {
 
 /// B1, B5.
 #[test]
-#[ignore = "long: seventeen three-dimensional runs (ADR 1508 B1), about 5 minutes"]
+#[ignore = "long: sixteen three-dimensional runs (ADR 1508 B1), about 5 minutes"]
 fn b1_every_option_keeps_the_linear_field() {
     let mut c = Checks::new();
     for (n, name, o, linear) in rows() {
-        if linear {
+        if linear && n != 7 {
             let r = lin_run(&format!("L3, row {n}, {name}"), Shear::L3(false), o);
             c.at_most(&format!("B1 row {n} {name}"), r.e, 1e-10);
             c.at_most(&format!("B5 row {n} undetermined donors"), r.undetermined as f64, 0.0);
@@ -784,12 +815,51 @@ fn b1_every_option_keeps_the_linear_field() {
     c.finish();
 }
 
+/// B1 row 7 as registered. `FringeFlux::Prescribed` diverges with the option off as well; the pair is now refused.
+#[test]
+#[ignore = "known miss, ADR 1508 amendment 4: B1 row 7 E 3.61e5 (limit 1e-10), unstable without the option too; refused since"]
+fn b1_row_7_prescribed_known_miss() {
+    let (_, name, o, _) = rows().swap_remove(6);
+    let r = lin_run(name, Shear::L3(false), o);
+    let mut c = Checks::new();
+    c.at_most("B1 row 7", r.e, 1e-10);
+    c.finish();
+}
+
+/// B8, B9, B5 (amendment 4): the corrections on warped meshes, where they are not zero.
+#[test]
+#[ignore = "long: eleven three-dimensional runs on warped meshes (ADR 1508 B8), about 3 minutes"]
+fn b8_the_corrections_on_warped_meshes() {
+    let none = lin_run("W3, no corrections, on", Shear::W3, opts(true, nothing));
+    let mut cases: Vec<(String, Opts, bool)> = rows()
+        .into_iter()
+        .filter(|r| [4, 5, 6, 17].contains(&r.0))
+        .map(|(n, name, o, _)| (format!("row {n} {name}"), o, n == 4 || n == 6))
+        .collect();
+    let quadratic = Opts {
+        donors: DonorInterpolation::Quadratic,
+        ..cases[2].1
+    };
+    cases.push(("row 6 with quadratic donors".into(), quadratic, false));
+    let mut c = Checks::new();
+    for (name, o, acts) in cases {
+        let off = lin_run(&format!("W3, {name}, off"), Shear::W3, Opts { on: false, ..o });
+        let on = lin_run(&format!("W3, {name}, on"), Shear::W3, o);
+        c.at_most(&format!("B8 {name}: E(on) / E(off)"), on.e / off.e, 1.02);
+        c.at_most(&format!("B5 {name}: undetermined donors"), on.undetermined as f64, 0.0);
+        if acts {
+            c.at_least(&format!("B9 {name}"), (on.e - none.e).abs() / none.e, 1e-3);
+        }
+    }
+    c.finish();
+}
+
 /// B2, B5.
 #[test]
-#[ignore = "long: thirty-eight level-1 runs (ADR 1508 B2), about 5 minutes"]
+#[ignore = "long: thirty-six level-1 runs (ADR 1508 B2), about 5 minutes"]
 fn b2_no_option_makes_the_vortex_worse() {
     let mut c = Checks::new();
-    for (n, name, o, _) in rows() {
+    for (n, name, o, _) in rows().into_iter().filter(|r| r.0 != 7) {
         let off = tg_run(&format!("row {n}, {name}, off"), 1, 200, Opts { on: false, ..o });
         let on = tg_run(&format!("row {n}, {name}, on"), 1, 200, o);
         c.at_most(&format!("B2 row {n} {name}: e(on) / e(off)"), on.e / off.e, 1.02);
