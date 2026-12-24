@@ -63,7 +63,7 @@ mod symmetry_sink;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
-pub(crate) use adapt::{check as adapt_check, schema as adapt_schema};
+pub(crate) use adapt::{check as adapt_check, generator_lattice, schema as adapt_schema};
 // F-303, ADR 0637: the optional table [mesh.sliding]
 pub use sliding::present as has_mesh_sliding;
 // F-1147, ADR 1048: the planar pair for the mesh tools

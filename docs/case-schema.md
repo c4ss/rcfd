@@ -1067,8 +1067,12 @@ and its results. An empty table is ADR 0242's adapted cavity: 2 cycles, level 2,
 | `tolerance` | 1e-7 | a solve stops when the largest velocity change of an iteration is below it and the continuity error below 1e-6 |
 
 The lattice is the mesh of `mesh.generator = "cavity_2d"`, `"box_2d"` or `"box_3d"` (same points and patches, cells in
-the lattice's order; 2-D meshes are refined in x and y, `box_3d` in all three directions). The mesh must be uniform
-(`mesh.source = "generator"`, no `grading`, `wall_layers`, periodic pairs, `[mesh.box_3d] section` other than `"box"` or
+the lattice's order; 2-D meshes are refined in x and y, `box_3d` in all three directions), or a mesh file that
+`build_mesh` wrote for one of them (F-1095, ADR 1364). Such a file records its base lattice (`provided/lattice`) beside its
+recipe. The run rebuilds the lattice from the recipe; the record, and the case's mesh bit for bit, must agree with it, so a file
+without the record, with one that does not fit, or whose mesh is scaled, paired or changed is a located error at `mesh.source`.
+The run gives the bits of the generator case. It changes its mesh in memory only: the file and its records stay as they
+are, and the adapted mesh, which the results carry, records no lattice. The mesh must be uniform (no `grading`, `wall_layers`, periodic pairs, `[mesh.box_3d] section` other than `"box"` or
 mesh rotation), the flow laminar with constant properties: turbulence, energy, scalars, sources, components, rheology,
 properties, user functions, velocity expressions, catalogue conditions, moving meshes, particles, body forces and the
 steady-solver options that the loop's solver would not carry (`linear_upwind_limiter`, `periodic_gradient`,
