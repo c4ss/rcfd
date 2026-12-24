@@ -5,8 +5,8 @@
 //! vortex (X1), the flux with backflow (N1), the ends of the runs (N2), the rounds (N3), the cases (N4).
 //! The flow runs are one ignored test, `run_fan_room`, that reads the environment:
 //!
-//! `F1356_RUN` (`chain`, `fine`), `F1356_START` (folder with the last state of ADR 1413), `F1356_OUT` (folder; a chain goes on
-//! from what it finds there, `fine` needs what the chain left there), `F1356_MINUTES`, `F1356_MOST` (iterations of a smoke run).
+//! `F1356_RUN` (`chain`, `fine`, `fine-free`, `rest`), `F1356_START` (folder with the files of ADR 1413), `F1356_OUT` (folder; a chain goes on
+//! from what it finds there, the others need what the chain left there), `F1356_MINUTES`, `F1356_MOST` (iterations of a smoke run).
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 use rcfd_fv::bc::{FixedValue, Profile};
@@ -1043,31 +1043,36 @@ fn chain(s: &Setup, start: &Path) {
     );
 }
 
-/// The finer room with the profile that the last room had, and one relaxed round of the passage with its answer (V1, V2).
-fn fine(s: &Setup) {
+/// A room `name` with the profile that the last room had, from the file `from` or from rest; for a finer one also a relaxed round of the
+/// passage with its answer (V1 to V4).
+fn beside(s: &Setup, name: &str, tag: &str, from: Option<&Path>) {
     let last = read(&s.out.join("last.json"));
     let (r, held) = (list(&last["r"]), list(&last["held"]));
-    let Some(room) = s.room("room-fine", "room/fine", &from_json(&last["profile"]), None) else {
-        return println!("FINE ends in room-fine");
+    let Some(room) = s.room(&format!("room-{tag}"), name, &from_json(&last["profile"]), from) else {
+        return println!("BESIDE ends in room-{tag}");
     };
     let answer = from_json(&room["plane"]);
     let [new, old] = [jet_pressure(&answer), jet_pressure(&from_json(&last["answer"]))];
     println!(
-        "FINE: mean pressure of the jet {:+.4} Pa, at its edge {:+.4} Pa (V1)",
+        "BESIDE {tag}: mean pressure of the jet {:+.4} Pa, at its edge {:+.4} Pa",
         new[0] - old[0],
         new[1] - old[1]
     );
+    if name == "room" {
+        return;
+    }
     let on: Vec<f64> = r.iter().map(|r| at(&answer.r, &answer.p, *r)).collect();
-    let tag = format!("exit-{}", last["round"]);
-    let from = s.out.join(format!("{tag}.rcfd"));
-    let Some(run) = s.run("exit-fine", &passage(), Some(&from), Some((&r, &relax(&held, &on)))) else {
-        return println!("FINE ends in exit-fine");
+    let old = format!("exit-{}", last["round"]);
+    let from = s.out.join(format!("{old}.rcfd"));
+    let next = relax(&held, &on);
+    let Some(run) = s.run(&format!("exit-{tag}"), &passage(), Some(&from), Some((&r, &next))) else {
+        return println!("BESIDE ends in exit-{tag}");
     };
-    let (new, old) = (into_room(&run), into_room(&read(&s.out.join(format!("{tag}.json")))));
+    let (new, before) = (into_room(&run), into_room(&read(&s.out.join(format!("{old}.json")))));
     println!(
-        "FINE: static rise into the room {:+.4} Pa, torque {:+.3} %, against {tag} (V2)",
-        new[0] - old[0],
-        100.0 * (new[1] / old[1] - 1.0)
+        "BESIDE {tag}: static rise into the room {:+.4} Pa, torque {:+.3} %, against {old}",
+        new[0] - before[0],
+        100.0 * (new[1] / before[1] - 1.0)
     );
 }
 
@@ -1086,7 +1091,9 @@ fn run_fan_room() {
     let start = || PathBuf::from(env("F1356_START").expect("F1356_START"));
     match name.as_str() {
         "chain" => chain(&s, &start()),
-        "fine" => fine(&s),
+        "fine" => beside(&s, "room/fine", "fine", None),
+        "fine-free" => beside(&s, "room/fine", "fine-free", Some(&start().join("room-fine.rcfd"))),
+        "rest" => beside(&s, "room", "rest", None),
         n => panic!("unknown run {n}"),
     }
 }
