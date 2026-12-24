@@ -1180,7 +1180,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1488](1488-f1245-registration-item-names-of-any-length-land-and-the-studio-counts-are-recounted.md) | F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory | REGISTERED | 2026-12-24 | 2 | F-1245 | todo |
 | [1490](1490-f1205-registration-a-measured-rotating-plate-from-nasa-tp-2304.md) | F-1205 registration: the measured rotating flat plate of NASA TP-2304 recorded and compared with the solid solver at rest and at speed | REGISTERED | 2026-12-24 | 4 | F-1205 | todo |
 
-## Records with no item in the file name (329)
+## Records with no item in the file name (333)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1505,11 +1505,15 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 |  |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 |  |
 | [1471](1471-f1380-registration-bdf2-with-central-convection.md) | F-1380 registration: BDF2 with central convection at a small viscosity grows | REGISTERED | 2026-12-24 | 1 |  |
+| [1472](1472-f1381-registration-overlay-first-key.md) | F-1381 registration: no overlay of the Studio loses a key pressed right after it opens | REGISTERED | 2026-12-24 | 0 |  |
 | [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 3 |  |
 | [1477](1477-f1383-registration-the-surface-remesher-leaves-no-three-points-in-a-line.md) | F-1383 registration: the surface remesher leaves no triangle of three points in a line | REGISTERED | 2026-12-24 | 1 |  |
 | [1484](1484-f1384-registration-sa-destruction-term-with-the-derivative-of-fw.md) | F-1384 registration: an opt-in linearisation of the SA destruction term with the derivative of fw | REGISTERED | 2026-12-24 | 1 |  |
 | [1485](1485-f1385-registration-close-question.md) | F-1385 registration: no window closes over unsaved work without a question | REGISTERED | 2026-12-24 | 1 |  |
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 |  |
 | [1493](1493-f1387-registration-stall-of-the-cavitation-coupling.md) | F-1387 registration: why the cavitation coupling stops at its cap on the wedge venturi | REGISTERED | 2026-12-24 | 1 |  |
+| [1495](1495-f1389-registration-field-device-let-go.md) | F-1389 registration: a field view that has been left lets its graphics device go | REGISTERED | 2026-12-24 | 0 |  |
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 |  |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 |  |
+| [1514](1514-f1402-registration-linux-crash-noticed.md) | F-1402 registration: a window that has failed says so, also while Linux writes its core dump | REGISTERED | 2026-12-24 | 0 |  |
+| [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 0 |  |

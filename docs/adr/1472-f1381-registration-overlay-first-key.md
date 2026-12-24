@@ -58,3 +58,47 @@ Decision: `done` if K1 to K9 are met; else `partial` with the misses named.
 
 - Screen readers and other programs that send keys by themselves.
 - The system's own dialogs.
+
+## Amendment 1 (2026-12-24, after stage 1, hosted run 51601473757, before any code)
+
+**The matrix of the base** (hosted Ubuntu, 10 rounds for each cell; the opening and the key given to the window one directly after the other, without a wait):
+
+| | Escape | Tab | Confirming key |
+|---|---|---|---|
+| O2, first opening in a window | **lost**: went to the page, the palette opens and stays | **lost** | **lost** |
+| O2, later openings | closes | moves inside | acts inside |
+| O3 (Ctrl+., after the palette has been opened) | closes | moves inside | acts inside |
+| O5 | closes, focus back | moves inside | on "Keep it running" |
+| O6, O7 | closes, focus back | stays inside | chooses |
+| O9, O11 | closes, but **the focus is nowhere afterwards** | moves inside | stays in the field; nothing |
+| O10 | a disclosure: the focus stays on its button, and nothing covers the page | goes on in the page | closes it again |
+| O4, O8 | not measured: my test did not find O4's button, and Escape does not close O8, so its next rounds had no button to press | | |
+
+So a key sent as a person sends it is lost at one place only: **the first opening of the palette in a window**, in 30 of 30 rounds, because its file is loaded then and the state of the window is waited for (up to 400 ms). Everywhere else the browser gives the next key only after React has drawn the overlay and given it the focus.
+
+Two events sent by a script within one task of the page go to the page before any overlay of O2 to O11 is drawn. No keyboard can do that, so this is not a loss of a key. The way by CDP without waiting for the answer, which the plan names, was not measured; the new tests have it.
+
+**Found in the source besides:**
+
+- O4 also opens on an answer of the engine. Its focus is then given in a later task than the one that draws it. A key between the two goes to the page behind.
+- O8 has the focus on `Remove`, the choice that loses something, and no Escape. The rule for all other overlays (G18) is the choice that keeps. **An existing test holds it so** (`tests/e2e/settings.spec.ts:354`: `Remove` has the focus, and Enter removes). So that is not changed here, and a second press of Enter still removes the entry: K3 is not met for O8, and the item can end `partial` at most until the maintainer has answered.
+
+**The repair.**
+
+1. `commands/firstKeys.ts`, used by `PaletteHost.tsx`. From the request until the palette has the focus in one of its controls, the keys that belong to an overlay are kept: characters, Enter, Tab, Escape, Backspace, Delete, the arrows, Home, End, Page up and down. They do not reach the page. Afterwards they are given to the palette one by one, in their order, each in a task of its own; a key pressed meanwhile joins the end of the line. Escape takes the request back at once: the palette does not open. Chords of the menu and modifiers alone are not touched. If the file cannot be loaded, the keeping ends. No time is waited for.
+   Only for the commands that always open the palette: `palette.open`, `help.shortcuts`, `project.run_case`, `project.stop_run`. The others (Ctrl+1 and so on) act on the page, and a key after them belongs to it.
+2. One shared hook, `ui/overlayFocus.ts`, for O4, O5, O9 and O11: the focus is given in the task that draws the overlay, and goes back to the opener when the overlay closes while it has the focus.
+3. O8: Escape is `Keep`, and the focus goes back to `Remove entry`.
+
+O10 is taken off the list of overlays: it is a disclosure like `details`.
+
+**Checks, made exact.** K2 has the rows O2 (first and later), O3 (first and later), O4 (trash, and closing a project with a change not saved), O5, O6, O7, O9, O11, and O8 for Escape and Tab. Added:
+
+| Check | What | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K10 | O4 opened by an answer of the engine: the focus when the page's task that draws it has ended (read by a MutationObserver) | inside, in every round; on the base outside | the lead; own way of measuring | as stated | none | code verification |
+| K11 | text typed directly after the first Ctrl+K of a window, "runs" and Enter | the field holds the whole text before Enter acts, and the command carried out is the one a later opening carries out | own limit | as stated | none | code verification |
+
+| Id | Kind |
+|---|---|
+| K1 | code verification |
