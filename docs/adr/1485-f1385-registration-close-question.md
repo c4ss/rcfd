@@ -77,3 +77,30 @@ Hosted run 51574452894: every check passed on Windows. On Ubuntu Q1 to Q4 passed
 
 - Q5 now ends the renderer's process with SIGKILL. Its limits are unchanged.
 - **Q5b, new:** the crash as in the first form, without waiting for the event. The dialog opens within 6 s of the close, by whichever way the main process learns of it, and names the change; `Close and lose them` ends the application within 10 s.
+
+## Addendum 1: results (2026-12-24)
+
+| Check | Result |
+|---|---|
+| Q1 | met: asked 3002 to 3015 ms after the close; the dialog goes when the page is free, the page's own question comes, `Save and close` writes the change |
+| Q2 | met: ended 3032 to 3174 ms after `Save and close` (change on the disk) and after `Close and lose them` (file unchanged); after `Wait` the window stays and the next close asks again within 1 s |
+| Q3 | met: all four orders in the unit test; in the Studio 10 of 10 rounds, each forced (the page became free inside the call that opens the dialog) |
+| Q4 | met: asked 3002 to 3015 ms after the second close |
+| Q5 | met in the form of amendment 2: at once after a crash, and `Load the window again` brings the change back |
+| Q5b | met: Windows 6 ms ("The window has failed"); Ubuntu 3004 ms ("The window does not answer"): there the main process had not been told of the crash, and W1's way caught it |
+| Q6 | met: (a) 5002 to 5028 ms; (b) 5412 to 5540 ms, window and `Close project`; (c) within 3 s |
+| Q7 | met |
+| Q8 | met: no question, ended after 6041 to 6260 ms |
+| Q9 | met: the dialog of the system itself, 5 of 5 on hosted Windows and on hosted Ubuntu; gone 1 to 19 ms after the page was free, and a click in the window works |
+| Q10 | caught: the first mutation by Q1 and by each of the three tests of Q2, the second by Q6b |
+| Q11 | `npm run typecheck` passed; `npm test` 1066 passed, 0 failed, 22 skipped (this machine, before amendment 2). No existing test edited |
+
+**On the base** (the two source files of 45b0a1a63, the new tests): Q1, Q2 (`Save and close`, `Wait`), Q4, Q5, Q6a, Q6b, Q6c and Q7 fail. In Q1, Q5 and Q6c the application ended with no question.
+
+Hosted runs: 51574452894 (Windows 21 of 21; Ubuntu stopped at Q5, amendment 2) and 51576259709 (22 of 22 on both systems).
+
+Two corrections of the tests' own faults after these runs: they wait until Playwright knows that the application has ended (the fault of F-1382's R8 in CI run 51570549130), and the reason of Q9's skip begins with this ADR's number, as CI's check of skips asks.
+
+**What changes for a person.** A window that is busy for more than 3 s with a case open asks by the system's dialog, also when the engine knows of no change, because a value typed and not entered is known to the page only. Decision D16 of ADR 0801, addendum 13, said that a page that does not answer cannot hold its window; now the person decides.
+
+**Not proven.** The log-off or shutdown of the system. The look of the dialog: it was opened by hosted machines and seen by nobody. macOS.
