@@ -127,3 +127,26 @@ The lead allows a second hosted run for G1. Its branch is this one with one more
 ## Amendment 2 (2026-12-24, before the log of the second hosted run is read)
 
 C1 did not say how the added time is measured. It is bounded from the timestamps in the job logs of run 51494674373, for each shard: (a) from the last line of the clippy step's header to cargo's first line, plus (b) from cargo's `Finished` line to the first line of the next step. That sum holds the added commands and also cargo's own start and the runner's change of step, so it is an upper bound. C1 is met if the sum is at most 1 s on both shards. If it is larger, the bound decides nothing and C1 stays unmeasured. The limit stays.
+
+## Addendum 2: the second hosted run (2026-12-24)
+
+Run 51494674373 passed (`only=rcfd-core/table_expr`, two Windows shards, this branch's code of amendment 1 with the batched `fmt` step). The branch it ran on is deleted.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| G1 | the file in both artifacts, within 2 s of the API; `read_order_dir` names a measure | 172 s and 161 s in the files; 172 s and 161 s by the API; `scaled to the slowest build, 430 s (builds [430, 401])` | yes |
+| C1 | at most 1 s | the bound of amendment 2 is 3.24 s and 2.95 s, so it decides nothing | **not measured** |
+
+**G1 names the build, not clippy.** A gate with `only` builds in each shard, so its folders have a build time, and that goes first. With the build lines of a copy replaced by `build skipped`, the same two artifacts give `scaled to the slowest clippy step, 172 s (clippy steps [172, 161])`. No gate on downloaded binaries has recorded the file yet, and no gate has been split by it.
+
+**C1, for comparison only.** The same sum on the four Windows shards of 51458735494, whose clippy step does not have the added commands, is 2.51 to 3.13 s, mean 2.84 s. The mean with them is 3.10 s. The bound is thus mostly cargo's start and the runner's change of step. The difference of 0.26 s is within the spread between machines; it was looked at after the result and is not a measurement of C1.
+
+Decision by the registered rule: **partial**. It says done only if every row meets its limit, and C1 has no result. Every other row meets its limit. These entries replace those of addendum 1.
+
+## For the lead: roadmap entries (after addendum 2)
+
+> Status: partial.
+
+> ADR 1459, 2026-12-24, partial: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. A hosted run recorded the file on both shards, equal to the step's time.
+
+> Gap: the time the added commands cost a shard (limit 1 s) is not measured: the log's bound of 3 s holds cargo's start and the runner's change of step too. No gate on downloaded binaries has recorded or used the file yet. Wanted: that cost timed on a hosted shard, and a sharded gate whose log says `scaled to the slowest clippy step`.

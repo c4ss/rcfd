@@ -4,7 +4,7 @@
   "item": "F-1212",
   "base": "6cbad4a1e76555fff8d98133f51f530bc6ae3d65",
   "status": "partial",
-  "note": "ADR 1459, 2026-12-24, partial: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. It costs a shard nothing but the writing of the file.",
-  "gap": "No hosted run has recorded the clippy seconds yet: the one allowed run stopped at the fmt step (os error 206 for rcfd-api on Windows, which stops every Windows gate at present). Wanted: a sharded gate whose artifacts all hold `clippy_seconds.txt`, equal to the step's time to 2 s, and a later gate whose log says `scaled to the slowest clippy step`.",
+  "note": "ADR 1459, 2026-12-24, partial: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. A hosted run recorded the file on both shards, equal to the step's time.",
+  "gap": "The time the added commands cost a shard (limit 1 s) is not measured: the log's bound of 3 s holds cargo's start and the runner's change of step too. No gate on downloaded binaries has recorded or used the file yet. Wanted: that cost timed on a hosted shard, and a sharded gate whose log says `scaled to the slowest clippy step`.",
   "follow_ups": []
 }
