@@ -294,3 +294,7 @@ Status proposed: partial.
 > gap: Nothing of the acceptance is missing. The registered rule gives partial because mutation MU5 was not caught by its registered check V3, only by U2, added by amendment 6. The time was judged as a ratio on hosted runners on the lead's word; the seconds on the maintainer's machine are not measured (ADR 1528, question 1).
 
 No follow-up is proposed.
+
+## Note (2026-12-24)
+
+`process_report.py --check` takes the reference `(ADR 1528, question 1)` in the gap above for a cited source with a year. It is no source: it points to question 1 in this file, section 1 of the open questions.
