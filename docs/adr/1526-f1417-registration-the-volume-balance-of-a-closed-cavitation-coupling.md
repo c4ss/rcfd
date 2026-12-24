@@ -65,3 +65,27 @@ MA the switch compares the clipped line again: K3. MB the unclipped line is deli
 ## Not covered
 
 N5 at its registered time step of 5e-5 s, whose runs can be lost (F-1416); N3 and N4 of F-127; the change of a default; the AMG.
+
+## Addendum 1: the first checks (2026-12-24, hosted run 51644851198)
+
+**E1 is met.** Balance of the step, and the same from the unclipped excess in the flux:
+
+| Case | Balance, B0 | From the excess, relative difference | Coupling | B1, solver at 1e-14 | B2, unclipped line compared |
+| --- | --- | --- | --- | --- | --- |
+| P1 | 8.907e-4 | 1.8e-10 | 3.3e-19 | 8.907e-4 | 8.4e-14 |
+| P2 | 9.240e-4 | 4.0e-10 | 2.7e-19 | 9.240e-4 | 1.5e-13 |
+| P3 | 1.530e-3 | 2.2e-10 | 2.7e-19 | 1.530e-3 | 1.9e-13 |
+
+**E2 is met.** The guess holds: the flux carries the unclipped line, and the loop compared the clipped one. B2 costs **one** more solve in each case. The tolerance of the solver has no part.
+
+**K1 is met: the worst balance is 1.02e-11 against N5's limit of 1e-6.** 5 of 12000 steps are above 1e-9, no wrong signs, 222 313 re-linearisations; ADR 1498 had 8.907e-4, 5 and about 222 300.
+
+Recorded: without the chord the worst balance is 3.95e-5, in a step whose loop ended at its cap (coupling 9.0e-5), with 490 steps above 1e-9 and 52 wrong signs. There the excess is again the whole balance, but the loop has not closed. **So N5 needs the chord as well as this switch.** In the runs with neither switch at 5e-5 s the balance of 4.888e-6 is of this second kind.
+
+**K2 is met:** the eight digests are equal, base (27273005a) and tip.
+
+## Amendment 1: the case of K3 (2026-12-24, before its code and its run)
+
+A duct of 20 cells, 1 m by 0.05 m, slip walls, inlet 1 m/s, outlet at `p_sat + 1e4 Pa`; at the start 1 % vapour everywhere, 1 m/s and `p_sat`. Densities, nuclei and coefficients of ADR 0056's venturi. 40 steps of 1e-3 s, band law and chord on. The outlet pressure closes the cells one after another, and the one that closes should land beyond its bound: `dt^2 dp / (rho dx^2)` is 0.4 % a step. Without the switch: the worst balance among the steps whose coupling is at or below 1e-9, limit `> 1e-5`. With it: the worst of all steps, limit `<= 1e-6`. Not known before the run is whether a cell lands there; if none does, another case is registered.
+
+MB is seen by the part without the switch: with the unclipped line delivered, its balance would close.
