@@ -111,10 +111,12 @@ pub struct FaceRows {
     n_faces: usize,
     /// The other cell of each face, and `2 f` where the row is the owner of face `f`, `2 f + 1` where it is the neighbour.
     lists: Lists,
-    /// The CSR pattern: row pointers, columns, the number of each value.
-    csr: OnceLock<(Vec<usize>, Vec<usize>, Vec<u32>)>,
+    csr: OnceLock<CsrPattern>,
     sweeps: OnceLock<Option<Triangles>>,
 }
+
+/// Row pointers, columns, the number of each value.
+type CsrPattern = (Vec<usize>, Vec<usize>, Vec<u32>);
 
 /// One face of a cell.
 #[derive(Debug, Clone, Copy)]
@@ -127,8 +129,11 @@ pub struct RowFace {
     pub owner: bool,
 }
 
+/// An addressing, the threads of the pool, its faces by cell.
+type KeptFaces = (Weak<LduAddressing>, usize, Arc<FaceRows>);
+
 /// The addressings used last: their faces by cell do not change while they live.
-static FACES: Mutex<Vec<(Weak<LduAddressing>, usize, Arc<FaceRows>)>> = Mutex::new(Vec::new());
+static FACES: Mutex<Vec<KeptFaces>> = Mutex::new(Vec::new());
 /// Addressings kept, and patterns.
 const KEPT: usize = 4;
 

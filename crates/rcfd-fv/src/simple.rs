@@ -29,7 +29,7 @@ use crate::pressure::{
 };
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{each_entry, map_indexed};
+use rcfd_linalg::vecops::{each_entry, map_indexed, max_of};
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, LduMatrix, LinearOptions, SolveControl};
 use std::sync::Arc;
 
@@ -1498,7 +1498,7 @@ impl SimpleSolver {
         for sum in sums {
             cont = nan_max(cont, sum.abs());
         }
-        let area_scale = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
+        let area_scale = max_of(sf.len(), |f| vec3::norm(sf[f]));
         let info = IterationInfo {
             iteration: self.iteration,
             max_du,
@@ -1630,7 +1630,8 @@ impl SimpleSolver {
         let mesh = &g.mesh;
         let (own, sf, n_int) = (mesh.owner(), mesh.face_area_vectors(), g.n_internal);
         let dr: Vec<f64> = r_atu.iter().zip(r_au).map(|(a, b)| a - b).collect();
-        let dr_f = crate::pressure::coupled_gamma(g, pbc, &face_interpolate(g, &dr));
+        let dr_f = face_interpolate(g, &dr);
+        let dr_f = crate::pressure::coupled_gamma(g, pbc, &dr_f);
         let p = &self.p.values;
         let mut out = vec![0.0; mesh.n_faces()];
         for f in n_int..mesh.n_faces() {

@@ -3,7 +3,7 @@
 
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use rcfd_linalg::vecops::each_entry;
+use rcfd_linalg::vecops::{each_entry, map_indexed};
 
 /// Temporal discretisation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,17 +164,15 @@ impl FvMatrix {
 /// Cell Courant numbers `0.5 sum|F| dt / V`.
 pub fn courant_numbers(geom: &FvGeometry, flux: &[f64], dt: f64) -> Vec<f64> {
     let mesh = &geom.mesh;
-    (0..mesh.n_cells())
-        .map(|c| {
-            let s: f64 = mesh
-                .cell_faces(c)
-                .iter()
-                .filter(|&&f| !geom.empty[f])
-                .map(|&f| flux[f].abs())
-                .sum();
-            0.5 * s * dt / mesh.cell_volumes()[c]
-        })
-        .collect()
+    map_indexed(mesh.n_cells(), |c| {
+        let s: f64 = mesh
+            .cell_faces(c)
+            .iter()
+            .filter(|&&f| !geom.empty[f])
+            .map(|&f| flux[f].abs())
+            .sum();
+        0.5 * s * dt / mesh.cell_volumes()[c]
+    })
 }
 
 /// Maximum Courant number.

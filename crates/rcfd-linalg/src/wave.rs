@@ -9,7 +9,7 @@
 //! the same numbers whatever thread runs it.
 
 use crate::rows::Lists;
-use crate::vecops::{each_entry, CHUNK};
+use crate::vecops::{each_entry, map_indexed, CHUNK};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -126,6 +126,11 @@ impl Wave {
         })
     }
 
+    /// `value(i)` for every row `i`, in the order of the tiles.
+    pub(crate) fn by_place(&self, value: impl Fn(usize) -> f64 + Sync + Send) -> Vec<f64> {
+        map_indexed(self.order.len(), |p| value(self.order[p] as usize))
+    }
+
     /// Runs `row(p, i, x)` for every row `i`, `p` its place in the order of the tiles, in an order with the results of `0..n` (or of its reverse).
     pub(crate) fn sweep(&self, x: &[AtomicU64], forward: bool, row: impl Fn(usize, usize, &Shared) + Sync) {
         let bands = self.bands;
@@ -218,12 +223,33 @@ impl Wave {
 #[repr(align(128))]
 struct Padded<T>(T);
 
+/// The values of a vector, whether a sweep is writing them or not.
+pub(crate) trait Values {
+    fn value(&self, i: usize) -> f64;
+}
+
+impl Values for Shared<'_> {
+    #[inline(always)]
+    fn value(&self, i: usize) -> f64 {
+        self.get(i)
+    }
+}
+
+impl Values for [f64] {
+    #[inline(always)]
+    fn value(&self, i: usize) -> f64 {
+        self[i]
+    }
+}
+
 impl Lists {
     /// `v` less the products of the entries at place `p` with `x`, one after the other.
     #[inline(always)]
-    pub(crate) fn take(&self, p: usize, val: &[f64], v: f64, x: &Shared) -> f64 {
+    pub(crate) fn take(&self, p: usize, val: &[f64], v: f64, x: &(impl Values + ?Sized)) -> f64 {
         let (col, r) = self.row(p);
-        col.iter().zip(&val[r]).fold(v, |v, (&j, a)| v - a * x.get(j as usize))
+        col.iter()
+            .zip(&val[r])
+            .fold(v, |v, (&j, a)| v - a * x.value(j as usize))
     }
 }
 
@@ -248,15 +274,6 @@ impl Work {
             // a second use at the same time, perhaps by this very thread while it waits for the first
             Err(_) => f(&(0..self.1).map(|_| AtomicU64::new(0)).collect::<Vec<_>>()),
         }
-    }
-
-    /// Runs `f` on `z`.
-    pub(crate) fn on(&self, z: &mut [f64], f: impl FnOnce(&[AtomicU64])) {
-        self.with(|x| {
-            write(x, z);
-            f(x);
-            read(x, z);
-        });
     }
 }
 
@@ -288,14 +305,4 @@ impl Triangles {
 /// `z = x`
 pub(crate) fn read(x: &[AtomicU64], z: &mut [f64]) {
     each_entry(z, |i, z| *z = f64::from_bits(x[i].load(Ordering::Relaxed)));
-}
-
-/// `x = z`
-fn write(x: &[AtomicU64], z: &[f64]) {
-    let part = |(x, z): (&[AtomicU64], &[f64])| {
-        x.iter()
-            .zip(z)
-            .for_each(|(x, z)| x.store(z.to_bits(), Ordering::Relaxed))
-    };
-    x.par_chunks(4 * CHUNK).zip(z.par_chunks(4 * CHUNK)).for_each(part);
 }

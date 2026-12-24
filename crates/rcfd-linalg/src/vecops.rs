@@ -43,6 +43,19 @@ pub fn each_entry<T: Send>(y: &mut [T], f: impl Fn(usize, &mut T) + Sync) {
     }
 }
 
+/// The largest of `f(0)`, `f(1)`, ... and 0, a NaN passed over: `fold(0.0, f64::max)`, over the thread pool when
+/// [`run_serial`] is false (F-1185, ADR 1473 D5).
+pub fn max_of(n: usize, f: impl Fn(usize) -> f64 + Sync) -> f64 {
+    let part = |r: std::ops::Range<usize>| r.map(&f).fold(0.0, f64::max);
+    if run_serial(n) {
+        return part(0..n);
+    }
+    let blocks = (0..n.div_ceil(CHUNK)).into_par_iter();
+    blocks
+        .map(|b| part(b * CHUNK..((b + 1) * CHUNK).min(n)))
+        .reduce(|| 0.0, f64::max)
+}
+
 /// `(0..n).map(f).collect()` for an `f` that takes about a microsecond, over the thread pool from some hundred values on
 /// (F-1185, ADR 1473 D5).
 pub fn map_costly<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
@@ -140,18 +153,22 @@ pub fn xpby(x: &[f64], beta: f64, y: &mut [f64]) {
 /// `x += alpha p`, `r -= alpha q`, and the norm of the new `r`: the end of a step of conjugate gradients in one pass, with
 /// the bits of [`axpy`] twice and [`norm2`] (F-1185, ADR 1473 D4).
 pub(crate) fn cg_update(alpha: f64, p: &[f64], q: &[f64], x: &mut [f64], r: &mut [f64]) -> f64 {
-    let part = |(((x, r), p), q): (((&mut [f64], &mut [f64]), &[f64]), &[f64])| -> f64 {
+    let part = |x: &mut [f64], r: &mut [f64], p: &[f64], q: &[f64]| -> f64 {
         x.iter_mut().zip(p).for_each(|(x, p)| *x += alpha * p);
         r.iter_mut().zip(q).for_each(|(r, q)| *r += -alpha * q);
         r.iter().map(|r| r * r).sum()
     };
     let sum: f64 = if run_serial(x.len()) {
         let parts = x.chunks_mut(CHUNK).zip(r.chunks_mut(CHUNK));
-        parts.zip(p.chunks(CHUNK)).zip(q.chunks(CHUNK)).map(part).sum()
+        parts
+            .zip(p.chunks(CHUNK).zip(q.chunks(CHUNK)))
+            .map(|((x, r), (p, q))| part(x, r, p, q))
+            .sum()
     } else {
         let parts = x.par_chunks_mut(CHUNK).zip(r.par_chunks_mut(CHUNK));
-        let parts = parts.zip(p.par_chunks(CHUNK)).zip(q.par_chunks(CHUNK));
-        parts.map(part).collect::<Vec<f64>>().iter().sum()
+        let parts = parts.zip(p.par_chunks(CHUNK).zip(q.par_chunks(CHUNK)));
+        let sums: Vec<f64> = parts.map(|((x, r), (p, q))| part(x, r, p, q)).collect();
+        sums.iter().sum()
     };
     sum.sqrt()
 }

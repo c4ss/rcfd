@@ -32,7 +32,7 @@ use crate::pressure::{
 use crate::simple::{normalised_residual, BodyForce};
 use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{each_entry, map_indexed};
+use rcfd_linalg::vecops::{each_entry, map_indexed, max_of};
 use rcfd_linalg::{LinearOptions, SolveControl};
 use rcfd_mesh::motion::EdgeCut;
 use std::sync::Arc;
@@ -2074,18 +2074,16 @@ impl PimpleSolver {
             a.defect.clone()
         } else if s.ddt_correction {
             let zero_b = vec![[0.0; 3]; mesh.n_boundary_faces()];
-            let uold: Vec<Vec3> = (0..n).map(|c| [0, 1, 2].map(|k| self.hist_u[k].old[c])).collect();
+            let uold: Vec<Vec3> = map_indexed(n, |c| [0, 1, 2].map(|k| self.hist_u[k].old[c]));
             let fo = face_flux(&g, &uold, &zero_b);
-            let mut d: Vec<f64> = (0..n_int).map(|f| c1 * (self.phi_hist.old[f] - fo[f])).collect();
+            let mut d: Vec<f64> = map_indexed(n_int, |f| c1 * (self.phi_hist.old[f] - fo[f]));
             if c2 != 0.0 {
-                let older: Vec<Vec3> = (0..n)
-                    .map(|c| [0, 1, 2].map(|k| self.hist_u[k].older.as_ref().map_or(self.hist_u[k].old[c], |o| o[c])))
-                    .collect();
+                let older: Vec<Vec3> = map_indexed(n, |c| {
+                    [0, 1, 2].map(|k| self.hist_u[k].older.as_ref().map_or(self.hist_u[k].old[c], |o| o[c]))
+                });
                 let fol = face_flux(&g, &older, &zero_b);
                 let phi_older = self.phi_hist.older.as_ref().unwrap_or(&self.phi_hist.old);
-                for f in 0..n_int {
-                    d[f] -= c2 * (phi_older[f] - fol[f]);
-                }
+                each_entry(&mut d, |f, d| *d -= c2 * (phi_older[f] - fol[f]));
             }
             d
         } else {
@@ -2418,7 +2416,7 @@ impl PimpleSolver {
                     continue;
                 }
                 point();
-                let cells: Vec<f64> = u_iter.iter().map(|v| v[k]).collect();
+                let cells: Vec<f64> = map_indexed(n, |c| u_iter[c][k]);
                 let mut bc = self.u.boundary_coeffs(&g, k);
                 if s.rounded_symmetry {
                     for c in bc.iter_mut().filter(|c| c.a.abs() < 1e-12) {
@@ -2446,9 +2444,7 @@ impl PimpleSolver {
                 }
                 let bv: Vec<f64> = ub.iter().map(|v| v[k]).collect();
                 let conv_cells: Vec<f64> = match (extrap, &self.hist_u[k].older) {
-                    (Some(r), Some(older)) => (0..n)
-                        .map(|c| (1.0 + r) * self.hist_u[k].old[c] - r * older[c])
-                        .collect(),
+                    (Some(r), Some(older)) => map_indexed(n, |c| (1.0 + r) * self.hist_u[k].old[c] - r * older[c]),
                     _ => cells.clone(),
                 };
                 let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
@@ -2746,7 +2742,7 @@ impl PimpleSolver {
             let ddt_cp = (s.ddt_correction && s.coupled_ddt_correction && self.ale.is_none())
                 .then(|| coupled_ddt_term(&g, &pbc, &self.hist_u, &self.phi_hist, &gamma_p, c1, c2));
             // F-1284 (ADR 1350): the same term of a sliding step's side seams (`None` unless asked for)
-            let ddt_cp = ddt_cp.or_else(|| self.seam_ddt.term(|| coupled_gamma(&g, &pbc, &gamma_p)));
+            let ddt_cp = ddt_cp.or_else(|| self.seam_ddt.term(|| coupled_gamma(&g, &pbc, &gamma_p).into_owned()));
             // ADR 0214 F0: rAtU of the consistent correctors and its face values (`None` = the default correctors)
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(&vol, &a_p, &h1));
             let gamma_t: Option<Vec<f64>> = r_t.as_ref().map(|r| face_interpolate(&g, r));
@@ -3229,7 +3225,7 @@ impl PimpleSolver {
             return info;
         }
         for k in 0..3 {
-            let new: Vec<f64> = self.u.values.iter().map(|v| v[k]).collect();
+            let new: Vec<f64> = map_indexed(self.u.values.len(), |c| self.u.values[c][k]);
             self.hist_u[k].push(new, dt);
         }
         self.phi_hist.push(self.phi.clone(), dt);
@@ -3276,7 +3272,7 @@ impl PimpleSolver {
             });
         }
         let cont = divergence(&g, &self.phi).iter().fold(0.0f64, |a, &b| a.max(b.abs()));
-        let area_scale = sf.iter().map(|s| vec3::norm(*s)).fold(0.0, f64::max);
+        let area_scale = max_of(sf.len(), |f| vec3::norm(sf[f]));
         let info = StepInfo {
             step: self.step_no,
             time: self.time,

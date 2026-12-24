@@ -12,7 +12,7 @@ use crate::precond::Preconditioner;
 use crate::rows::{each_row, CsrSweeps};
 use crate::solvers::{SolveControl, SolveStats};
 use crate::vecops::{each_entry, norm2};
-use crate::wave::Work;
+use crate::wave::{read, Work};
 use rcfd_core::cancel::point;
 use std::sync::Arc; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 
@@ -70,6 +70,7 @@ struct Tiles {
     /// The entries before and after the diagonal, in the order of the sweeps.
     before: Vec<f64>,
     after: Vec<f64>,
+    diag: Vec<f64>,
     work: Work,
 }
 
@@ -80,6 +81,7 @@ impl Level {
         let tiles = pattern.map(|pattern| Tiles {
             before: pattern.sweeps.before.values(|k| a.val[k]),
             after: pattern.sweeps.after.values(|k| a.val[k]),
+            diag: pattern.sweeps.wave.by_place(|i| a.val[diag_pos[i]]),
             work: Work::new(a.n),
             pattern,
         });
@@ -99,12 +101,19 @@ impl Level {
             return gauss_seidel(&self.a, &self.diag_pos, b, x, forward);
         };
         let sweeps = &t.pattern.sweeps;
-        t.work.on(x, |x| {
-            sweeps.wave.sweep(x, forward, |p, i, x| {
-                let s = sweeps.before.take(p, &t.before, b[i], x);
-                let s = sweeps.after.take(p, &t.after, s, x);
-                x.set(i, s / self.a.val[self.diag_pos[i]]);
+        t.work.with(|new| {
+            let old = &*x;
+            sweeps.wave.sweep(new, forward, |p, i, new| {
+                let s = if forward {
+                    let s = sweeps.before.take(p, &t.before, b[i], new);
+                    sweeps.after.take(p, &t.after, s, old)
+                } else {
+                    let s = sweeps.before.take(p, &t.before, b[i], old);
+                    sweeps.after.take(p, &t.after, s, new)
+                };
+                new.set(i, s / t.diag[p]);
             });
+            read(new, x);
         });
     }
 }
