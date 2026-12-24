@@ -73,6 +73,8 @@ class Counts(unittest.TestCase):
         self.assertEqual(run(self.root), 0)
         old, new = json.loads(self.start[0])["counts"], json.loads(read(self.root)[0])["counts"]
         self.assertEqual(new, {**old, "case_key": old["case_key"] + 2, "total": old["total"] + 2})
+        n = self.start[0].count('"id":"case:turbulence.')  # counted here, not by the script
+        self.assertIn(f"`turbulence` ({n + 2}),", read(self.root)[1])
         both = with_key(with_key(self.start, "turbulence.aaa"), "turbulence.variant_x")
         self.assertEqual(read(self.root), both)
 
