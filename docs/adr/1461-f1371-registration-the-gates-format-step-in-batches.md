@@ -67,3 +67,41 @@ Done if every row meets its limit. Todo if one is missed.
 
 - Crates outside the workspace (`python/rcfd-py`), which the step never checked.
 - `cargo clippy` and `cargo test`: they pass no list of files.
+
+## Addendum 1: results (2026-12-24)
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| F1 | exit status 0; 1001 files in 26 batches; below 32,767 characters | as stated | yes |
+| F2 | red for each of the 13; 0 when none is bad | as stated | yes |
+| F3 | equal | equal for all 19 packages | yes |
+| N1 | os error 206 | "The filename or extension is too long. (os error 206)" | yes |
+| W1 | three calls in order; no `cargo fmt`; exit status 0 | as stated | yes |
+| W2 | exit status 1 each time | as stated | yes |
+| A1 | pass; 0 bytes | at the tip 590 run, OK, 11 skipped; the format and gate tests pass at each of the three commits before it; no existing test file has a diff | yes |
+
+**On a hosted machine.** The hosted run 51494674373 of F-1212, whose `fmt` step has the same new line, passed that step on both Windows shards and went on to clippy. Before, the step failed there.
+
+**On the whole workspace** here: `fmt_check.py` finds no badly formatted file in the 19 crates.
+
+**The gap in the old test.** `test_d1b` passes before and after this change, because it never reaches the loop. It is not edited. W1 and W2 cover the loop.
+
+**Mutations.** Each was caught, and the unchanged copies passed: M1, M3 by F2; M2 by F1; M4 by W2; M5 and M6 by W1 and W2. M1 and M4 are committed. All mutation patches of the repository apply.
+
+**What M2 does not show on Linux:** one batch of 1001 files stays within Linux's limit; the test catches it there by the count of batches.
+
+**Deviations.** None. **Not run:** `docs_site`, and any cargo command but `cargo fmt` and `cargo metadata`.
+
+Size (agent), actual: done; 0; 0; 1; about 170000
+
+Decision by the registered rule: **done**.
+
+## Open questions for the maintainer
+
+1. Rule 7 of the agent rules asks for `cargo fmt -p <crate> --check`, which fails on Windows for `rcfd-fem` and `rcfd-api`. A change of a rule needs the maintainer's word. Options: (a) name `python scripts/fmt_check.py <crate>` in its place, as version 8; (b) leave it. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1461, 2026-12-24, done: the gate's fmt step checks each package with `scripts/fmt_check.py`, in batches of 40 files, since `cargo fmt -p rcfd-api` alone is above the Windows command-line limit (os error 206) and stopped every Windows gate. A crate of 1000 test files passes, one badly formatted file in any kind of target or module is red, the files are cargo's own targets for all 19 packages, and a new test runs the step's loop, which no test did before.
