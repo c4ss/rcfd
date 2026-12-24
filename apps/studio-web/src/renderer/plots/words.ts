@@ -60,6 +60,9 @@ export const runName = (session: string): string => `Session ${session}`;
 export function noSeriesSentence(feed: FeedSnapshot | null, status: RunStatus | null, session: string, what: string, have: boolean): string | null {
   const who = `session ${session}`;
   if (!feed || feed.status === 'loading') return `Reading the ${what} of ${who}.`;
+  // F-1369 (ADR 1456): a run that recorded only residuals may have had no monitor to record
+  if (feed.status === 'ready' && !have && status?.state === 'failed' && what !== 'residuals' && (feed.series?.size ?? 0) > 0)
+    return `No ${what}: ${who} recorded only residuals before it ${status.diverged ? 'diverged' : 'failed'}${why(status)}.`;
   if (feed.status === 'unavailable') {
     if (!status) return `No ${what} for ${who}. The service says: ${feed.message}`;
     return `No ${what}: ${who} ${stateWords(status)}${why(status)}. The service says: ${feed.message}`;

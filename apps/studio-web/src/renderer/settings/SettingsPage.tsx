@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ServiceState } from '../../shared/service.js';
 import { dispatch, history, watchEvents, watchServiceState } from '../actions/index.js';
 import { NO_INVERSE, statusFacts } from '../../shared/actions/loss.js';
+import { endWord } from '../../shared/ends.js';
 import { DecisionPanel } from '../history/DecisionPanel.js';
 import { UndoControls } from '../history/UndoControls.js';
 import { Button, IconButton, Quiet, Select } from '../ui/index.js';
@@ -33,6 +34,8 @@ const STATE_KINDS = new Set(['created', 'initialized', 'started', 'paused', 'res
 interface SessionRow {
   readonly session: string;
   readonly state: string;
+  /** The run diverged (F-1369, ADR 1456). */
+  readonly diverged: boolean;
 }
 
 export default function SettingsPage() {
@@ -61,7 +64,7 @@ export default function SettingsPage() {
     const r = await dispatch('session.list', {});
     if (r.ok) {
       const rows = (r.result as { sessions?: unknown }).sessions;
-      setSessions(Array.isArray(rows) ? rows.map((x) => ({ session: String(x?.session ?? ''), state: String(x?.state ?? '') })) : []);
+      setSessions(Array.isArray(rows) ? rows.map((x) => ({ session: String(x?.session ?? ''), state: String(x?.state ?? ''), diverged: x?.diverged === true })) : []);
     }
   }, []);
 
@@ -167,7 +170,7 @@ export default function SettingsPage() {
     location.hash = SETTINGS_HASH;
   };
 
-  const options = useMemo(() => (sessions ?? []).map((s) => ({ id: s.session, label: `${s.session} (${s.state})` })), [sessions]);
+  const options = useMemo(() => (sessions ?? []).map((s) => ({ id: s.session, label: `${s.session} (${endWord(s)})` })), [sessions]);
   const known = session !== null && sessions !== null && sessions.some((s) => s.session === session);
 
   let body;
@@ -212,7 +215,7 @@ export default function SettingsPage() {
             {sessions.map((s) => (
               <li key={s.session}>
                 <Button onPress={() => choose(s.session)}>Open {s.session}</Button>
-                <span>{s.state}</span>
+                <span>{endWord(s)}</span>
               </li>
             ))}
           </ul>
