@@ -78,3 +78,7 @@ Done when every row is met, every mutation is caught and no existing test change
 ## Not covered
 
 `mesh.preview` has its own limit before the build and, with `force`, compares after it. The views of the project (`show_view`, `inspect_mesh`, `define_region`), `case_facts` and `validate_case` of the project, the dry run of `start_run`, and the solid tools keep today's behaviour. So does `today_says`, which builds a default mesh to explain an unknown parameter.
+
+## Amendment 1 (2026-12-24, before the corrected run of E1)
+
+The first run of E1 gave 80 of 80 replies of `rcfd serve`, 48 of 49 of `rcfd-mcp` and 23 of 23 files equal. The one that differs is `build_mesh` of the fan with `r_tip = 0.001`: its default counts make 138,192 cells, so in a server with limit 100 it is not a call at or below the limit, and the tip names the limit where the base names the fault (as D1 and P2 say). The script is at fault, not the row. That call is now made in a server without `--max-cells`, where 138,192 is below the limit of 2,000,000; the fault stops it before a mesh is built. The limit of the row stays.
