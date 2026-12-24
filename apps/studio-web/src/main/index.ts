@@ -375,7 +375,11 @@ let nextProjectLine = 1;
 
 /** Requests come over the port; states and replies go by PROJECT_ANSWER_CHANNEL, which no frame holds up (F-1370). */
 const adaptProjectPort = (p: MessagePortMain, contents: WebContents, line: number): ProjectPortLike => ({
-  postMessage: (m) => contents.send(PROJECT_ANSWER_CHANNEL, line, m),
+  postMessage: (m) => {
+    // as when the port was handed over: only a page of ours; the bridge closes the line when this throws
+    if (contents.isDestroyed() || !isAppUrl(contents.getURL())) throw new Error('the window has no Studio page');
+    contents.send(PROJECT_ANSWER_CHANNEL, line, m);
+  },
   onMessage: (listener) => {
     p.on('message', (e) => listener(e.data));
   },

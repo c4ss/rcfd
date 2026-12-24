@@ -6,8 +6,14 @@
 // the 20 ms): it checks the way. States and replies all come on the one channel, in the order they were said; and each
 // carries the number of the page's port, so a page never gets what was said to the page before it.
 //
+// Only the Studio's own page gets them: no other window, no frame inside a window, and nothing is sent once the window's
+// address is not ours. (ADR 1460 amendment 1)
+//
 // No engine is needed: the Studio is started without one, and Dismiss gives one state and one reply.
 import { expect, test } from '@playwright/test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { launchStudio, type Studio } from '../support/studio.js';
 
 const CHANNEL = 'studio.project-answer';
@@ -99,4 +105,74 @@ test('a page takes only what carries the number of its own port, also after a re
   expect(after).toBeGreaterThan(before);
   expect(await heard(before)).toBe(false);
   expect(await heard(after)).toBe(true);
+});
+
+test('200 requests at once right after a key press: the page gets every state and reply in the order they were said', async () => {
+  await record();
+  const asked = studio.page.evaluate(async () => {
+    const seen: string[] = [];
+    const id = window.studioProject.onState(() => seen.push('state'));
+    const all: Promise<unknown>[] = [];
+    await new Promise<void>((go) => {
+      document.addEventListener('keydown', () => go(), { once: true });
+      (window as unknown as { __ready1370: boolean }).__ready1370 = true;
+    }).then(() => {
+      // a request that gives a state and a reply, and one that gives a reply only, in turns
+      for (let i = 0; i < 200; i++) all.push((i % 2 ? window.studioProject.state() : window.studioProject.dismiss()).then(() => seen.push('reply')));
+    });
+    await Promise.all(all);
+    window.studioProject.offState(id);
+    return seen;
+  });
+  await studio.page.waitForFunction(() => (window as unknown as { __ready1370?: boolean }).__ready1370 === true);
+  await studio.page.keyboard.press('Shift');
+  const got = await asked;
+  expect(got).toHaveLength(300);
+  expect(got).toEqual((await said()).map((m) => m.type));
+});
+
+test('no other window and no inner frame gets them, and nothing is sent to a page that is not ours', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'rcfd-f1370-'));
+  const preload = path.join(dir, 'probe.cjs');
+  writeFileSync(preload, `const { ipcRenderer } = require('electron');\nipcRenderer.on('${CHANNEL}', () => ipcRenderer.send('f1370.got', process.isMainFrame));\nipcRenderer.send('f1370.here', process.isMainFrame);\n`);
+  try {
+    // a second window whose own preload script listens on the channel, in its page and in the frame inside it
+    await studio.app.evaluate(async ({ BrowserWindow, ipcMain }, file) => {
+      const g = globalThis as typeof globalThis & { __probe1370?: { id: number; here: boolean[]; got: boolean[] } };
+      const probe = (g.__probe1370 = { id: 0, here: [] as boolean[], got: [] as boolean[] });
+      ipcMain.on('f1370.here', (_e, main: boolean) => probe.here.push(main));
+      ipcMain.on('f1370.got', (_e, main: boolean) => probe.got.push(main));
+      const w = new BrowserWindow({ show: false, webPreferences: { preload: file, sandbox: true, contextIsolation: true, nodeIntegrationInSubFrames: true } });
+      probe.id = w.id;
+      await w.loadURL('data:text/html,<iframe srcdoc="inner"></iframe>');
+    }, preload);
+    const probe = () => studio.app.evaluate(() => (globalThis as typeof globalThis & { __probe1370?: { here: boolean[]; got: boolean[] } }).__probe1370!);
+    // both listen: the page and the frame in it (a script may run once more for the empty page before)
+    await expect.poll(async () => new Set((await probe()).here).size).toBe(2);
+
+    expect(await dismiss()).toEqual(['state', 'reply']);
+    // the control, said after them: it arrives, once, in the main frame; so the ones before it would have
+    await studio.app.evaluate(({ BrowserWindow }, channel) => {
+      const g = globalThis as typeof globalThis & { __probe1370?: { id: number } };
+      BrowserWindow.fromId(g.__probe1370!.id)!.webContents.send(channel, 0, {});
+    }, CHANNEL);
+    await expect.poll(async () => (await probe()).got.length).toBeGreaterThan(0);
+    await studio.page.waitForTimeout(200);
+    expect((await probe()).got).toEqual([true]);
+  } finally {
+    await studio.app.evaluate(({ BrowserWindow }) => {
+      const g = globalThis as typeof globalThis & { __probe1370?: { id: number } };
+      BrowserWindow.fromId(g.__probe1370?.id ?? 0)?.destroy();
+    });
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  // last: the window says it holds another page, and the line is closed instead of answering it
+  await record();
+  await studio.app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]!.webContents.getURL = () => 'https://example.org/';
+  });
+  await studio.page.evaluate(() => void window.studioProject.dismiss());
+  await studio.page.waitForTimeout(500);
+  expect(await said()).toEqual([]);
 });
