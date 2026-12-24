@@ -81,3 +81,41 @@ Done if every row meets its limit. Partial if H2 or H3 is missed and the rest ho
 - The machines of the run itself: a split made before the run cannot know them (ADR 1138). Two shards with equal loads still end at different times.
 - Linux. Its shards build for themselves, so D2 keeps the build time. The file is written there too.
 - The scaling in a full gate with an order run that has the file. The first two sharded gates on `main` after the merge show it.
+
+## Addendum 1: results (2026-12-24)
+
+H1 to H3 were run once, on the 27 gates from 50947089555 to 51116937502 that met the registered condition (108 machines). None of them had been looked at before.
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| H1 | at least 95 % | 103 of 105 pairs, 98.1 % | yes |
+| H2 | at most half | 1.34 % against 4.11 %, a ratio of 0.33; worst gate 3.0 % against 8.4 % | yes |
+| H3 | more than half | 25 of 27 gates | yes |
+| C1 | at most 1 s | not timed on a hosted machine: the step gains one `mkdir`, two `date` and one `echo` | not measured |
+| U1 to U6 | as stated | as stated | yes |
+| G1 | the file in both artifacts of a hosted run | **no result**: run 51492694138 stopped at the `fmt` step, before clippy | **no** |
+| A1 | pass; 0 bytes | 591 run, OK, 11 skipped; no existing test file has a diff | yes |
+
+**G1.** `cargo fmt -p rcfd-api` failed with "The filename or extension is too long. (os error 206)". cargo puts the root files of all targets of a package on one command line, and `rcfd-api` has 500 test files at this branch's base. This branch changes no Rust file and not that step. The lead's gate 51486110025 stopped in the same place on all four Windows shards. One hosted run was allowed, and it was used; the branch it ran on is deleted.
+
+**In place of G1**, with no limit: the committed `read_order_dir` was run on a copy of the artifacts of 51458735494. As they are, it says `not scaled`. With the API's clippy seconds written into the copy, it says `scaled to the slowest clippy step, 171 s (clippy steps [165, 155, 171, 140])`. U6 runs the text of the step itself in bash.
+
+**The two gates that got worse** were 50990217919 (1.5 % to 1.8 %) and 51116937502 (0.4 % to 1.4 %). Their machines were nearly equal, so the error of the measure was larger than what it corrects.
+
+**Mutations.** M1 was caught by U1, U2 and U5; M2 by U1, U2 and U5; M3 by U3; M4 by U5; M5 by U6. The unchanged copy passed. M1 is committed. All 569 mutation patches of the repository apply.
+
+**Deviations.** The first version of the code replaced the lines that the committed mutation of F-1201 changes, so that patch no longer applied. The code was moved beside them; U1 to U6, the mutations and A1 were run again on the final code. H1 to H3 deal with `shard_split` and the clippy times directly, not through `read_order_dir`.
+
+**Not run.** `docs_site` and any local cargo command.
+
+Size (agent), actual: partial; 0; 0; 0; about 200000
+
+Decision by the registered rule: **partial**, because G1 has no result. Every other row that was measured meets its limit.
+
+## For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1459, 2026-12-24, partial: the gate's clippy step, the same work on every shard, writes its seconds to `gate-out/clippy_seconds.txt`, and `gate_test.py --order-dir` scales an order run's times by them where the shards have no build time. On 27 finished Windows gates not looked at before, it orders 103 of 105 pairs of machines that differ by 10 % or more, and the longest shard is 1.3 % above the even share on average instead of 4.1 %. It costs a shard nothing but the writing of the file.
+
+> Gap: no hosted run has recorded the clippy seconds yet: the one allowed run stopped at the fmt step (os error 206 for rcfd-api on Windows, which stops every Windows gate at present). Wanted: a sharded gate whose artifacts all hold `clippy_seconds.txt`, equal to the step's time to 2 s, and a later gate whose log says `scaled to the slowest clippy step`.
