@@ -110,3 +110,30 @@ Tried on the shared machine and not taken: one shader per task without three's p
 MU4, for T7: what the compilation uses is disposed of at once.
 
 **A correction to the size**: heavy runs 2, further registrations 1.
+
+## Amendment 2 (2026-12-24, before the third hosted run)
+
+**The second run, as it came out.** Hosted run 51481230838 on 417693efe, 6 jobs, 10 passes of each copy in turns:
+
+| job | processor | median ms, base to branch | ratio | field empty | plots empty |
+|---|---|---|---|---|---|
+| 1 | EPYC 9V45 | 62.0 to 20.2 | 0.326 | -17 ms | +37 ms |
+| 2 | EPYC 7763 | 154.7 to 31.4 | 0.203 | -47 ms | +75 ms |
+| 3 | EPYC 9V74 | 68.7 to 21.8 | 0.318 | -22 ms | +40 ms |
+| 4 | EPYC 9V45 | 70.8 to 23.4 | 0.331 | -39 ms | +55 ms |
+| 5 | EPYC 9V45 | 60.8 to 20.4 | 0.336 | +1 ms | +37 ms |
+| 6 | Xeon 8573C | 93.5 to 31.4 | 0.336 | -80 ms | +77 ms |
+
+T1 and T5 are met in every job, and the spec passes in 6 of 6. **Three faults of the measurement were seen in it**, and they are why there is a third run:
+
+1. The base went first in every job, so the job's cold first launch was always the base's. The largest values of the two copies, and T8 (base 149 to 549 ms, branch none), compare a cold launch with a warm one. T8 is not taken from this run.
+2. The spec ran after 20 launches on the same machine. T2 is to be shown on a fresh one.
+3. The time to the small run drawn, as the script saw it, was 1040 to 1080 ms in many branch passes of jobs 1, 3 and 5, against about 750 ms in the base and 680 to 735 ms in the other branch passes. Playwright asks at growing intervals, which can make such steps; it is not shown that this is the reason.
+
+**The third run**, once, on the same code: in each of 6 fresh jobs the unedited spec first, then 10 passes of each copy in turns, the base first in jobs 1 to 3 and the branch first in jobs 4 to 6. T1, T2, T4 and T5 as registered. T8 as registered, with the first launch of each copy left out, and the first launches reported. And
+
+| check | limit | source | estimate | margin | kind |
+|---|---|---|---|---|---|
+| T9: from the click on the tab to the small run drawn, as the page itself sees it in its frames, branch median minus base median, every job | at most 150 ms (`LONG_FRAME_LIMIT_MS`) | this amendment | -50 ms | 200 ms | code verification |
+
+**A correction to the size**: heavy runs 3, further registrations 2.
