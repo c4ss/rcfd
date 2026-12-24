@@ -415,12 +415,21 @@ fn prepare(g: &Grid, mut u: VectorField, steps: usize, dt: f64) -> VectorField {
     u
 }
 
+/// The larger of two values; one that is not a number counts as infinite (ADR 1486 amendment 1).
+fn worst(a: f64, b: f64) -> f64 {
+    if b.is_nan() {
+        f64::INFINITY
+    } else {
+        a.max(b)
+    }
+}
+
 /// Largest relative difference of a start's shell spectrum from the tU0/M = 42 data (S1).
 fn off_data(g: &Grid, a: &Modes) -> f64 {
     let e = shells(g, a);
     (1..=g.top)
         .map(|n| (e[n] / e_cbc(0, n as f64 * K0) - 1.0).abs())
-        .fold(0.0, f64::max)
+        .fold(0.0, worst)
 }
 
 fn start(c: Cond, seed: u64) -> VectorField {
@@ -527,7 +536,7 @@ fn s1_s2_starts_have_the_data_spectrum_and_are_solenoidal() {
             if (1..=g.top).contains(&shell(m)) {
                 let dot = |f: fn(C) -> f64| (0..3).map(|k| m[k] as f64 * f(a[k][p])).sum::<f64>();
                 let amp: f64 = (0..3).map(|k| a[k][p].0.powi(2) + a[k][p].1.powi(2)).sum();
-                s2 = s2.max(dot(|v| v.0).hypot(dot(|v| v.1)) / (m2(m) as f64 * amp).sqrt());
+                s2 = worst(s2, dot(|v| v.0).hypot(dot(|v| v.1)) / (m2(m) as f64 * amp).sqrt());
             }
         }
         println!("{}: S1 {s1:.3e}, S2 {s2:.3e} (limits 1e-12)", c.name);
