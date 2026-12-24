@@ -3,7 +3,7 @@
 Does what `cargo fmt -p <crate> -- --check` does, in batches. `cargo fmt` hands every target file of the crate to one
 rustfmt process by its absolute path; for rcfd-fem (more than 370 test files) that command line is longer than Windows
 allows ("The filename or extension is too long", os error 206), so the check could not run there (found at the merge of
-F-672, 2026-11-19). The files are the roots of the crate's targets, as cargo finds them without a manifest entry:
+F-672, 2026-11-19; rcfd-api in the gate itself with 498 test files, F-1371, 2026-12-24). The files are the roots of the crate's targets, as cargo finds them without a manifest entry:
 build.rs, src/lib.rs, src/main.rs, src/bin/*.rs, and the .rs files of tests, benches and examples; rustfmt follows the
 modules from each root. The edition is the workspace's.
 """

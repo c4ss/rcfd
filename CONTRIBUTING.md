@@ -21,7 +21,8 @@ for a non-trivial algorithm, say so in the PR.
 
 Run these commands:
 
-* `cargo fmt --all`
+* `cargo fmt --all`. On Windows its command line is too long (os error 206): format the files you changed with
+  `rustfmt --edition 2021 <files>` and check a crate with `python scripts/fmt_check.py <crate>`.
 * `cargo clippy --workspace --all-targets -- -D warnings`
 * `cargo test --workspace --release --lib --bins` (what CI runs)
 * `cargo test --release -p <crate>` for each crate you changed, to run its integration tests

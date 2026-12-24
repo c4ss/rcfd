@@ -554,7 +554,8 @@ For a merge of one ADR's branch, the lead runs `python scripts/push_main.py --ru
 and before the push (without `--run` it prints the plan and runs nothing). The script is the one list of what is checked per
 merge. It always runs these five checks:
 
-1. `cargo fmt -p <package> -- --check` for each package the merge touches, then
+1. `python scripts/fmt_check.py <package>` for each package the merge touches (`cargo fmt -p <package> -- --check` in batches,
+   as Windows refuses the command line of a crate with some 500 test files, ADR 1461), then
    `cargo clippy -p <packages> --all-targets -- -D warnings`.
 2. The ADR's own registered tests: `python scripts/adr_test_index.py --adr <NNNN>` prints the cargo commands. Add the tests the
    ADR names that the index does not map.
