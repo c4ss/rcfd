@@ -80,3 +80,97 @@ Also recorded: 20 steps with a band of 1e-7 Pa and no switch B, which ended each
 ## Amendment 2 (2026-12-24): G1 prints the worst cells
 
 The first run of G1 printed the first six cells by number, which show a cycle of two re-linearisations but no cell that is held, so it cannot decide the guess. The record now prints the four cells with the largest difference and the number of held cells. G1's rule is unchanged. The runs with the band of 1e-7 Pa stand.
+
+## Addendum 1 (2026-12-24): results
+
+All runs on the local Windows machine, release, 2 threads.
+
+| Row | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| C1 | 60, 60, 60; share 1 | 60, 60, 60 with 2.5611e-7, 2.5619e-7, 2.5621e-7; 16 cells above the tolerance in each, all 16 in the band and free | yes |
+| C2 | `<= 1e-6` | 2.6e-9, 2.2e-9, 2.2e-9 | yes |
+| C3 | `<= 1e-6` | 0 in all three | yes |
+| C4 | 0.5 to 1.01 | 0.975, 0.990, 0.641 at 1e-4, 1e-5, 1e-6 Pa | yes |
+| C5 | fewer than 60; `<= 1e-9` | **33, 18, 16** with 4.8e-10, 4.7e-10, 6.4e-10 | yes |
+| C6 | equal | base and tip equal after both steps, without AMG (`55a8a97763d7de57`, `769d830c5e5d7d2a`) and with it (`98affcedc07096ec`, `4cc59218330af15e`) | yes |
+| R1 | 0 failed | rcfd-fv `--lib` 119, the four named files 11, `baseline_hashes` 3 passed; 0 failed | yes |
+| Q | clean | rustfmt, clippy with `-D warnings`, `docs_site` clean; all 609 mutation patches apply; `process_report.py --check` names only `docs/adr/index.md`, which the lead generates | yes |
+
+### The cells
+
+The 16 cells lie in the row at the outer wall, in the first columns behind the inlet, not at the throat. All have the nuclei's vapour fraction, 4.187036e-4, and the bounds 0 and 1.0. The five largest differences of the last corrector, sources as vapour-fraction changes per step:
+
+| Cell | Column, row | p - p_sat, Pa | Linearised | Exact |
+| --- | --- | --- | --- | --- |
+| 6557 | 2, 19 | -2.6385e-4 | 2.7082e-7 | 5.2703e-7 |
+| 6558 | 3, 19 | -2.8226e-4 | 2.8972e-7 | 5.4511e-7 |
+| 6556 | 1, 19 | -2.8453e-4 | 2.9205e-7 | 5.4730e-7 |
+| 6559 | 4, 19 | -3.1013e-4 | 3.1833e-7 | 5.7140e-7 |
+| 6560 | 5, 19 | -3.4669e-4 | 3.5585e-7 | 6.0416e-7 |
+
+The derivation holds: the cells rest at `x = 0.26` to `0.35`, next to the `1/4` where the difference is largest, and `A/4` is 2.566e-7. The coupling cannot end there, since the pressure is at rest and the comparison is with another law than the one solved. Why these wall cells reach saturation at all was not looked into. They lie on a straight wall behind a uniform inlet with a no-slip wall; F-1226's side planes were not switched.
+
+### The switches
+
+| Switch, one at a time | Re-linearisations of step 2 | Last difference |
+| --- | --- | --- |
+| none | 60, 60, 60 | 2.56e-7 |
+| `tol_rel` 1e-14 | 60, 60, 60 | 2.56e-7, the same digits |
+| AMG on (ADR 1482) | 60, 60, 60 | 2.56e-7 |
+| band 1e-4 Pa | 60, 60, 60 | 7.9e-8 |
+| band 1e-5 Pa | 60, 60, 60 | 2.5e-8 |
+| band 1e-6 Pa | 60, 18, 16 | 5.2e-9 |
+| band 1e-7 and 1e-8 Pa | 33, 18, 16 | below 1e-9 |
+| comparison with the line (switch B) | 33, 18, 16 | below 1e-9 |
+
+The linear solver and the AMG are not the cause. **One statement of the registration was wrong**: it said that the band would have to be under 1.5e-8 Pa. `A/4` is an upper limit. Under the square root these cells need only about 7e-5 Pa, so they leave a band of 1e-7 Pa, and nothing rests in it. The worry about the linear solver's error at 1e-8 Pa did not come true at step 2.
+
+Switch B changes the state after step 2 by at most 6.2e-4 Pa in p and 5.6e-12 in alpha, after 20 steps by 1.8e-4 Pa and 1.8e-9. A step takes 0.27 to 0.9 s in place of 0.43 to 1.0 s, step 15 (2.2 to 2.4 s) apart.
+
+### 20 steps, and a second cause (G1)
+
+The default ends at the cap in every corrector of steps 2 to 20. With switch B 18 of 20 steps end below the tolerance; steps 5 and 15 do not. With a band of 1e-7 Pa step 4 also misses in one corrector, by little (1.45e-9). So switch B is the more reliable of the two here.
+
+**G1: the guess holds.** In steps 5 and 15 the loop is in a cycle of two re-linearisations, and in each one cell drives it: cell 5614 (column 94, row 16) and cell 1087 (column 52, row 3).
+
+| Cell 1087, step 15 | p - p_sat, Pa | Linearised | Exact | Held |
+| --- | --- | --- | --- | --- |
+| even | -63.5 | -4.069e-5, clipped to the lower bound | 3.334e-4 | no |
+| odd | 1.59 | -8.35e-6 | -4.069e-5 | yes |
+
+Held at its bound, the cell has slope 0, and its pressure falls far below saturation. Free, it is linearised as evaporating, and its pressure rises above saturation, where it is at its bound again. The other 28 to 34 cells above the tolerance follow it. This is what ADR 0056 supposed for N5; N5's own case was not run here. Its remedy, an active set, is not built.
+
+### Neighbours
+
+The cause does not lead to F-1226 or F-1228. Both stalls are in the source's linearisation and its stopping test, in `CavIter` of `vof.rs`. None of their files was changed.
+
+### Documentation
+
+The advice on `amg_pressure = false`, with the numbers of ADR 1482, is in `docs/case-schema.md` under the cavitation settings and at the field itself. **A case file cannot follow it**: `rcfd-api` switches AMG on above 2000 cells and has no key for it (question 2). The same section said that the coupling goes to 1e-10; the code has 1e-9, and the text is corrected.
+
+### Mutations
+
+MA: C5. MB: the test far from the band, and C5. MC: C4. All caught in their first run. MA is committed beside the test.
+
+### Deviations and what was not run
+
+Amendments 1 and 2 add G1 and print its worst cells. The `amg_pressure = true` switch is taken from ADR 1482's run, as registered. Not run: other cavitation numbers, meshes or time steps, more than 20 steps, and N5's own case.
+
+Size (agent), actual: done; 0; 0; 2; 76258
+
+**Decision by the rule: done.** C1 to C6, R1 and Q are met and MA to MC are caught. The acceptance asks for the proof or the run; both are there.
+
+## Open questions for the maintainer
+
+1. Should `cavitation_band_law` become the default? (a) Not yet: decide it with the active set of the follow-up, so that results with cavitation change once. (b) Now. **Recommendation: (a).** Until then it is an opt-in that saves up to about 40 % of a step here.
+2. Should a case file be able to switch the AMG of the VOF solver off? (a) Yes, one optional key whose default is today's rule (on above 2000 cells). (b) No, wait for the repair in F-1386. **Recommendation: (a)** if cavitating cases are to be run from files before F-1386 is in, otherwise (b).
+
+## For the lead: roadmap entries
+
+Status proposed: done.
+
+> Note: "ADR 1493, 2026-12-24, done: the coupling cannot end at step 2 of the wedge venturi, because the end is asked of a law that is not the one solved. Within 1e-3 Pa of saturation the source is a straight line in place of the square root; 16 cells at the wall behind the inlet settle there, and their difference, at most a quarter of the change at the edge of the band (2.57e-7), stays however often the source is linearised (closed form met to 3e-9). Two opt-ins, defaults keep their bits: cavitation_band_law compares with the straight line inside the band, and the three correctors then end after 33, 18 and 16 re-linearisations; cavitation_band sets the width, and 1e-7 Pa gives the same ends against the square root itself. A second cause stays at 2 of 20 steps: one collapsing cell at the throat alternates between its lower bound and free evaporation (3e-5), as ADR 0056 supposed for N5."
+
+> Follow-up: "A collapsing cell no longer alternates between its bound and evaporation in the cavitation coupling", deps F-1387. Acceptance: "On ADR 1493's wedge venturi without AMG and with cavitation_band_law on, every corrector of the first 20 steps ends at or below 1e-9 in fewer than 60 re-linearisations, those of steps 5 and 15 included, where one cell alternates between its lower bound and evaporation now; the known miss N5 of ADR 0056 is run again and its worst step recorded against 1e-6; it is an opt-in with the defaults bit-identical; every limit not stated here is registered in the ADR before the run."
+
+The check of the proposal needs F-1387 in the roadmap, which this branch does not have. There the command ends with `unknown-item`, as it must. Its form was checked with the script's own `check_shape`, and it applies to a scratch copy of the roadmap with the item added. The lead has to set `base` to a commit whose roadmap has F-1387.
