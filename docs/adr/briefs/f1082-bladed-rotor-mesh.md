@@ -6,7 +6,7 @@ ADR: 1489
 Rules version: 7
 Model: Claude Opus 5.6
 Issued: 2026-12-24
-Size (lead): not given; not given; not given; not given; 168315
+Size (lead): not given; not given; not given; not given; 151081
 
 The lead gave this work as a message, not as a file; the agent filed it here. The reading list is the agent's and holds the documents; the agent also read parts of `crates/rcfd-workspace/src/build.rs`, `build/fan.rs`, `meshes.rs`, `crates/rcfd-mesh/src/fan.rs`, `fan_mesh.rs`, `sliding_periodic.rs`, `crates/rcfd-api/src/mesh_interfaces.rs`, `crates/rcfd-io/src/openfoam.rs` and of the tests of F-1069, F-1092 and F-1158, and the bullets on this item in ADR 0942.
 

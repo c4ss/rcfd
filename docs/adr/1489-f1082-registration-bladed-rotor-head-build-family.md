@@ -127,3 +127,7 @@ In that run every row that ran was met. EQ and EI did not get to a run: the test
 **A miss of row X and of Z that was not foreseen:** `crates/rcfd-mesh/tests/fan.rs` did not compile, because it matches the members of `SectionFamily` without a wildcard and D3 added one. That test is not edited. D3 is changed: `SectionFamily` keeps its two members and `rcfd_mesh::fan` is as on the base. The passage mesher has a second entry inside the crate, `build_plate_sector_mesh`, which takes the plate for the section's sides; `build_sector_mesh_with` is the same function without it. So the enum and the two matches changed in `rcfd-post` and `rcfd-api` are taken back, and those crates are now unchanged.
 
 The points of the plate are computed as before, so the numbers of the runs should not change. All nine tests, the four mutations, K1, X and Z are run again on this code.
+
+## Amendment 4 (2026-12-24, before the hosted runs)
+
+From 12:20 on this day tests run on hosted machines only, by the maintainer's decision. On this machine the code of amendment 3 had run: all nine tests and the unit tests, all met and every printed number equal to those of the runs before it, and MU1 and MU2, both caught. **Cut off**: MU3 in its build, and MU4, K1 and X, which had not started. The runs of these rows on the code before amendment 3 are complete and are given in the addendum as such; MU1 to MU4, K1, X and K are run on the hosted Windows runner, on this branch merged with 9f405c31f of `lead-batch20-1223`. The lists of tests and the limits are the same.
