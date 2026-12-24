@@ -194,3 +194,22 @@ Status proposed: done.
 > Follow-up: "The pressure hierarchy leaves out cells whose diagonal outweighs their connections", deps F-1227, F-1185. Acceptance: "On ADR 1482's wedge venturi with amg_pressure = true, step 2 takes at most twice the time of the same step with amg_pressure = false, both on the same hosted runner, and the stored entries of all levels together are at most 3 times those of the first level; the pressure agrees with the run without AMG to a relative 1e-8; it is an opt-in, or every default result keeps its bits (baseline_hashes unedited); every limit not stated here is registered in the ADR before the run."
 
 > Follow-up: "Why the cavitation coupling stops at its cap on the wedge venturi", deps F-1227. Acceptance: "On ADR 1482's wedge venturi, step 2, the cells that hold the difference between the linearised and the exact source at 2.6e-7 are named with their pressure, source and bounds, and the cause is shown by a run in which each corrector ends below the tolerance of 1e-9 in fewer than 60 re-linearisations, or by a proof that the present linearisation cannot; the defaults keep their bits; every limit not stated here is registered in the ADR before the run."
+
+## Amendment 5 (2026-12-24): K1 also asks that the set-up holds the time the second solve saves
+
+Written before the assertion and before any run of it. Nothing above is changed; no limit moves; the present assertions of K1 stay.
+
+In run 51606583816 (pull request 60, shard 5, windows-latest) mutation MA was **not caught**: K1 passed with it. MA stops the set-up clock before
+the hierarchy is fetched, so both set-up times leave out the build. K1 asks only that the second is above 0 and at most half of the
+first; two times that both lack the build can meet that by chance. The passing run printed no times, so this is a reading.
+
+Both solves start from the same field and give the same bits, so the second saves only the build of the hierarchy, and a right clock books
+that in `setup`. With `saved = (setup1 + iterate1) - (setup2 + iterate2)`:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| K1b | `setup1 - setup2` against `saved` in K1 | at least 0.5 of it | halfway between the right clock (1) and MA (0) | 1 | 2 | code verification |
+| K1c | one job on windows-latest, K1 run 10 times without MA and 10 times with it, all 20 counted | without MA: K1 passes 10 of 10; with MA: K1b's condition is missed 10 of 10 | this amendment | 10 and 10 | exact | solution verification |
+
+K1 prints both set-up times, both iteration times and the share, before any assertion. K1b stands before the older ratio, so that
+a failure names it. If K1c is missed, 0.5 is not moved: K1b is replaced by a check that measures no time, by a further amendment.
