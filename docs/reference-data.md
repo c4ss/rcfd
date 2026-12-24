@@ -2941,3 +2941,12 @@ Recorded 2026-12-24 for ADR 1510. Derived there from the equations of motion; no
 |---|---|---|
 | Amplitude over static amplitude at `w^2 = q lambda_1` | derived, ADR 1510 | `sum_r s_r/(1 - q lambda_1/lambda_r) + s_res`; for one mode 1.010101 at `q` = 1/100 and 1.002506 at 1/400; used by `si_fan_below_resonance_f1210` |
 | Effect of a damping ratio of 0.01 on it | derived, ADR 1510 | -2.04e-6 at `q` = 1/100, -5.0e-7 at 1/400 |
+
+## F-1213 The random root moment of a cantilever strip (ADR 1513)
+
+Recorded 2026-12-24 for ADR 1513. Derived there; the integrals `I_k` are those of ADR 0477.
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Spectral moments of a result with the modal value `s` under a flat force spectrum on `[0, 10 f_1]` | derived, ADR 1513 K1 | `m_k = G f_1^(k+1) (s phi^T F)^2 I_k(10)/lambda^2`; used by `sa_shells_random_stress_f1213` |
+| Root mean square moment per width at `x = 1/64` m of the Euler-Bernoulli strip (`L = 1`, `b = 0.125`, `t = 0.01` m, `E = 2e11`, `nu = 0`, `rho = 7850`), tip force 1 N, `G = 1`, `zeta = 0.02` | derived, ADR 1513 K2 | 159.3546925 N m/m |

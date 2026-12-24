@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --test sa_shells_random_stress_f1213
+diff --git a/crates/rcfd-fem/src/random.rs b/crates/rcfd-fem/src/random.rs
+index fd54f4a67..a18c6a88f 100644
+--- a/crates/rcfd-fem/src/random.rs
++++ b/crates/rcfd-fem/src/random.rs
+@@ -1357,7 +1357,7 @@ impl RandomSolver {
+             .residual
+             .iter()
+             .map(|x| match x {
+-                Some(x) => resultants(x),
++                Some(x) => Ok(vec![0.0 * x[0]; no]),
+                 None => Ok(vec![0.0; no]),
+             })
+             .collect::<Result<_>>()?;

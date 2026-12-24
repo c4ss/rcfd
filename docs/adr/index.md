@@ -332,7 +332,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1505](1505-f1397-registration-a-key-for-the-time-term-of-periodic-faces.md) | F-1397 registration: a case key for the old-difference term of periodic faces | REGISTERED | 2026-12-24 | 2 | F-1397 | todo |
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | todo |
 
-## Structural solver (422)
+## Structural solver (423)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -758,6 +758,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1389](1389-f678-registration-consistent-mass-of-warping-sections-with-a-shear-centre-offset.md) | F-678 registration: consistent mass of warping sections with a shear-centre offset | REGISTERED | 2026-12-23 | 1 | F-678 | done |
 | [1391](1391-f798-registration-hinged-cylindrical-roof-of-thickness-6-35-through-its-snap-back.md) | F-798 registration: the hinged cylindrical roof of thickness 6.35 through its snap-back | REGISTERED | 2026-12-23 | 3 | F-798 | partial |
 | [1510](1510-f1210-registration-the-fan-blade-below-resonance-against-the-modal-amplification.md) | F-1210 registration: the response of the fan blade below resonance against the modal amplification | REGISTERED | 2026-12-24 | 1 | F-1210 | todo |
+| [1513](1513-f1213-registration-the-random-stress-of-shells-by-their-resultants.md) | F-1213 registration: the random stress of shells by their resultants | REGISTERED | 2026-12-24 | 2 | F-1213 | todo |
 
 ## Parallel and GPU (3)
 
