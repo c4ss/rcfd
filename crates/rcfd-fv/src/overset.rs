@@ -945,9 +945,9 @@ fn own_frame_start(
     conn_old: &Connectivity,
     u_old: &[Vec3],
     c: usize,
+    undetermined: &mut usize,
     st: &rcfd_mesh::overset::Stencil,
     interpolant: Vec3,
-    undetermined: &mut usize,
 ) -> Vec3 {
     if conn_old.kind[c] != CellKind::Hole {
         return u_old[c];
@@ -1626,7 +1626,7 @@ impl OversetSolver {
                     q += w * self.p.values[k];
                 }
                 if self.own_frame_start {
-                    v = own_frame_start(&old, &conn_old, &u_old, *c, stn, v, &mut self.own_frame_undetermined);
+                    v = own_frame_start(&old, &conn_old, &u_old, *c, &mut self.own_frame_undetermined, stn, v);
                 }
                 if let Some(e) = &self.exact_parts {
                     if (*c < nb && e.start_background) || (*c >= nb && e.start_component) {
@@ -2702,7 +2702,7 @@ mod tests {
                 weights: vec![1.0],
             };
             let mut n = 0;
-            let v = own_frame_start(&g, &conn, &u, 0, &st, u[donor], &mut n);
+            let v = own_frame_start(&g, &conn, &u, 0, &mut n, &st, u[donor]);
             assert_eq!(n, count, "{layers} layers");
             let want = if count == 1 { u[donor] } else { u[0] };
             let e = vec3::norm(vec3::sub(v, want));
