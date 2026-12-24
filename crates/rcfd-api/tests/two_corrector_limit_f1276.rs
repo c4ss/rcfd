@@ -118,6 +118,7 @@ fn r1_a_lag_that_grows_during_the_run_is_warned_of() {
     );
     assert!(before < 1.3);
     assert_eq!(w.len(), 1);
+    assert!(w[0].0 < 30, "amendment 2");
     assert!(speed(&s) <= 4.0, "the warning comes before the growth");
     let e = &w[0].1;
     assert_eq!(e["path"], "solver.n_correctors");

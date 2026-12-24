@@ -4029,11 +4029,11 @@ impl Simulation {
         self.lag_watch_solver().is_some()
     }
 
-    /// Largest Courant number of the last step while the watch of SV301 may look inside a step (F-1276, ADR 1455 E2): where SV301
+    /// Largest Courant number of the last step, relative to a sliding mesh, while the watch of SV301 may look inside a step (F-1276, ADR 1455 E2): where SV301
     /// applies, but not with `[mesh.overset]`, whose lag check looks at one corrector only.
     pub fn lag_look_courant(&self) -> Option<f64> {
         let s = self.lag_watch_solver().filter(|_| self.overset.is_none())?;
-        s.history.last().map(|h| h.courant)
+        s.lag_courant()
     }
 
     /// [`step`](Self::step) with the pressure-lag estimate made inside it by `iterations` power iterations, on the matrices of the
