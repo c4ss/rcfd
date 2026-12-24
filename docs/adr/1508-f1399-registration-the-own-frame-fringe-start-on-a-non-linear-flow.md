@@ -202,3 +202,7 @@ The registered tests stay as ignored records. Corrected checks:
 | B6d | silent case | unit test of `own_frame_start` for a cell that was a hole, one donor: box of 3 x 3 x 1 cells, count and value; box of 3 x 3 x 3 cells, linear field, count and error | 1 and the interpolant unchanged; 0 and <= 1e-12 | the definition; tolerance table, rounding only | exact; 1e-15 | - | code verification |
 
 M1 and M2 must fail B3c (M2: B3c or B1 row 1), M4 must fail B6d.
+
+# Amendment 3 (2026-12-24, before the corrected run of B6c)
+
+Amendment 2 says that `prepare` refuses G1. It is `OversetSolver::new`, with the same message. The first run of B6c failed for that reason: the solver was never built, and the test expected it to be. B6c now reads: G1 is refused by `OversetSolver::new`, with the cell and its place. Its first form is not kept as a test, since it asked for the same refusal in the wrong function.
