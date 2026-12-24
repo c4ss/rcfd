@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cavitation_stall_f1387 c5_with_the_law_of_the_band_each_corrector_ends
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index 61a2061a0..f688084ac 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -915,7 +915,7 @@ impl CavIter {
+     fn s_target(&self, c: usize, p: f64) -> f64 {
+         let s = self.s_true(c, p);
+         let d = p - self.cv.p_sat;
+-        if !self.band_law || d.abs() >= self.band || self.held(c, s) {
++        if d.abs() >= 0.0 || !self.band_law || d.abs() >= self.band || self.held(c, s) {
+             return s;
+         }
+         let d_eff = if d > 0.0 { self.band } else { -self.band };

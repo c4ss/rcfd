@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_iteration_f1376 n1_
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 6d88faa64..60807f2d6 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1110,7 +1110,7 @@ impl SimpleSolver {
+             } else {
+                 // F-1376 (ADR 1467 D4): one CSR and ILU(0) for the components whose matrices have the same bits
+                 let (_, csr, ilu) = match factored.take() {
+-                    Some(kept) if crate::pressure::same_ldu(&kept.0, &sys.a) => factored.insert(kept),
++                    Some(kept) if true || crate::pressure::same_ldu(&kept.0, &sys.a) => factored.insert(kept),
+                     _ => {
+                         self.momentum_builds += 1;
+                         let csr = sys.a.to_csr();

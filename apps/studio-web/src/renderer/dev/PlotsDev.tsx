@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { dispatch, watchEvents, watchServiceState } from '../actions/index.js';
 import type { ServiceState } from '../../shared/service.js';
+import { endWord } from '../../shared/ends.js';
 import { MonitorPlot, ResidualPlot, runKey, useRunFeed, type RunRef } from '../plots/index.js';
 import { pictogramOf } from '../plots/words.js';
 import { Button, Select, STATE_WORD, StateMark, StatePictogram, TextField } from '../ui/index.js';
@@ -18,6 +19,7 @@ import './plots-dev.css';
 interface SessionRow {
   readonly session: string;
   readonly state: string;
+  readonly diverged?: boolean;
 }
 
 function query(): URLSearchParams {
@@ -104,7 +106,7 @@ export default function PlotsDev() {
           aria-label="Session"
           className="plots-dev-session"
           placeholder={sessions.length ? 'Pick a session' : 'No sessions'}
-          options={sessions.map((r) => ({ id: r.session, label: `${r.session} · ${r.state}`, lead: <StatePictogram state={pictogramOf({ session: r.session, state: r.state })} size={12} /> }))}
+          options={sessions.map((r) => ({ id: r.session, label: `${r.session} · ${endWord(r)}`, lead: <StatePictogram state={pictogramOf({ session: r.session, state: r.state })} size={12} /> }))}
           selected={s}
           onChange={setSelected}
           isDisabled={!connected}
@@ -135,7 +137,7 @@ export default function PlotsDev() {
       {s && run ? (
         <section className="plots-dev-panel" aria-label={`Plots of session ${s}`} data-run={runKey(run)}>
           <div className="plots-dev-state">
-            <StateMark state={pictogramOf(view.status)} label={`${STATE_WORD[pictogramOf(view.status)]} · ${view.status?.state ?? 'reading'}`} />
+            <StateMark state={pictogramOf(view.status)} label={`${STATE_WORD[pictogramOf(view.status)]} · ${view.status?.diverged ? 'diverged' : (view.status?.state ?? 'reading')}`} />
             {view.status?.simulation?.iteration !== undefined && (
               <span>
                 iteration{' '}

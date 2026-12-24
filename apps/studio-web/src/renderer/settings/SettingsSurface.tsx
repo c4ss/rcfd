@@ -84,6 +84,8 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
   const [tree, setTree] = useState<unknown>(null);
   const [loadError, setLoadError] = useState<{ message: string; code: unknown } | null>(null);
   const [runState, setRunState] = useState<string | undefined>(undefined);
+  // F-1367 (ADR 1451): ", diverged: <the engine's message>" for a session whose run diverged
+  const [divergedWhy, setDivergedWhy] = useState('');
   const [selected, setSelected] = useState<string>(SET_ID);
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
@@ -113,8 +115,10 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
       setLoadError({ message: t.error.message, code: t.error.code });
     }
     if (s.ok) {
-      const st = (s.result as { state?: unknown }).state;
+      const answer = s.result as { state?: unknown; error?: unknown; diverged?: unknown };
+      const st = answer.state;
       setRunState(typeof st === 'string' ? st : undefined);
+      setDivergedWhy(answer.diverged === true ? `, diverged: ${String(answer.error)}` : '');
     }
   }, [session]);
 
@@ -465,7 +469,7 @@ export function SettingsSurface({ model, session, address, settingsEpoch, stateE
             </h2>
             <dl className="st-facts">
               <dt>Run state</dt>
-              <dd data-words="data">{runState ?? 'unknown'}</dd>
+              <dd data-words="data">{`${runState ?? 'unknown'}${divergedWhy}`}</dd>
               <dt>Keys set</dt>
               <dd>
                 <span data-words="data">{setList.length}</span> of <span data-words="data">{model.leaves.length}</span> in the schema

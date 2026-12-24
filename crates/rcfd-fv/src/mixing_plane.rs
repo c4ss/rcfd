@@ -645,6 +645,38 @@ impl MixingPlane {
         Ok(out)
     }
 
+    /// The band states of `donor` with the force of the step between its area and that of `recv`: a wall of area `A' - A`
+    /// under the mixed-out pressure `p_m` on the donor's own area adds `p_m (A' - A)` to the normal momentum (F-1206,
+    /// ADR 1483 DR4). [`Self::pass_gas`] needs it where the two sides are polygons with other numbers of sides, because `p` is
+    /// absolute and the force of a band holds `p A`. Mass, angular and radial momentum and total enthalpy are unchanged.
+    pub fn step_force(
+        &self,
+        bands: &[GasBandState],
+        donor: &[ReceiverFace],
+        recv: &[ReceiverFace],
+        heat_ratio: f64,
+    ) -> Result<Vec<GasBandState>> {
+        let mixed = self.pass_gas(bands, donor, heat_ratio)?;
+        let mut pressure = vec![0.0; bands.len()];
+        for q in &mixed {
+            pressure[q.band] = q.p;
+        }
+        let mut area = vec![0.0; bands.len()];
+        for f in recv {
+            if let Some(b) = self.band_of(f.x) {
+                area[b] += vec3::dot(f.s, bands[b].normal);
+            }
+        }
+        Ok(bands
+            .iter()
+            .enumerate()
+            .map(|(b, st)| GasBandState {
+                momentum: st.momentum + pressure[b] * (area[b] - st.area),
+                ..*st
+            })
+            .collect())
+    }
+
     /// Downstream-velocity constraint (ADR 1108 D3): the subsonic inlet condition of Chima 1998, eq. (3), about the
     /// mixed-out state `avg` of the receiving face `face` (band normal `normal`). The swirl and radial velocity of the
     /// average are imposed; density, normal velocity and pressure take the upstream-running characteristic `C5` of the

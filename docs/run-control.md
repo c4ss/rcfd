@@ -112,15 +112,19 @@ within one launch) and `wall_s`. Events:
 - `snapshot`: `path`, `index`, `time` (a numbered result file, see Output policy)
 - `warning`: `message` (for example a run that cannot be checkpointed). A setup-rule warning also has `rule` (id), `path` and
   `category` (including the computed rule `SV301` of ADR 0156, the pre-run pressure-lag estimate, emitted right after
-  `start`). A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
+  `start`, and `SV305` of ADR 1385, emitted there or, if only the state at the end shows it, just before `finish` with `fix`).
+  A pressure-lag warning of PISO/PIMPLE (ADR 0077, `solver.pressure_lag_check = "warn"`) also has
   `kind = "pressure_lag"`, `step`, `rho`, `cell`, `position`. An adaptive corrector estimate that ends at the cap (ADR 0156)
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
   (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A run whose turbulence
-  quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`
+  quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
+  A steady run whose pressure
+  swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
-  `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`),
+  `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`;
+  both: `turbulence_range`, below),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
@@ -164,8 +168,27 @@ Reynolds stress model and the quantities of a plugin only a value that is not fi
   `message`. The report page, `rcfd run` and `status_json` have it too.
 
 The run is not stopped, and its state and exit code are what they were: **a script that looks only at the exit code does not
-see it**. The message names `turbulence.convection` when the case uses a scheme without a limiter there
+see it**. With `turbulence.stop_on_runaway = true` (off by default; F-1349, ADR 1425) the run ends at that step instead, with state
+`diverged`, exit code 6 and the sentence as its `reason`; there is no `warning` event then, and `divergence` has
+`kind = "turbulence_range"` with `quantity`, `iteration` or `step`, `cell`, `position`, `value`, `limit` and `last_good`. If the
+same step ends with a message of its own, such as that of a divergence guard, that message stays. A session of the service ends as
+`failed` with the sentence. The coarse pre-solve of `initial.method` ignores the key. A run in range gives the same results with
+and without it. The message names `turbulence.convection` when the case uses a scheme without a limiter there
 (rule [SV309](case-schema.md)). Low values are not reported: a cell at the model's floor is no runaway.
+
+### A steady run whose pressure swings (ADR 1421)
+
+With `solver.velocity_correction = "gradient"`, the default, the pressure of a steady `simple` or `simplec` run can swing from one
+iteration to the next on steep faces, and the swing can grow. `rcfd run` and the service say so once, with a `warning` event of
+`kind = "pressure_mode"`: `iteration`, the iteration `since` which it has grown and how many times (`growth`), the `cell` where
+it is largest, its `position` and the nearest `patch`. `solver.velocity_correction = "face_flux"` (in `fix`) cures it and has the
+same converged solution.
+
+The notice comes when the pressure change has flipped its sign in every one of the last 100 iterations and grown tenfold in
+them, or in the last 11 while it doubled and stands 10000 times above its lowest value. A swing that dies out or stands still
+is not reported, nor is any on a mesh without faces of 45 degrees, or with
+`solver.steady_divergence_guard = "residual_growth"`, whose stop names the same
+key. The run goes on, and its state, results and exit code are those it would have had.
 
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.
@@ -182,7 +205,8 @@ A checkpoint is available for:
 - steady SIMPLE/SIMPLEC laminar runs, with or without the energy equation;
 - transient laminar constant-density PISO/PIMPLE runs without energy equation, scalars, statistics, frozen flow, solids, rheology
   or user functions;
-- those runs without the energy equation and with `turbulence.model = "k_epsilon"` or `"k_omega_sst"` (F-1314, ADR 1383).
+- those runs without the energy equation and with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or, steady only,
+  `"k_omega_wilcox"` (F-1314, ADR 1383; F-1217, ADR 1478).
 
 Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
 writing one, and `--continue-from` fails with exit 1.
@@ -203,6 +227,16 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
 - The run that continues from a file without a state that its case reads gives one `warning` of `kind = "restart_state_missing"`, also
   on the error stream of `rcfd run`; the report of `--restart-from` has the names in `missing`. This is also how a file of an rcfd from
   before F-1317 is continued: as before, now with the words.
+- **A file from another system** (F-1353, [ADR 1431](adr/1431-f1353-registration-a-restart-file-goes-from-one-system-to-the-other.md)).
+  The points of a generated mesh can differ in their last digits between Windows and Linux. The run continues from such a file when the
+  mesh in it has the same topology and no point is further off than 1e-10 of the largest coordinate and 1e-6 of the shortest edge at
+  that point. One `warning` of `kind = "restart_mesh_rounding"` names the largest distance (`largest_difference`), and the report of
+  `--restart-from` has it in `mesh_rounding`. The same holds for a case whose geometry was changed by less than that. A mesh that differs
+  by more is another mesh, as before.
+- The 120 mm fan with the c-grid constructions `offset_seam` and `offset_seam_refinable` cannot go from one system to the other with
+  its generator: the points then differ by 6e-5 to 3e-2 of its size, because the mesher takes decisions that hang on a last digit.
+  It can with a mesh file, see [the next section](#taking-a-fan-to-another-system). The meshes of
+  `offset_seam_settled` differ by rounding only, within the bound above.
 - A reaction with several steady states may reach another one, because the species start from their initial values. In the tested case
   with two states (ADR 1395, row C2b) all ten starts reached the state of the uninterrupted run.
 - A user function (`udf`) must not keep values from one call to the next: the file cannot hold them, and rcfd cannot see it.
@@ -263,6 +297,26 @@ solution files are byte-identical; 25 steps after a restore are bit-identical to
 steps. `--threads 1` and `--threads 4` give byte-identical solution files. The residual
 normalisation history restarts at the restore, so for runs that are restored in the middle of a
 transient phase the stopping iteration is not guaranteed to be identical.
+
+### Taking a fan to another system
+
+(F-1366, [ADR 1450](adr/1450-f1366-registration-a-fan-goes-to-the-other-system-with-its-mesh-file.md).) A stopped run of
+`mesh.generator = "axial_fan_sector"` goes on on another system when both read the same mesh file:
+
+1. On the system on which it ran, call the project tool [`build_mesh`](mcp-tools.md) with the family `axial_fan_sector` and the
+   keys of the case's `[mesh.fan]` as `params`. With the same version of rcfd its mesh is that of the run, bit for bit. It writes
+   `meshes/<name>.rcfdmesh`, which also holds these keys.
+2. In the case, replace `source = "generator"` and `generator = "axial_fan_sector"` in `[mesh]` by `source = "file"` and
+   `file = "../meshes/<name>.rcfdmesh"`. Leave the rest as it is; `[mesh.fan]` is no longer read.
+3. Take the case, the mesh file and the restart file to the other system and run `rcfd run <case> --continue-from <restart file>`.
+
+Do step 1 before you give up the first system: the restart file alone is not enough, because `mesh.file` does not take one. If you
+know that a run will move, make the mesh file before the first run. A boundary of the case that is no patch of the file is an error
+that names it. `inspect_mesh` shows from which file the case takes its mesh, and with which keys the file was built.
+
+`rcfd convert` does not serve here. The OpenFOAM folder that it writes does not hold the rotation between the two seams of a sector.
+`rcfd convert` and `rcfd check-mesh` do not say so; a run with that folder is refused with "periodic patches seam_lo/seam_hi are not
+matched by the periodic transform".
 
 ## Chains
 

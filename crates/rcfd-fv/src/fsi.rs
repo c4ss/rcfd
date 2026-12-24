@@ -299,7 +299,8 @@ pub fn strong_step_with(
 /// motion from its state at `t_n` under a load held over the step and gives the mesh points and the point the moment is
 /// taken about at the new pose; it is called once an iteration and always starts from `t_n`. `about` is that point at
 /// `t_n`. The integrator of `coupling` is not used here. On success the motion's last trial is the step's; on failure the
-/// flow is as it was and the caller drops the trial.
+/// flow is as it was and the caller drops the trial. One failure leaves the flow as the divergence guard left it, `diverged`
+/// set: the iterate that would be kept has diverged with finite fields, as at the Courant limit (F-1336, ADR 1410).
 #[allow(clippy::too_many_arguments)]
 pub fn strong_step_motion(
     flow: &mut PimpleSolver,
@@ -319,6 +320,8 @@ pub fn strong_step_motion(
             flow.geom.mesh.n_boundary_faces()
         ));
     }
+    flow.undiverged()?;
+    flow.trial_divergence = None;
     let prescribed = wall_pressure == WallPressure::PrescribedGradient;
     if flow.settings.corrector_control.is_some() {
         return Err("strong coupling: the adaptive corrector count (corrector_control) is not supported".into());
@@ -386,10 +389,12 @@ pub fn strong_step_motion(
             last_walls.clone_from(&walls);
             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {
+                flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite velocity".into());
             }
             let (ft, mt) = load(flow, about, prescribed.then_some(last_walls.as_slice()))?;
             if !ft.iter().chain(&mt).all(|x| x.is_finite()) {
+                flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite force or moment".into());
             }
             Ok((ft, mt))
@@ -430,6 +435,7 @@ pub fn strong_step_motion(
         flow.lag_warnings.truncate(lag0.1);
         return Err(e);
     }
+    flow.undiverged()?;
     *wall_dpdn = last_walls;
     Ok(out)
 }

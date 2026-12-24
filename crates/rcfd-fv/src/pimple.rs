@@ -127,6 +127,13 @@ pub struct PimpleSettings {
     /// moved geometry, the relative flux, the step's wall conditions made homogeneous), exactly as on a fixed mesh. Default `false`:
     /// a moving-mesh step makes neither (as before).
     pub moving_mesh_lag: bool,
+    /// With `ConvScheme::Central` and `ConvScheme::Blended`: put the central part of the momentum convection into the matrix instead
+    /// of the deferred correction (F-1380, ADR 1471), on internal faces and on periodic faces whose partner cell is in the matrix.
+    /// With BDF2 the deferred correction is extrapolated in the first outer iteration, and without enough viscosity that grows at
+    /// every Courant number, the slower the smaller it is; in the matrix it does not. The momentum diagonal is then smaller and the
+    /// pressure lag larger: a large step needs more correctors or outer iterations. No effect with other schemes and in
+    /// `OversetSolver`. Default `false` (bit-identical).
+    pub central_implicit: bool,
     /// The face coefficient of the pressure term that the transient Rhie-Chow carry-over is consistent with (ADR 0245 C): the
     /// harmonic face value of `rAU` and the commutator of the lagged pressure gradient on internal faces, so that the converged
     /// face flux depends on the step size only through the time scheme. Acts in `step` on a mesh at rest, with the consistent
@@ -1250,6 +1257,13 @@ fn first_nonfinite(v: &[f64]) -> Option<(usize, f64)> {
 }
 
 impl PimpleSettings {
+    /// The part of the convection that `central_implicit` moves into the matrix, 0 without it.
+    fn central_share(&self) -> f64 {
+        crate::convection::central_share(self.convection)
+            .filter(|_| self.central_implicit)
+            .unwrap_or(0.0)
+    }
+
     /// PISO defaults: Euler time scheme, two correctors, one outer iteration.
     pub fn piso(nu: f64) -> Self {
         PimpleSettings {
@@ -1289,6 +1303,7 @@ impl PimpleSettings {
             consistent_periodic_extensions: false,
             consistent_moving_component_diagonal: false,
             moving_mesh_lag: false,
+            central_implicit: false,
             rhie_chow_step_consistent: false,
             fractional_step_consistent: false,
             pressure_ic_fallback: false,
@@ -1520,6 +1535,9 @@ pub struct PimpleSolver {
     /// Set when the divergence guard stopped the run (ADR 0067); every later `step` returns at once. Cleared by `restore`
     /// and `reinitialise`.
     pub diverged: Option<Divergence>,
+    /// The guard's record of the trial with which the last sub-iterated or strongly coupled step failed because its flow was
+    /// not finite; the step has put the solver back since, `diverged` too. The next such step clears it (F-1358, ADR 1437).
+    pub trial_divergence: Option<Divergence>,
     /// Every estimate of the pressure-lag check (ADR 0073 B4).
     pub lag_estimates: Vec<LagWarning>,
     /// Estimates of the pressure-lag check with `rho >= 1` made in `Warn` mode.
@@ -1546,6 +1564,8 @@ pub struct PimpleSolver {
     lag_mode: Option<Vec<f64>>,
     /// Set by [`lag_preflight_below`](Self::lag_preflight_below) on its copy: the early stop of the estimate (ADR 1408).
     lag_stop: Option<LagStop>,
+    /// Largest Courant number of the flux relative to the mesh of the last sliding step (F-1276, ADR 1455); `None` before one.
+    pub(crate) sliding_courant: Option<f64>,
     /// The last estimate, for `settings.lag_follow` (ADR 1316).
     lag_follow: lag_follow::FollowState,
     /// Set by [`PimpleSolver::project_immersed_start`] (F-515, ADR 0425 D3): the start was projected onto the fluid region of
@@ -1641,6 +1661,7 @@ impl PimpleSolver {
             closure: Default::default(),
             fs_q: Vec::new(),
             diverged: None,
+            trial_divergence: None,
             lag_estimates: Vec::new(),
             lag_warnings: Vec::new(),
             correctors: CorrectorRecord::default(),
@@ -1650,6 +1671,7 @@ impl PimpleSolver {
             lag_fluid: None,
             lag_mode: None,
             lag_stop: None,
+            sliding_courant: None,
             lag_follow: Default::default(),
             start_projected: false,
             outer_record: Vec::new(),
@@ -1688,6 +1710,7 @@ impl PimpleSolver {
             closure: Default::default(),
             fs_q: self.fs_q.clone(),
             diverged: None,
+            trial_divergence: None,
             lag_estimates: Vec::new(),
             lag_warnings: Vec::new(),
             correctors: CorrectorRecord::default(),
@@ -1697,6 +1720,7 @@ impl PimpleSolver {
             lag_fluid: self.lag_fluid,
             lag_mode: None,
             lag_stop: None,
+            sliding_courant: None,
             lag_follow: Default::default(),
             start_projected: self.start_projected,
             outer_record: Vec::new(),
@@ -1972,6 +1996,22 @@ impl PimpleSolver {
         Some((c, v))
     }
 
+    /// Per boundary face, whether its periodic partner is in the momentum matrix (rotational pairs with `rotational`).
+    fn linked_faces(&self, rotational: bool) -> Vec<bool> {
+        let (g, n_int) = (&self.geom, self.geom.n_internal);
+        let own = g.mesh.owner();
+        let mut out = vec![false; g.mesh.n_boundary_faces()];
+        for (pi, p) in g.mesh.patches().iter().enumerate() {
+            let Some(map) = &g.periodic_partner[pi] else { continue };
+            if self.u.bc(pi).is_coupled() && (rotational || g.periodic_rot[pi].is_none()) {
+                for (f, &q) in p.faces().zip(map.iter()) {
+                    out[f - n_int] = own[f] != own[q];
+                }
+            }
+        }
+        out
+    }
+
     /// Advance one time step of size `dt`.
     pub fn step(&mut self, dt: f64) -> StepInfo {
         self.step_with(dt, None)
@@ -2240,6 +2280,7 @@ impl PimpleSolver {
             }
 
             // ---- momentum predictor -----------------------------------------
+            let share = s.central_share();
             let transposed = s
                 .full_viscous_stress
                 .then(|| transposed_stress_source(&g, &self.u, &gamma_nu));
@@ -2318,6 +2359,14 @@ impl PimpleSolver {
                 }
                 _ => RotationalLinks::default(),
             };
+            // F-1380 (ADR 1471, opt-in): the same links with the central part of the convection
+            let rot = match (0..3).find(|&k| g.active[k]) {
+                Some(k0) if share != 0.0 && !rot.is_empty() => {
+                    let bc = self.u.boundary_coeffs(&g, k0);
+                    RotationalLinks::build_with(&g, &self.u, &phi_conv, &gamma_nu, &bc, share)
+                }
+                _ => rot,
+            };
             // F-744 (ADR 0667, opt-in): the coupled faces' non-orthogonal correction and the partner-point gradients of the
             // momentum, formed from the values the default gradient is formed from
             let cn_u = s.coupled_non_orth.then(|| {
@@ -2363,6 +2412,12 @@ impl PimpleSolver {
                     Some(grads)
                 }
                 _ => None,
+            };
+            // the periodic faces whose central part goes into the matrix
+            let linked: Vec<bool> = if share != 0.0 {
+                self.linked_faces(!rot.is_empty())
+            } else {
+                Vec::new()
             };
             let mut deferred: Vec<Option<FvMatrix>> = vec![None, None, None];
             // F-757 (ADR 0687 amendment 1, opt-in): the translational coupled faces' partner values of the extrapolated field
@@ -2507,6 +2562,9 @@ impl PimpleSolver {
                         limited.as_deref().or(grad_c),
                     ),
                 };
+                if share != 0.0 {
+                    crate::convection::central_into_matrix(&g, &phi_conv, &conv_cells, &bc, share, &linked, &mut m);
+                }
                 // ADR 0204 K3: the gradient options of the momentum Laplacian, with the values the gradient was computed from
                 // (F-744, ADR 0667: with `coupled_non_orth` the partner-point gradient)
                 let lap_grad = match &cn_grads {
@@ -2537,7 +2595,7 @@ impl PimpleSolver {
                     cn.add_vector_rhs(&mut m.b, k, &gamma_nu, gs);
                 }
                 // periodic partner values implicit (ADR 0046): move the lagged partner term back into the matrix
-                let lk = PeriodicLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &bc);
+                let lk = PeriodicLinks::build(&g, &self.u, &phi_conv, &gamma_nu, &bc, share);
                 let q_lag: Vec<f64> = if bc_extrapolated.is_empty() {
                     u_iter.iter().map(|v| v[k]).collect()
                 } else {
@@ -2604,11 +2662,10 @@ impl PimpleSolver {
                     }
                 }
                 if rot.is_empty() {
-                    if outer == 0 {
-                        res_u = res_u.max(lk.residual(&sys, &cells));
-                    }
                     let mut x = cells;
-                    lk.solve(&sys, &mut x, &s.momentum_solver);
+                    if let Some(r) = lk.solve(&sys, &mut x, &s.momentum_solver, outer == 0) {
+                        res_u = res_u.max(r);
+                    }
                     for c in 0..n {
                         self.u.values[c][k] = x[c];
                     }
@@ -3351,7 +3408,7 @@ impl PimpleSolver {
                     sys.b[c] -= vol[c] * grad[c][k];
                 }
                 let mut x = vec![0.0; n];
-                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver);
+                ctx.links[k].solve(&sys, &mut x, &s.momentum_solver, false);
                 for c in 0..n {
                     u[c][k] = x[c];
                     a_p[c] += m.a.diag[c];
@@ -3662,7 +3719,14 @@ struct PeriodicLinks {
 impl PeriodicLinks {
     /// Links of the velocity component whose boundary coefficients are `bc`. Rotationally periodic patches and
     /// self-partnered cells keep the lagged treatment.
-    fn build(geom: &FvGeometry, u: &VectorField, flux: &[f64], gamma: &[f64], bc: &[crate::bc::FaceCoeffs]) -> Self {
+    fn build(
+        geom: &FvGeometry,
+        u: &VectorField,
+        flux: &[f64],
+        gamma: &[f64],
+        bc: &[crate::bc::FaceCoeffs],
+        share: f64,
+    ) -> Self {
         let mesh = &geom.mesh;
         let n_int = geom.n_internal;
         let (own, sf) = (mesh.owner(), mesh.face_area_vectors());
@@ -3684,7 +3748,9 @@ impl PeriodicLinks {
                     continue;
                 }
                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;
-                if flux[f] < 0.0 {
+                if share != 0.0 {
+                    coef += flux[f] * crate::convection::linked_convection(flux[f], co.a, share);
+                } else if flux[f] < 0.0 {
                     coef += flux[f];
                 }
                 if coef != 0.0 {
@@ -3726,31 +3792,21 @@ impl PeriodicLinks {
 
     /// The matrix with the links as a CSR system.
     fn csr(&self, sys: &FvMatrix) -> rcfd_linalg::CsrMatrix {
-        let csr = sys.a.to_csr();
-        let mut tr = Vec::with_capacity(csr.val.len() + self.t.len());
-        for r in 0..csr.n {
-            for k in csr.row_ptr[r]..csr.row_ptr[r + 1] {
-                tr.push((r, csr.col[k], csr.val[k]));
-            }
-        }
-        tr.extend(self.t.iter().copied());
-        rcfd_linalg::CsrMatrix::from_triplets(csr.n, tr)
+        sys.a.to_csr_with(&self.t)
     }
 
-    fn residual(&self, sys: &FvMatrix, x: &[f64]) -> f64 {
+    /// Solve the component's system from `x`; with `want_residual` also the normalised residual of the start values, on the
+    /// same CSR (F-1225, ADR 1462 D3).
+    fn solve(&self, sys: &FvMatrix, x: &mut [f64], ctl: &SolveControl, want_residual: bool) -> Option<f64> {
         if self.is_empty() {
-            return normalised_residual(sys, x);
-        }
-        crate::simple::normalised_residual_csr(&self.csr(sys), &sys.b, x)
-    }
-
-    fn solve(&self, sys: &FvMatrix, x: &mut [f64], ctl: &SolveControl) {
-        if self.is_empty() {
+            let r = want_residual.then(|| normalised_residual(sys, x));
             sys.solve(x, ctl);
-            return;
+            return r;
         }
         let a = self.csr(sys);
+        let r = want_residual.then(|| crate::simple::normalised_residual_csr(&a, &sys.b, x));
         rcfd_linalg::bicgstab(&a, &sys.b, x, &rcfd_linalg::Ilu0::new(&a), ctl);
+        r
     }
 
     /// `H` numerator `b - sum_offdiag A_ij x_j` including the links.
@@ -3778,6 +3834,18 @@ impl RotationalLinks {
     /// The links of the rotational patches from the boundary coefficients `bc` of one active component (the face filter and
     /// the coefficient of a periodic face do not depend on the component).
     fn build(geom: &FvGeometry, u: &VectorField, flux: &[f64], gamma: &[f64], bc: &[crate::bc::FaceCoeffs]) -> Self {
+        Self::build_with(geom, u, flux, gamma, bc, 0.0)
+    }
+
+    /// [`Self::build`] with `share` of the central correction (F-1380).
+    fn build_with(
+        geom: &FvGeometry,
+        u: &VectorField,
+        flux: &[f64],
+        gamma: &[f64],
+        bc: &[crate::bc::FaceCoeffs],
+        share: f64,
+    ) -> Self {
         let mesh = &geom.mesh;
         let n_int = geom.n_internal;
         let (own, sf) = (mesh.owner(), mesh.face_area_vectors());
@@ -3799,7 +3867,9 @@ impl RotationalLinks {
                     continue;
                 }
                 let mut coef = gamma[f] * vec3::norm(sf[f]) * co.c;
-                if flux[f] < 0.0 {
+                if share != 0.0 {
+                    coef += flux[f] * crate::convection::linked_convection(flux[f], co.a, share);
+                } else if flux[f] < 0.0 {
                     coef += flux[f];
                 }
                 if coef != 0.0 {
@@ -4145,6 +4215,22 @@ pub struct PimpleState {
 }
 
 impl PimpleSolver {
+    /// `Ok` unless the divergence guard has stopped this solver; else an error with the step, its times and the guard's
+    /// message, the position of the cell on the mesh the solver holds (F-1336, ADR 1410). The steps of this solver return a
+    /// `StepInfo` after a trip too, with the clock at the last good step: ask here before a step counts as made.
+    pub fn undiverged(&self) -> Result<(), String> {
+        let Some(d) = &self.diverged else {
+            return Ok(());
+        };
+        Err(format!(
+            "step {} (t = {} to {} s) diverged: {}",
+            d.step,
+            d.info.time,
+            d.info.time + d.info.dt,
+            d.message(Some(self.geom.mesh.cell_centres()))
+        ))
+    }
+
     /// Capture the restartable state.
     pub fn snapshot(&self) -> PimpleState {
         PimpleState {

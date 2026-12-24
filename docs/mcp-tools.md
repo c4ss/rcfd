@@ -22,7 +22,11 @@ F-147, F-148):
   text `{"error": {"code", "message", "data"?}}`. Messages are located: they name the parameter, setting path or file.
 * The service resolves file paths against its sandbox root (`rcfd-mcp --root`). It refuses `..` and absolute paths outside the
   root with code 1004 and creates nothing. The limits `--max-cells`, `--max-steps`, `--max-run-seconds` and
-  `--max-design-evaluations` apply to every tool that starts runs.
+  `--max-design-evaluations` apply to every tool that starts runs. A case over `--max-cells` is refused before its mesh is
+  built where the cells can be counted first (ADR 1439), also by `check_mesh` (ADR 1443),
+  `check_case_headless` and the project tools `check_case_mesh`, `preview_mesh`, `edit_case` (when a mesh setting changes),
+  `refine_case_mesh` and `build_mesh`, whose solid families have no limit (ADR 1448). `--runner-max-cells` is the limit for the runs that a `design_*` tool
+  queues on the project's runner; without it they have none.
 * A client cancels a call with the protocol's notification `notifications/cancelled` (`params.requestId`; F-1281,
   [ADR 1370](adr/1370-f1281-registration-cancel-entry-points-in-the-engine.md)); a cancelled call gets no answer. A call that
   still waits is not started. A `read` tool stops at the next place in its work that looks for a cancel. A project tool that
@@ -33,9 +37,13 @@ F-147, F-148):
   `run_workflow_task`, `run_headless`, `design_create_study`, `design_create_variant`, `design_run_operating_map`,
   `design_run_study`, `design_evaluate`, `design_record`, `design_ledger_append`, `design_ledger_export`, `design_uq`,
   `design_sobol`, `solid_run`, `create_project`. To end a `run_headless` early, give it a `stop_file` and create that file.
-* Two kinds of work have no place of their own that looks for a cancel: reading a mesh file or folder (Fluent and Gmsh `.msh`,
-  OpenFOAM, rcfd's own format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps), and the build of a solid case
-  (`solid_check`, `validate_case`). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
+  `solid_run` is the exception (F-1305, [ADR 1416](adr/1416-f1305-registration-cancel-solid-run-until-its-first-write.md)):
+  a cancel also ends it while it solves, until its first write, and then nothing is written and `out_dir` is not created.
+  So is `run_headless` (F-1304, [ADR 1434](adr/1434-f1304-registration-cancel-a-running-run-headless.md)): a cancel ends the
+  run at its next step, as `stop_file` does. The files written so far stay, the restart file and the result files of the end
+  are written, and the session can go on from there. `run.headless` of `rcfd serve` finishes and answers as before.
+* Reading a mesh file or folder has no place of its own that looks for a cancel (Fluent and Gmsh `.msh`, OpenFOAM, rcfd's own
+  format, Exodus, CalculiX, CGNS, and a mesh recipe with its steps). A cancel that comes meanwhile takes effect when that work has ended: the call still gets
   no answer, and the calls behind it wait until then. The pressure-lag estimate in the check of a transient case (rule SV301)
   does look (F-1303, [ADR 1384](adr/1384-f1303-registration-cancel-inside-the-pressure-lag-estimate.md)).
 * A cancelled `wait_run` ends the wait, not the run (that is `cancel_run`). `start_run` with a `new_case` from an example with
@@ -272,7 +280,7 @@ the client asks for every call.
 | Tool | Access | Result |
 |---|---|---|
 | `project_info` | read | `name`, `root`, `schema_version`, `created`, `solver_version_created`, `migrated_from`, `counts` {`cases`, `meshes`, `designs`, `notes`, `runs`, `skipped_runs`}, `runs_by_state` {state: count}, `issues` [{`path`, `message`}] (at most 50), `issues_total` |
-| `list_runs` | read | `runs` [{`id`, `case`, `created`, `state`, `step`, `time`, `metrics` {name: number}}] oldest first (`metrics`: the final report values, `reports` of `metrics.json`; for an older record without it, the numeric top-level entries), `total`, `offset`, `next_offset` (null on the last page), `skipped` [{`path`, `message`}], `skipped_total`, `time_unit` (`"s"`: the unit of each `time`, simulated seconds; 0 for a steady run, [ADR 0734](adr/0734-f828-proposal-run-records-launch-argv-build-id-time-unit-rerun-and-mesh-hash.md)); arguments `state`, `case`, `offset`, `limit` (1-100, default 50) |
+| `list_runs` | read | `runs` [{`id`, `case`, `created`, `state`, `step`, `time`, `metrics` {name: number}, `diverged`?}] oldest first (`diverged`: `true` for a `failed` run whose solver ended diverged, absent for every other run, [ADR 1456](adr/1456-f1369-registration-the-lists-of-sessions-and-runs-say-diverged.md); `metrics`: the final report values, `reports` of `metrics.json`; for an older record without it, the numeric top-level entries), `total`, `offset`, `next_offset` (null on the last page), `skipped` [{`path`, `message`}], `skipped_total`, `time_unit` (`"s"`: the unit of each `time`, simulated seconds; 0 for a steady run, [ADR 0734](adr/0734-f828-proposal-run-records-launch-argv-build-id-time-unit-rerun-and-mesh-hash.md)); arguments `state`, `case`, `offset`, `limit` (1-100, default 50) |
 | `run_status` | read | `run`, `case`, `created`, `solver_version`, `settings`, `status` {`state`, `step`, `time`, `pid`, `updated`, `reason`?, `exit_code`?}, `last_residual` (the last line of `residuals.jsonl` or null), `events` (the last `events` lines, default 10), `launch` (the run's latest launch record `runs/<id>/launch.json` or `launch-<n>.json`: {`launch_seq`, `argv` (the solver's command line, program first), `cwd`, `solver` {`path`, `version`, `build` {`exe_hash` (`fnv64:` of the executable), `git_rev` (or null)}}, `started`}; null before the launch and for a run launched before [ADR 0734](adr/0734-f828-proposal-run-records-launch-argv-build-id-time-unit-rerun-and-mesh-hash.md)), `time_unit` (`"s"`, the unit of `status.time`) |
 | `read_metrics` | read | `metrics` {run id: `metrics.json` or null}, `omitted` [run ids over the size budget]; 1 to 50 runs; for a run with motions `metrics.json` has the key `motions` {motion: its outcomes} ([case-schema.md](case-schema.md), section `motions` and `connectors`) |
 | `read_residuals` | read | `run`, `lines`, `skipped_lines`, `max_points`, `decimated`, `unknown_names`, `series` {`residuals.<eq>`, `monitors.<name>`, and for adaptive-corrector runs `correctors` and `corrector_cap` (ADR 0160, 0172): {`x` steps, `y` values}}; each series at most `max_points` (default 200, at most 2000) keeping first, last and each bucket's minimum and maximum (ADR 0025 M3); over the budget `series_names`, `path`, `bytes` instead of `series` |

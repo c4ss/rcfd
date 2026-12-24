@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test sponge_with_wall_f330 l1_l2_the_rate_of_the_sponge_limits_the_step
+diff --git a/crates/rcfd-fv/src/compressible.rs b/crates/rcfd-fv/src/compressible.rs
+index 18d9c433a..243eefd7d 100644
+--- a/crates/rcfd-fv/src/compressible.rs
++++ b/crates/rcfd-fv/src/compressible.rs
+@@ -563,7 +563,7 @@ impl CompressibleSolver {
+             .fold(f64::INFINITY, f64::min)
+             * self.settings.cfl;
+         // F-330 (ADR 1429 D7): so does the rate of a sponge
+-        let dt = if self.sponge.is_some() {
++        let dt = if false {
+             dt.min(self.sponge_dt_limit())
+         } else {
+             dt

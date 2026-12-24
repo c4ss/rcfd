@@ -160,6 +160,8 @@ pub struct ServiceConfig {
     pub root: Option<PathBuf>,
     /// Refuse to build simulations with more cells than this.
     pub max_cells: usize,
+    /// The same limit for the runs a `design.*` call makes on a project's runner (F-1359, ADR 1439 D5); `None` = none.
+    pub runner_max_cells: Option<usize>,
     /// Largest `max_steps` / `count` accepted in one run or step request.
     pub max_steps_per_call: usize,
     /// Event log capacity.
@@ -175,6 +177,7 @@ impl Default for ServiceConfig {
         ServiceConfig {
             root: None,
             max_cells: 2_000_000,
+            runner_max_cells: None,
             max_steps_per_call: 10_000_000,
             event_capacity: 20_000,
             max_run_seconds: None,
@@ -203,6 +206,8 @@ pub enum RunState {
     Stopped,
     /// Worker failed.
     Failed(String),
+    /// The run diverged (F-1357, ADR 1436): `failed` in the protocol, with `diverged: true` beside the message.
+    Diverged(String),
 }
 
 impl RunState {
@@ -214,7 +219,7 @@ impl RunState {
             RunState::Paused => "paused",
             RunState::Finished { .. } => "finished",
             RunState::Stopped => "stopped",
-            RunState::Failed(_) => "failed",
+            RunState::Failed(_) | RunState::Diverged(_) => "failed",
         }
     }
 }
@@ -301,6 +306,46 @@ impl Session {
         *lock(&self.ctl.state) = s;
         self.ctl.cv.notify_all();
     }
+
+    /// Sets the state and logs the event of the change as one act (F-1357, ADR 1436 D4): who waits for the state finds the
+    /// event, and who gets the event and asks for the state gets the new one.
+    fn change(&self, events: &EventLog, state: RunState, kind: &str, data: Value) {
+        let mut g = lock(&self.ctl.state);
+        *g = state;
+        events.emit(&self.id, kind, data);
+        drop(g);
+        self.ctl.cv.notify_all();
+    }
+
+    /// Ends the run with the error `m`.
+    fn fail(&self, events: &EventLog, m: String, diverged: bool) {
+        lock(&self.inner).log.push_back(format!("error: {m}"));
+        let mut data = json!({"message": m});
+        let state = if diverged {
+            data["diverged"] = json!(true);
+            RunState::Diverged(m)
+        } else {
+            RunState::Failed(m)
+        };
+        self.change(events, state, "error", data);
+    }
+}
+
+/// The message with which a run ends that did not end well, and whether it diverged, in the order of `runctl::drive`
+/// (F-1357, ADR 1436 D2). `step` is the step just made.
+fn bad_end(sim: &Simulation, step: Option<&crate::sim::StepSummary>) -> Option<(String, bool)> {
+    if let Some(m) = sim.steady_divergence_message() {
+        return Some((m, true));
+    }
+    let failure = sim.failure().map(String::from);
+    if step.is_some_and(|s| !s.res_u.is_finite() || !s.res_p.is_finite()) {
+        let guard = failure.filter(|_| sim.diverged());
+        return Some((
+            guard.unwrap_or_else(|| "residual is not finite (diverged)".into()),
+            true,
+        ));
+    }
+    failure.map(|m| (m, sim.diverged()))
 }
 
 /// The solver service.
@@ -553,9 +598,16 @@ impl Service {
                 let s = lock(&self.sessions);
                 let mut ids: Vec<&String> = s.keys().collect();
                 ids.sort();
-                Ok(
-                    json!({"sessions": ids.iter().map(|id| json!({"session": id, "state": s[*id].state().name(), "source": s[*id].source})).collect::<Vec<_>>()}),
-                )
+                let row = |id: &&String| {
+                    let state = s[*id].state();
+                    let mut v = json!({"session": id, "state": state.name(), "source": s[*id].source});
+                    // F-1369 (ADR 1456): as run.status has it, absent for every other run
+                    if let RunState::Diverged(_) = state {
+                        v["diverged"] = json!(true);
+                    }
+                    v
+                };
+                Ok(json!({"sessions": ids.iter().map(row).collect::<Vec<_>>()}))
             }
             "session.close" => {
                 let s = self.session(p)?;
@@ -665,14 +717,26 @@ impl Service {
                 let s = self.session(p)?;
                 let inner = lock(&s.inner);
                 let mut diags = inner.case.semantic_errors();
-                let mesh_err = Simulation::new(&inner.case).err();
-                diags.extend(mesh_err.unwrap_or_default());
+                // F-1362 (ADR 1443 D3): nothing is built for a case over the limit
+                match crate::mesh_preview::run_over_limit(&inner.case, self.cfg.max_cells) {
+                    Some(message) => diags.push(Diagnostic {
+                        path: "mesh".into(),
+                        line: None,
+                        message,
+                    }),
+                    None => diags.extend(Simulation::new(&inner.case).err().unwrap_or_default()),
+                }
                 Ok(json!({"ok": diags.is_empty(), "diagnostics": diags}))
             }
             "mesh.check" => {
                 let s = self.session(p)?;
                 let case = lock(&s.inner).case.clone();
                 self.check_case_paths(&case)?;
+                // F-1362 (ADR 1443 D2): nothing is built for a mesh over the limit
+                let cells = crate::mesh_preview::mesh_cells(&case);
+                if let Some(m) = cells.and_then(|n| crate::mesh_preview::over_limit(n, self.cfg.max_cells)) {
+                    return Err(RpcError::new(code::LIMIT, m));
+                }
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
                 let q = crate::dynmesh::check_case_mesh(&case, &mesh);
                 Ok(json!({
@@ -698,6 +762,7 @@ impl Service {
                     .filter_map(|k| p.get(*k).map(|v| (k.to_string(), v.clone())))
                     .collect();
                 let case = crate::decomp::with_overrides(&case, &over).map_err(RpcError::validation)?;
+                self.within_limit(crate::mesh_preview::mesh_cells(&case))?;
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
                 let report = crate::decomp::run(&case, &mesh).map_err(RpcError::validation)?;
                 let with_parts = p.get("with_parts").and_then(Value::as_bool).unwrap_or(false);
@@ -707,8 +772,10 @@ impl Service {
                 let s = self.session(p)?;
                 let case = lock(&s.inner).case.clone();
                 self.check_case_paths(&case)?;
+                self.within_limit(crate::mesh_preview::mesh_cells(&case))?;
                 let mesh = crate::sim::build_mesh(&case).map_err(RpcError::validation)?;
                 let req = crate::inflate::InflateRequest::from_json(p).map_err(|e| RpcError::params(e.to_string()))?;
+                self.within_limit(crate::inflate::cells_after(&mesh, &req))?;
                 crate::inflate::inflate(&mesh, &req)
                     .map(|(_, doc)| doc)
                     .map_err(|e| RpcError::params(e.to_string()))
@@ -1190,6 +1257,12 @@ impl Service {
                     Case::load_with(&path, self.cfg.root.as_deref()).map_err(RpcError::validation)?
                 };
                 self.check_case_paths(&case)?;
+                // F-1365 (ADR 1448 D2): 1004, not an event; a case with faulty settings builds nothing
+                if case.semantic_errors().is_empty() {
+                    if let Some(m) = crate::mesh_preview::run_over_limit(&case, self.cfg.max_cells) {
+                        return Err(RpcError::new(code::LIMIT, m));
+                    }
+                }
                 let (code, ev) = runctl::check_only(&case);
                 Ok(json!({"ok": code == runctl::exit::OK, "exit_code": code, "event": ev}))
             }
@@ -1221,6 +1294,14 @@ impl Service {
         }
     }
 
+    /// 1004 for a mesh of `cells` cells over `max_cells` (F-1365, ADR 1448 D1); a mesh without a count passes.
+    fn within_limit(&self, cells: Option<u64>) -> Rpc<()> {
+        match cells.and_then(|n| crate::mesh_preview::over_limit(n, self.cfg.max_cells)) {
+            Some(m) => Err(RpcError::new(code::LIMIT, m)),
+            None => Ok(()),
+        }
+    }
+
     fn with_workflow<R>(&self, s: &Session, f: impl FnOnce(&mut Workflow) -> Result<R, String>) -> Rpc<R> {
         let mut inner = lock(&s.inner);
         let w = inner
@@ -1249,7 +1330,7 @@ impl Service {
             || cont.is_some()
             || matches!(
                 s.state(),
-                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_)
+                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_) | RunState::Diverged(_)
             )
         {
             self.initialize(s)?;
@@ -1332,7 +1413,9 @@ impl Service {
         self.events
             .emit(&s.id, "started", json!({"max_steps": max_steps, "headless": true}));
         let mut events: Vec<Value> = Vec::new();
-        let outcome = runctl::drive(&sim, &opts, &|| s.ctl.stop.load(Ordering::SeqCst), &mut |ev: &Value| {
+        // ADR 1434 D2: a cancelled `run_headless` ends as a stopped one
+        let should_stop = || s.ctl.stop.load(Ordering::SeqCst) || rcfd_core::cancel::asked();
+        let outcome = runctl::drive(&sim, &opts, &should_stop, &mut |ev: &Value| {
             if let Some(f) = file.as_mut() {
                 let _ = writeln!(f, "{ev}");
             }
@@ -1352,32 +1435,30 @@ impl Service {
             }
             events.push(ev.clone());
         });
+        // the run has ended: a cancel from here on comes too late
+        rcfd_core::cancel::begin_write();
         if events.len() > 60 {
             let skip = events.len() - 60;
             events.drain(1..=skip.min(events.len() - 1));
         }
         match outcome.state {
             "converged" | "finished" => {
-                s.set_state(RunState::Finished { converged: true });
-                self.events.emit(&s.id, "finished", json!({"converged": true}));
+                let state = RunState::Finished { converged: true };
+                s.change(&self.events, state, "finished", json!({"converged": true}));
             }
             "not_converged" => {
-                s.set_state(RunState::Finished { converged: false });
-                self.events.emit(&s.id, "finished", json!({"converged": false}));
+                let state = RunState::Finished { converged: false };
+                s.change(&self.events, state, "finished", json!({"converged": false}));
             }
             "step_limit" => {
-                s.set_state(RunState::Ready);
-                self.events
-                    .emit(&s.id, "chunk_done", json!({"steps": outcome.iterations}));
+                let data = json!({"steps": outcome.iterations});
+                s.change(&self.events, RunState::Ready, "chunk_done", data);
             }
             "interrupted" | "time_limit" => {
-                s.set_state(RunState::Stopped);
-                self.events.emit(&s.id, "stopped", json!({"reason": outcome.reason}));
+                let data = json!({"reason": outcome.reason});
+                s.change(&self.events, RunState::Stopped, "stopped", data);
             }
-            _ => {
-                s.set_state(RunState::Failed(outcome.reason.clone()));
-                self.events.emit(&s.id, "error", json!({"message": outcome.reason}));
-            }
+            state => s.fail(&self.events, outcome.reason.clone(), state == "diverged"),
         }
         if let Some(dir) = out_dir {
             let g = lock(&sim);
@@ -1668,14 +1749,15 @@ impl Service {
     fn initialize(&self, s: &Arc<Session>) -> Rpc<()> {
         let case = lock(&s.inner).case.clone();
         self.check_case_paths(&case)?;
-        let sim = Simulation::new(&case).map_err(RpcError::validation)?;
-        if sim.geom.n_cells() > self.cfg.max_cells {
-            return Err(RpcError::new(
-                code::LIMIT,
-                format!("mesh has {} cells, limit is {}", sim.geom.n_cells(), self.cfg.max_cells),
-            ));
+        // F-1359 (ADR 1439 D2): by the estimate first, so that nothing is built for a case over the limit
+        if let Some(m) = crate::mesh_preview::run_over_limit(&case, self.cfg.max_cells) {
+            return Err(RpcError::new(code::LIMIT, m));
         }
+        let sim = Simulation::new(&case).map_err(RpcError::validation)?;
         let n = sim.geom.n_cells();
+        if let Some(m) = crate::mesh_preview::over_limit(n as u64, self.cfg.max_cells) {
+            return Err(RpcError::new(code::LIMIT, m));
+        }
         let mut inner = lock(&s.inner);
         inner.sim = Some(Arc::new(Mutex::new(sim)));
         inner.log.push_back(format!("initialised simulation with {n} cells"));
@@ -1690,8 +1772,11 @@ impl Service {
     fn status(&self, s: &Session) -> Value {
         let state = s.state();
         let mut v = json!({"session": s.id, "state": state.name()});
-        if let RunState::Failed(m) = &state {
+        if let RunState::Failed(m) | RunState::Diverged(m) = &state {
             v["error"] = json!(m);
+        }
+        if let RunState::Diverged(_) = &state {
+            v["diverged"] = json!(true);
         }
         if let RunState::Finished { converged } = &state {
             v["converged"] = json!(converged);
@@ -1744,7 +1829,7 @@ impl Service {
         if lock(&s.inner).sim.is_none()
             || matches!(
                 s.state(),
-                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_)
+                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_) | RunState::Diverged(_)
             )
         {
             self.initialize(&s)?;
@@ -1769,21 +1854,18 @@ impl Service {
                 .max_run_seconds
                 .is_some_and(|m| started.elapsed().as_secs_f64() > m)
             {
-                s.set_state(RunState::Stopped);
                 self.events
                     .emit(&s.id, "limit", json!({"reason": "max_run_seconds exceeded"}));
-                self.events.emit(&s.id, "stopped", json!({}));
+                s.change(&self.events, RunState::Stopped, "stopped", json!({}));
                 return;
             }
             if s.ctl.stop.load(Ordering::SeqCst) {
-                s.set_state(RunState::Stopped);
-                self.events.emit(&s.id, "stopped", json!({}));
+                s.change(&self.events, RunState::Stopped, "stopped", json!({}));
                 return;
             }
             if s.ctl.pause.load(Ordering::SeqCst) {
                 if s.state() == RunState::Running {
-                    s.set_state(RunState::Paused);
-                    self.events.emit(&s.id, "paused", json!({}));
+                    s.change(&self.events, RunState::Paused, "paused", json!({}));
                 }
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
@@ -1792,25 +1874,31 @@ impl Service {
                 s.set_state(RunState::Running);
             }
             if taken >= limit {
-                s.set_state(RunState::Ready);
-                self.events.emit(&s.id, "chunk_done", json!({"steps": taken}));
+                s.change(&self.events, RunState::Ready, "chunk_done", json!({"steps": taken}));
                 return;
             }
             let step = {
                 let mut g = lock(sim);
                 if g.is_done() {
                     let converged = g.is_converged() || !g.is_steady();
+                    let outlet = g.rotor_outlet();
                     drop(g);
-                    s.set_state(RunState::Finished { converged });
-                    self.events.emit(&s.id, "finished", json!({"converged": converged}));
+                    if let Some(f) = outlet {
+                        // F-1350, ADR 1426: said at the end, as `runctl::drive` does
+                        let m = f.message();
+                        lock(&s.inner).log.push_back(format!("warning: {m}"));
+                        self.events
+                            .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
+                    }
+                    let state = RunState::Finished { converged };
+                    s.change(&self.events, state, "finished", json!({"converged": converged}));
                     return;
                 }
                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| g.step())) {
                     Ok(st) => st,
                     Err(_) => {
                         drop(g);
-                        s.set_state(RunState::Failed("solver panicked".into()));
-                        self.events.emit(&s.id, "error", json!({"message": "solver panicked"}));
+                        s.fail(&self.events, "solver panicked".into(), false);
                         return;
                     }
                 }
@@ -1828,7 +1916,11 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
             }
-            let ran_away = lock(sim).turbulence_runaway().filter(|r| r.step == step.index).cloned();
+            let ran_away = {
+                let g = lock(sim);
+                let r = g.turbulence_runaway().filter(|r| r.step == step.index);
+                r.filter(|_| g.turbulence_stop().is_none()).cloned()
+            };
             if let Some(r) = ran_away {
                 // F-1340, ADR 1415: said once, as `runctl::drive` does
                 let m = r.message();
@@ -1836,15 +1928,16 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
             }
-            if let Some(m) = lock(sim).steady_divergence_message() {
-                // the steady divergence guard (ADR 0077 amendment 3): the background run ends as on non-finite residuals
-                s.set_state(RunState::Failed(m.clone()));
-                self.events.emit(&s.id, "error", json!({"message": m}));
-                return;
+            let mode = lock(sim).pressure_mode().filter(|n| n.iteration == step.index).cloned();
+            if let Some(n) = mode {
+                // F-1346, ADR 1421: said once, as `runctl::drive` does
+                lock(&s.inner).log.push_back(format!("warning: {}", n.message()));
+                self.events.emit(&s.id, "warning", n.to_json());
             }
-            if !step.res_u.is_finite() || !step.res_p.is_finite() {
-                s.set_state(RunState::Failed("residual is not finite (diverged)".into()));
-                self.events.emit(&s.id, "error", json!({"message": "diverged"}));
+            // before the limit of steps is looked at (F-1357, ADR 1436 D3)
+            let ended = bad_end(&lock(sim), Some(&step));
+            if let Some((m, diverged)) = ended {
+                s.fail(&self.events, m, diverged);
                 return;
             }
         }
@@ -1885,7 +1978,7 @@ impl Service {
         if lock(&s.inner).sim.is_none()
             || matches!(
                 s.state(),
-                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_)
+                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_) | RunState::Diverged(_)
             )
         {
             self.initialize(&s)?;
@@ -1901,14 +1994,17 @@ impl Service {
             };
             self.record(&s, &step);
         }
-        let done = lock(&sim).is_done();
-        if done {
-            let converged = {
-                let g = lock(&sim);
-                g.is_converged() || !g.is_steady()
-            };
-            s.set_state(RunState::Finished { converged });
-            self.events.emit(&s.id, "finished", json!({"converged": converged}));
+        let (done, ended, converged) = {
+            let g = lock(&sim);
+            (g.is_done(), bad_end(&g, None), g.is_converged() || !g.is_steady())
+        };
+        match ended {
+            Some((m, diverged)) if done => s.fail(&self.events, m, diverged),
+            _ if done => {
+                let state = RunState::Finished { converged };
+                s.change(&self.events, state, "finished", json!({"converged": converged}));
+            }
+            _ => {}
         }
         Ok(self.status(&s))
     }

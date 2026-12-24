@@ -29,7 +29,7 @@ use crate::pressure::{
 };
 use crate::pressure_interp::{BodyForceWeighting, PressureInterpolation};
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::{LinearOptions, SolveControl};
+use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, LduMatrix, LinearOptions, SolveControl};
 use std::sync::Arc;
 
 /// Pressure-velocity coupling algorithm.
@@ -611,6 +611,8 @@ pub struct SimpleSolver {
     dc_state: [Vec<f64>; 3],
     /// Relaxed jump per face consistent with the relaxed pressure (face-jump hook state).
     jump_state: Vec<f64>,
+    /// Momentum matrices turned into a CSR and an ILU(0) so far (diagnostic, F-1376, ADR 1467 D4).
+    pub momentum_builds: usize,
     iteration: usize,
     /// Wall pressure gradient used in the previous iteration at every boundary face (SIMPLEC wall treatment of
     /// `wall_pressure_trapezoid`).
@@ -744,6 +746,20 @@ impl SimpleSolver {
         w.least_squares(geom, p, &bv)
     }
 
+    /// Acceleration of every cell by the body force and the mean-velocity driver; `None` without either (F-1280, ADR 1481).
+    pub fn body_acceleration(&self) -> Option<Vec<Vec3>> {
+        let mut a = match (&self.body_force, &self.driver) {
+            (None, None) => return None,
+            (Some(b), _) => b.cell.clone(),
+            (None, Some(_)) => vec![[0.0; 3]; self.geom.n_cells()],
+        };
+        if let Some(d) = &self.driver {
+            let g = vec3::scale(d.dir, d.accel);
+            a.iter_mut().for_each(|a| *a = vec3::add(*a, g));
+        }
+        Some(a)
+    }
+
     /// Create a solver; initial flux is computed from the velocity field.
     pub fn new(geom: Arc<FvGeometry>, u: VectorField, p: ScalarField, settings: SimpleSettings) -> Self {
         let bu = u.boundary_values(&geom);
@@ -776,6 +792,7 @@ impl SimpleSolver {
             implicit_non_orth_pressure: false,
             dc_state: [Vec::new(), Vec::new(), Vec::new()],
             jump_state: Vec::new(),
+            momentum_builds: 0,
             pseudo: None,
             pseudo_control: None,
             pseudo_scale_history: Vec::new(),
@@ -942,6 +959,8 @@ impl SimpleSolver {
                 HighOrderMask::face_mask(&g, &m.lap),
             )
         });
+        // the last matrix of the loop below, its CSR and its ILU(0)
+        let mut factored: Option<(LduMatrix, CsrMatrix, Ilu0)> = None;
         for k in 0..3 {
             if !g.active[k] {
                 continue;
@@ -1100,7 +1119,21 @@ impl SimpleSolver {
             };
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
-            sys.solve(&mut x, &s.momentum_solver);
+            if sys.a.is_symmetric() {
+                sys.solve(&mut x, &s.momentum_solver);
+            } else {
+                // F-1376 (ADR 1467 D4): one CSR and ILU(0) for the components whose matrices have the same bits
+                let (_, csr, ilu) = match factored.take() {
+                    Some(kept) if crate::pressure::same_ldu(&kept.0, &sys.a) => factored.insert(kept),
+                    _ => {
+                        self.momentum_builds += 1;
+                        let csr = sys.a.to_csr();
+                        let ilu = Ilu0::new(&csr);
+                        factored.insert((sys.a, csr, ilu))
+                    }
+                };
+                bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
+            }
             if s.h_from_solution && self.driver.is_none() {
                 // classic SIMPLE: neighbour contributions from the solved predictor instead of the old iterate
                 hk = m.a.h_operator(&x, &m.b);

@@ -8,7 +8,9 @@ Usage (from the workspace root):
 --order    a TSV written by an earlier run: start its slowest tests first. Ordering only; every test still runs.
 --order-dir DIR  (ADR 1156, F-1201; the sharded gate) in place of --order: the folders under DIR, one per shard of an earlier
            run, each with its times.tsv and progress.log. Each folder's times are scaled by its build time over the longest
-           build time of that run, so the split is for equal machines; if a folder has no build time, none is scaled.
+           build time of that run, so the split is for equal machines. If a folder has no build time (its shard downloaded its
+           binaries), all are scaled by clippy_seconds.txt, the seconds of the shard's clippy step (ADR 1459, F-1212); if a
+           folder lacks that too, none is scaled.
 --tsv      write binary, test, outcome, seconds, peak working set (MB) for every test.
 --heartbeat S  every S seconds (default 300; 0 off) write a progress line to stderr: tests done of total, failures so far,
            elapsed, estimated time left, and the longest-running tests still going.
@@ -52,6 +54,11 @@ Usage (from the workspace root):
            line says how many and where they run. A row that names no non-ignored test of the run ends the run before any test.
 --scheduled  run exactly the tests of the list instead (.github/workflows/gate-weekly.yml); without a selection the build is
            `-p CRATE` for each crate of the list, and an empty list builds and runs nothing.
+--linux-skip FILE (ADR 1418, F-1343; off by default): the tests that a gate on Linux does not run, columns as --schedule-only's.
+           It acts on Linux only; elsewhere the file is read for its form, a line says it was not applied, and every test runs.
+           A listed test is not started: shard 1 reports it as `test NAME ... skipped on Linux: REASON` and as `skipped` in the
+           TSV, outside the counts of passed, failed and ignored. A row that names no test of the run (by crate, binary and
+           name) ends the run before any test. Not beside --only-file or --scheduled, which run exactly the names they are given.
 Progress goes to stderr: phase markers, one `[k/N outcome seconds MB elapsed] binary::test` line per finished test and the
 heartbeat lines. Output keeps the libtest lines (`Running`, `test X ... ok`, `test result:`), so the gate's summing awk works unchanged. Afterwards
 `cargo test --doc` runs the doc-tests. Exit status 0 only if the build, every test and the doc-tests pass.
@@ -139,6 +146,7 @@ def read_times(path):
 
 
 BUILD_LINE = re.compile(r"^gate_test: build finished in (\d+):(\d\d):(\d\d),", re.M)
+BUILD_SKIPPED = re.compile(r"^gate_test: \d+ test binaries from .+, build skipped$", re.M)
 
 
 def build_seconds(text):
@@ -148,22 +156,41 @@ def build_seconds(text):
     return 3600 * int(m.group(1)) + 60 * int(m.group(2)) + int(m.group(3)) if m else None
 
 
+def clippy_seconds(folder):
+    """The seconds of the shard's clippy step (ADR 1459, F-1212), which gate.yml writes to clippy_seconds.txt; None without a
+    positive whole number there."""
+    try:
+        with open(os.path.join(folder, "clippy_seconds.txt"), encoding="utf-8") as fh:
+            s = fh.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return int(s) if re.fullmatch(r"[0-9]{1,6}", s) and int(s) > 0 else None
+
+
 def read_order_dir(root):
     """--order-dir (ADR 1156, F-1201): the times of every folder under root that holds a non-empty times.tsv (one per shard
     of the order run, as gate.yml downloads them), each scaled by its folder's build time over the longest build time of
     the run (progress.log), so the split deals the times the tests would take on equal machines (the slowest of the run).
-    If a folder lacks a build time, no time is scaled. Returns ({(binary, test): seconds}, a line that says which)."""
+    If a folder lacks a build time, the seconds of the clippy step take its place in every folder (ADR 1459, F-1212); if one
+    lacks those too, no time is scaled. Returns ({(binary, test): seconds}, a line that says which)."""
     shards = []
     for d in sorted(os.listdir(root)):
         tsv = os.path.join(root, d, "times.tsv")
         if not os.path.isfile(tsv) or os.path.getsize(tsv) == 0:
             continue
         log = os.path.join(root, d, "progress.log")
-        b = build_seconds(open(log, encoding="utf-8", errors="replace").read()) if os.path.isfile(log) else None
+        text = open(log, encoding="utf-8", errors="replace").read() if os.path.isfile(log) else ""
+        # a shard on downloaded binaries has no build time: a build line in its log is the test-hooks step's (ADR 1459 D3)
+        b = None if BUILD_SKIPPED.search(text) else build_seconds(text)
         shards.append((d, read_times(tsv), b))
     builds = [b for _, _, b in shards]
     scale = bool(shards) and all(builds)
     ref = max(builds) if scale else 1
+    clippy = [clippy_seconds(os.path.join(root, d)) for d, _, _ in shards]
+    if shards and not scale and all(clippy):  # shards on downloaded binaries (ADR 1459)
+        ref = max(clippy)
+        out = {k: v * ref / c for (_, times, _), c in zip(shards, clippy) for k, v in times.items()}
+        return out, f"gate_test: order from {root}: {len(shards)} folders, scaled to the slowest clippy step, {ref} s (clippy steps {clippy})"
     out = {}
     for _, times, b in shards:
         for k, v in times.items():
@@ -344,6 +371,11 @@ def read_schedule_only(path):
     """The list of --schedule-only (ADR 1138): {(binary, test): crate}, in the order of the file. Lines that are empty or start
     with `#` are skipped and the first other line is the header. A wrong header, a row with fewer than six cells or an empty
     crate, binary, test or approved, or a test named twice ends the run with a message that names the line."""
+    return {k: f[0] for k, f in read_test_list(path).items()}
+
+
+def read_test_list(path):
+    """The rows of a list in the form of --schedule-only: {(binary, test): cells}; the faults are those named there."""
     rows, header = {}, False
     with open(path, encoding="utf-8") as fh:
         for n, raw in enumerate(fh.read().splitlines(), 1):
@@ -359,8 +391,29 @@ def read_schedule_only(path):
                 raise SystemExit(f"gate_test: {path} line {n}: a row needs crate, binary, test, reason, adr and approved")
             if (f[1], f[2]) in rows:
                 raise SystemExit(f"gate_test: {path} line {n}: {f[1]}::{f[2]} is named twice")
-            rows[(f[1], f[2])] = f[0]
+            rows[(f[1], f[2])] = f
     return rows
+
+
+def read_linux_skip(path):
+    """The list of --linux-skip (ADR 1418): {(crate, binary, test): reason}. A row without a reason ends the run."""
+    rows = {}
+    for (binary, test), f in read_test_list(path).items():
+        if not f[3]:
+            raise SystemExit(f"gate_test: {path}: {binary}::{test} has no reason")
+        rows[(f[0], binary, test)] = f[3]
+    return rows
+
+
+def linux_skip_filter(keys, ignored, rows):
+    """The indices of the tests `keys` (crate, binary, test) that are not in the list `rows`. Rows that name no test of `keys`
+    (an ignored test included) end the run, all of them named."""
+    have = set(keys)
+    missing = [f"{'/'.join(k[:2])}::{k[2]} names {'an ignored test' if k in ignored else 'no test of this run'}"
+               for k in rows if k not in have]
+    if missing:
+        raise SystemExit(f"gate_test: --linux-skip: {len(missing)} rows to take off the list: " + "; ".join(missing))
+    return [j for j, k in enumerate(keys) if k not in rows]
 
 
 def schedule_default(select, exists=os.path.exists):
@@ -390,6 +443,9 @@ def schedule_filter(keys, ignored, rows, scheduled):
 def schedule_line(path, rows, left):
     """The summary line of a gate that read the list."""
     return f"gate_test: schedule-only {path}: {len(rows)} rows, {left} tests left out of this run; they run weekly in {WEEKLY}"
+
+
+PLATFORM = sys.platform  # a name of its own, so that a unit test can stand on another system
 
 
 def test_limit(key, rec, factor, lo, hi, table=None):
@@ -581,6 +637,7 @@ def parse_args(argv=None):
     ap.add_argument("--selector", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "select_tests.py"))
     ap.add_argument("--schedule-only")
     ap.add_argument("--scheduled", action="store_true")
+    ap.add_argument("--linux-skip")
     ap.add_argument("select", nargs="*")
     return ap.parse_args(argv)
 
@@ -597,6 +654,14 @@ def main():
         return 0
     if a.only_file and (a.scheduled or a.schedule_only):
         raise SystemExit("gate_test: --only-file is a selection of its own; give neither --scheduled nor --schedule-only beside it")
+    if a.linux_skip and (a.only_file or a.scheduled):
+        raise SystemExit("gate_test: --linux-skip is for a full run; give neither --only-file nor --scheduled beside it")
+    lskip = read_linux_skip(a.linux_skip) if a.linux_skip else {}
+    if a.linux_skip and not PLATFORM.startswith("linux"):
+        line = f"gate_test: linux-skip {a.linux_skip}: acts on Linux only, not applied on {PLATFORM}; every test runs"
+        progress(line)
+        print(line, flush=True)
+        lskip = {}
     # ADR 1134 amendment 5: --only-file is a selection, so ADR 1138's default list (no selection given) is not read
     sched_path = a.schedule_only or (None if a.only_file else schedule_default(a.select))
     if a.only_file and schedule_default(a.select):
@@ -703,6 +768,14 @@ def main():
             line = schedule_line(sched_path, sched, left)
             progress(line)
             print(line, flush=True)
+    crate = [os.path.basename(os.path.dirname(b["manifest_path"].replace("\\", "/"))) for b in bins]
+    if lskip:
+        ignored = {(crate[i], stem[i], t) for i, names in enumerate(ign) for t in names}
+        keep = linux_skip_filter([(crate[i], stem[i], t) for i, t in jobs], ignored, lskip)
+        line = f"gate_test: linux-skip {a.linux_skip}: {len(lskip)} rows, {len(jobs) - len(keep)} tests skipped"
+        jobs = [jobs[j] for j in keep]
+        progress(line)
+        print(line, flush=True)
     jobs.sort(key=lambda j: -prev.get((stem[j[0]], j[1]), 0.0))
     if shard:
         keys = [(stem[i], bins[i]["manifest_path"].replace("\\", "/"), t) for i, t in jobs]
@@ -785,6 +858,12 @@ def main():
                     continue
                 print(f"test {t} ... ignored")
                 rows.append(tsv_row(stem[i], t, "ignored", "0", "0", [] if skip_re else None))
+                continue
+            why = lskip.get((crate[i], stem[i], t))
+            if why:
+                if first:
+                    print(f"test {t} ... skipped on Linux: {why}")
+                    rows.append(tsv_row(stem[i], t, "skipped", "0", "0", [] if skip_re else None))
                 continue
             if (i, t) not in res:
                 continue  # a test of another shard

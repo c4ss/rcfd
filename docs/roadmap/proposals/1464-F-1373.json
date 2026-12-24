@@ -1,0 +1,20 @@
+{
+  "form": 1,
+  "adr": "1464",
+  "item": "F-1373",
+  "base": "a4e7038bb964d573e4111717fee9b1ff13aa1790",
+  "status": "partial",
+  "note": "ADR 1464, 2026-12-24, partial by its registered rule: two rows missed on 64 cells around the ring because the gas scheme does not carry the sound there (a ring with rigid walls misses nearly as much); the same rows with the same limits, registered in amendment 1 before their run, are met on 256 cells. A ring of gas with outer plates that turn at Mach 0.5: a ring pulse against the same problem at rest with the stiffness k - m W^2, displacement 2.5e-4 and pressure 2.7e-3 (limits 1e-2); free modes with an angle against linear theory with the shifted frequency w - n W, with the wall 2.3e-3 and 1.4e-3 rad, against it 3.7e-3 and 4.5e-3 rad (limits 1e-2 and 2e-2). No source file changed. Row S of ADR 1452: its error came from the start velocity of the plate, a W^2 dt/2, which its estimate left out; without it the error is 3.2e-5 instead of 3.7e-4. Three mutations caught.",
+  "gap": "Rows N0p (1.45e-2 against 1e-2) and N2 against the wall (4.9e-2, 7.0e-2 rad against 2e-2) of ADR 1464 missed on 64 cells around the ring; kept as ignored known misses. The same rows on 256 cells meet the same limits. The maintainer may accept the item as done with them (open question 1).",
+  "follow_ups": [
+    {
+      "title": "Start of a spring wall on a mesh that already moves at the first step",
+      "deps": [
+        "F-1373"
+      ],
+      "acceptance": "the plate of a mass-spring-damper wall with wall_frame = \"mesh\" starts with the velocity that its face has at the start time, taken from the motion of the case, not with the mean velocity of the first step; row S of ADR 1452 run from a case file then has an error not above 1e-4 without a state set by hand; the default of the library call and every case without the key keep their results; every limit not stated here is registered in the ADR before the run.",
+      "phase": 1,
+      "key": "spring-wall-start-velocity"
+    }
+  ]
+}

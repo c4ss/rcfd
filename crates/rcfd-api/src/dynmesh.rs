@@ -120,6 +120,8 @@ pub(crate) fn remesher(case: &Case) -> Result<Option<TetRemesher>, Vec<Diagnosti
     // F-1233, ADR 1243 D3: the rule of the improvement collapse; the default is ADR 0215's
     let settings = RemeshSettings {
         collapse_made_edges: get_s(case, &format!("{REMESHING}.improvement_collapse")) == "made_edges",
+        // F-1237, ADR 1449 D2
+        absorbing_split: get_s(case, &format!("{REMESHING}.long_edge_split")) == "absorbing",
         ..RemeshSettings::for_size(h0)
     };
     TetRemesher::from_tet_mesh(&tm, box_planes([0.0; 3], hi), settings)
@@ -568,6 +570,13 @@ pub fn schema() -> Schema {
                         .hash_omit_default()
                         .write_omit_default()
                         .doc("Repair the first mesh when it has a face above 85 degrees non-orthogonality, the limit of the mesh check: the cells round such a face are filled again, the surface stays (F-1328, ADR 1405). A mesh within the limit is not changed (default). false = the mesh as the mesher leaves it"),
+                )
+                .field(
+                    "long_edge_split",
+                    Schema::enumeration("midpoint", &["midpoint", "absorbing"])
+                        .hash_omit_default()
+                        .write_omit_default()
+                        .doc("How an edge longer than 2 h0 on an edge of the box is split: midpoint = at its midpoint, or not at all while a point beside it is in the way (default, ADR 0215); absorbing = then with that point drawn into the new one, or at a point of the edge clear of it (F-1237, ADR 1449)"),
                 ),
         )
 }
@@ -1680,7 +1689,8 @@ impl DynMesh {
     /// position at the end of the step, the ALE step onto the stack's points, then the layer check; on an event the new
     /// mesh, the volume-weighted remap of `u` and `p`, the face-flux map of ADR 0213 M3 and `replace_mesh`.
     fn step_layered(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<StepInfo, String> {
-        let dx = self.piston_displacement(s.time + dt);
+        s.undiverged()?;
+        let (dx, before) = (self.piston_displacement(s.time + dt), self.piston_displacement(s.time));
         let Some(Layers {
             stack: Stack::Extruded(stack),
             x0,
@@ -1693,6 +1703,11 @@ impl DynMesh {
         let old = s.geom.mesh.clone();
         let walls = set_follow_conditions(&mut s.u, &st, &old, &self.tech.follow, dt)?;
         let info = s.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
+        if let Err(e) = s.undiverged() {
+            // F-1336, ADR 1410 D5: the layers of the last good step
+            stack.set_piston(*x0 + before).map_err(|e| e.to_string())?;
+            return Err(e);
+        }
         if let Some(change) = stack.adjust() {
             let old = s.geom.clone();
             let mesh = stack.mesh().map_err(|e| e.to_string())?;

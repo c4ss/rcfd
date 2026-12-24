@@ -316,6 +316,67 @@ fn convection_impl(
     m
 }
 
+/// The share of central differencing whose face value is linear in the two cells next to the face with fixed weights: 1 for
+/// [`ConvScheme::Central`], `beta` for [`ConvScheme::Blended`], `None` for the other schemes.
+pub(crate) fn central_share(scheme: ConvScheme) -> Option<f64> {
+    match scheme {
+        ConvScheme::Central => Some(1.0),
+        ConvScheme::Blended(b) => Some(b),
+        _ => None,
+    }
+}
+
+/// Move the deferred central correction of [`convection`] (the same arguments) from the right-hand side into the matrix, `share`
+/// of it (F-1380, ADR 1471). On a coupled face with `linked` the own part goes to the diagonal; the partner part, `flux` times
+/// [`linked_convection`], stays on the right-hand side with the partner value of `bc`, where the links take it from.
+pub(crate) fn central_into_matrix(
+    geom: &FvGeometry,
+    flux: &[f64],
+    cells: &[f64],
+    bc: &[FaceCoeffs],
+    share: f64,
+    linked: &[bool],
+    m: &mut FvMatrix,
+) {
+    let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
+    for f in 0..geom.n_internal {
+        let (o, n, w) = (own[f], nei[f], geom.weights[f]);
+        // the correction is `c (x_n - x_o)`
+        let c = share
+            * if flux[f] >= 0.0 {
+                flux[f] * (1.0 - w)
+            } else {
+                -flux[f] * w
+            };
+        let q = c * (cells[n] - cells[o]);
+        m.a.diag[o] -= c;
+        m.a.upper[f] += c;
+        m.b[o] += q;
+        m.a.diag[n] -= c;
+        m.a.lower[f] += c;
+        m.b[n] -= q;
+    }
+    for f in geom.n_internal..geom.mesh.n_faces() {
+        let co = &bc[f - geom.n_internal];
+        if geom.empty[f] || !linked[f - geom.n_internal] || !(co.a > 0.0 && co.a < 1.0) {
+            continue;
+        }
+        let (c, fl, q) = (own[f], flux[f], co.b / (1.0 - co.a));
+        let ud = if fl >= 0.0 { cells[c] } else { q };
+        // the deferred part and the upwind partner term out, the own part into the diagonal, the partner part back
+        m.b[c] +=
+            share * fl * (co.a * cells[c] + co.b - ud) + fl.min(0.0) * q - fl * linked_convection(fl, co.a, share) * q;
+        m.a.diag[c] += share * (fl * co.a - fl.max(0.0));
+    }
+}
+
+/// The weight of the partner cell in the convected value of a coupled face with the flux `flux` and the own weight `a`: upwind and
+/// `share` of the central correction.
+pub(crate) fn linked_convection(flux: f64, a: f64, share: f64) -> f64 {
+    let up = if flux < 0.0 { 1.0 } else { 0.0 };
+    (1.0 - share) * up + share * (1.0 - a)
+}
+
 /// Lag the inflow through boundary faces that are linked implicitly to their owner cell (ADR 0042).
 ///
 /// [`convection`] puts the boundary term `phi_b a_b` of such a face on the owner diagonal. For inflow (`phi_b < 0`) through a
@@ -381,6 +442,45 @@ mod tests {
         ("superbee", ConvScheme::Tvd(TvdLimiter::Superbee)),
         ("minmod", ConvScheme::Tvd(TvdLimiter::Minmod)),
     ];
+
+    /// F-1380 (ADR 1471 U1): the central part in the matrix is the operator of the deferred correction.
+    #[test]
+    fn central_in_the_matrix_is_the_same_operator() {
+        let grading = [Grading::Expansion(5.0), Grading::Expansion(0.3), Grading::Uniform];
+        let g = FvGeometry::new(Arc::new(box_mesh([9, 7, 1], [1.0, 1.0, 0.1], grading).unwrap())).unwrap();
+        let noise = |i: usize, s: f64| ((i as f64 * s).sin() * 43758.5453).fract();
+        let flux: Vec<f64> = (0..g.mesh.n_faces()).map(|f| noise(f + 1, 12.9898)).collect();
+        let x: Vec<f64> = (0..g.n_cells()).map(|c| noise(c + 1, 78.233)).collect();
+        let bc = vec![
+            FaceCoeffs {
+                a: 0.0,
+                b: 0.0,
+                c: 0.0,
+                d: 0.0
+            };
+            g.mesh.n_boundary_faces()
+        ];
+        let linked = vec![false; g.mesh.n_boundary_faces()];
+        let (own, nei) = (g.mesh.owner(), g.mesh.neighbour());
+        for scheme in [ConvScheme::Central, ConvScheme::Blended(0.6)] {
+            let old = convection(&g, &flux, &x, &bc, scheme, None);
+            let mut new = old.clone();
+            central_into_matrix(&g, &flux, &x, &bc, central_share(scheme).unwrap(), &linked, &mut new);
+            let residual = |m: &FvMatrix| {
+                let mut r: Vec<f64> = (0..g.n_cells()).map(|c| m.a.diag[c] * x[c] - m.b[c]).collect();
+                for f in 0..g.n_internal {
+                    r[own[f]] += m.a.upper[f] * x[nei[f]];
+                    r[nei[f]] += m.a.lower[f] * x[own[f]];
+                }
+                r
+            };
+            let (a, b) = (residual(&old), residual(&new));
+            let worst = a.iter().zip(&b).map(|(p, q)| (p - q).abs()).fold(0.0, f64::max);
+            let moved = old.a.diag.iter().zip(&new.a.diag).any(|(p, q)| p != q);
+            println!("U1 {scheme:?}: largest difference {worst:.1e} (1e-13, terms up to 1)");
+            assert!(moved && worst <= 1e-13);
+        }
+    }
 
     #[test]
     fn limiters_are_tvd() {

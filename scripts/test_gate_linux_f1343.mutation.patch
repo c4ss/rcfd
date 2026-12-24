@@ -1,0 +1,13 @@
+# expect-fail: python -m unittest scripts/test_gate_linux_f1343.py
+diff --git a/scripts/gate_test.py b/scripts/gate_test.py
+--- a/scripts/gate_test.py
++++ b/scripts/gate_test.py
+@@ -389,7 +389,7 @@
+     have = set(keys)
+     missing = [f"{'/'.join(k[:2])}::{k[2]} names {'an ignored test' if k in ignored else 'no test of this run'}"
+                for k in rows if k not in have]
+-    if missing:
++    if False:
+         raise SystemExit(f"gate_test: --linux-skip: {len(missing)} rows to take off the list: " + "; ".join(missing))
+     return [j for j, k in enumerate(keys) if k not in rows]
+ 

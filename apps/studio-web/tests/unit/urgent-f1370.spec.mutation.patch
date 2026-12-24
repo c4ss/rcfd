@@ -1,0 +1,12 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/urgent-f1370.spec.ts --project=unit
+diff --git a/apps/studio-web/src/renderer/project/urgent.ts b/apps/studio-web/src/renderer/project/urgent.ts
+index 66e95cb4e..0c8fdb77c 100644
+--- a/apps/studio-web/src/renderer/project/urgent.ts
++++ b/apps/studio-web/src/renderer/project/urgent.ts
+@@ -11,5 +11,5 @@ const asked = (s: ProjectState): string =>
+ 
+ /** Whether `next` is drawn at once; false: in the background. */
+ export function isUrgent(last: ProjectState | null, next: ProjectState): boolean {
+-  return last === null || asked(last) !== asked(next);
++  return last !== next;
+ }

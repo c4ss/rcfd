@@ -47,14 +47,17 @@ fn feed_page(v: &Value, entries: impl Iterator<Item = Value>, limit: usize) -> V
 
 /// `s` with its metrics taken from the `reports` object of `metrics.json` (final report values, written by the run
 /// service, ADR 0135 amendment 3) when it has one; otherwise the numeric top-level entries as `rcfd-project` reads them.
-fn with_reports(root: &Path, mut s: RunSummary) -> RunSummary {
+/// And whether the run diverged (F-1369, ADR 1456): it failed and the solver's finish event in the file says so.
+fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
+    let mut diverged = false;
     let p = root.join("runs").join(&s.id).join("metrics.json");
     if let Ok(v) = atomic::read_json::<Value>(&p) {
         if let Some(r) = v.get("reports").filter(|r| r.is_object()) {
             s.metrics = rcfd_project::records::metrics_from_json(r);
         }
+        diverged = s.state == RunState::Failed && v["solver_finish"]["state"] == "diverged";
     }
-    s
+    (s, diverged)
 }
 
 fn summary_json(s: &RunSummary) -> Value {
@@ -177,7 +180,11 @@ impl Workspace {
         let mut size = text_len(&v);
         let mut out = Vec::new();
         for r in rows.iter().skip(offset).take(limit) {
-            let row = summary_json(&with_reports(self.project.root(), (*r).clone()));
+            let (summary, diverged) = with_reports(self.project.root(), (*r).clone());
+            let mut row = summary_json(&summary);
+            if diverged {
+                row["diverged"] = json!(true);
+            }
             let n = text_len(&row) + 1;
             if size + n > TEXT_BUDGET {
                 break;
@@ -493,7 +500,7 @@ impl Workspace {
                 json!({"id": id, "case": s.case, "state": state_name(s.state), "step": s.step, "time": s.time,
                 "residual_lines": lines}),
             );
-            sums.push(with_reports(self.project.root(), s));
+            sums.push(with_reports(self.project.root(), s).0);
         }
         let names: BTreeSet<&String> = sums.iter().flat_map(|s| s.metrics.keys()).collect();
         let base = &sums[0];

@@ -265,6 +265,10 @@ Decisions taken in building F-806 (options, the recommendation followed; each re
   runs; (b) `wait_run` with a timeout (blocks the server for that time); (c) feed only (no progress). Taken: (a).
 - D3, Converged: a finished run is shown as Converged when the solver's finish event says converged, else Finished (the
   reason says not converged or end time reached).
+- Diverged (F-1367, ADR 1451): a run that diverged is a failed run whose solver finish event says so. The runs table and
+  the selected run give the solver's message ("Diverged: ..."); where only the state mark stands (home, workspace, run
+  bands) it reads "Failed, diverged" with the message in its tooltip. A session of the service says the same from
+  `run.status` (`diverged`, `error`).
 - D4, paused and cancelled: drawn on the pictogram grid (`RUNNER_STATES` in `src/renderer/ui/pictogramPaths.ts`), ink
   coloured, proposed for `DESIGN.md` and `design.json`; kept apart from the five recorded states until recorded.
 - D5, report values: shown in the number grid with the note that the engine gives no unit for them.
@@ -709,6 +713,12 @@ strings and lists, a JSON field for any shape a later schema adds; its unit (`x-
 - A run without series says so in words with its state pictogram (`parts.tsx`, `words.ts`).
 - The lines are three.js (`WebGPURenderer`, WebGL2 where WebGPU is missing); ticks, names and values are HTML. The choice,
   the packing of the reply and P3 through the shell are in ADR 0801 addendum 3.
+- A line's shader is made before its first draw (`prepare` of `linePlot.ts`, F-1364, ADR 1447), with three's
+  `compileAsync`: in pieces with a frame between them, and without waiting for the graphics process to link it. In one
+  `render()` this held the window for 115 to 250 ms on hosted machines without a GPU. If it fails, the draw makes the
+  shader as before. So that the lines are not late, `ahead.ts` draws one small plot while the start page is idle and
+  throws it away: the next ones find their programs. `tests/e2e/plot-first-draw-f1364.spec.ts` holds it without
+  measuring time.
 - Development route: `#/dev/plots?session=<id>` (and `&case=cases/<file>.toml` for its "New session" button) against a
   service named by `RCFD_STUDIO_SERVICE` or started from `RCFD_STUDIO_RCFD` with `RCFD_STUDIO_SERVICE_ROOT`. F-810 places
   the plots in the time panel.

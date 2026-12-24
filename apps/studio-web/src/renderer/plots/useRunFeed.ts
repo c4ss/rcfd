@@ -15,6 +15,8 @@ export interface RunStatus {
   readonly converged?: boolean;
   /** The failure's message, for state failed. */
   readonly error?: string;
+  /** F-1367: true for a failed run that diverged (ADR 1436); absent otherwise. */
+  readonly diverged?: boolean;
   readonly simulation?: { readonly iteration?: number; readonly time?: number };
 }
 

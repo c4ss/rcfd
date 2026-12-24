@@ -269,7 +269,34 @@ is the pressure lag of ADR 0073; it is the same on a fixed mesh. On the test ann
 0.0025 with BDF2, and at 0.0075 the error grows 20 to 80 times per step. The default of two correctors keeps a uniform flow uniform there.
 A run with one corrector on any moving mesh (`[dynamic_mesh]`, `[mesh.sliding]`, `[mesh.overset]`) makes the check `solver.pressure_lag_check` at its
 first step (`warn` by default) and again when the eddy viscosity, the flow or the mesh has made the lag larger (F-1273, ADR 1316). It warns once. A library
-caller sets `pressure_lag_check`, `moving_mesh_lag` and `lag_follow` of `PimpleSettings`. Runs with two or more correctors have the estimate SV301 before the run only.
+caller sets `pressure_lag_check`, `moving_mesh_lag` and `lag_follow` of `PimpleSettings`. Runs with two or more correctors have SV301 instead, before the run and during it (next section).
+
+A fast flow past narrow cells does the same without any eddy viscosity: one corrector without relaxation grows once the Courant number of a cell, taken relative to
+the moving mesh, is somewhat above 1 (F-1337, ADR 1446). A rotor that reverses meets this when it then turns against the flow. With 24 cells in 60 degrees and a step
+of 0.01 s it grew at 4 rad/s and not at 2, with `solver.periodic_partner` `implicit` or `lagged`, on the sector, on the full annulus and on a ring at rest. The default of
+two correctors, a smaller step or relaxation stops it; the sector with the settings of `sector_as_annulus` then stays equal to the annulus over many reversals.
+
+### Two pressure correctors at the Courant numbers of a fan (F-1276, ADR 1455)
+
+Two correctors, the default, have a limit too. On the rotor of ADR 1286 with `nu = 1e-5`, central convection and implicit Euler
+a run stays bounded up to a Courant number of 7 with `piso` and grows at 7.5; with 3 outer iterations it is 9.2 and 9.6. On the
+same mesh at rest both are bounded to 21. The number is the largest of the first step, in the frame at rest. What counts is the
+flux relative to the mesh, which grows as the fluid falls behind the wall. Treat 5 as the limit for a rotor and look at the
+warning.
+
+What raises it: `solver.n_correctors = 3` (bounded to 21 with `piso`, to 14 with 3 outer iterations), 4 (to 21 with both), a smaller
+`solver.dt`, or `solver.alpha_u` and `solver.alpha_p` of 0.8 with 3 outer iterations. A relaxation of 0.5 made it worse. The adaptive corrector count is not
+available with `[mesh.sliding]`.
+
+**SV301** warns before the run and, once, during it. The estimate before the run looks at the mesh at rest and misses a turning rotor just above its limit. From a
+Courant number of 4 relative to the mesh the run therefore repeats the estimate inside its own steps 1, 3, 9, 27, 81, ... after that
+number is reached, and when the number has grown by 1.2 (at most 5 times and once more per 500 steps). With several outer
+iterations it warns early, from about two thirds of the limit. The estimate changes no result; `solver.pressure_lag_check = "off"` switches it off.
+
+BDF2 with central convection at such a small viscosity is another matter: it grew at Courant numbers between 0.3 and 2.2, with eight
+correctors as with two, on the mesh at rest too. That is the part of the convection taken from known velocities, extrapolated in time,
+not the pressure (F-1380, ADR 1471), and **no warning sees it**. `solver.central_implicit = true` stops it; the limits and the other ways
+out are under "BDF2 with central convection" in the [case schema](case-schema.md).
 
 ## k-omega SST on a deforming mesh (F-1048, ADR 1295; F-1259, ADR 1309)
 
@@ -753,6 +780,10 @@ displacement_expression_x = "-0.3 [m] * (1 - cos(pi * t / 16 [s]))"
   way down to a mean ratio of 0.140. With `RemeshSettings::collapse_made_edges`, or in a case
   `[dynamic_mesh.remeshing] improvement_collapse = "made_edges"`, only the edges the collapse makes count. The default is
   unchanged.
+- **A long edge of the piston's rim (F-1237, ADR 1449).** An edge on an edge of the box is split at its midpoint only, so a
+  point close to the midpoint protects it, and the long edge then holds poor cells for hundreds of steps. With
+  `RemeshSettings::absorbing_split`, or `[dynamic_mesh.remeshing] long_edge_split = "absorbing"`, the point is drawn into
+  the new one, or the edge is split clear of it. The default is unchanged.
 
 ## Where to go next
 

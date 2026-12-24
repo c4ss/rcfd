@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_gate_fmt_step_f1371.py
+diff --git a/.github/workflows/gate.yml b/.github/workflows/gate.yml
+index 3684f2aed..3be4aba1e 100644
+--- a/.github/workflows/gate.yml
++++ b/.github/workflows/gate.yml
+@@ -243,7 +243,7 @@ jobs:
+           rc=0
+           for p in $pkgs; do
+             echo "fmt $p"
+-            python scripts/fmt_check.py "$p" || rc=1
++            python scripts/fmt_check.py "$p" || true
+           done
+           exit $rc
+       - name: clippy

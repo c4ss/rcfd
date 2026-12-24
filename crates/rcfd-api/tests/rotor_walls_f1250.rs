@@ -233,7 +233,8 @@ fn w1_w3_the_values_of_rotor_walls_are_no_patches() {
     let all = [cases(&dir, "rotating"), cases(&dir, "rest")].concat();
     for ((name, text), recorded) in all.iter().zip(RECORDED) {
         assert!(text.contains("rotor_walls = "), "{name}");
-        let ds = diagnostics(&dir, text);
+        let mut ds = diagnostics(&dir, text);
+        ds.retain(|d| d["code"] != "SV305"); // F-1223
         let (wrong, others): (Vec<&Value>, Vec<&Value>) =
             ds.iter().partition(|d| d["code"] == "VC200" && d["path"] == KEY);
         let codes: Vec<&str> = others.iter().filter_map(|d| d["code"].as_str()).collect();

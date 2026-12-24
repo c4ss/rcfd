@@ -1,0 +1,135 @@
+diff --git a/crates/rcfd-io/tests/tet_fold_f306.rs b/crates/rcfd-io/tests/tet_fold_f306.rs
+index cf255decc..0f2e85ff2 100644
+--- a/crates/rcfd-io/tests/tet_fold_f306.rs
++++ b/crates/rcfd-io/tests/tet_fold_f306.rs
+@@ -177,7 +177,21 @@ const RECORD: &[Record] = &[
+     ((0.15, 0.03, 0.15), Ok((16855, 5302, 0x8453ce14e19b1ada))),
+ ];
+ 
+-/// N1s (ADR 0228): every fold-free candidate gives the recorded fingerprint or error text (Windows) and the `Ok` ones pass V
++/// The same on x86_64 Linux (glibc 2.39), by the rule of ADR 0137 (F-325, ADR 1458). `(0.15, 0.03, 0.3)` has no value there: the library
++/// of 9f95fb12 makes a folded mesh of it on Linux. V is asserted for it.
++const RECORD_LINUX: &[Record] = &[
++    ((0.5, 0.1, 1.0), Ok((1022, 282, 0xb343250d484871b4))),
++    (
++        (0.25, 0.05, 0.5),
++        Err("mesh error: Steiner point budget exhausted during boundary recovery or refinement"),
++    ),
++    ((0.2, 0.04, 0.4), Ok((4523, 1283, 0x6be251cc36edd791))),
++    ((0.12, 0.025, 0.25), Ok((12346, 3546, 0x5d013d7564a48706))),
++    ((0.15, 0.03, 0.2), Ok((10687, 3282, 0x95dc4fbfdb7653e8))),
++    ((0.15, 0.03, 0.15), Ok((17071, 5355, 0x341d40ed0fa71ba0))),
++];
++
++/// N1s (ADR 0228): every fold-free candidate gives the recorded fingerprint or error text (Windows, x86_64 Linux) and the `Ok` ones pass V
+ /// (every platform). Prints a record line per input.
+ #[test]
+ fn n1s_fold_free_stl_candidates_bit_identical() {
+@@ -192,6 +206,7 @@ fn n1s_fold_free_stl_candidates_bit_identical() {
+     ];
+     assert_eq!(RECORD.len(), inputs.len(), "one record per input");
+     let base = from_stl_file();
++    let linux = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+     let mut bad = Vec::new();
+     for (k, &(theta, h_min, h_max)) in inputs.iter().enumerate() {
+         let s = curvature_remesh(&base, theta, h_min, h_max);
+@@ -212,9 +227,15 @@ fn n1s_fold_free_stl_candidates_bit_identical() {
+             Ok((c, p, h)) => eprintln!("    (({theta:?}, {h_min:?}, {h_max:?}), Ok(({c}, {p}, 0x{h:016x}))),"),
+             Err(e) => eprintln!("    (({theta:?}, {h_min:?}, {h_max:?}), Err({e:?})),"),
+         }
+-        if cfg!(windows) {
+-            let (key, want) = RECORD[k];
+-            assert_eq!(key, (theta, h_min, h_max), "record order");
++        let want = if cfg!(windows) {
++            assert_eq!(RECORD[k].0, (theta, h_min, h_max), "record order");
++            Some(RECORD[k].1)
++        } else if linux {
++            RECORD_LINUX.iter().find(|r| r.0 == (theta, h_min, h_max)).map(|r| r.1)
++        } else {
++            None
++        };
++        if let Some(want) = want {
+             let same = match (&got, want) {
+                 (Ok(a), Ok(b)) => *a == b,
+                 (Err(a), Err(b)) => a == b,
+@@ -225,7 +246,7 @@ fn n1s_fold_free_stl_candidates_bit_identical() {
+             }
+         }
+     }
+-    if !cfg!(windows) {
++    if !cfg!(windows) && !linux {
+         eprintln!("N1s: no recorded fingerprints for this platform (ADR 0228 Q6); V only");
+     }
+     assert!(bad.is_empty(), "N1s: {} inputs fail:\n{}", bad.len(), bad.join("\n"));
+diff --git a/crates/rcfd-mesh/tests/tetmesh_fold_f306.rs b/crates/rcfd-mesh/tests/tetmesh_fold_f306.rs
+index 2a0390a72..68b72d238 100644
+--- a/crates/rcfd-mesh/tests/tetmesh_fold_f306.rs
++++ b/crates/rcfd-mesh/tests/tetmesh_fold_f306.rs
+@@ -906,8 +906,34 @@ const RECORD: &[(&str, usize, usize, u64)] = &[
+     ("cube(2, 4) size 0.5 sweeps 0", 597, 208, 0x25cdcce0d5813cbf),
+ ];
+ 
++/// The inputs whose fingerprint on x86_64 Linux (glibc 2.39) is another one, by the rule of ADR 0137 (F-325, ADR 1458). The other 105
++/// call no sine or cosine and have the values of `RECORD` there too.
++const RECORD_LINUX: &[(&str, usize, usize, u64)] = &[
++    ("torus(2, 0.5, 24, 12) size none sweeps 0", 910, 335, 0x8dba46e003d5b5a7),
++    ("torus(2, 0.5, 24, 12) size none sweeps 1", 936, 348, 0x49e7ef6518b4b82b),
++    ("torus(2, 0.5, 24, 12) size none sweeps 3", 936, 348, 0x06177621bd8092bd),
++    (
++        "cylinder(0.5, 1, 16, 4) size none sweeps 0",
++        224,
++        115,
++        0xbf4347521024ca10,
++    ),
++    (
++        "cylinder(0.5, 1, 16, 4) size none sweeps 1",
++        224,
++        115,
++        0x681fff874bfc1cd1,
++    ),
++    (
++        "cylinder(0.5, 1, 16, 4) size none sweeps 3",
++        224,
++        115,
++        0x6a2ea870ebda79b7,
++    ),
++];
++
+ /// N1 over the inputs of one group (`"A10"`, `"A20"`, `"A30"`, `"A40"`, `"B"`, `"C"`): every fold-free input gives the recorded
+-/// fingerprint (Windows) and passes V (every platform). Prints a record line per input.
++/// fingerprint (Windows, x86_64 Linux) and passes V (every platform). Prints a record line per input.
+ fn n1(group: &str) {
+     let folded_names: Vec<String> = folded().into_iter().map(|(_, x)| x.name).collect();
+     let all: Vec<(String, Input)> = n_a()
+@@ -925,6 +951,7 @@ fn n1(group: &str) {
+     assert_eq!(RECORD.len(), fold_free.len(), "one record per fold-free input");
+     let mut bad = Vec::new();
+     let mut ran = 0;
++    let linux = cfg!(all(target_os = "linux", target_arch = "x86_64"));
+     for (k, (g, x)) in fold_free.iter().enumerate() {
+         if g != group {
+             continue;
+@@ -947,9 +974,12 @@ fn n1(group: &str) {
+             }
+         };
+         eprintln!("    (\"{}\", {}, {}, 0x{:016x}),", x.name, got.0, got.1, got.2);
+-        if cfg!(windows) {
+-            let r = RECORD[k];
++        if cfg!(windows) || linux {
++            let mut r = RECORD[k];
+             assert_eq!(r.0, x.name, "record order");
++            if linux {
++                r = RECORD_LINUX.iter().find(|l| l.0 == x.name).copied().unwrap_or(r);
++            }
+             if (r.1, r.2, r.3) != got {
+                 bad.push(format!(
+                     "{}: fingerprint {got:?} against the record {:?}",
+@@ -960,7 +990,7 @@ fn n1(group: &str) {
+         }
+     }
+     assert!(ran > 0, "group {group} is empty");
+-    if !cfg!(windows) {
++    if !cfg!(windows) && !linux {
+         eprintln!("N1 {group}: no recorded fingerprints for this platform (ADR 0228 Q6); V only");
+     }
+     assert!(

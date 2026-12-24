@@ -19,6 +19,14 @@ import type { RunSite, SiteCheckResult, SiteOp, SitesState } from './sites.js';
 /** The one IPC channel main uses to hand the preload script the project port (main -> renderer only). */
 export const PROJECT_PORT_CHANNEL = 'studio.project-port';
 
+/**
+ * F-1370 (ADR 1460): the channel on which main says everything it has to say on the project port, states and replies
+ * (main -> renderer only, `line, ProjectPortMessage`). Chromium holds a MessagePort's messages after a key press until
+ * the next frame, which is slow without a GPU; this channel's it does not hold. `line` is the number handed over with
+ * the port: the preload script drops a message meant for a page before it.
+ */
+export const PROJECT_ANSWER_CHANNEL = 'studio.project-answer';
+
 /** The tools of the engine's project server that the main process calls; all of them only read. `run_status` (F-806):
  * one run's status.json, its last events and its record, for the runs table. `read_residuals` and `read_project_file`
  * (F-810): a run's residual and monitor histories and its output/monitors.json, for the run workspace (src/shared/run.ts).
@@ -161,6 +169,8 @@ export interface RunEntry {
   readonly created: string;
   /** queued, running, paused, finished, failed or cancelled (the runner's states). */
   readonly state: string;
+  /** F-1369 (ADR 1456): true for a failed run whose solver ended diverged (`list_runs` `diverged`); absent otherwise. */
+  readonly diverged?: boolean;
   readonly step: number;
   /**
    * The simulated time of the last step as status.json holds it; null when the engine gives none (a `null` time, which

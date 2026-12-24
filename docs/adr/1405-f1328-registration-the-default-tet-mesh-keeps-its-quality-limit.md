@@ -328,3 +328,18 @@ Open question 1 of addendum 2 is answered: (a). The decision stays **partial**, 
 > Gap: Two of 800 last-digit variants miss (F-1342): one p1 on Linux keeps a face at 85.89 degrees, because the repair refuses a filling of low volume quality; one long cylinder on Windows gives no mesh, because the refinement runs out of points before the repair.
 
 The follow-up is entered as F-1342.
+
+## Addendum 4 (2026-12-24): the two misses of addendum 1 are closed
+
+The two misses of addendum 1, L3 on Linux (variant 9) and H4 on Windows (variant 58), are closed by F-1342, [ADR 1444](1444-f1342-registration-the-tet-mesher-repairs-where-the-refinement-runs-away.md). This stands here and not as a line in addendum 1, because an ADR is only added to.
+
+The coordinator decided that the two ignores in `crates/rcfd-mesh/tests/tet_limit_f1328.rs` go, since the file was never on origin/main. Limits, bodies and names are unchanged; ADR 1444 (N3) and the ignore text of `l3_first_form_points_moved_one_by_one` name the tests. The whole file at d2f5da9f2, release: 9 passed, 0 failed on Windows and on Linux
+(Ubuntu under WSL 2, glibc 2.35, not `ubuntu-24.04`); the two records that print or keep a first form stay ignored.
+
+L3 was the only missed row of the decision rule above, which asks for C1, L1 to L3, B1, V1, W1, W2 and G1. L4, H3 and H4, added by the amendments, are met too. Decision by the registered rule: F-1328 **done**.
+
+### For the lead: roadmap entries, replacing those of addendum 3
+
+> status: done
+
+> ADR 1405, 2026-12-24, done: Windows and Linux part at the last digit of sin and cos in the points of cylinder and torus; from equal points the meshes are equal. A refined tet mesh above 85 degrees is now repaired by default (the maintainer's answer of 2026-12-23, item 39); limit_face_angle = false, in TetOptions or in [dynamic_mesh.remeshing] of a case, gives the old mesh, and a mesh within the limit keeps its bits. The worst face over fourteen default meshes is 84.996 on Windows and 84.877 on Linux, where p1 had 86.06 and a long cylinder gave no mesh; p1 is no longer ignored there. The two of 800 last-digit variants that missed are closed by F-1342 (ADR 1444, 2026-12-24): none is above 85 degrees or without a mesh on Windows or Linux. check_mesh names the worst face, and for a case the key.

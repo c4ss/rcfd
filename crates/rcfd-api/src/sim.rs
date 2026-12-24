@@ -8,6 +8,7 @@ use crate::cht::ChtModel;
 use crate::comp::{self, CompState};
 use crate::electric::ElectricState;
 use crate::exprs;
+use crate::level::{settled, Hold};
 use crate::lumped::Components;
 use crate::phase_change::PhaseState;
 use crate::properties::Properties;
@@ -58,6 +59,7 @@ mod restart;
 mod sliding;
 pub(crate) mod sliding_deforming;
 pub(crate) mod sliding_turb;
+mod symmetry_sink;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -76,6 +78,7 @@ pub use sliding::{
 // F-312, ADR 1163: the optional table [mesh.overset]
 pub use overset::present as has_mesh_overset;
 pub(crate) use overset::{check as overset_check, schema as overset_schema};
+pub use symmetry_sink::SymmetrySink;
 
 pub use warm::{TurbWarm, WarmState};
 
@@ -1325,6 +1328,41 @@ struct EnergyState {
     /// rho cp (J/m^3/K), converts user-function conductivities and heat sources (F-239).
     rho_cp: f64,
     res_t: f64,
+    /// The mean of the start that a steady run without any value holds (F-1330).
+    hold: Option<Hold>,
+    /// The temperature has reached its uniform answer (F-1330).
+    settled: bool,
+}
+
+impl EnergyState {
+    /// One steady sweep on the flux `phi`, with the radiation and its non-radiative face diffusivity when it is on.
+    fn sweep(&mut self, phi: &[f64], radiation: Option<(&mut Radiation, Option<Vec<f64>>)>) {
+        let geom = self.solver.geom.clone();
+        if let Some(h) = &mut self.hold {
+            let en = &mut self.solver;
+            let gamma = |f: usize| en.alpha_face.as_ref().map_or(en.alpha, |a| a[f]);
+            h.before(&geom, &en.t, &gamma, &mut en.source);
+        }
+        let mut balanced = true;
+        self.res_t = match radiation {
+            Some((r, base_alpha)) => {
+                let res = r.iterate_energy(&mut self.solver, phi, base_alpha);
+                balanced = r.balanced(&self.solver.t.values);
+                res
+            }
+            None => self.solver.iterate(phi),
+        };
+        let en = &mut self.solver;
+        if let Some(h) = &self.hold {
+            h.after(&geom, &mut en.t.values);
+        }
+        self.settled = balanced && settled(&geom, &en.t, en.source.as_deref(), en.sink.as_deref());
+    }
+
+    /// Has the temperature converged to `tol`, or reached its uniform answer?
+    fn converged(&self, tol: f64) -> bool {
+        self.settled || self.res_t < tol
+    }
 }
 
 enum Engine {
@@ -1525,8 +1563,14 @@ pub struct Simulation {
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
+    /// Whether a steady run stands without having settled (F-1350, ADR 1426).
+    standing: crate::rotor_outlet::Standing,
     /// The watch of the turbulence quantities (F-1340, ADR 1415).
     range: crate::turbulence_range::RangeWatch,
+    /// `turbulence.stop_on_runaway` ended the run (F-1349, ADR 1425).
+    range_stop: bool,
+    /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
+    mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
     start_speed: f64,
     /// Pressure-lag warnings of the transient solver already handed out (ADR 0077 part C).
@@ -2330,6 +2374,8 @@ impl Simulation {
             if let Some(flags) = crate::consistent_opts::flags(case) {
                 s.set_consistent(flags);
             }
+            // ADR 1471 D2: the central convection in the matrix (checked in `central_opt::check`)
+            s.central_implicit = get_b(case, crate::central_opt::KEY);
             // ADR 0352 T: the step-consistent face coefficient of ADR 0245 (validated below)
             s.rhie_chow_step_consistent = get_b(case, "solver.rhie_chow.step_consistent");
             // ADR 1388 D1: the outer-iteration criterion (checked in `outer_opts::check`)
@@ -2403,6 +2449,7 @@ impl Simulation {
             if let Some(m) = &cht {
                 m.configure(&geom, &mut solver);
             }
+            let hold = Hold::temperature(case, &mut solver.relax, solver.ddt_weight.clone());
             Some(EnergyState {
                 solver,
                 beta: get_f(case, "physics.thermal_expansion"),
@@ -2412,6 +2459,8 @@ impl Simulation {
                 k: kth,
                 rho_cp: rho * cp,
                 res_t: 1.0,
+                hold,
+                settled: false,
             })
         } else {
             None
@@ -2860,7 +2909,10 @@ impl Simulation {
             steady_guard,
             steady_diverged: None,
             growth: Default::default(),
+            standing: Default::default(),
             range: Default::default(),
+            range_stop: false,
+            mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
             corrector_reported: 0,
@@ -2912,8 +2964,12 @@ impl Simulation {
         }
         if crate::mixing_run::enabled(case) {
             // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
-            let opt_in = crate::mixing_run::transient_coupled(case)
-                && matches!(sim.engine, Engine::Transient(_) | Engine::Coupled(_));
+            // F-1206 (ADR 1483): with compressible.mixing_plane also the compressible one
+            let opt_in = match &sim.engine {
+                Engine::Transient(_) | Engine::Coupled(_) => crate::mixing_run::transient_coupled(case),
+                Engine::Compressible(_) => crate::mixing_run::compressible(case),
+                _ => false,
+            };
             if !matches!(sim.engine, Engine::Steady(_)) && !opt_in {
                 return Err(diag(
                     "mixing_plane.enabled",
@@ -2923,6 +2979,7 @@ impl Simulation {
             sim.mixing = Some(crate::mixing_run::MixingRun::new(case, &sim.geom)?);
         }
         let mut post_diags = crate::postproc::check_sim(&sim);
+        post_diags.extend(sim.level_refusals(case));
         post_diags.extend(crate::decomp::check_mesh(case, &sim.geom.mesh));
         if !post_diags.is_empty() {
             return Err(post_diags);
@@ -2937,6 +2994,81 @@ impl Simulation {
                     .fold(0.0, f64::max);
         }
         Ok(sim)
+    }
+
+    /// The refusals of a steady run whose temperature or scalars have no level and no steady solution (F-1330, ADR 1401).
+    fn level_refusals(&mut self, case: &Case) -> Vec<Diagnostic> {
+        let geom = self.geom.clone();
+        let (u, p, frozen) = match &self.engine {
+            Engine::Steady(s) => (&s.u, &s.p, self.cht.as_ref().and_then(|c| c.frozen_flux.as_deref())),
+            Engine::Coupled(s) => (&s.u, &s.p, None),
+            Engine::Transient(_) => {
+                let ctx = StepCtx {
+                    zone: self.zone_sources.as_ref(),
+                    temperature: self.energy.as_ref().map(|e| e.solver.t.values.as_slice()),
+                    time: 0.0,
+                };
+                let sc = self.scalars.as_mut();
+                return sc.map_or_else(Vec::new, |sc| sc.refusals(case, &ctx, false, true));
+            }
+            _ => return Vec::new(),
+        };
+        let boundary = geom.n_internal..geom.mesh.n_faces();
+        let open = match frozen {
+            Some(phi) => {
+                let largest = phi.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+                let mut own = boundary.filter(|&f| !geom.empty[f] && !geom.coupled_face[f - geom.n_internal]);
+                own.any(|f| phi[f].abs() > 1e-12 * largest)
+            }
+            None => {
+                let bc = rcfd_fv::pressure::pressure_bc(&geom, u, p);
+                let ub = u.boundary_values(&geom);
+                let sf = geom.mesh.face_area_vectors();
+                boundary.filter(|&f| !geom.empty[f]).any(|f| {
+                    let i = f - geom.n_internal;
+                    let through = rcfd_core::vec3::dot(ub[i], sf[f]).abs();
+                    let full = rcfd_core::vec3::norm(ub[i]) * rcfd_core::vec3::norm(sf[f]);
+                    bc.coupled[i].is_none() && (!bc.fixed_u[i] || through > 1e-9 * full)
+                })
+            }
+        };
+        let mut out = Vec::new();
+        if let Some(en) = &self.energy {
+            let s = &en.solver;
+            let mut source = self
+                .zone_sources
+                .as_ref()
+                .and_then(|z| z.terms(None, 0.0))
+                .map(|z| z.source);
+            // a second copy of the potential: solving the one of the run would change its first iterate
+            if let Ok(Some(mut el)) = ElectricState::from_case(case, &geom, self.cht.as_ref()) {
+                if let Ok(Some(heat)) = el.update(&geom, &s.t.values) {
+                    let all = source.get_or_insert_with(|| vec![0.0; heat.len()]);
+                    all.iter_mut().zip(&heat).for_each(|(a, h)| *a += h);
+                }
+            }
+            let gamma = |f: usize| s.alpha_face.as_ref().map_or(s.alpha, |a| a[f]);
+            let name = ("energy", "the temperature");
+            out.extend(crate::level::refusal(
+                case,
+                &geom,
+                &s.t,
+                &gamma,
+                source.as_deref(),
+                name,
+                open,
+            ));
+        }
+        let ctx = StepCtx {
+            zone: self.zone_sources.as_ref(),
+            temperature: self.energy.as_ref().map(|e| e.solver.t.values.as_slice()),
+            time: 0.0,
+        };
+        if let Some(sc) = &mut self.scalars {
+            out.extend(sc.refusals(case, &ctx, open, false));
+        }
+        out.extend(self.radiation.as_ref().and_then(Radiation::refusal));
+        out
     }
 
     /// Localised turbulence initialisation (`initial.patches` with a turbulence variable) and `initial.method`
@@ -3442,6 +3574,15 @@ impl Simulation {
         }
     }
 
+    /// The compressible solver of the run, to read what the fields do not show, such as the state of a mass-spring-damper wall
+    /// (F-1378, ADR 1469); `None` for every other algorithm.
+    pub fn compressible_solver(&self) -> Option<&rcfd_fv::compressible::CompressibleSolver> {
+        match &self.engine {
+            Engine::Compressible(c) => Some(&c.solver),
+            _ => None,
+        }
+    }
+
     /// The solver's own time (0 for steady runs): the sum of the steps it took, never snapped onto the end time (ADR 0160 D2);
     /// the time to take differences of between steps.
     pub fn solver_time(&self) -> f64 {
@@ -3493,9 +3634,12 @@ impl Simulation {
         self.failure.as_deref()
     }
 
-    /// Whether the PIMPLE/PISO divergence guard (ADR 0067) or the steady divergence guard (ADR 0077) stopped the run.
+    /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
+    /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
     pub fn diverged(&self) -> bool {
-        self.steady_diverged.is_some() || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
+        self.range_stop
+            || self.steady_diverged.is_some()
+            || matches!(&self.engine, Engine::Transient(s) if s.diverged.is_some())
     }
 
     /// Steady divergence guard state (ADR 0077), `None` for engines it does not observe.
@@ -3570,6 +3714,18 @@ impl Simulation {
     /// iteration (steady) or step, outer iteration and stage (transient), `cell`, `position`, `value`, `limit`, `last_good`.
     pub fn divergence_json(&self) -> Option<serde_json::Value> {
         let num = |x: f64| serde_json::Number::from_f64(x).map_or(serde_json::Value::Null, serde_json::Value::Number);
+        if let Some(r) = self.turbulence_stop() {
+            let (solver, at) = if self.is_steady() {
+                ("steady", "iteration")
+            } else {
+                ("transient", "step")
+            };
+            return Some(serde_json::json!({
+                "solver": solver, "kind": "turbulence_range", "quantity": r.quantity, at: r.step, "cell": r.cell,
+                "position": r.position.map(num), "value": num(r.value), "limit": num(r.limit),
+                "last_good": r.step.saturating_sub(1),
+            }));
+        }
         let cc = self.geom.mesh.cell_centres();
         let pos = |c: Option<usize>| c.filter(|&c| c < cc.len()).map(|c| cc[c].map(num));
         if let Some(d) = &self.steady_diverged {
@@ -3888,6 +4044,46 @@ impl Simulation {
         self.lag_watch_solver().is_some()
     }
 
+    /// Largest Courant number of the last step, relative to a sliding mesh, while the watch of SV301 may look inside a step (F-1276, ADR 1455 E2): where SV301
+    /// applies, but not with `[mesh.overset]`, whose lag check looks at one corrector only.
+    pub fn lag_look_courant(&self) -> Option<f64> {
+        let s = self.lag_watch_solver().filter(|_| self.overset.is_none())?;
+        s.lag_courant()
+    }
+
+    /// [`step`](Self::step) with the pressure-lag estimate made inside it by `iterations` power iterations, on the matrices of the
+    /// step with the flux of a turning mesh (F-1276, ADR 1455 E1). The estimate changes no field. For a run with the conditions of
+    /// SV301, whose solver has no pressure-lag check of its own; the settings are put back and the record is taken out again.
+    pub(crate) fn step_with_lag_look(&mut self, iterations: usize) -> (StepSummary, Option<LagPreflight>) {
+        use rcfd_fv::pimple::{LagAction, LagCheck};
+        let Engine::Transient(s) = &mut self.engine else {
+            return (self.step(), None);
+        };
+        let kept = (s.lag_estimates.len(), s.lag_warnings.len());
+        let own = (s.settings.pressure_lag_check, s.settings.moving_mesh_lag);
+        let mut check = LagCheck::new(1, LagAction::Warn);
+        check.iterations = iterations;
+        (s.settings.pressure_lag_check, s.settings.moving_mesh_lag) = (Some(check), true);
+        let summary = self.step();
+        let Engine::Transient(s) = &mut self.engine else {
+            return (summary, None);
+        };
+        (s.settings.pressure_lag_check, s.settings.moving_mesh_lag) = own;
+        let w = s.lag_estimates.get(kept.0..).and_then(|e| e.last()).copied();
+        s.lag_estimates.truncate(kept.0);
+        s.lag_warnings.truncate(kept.1);
+        let n_correctors = s.settings.n_correctors;
+        let look = w.map(|w| LagPreflight {
+            rho: w.rho,
+            step: w.step,
+            cell: w.cell,
+            position: (self.geom.mesh.cell_centres().get(w.cell).copied()).unwrap_or([f64::NAN; 3]),
+            n_correctors,
+            iterations,
+        });
+        (summary, look)
+    }
+
     /// True for the steady incompressible `simple` / `simplec` solver with `solver.convection = "linear_upwind"` and no
     /// limiter (`solver.linear_upwind_limiter = "none"`): the set-up SV302 (ADR 0172 D3) and the guard hint (D4) apply.
     pub fn unlimited_linear_upwind(&self) -> bool {
@@ -4059,6 +4255,11 @@ impl Simulation {
         st.model.initialize_from_nut(old.model.nut());
         self.turb = Some(st);
         self.case = new_case.clone();
+        if std::mem::take(&mut self.range_stop) {
+            // F-1349, ADR 1425 D7: the session goes on with a new watch
+            self.range = Default::default();
+            self.failure = None;
+        }
         self.done = false;
         self.converged = false;
         self.stop_reason = None;
@@ -4187,9 +4388,9 @@ impl Simulation {
                     } else if self.electric.is_some() {
                         en.solver.source = joule;
                     }
-                    en.res_t = en.solver.iterate(&s.phi);
+                    en.sweep(&s.phi, None);
                 }
-                let converged = self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u);
+                let converged = self.energy.as_ref().is_none_or(|e| e.converged(self.tol_u));
                 StepSummary {
                     index: iteration,
                     time: 0.0,
@@ -4253,6 +4454,9 @@ impl Simulation {
             Engine::Steady(s) => {
                 if let Some(t) = &mut self.turb {
                     // eddy viscosity from the current flux, then the momentum step with it
+                    if t.model.needs_wall_driving() {
+                        t.model.set_wall_driving(&s.p, s.body_acceleration().as_deref());
+                    }
                     t.change = t.model.update(&s.u, &s.phi);
                     s.nu_face = Some(t.nu_face());
                 }
@@ -4433,10 +4637,7 @@ impl Simulation {
                             Err(e) => udf_error = Some(e),
                         }
                     }
-                    en.res_t = match &mut self.radiation {
-                        Some(r) => r.iterate_energy(&mut en.solver, &s.phi, base_alpha),
-                        None => en.solver.iterate(&s.phi),
-                    };
+                    en.sweep(&s.phi, self.radiation.as_mut().map(|r| (r, base_alpha)));
                 }
                 if let Some(cm) = &self.components {
                     for (name, v) in cm.values() {
@@ -4461,14 +4662,13 @@ impl Simulation {
                     temperature: self.energy.as_ref().map(|e| e.solver.t.values.as_slice()),
                     time: 0.0,
                 };
-                let res_sc = self
-                    .scalars
-                    .as_mut()
-                    .map_or(0.0, |sc| sc.iterate(&s.phi, s.nu_face.as_deref(), &sctx));
+                if let Some(sc) = &mut self.scalars {
+                    sc.iterate(&s.phi, s.nu_face.as_deref(), &sctx);
+                }
                 let converged = i.res_u < self.tol_u
                     && i.res_p < self.tol_p
-                    && res_sc < self.tol_u
-                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u)
+                    && self.scalars.as_ref().is_none_or(|sc| sc.converged(self.tol_u))
+                    && self.energy.as_ref().is_none_or(|e| e.converged(self.tol_u))
                     && self.turb.as_ref().is_none_or(|t| t.change < self.tol_u)
                     && self.two_way.as_ref().is_none_or(|t| t.converged())
                     && self.mixing.as_ref().is_none_or(|m| m.converged());
@@ -4523,16 +4723,15 @@ impl Simulation {
                     }
                 }
                 if let Some(en) = &mut self.energy {
-                    en.res_t = en.solver.iterate(&s.phi);
+                    en.sweep(&s.phi, None);
                 }
-                let res_sc = self
-                    .scalars
-                    .as_mut()
-                    .map_or(0.0, |sc| sc.iterate(&s.phi, None, &StepCtx::default()));
+                if let Some(sc) = &mut self.scalars {
+                    sc.iterate(&s.phi, None, &StepCtx::default());
+                }
                 let converged = i.res_u < self.tol_u
                     && i.res_p < self.tol_p
-                    && res_sc < self.tol_u
-                    && self.energy.as_ref().is_none_or(|e| e.res_t < self.tol_u)
+                    && self.scalars.as_ref().is_none_or(|sc| sc.converged(self.tol_u))
+                    && self.energy.as_ref().is_none_or(|e| e.converged(self.tol_u))
                     && self.mixing.as_ref().is_none_or(|m| m.converged());
                 StepSummary {
                     index: i.iteration,
@@ -4548,7 +4747,12 @@ impl Simulation {
                 let t_end = (!c.steady).then_some(self.end_time);
                 // F-259, ADR 0191 W4: the ALE step on a moving mesh; a failure of the mesh motion stops the run as on the
                 // incompressible path
-                let moved = self.dynmesh.as_mut().map(|dm| c.advance_moving(t_end, dm));
+                let moved = match &mut self.mixing {
+                    // F-1206 (ADR 1483 D3): a failure of the exchange stops the run as one of the mesh motion does
+                    Some(mx) if mx.due(c.solver.steps) => mx.exchange_gas(&mut c.solver).err().map(Err),
+                    _ => None,
+                }
+                .or_else(|| self.dynmesh.as_mut().map(|dm| c.advance_moving(t_end, dm)));
                 let a = match moved {
                     None => c.advance(t_end),
                     Some(Ok(a)) => {
@@ -4572,7 +4776,7 @@ impl Simulation {
                     reason_override = Some(format!("compressible solver failed at step {index}: {e}"));
                     (true, false)
                 } else if c.steady {
-                    let conv = a.res_rho < c.tol;
+                    let conv = a.res_rho < c.tol && self.mixing.as_ref().is_none_or(|m| m.converged());
                     if conv {
                         reason_override = Some(format!(
                             "steady state: largest relative density change per step {:.3e} < {:.3e}",
@@ -4906,6 +5110,8 @@ impl Simulation {
                             }
                             i
                         }
+                        // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
+                        Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                         Err(e) => {
                             udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
                             rcfd_fv::pimple::StepInfo {
@@ -4964,6 +5170,7 @@ impl Simulation {
                         let sl = self.sliding.as_mut().expect("checked");
                         // F-1046, ADR 1273: with the turbulence state of an SST run in the outer iterations
                         match sliding_turb::step(sl, s, &mut self.turb, dt) {
+                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                             Ok((i, rec)) => {
                                 self.geom = s.geom.clone();
                                 // F-729, ADR 1035 P1p: the planar slider's offset in place of the angle
@@ -5058,6 +5265,11 @@ impl Simulation {
                 if let (Some(c), Some((dtp, target))) = (&mut self.timectl, planned) {
                     c.finish(s, dtp, target);
                 }
+                // F-1358, ADR 1437 D2: the coupled step has put the solver back; its error says where, the guard says what
+                if let (Some(d), Some(e)) = (s.trial_divergence.take(), &mut udf_error) {
+                    *e = format!("{e}; {}", d.message(Some(s.geom.mesh.cell_centres())));
+                    s.diverged = Some(d);
+                }
                 if let Some(d) = &s.diverged {
                     // divergence guard (ADR 0067): the run stops with a located message
                     if udf_error.is_none() {
@@ -5092,6 +5304,9 @@ impl Simulation {
                         time: s.time,
                     };
                     sc.advance(&s.phi, dt, s.settings.time_scheme, s.nu_face.as_deref(), &sctx);
+                    if let Some(why) = sc.take_failure() {
+                        udf_error.get_or_insert(why);
+                    }
                 }
                 if let Some(ch) = &self.chem {
                     if let Err(e) = crate::chemistry::apply_split(
@@ -5225,7 +5440,8 @@ impl Simulation {
         self.done = summary.done;
         self.converged = summary.converged;
         self.watch_growth(&summary);
-        self.watch_range(&summary);
+        self.watch_range(&mut summary);
+        self.watch_pressure_mode(&summary);
         self.last = Some(summary);
         summary
     }
@@ -5239,7 +5455,9 @@ impl Simulation {
         if self.last.is_none() {
             // the first iteration, also after a restart or a warm start
             self.growth = Default::default();
+            self.standing = Default::default();
         }
+        self.standing.push(step.res_u, step.res_p);
         if !self.growth.observe(step.index, step.res_u, step.res_p) {
             return;
         }
@@ -5269,13 +5487,21 @@ impl Simulation {
     }
 
     /// F-1340, ADR 1415: looks at the turbulence quantities after an iteration or step and hands out one warning when one of them
-    /// has left its range. Nothing is changed in the run.
-    fn watch_range(&mut self, step: &StepSummary) {
+    /// has left its range. Nothing is changed in the run, unless `turbulence.stop_on_runaway` ends it here (F-1349, ADR 1425);
+    /// a step that already ends with a message of its own keeps it.
+    fn watch_range(&mut self, step: &mut StepSummary) {
         let mut range = std::mem::take(&mut self.range);
         if let Some(t) = &self.turb {
             if range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index) {
                 range.advise(crate::turbulence_range::unlimited_scheme(&self.case));
-                if let Some(r) = range.found() {
+                let own =
+                    self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+                if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {
+                    (step.done, step.converged) = (true, false);
+                    (self.done, self.converged, self.range_stop) = (true, false, true);
+                    self.stop_reason = Some(r.message());
+                    self.failure = Some(r.message());
+                } else if let Some(r) = range.found() {
                     let mut w = r.to_json();
                     w["kind"] = json!("turbulence_range");
                     self.landing_warnings.push(w);
@@ -5290,9 +5516,48 @@ impl Simulation {
         self.range.found()
     }
 
+    /// The runaway with which `turbulence.stop_on_runaway` ended this run (F-1349, ADR 1425).
+    pub fn turbulence_stop(&self) -> Option<&crate::turbulence_range::Runaway> {
+        self.range.found().filter(|_| self.range_stop)
+    }
+
+    /// F-1346, ADR 1421: looks at the pressure of a steady `simple` or `simplec` iteration with the gradient correction and hands
+    /// out one warning when its period-two mode grows. Reads only.
+    fn watch_pressure_mode(&mut self, step: &StepSummary) {
+        let Engine::Steady(s) = &self.engine else { return };
+        // with the opt-in stop of ADR 1387 the reason of the end says it
+        if s.reconstructed_correction || get_s(&self.case, "solver.steady_divergence_guard") == "residual_growth" {
+            return;
+        }
+        if self.last.is_none() {
+            // the first iteration, also after a restart or a warm start
+            self.mode = Default::default();
+        }
+        if self.mode.observe(step.index, &s.p.values, &self.geom) {
+            self.landing_warnings.extend(self.mode.found().map(|n| n.to_json()));
+        }
+    }
+
+    /// The period-two pressure mode, if it was noticed in this steady run (F-1346, ADR 1421).
+    pub fn pressure_mode(&self) -> Option<&crate::pressure_mode::Notice> {
+        self.mode.found()
+    }
+
     /// The growth of the residuals a steady run is in (F-1315, ADR 1387); `None` for a converged run and for every other one.
     pub fn residual_growth(&self) -> Option<&crate::residual_growth::Growth> {
         self.growth.found().filter(|_| !self.converged)
+    }
+
+    /// The outlet with one pressure behind a rotor that may keep this steady run from settling (F-1350, ADR 1426), at its present
+    /// state; `None` for a run that has a diagnosis of its own.
+    pub fn rotor_outlet(&self) -> Option<crate::rotor_outlet::Finding> {
+        if self.converged || self.diverged() || self.failure.is_some() {
+            return None;
+        }
+        if self.residual_growth().is_some() || self.turbulence_runaway().is_some() {
+            return None;
+        }
+        crate::rotor_outlet::find(&self.case, &self.geom.mesh, self.flux(), self.standing.level()?)
     }
 
     /// Refresh the thermocapillary stress of every `marangoni` patch from the current temperature field (the
@@ -5397,7 +5662,7 @@ impl Simulation {
             return Err(Error::InvalidValue {
                 path: name.into(),
                 reason: format!(
-                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
+                    "field '{name}' needs a turbulence model (turbulence.model = \"k_epsilon\", \"k_omega_sst\", \"k_omega_wilcox\", \"spalart_allmaras\", \"smagorinsky\", \"wale\", \"mixing_length\" or \"plugin\")"
                 ),
             });
         }
@@ -5992,6 +6257,9 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
+        if let Some(f) = self.rotor_outlet() {
+            summary.push(("Not settled".to_string(), f.message()));
+        }
         let values: Vec<ReportValue> = self.report_values().into_iter().filter_map(|(_, v)| v.ok()).collect();
         rcfd_post::monitors::html_report(&get_s(&self.case, "title"), &summary, &self.monitors, &values)
     }
@@ -6019,6 +6287,8 @@ impl Simulation {
                     "key": turb::model_key(&self.case),
                     "variant": match get_s(&self.case, "turbulence.model").as_str() {
                         "k_omega_sst" => "menter_2003".to_string(),
+                        "k_omega_wilcox" if get_b(&self.case, "turbulence.low_re") => "wilcox_2006_lrn".to_string(),
+                        "k_omega_wilcox" => "wilcox_2006".to_string(),
                         "spalart_allmaras" => "sa_noft2".to_string(),
                         m @ ("smagorinsky" | "wale" | "mixing_length") => m.to_string(),
                         "plugin" => get_s(&self.case, "turbulence.plugin"),
@@ -6036,6 +6306,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(f) = self.done.then(|| self.rotor_outlet()).flatten() {
+            v["rotor_outlet"] = f.to_json();
         }
         v
     }
@@ -6095,9 +6368,7 @@ impl Simulation {
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
         restart::check_laminar(&meta)?;
-        if meta["mesh_hash"].as_str() != Some(format!("{:016x}", self.geom.mesh.content_hash()).as_str()) {
-            return Err(Error::Io("checkpoint was written for a different mesh".into()));
-        }
+        let rounding = self.check_mesh_of_file(&c, &meta)?;
         if meta["energy"].as_bool().unwrap_or(false) != self.energy.is_some() {
             return Err(Error::Io(
                 "checkpoint and case disagree about the energy equation".into(),
@@ -6130,6 +6401,7 @@ impl Simulation {
             en.solver.t.values = t;
         }
         self.set_lagged(lagged);
+        self.note_rounding(rounding);
         self.done = false;
         self.converged = false;
         self.last = None;

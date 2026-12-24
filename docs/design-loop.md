@@ -304,6 +304,14 @@ dot. Errors are located, for example `parameter 'angle': value 14 is outside [0,
 Limits: `max_design_evaluations` (service configuration; `rcfd-mcp --max-design-evaluations`) bounds the number of case runs one call
 may start (map points, study evaluations); `max_cells` and `max_steps_per_call` apply to every run in the server process.
 
+A case over `max_cells` is refused before its mesh is built when its cells can be counted from the settings or from the mesh file
+(ADR 1439): the condition or point fails with `mesh has N cells, limit is L`, and so does a candidate whose mesh a `recipe:` target
+would build, of which no file is written. Without such a count (excluded zones, a recipe, CGNS, Exodus or CalculiX file) the mesh is
+built and then counted. `rcfd-mcp --runner-max-cells N` sets the same limit for the runs that a design call queues on the project's
+runner, before they are queued and only by the count; there is none by default.
+`design_create_variant` refuses (1004) a variant whose mesh a `recipe:` target would build over `max_cells`; a variant that builds
+no mesh is written at any size (ADR 1443).
+
 ### Rule diagnostics in the replies (ADR 1407)
 
 `design_run_study`, `design_evaluate` and `design_run_operating_map` return what `rcfd check` says about the cases they ran, in the
@@ -365,8 +373,8 @@ for a candidate that has one, and its records equal those of a study that was no
 identical map call returns its stored table).
 
 A study or map whose base case is outside the project is evaluated in the server process, as before, with `evaluator: process`
-and the reason in `evaluator_note`. The server's `max_cells` and `max_steps_per_call` do not bound runs on the runner, as they do
-not bound `start_run`, except that a study's own step cap is bounded by `max_steps_per_call` as in process.
+and the reason in `evaluator_note`. The server's `max_cells` and `max_steps_per_call` do not bound runs on the runner
+(`--runner-max-cells` does, when given), as they do not bound `start_run`, except that a study's own step cap is bounded by `max_steps_per_call` as in process.
 
 Measured (ADR 0189 C4, the 32 x 32 lid-driven cavity at three viscosities): the runner's records equal the in-process ones bit for
 bit (largest relative difference of a metric 0, the same iteration counts). One evaluation took 0.64 s on the runner and 0.23 s in

@@ -23,6 +23,7 @@ use crate::material::PointContext;
 use crate::mesh::SolidFormulation;
 use crate::model::{Material, SolidModel};
 use crate::nonlinear::{self, displacement_gradient, green_lagrange};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 use std::sync::Mutex;
 
@@ -269,6 +270,7 @@ pub(super) fn internal_force(
     let materials = model.material_indices()?;
     let mut out = vec![0.0; u.len()];
     for e in 0..mesh.n_elements() {
+        step(e);
         let nodes = mesh.element_nodes(e);
         let coords: Vec<Vec3> = nodes.iter().map(|&nd| mesh.nodes()[nd]).collect();
         let d = element_dofs(&dofs, nodes);

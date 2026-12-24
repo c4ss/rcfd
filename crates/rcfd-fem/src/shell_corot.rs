@@ -24,6 +24,7 @@ use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{Material, SolidModel};
 use crate::shell::{SectionStiffness, Shell4Membrane, ShellOptions};
 use crate::shell3::{Shell3Membrane, Shell3Options};
+use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 
 /// Below this value of `t^2` the Rodrigues coefficients take their Taylor series (ADR 0490 arithmetic 1).
@@ -743,6 +744,7 @@ pub(crate) fn check_model(model: &SolidModel) -> Result<()> {
     }
     let materials = model.material_indices()?;
     for e in 0..mesh.n_elements() {
+        step(e);
         let kind = mesh.element_kind(e);
         if !matches!(kind, ElementKind::Shell4 | ElementKind::Shell3) {
             continue;

@@ -185,6 +185,89 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
+/// The conducting regions that currents enter and no patch with a potential touches (F-1330): a refusal of the currents that do not
+/// cancel there, which no potential carries, and one cell of each region.
+fn cut_off_current(
+    case: &Case,
+    geom: &FvGeometry,
+    sigma: &[f64],
+    current: &[(String, f64)],
+) -> (Vec<Diagnostic>, Vec<usize>) {
+    const NONE: usize = usize::MAX;
+    if current.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
+    let mut next: Vec<Vec<usize>> = vec![Vec::new(); sigma.len()];
+    let mut join = |a: usize, b: usize| {
+        if sigma[a] > 0.0 && sigma[b] > 0.0 {
+            next[a].push(b);
+            next[b].push(a);
+        }
+    };
+    (0..geom.n_internal).for_each(|f| join(own[f], nei[f]));
+    for (pi, patch) in geom.mesh.patches().iter().enumerate() {
+        if let Some(map) = &geom.periodic_partner[pi] {
+            patch.faces().zip(map).for_each(|(f, &g)| join(own[f], own[g]));
+        }
+    }
+    let mut region = vec![NONE; sigma.len()];
+    let mut n = 0;
+    for start in 0..sigma.len() {
+        if sigma[start] <= 0.0 || region[start] != NONE {
+            continue;
+        }
+        let mut stack = vec![start];
+        region[start] = n;
+        while let Some(c) = stack.pop() {
+            for &d in &next[c] {
+                if region[d] == NONE {
+                    region[d] = n;
+                    stack.push(d);
+                }
+            }
+        }
+        n += 1;
+    }
+    let sf = geom.mesh.face_area_vectors();
+    let mut held = vec![false; n];
+    let mut sums = vec![(0.0f64, 0.0f64, None); n];
+    for patch in geom.mesh.patches() {
+        let potential = gs(case, &format!("boundaries.{}.electric", patch.name)) == "potential";
+        let density = current.iter().find(|(p, _)| *p == patch.name).map(|(_, j)| *j);
+        for f in patch.faces() {
+            let r = region[own[f]];
+            if r == NONE {
+                continue;
+            }
+            held[r] |= potential;
+            if let Some(j) = density {
+                let i = j * rcfd_core::vec3::norm(sf[f]);
+                sums[r].0 += i;
+                sums[r].1 += i.abs();
+                sums[r].2.get_or_insert(&patch.name);
+            }
+        }
+    }
+    let (mut out, mut pins) = (Vec::new(), Vec::new());
+    for (r, (net, gross, patch)) in sums.into_iter().enumerate() {
+        let Some(patch) = patch.filter(|_| !held[r]) else {
+            continue;
+        };
+        pins.extend(region.iter().position(|x| *x == r));
+        if net.abs() > 1e-8 * gross {
+            out.push(d(
+                format!("boundaries.{patch}.electric_current"),
+                format!(
+                    "{net:.3e} A enter a conducting region that no boundary with electric = \"potential\" touches, so no potential \
+                     carries them; give a boundary of that region a potential, or let its currents cancel (F-1330)"
+                ),
+            ));
+        }
+    }
+    (out, pins)
+}
+
 /// The electric state of a simulation.
 pub struct ElectricState {
     phi: ScalarField,
@@ -196,6 +279,8 @@ pub struct ElectricState {
     rho_cp: f64,
     /// Current patches: name, uniform density into the domain (A/m^2).
     current: Vec<(String, f64)>,
+    /// A cell at 0 V in each conducting region that only currents reach (F-1330).
+    pins: Vec<usize>,
     sigma_face: Vec<f64>,
     heat: Vec<f64>,
     ctl: SolveControl,
@@ -251,6 +336,8 @@ impl ElectricState {
                 _ => {}
             }
         }
+        let (cut_off, pins) = cut_off_current(case, geom, &sigma0, &current);
+        errs.extend(cut_off);
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -262,6 +349,7 @@ impl ElectricState {
             joule: flag(case, "electric.joule_heating"),
             rho_cp: gf(case, "physics.rho") * gf(case, "physics.cp"),
             current,
+            pins,
             sigma_face: vec![0.0; geom.mesh.n_faces()],
             heat: vec![0.0; n],
             ctl: SolveControl {
@@ -304,7 +392,16 @@ impl ElectricState {
             );
             let _ = self.phi.set_bc(geom, name, Box::new(FixedGradient(prof)));
         }
-        let (sf, _) = lib::solve_opt(geom, &mut self.phi, &sigma, &self.ctl, 20, self.gradient);
+        let (sf, _) = lib::solve_pinned(
+            geom,
+            &mut self.phi,
+            &sigma,
+            None,
+            &self.pins,
+            &self.ctl,
+            20,
+            self.gradient,
+        );
         self.sigma_face = sf;
         // ADR 0221 D2: the heat of the solved operator's currents (`None`: `joule_heat`)
         self.heat = lib::joule_heat_opt(geom, &self.phi, &self.sigma_face, true, self.gradient);

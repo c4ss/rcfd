@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_room_exchange_f1356 n1_the_flux_goes_to_the_room_where_air_flows_back
+diff --git a/crates/rcfd-api/tests/fan_room_exchange_f1356.rs b/crates/rcfd-api/tests/fan_room_exchange_f1356.rs
+--- a/crates/rcfd-api/tests/fan_room_exchange_f1356.rs
++++ b/crates/rcfd-api/tests/fan_room_exchange_f1356.rs
+@@ -126,7 +126,7 @@ fn plane(sim: &Simulation, rings: &Rings, rate: f64, sectors: f64, rho: f64) ->
+             let c = [
+                 (x[0] * w[0] + x[1] * w[1]) / r,
+                 (x[0] * w[1] - x[1] * w[0]) / r + rate * r,
+-                phi[f] * sf[f][2].signum() / a,
++                w[2],
+             ];
+             (0..3).for_each(|i| u[i] += a / area * c[i]);
+             p += a / area * rho * pb[b];

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-mcp --release --target-dir target/mutation --test cancel_headless_f1304
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 9afa3ad..364896b 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -810,7 +810,7 @@ impl McpServer {
+         // `run_headless` ends at its next step (ADR 1434 D2)
+         let of_project = || self.project.is_some() && project::tools().iter().any(|t| t.name == name);
+         if name == "run_headless" {
+-            rcfd_api::cancel::by_steps();
++            // the token stays open
+         } else if tool.access != Access::Read && name != "solid_run" && !of_project() {
+             rcfd_api::cancel::begin_write();
+         }

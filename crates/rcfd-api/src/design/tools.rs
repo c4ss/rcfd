@@ -820,6 +820,13 @@ pub trait EvaluatorSource {
         Ok(None)
     }
 
+    /// The cell limit of the map of the case at `base_path` written to `out_dir`, asked for before a candidate's mesh is
+    /// built (F-1359, ADR 1439 D5): `max_cells`, the server's, unless the points run elsewhere. `usize::MAX` = none.
+    fn map_max_cells(&self, base_path: &Path, out_dir: &Path, max_cells: usize) -> usize {
+        let _ = (base_path, out_dir);
+        max_cells
+    }
+
     /// The builder of the candidates' meshes, asked for only by a study with a build parameter (ADR 1371 D3); `None` (the
     /// default) when there is none, which ends the call before the study's store is opened.
     fn meshes(&self) -> Rpc<Option<meshes::Builder>> {
@@ -1088,6 +1095,10 @@ fn create_variant_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSo
         )));
     }
     if let Some((ev, def, x)) = ready {
+        // F-1362 (ADR 1443 D4): the mesh of a candidate over the limit is not built
+        if let Some(m) = ev.mesh_over_limit(&def, &x) {
+            return Err(RpcError::new(code::LIMIT, m));
+        }
         ev.mesh_ready(&def, &x).map_err(bad)?;
     }
     if let Some(d) = out.parent() {
@@ -1110,6 +1121,7 @@ fn same_folder(a: &Path, b: &Path) -> bool {
 /// Counts case runs of a map evaluator.
 struct Counting<'a> {
     inner: FilingMapEvaluator,
+    refused: Option<&'a str>,
     runs: &'a std::sync::atomic::AtomicUsize,
 }
 
@@ -1117,7 +1129,19 @@ impl PointEvaluator for Counting<'_> {
     type State = super::case_eval::Fields;
     fn run(&self, point: &MapPoint, warm: Option<&Self::State>) -> PointResult<Self::State> {
         self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some(m) = self.refused {
+            self.inner.rules.start(point.index);
+            return refused_point(m);
+        }
         self.inner.run(point, warm)
+    }
+}
+
+/// A point of a map whose mesh is over the cell limit (ADR 1439 D4), as `run_case` ends such a case.
+fn refused_point<S>(message: &str) -> PointResult<S> {
+    PointResult {
+        exit_code: crate::runctl::exit::INVALID,
+        ..PointResult::failed(message.to_string())
     }
 }
 
@@ -1125,6 +1149,7 @@ impl PointEvaluator for Counting<'_> {
 /// point may start from.
 struct CountingFrom<'a, 'e> {
     inner: &'a (dyn PointEvaluator<State = String> + 'e),
+    refused: Option<(&'a str, &'a CaseRules)>,
     runs: &'a std::sync::atomic::AtomicUsize,
 }
 
@@ -1132,6 +1157,10 @@ impl PointEvaluator for CountingFrom<'_, '_> {
     type State = String;
     fn run(&self, point: &MapPoint, warm: Option<&String>) -> PointResult<String> {
         self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if let Some((m, rules)) = self.refused {
+            rules.start("", point.index);
+            return refused_point(m);
+        }
         self.inner.run(point, warm)
     }
 }
@@ -1301,9 +1330,17 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
             }
         }
     }
-    if let Some((ev, def, x)) = ready {
-        ev.mesh_ready(&def, &x).map_err(bad)?;
+    let mut refused = None;
+    if let Some((mut ev, def, x)) = ready {
+        if let Some(s) = source {
+            ev.limits.max_cells = s.map_max_cells(&base_path, &out_dir, ev.limits.max_cells);
+        }
+        refused = ev.mesh_over_limit(&def, &x);
+        if refused.is_none() {
+            ev.mesh_ready(&def, &x).map_err(bad)?;
+        }
     }
+    let refused = refused.as_deref();
     let runs = std::sync::atomic::AtomicUsize::new(0);
     let limits = RunLimits {
         max_cells: cfg.max_cells,
@@ -1318,6 +1355,7 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
     };
     let ev = Counting {
         inner: own,
+        refused,
         runs: &runs,
     };
     let other = match source {
@@ -1333,7 +1371,15 @@ fn run_map_with(svc: &Service, p: &Value, source: Option<&dyn EvaluatorSource>) 
         None => None,
     };
     let outcome = match other.as_deref() {
-        Some(inner) => opmap::run_and_write(&points, &CountingFrom { inner, runs: &runs }, &opts),
+        Some(inner) => opmap::run_and_write(
+            &points,
+            &CountingFrom {
+                inner,
+                refused: refused.map(|m| (m, &*rules)),
+                runs: &runs,
+            },
+            &opts,
+        ),
         None => opmap::run_and_write(&points, &ev, &opts),
     }
     .map_err(|e| RpcError::new(code::INTERNAL, e))?;

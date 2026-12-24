@@ -7,7 +7,7 @@
 //! is symmetric, so it is a valid CG preconditioner) and a dense LU solve on
 //! the coarsest level. The cycle is deterministic.
 
-use crate::matrix::CsrMatrix;
+use crate::matrix::{CsrMatrix, Rows};
 use crate::precond::Preconditioner;
 use crate::solvers::{SolveControl, SolveStats};
 use crate::vecops::norm2;
@@ -203,8 +203,8 @@ fn aggregate(a: &CsrMatrix, strong: &[bool]) -> (Vec<usize>, usize) {
     (agg, count)
 }
 
-/// Estimate the spectral radius of `D^-1 A` by power iteration.
-fn spectral_radius_dinv_a(a: &CsrMatrix, diag: &[f64]) -> f64 {
+/// Estimate the spectral radius of `D^-1 A` by power iteration; `val` are the values of `A` on the pattern of `a`.
+fn spectral_radius_dinv_a(a: &CsrMatrix, val: &[f64], diag: &[f64]) -> f64 {
     let n = a.n;
     let mut x: Vec<f64> = (0..n)
         .map(|i| 1.0 + ((i * 2654435761usize) % 1000) as f64 * 1e-3)
@@ -215,7 +215,7 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, diag: &[f64]) -> f64 {
         point();
         let nx = norm2(&x);
         x.iter_mut().for_each(|v| *v /= nx);
-        a.matvec(&x, &mut y);
+        a.matvec_with(val, &x, &mut y);
         for i in 0..n {
             y[i] /= diag[i];
         }
@@ -266,56 +266,44 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
             fdiag[i] = diag[i];
         }
     }
-    // damped Jacobi smoothing of the tentative prolongator
-    let mut filtered_val = vec![0.0; a.nnz()];
+    // damped Jacobi smoothing of the tentative prolongator, on the filtered values (F-1376, ADR 1467 D2: the pattern is that
+    // of `a`, and a row's terms are summed as they are met, without a sort of the terms)
+    let mut fval = vec![0.0; a.nnz()];
     for i in 0..n {
         for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-            filtered_val[k] = if strong[k] || keep_row[i] { a.val[k] } else { 0.0 };
-        }
-    }
-    let filtered = CsrMatrix {
-        n,
-        ncols: n,
-        row_ptr: a.row_ptr.clone(),
-        col: a.col.clone(),
-        val: filtered_val,
-    };
-    let mut fm = filtered.clone();
-    for i in 0..n {
-        for k in fm.row_ptr[i]..fm.row_ptr[i + 1] {
-            if fm.col[k] == i {
-                fm.val[k] = fdiag[i];
+            if a.col[k] == i {
+                fval[k] = fdiag[i];
+            } else if strong[k] || keep_row[i] {
+                fval[k] = a.val[k];
             }
         }
     }
     point();
-    let rho = spectral_radius_dinv_a(&fm, &fdiag);
+    let rho = spectral_radius_dinv_a(a, &fval, &fdiag);
     point();
     let omega = (4.0 / 3.0) / rho;
-    let mut row_ptr = vec![0usize; n + 1];
-    let mut cols: Vec<usize> = Vec::new();
-    let mut vals: Vec<f64> = Vec::new();
-    let mut entries: Vec<(usize, f64)> = Vec::new();
-    for i in 0..n {
-        entries.clear();
-        entries.push((agg[i], 1.0));
-        for k in fm.row_ptr[i]..fm.row_ptr[i + 1] {
-            entries.push((agg[fm.col[k]], -omega * fm.val[k] / fdiag[i]));
-        }
-        entries.sort_by_key(|e| e.0);
-        let mut last = usize::MAX;
-        for &(c, v) in entries.iter() {
-            if c == last {
-                *vals.last_mut().expect("entry") += v;
+    // by column, its place in the row plus 1 (0 between two rows); the row's entries as they are met
+    type Work = (Vec<u32>, Vec<(usize, f64)>);
+    let p = Rows::build(n, nc, |i, (place, row): &mut Work, out| {
+        place.resize(nc, 0);
+        row.clear();
+        row.push((agg[i], 1.0));
+        place[agg[i]] = 1;
+        for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+            let (c, v) = (agg[a.col[k]], -omega * fval[k] / fdiag[i]);
+            if place[c] == 0 {
+                row.push((c, v));
+                place[c] = row.len() as u32;
             } else {
-                cols.push(c);
-                vals.push(v);
-                last = c;
+                row[place[c] as usize - 1].1 += v;
             }
         }
-        row_ptr[i + 1] = cols.len();
-    }
-    let p = CsrMatrix::rect(n, nc, row_ptr, cols, vals);
+        row.sort_unstable_by_key(|e| e.0);
+        for &(c, v) in row.iter() {
+            place[c] = 0;
+            out.push(c, v);
+        }
+    });
     point();
     let r = p.transpose();
     point();

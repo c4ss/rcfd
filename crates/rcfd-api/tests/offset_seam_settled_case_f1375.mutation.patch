@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test offset_seam_settled_case_f1375
+diff --git a/crates/rcfd-api/src/fan_case.rs b/crates/rcfd-api/src/fan_case.rs
+index 2b2e564fd..a495e9d2c 100644
+--- a/crates/rcfd-api/src/fan_case.rs
++++ b/crates/rcfd-api/src/fan_case.rs
+@@ -469,7 +469,7 @@ pub fn build(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+             let build = match how.as_str() {
+                 "offset_seam" => build_offset_seam_mesh,
+                 "offset_seam_refinable" => build_refinable_offset_seam_mesh,
+-                _ => build_settled_offset_seam_mesh,
++                _ => build_refinable_offset_seam_mesh,
+             };
+             return build(&fan, &cgrid_spec_of(case)).map(|s| s.mesh).map_err(to_diag);
+         }

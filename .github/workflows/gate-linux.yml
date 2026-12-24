@@ -1,0 +1,25 @@
+# The full gate on Linux (ADR 1418, F-1343): gate.yml on ubuntu-24.04 in four shards, without the tests of
+# docs/investigations/f1311-linux-gate/skip-list.tsv, which hold on Windows only. A red run is reported as a red Windows gate
+# is: the failed tests in the job summary, the logs and the attribution as artifacts. It opens no issue. Windows stays the
+# platform of record. How to run it, what it costs and how a row leaves the list: docs/test-process.md, section 7.6.
+name: Linux gate
+
+on:
+  schedule:
+    # Sundays 10:00 UTC; runs on main only. The daily Windows gate of 02:00 has ended by 09:20 even at its time limits.
+    - cron: "0 10 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    permissions:
+      actions: read
+      contents: read
+      issues: write # asked for by gate.yml's job `issues`, which a call never runs
+    uses: ./.github/workflows/gate.yml
+    with:
+      os: ubuntu-24.04
+      shards: "4"

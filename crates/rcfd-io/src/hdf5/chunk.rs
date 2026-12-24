@@ -15,8 +15,8 @@ const DEFLATE: u16 = 1;
 const SHUFFLE: u16 = 2;
 const FLETCHER32: u16 = 3;
 
-/// The most bytes of a data set with unallocated chunks: nothing in the file bounds what such a data set asks for
-/// (ADR 1239).
+/// The most bytes of a data set with unallocated chunks or unallocated contiguous storage: nothing in the file bounds what
+/// such a data set asks for (ADR 1239).
 const MAX_SPARSE: u64 = 1 << 30;
 
 /// Where the chunks' addresses are (IV.A.2.i, VII).
@@ -780,6 +780,25 @@ fn fill_value(f: &File, msg: Option<(u16, &[u8])>, elem: usize) -> Result<Option
         return err(format!("a fill value of {size} bytes for elements of {elem}"), sec);
     }
     Ok(Some(value.to_vec()))
+}
+
+/// The `n` bytes of a data set whose contiguous storage is not allocated (IV.A.2.i, the undefined address): the fill value
+/// in every element of `elem` bytes, or zeros where none is defined (ADR 1345).
+pub(crate) fn unallocated(f: &File, n: u64, elem: usize, fill: Option<(u16, &[u8])>) -> Result<Vec<u8>> {
+    if n > MAX_SPARSE {
+        return err(
+            format!(
+                "a data set of {n} bytes in unallocated contiguous storage (at most 2^30 bytes are filled, ADR 1239)"
+            ),
+            "IV.A.2.f",
+        );
+    }
+    let value = fill_value(f, fill, elem)?;
+    let mut out = vec![0u8; n as usize];
+    if let Some(v) = value {
+        out.chunks_exact_mut(elem).for_each(|e| e.copy_from_slice(&v));
+    }
+    Ok(out)
 }
 
 /// Decode every chunk, check that none is there twice, and copy them into C order (IV.B) over the fill value, which is

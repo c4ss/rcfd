@@ -7,16 +7,6 @@
   "note": "ADR 1422, 2026-12-23, done: behind the opt-in c_grid_construction = \"offset_seam_refinable\", four meshes of the default fan and four of rom_reference, 43539 to 1165069 cells, each about 1.4 times as fine as the one before, have at most 56.3 degrees and a skewness of 2.54; the angle grows by at most 2.8 degrees. The largest angle of offset_seam sits at the hub beside the upstream end of the seam, where six cells meet; it grows because rows were divided again after the nodes had been placed. At design flow the rotor torque differs from that on offset_seam by 0.53 % and the total rise by 2.17 % (limit 3 %); the static rise, which has no limit, by 8.8 %. offset_seam keeps its hashes and can give another angle on another system (62.8 and 68.1 degrees); the new construction does not hang on the last digit. One mutation, the overshoot of the offset put back, is not caught by a test.",
   "follow_ups": [
     {
-      "title": "The pressure rise of the default computer fan on a family of refinable offset-seam meshes",
-      "deps": [
-        "F-1347",
-        "F-1344"
-      ],
-      "acceptance": "The default fan at design flow on at least three meshes of the family R1 to R4 of ADR 1422, or of the family that F-1344 registers with offset_seam_refinable, settled: torque, total rise and static rise with their grid convergence index, and a statement whether each is mesh independent within a registered limit. If F-1344 has already answered this with that construction, the item is closed by a reference. Every limit not stated here is registered in the ADR before the run.",
-      "phase": 1,
-      "key": "fan-rise-refinable-family"
-    },
-    {
       "title": "Whether the layer fallbacks of the elliptic c_grid constructions hang on the last digit (F-1348, ADR 1424)",
       "deps": [
         "F-1347"
