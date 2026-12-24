@@ -97,3 +97,52 @@ A1 and A2 use `limit_face_angle` off, which is today's mesher, and exchange the 
 **N1** is a surface of two boxes that cross each other, and an open one.
 
 **Mutations.** M1: D2's second try gets the surface as given; K1 must fail. M2: D3 off; the test of A2's variant at default options must fail. M3: the sign of D1's angle test reversed; K1 must fail. M1 is committed.
+
+## Addendum 1 (2026-12-24): results
+
+Code and tests: 26bcde230. Q and G ran once per system on it, and the code was not changed afterwards.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| S1 | named | the first `recover`, a flat cap round (-0.27, -0.40, -0.5); amendment 1 | yes |
+| A1 | as stated | 13 diagonals exchanged: from "Steiner point budget exhausted" to a valid mesh, on both systems | yes |
+| A2 | as stated | 17 exchanged: from "1 degenerate" to a valid mesh, on both | yes |
+| K1 | 85 degrees | Linux points 69.762 (3195 cells), Windows points 69.080 (3499 cells, as before), on both systems | yes |
+| P1 | 0 of 100 | Windows 0 (worst 83.839), Linux 0 (79.054) | yes |
+| Q1 | 0 of 100 | Windows 0 (82.409), Linux 0 (83.350) | yes |
+| G | 0 of 63 | Windows 0 (84.276), Linux 0 (81.680) | yes |
+| B1 | 0 changed | as called: 159 inputs, 141 within the limit, 0 changed. Repair forced on: 151 within, 11 of them repaired, 0 changed. P with the points of both systems: 93 of 202 gave a mesh on the base, 0 changed | yes |
+| B2 | 0 changed | 155 inputs, 139 within, 0 changed | yes |
+| B3 | pass | both unedited, both systems. Their K line, an error with `limit_face_angle` off, stays true | yes |
+| B4 | 1e-5 | 0.30 | yes |
+| N1 | error | the crossing boxes and the open box give the errors of the base | yes |
+| T1 | reported | below | - |
+| R1 | pass | the survey's files of five crates, `tet_limit_f1328`, `tet_runaway_f1342`, `tetmesh_linux_f325`, `tet_linux_f325`, `baseline_hashes` 3, `docs_site` 2, clippy, fmt | yes |
+| R2 | all | 582 of 582 | yes |
+
+**How common it was.** Of the 202 inputs of P (K and 100 variants, with the points of each system) the base gives no mesh for 109: 85 have three points in a line, 24 run away. Of the 24, 12 ran out of points and 12 were cut off by me at 1e-6, since they would have run for minutes. Now none fails. So K was no odd case of Linux: on Windows too more than half of the last-digit variants gave no mesh.
+
+**T1.** K with Linux points: 19.6 s to the error before, 10.8 s to the mesh now, nearly all of it the runaway before the second try. A few variants took 20 to 40 s. The crossing boxes at default options: 1.5 s before, 3.3 s now.
+
+**The new tests on the code of the base.** A1 and N1 pass, A2 fails in its last line and K1 with the Linux points.
+
+**Mutations.** M1 (committed): K1 fails. M2: A2 fails. M3: K1 and A2 fail.
+
+**Deviations.** B1's comparison of P used the base with the cut-off named above. A trial of the design ran P in a scratch copy before amendment 1, as that says. The survey copies hold a print-only wrapper round `tetrahedralize`. Existing tests, goldens and patches edited: none.
+
+**Not proven.** That no input exists whose recovery passes below 1e-6 of the shortest edge and would still end well; it would now get another mesh. That every sound surface is recovered: a runaway on a face that is curved, or flat only to more than rounding (a scaled or rotated STL in single precision, for example), is not helped, and there the error stays. Newer glibc, macOS, ARM. The remesher still leaves triangles with three points in a line; only the mesher now copes with them.
+
+Size (actual): done; 1; 0; 1; 230000
+
+Decision by the registered rule: F-1377 **done**.
+
+## Open questions for the maintainer
+
+1. **With `limit_face_angle` off.** (a) Leave it as the old mesher, so K has no mesh on Linux there. (b) Give the second try there too. That changes two recorded errors: `crates/rcfd-io/tests/tet_fold_f306.rs`, the entry (0.12, 0.025, 0.25), and `crates/rcfd-io/tests/tet_linux_f325.rs`, the entry (0.25, 0.05, 0.5). Recommendation: (a).
+2. **The remesher.** By reading, not by a test: its edge flip has no check against a triangle of three points in a line, as its collapse has. (a) A new item to refuse it there; it would change remeshed surfaces that hold one. (b) Leave it. Recommendation: (a), since other users of a remeshed surface do not have the mesher's second try.
+
+### For the lead: roadmap entries
+
+> status: done
+
+> ADR 1468, 2026-12-24, done: the tet mesher halved diagonals of flat faces that are not the Delaunay ones without end, and refused faces with three points in a line. Such a surface is now meshed with the Delaunay diagonals of its flat faces, by default; with limit_face_angle off both stay errors. The STL (0.25, 0.05, 0.5) gives a mesh with the points of Windows and Linux (worst face 69.8 degrees). Held out, 100 last-digit variants of it and 63 of three other sizes all give a valid mesh on both systems (worst 84.3 degrees). Before, 109 of 202 variants gave none. No surveyed input that gave a mesh changes.

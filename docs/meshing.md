@@ -86,7 +86,7 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   tetrahedral mesh. On a flat face whose diagonals are not the Delaunay ones it could go on without end, and the mesher refused
   a face with three points in a line. By default such a surface is now meshed with the Delaunay diagonals of its flat faces;
   points, tags and shape stay. With `limit_face_angle: false` both stay errors. A surface that crosses itself is still
-  refused, after two to four times as long as with `false`, since the ways are tried in turn.
+  refused, but takes several times as long as with `false`, since the ways are tried in turn.
 * The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
   last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry

@@ -1,0 +1,9 @@
+{
+ "form": 1,
+ "adr": "1468",
+ "item": "F-1377",
+ "base": "a4e7038bb964d573e4111717fee9b1ff13aa1790",
+ "status": "done",
+ "note": "ADR 1468, 2026-12-24, done: the tet mesher halved diagonals of flat faces that are not the Delaunay ones without end, and refused faces with three points in a line. Such a surface is now meshed with the Delaunay diagonals of its flat faces, by default; with limit_face_angle off both stay errors. The STL (0.25, 0.05, 0.5) gives a mesh with the points of Windows and Linux (worst face 69.8 degrees). Held out, 100 last-digit variants of it and 63 of three other sizes all give a valid mesh on both systems (worst 84.3 degrees). Before, 109 of 202 variants gave none. No surveyed input that gave a mesh changes.",
+ "follow_ups": []
+}
