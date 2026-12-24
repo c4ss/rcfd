@@ -57,3 +57,29 @@ Mutations: X1, committed: the pattern of the MCP goldens names a folder that doe
 
 Partial while S1, S2 or the removal of push_main.py is open and every other row is met. Todo if the list of required checks cannot be
 shown to be produced.
+
+## Addendum 1: results (2026-12-24)
+
+O1 to O3, N1 to N3 and the two mutations run in the pull request's own checks; it cannot merge while one is red.
+
+| Id | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| R0 | as stated | the first commit holds the two files alone | yes |
+| S1 | shown on the repository | not shown: it needs the review by code owners switched on, and an author other than the maintainer | open |
+| S2 | shown on the repository | not shown: no pull request with a source file alone has merged since the rules were set | open |
+| Q1 | none refused; no failure | none refused; 0 failures | yes |
+
+Actual size: partial; 1; 0; 2; 16039. Decision by the rule: partial.
+
+## Open questions for the maintainer
+
+1. Who opens the agents' pull requests? (a) The maintainer's account, as now: then no rule of GitHub can stop a changed golden, only
+   the lead's reading. (b) An account or GitHub App of the agents' own, with the review by code owners switched on. Recommended: (b).
+2. How does the roadmap reach main? (a) In the pull request of the batch, applied by the lead. (b) By `roadmap-apply.yml` with a GitHub
+   App that may bypass the rules. Recommended: (a).
+
+### For the lead: roadmap entries
+
+> F-1197, status partial. ADR 1512, 2026-12-24, partial: .github/CODEOWNERS names the maintainer for baseline_hashes, the hash tables, the MCP goldens and the exception lists; docs/process/pull-requests.md states the route to main, the chain, the settings and the seven required checks, and script tests hold both lists to the repository; agent rules version 8 names the pull request as the route. The code-owner review has no force while agents and the maintainer share one account.
+
+> Gap: not shown on the repository: a pull request that edits baseline_hashes.rs waits for the maintainer's review (needs an account of the agents' own and that rule switched on), and one with only a source file merges on green checks. push_main.py stays until a week of merges by pull requests and the maintainer's word.
