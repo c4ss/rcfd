@@ -206,6 +206,8 @@ pub enum RunState {
     Stopped,
     /// Worker failed.
     Failed(String),
+    /// The run diverged (F-1357, ADR 1436): `failed` in the protocol, with `diverged: true` beside the message.
+    Diverged(String),
 }
 
 impl RunState {
@@ -217,7 +219,7 @@ impl RunState {
             RunState::Paused => "paused",
             RunState::Finished { .. } => "finished",
             RunState::Stopped => "stopped",
-            RunState::Failed(_) => "failed",
+            RunState::Failed(_) | RunState::Diverged(_) => "failed",
         }
     }
 }
@@ -304,6 +306,46 @@ impl Session {
         *lock(&self.ctl.state) = s;
         self.ctl.cv.notify_all();
     }
+
+    /// Sets the state and logs the event of the change as one act (F-1357, ADR 1436 D4): who waits for the state finds the
+    /// event, and who gets the event and asks for the state gets the new one.
+    fn change(&self, events: &EventLog, state: RunState, kind: &str, data: Value) {
+        let mut g = lock(&self.ctl.state);
+        *g = state;
+        events.emit(&self.id, kind, data);
+        drop(g);
+        self.ctl.cv.notify_all();
+    }
+
+    /// Ends the run with the error `m`.
+    fn fail(&self, events: &EventLog, m: String, diverged: bool) {
+        lock(&self.inner).log.push_back(format!("error: {m}"));
+        let mut data = json!({"message": m});
+        let state = if diverged {
+            data["diverged"] = json!(true);
+            RunState::Diverged(m)
+        } else {
+            RunState::Failed(m)
+        };
+        self.change(events, state, "error", data);
+    }
+}
+
+/// The message with which a run ends that did not end well, and whether it diverged, in the order of `runctl::drive`
+/// (F-1357, ADR 1436 D2). `step` is the step just made.
+fn bad_end(sim: &Simulation, step: Option<&crate::sim::StepSummary>) -> Option<(String, bool)> {
+    if let Some(m) = sim.steady_divergence_message() {
+        return Some((m, true));
+    }
+    let failure = sim.failure().map(String::from);
+    if step.is_some_and(|s| !s.res_u.is_finite() || !s.res_p.is_finite()) {
+        let guard = failure.filter(|_| sim.diverged());
+        return Some((
+            guard.unwrap_or_else(|| "residual is not finite (diverged)".into()),
+            true,
+        ));
+    }
+    failure.map(|m| (m, sim.diverged()))
 }
 
 /// The solver service.
@@ -1252,7 +1294,7 @@ impl Service {
             || cont.is_some()
             || matches!(
                 s.state(),
-                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_)
+                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_) | RunState::Diverged(_)
             )
         {
             self.initialize(s)?;
@@ -1361,26 +1403,22 @@ impl Service {
         }
         match outcome.state {
             "converged" | "finished" => {
-                s.set_state(RunState::Finished { converged: true });
-                self.events.emit(&s.id, "finished", json!({"converged": true}));
+                let state = RunState::Finished { converged: true };
+                s.change(&self.events, state, "finished", json!({"converged": true}));
             }
             "not_converged" => {
-                s.set_state(RunState::Finished { converged: false });
-                self.events.emit(&s.id, "finished", json!({"converged": false}));
+                let state = RunState::Finished { converged: false };
+                s.change(&self.events, state, "finished", json!({"converged": false}));
             }
             "step_limit" => {
-                s.set_state(RunState::Ready);
-                self.events
-                    .emit(&s.id, "chunk_done", json!({"steps": outcome.iterations}));
+                let data = json!({"steps": outcome.iterations});
+                s.change(&self.events, RunState::Ready, "chunk_done", data);
             }
             "interrupted" | "time_limit" => {
-                s.set_state(RunState::Stopped);
-                self.events.emit(&s.id, "stopped", json!({"reason": outcome.reason}));
+                let data = json!({"reason": outcome.reason});
+                s.change(&self.events, RunState::Stopped, "stopped", data);
             }
-            _ => {
-                s.set_state(RunState::Failed(outcome.reason.clone()));
-                self.events.emit(&s.id, "error", json!({"message": outcome.reason}));
-            }
+            state => s.fail(&self.events, outcome.reason.clone(), state == "diverged"),
         }
         if let Some(dir) = out_dir {
             let g = lock(&sim);
@@ -1694,8 +1732,11 @@ impl Service {
     fn status(&self, s: &Session) -> Value {
         let state = s.state();
         let mut v = json!({"session": s.id, "state": state.name()});
-        if let RunState::Failed(m) = &state {
+        if let RunState::Failed(m) | RunState::Diverged(m) = &state {
             v["error"] = json!(m);
+        }
+        if let RunState::Diverged(_) = &state {
+            v["diverged"] = json!(true);
         }
         if let RunState::Finished { converged } = &state {
             v["converged"] = json!(converged);
@@ -1748,7 +1789,7 @@ impl Service {
         if lock(&s.inner).sim.is_none()
             || matches!(
                 s.state(),
-                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_)
+                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_) | RunState::Diverged(_)
             )
         {
             self.initialize(&s)?;
@@ -1773,21 +1814,18 @@ impl Service {
                 .max_run_seconds
                 .is_some_and(|m| started.elapsed().as_secs_f64() > m)
             {
-                s.set_state(RunState::Stopped);
                 self.events
                     .emit(&s.id, "limit", json!({"reason": "max_run_seconds exceeded"}));
-                self.events.emit(&s.id, "stopped", json!({}));
+                s.change(&self.events, RunState::Stopped, "stopped", json!({}));
                 return;
             }
             if s.ctl.stop.load(Ordering::SeqCst) {
-                s.set_state(RunState::Stopped);
-                self.events.emit(&s.id, "stopped", json!({}));
+                s.change(&self.events, RunState::Stopped, "stopped", json!({}));
                 return;
             }
             if s.ctl.pause.load(Ordering::SeqCst) {
                 if s.state() == RunState::Running {
-                    s.set_state(RunState::Paused);
-                    self.events.emit(&s.id, "paused", json!({}));
+                    s.change(&self.events, RunState::Paused, "paused", json!({}));
                 }
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
@@ -1796,8 +1834,7 @@ impl Service {
                 s.set_state(RunState::Running);
             }
             if taken >= limit {
-                s.set_state(RunState::Ready);
-                self.events.emit(&s.id, "chunk_done", json!({"steps": taken}));
+                s.change(&self.events, RunState::Ready, "chunk_done", json!({"steps": taken}));
                 return;
             }
             let step = {
@@ -1813,16 +1850,15 @@ impl Service {
                         self.events
                             .emit(&s.id, "warning", json!({"kind": "rotor_outlet", "message": m}));
                     }
-                    s.set_state(RunState::Finished { converged });
-                    self.events.emit(&s.id, "finished", json!({"converged": converged}));
+                    let state = RunState::Finished { converged };
+                    s.change(&self.events, state, "finished", json!({"converged": converged}));
                     return;
                 }
                 match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| g.step())) {
                     Ok(st) => st,
                     Err(_) => {
                         drop(g);
-                        s.set_state(RunState::Failed("solver panicked".into()));
-                        self.events.emit(&s.id, "error", json!({"message": "solver panicked"}));
+                        s.fail(&self.events, "solver panicked".into(), false);
                         return;
                     }
                 }
@@ -1840,10 +1876,11 @@ impl Service {
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "residual_growth", "message": m}));
             }
-            if self.ended_by_runaway(s, sim) {
-                return;
-            }
-            let ran_away = lock(sim).turbulence_runaway().filter(|r| r.step == step.index).cloned();
+            let ran_away = {
+                let g = lock(sim);
+                let r = g.turbulence_runaway().filter(|r| r.step == step.index);
+                r.filter(|_| g.turbulence_stop().is_none()).cloned()
+            };
             if let Some(r) = ran_away {
                 // F-1340, ADR 1415: said once, as `runctl::drive` does
                 let m = r.message();
@@ -1857,30 +1894,13 @@ impl Service {
                 lock(&s.inner).log.push_back(format!("warning: {}", n.message()));
                 self.events.emit(&s.id, "warning", n.to_json());
             }
-            if let Some(m) = lock(sim).steady_divergence_message() {
-                // the steady divergence guard (ADR 0077 amendment 3): the background run ends as on non-finite residuals
-                s.set_state(RunState::Failed(m.clone()));
-                self.events.emit(&s.id, "error", json!({"message": m}));
-                return;
-            }
-            if !step.res_u.is_finite() || !step.res_p.is_finite() {
-                s.set_state(RunState::Failed("residual is not finite (diverged)".into()));
-                self.events.emit(&s.id, "error", json!({"message": "diverged"}));
+            // before the limit of steps is looked at (F-1357, ADR 1436 D3)
+            let ended = bad_end(&lock(sim), Some(&step));
+            if let Some((m, diverged)) = ended {
+                s.fail(&self.events, m, diverged);
                 return;
             }
         }
-    }
-
-    /// Ends the session's run as the steady divergence guard does when `turbulence.stop_on_runaway` ended it (F-1349, ADR 1425 D5).
-    fn ended_by_runaway(&self, s: &Session, sim: &Mutex<Simulation>) -> bool {
-        let Some(m) = lock(sim).turbulence_stop().map(|r| r.message()) else {
-            return false;
-        };
-        lock(&s.inner).log.push_back(format!("error: {m}"));
-        // the event first: a caller that waits for the state then finds it
-        self.events.emit(&s.id, "error", json!({"message": m}));
-        s.set_state(RunState::Failed(m));
-        true
     }
 
     fn record(&self, s: &Session, step: &crate::sim::StepSummary) {
@@ -1918,7 +1938,7 @@ impl Service {
         if lock(&s.inner).sim.is_none()
             || matches!(
                 s.state(),
-                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_)
+                RunState::Finished { .. } | RunState::Stopped | RunState::Failed(_) | RunState::Diverged(_)
             )
         {
             self.initialize(&s)?;
@@ -1934,14 +1954,17 @@ impl Service {
             };
             self.record(&s, &step);
         }
-        let done = lock(&sim).is_done();
-        if done && !self.ended_by_runaway(&s, &sim) {
-            let converged = {
-                let g = lock(&sim);
-                g.is_converged() || !g.is_steady()
-            };
-            s.set_state(RunState::Finished { converged });
-            self.events.emit(&s.id, "finished", json!({"converged": converged}));
+        let (done, ended, converged) = {
+            let g = lock(&sim);
+            (g.is_done(), bad_end(&g, None), g.is_converged() || !g.is_steady())
+        };
+        match ended {
+            Some((m, diverged)) if done => s.fail(&self.events, m, diverged),
+            _ if done => {
+                let state = RunState::Finished { converged };
+                s.change(&self.events, state, "finished", json!({"converged": converged}));
+            }
+            _ => {}
         }
         Ok(self.status(&s))
     }

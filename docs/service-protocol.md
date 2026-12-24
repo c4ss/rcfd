@@ -89,6 +89,12 @@ the working folder (ADR 0144). The journal's create entry records `base_dir` whe
 
 States: `defined` -> `ready` -> `running` <-> `paused` -> `finished` | `stopped` | `failed`.
 
+A `failed` run has the message in `error` of its status and in the `error` event. If it diverged (a divergence guard,
+`turbulence.stop_on_runaway`, residuals that are not finite), status and event also have `diverged: true` (F-1357,
+[ADR 1436](adr/1436-f1357-registration-the-service-reports-a-diverged-run-as-diverged.md)). `finished` has `converged`; only a run
+that ended without an error is `finished`. State and event of an end change together: when `run.wait` returns, the event can be
+polled, and when the event comes, `run.status` gives the new state.
+
 The service refuses a settings change (1002) while the session is running or paused. A change discards the
 built simulation and returns the session to `defined`.
 
