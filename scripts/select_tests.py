@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The test binaries a range of commits affects (ADR 1133, F-1186; narrowed by ADR 1236, F-1219, and by ADR 1322, F-1235 and
-F-1236; the walks of rule 2 widened by ADR 1442, F-1318).
+F-1236; the walks of rule 2 widened by ADR 1442, F-1318; the backticks of Rust comments ignored, ADR 1516, F-1404).
 
     python scripts/select_tests.py --base REV [--head REV] [--explain] [--root DIR] [--metadata FILE]
 
@@ -69,6 +69,8 @@ MOD_FILE = re.compile(r"\bmod\s+(?:r#)?(\w+)\s*;")
 MOD_INLINE = re.compile(r"\bmod\s+(?:r#)?(\w+)\s*\{")
 MOD_PATH = re.compile(r'\bpath\s*=\s*"([^"\n]+)"')
 WALKS_RS = re.compile(r'"\.?rs"')
+# the comments (group 1), raw strings, strings and character literals of a Rust source (ADR 1516)
+RUST = re.compile(r"""(//[^\n]*|/\*.*?\*/)|\bb?r(#*)".*?"\2|"(?:[^"\\]|\\.)*"|'(?:[^'\\\n]|\\[^\n]{1,10}?)'""", re.S)
 PATCH = ".mutation.patch"
 # a pinned action: what stands before the `@` is group 1 (ADR 1236 D4)
 PIN = re.compile(r"""(\s*(?:-\s+)?uses:\s*["']?[\w.-]+/[\w./-]+)@[\w./-]+["']?(?:\s+#.*)?\s*""")
@@ -137,12 +139,18 @@ def cleaned(paths):
     return whole, cut
 
 
-def digest(text):
-    """What the rules need of one source: its chain paths joined by newlines, the folder endings of its paths, those of
-    its list names, the modules it declares, its cleaned paths (without the arguments of its includes, which are
-    relative to the source), the arguments of its includes, its joins (the modules declared in a file, those written
-    inline, the paths of path attributes) and whether it holds the literal "rs"."""
-    paths, names = chains(text)
+def rust_text(text):
+    """A Rust source without the backticks of its comments: they quote words there, and push_main.LITERAL would take them
+    for string literals. Those inside a string stay (ADR 1516)."""
+    return RUST.sub(lambda m: m[0].replace("`", " ") if m[1] else m[0], text)
+
+
+def digest(text, rust=False):
+    """What the rules need of one source (`rust`: of a `.rs` file): its chain paths joined by newlines, the folder endings
+    of its paths, those of its list names, the modules it declares, its cleaned paths (without the arguments of its
+    includes, which are relative to the source), the arguments of its includes, its joins (the modules declared in a
+    file, those written inline, the paths of path attributes) and whether it holds the literal "rs"."""
+    paths, names = chains(rust_text(text) if rust else text)
     includes = [a.replace("\\\\", "/") for a in INCLUDE.findall(text)]
     whole, cut = cleaned(paths)
     joins = (set(MOD_FILE.findall(text)), set(MOD_INLINE.findall(text)), [a.replace("\\\\", "/") for a in MOD_PATH.findall(text)])
@@ -307,8 +315,9 @@ def tree_sources(root, sha, cache=None, blobs=None):
     cache = {} if cache is None else cache
     blobs = tree_blobs(root, sha) if blobs is None else blobs
     src = {p: b for p, b in blobs.items() if wanted(p)}
+    rust = {b for p, b in src.items() if p.endswith(".rs")}
     for b, text in read_blobs(root, [b for b in src.values() if b not in cache]).items():
-        cache[b] = digest(text)
+        cache[b] = digest(text, b in rust)
     return {p: cache[b] for p, b in src.items()}
 
 
@@ -323,7 +332,7 @@ def worktree_sources(root):
                 if wanted(rel):
                     try:
                         with open(os.path.join(d, n), encoding="utf-8", errors="replace") as fh:
-                            out[rel] = digest(fh.read())
+                            out[rel] = digest(fh.read(), rel.endswith(".rs"))
                     except OSError:
                         continue
     return out

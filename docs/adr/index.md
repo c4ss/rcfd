@@ -1180,7 +1180,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1488](1488-f1245-registration-item-names-of-any-length-land-and-the-studio-counts-are-recounted.md) | F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory | REGISTERED | 2026-12-24 | 2 | F-1245 | todo |
 | [1490](1490-f1205-registration-a-measured-rotating-plate-from-nasa-tp-2304.md) | F-1205 registration: the measured rotating flat plate of NASA TP-2304 recorded and compared with the solid solver at rest and at speed | REGISTERED | 2026-12-24 | 4 | F-1205 | todo |
 
-## Records with no item in the file name (329)
+## Records with no item in the file name (330)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1513,3 +1513,4 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1497](1497-f1391-registration-order-on-periodic-faces.md) | F-1391 registration: the order in time on periodic faces with the central convection in the matrix | REGISTERED | 2026-12-24 | 1 |  |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 |  |
 | [1511](1511-f1401-registration-the-committed-mutations-of-a-pull-request-run-in-shards.md) | F-1401 registration: the committed mutations of a pull request run in shards | REGISTERED | 2026-12-24 | 0 |  |
+| [1516](1516-f1404-registration-the-selector-does-not-take-a-backtick-in-rust-for-a-string.md) | F-1404 registration: the test selector does not take a backtick in Rust for a string | REGISTERED | 2026-12-24 | 0 |  |
