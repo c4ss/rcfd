@@ -85,3 +85,9 @@ All three are committed as patches and run hosted.
 - The number of outer iterations. The title names it, the acceptance does not. It is not lowered here (118 before, about 123 expected).
 - C2, whose clauses belong to F-1130, and the limit 0.2 of F-1130 on C4.
 - More than one thread, other cases, and the seconds on the maintainer's machine.
+
+## Amendment 1 (2026-12-24): a solve that did not converge ends the kept preconditioner
+
+Written before the code is committed and before any run. Read while the code was taken over: the rule of D2 has a hole. GMRES stops at 400 iterations. If the first solve after a build stops there, no later solve can need more than twice as many, and a bad preconditioner is kept for the rest of the run. So D2 gets a second reason to build anew: **the last solve did not converge.** A run whose solves all converge is not changed by it. V1 runs on to residuals of 1e-12, where a solve may fail by rounding, so its number of builds may differ from the earlier attempt's. No row or limit changes.
+
+Also corrected here: D2 says that the extra iterations of one solve never exceed what a fresh preconditioner needs. That holds for every solve but the last before a build, which is the one that breaks the rule and has no bound but the cap.
