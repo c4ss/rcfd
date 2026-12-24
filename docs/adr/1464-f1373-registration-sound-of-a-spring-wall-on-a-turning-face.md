@@ -64,3 +64,30 @@ DR1 to DR4 from Newton's law and linear acoustics in polar coordinates. ADR 0243
 ## Open questions for the maintainer
 
 None before the runs.
+
+## Amendment 1 (2026-12-24), after the run at dff091ced and before the runs it registers
+
+**Two misses.** N0p: `1.447e-2` against `<= 1e-2`. N2, the mode against the wall: `4.92e-2` and `7.00e-2` rad against `2e-2` each. They stay misses with their limits, as the ignored tests `n0p_pressure_known_miss` and `n2_mode_against_the_wall_known_miss`. All other rows were met.
+
+**The cause is the gas scheme on 64 cells around the ring, not the wall.** Read from runs of a test file that is not kept (no registered rows):
+
+| Ring | Cells around x across | N2, mode against the wall: pressure | N0p |
+| --- | --- | --- | --- |
+| plates, turning | 64 x 40 | -4.92e-2, -6.46e-2 rad | 1.45e-2 |
+| rigid outer wall, turning | 64 x 40 | -4.01e-2, -6.31e-2 rad | 1.05e-2 |
+| plates, at rest | 64 x 40 | -3.35e-2, -5.07e-2 rad | |
+| rigid outer wall, at rest | 64 x 40 | -2.73e-2, -4.37e-2 rad | |
+| plates, turning | 64 x 80 | -4.57e-2, -7.16e-2 rad | 2.97e-2 |
+| plates, turning | 128 x 40 | -8.6e-3, -1.17e-2 rad (displacement -9.7e-3, -1.88e-2) | 5.7e-3 |
+| rigid outer wall, turning | 128 x 40 | -5.7e-3, -1.35e-2 rad | 1.9e-3 |
+
+A ring with neither plates nor motion has most of the error, and it falls with the cells around the ring, not with those across. (Each rigid ring runs its own mode, `w = 2.6812`.) The estimate of row N2 had the pressure of the cell centre at the face as its only source and left out the error of the gas scheme.
+
+**Rows added.** The same set-ups, measures and limits on 256 x 40 cells, a mesh that has not been run:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| N0A as N0x and N0p | `<= 1e-2` each | N0x, N0p | 3e-4; 3e-3 | 30; 3 | code verification |
+| N2A the mode against the wall, as N2 | `<= 2e-2`; `<= 2e-2` rad | N2 | 3e-3; 6e-3 | 7; 3 | code verification |
+
+Both are heavy records (ignored, run once). They do not undo the misses: the item stays partial by the decision rule. They say whether the acceptance is met with a mesh that carries the sound.

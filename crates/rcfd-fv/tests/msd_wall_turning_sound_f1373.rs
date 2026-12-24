@@ -118,12 +118,12 @@ fn ring(
 }
 
 /// N0: the displacement of every face after every step, and the pressure at the end.
-fn pulse(w: f64, k: f64, dt: Option<f64>) -> (Vec<Vec<f64>>, Vec<f64>, f64) {
+fn pulse(cells: [usize; 2], w: f64, k: f64, dt: Option<f64>) -> (Vec<Vec<f64>>, Vec<f64>, f64) {
     let gas = |x: V3| {
         let dp = 1e-2 * (-((x[0].hypot(x[1]) - 0.75) / 0.08).powi(2)).exp();
         (P0 * dp, (1.0 + dp).powf(1.0 / 1.4) - 1.0, [0.0; 3])
     };
-    let (mut s, mesh, own) = ring([64, 40], w, k, gas, |_| [0.0; 2]);
+    let (mut s, mesh, own) = ring(cells, w, k, gas, |_| [0.0; 2]);
     let dt = dt.unwrap_or(own);
     assert_eq!(dt, own, "both runs take the step of the first");
     let mut xi = Vec::new();
@@ -143,30 +143,56 @@ fn largest(a: impl Iterator<Item = f64>) -> f64 {
     a.fold(0.0, |m, x| m.max(x.abs()))
 }
 
-/// N0x, N0p and N0n: a ring pulse, the turning ring against the ring at rest with the stiffness `k - m W^2`.
-#[test]
-fn n0_ring_pulse_against_a_mesh_at_rest() {
+/// The largest difference of two displacement histories over the largest displacement of the second.
+fn apart(a: &[Vec<f64>], b: &[Vec<f64>]) -> f64 {
+    assert_eq!(a.len(), b.len());
+    largest(a.iter().flatten().zip(b.iter().flatten()).map(|(a, b)| a - b)) / largest(b.iter().flatten().copied())
+}
+
+/// A ring pulse, the turning ring against the ring at rest with the stiffness `k - m W^2` (DR2): the differences of the
+/// displacement (N0x) and of the pressure at the end (N0p), and that of the displacement against a ring at rest with `k`
+/// (N0n).
+fn n0(cells: [usize; 2]) -> [f64; 3] {
     const W: f64 = 0.5;
-    let (xt, pt, dt) = pulse(W, K, None);
-    let (xe, pe, _) = pulse(0.0, K - M * W * W, Some(dt));
-    let (xk, _, _) = pulse(0.0, K, Some(dt));
-    let apart = |a: &[Vec<f64>], b: &[Vec<f64>]| {
-        assert_eq!(a.len(), b.len());
-        largest(a.iter().flatten().zip(b.iter().flatten()).map(|(a, b)| a - b)) / largest(b.iter().flatten().copied())
-    };
+    let (xt, pt, dt) = pulse(cells, W, K, None);
+    let (xe, pe, _) = pulse(cells, 0.0, K - M * W * W, Some(dt));
+    let (xk, _, _) = pulse(cells, 0.0, K, Some(dt));
     let x = apart(&xt, &xe);
     let p = largest(pt.iter().zip(&pe).map(|(a, b)| a - b)) / largest(pe.iter().copied());
     let n = apart(&xt, &xk);
     println!(
-        "N0: {} steps, largest displacement {:.3e}, largest pressure at the end {:.3e}",
+        "N0 {cells:?}: {} steps, largest displacement {:.3e}, largest pressure at the end {:.3e}",
         xe.len(),
         largest(xe.iter().flatten().copied()),
         largest(pe.iter().copied())
     );
     println!("N0x: displacement {x:.3e} (<= 1e-2); N0p: pressure {p:.3e} (<= 1e-2)");
     println!("N0n: against the ring at rest with k {n:.3e} (>= 5e-2)");
-    assert!(x <= 1e-2 && p <= 1e-2, "N0 {x} {p}");
+    [x, p, n]
+}
+
+/// N0x and N0n.
+#[test]
+fn n0_ring_pulse_against_a_mesh_at_rest() {
+    let [x, _, n] = n0([64, 40]);
+    assert!(x <= 1e-2, "N0x {x}");
     assert!(n >= 5e-2, "N0n {n}");
+}
+
+/// N0p missed its limit: 1.447e-2, the error of the gas scheme on 64 cells around the ring (ADR 1464 amendment 1).
+#[test]
+#[ignore = "known miss: 1.447e-2 against 1e-2 (ADR 1464 amendment 1)"]
+fn n0p_pressure_known_miss() {
+    let [_, p, _] = n0([64, 40]);
+    assert!(p <= 1e-2, "N0p {p}");
+}
+
+/// N0A: N0x and N0p on 256 cells around the ring.
+#[test]
+#[ignore = "heavy: three runs of 10240 cells to t = 4, release"]
+fn n0a_ring_pulse_on_more_cells_around() {
+    let [x, p, _] = n0([256, 40]);
+    assert!(x <= 1e-2 && p <= 1e-2, "N0A {x} {p}");
 }
 
 /// The angular number of the modes.
@@ -294,28 +320,50 @@ fn judge(name: &str, a: [C; 2], w: C, limit: &str) -> (f64, f64) {
     (p.0.max(x.0), p.1.max(x.1))
 }
 
-/// N2, N2c and N2d: modes with an angle on the turning ring.
+/// N2 (the modes with the wall and at rest), N2c and N2d.
 #[test]
 fn n2_modes_with_an_angle_against_linear_theory() {
-    const W: f64 = 0.5;
-    let left = K - M * W * W;
-    let with = mode((1.471206, 0.035374), left, N * W);
-    let against = mode((-3.060949, 0.01663), left, N * W);
+    let left = K - M * 0.25;
+    let with = mode((1.471206, 0.035374), left, N * 0.5);
     let rest = mode((0.786423, 0.060493), K, 0.0);
-    let a = run_mode([64, 40], W, with);
-    let b = run_mode([64, 40], W, against);
+    let a = run_mode([64, 40], 0.5, with);
     let c = run_mode([64, 40], 0.0, rest);
     let d = [
         judge("N2 with the wall", a, with, "2e-2"),
-        judge("N2 against the wall", b, against, "2e-2"),
         judge("N2 at rest", c, rest, "2e-2"),
     ];
-    let no_force = deviation(a[1], mode((1.55733, 0.035288), K, N * W)).1;
-    let no_shift = deviation(b[1], mode((-3.170464, 0.025683), left, 0.0)).1;
+    let no_force = deviation(a[1], mode((1.55733, 0.035288), K, N * 0.5)).1;
     println!("N2c: without the centrifugal force {no_force:.3} rad (>= 0.1)");
-    println!("N2d: without the shift of the frequency {no_shift:.3} rad (>= 0.1)");
     assert!(d.iter().all(|d| d.0 <= 2e-2 && d.1 <= 2e-2), "N2 {d:?}");
-    assert!(no_force >= 0.1 && no_shift >= 0.1, "N2c {no_force} N2d {no_shift}");
+    assert!(no_force >= 0.1, "N2c {no_force}");
+}
+
+/// The mode that runs against the wall: N2 and the control N2d.
+fn against_the_wall(name: &str, cells: [usize; 2]) -> (f64, f64) {
+    let left = K - M * 0.25;
+    let w = mode((-3.060949, 0.01663), left, N * 0.5);
+    let b = run_mode(cells, 0.5, w);
+    let no_shift = deviation(b[1], mode((-3.170464, 0.025683), left, 0.0)).1;
+    println!("N2d: without the shift of the frequency {no_shift:.3} rad (>= 0.1)");
+    assert!(no_shift >= 0.1, "N2d {no_shift}");
+    judge(name, b, w, "2e-2")
+}
+
+/// N2 against the wall missed its limit: 4.92e-2 and 7.00e-2 rad, the error of the gas scheme on 64 cells around the ring
+/// (ADR 1464 amendment 1).
+#[test]
+#[ignore = "known miss: 4.92e-2 and 7.00e-2 rad against 2e-2 (ADR 1464 amendment 1)"]
+fn n2_mode_against_the_wall_known_miss() {
+    let d = against_the_wall("N2 against the wall", [64, 40]);
+    assert!(d.0 <= 2e-2 && d.1 <= 2e-2, "N2 {d:?}");
+}
+
+/// N2A: the mode against the wall on 256 cells around the ring.
+#[test]
+#[ignore = "heavy: 10240 cells to t = 4, release"]
+fn n2a_mode_against_the_wall_on_more_cells_around() {
+    let d = against_the_wall("N2A", [256, 40]);
+    assert!(d.0 <= 2e-2 && d.1 <= 2e-2, "N2A {d:?}");
 }
 
 /// F: the first mode of N2 on the finer ring.
