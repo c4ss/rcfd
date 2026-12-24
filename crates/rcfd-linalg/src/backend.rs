@@ -69,15 +69,38 @@ pub struct LinearOptions {
     /// whenever the coarsest factorisation interchanges rows at a step `k >= 1` (ADR 0369); the flag exists so that the
     /// records of ADR 0363 and ADR 0369 can be reproduced. It is not a key of the case schema. Default `false`.
     pub amg_coarse_lu_interleaved: bool,
+    /// F-1386 (ADR 1492): that AMG leaves the rows whose diagonal outweighs their connections out of its coarser levels
+    /// ([`crate::amg::AmgSettings::dominant_rows_out`]). It is not a key of the case schema. Default `false`.
+    pub amg_dominant_rows_out: bool,
 }
 
-impl LinearOptions {
+/// The part of [`LinearOptions`] that chooses the order of the coarsest dense solve. Its function keeps its lines, because
+/// committed mutation patches name them.
+struct CoarseOrder {
+    amg_coarse_lu_interleaved: bool,
+}
+
+impl CoarseOrder {
     /// The settings of the scalar AMG these options ask for (ADR 0743): the default settings, with the interleaved order of
     /// the coarsest dense LU solve when [`LinearOptions::amg_coarse_lu_interleaved`] is set.
     pub fn amg_settings(&self) -> crate::amg::AmgSettings {
         crate::amg::AmgSettings {
             coarse_lu_interchanges_first: !self.amg_coarse_lu_interleaved,
             ..crate::amg::AmgSettings::default()
+        }
+    }
+}
+
+impl LinearOptions {
+    /// The settings of the scalar AMG these options ask for: the default settings, with the interleaved order of the coarsest
+    /// dense LU solve (ADR 0743) and without the dominant rows (ADR 1492) where the options say so.
+    pub fn amg_settings(&self) -> crate::amg::AmgSettings {
+        let order = CoarseOrder {
+            amg_coarse_lu_interleaved: self.amg_coarse_lu_interleaved,
+        };
+        crate::amg::AmgSettings {
+            dominant_rows_out: self.amg_dominant_rows_out,
+            ..order.amg_settings()
         }
     }
 

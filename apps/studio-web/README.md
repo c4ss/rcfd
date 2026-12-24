@@ -1436,9 +1436,13 @@ A close that would lose case-editor changes not saved asks first, with F-829's d
 - What asks: Close the session (the button and the palette's `case.close`), Close project (the button and
   `project.close`), and the window: its close button, Alt+F4 and the app's quit. The main process holds the window's
   `close` event and sends the page a request (`studio.close-request`); the page answers `asking` at once on
-  `app.closeAnswer`, then `close` or `cancel`. A page that does not say `asking` within 3 s (hung, crashed, not loaded)
-  cannot hold the window; a page that crashes while asking lets it close; a reload ends the question as a cancel. The
-  quit asks every window before anything is stopped, and a cancel cancels the quit with nothing stopped.
+  `app.closeAnswer`, then `close` or `cancel`. A reload ends the question as a cancel. The quit asks every window before
+  anything is stopped, and a cancel cancels the quit with nothing stopped.
+- When the page cannot ask (F-1385, ADR 1485; `src/main/closeQuestion.ts`): it does not say `asking` within 3 s (busy,
+  hung), has crashed, or answers `unknown`. With no case open the window closes. Else the main process reads the changes
+  from the engine and asks by the system's dialog: Wait (Load the window again after a crash), Save and close, Close and
+  lose them. A page that is free again takes the dialog away and asks by itself; a further close asks again. A case
+  whose changes cannot be read (the engine refuses, or does not answer within 5 s) is listed as such, never passed over.
 - The words name what is lost: the title (`Close cases/cavity-re100.toml with 1 change not saved?`, `Close <project>
   with ...`, `Close rcfd Studio with ...`) and each file with its count and its first four setting paths. The panel is
   an exception surface (G22: a loss speaks), so no word budget changes.
@@ -1452,7 +1456,9 @@ A close that would lose case-editor changes not saved asks first, with F-829's d
 - Test mode (`RCFD_TEST_HEADLESS=1`) quits without asking, so Playwright's `close()` (which is `app.quit()`) never waits
   for an answer; the window's own close still asks there. The P10 measurement's quit does not ask either.
 - Tests: `tests/e2e/close-guard.spec.ts` (each close, by the keyboard, Tab held, focus back, the window's close with
-  typing not yet committed, a page that does not answer, the test-mode quit with a change unsaved).
+  typing not yet committed, a page that does not answer, the test-mode quit with a change unsaved);
+  `tests/e2e/close-question-f1385.spec.ts` (a busy, a stopped and a crashed page, an engine that does not answer). In
+  test mode the system's dialog opens only if the test has put its own in place, and counts as Wait otherwise.
 - Decisions D13 to D16 (the safe choice, what Close and lose them closes, the test-mode quit, the wait for the page):
   ADR 0801, Addendum 13.
 
