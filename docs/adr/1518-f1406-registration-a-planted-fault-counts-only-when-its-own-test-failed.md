@@ -109,3 +109,22 @@ permission `actions: read`, for that job alone.
 | J7 | the text of `mutations-weekly.yml` | the step and its permission are in the plan job | the lead's order of 2026-12-24 | as stated | exact | code verification |
 
 The step itself first runs when the workflow is on main.
+
+## Amendment 4 (2026-12-24): programs beside the tested one, found in the first run of pull request 60
+
+Shard 6 of run 51606583816 refused `cancel_f1281.mutation.patch`: the test program ended without a result. The cause is not the
+planted fault. The tests of rcfd-mcp and rcfd-runner start `rcfd` and `rcfd-runner` from the folder of the tested program, and
+`cargo test -p rcfd-mcp` builds only that program. On a hosted runner they were missing; the test's assertion failed, its guard
+asserted the same while the test unwound, and the program was ended.
+
+In the same shard 7 more patches were counted as caught by exactly that missing program, with the named test failing:
+`adopt_f288`, `adopt_f288_f968`, `canvas_process_f978`, `case_revisions_f1034`, `design_build_parameter_f1292`, `design_journal_f274`,
+`design_rules_f1334`. The rule of this item cannot see it: the right test failed, for the wrong reason.
+
+So `pr_check.py` now builds `rcfd`, `rcfd-runner` and `rcfd-mcp` before the command of a patch that tests rcfd-mcp or rcfd-runner, in the
+same target folder and with the patch applied; when that build fails, its output is judged as the command's.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| J8 | the build comes first for these two crates and no other, in the command's target folder; its failure ends the patch | as stated | this amendment | as stated | exact | code verification |
+| G2 | one hosted run of the patches of these two crates whose tests need the programs | each caught by its named test, no output with "missing" programs | the brief's goal | not known | n.a. | code verification |
