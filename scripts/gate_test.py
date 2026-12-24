@@ -182,17 +182,21 @@ def read_order_dir(root):
         text = open(log, encoding="utf-8", errors="replace").read() if os.path.isfile(log) else ""
         # a shard on downloaded binaries has no build time: a build line in its log is the test-hooks step's (ADR 1459 D3)
         b = None if BUILD_SKIPPED.search(text) else build_seconds(text)
-        shards.append((read_times(tsv), b, clippy_seconds(os.path.join(root, d))))
-    builds, clippy = [b for _, b, _ in shards], [c for _, _, c in shards]
-    speed = builds if shards and all(builds) else clippy if shards and all(clippy) else None
-    ref = max(speed) if speed else 1
+        shards.append((d, read_times(tsv), b))
+    builds = [b for _, _, b in shards]
+    scale = bool(shards) and all(builds)
+    ref = max(builds) if scale else 1
+    clippy = [clippy_seconds(os.path.join(root, d)) for d, _, _ in shards]
+    if shards and not scale and all(clippy):  # shards on downloaded binaries (ADR 1459)
+        ref = max(clippy)
+        out = {k: v * ref / c for (_, times, _), c in zip(shards, clippy) for k, v in times.items()}
+        return out, f"gate_test: order from {root}: {len(shards)} folders, scaled to the slowest clippy step, {ref} s (clippy steps {clippy})"
     out = {}
-    for (times, _, _), s in zip(shards, speed or [1] * len(shards)):
+    for _, times, b in shards:
         for k, v in times.items():
-            out[k] = v * ref / s if speed else v
-    how = (f"not scaled (a folder has no build time: builds {builds}; clippy steps {clippy})" if speed is None
-           else f"scaled to the slowest build, {ref} s (builds {builds})" if speed is builds
-           else f"scaled to the slowest clippy step, {ref} s (clippy steps {clippy})")
+            out[k] = v * ref / b if scale else v
+    how = (f"scaled to the slowest build, {ref} s (builds {builds})" if scale
+           else f"not scaled (a folder has no build time: builds {builds})")
     return out, f"gate_test: order from {root}: {len(shards)} folders, {how}"
 
 
