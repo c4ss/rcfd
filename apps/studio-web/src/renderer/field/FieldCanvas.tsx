@@ -30,6 +30,7 @@ import { clipPlane, type Cut } from './derived.js';
 import type { EngineCut, EngineIso } from './glb.js';
 import { bounds, cornerPositions, cornerScalars, cornerScalarsOf, gridEdges } from './surface.js';
 import { drawOnDemand } from '../ui/onDemand.js';
+import { keepQueue } from '../ui/keepQueue.js';
 import { FLY_KEYS, ORBIT_KEY_RAD, ViewCamera, ZOOM_KEY, cameraAttributes, flyMove, type Axis, type Vec3 } from './camera.js';
 import type { PreparedSurface } from './prepare.js';
 import type { SharedCamera } from './sharedCamera.js';
@@ -951,6 +952,7 @@ export const FieldCanvas = forwardRef(function FieldCanvas({ forceWebGL, onBacke
       gl={async (defaults) => {
         const renderer = new THREE.WebGPURenderer({ canvas: defaults.canvas as HTMLCanvasElement, antialias: false, alpha: false, forceWebGL });
         await renderer.init();
+        keepQueue(renderer); // F-1382
         drawOnDemand(renderer); // F-817b: no frames asked for at rest (frameloop="demand" draws; three's own loop stops)
         renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
         renderer.toneMapping = THREE.NoToneMapping;
