@@ -212,15 +212,13 @@ pub fn apply_body_force_wall_gradient(geom: &FvGeometry, bf: &crate::simple::Bod
 /// periodic faces using the *current* partner cell value (not a lagged copy).
 pub fn boundary_values_pbc(geom: &FvGeometry, bc: &PressureBc, cells: &[f64]) -> Vec<f64> {
     let own = geom.mesh.owner();
-    (0..bc.coeffs.len())
-        .map(|i| {
-            let c = &bc.coeffs[i];
-            match bc.coupled[i] {
-                Some(g) => c.a * cells[own[geom.n_internal + i]] + (1.0 - c.a) * cells[own[g]],
-                None => c.value(cells[own[geom.n_internal + i]]),
-            }
-        })
-        .collect()
+    rcfd_linalg::vecops::map_indexed(bc.coeffs.len(), |i| {
+        let c = &bc.coeffs[i];
+        match bc.coupled[i] {
+            Some(g) => c.a * cells[own[geom.n_internal + i]] + (1.0 - c.a) * cells[own[g]],
+            None => c.value(cells[own[geom.n_internal + i]]),
+        }
+    })
 }
 
 /// Face diffusivity with the two faces of every periodic pair set to the same

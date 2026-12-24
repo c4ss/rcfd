@@ -43,6 +43,16 @@ pub fn each_entry<T: Send>(y: &mut [T], f: impl Fn(usize, &mut T) + Sync) {
     }
 }
 
+/// `(0..n).map(f).collect()` for an `f` that takes about a microsecond, over the thread pool from some hundred values on
+/// (F-1185, ADR 1473 D5).
+pub fn map_costly<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync + Send) -> Vec<T> {
+    if n < 256 || rayon::current_num_threads() <= 1 {
+        (0..n).map(f).collect()
+    } else {
+        (0..n).into_par_iter().with_min_len(64).map(f).collect()
+    }
+}
+
 /// `(0..n).map(f).collect()`, over the thread pool when [`run_serial`] is false (ADR 0943 D2a). Each item is computed
 /// by `f` alone, so the result does not depend on the path.
 pub fn map_indexed<T: Send, F: Fn(usize) -> T + Sync + Send>(n: usize, f: F) -> Vec<T> {

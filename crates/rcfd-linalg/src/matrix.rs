@@ -140,7 +140,11 @@ impl LduMatrix {
     pub fn to_csr_with(&self, extras: &[(usize, usize, f64)]) -> CsrMatrix {
         if let Some(rows) = FaceRows::of(&self.addr) {
             let m = rows.csr(self, |m| m.csr_rows(&[]));
-            return m.with_entries(extras);
+            let sorted = |i: usize| m.col[m.row_ptr[i]..m.row_ptr[i + 1]].windows(2).all(|w| w[0] < w[1]);
+            // two faces between the same two cells are two entries of a column, which are added below
+            if (0..m.n).into_par_iter().with_min_len(CHUNK).all(sorted) {
+                return m.with_entries(extras);
+            }
         }
         let mut m = self.csr_rows(extras);
         // entries of one column of a row are added in the order of the list

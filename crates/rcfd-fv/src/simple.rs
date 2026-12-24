@@ -1081,7 +1081,8 @@ impl SimpleSolver {
                 }
             }
             // solve with the pressure gradient as source
-            let mut sys = m.clone();
+            let b = m.b.clone();
+            let mut sys = m;
             each_entry(&mut sys.b, |c, b| {
                 *b -= vol[c] * grad_p[c][k];
                 if let Some(bf) = &body {
@@ -1104,8 +1105,9 @@ impl SimpleSolver {
             };
             res_u = nan_max(res_u, r_k);
             let mut x = cells;
-            if sys.a.is_symmetric() {
+            let a = if sys.a.is_symmetric() {
                 sys.solve(&mut x, &s.momentum_solver);
+                &sys.a
             } else {
                 // F-1376 (ADR 1467 D4): one CSR and ILU(0) for the components whose matrices have the same bits
                 let (_, csr, ilu) = match factored.take() {
@@ -1118,10 +1120,11 @@ impl SimpleSolver {
                     }
                 };
                 bicgstab(csr, &sys.b, &mut x, ilu, &s.momentum_solver);
-            }
+                &factored.as_ref().expect("kept above").0
+            };
             if s.h_from_solution && self.driver.is_none() {
                 // classic SIMPLE: neighbour contributions from the solved predictor instead of the old iterate
-                hk = m.a.h_operator(&x, &m.b);
+                hk = a.h_operator(&x, &b);
             }
             if self.component_diag_correction {
                 comp_x[k] = if s.h_from_solution && self.driver.is_none() {

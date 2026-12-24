@@ -46,7 +46,7 @@ use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares};
 use rcfd_fv::pressure::CoupledNonOrth;
 use rcfd_fv::{FvGeometry, PeriodicPair, ScalarField, VectorField};
-use rcfd_linalg::vecops::map_indexed;
+use rcfd_linalg::vecops::{map_costly, map_indexed};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
@@ -513,10 +513,8 @@ impl KOmegaSst {
         let wall_cells: Vec<usize> = (0..n).filter(|&c| self.cell_wall_face[c] != usize::MAX).collect();
         let low_re = self.wall_mode == SstWallMode::LowRe;
         let rough = self.roughness.is_rough();
-        for &c in &wall_cells {
-            if low_re {
-                break;
-            }
+        // strain, production and omega of one wall cell; each inverts the law of the wall, so that a few hundred occupy a thread
+        let law_of = |&c: &usize| -> Option<(f64, f64, Option<f64>)> {
             let f = self.cell_wall_face[c];
             let y = g.dn[f - g.n_internal];
             let uu = self.tangential_speed(u, &ub, f);
@@ -526,7 +524,7 @@ impl KOmegaSst {
                 self.law.u_tau(nu, uu, y)
             };
             if ut <= 0.0 {
-                continue;
+                return None;
             }
             // u+ at the cell centre from the law (invert y+ = y+(u+) by u+ = U/u_tau)
             let up = uu / ut;
@@ -537,12 +535,19 @@ impl KOmegaSst {
             };
             let dudy = ut * ut / nu / dy_du;
             let f_t = 1.0 - 1.0 / dy_du;
-            s_mag[c] = dudy;
-            wall_g[c] = Some(ut * ut * f_t * dudy);
-            if ut * y / nu > self.omega_fix_y_plus {
+            let w = (ut * y / nu > self.omega_fix_y_plus).then(|| {
                 let w_vis = 6.0 * nu / (BETA[0] * y * y);
                 let w_log = ut / (BETA_STAR.sqrt() * self.law.kappa * y);
-                wall_w[c] = Some((w_vis * w_vis + w_log * w_log).sqrt());
+                (w_vis * w_vis + w_log * w_log).sqrt()
+            });
+            Some((dudy, ut * ut * f_t * dudy, w))
+        };
+        if !low_re {
+            let laws = map_costly(wall_cells.len(), |i| law_of(&wall_cells[i]));
+            for (&c, (dudy, gw, w)) in wall_cells.iter().zip(laws).filter_map(|(c, l)| Some((c, l?))) {
+                s_mag[c] = dudy;
+                wall_g[c] = Some(gw);
+                wall_w[c] = w;
             }
         }
 
@@ -659,36 +664,32 @@ impl KOmegaSst {
         self.started = true;
         let old = std::mem::take(&mut self.wall_nut);
         let law = self.law;
-        let mut yp = vec![0.0; self.wall_faces.len()];
-        self.wall_nut = self
-            .wall_faces
-            .iter()
-            .enumerate()
-            .map(|(i, &f)| {
-                let y = g.dn[f - g.n_internal];
-                let uu = self.tangential_speed(u, &ub, f);
-                let ut = if uu <= 0.0 {
-                    0.0
-                } else if low_re {
-                    (nu * uu / y).sqrt()
-                } else if rough {
-                    law.u_tau_rough(nu, uu, y, &self.roughness)
-                } else {
-                    law.u_tau(nu, uu, y)
-                };
-                yp[i] = ut * y / nu;
-                let new = if uu > 0.0 && !low_re {
-                    (ut * ut * y / uu - nu).max(0.0)
-                } else {
-                    0.0
-                };
-                let v = match old.get(i) {
-                    Some(&(_, o)) => alpha * new + (1.0 - alpha) * o,
-                    None => new,
-                };
-                (f, v)
-            })
-            .collect();
+        let new = map_costly(self.wall_faces.len(), |i| {
+            let f = self.wall_faces[i];
+            let y = g.dn[f - g.n_internal];
+            let uu = self.tangential_speed(u, &ub, f);
+            let ut = if uu <= 0.0 {
+                0.0
+            } else if low_re {
+                (nu * uu / y).sqrt()
+            } else if rough {
+                law.u_tau_rough(nu, uu, y, &self.roughness)
+            } else {
+                law.u_tau(nu, uu, y)
+            };
+            let new = if uu > 0.0 && !low_re {
+                (ut * ut * y / uu - nu).max(0.0)
+            } else {
+                0.0
+            };
+            let v = match old.get(i) {
+                Some(&(_, o)) => alpha * new + (1.0 - alpha) * o,
+                None => new,
+            };
+            ((f, v), ut * y / nu)
+        });
+        let yp;
+        (self.wall_nut, yp) = new.into_iter().unzip();
         self.y_plus = yp;
         change
     }

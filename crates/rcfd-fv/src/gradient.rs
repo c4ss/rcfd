@@ -9,7 +9,7 @@
 use crate::geometry::FvGeometry;
 use crate::ScalarField;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::{map_indexed, run_serial};
+use rcfd_linalg::vecops::{each_entry, map_indexed, run_serial};
 use rcfd_mesh::Mesh;
 
 /// The faces of cell `c` in ascending face index, the order in which a loop over all faces adds into `c` (ADR 1131 D1).
@@ -475,16 +475,30 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let n = mesh.n_cells();
+    let serial = run_serial(n);
     let mut lo = cells.to_vec();
     let mut hi = cells.to_vec();
-    for f in 0..geom.n_internal {
+    if !serial {
+        // F-1185 (ADR 1473 D2): by cell, its faces in the order in which the loops below meet them
+        let far = |c: usize| {
+            let internal = move |f: usize| if own[f] == c { nei[f] } else { own[f] };
+            let faces = faces_ascending(mesh, c).filter(|&f| !geom.empty[f]);
+            faces.map(move |f| match f.checked_sub(geom.n_internal) {
+                Some(b) => bvals[b],
+                None => cells[internal(f)],
+            })
+        };
+        each_entry(&mut lo, |c, lo| *lo = far(c).fold(*lo, f64::min));
+        each_entry(&mut hi, |c, hi| *hi = far(c).fold(*hi, f64::max));
+    }
+    for f in if serial { 0..geom.n_internal } else { 0..0 } {
         let (o, nb) = (own[f], nei[f]);
         lo[o] = lo[o].min(cells[nb]);
         hi[o] = hi[o].max(cells[nb]);
         lo[nb] = lo[nb].min(cells[o]);
         hi[nb] = hi[nb].max(cells[o]);
     }
-    for f in geom.n_internal..mesh.n_faces() {
+    for f in if serial { geom.n_internal..mesh.n_faces() } else { 0..0 } {
         if !geom.empty[f] {
             let (o, v) = (own[f], bvals[f - geom.n_internal]);
             lo[o] = lo[o].min(v);
@@ -493,7 +507,6 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
     }
     let cc = mesh.cell_centres();
     let cf = mesh.face_centres();
-    let mut psi = vec![1.0f64; n];
     let eps2_range = match kind {
         Limiter::VenkatakrishnanRange(k) => {
             let range = cells.iter().fold(f64::NEG_INFINITY, |a, &v| a.max(v))
@@ -502,7 +515,8 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
         }
         _ => 0.0,
     };
-    let mut update = |c: usize, f: usize| {
+    // the bound of face `f` on the factor of cell `c`
+    let bound = |c: usize, f: usize| {
         let d = vec3::dot(grad[c], vec3::sub(cf[f], cc[c]));
         let (dmax, dmin) = (hi[c] - cells[c], lo[c] - cells[c]);
         let r = match kind {
@@ -531,8 +545,16 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
                 }
             }
         };
-        psi[c] = psi[c].min(r.max(0.0));
+        r.max(0.0)
     };
+    if !serial {
+        return map_indexed(n, |c| {
+            let faces = faces_ascending(mesh, c).filter(|&f| !geom.empty[f]);
+            faces.fold(1.0f64, |psi, f| psi.min(bound(c, f)))
+        });
+    }
+    let mut psi = vec![1.0f64; n];
+    let mut update = |c: usize, f: usize| psi[c] = psi[c].min(bound(c, f));
     for f in 0..geom.n_internal {
         update(own[f], f);
         update(nei[f], f);

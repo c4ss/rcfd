@@ -3,8 +3,8 @@
 
 use crate::matrix::{CsrMatrix, LduMatrix};
 use crate::rows::{CsrSweeps, FaceRows};
-use crate::vecops::each_entry;
-use crate::wave::{read, Triangles, Work};
+use crate::vecops::{each_entry, map_indexed};
+use crate::wave::{read, Shared, Triangles, Work};
 use rcfd_core::cancel::step;
 use std::sync::Arc;
 
@@ -169,7 +169,7 @@ pub struct Ilu0 {
     col: Vec<usize>,
     lu: Vec<f64>,
     diag_pos: Vec<usize>,
-    /// The sweeps in tiles on several threads (F-1185, ADR 1473 D1).
+    /// The sweeps in tiles on several threads (F-1185, ADR 1473 D1), in which case the lists above are empty.
     rows: Option<Ilu0Rows>,
 }
 
@@ -178,7 +178,37 @@ struct Ilu0Rows {
     /// The entries of `lu` before and after the diagonal, in the order of the sweeps.
     before: Vec<f64>,
     after: Vec<f64>,
+    diag: Vec<f64>,
     work: Work,
+}
+
+impl Ilu0Rows {
+    /// The factor of the loop over the rows, computed in tiles with the kept lists of what the loop finds by `pos`.
+    fn new(a: &CsrMatrix, diag_pos: &[usize], pattern: &Arc<CsrSweeps>) -> Option<Self> {
+        let t = &pattern.sweeps;
+        let (ptr, hits) = pattern.hits(a, diag_pos)?;
+        let lu = Work::of(&a.val);
+        Some(lu.with(|lu| {
+            t.wave.sweep(lu, true, |_, i, lu| {
+                let mut hits = hits[ptr[i] as usize..ptr[i + 1] as usize].iter().peekable();
+                for l in a.row_ptr[i]..diag_pos[i] {
+                    let factor = lu.get(l) / lu.get(diag_pos[a.col[l]]);
+                    lu.set(l, factor);
+                    while let Some(&[p, _, u]) = hits.next_if(|h| h[1] as usize == l) {
+                        lu.set(p as usize, lu.get(p as usize) - factor * lu.get(u as usize));
+                    }
+                }
+            });
+            let value = |k: usize| Shared(lu).get(k);
+            Ilu0Rows {
+                before: t.before.values(value),
+                after: t.after.values(value),
+                diag: map_indexed(a.n, |i| value(diag_pos[i])),
+                work: Work::new(a.n),
+                pattern: pattern.clone(),
+            }
+        }))
+    }
 }
 
 impl Ilu0 {
@@ -192,8 +222,17 @@ impl Ilu0 {
                     .expect("ILU(0) requires a stored diagonal in every row")
             })
             .collect();
-        if let Some(pattern) = CsrSweeps::of(a, &diag_pos) {
-            return Ilu0::in_order_of_tiles(a, diag_pos, pattern);
+        if let Some(pattern) = CsrSweeps::of(a, &diag_pos, true) {
+            if let Some(rows) = Ilu0Rows::new(a, &diag_pos, &pattern) {
+                return Ilu0 {
+                    n,
+                    row_ptr: Vec::new(),
+                    col: Vec::new(),
+                    lu: Vec::new(),
+                    diag_pos: Vec::new(),
+                    rows: Some(rows),
+                };
+            }
         }
         let mut lu = a.val.clone();
         let mut pos = vec![usize::MAX; n];
@@ -226,46 +265,6 @@ impl Ilu0 {
         }
     }
 
-    /// The factor of the loop over the rows, computed in tiles; the columns of a row increase, so that a merge finds the
-    /// entries that the loop finds by `pos`.
-    fn in_order_of_tiles(a: &CsrMatrix, diag_pos: Vec<usize>, pattern: Arc<CsrSweeps>) -> Self {
-        let t = &pattern.sweeps;
-        let mut lu = a.val.clone();
-        Work::new(a.nnz()).on(&mut lu, |lu| {
-            t.wave.sweep(lu, true, |_, i, lu| {
-                let end = a.row_ptr[i + 1];
-                for jk in a.row_ptr[i]..diag_pos[i] {
-                    let k = a.col[jk];
-                    let lik = lu.get(jk) / lu.get(diag_pos[k]);
-                    lu.set(jk, lik);
-                    let mut p = jk + 1;
-                    for jj in diag_pos[k] + 1..a.row_ptr[k + 1] {
-                        while p < end && a.col[p] < a.col[jj] {
-                            p += 1;
-                        }
-                        if p < end && a.col[p] == a.col[jj] {
-                            lu.set(p, lu.get(p) - lik * lu.get(jj));
-                        }
-                    }
-                }
-            });
-        });
-        let rows = Ilu0Rows {
-            before: t.before.values(|k| lu[k]),
-            after: t.after.values(|k| lu[k]),
-            work: Work::new(a.n),
-            pattern,
-        };
-        Ilu0 {
-            n: a.n,
-            row_ptr: Vec::new(),
-            col: Vec::new(),
-            lu,
-            diag_pos,
-            rows: Some(rows),
-        }
-    }
-
     /// Whether the sweeps run in tiles on several threads (diagnostic, F-1185).
     pub fn in_tiles(&self) -> bool {
         self.rows.is_some()
@@ -280,7 +279,7 @@ impl Preconditioner for Ilu0 {
                 t.wave
                     .sweep(x, true, |p, i, x| x.set(i, t.before.take(p, &s.before, r[i], x)));
                 t.wave.sweep(x, false, |p, i, x| {
-                    x.set(i, t.after.take(p, &s.after, x.get(i), x) / self.lu[self.diag_pos[i]]);
+                    x.set(i, t.after.take(p, &s.after, x.get(i), x) / s.diag[i]);
                 });
                 read(x, z);
             });

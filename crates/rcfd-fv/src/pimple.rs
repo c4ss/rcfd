@@ -2601,22 +2601,25 @@ impl PimpleSolver {
                     }
                 }
                 point();
-                let mut sys = m.clone();
-                each_entry(&mut sys.b, |c, b| {
+                // the system is `m` with this right-hand side for the time of the solve
+                let mut b = m.b.clone();
+                each_entry(&mut b, |c, b| {
                     *b -= vol[c] * grad_p[c][k];
                     if let Some(bf) = body {
                         *b += vol[c] * bf.cell[c][k];
                     }
                 });
+                std::mem::swap(&mut m.b, &mut b);
                 if rot.is_empty() {
                     let mut x = cells;
-                    if let Some(r) = lk.solve(&sys, &mut x, &s.momentum_solver, outer == 0) {
+                    if let Some(r) = lk.solve(&m, &mut x, &s.momentum_solver, outer == 0) {
                         res_u = res_u.max(r);
                     }
                     each_entry(&mut self.u.values, |c, u| u[k] = x[c]);
                 } else {
-                    deferred[k] = Some(sys);
+                    deferred[k] = Some(m.clone());
                 }
+                m.b = b;
                 each_entry(&mut a_p, |c, a| *a += m.a.diag[c]);
                 if cf.enabled {
                     add_consistent_h1(&mut h1, &m, &lk, cf.periodic);
@@ -2729,7 +2732,7 @@ impl PimpleSolver {
                 }
             }
             point();
-            let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+            let r_au: Vec<f64> = map_indexed(n, |c| vol[c] / a_p[c]);
             // ADR 0245 C (opt-in): the face coefficient the carry-over is consistent with (ADR 0352: also with the consistent
             // correctors and on a moving mesh)
             let rc = s.rhie_chow_step_consistent;
@@ -3366,7 +3369,7 @@ impl PimpleSolver {
             for h in h1.iter_mut() {
                 *h /= n_active;
             }
-            let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
+            let r_au: Vec<f64> = map_indexed(n, |c| vol[c] / a_p[c]);
             // ADR 0214 F0: the consistent correctors' rAtU (`None` = the default correctors)
             let r_t: Option<Vec<f64>> = cf.enabled.then(|| consistent_rau(vol, &a_p, &h1));
             let r_c: &[f64] = r_t.as_deref().unwrap_or(&r_au);

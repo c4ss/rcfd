@@ -111,6 +111,7 @@ pub struct FaceRows {
     n_faces: usize,
     /// The other cell of each face, and `2 f` where the row is the owner of face `f`, `2 f + 1` where it is the neighbour.
     lists: Lists,
+    /// The CSR pattern: row pointers, columns, the number of each value.
     csr: OnceLock<(Vec<usize>, Vec<usize>, Vec<u32>)>,
     sweeps: OnceLock<Option<Triangles>>,
 }
@@ -128,7 +129,7 @@ pub struct RowFace {
 
 /// The addressings used last: their faces by cell do not change while they live.
 static FACES: Mutex<Vec<(Weak<LduAddressing>, usize, Arc<FaceRows>)>> = Mutex::new(Vec::new());
-/// Addressings kept.
+/// Addressings kept, and patterns.
 const KEPT: usize = 4;
 
 impl FaceRows {
@@ -252,7 +253,11 @@ impl FaceRows {
                 })
             })
         };
-        self.sweeps.get_or_init(new).as_ref()
+        // made outside the cell, since a thread that waits for the pool may come here again
+        if self.sweeps.get().is_none() {
+            let _ = self.sweeps.set(new());
+        }
+        self.kept_sweeps()
     }
 
     /// The sweeps made before.
@@ -313,18 +318,36 @@ pub(crate) struct CsrSweeps {
     row_ptr: Vec<usize>,
     col: Vec<u32>,
     pub(crate) sweeps: Triangles,
+    /// What the factorisation without fill of row `i` subtracts, `hits.1[hits.0[i]..hits.0[i + 1]]` in its order:
+    /// `[p, l, u]` for entry `p` less entry `l` before the diagonal times entry `u` of the row of `l`'s column.
+    hits: OnceLock<Hits>,
 }
+
+type Hits = (Vec<u32>, Vec<[u32; 3]>);
 
 /// The patterns of CSR matrices used last.
 static PATTERNS: Mutex<Vec<Arc<CsrSweeps>>> = Mutex::new(Vec::new());
 
 impl CsrSweeps {
-    /// The sweeps of `a`, whose diagonal entries are at `diag`; kept for the next matrix of the same pattern. `None` on one
+    /// The sweeps of `a`, whose diagonal entries are at `diag`; with `keep` for the next matrix of the same pattern too. `None` on one
     /// thread, where a row is not sorted, and where the sweeps do not pay.
-    pub(crate) fn of(a: &CsrMatrix, diag: &[usize]) -> Option<Arc<CsrSweeps>> {
+    pub(crate) fn of(a: &CsrMatrix, diag: &[usize], keep: bool) -> Option<Arc<CsrSweeps>> {
         let threads = rayon::current_num_threads();
         if threads < 2 || a.n < CHUNK || a.nnz() >= 1 << 32 {
             return None;
+        }
+        let new = |row_ptr, col| {
+            let sweeps = triangles(a, diag)?;
+            Some(Arc::new(CsrSweeps {
+                threads,
+                row_ptr,
+                col,
+                sweeps,
+                hits: OnceLock::new(),
+            }))
+        };
+        if !keep {
+            return new(Vec::new(), Vec::new());
         }
         let same = |k: &CsrSweeps| {
             let col = || k.col.par_chunks(8 * CHUNK).zip(a.col.par_chunks(8 * CHUNK));
@@ -332,26 +355,72 @@ impl CsrSweeps {
                 && k.row_ptr == a.row_ptr
                 && col().all(|(x, y)| x.iter().zip(y).all(|(&x, &y)| x as usize == y))
         };
-        let mut kept = PATTERNS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(k) = kept.iter().find(|k| same(k)) {
-            return Some(k.clone());
+        // not under the lock: a thread that waits for the pool may take up another matrix and come here again
+        let lock = || PATTERNS.lock().unwrap_or_else(|e| e.into_inner());
+        let kept = lock().clone();
+        if let Some(k) = kept.into_iter().find(|k| same(k)) {
+            return Some(k);
         }
-        let new = Arc::new(CsrSweeps {
-            threads,
-            row_ptr: a.row_ptr.clone(),
-            col: a.col.iter().map(|&j| j as u32).collect(),
-            sweeps: triangles(a, diag)?,
-        });
-        if kept.len() == 2 {
+        let new = new(a.row_ptr.clone(), a.col.iter().map(|&j| j as u32).collect())?;
+        let mut kept = lock();
+        if kept.len() == KEPT {
             kept.remove(0);
         }
         kept.push(new.clone());
         Some(new)
     }
+
+    /// The lists `hits` of `a`, of this pattern; `None` where they are too long to number.
+    pub(crate) fn hits(&self, a: &CsrMatrix, diag: &[usize]) -> Option<&Hits> {
+        // made outside the cell, as the sweeps of `FaceRows`
+        if self.hits.get().is_none() {
+            let _ = self.hits.set(hits(a, diag)?);
+        }
+        self.hits.get()
+    }
+}
+
+/// The lists of [`CsrSweeps::hits`]; `None` where they are too long to number.
+fn hits(a: &CsrMatrix, diag: &[usize]) -> Option<Hits> {
+    let part = |rows: std::ops::Range<usize>| {
+        let (mut ends, mut hits) = (Vec::with_capacity(rows.len()), Vec::new());
+        for i in rows {
+            let end = a.row_ptr[i + 1];
+            for l in a.row_ptr[i]..diag[i] {
+                let k = a.col[l];
+                // the columns of both rows increase
+                let mut p = l + 1;
+                for u in diag[k] + 1..a.row_ptr[k + 1] {
+                    while p < end && a.col[p] < a.col[u] {
+                        p += 1;
+                    }
+                    if p < end && a.col[p] == a.col[u] {
+                        hits.push([p as u32, l as u32, u as u32]);
+                    }
+                }
+            }
+            ends.push(hits.len());
+        }
+        (ends, hits)
+    };
+    let blocks = 0..a.n.div_ceil(CHUNK);
+    let parts: Vec<_> = blocks
+        .into_par_iter()
+        .map(|b| part(b * CHUNK..((b + 1) * CHUNK).min(a.n)))
+        .collect();
+    let total = parts.iter().map(|p| p.1.len()).sum::<usize>();
+    u32::try_from(total).ok()?;
+    let (mut ptr, mut hits) = (vec![0], Vec::with_capacity(total));
+    for (ends, h) in parts {
+        let from = hits.len();
+        ptr.extend(ends.iter().map(|e| (from + e) as u32));
+        hits.extend(h);
+    }
+    Some((ptr, hits))
 }
 
 /// The sweeps of a CSR matrix whose diagonal entries are at `diag`; `None` as [`CsrSweeps::of`].
-pub(crate) fn triangles(a: &CsrMatrix, diag: &[usize]) -> Option<Triangles> {
+fn triangles(a: &CsrMatrix, diag: &[usize]) -> Option<Triangles> {
     let sorted = |i: usize| a.col[a.row_ptr[i]..a.row_ptr[i + 1]].windows(2).all(|w| w[0] < w[1]);
     if rayon::current_num_threads() < 2 || a.nnz() >= 1 << 32 || !(0..a.n).into_par_iter().all(sorted) {
         return None;

@@ -3,6 +3,7 @@
 
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
+use rcfd_linalg::vecops::each_entry;
 
 /// Temporal discretisation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,19 +66,17 @@ pub fn add_ddt(scheme: TimeScheme, mut spatial: FvMatrix, vol: &[f64], dt: f64, 
     let n = vol.len();
     match scheme {
         TimeScheme::ImplicitEuler => {
-            for i in 0..n {
-                spatial.a.diag[i] += vol[i] / dt;
-                spatial.b[i] += vol[i] / dt * hist.old[i];
-            }
+            each_entry(&mut spatial.a.diag, |i, d| *d += vol[i] / dt);
+            each_entry(&mut spatial.b, |i, b| *b += vol[i] / dt * hist.old[i]);
         }
         TimeScheme::Bdf2 => match (&hist.older, hist.dt_old) {
             (Some(older), Some(dt_old)) => {
                 let r = dt / dt_old;
                 let (c0, c1, c2) = ((1.0 + 2.0 * r) / (1.0 + r), 1.0 + r, r * r / (1.0 + r));
-                for i in 0..n {
-                    spatial.a.diag[i] += vol[i] * c0 / dt;
-                    spatial.b[i] += vol[i] / dt * (c1 * hist.old[i] - c2 * older[i]);
-                }
+                each_entry(&mut spatial.a.diag, |i, d| *d += vol[i] * c0 / dt);
+                each_entry(&mut spatial.b, |i, b| {
+                    *b += vol[i] / dt * (c1 * hist.old[i] - c2 * older[i])
+                });
             }
             _ => return add_ddt(TimeScheme::ImplicitEuler, spatial, vol, dt, hist),
         },

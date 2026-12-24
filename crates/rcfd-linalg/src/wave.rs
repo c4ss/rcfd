@@ -23,10 +23,15 @@ const STRIP_ENTRIES: usize = 200_000;
 /// The levels of a band to begin with.
 const LONGEST_RUN: usize = 64;
 
+/// Rows in a level, on average, from which tiles can pay: the coarse levels of a hierarchy, near to a chain, have fewer.
+const LEAST_ROWS: usize = 8;
+
 /// The tiles of a matrix pattern.
 #[derive(Debug, Clone)]
 pub(crate) struct Wave {
     bands: usize,
+    /// Threads that find work: more would wait for each other.
+    workers: usize,
     /// Rows by strip, band and number.
     order: Vec<u32>,
     /// Tile `(s, q)` is `order[ptr[s * bands + q]..ptr[s * bands + q + 1]]`.
@@ -34,7 +39,7 @@ pub(crate) struct Wave {
 }
 
 /// The values a sweep reads and writes from several threads.
-pub(crate) struct Shared<'a>(&'a [AtomicU64]);
+pub(crate) struct Shared<'a>(pub(crate) &'a [AtomicU64]);
 
 impl Shared<'_> {
     #[inline(always)]
@@ -60,12 +65,17 @@ impl Wave {
             return None;
         }
         let mut level = vec![0u32; n];
-        for i in 0..n {
-            level[i] = neighbours(i)
-                .filter(|&j| j < i)
-                .map(|j| level[j] + 1)
-                .max()
-                .unwrap_or(0);
+        let mut levels = 0;
+        for half in [0..n / 2, n / 2..n] {
+            let end = half.end;
+            for i in half {
+                let before = neighbours(i).filter(|&j| j < i);
+                level[i] = before.map(|j| level[j] + 1).max().unwrap_or(0);
+                levels = levels.max(level[i] as usize + 1);
+            }
+            if levels * LEAST_ROWS > end {
+                return None;
+            }
         }
         if (0..n).any(|i| neighbours(i).any(|j| j > i && level[j] <= level[i])) {
             return None;
@@ -80,7 +90,6 @@ impl Wave {
             .sum::<usize>()
             .div_ceil(strips);
         let per_level = (entries / strips / span).max(1);
-        let levels = *level.iter().max()? as usize + 1;
         // tiles over the longest chain of tiles, by the levels of a band
         let gain = |w: usize| (strips * span.div_ceil(w)) as f64 / (levels.div_ceil(w) + strips) as f64;
         // a tile holds runs of about `width` consecutive rows, which the memory serves faster than single ones
@@ -108,7 +117,13 @@ impl Wave {
             order[*to as usize] = i as u32;
             *to += 1;
         }
-        Some(Wave { bands, order, ptr })
+        let workers = threads.min((1.25 * gain(width)).ceil() as usize);
+        Some(Wave {
+            bands,
+            workers,
+            order,
+            ptr,
+        })
     }
 
     /// Runs `row(p, i, x)` for every row `i`, `p` its place in the order of the tiles, in an order with the results of `0..n` (or of its reverse).
@@ -188,7 +203,7 @@ impl Wave {
                 taken[s].0.store(false, Ordering::Release);
             }
         };
-        let threads = rayon::current_num_threads().min(strips);
+        let threads = rayon::current_num_threads().min(self.workers);
         rayon::scope(|sc| {
             for t in 1..threads {
                 let work = &work;
@@ -219,6 +234,12 @@ pub(crate) struct Work(Mutex<Vec<AtomicU64>>, usize);
 impl Work {
     pub(crate) fn new(n: usize) -> Self {
         Work(Mutex::new((0..n).map(|_| AtomicU64::new(0)).collect()), n)
+    }
+
+    /// Room that begins with `v`.
+    pub(crate) fn of(v: &[f64]) -> Self {
+        let x = v.par_iter().with_min_len(CHUNK).map(|v| AtomicU64::new(v.to_bits()));
+        Work(Mutex::new(x.collect()), v.len())
     }
 
     pub(crate) fn with<R>(&self, f: impl FnOnce(&[AtomicU64]) -> R) -> R {

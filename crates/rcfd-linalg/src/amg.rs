@@ -9,11 +9,12 @@
 
 use crate::matrix::{CsrMatrix, Rows};
 use crate::precond::Preconditioner;
-use crate::rows::{each_row, triangles};
+use crate::rows::{each_row, CsrSweeps};
 use crate::solvers::{SolveControl, SolveStats};
 use crate::vecops::{each_entry, norm2};
-use crate::wave::{Triangles, Work};
-use rcfd_core::cancel::point; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
+use crate::wave::Work;
+use rcfd_core::cancel::point;
+use std::sync::Arc; // a look at a cancel, for a check that a server can stop (ADR 1384 D1)
 
 /// AMG setup and cycling parameters.
 #[derive(Debug, Clone, Copy)]
@@ -64,7 +65,8 @@ struct Level {
 }
 
 struct Tiles {
-    sweeps: Triangles,
+    /// Those of the finest level are kept from one hierarchy to the next.
+    pattern: Arc<CsrSweeps>,
     /// The entries before and after the diagonal, in the order of the sweeps.
     before: Vec<f64>,
     after: Vec<f64>,
@@ -72,15 +74,16 @@ struct Tiles {
 }
 
 impl Level {
-    fn new(a: CsrMatrix, p: Option<CsrMatrix>, r: Option<CsrMatrix>, diag_pos: Vec<usize>) -> Self {
-        // the coarsest level is mostly solved directly
-        let sweeps = p.as_ref().and_then(|_| triangles(&a, &diag_pos));
-        let tiles = sweeps.map(|sweeps| Tiles {
-            before: sweeps.before.values(|k| a.val[k]),
-            after: sweeps.after.values(|k| a.val[k]),
+    /// A level with its prolongator and restriction: none for the coarsest, which is mostly solved directly.
+    fn new(a: CsrMatrix, transfer: Option<(CsrMatrix, CsrMatrix)>, diag_pos: Vec<usize>, finest: bool) -> Self {
+        let pattern = transfer.as_ref().and_then(|_| CsrSweeps::of(&a, &diag_pos, finest));
+        let tiles = pattern.map(|pattern| Tiles {
+            before: pattern.sweeps.before.values(|k| a.val[k]),
+            after: pattern.sweeps.after.values(|k| a.val[k]),
             work: Work::new(a.n),
-            sweeps,
+            pattern,
         });
+        let (p, r) = transfer.unzip();
         Level {
             a,
             p,
@@ -95,10 +98,11 @@ impl Level {
         let Some(t) = &self.tiles else {
             return gauss_seidel(&self.a, &self.diag_pos, b, x, forward);
         };
+        let sweeps = &t.pattern.sweeps;
         t.work.on(x, |x| {
-            t.sweeps.wave.sweep(x, forward, |p, i, x| {
-                let s = t.sweeps.before.take(p, &t.before, b[i], x);
-                let s = t.sweeps.after.take(p, &t.after, s, x);
+            sweeps.wave.sweep(x, forward, |p, i, x| {
+                let s = sweeps.before.take(p, &t.before, b[i], x);
+                let s = sweeps.after.take(p, &t.after, s, x);
                 x.set(i, s / self.a.val[self.diag_pos[i]]);
             });
         });
@@ -372,16 +376,17 @@ impl Amg {
             point();
             let diag_pos = diag_positions(&cur);
             if cur.n <= settings.max_coarse || levels.len() + 1 >= settings.max_levels {
-                levels.push(Level::new(cur, None, None, diag_pos));
+                levels.push(Level::new(cur, None, diag_pos, false));
                 break;
             }
             match build_level(&cur, &settings, levels.len()) {
                 Some((p, r, ac)) => {
-                    levels.push(Level::new(cur, Some(p), Some(r), diag_pos));
+                    let finest = levels.is_empty();
+                    levels.push(Level::new(cur, Some((p, r)), diag_pos, finest));
                     cur = ac;
                 }
                 None => {
-                    levels.push(Level::new(cur, None, None, diag_pos));
+                    levels.push(Level::new(cur, None, diag_pos, false));
                     break;
                 }
             }
