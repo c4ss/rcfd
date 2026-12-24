@@ -1,0 +1,18 @@
+{
+ "form": 1,
+ "adr": "1455",
+ "item": "F-1276",
+ "base": "f25b912a78f8afb99cae4a51aff4b60d3b86bb98",
+ "status": "done",
+ "note": "ADR 1455, 2026-12-24, done: with nu 1e-5, central convection and two correctors the order case stays bounded with Euler up to a Courant number of 7.0 (piso) and 9.2 (3 outer iterations) on the turning pair and 21.4 and 23 at rest, and grows at 7.5, 9.6, 24.5 and 24.5; a third corrector stops it at each. With BDF2 it grows from 0.29 to 2.2 on, with eight correctors as with two and not with upwind convection: that is the convection, not the pressure lag, and no warning sees it (follow-up). SV301 before the run looks at the mesh at rest: too late for the turning pair with piso (1.259 at 1.4 times the limit), too early at rest. New: from a Courant number of 4 relative to the mesh the run repeats the estimate inside its own steps (at most 5 and one more per 500 steps) and gives SV301 once; the turning case at 9.2 is warned of at step 28, before it grows at 51, and is silent at 4.9. For [mesh.sliding], which refuses the adaptive count, SV301 names one more corrector instead. No result bit changes. Four of four mutations caught.",
+ "follow_ups": [
+  {
+   "title": "BDF2 with central convection at a small viscosity grows with any number of pressure correctors",
+   "deps": [
+    "F-1276"
+   ],
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. For the order case of ADR 1286 with nu 1e-5 at rest the cause of the growth with BDF2 (ADR 1455: from a Courant number of 0.29 with piso and 1.35 with 3 outer iterations, unchanged by eight correctors, gone with upwind convection or 10 outer iterations) is isolated by switching one term at a time, among them the flux that carries the momentum. Either a change behind an option keeps it bounded at a Courant number of 1 without losing second order in time, or a warning or the docs name the limit and the settings. Defaults keep their bits.",
+   "key": "bdf2-central-growth"
+  }
+ ]
+}
