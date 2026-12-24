@@ -5,6 +5,7 @@
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::hex20::upgrade_to_hex20;
+use rcfd_fem::mesh::{ElementKind, SolidMesh};
 use rcfd_fem::modal::{ModalOptions, ModalResult};
 use rcfd_fem::rotating::{RotatingOptions, RotatingPart, SpeedModes};
 use rcfd_fem::{Constraint, Material, SolidModel};
@@ -19,6 +20,8 @@ const CHORD: f64 = 2.0 * INCH;
 const THICKNESS: f64 = 0.1 * INCH;
 const ROOT_RADIUS: f64 = 4.0 * INCH;
 const AXIS: Vec3 = [0.0, 0.0, 1.0];
+/// The cells are graded as `sinh(GRADING s)/sinh(GRADING)` along the plate.
+const GRADING: f64 = 3.0;
 const RHO: f64 = 7850.0;
 const NU: f64 = 0.31;
 /// 1B at rest, Hz: the one measured value the model uses (D2).
@@ -89,15 +92,34 @@ fn speed_range(rows: &[Row], r: &Row) -> (f64, f64) {
         .fold((f64::INFINITY, 0.0), |(a, b), &v| (a.min(v), b.max(v)))
 }
 
-/// The plate of D1 with `cells` Hex20 cells and the modulus `e`, clamped at its root.
+/// The plate of D1 with `cells` Hex20 cells, graded towards the root (amendment 1), and the modulus `e`, clamped there.
 fn plate(cells: [usize; 3], e: f64) -> SolidModel {
-    let origin = [ROOT_RADIUS, -CHORD / 2.0, -THICKNESS / 2.0];
-    let base = hex_box(origin, [LENGTH, CHORD, THICKNESS], cells).unwrap();
-    let mut m = SolidModel::new(upgrade_to_hex20(&base).unwrap().0);
+    let unit = hex_box([0.0, -CHORD / 2.0, -THICKNESS / 2.0], [1.0, CHORD, THICKNESS], cells).unwrap();
+    let nodes = unit
+        .nodes()
+        .iter()
+        .map(|p| {
+            [
+                ROOT_RADIUS + LENGTH * (GRADING * p[0]).sinh() / GRADING.sinh(),
+                p[1],
+                p[2],
+            ]
+        })
+        .collect();
+    let mut base = SolidMesh::new(nodes).unwrap();
+    base.add_block(ElementKind::Hex8, unit.blocks()[0].connectivity().to_vec())
+        .unwrap();
+    let mut mesh = upgrade_to_hex20(&base).unwrap().0;
+    let root = (0..mesh.nodes().len())
+        .filter(|&i| (mesh.nodes()[i][0] - ROOT_RADIUS).abs() < 1e-9)
+        .collect();
+    mesh.add_node_set("root", root).unwrap();
+    mesh.add_element_set("all", (0..mesh.n_elements()).collect()).unwrap();
+    let mut m = SolidModel::new(mesh);
     m.add_material("all", Material::isotropic_elastic(e, NU, RHO, 0.0).unwrap())
         .unwrap();
     for c in 0..3 {
-        m.add_constraint(Constraint::displacement("xmin", c, 0.0)).unwrap();
+        m.add_constraint(Constraint::displacement("root", c, 0.0)).unwrap();
     }
     m
 }
@@ -203,8 +225,8 @@ fn rows() -> &'static [(String, f64, f64, f64)] {
         speeds.push(0.0);
         speeds.sort_by(f64::total_cmp);
         speeds.dedup();
-        let coarse = Run::new([36, 12, 1], &speeds);
-        let fine = Run::new([72, 24, 2], &speeds);
+        let coarse = Run::new([48, 8, 2], &speeds);
+        let fine = Run::new([96, 16, 4], &speeds);
         let (lo1, hi1) = rest_range(&t, "1B");
         let index = |mode: &str| MODES.iter().position(|m| *m == mode).unwrap();
         println!("S of 3B, no limit: {:.3}", fine.southwell(index("3B")));
