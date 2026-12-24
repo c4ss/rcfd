@@ -206,3 +206,42 @@ S1 has 68.11 degrees here and 62.84 on Windows (section "Meshes"): a fault of `o
 | L1 S3-L against S3 | total rise +2.0 %, static rise +0.48 Pa, torque +0.65 %, efficiency +1.3 %; both settled; false part 0.69 against 0.94 %. Expected +2 %, +1 Pa, +0.7 %, +1.3 %: only the static rise differs, by half |
 
 The difference between the two schemes, 1.0 Pa in total rise, is as large as the step from S2 to S3. It is the same as on F of ADR 1397, with another outlet and an angle about one degree smaller, so neither of these seems to be its cause.
+
+## Addendum 2 (2026-12-24): the family N1 to N4, G1 and G2 are missed
+
+Hosted run 51415780468, `ubuntu-24.04`, four threads, harness of commit `87f591d1a`, N4 in three jobs. Written before any result of step 3; its runs NX, NY and NZ have been started because G1 and G2 are missed. No validation: this fan was never measured.
+
+| Run | Cells | Angle (Linux) | Total rise [Pa] | Static rise [Pa] | Torque [N m] | Efficiency | False part | Largest, mean y+ on the blade |
+|---|---|---|---|---|---|---|---|---|
+| N1 | 26645 | 56.99 | 49.776 | 10.401 | 0.0130490 | 0.7895 | 2.07 % | 6.6, 2.24 |
+| N2 | 77316 | 54.24 | 50.702 | 11.341 | 0.0130110 | 0.8066 | 1.45 % | 5.4, 1.56 |
+| N3 | 217576 | 53.71 | 52.375 | 12.515 | 0.0132288 | 0.8195 | 1.07 % | 4.4, 1.10 |
+| N4 | 618552 | 54.70 | 53.893 | 13.412 | 0.0134461 | 0.8296 | 0.71 % | 3.7, 0.78 |
+
+All four settled and stand still to 1e-6 over the last 1000 iterations; the mass balance is at most 3e-12 and nothing flows back through the outlet. N4 was cut by the time after 331 and 2073 iterations and ended at 3073 and not at 3000: a continued part needs 1000 iterations of its own before it is judged. Its values at 2073 and 3073 are equal in every printed digit.
+
+**Index** (ratio 1.414; on N4 from N2, N3, N4; beside it on N3 from N1, N2, N3):
+
+| Quantity | N1 to N2 | N2 to N3 | N3 to N4 | Course on the finest three | Order | Index on N4 | Index on N3 | Limit | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| Total rise | +0.93 Pa | +1.67 Pa | +1.52 Pa | one way, falling | 0.28 | **35 %** | 9.6 % | 3 % | missed |
+| Wall torque | -0.29 % | +1.67 % | +1.64 % | one way, falling by 0.2 % | 0.005 | **no bound** (the formula gives 1160 %) | 4.9 % | 3 % | missed |
+| Efficiency | +0.0170 | +0.0129 | +0.0101 | one way, falling | 0.70 | **5.6 %** | 6.1 % | 3 % | missed |
+| Static rise | +0.94 Pa | +1.17 Pa | +0.90 Pa | one way, falling | 0.78 | **3.6 Pa** | 3.5 Pa | 2.08 Pa | missed |
+
+The orders are far below 1 for a scheme that should come near 2. The steps hardly fall, so an index of 35 % says that no limit can be read off these meshes. It does not say that the value lies in that range.
+
+| Row | Limit | Result | Verdict |
+|---|---|---|---|
+| C1 | N1 to N4 settle | all four | met |
+| G1 | one way; `<= 3 %` | one way; 35 %, no bound, 5.6 % | **missed** |
+| G2 | `<= 2.08` Pa | 3.6 Pa | **missed** |
+| B1 | `<= 2 %` on every mesh | 2.07, 1.45, 1.07, 0.71 % | **missed on N1**, the coarsest; met on the other three |
+| A1 | `<= 1e-3`; 0 to 1 | 3e-12; 0.79 to 0.83 | met |
+| P1, P2, P4, P5 | as said | pass on Windows and Linux | met |
+| P3 | `<= 70` degrees; `<= 4` | 57.0, 54.2, 53.7, 54.7; 1.03, 1.52, 2.08, 2.53 | met |
+| W1, N2 against S2 | stated | total rise +2.4 %, static rise +0.83 Pa, torque +0.8 %, efficiency +1.6 % | stated |
+| W1, N3 against S3 | stated | total rise +3.6 %, static rise +1.09 Pa, torque +2.0 %, efficiency +1.6 % | stated |
+| MU1, MU2, MU3 | the test must fail | caught on Windows and Linux | caught |
+
+**What was expected and what came.** I gave 55 % that the total rise meets 3 %; it misses by far. I expected the torque and the efficiency to meet it; both miss. W1 was expected below 2 % and goes to 3.6 %. The old family S1 to S3 looked better in the torque (1.6 %) only because its course turned back.
