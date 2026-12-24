@@ -83,3 +83,42 @@ some 1e-6. The first keeps the change of position itself far below any input tha
 
 The first run on Windows at c5280baf8 passed A2, A3, N1 to N4 and the command line's B1, and stopped A1 at its first file. The test also asked `Simulation::iteration()` for 12 right after loading. This function gives the number of the last step that this process made, so it is 0 after every restart until a step is made, on the base as well. Row A1 of the table does not ask
 for it. The assertion goes; in its place the file that the test saves right after loading must hold the count 12, which is the count the solver goes on from. No limit, no row and no product code changes. The other rows are not run again for this on Windows; the whole file runs on Linux in E1.
+
+## Addendum 1 (2026-12-24): results
+
+Windows runs on this machine; the hosted Linux run is 51450884415 at 03a008da6 (`ubuntu-24.04`, a selected run of `gate.yml`), which has the final product code and tests. The new tests of `rcfd-api` were also run once in WSL (glibc 2.35) to read the numbers, which a gate log does not show for passing tests.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| A1 | bits of the file; one message exactly for the file of the other system | met for the three sectors by both ways, on Windows (after amendment 1), WSL and hosted Linux. The largest difference is 2.2e-16 in each, 1.1e-16 of R | yes |
+| A2 | 1e-8 | 8.7e-15 on Windows, 8.1e-15 in WSL (k and omega of the SST sector); passes hosted | yes |
+| A3 | as registered | met on the three | yes |
+| B1 | equal; 1 line | equal in message and report; one line for `--continue-from` and `--restart-from`, none for the own file | yes |
+| N1 | 0.9e-10 R taken, 1.1e-10 R refused | met, three sectors | yes |
+| N2 | 0.9e-6 h taken, 1.1e-6 h refused | met | yes |
+| N3 | refused with "different mesh" | the five plants refused, the control taken | yes |
+| N4 | as registered | met | yes |
+| D1 | pass | 12 existing test files, 72 tests, none edited, 0 failures | yes |
+| E1 | pass | 21 passed, 0 failed, 1 ignored (the test that writes the files); both `o2` tests are among them, unedited | yes |
+| Q1 | pass | `--lib` 180 passed, `docs_site` 2 passed, clippy and fmt clean, every mutation patch applies; `process_report.py --check` names only `docs/adr/index.md` (the lead's) | yes |
+
+**Mutations.** V1 is caught by N1 alone, V2 by N2 alone, V3 by N3 alone, V4 by A1 and also by A3, N1, N2 and N3, which count the message. V1 is committed.
+
+**Deviations.** Amendment 1. The files under `tests/f1353` were written with c5280baf8's product code before it was committed, on Windows and in WSL, by the ignored test `write_the_files_of_this_system`.
+
+**What it does not give.** The 120 mm fan with `offset_seam` or `offset_seam_refinable` is still refused (with a turbulence model) or transferred (laminar) between the systems, since its two meshes really differ. A way out would be a run that takes the mesh out of its restart file instead of generating it; that is not registered here. The bound rests on 101 meshes and on two C libraries.
+The crossing itself was run with one generator, the sector, where 2.2e-16 separates the meshes; larger rounding (the iterated c-grid, 1.6e-12 R) was measured but no restart was run across it. No energy equation, mixing plane or components were in a crossing.
+
+**Item 51.** Two of the four skip rows proposed in ADR 1418, those of the two `o2` tests of `laminar_restart_f1317`, are no longer needed: both tests pass on Linux.
+
+**Decision by the rule: done.**
+
+Size (agent), actual: done; 0; 0; 0; 220000
+
+### For the lead: roadmap entries
+
+> Status: done.
+
+> Note: ADR 1431, 2026-12-24, done: a restart file goes from Windows to Linux and back where the meshes have the same topology and no point differs by more than 1e-10 of the size of the mesh and 1e-6 of its shortest edge; one warning names the largest difference, and a mesh that differs by more is refused as before. The 120 mm fan with offset_seam stays refused, because its meshes on the two systems differ by 6e-5 to 3e-2 of their size. Both o2 tests of laminar_restart_f1317 pass on Linux (hosted run 51450884415), so their two proposed skip rows are not needed.
+
+The same entries are in `docs/roadmap/proposals/1431-F-1353.json`.
