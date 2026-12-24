@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test diverged_step_f1336 e1_to_e4_a_tripped_step_is_an_error_and_the_caller_stays_at_the_last_good_step
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -583,7 +583,6 @@
+     };
+     let pose = source.trial(s.time, dt, load)?;
+     let info = technique.step_data(s, &pose, dt)?.run(s, dt)?;
+-    s.undiverged()?;
+     source.accept();
+     technique.accept();
+     Ok(info)

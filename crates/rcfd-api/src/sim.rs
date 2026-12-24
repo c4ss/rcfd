@@ -5047,6 +5047,8 @@ impl Simulation {
                             }
                             i
                         }
+                        // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
+                        Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                         Err(e) => {
                             udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
                             rcfd_fv::pimple::StepInfo {
@@ -5105,6 +5107,7 @@ impl Simulation {
                         let sl = self.sliding.as_mut().expect("checked");
                         // F-1046, ADR 1273: with the turbulence state of an SST run in the outer iterations
                         match sliding_turb::step(sl, s, &mut self.turb, dt) {
+                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
                             Ok((i, rec)) => {
                                 self.geom = s.geom.clone();
                                 // F-729, ADR 1035 P1p: the planar slider's offset in place of the angle

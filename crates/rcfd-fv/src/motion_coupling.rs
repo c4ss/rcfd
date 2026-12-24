@@ -145,6 +145,10 @@ impl Start {
 /// the join or the flow step. Refuses before anything is touched invalid settings, a source that takes no fluid load and,
 /// with more than one iteration, `corrector_control` and `outer_scale_window`, whose schedules span steps; a turbulence
 /// closure that cannot keep its state; and a pose that is not a turn about an axis.
+///
+/// One failure does not put the solver back: when the flow of the iterate that would be accepted has diverged with finite
+/// fields, as at the Courant limit, the step fails as `step_explicit` does and leaves the solver as the guard left it
+/// (F-1336, ADR 1410). An earlier iterate that trips is iterated on.
 pub fn step_implicit(
     source: &mut dyn MotionSource,
     join: &mut SlidingJoin,
@@ -163,9 +167,11 @@ pub fn step_implicit(
     if iterated && s.settings.outer_scale_window.is_some() {
         return Err("rotation coupling: the windowed outer scale (outer_scale_window) is not supported".into());
     }
+    s.undiverged()?;
     let start = Start::of(s).map_err(|e| format!("rotation coupling: {e}"))?;
     match iterate(source, join, s, dt, coupling, &start) {
         Ok(step) => {
+            s.undiverged()?;
             source.accept();
             join.accept();
             Ok(step)
