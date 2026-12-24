@@ -1180,7 +1180,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1488](1488-f1245-registration-item-names-of-any-length-land-and-the-studio-counts-are-recounted.md) | F-1245 registration: the patterns of ADR 1321 land on today's base, and a script recounts the Studio inventory | REGISTERED | 2026-12-24 | 2 | F-1245 | todo |
 | [1490](1490-f1205-registration-a-measured-rotating-plate-from-nasa-tp-2304.md) | F-1205 registration: the measured rotating flat plate of NASA TP-2304 recorded and compared with the solid solver at rest and at speed | REGISTERED | 2026-12-24 | 4 | F-1205 | todo |
 
-## Records with no item in the file name (327)
+## Records with no item in the file name (328)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1471,6 +1471,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1413](1413-f1339-registration-the-outlet-for-a-fan-that-blows-into-a-free-room.md) | F-1339 registration: the outlet for a fan that blows into a free room | REGISTERED | 2026-12-23 | 1 |  |
 | [1416](1416-f1305-registration-cancel-solid-run-until-its-first-write.md) | F-1305 registration: a cancel ends solid_run until its first write | REGISTERED | 2026-12-23 | 1 |  |
 | [1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md) | F-1343 registration: a full gate on Linux, weekly and before a release | REGISTERED | 2026-12-23 | 1 |  |
+| [1419](1419-f1345-registration-a-set-up-warning-for-one-uniform-outlet-pressure-behind-a-rotor.md) | F-1345 registration: a set-up warning for one uniform pressure across the outlet of a rotor with swirl | REGISTERED | 2026-12-23 | 1 |  |
 | [1421](1421-f1346-registration-the-pressure-mode-near-the-steep-faces-and-a-notice-during-the-run.md) | F-1346 registration: the pressure mode near the steep faces, and a notice during the run |  |  | 3 |  |
 | [1422](1422-f1347-registration-an-offset-seam-angle-that-does-not-grow.md) | F-1347 registration: an offset-seam fan passage whose largest angle does not grow with refinement | REGISTERED | 2026-12-23 | 1 |  |
 | [1424](1424-f1348-registration-the-fallback-chain-and-the-last-digit.md) | F-1348 registration: whether the fallback chain of the elliptic C-grid constructions hangs on the last digit | REGISTERED | 2026-12-23 | 1 |  |
@@ -1504,7 +1505,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 |  |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 |  |
 | [1471](1471-f1380-registration-bdf2-with-central-convection.md) | F-1380 registration: BDF2 with central convection at a small viscosity grows | REGISTERED | 2026-12-24 | 1 |  |
-| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 1 |  |
+| [1475](1475-f1382-registration-graphics-lock.md) | F-1382 registration: the page stops for ever in the graphics lock | REGISTERED | 2026-12-24 | 2 |  |
 | [1477](1477-f1383-registration-the-surface-remesher-leaves-no-three-points-in-a-line.md) | F-1383 registration: the surface remesher leaves no triangle of three points in a line | REGISTERED | 2026-12-24 | 1 |  |
 | [1484](1484-f1384-registration-sa-destruction-term-with-the-derivative-of-fw.md) | F-1384 registration: an opt-in linearisation of the SA destruction term with the derivative of fw | REGISTERED | 2026-12-24 | 1 |  |
 | [1492](1492-f1386-registration-the-hierarchy-leaves-out-dominant-rows.md) | F-1386 registration: the pressure hierarchy leaves out cells whose diagonal outweighs their connections | REGISTERED | 2026-12-24 | 1 |  |

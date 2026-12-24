@@ -120,9 +120,12 @@ test('R9c: a page that stalls right after it has agreed goes, and the change it 
   });
   const p = studio!.app.process();
   const ended = new Promise<number>((done) => p.once('exit', () => done(Date.now())));
+  // Playwright learns of the end a little later; the test must not be over before that (graphics-lock-f1382.spec.ts)
+  const closed = studio!.app.waitForEvent('close');
   const t0 = Date.now();
   await ask.getByRole('button', { name: 'Save and close' }).click({ noWaitAfter: true });
   const ms = (await ended) - t0;
+  await closed;
   console.log(`R9c: ended ${ms} ms after Save and close`);
   expect(ms, 'forced: the page did not go by itself').toBeGreaterThanOrEqual(3000);
   expect(ms).toBeLessThanOrEqual(10_000);
