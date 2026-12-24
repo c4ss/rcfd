@@ -11,6 +11,11 @@ pub trait LinearOperator: Sync {
     fn size(&self) -> usize;
     /// `y = A x`
     fn apply(&self, x: &[f64], y: &mut [f64]);
+    /// An operator with the bits of this one, made once for the products of a solve on several threads (F-1185, ADR 1473 D2);
+    /// `None` to use this one.
+    fn by_row(&self) -> Option<crate::rows::LduRows<'_>> {
+        None
+    }
 }
 
 impl LinearOperator for CsrMatrix {
@@ -28,6 +33,9 @@ impl LinearOperator for LduMatrix {
     }
     fn apply(&self, x: &[f64], y: &mut [f64]) {
         self.matvec(x, y)
+    }
+    fn by_row(&self) -> Option<crate::rows::LduRows<'_>> {
+        crate::rows::LduRows::new(self)
     }
 }
 
@@ -77,17 +85,31 @@ pub struct SolveStats {
 
 fn residual<A: LinearOperator>(a: &A, b: &[f64], x: &[f64], r: &mut [f64]) {
     a.apply(x, r);
-    for (ri, bi) in r.iter_mut().zip(b) {
-        *ri = bi - *ri;
-    }
+    crate::vecops::each_entry(r, |i, r| *r = b[i] - *r);
 }
 
 fn done(res: f64, res0: f64, c: &SolveControl) -> bool {
     res <= c.tol_abs || res <= c.tol_rel * res0
 }
 
+/// An operator, and its [`LinearOperator::by_row`] for the products.
+struct ByRow<'a, A>(&'a A, Option<crate::rows::LduRows<'a>>);
+
+impl<A: LinearOperator> LinearOperator for ByRow<'_, A> {
+    fn size(&self) -> usize {
+        self.0.size()
+    }
+    fn apply(&self, x: &[f64], y: &mut [f64]) {
+        match &self.1 {
+            Some(rows) => rows.matvec(x, y),
+            None => self.0.apply(x, y),
+        }
+    }
+}
+
 /// Preconditioned conjugate gradients for symmetric positive definite systems.
 pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditioner, c: &SolveControl) -> SolveStats {
+    let a = &ByRow(a, a.by_row());
     let n = a.size();
     let (mut r, mut z, mut p, mut q) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
     residual(a, b, x, &mut r);
@@ -113,10 +135,8 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
             break;
         }
         let alpha = rz / pq;
-        axpy(alpha, &p, x);
-        axpy(-alpha, &q, &mut r);
         it += 1;
-        res = norm2(&r);
+        res = crate::vecops::cg_update(alpha, &p, &q, x, &mut r);
         if done(res, res0, c) {
             return SolveStats {
                 iterations: it,
@@ -173,9 +193,7 @@ pub fn bicgstab<A: LinearOperator>(
         }
         let beta = (rho_new / rho) * (alpha / omega);
         rho = rho_new;
-        for i in 0..n {
-            p[i] = r[i] + beta * (p[i] - omega * v[i]);
-        }
+        crate::vecops::each_entry(&mut p, |i, p| *p = r[i] + beta * (*p - omega * v[i]));
         m.apply(&p, &mut ph);
         a.apply(&ph, &mut v);
         let r0v = dot(&r0, &v);
@@ -183,9 +201,7 @@ pub fn bicgstab<A: LinearOperator>(
             break;
         }
         alpha = rho / r0v;
-        for i in 0..n {
-            s[i] = r[i] - alpha * v[i];
-        }
+        crate::vecops::each_entry(&mut s, |i, s| *s = r[i] - alpha * v[i]);
         it += 1;
         let sn = norm2(&s);
         if done(sn, res0, c) {
@@ -206,9 +222,7 @@ pub fn bicgstab<A: LinearOperator>(
         omega = dot(&t, &s) / tt;
         axpy(alpha, &ph, x);
         axpy(omega, &sh, x);
-        for i in 0..n {
-            r[i] = s[i] - omega * t[i];
-        }
+        crate::vecops::each_entry(&mut r, |i, r| *r = s[i] - omega * t[i]);
         res = norm2(&r);
         if done(res, res0, c) {
             return SolveStats {

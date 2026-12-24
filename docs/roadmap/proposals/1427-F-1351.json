@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1427",
+  "item": "F-1351",
+  "base": "7eadf6a1fd95c89993c008e05afc73a1d0f6c500",
+  "status": "done",
+  "note": "ADR 1427, 2026-12-24, done, the answer is no: the pressure rise of the small 120 mm fan (rom_reference, design point, radial_equilibrium_outlet in the short duct, upwind) does not converge on three similar meshes of offset_seam_refinable, ratio 1.5, 41108, 138168 and 460323 cells. All three settle. Static rise 15.80, 16.92, 22.22 Pa: the jump of ADR 1412 is found again, the uncertainty on the finest is 12.7 Pa. Total rise 30.46, 30.33, 33.17 Pa (20 percent), efficiency 0.609, 0.581, 0.624 (17 percent). Torque 2.923e-3, 3.054e-3, 3.109e-3 N m converges, 1.8 percent, but 28 percent of false torque remain with upwind. With tvd_minmod the coarsest mesh settles (3.418e-3 N m, 25.6 Pa static); the middle one cycles every 57 iterations, most near the hub within the blade passage, so the finest was not run and there is no band. docs/fan-flow.md says not to design from a pressure rise that one mesh gave. A look afterwards hints that the air behind the blade moves outwards on the finest mesh. No validation.",
+  "follow_ups": [
+    {
+      "title": "The small 120 mm fan on a fourth mesh of about 1.5 million cells, and with tvd_minmod on the third",
+      "deps": [
+        "F-1351",
+        "F-1379"
+      ],
+      "key": "small-fan-fourth-mesh",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The case of ADR 1427 is run with upwind on a fourth mesh of its family, 1.5 times finer than mesh K, about 1.5 million cells, and with tvd_minmod on mesh K from its upwind solution. If the construction is changed to offset_seam_settled, mesh K is repeated with upwind first and must agree within the limits of ADR 1470. It is stated for each run whether it settles, with torque, static and total rise, efficiency, backflow and the false part of the torque; the error band is given on meshes B, K and the fourth if all settle; and it is said whether the static rise stays near the 22.2 Pa of K. The radial distribution of axial and tangential velocity behind the blade is compared on all meshes, to say whether K and the fourth mesh have the same flow. The page on fan flow gets the result. No validation: no measured data of this fan exist."
+    }
+  ]
+}

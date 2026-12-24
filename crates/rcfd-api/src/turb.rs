@@ -414,7 +414,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     if !sa {
-        for (k, v) in [("sa.wall_mode", "auto"), ("sa.limiter", "allmaras")] {
+        for (k, v) in [
+            ("sa.wall_mode", "auto"),
+            ("sa.limiter", "allmaras"),
+            ("sa.destruction", "lagged"),
+        ] {
             if get_s(case, &format!("turbulence.{k}")) != v {
                 out.push(diag(
                     &format!("turbulence.{k}"),
@@ -1116,6 +1120,13 @@ impl TurbState {
             if let Err(e) = model.set_option("pressure_strain", &get_s(case, "turbulence.rsm.pressure_strain")) {
                 return Err(vec![diag("turbulence.rsm.pressure_strain", e)]);
             }
+        }
+
+        // F-1384, ADR 1484: the linearisation of the SA destruction term
+        if sa && get_s(case, "turbulence.sa.destruction") == "newton" {
+            model
+                .set_option("destruction", "newton")
+                .map_err(|e| vec![diag("turbulence.sa.destruction", e)])?;
         }
 
         // ADR 0204 K4: the gradient options of the transport equations (`None` without solver.gradient_equations.turbulence);
