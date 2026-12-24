@@ -25,6 +25,7 @@ use serde_json::{json, Map, Value};
 mod fan;
 mod refined;
 mod registry;
+mod rotor_head;
 mod solid;
 pub mod variant;
 
@@ -200,6 +201,7 @@ fn family_names() -> String {
         .chain(registry::names())
         .chain(solid::names())
         .chain(fan::names())
+        .chain(rotor_head::names())
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -242,6 +244,9 @@ fn cells_of(name: &str, params: &Map<String, Value>) -> Option<u64> {
     }
     if fan::is_family(name) {
         return fan::cells(params);
+    }
+    if rotor_head::is_family(name) {
+        return rotor_head::cells(params);
     }
     let fam = family(name)?;
     let mut mesh = params.clone();
@@ -569,10 +574,16 @@ impl Workspace {
         let built = match registry::family(fam) {
             Some(f) => registry::build(f, params),
             None if fan::is_family(fam) => fan::build(params),
+            None if rotor_head::is_family(fam) => rotor_head::build(params),
             None => build_family(fam, params),
         }
         .map_err(|l| refused("refused", l))?;
-        let files = self.write_built(&built, (&mesh_rel, &recipe_rel, &mesh_path, &recipe_path))?;
+        let paths = (&*mesh_rel, &*recipe_rel, &*mesh_path, &*recipe_path);
+        let sidecar = match rotor_head::is_family(fam) {
+            true => Some(rotor_head::sidecar(&built, &mesh_rel)?),
+            false => None,
+        };
+        let files = self.write_built_beside(&built, paths, sidecar.as_ref())?;
         let mesh = &built.mesh;
         let patches = patch_json(mesh);
         append(
@@ -615,6 +626,9 @@ impl Workspace {
         if let Some(p) = fan::provided(&built.bytes) {
             v["provided"]["fan_sector"] = p;
         }
+        if let Some((rel, _)) = &sidecar {
+            rotor_head::add_to_reply(&mut v, &built, rel);
+        }
         for k in ["sets", "zones", "patches"] {
             cut_to(&mut v, k);
         }
@@ -625,12 +639,30 @@ impl Workspace {
     fn write_built(
         &self,
         built: &Built,
-        (mesh_rel, recipe_rel, mesh_path, recipe_path): (&str, &str, &std::path::Path, &std::path::Path),
+        paths: (&str, &str, &std::path::Path, &std::path::Path),
     ) -> Result<Vec<Value>, RpcError> {
+        self.write_built_beside(built, paths, None)
+    }
+
+    /// [`Workspace::write_built`] with a sidecar (its path in the project and its text) as the third file (ADR 1489 D7).
+    fn write_built_beside(
+        &self,
+        built: &Built,
+        (mesh_rel, recipe_rel, mesh_path, recipe_path): (&str, &str, &std::path::Path, &std::path::Path),
+        sidecar: Option<&(String, String)>,
+    ) -> Result<Vec<Value>, RpcError> {
+        let beside = match sidecar {
+            Some((rel, text)) => Some((rel.as_str(), self.project.resolve(rel).map_err(perr)?, text.as_bytes())),
+            None => None,
+        };
         let recipe_text = recipe_text(&built.recipe)?;
         // D6: never replace; a name differing only in letter case is the same file on Windows
         let root = self.project.root();
-        for (rel, path) in [(mesh_rel, mesh_path), (recipe_rel, recipe_path)] {
+        let third = beside.as_ref().map(|(rel, path, _)| (*rel, path.as_path()));
+        for (rel, path) in [(mesh_rel, mesh_path), (recipe_rel, recipe_path)]
+            .into_iter()
+            .chain(third)
+        {
             if path.exists() {
                 return Err(err(
                     REFUSED,
@@ -659,10 +691,23 @@ impl Workspace {
             let _ = std::fs::remove_file(mesh_path);
             return Err(write_error(recipe_rel, e));
         }
-        Ok(vec![
+        if let Some((rel, path, text)) = &beside {
+            if let Err(e) = atomic::write_new(path, text) {
+                let _ = std::fs::remove_file(mesh_path);
+                let _ = std::fs::remove_file(recipe_path);
+                return Err(write_error(rel, e));
+            }
+        }
+        let mut files = vec![
             json!({"path": mesh_rel, "bytes": built.bytes.len(), "hash": hash_bytes(&built.bytes)}),
             json!({"path": recipe_rel, "bytes": recipe_text.len(), "hash": hash_bytes(recipe_text.as_bytes())}),
-        ])
+        ];
+        files.extend(
+            beside
+                .iter()
+                .map(|(rel, _, text)| json!({"path": rel, "bytes": text.len(), "hash": hash_bytes(text)})),
+        );
+        Ok(files)
     }
 
     /// D8: rebuild `meshes/<name>.rcfdmesh` from its recipe and compare the bytes; writes nothing.
@@ -690,6 +735,9 @@ impl Workspace {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         if let Some(rebuilt) = fan::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
+            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        }
+        if let Some(rebuilt) = rotor_head::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
         let fam_def = family(&fam).ok_or_else(|| {

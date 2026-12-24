@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test build_bladed_rotor_head_f1082 q1_q2_q3_the_quality_and_the_join
+diff --git a/crates/rcfd-mesh/src/rotor_head.rs b/crates/rcfd-mesh/src/rotor_head.rs
+index c292c7851..b2f8a3c38 100644
+--- a/crates/rcfd-mesh/src/rotor_head.rs
++++ b/crates/rcfd-mesh/src/rotor_head.rs
+@@ -441,7 +441,7 @@ fn rotor_nodes(spec: &HeadSpec, s: &SectorMesh, pitch: f64) -> (Vec<Vec3>, Vec<f
+             for i in 0..=s.n_i {
+                 let p = nodes[tip + i + (s.n_i + 1) * j];
+                 let theta = p[1].atan2(p[0]);
+-                nodes.push(polar(r, (1.0 - w) * theta + w * straight[j], p[2]));
++                nodes.push(polar(r, theta + 0.0 * w * straight[j], p[2]));
+             }
+         }
+         radii.push(r);
