@@ -1160,7 +1160,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1453](1453-f787-registration-the-primary-adr-of-a-file-that-no-adr-registered.md) | F-787 registration: the primary ADR of a file that no ADR registered | REGISTERED | 2026-12-24 | 1 | F-787 | todo |
 | [1454](1454-f793-registration-a-record-written-after-the-tests-is-not-their-primary-adr.md) | F-793 registration: a record written after the tests is not their primary ADR | REGISTERED | 2026-12-24 | 1 | F-793 | todo |
 
-## Records with no item in the file name (304)
+## Records with no item in the file name (305)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1465,6 +1465,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 |  |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 |  |
 | [1444](1444-f1342-registration-the-tet-mesher-repairs-where-the-refinement-runs-away.md) | F-1342 registration: the tet mesher repairs where the refinement runs away | REGISTERED | 2026-12-23 | 1 |  |
+| [1447](1447-f1364-registration-workspace-tab-task-is-split.md) | F-1364 registration: opening the workspace of a run blocks the window for less than 100 ms | REGISTERED | 2026-12-24 | 2 |  |
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 |  |
 | [1450](1450-f1366-registration-a-fan-goes-to-the-other-system-with-its-mesh-file.md) | F-1366 registration: a fan goes to the other system with its mesh file | REGISTERED | 2026-12-24 | 1 |  |
 | [1451](1451-f1367-registration-the-studio-says-that-a-run-diverged.md) | F-1367 registration: the Studio says that a run diverged | REGISTERED | 2026-12-24 | 1 |  |
