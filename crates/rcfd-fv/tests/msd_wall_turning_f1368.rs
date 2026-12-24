@@ -247,7 +247,7 @@ fn g2_round_pulse_on_a_mesh_that_moves_with_the_gas() {
                     p: P0 * p,
                 }
             };
-            let mut s = CompressibleSolver::new(geom(mesh.clone()), AIR, settings.clone(), init).unwrap();
+            let mut s = CompressibleSolver::new(geom(mesh.clone()), AIR, settings, init).unwrap();
             let ambient = Prim { rho: 1.0, u: v, p: P0 };
             s.set_bc("xmin", CompBc::Fixed(ambient)).unwrap();
             let wall = MsdWall {
