@@ -129,3 +129,10 @@ D1 is taken, for the pressure lag. In detail:
 - **Mutations**: V1 the two correctors run as one (L1 fails); V2 no look after the first (R1 fails); V3 no bound of the number (N3 fails); V4 the look on the mesh at rest, that is without the mesh flux (S3 or R1 fails). V2 and V3 are committed.
 
 Tests that take over 2 minutes are `#[ignore]`d with their time and run once here; the `piso` rungs of the turning pair stay in the ordinary run.
+
+## Amendment 2 (2026-12-24, after the first run of the unignored tests, before the change and the next run)
+
+The first run met R1 to R3, N2, N3, L1 to L3 (`piso`, turning), S3 and S1 but for the miss foreseen (1.259 at 9.8). R1 was met for a poor reason: the warning came at step 42, not at step 28 as the rule of E2 says, nine steps before the growth. The Courant number of the solver is that in the frame at rest. It fell from 9.3 to 3.99 at step 27 while the fluid slowed down, just below the threshold of 4, and the estimate in the step was 1.45 there. **What makes the lag of a turning mesh is the flux relative to the mesh**, which grows while the fluid falls behind the wall; this is also why the two estimates of finding 4 go opposite ways.
+
+- **E2 changed**: on a sliding step the number is the largest Courant number of the flux relative to the mesh, which the solver keeps from the step (one pass over the faces per sliding step, no field changed). Elsewhere it stays the solver's own. Threshold, growth and budget stay.
+- **R1 sharpened**: the warning comes at or before step 30. The other limits stay; R1, R2, R3, N2 and N3 are run again.
