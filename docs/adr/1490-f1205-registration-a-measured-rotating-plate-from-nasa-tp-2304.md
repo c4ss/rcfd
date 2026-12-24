@@ -151,3 +151,92 @@ New meshes, coarse 48 x 8 x 2 and fine 96 x 16 x 4 cells: uniform in `y` and `z`
 `x = 4 in + 6 in sinh(3 s)/sinh(3)`, `s` uniform in 0 to 1. The first cell is 0.037 in and 0.019 in long, the last 0.37 in and
 0.19 in. **No limit changes, and the rows of this run replace those of the first**, whatever they give; a row met in the first
 run and missed in this one counts as missed. There is no third mesh.
+
+## Addendum 2: results (2026-12-24)
+
+**Registered run of amendment 1** (commit 790f43e1c, 48 x 8 x 2 and 96 x 16 x 4 graded cells, 584 s on the loaded machine).
+`E` from 1B at rest: 2.146e11 Pa with 7850 kg/m^3.
+
+| Id | Limit | Measured | |
+|---|---|---|---|
+| S1 1B | 2.13 to 2.19 | 2.219 | **missed** |
+| S2 1T | 3.05 to 3.25 | 3.174 | met |
+| S3 2B | 12.2 to 12.4 | 12.203 | met, by 0.003 |
+| S4 2T | 13.8 to 14.0 | 15.08 | **missed** |
+| R1 1T | 6.0529 to 6.1613 | 6.0603 | met |
+| R2 2B | 6.2011 to 6.3118 | 6.2397 | met |
+| R3 3B | 17.2275 to 17.7957 | 17.492 | met |
+| R4 2T | 18.9735 to 19.3118 | 19.032 | met |
+| T1 to T5 1B | as registered | 1.5063, 1.1604, 1.0823, 1.0495, 1.0320 | met |
+| T6 to T9 1T | as registered | 6.4844, 6.3486, 6.2676, 6.2178 | met |
+| T10 to T13 2B | as registered | 7.7060, 7.1840, 6.9417, 6.6632 | met |
+| T14 2T | as registered | 19.341 | met |
+| M1 | 0.005; 0.05 (three) | 0.0003; 0.0006, 0.0021, 0.0152 | met |
+| M2 1T, 2B, 3B, 2T | 8.7e-4, 8.5e-4, 3.1e-4, 2.8e-4 | 3.1e-3, 2.4e-4, 9.1e-4, 3.3e-3 | **missed** but for 2B |
+| F1 | exit 0, checksum | exit 0 for `fetch` and `verify` | met |
+
+Rows F2 and D are in "Closing checks" below. 3B at speed, without a limit: 34.2 (source: 30 and 42; its beam method 34.4).
+
+**M2, and a wrong diagnosis in addendum 1.** The graded mesh did not help, so the clamped edge was not the cause. The 1T ratio follows the
+number of cells across the chord: 6.079, 6.066, 6.060, 6.055 for 8, 12, 16, 24. That is the layer about one thickness wide at the free
+long edges, where the twisting shear turns. A diagnosis without limits (scratch, at rest, cells graded to the chord's edges by a sine)
+gave for 1T, 2B, 3B, 2T, 48 cells along the plate:
+
+| Cells across, through | 1T | 2B | 3B | 2T |
+|---|---|---|---|---|
+| 8, 2 | 6.0564 | 6.2409 | 17.5048 | 19.0304 |
+| 16, 2 | 6.0550 | 6.2409 | 17.5046 | 19.0248 |
+| 24, 2 | 6.0548 | 6.2409 | 17.5046 | 19.0241 |
+| 16, 4 | 6.0546 | 6.2408 | 17.5033 | 19.0229 |
+| 24, 4 | 6.0545 | 6.2408 | 17.5033 | 19.0223 |
+
+These converge, and R1 to R4 hold for every one of them. M2 stays missed: amendment 1 allowed no third mesh.
+
+**The misses of S.** The mesh moves `S` by at most 0.015. Values the source does not state (coarse meshes, scratch; base 2.220,
+3.177, 12.217, 15.12 for 1B, 1T, 2B, 2T):
+
+| Change | 1B | 1T | 2B | 2T |
+|---|---|---|---|---|
+| Poisson ratio 0.28 | 2.218 | 3.180 | 12.216 | 15.16 |
+| Poisson ratio 0.32 | 2.221 | 3.176 | 12.217 | 15.11 |
+| root radius 4.05 in | 2.233 | 3.191 | 12.288 | 15.20 |
+
+- None of them explains 2T, and 1B would need a root radius about 0.11 in smaller, which would take 2B out of its band.
+- The computed values are those of the source's own beam method, 2.21 +- 0.02 and 14.8 +- 0.6 (Table III), in 1B and 2T. The source's
+  finite elements gave 2.18 and 13.7.
+- The source contradicts its 13.9 for 2T: its Table II, 1840 Hz at 83.5 Hz over 1796 Hz, gives `S` = 22.9.
+- Not separated: the clamp's flexibility, the fit and the speeds the source used, an error of the solver. That the solver
+  agrees with an exact solution at speed is ADR 1119, for bending of a beam in the plane of rotation, not for torsion of a plate.
+- At rest the 1T ratio leans on the unstated Poisson ratio: on the coarse mesh it falls by 0.027 from 0.31 to 0.32. R1's
+  converged margin is 0.0015, so R1 would be missed at 0.32, also a value read in NASA/TM-2005-213843 (whose steel is not known to be that of the plate).
+
+**What the T rows are worth.** Their bands are wide (D4). Mutation X4, 3 % less centrifugal stiffness, fails only one of the 14.
+
+**Mutations**, on a scratch copy, each run once: X1 (axis along the chord) fails S2, S3 and T1 to T4, T6 to T10, T12; X2 (no stress
+stiffening) S2, S3 and all of T; X3 (root on the axis) S2, S3 and all of T but T5; X4 (geometric stiffness times 0.97) S3 and T10. All four
+caught. X1 is committed.
+
+**Size, actual:** partial; 0 (one amendment); 0; 1; 330000 (estimate).
+
+**Decision by the registered rule: partial**, S1 and S4 missed, and M2. The misses are the ignored tests
+`s1_and_s4_southwell_coefficients_of_1b_and_2t_known_miss` and `m2_rest_ratios_between_the_meshes_known_miss`, with their limits.
+
+### Closing checks
+
+F2, D and the housekeeping results are given in the hand-back report and in addendum 3 if one of them fails.
+
+### Open questions for the maintainer
+
+1. Is F-1205 to stay partial until a second measured case is found, or be closed as it is? (a) Partial, with the follow-up below;
+   (b) done, since 20 of 22 comparisons with the measurement are met and the source contradicts itself on 2T. Recommended: (a). The two
+   misses are of the sharpest rows, and widening the band after the run is not allowed.
+
+### For the lead: roadmap entries
+
+> Status: partial.
+
+> ADR 1490, 2026-12-24, partial: the measured rotating steel plate of NASA TP-2304 is recorded and compared with the solid solver; 20 of 22 comparisons with the measurement are met, and the Southwell coefficients of 1B (2.219 against 2.16 +- 0.03) and 2T (15.08 against 13.9 +- 0.1) are missed.
+
+> Gap: Southwell coefficient of 1B 2.219 against 2.16 +- 0.03 and of 2T 15.08 against 13.9 +- 0.1 (ignored known-miss records); cause not separated between clamp, the source's fit and the solver in plate torsion. Mesh row M2 missed for 1T, 3B, 2T; a mesh graded to the free edges converges, without a registered limit. The steel's data are not in the source: E/rho is set from 1B at rest.
+
+> Follow-up: Southwell coefficients of plate torsion verified against an independent solution. Deps F-1205. Acceptance: the coefficients of the first two torsion modes of a rotating cantilever plate from the solid solver agree with an independent solution (a published one that is read, or a Ritz solution written for the test) within a limit registered in the ADR before the run, so that the miss of 2T in ADR 1490 is assigned to the solver or to the measurement.

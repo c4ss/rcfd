@@ -2894,3 +2894,20 @@ Recorded 2026-12-24 for [ADR 1481](adr/1481-f1280-registration-near-wall-treatme
 | y+ 30, set-up T: standard -4.01 / -3.19 %, scalable -3.84 / -3.01 %, non-equilibrium -4.18 / -3.29 % | computed | `keps_plate_f1280.rs` |
 | y+ 30, set-up of ADR 0015: standard -6.15 / -4.42 %, scalable -4.01 / -3.10 %, non-equilibrium -6.16 / -4.43 % | computed | `keps_plate_f1280.rs` |
 | y+ 1: scalable -4.56 / -3.13 %, enhanced with exact epsilon rows -0.38 / -1.13 % | computed | `near_wall_catalogue.rs`, `keps_plate_f1280.rs` |
+
+## F-1205 A measured rotating flat plate: NASA TP-2304 (ADR 1490)
+
+Recorded 2026-12-24 for ADR 1490. Source: G. V. Brown, R. E. Kielb, E. H. Meyn, R. E. Morris, S. J. Posta, "Lewis Research
+Center Spin Rig and Its Use in Vibration Analysis of Rotating Systems", NASA TP-2304 (May 1984), NTRS 19840016510 (public
+use permitted), read; page numbers are those printed. A measurement. All values used are in
+`validation-data/reference/f1205_nasa_tp2304_tables.csv` (manifest dataset `f1205-nasa-tp2304-rotating-plate`, which also
+fetches the report: 5 515 206 bytes, SHA-256 `34d671eb...82cffde9`).
+
+| Quantity | Source | Value and use |
+|---|---|---|
+| Geometry | p. 12, figs. 25 and 26, Table III p. 15 (read) | flat steel plate 6 x 2 x 0.1 in (15 x 5 x 0.25 cm), root 4 in (10 cm) from the axis, in the plane of rotation, clamped at the root; vacuum below 1 torr (p. 1) |
+| Rest frequencies, Hz | Table I p. 13, Table III p. 15 (read) | 1B 93.0 to 94.5; 1T 572 to 573; 2B 586 to 587; 3B 1628 to 1655; 2T 1793 to 1796 (holography, bench, rig) |
+| Southwell coefficient `S`, `(w/w0)^2 = 1 + S (Omega/w0)^2` | eq. 1 p. 14, Table III p. 15 (read) | 1B 2.16 +- 0.03; 1T 3.15 +- 0.1; 2B 12.3 +- 0.1; 2T 13.9 +- 0.1; 3B a double peak, 30 and 42, no uncertainty, not compared |
+| Resonances at speed | Table II p. 14 (read) | 14 pairs of engine order and speed, 16 to 122 Hz |
+| Not stated | - | alloy, modulus, density, Poisson ratio, tolerances, clamp stiffness, meaning of the +-. ADR 1490 D2 sets `E/rho` from 1B at rest |
+| Poisson ratio of a steel, 0.31 to 0.32 | J. A. Salem, A. Singh, NASA/TM-2005-213843, Table 3 p. 9, NTRS 20050215125 (read) | maraging steel 250, by resonance; 0.31 used |
