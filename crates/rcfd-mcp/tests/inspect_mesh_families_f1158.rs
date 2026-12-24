@@ -146,6 +146,8 @@ fn flow_builds() -> Vec<(&'static str, &'static str, Value)> {
             "box_3d",
             json!({"nx": 4, "ny": 3, "nz": 2, "section": "rectangles"}),
         ),
+        // ADR 1489: the bladed rotor head of F-1082, one passage
+        ("h1", "bladed_rotor_head", json!({"passage": true, "twist": [40.0, 20.0]})),
     ]
 }
 
@@ -267,7 +269,7 @@ fn k0_the_families_built_are_every_build_family() {
         .chain(solid_builds())
         .map(|(_, f, _)| f.to_string())
         .collect();
-    let all = listed == built && built.len() == 20;
+    let all = listed == built && built.len() == 21;
     println!(
         "K0: listed {listed:?}, built {built:?} ({} names): {}",
         built.len(),
@@ -346,9 +348,9 @@ fn f1_flow_families_report_the_file_own() {
     println!(
         "F1: {} builds, {bad} differing items: {}",
         flow_builds().len(),
-        met(bad == 0 && flow_builds().len() == 19)
+        met(bad == 0 && flow_builds().len() == 20)
     );
-    assert_eq!(flow_builds().len(), 19, "F1: the registered builds");
+    assert_eq!(flow_builds().len(), 20, "F1: the registered builds");
     assert_eq!(bad, 0, "F1 missed");
 }
 
@@ -481,9 +483,9 @@ fn f3_list_meshes_gives_the_origin_of_every_family() {
     }
     let r6 = rows.iter().find(|r| r["path"] == "meshes/r6.rcfdmesh");
     let used = r6.is_some_and(|r| r["used_by"] == json!(["cases/r6.toml"]));
-    let all = origins_ok == 23 && want.len() == 23 && others_bad.is_empty() && used;
+    let all = origins_ok == 24 && want.len() == 24 && others_bad.is_empty() && used;
     println!(
-        "F3: {} rows (total {}), {origins_ok} of 23 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
+        "F3: {} rows (total {}), {origins_ok} of 24 origins as stated, other rows with another key {:?}, r6 used_by {}: {}",
         rows.len(),
         l["total"],
         others_bad,
