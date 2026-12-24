@@ -117,3 +117,7 @@ While the change was made its effect was looked at by exploratory builds, which 
 MU1 is now "the gap keeps the fan mesher's theta (no change toward straight lines)".
 
 The corrected run repeats all nine tests and M5, since the geometry changed.
+
+## Amendment 2 (2026-12-24, after the corrected run of amendment 1, before the run of EQ and EI)
+
+In that run every row that ran was met. EQ and EI did not get to a run: the test wrote the copy to `<folder>/constant/polyMesh`, and `import_mesh` takes `<folder>/polyMesh` or the folder itself. The test now writes to `<folder>/polyMesh`. Only the test `eq_ei_...` is run again; no limit and no code under test changes.

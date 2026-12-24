@@ -505,7 +505,7 @@ fn eq_ei_the_written_and_imported_copy_gives_the_same_run() {
     for (name, params) in [("c", c()), ("cp", cp())] {
         let reply = h.build(name, &params);
         let copy = format!("{name}_copy");
-        rcfd_io::openfoam::write_dir(&h.mesh(name), h.root.join(&copy).join("constant/polyMesh")).unwrap();
+        rcfd_io::openfoam::write_dir(&h.mesh(name), h.root.join(&copy).join("polyMesh")).unwrap();
         let taken = ok(&call(
             &h.server,
             "import_mesh",
