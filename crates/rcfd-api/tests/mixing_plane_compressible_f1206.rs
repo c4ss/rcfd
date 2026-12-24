@@ -199,7 +199,7 @@ fn n1_n3_n4_a_stream_that_varies_is_conserved_per_band() {
         .map(|(_, u)| (u[1] - u[0]) / S[1])
         .fold(f64::MAX, f64::min);
     println!("N1 band fluxes: mass {mass:.3e}, total enthalpy {h0:.3e} (limit 1e-8)");
-    println!("N3 normal, angular, radial momentum {mom:.3e?} (limit 1e-8)");
+    println!("N3 normal, angular, radial momentum {mom:?} (limit 1e-8)");
     println!("N4 spread of the normal velocity upstream {spread:.3e} (limit at least 1e-2)");
     assert!(sim.is_converged() && mass <= 1e-8 && h0 <= 1e-8, "N1");
     assert!(mom.iter().all(|m| *m <= 1e-8), "N3");
