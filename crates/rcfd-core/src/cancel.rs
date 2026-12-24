@@ -16,7 +16,7 @@ use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const OPEN: u8 = 0;
@@ -175,13 +175,27 @@ pub fn asked() -> bool {
 
 /// A large collection of small allocations. When it is dropped by the unwinding of a cancelled request, a thread of its
 /// own frees it and the request's thread goes on (ADR 1370 amendment 1); else it is dropped as usual.
+/// A list of many small allocations is freed in slices, so that the threads that go on get at the allocator between them.
 #[derive(Debug)]
-pub struct Aside<T: Send + 'static>(Option<T>);
+pub struct Aside<T: Send + 'static>(Option<T>, fn(T));
 
 impl<T: Send + 'static> Aside<T> {
-    /// Hold `value`.
+    /// Hold `value`, which is freed in one go.
     pub fn new(value: T) -> Self {
-        Aside(Some(value))
+        Aside::freed_by(value, drop)
+    }
+
+    /// Hold a list, whose items are freed in slices ([`free_in_slices`]).
+    pub fn list(value: T) -> Self
+    where
+        T: IntoIterator,
+    {
+        Aside::freed_by(value, |v| free_in_slices(v))
+    }
+
+    /// Hold `value`, which `free` frees when that happens on a thread of its own.
+    pub fn freed_by(value: T, free: fn(T)) -> Self {
+        Aside(Some(value), free)
     }
 
     /// The value, no longer held.
@@ -192,16 +206,39 @@ impl<T: Send + 'static> Aside<T> {
     /// The normal end of the value's use: under a token a thread of its own frees it, because a cancel that comes
     /// meanwhile would wait for the freeing (ADR 1384 D3); without a token it is dropped here.
     pub fn leave(mut self) {
-        let held = self.0.take();
         if with_current(|_| ()).is_some() {
-            free_aside(held);
+            if let Some(v) = self.0.take() {
+                free_aside(v, self.1);
+            }
         }
     }
 }
 
 /// Free `value` on a thread of its own. A thread that cannot be started drops its closure, and the value with it, here.
-fn free_aside<T: Send + 'static>(value: T) {
-    let _ = std::thread::Builder::new().spawn(move || drop(value));
+fn free_aside<T: Send + 'static>(value: T, free: fn(T)) {
+    let _ = std::thread::Builder::new().spawn(move || free(value));
+}
+
+/// The items a slice of [`free_in_slices`] has.
+const SLICE: usize = 4096;
+/// The time between two slices.
+const PAUSE: Duration = Duration::from_millis(1);
+
+/// Drop the items of a list in slices with a pause after each, one thread of the process at a time. An allocator may
+/// keep one lock for all blocks of a thread's lists (glibc does); freeing millions in one go, from several threads,
+/// then holds up the thread that goes on for most of a second (ADR 1433 D2).
+pub fn free_in_slices(list: impl IntoIterator) {
+    static ONE: Mutex<()> = Mutex::new(());
+    let mut items = list.into_iter();
+    loop {
+        let slice = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        let n = items.by_ref().take(SLICE).count();
+        drop(slice);
+        if n < SLICE {
+            return;
+        }
+        std::thread::sleep(PAUSE);
+    }
 }
 
 impl<T: Send + 'static> Deref for Aside<T> {
@@ -221,7 +258,7 @@ impl<T: Send + 'static> Drop for Aside<T> {
     fn drop(&mut self) {
         if with_current(Token::is_cancelled) == Some(true) {
             if let Some(v) = self.0.take() {
-                free_aside(v);
+                free_aside(v, self.1);
             }
         }
     }
