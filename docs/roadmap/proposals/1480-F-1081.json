@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1480",
+  "item": "F-1081",
+  "base": "a8b60cde8440289c9180bdcda971aa529972d45b",
+  "status": "done",
+  "note": "ADR 1480, 2026-12-24, done: validate_case warns of a time step that is too large for what moves, with the step that meets the limit in dt_limit. TS101 a mesh that turns more than 5 degrees a step at the largest speed that the set-up states, TS102 a spring with fewer than 20 steps per period, TS103 the same for the frequency coupled with the inertia of the fluid and for the lowest mode of a linked solid case, TS104 an explicit coupling whose inertia is below what the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors with Euler. TS104 was checked against runs on both sides of its bound. No shipped case gets a warning. BDF2 with central convection gets none before the result of F-1380. Not judged: turbulent friction, freedoms beyond the driven one, rotating frames. 9 of 9 mutations caught.",
+  "follow_ups": []
+}

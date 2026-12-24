@@ -120,3 +120,61 @@ The two recorded cases that TS105 names and that were still open were run on (ru
 All six are bounded at 12.5 with 3 correctors. ADR 1455 measured one outer iteration and three, and the design took the first for two and the second for all above three. **The limit is now 6.2 for `piso` and one outer iteration, 8.2 for three to five, and 5.0 for two and for six or more**; between five and ten nothing was run, so the lower number holds there. The message names both ADRs and no longer one viscosity.
 
 F1 and F2 each get two rows, 20 and 2 outer iterations at a Courant number of 5.73 with the limit 5.0: 15 of 15 and 14 of 14. F3 gets one, 5 outer iterations at 5.73: silent. MU9: two and many outer iterations keep the old limits (F1). In S2 one more recorded case can now be named, the same mesh at the speed 60 and a Courant number of 7.5 with 20 outer iterations; it is run on. The other 23 recorded cases with 2 correctors, Euler and those outer iterations turn at 20 or slower and are far below 5.
+
+## Addendum 1: results (2026-12-24)
+
+The program is that of amendment 5. During the last local suite the maintainer decided that tests run only in pull requests. **What this cut off:** the local B1 (70 binaries of `rcfd-api`: 579 tests passed, 1 failed, the one named below) and the longer runs of two cases that TS105 names. Everything since ran on hosted machines, on the merge with `lead-batch20-1223` at 9f405c31f. The numbers of A, G and M1 below are those of Windows with the program of amendment 4, which amendment 5 does not touch; S2 is of that program too. The runs: 51599611353, the final program with every test file that reads diagnostics; 51599610623, the item's own tests on Linux and the mutations; 51581344904 and 51588143815, the cases of TS105.
+
+| Id | Result | |
+|---|---|---|
+| F1 | 15 of 15 seeds give exactly the expected code, path, message, suggestion and `dt_limit` | met |
+| F2 | 14 of 14 are silent at 0.95 and fire at 1.05 of the limit | met |
+| F3 | 10 of 10 silent, the stator wall of amendment 4 included | met |
+| A1, A2 | the piston 1e-8; the inner cylinder -0.15 % | met |
+| A3 | friction -7.1 % of the exact value; the quarter sector 1.6e-15 | met |
+| G1 | inertia 0.025 fires and grows by 1.7e8; 0.042 is silent and never exceeds its start | met |
+| G2 | body mass 0.4 of `I_p` fires and grows by 103; 0.7 is silent, 1.0 | met |
+| G3 | 0.003 fires and grows by 4.4e8; 0.009 is silent, 1.0 | met |
+| M1 | 30.150112405 Hz in both | met |
+| S1 | one shipped case has a sliding pair, a dynamic mesh or motions and a mesh in the repository, `bench/speed/c11_sliding_annulus.toml`: silent | met |
+| S2 | below | **missed twice**, both corrected (amendments 4 and 5) |
+| B1 | below | 921 tests, **1 failed**, the one named below |
+
+**S2.** 665 set-ups (423 recorded cases with motions or a sliding pair, 242 shipped files); 143 of them have no mesh or do not parse where they were replayed and were not judged. No shipped file has a TS code. The recorded cases with one, each run on for 200 steps unless said:
+
+| Case, from | Code | Is it true? |
+|---|---|---|
+| light rotors, 2 cases | TS104, inertia 0.01 against 0.0314 | yes: one stops at step 6, one diverges at step 13 |
+| flap | TS104, 0.5 against 1.42 | yes: diverges at step 27 |
+| light rotor with a blade's inertia, 1.7e-5 | TS104 and TS103 | not run on; the inertia is 1/1800 of the estimate and the mode has 0.15 steps per period |
+| sliding pair, Courant number 12.5, 1 outer iteration | TS105 | yes: diverges at step 34; steady with 3 or 4 correctors or half the step |
+| sliding pair, Courant number 12.5, 20 outer iterations | TS105 | yes: diverges at step 4; steady with 3 or 4 correctors. Its `dt_limit` was wrong (amendment 5) |
+| sliding pair, Courant number 11.5, `piso` | TS105 | yes, slowly: bounded for 200 steps, diverges at step 336; with 3 or 4 correctors or half the step bounded for 600 |
+| the same, Courant number 7.5, 20 outer iterations (named since amendment 5) | TS105 | yes: diverges at step 9; steady with 3 correctors, and with 2 at 0.65 of the step |
+
+Before amendment 4 one more set-up was named, wrongly (its stator's faces were counted); it is silent now.
+
+**B1.** The 153 test files of `rcfd-api`, `rcfd-mcp`, `rcfd-cli` and `rcfd-workspace` that read `validate_case` or diagnostics, unedited, with `baseline_hashes`, on Windows: 920 passed, 1 failed (run 51599611353). The lib tests of the crates and the files that read no diagnostics were not run on the final program; they passed on the program before amendment 4 (`rcfd-api` 938 passed and 2 failed, `e1` and the base's `steep_faces_f1316::s1`, since answered; `rcfd-mcp` 220, `rcfd-cli` 31, `rcfd-workspace` 31 passed).
+
+**The one existing test that a TS code reaches.** `crates/rcfd-api/tests/inertia_inside_project_f1261.rs`, `e1_cases_inside_the_project_keep_their_bytes`, holds the digest of three whole `validate_case` replies of a light rotor; the replies now also have a true TS103 and TS104. The run digests are the recorded ones, and with the TS call taken out the first digest is the recorded one too. The test is on `origin/main` and is **not edited**; it fails until the maintainer answers question 1.
+
+**Mutations:** 9 of 9 caught (Linux, run 51599610623): MU1 by F1 and F2, MU2 by A, F1 and G, MU3 by G, MU4 by A, MU5 by F1, MU6 by F3, MU7 by G, MU8 by F3, MU9 by F1 and F2. MU1 and MU2 are committed as `time_step_diagnostics_f1081.mutation.patch` and `time_step_diagnostics_f1081_pressure.mutation.patch`. Every committed patch applies.
+
+**Misses, kept.** The design left out the wall distance in the friction (amendment 1) and counted the stator's faces (amendment 4); the code read left-out keys as 0 (amendment 1); TS105 took the limits of one and three outer iterations for all counts (amendment 5); amendment 2 gave a wrong reason for G1 (amendment 3).
+
+**Not shown.** Turbulent friction (the bound of TS104 is then too low). TS105's limits rest on two meshes, and between five and ten outer iterations on none. DOFs beyond the driven one. A frame is not judged by TS101 and TS104. Above 200 000 cells the pressure part is left out and the reply says so. On Linux only the item's own seven tests ran (all pass).
+
+### Questions for the maintainer
+
+1. May `e1` of `inertia_inside_project_f1261.rs` leave the TS codes out, as line 187 does for SV305 and as was answered for RP106? The edit is that line: `r.diagnostics.retain(|d| d["code"] != "SV305" && d["check"] != "time_step"); // F-1223, F-1081`. No recorded number changes. The edit was tried on a branch that is never merged (run 51588069542): the whole file passes. Recommended: yes.
+2. May the description of the tool `validate_case` name the TS codes, as it names the others? It is in `crates/rcfd-mcp/src/project.rs`, `docs/mcp-tools.md` and the golden `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`. The sentence to add after that of the motions: "On the time step (warnings, with dt_limit): TS101 a mesh that turns more than 5 degrees a step, TS102 a spring and TS103 a coupled or solid mode with fewer than 20 steps per period, TS104 an explicit coupling below the inertia that the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors." Recommended: yes. Without it the codes still arrive with their own text.
+
+### Size (agent), actual
+
+done; 0 further registrations, 5 amendments; 3 heavy local runs (the suites twice, the mutations); 2 questions, to the maintainer; the bytes read were not counted.
+
+### For the lead: roadmap entries
+
+Proposed status: done.
+
+> ADR 1480, 2026-12-24, done: validate_case warns of a time step that is too large for what moves, with the step that meets the limit in dt_limit. TS101 a mesh that turns more than 5 degrees a step at the largest speed that the set-up states, TS102 a spring with fewer than 20 steps per period, TS103 the same for the frequency coupled with the inertia of the fluid and for the lowest mode of a linked solid case, TS104 an explicit coupling whose inertia is below what the fluid needs at this step, TS105 a sliding pair too fast for two pressure correctors with Euler. TS104 was checked against runs on both sides of its bound. No shipped case gets a warning. BDF2 with central convection gets none before the result of F-1380. Not judged: turbulent friction, freedoms beyond the driven one, rotating frames. 9 of 9 mutations caught.
