@@ -91,3 +91,50 @@ A ring with neither plates nor motion has most of the error, and it falls with t
 | N2A the mode against the wall, as N2 | `<= 2e-2`; `<= 2e-2` rad | N2 | 3e-3; 6e-3 | 7; 3 | code verification |
 
 Both are heavy records (ignored, run once). They do not undo the misses: the item stays partial by the decision rule. They say whether the acceptance is met with a mesh that carries the sound.
+
+## Addendum 1 (2026-12-24): results
+
+Machine: Windows, release build, two build jobs and two test threads. The registered rows ran once at dff091ced, those of amendment 1 once at e138c4bf2. No source file of the solver changed.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| N0x | `<= 1e-2` | `3.00e-3` (1254 steps) | yes |
+| N0p | `<= 1e-2` | `1.447e-2` | **no** |
+| N0n | `>= 5e-2` | 0.119 | yes |
+| N2 with the wall: pressure; displacement | `<= 2e-2`; `<= 2e-2` rad | `9.41e-3`, `3.85e-3`; `4.21e-3`, `8.7e-4` | yes |
+| N2 against the wall | the same | `4.92e-2`, `6.46e-2`; `4.87e-2`, `7.00e-2` | **no** |
+| N2 at rest | the same | `2.00e-3`, `5.00e-3`; `3.43e-3`, `1.61e-3` | yes |
+| N2c | `>= 0.1` rad | 0.344 | yes |
+| N2d | `>= 0.1` rad | 0.368 | yes |
+| F | `<= 1e-2`; `<= 1e-2` rad | `2.29e-3`, `1.40e-3`; `7.4e-4`, `3.0e-4` | yes |
+| N0A displacement; pressure | `<= 1e-2` each | `2.50e-4`; `2.70e-3` | yes |
+| N2A | `<= 2e-2`; `<= 2e-2` rad | `3.36e-3`, `2.85e-3`; `3.71e-3`, `4.52e-3` | yes |
+| X | sources unchanged; `docs_site` | no file under `crates/*/src` differs from the base; `docs_site` passes | yes |
+| Z | clean | rustfmt, clippy on all targets of `rcfd-fv`, 582 patches with `git apply --check` clean; `process_report.py --check` names only `docs/adr/index.md`; the proposal check passes on a scratch base with the entry | yes |
+
+**D, why row S of ADR 1452 had about twice its estimated error.** DR5 is right.
+
+| Cells | Start | Largest error | Mean error |
+| --- | --- | --- | --- |
+| 80 x 40 | as in ADR 1452 | `7.50e-4` | `-6.98e-4` |
+| 80 x 40 | `v_0` taken out | `6.0e-5` | `-3.7e-6` |
+| 160 x 80 | as in ADR 1452 | `3.73e-4` | `-3.46e-4` |
+| 160 x 80 | `v_0` taken out | `3.2e-5` | `+5e-7` |
+
+The start moves the mean by `-6.94e-4` and `-3.46e-4`; DR5 gives `-6.9e-4` and `-3.4e-4`. So the error of row S was the start velocity, of first order in the first step. The source that the estimate did name, the pressure of the cell centre at the face, was estimated at `1.6e-4` and is in truth not above the `3.2e-5` that remain. The wall itself was right in ADR 1452.
+
+**What the start means for a case.** A case cannot set the state of the plates. Where the mesh turns from its first step on, the plates get the velocity `a W^2 dt/2` against their faces. In the ring of N0 (step `3.19e-3`) that is a velocity of `4.0e-4`, beside a pulse of `7.1e-3` in pressure; there the test takes it out. The page on acoustics now says so and advises a motion that begins smoothly.
+
+**Mutations.** All three are caught. MU1 (no centrifugal term): N0x by 0.11, N2 by 0.36 rad. MU2 (no jump of the face velocity): N0x by a factor 100, N2 by 0.53. MU3 (the gas does not feel the plate): N2 by 1.3 also at rest; N0 does not see it (`3.7e-4`), because both of its runs have the same wall, contrary to what was registered. So N0 checks the turning and only N2 and F check the gas load itself. MU1 is committed as a patch.
+
+**Verdict by the rule**: partial, because of the two misses. With the rows of amendment 1 every clause of the acceptance is met: sound that a turning wall reflects and radiates, with the displacement of its plates, against a closed form and against a mesh at rest, each limit registered before its run.
+
+### Open questions for the maintainer
+
+1. May the item count as done with the two misses kept as known misses, since the amended rows meet the same limits? Recommendation: yes.
+
+### For the lead: roadmap entries
+
+Proposed status: partial.
+
+> ADR 1464, 2026-12-24, partial by its registered rule: two rows missed on 64 cells around the ring because the gas scheme does not carry the sound there (a ring with rigid walls misses nearly as much); the same rows with the same limits, registered in amendment 1 before their run, are met on 256 cells. A ring of gas with outer plates that turn at Mach 0.5: a ring pulse against the same problem at rest with the stiffness k - m W^2, displacement 2.5e-4 and pressure 2.7e-3 (limits 1e-2); free modes with an angle against linear theory with the shifted frequency w - n W, with the wall 2.3e-3 and 1.4e-3 rad, against it 3.7e-3 and 4.5e-3 rad (limits 1e-2 and 2e-2). No source file changed. Row S of ADR 1452: its error came from the start velocity of the plate, a W^2 dt/2, which its estimate left out; without it the error is 3.2e-5 instead of 3.7e-4. Three mutations caught.
