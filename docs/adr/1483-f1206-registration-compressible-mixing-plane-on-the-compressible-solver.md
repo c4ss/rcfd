@@ -95,3 +95,53 @@ No limit and no library line changes. Both tests are run once more.
 ## Amendment 2 (2026-12-24): the key is `compressible.mixing_plane`
 
 Row X found one failure that the base does not have: `t13_flagged_keys_are_not_required` (ADR 1109 amendment 4) states that `transient_coupled` is the only key of `mixing_plane` left out of written files at its default, so `mixing_plane.compressible` broke it. An existing test is not edited, and a key without that flag would change the written text of every case. The key moves to the section of the solver, with the same meaning, default and flags: `compressible.mixing_plane`. D3, D4 and D5 are read with that name; no other line of the design changes. All rows of the case test file and row X are run once more, with their limits.
+
+## Addendum 1 (2026-12-24): results
+
+Release profile, 2 build jobs, 2 test threads. The rows of the case test file are those of the run after amendment 2; the numbers of the first run were the same.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| U1 | `<= 1e-12` | first_order 1.20e-15, tvd_van_leer 1.17e-15 | yes |
+| U2 | converged; `<= 1e-8` | 297 steps; 8.21e-12 | yes |
+| U3 | `<= 1e-8` | mass 2.3e-16, total enthalpy 3.2e-16 | yes |
+| N1 | converged; `<= 1e-8` | 332 steps; mass 6.41e-12, total enthalpy 7.30e-12 | yes |
+| N2 | converged; `<= 1e-8` | 332 steps; mass 6.52e-12, total enthalpy 7.42e-12 | yes |
+| N3 | `<= 1e-8` | normal 3.63e-12, angular 1.8e-17, radial 8.73e-12 | yes |
+| N4 | `>= 1e-2` | 8.57e-2 | yes |
+| A1 | `<= 1e-3` | `p` 3.04e-6, `u` 2.90e-6, `rho` 2.90e-6 (area ratio 0.994958) | yes |
+| A2 | `>= 3e-3` | 6.08e-3 | yes |
+| R1 | refused | all, each at its path; the supersonic one ends the run | yes, second run (amendment 1) |
+| R2 | 36 of 36 | 36 | yes |
+| K1 | equal | equal (1152 values) | yes, second run (amendment 1) |
+| K2 | passes | passes | yes |
+| X | no failure that the base does not have | `rcfd-fv` 119 unit tests and 18 test files, `rcfd-api` 180 unit tests and 28 test files, `docs_site`, three test files of `rcfd-mcp`: 0 failed | yes, second run (amendment 2) |
+| Z | clean | see addendum 2 | |
+
+Mutations: MU1 caught by A1 (`p` 6.08e-3). MU2 caught by N1: not converged in 20000 steps, mass 8.4e-4 and total enthalpy 7.2e-4 apart. MU3 caught by N1, but only because the run does not converge in 20000 steps; its band fluxes agree to 1.9e-9 and 5.7e-9, within the limit.
+
+What this shows and what it does not:
+
+- **DR2 is not shown to be needed for conservation.** On N the interface of [C] conserves nearly as well (MU3) and only converges much more slowly. A row with blades close to the plane would be the test; there is none here.
+- N3's angular momentum is zero by the symmetry of the set-up, so its row says nothing about swirl. ADR 1108 C3 tested the swirl of the mixed-out state at library level; no solved run with swirl through this plane exists, because a case has no way to give the compressible inlet a swirl.
+- The mutations were run in the worktree and taken back, MU2 and MU3 before amendment 2, which does not touch the lines they change.
+
+Not run: the workspace suite and the gate on GitHub (no row asks for them; nothing here is long), the Studio tests (one inventory row).
+
+Size (actual): partial by the letter; 0 further registrations, 2 amendments; 0; 1; about 200000 (with parts of `compressible.rs`, `sim.rs` and [C] beyond the list).
+
+Decision by the registered rule: **partial**, by its letter: every row is met and every mutation caught, but R1, K1 and X needed a second run. No limit was changed, and every clause of the acceptance was met in its first run.
+
+## Open questions for the maintainer
+
+Q1. May F-1206 count as done? (a) Yes: the acceptance is met, and the three second runs came from test code and the name of a key. (b) Partial until a run with blades or swirl exists. Recommendation: (a).
+
+## For the lead: roadmap entries
+
+> Status of F-1206: partial (by the letter of the registered rule; see question 1).
+
+> Note: ADR 1483, 2026-12-24, partial by the letter of its rule: with compressible.mixing_plane = true the mixing plane runs in the steady compressible solver. A uniform stream passes unchanged (1.2e-15), and mass and total enthalpy agree per band to 7e-12 for a stream that varies around and across, also with 24 cells around against 20 (limit 1e-8). The band areas of unequal polygons get the force of the step between them (3e-6 off isentropic flow; without it the pressure is 0.6 % wrong). Three mutations caught; two set-ups of test code and the name of the key were corrected by amendment.
+
+> Gap: Every row of ADR 1483 is met, three of them in a second run after an amendment, which its rule does not allow for done; the maintainer may accept it as done (question 1). Not shown: a solved run with swirl or blades at the plane, and that correcting by the difference of both sides conserves better than Chima's interface. Both rows stand still: the compressible solver has no rotating frame.
+
+> Follow-up: "Rotating frame in the compressible solver, so that a turning row can stand before the compressible mixing plane"; deps F-1206; acceptance: an opt-in zone of the compressible solver turns about an axis with the absolute velocity as unknown; a uniform axial stream through a turning zone stays unchanged; along a turning passage the rothalpy of ADR 1108 (Wu 1952, eq. (9)) is constant and, through the plane, mass and total enthalpy are conserved per band; a case without it is bit-identical (baseline_hashes); every limit is registered in the ADR before the run.
