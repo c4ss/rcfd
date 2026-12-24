@@ -14974,5 +14974,37 @@
     ],
     "status": "todo",
     "acceptance": "An opt-in setting of the Spalart-Allmaras wall mode auto passes continuously between the transport equation and the value of Spalding's law over a band of y+; the default keeps its bits. The channel of ADR 1530 shows no step at any y+ from 1 to 30 (relative change of the wall-cell nuTilde at most 1e-4 for a change of y+ by 2e-6). The case SA-a15 of ADR 0760 with it meets the residual targets of 1e-6 within 8000 iterations, and its lift is within 1e-3 of 1.4932. The flat plate of ADR 1476 with first cells between y+ 1 and 30 is run with both settings and reported. Every limit not stated here is registered in the ADR before the run."
+  },
+  {
+    "id": "F-1421",
+    "title": "Claude opens and closes Studio windows, each with one scene of named objects",
+    "phase": 8,
+    "deps": [
+      "F-976",
+      "F-980"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. MCP tools, each with the same command on the command line (G16), open a named window with a scene, reuse it, close it and list the open ones; at most four at a time, a closed window comes back with its scene, and a window that the person pinned is never closed by a tool. A scene is a versioned file checked by the engine: objects addressed by name (body or patch, cut, streamlines, iso-surface) in one 3D picture, field, colour range and opacity of each, and a camera said by intent (frame these objects, from this side) or by coordinates, worked out by the engine. A tool changes one named part and nothing else: flow to stress on the same picture leaves camera and other objects as they are. An invalid scene is refused with its key and what is possible. The person's camera controls work as today; show_view, read_view and export_view keep their answers. Tasks 1 (without the probe) and 3 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary."
+  },
+  {
+    "id": "F-1422",
+    "title": "Probes land live in the scene, with their values and curves",
+    "phase": 8,
+    "deps": [
+      "F-1421"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A tool reads a stored field at points and along a line (value, unit, cell, snapshot; the engine's sampling), and a tool puts a named probe into a scene, by coordinates or by a place on a patch, and on request as a monitor into the case so that a run records it. The person sees each probe land with its name and value without doing anything, and while a run computes, the field, the values and a curve window beside it grow by themselves through the change feed, also when no client is connected. The value shown equals the tool's answer in every digit shown; a probe outside the mesh is refused with the nearest place inside. Task 2 of docs/studio-scenes-plan.md is shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary."
+  },
+  {
+    "id": "F-1423",
+    "title": "One clock for the windows, moved by Claude or by the person, who can take over at any moment",
+    "phase": 8,
+    "deps": [
+      "F-1421",
+      "F-1422"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Tools seek to a time, a step, an event (largest or smallest value of a monitor, the last step) or a place (an object, the largest value of a field), and play, pause, loop over a range, set the speed and follow live; the engine finds events and places. Windows on one clock show the same snapshot in every frame checked, and a picture between two stored moments says so. Camera, clock, selection and window are separate controls: one that the person touches obeys them in the next frame, a glide or replay of Claude's stops for that control only, tools move it 0 times while the person holds it and are told so, and \"Follow Claude\" or a call made for a new request gives it back. Everything here works for the person without a client. Tasks 7 and 8 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary; the maintainer then tries the proof and decides whether the plan goes on."
   }
 ]

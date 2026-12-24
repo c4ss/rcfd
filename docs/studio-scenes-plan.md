@@ -241,9 +241,8 @@ Steps 1 to 3 are the proof of the idea. If they do not feel right in the hand, w
 - **Pictures leave the machine.** `look` sends a picture to the client's model. It is off until the person allows it for the project,
   and the stage shows when it was used.
 
-## Decisions for the maintainer
+## Decisions of the maintainer (2026-12-24)
 
-1. The freeze of the hand-operated pages from now on. Recommended: yes.
-2. By hand a person explores everything that is shown and can stop runs; setting up a case goes through Claude (section 6). Follows
-   from the direction above; to be confirmed.
-3. `look` needs the person's permission once per project. Recommended: yes.
+1. The hand-operated pages are frozen: fixes only for crashes and lost data.
+2. Setting up a case by hand goes away in the end; exploring what is shown and stopping a run stay.
+3. `look` needs the person's permission once per project.

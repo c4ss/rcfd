@@ -1100,7 +1100,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
 
 ## Phase 8 - AI assistant and desktop app integration
 
-216 items: 145 done, 46 partly done, 25 not started.
+219 items: 145 done, 46 partly done, 28 not started.
 
 - [x] **F-090** MCP server (external tool interface) with tools: list_cases, create_case, set_setting, get_setting, load_mesh, check_mesh, run, status, get_residuals, get_field_stats, export_vtk, render_image
   - depends on: F-085, F-073
@@ -2016,6 +2016,15 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1401
   - acceptance: Every limit not stated here is registered in the ADR before the run. A committed mutation patch whose test is skipped on Windows runners is verified on ubuntu-24.04, in pull requests and in the weekly run, `required check` waits for it, one list names such patches with the reason, and every other patch stays on Windows.
   - note: ADR 1527, 2026-12-24, done: a committed mutation patch that Windows runners cannot judge is verified in a shard of its own on Ubuntu, in pull requests and in the weekly run; one list in scripts/pr_check.py names such patches with the reason. First entry: workspace-first-open, whose test needs a WebGPU adapter. Hosted: caught by a task of 4100 ms against the limit of 100 ms; without the patch the test passes.
+- [ ] **F-1421** Claude opens and closes Studio windows, each with one scene of named objects
+  - depends on: F-976, F-980
+  - acceptance: Every limit not stated here is registered in the ADR before the run. MCP tools, each with the same command on the command line (G16), open a named window with a scene, reuse it, close it and list the open ones; at most four at a time, a closed window comes back with its scene, and a window that the person pinned is never closed by a tool. A scene is a versioned file checked by the engine: objects addressed by name (body or patch, cut, streamlines, iso-surface) in one 3D picture, field, colour range and opacity of each, and a camera said by intent (frame these objects, from this side) or by coordinates, worked out by the engine. A tool changes one named part and nothing else: flow to stress on the same picture leaves camera and other objects as they are. An invalid scene is refused with its key and what is possible. The person's camera controls work as today; show_view, read_view and export_view keep their answers. Tasks 1 (without the probe) and 3 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary.
+- [ ] **F-1422** Probes land live in the scene, with their values and curves
+  - depends on: F-1421
+  - acceptance: Every limit not stated here is registered in the ADR before the run. A tool reads a stored field at points and along a line (value, unit, cell, snapshot; the engine's sampling), and a tool puts a named probe into a scene, by coordinates or by a place on a patch, and on request as a monitor into the case so that a run records it. The person sees each probe land with its name and value without doing anything, and while a run computes, the field, the values and a curve window beside it grow by themselves through the change feed, also when no client is connected. The value shown equals the tool's answer in every digit shown; a probe outside the mesh is refused with the nearest place inside. Task 2 of docs/studio-scenes-plan.md is shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary.
+- [ ] **F-1423** One clock for the windows, moved by Claude or by the person, who can take over at any moment
+  - depends on: F-1421, F-1422
+  - acceptance: Every limit not stated here is registered in the ADR before the run. Tools seek to a time, a step, an event (largest or smallest value of a monitor, the last step) or a place (an object, the largest value of a field), and play, pause, loop over a range, set the speed and follow live; the engine finds events and places. Windows on one clock show the same snapshot in every frame checked, and a picture between two stored moments says so. Camera, clock, selection and window are separate controls: one that the person touches obeys them in the next frame, a glide or replay of Claude's stops for that control only, tools move it 0 times while the person holds it and are told so, and "Follow Claude" or a call made for a new request gives it back. Everything here works for the person without a client. Tasks 7 and 8 of docs/studio-scenes-plan.md are shown by an e2e test that drives the packaged Studio from the rcfd-mcp binary; the maintainer then tries the proof and decides whether the plan goes on.
 
 ## Phase 9 - Advanced physics and scale (stretch)
 
