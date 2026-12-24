@@ -504,7 +504,8 @@ pub struct VofSettings {
     pub ddt_correction: bool,
     /// Reference cell and value of `p_rgh` when no boundary fixes the level.
     pub p_ref: (usize, f64),
-    /// AMG-preconditioned CG for the pressure equation.
+    /// AMG-preconditioned CG for the pressure equation. Leave it `false` for a cavitating venturi: the slope of the source
+    /// makes the hierarchy dense, and a step took 81 to 147 s with it against about 1 s without (ADR 1482).
     pub amg_pressure: bool,
     /// Momentum linear solver.
     pub momentum_solver: SolveControl,
@@ -554,6 +555,13 @@ pub struct VofSettings {
     /// error, and keep it in [`VofSolver::cav_costs`] (ADR 1482, F-1227). The results are the same bits. `false` (the default)
     /// reads no clock.
     pub cavitation_cost: bool,
+    /// Half-width (Pa) of the pressure band around saturation in which the cavitation source is a straight line through
+    /// `(p_sat, 0)` in place of the square-root law (ADR 1493, F-1387). 1e-3 by default.
+    pub cavitation_band: f64,
+    /// The coupling of the cavitation source ends when the linearised source agrees with the law that is solved, which is the
+    /// straight line inside [`VofSettings::cavitation_band`] (ADR 1493, F-1387). `false` (the default) compares with the
+    /// square-root law there as well, which a cell that comes to rest inside the band cannot meet.
+    pub cavitation_band_law: bool,
 }
 
 impl VofSettings {
@@ -601,6 +609,8 @@ impl VofSettings {
             oblique_symmetry_flux: false,
             per_component_rau: false,
             cavitation_cost: false,
+            cavitation_band: CAV_D_REG,
+            cavitation_band_law: false,
         }
     }
 }
@@ -804,8 +814,29 @@ const CAV_MAX_ITERS: usize = 60;
 /// Convergence of the implicit coupling: the largest difference between the linearised and the exact source, as a vapour-fraction
 /// change per step (the registered tolerance of the fraction bounds is 1e-9).
 const CAV_TOL: f64 = 1e-9;
-/// Half-width (Pa) of the pressure band around saturation in which the chord slope is regularised.
+/// Half-width (Pa) of the pressure band around saturation in which the chord slope is regularised (the default of
+/// `VofSettings::cavitation_band`).
 const CAV_D_REG: f64 = 1e-3;
+
+/// A cell whose linearised source differs from the source it is compared with by more than the tolerance of the coupling (ADR
+/// 1493 D1). The sources and bounds are vapour-fraction changes per step.
+#[derive(Debug, Clone)]
+pub struct CavCell {
+    /// Cell.
+    pub cell: usize,
+    /// Vapour fraction after the transport, before the source.
+    pub alpha_v: f64,
+    /// Pressure, Pa.
+    pub pressure: f64,
+    /// Linearised source, clipped to the bounds.
+    pub source: f64,
+    /// Source it is compared with.
+    pub exact: f64,
+    /// Bounds of the source.
+    pub bounds: (f64, f64),
+    /// The source is at a bound at this pressure.
+    pub held: bool,
+}
 
 /// Wall time of one pressure re-linearisation of the cavitation coupling (ADR 1482 D2, `VofSettings::cavitation_cost`).
 #[derive(Debug, Clone)]
@@ -822,6 +853,8 @@ pub struct CavCost {
     pub pressure: PressureCost,
     /// Largest difference between the linearised and the exact source, a vapour-fraction change per step.
     pub disc: f64,
+    /// The cells whose difference is above the tolerance.
+    pub above: Vec<CavCell>,
 }
 
 /// Implicit (pressure-coupled) Schnerr-Sauer source of one step (ADR 0056 D). The exact source `S(p)` of a cell is the exact
@@ -848,6 +881,10 @@ struct CavIter {
     disc: f64,
     /// Total re-linearisations of the step.
     iters: usize,
+    /// `VofSettings::cavitation_band`.
+    band: f64,
+    /// `VofSettings::cavitation_band_law`.
+    band_law: bool,
     /// The records of ADR 1482, `None` without `VofSettings::cavitation_cost`.
     costs: Option<Vec<CavCost>>,
 }
@@ -867,9 +904,50 @@ impl CavIter {
         (scale * (self.cv.alpha_floor().min(av) - av), scale * (1.0 - av))
     }
 
+    /// Whether the source `s` of cell `c` is at one of its bounds.
+    fn held(&self, c: usize, s: f64) -> bool {
+        let (lo, hi) = self.bounds(c);
+        s <= lo + 1e-12 * lo.abs() || s >= hi - 1e-12 * hi.abs()
+    }
+
+    /// The source (m^3/s) that the linearised one is compared with at the physical pressure `p`: the exact one, and with
+    /// `band_law` inside the band the straight line that [`CavIter::linearise`] puts there (ADR 1493 D3).
+    fn s_target(&self, c: usize, p: f64) -> f64 {
+        let s = self.s_true(c, p);
+        let d = p - self.cv.p_sat;
+        if !self.band_law || d.abs() >= self.band || self.held(c, s) {
+            return s;
+        }
+        let d_eff = if d > 0.0 { self.band } else { -self.band };
+        self.s_true(c, self.cv.p_sat + d_eff) * (d / d_eff)
+    }
+
+    /// The cells whose sources `s_used` and [`CavIter::s_target`] differ by more than the tolerance at the solved `p_rgh`.
+    fn above(&self, p_new: &[f64]) -> Vec<CavCell> {
+        let mut out = Vec::new();
+        for (c, &pr) in p_new.iter().enumerate() {
+            let pressure = pr + self.off[c];
+            let f = self.dt / self.vol[c];
+            let (source, exact) = (self.s_used[c] * f, self.s_target(c, pressure) * f);
+            if (source - exact).abs() > CAV_TOL {
+                let (lo, hi) = self.bounds(c);
+                out.push(CavCell {
+                    cell: c,
+                    alpha_v: self.av[c],
+                    pressure,
+                    source,
+                    exact,
+                    bounds: (lo * f, hi * f),
+                    held: self.held(c, self.s_true(c, pressure)),
+                });
+            }
+        }
+        out
+    }
+
     /// Chord linearisation at the `p_rgh` estimate `p_k`: returns `(S_0, slope, p_a)` per cell, `S_lin(p) = S_0 + slope (p - p_a)`.
-    /// Normally `S_0 = S(p_k)`, `p_a = p_k` and the slope is the chord to the saturation point. Within `CAV_D_REG` of saturation, where
-    /// the square-root law has an unbounded slope, the chord is taken from the source at `p_sat -+ CAV_D_REG` (the model passes through
+    /// Normally `S_0 = S(p_k)`, `p_a = p_k` and the slope is the chord to the saturation point. Within `band` of saturation, where
+    /// the square-root law has an unbounded slope, the chord is taken from the source at `p_sat -+ band` (the model passes through
     /// `(p_sat, 0)`), which keeps the slope finite and the iteration from alternating between an unconstrained and a pinned cell.
     fn linearise(&self, p_k: &[f64]) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
         let n = p_k.len();
@@ -884,17 +962,15 @@ impl CavIter {
             // a source held at its bound (all vapour condensed to the nuclei, or no liquid left) is flat in the pressure: a chord
             // through the saturation point would extend it beyond the bound, so it is held constant (slope 0) until the pressure
             // leaves the range where the bound is active
-            let (lo, hi) = self.bounds(c);
-            let held = s <= lo + 1e-12 * lo.abs() || s >= hi - 1e-12 * hi.abs();
-            if held {
+            if self.held(c, s) {
                 continue;
             }
-            if d.abs() >= CAV_D_REG {
+            if d.abs() >= self.band {
                 if s != 0.0 {
                     k[c] = s / d;
                 }
             } else {
-                let d_eff = if d > 0.0 { CAV_D_REG } else { -CAV_D_REG };
+                let d_eff = if d > 0.0 { self.band } else { -self.band };
                 let s_a = self.s_true(c, self.cv.p_sat + d_eff);
                 k[c] = s_a / d_eff;
                 s0[c] = 0.0;
@@ -954,11 +1030,12 @@ impl CavIter {
                 let (lo, hi) = self.bounds(c);
                 let lin = (sk[c] + k[c] * (p_new[c] - pa[c])).clamp(lo, hi);
                 self.s_used[c] = lin;
-                let exact = self.s_true(c, p_new[c] + self.off[c]);
+                let exact = self.s_target(c, p_new[c] + self.off[c]);
                 disc = disc.max((lin - exact).abs() * self.dt / self.vol[c]);
             }
             self.disc = disc;
             est.copy_from_slice(p_new);
+            let above = if start.is_some() { self.above(p_new) } else { Vec::new() };
             if let (Some(t0), Some(t1), Some(lin), Some(pressure), Some(costs)) =
                 (start, solved, linearised, cost, self.costs.as_mut())
             {
@@ -969,11 +1046,12 @@ impl CavIter {
                     total: t0.elapsed().as_secs_f64(),
                     pressure,
                     disc,
+                    above,
                 };
                 let q = &c.pressure;
                 eprintln!(
-                    "cavitation cost: corrector {corrector} re-linearisation {it}: {:.6} s = source {:.6} + assembly {:.6} + set-up {:.6} + iterations {:.6} ({}); hierarchies built {}, levels {:?}, entries {:?}, stiff cells {}, difference {disc:.3e}",
-                    c.total, c.source, q.assembly, q.setup, q.iterate, q.iterations, q.built, q.levels, q.nonzeros, q.stiff_cells
+                    "cavitation cost: corrector {corrector} re-linearisation {it}: {:.6} s = source {:.6} + assembly {:.6} + set-up {:.6} + iterations {:.6} ({}); hierarchies built {}, levels {:?}, entries {:?}, stiff cells {}, difference {disc:.3e}, cells above the tolerance {}",
+                    c.total, c.source, q.assembly, q.setup, q.iterate, q.iterations, q.built, q.levels, q.nonzeros, q.stiff_cells, c.above.len()
                 );
                 costs.push(c);
             }
@@ -1775,6 +1853,8 @@ impl VofSolver {
                 s_used: vec![0.0; n],
                 disc: 0.0,
                 iters: 0,
+                band: self.settings.cavitation_band,
+                band_law: self.settings.cavitation_band_law,
                 costs: self.settings.cavitation_cost.then(Vec::new),
             }
         });
