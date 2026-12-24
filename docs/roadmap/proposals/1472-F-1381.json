@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1472",
+  "item": "F-1381",
+  "base": "dfe116891f41c24bc22b581d800a558a8675ab03",
+  "status": "partial",
+  "note": "ADR 1472, 2026-12-24, status: partial. Keys pressed while the palette opens for the first time in a window are kept and given to it (before: lost in 30 of 30 rounds), and five other overlays have the focus from the start and give it back.",
+  "gap": "Enter pressed twice on \"Remove entry\" still removes it: the confirmation has the focus on Remove, and tests/e2e/settings.spec.ts:354 to :356 hold it so. The maintainer decides.",
+  "follow_ups": []
+}

@@ -4,9 +4,17 @@
 // start (P10) does not carry it.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { globalCommandFor } from '../../shared/commands/shortcuts.js';
+import { FirstKeys, opensPalette } from './firstKeys.js';
 import { onCommandRequest } from './host.js';
 
-const CommandPalette = lazy(() => import('./CommandPalette.js'));
+/** Set while a host is mounted: the palette's file could not be loaded, so nothing will take the kept keys. */
+let onLoadFailed: () => void = () => undefined;
+const CommandPalette = lazy(() =>
+  import('./CommandPalette.js').catch((e: unknown) => {
+    onLoadFailed();
+    throw e;
+  }),
+);
 
 /** A request to the palette: a command id, numbered so the same command twice is two requests. */
 export interface PaletteRequest {
@@ -17,12 +25,24 @@ export interface PaletteRequest {
 export function PaletteHost() {
   const [request, setRequest] = useState<PaletteRequest | null>(null);
   const n = useRef(0);
+  // F-1381 (ADR 1472): until the palette can take keys for the first time, they are kept for it
+  const live = useRef(false);
+  const keys = useRef<FirstKeys | null>(null);
+  keys.current ??= new FirstKeys(() => setRequest(null));
   useEffect(() => {
+    const first = keys.current!;
+    onLoadFailed = () => first.stop();
     const ask = (id: string) => {
+      if (!live.current && opensPalette(id)) first.start();
       n.current += 1;
       setRequest({ id, n: n.current });
     };
     const onKey = (e: KeyboardEvent) => {
+      if (first.take(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.repeat || e.isComposing) return;
       const id = globalCommandFor(e);
       if (id === null) return;
@@ -35,12 +55,19 @@ export function PaletteHost() {
     return () => {
       window.removeEventListener('keydown', onKey, true);
       off();
+      first.stop();
     };
   }, []);
   if (request === null) return null;
   return (
     <Suspense fallback={null}>
-      <CommandPalette request={request} />
+      <CommandPalette
+        request={request}
+        onTakesKeys={() => {
+          live.current = true;
+          keys.current!.ready();
+        }}
+      />
     </Suspense>
   );
 }
