@@ -504,7 +504,8 @@ pub struct VofSettings {
     pub ddt_correction: bool,
     /// Reference cell and value of `p_rgh` when no boundary fixes the level.
     pub p_ref: (usize, f64),
-    /// AMG-preconditioned CG for the pressure equation.
+    /// AMG-preconditioned CG for the pressure equation. Leave it `false` for a cavitating venturi: the slope of the source
+    /// makes the hierarchy dense, and a step took 81 to 147 s with it against about 1 s without (ADR 1482).
     pub amg_pressure: bool,
     /// Momentum linear solver.
     pub momentum_solver: SolveControl,

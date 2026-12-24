@@ -3548,8 +3548,18 @@ Cavitation. The model is Schnerr-Sauer with a bubble-number density:
 
 The source is coupled IMPLICITLY to the pressure equation. It is linearised by the chord to the saturation point, the
 slope goes on the diagonal of the pressure matrix, and the linearisation is repeated until the delivered source equals the
-exact one to 1e-10 of a vapour fraction per step (at most 60 repetitions per pressure correction). So the pressure in a
+exact one to 1e-9 of a vapour fraction per step (at most 60 repetitions per pressure correction). So the pressure in a
 cavity sits at `p_sat` and the sign of the source is that of `p_sat - p` at the solved pressure.
+
+Within 1e-3 Pa of `p_sat` the source is a straight line through zero in place of the square root. A cell whose pressure
+settles there keeps a difference of up to 2.6e-7 to the square root (1e11 nuclei of 1e-5 m per m^3, steps of 1e-5 s), so
+all 60 repetitions are used although nothing changes any more. In the library `VofSettings::cavitation_band_law = true`
+compares with the straight line there, and `cavitation_band` sets the width (ADR 1493). The defaults are unchanged.
+
+Run time. For a cavitating venturi set `VofSettings::amg_pressure = false`. The slope of the source makes the multigrid
+hierarchy dense: on the wedge venturi of 6900 cells a step with a cavity took 81 to 147 s with AMG and 0.8 to 1.2 s
+without it, with the same pressure to 5e-11 (ADR 1482; one cavitation number, two steps). A case file cannot set this: it
+switches AMG on above 2000 cells.
 
 The vapour fraction never leaves `[alpha_floor, 1]`, `alpha_floor = x_0/(1 + x_0)` (every cell starts with the nuclei).
 The phase fraction is transported in advective form (`alpha_t + div(alpha phi) - alpha div phi`) when cavitation is on.
