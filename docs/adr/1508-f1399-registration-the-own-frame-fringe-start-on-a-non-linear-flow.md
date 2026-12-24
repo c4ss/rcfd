@@ -206,3 +206,19 @@ M1 and M2 must fail B3c (M2: B3c or B1 row 1), M4 must fail B6d.
 # Amendment 3 (2026-12-24, before the corrected run of B6c)
 
 Amendment 2 says that `prepare` refuses G1. It is `OversetSolver::new`, with the same message. The first run of B6c failed for that reason: the solver was never built, and the test expected it to be. B6c now reads: G1 is refused by `OversetSolver::new`, with the cell and its place. Its first form is not kept as a test, since it asked for the same refusal in the wrong function.
+
+# Amendment 4 (2026-12-24, after the first hosted run 51574552868, before any further run)
+
+From this day tests run on GitHub only (the maintainer's word). The first hosted run of all parts gave this:
+
+- **B1: all rows met but row 7.** `FringeFlux::Prescribed` reaches `E = 3.6e5`. In B2 the same mode diverges with the option **off** too, at step 9. It is the mode that ADR 0347 keeps for its record only and calls unstable. By the rule of the registration it is now refused together with the option. The miss stays as an ignored test.
+- **B2 stopped at row 7**, since the diverged run ended the test. Rows 1 to 6 are met; rows 8 to 19 have not run. They run now for the first time, with the registered limit.
+- **Rows 4 to 6 showed nothing.** Their digits equal those of the solver without corrections: on these planar, orthogonal meshes the corrections are zero. The registration overlooked it. Check B8 below replaces them.
+- **Parts A, C and D passed, but the gate prints the output only of tests that fail**, so I have not seen their numbers. They run once more on the same code, to be read. Rows 1 to 6 of B2 and all of B1 are not judged a second time.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| B8 | geometry corrections | P3 on the warped meshes B3d of ADR 0264, option on over off, with rows 4, 5, 6 and 17, and row 6 with quadratic donors: `E(on) / E(off)` | <= 1.02 each | as A1 | 0.95 | 1.07 | solution verification |
+| B9 | set-up of B8 | the corrections act: `abs(E - E(no corrections)) / E(no corrections)`, option on, rows 4 and 6 | >= 1e-3 | far above rounding; ADR 0367 saw a change of the order of 1 | 0.5 | 500 | code verification |
+
+Known beforehand: the last case of B8, from the run that lists what a new default would move (3.29e-3 off, 3.09e-3 on, a ratio of 0.94).
