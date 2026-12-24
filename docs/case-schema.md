@@ -3681,8 +3681,10 @@ periodic_ddt_correction = true
   | box 32 x 32, `"upwind"` or `"central"`, Euler or `bdf2` | 0.006 to 0.04 | below 2e-14 |
   | 120 degree sector 24 x 12 against the full annulus | 1e-5 to 5e-5 | below 2e-14 |
 
-  Without the key it falls with about the third power of the cell size (box, `nu` 1e-3, `bdf2`, 8, 16, 32 and 64 cells: 0.15, 0.042, 0.0076,
-  0.0010) and **does not fall with the time step**. A mesh of 8 to 16 cells between the seams shows it most.
+  Without the key the part from the missing term falls with about the third power of the cell size (box, `nu` 1e-3, `bdf2`, 8, 16, 32 and
+  64 cells: 0.15, 0.042, 0.0076, 0.0010) and **does not fall with the time step**. A mesh of 8 to 16 cells between the seams shows it
+  most. With `bdf2`, `"central"` and one outer iteration a second part comes on top, which does fall with the step (64 cells: 0.016
+  in all with 64 steps, 0.0019 with 512); the key removes both.
 * **When to use it.** For a time-dependent run with periodic faces and `convection` `"upwind"`, `"central"` or `"blended"`. On a sector set
   `periodic_partner = "implicit"` too.
 * **With `"linear_upwind"` (the default scheme) and `"quick"` it gains little.** A seam face takes the central value there, which is a
