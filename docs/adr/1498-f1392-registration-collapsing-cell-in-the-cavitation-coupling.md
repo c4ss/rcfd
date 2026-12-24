@@ -70,3 +70,19 @@ K1 to K4, K6 and R1 are met. **K5 is missed: with `cavitation_collapse_chord` th
 **The guess:** the pressure solve uses the line without its bound, and only the delivered source is clipped. A corrector that ends at the cap right after a steep line has a flux with a sink far beyond the bound, which the vapour does not deliver. Today's lines do this too, but they are shallow.
 
 If the guess holds, the repair to be registered next must make a corrector at the cap harmless. If it does not, the cells of G1 say what to look at.
+
+## Amendment 2 (2026-12-24): the guess of amendment 1 is wrong; what makes the speed run away
+
+Written after G1's record and before the code and the runs of the rows below. Nothing above is changed. From here no test runs on the local machine (the maintainer's word of this day); the rows below run hosted. G1's own run was stopped for that reason at step 1492, before its end by itself.
+
+**G1: the guess does not hold.** Up to step 1492 the global balance is never above 2.5e-12, so the rule's step with 1e-4 does not come. In steps 1488 to 1491 every corrector ends below 1e-9, in at most 44 re-linearisations, while the largest speed grows from 42 to 66, 102 and 161 m/s. The coupling is solved, and the flow runs away. The few correctors at the cap before (steps 1385, 1401, 1469) miss by at most 3.7e-7: free cells near their lower bound that converge slowly, not a cycle.
+
+**The second guess:** the time step. A cell is 2.5 mm long and a step 5e-5 s, so 50 m/s is a flow Courant number of 1. ADR 0056's first run of this case, with 2.5e-4 s, was lost the same way when the first cavity collapsed. The run may then depend on how hard each collapse is, which any small change moves, and not on the switch as such.
+
+| Id | Recorded | What it decides |
+| --- | --- | --- |
+| G2a | `dt` 5e-5, arms neither, band law, both: finished or not, largest speed and Courant number with their step, steps above 1e-9, worst balance; for each step above 25 m/s the fastest cell with its vapour fraction before and after and its pressure | the controls on the same machine |
+| G2b | the same three arms at `dt` 2.5e-5, to the same end time | the guess holds if "both" finishes |
+| G2c | `dt` 5e-5, arms band law and both, with the inlet speed larger by a relative 1e-9, 1e-7 and 1e-5 | the case itself is at its limit if a run with the band law alone is lost too; the switch is to blame if only "both" is lost, in most of its runs |
+
+If G2b's "both" is lost while the other two finish, the second guess is wrong as well, and the switch gives a solution that the scheme cannot follow. Whatever comes out, K5 stays a miss of this item at the registered time step.

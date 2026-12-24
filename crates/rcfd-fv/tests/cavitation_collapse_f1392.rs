@@ -203,13 +203,17 @@ mod plane {
         H - 0.01 * blend(0.05, 0.09) + 0.01 * blend(0.11, 0.19)
     }
 
-    pub fn solver(cav: Option<Cavitation>, set: impl Fn(&mut VofSettings)) -> VofSolver {
+    pub fn solver(cav: Option<Cavitation>, inlet_factor: f64, set: impl Fn(&mut VofSettings)) -> VofSolver {
         let mesh = box_2d(NX, NY, L, H, false, false).unwrap();
         let mesh = Arc::new(warp(&mesh, |p| [p[0], p[1] * height(p[0]) / H, p[2]]).unwrap());
         let geom = Arc::new(FvGeometry::new(mesh).unwrap());
-        let mut u = VectorField::uniform("U", &geom, [U_IN, 0.0, 0.0]);
-        u.set_bc(&geom, "xmin", Box::new(FixedValue::vector([U_IN, 0.0, 0.0])))
-            .unwrap();
+        let mut u = VectorField::uniform("U", &geom, [U_IN * inlet_factor, 0.0, 0.0]);
+        u.set_bc(
+            &geom,
+            "xmin",
+            Box::new(FixedValue::vector([U_IN * inlet_factor, 0.0, 0.0])),
+        )
+        .unwrap();
         for p in ["ymin", "ymax"] {
             u.set_bc(&geom, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
         }
@@ -227,8 +231,9 @@ mod plane {
     }
 }
 
-/// 6000 steps of 5e-5 s of ADR 0056's venturi: the worst global volume balance after step 10 as its check N5 has it.
-fn n5(collapse: bool, law: bool) {
+/// ADR 0056's venturi to 0.30 s with steps of `dt`: the worst global volume balance after step 10 as its check N5 has it, the
+/// largest speed and Courant number, and the fastest cell of each step above 25 m/s. Returns whether the run reached its end.
+fn n5(collapse: bool, law: bool, dt: f64, inlet_factor: f64) -> bool {
     let cv = Cavitation {
         liquid_phase: 1,
         p_sat: plane::P_SAT,
@@ -237,21 +242,49 @@ fn n5(collapse: bool, law: bool) {
         f_vap: 1.0,
         f_cond: 1.0,
     };
-    let mut s = plane::solver(Some(cv), |s| {
+    let set = |s: &mut VofSettings| {
         s.cavitation_collapse_chord = collapse;
         s.cavitation_band_law = law;
-    });
+    };
+    let mut s = plane::solver(Some(cv), inlet_factor, set);
+    let what = format!(
+        "chord {collapse}, law {law}, dt {dt:.1e}, inlet {:+.0e}",
+        inlet_factor - 1.0
+    );
     let g = s.geom.clone();
     let inlet: Vec<usize> = g.mesh.patch("xmin").unwrap().faces().collect();
     let (mut worst, mut above, mut signs, mut relinearised) = ((0.0f64, 0, 0.0), 0, 0, 0);
-    let mut most = (0.0f64, 0);
+    let (mut most, mut fastest, mut courant) = ((0.0f64, 0), (0.0f64, 0), (0.0f64, 0));
+    let mut lost = None;
     let t = Instant::now();
-    for k in 1..=6000 {
-        let info = s.step(5e-5).unwrap();
+    let steps = (0.30 / dt).round() as usize;
+    for k in 1..=steps {
+        let before = s.transport.alpha.values.clone();
+        let info = match s.step(dt) {
+            Ok(info) => info,
+            Err(e) => {
+                lost = Some(format!("lost at step {k}: {e:?}"));
+                break;
+            }
+        };
         relinearised += s.cav_iters;
         above += usize::from(s.cav_disc > TOL);
         if s.cav_disc > most.0 {
             most = (s.cav_disc, k);
+        }
+        if info.courant > courant.0 {
+            courant = (info.courant, k);
+        }
+        let speeds = s.u.values.iter().map(|v| v[0].hypot(v[1]));
+        let (cell, speed) = (speeds.enumerate()).fold((0, 0.0f64), |m, (c, v)| if v > m.1 { (c, v) } else { m });
+        if speed > fastest.0 {
+            fastest = (speed, k);
+        }
+        if speed > 25.0 {
+            println!(
+                "  {what}, step {k}: {speed:.3e} m/s in cell {cell} (column {}, row {}), alpha_v {:.4e} to {:.4e}, p {:.4e}, Courant {:.3}, difference {:.2e}",
+                cell % 80, cell / 80, 1.0 - before[cell], 1.0 - s.transport.alpha.values[cell], s.p[cell], info.courant, s.cav_disc
+            );
         }
         let wrong = |(&m, &p): &(&f64, &f64)| (m > 0.0 && p >= plane::P_SAT) || (m < 0.0 && p <= plane::P_SAT);
         signs += s.mdot.iter().zip(&s.p).filter(wrong).count();
@@ -266,22 +299,37 @@ fn n5(collapse: bool, law: bool) {
         }
     }
     println!(
-        "N5 chord {collapse}, law {law}: worst balance {:.3e} at step {} (difference {:.3e}), limit 1e-6; {above} of 6000 steps above 1e-9, largest {:.3e} at step {}; {signs} wrong signs; {relinearised} re-linearisations, {:.1} s",
-        worst.0, worst.1, worst.2, most.0, most.1, t.elapsed().as_secs_f64()
+        "N5 {what}: {}; worst balance {:.3e} at step {} (difference {:.3e}), limit 1e-6; {above} of {steps} steps above 1e-9, largest {:.3e} at step {}; fastest {:.3e} m/s at step {}, Courant {:.3} at step {}; {signs} wrong signs; {relinearised} re-linearisations, {:.1} s",
+        lost.as_deref().unwrap_or("finished"), worst.0, worst.1, worst.2, most.0, most.1, fastest.0, fastest.1, courant.0, courant.1, t.elapsed().as_secs_f64()
     );
-    assert!(s.p.iter().all(|p| p.is_finite()));
+    lost.is_none() && s.p.iter().all(|p| p.is_finite())
 }
 
+const DT_N5: f64 = 5e-5;
+
 #[test]
-#[ignore = "record of ADR 1498 K5: N5 of ADR 0056 with both switches, minutes"]
+#[ignore = "known miss K5 of ADR 1498: with both switches the venturi of ADR 0056 does not stay finite; minutes"]
 fn k5_n5_with_both() {
-    n5(true, true);
+    assert!(n5(true, true, DT_N5, 1.0), "K5");
 }
 
 #[test]
-#[ignore = "record of ADR 1498: N5 of ADR 0056 with neither switch and with each alone, minutes each"]
-fn recorded_n5_with_the_other_switches() {
-    n5(false, false);
-    n5(false, true);
-    n5(true, false);
+#[ignore = "record of ADR 1498 amendment 2 (G2a, G2c): N5 at its time step, the inlet speed slightly changed; many minutes"]
+fn g2_the_registered_time_step() {
+    for (collapse, law) in [(false, false), (false, true), (true, true)] {
+        n5(collapse, law, DT_N5, 1.0);
+    }
+    for change in [1e-9, 1e-7, 1e-5] {
+        for collapse in [false, true] {
+            n5(collapse, true, DT_N5, 1.0 + change);
+        }
+    }
+}
+
+#[test]
+#[ignore = "record of ADR 1498 amendment 2 (G2b): N5 with half the time step; many minutes"]
+fn g2_half_the_time_step() {
+    for (collapse, law) in [(false, false), (false, true), (true, true)] {
+        n5(collapse, law, DT_N5 / 2.0, 1.0);
+    }
 }
