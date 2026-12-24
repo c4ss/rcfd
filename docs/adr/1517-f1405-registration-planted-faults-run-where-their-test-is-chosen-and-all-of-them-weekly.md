@@ -65,3 +65,13 @@ Done if every row is met. Partial if H1 has not run, or a row is missed with its
 ## Not covered
 
 Whether every patch is caught on main today: 320 of batch 20's had no recorded run (F-1401). The first weekly run shows it.
+
+## Amendment 1 (2026-12-24, before any run): the planted faults need pyyaml
+
+Three committed patches (`scripts/test_apply_proposals`, `test_gate_linux_f1343` and `test_gate_selection_f1186`) name a test file that
+imports `yaml`. The mutation jobs do not install it, so the command fails at the import, with the fault or without it, and the patch
+counts as caught. Both workflows' mutation jobs now install `pyyaml==6.0.3`, as ci.yml's self-test job does.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| Y1 | `test_the_mutation_jobs_have_pyyaml`: the mutation job of pr-check.yml and of mutations-weekly.yml installs the version ci.yml installs, before the patches run | both | rule 16: a patch is caught by its test, not by a missing module | both | exact | code verification |

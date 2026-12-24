@@ -151,6 +151,16 @@ class Weekly(unittest.TestCase):
         self.assertNotIn("outputs.patches", own)
         self.assertNotIn("pull_request", own)
 
+    def test_the_mutation_jobs_have_pyyaml(self):
+        text = {}
+        for n in ("ci", "pr-check", "mutations-weekly"):
+            with open(os.path.join(ROOT, ".github", "workflows", n + ".yml"), encoding="utf-8") as fh:
+                text[n] = fh.read()
+        step = re.search(r"python -m pip install pyyaml==[0-9.]+", text["ci"])[0]
+        for n in ("pr-check", "mutations-weekly"):
+            job = text[n].split("\n  mutations:\n", 1)[1]
+            self.assertIn(step + "\n", job.split("pr_check.py mutations", 1)[0], n)
+
     def test_every_patch_weekly(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
