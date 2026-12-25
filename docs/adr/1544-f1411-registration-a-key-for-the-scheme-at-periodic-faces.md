@@ -92,3 +92,49 @@ The first run, 51745315982 (Windows, commit a7db7cc63): K1, K2, K4, B1, B2, B3, 
 | R3b | A3 | A box with a square hole, so that no cell touches the axis: a quarter of 16 x 8 cells between a 90 degree pair, against the whole of 64 x 8, sides 2 and 1. The pair is cut three cells beside the middle of a side, where the cells are oblique; two non-orthogonal correctors; the start flow of R3, 50 steps, BDF2, `linear_upwind`. Both keys; the control with the time term alone | `<= 1e-10`; `>= 1e-6` | as R3 | 1e-13; 1e-3 | 1e3; 1e3 | code verification |
 
 R3b also reads the gradient correction's own term on a rotational pair, which R1 to R3 do not. It takes the place of R3 in the decision; R3's number is reported as a miss.
+
+## Addendum 1 (2026-12-25): results
+
+Numbers from the hosted runs 51747393887 (all checks) and 51748427974 (D1), Windows, release. The first run, 51745315982, gave the same verdicts for the rows that met their limits but does not print the numbers of a test that passes; the runs are deterministic. "Control" is the time term alone, without the new key.
+
+| Id | Limit | Control | Both keys | |
+| --- | --- | --- | --- | --- |
+| K1 | equal bits; not equal | - | the key is the two library settings bit for bit, with and without the time term, and not the case without it | met |
+| K2 | equal | - | hash and text equal at the default; `baseline_hashes` runs in the pull request | met but for `baseline_hashes`, addendum 2 |
+| K3 | an error at the key | - | 12 refusals; three clean cases accepted | met |
+| K4 | an error at the key | - | sliding annulus, sliding sector, `dynamic_mesh`, `set_dynamic_mesh_of` | met |
+| B1 `linear_upwind`, Euler | `<= 1e-10` | 9.36e-3 | 2.20e-14 | met |
+| B1 `linear_upwind`, BDF2 | `<= 1e-10` | 2.00e-2 | 2.89e-14 | met |
+| B1 `quick`, Euler | `<= 1e-10` | 5.45e-3 | 2.24e-14 | met |
+| B1 `quick`, BDF2 | `<= 1e-10` | 1.52e-2 | 3.22e-14 | met |
+| B2 the new key alone | `>= 1e-3` | - | 3.60e-3 | met |
+| B3 sheared box | `<= 1e-10` | 2.99e-2 | 5.08e-15 | met |
+| R1 `linear_upwind`, `quick` | `<= 1e-10` | 7.75e-4, 1.20e-3 | 3.75e-14, 5.18e-14 | met |
+| R2 `linear_upwind`, `quick` | `<= 1e-10` | 1.09e-3, 1.36e-3 | 2.30e-14, 3.72e-14 | met |
+| R3 quarter box to its axis | `<= 1e-10` | 6.51e-3 | **1.52e-6** | **missed** |
+| R3b box with a square hole | `<= 1e-10` | 8.25e-3 | 4.69e-15 | met |
+| D1 | the axis cell; `<= 1e-2` | - | 1.52e-6, 1.43e-7, 2.10e-10, 2.56e-14 with 1, 2, 4, 8 outer iterations; after one step the largest is in the axis cell | met |
+
+**The miss.** D1 bears the reading of amendment 2 out: the difference starts in the cell at the axis and goes away with the outer iterations. It is the lag of that cell's own turned velocity, which `periodic_partner = "implicit"` leaves out. It is no part of the scheme or the gradient correction, and it was there before this key. A sector that does not reach its axis has no such cell. The case schema page says so.
+
+**By clause.** A0: K1, B3, R3b. A1: K2. A2: B1, B3. A3: R1, R2, R3b; not on a pair that reaches its axis with one outer iteration (R3). A4: K3, K4.
+
+**Decision: done**, by the rule with R3b in the place of R3 (amendment 2, committed before R3b ran, but after R3 had missed). Read strictly, with R3 counted, it is partial; the lead rules.
+
+**Deviations.** K3's last case had a faulty set-up (amendment 2). One comment in `convection.rs` ("Only the coupled faces of a sliding sector take it") is no longer the whole truth; it is left, so that no file of `rcfd-fv` changes.
+
+**Not shown.** Turbulence quantities, temperature and scalars at the seam. Limited schemes on a rotational pair. Seams with different meshes on the two sides. Runs on more than about 2000 cells, where the pressure solver is another one. Accuracy of a developed flow. R1 to R3b step the library's solver with the settings of a case; only B1, B2 and K1 run the case itself.
+
+Size, actual: done; 0 further registrations, 2 amendments; 3 hosted runs; 0 questions; bytes read not measured
+
+### For the lead: roadmap entries
+
+> F-1411 ADR 1544, 2026-12-25, done: the key solver.periodic_scheme = "internal", absent = today's bits and hashes. It gives the periodic faces the momentum scheme, the gradients and the non-orthogonal correction of an internal face. With solver.periodic_ddt_correction the seam cannot be seen with linear_upwind and quick: box 3.2e-14 (0.005 to 0.020 without the new key), sheared box 5.1e-15, 60 degree sector against the annulus and cut elsewhere 5.2e-14, quarter of a box with a hole 4.7e-15. Missed: a quarter box that reaches its axis, 1.5e-6 against 1e-10 with one outer iteration, because the cell at the axis is its own partner and keeps the lagged velocity; 2.6e-14 with 8. Every case that does not read the key, a mesh without a periodic pair included, gives an error at the key.
+
+> New item, deps F-1411: The cell of a sector at its axis takes its own turned velocity at the new level. Acceptance: Every limit not stated here is registered in the ADR before the run. With solver.periodic_partner = "implicit" a cell whose two periodic faces are partners of each other has its turned velocity in the matrix, not from the last iterate. The quarter box of ADR 1544 R3 equals the whole box to 1e-10 with one outer iteration (1.5e-6 now). Meshes without such a cell keep their bits.
+
+> New item, deps F-1411: The scheme of an internal face for turbulence quantities, temperature and scalars at periodic faces on a mesh at rest. Acceptance: Every limit not stated here is registered in the ADR before the run. With solver.periodic_scheme = "internal" the convection of k and omega of k_omega_sst, the temperature and the scalars takes the scheme's own value and gradient at periodic faces on a mesh at rest. With a convection scheme that uses a gradient, a box flow started half a box further and a sector against the full annulus differ by at most 1e-8 of each quantity's largest value. A quantity that does not take it gives a located error or is named on the case schema page; absent, bits and hashes stay.
+
+## Open questions for the maintainer after the work
+
+None. The default stays `"central"`; nothing here proposes to change it.

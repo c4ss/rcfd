@@ -165,7 +165,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1526](1526-f1417-registration-the-volume-balance-of-a-closed-cavitation-coupling.md) | F-1417 registration: the volume balance of a closed cavitation coupling | REGISTERED | 2026-12-24 | 3 | F-1417 | done |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 
-## Moving meshes, rotors and coupling (175)
+## Moving meshes, rotors and coupling (176)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -344,6 +344,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1508](1508-f1399-registration-the-own-frame-fringe-start-on-a-non-linear-flow.md) | F-1399 registration: the own-frame fringe start on a non-linear flow, with the other options, and the rest of F-369's error | REGISTERED | 2026-12-24 | 1 | F-1399 | done |
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | todo |
+| [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 1 | F-1411 | todo |
 
 ## Structural solver (423)
 
