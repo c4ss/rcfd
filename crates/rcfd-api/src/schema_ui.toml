@@ -884,6 +884,9 @@ see = "case-schema.md#rheology-viscosity-laws-f-110"
 [keys."scalars"]
 see = "case-schema.md#scalars-species-and-properties-f-053"
 
+[keys."solid"]
+see = "case-schema.md#a-flow-case-coupled-with-a-solid-case-solid-f-404-adr-0307"
+
 [keys."solver"]
 label = "Solver"
 help = "How the equations are solved, and when the run stops."

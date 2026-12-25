@@ -3985,7 +3985,7 @@ The optional table `[cosim]` makes the case the fluid participant of a co-simula
 and a coupler drives it; `rcfd run` refuses the case. Keys: `patch` (the moving wall patch, required), `participant` (the
 name it is hosted under, default `"fluid"`), `fixed_patches` (patches whose points the smoothing keeps in place; every other
 patch except the moving one slides), `smoothing_method` (`laplacian`, `inverse_distance` or `inverse_volume`, as
-`dynamic_mesh.smoothing.method`), `smoothing_exponent` (default 1), `smoothing_tolerance` (relative, default `1e-12`; absolute
+`dynamic_mesh.smoothing.method`, or `channel`, below), `smoothing_exponent` (default 1), `smoothing_tolerance` (relative, default `1e-12`; absolute
 floor `1e-16`, at most 5000 iterations) and `initial_displacement` (three numbers per point of the patch, in ascending mesh
 point index, the order of `cosim.describe`, in m; empty = 0: the flow starts at rest on the mesh moved by it). The case must be
 an incompressible `piso` or `pimple` case with nothing else to advance: located errors at `cosim.patch`, `cosim.fixed_patches`,
@@ -3993,6 +3993,44 @@ an incompressible `piso` or `pimple` case with nothing else to advance: located 
 `mesh.adapt`, and an error at `cosim` naming any other model the simulation would advance (turbulence, energy, scalars, sources,
 time-step control and so on). The coupler gives the step; `solver.dt` and `solver.end_time` are not used. The table absent
 leaves every earlier result bit for bit, and it enters neither the case hash nor the written case text.
+
+`smoothing_method = "channel"` (F-404, ADR 0307) solves no equation: it is for a straight channel whose end face is the moving
+wall. Every point moves along the axis by the wall's displacement times its distance from the far end over the length, so a
+graded mesh keeps its proportions. The axis is the coordinate axis of the patch's normal; the wall's displacement across it is
+not followed by the mesh. `fixed_patches` is refused with it, `smoothing_exponent` and `smoothing_tolerance` are not used.
+
+## A flow case coupled with a solid case (`[solid]`, F-404, ADR 0307)
+
+The optional table `[solid]` names the solid a flow case is coupled with. `[cosim]` of the same case names the moving wall
+patch and its mesh motion, so `[solid]` needs it.
+
+    [cosim]
+    patch = "piston"
+
+    [solid]
+    case = "bar.toml"
+    surface_set = "tip"
+
+| Key | Default | Meaning |
+|---|---|---|
+| `case` | required | the solid case file, relative to this case; it needs a `[transient]` table |
+| `surface_set` | required | the surface set of the solid that lies on the patch |
+| `start` | `"file"` | `file`: the solid starts as `[transient]` says; `release`: at rest in the static solution of its loads, which fall linearly to zero over the first step |
+| `mapping` | `"projection"` | `projection`, `bilinear_projection` or `radial_basis` ([cosimulation-protocol.md](cosimulation-protocol.md)) |
+| `support_radius` | 0 | the radius of `radial_basis`, m; needed for it, refused without it |
+| `max_distance` | 1e-6 | the largest distance of a wall point from the surface set, m |
+| `update` | `"aitken"` | `aitken` or `least_squares` |
+| `relaxation` | 0.5 | the first relaxation factor |
+| `tolerance` | 1e-6 | the change of the interface force over its size at which a step is converged |
+| `max_iterations` | 20 | a step that does not converge in them stops the run |
+| `force_scale` | 0 | the least size of the interface force in that test, N |
+
+The case is run by the library entry `rcfd_api::solid_coupled::run_coupled_file`; `rcfd run` and `rcfd serve --cosim` refuse it
+at `solid`. The steps and the time step are those of the solid case's `[transient]`; `solver.dt` must be the same and
+`solver.end_time` is not used. Located errors, with the line: `cosim.patch`, `solid.surface_set`, `solid.case` (the file is
+missing or wrong, has no `[transient]`, or has a `[transient.speed_history]`), `solver.dt`, `solid.start`,
+`solid.support_radius` and `cosim.initial_displacement`, which the solid gives here. The output files named in the solid case
+are not written. The table absent leaves every earlier result bit for bit.
 
 ## Least-squares velocity gradient on periodic faces (`solver.periodic_gradient`)
 
