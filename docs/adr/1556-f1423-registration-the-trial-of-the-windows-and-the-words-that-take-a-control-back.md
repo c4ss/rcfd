@@ -122,6 +122,9 @@ which a start on a folder shows for a moment or not at all; it no longer waits f
 planted faults of the engine failed for a missing program, not for the fault, and proves nothing; run 51810194170 repeats it with the
 programs built, and with the unchanged code passing first.
 
+**Planted faults.** All three are caught, each at its own check: no entry (T5), closing a window whose camera is held (T10), the camera
+not kept (T8, unit, run 51805893462).
+
 **Not proven.** That Claude finds the right window for a sentence: the steps were made by scripted calls. A restart of the Studio with
 an entry open (only a reload was tried). The start with the window opened by the command itself: the test starts the same program with
 the same folder. macOS. A request that the person never made is shown and listed, but nothing finds it except the person.
