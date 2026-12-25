@@ -83,3 +83,16 @@ Actual size: partial; 1; 0; 2; 16039. Decision by the rule: partial.
 > F-1197, status partial. ADR 1512, 2026-12-24, partial: .github/CODEOWNERS names the maintainer for baseline_hashes, the hash tables, the MCP goldens and the exception lists; docs/process/pull-requests.md states the route to main, the chain, the settings and the seven required checks, and script tests hold both lists to the repository; agent rules version 8 names the pull request as the route. The code-owner review has no force while agents and the maintainer share one account.
 
 > Gap: not shown on the repository: a pull request that edits baseline_hashes.rs waits for the maintainer's review (needs an account of the agents' own and that rule switched on), and one with only a source file merges on green checks. push_main.py stays until a week of merges by pull requests and the maintainer's word.
+
+## Addendum 2 (2026-12-25): the paths after batches 20 to 22
+
+origin/main at 34ac1badb was merged into the branch. Read there with a script that runs no test: every pattern still matches what it means (8 single
+files, one each; the folders 2, 4, 1 and 13 files), 28 files in all; no file under `src/`, `scripts/` or `apps/` is owned; no file that O3 describes lacks an
+owner. The settings of main are those of 2026-12-24. No pattern was changed.
+
+**Found and not changed:** 137 test files have `bits` in their name, 127 of them in rcfd-fem and rcfd-api. 134 of them hold recorded 64-bit values, 18 hold 20
+or more. These are goldens in kind, but neither the registration nor O3 names them, so an edit of one asks nobody.
+
+Open question 3 for the maintainer: should those with recorded values be owned too? (a) Yes, each by its path, as new lines here and in the test. (b) No: the lead
+compares every edit of an existing test with the maintainer's approvals anyway. Recommended: (a), when agents have an account of
+their own; before that neither way stops anything.

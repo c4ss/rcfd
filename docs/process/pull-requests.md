@@ -51,7 +51,7 @@ Where one does not hold, merge main into the child before automatic merging is s
 
 ## The settings of main
 
-Only the maintainer changes them (Settings, Rules, "Main protection"). Read on 2026-12-24:
+Only the maintainer changes them (Settings, Rules, "Main protection"). Read on 2026-12-24 and, unchanged, on 2026-12-25:
 
 | Setting | Now | Recommended |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ when one of them did not pass.
 The two `studio-web` jobs are not required yet. Of the ten runs of `ci.yml` from 2026-12-23 21:25 to 2026-12-24 11:48 UTC in which
 both ended, three were green on both systems. To be required they need:
 
-- the repairs of F-1382 merged, and no known failure left: `runs.spec.ts:334` when a run passes 10 000 iterations, and the 50 ms limit
+- no known failure left (the repairs of F-1382 reached main with pull request 96, whose two jobs were green): `runs.spec.ts:334` when a run passes 10 000 iterations, and the 50 ms limit
   of `run-control.spec.ts:145` on a hosted machine (F-1403);
 - ten runs in a row, green on both systems, on commits without a Studio defect. This number is proposed, not decided.
 
