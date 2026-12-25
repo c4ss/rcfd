@@ -59,7 +59,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1465](1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md) | F-1374 registration: which jet leaves the fan, free or along the wall | REGISTERED | 2026-12-24 | 1 | F-1374 | partial |
 | [1467](1467-f1376-registration-a-fan-sectors-steady-iteration-costs-less.md) | F-1376 registration: a fan sector's steady iteration costs less, with the same bits | REGISTERED | 2026-12-24 | 1 | F-1376 | done |
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 | F-1379 | done |
-| [1501](1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md) | F-1394 registration: the pressure rise of the small 120 mm fan with tvd_minmod, and the flow behind the blade | REGISTERED | 2026-12-24 | 1 | F-1394 | todo |
+| [1501](1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md) | F-1394 registration: the pressure rise of the small 120 mm fan with tvd_minmod, and the flow behind the blade | REGISTERED | 2026-12-24 | 1 | F-1394 | partial |
 | [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | done |
 | [1539](1539-f1419-registration-simplec-with-a-body-force-comes-to-rest.md) | F-1419 registration: simplec with a body force comes to rest | REGISTERED | 2026-12-25 | 1 | F-1419 | done |
 
@@ -1235,7 +1235,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1236](1236-f1219-registration-a-data-file-under-a-crate-selects-its-readers-and-a-pin-only-workflow-change-selects-no-rust-test.md) | F-1219 registration: a file under a crate that is no Rust source selects the binaries that read it, and a workflow change that only moves an action's pin selects no Rust test | REGISTERED | 2026-12-18 | 1 | F-1219 | done |
 | [1240](1240-f1196-registration-the-job-that-applies-merged-proposals.md) | F-1196 registration: the job that applies merged roadmap proposals on main | REGISTERED | 2026-12-18 | 1 | F-1196 | partial |
 | [1244](1244-f1239-registration-studio-flaky-tests.md) | F-1239 registration: the intermittently failing Studio Playwright tests | REGISTERED | 2026-12-20 | 10 | F-1239 | partial |
-| [1245](1245-f1240-registration-skip-check-on-real-reports.md) | F-1240 registration: the step "no test skipped but the registered ones" on real Playwright reports | REGISTERED | 2026-12-20 | 4 | F-1240 | partial |
+| [1245](1245-f1240-registration-skip-check-on-real-reports.md) | F-1240 registration: the step "no test skipped but the registered ones" on real Playwright reports | REGISTERED | 2026-12-20 | 4 | F-1240 | done |
 | [1246](1246-f1241-registration-studio-linux-docker-failing-tests.md) | F-1241 registration: the tests that fail in the workflow "Studio Linux test (Docker)" | REGISTERED | 2026-12-20 | 1 | F-1241 | partial |
 | [1247](1247-f1242-registration-the-two-stale-mutation-patches-and-the-check-that-every-patch-applies.md) | F-1242 registration: the two stale mutation patches and the check that every patch applies | REGISTERED | 2026-12-20 | 1 | F-1242 | done |
 | [1248](1248-f1243-registration-intermittent-d1b-and-t3.md) | F-1243 registration: the intermittent failures of test_gate_selection_f1186 d1b and analysis_setup_f1123 t3 | REGISTERED | 2026-12-20 | 2 | F-1243 | partial |
@@ -1274,7 +1274,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md) | F-1418 registration: a planted fault that Windows runners cannot judge is verified on Ubuntu | REGISTERED | 2026-12-24 | 1 | F-1418 | done |
 | [1545](1545-f1239-registration-a-following-panels-store-read-is-its-own.md) | F-1239 registration: a following panel's read of its store is its own | REGISTERED | 2026-12-25 | 1 | F-1239 | partial |
 
-## Records with no item in the file name (283)
+## Records with no item in the file name (284)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1556,8 +1556,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1222](1222-engine-e2-registration-port-flow-metrics.md) | candidate E2 of ADR 1220 registration: port-flow metrics (discharge and flow coefficients, tumble and swirl ratio) | REGISTERED | 2026-12-16 | 1 |  |
 | [1223](1223-engine-e3-registration-axisymmetric-valve-mesh.md) | Candidate E3 of ADR 1220 registration: an axisymmetric valve-port mesh generator (revolved sector with a rotationally cyclic pair) | REGISTERED | 2026-12-16 | 2 |  |
 | [1234](1234-flaky-tests-registration-three-tests-that-fail-at-random.md) | flaky tests registration: three tests that fail at random, each with its cause, a measured before and a measured after | REGISTERED | 2026-12-17 | 2 | F-1243 |
-| [1235](1235-ci-main-red-registration-script-self-tests-checkout-and-studio-skips.md) | CI main red registration: the script self-tests job's checkout, and the 15 skips of the Windows studio-web job | REGISTERED | 2026-12-17 | 1 |  |
+| [1235](1235-ci-main-red-registration-script-self-tests-checkout-and-studio-skips.md) | CI main red registration: the script self-tests job's checkout, and the 15 skips of the Windows studio-web job | REGISTERED | 2026-12-17 | 1 | F-1240 |
 | [1306](1306-approved-edits-registration-held-test-golden-and-description-edits.md) | registration: the held edits of existing tests, goldens and descriptions that the maintainer approved on 2026-12-22 (F-1070, F-1076, F-1111, F-1072, F-1075, F-1117, F-1247, F-1248, F-1067, F-565, F-1119) | REGISTERED | 2026-12-22 | 1 | F-565, F-1072, F-1075, F-1076, F-1111, F-1117 |
 | [1314](1314-approved-edits-registration-motion-keys-and-the-new-codes-in-the-tool-text.md) | registration: the held motion keys on the merged code, and VC261 to VC265 and CP007 in the tool text (F-1070, F-1067, F-1118, F-1074) | REGISTERED | 2026-12-22 | 1 | F-1067, F-1070, F-1253 |
 | [1320](1320-flaky-tests-registration-a-budget-test-and-a-starvation-test-that-fail-by-chance.md) | flaky tests registration: a budget test and a starvation test that fail by chance | REGISTERED | 2026-12-22 | 4 |  |
 | [1532](1532-the-studio-as-windows-claude-opens-record.md) | The Studio as windows that Claude opens, and the freeze of its hand-operated pages (record) | RECORDED | 2026-12-24 | 0 |  |
+| [1550](1550-registration-the-adr-index-may-be-behind-the-records.md) | registration: the ADR index may be behind the records, never wrong about them | REGISTERED | 2026-12-25 | 1 |  |
