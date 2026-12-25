@@ -87,3 +87,20 @@ The lead took back the leave to touch R3 of ADR 1544: that is an edit of an exis
 - **L3** (new, reported): existing tests that the change moves, from the survey L1 and the checks of the pull request. Expected: D1 only.
 - F-1411 stays partial until that patch is in, and is not proposed as done here.
 - **Decision** as above, but L2 is met only with D1 answered: until then F-1432 is not proposed as done.
+
+## Addendum 1: results (2026-12-25)
+
+Hosted run 51785267758, Windows, a gate branch on e02d5a7a5. One outer iteration.
+
+| Id | Limit | Measured | |
+| --- | --- | --- | --- |
+| R3 | `<= 1e-10`; control `>= 1e-6` | 1.20e-14; 4.39e-3 | met |
+| W1 | `<= 1e-10`; control `>= 1e-6` | 6.84e-13; 8.38e-2 | met |
+| W2 | `<= 1e-10`; control `>= 1e-6` | 2.69e-13; 2.98e-3 | met |
+| L1 | none by default | two tests build such a link, both of ADR 1544 and both with the key: R3 and D1. The 35 test files that name the implicit partner or `sector_as_annulus` ran, their ignored tests too, with the unit tests of `rcfd-fv`, `rcfd-turb` and `rcfd-api` | met |
+| L3 | reported | with the change D1 fails, no other test of those files that is not ignored does | D1 only |
+
+- The test of ADR 1544 R3 itself, still ignored on main, passes with the change: 1.20e-14 (1.52e-6 before).
+- D1 has 1.20e-14, 6.68e-15, 3.12e-15 and 3.69e-15 with 1, 2, 4 and 8 outer iterations, and its largest difference after one step is 5.14e-15, in cell 39: nothing is left of the lag it records.
+- Eleven other ignored tests failed in the survey, ten named known misses and `c_first_setup` of F-1279. None of them reached the assertion, so none has such a cell and the change does not reach them.
+- L2 and the mutation run in the checks of the pull request. L2 is open while D1 is red.
