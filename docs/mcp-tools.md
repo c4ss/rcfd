@@ -235,9 +235,9 @@ Every file the case names goes through the sandbox before anything is read or wr
 
 ## Project tools (`--project`)
 
-`rcfd-mcp --project <dir>` adds 49 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
+`rcfd-mcp --project <dir>` adds 51 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
 folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below) and
-`create_project`, so it lists 70. These numbers are those of the project golden
+`create_project`, so it lists 72. These numbers are those of the project golden
 `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and of `SESSION_ONLY` in `crates/rcfd-mcp/src/lib.rs`; the test
 `crates/rcfd-mcp/tests/doc_counts_f1021.rs` fails when they differ
 ([ADR 0934](adr/0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md)).
@@ -330,6 +330,8 @@ cfd\sites.toml` or `~/.config/rcfd/sites.toml`): `file`, `sites` [{`name`, `kind
 | `change_scene` | write_files | changes one named part of a window: `object` with `set` (merged; null takes a key away) or `remove`, or `camera`, or `place`: `changed` (the keys), `view`, `shown`. Nothing else changes; the camera stays unless it is given |
 | `close_window` | write_files | closes a window and keeps its scene: `closed`, `was_open`; 1004 for a window that the person has pinned |
 | `list_windows` | read | every window, open and closed: `name`, `open`, `pinned`, `place`, `scene`, `view`, `draw`, `changed`, `hash`; `limit`, `studios`. The same four from the command line: `rcfd project window-open`, `window-change`, `window-close`, `window-list`; the pin is the person's (`rcfd project window-pin`, no tool) |
+| `place_probe` | write_files | [ADR 1543](adr/1543-f1422-registration-probes-that-live-in-the-scene.md): puts a named probe into the scene of a window: `did` (`placed`, `changed`, `unchanged`, `removed`), `point`, `cell`, `run`, `field`, `unit`, `value`, `snapshot`, `step`, `time`, `state` (of the run), `monitor`?, `curve`?; arguments `window`, `probe`, a place (`at`, or `patch` with `side` or `near`), `field`, `run`, `monitor`, `curve`, `remove`, `reason`. Outside the mesh is 1003 with `possible` {`nearest`, `distance`}. `rcfd project window-probe` |
+| `sample_field` | read | the stored values of a field at `points` or along a `line`, or of the probes of a `window`: `samples` [{`point`, `cell`, `value`, `s`?, `nearest`?, `history`?}] (or `probes` by name), `unit`, `snapshot`, `step`, `time`, `state`, `outside`. `history: true` adds {`x` (`time` or `step`), `step`, `time`, `value`, `of`} up to that snapshot. `rcfd project sample` |
 
 A window's scene (version 1; checked by `crates/rcfd-workspace/src/windows.rs`, kept in `.rcfd/windows/<name>.json`) is
 `{version: 1, run, objects: {<name>: {show, ...}}, camera?}`. An object has `show`, and `run`?, `field`?, `range`? [low,
@@ -338,6 +340,12 @@ high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut`
 `change_scene` {`window`, `object`, `set`: {`run`, `field`}}. `camera` is `{frame?, from?}` or `{eye, target, up?}`. An
 error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
 `below`}, of what would be taken.
+
+A probe is kept beside the scene, in `probes` of the window's file, without its value; a window opened by `curve` has
+`curve: {of}` and shows the values over time of all probes of that window. `list_windows` gives `draw` and the values of
+the newest snapshot of each run, so they go on while a run computes; an object that cannot be made from it keeps the last
+one it could be made from, with `behind` {`snapshot`, `reason`}. `read_feed` has `grown`, the runs whose field store
+changed since the last answer, when there are any.
 
 The view specification of `show_view` (`rcfd-view`, version 1; checked by `crates/rcfd-workspace/src/view.rs`) is
 `{version: 1, title?, layout?: {columns}, panels}`: `title` 1 to 200 characters, `columns` 1 to 4 (default the smaller of

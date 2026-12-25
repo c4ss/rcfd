@@ -35,7 +35,7 @@ export const PROJECT_ANSWER_CHANNEL = 'studio.project-answer';
  * run-control server: BUDGETS_WRITE_TOOL). `hash_project_file` (F-828, ADR 0734 P4): the hash of the mesh a run names
  * now, against its run.json mesh_hash. `list_trash` (ADR 0736): the project trash. `read_view` (F-976, ADR 0805): the
  * view a client asked the canvas to show (show_view). */
-export const PROJECT_TOOLS = ['project_info', 'list_runs', 'list_meshes', 'read_feed', 'run_status', 'read_residuals', 'read_project_file', 'compare_runs', 'runner_config', 'hash_project_file', 'list_trash', 'read_view', 'list_windows'] as const;
+export const PROJECT_TOOLS = ['project_info', 'list_runs', 'list_meshes', 'read_feed', 'run_status', 'read_residuals', 'read_project_file', 'compare_runs', 'runner_config', 'hash_project_file', 'list_trash', 'read_view', 'list_windows', 'sample_field'] as const;
 export type ProjectTool = (typeof PROJECT_TOOLS)[number];
 
 /** F-837 (ADR 0733): the one write tool of the runner's budgets, called on the run-control server only. */

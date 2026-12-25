@@ -208,6 +208,11 @@ COMMANDS:
     project window-list <dir>  the windows, open and closed, with scene, camera and pin (JSON)
     project window-pin <dir> <window> [--off] [--reason <text>]
                                pin an open window, so that no tool closes it, or take the pin off (JSON)
+    project window-probe <dir> <window> <probe> (--set <json|file> | --remove) [--reason <text>]
+                               put a named probe into a window's scene: {field, at: [x, y, z]} or
+                               {field, patch, side | near}, with monitor and curve (JSON)
+    project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
+                               the stored values of a field at places, along a line or of a window's probes (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

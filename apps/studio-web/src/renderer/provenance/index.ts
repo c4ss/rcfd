@@ -2,5 +2,5 @@
 export { Provenance, Traced, triggerName } from './Provenance.js';
 export { openMember, openTrigger } from './registry.js';
 export type { ProvenanceProps, ProvenanceSubject, TracedProps } from './Provenance.js';
-export { budgetInUse, budgetValue, cellValue, countValue, counterValue, domainValue, homeCount, legendTick, reportValue, residualValue, scaleBarValue, seriesValue, sessionIterationValue, sessionSeriesValue, settingValue, snapshotFactValue, statusValue } from './sources.js';
+export { budgetInUse, budgetValue, cellValue, countValue, counterValue, domainValue, homeCount, legendTick, probeValue, reportValue, residualValue, scaleBarValue, seriesValue, sessionIterationValue, sessionSeriesValue, settingValue, snapshotFactValue, statusValue } from './sources.js';
 export type { LegendRange, StopFacts } from './sources.js';
