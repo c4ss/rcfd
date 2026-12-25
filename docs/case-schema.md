@@ -1934,8 +1934,8 @@ Rotationally periodic patches on the compressible solver (F-1424, ADR 1540): a r
 runs, with and without an `mrf` zone or a mixing plane. Its patches keep `compressible_bc = "auto"`.
 
 * With `reconstruction = "first_order"` one passage gives the full circle cell by cell. A limited reconstruction acts on the
-  Cartesian velocity components, so there this holds for passages of 90 and 180 degrees only; at another angle the two differ
-  by the order of the truncation error, as the passages of the circle differ among themselves.
+  Cartesian velocity components, so there this holds for passages of 90 and 180 degrees only; at another angle the two
+  differ, as the passages of the circle differ among themselves; the size of that in a real row is not measured.
 * The two sides of a mixing plane must cover the same angle, as their band areas are compared.
 * Values at open patches (`velocity_value`, `flow_direction`, a far field) are taken as given: one that is not along the axis does
   not repeat from passage to passage. This is not checked.

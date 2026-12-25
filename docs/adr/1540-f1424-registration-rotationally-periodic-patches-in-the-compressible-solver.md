@@ -109,3 +109,55 @@ Both runs met every row of the two new test files. Their output shows that C1 an
 | C5 the same runs: the state of the passage after the first 10 steps is off the stream by | `>= 1e-2` | control of C4: ten thousand million times its limit | 1e-1 | 10 | code verification (negative control) |
 
 No code of the solver changes. The decision rule stays, with C4 and C5 among its rows.
+
+## Addendum 1 (2026-12-25): results
+
+Hosted, Windows, release. Run 51708263010 (`gate.yml`, `only`) gave the verdicts of the two new test files; run 51708352800, the same code on a gate branch, printed the numbers and ran the mutations; run 51712563268 gave C4 and C5 and printed the library numbers again, with the same digits.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| U1 | `<= 1e-12` | 3.4e-15 at most (no zone, zone; first order, van Leer) | yes |
+| S1 | `<= 1e-12` | 6.1e-15 | yes |
+| S2 | `<= 1e-12` | mass 2.2e-16, energy 2.2e-16 | yes |
+| C1 | `<= 1e-12` | HLLC 4.7e-15, Roe 4.4e-15, Rusanov 1.9e-15, AUSM+ 5.3e-15 | yes, on a state close to the stream (amendment 1) |
+| C2 | `<= 1e-12` | zone 3.1e-15, no zone 2.1e-15 | yes, likewise |
+| C3 | `>= 1e-10` | 2.4e-6 among the copies; passage against circle 3.6e-6 | yes |
+| C4 | `<= 1e-12` | 5.7e-15 at most over six set-ups | yes |
+| C5 | `>= 1e-2` | 1.2e-2 (Rusanov) to 2.1e-1 | yes |
+| A1 | `<= 1e-12` | 3.7e-15 at most | yes |
+| P1 | converged; `<= 1e-10` | 3145 and 3146 steps; mass 1.85e-12, total enthalpy 1.94e-12, normal 6.9e-13, angular 1.47e-12, radial 1.2e-14 | yes |
+| P2 | `<= 1e-10` | 1.1e-13 | yes |
+| P3 | `<= 1e-10` | 4.9e-12 | yes |
+| P4 | converged; `<= 1e-10` | 3155 and 3155 steps; fluxes 9.2e-15, rothalpy 3.3e-15, cells 2.2e-14 | yes |
+| P5 | `<= 1e-3` | 3.50e-4 | yes |
+| P6 | `>= 1e-2` | 2.65e-2 | yes |
+| M1 | `<= 1e-12` | 2.3e-16 (15.3 kg/s through the seams of the row) | yes |
+| R1 | each at its path | 11 of 11 | yes |
+| X1 | an error each | 17 of 17 | yes |
+| K1, Y | pass | run by the checks of the pull request | see there |
+| Z | clean | rustfmt, clippy, every tracked mutation patch applies, proposal check, `process_report.py --check` | yes |
+
+Mutations, each caught by the named test for its own reason: MU1 by C1 (5.1e-7), MU2 by C1 (1.2), MU3 by C2 (3.6e-9), MU4 by U1 (1.4).
+
+What this shows and what it does not:
+
+- P1 to P3 are larger than P4 because the passage stopped one step before its circle, by the stopping rule at 1e-12.
+- One passage (P1) is compared with a circle that has 54 cells downstream; the circle of ADR 1531 with 60 is compared with three passages (P4). The row itself is the same in both.
+- C3 is measured after the waves have left. It proves that a limited circle does not repeat itself at 20 degrees; it does not measure how far a limited passage is from its circle in a real flow.
+- Not run: the workspace suite, the full gate, the Studio tests.
+
+Existing tests, goldens and mutation patches edited: none. New schema keys: none.
+
+Size (actual): done; 0 further registrations, 1 amendment; 0; 1; about 300000.
+
+Decision by the registered rule: **done**, once K1 and Y are green in the checks of the pull request.
+
+## Open questions for the maintainer
+
+Q1. Should the limiter act on velocity components that turn with the frame, so that one passage is the circle at every angle with `tvd_*` reconstruction too? (a) Leave it: the difference is an error of the scheme that the circle has as well. (b) A new item with an opt-in key, as it would change results by default. Recommendation: (a) until a limited run of a real row shows a difference that matters.
+
+## For the lead: roadmap entries
+
+> Status of F-1424: done.
+
+> Note: `docs/roadmap/proposals/1540-F-1424.json`.
