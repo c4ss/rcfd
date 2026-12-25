@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test restart_boundary_pressure_f1317 p1_b1_the_pressures_that_the_file_holds
+diff --git a/crates/rcfd-api/src/sim/restart.rs b/crates/rcfd-api/src/sim/restart.rs
+index b6b36e334..90d142631 100644
+--- a/crates/rcfd-api/src/sim/restart.rs
++++ b/crates/rcfd-api/src/sim/restart.rs
+@@ -471,7 +471,9 @@ impl Simulation {
+                 _ => {}
+             }
+         }
+-        self.show_boundary_pressure();
++        if false {
++            self.show_boundary_pressure();
++        }
+         if !file.missing.is_empty() {
+             self.landing_warnings.push(json!({
+                 "kind": "restart_state_missing",
