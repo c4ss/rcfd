@@ -87,3 +87,20 @@ Cavitation half against full (its source reads the cell's own pressure only); wa
 Nothing above is changed. The limits of F1 and N2 are in ADR 1529, table of its Addendum 1, rows P2 (`<= 1e-14`) and P3 (`>= 1e-6`). The bytes of the reading list are 122808; the size line above has a wrong sum. The fourth mutation, MD, is committed as a patch as well.
 
 The thin wedge that runs away with closed planes (ADR 1529): table 4 of that file, in its Amendment 1, row B.
+
+## Amendment 2 (2026-12-25): the first run; H2's set-up; where G1's speed comes from
+
+Hosted run 51707997120, `windows-latest`, commit 1c3dcd2b2 of this branch. Nothing above is changed and no limit moves. Every row of the new test file is met but two.
+
+**H2 measured nothing**: the drop did not move at all. On the straight sides of a square the height-function curvature is zero, and a corner cell without a column takes the mean of its neighbours, zero too. The set-up is defective. The old test stays as an ignored record. In its place, with the same limit: **H2a**, a round drop of radius 0.21 with the default curvature, driven by the errors of its sampled fraction; **H2b**, the square drop with `curvature = "csf"`. Both must move (largest speed above 1e-6, as registered in the test).
+
+**G1 is missed when turned**: 2.4e-5 against 1e-8; upright 1.8e-14. Nothing else in that run points to the planes: H4 has an oblique plane and gravity and agrees to 4e-13. Before a verdict, the same pool is run in these variants, printed at steps 1, 2, 5, 10, 20 and 50, no limit, by a file on the gate branch only:
+
+| Row | Change |
+| --- | --- |
+| GW | no-slip walls in place of the planes, which a case may have today |
+| GO | the planes, both switches set back |
+| GT | the planes, `pressure_rel_tol` 1e-14 and `momentum_rel_tol` 1e-14 |
+| GR | the planes, `reference_point` on the interface |
+
+Reading: if GW has a speed of the same size, the planes are not its cause, and G1 is a property of the solver on a turned mesh. If GT or GR removes it, that names it as the pressure solve's tolerance or the size of the head. Whatever they show, G1 stays missed at its limit and set-up.

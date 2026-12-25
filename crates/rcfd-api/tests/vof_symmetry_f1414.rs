@@ -417,6 +417,24 @@ fn h1_drift_flux_and_evaporation() {
 }
 
 #[test]
+fn h2a_h2b_a_quarter_of_a_drop_between_two_planes() {
+    let round = Flow {
+        initial: "shape = \"sphere\"\ncentre = [0.5, 0.5, 0.015625]\nradius = 0.21\n".into(),
+        up: None,
+        ..Flow::bubble()
+    };
+    check("H2a", &round, [true, true, false]);
+    let square = Flow {
+        initial: "shape = \"box\"\nbox_min = [0.29, 0.29, -1.0]\nbox_max = [0.71, 0.71, 1.0]\n".into(),
+        up: None,
+        keys: "curvature = \"csf\"\n",
+        ..Flow::bubble()
+    };
+    check("H2b", &square, [true, true, false]);
+}
+
+#[test]
+#[ignore = "record of ADR 1538 amendment 2: the square drop with height functions has no curvature anywhere and stays at rest"]
 fn h2_a_quarter_of_a_drop_between_two_planes() {
     let drop = Flow {
         initial: "shape = \"box\"\nbox_min = [0.29, 0.29, -1.0]\nbox_max = [0.71, 0.71, 1.0]\n".into(),
