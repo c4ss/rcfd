@@ -37,7 +37,7 @@ import {
   type TrashOutcome,
   type TrashWhat,
 } from '../../shared/project.js';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { RpcError } from '../service/rpc.js';
 import { RunControl, settle, type ControlDeps } from './control.js';
@@ -53,6 +53,9 @@ const PAGE = 100;
 
 /** Run details read between two pushes of the view while many are read (the first read of a large project). */
 const DETAIL_BATCH = 25;
+
+/** The files of a run folder that the engine's `list_runs` reads. */
+const RUN_FILES = ['run.json', 'status.json', 'metrics.json'];
 
 /** What a pass of `refresh` reads: the run details only, the run list (and details), or every list (and details). */
 type ReadKind = 0 | 1 | 2;
@@ -268,6 +271,16 @@ const TRASH_KEYS: Readonly<Record<TrashWhat, readonly string[]>> = {
   empty: ['tokens', 'older_than_days', 'reason'],
 };
 
+/** A file's size and time as one word; `-` when it is not there or cannot be asked for. */
+function fileMark(file: string): string {
+  try {
+    const s = statSync(file);
+    return `${s.size}:${s.mtimeMs}`;
+  } catch {
+    return '-';
+  }
+}
+
 export class ProjectSession {
   private server: ProjectServerLike;
   private cursor = 0;
@@ -286,6 +299,8 @@ export class ProjectSession {
   private boostUntil = 0;
   private polling = false;
   private slowTimers = new Set<NodeJS.Timeout>();
+  /** F-1239 (ADR 1551): the runs that could not be read, by path, with their files' sizes and times before the last attempt. */
+  private unreadRuns = new Map<string, string>();
   /** F-848: the remote runs' link state (null: not followed). */
   private readonly sites: RunSitesLike | null;
   view: ProjectView;
@@ -406,6 +421,8 @@ export class ProjectSession {
         if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'));
         this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
         await this.refresh();
+      } else if (this.unreadRunsChanged()) {
+        await this.refresh();
       } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
         // F-806: the feed reports state changes, not progress; an active run's step is read from its status.json
         await this.read(RUNS);
@@ -512,6 +529,19 @@ export class ProjectSession {
   /** Reads the lists again (coalesced: a request during a read makes one more read after it). */
   refresh(): Promise<void> {
     return this.read(FULL);
+  }
+
+  /**
+   * F-1239 (ADR 1551): whether a run the last list could not read may be readable now: one of its files has another size
+   * or time than before the last attempt. The feed tells of a run by its events only, so a folder that was read while
+   * it was still being copied has no later entry. A run seen here for the first time is tried once more.
+   */
+  private unreadRunsChanged(): boolean {
+    const now = new Map<string, string>();
+    for (const { path } of this.view.skippedRuns) now.set(path, RUN_FILES.map((f) => fileMark(join(this.folder, path, f))).join(' '));
+    const changed = [...now].some(([path, mark]) => this.unreadRuns.get(path) !== mark);
+    this.unreadRuns = now;
+    return changed;
   }
 
   /** Whether a listed run is queued, running or paused (as last read, by its detail when that is newer). */
