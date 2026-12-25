@@ -13109,8 +13109,8 @@
     ],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run, and no limit here is amended after the first run: a missed limit makes the item partial. Scope: every test that failed on main's CI or in a push check between 2026-12-15 and 2026-12-20 without a product change (at least canvas-f1150:167, canvas-f1151:193, quiet-f995:371, run-control:268 and :372, runs:231 G7, responsiveness:260, runner-lifetime:259 and :240, a11y:299, :326, :403 and :427, commands:156, provenance:252, claude-code:193), plus any test that fails during this work. (1) Each has a cause named in the code from a trace or log and is made to fail on demand, or at a measured rate over at least 50 runs, before the fix; a test with no reproduced cause is not fixed. (2) After the fixes each such test passes 200 of 200 runs alone (repeat-each) with retries 0, 100 of them under a registered CPU load of at least 80 %. (3) The whole packaged suite passes 30 of 30 consecutive local runs with retries 0 and no test reported flaky, CPU load and free RAM recorded beside each. (4) The studio-web job passes on ubuntu-24.04 and on windows-latest in 10 of 10 hosted runs of one commit, re-runs counted as failures. No assertion is weakened, no test skipped, removed, marked fixme or given retries, no timeout raised and no budget of a timing spec widened; a cause in the product is fixed in the product. Every edit of an existing test is its own commit listed for the maintainer. There is no registered-record route: a test that stays unstable leaves the item partial with its measured failure rate.",
-    "gap": "Missing: causes and fixes for run-control:268/:324/:372, responsiveness:260, a11y:299/:326/:403/:427, provenance:252/:379, claude-code:177/:193, provenance-stall-f1000:66, structural-run-f990:146, canvas-f1239:122; landing of efa5a87d0 and 8f614715f; canvas-f1151:193 lines 260-264 (own race, text in ADR 1545 awaits the maintainer); 200/200 of canvas-f1150:167, canvas-f1151:193, runs:231; 30/30 local suites and 10/10 hosted runs on both systems.",
-    "note": "ADR 1244, 2026-12-20, partial: three product fixes (rcfd-runner's ensure waits for runner.json; a following panel keeps press and focus on the shown view across swaps; the command palette's field takes the focus in the key's task) and two existing-test edits awaiting the maintainer (quiet-f995 window not transparent on Linux; runs G7 polled every 20 ms); runner-lifetime:240 and :259 and the commands file pass 200 of 200 alone, canvas-f1150:167 73 of 100 under load, canvas-f1151:193 94 of 100, and the studio-web job on 33875833b was green in 0 of 10 hosted ubuntu runs and 2 of 10 windows runs. Text corrected 2026-12-22: the two test edits are approved and in (the maintainer's answer of 2026-12-22, decisions 18 and 19; for runs.spec.ts then replaced by the window in time, second list, 3; ADR 1289). ADR 1289's fix of the canvas panels replaces 99c0efc74, which still lost 4 of 600 clicks. The other two product fixes of ADR 1244 are on its branch, not on main. THIRD_PARTY_LICENSES.md was regenerated (6939afdab). ADR 1545, 2026-12-25, partial: canvas-f1151:193 failed in two ways after ADR 1289. A finished run's panel could stay behind the last snapshot, because panels of one run named their store reads alike and cancelled each other's; each read now has its own name (new test fails 3 of 3 without it; not seen to arise by itself in 1560 panels on the base). The other is the test's own race; a text that passes 40 of 40 awaits the maintainer."
+    "gap": "Missing: causes for canvas-f1008:162 (1 of 280 jobs, no trace) and, on frozen pages, run-control:268/:324/:372, responsiveness:260, a11y:299/:326/:403/:427, provenance:252/:379; claude-code:177, provenance-stall-f1000:66, structural-run-f990:146; landing of 8f614715f (command palette); test texts of ADR 1545 (canvas-f1151) and ADR 1551 (claude-code:228-230) await the maintainer; 200/200 of the repaired tests; 30/30 local suites and 10/10 hosted runs on both systems.",
+    "note": "ADR 1244, 2026-12-20, partial: three product fixes (rcfd-runner's ensure waits for runner.json; a following panel keeps press and focus on the shown view across swaps; the command palette's field takes the focus in the key's task) and two existing-test edits awaiting the maintainer (quiet-f995 window not transparent on Linux; runs G7 polled every 20 ms); runner-lifetime:240 and :259 and the commands file pass 200 of 200 alone, canvas-f1150:167 73 of 100 under load, canvas-f1151:193 94 of 100, and the studio-web job on 33875833b was green in 0 of 10 hosted ubuntu runs and 2 of 10 windows runs. Text corrected 2026-12-22: the two test edits are approved and in (the maintainer's answer of 2026-12-22, decisions 18 and 19; for runs.spec.ts then replaced by the window in time, second list, 3; ADR 1289). ADR 1289's fix of the canvas panels replaces 99c0efc74, which still lost 4 of 600 clicks. The other two product fixes of ADR 1244 are on its branch, not on main. THIRD_PARTY_LICENSES.md was regenerated (6939afdab). ADR 1545, 2026-12-25, partial: canvas-f1151:193 failed in two ways after ADR 1289. A finished run's panel could stay behind the last snapshot, because panels of one run named their store reads alike and cancelled each other's; each read now has its own name (new test fails 3 of 3 without it; not seen to arise by itself in 1560 panels on the base). The other is the test's own race; a text that passes 40 of 40 awaits the maintainer. ADR 1551, 2026-12-25, partial: in 284 hosted Studio jobs since 2026-12-20 every failing test of the staying parts has a named cause but canvas-f1008:162. project:155 was a defect: a run folder read while it was being copied stayed an issue, as the feed tells of a run by its events only; it is read again now (listed 118 to 241 ms after the write; the new tests fail on the base). claude-code:193 is the test's own race; its new text awaits the maintainer."
   },
   {
     "id": "F-1240",
@@ -14893,8 +14893,10 @@
     "deps": [
       "F-1397"
     ],
-    "status": "todo",
-    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key gives the periodic faces the scheme and the gradient correction of an internal face (coupled_non_orth, coupled_convection) in transient piso and pimple runs on a mesh at rest; absent, bits and hashes stay. With it and solver.periodic_ddt_correction a box flow with linear_upwind cannot show where the seam is, on a translational and on a rotational pair, to a limit registered beforehand; a case that does not read it gives a located error."
+    "status": "partial",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. An optional key gives the periodic faces the scheme and the gradient correction of an internal face (coupled_non_orth, coupled_convection) in transient piso and pimple runs on a mesh at rest; absent, bits and hashes stay. With it and solver.periodic_ddt_correction a box flow with linear_upwind cannot show where the seam is, on a translational and on a rotational pair, to a limit registered beforehand; a case that does not read it gives a located error.",
+    "gap": "The registered row R3, a quarter box that reaches its axis, misses its limit: 1.5e-6 against 1e-10 with one outer iteration; the row with a hole was registered after that miss and does not replace it. The agent proposed done, the lead ruled partial. Not covered: turbulence quantities, temperature and scalars at the seam, limited schemes on a rotational pair, seams with different meshes on the two sides.",
+    "note": "ADR 1544, 2026-12-25, partial: the key solver.periodic_scheme = \"internal\", absent = today's bits and hashes. It gives the periodic faces the momentum scheme, the gradients and the non-orthogonal correction of an internal face. With solver.periodic_ddt_correction the seam cannot be seen with linear_upwind and quick: box 3.2e-14 (0.005 to 0.020 without the new key), sheared box 5.1e-15, 60 degree sector against the annulus and cut elsewhere 5.2e-14, quarter of a box with a hole 4.7e-15. Missed: a quarter box that reaches its axis, 1.5e-6 against 1e-10 with one outer iteration, because the cell at the axis is its own partner and keeps the lagged velocity; 2.6e-14 with 8. Every case that does not read the key, a mesh without a periodic pair included, gives an error at the key."
   },
   {
     "id": "F-1412",
@@ -14969,8 +14971,10 @@
     "deps": [
       "F-1396"
     ],
-    "status": "todo",
-    "acceptance": "An opt-in setting of the Spalart-Allmaras wall mode auto passes continuously between the transport equation and the value of Spalding's law over a band of y+; the default keeps its bits. The channel of ADR 1530 shows no step at any y+ from 1 to 30 (relative change of the wall-cell nuTilde at most 1e-4 for a change of y+ by 2e-6). The case SA-a15 of ADR 0760 with it meets the residual targets of 1e-6 within 8000 iterations, and its lift is within 1e-3 of 1.4932. The flat plate of ADR 1476 with first cells between y+ 1 and 30 is run with both settings and reported. Every limit not stated here is registered in the ADR before the run."
+    "status": "partial",
+    "acceptance": "An opt-in setting of the Spalart-Allmaras wall mode auto passes continuously between the transport equation and the value of Spalding's law over a band of y+; the default keeps its bits. The channel of ADR 1530 shows no step at any y+ from 1 to 30 (relative change of the wall-cell nuTilde at most 1e-4 for a change of y+ by 2e-6). The case SA-a15 of ADR 0760 with it meets the residual targets of 1e-6 within 8000 iterations, and its lift is within 1e-3 of 1.4932. The flat plate of ADR 1476 with first cells between y+ 1 and 30 is run with both settings and reported. Every limit not stated here is registered in the ADR before the run.",
+    "gap": "SA-a15 with the default sa.destruction = \"lagged\" stays at a nuTilde residual of 3.0e-3 after 8000 iterations (limit 1e-6), its lift within 2.4e-5: a cycle of two iterations of the lagged destruction in a wall cell at y+ 8.9, not the step. relax 0.35 or newton ends it. The error of the wall friction with the first cell in the buffer layer, up to 20 % at y+ 6, is the same with both settings. One angle and one mesh.",
+    "note": "ADR 1541, 2026-12-25, partial: turbulence.sa.wall_switch = \"blend\" (default step, same bits) ties the wall cell to the value of Spalding's law over y+ 5 to 30, weighed by the turbulent share of the stress that the law gives. The channel has no step from y+ 1 to 30 (1.87e-5 over a pair, limit 1e-4). SA-a15 with sa.destruction = \"newton\" converges in 1163 iterations where it stalled before, lift 1.493224. With the default lagged it does not converge. The flat plate at 13 y+ from 1 to 30: the wall friction with both settings is equal within 0.5 points. Hosted run 51736967213."
   },
   {
     "id": "F-1421",
@@ -15087,5 +15091,35 @@
     ],
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run, the time step, the length and the cost included. The case of ADR 1501 (small 120 mm fan, design point, short duct, radial_equilibrium_outlet, tvd_minmod) is run in time on the mesh of 138168 cells from both of its flows, the one that fills the duct and the jet at the hub. A run ends when the means of static rise and torque over the last flow-through times stand still within a registered limit, or at a registered length; then it is said that it does not stand still. For each start it is stated which flow stands at the end, by the mean radius of the flow at 90 mm as in ADR 1501, with mean and range of static rise, total rise and torque. If both starts end in one flow, its mean static rise is given with the change at half the time step, limit registered; if not, both are given and it is said that the case has no single pressure rise. The run on 460323 cells follows only if its cost is estimated first and the coarser mesh gives one flow. The page on fan flow gets the result. No validation: no measured data of this fan exist."
+  },
+  {
+    "id": "F-1432",
+    "title": "The cell of a sector at its axis takes its own turned velocity at the new level",
+    "phase": 9,
+    "deps": [
+      "F-1411"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With solver.periodic_partner = \"implicit\" a cell whose two periodic faces are partners of each other has its turned velocity in the matrix, not from the last iterate. The quarter box of ADR 1544 R3 equals the whole box to 1e-10 with one outer iteration (1.5e-6 now). Meshes without such a cell keep their bits."
+  },
+  {
+    "id": "F-1433",
+    "title": "The scheme of an internal face for turbulence quantities, temperature and scalars at periodic faces on a mesh at rest",
+    "phase": 9,
+    "deps": [
+      "F-1411"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With solver.periodic_scheme = \"internal\" the convection of k and omega of k_omega_sst, the temperature and the scalars takes the scheme's own value and gradient at periodic faces on a mesh at rest. With a convection scheme that uses a gradient, a box flow started half a box further and a sector against the full annulus differ by at most 1e-8 of each quantity's largest value. A quantity that does not take it gives a located error or is named on the case schema page; absent, bits and hashes stay."
+  },
+  {
+    "id": "F-1434",
+    "title": "SA: newton as the default linearisation of the destruction",
+    "phase": 3,
+    "deps": [
+      "F-1420"
+    ],
+    "status": "todo",
+    "acceptance": "The committed steady Spalart-Allmaras cases and SA-a15 of ADR 0760 with turbulence.sa.wall_switch = \"blend\" are run with sa.destruction = \"lagged\" and \"newton\"; iterations to the residual targets, runs that do not converge and the change of every reported force are tabled. Where both converge the forces agree within a limit registered before the run. The table ends in a recommendation to the maintainer on the default; the default itself is not changed by this item."
   }
 ]
