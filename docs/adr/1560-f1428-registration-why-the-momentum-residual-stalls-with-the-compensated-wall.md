@@ -43,7 +43,7 @@ All runs: the G5 case with the key, 3000 iterations, on the sector unless stated
 
 | Id | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
-| T1 | the stall is reproduced: `res_u` of the sector with the key after 3000 iterations | `>= 1e-8` | ADR 1539 | 4e-7 | 40 | negative control |
+| T1 | negative control: the stall is reproduced: `res_u` of the sector with the key after 3000 iterations | `>= 1e-8` | ADR 1539 | 4e-7 | 40 | code verification |
 | T2 | control that removes only the named cause: the sector with the key converges | `res_u <= 1e-10`, `res_p <= 1e-9` within 3000 iterations | acceptance of F-1428 | 600 iterations | 5 | code verification |
 | T3 | T2's velocity against the sector with `simple`, over `Omega r_out` | `<= 1e-8` | tolerances.md, two routes | 1e-10 | 100 | code verification |
 | B1 | every run without the key; `baseline_hashes`, `simplec_wall_force_f1419` (both), `revolved_sector_w45b` | pass, unedited | rule 3 | pass | exact | unchanged default output |
