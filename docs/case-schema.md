@@ -1595,7 +1595,7 @@ normal, `h` the cell size, `1 - r` about 0.5. A fluid at rest then never comes t
 
 With `true` the wall pressure balances the whole force and the converged flow is that of `simple` with the same `alpha_u`. The key does nothing without a body force, with a force along the walls, with `simple`, or with a `rotating_frame`, `acceleration`,
 `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. Where the force varies across the wall cells, `simple` and this key keep a smaller error of their own; `solver.pressure_interpolation = "body_force_weighted"` beside the key
-removes it. Alone, that setting is no substitute.
+removes it. Alone, that setting is no substitute. The key can take more iterations, and with a residual target far below the default it may not converge: in one rotating sector the momentum residual stood at 3e-7 (ADR 1539).
 
 ### A steady scalar or temperature that nothing fixes (F-1330, ADR 1401)
 
