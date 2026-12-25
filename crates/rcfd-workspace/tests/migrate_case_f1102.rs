@@ -7,7 +7,7 @@
 use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::sim::Simulation;
-use rcfd_api::solid_case::{run_solid_case_any, SolidCase};
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase};
 use rcfd_io::native_mesh::{mesh_differences, read_file, solid_differences};
 use rcfd_project::Project;
 use rcfd_workspace::build::migrate::{translate, Source, FAMILIES};
@@ -83,10 +83,14 @@ fn refusal(r: Result<Value, RpcError>) -> (i64, String, String) {
 
 /// `text` translated by the library onto the file `../meshes/t.rcfdmesh`.
 fn planned(text: &str, is_json: bool) -> String {
+    planned_of(text, is_json, false)
+}
+
+fn planned_of(text: &str, is_json: bool, solid: bool) -> String {
     let src = Source {
         text,
         is_json,
-        solid: false,
+        solid,
         base: &std::env::temp_dir(),
         sandbox: None,
         max_cells: usize::MAX,
@@ -315,12 +319,16 @@ fn run_flow(path: &Path) -> Result<(usize, u64), Vec<String>> {
 /// The output files of a solid run (a JSON report without its list of output paths), or its diagnostics.
 fn run_solid(path: &Path, out: &Path) -> Result<Files, Vec<String>> {
     std::fs::create_dir_all(out).unwrap();
-    run_solid_case_any(path, Some(out)).map_err(|d| {
+    let run = run_solid_case_any(path, Some(out)).map_err(|d| {
         d.into_iter()
             .map(|d| format!("{}: {}", d.path, d.message))
             .collect::<Vec<_>>()
     })?;
     let mut files = snapshot(out);
+    if let (true, CaseRun::Solid(r)) = (files.is_empty(), &run) {
+        // a case that switches its files off: the report it returns
+        files.insert("returned report".into(), serde_json::to_vec(&r.report).unwrap());
+    }
     for bytes in files.values_mut() {
         if let Ok(Value::Object(mut m)) = serde_json::from_slice(bytes) {
             m.remove("outputs");
@@ -335,7 +343,7 @@ fn run_solid(path: &Path, out: &Path) -> Result<Files, Vec<String>> {
 fn same_runs(tag: &str, solid: bool, keep: impl Fn(&str) -> bool) -> usize {
     let t = Instant::now();
     let (root, ws) = setup(tag);
-    let (mut n, mut bad) = (0, Vec::new());
+    let (mut n, mut ran, mut bad) = (0, 0, Vec::new());
     for (i, k) in inventory(solid).into_iter().filter(|k| keep(&k.src)).enumerate() {
         // the case with the files beside it, in a folder of its own
         let dir = root.join(format!("cases/c{i}"));
@@ -365,17 +373,18 @@ fn same_runs(tag: &str, solid: bool, keep: impl Fn(&str) -> bool) -> usize {
             only_cut(&k.text, &text, &removed)
         };
         let kept = std::fs::read(&old).unwrap() == k.text.as_bytes();
-        let (same, what) = if solid {
+        let (same, runs, what) = if solid {
             let (a, b) = (
                 run_solid(&old, &root.join(format!("runs-a{i}"))),
                 run_solid(&new, &root.join(format!("runs-b{i}"))),
             );
             let what = a.as_ref().map(|f| f.keys().cloned().collect::<Vec<_>>());
-            (a == b, format!("{what:?}"))
+            (a == b, a.is_ok(), format!("{what:?}"))
         } else {
             let (a, b) = (run_flow(&old), run_flow(&new));
-            (a == b, format!("{a:x?} and {b:x?}"))
+            (a == b, a.is_ok(), format!("{a:x?} and {b:x?}"))
         };
+        ran += usize::from(runs);
         let ok = same && kept && cut.is_ok();
         println!(
             "{} ({}): {what}, text {cut:?}, original kept {kept}: {}",
@@ -388,7 +397,7 @@ fn same_runs(tag: &str, solid: bool, keep: impl Fn(&str) -> bool) -> usize {
         }
     }
     println!(
-        "{tag}: {n} cases, {} differ, {:.1} s",
+        "{tag}: {n} cases, {ran} of them run, {} differ, {:.1} s",
         bad.len(),
         t.elapsed().as_secs_f64()
     );
@@ -421,8 +430,13 @@ fn c3_every_solid_case_file_runs_with_the_bits_of_the_original_heavy() {
 }
 
 #[test]
-fn c3_fast_three_solid_case_files_run_with_the_bits_of_the_original() {
-    let files = ["bar_hex8.toml", "rotating_bar.toml", "cantilever_tet10.toml"];
+fn c3_fast_four_solid_case_files_run_with_the_bits_of_the_original() {
+    let files = [
+        "bar_hex8.toml",
+        "rotating_bar.toml",
+        "cantilever_tet10.toml",
+        "visco_relaxation_cube.toml",
+    ];
     let n = same_runs("c3f", true, |s| files.iter().any(|f| s.ends_with(&format!("/{f}"))));
     assert!(n >= files.len(), "{n}");
 }
@@ -572,9 +586,7 @@ physics.nu = 1.0e-2   # as written
 generator = "box_2d"   # a box
 nx = 6 # along x
   'ny' = 12	# along y, by a tab
-layer_walls = [ "ymin", # the lower wall
-   # and
-   "ymax" ]   # the upper one
+layer_walls = 'lower'   # the lower "wall"
 wall_layers=3
 first_layer_height = 1e-2
 depth = 0.50   # read by no box
@@ -598,9 +610,7 @@ file = "../meshes/t.rcfdmesh"
 # a box
 # along x
   # along y, by a tab
-# the lower wall
-# and
-# the upper one
+# the lower "wall"
 depth = 0.50   # read by no box
 
 # about the lid
@@ -642,6 +652,13 @@ fn c5_comments_and_all_other_keys_keep_their_bytes() {
     assert_eq!(
         planned("[physics]\nnu = 0.01 # n\n", false),
         "[physics]\nnu = 0.01 # n\n\n[mesh]\nsource = \"file\"\nfile = \"../meshes/t.rcfdmesh\"\n"
+    );
+    // a list over several lines, and a table of its own that goes
+    let tail = "[materials.a]\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\ndensity = 7850.0\n";
+    let solid = format!("[mesh]\ngenerator = \"box\"\nlengths = [ 2.0, # long\n  # and\n  0.5, 0.4 ] # thin\ndivisions = [\n  4,\n  2, 2\n]\n{tail}");
+    assert_eq!(
+        planned_of(&solid, false, true),
+        format!("[mesh]\nsource = \"file\"\nfile = \"../meshes/t.rcfdmesh\"\n# long\n# and\n# thin\n{tail}")
     );
     let json_old = "{\n  \"mesh\": {\n    \"generator\": \"cavity_2d\",\n    \"nx\": 4,\n    \"depth\": 5.0e-1\n  },\n  \"physics\": {\"nu\":   1E-2}\n}\n";
     let json_new = "{\n  \"mesh\": {\n    \"source\": \"file\",\n    \"file\": \"../meshes/t.rcfdmesh\",\n    \"depth\": 5.0e-1\n  },\n  \"physics\": {\"nu\":   1E-2}\n}\n";
@@ -790,7 +807,7 @@ fn c8_a_cancel_leaves_all_three_files_or_none() {
 #[test]
 fn c9_what_cannot_be_translated_is_refused_and_nothing_written() {
     let (root, ws) = setup("c9");
-    let remeshing = "[mesh]\ngenerator = \"box_2d\"\nnx = 8\nny = 8\n[physics]\nnu = 0.01\n[solver]\nalgorithm = \"piso\"\n[time]\ndt = 0.01\nend_time = 0.1\n[dynamic_mesh]\ndeformation = \"remeshing\"\n[dynamic_mesh.remeshing]\nh0 = 0.25\n";
+    let remeshing = "[mesh]\ngenerator = \"box_3d\"\nnx = 20\nny = 2\nnz = 2\nlx = 1.0\nly = 0.1\nlz = 0.1\n[solver]\nalgorithm = \"compressible\"\nend_time = 2.0\n[compressible]\nflux = \"hllc\"\nreconstruction = \"tvd_van_leer\"\nrk_order = 3\ncfl = 0.4\ngamma = 1.4\n[compressible.initial.left]\ndensity = 1.0\npressure = 1.0\n[dynamic_mesh]\nenabled = true\ndeformation = \"remeshing\"\nmoving_patches = [\"xmax\"]\ndisplacement_expression_x = \"-0.3 [m] * (1 - cos(pi * t / 4 [s]))\"\n[dynamic_mesh.remeshing]\nh0 = 0.035\n";
     for (what, text, path) in [
         (
             "on a file",
@@ -812,5 +829,8 @@ fn c9_what_cannot_be_translated_is_refused_and_nothing_written() {
         let ok = code != 0 && at.starts_with(path) && snapshot(&root) == before;
         println!("C9 {what}: {code} at {at}: {message}: {}", met(ok));
         assert!(ok, "{what}");
+        if what == "remeshing" {
+            assert!(message.contains("not valid on a mesh file"), "{message}");
+        }
     }
 }
