@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test cavitation_momentum_f1425 k1_a_phase_change_without_a_force_keeps_the_velocity
+diff --git a/crates/rcfd-fv/src/vof.rs b/crates/rcfd-fv/src/vof.rs
+index cfeba4df1..3e34d9ded 100644
+--- a/crates/rcfd-fv/src/vof.rs
++++ b/crates/rcfd-fv/src/vof.rs
+@@ -2091,7 +2091,7 @@ impl VofSolver {
+                     m.b[c] += rho_old[c] * vol[c] / dt * u_old[c][k];
+                 }
+                 for (d, i) in m.a.diag.iter_mut().zip(imbalance.iter().flatten()) {
+-                    *d -= i;
++                    *d += i;
+                 }
+                 if let Some(ts) = &transposed {
+                     for c in 0..n {

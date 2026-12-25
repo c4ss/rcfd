@@ -74,9 +74,22 @@ it was computed with the room as a second domain
 18.7 Pa, 3.1 Pa more than with the short duct, at the same torque. The last round between the two domains and a finer room each moved
 it by 0.2 Pa.
 
-That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the steady room has a second solution:
-the jet turns outwards and runs along the wall that the fan sits in. Which one comes depends on the start of the computation, and
-which one a real fan makes is not known here. So a steady computation of a room behind a fan should say which of the two it found.
+That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the room has a second flow: the jet turns
+outwards and runs along the wall that the fan sits in. Runs in time say when which one comes
+([ADR 1465](adr/1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md)):
+
+| Fan | Jet | Static rise into the room |
+|---|---|---|
+| stands free | free, also after a disturbance | 18.7 Pa; about 20 Pa without the plate, not brought to rest |
+| in a large plate, from still air | free | 18.7 Pa |
+| in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
+
+So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says. Ten
+percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
+
+Three limits. The pressure behind the free jet still depends on the time step (2.3 Pa with half the step), and what that does to the static
+rise is not known. The computation is a slice that is the same all round: it cannot show a jet that leans to one side, a core that
+precesses, or a jet that lies on the plate over a part of the circumference. And there are no measured data of this fan.
 
 No case file can couple the two domains today. Use the duct **to compare** fans, always with the same length, and do not quote its
 static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
@@ -193,8 +206,29 @@ meshes do not say where the values end. An uncertainty of 35 percent means just 
 | along the flow: `n_up`, `n_chord`, `n_down`, `n_nose` | 119100 | +0.54 Pa | +0.2 percent | 33 percent |
 | along the span: `n_span`, `n_gap` | 108619 | +0.15 Pa | +0.3 percent | 9 percent |
 
-If you can afford only a few more cells, put them into `n_side` and `n_core` first. That brings you closer to the finer meshes, not to a
-value that no longer depends on the mesh. The layers at the wall were not refined alone, and `n_side` and `n_core` were not told apart.
+**It is the number of cells from blade to blade, and it does come to an end.** On the second mesh, now with `offset_seam_settled`, only
+`n_side` was raised ([ADR 1535](adr/1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md)):
+
+| `n_side` | Cells | Static rise [Pa] | Total rise [Pa] | Torque [N m] | Time on a hosted runner with 4 threads |
+|---|---|---|---|---|---|
+| 14 | 77316 | 11.3 | 50.7 | 0.01301 | 29 min |
+| 20 | 102516 | 12.3 | 52.1 | 0.01322 | 43 min |
+| 28 | 136116 | 13.1 | 53.4 | 0.01343 | 57 min |
+| 40 | 186516 | 13.6 | 54.2 | 0.01357 | 76 min |
+| 56 | 253716 | 13.8 | 54.5 | 0.01361 | 95 min |
+
+The last step is 0.5 percent in total rise and 0.3 percent in torque. None of these is a mesh that is proven to be enough: up to 40 the
+registered limit is missed (3.5 against 3 percent in total rise), and with 56 the cells along the flow and along the span were not refined.
+
+These did **not** move the result, each changed alone at `n_side` 14: a milder growth of the cells towards the middle of the passage, a
+first cell of half the height, and `n_core` 3 or 4. All stay within 0.17 Pa of total rise. `linear_upwind` in place of `tvd_minmod` does not
+remove the step either.
+
+If you can afford only a few more cells, put them into `n_side`. 28 gives 71 percent of the climb from 14 to 56 with 1.8 times the cells, 40
+gives 92 percent with 2.4 times. Two thirds of the change in torque sit in the outer 30 percent of the span. Finer cells near the tip
+alone would still leave about 1.5 percent of the torque behind, by an estimate, and `n_side` holds for the whole span anyway.
+
+Keep `turbulence.convection` at `upwind` for this fan. With `tvd_van_leer` two runs diverged within 17 iterations; the cause is not known.
 
 ### Older figures for the same fan
 

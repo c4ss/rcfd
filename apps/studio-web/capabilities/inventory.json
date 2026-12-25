@@ -20,9 +20,9 @@
     "mcp_tool": 89,
     "cli_command": 62,
     "cli_option": 246,
-    "case_key": 1090,
+    "case_key": 1092,
     "monitor_format_key": 6,
-    "total": 1562
+    "total": 1564
   },
   "capabilities": [
     {"id":"service:cosim.advance","kind":"service_method","source":"service.info"},
@@ -1382,6 +1382,7 @@
     {"id":"case:solver.periodic_ddt_correction","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.periodic_gradient","kind":"case_key","source":"settings.schema","type":"string","enum":["face_value","partner_cell"]},
     {"id":"case:solver.periodic_partner","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
+    {"id":"case:solver.periodic_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["central","internal"]},
     {"id":"case:solver.pressure_abs_tol","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.pressure_interpolation","kind":"case_key","source":"settings.schema","type":"string","enum":["linear","skew_corrected","body_force_weighted"]},
     {"id":"case:solver.pressure_lag_check","kind":"case_key","source":"settings.schema","type":"string","enum":["warn","raise","off"]},
@@ -1553,6 +1554,7 @@
     {"id":"case:turbulence.sa.limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["allmaras","min_0p3","positive"]},
     {"id":"case:turbulence.sa.negative_nutilde","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.sa.wall_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["auto","resolved","auto_sa_law"]},
+    {"id":"case:turbulence.sa.wall_switch","kind":"case_key","source":"settings.schema","type":"string","enum":["step","blend"]},
     {"id":"case:turbulence.sst_variant","kind":"case_key","source":"settings.schema","type":"string","enum":["sst","bsl"]},
     {"id":"case:turbulence.stop_on_runaway","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.variant","kind":"case_key","source":"settings.schema","type":"string","enum":["standard","rng","realizable"]},
