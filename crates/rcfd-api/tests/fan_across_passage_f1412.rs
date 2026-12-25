@@ -124,9 +124,12 @@ impl<'a> Run<'a> {
             "P0-40" => coarse(28),
             "P2-28" => fine(40),
             "P2-40" => fine(57),
-            // what may take its place, in this order (ADR 1535, amendment 4)
+            // what may take its place, in this order (ADR 1535, amendments 4 and 5)
             "P2-40-58" => fine(58),
             "P2-40-59" => fine(59),
+            "P2-40-56" => fine(56),
+            "P2-40-57-7" => ([20, 42, 28, 57, 7, 3, 42, 17, 6], 3.54e-5, 1.1376),
+            "P2-40-57-5" => ([20, 42, 28, 57, 5, 3, 42, 17, 6], 3.54e-5, 1.1376),
             m => panic!("unknown mesh {m}"),
         };
         let f = ComputerFan::default().axial_fan(0, 0.03, 0.04);
@@ -720,9 +723,13 @@ fn p2_the_larger_meshes() {
 }
 
 #[test]
-#[ignore = "builds two meshes of 0.5 million cells, some minutes"]
+#[ignore = "builds up to five meshes of 0.5 million cells, some minutes"]
 fn p2_what_takes_the_place_of_a_refused_mesh() {
-    for mesh in ["P2-40-58", "P2-40-59"] {
+    let first = std::env::var("F1412_FIRST").map_or(0, |v| v.parse().unwrap());
+    for mesh in ["P2-40-58", "P2-40-59", "P2-40-56", "P2-40-57-7", "P2-40-57-5"]
+        .into_iter()
+        .skip(first)
+    {
         match build_mesh(&Run { mesh, arm: "T" }.case()) {
             Ok(m) => {
                 let q = check_mesh(&m);

@@ -199,3 +199,15 @@ Hosted, run 51701265647: P1 to P7 passed, MU1 to MU4 were caught by their tests,
 All cells are those of the formula. The generator refuses P2 for n\* 40: "the cells of the layer at r = 0.02417 m stay folded with these counts". By the rule above the next larger `n_side` takes its place, 58 and then 59, with 531456 and 539716 cells by the formula. A second job builds both and an addition here says which one it is, before the first flow run. No other mesh is replaced.
 
 The angle grows with thinner wall layers (54, 61, 66 degrees for R, W, W2). So a part of what W and W2 show may be the angle and not the wall distance; that is said with the result.
+
+**Addition, 2026-12-25, still before any flow run** (run 51703498150): `n_side` 58 and 59 are refused too, with folded layers at r = 0.02417 and 0.03062 m. By the rule of the registration P2 for n\* 40 falls out. The short run in two parts of 20 and 10 iterations on R works: the parts join, P8 gives 3e-15 relative, and an iteration takes 0.58 s, 2.4 times as fast as estimated. It printed "R0 MISSED"; that is the reader at 30 iterations and no result.
+
+## Amendment 5 (2026-12-25, before any flow run): a last try for P2 of n\* 40
+
+Without that mesh the second half of (c) could not be answered if n\* is 40, which is the outcome I expect. So the rule is widened once, by the mesh alone and before any flow is known. In this order, the first mesh that is built with at most 70 degrees and a skewness of 4 is P2 for n\* 40:
+
+1. `n_side` 56: 40 times 1.414 is 56.56, so 56 is as good a rounding as 57; 514936 cells by the formula;
+2. `n_side` 57 with `n_nose` 7;
+3. `n_side` 57 with `n_nose` 5. The generator's message names `n_nose`; the ratio asks for 5.66, so 7 and 5 stand beside the registered 6.
+
+If all three are refused, P2 for n\* 40 stays out. If n\* is then 40, C2 cannot be made, the second half of (c) is open and the item is partial.
