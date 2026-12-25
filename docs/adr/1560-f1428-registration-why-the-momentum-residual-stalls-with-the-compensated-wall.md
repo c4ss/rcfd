@@ -57,3 +57,36 @@ Runs: hosted only, one job at a time, at most 6 job hours together.
 ## Decision rule
 
 **done** if one candidate is named by its row above, T1 to T3 and B1 are met and the mutation is caught; or if it is shown by a run why 1e-10 cannot be reached. **partial** if more than one candidate remains. The default of the key is not decided here.
+
+## Amendment 1 (2026-12-25): the cause, before the tests are written
+
+Hosted run 51814365664 (ubuntu-24.04), the runs of the table above, with a print added to the kernel on the runner only. State after 3000 iterations; "own" is the residual over the component's own variation, the reported `reference` norm:
+
+| Run | own x | own y | own z | z numerator | z denominator | largest `u_z` (m/s) | first at 1e-10 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sector, key | 2.1e-14 | 8.3e-15 | **1.8e-7** | 2.6e-12 | **1.5e-5** | 1.4e-6 | never |
+| the same, `scaled` | equal bits | equal bits | equal bits | | | | **232** |
+| the same, linear solvers 1e-8 | 4.3e-16 | 9.4e-16 | 4.5e-9 | 6.5e-14 | 1.5e-5 | 1.4e-6 | never |
+| sector, key off | 2.7e-14 | 9.9e-15 | 1.4e-10 | 3.6e-12 | **2.6e-2** | 2.7e-3 | 349 |
+| sector, `simple` | 3.5e-16 | 8.7e-16 | 8.4e-17 | 1.2e-21 | 1.5e-5 | 1.4e-6 | 732 |
+| annulus, key | 2.2e-16 | 2.2e-16 | 1.2e-16 | 1.5e-20 | 1.3e-4 | 1.4e-6 | 538 |
+| annulus, `simple` | 1.2e-15 | 1.2e-15 | 4.5e-8 | 5.7e-12 | 1.3e-4 | 1.4e-6 | never |
+| the same, `scaled` | | | | | | | 207 |
+
+**The cause is H1, the norm.** x and y are at 1e-13 or below from iteration 500 on. Only z stands. It has almost no flow of its own: 1.4e-6 m/s beside 38 m/s. (I had written "exactly zero"; it is this small discrete flow, the same in all converged runs.) A numerator at noise level is divided by that. Changing the norm alone, with equal bits in the velocity, takes the stall away.
+
+**Why the default converges and the key does not.** The noise in z is the same in both, 3e-12 to 1e-11. The default has a denominator 1700 times larger, because its false flow is there: `u_z` of 2.7e-3 m/s, the error that the key removes. The default passes 1e-10 once, on its way down, and then stands at 1.3e-10 to 3e-10 itself.
+
+**The others.** H2, H3, H4: out by their rows, x and y do not stand. H5: out, the annulus without a pair stalls with `simple`. H6 sets the size of the noise: tighter solvers lower the stall by a factor of about 100, which is the letter of its row, but the run still never reaches 1e-10. By the rule stated under the candidates, the cause is the one whose removal alone takes the stall away: H1.
+
+**Remedy: no code.** `solver.residual_norm = "scaled"` exists ([ADR 0023](0023-wave17a-convergence.md)). T2 is the sector with the key and this norm. No registered result of ADR 1539 changes. The text of the two keys in `docs/case-schema.md` gets the cause and the advice.
+
+T3 stays as registered, at the iteration where T2 stops. From the decay of 8 % per iteration I now expect about 1.2e-8 there, just over the limit, because `scaled` divides y by a number 15 times larger and so stops earlier at the same target. If it misses it is recorded as a known miss. Added:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| T4 | T3 after 3000 iterations | `<= 1e-8` | tolerances.md, two routes | 1.7e-13 | 1e4 | code verification |
+| T5 | the control changes the number only: velocity, pressure and flux after 3000 iterations with `reference` and with `scaled` | equal bits | the claim "removes only it" | equal | exact | code verification |
+| T6 | the false flow makes the denominator: largest `u_z` without the key over that with it | `>= 100` | run above, 1900 | 1900 | 19 | code verification |
+
+**Mutation**: the `scaled` norm divides each component by its own scale again. T2 must fail.
