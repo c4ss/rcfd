@@ -89,3 +89,19 @@ ADR 0263, 0414, 0941, 0942, 1012, 1028, 1489, read in the repository; the beam f
 ## Open questions for the maintainer
 
 1. May `crates/rcfd-mcp/tests/inspect_mesh_families_f1158.rs` gain one solid build of `bladed_rotor_blade` and its counts rise by one (21 to 22 families, 24 to 25 origins)? Recommendation: yes, as for F-1082, F-1090, F-1093 and F-1096.
+
+## Amendment 1 (2026-12-25, after run 51844738885, before the corrected run)
+
+**A miss: W3 for D.** 1.9 % (Windows 2.0 %) of the patch's area was reported unmapped, with a largest distance of 1e-2 m, although W1 and W2 of the same pair were met with distance 0 and all 768 faces common. T and TP were met.
+
+The cause was looked for in two diagnostic runs that change nothing (51847272038, 51847906002). It is not in the new mesh: the flow mesh's own patch, mapped to itself, gives the same fault once the corners of its faces are listed from another starting corner. No corner of a face is ever affected, only face centres, and only with the *bilinear* map of F-504 (ADR 0414), never with the default projection of F-362. `on_bilinear` in `crates/rcfd-fv/src/cosim/mapping.rs` accepts the foot it has found only when the last Newton step is `<= 1e-14`. On a face of 2 cm at 1 m from the origin rounding keeps the step at 1.11e-14 through all 50 iterations; the foot, right to 1e-14, is then thrown away and the nearest edge taken, half a cell off.
+
+That is a defect of the existing map for wall points inside a small quadrilateral. It is **not mended here**: it changes a solver path of another item. It is reported to the lead and proposed as a follow-up.
+
+W3 was also badly set up: it added face centres, while the wall points of every coupling in the code are the *mesh points* of the patch (`mode_wall`, `cosim_case`). W3 becomes: **share of the patch's area with a corner that F-362's map, by the default projection and by the bilinear one, leaves farther than 1e-9 m from `wetted`; limit 0 as before.** The faces' centres stay in the test with the default projection for D alone, whose faces are plane to 1e-9 m where they are sides or ends, as a printed number without a limit.
+
+Row X did not run in full: the job named the test of F-1097 in the wrong crate, so F-1097's, F-1082's and the golden test did not start. They run now.
+
+The corrected run repeats W1 to W3 and NW, X, S, K1 and MU1 to MU3. The other rows are not run for the record again; no limit changes.
+
+**K0.** The lead pointed to the maintainer's standing approval of 2026-12-24 (item 86 of the lead's record: the row of each future mesh family in `inspect_mesh_families_f1158.rs` and its counts plus one). The edit of question 1 is committed by itself on that approval, so K0 and K1 are now one row: the committed file, 0 failed.
