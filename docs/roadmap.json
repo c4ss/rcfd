@@ -12645,9 +12645,10 @@
       "F-1195",
       "F-1196"
     ],
-    "status": "todo",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A CODEOWNERS file names the maintainer for crates/rcfd-api/tests/baseline_hashes.rs, the goldens, docs/process/exceptions/ and whatever the registration lists as the paths of tests that exist on main, and a script test shows that each path pattern matches the files meant and no source file. docs/process states the process of ADR 1144 and the settings of main the maintainer has to make, and agent-rules names the pull request as the route to main. After the maintainer has made the settings: a pull request that edits baseline_hashes.rs cannot merge without the maintainer's review, and one that edits only a source file merges on a green check (both shown on the repository). scripts/push_main.py and its tests are removed only when one week of merges has gone through pull requests, on the maintainer's word.",
-    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\")."
+    "gap": "Not shown on the repository: a pull request that edits baseline_hashes.rs waits for the maintainer's review (needs an account of the agents' own and that rule switched on), and one with only a source file merges on green checks. push_main.py stays until a week of merges by pull requests and the maintainer's word.",
+    "note": "Lead (2026-12-16): entered from the scoping record ADR 1144 on the maintainer's word of that day (\"scope the merge-request process\"). ADR 1512, 2026-12-24, partial: .github/CODEOWNERS names the maintainer for baseline_hashes, the hash tables, the MCP goldens and the exception lists; docs/process/pull-requests.md states the route to main, the chain, the settings and the seven required checks, and script tests hold both lists to the repository; agent rules version 8 names the pull request as the route. The code-owner review has no force while agents and the maintainer share one account."
   },
   {
     "id": "F-1198",
