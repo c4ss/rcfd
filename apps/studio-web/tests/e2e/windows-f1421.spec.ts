@@ -190,6 +190,10 @@ test('the wing has a flow run and a stress run', async () => {
 });
 
 test('task 1: the wing coloured by pressure, in a window of its own', async () => {
+  // the tests' windows never take the focus, so the focus says something only in a run with RCFD_TEST_HEADLESS=0
+  if (process.env['RCFD_TEST_HEADLESS'] !== '1') {
+    await until(() => studio.app.evaluate(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0]!.focus(), BrowserWindow.getFocusedWindow() !== null)), 10_000, 'the focus of the main window');
+  }
   const before = await studio.app.evaluate(({ BrowserWindow }) => ({ ids: BrowserWindow.getAllWindows().map((w) => w.id), focused: BrowserWindow.getFocusedWindow()?.id ?? null }));
   expect(before.ids).toHaveLength(1);
   const r = await client.ok('open_window', {
