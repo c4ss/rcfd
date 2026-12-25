@@ -23,6 +23,7 @@ import {
 import { NO_PLAN, type RunnerChoice, type RunnerPlan } from '../../shared/runner-lifetime.js';
 import { HomeRefusal } from './home.js';
 import { isSiteName, LOCAL, SITE_OPS, type SiteOp } from '../../shared/sites.js';
+import { isWindowName, WINDOW_OPS, type WindowOp, type WindowOutcome } from '../../shared/windows.js';
 
 export const MAX_PATH_CHARS = 4096;
 
@@ -56,6 +57,8 @@ export interface BridgeHome {
   trash?(what: TrashWhat, params: Readonly<Record<string, unknown>>): Promise<TrashOutcome>;
   /** F-848: the user's run sites (optional so that a home without it answers that there are none). */
   sites?(what: SiteOp, name?: string): Promise<unknown>;
+  /** F-1421: the person's pin of a named window (optional so that a home without it refuses it). */
+  window?(what: WindowOp, name: string): Promise<WindowOutcome>;
 }
 
 /** ADR 0801 Addendum 23: Claude Code's registration and launch (src/main/claudecode/register.ts). */
@@ -181,6 +184,14 @@ export function parseProjectRequest(raw: unknown): ParsedProject {
       if (keys !== 'id,op,what') return bad(`sites: ${what} takes exactly what`);
       return { ok: true, request: { op, id, what: what as SiteOp } };
     }
+    case 'window': {
+      if (keys !== 'id,name,op,what') return bad('window: takes exactly what and the name of a window');
+      const what = raw['what'];
+      const name = raw['name'];
+      if (typeof what !== 'string' || !(WINDOW_OPS as readonly string[]).includes(what)) return bad(`window: what must be one of ${WINDOW_OPS.join(', ')}`);
+      if (!isWindowName(name)) return bad('window: the name is 1 to 32 lower-case letters, digits, _ and -');
+      return { ok: true, request: { op, id, what: what as WindowOp, name } };
+    }
     default:
       return bad(`unknown op '${String(op).slice(0, 40)}'`);
   }
@@ -290,6 +301,9 @@ export class ProjectPortBridge {
           result = this.home.trash
             ? await this.home.trash(r.what, r.params)
             : ({ ok: false, code: 'unavailable', message: 'This Studio has no project trash.', data: null } satisfies TrashOutcome);
+          break;
+        case 'window':
+          result = this.home.window ? await this.home.window(r.what, r.name) : ({ ok: false, message: 'This Studio has no named windows.' } satisfies WindowOutcome);
           break;
         case 'claudeCode':
           if (!this.claudeCode) throw new Error('this Studio cannot register or open Claude Code');

@@ -59,6 +59,7 @@ pub mod solid_run;
 pub mod templates;
 pub mod trash;
 pub mod view;
+pub mod windows;
 pub mod write;
 
 use rcfd_project::{Project, ProjectError, Watcher};

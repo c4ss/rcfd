@@ -1,0 +1,43 @@
+/* The window of a scene (F-1421, ADR 1533 D8): the picture fills it, with the legends of its coloured objects under it.
+   Tokens only (tests/unit/tokens.spec.ts). */
+.sc {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--role-ground);
+  font-variant-numeric: tabular-nums;
+}
+.sc-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--role-viewport);
+  touch-action: none;
+}
+.sc-frame:focus-visible {
+  outline: var(--focus-width) solid var(--role-focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+.sc-tools {
+  position: absolute;
+  top: var(--space-lg);
+  right: var(--space-lg);
+  display: flex;
+  gap: var(--space-sm);
+}
+.sc-legends {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  max-height: 25%;
+  overflow: auto;
+  border-top: var(--line-rule);
+}
+.sc-legends > * {
+  flex: 1 1 280px;
+}
+.sc-errors {
+  flex: none;
+  padding: 0 var(--space-lg);
+}

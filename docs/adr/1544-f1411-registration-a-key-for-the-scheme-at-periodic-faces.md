@@ -138,3 +138,7 @@ Size, actual: done; 0 further registrations, 2 amendments; 3 hosted runs; 0 ques
 ## Open questions for the maintainer after the work
 
 None. The default stays `"central"`; nothing here proposes to change it.
+
+## Addendum 2 (2026-12-25): the checks of the pull request, K2 and Q met
+
+Pull request 1337, commit 1e02bd85c, runs 51749701866 and 51749701931: every check green. The two test lists ran without a failure, `baseline_hashes` unedited and the new tests among them, so K2 is met whole. All 259 selected mutations were caught, with the three of this item: 1 by B1, 2 by K4, 3 by R1. After that main was merged in again, with conflicts in counts and generated tables only; the checks run once more on that commit.

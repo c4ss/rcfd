@@ -74,9 +74,22 @@ it was computed with the room as a second domain
 18.7 Pa, 3.1 Pa more than with the short duct, at the same torque. The last round between the two domains and a finer room each moved
 it by 0.2 Pa.
 
-That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the steady room has a second solution:
-the jet turns outwards and runs along the wall that the fan sits in. Which one comes depends on the start of the computation, and
-which one a real fan makes is not known here. So a steady computation of a room behind a fan should say which of the two it found.
+That number holds if the air leaves the fan as a free jet. With the same flow out of the fan the room has a second flow: the jet turns
+outwards and runs along the wall that the fan sits in. Runs in time say when which one comes
+([ADR 1465](adr/1465-f1374-registration-which-jet-leaves-the-fan-free-or-along-the-wall.md)):
+
+| Fan | Jet | Static rise into the room |
+|---|---|---|
+| stands free | free, also after a disturbance | 18.7 Pa; about 20 Pa without the plate, not brought to rest |
+| in a large plate, from still air | free | 18.7 Pa |
+| in a large plate, after a disturbance of 0.2 s | along the plate, and it stays there | 15.3 Pa |
+
+So use the free jet for a fan that stands free. For a fan in a large plate the static rise can be 3.5 Pa lower than the free jet says. Ten
+percent more or less swirl did not change the flow. A steady computation of a room behind a fan should say which of the two it found.
+
+Three limits. The pressure behind the free jet still depends on the time step (2.3 Pa with half the step), and what that does to the static
+rise is not known. The computation is a slice that is the same all round: it cannot show a jet that leans to one side, a core that
+precesses, or a jet that lies on the plate over a part of the circumference. And there are no measured data of this fan.
 
 No case file can couple the two domains today. Use the duct **to compare** fans, always with the same length, and do not quote its
 static rise as the rise into a room. Adding the pressure at the casing does not help: it gives 29 Pa.
