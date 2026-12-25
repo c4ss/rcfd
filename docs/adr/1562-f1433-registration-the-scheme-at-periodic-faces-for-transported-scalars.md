@@ -120,3 +120,9 @@ It is what ADR 1394 found and what the solver warns of: `linear_upwind` has no l
 **Decision: partial**, by the rule: a registered row missed. The lead rules.
 
 Size, actual: done; 0 further registrations, 2 amendments; 3 hosted runs of a few minutes each; 0 questions; bytes read not measured
+
+## Addendum 2 (2026-12-25): the lead's ruling, and where the runaway belongs
+
+The lead rules **partial**: R2 with `linear_upwind` was registered and missed, and R2b was registered after that miss.
+
+The runaway of omega with `turbulence.convection = "linear_upwind"` is roadmap item **F-1340**, which ADR 1394 led to: [ADR 1415](1415-f1340-registration-a-runaway-of-the-turbulence-quantities-is-reported.md) found its cause, the extrapolated face value below zero beside the fall of omega off the wall, and the solver warns with SV309. So no new item is proposed. The annulus of R2 is a small case that shows it on a mesh at rest: 144 x 12 x 1 cells, no periodic face, runaway between steps 10 and 12 (D1).

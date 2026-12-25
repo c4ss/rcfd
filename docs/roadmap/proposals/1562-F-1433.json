@@ -4,7 +4,7 @@
  "item": "F-1433",
  "base": "6c7df3f99cb248c8e35a6ea23f3832dba81188f4",
  "status": "partial",
- "gap": "One registered row missed: a sector against the annulus with linear_upwind for k and omega, 0.63 against 1e-8 after 40 steps (ignored test r2_linear_upwind_for_k_and_omega_known_miss). Omega runs away in the full annulus itself, which has no seam; until then the two agree to 1e-13.",
+ "gap": "One registered row missed: a sector against the annulus with linear_upwind for k and omega, 0.63 against 1e-8 after 40 steps (ignored test r2_linear_upwind_for_k_and_omega_known_miss). Omega runs away in the full annulus itself, which has no seam (F-1340, ADR 1415); until then the two agree to 1e-13. The row with tvd_van_leer was registered after the miss.",
  "note": "ADR 1562, 2026-12-25, partial: solver.periodic_scheme = \"internal\" also gives the temperature, scalars and species the scheme, gradient, non-orthogonal part and new partner value of an internal face at periodic faces, and k and omega of k_omega_sst the scheme and gradient. A channel started half a box further and a 60 degree sector against the annulus differ by at most 6e-12 of each quantity's range (0.001 to 0.04 with \"central\") with linear_upwind and quick, for k and omega on the sector with quick and tvd_van_leer. Quantities of the other turbulence models keep their form and are named on the case schema page. Absent, bits stay.",
  "follow_ups": []
 }
