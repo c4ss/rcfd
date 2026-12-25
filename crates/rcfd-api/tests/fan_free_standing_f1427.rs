@@ -971,6 +971,15 @@ impl Setup {
         std::fs::write(self.file(tag, "json"), done.to_string()).unwrap();
     }
 
+    /// `new`, but in a smoke run `old`: after a few steps the pressure of a room is that of its start, which stops a passage.
+    fn gently(&self, old: &[f64], new: Vec<f64>) -> Vec<f64> {
+        if self.most.is_some() {
+            old.to_vec()
+        } else {
+            new
+        }
+    }
+
     fn last(&self) -> Value {
         read(&self.start.join("last.json"))
     }
@@ -1273,7 +1282,7 @@ impl Setup {
             round += 1;
             let p = plane_of(&reply);
             let on: Vec<f64> = r.iter().map(|r| at(&p.r, &p.p, *r)).collect();
-            let next = relax(&held, &on);
+            let next = self.gently(&held, relax(&held, &on));
             let tag = format!("{}{round}", names[0]);
             let run = self.steady(&tag, passage_case(), Some(&exit_file), Some((&r, &next)))?;
             let now = into_room(&run);
@@ -1449,6 +1458,7 @@ fn last_track(s: &Setup) -> Option<()> {
             .zip(&held)
             .map(|(r, h)| h + at(&pa.r, &pa.p, *r) - at(&pb.r, &pb.p, *r))
             .collect();
+        let with = s.gently(&held, with);
         let run = s.steady(tag, passage_case(), Some(&from), Some((&r, &with)))?;
         let now = into_room(&run);
         println!(
