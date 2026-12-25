@@ -1067,6 +1067,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
 
+[keys."solver.periodic_scheme"]
+see = "case-schema.md#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544"
+advanced = "Only for a time-dependent run with periodic faces; the default keeps earlier results."
+
 [keys."solver.pressure_abs_tol"]
 advanced = "Inner linear-solver limits; 0 keeps the algorithm’s tested default."
 

@@ -168,7 +168,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (176)
+## Moving meshes, rotors and coupling (177)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -348,6 +348,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1531](1531-f1413-registration-a-rotating-zone-in-the-compressible-solver.md) | F-1413 registration: a rotating zone in the compressible solver | REGISTERED | 2026-12-24 | 1 | F-1413 | done |
 | [1535](1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md) | F-1412 registration: what the default 120 mm fan needs across the passage to be mesh independent | REGISTERED | 2026-12-24 | 2 | F-1412 | partial |
 | [1540](1540-f1424-registration-rotationally-periodic-patches-in-the-compressible-solver.md) | F-1424 registration: rotationally periodic patches in the compressible solver | REGISTERED | 2026-12-25 | 1 | F-1424 | done |
+| [1544](1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md) | F-1411 registration: a case key for the convection scheme at periodic faces on a mesh at rest | REGISTERED | 2026-12-25 | 2 | F-1411 | todo |
 
 ## Structural solver (423)
 
