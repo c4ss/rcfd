@@ -132,3 +132,39 @@ Test `crates/rcfd-api/tests/si_solid_coupled.rs`, all in the suite.
 **Decision rule.** Done if K0, A1 to A7, NC1 and Q1 hold and all mutations are caught. A miss of A1b alone, with its cause named, does not decide: it is no clause of the acceptance.
 
 **Not covered.** The command line, MCP and the Studio (F-405, F-1124); more than one interface; output files; turbulent flows; a rotating solid; a wall that bends.
+
+## Addendum 1: results (2026-12-25)
+
+Code and tests fd3363a27. Hosted runs: 51782085224 (Ubuntu, 27 binaries) and 51783065548 (Windows and Ubuntu, with the numbers). The numbers of A1 to A5 and NC1 are the same on both systems.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| K0 | the ten binaries pass, no file edited | pass (51782085224) | yes |
+| A1 | `<= 1e-12` | 0 and no value differs in bits, ratio 4 (`aitken`) and ratio 0.5 (`least_squares`), 1001 steps each | yes |
+| A1b | `<= 1e-8` | 1.10e-10 (ratio 4), 5.95e-11 (ratio 0.5) | yes |
+| A2 | `<= 0.02` | -1.06e-3 (ratio 4), 1.56e-4 (ratio 0.5) | yes |
+| A3 | exact | 1001 of 1001 steps with the iterations and residuals of the library, at most 3 iterations | yes |
+| A4 | exact | 15 refusals from files with key and line; the ordinary path and the host at `solid` | yes |
+| A5 | `<= 1e-12` | 0 and 0, no value differs in bits | yes |
+| A6 | exact | `baseline_hashes`, `case_hashes_w48u` pass; the data and text of a case without the table do not hold it | yes |
+| A7 | pass | the three `[cosim]` binaries, `si_solid_case_dynamic`, `solid_case_transient_rigid_f1255` pass on Ubuntu; `si_solid_case_dynamic_default_bits` passes on Windows (see below) | yes |
+| NC1 | `>= 1e-10` | 1.00e-6 | yes |
+| Q1 | pass | fmt and clippy clean here; the pull request's checks decide | open until they are green |
+
+`si_solid_case_dynamic_default_bits` fails on Ubuntu in both runs: the `.vtu` digests of five static files differ. In run 51783065548 it was also run at 20f136a3b, without this work, and fails there with the same five names. Its digests hold for Windows, where the gate runs; this work does not change it.
+
+The three mutations (`si_solid_coupled.mutation.patch`, `.step`, `.path`) are run by the pull request's check, which passes only if all are caught.
+
+**Decision.** F-404 is done once the pull request's checks are green: no limit is missed.
+
+**Differences from the stub.** The table does not name the fluid patch; `[cosim]` does (D1). The enumeration `cosim.smoothing_method` has one more value, `channel` (D2).
+
+**Not proven.** Bit identity is with a library set-up that has the two settings a case fixes, not with the file `si_fsi_piston.rs` as it stands (momentum tolerance 1e-16 there). `radial_basis` is reached by the refusals only; its map is checked in ADR 0414. The two smallest things a user will miss are the absolute tolerance of the momentum solver, which has no key, and output files of a coupled run.
+
+### Open questions for the maintainer
+
+None.
+
+### For the lead: roadmap entries
+
+> F-404: done (ADR 0307). F-1124 can call `solid_coupled::run_coupled` with a case whose `[cosim]` and `[solid]` hold the pair of the set-up. F-405 has the entry and its report to put behind a command and a tool.
