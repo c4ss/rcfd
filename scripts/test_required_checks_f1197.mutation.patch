@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_required_checks_f1197.py
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index cf60fc3..d63be98 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -25,7 +25,7 @@ env:
+ 
+ jobs:
+   fmt:
+-    name: fmt
++    name: format
+     runs-on: ubuntu-24.04
+     timeout-minutes: 10
+     steps:
