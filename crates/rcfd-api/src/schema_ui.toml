@@ -884,6 +884,9 @@ see = "case-schema.md#rheology-viscosity-laws-f-110"
 [keys."scalars"]
 see = "case-schema.md#scalars-species-and-properties-f-053"
 
+[keys."solid"]
+see = "case-schema.md#a-flow-case-coupled-with-a-solid-case-solid-f-404-adr-0307"
+
 [keys."solver"]
 label = "Solver"
 help = "How the equations are solved, and when the run stops."
@@ -1066,6 +1069,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 [keys."solver.periodic_partner"]
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
+
+[keys."solver.periodic_scheme"]
+see = "case-schema.md#scheme-on-periodic-faces-solverperiodic_scheme-f-1411-adr-1544"
+advanced = "Only for a time-dependent run with periodic faces; the default keeps earlier results."
 
 [keys."solver.pressure_abs_tol"]
 advanced = "Inner linear-solver limits; 0 keeps the algorithm’s tested default."
@@ -1261,6 +1268,9 @@ advanced = "Rough walls only; walls are smooth by default."
 
 [keys."turbulence.sa.destruction"]
 advanced = "Numerics of the nuTilda equation; the converged solution is the same."
+
+[keys."turbulence.sa.wall_switch"]
+advanced = "Wall treatment of the nuTilda equation between y+ 5 and 30."
 
 [keys."turbulence.sst_variant"]
 advanced = "A model variant or wall treatment; the default is the standard form."

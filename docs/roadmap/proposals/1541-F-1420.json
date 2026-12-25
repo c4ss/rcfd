@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1541",
+  "item": "F-1420",
+  "base": "71d8185221091fef0b3467d0f224a71d020c02d6",
+  "status": "partial",
+  "note": "ADR 1541, 2026-12-25, partial: turbulence.sa.wall_switch = \"blend\" (default step, same bits) ties the wall cell to the value of Spalding's law over y+ 5 to 30, weighed by the turbulent share of the stress that the law gives. The channel has no step from y+ 1 to 30 (1.87e-5 over a pair, limit 1e-4). SA-a15 with sa.destruction = \"newton\" converges in 1163 iterations where it stalled before, lift 1.493224. With the default lagged it does not converge. The flat plate at 13 y+ from 1 to 30: the wall friction with both settings is equal within 0.5 points. Hosted run 51736967213.",
+  "gap": "SA-a15 with the default sa.destruction = \"lagged\" stays at a nuTilde residual of 3.0e-3 after 8000 iterations (limit 1e-6), its lift within 2.4e-5: a cycle of two iterations of the lagged destruction in a wall cell at y+ 8.9, not the step. relax 0.35 or newton ends it. The error of the wall friction with the first cell in the buffer layer, up to 20 % at y+ 6, is the same with both settings. One angle and one mesh.",
+  "follow_ups": [
+    {
+      "key": "newton-default",
+      "title": "SA: newton as the default linearisation of the destruction",
+      "deps": [
+        "F-1420"
+      ],
+      "acceptance": "The committed steady Spalart-Allmaras cases and SA-a15 of ADR 0760 with turbulence.sa.wall_switch = \"blend\" are run with sa.destruction = \"lagged\" and \"newton\"; iterations to the residual targets, runs that do not converge and the change of every reported force are tabled. Where both converge the forces agree within a limit registered before the run. The table ends in a recommendation to the maintainer on the default; the default itself is not changed by this item."
+    }
+  ]
+}

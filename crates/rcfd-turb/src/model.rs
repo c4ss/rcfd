@@ -11,7 +11,7 @@ use crate::eddy::{patch_faces, SeamDiffusivity};
 use crate::kepsilon::{KEpsilon, KEpsilonVariant, WallEpsilonRows, WallFunction, WallTreatment};
 use crate::les::{sgs_infos, AlgebraicSgs, SgsKind, A_PLUS_SGS, CS_DEFAULT, CW_DEFAULT};
 use crate::restart::RestartState;
-use crate::sa::{DesDelta, DesMode, SLimiter, SaDestruction, SaWallMode, SpalartAllmaras};
+use crate::sa::{DesDelta, DesMode, SLimiter, SaDestruction, SaWallMode, SaWallSwitch, SpalartAllmaras};
 use crate::sst::{KOmegaSst, SstVariant, SstWallMode};
 use crate::wall::Roughness;
 use crate::zeroeq::{mixing_length_infos, MixingLengthModel, MixingProfile, A_PLUS_ML};
@@ -865,6 +865,8 @@ impl TurbulenceModel for SpalartAllmaras {
         match (name, value) {
             ("destruction", "lagged") => self.destruction = SaDestruction::Lagged,
             ("destruction", "newton") => self.destruction = SaDestruction::Newton,
+            ("wall_switch", "step") => self.wall_switch = SaWallSwitch::Step,
+            ("wall_switch", "blend") => self.wall_switch = SaWallSwitch::Blend,
             ("des", "off") => self.des = DesMode::Off,
             ("des", "des") => self.des = DesMode::Des,
             ("des", "ddes") => self.des = DesMode::Ddes,
@@ -877,7 +879,7 @@ impl TurbulenceModel for SpalartAllmaras {
                 }
                 self.c_des = x;
             }
-            ("des" | "des_delta" | "destruction", v) => {
+            ("des" | "des_delta" | "destruction" | "wall_switch", v) => {
                 return Err(format!("'{v}' is not a valid value of the option '{name}'"))
             }
             _ => return Err(format!("the model 'spalart_allmaras' has no option '{name}'")),

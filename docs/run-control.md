@@ -392,7 +392,12 @@ steps (unlike `output.write_time_interval`).
   killed leaves every earlier snapshot readable.
 - Reader: the Rust reader is `rcfd_tsstore::Reader` (by step or time, nearest, floor or linear in time, one field or a cell
   subset).
-- Units: recorded for velocity (`m/s`) and `T` (`K`); other fields carry `unknown`.
+- Units: recorded for velocity (`m/s`) and `T` (`K`); other fields carry `unknown` in the store. What the engine knows of them
+  stands beside it, in `field-units.json` of the output folder (ADR 1561): the pressure is `m^2/s^2` (divided by the density) for the steady,
+  coupled and transient engines and `Pa` for the compressible, variable-density and free-surface engines; turbulence quantities, `rho`,
+  `mach` (`-`, no dimension) and the like have theirs. A passive scalar has none, since only you know what it stands for. The windows, the
+  probes, the curves, `sample_field` and `field_summary` show these units. A run computed before, or a store without that file, says
+  `unknown` as before. The Rust reader gives them with `Reader::known_fields`.
 - Precision: `output.store_precision` is `"f64"` (default: every value bit-exact) or `"f32"` (opt-in, ADR 0133: each value
   rounded to the nearest single precision, half the size, error at most `|x| 2^-24 + 2^-150`; the run itself is unchanged; a
   finite value beyond the single-precision range disables the store with a warning). The start plan (below) proposes

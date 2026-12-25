@@ -1182,7 +1182,7 @@ pub fn case_schema() -> Schema {
         .field(
             "periodic_ddt_correction",
             Schema::boolean(false)
-                .doc("Give the faces of a periodic pair the old difference between flux and velocity that every internal face carries (ddt_correction; F-1397, ADR 1505). Without it the place of the seam shows in a time-dependent flow, whatever the time step, the less the finer the mesh, and bdf2 loses its second order in time there. Use it with convection = upwind, central or blended; with linear_upwind and quick the seam takes the central value besides, and the key alone gains little. On a sector set periodic_partner = implicit too. It also takes the mean of both sides for the coefficient of a body force at the seam. It needs solver.algorithm = piso or pimple and ddt_correction = true; not with time_advance = fractional_step, variable density, VOF, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus) or mesh.overset (located errors). Without a periodic pair it changes nothing. false (default) = the older form")
+                .doc("Give the faces of a periodic pair the old difference between flux and velocity that every internal face carries (ddt_correction; F-1397, ADR 1505). Without it the place of the seam shows in a time-dependent flow, whatever the time step, the less the finer the mesh, and bdf2 loses its second order in time there. Use it with convection = upwind, central or blended; with linear_upwind and quick the seam takes the central value besides, and the key alone gains little: set periodic_scheme = internal too. On a sector set periodic_partner = implicit too. It also takes the mean of both sides for the coefficient of a body force at the seam. It needs solver.algorithm = piso or pimple and ddt_correction = true; not with time_advance = fractional_step, variable density, VOF, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus) or mesh.overset (located errors). Without a periodic pair it changes nothing. false (default) = the older form")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1202,6 +1202,13 @@ pub fn case_schema() -> Schema {
             "periodic_partner",
             Schema::enumeration("lagged", &["lagged", "implicit"])
                 .doc("Value that a cell at a periodic seam takes from its partner across the seam, transient piso/pimple solver (F-1253, ADR 1318): lagged = the rotated velocity of a rotationally periodic partner, and k and omega of any partner, come from the last iterate (default); implicit = they are unknowns of the same solve, so the seam behaves as an internal face within one outer iteration (the momentum of ADR 0664 and, with turbulence.model = k_omega_sst, k and omega of ADR 1302; the momentum of a translational pair is implicit always). Use it on a sector with few outer iterations, and for a light solved rotor on a sector pair with an implicit coupling (the warning SV303 says so before the run). No effect without a periodic pair; scalars and the temperature stay lagged. Laminar runs, k_omega_sst and the algebraic models (smagorinsky, wale, mixing_length); not with time_advance = fractional_step, steady algorithms, compressible, variable density or VOF (located errors)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "periodic_scheme",
+            Schema::enumeration("central", &["central", "internal"])
+                .doc("Convection scheme of the momentum at the faces of a periodic pair, transient piso/pimple solver on a mesh at rest (F-1411, ADR 1544): central = the central value with linear_upwind, quick and most limited schemes, and no non-orthogonal correction there (default); internal = the scheme's own value, the gradients and the non-orthogonal correction (momentum and pressure) that a face inside the mesh has. Use internal together with periodic_ddt_correction = true, and on a sector periodic_partner = implicit: with linear_upwind or quick the place of the seam then does not show in the flow. The limited schemes and linear_upwind_limiter reach that only on translational pairs and at a pitch of 90 or 180 degrees about a coordinate axis. Turbulence quantities, temperature and scalars keep their form at the seam. A located error where nothing reads it: other algorithms, time_advance = fractional_step, variable density, VOF, frozen_flow, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus), mesh.overset, gradient_equations.momentum or pressure, convection = upwind, central or blended with non_orthogonal_correctors = 0, and a mesh without a periodic pair")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -1769,6 +1776,13 @@ pub fn case_schema() -> Schema {
             "destruction",
             Schema::enumeration("lagged", &["lagged", "newton"])
                 .doc("Linearisation of the destruction term cw1 fw (nuTilda/d)^2 in the matrix (ADR 1484); the converged solution is the same. lagged: fw of the sweep before; newton: with the derivative of fw, never less on the diagonal than lagged. newton ends the period-2 cycle that lagged can fall into on a coarse wall-normal grid")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_switch",
+            Schema::enumeration("step", &["step", "blend"])
+                .doc("How wall_mode = auto passes from the transport equation to the nuTilda of Spalding's law in a wall cell (ADR 1541). step: at y+ 5. blend: continuously over y+ 5 to 30, so that a cell near y+ 5 does not go back and forth between two states; below 5 and above 30 the same as step. Only with wall_mode = auto")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -2632,6 +2646,8 @@ pub fn case_schema() -> Schema {
         .field("study", crate::study::schema())
         // F-444, ADR 0380 D1: an optional table, absent from every case that does not write it
         .field("cosim", crate::cosim_case::schema())
+        // F-404, ADR 0307 D1: an optional table too
+        .field("solid", crate::solid_coupled::schema())
 }
 
 /// Settings of one passive scalar or species.

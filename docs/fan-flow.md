@@ -9,8 +9,9 @@ Everything here was measured on two 120 mm fans of the library, `ComputerFan::ro
 is validated. The records are [ADR 1381](adr/1381-f1312-registration-first-flow-of-the-computer-fan.md),
 [ADR 1397](adr/1397-f1324-registration-convection-scheme-of-the-computer-fan.md),
 [ADR 1402](adr/1402-f1326-registration-the-cycle-of-the-small-fan-outlet-or-blade.md),
-[ADR 1412](adr/1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md) and
-[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md).
+[ADR 1412](adr/1412-f1338-registration-the-small-fan-with-an-outlet-in-radial-equilibrium.md),
+[ADR 1427](adr/1427-f1351-registration-does-the-pressure-rise-of-the-small-fan-converge.md) and
+[ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md).
 
 ## Use `tvd_minmod`, not `upwind`
 
@@ -125,6 +126,41 @@ So **the pressure rise of this fan is not known on meshes of up to half a millio
 torque comes to rest, and its 1.8 percent do not contain the error of `upwind`: on the coarsest mesh `tvd_minmod` gives 3.42e-3 N m
 and 25.6 Pa. Do not design from a pressure rise that one mesh gave.
 
+### The small fan has two flows, and its steady pressure rise swings
+
+The jump from 16.9 to 22.2 Pa is a change of the flow, not a slow drift with the mesh
+([ADR 1501](adr/1501-f1394-registration-the-pressure-rise-of-the-small-fan-with-tvd-minmod.md)). Behind the blade the air either
+**fills the duct**, with a high static rise, or runs as a **jet along the hub** with still or returning air at the casing, with a low
+one. All runs at 0.0184 m^3/s and 3000 rpm in the short duct:
+
+| Cells | Scheme | Start | Flow behind the blade | Static rise | Does it settle? |
+|---|---|---|---|---|---|
+| 41 108 | `upwind` | uniform | jet at the hub | 15.8 Pa | yes |
+| 138 168 | `upwind` | uniform, or the filled duct | jet at the hub | 16.9 Pa | yes |
+| 460 323 | `upwind` | uniform | fills the duct | 22.2 Pa | yes |
+| 41 108 | `tvd_minmod` | from `upwind` | fills the duct | 25.6 Pa | yes |
+| 138 168 | `tvd_minmod` | the jet | jet at the hub | swings, 16.0 to 16.6 Pa | no |
+| 138 168 | `tvd_minmod` | the filled duct | fills the duct | swings, 22.7 to 23.2 Pa | no |
+| 460 323 | `tvd_minmod` | the filled duct, two fields | fills the duct | swings, 20.5 to 24.2 Pa | no |
+| 460 323 | `tvd_minmod` | the jet | jet at the hub | swings, 13.8 to 16.2 Pa | no |
+
+**What a designer can take from this:**
+
+* **There is no design figure for the pressure rise of this fan.** With `tvd_minmod`, the scheme to use, the steady calculation on the
+  finest mesh never comes to rest: in the filled duct the static rise swings by 3.7 Pa every 94 iterations and the torque by 10 percent.
+* **The mean of such a swing is not a result of the fan.** On the finest mesh it is 22.6 Pa for the filled duct and 15.2 Pa for the jet. An iteration is not a time step, so the
+  mean says nothing about what the fan does over time.
+* **The start decides, by 6.7 Pa on the middle mesh and by 7.4 Pa on the finest.** Same case, same mesh, same scheme. A finer mesh does
+  not help. The torque differs by only 0.9 and 1.5 percent and gives no hint.
+* **Look at the flow behind the blade before you compare two pressure rises.** Compute the mean radius of the flow just before the
+  outlet, the mean of the radius weighted with the axial speed. In this fan it was 42 to 46 mm when the air filled the duct and 30 to
+  35 mm for the jet, between a hub of 21.5 and a casing of 59 mm. Two designs with different flows there cannot be ranked by their
+  pressure rise. Flow back through the outlet alone is not a safe mark: on the coarsest mesh the jet had none.
+
+Which flow a real fan of this kind has is not known; a run in time has to say it. The two flows of the jet in a free room (above) and
+the climb of the default fan with the mesh (below) are other findings. Whether they have a cause in common with this one was not
+examined.
+
 **For a new study take `c_grid_construction = "offset_seam_settled"`.** It gives the same mesh on Windows and Linux, and the same flow
 as `offset_seam_refinable` to 0.02 percent in the one fan and mesh tested. The two older values, `offset_seam` and
 `offset_seam_refinable`, are for repeating a recorded result ([Meshing](meshing.md),
@@ -174,13 +210,55 @@ flow changes most there near the hub, inside and just before the blade passage.
 
 Two mistakes to avoid:
 
-* **Do not take the mean of the cycle as the result.** An iteration is not a time step. The mean static rise of the cycle was
-  about 7 Pa; the settled run gave 15.6 Pa.
+* **Do not take the mean of the cycle as the result.** An iteration is not a time step. With one outlet pressure the mean static rise
+  of the cycle was about 7 Pa; in radial equilibrium the settled run on the same mesh gave 15.6 Pa.
 * **Do not take a settled run as proof of the outlet.** `ComputerFan::default()` settles at its design point with one outlet
   pressure, and its static rise is still off: 4.1 Pa, against 7.7 Pa in radial equilibrium. Torque and total rise hardly differ, so
   they give no hint.
 
-## The pressure rise of the default fan still climbs with the mesh
+## Which mesh is enough for the default fan
+
+**Take `n_side` 40 or more.** For `ComputerFan::default()` at 0.065 m^3/s and 3000 rpm, with `tvd_minmod` and the outlet in radial
+equilibrium, this is the smallest mesh that was shown to be enough
+([ADR 1546](adr/1546-f1429-registration-the-default-fan-with-56-cells-across-the-passage.md)):
+
+```toml
+c_grid_construction = "offset_seam_settled"
+n_up = 14
+n_chord = 30
+n_down = 20
+n_side = 40        # 56 for more room
+n_nose = 4
+n_core = 2
+n_span = 30
+n_gap = 12
+n_bl = 4
+first_cell_height = 5e-5
+growth = 1.2
+```
+
+It has 186516 cells and took 76 minutes on a hosted runner with 4 threads. Torque and static rise were already within 0.5 percent of their
+end after about 18 minutes. It gives 54.2 Pa total rise, 13.6 Pa static rise and 0.01357 N m. Three meshes, each 1.41 times as fine as the
+one before in every direction and at the walls, show where the values end:
+
+| `n_side` | Cells | Static rise [Pa] | Total rise [Pa] | Torque [N m] | Total efficiency | Time |
+|---|---|---|---|---|---|---|
+| 40, all other counts coarser than above | 87545 | 12.8 | 53.0 | 0.01344 | 0.816 | 32 min |
+| 56 | 253716 | 13.8 | 54.5 | 0.01361 | 0.828 | 95 min |
+| 79 | 704916 | 14.0 | 54.8 | 0.01363 | 0.832 | 306 min |
+| Uncertainty from the mesh on the finest | | 0.2 Pa | 0.8 percent | 0.2 percent | 0.6 percent | |
+
+* Counted with that uncertainty, the mesh above is within 2.0 percent in total rise, 0.7 percent in torque and 0.6 Pa in static rise. The limits
+  set before the runs were 3 percent, 3 percent and 2.08 Pa.
+* **For a decision that hangs on one percent take `n_side` 56** (95 minutes). The values fall into place faster than the scheme explains, so
+  the uncertainty is not a sharp bound. Under the most careful reading `n_side` 40 just misses the limit in total rise, 3.1 percent, and 56 keeps it.
+* More cells along the flow or along the span do not help at `n_side` 56: each alone moves the total rise by less than 0.05 Pa.
+* This holds for this fan at this point. Another blade, flow or speed needs its own check: run `n_side` 40 and 56 and compare.
+* It is about the mesh only. This fan has never been measured, so nothing says how far these numbers are from a real one.
+
+## Why coarser meshes give too little pressure
+
+These are the studies that came before. Their meshes had too few cells from blade to blade.
 
 `ComputerFan::default()` at 0.065 m^3/s and 3000 rpm, with `tvd_minmod` **and** the outlet in radial equilibrium, on four meshes. Each
 is 1.41 times as fine as the one before, also at the walls
@@ -194,7 +272,7 @@ is 1.41 times as fine as the one before, also at the walls
 | 618552 | 13.4 | 53.9 | 0.01345 | 0.830 |
 | Uncertainty on the finest | 3.6 Pa | 35 percent | no bound can be given | 5.6 percent |
 
-All four runs settle, and still none of these numbers is a design figure. The last step is almost as large as the one before, so the
+All four runs settle, and still these meshes alone give no design figure. The last step is almost as large as the one before, so the
 meshes do not say where the values end. An uncertainty of 35 percent means just that; it does not mean that the rise may be 35 or
 73 Pa. A run that stands still says nothing about its mesh.
 
@@ -206,8 +284,29 @@ meshes do not say where the values end. An uncertainty of 35 percent means just 
 | along the flow: `n_up`, `n_chord`, `n_down`, `n_nose` | 119100 | +0.54 Pa | +0.2 percent | 33 percent |
 | along the span: `n_span`, `n_gap` | 108619 | +0.15 Pa | +0.3 percent | 9 percent |
 
-If you can afford only a few more cells, put them into `n_side` and `n_core` first. That brings you closer to the finer meshes, not to a
-value that no longer depends on the mesh. The layers at the wall were not refined alone, and `n_side` and `n_core` were not told apart.
+**It is the number of cells from blade to blade, and it does come to an end.** On the second mesh, now with `offset_seam_settled`, only
+`n_side` was raised ([ADR 1535](adr/1535-f1412-registration-what-the-default-fan-needs-across-the-passage.md)):
+
+| `n_side` | Cells | Static rise [Pa] | Total rise [Pa] | Torque [N m] | Time on a hosted runner with 4 threads |
+|---|---|---|---|---|---|
+| 14 | 77316 | 11.3 | 50.7 | 0.01301 | 29 min |
+| 20 | 102516 | 12.3 | 52.1 | 0.01322 | 43 min |
+| 28 | 136116 | 13.1 | 53.4 | 0.01343 | 57 min |
+| 40 | 186516 | 13.6 | 54.2 | 0.01357 | 76 min |
+| 56 | 253716 | 13.8 | 54.5 | 0.01361 | 95 min |
+
+The last step is 0.5 percent in total rise and 0.3 percent in torque. This row alone did not show that a mesh is enough, since the cells
+along the flow and along the span were not refined with it. The section above closes that.
+
+These did **not** move the result, each changed alone at `n_side` 14: a milder growth of the cells towards the middle of the passage, a
+first cell of half the height, and `n_core` 3 or 4. All stay within 0.17 Pa of total rise. `linear_upwind` in place of `tvd_minmod` does not
+remove the step either.
+
+If you can afford only a few more cells, put them into `n_side`. 28 gives 71 percent of the climb from 14 to 56 with 1.8 times the cells, 40
+gives 92 percent with 2.4 times. Two thirds of the change in torque sit in the outer 30 percent of the span. Finer cells near the tip
+alone would still leave about 1.5 percent of the torque behind, by an estimate, and `n_side` holds for the whole span anyway.
+
+Keep `turbulence.convection` at `upwind` for this fan. With `tvd_van_leer` two runs diverged within 17 iterations; the cause is not known.
 
 ### Older figures for the same fan
 
@@ -225,8 +324,8 @@ Older pages and records give other static rises for this point. They differ beca
 | Number | Why not |
 |---|---|
 | Static pressure rise of either fan with one outlet pressure | It hangs on the outlet: 7 against 15.6 Pa in the small fan, 4.1 against 7.7 Pa in the default fan. |
-| The pressure rise and the efficiency of the small fan | The static rise changes by 2.6 Pa with the place of the outlet. On three similar meshes it goes from 15.8 over 16.9 to 22.2 Pa: 12.7 Pa of uncertainty from the mesh, 20 percent for the total rise and 17 percent for the efficiency. |
-| Every figure of the default fan, also with `tvd_minmod` and radial equilibrium | Static rise, total rise, torque and efficiency still climb at 618552 cells (section above). The 2.5 percent that an older family of meshes gave for the torque did not hold on the better one. |
+| The pressure rise and the efficiency of the small fan | The static rise changes by 2.6 Pa with the place of the outlet. With `upwind` it goes from 15.8 over 16.9 to 22.2 Pa on three similar meshes, because the flow behind the blade changes. With `tvd_minmod` it never settles on the two finer meshes and hangs on the start: 15.2 or 22.6 Pa in the mean on the finest. |
+| Every figure of the default fan with `n_side` below 40, also with `tvd_minmod` and radial equilibrium | Static rise, total rise, torque and efficiency still climb with the cells from blade to blade, even at 618552 cells with `n_side` 28 (section above). The 2.5 percent that an older family of meshes gave for the torque did not hold on the better one. |
 | The static rise in the first table of this page | It has the error of one outlet pressure as well: 3.6 Pa on the mesh of 102420 cells. |
 | Torque and efficiency with `upwind` | The scheme makes swirl that no wall supplies: 15 to 21 percent of the torque of the default fan, 29 to 53 percent in the small fan. With `tvd_minmod` it was 6 percent there, but that run did not settle. The torque from the pressure and friction on the walls is the better number, and it is probably low. |
 | **Any number from the mesh type `h_slit`** | **Do not design with it.** In the small fan it gave half the torque of the C-grid with `c_grid_construction = "offset_seam"` (1.42e-3 against 3.02e-3 N m) and 2.1 instead of 15.9 Pa static rise; in the default fan 27 percent less torque. Its run settles smoothly and shows the highest efficiency, so nothing in the run warns you. |

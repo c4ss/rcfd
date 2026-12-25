@@ -1,0 +1,27 @@
+{
+ "form": 1,
+ "adr": "1544",
+ "item": "F-1411",
+ "base": "71d8185221091fef0b3467d0f224a71d020c02d6",
+ "status": "partial",
+ "note": "ADR 1544, 2026-12-25, partial: the key solver.periodic_scheme = \"internal\", absent = today's bits and hashes. It gives the periodic faces the momentum scheme, the gradients and the non-orthogonal correction of an internal face. With solver.periodic_ddt_correction the seam cannot be seen with linear_upwind and quick: box 3.2e-14 (0.005 to 0.020 without the new key), sheared box 5.1e-15, 60 degree sector against the annulus and cut elsewhere 5.2e-14, quarter of a box with a hole 4.7e-15. Missed: a quarter box that reaches its axis, 1.5e-6 against 1e-10 with one outer iteration, because the cell at the axis is its own partner and keeps the lagged velocity; 2.6e-14 with 8. Every case that does not read the key, a mesh without a periodic pair included, gives an error at the key.",
+ "gap": "The registered row R3, a quarter box that reaches its axis, misses its limit: 1.5e-6 against 1e-10 with one outer iteration; the row with a hole was registered after that miss and does not replace it. The agent proposed done, the lead ruled partial. Not covered: turbulence quantities, temperature and scalars at the seam, limited schemes on a rotational pair, seams with different meshes on the two sides.",
+ "follow_ups": [
+  {
+   "title": "The cell of a sector at its axis takes its own turned velocity at the new level",
+   "deps": [
+    "F-1411"
+   ],
+   "key": "rotational-self-partner-cell",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. With solver.periodic_partner = \"implicit\" a cell whose two periodic faces are partners of each other has its turned velocity in the matrix, not from the last iterate. The quarter box of ADR 1544 R3 equals the whole box to 1e-10 with one outer iteration (1.5e-6 now). Meshes without such a cell keep their bits."
+  },
+  {
+   "title": "The scheme of an internal face for turbulence quantities, temperature and scalars at periodic faces on a mesh at rest",
+   "deps": [
+    "F-1411"
+   ],
+   "key": "periodic-scheme-transported-scalars",
+   "acceptance": "Every limit not stated here is registered in the ADR before the run. With solver.periodic_scheme = \"internal\" the convection of k and omega of k_omega_sst, the temperature and the scalars takes the scheme's own value and gradient at periodic faces on a mesh at rest. With a convection scheme that uses a gradient, a box flow started half a box further and a sector against the full annulus differ by at most 1e-8 of each quantity's largest value. A quantity that does not take it gives a located error or is named on the case schema page; absent, bits and hashes stay."
+  }
+ ]
+}

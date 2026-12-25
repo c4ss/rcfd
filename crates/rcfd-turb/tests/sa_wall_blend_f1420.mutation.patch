@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --test sa_wall_blend_f1420 c1_c2_no_step_from_y_plus_1_to_30
+diff --git a/crates/rcfd-turb/src/sa.rs b/crates/rcfd-turb/src/sa.rs
+index 4d83d0bef..ea460fb38 100644
+--- a/crates/rcfd-turb/src/sa.rs
++++ b/crates/rcfd-turb/src/sa.rs
+@@ -146,7 +146,7 @@ pub fn sa_blend_weight(law: &SpaldingLaw, y_plus: f64, start: f64) -> f64 {
+     if y_plus <= start {
+         return 0.0;
+     }
+-    if y_plus >= SA_BLEND_END {
++    if y_plus > start {
+         return 1.0;
+     }
+     let s = |y: f64| 1.0 - 1.0 / law.dy_du(law.u_plus(y));

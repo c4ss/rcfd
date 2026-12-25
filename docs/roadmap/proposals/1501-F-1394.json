@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1501",
+  "item": "F-1394",
+  "base": "fde8eceacc86ee33ba61ba3531d189d537c2c364",
+  "status": "partial",
+  "note": "ADR 1501, 2026-12-25, partial: the steady pressure rise of the small 120 mm fan (rom_reference, design point, short duct, radial_equilibrium_outlet) does not converge, because the air behind the blade has two flows. It fills the duct (static rise 22 to 26 Pa) or runs as a jet at the hub (15 to 17 Pa). With tvd_minmod both stand on 138168 and on 460323 cells, and the start decides: 22.97 against 16.32 Pa, and 22.57 against 15.18 Pa, with 0.9 and 1.5 percent between the torques. So the difference does not shrink with the mesh. With upwind the 138168 cells have the jet from either start. None of these tvd_minmod runs settles; on the finest mesh the static rise of the filled duct swings between 20.5 and 24.2 Pa every 94 iterations. The means are no results of the fan. The outward shift behind the blade from the middle to the finest mesh with upwind is found again (41.9 to 45.1 mm). No fourth mesh was run, by the registered table. Missed: two ways to evaluate the sections behind the blade. No validation, no default changed.",
+  "gap": "The flow through the evaluated sections behind the blade misses its 2 percent limit: 27.5 percent for slabs of whole cells, 5 percent for plane cuts at 65 mm (at most 1.2 percent at 45 and 90 mm, on which the statements rest). There is no steady pressure rise for this fan on any mesh tried; which flow stands in time is asked by F-1431.",
+  "follow_ups": []
+}

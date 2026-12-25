@@ -37,7 +37,7 @@ import {
   type TrashOutcome,
   type TrashWhat,
 } from '../../shared/project.js';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { RpcError } from '../service/rpc.js';
 import { RunControl, settle, type ControlDeps } from './control.js';
@@ -45,7 +45,9 @@ import { entriesOf, type Names } from './listing.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { RunSite } from '../../shared/sites.js';
-import { WINDOW_ENTRY, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
+import type { StageState } from '../../shared/stage.js';
+import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
+import { Together } from './together.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
 export const MAX_PAGES = 20;
@@ -53,6 +55,9 @@ const PAGE = 100;
 
 /** Run details read between two pushes of the view while many are read (the first read of a large project). */
 const DETAIL_BATCH = 25;
+
+/** The files of a run folder that the engine's `list_runs` reads. */
+const RUN_FILES = ['run.json', 'status.json', 'metrics.json'];
 
 /** What a pass of `refresh` reads: the run details only, the run list (and details), or every list (and details). */
 type ReadKind = 0 | 1 | 2;
@@ -268,6 +273,16 @@ const TRASH_KEYS: Readonly<Record<TrashWhat, readonly string[]>> = {
   empty: ['tokens', 'older_than_days', 'reason'],
 };
 
+/** A file's size and time as one word; `-` when it is not there or cannot be asked for. */
+function fileMark(file: string): string {
+  try {
+    const s = statSync(file);
+    return `${s.size}:${s.mtimeMs}`;
+  } catch {
+    return '-';
+  }
+}
+
 export class ProjectSession {
   private server: ProjectServerLike;
   private cursor = 0;
@@ -286,9 +301,20 @@ export class ProjectSession {
   private boostUntil = 0;
   private polling = false;
   private slowTimers = new Set<NodeJS.Timeout>();
+  /** F-1239 (ADR 1551): the runs that could not be read, by path, with their files' sizes and times before the last attempt. */
+  private unreadRuns = new Map<string, string>();
   /** F-848: the remote runs' link state (null: not followed). */
   private readonly sites: RunSitesLike | null;
   view: ProjectView;
+  /** F-1423 (ADR 1552 D6): the windows change together. */
+  readonly together = new Together(() => this.shownNow());
+  /** The last read of the windows, which the next one waits for. */
+  private windowsRead: Promise<void> = Promise.resolve();
+  /** A run has grown while the windows waited for one another. */
+  private windowsAgain = false;
+  /** The next snapshot of a replay. */
+  private tick: NodeJS.Timeout | null = null;
+  private due = 0;
 
   private constructor(
     readonly folder: string,
@@ -378,11 +404,14 @@ export class ProjectSession {
     const server = this.server;
     try {
       const fresh: ChangeEntry[] = [];
+      // F-1422: the runs that have stored more fields
+      const grown = new Set<string>();
       let dropped = 0;
       for (let i = 0; i < 10; i++) {
         const r = (await server.call('read_feed', { since: this.cursor, limit: 200 })) as Record<string, unknown>;
         const seen = this.deps.now();
         for (const e of (r['entries'] as unknown[] | undefined) ?? []) fresh.push(changeEntry(e, seen));
+        for (const run of (r['grown'] as string[] | undefined) ?? []) grown.add(run);
         dropped += num(r['dropped']);
         // `next` is the number of the last entry returned (null when none); `cursor` the feed's latest
         const next = r['next'];
@@ -397,14 +426,21 @@ export class ProjectSession {
       }
       if (server !== this.server || this.closed) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
+      // F-1422 (ADR 1543 D5): an open window shows a run that has stored more, or whose state has changed
+      for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
+      const shown = shownRuns(this.view.sceneWindows?.windows ?? []);
+      const more = [...grown].some((run) => shown.has(run));
+      if (more && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) await this.readWindows();
       if (fresh.length > 0 || dropped > 0) {
         // F-976 (ADR 0805): a view shown by a client is read first, so the canvas does not wait for the lists
         // F-979 (ADR 0807 D3): and again when a setting panel's case changed, so the value comes with its change
         if (fresh.some((e) => e.kind === VIEW_SHOWN) || canvasReadsAgain(this.view.canvas, fresh)) await this.readCanvas(false);
         // F-1421: the windows too, before the lists
         const windows = fresh.filter((e) => e.kind.startsWith(WINDOW_ENTRY));
-        if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'));
+        if (windows.length > 0) await this.readWindows(windows.findLast((e) => e.kind === 'window_opened'), 'now');
         this.set({ changes: [...fresh.reverse(), ...this.view.changes].slice(0, MAX_CHANGES) });
+        await this.refresh();
+      } else if (this.unreadRunsChanged()) {
         await this.refresh();
       } else if (this.hasActiveRun() && Date.now() - this.runsReadAt >= this.runPollMs) {
         // F-806: the feed reports state changes, not progress; an active run's step is read from its status.json
@@ -492,26 +528,115 @@ export class ProjectSession {
 
   /**
    * F-1421 (ADR 1533 D8): `list_windows` into the view's `sceneWindows`; `opened`, the feed's last `open_window`, brings
-   * its window to the front. A failed read keeps the windows as last read and says why.
+   * its window to the front. A failed read keeps the windows as last read and says why. F-1423: one read after the other;
+   * `why`: a run has grown (this waits until the windows show the state before), a command (now), or a replay's next snapshot.
    */
-  async readWindows(opened?: ChangeEntry): Promise<void> {
+  readWindows(opened?: ChangeEntry, why: 'grown' | 'now' | 'tick' = 'grown'): Promise<void> {
+    if (why === 'grown' && this.together.waiting) {
+      this.windowsAgain = true;
+      return Promise.resolve();
+    }
+    this.windowsRead = this.windowsRead.then(() => this.readWindowsNow(opened, why === 'tick'));
+    return this.windowsRead;
+  }
+
+  private async readWindowsNow(opened: ChangeEntry | undefined, tick: boolean): Promise<void> {
+    if (this.closed) return;
     const server = this.server;
     const before = this.view.sceneWindows;
     const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
     const raised: SceneWindows['raised'] = opened && name ? { n: opened.n, name } : (before?.raised ?? null);
     try {
       const r = (await server.call('list_windows')) as Record<string, unknown>;
+      const at = performance.now();
       if (this.closed || server !== this.server) return;
-      const windows = Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [];
-      this.set({ sceneWindows: { windows, raised, error: null } });
+      const state = r['stage'] as StageState | undefined;
+      const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [], state, tick);
+      if (this.closed || server !== this.server) return;
+      const sceneWindows = { windows, raised, error: null };
+      if (!state) return this.set({ sceneWindows });
+      this.together.next(windows.filter((w) => w.open).map((w) => w.name));
+      this.due = at + (state.clock.next_ms ?? 0);
+      this.set({ sceneWindows, stage: { ...state, n: this.together.n, shown: this.together.shown } });
+      this.goOn();
     } catch (e) {
       if (!this.closed && server === this.server) this.set({ sceneWindows: { windows: before?.windows ?? [], raised, error: message(e) } });
     }
   }
 
+  /** F-1423: all windows are ready for the last state. */
+  private shownNow(): void {
+    const s = this.view.stage;
+    if (this.closed || !s) return;
+    this.set({ stage: { ...s, shown: this.together.shown } });
+    this.goOn();
+  }
+
+  /** F-1423: what comes after a state that is shown: the next snapshot of a replay when it is due, or what a run has stored. */
+  private goOn(): void {
+    if (this.tick) clearTimeout(this.tick);
+    this.tick = null;
+    if (this.together.waiting) return;
+    if (this.windowsAgain) {
+      this.windowsAgain = false;
+      void this.readWindows();
+    } else if (this.view.stage?.clock.next_ms !== undefined) {
+      this.tick = setTimeout(() => void this.readWindows(undefined, 'tick'), Math.max(0, this.due - performance.now()));
+    }
+  }
+
+  /** F-1423 (ADR 1552 D7): a command of the person's; with `clock` no window shows a further state until the engine has it. */
+  async byHand(clock: boolean, command: () => Promise<WindowOutcome>): Promise<WindowOutcome> {
+    if (clock) {
+      this.together.hold();
+      if (this.tick) clearTimeout(this.tick);
+      this.tick = null;
+    }
+    const r = await command().finally(() => clock && this.together.release());
+    await this.readWindows(undefined, 'now');
+    return r;
+  }
+
+  /**
+   * F-1422 (ADR 1543 D5): the windows with the histories of the probes that the open windows of curves show. The probes of
+   * the scene are those of the same answer, so that a mark and the end of its curve are of one snapshot. F-1423: when the
+   * clock does not follow live the values are those of `list_windows`, and a replay reads no history again.
+   */
+  private async readCurves(server: ProjectServerLike, windows: SceneWindow[], stage: StageState | undefined, tick: boolean): Promise<SceneWindow[]> {
+    const live = !stage || stage.clock.mode === 'live';
+    const probes = new Map<string, SceneWindow['probes']>();
+    for (const w of windows) {
+      if (!w.open || !w.curve || probes.has(w.curve.of)) continue;
+      const of = w.curve.of;
+      const now = windows.find((o) => o.name === of)?.probes ?? {};
+      const last = this.view.sceneWindows?.windows.find((o) => o.name === w.name)?.curves;
+      if (tick && !live && last && Object.keys(now).every((n) => last[n])) {
+        probes.set(of, Object.fromEntries(Object.entries(now).map(([n, p]) => [n, { ...p, history: last[n]!.history }])));
+        continue;
+      }
+      const r = (await server.call('sample_field', { window: of, history: true, max_points: 2000 })) as { probes?: SceneWindow['probes'] };
+      const read = r.probes ?? {};
+      probes.set(of, live ? read : Object.fromEntries(Object.entries(now).map(([n, p]) => [n, { ...p, history: read[n]?.history }])));
+    }
+    return probes.size === 0 ? windows : windows.map((w) => ({ ...w, ...(probes.has(w.name) ? { probes: probes.get(w.name) } : {}), ...(w.open && w.curve ? { curves: probes.get(w.curve.of) } : {}) }));
+  }
+
   /** Reads the lists again (coalesced: a request during a read makes one more read after it). */
   refresh(): Promise<void> {
     return this.read(FULL);
+  }
+
+  /**
+   * F-1239 (ADR 1551): whether a run the last list could not read may be readable now: one of its files has another size
+   * or time than before the last attempt. The feed tells of a run by its events only, so a folder that was read while
+   * it was still being copied has no later entry. A run seen here for the first time is tried once more.
+   */
+  private unreadRunsChanged(): boolean {
+    const now = new Map<string, string>();
+    for (const { path } of this.view.skippedRuns) now.set(path, RUN_FILES.map((f) => fileMark(join(this.folder, path, f))).join(' '));
+    const changed = [...now].some(([path, mark]) => this.unreadRuns.get(path) !== mark);
+    this.unreadRuns = now;
+    return changed;
   }
 
   /** Whether a listed run is queued, running or paused (as last read, by its detail when that is newer). */
@@ -699,6 +824,8 @@ export class ProjectSession {
   async close(): Promise<void> {
     this.closed = true;
     this.stopTimer();
+    this.together.stop();
+    if (this.tick) clearTimeout(this.tick);
     for (const t of this.slowTimers) clearTimeout(t);
     this.slowTimers.clear();
     await Promise.all([this.server.close(), this.control?.close()]);

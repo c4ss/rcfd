@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1546",
+  "item": "F-1344",
+  "base": "6c7df3f99cb248c8e35a6ea23f3832dba81188f4",
+  "status": "done",
+  "note": "ADR 1546, 2026-12-25, done: three meshes of one family (ratio 1.414 in every count, 87545, 253716 and 704916 cells, largest face angle 59.2 degrees) give the default 120 mm fan at the design point of ADR 1397 with tvd_minmod: total rise 52.97, 54.47, 54.82 Pa, torque 0.013437, 0.013614, 0.013633 N m, efficiency 0.816, 0.828, 0.832, each one way. Index on the finest 0.80, 0.18 and 0.6 percent against 3 percent. ADR 1423 had missed it with too few cells across the passage (n_side 14 to 20). The observed orders (4.2 to 6.3) lie above the order of the scheme, so the index, taken with 2, is no sharp bound; with 1 it is 1.93 percent for the total rise. No validation: no measured data of this fan exist.",
+  "follow_ups": []
+}
