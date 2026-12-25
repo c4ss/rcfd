@@ -213,6 +213,13 @@ COMMANDS:
                                {field, patch, side | near}, with monitor and curve (JSON)
     project sample <dir> (<run> <field> (--points <json|file> | --line <json|file>) [--snapshot <n>] | --window <window>) [--history] [--max-points <n>]
                                the stored values of a field at places, along a line or of a window's probes (JSON)
+    project window-seek <dir> --to <json|file> [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]
+                               the windows' clock to a time, step, snapshot or event, or a window to a place (JSON)
+    project window-play <dir> [--do <play|pause|live>] [--from <json|file>] [--to <json|file>] [--seconds <s> | --speed <n>] [--loop <on|off>] [--window <window>] [--run <run>] [--by-hand] [--request <text>] [--reason <text>]
+                               replay the stored snapshots in all windows, pause, or follow the newest (JSON)
+    project window-control <dir> <control> [--window <window>] (--take | --give | --request <text>) [--reason <text>]
+                               camera, clock, selection or window: the person takes it or gives it back (all: all of
+                               it), or it comes back to a client for a new request of the person (JSON)
     version [--json]           the version; --json: {name, version, git_rev, profile, target}
 
 OPTIONS:

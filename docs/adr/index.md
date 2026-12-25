@@ -1027,7 +1027,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | done |
 | [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | done |
 
-## Studio desktop app (92)
+## Studio desktop app (93)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1123,6 +1123,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1515](1515-f1403-registration-stop-run-shown.md) | F-1403 registration: why a stop takes twice as long to be shown | REGISTERED | 2026-12-24 | 2 | F-1403 | partial |
 | [1533](1533-f1421-registration-named-windows-each-with-one-scene.md) | F-1421 registration: named windows, each with one scene | REGISTERED | 2026-12-25 | 1 | F-1421 | done |
 | [1543](1543-f1422-registration-probes-that-live-in-the-scene.md) | F-1422 registration: probes that live in the scene | REGISTERED | 2026-12-25 | 1 | F-1422 | todo |
+| [1552](1552-f1423-registration-one-clock-and-the-person-can-take-over.md) | F-1423 registration: one clock for the windows, and the person can take over | REGISTERED | 2026-12-25 | 0 | F-1423 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 

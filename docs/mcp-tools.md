@@ -235,9 +235,9 @@ Every file the case names goes through the sandbox before anything is read or wr
 
 ## Project tools (`--project`)
 
-`rcfd-mcp --project <dir>` adds 51 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
+`rcfd-mcp --project <dir>` adds 54 tools that work on one Studio project folder ([ADR 0135](adr/0135-wave48f-plugin-and-project-tools.md),
 folder contract in [ui-restart-plan.md](ui-restart-plan.md) section 8), and leaves out 16 session tools (below) and
-`create_project`, so it lists 72. These numbers are those of the project golden
+`create_project`, so it lists 75. These numbers are those of the project golden
 `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and of `SESSION_ONLY` in `crates/rcfd-mcp/src/lib.rs`; the test
 `crates/rcfd-mcp/tests/doc_counts_f1021.rs` fails when they differ
 ([ADR 0934](adr/0934-f1021-registration-mcp-tool-counts-and-the-hdf5-claim-of-f118.md)).
@@ -332,6 +332,9 @@ cfd\sites.toml` or `~/.config/rcfd/sites.toml`): `file`, `sites` [{`name`, `kind
 | `list_windows` | read | every window, open and closed: `name`, `open`, `pinned`, `place`, `scene`, `view`, `draw`, `changed`, `hash`; `limit`, `studios`. The same four from the command line: `rcfd project window-open`, `window-change`, `window-close`, `window-list`; the pin is the person's (`rcfd project window-pin`, no tool) |
 | `place_probe` | write_files | [ADR 1543](adr/1543-f1422-registration-probes-that-live-in-the-scene.md): puts a named probe into the scene of a window: `did` (`placed`, `changed`, `unchanged`, `removed`), `point`, `cell`, `run`, `field`, `unit`, `value`, `snapshot`, `step`, `time`, `state` (of the run), `monitor`?, `curve`?; arguments `window`, `probe`, a place (`at`, or `patch` with `side` or `near`), `field`, `run`, `monitor`, `curve`, `remove`, `reason`. Outside the mesh is 1003 with `possible` {`nearest`, `distance`}. `rcfd project window-probe` |
 | `sample_field` | read | the stored values of a field at `points` or along a `line`, or of the probes of a `window`: `samples` [{`point`, `cell`, `value`, `s`?, `nearest`?, `history`?}] (or `probes` by name), `unit`, `snapshot`, `step`, `time`, `state`, `outside`. `history: true` adds {`x` (`time` or `step`), `step`, `time`, `value`, `of`} up to that snapshot. `rcfd project sample` |
+| `seek` | write_files | [ADR 1552](adr/1552-f1423-registration-one-clock-and-the-person-can-take-over.md): moves the one clock of the windows to a moment: `moved`, `run`, `snapshot`, `snapshots`, `step`, `time`, `stored`, `asked`? and `between`? (the time asked for lies between two stored ones), `event`? {`monitor`, `extreme`, `value`, `step`}; or a window to a place: `place` {`point`, `cell`?, `field`?, `value`?, `unit`?}, `view`. `held`: what the person holds and stayed. Arguments `to`, `window`, `run`, `request`, `reason`. `rcfd project window-seek` |
+| `play` | write_files | `do` `play`, `pause` or `live`: `did`, `run`, `snapshot`, `from`, `to`, `rate` (snapshots a second), `seconds`, `loop`; arguments `do`, `from`, `to`, `seconds` or `speed`, `loop`, `window`, `run`, `request`, `reason`. `rcfd project window-play` |
+| `take_control` | write_files | a control that the person holds comes back to the client for a new request of the person: `control`, `window`, `was_held`; arguments `control` (`camera`, `clock`, `selection`, `window`), `window`, `request` (their words; the same ones count once), `reason`. While the person holds a control every tool that would move it answers 1004 with `data` {`held_by`: `person`, `control`, `window`, `since`} and writes nothing. `list_windows` has `stage` {`clock`, `held`, `selection`?}, and `sample_field` with `window` reads at the clock's snapshot, its `history` over all of them. `rcfd project window-control` (there also the person's `--take` and `--give`) |
 
 A window's scene (version 1; checked by `crates/rcfd-workspace/src/windows.rs`, kept in `.rcfd/windows/<name>.json`) is
 `{version: 1, run, objects: {<name>: {show, ...}}, camera?}`. An object has `show`, and `run`?, `field`?, `range`? [low,
