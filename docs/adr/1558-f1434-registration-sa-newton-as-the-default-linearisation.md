@@ -99,3 +99,9 @@ If only 3 fails, both options are put to the maintainer without a recommendation
 **Decision rule for the item.** Done if E1 to E6, N1, D1 and Q1 hold, T1 is reported, and the mutations are caught. Partial otherwise.
 
 **Not covered.** Transient runs and DES, a mesh of more than 32768 cells but for the plate of ADR 1476, other systems than Windows, the linearisation of the production term. SA in the fan is a numerical test here and says nothing about the fan.
+
+## Amendment 1 (2026-12-25, before the corrected run of the set F)
+
+The three-iteration trial of the hosted run 51785372453 refused the fan case: the SA wall treatment accepts no moving wall, and the casing moves in the rotating frame. No run of the set F was made. **Corrected:** the casing turns with the blade (`velocity = "fixed"`, at rest in the rotating frame), as in a rotor with a closed shroud. The case stays three-dimensional and in the rotating frame, and it is no longer the FAN-01 geometry in its real motion, which matters for no row here. Everything else in the set and every limit stays. The run of SA-a15 with `blend` was held back by the same trial and goes with it.
+
+**Row C is answered** by the same hosted job: with the withdrawn code of ADR 1541, amendment 4, the cycle sits in **cell 146**, the neighbour along the wall of the cell 147 that cycled before. It is a wall cell at y+ 3.81, below the band, so it had no tie and kept the lagged term. It has the largest change in 400 of 400 iterations, which alternates between 1.7175e-3 and 1.7204e-3. No wall cell crosses y+ 5 or 30.

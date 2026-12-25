@@ -67,6 +67,9 @@ def case_text(pair, form, meshes, cap=CAP):
         text = once(text, "tolerance_p = 1e-5\n", "tolerance_p = 1e-6\n")
         text = once(text, "max_iterations = 1500\n", "max_iterations = 8000\n")
         text = once(text, "store_interval = 150 ", "store_interval = 8000 ")
+        # amendment 1: the SA wall treatment refuses a moving wall, so the casing turns with the blade
+        text = once(text, 'velocity = "moving_wall"\nwall_rotation_rate = -155.61355610781442\n'
+                    'wall_velocity_projection = "tangential"\n', 'velocity = "fixed"\n')
         if pair == "F-linear":
             text = once(text, 'convection = "upwind"   # first', 'convection = "linear_upwind"   # first')
     else:
