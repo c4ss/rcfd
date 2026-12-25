@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test probes_f1422 p2_a_history_is_what_one_call_for_each_snapshot_gives
+diff --git a/crates/rcfd-workspace/src/windows/probes.rs b/crates/rcfd-workspace/src/windows/probes.rs
+index ba0b536de..331d38fa8 100644
+--- a/crates/rcfd-workspace/src/windows/probes.rs
++++ b/crates/rcfd-workspace/src/windows/probes.rs
+@@ -249,7 +249,7 @@ impl Workspace {
+             _ => Vec::new(),
+         };
+         let had = all.len();
+-        for (i, step) in steps.iter().enumerate().take(last + 1).skip(had) {
++        for (i, step) in steps.iter().enumerate().take(last.max(1)).skip(had) {
+             all.push((*step, cell_values(r, i, field, &[cell])?[0]));
+         }
+         if all.len() > had {

@@ -629,6 +629,11 @@ impl Workspace {
             v["next"] = last["n"].clone();
         }
         v["entries"] = json!(out);
+        // F-1422: progress is no entry; a reader that shows a run's fields reads them again
+        let grown = f.take_grown();
+        if !grown.is_empty() {
+            v["grown"] = json!(grown);
+        }
         Ok(v)
     }
 

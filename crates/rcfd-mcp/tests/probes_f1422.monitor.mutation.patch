@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test probes_f1422 p7_a_probe_as_a_monitor_is_recorded_by_the_next_run
+diff --git a/crates/rcfd-workspace/src/windows/probes.rs b/crates/rcfd-workspace/src/windows/probes.rs
+index ba0b536de..a0288516a 100644
+--- a/crates/rcfd-workspace/src/windows/probes.rs
++++ b/crates/rcfd-workspace/src/windows/probes.rs
+@@ -745,6 +745,10 @@ impl Workspace {
+                 if is(&p, "monitor") {
+                     let field = p["field"].as_str().unwrap_or_default();
+                     let (case, point, edit) = self.monitor_edit(&run, &name, field, c)?;
++                    let edit = edit.map(|mut e| {
++                        e["set"][format!("reports.{name}.point")] = json!(q);
++                        e
++                    });
+                     answer["monitor"] = json!({"case": case, "report": name, "point": point,
+                         "recorded": "from the next run of the case"});
+                     monitor = edit;

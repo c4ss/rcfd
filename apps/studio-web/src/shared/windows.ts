@@ -32,6 +32,38 @@ export interface DrawnObject {
   readonly patch_index?: number | null;
   /** The other kinds: the arguments of the engine's `derive_picture`. */
   readonly derive?: Readonly<Record<string, unknown>>;
+  /** F-1422: it cannot be made from this later snapshot of its run, and why: the picture is an earlier one. */
+  readonly behind?: { readonly snapshot: number; readonly reason: string | null };
+}
+
+/** The values of a probe over the snapshots of its run (`sample_field` with `history`). */
+export interface ProbeHistory {
+  /** What tells the snapshots apart: the time, or the step of a steady run. */
+  readonly x: 'time' | 'step';
+  /** The snapshots there are; fewer values when they were thinned. */
+  readonly of: number;
+  readonly step: readonly number[];
+  readonly time: readonly number[];
+  readonly value: readonly (number | null)[];
+}
+
+/** F-1422 (ADR 1543): a probe in the scene of a window: its place, and what it says at the snapshot shown. */
+export interface SceneProbe {
+  readonly field: string;
+  readonly point: readonly [number, number, number];
+  readonly cell: number;
+  readonly run: string;
+  /** The value is the engine's; null when it is not finite, or with `error`. */
+  readonly value: number | null;
+  readonly error?: string;
+  readonly unit?: string;
+  readonly snapshot?: number;
+  readonly snapshots?: number;
+  readonly step?: number;
+  readonly time?: number;
+  /** The state of the run, so that a value on its way says so. */
+  readonly state?: string | null;
+  readonly history?: ProbeHistory;
 }
 
 /** One window of the project, open or closed. */
@@ -46,6 +78,17 @@ export interface SceneWindow {
   readonly scene?: { readonly objects: Readonly<Record<string, { readonly opacity?: number }>> };
   readonly view?: SceneView;
   readonly draw?: Readonly<Record<string, DrawnObject>>;
+  readonly probes?: Readonly<Record<string, SceneProbe>>;
+  /** A window of curves: the window whose probes it shows. */
+  readonly curve?: { readonly of: string };
+  /** Those probes with their histories, as the session read them. */
+  readonly curves?: Readonly<Record<string, SceneProbe>>;
+}
+
+/** The runs whose fields the open windows show: a change of one of them changes what is shown. */
+export function shownRuns(windows: readonly SceneWindow[]): ReadonlySet<string> {
+  const of = new Set(windows.filter((w) => w.open).flatMap((w) => [w.name, ...(w.curve ? [w.curve.of] : [])]));
+  return new Set(windows.filter((w) => of.has(w.name)).flatMap((w) => [...Object.values(w.draw ?? {}), ...Object.values(w.probes ?? {})].map((o) => o.run)));
 }
 
 /** The windows as the project session last read them. */

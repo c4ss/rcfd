@@ -114,6 +114,15 @@ export class ScenePicture extends SceneCamera {
     c.updateMatrixWorld();
   }
 
+  /** Where a point is in the view, from -1 to 1 each way; null behind the eye. */
+  onto2d(p: readonly [number, number, number]): [number, number] | null {
+    this.onto(this.ray);
+    const v = new THREE.Vector3(...p).applyMatrix4(this.ray.matrixWorldInverse);
+    if (v.z >= 0) return null;
+    v.applyMatrix4(this.ray.projectionMatrix);
+    return [v.x, v.y];
+  }
+
   /** The point of the picture under a point of the view, or null. */
   hit(x: number, y: number): Vec3 | null {
     this.onto(this.ray);
