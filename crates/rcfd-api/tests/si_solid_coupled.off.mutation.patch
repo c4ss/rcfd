@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test si_solid_coupled a8_the_table_goes_with_the_feature_cosim
+diff --git a/crates/rcfd-api/src/feature_toggle.rs b/crates/rcfd-api/src/feature_toggle.rs
+index fc5ebeb61..f6b24ea62 100644
+--- a/crates/rcfd-api/src/feature_toggle.rs
++++ b/crates/rcfd-api/src/feature_toggle.rs
+@@ -535,7 +535,7 @@ fn removed(f: &Feature, settings: &Value) -> Vec<String> {
+         (Off::Absent, _) => {
+             let inside = |t: &String| *t == f.switch.path || t.starts_with(&format!("{}.", f.switch.path));
+             let beside = f.settings.iter().filter(|t| !inside(t)).cloned();
+-            std::iter::once(f.switch.path.clone()).chain(beside).collect()
++            std::iter::once(f.switch.path.clone()).chain(beside.take(0)).collect()
+         }
+         _ => vec![f.switch.path.clone()],
+     }

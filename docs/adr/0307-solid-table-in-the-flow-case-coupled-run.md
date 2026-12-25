@@ -168,3 +168,24 @@ None.
 ### For the lead: roadmap entries
 
 > F-404: done (ADR 0307). F-1124 can call `solid_coupled::run_coupled` with a case whose `[cosim]` and `[solid]` hold the pair of the set-up. F-405 has the entry and its report to put behind a command and a tool.
+
+## Addendum 2: `[solid]` is a part of the feature `cosim` (2026-12-25)
+
+Written before the runs of this addendum. The pull request's check failed in `feature_toggle_f1115` (L1b, L3c; L2b counts the same): it pins 74 registry features, and D6 had added a 75th, `coupled_solid`. Addendum 1 missed this, as its runs did not hold that binary.
+
+The row was wrong on its merits. A `[solid]` alone is always refused, so it is no feature that can be on by itself, and switching `cosim` off left such a refused case behind. Changes, which replace the feature row of D6:
+
+- **The registry** lists `solid` among the settings tables of `cosim`; the row is gone. `set_feature` with `cosim` takes the parameters `solid.*`, and `list_features` shows the variants of both tables there.
+- **Switching a feature off** also removes its settings tables that stand beside the table of its switch. No other feature that is off by absence has one, so no other result changes. The undo of a recorded "on" is as before.
+- **The ordinary path** reports the problems of `solid_coupled::check` after its refusal at `solid`, so that a `[solid]` without `[cosim]` is told what is missing (the rule of the row did that in `validate_case`).
+
+What is lost: `validate_case` names the missing `[cosim]` only when it builds the simulation, so not for a case whose mesh cannot be built; the row's rule did not need the mesh. `list_features` has no entry of the name `coupled_solid`.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A8 | `cosim` on with `solid.*` writes both tables; the off form gives the settings of the text before; `[solid]` alone is refused at `solid` with the missing table named | exact | this addendum | equal | exact | code verification |
+| K1 | unedited: `feature_toggle_f1115`, the `feature_registry_*` tests, `set_feature_f1115`, `list_features_*`, the `validate_case_*` tests of features, the schema and inventory tests | pass | rule 3 | pass | exact | unchanged default output |
+
+Fourth mutation, `si_solid_coupled.off.mutation.patch`: the off form leaves `[solid]`; A8 fails.
+
+**Results.** Run 51813490959 (Windows, the commit of this addendum before these lines), 33 binaries, 176 tests, none failed. A8 met. K1 met with no existing test edited: `feature_toggle_f1115` counts 74, 74 and 73 as on main. Mutations: as in addendum 1, the pull request's check runs all four.
