@@ -304,7 +304,7 @@ fn run_flow(path: &Path) -> Result<(usize, u64), Vec<String>> {
         .get("mesh")
         .is_ok_and(|m| m["adapt"]["cycles"].as_f64() > Some(0.0));
     let mut sim = Simulation::new(&case).map_err(words)?;
-    // ADR 1555: 60 steps; a case that adapts its mesh runs to its end
+    // ADR 1555: 60 steps; a case that adapts its mesh runs to its end (its first step is the whole adaptive loop)
     let n = sim.run(if adapted { usize::MAX } else { 60 });
     let mut h = 0xcbf2_9ce4_8422_2325_u64;
     for f in ["ux", "uy", "uz", "p", "T", "k", "omega", "epsilon", "nut", "rho"] {
@@ -325,9 +325,16 @@ fn run_solid(path: &Path, out: &Path) -> Result<Files, Vec<String>> {
             .collect::<Vec<_>>()
     })?;
     let mut files = snapshot(out);
-    if let (true, CaseRun::Solid(r)) = (files.is_empty(), &run) {
-        // a case that switches its files off: the report it returns
-        files.insert("returned report".into(), serde_json::to_vec(&r.report).unwrap());
+    // a case that switches its files off: the report it returns
+    let returned = match &run {
+        CaseRun::Solid(r) => Some(&r.report),
+        CaseRun::Intermediate(r) => Some(&r.report),
+        CaseRun::Dynamic(r) => Some(&r.report),
+        CaseRun::Nonlinear(r) => Some(&r.report),
+        _ => None,
+    };
+    if let (true, Some(report)) = (files.is_empty(), returned) {
+        files.insert("returned report".into(), serde_json::to_vec(report).unwrap());
     }
     for bytes in files.values_mut() {
         if let Ok(Value::Object(mut m)) = serde_json::from_slice(bytes) {
@@ -815,7 +822,7 @@ fn c9_what_cannot_be_translated_is_refused_and_nothing_written() {
             "mesh",
         ),
         ("scale", CAVITY.replace("nx = 40", "nx = 40\nscale = 2.0"), "mesh.scale"),
-        ("remeshing", remeshing.to_string(), "dynamic_mesh"),
+        ("remeshing", remeshing.to_string(), "mesh.source"),
         ("not valid", CAVITY.replace("nx = 40", "nx = -4"), "mesh"),
         (
             "inline table",
