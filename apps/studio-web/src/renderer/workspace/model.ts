@@ -7,7 +7,7 @@ import { fmtCount } from '../../shared/glance.js';
 import type { RunSeries, RunSeriesEntry } from '../../shared/run.js';
 import { linearAxis, type Axis } from '../plots/range.js';
 import { markWord, type MarkState } from '../ui/pictogramPaths.js';
-import { divergedMark, divergedWhy, plain, shownState, unknownWord, type RunRow } from '../runs/model.js';
+import { badEndMark, badEndWhy, plain, shownState, unknownWord, type RunRow } from '../runs/model.js';
 
 /** One place the scrubber stops: a snapshot of the store, or (a run without fields) a residual sample. */
 export interface Position {
@@ -156,8 +156,8 @@ function at(row: Pick<RunRow, 'step' | 'time' | 'detail'>): string {
 /** One run's band on an axis that ends at `axisHi` (DESIGN.md Run bands). `live`: this run's segment is the live one. */
 export function bandOf(row: RunRow, end: number, axisHi: number, live: boolean): Band {
   const state = shownState(row);
-  const w = divergedMark(row)?.toLowerCase() ?? word(state, row.state);
-  const why = divergedWhy(row);
+  const w = badEndMark(row)?.toLowerCase() ?? word(state, row.state);
+  const why = badEndWhy(row);
   switch (row.state) {
     case 'queued':
       return { id: row.id, state, label: `${w} · not started`, end: 0, segments: [{ kind: 'queued', from: 0, to: axisHi }] };

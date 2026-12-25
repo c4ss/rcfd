@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 o1_the_end_of_a_runaway_has_the_record_and_keeps_state_and_code
+diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
+index 2ae0c049b..cd5053843 100644
+--- a/crates/rcfd-api/src/runctl.rs
++++ b/crates/rcfd-api/src/runctl.rs
+@@ -419,7 +419,7 @@ pub fn drive(
+             time: g.time(),
+             reason,
+             elapsed_s: t0.elapsed().as_secs_f64(),
+-            turbulence_runaway: g.turbulence_runaway().cloned(),
++            turbulence_runaway: None,
+         }
+     };
+     let save = |seq: &mut u64, sink: &mut dyn FnMut(&Value), why: &str| {

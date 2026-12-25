@@ -60,7 +60,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1470](1470-f1379-registration-the-settled-offset-seam-mesh-in-a-flow.md) | F-1379 registration: the settled offset-seam mesh in a flow | REGISTERED | 2026-12-24 | 1 | F-1379 | done |
 | [1528](1528-f1192-registration-cost-of-an-outer-iteration-of-the-coupled-route.md) | F-1192 registration: cost of an outer iteration of the coupled route of ADR 1097 | REGISTERED | 2026-12-24 | 6 | F-1192 | done |
 
-## Turbulence (26)
+## Turbulence (27)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -90,6 +90,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1486](1486-f1218-registration-causes-of-the-decaying-turbulence-miss.md) | F-1218 registration: causes of the ADR 1182 miss of decaying isotropic turbulence | REGISTERED | 2026-12-24 | 1 | F-1218 | partial |
 | [1502](1502-f1395-registration-why-the-les-of-decaying-turbulence-loses-energy-too-fast.md) | F-1395 registration: why the LES of decaying isotropic turbulence loses energy too fast | REGISTERED | 2026-12-24 | 1 | F-1395 | partial |
 | [1530](1530-f1396-registration-the-nutilde-residual-that-stalls-at-15-degrees.md) | F-1396 registration: the nuTilde residual that stalls at 15 degrees with the exact destruction derivative | REGISTERED | 2026-12-24 | 1 | F-1396 | done |
+| [1534](1534-f1340-registration-a-runaway-is-said-wherever-the-end-is-read.md) | F-1340 registration: a runaway is said wherever the end of a run is read | REGISTERED | 2026-12-25 | 1 | F-1340 | partial |
 
 ## Heat, materials and chemistry (9)
 
@@ -131,7 +132,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1464](1464-f1373-registration-sound-of-a-spring-wall-on-a-turning-face.md) | F-1373 registration: the sound of a mass-spring-damper wall on a turning face against a closed form and a mesh at rest | REGISTERED | 2026-12-24 | 1 | F-1373 | partial |
 | [1469](1469-f1378-registration-start-of-a-spring-wall-on-a-mesh-that-already-moves.md) | F-1378 registration: the start of a mass-spring-damper wall on a mesh that already moves at the first step | REGISTERED | 2026-12-24 | 1 | F-1378 | done |
 
-## Multiphase and particles (25)
+## Multiphase and particles (27)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -159,6 +160,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1499](1499-f1393-registration-case-key-for-the-amg-of-the-vof-pressure-solve.md) | F-1393 registration: a case key for the AMG of the VOF pressure solve | REGISTERED | 2026-12-24 | 2 | F-1393 | done |
 | [1506](1506-f1234-registration-per-component-pressure-coupling.md) | F-1234 registration: per-component pressure coupling in the three single-phase kernels |  |  | 1 | F-1234 | done |
 | [1509](1509-f1400-registration-case-key-for-the-hierarchy-without-dominant-rows.md) | F-1400 registration: a case key for the pressure hierarchy without dominant rows | REGISTERED | 2026-12-24 | 1 | F-1400 | done |
+| [1525](1525-f1416-registration-the-speed-runs-away-when-a-cavity-reaches-the-outlet.md) | F-1416 registration: the speed runs away when a cavity reaches the outlet | REGISTERED | 2026-12-24 | 2 | F-1416 | done |
+| [1526](1526-f1417-registration-the-volume-balance-of-a-closed-cavitation-coupling.md) | F-1417 registration: the volume balance of a closed cavitation coupling | REGISTERED | 2026-12-24 | 3 | F-1417 | done |
 | [1529](1529-f1226-registration-fixed-flux-on-oblique-symmetry-planes.md) | F-1226 registration: the pipe flow on wedges with oblique symmetry planes |  |  | 1 | F-1226 | done |
 
 ## Moving meshes, rotors and coupling (174)
@@ -1014,8 +1017,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1439](1439-f1359-registration-the-cell-limit-is-judged-before-the-mesh-is-built.md) | F-1359 registration: the cell limit is judged before the mesh is built | REGISTERED | 2026-12-23 | 2 | F-1359 | done |
 | [1443](1443-f1362-registration-the-cell-limit-in-the-other-calls-that-build-a-mesh.md) | F-1362 registration: the cell limit in the other calls that build a mesh | REGISTERED | 2026-12-23 | 1 | F-1362 | done |
 | [1448](1448-f1365-registration-the-cell-limit-in-the-mesh-tools-and-run-check.md) | F-1365 registration: the cell limit in the mesh tools and run.check | REGISTERED | 2026-12-24 | 1 | F-1365 | done |
-| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | partial |
-| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | partial |
+| [1480](1480-f1081-registration-time-step-diagnostics-in-validate-case.md) | F-1081 registration: the time-step diagnostics TS of validate_case | REGISTERED | 2026-12-24 | 2 | F-1081 | done |
+| [1489](1489-f1082-registration-bladed-rotor-head-build-family.md) | F-1082 registration: the bladed rotor head as a build family | REGISTERED | 2026-12-24 | 1 | F-1082 | done |
 
 ## Studio desktop app (91)
 
@@ -1119,7 +1122,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 |---|---|---|---|---|---|---|
 | [0730](0730-f826-f830-proposal-ui-metadata-in-the-case-schema-and-help-from-the-engine.md) | F-826 and F-830 proposal: UI metadata in the case schema, and help and an error catalogue from the engine | ACCEPTED | 2026-11-17 | 0 | F-830 | partial |
 
-## Quality, docs and validation (139)
+## Quality, docs and validation (140)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1257,6 +1260,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1504](1504-f972-registration-bladed-hub-campbell-table-sector-against-full-rotor.md) | F-972 registration: the Campbell table of the bladed hub at speed, one sector against the full rotor | REGISTERED | 2026-12-24 | 1 | F-972 | done |
 | [1507](1507-f1398-registration-the-southwell-coefficients-of-a-rotating-plate-against-a-ritz-solution.md) | F-1398 registration: the Southwell coefficients of the rotating plate of NASA TP-2304 against an independent Ritz solution | REGISTERED | 2026-12-24 | 1 | F-1398 | partial |
 | [1511](1511-f1401-registration-the-committed-mutations-of-a-pull-request-run-in-shards.md) | F-1401 registration: the committed mutations of a pull request run in shards | REGISTERED | 2026-12-24 | 1 | F-1401 | partial |
+| [1512](1512-f1197-registration-code-owners-and-the-settings-of-main.md) | F-1197 registration: code owners and the settings of main | REGISTERED | 2026-12-24 | 2 | F-1197 | partial |
 | [1516](1516-f1404-registration-the-selector-does-not-take-a-backtick-in-rust-for-a-string.md) | F-1404 registration: the test selector does not take a backtick in Rust for a string | REGISTERED | 2026-12-24 | 1 | F-1404 | done |
 | [1517](1517-f1405-registration-planted-faults-run-where-their-test-is-chosen-and-all-of-them-weekly.md) | F-1405 registration: planted faults run where their test is chosen, and all of them weekly | REGISTERED | 2026-12-24 | 1 | F-1405 | partial |
 | [1518](1518-f1406-registration-a-planted-fault-counts-only-when-its-own-test-failed.md) | F-1406 registration: a planted fault counts only when its own test failed | REGISTERED | 2026-12-24 | 2 | F-1406 | done |
@@ -1322,7 +1326,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [0053](0053-wave28b-chemistry-acceleration-combustion.md) | Wave 28B, stiff-chemistry acceleration (F-223) and combustion extensions (F-129) | ACCEPTED |  | 0 | F-129, F-223 |
 | [0054](0054-wave28c-adaptation-turbo-post.md) | Wave 28C, mesh adaptation and turbomachinery post-processing (F-102, F-123) | ACCEPTED |  | 3 | F-102, F-123, F-132, F-348 |
 | [0055](0055-wave29a-rotor-interfaces-bcs.md) | Wave 29A, frozen-rotor interface library and checks, mixing-plane library, guarded secant outlet update (F-126, F-200) | ACCEPTED |  | 4 | F-126, F-200 |
-| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392 |
+| [0056](0056-wave29b-mixture-cavitation.md) | Wave 29B, mixture model with algebraic slip (drift flux) and Schnerr-Sauer cavitation on the VOF host (F-127, partial) | ACCEPTED |  | 2 | F-127, F-1387, F-1392, F-1416, F-1417 |
 | [0057](0057-wave29c-lagrangian-extensions.md) | Wave 29C, Lagrangian extensions: two-way exchange, discrete random walk dispersion, injection distributions (F-128, F-056) | ACCEPTED |  | 1 | F-056, F-128, F-255, F-323 |
 | [0058](0058-wave29d-distributed-parallel.md) | Wave 29D, transport-agnostic distributed-memory layer (F-100, F-016) | ACCEPTED |  | 1 | F-100, F-848 |
 | [0059](0059-wave30a-wiring-particles-mixing-plane.md) | Wave 30A, wiring of the two-way particle coupling (F-128) and of the mixing plane (F-126) into the solver loops | ACCEPTED |  | 2 | F-126, F-128 |

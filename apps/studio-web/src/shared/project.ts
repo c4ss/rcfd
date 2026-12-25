@@ -172,6 +172,8 @@ export interface RunEntry {
   readonly state: string;
   /** F-1369 (ADR 1456): true for a failed run whose solver ended diverged (`list_runs` `diverged`); absent otherwise. */
   readonly diverged?: boolean;
+  /** ADR 1534: the engine's sentence on a turbulence quantity that ran away (`turbulence_runaway.message`); absent otherwise. */
+  readonly ranAway?: string;
   readonly step: number;
   /**
    * The simulated time of the last step as status.json holds it; null when the engine gives none (a `null` time, which
@@ -219,6 +221,8 @@ export interface RunDetail {
    */
   readonly steady: boolean | null;
   readonly finish: RunFinish | null;
+  /** ADR 1534: as RunEntry.ranAway, from `run_status`. */
+  readonly ranAway?: string;
   /** State changes among the last RUN_EVENTS events, oldest first. */
   readonly history: readonly RunStateChange[];
   /**

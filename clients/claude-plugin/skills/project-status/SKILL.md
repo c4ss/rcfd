@@ -11,7 +11,8 @@ allowed-tools: mcp__plugin_rcfd_project__project_info, mcp__plugin_rcfd_project_
    kind of run). Runs listed under `skipped` could not be read: report their path and message.
 3. For every failed or cancelled run (at most the five newest), call `run_status` and report its `status.reason`,
    `status.exit_code` and the last events.
-4. For finished runs the user cares about, call `read_metrics` with their ids.
+4. For finished runs the user cares about, call `read_metrics` with their ids. A row with `turbulence_runaway` is no good
+   run: its numbers are not a solution. Report it with the failures and give its `message`.
 
 Report a short table: run id, case, state, step, and for failures the reason in one line. Say which numbers come from
 `metrics.json` (final report values). Do not start, pause or cancel anything in this skill.
