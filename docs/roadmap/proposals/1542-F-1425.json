@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1542",
+  "item": "F-1425",
+  "base": "6a7d4b242ebb924895ba9a850b196dbdff609e9a",
+  "status": "done",
+  "note": "ADR 1542, 2026-12-25, done: with cavitation the momentum equation carried a mass imbalance, the mean density at the starts of the sub-steps times div phi; the derivation holds to 5e-15 and explains the 1.6 to 6.1 % that ADR 1525 missed, which took the density at the start of the step. A cell that lost 10 % vapour changed a velocity on which nothing acts by 10 %; with the opt-in VofSettings::cavitation_momentum_balance by 2e-15. The defaults keep their bits. With the switches of ADRs 1493, 1498, 1525 and 1526 N5 of ADR 0056 stays at 1.0e-11, the largest speed falls from 20.5 to 15.8 m/s and the largest vapour volume by 17 %; no starting state of ADR 1525 gets worse. With those switches off N5's balance gets worse, 1.9e-5 against 4.9e-6, so the switch is not recommended alone.",
+  "follow_ups": []
+}
