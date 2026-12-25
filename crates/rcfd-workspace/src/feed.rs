@@ -13,6 +13,9 @@
 //!    [`EXTERNAL_WAIT`] after its modification time (after it was first seen, for a removed file). The wait covers a
 //!    write whose journal line comes after the watcher saw the file.
 //!
+//! Stored snapshots are progress and no entries: the runs whose field store changed are kept apart ([`Feed::take_grown`],
+//! F-1422, ADR 1543 D5), so a reader that shows a run's fields reads them again.
+//!
 //! Entries are numbered from 1 in the order the reader finds them (journal lines in file order, run events by run and
 //! file order, external paths in path order); the last [`KEEP`] are kept. The feed writes nothing.
 
@@ -21,7 +24,7 @@ use crate::queries::state_name;
 use rcfd_project::records::{hash_bytes, EventKind, RunEvent};
 use rcfd_project::{ProjectError, Watcher};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -133,13 +136,13 @@ pub struct Feed {
     pending: BTreeMap<String, Instant>,
     kept: VecDeque<Change>,
     next: u64,
+    grown: BTreeSet<String>,
 }
 
-/// The run id of `runs/<id>/events.jsonl`.
-fn events_run(path: &str) -> Option<&str> {
-    path.strip_prefix("runs/")?
-        .strip_suffix("/events.jsonl")
-        .filter(|id| !id.contains('/'))
+/// The run id of `runs/<id>/<file>`.
+fn run_of<'a>(path: &'a str, file: &str) -> Option<&'a str> {
+    let (id, rest) = path.strip_prefix("runs/")?.split_once('/')?;
+    (rest == file).then_some(id)
 }
 
 fn s(v: &Value, k: &str) -> Option<String> {
@@ -307,6 +310,7 @@ impl Feed {
             pending: BTreeMap::new(),
             kept: VecDeque::new(),
             next: 1,
+            grown: BTreeSet::new(),
         })
     }
 
@@ -325,6 +329,11 @@ impl Feed {
         let first = self.kept.front().map_or(self.next, |c| c.n);
         let dropped = first.saturating_sub(since + 1);
         (self.kept.iter().filter(|c| c.n > since).cloned().collect(), dropped)
+    }
+
+    /// The runs whose field store changed since the last call.
+    pub fn take_grown(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.grown).into_iter().collect()
     }
 
     fn claim(&mut self, path: &str, hash: Option<String>, at: Instant) {
@@ -463,8 +472,14 @@ impl Feed {
             }
             out.push(journal_entry(&line));
         }
+        let stores = paths.iter().filter_map(|p| run_of(p, "fields/store.rts"));
+        self.grown.extend(stores.map(String::from));
         // the runs' events
-        let runs: Vec<String> = paths.iter().filter_map(|p| events_run(p)).map(String::from).collect();
+        let runs: Vec<String> = paths
+            .iter()
+            .filter_map(|p| run_of(p, "events.jsonl"))
+            .map(String::from)
+            .collect();
         for id in runs {
             self.run_entries(&id, &mut out);
         }

@@ -70,3 +70,11 @@ P1 to P6 and P8 are Rust tests through the `rcfd-mcp` and `rcfd` binaries; P7 an
 ## Not covered
 
 One clock, playing and holding (F-1423); probes on moving meshes, where the cell of a place changes; values between cell centres; a tool that shows a line sample in a window; taking a monitor out of a case, which `edit_case` does.
+
+## Amendment 1 (2026-12-25, while writing the code, before any run)
+
+No limit is changed.
+
+- D2: `sample_field` also takes `{window, history?}` in place of run, field and place, and gives the probes of that window by name. The Studio reads its curves so, all of one snapshot in one call, and the cell of a place on a patch need not be found a second time from its point.
+- D2: `max_points` (4 to 2000) thins a history. Without it the values of all places together are about 600, so that an answer to a client stays small; the Studio asks for 2000. A history is given for at most 16 places.
+- D3: a window of curves has a place, a pin and a name, but no object and no camera: `change_scene` with those is refused (1004).
