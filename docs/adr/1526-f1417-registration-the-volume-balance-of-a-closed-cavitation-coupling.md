@@ -105,3 +105,13 @@ The reason is in the loop. A cell beyond its bound leaves an excess only if the 
 ## Amendment 3: another case for K3 (2026-12-25, before its code and its run)
 
 The duct of amendment 1, but one cavity cell and one corrector a step: 1 % vapour is replaced by 0.1 % in the 19th cell alone, which starts at `p_sat - 100 Pa`; the other cells are liquid at `p_sat + 1e4 Pa`; outlet at `p_sat + 2e4 Pa`; 5 steps of 1e-3 s. The flow towards the cavity can fill 0.5 % of the cell in the first step, five times its vapour. The first line runs from the evaporating state through saturation, so its solve lands beyond the bound, and nothing else keeps the loop going. Limits as registered: without the switch `> 1e-5` among the steps with a coupling at or below 1e-9, with it `<= 1e-6` in all steps. Estimate 0.2 and 1e-10. The mutations are run again on it.
+
+## Addendum 3: K3 (2026-12-25, hosted run 51710857725)
+
+**K3 is met.** Without the switch the balance of the first two steps is 1.388e-1 and 1.735e-1 of the inflow with a coupling of 5.4e-20, and it equals the excess in the flux; with the switch the worst of the five steps is 5.2e-16. The first step took five solves in place of three.
+
+**Both mutations are caught by K3.** MA: with the switch 1.735e-1. MB: without the switch 7.9e-12, so the part without the switch fails.
+
+**All rows are met; status proposed: done.** N5 of ADR 0056 meets its limit at half its time step (1.02e-11) and, with the liquid at the outlet of ADR 1525, at its own (1.16e-11). It needs the chord, the band law and this switch together. The defaults still miss it: 4.888e-6, in a step whose loop ends at its cap.
+
+Not proven: other cavitation numbers and meshes, 3-D cases; the switch without the chord does not meet N5 (3.95e-5). N3 and N4 of F-127 were not looked at.
