@@ -138,3 +138,84 @@ five edited tests is to print the new digest, is not a miss of D1. **Partial** i
 A mean stress, an endurance limit or a table curve with a random stress; Benasciutti-Tovo's rate (F-590) as a method; a search for the worst
 plane; the life at nodes or in a `.vtu`; shells (the case file refuses `[random_vibration]` with them); whether an S-N curve measured on a
 normal stress may be used for a shear component, which the user decides.
+
+## Addendum 1: results (2026-12-25)
+
+The code was changed once before any test of it had run: the points are a field of `Part2Run`, not of `Part2Outcome::Random`, since the
+existing test `solid_case_part2_f435.rs` names every field of that outcome. Two queued runs of the older text were cancelled before they
+built anything.
+
+Hosted runs, release: **A** 51708377512 (Ubuntu, 9bf535f93, before the digests), **B** 51712059753 (Windows, with the digests),
+**C** 51712081822 (Ubuntu, the new test with its printed numbers, then MU3), **D** 51708380665 (Ubuntu, MU2).
+
+| # | Measured | Limit | Met |
+|---|---|---|---|
+| A1 | 0 of 2048 differ | 0 | yes |
+| A2 | 0 of 2048 | 0 | yes |
+| A3 | 0 of 2048 | 0 | yes |
+| A4 | 0 of 2048 | 0 | yes |
+| H1 | rate 0.0130088266, life 76.870884 s; by hand 0.0130088296, 76.870866 s: 2.28e-7 each | 1e-6 | yes |
+| H2 | rate 2.9e-15, life 0 | 1e-12 | yes |
+| N1 | 0.750 | > 5e-3 | yes |
+| O1 | every item | as stated | yes |
+| Z1 | 320 rows, rate 0 and life `inf` | 320 | yes |
+| R1 | 2 of 2 | 2 | yes |
+| R2 | 4 of 4 | 4 | yes |
+| R3 | 15 of 15 | 15 | yes |
+| R4 | 12 of 12 | 12 | yes |
+| S1 | `0x0bb60c9a093c4d8c` without the four keys, 4 of 4 present; the whole schema `0xaeaf4948b34f74fa` | equal; 4 | yes |
+| D1 | pass: `part2_f435`, `random_f565`, `fatigue_fields_f533` in A; `f1142` (68 of 68 digests), `f973`, `part2_default_bits_f435`, `solid_nl_transient_f1144` in B | pass | yes |
+| D2 | `baseline_hashes`: in the required check of the pull request, which the lead reads | pass | see there |
+| P1 | both registry tests pass (A); 0 violations, 2 without `method` | pass; 0 | yes |
+
+In run A four more tests failed on Ubuntu, the output digests of `f1142` (`b1`), `f973` (`b0`), `part2_default_bits_f435` and
+`solid_nl_transient_f1144`. They are on the skip list of the Linux gate because their digests hold on Windows only; on Windows (B) they pass.
+
+**Mutations.** MU1 is the committed patch; the required check of the pull request runs it. MU2: caught by A1 (1024 of 2048 differ) and A3. MU3:
+caught by R3 (`r2_r3_the_curve_and_the_keys_that_are_not_read`), alone.
+
+**Existing tests edited**, on the maintainer's approval of 2026-11-18 for F-605 (an edit that only adds entries); S1 shows that the schema
+gains the four keys and nothing else:
+
+```text
++++ b/crates/rcfd-api/tests/solid_case_nl_transient_f1142.rs
+@@ -657 +657 @@ const R0_FILES: [(&str, &str, [u64; 2]); 34] = [
+-const R0_SCHEMAS: [u64; 3] = [0xa68f9a42a7a87791, 0x0bb60c9a093c4d8c, 0x244897efaf88c26c];
++const R0_SCHEMAS: [u64; 3] = [0xa68f9a42a7a87791, 0xaeaf4948b34f74fa, 0x244897efaf88c26c];
++++ b/crates/rcfd-api/tests/solid_case_nonlinear_default_bits_f973.rs
+@@ -143 +143 @@ const B0: [(&str, &str, [u64; 2]); 15] = [
+-const S0: [u64; 2] = [0xa68f9a42a7a87791, 0x0bb60c9a093c4d8c];
++const S0: [u64; 2] = [0xa68f9a42a7a87791, 0xaeaf4948b34f74fa];
++++ b/crates/rcfd-api/tests/solid_keys_in_schema_f1074.rs
+@@ -12 +12 @@ use std::path::Path;
+-const KEYS: [(&str, &str); 20] = [
++const KEYS: [(&str, &str); 24] = [
+@@ -32,0 +33,5 @@ const KEYS: [(&str, &str); 20] = [
++    // F-605, ADR 1537
++    ("fatigue.method", "string"),
++    ("fatigue.stress", "string"),
++    ("fatigue.plane_normal", "array"),
++    ("fatigue.table", "string"),
++++ b/crates/rcfd-api/tests/solid_node_set_selectors_f1028.rs
+@@ -13 +13 @@ use std::path::{Path, PathBuf};
+-const S0: [u64; 2] = [0x8018d20aaa74b236, 0x0bb60c9a093c4d8c];
++const S0: [u64; 2] = [0x8018d20aaa74b236, 0xaeaf4948b34f74fa];
++++ b/crates/rcfd-api/tests/solid_rigid_modes_f1080.rs
+@@ -14 +14 @@ use std::path::{Path, PathBuf};
+-const R0: [u64; 2] = [0x979a761322874b6d, 0x0bb60c9a093c4d8c];
++const R0: [u64; 2] = [0x979a761322874b6d, 0xaeaf4948b34f74fa];
+```
+
+The held edit of F-1254 (ADR 1352) changes the same digests; whichever lands second reads them again.
+
+**Deviation.** The numbers above were printed by run C, which repeats the passing tests of run A, whose log keeps the output of failed tests only.
+
+**Decision by the registered rule: done**, if the pull request's required check (D2, MU1) is green.
+
+Size (actual): done; 0; 0; 0; about 400000
+
+## For the lead: roadmap entries
+
+> Status: done.
+
+> ADR 1537, 2026-12-25, done: [fatigue] of the solid case file with method = narrow-band or dirlik, beside [random_vibration], writes the rms, zero-crossing rate, damage rate and life 1/rate of a stress component or of the normal stress on a given plane at every integration point (fatigue.csv); the report names the method, the stress, the S-N curve and the largest damage. The written numbers have the bits of the library calls (3 cases of 2048 numbers); a bar under a white force gives the narrow-band closed form worked out by hand within 2.3e-7. von-mises is refused with the reason of ADR 0516, a missing S-N value and every key that is not read at its line. Cases without the key keep their bits; the schema gains four keys and nothing else. Three planted faults caught. Not covered: a mean stress, an endurance limit, a search for the worst plane, shells.

@@ -30,7 +30,7 @@ const KEYS: [(&str, &str); 24] = [
     ("random_vibration.patterns", "array"),
     ("random_vibration.correlation", "array"),
     ("rigid_sets.*.element_set", "string"),
-    // F-605 (ADR 1537)
+    // F-605, ADR 1537
     ("fatigue.method", "string"),
     ("fatigue.stress", "string"),
     ("fatigue.plane_normal", "array"),
