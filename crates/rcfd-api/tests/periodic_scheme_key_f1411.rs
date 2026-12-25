@@ -453,7 +453,8 @@ fn d1_the_miss_of_the_quarter_box_is_the_lag_of_the_cell_at_the_axis() {
     };
     let far = (0..n * n).max_by(|a, b| d(*a).total_cmp(&d(*b))).unwrap();
     println!(
-        "D1 1, 2, 4, 8 outer iterations: {e:.2?}; after one step the largest is {:.2e} in cell {far} (0)",
+        "D1 1, 2, 4, 8 outer iterations: {}; after one step the largest is {:.2e} in cell {far} (0)",
+        e.map(|x| format!("{x:.2e}")).join(" "),
         d(far)
     );
     assert!(far == 0 && e[3] <= 1e-2 * e[0]);
