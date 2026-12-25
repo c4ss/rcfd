@@ -4125,6 +4125,35 @@ impl Simulation {
             .then(|| crate::steep_faces::SteepFaces::of(&self.geom.mesh, self.start_speed, s.settings.nu))
     }
 
+    /// The false flow of steady `simplec` beside walls that a body force pushes against (SV313, ADR 1539), for the state at hand.
+    /// Before the first iteration it knows `physics.body_force` and the buoyancy of the present temperature only.
+    pub fn wall_push(&self) -> Option<crate::wall_force::WallPush> {
+        let Engine::Steady(s) = &self.engine else { return None };
+        if self.sources.as_ref().is_some_and(|x| x.wall_pressure_trapezoid)
+            || self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some())
+        {
+            return None;
+        }
+        let start = s.history.is_empty().then(|| {
+            let buoyancy = self.energy.as_ref().filter(|e| e.buoyancy);
+            let buoyancy = buoyancy.map(|e| boussinesq_force(&self.geom, &e.solver.t, e.beta, e.gravity, e.t_ref));
+            match (self.base_body.clone(), buoyancy) {
+                (Some(mut b), Some(t)) => {
+                    b.add(&t);
+                    Some(b)
+                }
+                (b, t) => b.or(t),
+            }
+        });
+        let mut w = crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())?;
+        w.refused_by = if has_mesh_adapt(&self.case) {
+            Some("an adapted mesh ([mesh.adapt])")
+        } else {
+            gradient_selected(&self.case, "pressure").map(|_| "solver.gradient_equations.pressure = true")
+        };
+        Some(w)
+    }
+
     /// True when `cell` has a face on a wall patch (the turbulence role `Wall` of the patch's boundary entry).
     pub fn is_wall_cell(&self, cell: usize) -> bool {
         let n_int = self.geom.n_internal;

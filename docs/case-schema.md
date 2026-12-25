@@ -2912,6 +2912,11 @@ it warns on some that settle and can miss one that does not. If the steady diver
 correction on a mesh with any face of 55 degrees or more, its message names `face_flux` in place of lower relaxation factors, which
 made this growth faster (ADR 1377).
 
+**SV313** (warning, `solver`, path `solver.pressure_interpolation`, fix `body_force_weighted`; ADR 1539) needs a built simulation, like SV306, and concerns steady `simplec` alone. Where a body force pushes against a face of prescribed velocity (gravity on a
+floor, buoyancy under a ceiling, a momentum user function), the cells beside it keep a false flow of about `(1 - r) f h^2 / (4 nu)`, `f` the force along the normal, `h` the cell size, `1 - r` about 0.5: a fluid at rest never comes to rest, however
+long the run. `simple` does not have it, nor do cases with a `rotating_frame`, `acceleration`, `actuator_disk` or `lorentz` source, whose wall pressure the solver sets itself. The rule estimates that speed and warns from 1 % of the largest speed. Before the run
+it knows `physics.body_force` and the buoyancy of the start temperature; a run looks once more at its end, with every force and the flow it has then. `solver.pressure_interpolation = "body_force_weighted"` removes it.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 

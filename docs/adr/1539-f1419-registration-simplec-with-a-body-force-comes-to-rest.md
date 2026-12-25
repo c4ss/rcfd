@@ -88,3 +88,7 @@ Tests: `crates/rcfd-fv/tests/simplec_wall_force_f1419.rs`, `crates/rcfd-api/test
 ## Not covered
 
 A change of the default; the variable-density kernel beyond row VD; `bulk_velocity` and two-way particles beside oblique walls (reached by the same lines, not measured); turbulence with buoyancy.
+
+## Amendment 1 (2026-12-25, with the code, before any run)
+
+The length `L` of SV313 for a flow at rest is the largest extent of the domain, not a root of its volume: a plane case has a depth that means nothing. No other change.

@@ -85,6 +85,7 @@ pub mod sources;
 mod sponge_opts;
 pub mod stats;
 pub mod steep_faces;
+pub mod wall_force;
 pub mod study;
 pub mod timectl;
 pub mod turb;
