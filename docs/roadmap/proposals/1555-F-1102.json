@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1555",
+  "item": "F-1102",
+  "base": "f61180a0a01d5bf141e8ad1753c1d297efcf23fe",
+  "status": "done",
+  "note": "ADR 1555, 2026-12-25, status: done: migrate_case (library, project tool, rcfd project migrate-case) writes a generator case as a new case on a built mesh file, with its recipe, comments and other keys byte for byte, no file replaced, nothing half-written after a failure or a cancel. Enabled: 14 of 16 flow generators and both solid ones; the two cylindrical interface annuli are refused naming F-1093. 41 flow case files (27 run, 60 steps each) and 52 solid ones (46 run, whole analysis): 0 bits differ. Not shown: flow bits after step 60; 8 families have no case file that runs, there only the mesh was compared.",
+  "follow_ups": []
+}

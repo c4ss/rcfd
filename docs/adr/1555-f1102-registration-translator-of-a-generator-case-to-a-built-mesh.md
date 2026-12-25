@@ -68,3 +68,47 @@ Decision: `done` if C1 to C12 are met. The two families that wait for F-1093 do 
 
 - The deprecation warning (F-1103), the shipped cases on built meshes (F-1104, F-1105) and the gate (F-1106).
 - A design ledger, study or set-up file that names the original case: it still names the original.
+
+## Addendum 1 (2026-12-25): results
+
+Hosted run 51785392716 (Ubuntu 24.04, release). Two runs before it (51782579895, 51783994072) failed; what they showed is below. Together the three took 0.5 job hours of the 6 allowed.
+
+| Check | Result | Verdict |
+|---|---|---|
+| C1 | 16 and 2 rows, none missing; 2 of 2 refused naming F-1093, no file changed | met |
+| C2 | 41 case files, 0 values differ; 27 of them run, 14 do not start on either side, with the same diagnostics | met |
+| C3 | 52 case files, 0 bytes differ; 46 run, 6 fail on both sides with the same message | met |
+| C4 | 16 of 16 families: 0 differences, `equal: true` | met |
+| C5 | every text exact (LF, CRLF, no final newline, lists over several lines, dotted and quoted keys, JSON); 0 comments and 0 lines lost in the files of C2 and C3 | met |
+| C6 | 7 of 7 taken names refused with 1004, nothing changed; the repeated call refused; every original unchanged | met |
+| C7 | no new file; the same call works once the folder can be written | met |
+| C8 | 60 cancels: 49 left nothing, 11 came after the first write and left all three files whole | met |
+| C9 | 5 of 5 refused at the key, nothing written | met |
+| C10 | the three files equal byte for byte | met |
+| C11 | the lists of the project tools and the counts pass; the rest in the checks of the pull request | met when those are green |
+| C12 | caught; the three further mutations caught by C5, C6 and C9 | met |
+
+**What C2 and C3 cover by family.** Case files that run exist for `cavity_2d`, `box_2d`, `channel_2d`, `wedge_2d`, `cylinder_ogrid`, `box_3d`, `axial_fan_sector` and the solid `box`. For `channel_2d_interface`, `nozzle_2d`, `pipe_sweep`, the four annulus families and `fan_blade` the inventory has no case file that runs, so here only the mesh was compared (C4); their runs were compared by F-1090, F-1091 and F-1097. The adaptive cavity does its whole adaptive loop in its first step.
+
+**What the failed runs showed.**
+
+- A fault of the code: a solid case whose only materials are orthotropic, viscoelastic or creep materials was read as a flow case and refused (4 files). `migrate_case` took the kind from `rcfd_runner::mesh::solid_case`, which looks for the table `materials` only. It now looks for all four tables, and the fast test of C3 has such a case.
+- Faults of the new tests, no limit changed: two case texts that were not valid (C5, C9), one key expected at the wrong place (C9), and solid cases that switch their output files off, for which C3 now compares the report that the run returns.
+
+**Found and not changed here:** the same function decides the kind of a case in `start_run`, `validate_case`, `inspect_mesh`, `set_feature` and the kept revisions. From the code, those four files are taken for flow cases there too. This was read, not run.
+
+Existing tests and mutation patches edited: none. Additive golden edit: one entry, `migrate_case`, after `set_feature` in `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json`; it waits for the maintainer's word at the merge, as the acceptance asks. The CLI help gains one command of two lines, the Studio inventory four rows. New F ids: none.
+
+Size (actual): done; 0; 0; 1; about 450000
+
+Decision by the registered rule: **done**, once the checks of the pull request are green.
+
+## Open questions for the maintainer
+
+1. May the additive golden entry of `migrate_case` go in? Options: (a) yes; (b) no, and the tool stays out. Recommendation: (a); no other entry changes.
+
+## For the lead: roadmap entries
+
+> F-1102 `done`; the entry is in `docs/roadmap/proposals/1555-F-1102.json`.
+>
+> Not entered, for the lead's decision: `rcfd_runner::mesh::solid_case` does not know a solid case without the table `materials`.
