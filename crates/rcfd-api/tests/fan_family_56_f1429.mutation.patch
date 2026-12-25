@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fan_family_56_f1429 p4_the_rules_on_made_up_numbers
+--- a/crates/rcfd-api/tests/fan_family_56_f1429.rs
++++ b/crates/rcfd-api/tests/fan_family_56_f1429.rs
+@@ -343,7 +343,7 @@
+ /// Whether a mesh is enough: its distance to the finest one plus the index there stays within the limits.
+ fn enough(mesh: &Outcome, finest: &Outcome, on_finest: [f64; 3]) -> Result<bool, &'static str> {
+     let d = mesh.step(finest)?;
+-    let away = [0, 1, 2].map(|i| on_finest[i] + d[i].abs() / if i == 2 { 1.0 } else { finest.values[i].abs() });
++    let away = [0, 1, 2].map(|i| on_finest[i] + 0.0 * d[i].abs() / if i == 2 { 1.0 } else { finest.values[i].abs() });
+     Ok(keeps(away))
+ }
+ 
