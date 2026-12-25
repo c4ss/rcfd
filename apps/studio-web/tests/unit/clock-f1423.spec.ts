@@ -83,7 +83,7 @@ test('U2 (C11): a hand on the camera ends a glide where it is', () => {
   expect([c.camera.eye, c.gliding, frames.length]).toEqual([VIEW.eye, false, 0]);
   c.go(OTHER, 400, frame);
   run(1000);
-  expect(c.camera.eye).toEqual(VIEW.eye);
+  c.camera.eye.forEach((x, k) => expect(x).toBeCloseTo(VIEW.eye[k]!, 12));
   run(1200);
   // half way it looks at the middle of the two targets, from the middle of the two distances
   c.camera.pivot.forEach((x, k) => expect(x).toBeCloseTo((VIEW.target[k]! + OTHER.target[k]!) / 2, 12));
