@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test turbulence_runaway_said_f1340 o1_the_end_of_a_runaway_has_the_record_and_keeps_state_and_code
+diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
+index 2ae0c049b..b5f6bb478 100644
+--- a/crates/rcfd-api/src/runctl.rs
++++ b/crates/rcfd-api/src/runctl.rs
+@@ -897,7 +897,7 @@ pub fn summarize_stream(text: &str) -> Result<Value, String> {
+     // of a chain the closing event, which names an earlier stage too
+     let end = last("chain_finish").or_else(|| finish.clone());
+     if let Some(r) = end.as_ref().and_then(|f| f.get("turbulence_runaway")) {
+-        v["turbulence_runaway"] = r.clone();
++        v["runaway"] = r.clone();
+     }
+     Ok(v)
+ }

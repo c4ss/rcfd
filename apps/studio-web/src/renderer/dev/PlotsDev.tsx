@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { dispatch, watchEvents, watchServiceState } from '../actions/index.js';
 import type { ServiceState } from '../../shared/service.js';
-import { endWord } from '../../shared/ends.js';
+import { endWord, ranAwayOf } from '../../shared/ends.js';
 import { MonitorPlot, ResidualPlot, runKey, useRunFeed, type RunRef } from '../plots/index.js';
 import { pictogramOf } from '../plots/words.js';
 import { Button, Select, STATE_WORD, StateMark, StatePictogram, TextField } from '../ui/index.js';
@@ -106,7 +106,7 @@ export default function PlotsDev() {
           aria-label="Session"
           className="plots-dev-session"
           placeholder={sessions.length ? 'Pick a session' : 'No sessions'}
-          options={sessions.map((r) => ({ id: r.session, label: `${r.session} · ${endWord(r)}`, lead: <StatePictogram state={pictogramOf({ session: r.session, state: r.state })} size={12} /> }))}
+          options={sessions.map((r) => ({ id: r.session, label: `${r.session} · ${endWord({ ...r, ...ranAwayOf(r) })}`, lead: <StatePictogram state={pictogramOf({ session: r.session, state: r.state })} size={12} /> }))}
           selected={s}
           onChange={setSelected}
           isDisabled={!connected}

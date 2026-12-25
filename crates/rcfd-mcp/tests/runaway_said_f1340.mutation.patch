@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test runaway_said_f1340 m1_only_the_run_that_ran_away_has_the_record
+diff --git a/crates/rcfd-workspace/src/queries.rs b/crates/rcfd-workspace/src/queries.rs
+index e473fe65f..b8eb7c40d 100644
+--- a/crates/rcfd-workspace/src/queries.rs
++++ b/crates/rcfd-workspace/src/queries.rs
+@@ -194,7 +194,6 @@ impl Workspace {
+             if diverged {
+                 row["diverged"] = json!(true);
+             }
+-            add_runaway(&mut row, &self.project.root().join("runs").join(&r.id));
+             let n = text_len(&row) + 1;
+             if size + n > TEXT_BUDGET {
+                 break;

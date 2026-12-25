@@ -37,6 +37,7 @@ export function stateWords(status: RunStatus | null): string {
     case 'paused':
       return 'is paused';
     case 'finished':
+      if (status.turbulence_runaway) return 'has finished, but its turbulence ran away';
       return status.converged ? 'has finished and converged' : 'has finished without converging';
     case 'stopped':
       return 'was stopped';
