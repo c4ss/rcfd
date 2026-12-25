@@ -73,3 +73,16 @@ The first run, 51831524758 (Windows): B1, G1, C1 and P1 met their limits. B2, R1
 - The annulus has no periodic pair and the key refuses such a mesh (ADR 1544 D3): in R1 and R2 the annulus runs without the key, in the control too.
 
 Limits, meshes, flows and steps are the same.
+
+## Amendment 2 (2026-12-25, after the second run, committed before the third)
+
+The second run, 51832437153: every row met its limits but **R2 with `linear_upwind` for k and omega: k 4.3e-1, omega 6.3e-1, the scalar 1.2e-2 against 1e-8**. With `quick` R2 met them (1.3e-12), and so did both schemes in the box.
+
+ADR 1394 (amendment 2) has seen omega of a full annulus run away with this scheme, which has no limiter, on the steep fall off a wall, and the solver warns of it. Whether that is the cause here is not measured yet. The limit stays as the ignored `r2_linear_upwind_for_k_and_omega_known_miss`. New:
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| D1 | A2 | R2 with `linear_upwind` after 1 to 40 steps: the sector from the annulus, and the annulus, which has no seam, from itself turned by 60 degrees. If rounding grows in the flow itself, the second leaves zero with the first | wherever the first is over 1e-8 the second is `>= 1e-2` of it; the first is over 1e-8 somewhere | the reading above | equal in size | 1e2 | code verification (diagnosis) |
+| R2b | A2 | R2 with `linear_upwind` for the flow and `tvd_van_leer`, which also uses a gradient, for k and omega: the set-up of ADR 1394 G2b | as R2 | as R2 | 1e-11 | 1e3 | code verification |
+
+R2b does not take the place of R2: by the decision rule the item is **partial**, and the lead rules.

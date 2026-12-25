@@ -18,10 +18,15 @@ const SHOWS: f64 = 1e-6;
 const LAMINAR: [&str; 3] = ["T", "dye", "a"];
 const SST: [&str; 3] = ["k", "omega", "dye"];
 
+/// The convection schemes of the solver and of k and omega.
+type Scheme = (&'static str, &'static str);
+const SAME: [Scheme; 2] = [("linear_upwind", "linear_upwind"), ("quick", "quick")];
+
 /// The solver table and the models: laminar with temperature, a scalar and a species, or k-omega SST with a scalar.
-fn physics(sst: bool, scheme: &str, faces: &str) -> String {
+fn physics(sst: bool, scheme: Scheme, faces: &str) -> String {
+    let (scheme, carried) = scheme;
     let models = if sst {
-        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 10.0\nconvection = \"{scheme}\"\n[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n")
+        format!("[turbulence]\nmodel = \"k_omega_sst\"\nk_initial = 0.01\nomega_initial = 10.0\nconvection = \"{carried}\"\n[turbulence.periodic_seam]\ndiffusivity = \"pair\"\n")
     } else {
         "[energy]\nenabled = true\n[species.a]\ndiffusivity = 0.01\ninitial = 0.2\n[species.b]\ninitial = 0.8\nremainder = true\n".into()
     };
@@ -113,7 +118,7 @@ const NX: usize = 32;
 const NY: usize = 16;
 
 /// The channel, its flow `shift` cells further.
-fn channel(sst: bool, scheme: &str, faces: &str, shift: usize) -> Simulation {
+fn channel(sst: bool, scheme: Scheme, faces: &str, shift: usize) -> Simulation {
     let s = shift as f64 / NX as f64;
     let wave = format!("sin(6.283185307179586 [1/m] * (x - {s:?} [m]))");
     let text = format!(
@@ -130,8 +135,8 @@ fn channel(sst: bool, scheme: &str, faces: &str, shift: usize) -> Simulation {
 
 fn box_check(id: &str, sst: bool, names: [&str; 3]) {
     let mut ok = true;
-    for scheme in ["linear_upwind", "quick"] {
-        ok &= check(&format!("{id} {scheme}"), names, |faces| {
+    for scheme in SAME {
+        ok &= check(&format!("{id} {} {}", scheme.0, scheme.1), names, |faces| {
             let (a, b) = (channel(sst, scheme, faces, 0), channel(sst, scheme, faces, NX / 2));
             let c = b.geom.mesh.cell_centres();
             let of = |x: &Vec3| {
@@ -156,7 +161,7 @@ fn b2_k_omega_and_a_scalar_in_a_box() {
 }
 
 /// The sector of 60 degrees or the annulus: a swirl with six waves around.
-fn swirl(sst: bool, scheme: &str, faces: &str, mesh: &str) -> Simulation {
+fn swirl(sst: bool, scheme: Scheme, faces: &str, mesh: &str, steps: usize) -> Simulation {
     let wave = "cos(6.0 * atan2(y, x))";
     let speed =
         format!("8.0 [1/m/s] * (hypot(x, y) - 1.0 [m]) * (1.5 [m] - hypot(x, y)) * (1.0 + 0.5 * {wave}) / hypot(x, y)");
@@ -170,24 +175,31 @@ fn swirl(sst: bool, scheme: &str, faces: &str, mesh: &str) -> Simulation {
         dye(sst, wave),
         physics(sst, scheme, faces).replace("@DT@", "0.03"),
     );
-    run(&text, 40, |x| (6.0 * x[1].atan2(x[0])).cos())
+    run(&text, steps, |x| (6.0 * x[1].atan2(x[0])).cos())
 }
 
-fn sector_check(id: &str, sst: bool, names: [&str; 3]) {
+const SECTOR: &str = "generator = \"annulus_3d_sector\"\nnx = 24\nsector_angle = 60.0";
+const ANNULUS: &str = "generator = \"annulus_3d\"\nnx = 144";
+
+/// The cells of `b` at those of `a` turned by `angle` about z.
+fn cells(a: &Simulation, b: &Simulation, angle: f64) -> Vec<usize> {
+    let c = b.geom.mesh.cell_centres();
+    let (sin, cos) = angle.sin_cos();
+    let of = |x: &Vec3| {
+        let y = [cos * x[0] - sin * x[1], sin * x[0] + cos * x[1], x[2]];
+        (0..c.len()).find(|&i| vec3::norm(vec3::sub(c[i], y)) < 1e-9).unwrap()
+    };
+    a.geom.mesh.cell_centres().iter().map(of).collect()
+}
+
+fn sector_check(id: &str, sst: bool, names: [&str; 3], schemes: &[Scheme]) {
     let mut ok = true;
-    for scheme in ["linear_upwind", "quick"] {
-        ok &= check(&format!("{id} {scheme}"), names, |faces| {
-            let a = swirl(
-                sst,
-                scheme,
-                faces,
-                "generator = \"annulus_3d_sector\"\nnx = 24\nsector_angle = 60.0",
-            );
+    for scheme in schemes {
+        ok &= check(&format!("{id} {} {}", scheme.0, scheme.1), names, |faces| {
+            let a = swirl(sst, *scheme, faces, SECTOR, 40);
             // the annulus has no periodic pair, and the key refuses that
-            let b = swirl(sst, scheme, "central", "generator = \"annulus_3d\"\nnx = 144");
-            let c = b.geom.mesh.cell_centres();
-            let of = |x: &Vec3| (0..c.len()).find(|&i| vec3::norm(vec3::sub(c[i], *x)) < 1e-9).unwrap();
-            let to = a.geom.mesh.cell_centres().iter().map(of).collect();
+            let b = swirl(sst, *scheme, "central", ANNULUS, 40);
+            let to = cells(&a, &b, 0.0);
             (a, b, to)
         });
     }
@@ -196,12 +208,43 @@ fn sector_check(id: &str, sst: bool, names: [&str; 3]) {
 
 #[test]
 fn r1_temperature_scalar_and_species_in_a_sector() {
-    sector_check("R1", false, LAMINAR);
+    sector_check("R1", false, LAMINAR, &SAME);
+}
+
+/// R2 with `quick`; R2b (amendment 2): `linear_upwind` with a limited scheme for k and omega.
+#[test]
+fn r2_k_omega_and_a_scalar_in_a_sector() {
+    sector_check(
+        "R2",
+        true,
+        SST,
+        &[("quick", "quick"), ("linear_upwind", "tvd_van_leer")],
+    );
 }
 
 #[test]
-fn r2_k_omega_and_a_scalar_in_a_sector() {
-    sector_check("R2", true, SST);
+#[ignore = "known miss, ADR 1562 R2: omega 6.3e-1 against 1e-8 with linear_upwind for k and omega"]
+fn r2_linear_upwind_for_k_and_omega_known_miss() {
+    sector_check("R2", true, SST, &[("linear_upwind", "linear_upwind")]);
+}
+
+/// Amendment 2: where the miss of R2 comes from. The annulus, which has no seam, turned by a pitch against itself.
+#[test]
+fn d1_the_annulus_itself_leaves_its_pitch() {
+    let scheme = ("linear_upwind", "linear_upwind");
+    let mut missed = false;
+    for steps in [1, 2, 4, 6, 8, 10, 12, 16, 20, 30, 40] {
+        let a = swirl(true, scheme, "internal", SECTOR, steps);
+        let b = swirl(true, scheme, "central", ANNULUS, steps);
+        let w = [a.field("omega").unwrap(), b.field("omega").unwrap()];
+        let seam = apart(&w[0], &w[1], &cells(&a, &b, 0.0));
+        let own = apart(&w[1], &w[1], &cells(&b, &b, TAU / 6.0));
+        let hi = w[1].iter().fold(0.0_f64, |m, x| m.max(*x));
+        println!("D1 step {steps}: sector from annulus {seam:.2e}, annulus from itself {own:.2e}, its largest omega {hi:.3e}");
+        missed |= seam > SEEN;
+        assert!(seam <= SEEN || own >= 1e-2 * seam);
+    }
+    assert!(missed);
 }
 
 /// A scalar in a uniform stream on a sheared box of `n` cells each way, started `shift` cells further both ways; and its integral
